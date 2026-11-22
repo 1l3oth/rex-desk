@@ -354,10 +354,13 @@ html.has-win-bar .chat-shell{height:100dvh;padding-top:34px}
 .item.is-asleep[data-warm] .avwrap::after{background:conic-gradient(#f59e0b calc(var(--warm,1)*360deg),color-mix(in srgb,var(--ink) 12%,transparent) 0);
   -webkit-mask:radial-gradient(closest-side,transparent 55%,#000 58%);mask:radial-gradient(closest-side,transparent 55%,#000 58%);box-shadow:none}
 .item.is-asleep[data-warm] .sub{color:#d9902a;font-variant-numeric:tabular-nums}
-@media (prefers-reduced-motion:reduce){.item.is-working .avwrap::before,.item.is-working .sub,.item.is-waiting .avwrap::before{animation:none}}
+@media (prefers-reduced-motion:reduce){html[data-skin=cyberpunk] .item.is-working .avwrap::before,.item.is-working .avwrap::before,.item.is-working .sub,.item.is-waiting .avwrap::before{animation:none}}
 html.fx-rest .item .avwrap::before,html.fx-rest .item.is-working .sub{animation-play-state:paused}
 /* Each theme's own halo. */
-html[data-skin=cyberpunk] .item.is-working .avwrap::before{border-radius:6px;border-color:rgba(255,43,214,.25);border-top-color:#00e5ff;border-right-color:#ff2bd6}
+/* Cyberpunk: the face is a square, so the ring is a square frame that stays in place and pulses (a turning square pokes its corners out). */
+html[data-skin=cyberpunk] .item.is-working .avwrap::before{border-radius:8px;border-width:2px;border-color:#00e5ff #ff2bd6 #00e5ff #ff2bd6;filter:drop-shadow(0 0 3px #00e5ff);animation:cyber-pulse 1.4s ease-in-out infinite;will-change:opacity}
+html[data-skin=cyberpunk] .item.is-working .avwrap::after{border-radius:8px;inset:-5px}
+@keyframes cyber-pulse{0%,100%{opacity:1;filter:drop-shadow(0 0 4px #00e5ff)}50%{opacity:.45;filter:drop-shadow(0 0 1px #ff2bd6)}}
 html[data-skin=crayon] .item.is-working .avwrap::before{border:2.5px dashed #e4572e;filter:none;animation-duration:4s}
 html[data-skin=sakura] .item.is-working .avwrap::before{border-color:rgba(255,154,201,.3);border-top-color:#ff7ab8;border-right-color:#c4a8ff}
 html[data-skin=gojo] .item.is-working .avwrap::before{border-color:rgba(160,210,255,.25);border-top-color:#cfe6ff;border-right-color:#59b4ff;filter:drop-shadow(0 0 5px #59b4ff)}
