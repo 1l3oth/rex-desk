@@ -40,6 +40,7 @@ import { weeklyReport } from './report.js';
 import { Computer } from './computer.js';
 import { Voice } from './voice.js';
 import { transcribeGemini, transcribeElevenLabs } from './cloud-voice.js';
+import { mintScribeToken } from './cloud-voice-stream.js';
 // Why a file the cloud backup was asked for did not come (src/file-backup.js why), for the chat to say instead of waiting.
 const missingHeaders = (store, key) => { const why = store.cloud?.files?.why?.(key); return why ? { 'X-Rex-Missing': why.reason, ...(why.detail ? { 'X-Rex-Missing-Detail': encodeURIComponent(why.detail) } : {}) } : {}; };
 // The page a file link opens when the file is not here: it says why the cloud backup did not bring it, when that is known.
@@ -881,6 +882,14 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           if (!['local', 'gemini', 'elevenlabs'].includes(engine)) return json(response, 400, { error: 'Choose local, gemini or elevenlabs.' });
           if (!engines()[engine]) return json(response, 400, { error: engine === 'local' ? 'Install the voice model first.' : engine === 'gemini' ? 'Add your OpenRouter key first (Settings → Jev and voice).' : 'Add your ElevenLabs key first.' });
           store.put('voice', 'engine', { id: 'engine', engine }); return json(response, 200, { engine });
+        }
+        // A single-use token for the browser's realtime (live) speech stream. The account key stays here; only this short,
+        // one-use token goes to the browser, which connects straight to ElevenLabs, so no audio passes through this server.
+        if (url.pathname === '/api/voice/stream-token' && request.method === 'POST') {
+          const key = elevenKey();
+          if (!key) return json(response, 400, { error: 'Add your ElevenLabs key first.' });
+          try { return json(response, 200, await mintScribeToken(key)); }
+          catch (error) { return json(response, 502, { error: error.message }); }
         }
         if (url.pathname === '/api/voice/key' && request.method === 'POST') {
           const key = String((await body(request)).key || '').trim();

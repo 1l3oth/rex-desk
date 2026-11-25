@@ -12,6 +12,7 @@ import { pickerHtml } from '/chat-pick.js';
 import { micAction, micProblem, openMicrophone, startRecorder, transcribe, wavFrom } from '/recorder.js';
 import { askConfirm } from './confirm.js';
 import { LIVE_EVERY_MS, livePieces, finalPass, finalChunks, voicedSeconds, looksTruncated, pickFinal, joinWindows, withinBudget, WINDOWED_FINAL_BUDGET_MS, needsWarm } from '/voice-live.js';
+import { VoiceStream, streamSupported } from '/voice-stream.js';
 const EFFORT_LABEL = { low: t('Low'), medium: t('Medium'), high: t('High'), xhigh: t('Extra high'), max: t('Max') };
 const EFFORT_HINT = { low: t('Fast, light thinking'), medium: t('Balanced'), high: t('Thinks longer'), xhigh: t('Thinks a lot longer'), max: t('Longest thinking, slowest') };
 const MODE_HINT = { bypassPermissions: t('Runs tools without asking'), manual: t('Asks you for each tool, in the chat'), auto: t('A checker decides what is safe'), plan: t('Plans only, runs nothing'), acceptEdits: t('Edits files freely, asks for the rest') };
@@ -382,10 +383,16 @@ async function browserDictate(ctx, { untilRelease = false } = {}) {
 // greeting gave the engine time to load first.
 let warmed = null;
 export function warmVoice(ctx) {
+  loadVoiceEngine(ctx);
   const language = voiceLanguage(ctx), now = Date.now(); if (!needsWarm(warmed, now, language)) return; warmed = { language, at: now };
   try { localStorage.setItem('rex-voice-used', '1'); } catch { /* private window */ }
   void fetch(`/api/voice/prepare?language=${language}`, { method: 'POST', headers: { 'x-rex-desk': '1' } }).catch(() => { warmed = null; });
 }
+// The chosen voice engine, cached so pressing the mic can pick the live stream (ElevenLabs) without a round trip first.
+// Refreshed when voice warms up and whenever the engine is changed, so a switch in the Voice dialog is honoured next press.
+let voiceEngine = '';
+export function loadVoiceEngine(ctx) { void ctx.api('/voice/engines').then(info => { voiceEngine = info?.engine || ''; }).catch(() => {}); }
+export function setVoiceEngine(engine) { voiceEngine = engine || ''; }
 const STARTING_TRIES = 12, STARTING_WAIT_MS = 5000;
 // alive: false once the turn is cancelled (Voice mode closed), so a retry for a still-starting engine stops there.
 async function hearWords(ctx, wav, { alive = () => true } = {}) {
@@ -421,7 +428,7 @@ Use ${name} instead? It turns speech into words online in a moment, and your voi
   if (!yes) return false;
   liveWaiting(live, true);
   try {
-    await ctx.api('/voice/engine', { method: 'POST', data: { engine } });
+    await ctx.api('/voice/engine', { method: 'POST', data: { engine } }); setVoiceEngine(engine);
     const heard = await transcribe(recording.wav(), voiceLanguage(ctx));
     liveShow(ctx, live, heard.text, { final: true });
     ctx.toast(t('Voice now uses your online engine, so the words come back fast. Change it in the mic menu → Voice.'));
@@ -486,10 +493,66 @@ async function hearInWindows(ctx, recording, deadline) {
   try { return await joinWindows(windows, voicedOf, hearOne); }
   catch (error) { throw error.busy ? tooBusy() : error; }
 }
+// Live dictation straight to ElevenLabs: the microphone streams to the online engine, the words show up as they are said,
+// and the committed text replaces them in place on stop. Used only when the person chose ElevenLabs. Returns false (so the
+// caller falls back to the browser or on-computer path) when streaming is off, the token or socket fails to start.
+async function streamDictate(ctx, stream, { untilRelease = false } = {}) {
+  if (voiceEngine !== 'elevenlabs' || !streamSupported()) return false;
+  let token, model;
+  try { const info = await ctx.api('/voice/stream-token', { method: 'POST' }); token = info?.token; model = info?.model; } catch { return false; }
+  if (!token) return false;
+  const live = liveStart(ctx); if (!live) return false;
+  const stub = new VoiceStream({ token, model, language: voiceLanguage(ctx),
+    onText: text => { liveWaiting(live, false); liveShow(ctx, live, text); }, onError: () => {} });
+  try { await stub.opened; } catch { stub.cancel(); return false; }
+  // While Space is held, a pause does not end it (only letting go does); a mic-button dictation ends on a pause.
+  const recording = startRecorder(stream, { onQuiet: () => { if (!untilRelease || performance.now() - recording.started > 60000) void finishMic(ctx); } });
+  recording.live = live; recording.streaming = stub; recording.sentChunks = 0;
+  recording.streamTimer = setInterval(() => {
+    if (recording.stopped) return;
+    const chunks = recording.chunks; let extra = 0; for (let index = recording.sentChunks; index < chunks.length; index++) extra += chunks[index].length;
+    if (!extra) return;
+    const batch = new Float32Array(extra); let offset = 0;
+    for (let index = recording.sentChunks; index < chunks.length; index++) { batch.set(chunks[index], offset); offset += chunks[index].length; }
+    recording.sentChunks = chunks.length; stub.send(batch, recording.rate);
+  }, 250);
+  listening = recording; micButton()?.classList.add('rec');
+  if (!live.written.trim()) liveWaiting(live, true, t('Listening…'));
+  return true;
+}
+async function finishStreaming(ctx) {
+  const recording = listening; if (!recording?.streaming) return;
+  listening = null; const stub = recording.streaming, live = recording.live;
+  clearInterval(recording.streamTimer); recording.stop(); micButton()?.classList.remove('rec');
+  transcribing = true; micButton()?.classList.add('busy');
+  try {
+    const rest = recording.chunks.slice(recording.sentChunks);
+    if (rest.length) { const extra = new Float32Array(rest.reduce((sum, chunk) => sum + chunk.length, 0)); let offset = 0; for (const chunk of rest) { extra.set(chunk, offset); offset += chunk.length; } stub.send(extra, recording.rate); }
+    const text = await stub.finish();
+    liveShow(ctx, live, text, { final: true });
+    if (!text.trim()) ctx.toast(t('Nothing was heard. Hold Space (or press the mic) and speak.'), true);
+  } catch (error) {
+    // The stream dropped: fall back to one batch pass of the whole recording through the chosen online engine.
+    try { const heard = await transcribe(recording.wav(), voiceLanguage(ctx)); liveShow(ctx, live, heard.text, { final: true }); }
+    catch (failed) { liveShow(ctx, live, live?.said || ''); ctx.toast(t`Voice input: ${failed.message}`, true); }
+  } finally { liveWaiting(live, false); transcribing = false; micButton()?.classList.remove('busy'); }
+}
+// Opens the microphone and tries the live stream. Returns true when it took over (streaming, or the mic press was cancelled
+// meanwhile), false when the caller should fall back to the browser or on-computer path.
+async function tryStream(ctx, { untilRelease = false } = {}) {
+  if (voiceEngine !== 'elevenlabs' || !streamSupported()) return false;
+  const start = micStarts; let stream;
+  try { stream = await openMicrophone(); } catch { return false; }
+  if (start !== micStarts) { stream.getTracks().forEach(track => track.stop()); return true; }
+  const started = await streamDictate(ctx, stream, { untilRelease });
+  if (!started) stream.getTracks().forEach(track => track.stop());
+  return started;
+}
 async function finishMic(ctx) {
   const recording = listening; if (!recording) return;
   // The browser's recognition puts the words in the box itself when it ends.
   if (recording.browser) { recording.stop(); return; }
+  if (recording.streaming) return finishStreaming(ctx);
   listening = null; recording.stop(); clearInterval(recording.liveTimer); micButton()?.classList.remove('rec');
   const live = recording.live || liveStart(ctx);
   if (!recording.heard) { liveWaiting(live, false); liveShow(ctx, live, ''); ctx.toast(t('Nothing was heard. Hold Space (or press the mic) and speak.'), true); return; }
@@ -555,6 +618,7 @@ async function finishMic(ctx) {
 async function toggleMic(ctx) {
   if (transcribing) return;
   if (listening) return finishMic(ctx);
+  if (await tryStream(ctx)) return;
   if (await browserDictate(ctx)) return;
   warmVoice(ctx);
   let stream; const start = micStarts;
@@ -668,7 +732,7 @@ export function endDictation() {
   micStarts++;
   const turn = listening, live = turn?.live || liveNow?.live;
   if (live) live.ended = true; liveNow = null;
-  if (turn && !turn.voiceTurn) { listening = null; clearInterval(turn.liveTimer); turn.stop(); micButton()?.classList.remove('rec'); document.body.classList.remove('ptt'); hold.active = false; }
+  if (turn && !turn.voiceTurn) { listening = null; clearInterval(turn.liveTimer); clearInterval(turn.streamTimer); turn.streaming?.cancel(); turn.stop(); micButton()?.classList.remove('rec'); document.body.classList.remove('ptt'); hold.active = false; }
   if (live) liveWaiting(live, false);
 }
 export function cancelVoiceTurn() { voiceTurns++; const turn = listening; if (!turn) return; listening = null; micLevel = 0; turn.stop(); micButton()?.classList.remove('rec'); }
@@ -681,6 +745,14 @@ const holdable = target => target?.id === 'draft' || !(target?.closest?.('input,
 async function startHold(ctx) {
   if (listening || transcribing) return;
   hold.active = true; hold.pending = true; const start = micStarts;
+  // The chosen live stream (ElevenLabs), until Space is let go: the words show up as they are said.
+  if (await tryStream(ctx, { untilRelease: true })) {
+    hold.pending = false; if (start !== micStarts) { hold.active = hold.releasedEarly = false; return; }
+    const seat = document.getElementById('composer')?.getBoundingClientRect(); if (seat) document.body.style.setProperty('--ptt-bottom', `${Math.max(16, Math.round(innerHeight - seat.top + 12))}px`);
+    document.body.classList.add('ptt');
+    if (hold.releasedEarly) { hold.releasedEarly = false; hold.active = false; document.body.classList.remove('ptt'); void finishMic(ctx); }
+    return;
+  }
   // The browser's own recognition, until Space is let go: the words are ready the moment it is.
   if (await browserDictate(ctx, { untilRelease: true })) {
     hold.pending = false; if (start !== micStarts) { hold.active = hold.releasedEarly = false; return; }
@@ -888,7 +960,7 @@ async function voiceDialog(ctx) {
       <div class="row"><button type="button" class="btn" data-v-close>${t`Done`}</button></div></form>`;
   };
   draw();
-  const choose = async engine => { try { info = { ...info, engine: (await api('/voice/engine', { method: 'POST', data: { engine } })).engine }; toast(t`Voice now uses ${ENGINE[engine][0]}.`); draw(); } catch (error) { toast(error.message, true); draw(); } };
+  const choose = async engine => { try { info = { ...info, engine: (await api('/voice/engine', { method: 'POST', data: { engine } })).engine }; setVoiceEngine(info.engine); toast(t`Voice now uses ${ENGINE[engine][0]}.`); draw(); } catch (error) { toast(error.message, true); draw(); } };
   back.addEventListener('change', event => {
     if (event.target.matches('#v-language')) { setLanguage(event.target.value); results = null; draw(); }
     if (event.target.name === 'engine') void choose(event.target.value);
@@ -901,7 +973,7 @@ async function voiceDialog(ctx) {
     if (target.closest('[data-v-savekey]') || target.closest('[data-v-dropkey]')) {
       const key = target.closest('[data-v-dropkey]') ? '' : back.querySelector('[data-v-key]').value.trim();
       if (!key && !target.closest('[data-v-dropkey]')) return toast(t('Paste the key first.'), true);
-      try { await api('/voice/key', { method: 'POST', data: { key } }); info = await api('/voice/engines'); toast(key ? t('ElevenLabs key saved.') : t('ElevenLabs key removed.')); draw(); } catch (error) { toast(error.message, true); }
+      try { await api('/voice/key', { method: 'POST', data: { key } }); info = await api('/voice/engines'); setVoiceEngine(info.engine); toast(key ? t('ElevenLabs key saved.') : t('ElevenLabs key removed.')); draw(); } catch (error) { toast(error.message, true); }
       return;
     }
     if (!target.closest('[data-v-record]')) return;
