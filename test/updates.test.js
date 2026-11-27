@@ -299,3 +299,68 @@ test('Windows installer: an empty, unset or drive-root folder stops no program, 
   assert.match(script, /\$h=\[Diagnostics\.Process\]::GetProcessById\(\$c\.ProcessId\);\$null=\$h\.Handle;if\(@\(&\$q\|\?\{\$_\.ProcessId -eq \$c\.ProcessId\}\)\.Count\)\{\$h\.Kill\(\)\}/);
 });
 
+
+// Mac and Linux (e6adfd77): the update is remembered like on Windows, so a start on the old version says it did not
+// install, with the helper's own reason only when it wrote one, and Install manually offers the download (disk image or
+// AppImage). They never say "the installer did not start" (that check is Windows'), and a finished update is forgotten.
+const helperManifest = (bytes = installer) => ({ ...manifest(bytes), platforms: { 'darwin-arm64': update(bytes), 'linux-x64': update(bytes) },
+  downloads: [{ name: 'Rex-Desk_0.3.0_aarch64.app.tar.gz', url: 'https://example.invalid/r.app.tar.gz' }, { name: 'Rex-Desk_0.3.0_aarch64.dmg', url: 'https://example.invalid/r.dmg' },
+    { name: 'Rex-Desk_0.3.0_amd64.AppImage', url: 'https://example.invalid/r.AppImage' }, { name: 'Rex-Desk_0.3.0_amd64.deb', url: 'https://example.invalid/r.deb' }] });
+for (const [platform, executable, manualUrl, helperName] of [
+  ['darwin-arm64', '/Applications/Rex Desk.app/Contents/MacOS/rex-desk', 'https://example.invalid/r.dmg', 'mac'],
+  ['linux-x64', '/home/me/Apps/Rex.AppImage', 'https://example.invalid/r.AppImage', 'linux']]) {
+  test(`${helperName}: an update that did not take says so on the next start, with the helper's reason only when it wrote one`, async () => {
+    const { readFileSync: read, writeFileSync: write } = await import('node:fs');
+    const data = temporary(`helper-${helperName}`), folder = path.join(data, 'updates');
+    const open = version => new Updates(data, { version, executable, appImage: executable, key: keys.publicKey, platform, fetcher: fetcher(helperManifest()) });
+    const updates = open('0.2.0'); updates.freeSpace = () => 10 * 2 ** 30;
+    const calls = []; updates.spawner = fakeSpawn(calls);
+    assert.equal((await updates.check()).ready, true);
+    assert.equal(await updates.install(), 'helper');
+    assert.equal(calls[0].file, '/bin/sh');
+    const settings = JSON.parse(read(path.join(folder, 'install-update.json'), 'utf8'));
+    assert.equal(settings.version, '0.3.0'); assert.equal(settings.manual, manualUrl);
+    // Unknown reason: the helper wrote nothing (or only that it is working). It says it did not install, and nothing else.
+    let failed = open('0.2.0').status().installFailed;
+    assert.deepEqual([failed.version, failed.why, failed.helper, failed.manual, failed.stopped], ['0.3.0', 'not-installed', helperName, manualUrl, '']);
+    assert.equal(failed.reason, 'The update did not install.');
+    write(path.join(folder, 'install-update.log'), 'x server: installing 0.3.0\nx server: the installer did not start: spawn EPERM\n');
+    assert.equal(open('0.2.0').status().installFailed.why, 'not-installed', 'never the Windows "did not start"');
+    // The helper's own reason.
+    const reason = helperName === 'mac' ? 'The downloaded update could not be unpacked or moved into place.' : 'The new AppImage could not replace the old one.';
+    write(path.join(folder, 'install-update.log'), `x server: installing 0.3.0\nSwap failed\nhelper: stopped: ${reason}\n`);
+    failed = open('0.2.0').status().installFailed;
+    assert.equal(failed.stopped, reason); assert.equal(failed.reason, `The update stopped: ${reason}`);
+    // A Windows installer's line is not read on a Mac or Linux.
+    write(path.join(folder, 'install-update.log'), 'x installer: stopped: something on Windows\n');
+    assert.equal(open('0.2.0').status().installFailed.stopped, '');
+    // Success: this copy is the new version now, so nothing is said and the record is gone.
+    assert.equal(open('0.3.0').status().installFailed, null);
+    assert.equal(existsSync(path.join(folder, 'install-update.json')), false);
+  });
+}
+
+test('mac and linux helpers write a plain stop reason when they keep the old copy, and nothing when they update', async () => {
+  const { macInstallScript, appImageInstallScript } = await import('../src/updates.js');
+  const mac = macInstallScript({ serverPid: 1, archive: '/u/Rex.app.tar.gz', app: '/Applications/Rex Desk.app', log: '/u/install-update.log' });
+  assert.match(mac, /Cannot write beside \$APP"; echo "helper: stopped: Rex Desk cannot write in the folder it is in\."/);
+  assert.match(mac, /Swap failed, kept the old app"; echo "helper: stopped: The new version could not replace the old one\."/);
+  assert.match(mac, /Unpack failed, kept the old app"; echo "helper: stopped: The downloaded update could not be unpacked or moved into place\."/);
+  assert.match(mac, /echo "Updated \$APP"; else/, 'a good update writes no stop line');
+  const linux = appImageInstallScript({ serverPid: 1, update: '/u/R.appimage', appImage: '/a/R.AppImage', log: '/u/l' });
+  assert.match(linux, /Swap failed, kept the old AppImage"; echo "helper: stopped: The new AppImage could not replace the old one\."/);
+});
+
+test('mac: an app opened from its disk image or a translocated copy is told to move into Applications, and nothing installs', async () => {
+  const { macAppNeedsMove } = await import('../src/updates.js');
+  assert.equal(macAppNeedsMove('/Volumes/Rex Desk/Rex Desk.app'), true);
+  assert.equal(macAppNeedsMove('/private/var/folders/ab/T/AppTranslocation/1234/d/Rex Desk.app'), true);
+  assert.equal(macAppNeedsMove('/Applications/Rex Desk.app'), false);
+  assert.equal(macAppNeedsMove('/Users/me/Applications/Rex Desk.app'), false);
+  const data = temporary('mac-dmg');
+  const updates = new Updates(data, { version: '0.2.0', executable: '/Volumes/Rex Desk/Rex Desk.app/Contents/MacOS/rex-desk', key: keys.publicKey, platform: 'darwin-arm64', fetcher: fetcher(helperManifest()) });
+  updates.freeSpace = () => 10 * 2 ** 30; const calls = []; updates.spawner = fakeSpawn(calls);
+  await updates.check();
+  await assert.rejects(() => updates.install(), /Move Rex Desk into your Applications folder, open it from there, then update\./);
+  assert.equal(calls.length, 0); assert.equal(existsSync(path.join(data, 'updates', 'install-update.json')), false, 'no record, so no false "did not install" later');
+});

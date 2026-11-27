@@ -46,6 +46,11 @@ export function verifyInstaller(bytes, manifest, key = releaseKeys) {
 // "platforms" in latest.json. Suffixes are lower case: a file name is compared in lower case.
 // A Linux copy installed from the .deb has no entry: it lives in /usr and is updated by installing the newer .deb (apt,
 // or the company's own software tool), never by the app itself.
+// The file a person installs by hand when the Mac or Linux update did not take: its name ends with this, in latest.json's downloads.
+export const manualDownloads = { 'darwin-arm64': '.dmg', 'linux-x64': '.appimage' };
+// A Mac app opened from its disk image, or from the read-only copy macOS makes of an app it has not moved yet (App
+// Translocation), cannot replace itself: it has to be moved into Applications first. Both are told by the app's own path.
+export const macAppNeedsMove = app => /^\/Volumes\//.test(String(app || '')) || /\/AppTranslocation\//.test(String(app || ''));
 export const updaters = { 'win32-x64': '-setup.exe', 'darwin-arm64': '.app.tar.gz', 'linux-x64': '.appimage' };
 // The running AppImage file (its own launcher sets APPIMAGE). Without it, a Linux copy came from the .deb.
 export const appImageOf = (env = process.env) => String(env.APPIMAGE || '');
@@ -65,10 +70,10 @@ exec >${quoted(log)} 2>&1
 APP=${quoted(app)}
 tries=0; while kill -0 ${Number(serverPid)} 2>/dev/null && [ $tries -lt 120 ]; do sleep 0.5; tries=$((tries+1)); done
 pkill -f "$APP/Contents/" ; sleep 2
-WORK=$(mktemp -d "$(dirname "$APP")/.rex-desk-update.XXXXXX") || { echo "Cannot write beside $APP"; open "$APP"; exit 1; }
+WORK=$(mktemp -d "$(dirname "$APP")/.rex-desk-update.XXXXXX") || { echo "Cannot write beside $APP"; echo "helper: stopped: Rex Desk cannot write in the folder it is in."; open "$APP"; exit 1; }
 if tar -xzf ${quoted(archive)} -C "$WORK" && NEW=$(find "$WORK" -maxdepth 1 -name '*.app' | head -1) && [ -n "$NEW" ] && mv "$APP" "$WORK/old" ; then
-  if mv "$NEW" "$APP"; then xattr -cr "$APP" 2>/dev/null; echo "Updated $APP"; else mv "$WORK/old" "$APP"; echo "Swap failed, kept the old app"; fi
-else echo "Unpack failed, kept the old app"; fi
+  if mv "$NEW" "$APP"; then xattr -cr "$APP" 2>/dev/null; echo "Updated $APP"; else mv "$WORK/old" "$APP"; echo "Swap failed, kept the old app"; echo "helper: stopped: The new version could not replace the old one."; fi
+else echo "Unpack failed, kept the old app"; echo "helper: stopped: The downloaded update could not be unpacked or moved into place."; fi
 rm -rf "$WORK"
 open "$APP"
 `;
@@ -83,7 +88,7 @@ APP=${quoted(appImage)}
 tries=0; while kill -0 ${Number(serverPid)} 2>/dev/null && [ $tries -lt 120 ]; do sleep 0.5; tries=$((tries+1)); done
 pkill -f "$APP" ; sleep 2
 NEW="$APP.new"
-if cp ${quoted(update)} "$NEW" && chmod 755 "$NEW" && mv -f "$NEW" "$APP"; then echo "Updated $APP"; else rm -f "$NEW"; echo "Swap failed, kept the old AppImage"; fi
+if cp ${quoted(update)} "$NEW" && chmod 755 "$NEW" && mv -f "$NEW" "$APP"; then echo "Updated $APP"; else rm -f "$NEW"; echo "Swap failed, kept the old AppImage"; echo "helper: stopped: The new AppImage could not replace the old one."; fi
 nohup "$APP" >/dev/null 2>&1 &
 `;
 }
@@ -110,12 +115,15 @@ export class Updates {
     if (!settings?.version || !newer(settings.version, this.version)) { rmSync(settingsFile, { force: true }); return null; }
     let log = ''; try { log = readFileSync(path.join(this.directory, 'install-update.log'), 'utf8'); } catch { /* never written */ }
     const installer = String(settings.installer || ''), gone = !installer || !existsSync(installer);
-    const stopped = (log.match(/installer: stopped: (.+)/g) || []).at(-1)?.replace(/^installer: stopped: /, '').trim() || '';
+    const helper = !this.platform.startsWith('win32'), mark = helper ? 'helper: stopped: ' : 'installer: stopped: ';
+    const stopped = (log.match(new RegExp(`${mark}(.+)`, 'g')) || []).at(-1)?.slice(mark.length).trim() || '';
     // The log is best effort, so a missing line proves nothing: "did not start" only when the launch error was written.
-    const why = gone ? 'gone' : !stopped && /server: the installer did not start:/.test(log) ? 'not-started' : 'not-installed';
+    const why = gone ? 'gone' : !helper && !stopped && /server: the installer did not start:/.test(log) ? 'not-started' : 'not-installed';
+    const manual = helper && /^https:\/\//.test(String(settings.manual || '')) ? String(settings.manual) : '';
     const reason = why === 'gone' ? 'The downloaded installer is gone, so the update could not run. Check for updates to download it again.'
       : why === 'not-started' ? 'The installer did not start. Press Install manually to run it yourself.'
         : stopped ? `The installer stopped: ${stopped}` : 'The update did not install. Press Install manually to run the installer yourself.';
+    if (helper) return { version: String(settings.version), why: manual ? 'not-installed' : why, reason: stopped ? `The update stopped: ${stopped}` : 'The update did not install.', stopped, helper: this.platform.startsWith('darwin') ? 'mac' : 'linux', manual, installer: gone ? '' : installer, log: log.trim().split(/\r?\n/).slice(-6).join('\n') };
     return { version: String(settings.version), why, reason, stopped, installer: gone ? '' : installer, log: log.trim().split(/\r?\n/).slice(-6).join('\n') };
   }
   // Writes one line to install-update.log from this server, so the log exists and says what happened even when the installer
@@ -146,6 +154,8 @@ export class Updates {
       const update = manifest.platforms?.[this.platform];
       if (!update) { Object.assign(this.state, { available: null, ready: false }); return this.status(); }
       this.state.available = { version: manifest.version, notes: String(manifest.notes || '').slice(0, 4000), publishedAt: manifest.publishedAt || '' };
+      const ending = manualDownloads[this.platform], manual = ending && (manifest.downloads || []).find(item => String(item?.name || '').toLowerCase().endsWith(ending) && /^https:\/\//.test(String(item?.url || '')));
+      if (manual) this.state.available.manual = String(manual.url);
       await this.download(manifest.version, update);
       this.etag = etag;
     } catch (error) { this.state.error = plainProblem(error, this.directory, this.freeSpace || freeSpace); }
@@ -206,12 +216,16 @@ export class Updates {
     this.note(`installing ${version} from ${this.file}`);
     if (this.platform.startsWith('darwin')) {
       // The executable is "Rex Desk.app/Contents/MacOS/rex-desk"; the app is the folder three levels up.
+      const app = path.posix.resolve(this.executable, '../../..');
+      if (macAppNeedsMove(app)) throw new Error('Rex Desk is running from the disk image or a temporary copy, so it cannot update itself. Move Rex Desk into your Applications folder, open it from there, then update.');
+      this.remember(version, app);
       const helper = path.join(this.directory, 'install-update.sh');
-      writeFileSync(helper, macInstallScript({ serverPid: process.pid, archive: this.file, app: path.resolve(this.executable, '../../..'), log: path.join(this.directory, 'install-update.log') }));
-      spawn('/bin/sh', [helper], { detached: true, stdio: 'ignore' }).unref();
+      writeFileSync(helper, macInstallScript({ serverPid: process.pid, archive: this.file, app, log: path.join(this.directory, 'install-update.log') }));
+      (this.spawner || spawn)('/bin/sh', [helper], { detached: true, stdio: 'ignore' }).unref();
       return 'helper';
     }
     if (this.platform.startsWith('linux')) {
+      this.remember(version, this.executable);
       const helper = path.join(this.directory, 'install-update.sh');
       writeFileSync(helper, appImageInstallScript({ serverPid: process.pid, update: this.file, appImage: this.executable, log: path.join(this.directory, 'install-update.log') }));
       (this.spawner || spawn)('/bin/sh', [helper], { detached: true, stdio: 'ignore' }).unref();
@@ -222,6 +236,12 @@ export class Updates {
     writeFileSync(path.join(this.directory, 'install-update.json'), JSON.stringify({ version, installer: this.file, app: this.executable, at: new Date().toISOString() }));
     await this.launch(folder);
     return 'server';
+  }
+  // Mac and Linux: remembered like on Windows, so the next start can tell when the helper kept the old copy. manual is the
+  // download a person installs by hand then (the disk image or the AppImage).
+  remember(version, app) {
+    const manual = this.state.available?.manual || '';
+    writeFileSync(path.join(this.directory, 'install-update.json'), JSON.stringify({ version, installer: this.file, app, at: new Date().toISOString(), ...(manual ? { manual } : {}) }));
   }
   // Shows the installer of an update that did not install, selected in a visible Explorer window (Finder or the file manager
   // shows its folder), so the person can run it by hand. Resolves { opened: true } once the window's program started, or

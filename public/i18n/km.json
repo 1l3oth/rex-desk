@@ -2956,5 +2956,15 @@
  "Choose an allowed bot and group.": "សូមជ្រើស bot និងក្រុមដែលបានអនុញ្ញាត។",
  "Telegram group linked.": "បានភ្ជាប់ក្រុម Telegram។",
  "Telegram group unlinked.": "បានផ្តាច់ក្រុម Telegram។",
- "Not available": "មិនអាចប្រើបាន"
+ "Not available": "មិនអាចប្រើបាន",
+ "The update stopped: {0}": "ការអាប់ដេតបានឈប់៖ {0}",
+ "The update did not install. Press Install manually to download it and install it yourself.": "ការអាប់ដេតមិនបានដំឡើងទេ។ ចុច «ដំឡើងដោយដៃ» ដើម្បីទាញយក ហើយដំឡើងវាដោយខ្លួនឯង។",
+ "The update did not install. Check for updates to try again.": "ការអាប់ដេតមិនបានដំឡើងទេ។ ពិនិត្យរកការអាប់ដេត ដើម្បីសាកល្បងម្តងទៀត។",
+ "Download the disk image, open it, and drag Rex Desk into Applications.": "ទាញយក disk image បើកវា ហើយអូស Rex Desk ទៅក្នុង Applications។",
+ "Download the new AppImage and use it in place of the old one.": "ទាញយក AppImage ថ្មី ហើយប្រើវាជំនួសឯកសារចាស់។",
+ "Rex Desk is running from the disk image or a temporary copy, so it cannot update itself. Move Rex Desk into your Applications folder, open it from there, then update.": "Rex Desk កំពុងដំណើរការពី disk image ឬពីច្បាប់ចម្លងបណ្តោះអាសន្ន ដូច្នេះវាមិនអាចអាប់ដេតខ្លួនឯងបានទេ។ សូមផ្លាស់ទី Rex Desk ទៅក្នុងថត Applications បើកវាពីទីនោះ រួចអាប់ដេត។",
+ "Rex Desk cannot write in the folder it is in.": "Rex Desk មិនអាចសរសេរក្នុងថតដែលវានៅបានទេ។",
+ "The new version could not replace the old one.": "កំណែថ្មីមិនអាចជំនួសកំណែចាស់បានទេ។",
+ "The downloaded update could not be unpacked or moved into place.": "ការអាប់ដេតដែលបានទាញយក មិនអាចពន្លា ឬដាក់ចូលកន្លែងបានទេ។",
+ "The new AppImage could not replace the old one.": "AppImage ថ្មីមិនអាចជំនួសឯកសារចាស់បានទេ។"
 }
