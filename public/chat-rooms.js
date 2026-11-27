@@ -226,12 +226,12 @@ function roomInfoHtml(ctx, room) {
       ${free.length ? pickerHtml(ctx, { id: 'room-add-pick', label: t('Add people'), placeholder: '+ Add people', searchable: free.length > 6, action: 'room-add', items: free.map(agent => ({ value: agent.id, label: agent.name, hint: `${agent.projectSlug} · ${agent.status?.label || t('Idle')}` })) }) : ''}
       <h3>${t('Telegram room sync')}</h3>
       ${telegramStatus}
-      <ul class="rtelegram-notes">
+      ${telegramChoices.length || telegramLink ? `<ul class="rtelegram-notes">
         <li>${t('Text messages sync both ways with speaker names and reply links.')}</li>
         <li>${t('Photos, files, voice notes, stickers, and other media are not synced.')}</li>
         <li>${t('To receive every group text message (not only @mentions and replies), make the bot an admin or turn off Group Privacy in @BotFather.')}</li>
         <li>${t('Each allowed Telegram group can link to one room at a time.')}</li>
-      </ul>
+      </ul>` : ''}
       ${telegramChoices.length ? `<label class="ra-field rtelegram-field"><span>${t('Allowed bot and group')}</span>${pickerHtml(ctx, { id: 'room-telegram-link', label: t('Allowed bot and group'), value: telegramValue, placeholder: t('Choose an allowed bot and group'), items: [{ value: '', label: t('Not linked') }, ...telegramChoices], remember: false })}</label><div class="rtelegram-actions"><button class="btn small primary" data-action="room-telegram-save">${t('Link Telegram group')}</button>${telegramLink ? `<button class="btn small" data-action="room-telegram-clear">${t('Unlink')}</button>` : ''}</div>` : `<p class="muted small">${t('Add a Telegram bot to this room and allow its group in the agent Connectors tab first.')}</p>`}
       ${roomSharedHtml(ctx, room)}
       <h3>${t`Tasks in this chat`} <span>${mentioned.length}</span></h3>

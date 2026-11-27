@@ -52,7 +52,7 @@ const OAUTH_PROVIDERS = {
     revocationEndpoint: 'https://oauth2.googleapis.com/revoke',
     managePermissionsUrl: 'https://myaccount.google.com/permissions',
     unsupportedUrlMessage: 'This server address is not a supported Google MCP server, so Rex Desk will not use Google sign-in credentials there.',
-    missingMessage: (name = 'Google') => `${name} sign-in needs Google OAuth client credentials (REX_GOOGLE_OAUTH_CLIENT_ID and REX_GOOGLE_OAUTH_CLIENT_SECRET) configured on this computer.`,
+    missingMessage: (name = 'Google') => `${name} sign-in is not set up in this copy of Rex Desk yet. For developers: set REX_GOOGLE_OAUTH_CLIENT_ID and REX_GOOGLE_OAUTH_CLIENT_SECRET, then restart Rex Desk.`,
   },
 };
 const normalizeScopes = value => {
