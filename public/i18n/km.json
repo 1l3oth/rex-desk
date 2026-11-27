@@ -2923,5 +2923,10 @@
  "That name is kept for the shared conversation history. Pick another name.": "ឈ្មោះនោះត្រូវបានរក្សាទុកសម្រាប់ប្រវត្តិសន្ទនារួម។ សូមជ្រើសឈ្មោះផ្សេង។",
  "Removed from Rex Desk only. Nothing was deleted: its folder, with its chats and sign-in, stays at {0}.": "បានដកចេញពី Rex Desk តែប៉ុណ្ណោះ។ គ្មានអ្វីត្រូវបានលុបទេ៖ ថតរបស់វា រួមទាំងការសន្ទនា និងការចូល នៅដដែលនៅ {0}។",
  "This folder shows the same account as another row ({0}). To add a different account, sign out of it in your browser (or pick the other email when it asks), then press Sign in again.": "ថតនេះបង្ហាញគណនីដូចគ្នានឹងជួរមួយទៀត ({0})។ ដើម្បីបន្ថែមគណនីផ្សេង សូមចាកចេញពីគណនីនោះក្នុងកម្មវិធីរុករក (ឬជ្រើសអ៊ីមែលផ្សេងនៅពេលវាសួរ) រួចចុច «ចូលម្ដងទៀត»។",
- "Signing in with another email replaces this folder's sign-in, also for other tools that use this folder.": "ការចូលដោយអ៊ីមែលផ្សេង នឹងជំនួសការចូលរបស់ថតនេះ រួមទាំងសម្រាប់ឧបករណ៍ផ្សេងទៀតដែលប្រើថតនេះផងដែរ។"
+ "Signing in with another email replaces this folder's sign-in, also for other tools that use this folder.": "ការចូលដោយអ៊ីមែលផ្សេង នឹងជំនួសការចូលរបស់ថតនេះ រួមទាំងសម្រាប់ឧបករណ៍ផ្សេងទៀតដែលប្រើថតនេះផងដែរ។",
+ "Signed out here, but {0} could not revoke access remotely.": "បានចាកចេញនៅទីនេះ ប៉ុន្តែ {0} មិនអាចដកសិទ្ធិចូលប្រើពីចម្ងាយបានទេ។",
+ "Remove access in your account settings:": "ដកសិទ្ធិចូលប្រើក្នុងការកំណត់គណនីរបស់អ្នក:",
+ "Remove Rex Desk in that app's account permissions if needed.": "ដក Rex Desk ចេញក្នុងសិទ្ធិគណនីរបស់កម្មវិធីនោះ ប្រសិនបើចាំបាច់។",
+ "Signed out here, but remote revoke failed. Remove access at {0}.": "បានចាកចេញនៅទីនេះ ប៉ុន្តែការដកសិទ្ធិពីចម្ងាយបានបរាជ័យ។ ដកសិទ្ធិចូលប្រើនៅ {0}។",
+ "Signed out here, but remote revoke failed. Remove access in your account permissions.": "បានចាកចេញនៅទីនេះ ប៉ុន្តែការដកសិទ្ធិពីចម្ងាយបានបរាជ័យ។ ដកសិទ្ធិចូលប្រើក្នុងការកំណត់សិទ្ធិគណនីរបស់អ្នក។"
 }
