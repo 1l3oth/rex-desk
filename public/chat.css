@@ -145,7 +145,7 @@ body.live-replying #feed-inner .bubble.typing{display:none}
 .dialog input[type=text]{padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 .dialog .pick{display:flex;gap:8px;align-items:center;color:var(--ink);flex-direction:row;font-size:13px}
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#1e2230;color:#fff;border:1px solid rgba(255,255,255,.14);padding:10px 16px;border-radius:12px;font-size:14px;font-weight:500;line-height:1.4;max-width:min(520px,calc(100vw - 32px));text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
-#toast.on{opacity:1}#toast.bad{background:#b3261e;border-color:rgba(255,255,255,.25);color:#fff}
+#toast.on{opacity:1}#toast.act{pointer-events:auto;text-align:left}#toast .toast-act{display:block;margin:8px 0 0 auto;padding:4px 12px;border-radius:6px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:13px;cursor:pointer}#toast .toast-act:hover{background:rgba(255,255,255,.22)}#toast.bad{background:#b3261e;border-color:rgba(255,255,255,.25);color:#fff}
 
 @media (max-width:760px){.chat-shell{grid-template-columns:1fr}.rail{display:none}.chat-shell.show-rail .rail{display:flex}.chat-shell.show-rail .stage{display:none}}
 

@@ -147,6 +147,29 @@ jobs:
           VERSION: ${{ inputs.version }}
         shell: bash
         run: node desktop/version.mjs "$VERSION"
+      # Mac: macOS keeps the microphone permission per app identity (its designated requirement). An ad hoc ("-") build's
+      # identity is its code hash, new with every build, so each update lost the permission. Every build is signed with the
+      # same self-signed certificate instead (MAC_SELF_SIGN_P12 / MAC_SELF_SIGN_PASSWORD), so the requirement stays
+      # "identifier com.rexdesk.desktop and certificate leaf = <this certificate>" across updates. It is imported into a
+      # throwaway keychain; APPLE_SIGNING_IDENTITY then replaces the "-" of tauri.conf.json. Without the secrets the build
+      # stays ad hoc, with a warning.
+      - name: Load the Mac signing certificate
+        if: runner.os == 'macOS'
+        env:
+          P12: ${{ secrets.MAC_SELF_SIGN_P12 }}
+          P12_PASSWORD: ${{ secrets.MAC_SELF_SIGN_PASSWORD }}
+        run: |
+          if [ -z "$P12" ] || [ -z "$P12_PASSWORD" ]; then echo "::warning::No MAC_SELF_SIGN_P12 secret: the Mac app is signed ad hoc, so macOS asks for the microphone again after every update."; exit 0; fi
+          keychain="$RUNNER_TEMP/rex-sign.keychain-db"; keypass=$(openssl rand -hex 16)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/rex-sign.p12"
+          security create-keychain -p "$keypass" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keypass" "$keychain"
+          security import "$RUNNER_TEMP/rex-sign.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keypass" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/rex-sign.p12"
+          if security find-identity -p codesigning "$keychain" | grep -q "Rex Desk Self Signed"; then echo "APPLE_SIGNING_IDENTITY=Rex Desk Self Signed" >> "$GITHUB_ENV"; else echo "::warning::The Mac signing certificate did not load: the app is signed ad hoc."; fi
       # stage.mjs copies this Node and the server into the payload; tauri build packs it into the installer.
       - run: npm run build -- --bundles ${{ matrix.bundle }}
         working-directory: desktop
@@ -168,9 +191,11 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           codesign --verify --deep --strict --verbose=2 "desktop/src-tauri/target/release/bundle/macos/Rex Desk.app"
-          codesign -dv "desktop/src-tauri/target/release/bundle/macos/Rex Desk.app" 2>&1 | grep -E "Signature|Identifier|Sealed"
-          # Tauri signs the app with Hardened Runtime, which blocks the microphone unless the app carries this entitlement.
+          codesign -dv "desktop/src-tauri/target/release/bundle/macos/Rex Desk.app" 2>&1 | grep -E "Signature|Identifier|Sealed|Authority|flags="
+          # The requirement macOS keeps the microphone permission under, and the entitlement that lets the app use the mic.
+          codesign -d -r- "desktop/src-tauri/target/release/bundle/macos/Rex Desk.app" 2>&1 | grep designated
           codesign -d --entitlements - "desktop/src-tauri/target/release/bundle/macos/Rex Desk.app" 2>&1 | grep -q audio-input || { echo "::error::The Mac app has no microphone entitlement."; exit 1; }
+          if [ -n "$APPLE_SIGNING_IDENTITY" ]; then codesign -d -r- "desktop/src-tauri/target/release/bundle/macos/Rex Desk.app" 2>&1 | grep -q "certificate leaf" || { echo "::error::The Mac app is not signed with the Rex Desk certificate."; exit 1; }; fi
       # The Mac app cannot update itself from a .dmg; it downloads this packed copy of the app and swaps it in.
       - name: Pack the Mac app for self-update
         if: runner.os == 'macOS'

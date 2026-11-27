@@ -9,7 +9,7 @@ const ICON = {
   help: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.2 9a2.8 2.8 0 0 1 5.4 1c0 1.8-2.6 2.2-2.6 4"/><path d="M12 17h.01"/></svg>',
 };
 import { pickerHtml } from '/chat-pick.js';
-import { micProblem, openMicrophone, startRecorder, transcribe, wavFrom } from '/recorder.js';
+import { micAction, micProblem, openMicrophone, startRecorder, transcribe, wavFrom } from '/recorder.js';
 import { askConfirm } from './confirm.js';
 import { LIVE_EVERY_MS, livePieces, finalPass, finalChunks, voicedSeconds, looksTruncated, pickFinal, joinWindows, withinBudget, WINDOWED_FINAL_BUDGET_MS, needsWarm } from '/voice-live.js';
 const EFFORT_LABEL = { low: t('Low'), medium: t('Medium'), high: t('High'), xhigh: t('Extra high'), max: t('Max') };
@@ -556,7 +556,7 @@ async function toggleMic(ctx) {
   if (await browserDictate(ctx)) return;
   warmVoice(ctx);
   let stream; const start = micStarts;
-  try { stream = await openMicrophone(); } catch (error) { if (start === micStarts) ctx.toast(micProblem(error), true); return; }
+  try { stream = await openMicrophone(); } catch (error) { if (start === micStarts) ctx.toast(micProblem(error), true, micAction(error)); return; }
   if (start !== micStarts) { stream.getTracks().forEach(track => track.stop()); return; }
   listening = startRecorder(stream, { onQuiet: () => void finishMic(ctx) });
   liveLocal(ctx, listening);
@@ -631,11 +631,11 @@ export async function voiceTurn(ctx, { onState = () => {} } = {}) {
   if (browserSpeech !== 'no') {
     const started = await browserTurn(ctx, onState, alive);
     if (started === 'started' || started === 'cancelled') return true;
-    if (started?.blocked) { if (!alive()) return true; ctx.toast(micProblem(started.blocked), true); return false; } // a failure after a switch is a cancel
+    if (started?.blocked) { if (!alive()) return true; ctx.toast(micProblem(started.blocked), true, micAction(started.blocked)); return false; } // a failure after a switch is a cancel
   }
   warmVoice(ctx);
   let stream;
-  try { stream = await openMicrophone(); } catch (error) { if (!alive()) return true; ctx.toast(micProblem(error), true); return false; }
+  try { stream = await openMicrophone(); } catch (error) { if (!alive()) return true; ctx.toast(micProblem(error), true, micAction(error)); return false; }
   if (!alive()) { stream.getTracks().forEach(track => track.stop()); return true; }
   onState('listening');
   const recording = startRecorder(stream, { onQuiet: () => void finish(), onLevel: level => hearLevel(Math.min(1, level * 6)), longest: 90000, pause: 1800 });
@@ -682,7 +682,7 @@ async function startHold(ctx) {
   }
   warmVoice(ctx);
   let stream;
-  try { stream = await openMicrophone(); } catch (error) { hold.active = hold.pending = hold.releasedEarly = false; if (start === micStarts) ctx.toast(micProblem(error), true); return; }
+  try { stream = await openMicrophone(); } catch (error) { hold.active = hold.pending = hold.releasedEarly = false; if (start === micStarts) ctx.toast(micProblem(error), true, micAction(error)); return; }
   if (start !== micStarts) { hold.active = hold.pending = hold.releasedEarly = false; stream.getTracks().forEach(track => track.stop()); return; }
   // While Space is held, quiet does not end the recording; only letting go does (or a minute at most).
   const recording = startRecorder(stream, { onQuiet: () => { if (performance.now() - recording.started > 60000) void finishMic(ctx); } });
@@ -907,6 +907,6 @@ async function voiceDialog(ctx) {
       busy = false; draw(); return;
     }
     try { recording = startRecorder(await openMicrophone(), { onQuiet: () => {} }); results = null; draw(); }
-    catch (error) { toast(micProblem(error), true); }
+    catch (error) { toast(micProblem(error), true, micAction(error)); }
   });
 }

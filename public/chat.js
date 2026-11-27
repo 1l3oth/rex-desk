@@ -95,9 +95,11 @@ async function api(path, { method = 'GET', data, retry = false, timeout = 0 } = 
   return body;
 }
 let toastTimer;
-function toast(text, bad = false) {
-  const box = document.getElementById('toast'); box.textContent = text; box.className = `on${bad ? ' bad' : ''}`;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { box.className = ''; }, 3500);
+// action { label, url }: a button after the text (like Open microphone settings); the toast then stays longer and can be clicked.
+function toast(text, bad = false, action = null) {
+  const box = document.getElementById('toast'); box.textContent = text; box.className = `on${bad ? ' bad' : ''}${action ? ' act' : ''}`;
+  if (action) { const button = document.createElement('button'); button.type = 'button'; button.className = 'toast-act'; button.textContent = action.label; button.addEventListener('click', () => { window.open(action.url, '_blank'); box.className = ''; }); box.append(button); }
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { box.className = ''; }, action ? 15000 : 3500);
 }
 
 const workingStates = ['starting', 'running', 'queued', 'waiting', 'verifying'];

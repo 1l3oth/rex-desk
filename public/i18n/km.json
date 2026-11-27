@@ -2966,5 +2966,8 @@
  "Rex Desk cannot write in the folder it is in.": "Rex Desk មិនអាចសរសេរក្នុងថតដែលវានៅបានទេ។",
  "The new version could not replace the old one.": "កំណែថ្មីមិនអាចជំនួសកំណែចាស់បានទេ។",
  "The downloaded update could not be unpacked or moved into place.": "ការអាប់ដេតដែលបានទាញយក មិនអាចពន្លា ឬដាក់ចូលកន្លែងបានទេ។",
- "The new AppImage could not replace the old one.": "AppImage ថ្មីមិនអាចជំនួសឯកសារចាស់បានទេ។"
+ "The new AppImage could not replace the old one.": "AppImage ថ្មីមិនអាចជំនួសឯកសារចាស់បានទេ។",
+ "The Mac blocked the microphone for Rex Desk. Press Open microphone settings and turn Rex Desk on. If Rex Desk is already on, remove it with the minus button, then reopen Rex Desk and press Allow.": "Mac បានរារាំងមីក្រូហ្វូនសម្រាប់ Rex Desk។ ចុច «បើកការកំណត់មីក្រូហ្វូន» ហើយបើក Rex Desk។ ប្រសិនបើ Rex Desk បានបើករួចហើយ សូមដកវាចេញដោយប៊ូតុងដក (-) រួចបើក Rex Desk ម្តងទៀត ហើយចុច Allow។",
+ "Rex Desk could not use the microphone ({0}: {1}). Try again.": "Rex Desk មិនអាចប្រើមីក្រូហ្វូនបានទេ ({0}: {1})។ សាកម្តងទៀត។",
+ "Open microphone settings": "បើកការកំណត់មីក្រូហ្វូន"
 }

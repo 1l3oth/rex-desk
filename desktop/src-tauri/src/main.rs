@@ -207,6 +207,12 @@ fn open_link(app: &tauri::AppHandle, url: tauri::Url, features: tauri::webview::
         }
         return tauri::webview::NewWindowResponse::Deny;
     }
+    // Mac: "Open microphone settings" (recorder.js) hands macOS the Microphone page of Privacy & Security. Only that page.
+    #[cfg(target_os = "macos")]
+    if url.scheme() == "x-apple.systempreferences" && url.as_str().starts_with("x-apple.systempreferences:com.apple.preference.security") {
+        let _ = Command::new("open").arg(url.as_str()).spawn();
+        return tauri::webview::NewWindowResponse::Deny;
+    }
     let own = url.host_str() == Some("127.0.0.1") && url.port() == Some(4317);
     if !own {
         if matches!(url.scheme(), "http" | "https" | "mailto") {
