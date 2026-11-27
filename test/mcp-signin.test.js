@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { McpSignIn, SIGN_IN_HELP, emailFromIdToken } from '../src/mcp-signin.js';
+import { McpSignIn, SIGN_IN_HELP, emailFromIdToken, privateHost } from '../src/mcp-signin.js';
 import { Toolbox, wantsSignIn } from '../src/toolbox.js';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
@@ -447,4 +447,10 @@ test('toolbox handles HTTP 401 and isError JSON 401/UNAUTHENTICATED on tools/cal
   assert.equal(markedRejected, true);
   assert.equal(rejectedBox.failed.get('googledrive')?.signIn, true);
   await Promise.all([toolbox.closeAll(), rejectedBox.closeAll()]);
+});
+
+// PR #29 review: Tailscale and carrier NAT addresses (100.64.0.0/10) are the person's own network, never a public sign-in target.
+test('the shared address space 100.64.0.0/10 counts as private, its neighbours stay public', () => {
+  for (const host of ['100.64.0.1', '100.100.100.100', '100.127.255.254', '::ffff:100.101.1.2', '[::ffff:6464:1]', '0.0.0.1', 'fd7a:115c:a1e0::1']) assert.equal(privateHost(host), true, host);
+  for (const host of ['100.63.255.255', '100.128.0.1', '8.8.8.8', 'www.googleapis.com']) assert.equal(privateHost(host), false, host);
 });
