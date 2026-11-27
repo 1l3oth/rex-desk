@@ -191,7 +191,7 @@ const LOOP_REST = 10 * 60000;
 // the new session introduce itself again instead of answering, so handoffs leave it out. The flag, not the words, marks it.
 const isGreeting = event => event.kind === 'human-message' && event.greeting === true;
 export class Desk {
-  constructor(store, { root, runnerFactory, fetcher, agentCommand, jevFetcher, namingFetcher, namingCommand, queryModel, imageFetcher = fetch, memoryDirectory, peerTransport, netFetcher, netJudge, toolbox, ownRuntime = false, diskWatch = false, threadHere } = {}) {
+  constructor(store, { root, runnerFactory, fetcher, agentCommand, jevFetcher, namingFetcher, namingCommand, queryModel, imageFetcher = fetch, memoryDirectory, peerTransport, tailscale, netFetcher, netJudge, toolbox, ownRuntime = false, diskWatch = false, threadHere } = {}) {
     this.threadHere = threadHere; this.store = store; this.root = root; this.runnerFactory = runnerFactory; this.namingFetcher = namingFetcher; this.namingCommand = namingCommand; this.imageFetcher = imageFetcher;
     this.agents = new AgentProfiles(store, agentCommand ? { run: agentCommand } : {});
     this.localAi = new LocalAi(store);
@@ -218,7 +218,7 @@ export class Desk {
     this.evidence = new Evidence(store, runId => this.run(runId), (runId, kind, data) => {
       store.event(runId, kind, data);
     }, () => this.mcpUrl);
-    this.peers = new Peers(this, { transport: peerTransport });
+    this.peers = new Peers(this, { transport: peerTransport, tailscale });
     this.team = new Team(this);
     this.schedules = new Schedules(store, this);
     this.notes = new AgentNotes(this);

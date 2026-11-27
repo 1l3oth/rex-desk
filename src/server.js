@@ -200,7 +200,7 @@ const settled = (promise, ms = SIGN_IN_POLL_MS) => Promise.race([promise, new Pr
 // finish there, and gets no sign-in link.
 const signInsFor = (desk, response) => desk.mcpSignIns().map(item => response.rexRemote ? { ...item, link: '', elsewhere: true } : item);
 
-export async function createApp({ dataDirectory, port = defaultPort(), runnerFactory, fetcher, agentCommand, imageFetcher = fetch, jevFetcher, namingFetcher, cloudClientFactory, accountFetcher, accountApi, requireAccount = !process.env.NODE_TEST_CONTEXT, ownDatabase = process.env.REX_DESK_OWN_DATABASE === '1', updateOptions, catchUp = false, computerFactory, voiceFactory, anywhereFactory, awakeFactory, peerFetcher } = {}) {
+export async function createApp({ dataDirectory, port = defaultPort(), runnerFactory, tailscale, fetcher, agentCommand, imageFetcher = fetch, jevFetcher, namingFetcher, cloudClientFactory, accountFetcher, accountApi, requireAccount = !process.env.NODE_TEST_CONTEXT, ownDatabase = process.env.REX_DESK_OWN_DATABASE === '1', updateOptions, catchUp = false, computerFactory, voiceFactory, anywhereFactory, awakeFactory, peerFetcher } = {}) {
   // Cloud backup comes with a Rex Desk account (a paid plan later): a database address and key typed by hand, or a Turso
   // account of the person's own, are turned off unless this copy is started with REX_DESK_OWN_DATABASE=1.
   const ACCOUNT_ONLY = 'Cloud backup comes with your Rex Desk account. Turn it on in Settings, Backup and updates.';
@@ -279,7 +279,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   async function openSession(entry, vaultKey, { staySignedIn = false, remembered = false } = {}) {
     if (bootStage) bootStage = 'Opening your chats and agents';
     const store = accounts ? new Store(accounts.directory(entry), { key: vaultKey, auth: { name: entry.email, kdf: entry.kdf, sealedKey: entry.sealedKey }, cloud }) : new Store(dataRoot, { cloud });
-    const desk = new Desk(store, { root, runnerFactory, fetcher, agentCommand, jevFetcher, namingFetcher, imageFetcher, ownRuntime: installedServer(root, dataDirectory), diskWatch: installedServer(root, dataDirectory) });
+    const desk = new Desk(store, { root, runnerFactory, tailscale, fetcher, agentCommand, jevFetcher, namingFetcher, imageFetcher, ownRuntime: installedServer(root, dataDirectory), diskWatch: installedServer(root, dataDirectory) });
     if (address) startDesk(desk, store);
     desk.computer = computer;
     desk.commander = new Commander(computer, { apiKey: () => desk.jev.apiKey(), model: () => store.config().jev?.model, settings: () => store.config().control || {},
@@ -763,6 +763,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const input = await body(request);
         if (input.action === 'rename') return json(response, 200, desk.peers.rename(input.name));
         if (input.action === 'remote') return json(response, 200, desk.peers.setRemote(input.on));
+        // The phone's private https address: check (read only), make it, or turn off the one Rex Desk made.
+        if (input.action === 'https-check') { await desk.peers.https.check(); return json(response, 200, desk.peers.status(desk.port)); }
+        if (input.action === 'https-on') { await desk.peers.https.create(); return json(response, 200, desk.peers.status(desk.port)); }
+        if (input.action === 'https-off') { await desk.peers.https.remove(); return json(response, 200, desk.peers.status(desk.port)); }
         if (input.action === 'join') return json(response, 200, desk.peers.join(input.key));
         if (input.action === 'add') return json(response, 200, await desk.peers.add(input.url));
         if (input.action === 'remove') return json(response, 200, desk.peers.remove(input.id));

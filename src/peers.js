@@ -14,6 +14,7 @@ import { MERGED_FILES, mergeNotes, mergeForgotten, parseNotes, noteKey } from '.
 // Whether a notes page holds a note that matches.
 const parseNotesHas = (text, match) => [...parseNotes(text).sections.values()].some(items => items.some(line => match(noteKey(line))));
 import { execFile } from 'node:child_process';
+import { PhoneHttps } from './phone-https.js';
 
 const now = () => new Date().toISOString();
 const STALE_CHAT_MS = 24 * 3600000;
@@ -56,9 +57,11 @@ const same = (left, right) => { const a = Buffer.from(String(left || '')), b = B
 const cleanUrl = value => { const text = String(value || '').trim().replace(/\/+$/, ''); const url = new URL(/^https?:\/\//i.test(text) ? text : `http://${text}`); if (!url.port) url.port = '4317'; return `${url.protocol}//${url.host}`; };
 
 export class Peers {
-  constructor(desk, { transport } = {}) {
+  constructor(desk, { transport, tailscale } = {}) {
     this.desk = desk; this.store = desk.store; this.live = new Map(); this.timers = new Map(); this.notes = new Map();
     this.transport = transport || ((peer, method, route, data) => this.http(peer, method, route, data));
+    // The phone's https address (Devices, Advanced): made, checked and turned off here; tailscale is a fake command in tests.
+    this.https = new PhoneHttps({ store: this.store, port: () => this.port, ...(tailscale ? { run: tailscale } : {}), onAddress: url => { this.secure = url; } });
   }
   get self() { return { id: this.store.nodeId, name: this.settings().name || os.hostname() }; }
   settings() { return this.store.get('peers', 'main') || { name: '', remote: false, peers: [], cursors: {}, files: {} }; }
@@ -114,7 +117,7 @@ export class Peers {
   status(port) {
     const settings = this.settings();
     // named: the person gave this computer a name. A new computer has none yet and asks for one (Home, Work...).
-    return { self: { ...this.self, named: Boolean(settings.name), addresses: port ? this.addresses(port) : [] }, remote: Boolean(settings.remote), key: this.key(), tailscale: tailscaleAddresses().length > 0,
+    return { self: { ...this.self, named: Boolean(settings.name), addresses: port ? this.addresses(port) : [] }, remote: Boolean(settings.remote), https: this.https.view(), key: this.key(), tailscale: tailscaleAddresses().length > 0,
       peers: [...settings.peers.map(peer => ({ id: peer.id, name: peer.name, url: peer.url, online: this.online(peer.id), via: this.direct(peer.id) ? 'tailscale' : this.seen(peer.id) ? 'turso' : '', lastSeen: this.live.get(peer.id)?.at ? new Date(this.live.get(peer.id).at).toISOString() : peer.lastSeen || '', error: peer.error || '' })),
         ...[...(this.cloudSeen || new Map()).values()].filter(row => !settings.peers.some(peer => peer.id === row.node)).map(row => ({ id: row.node, name: row.name, url: 'through Turso', online: this.seen(row.node), via: 'turso', lastSeen: new Date(this.lastHeard(row.node) || row.at).toISOString(), error: '' }))],
       // Whether this computer joined the account's shared space when the person signed in, and why not if it did not.
@@ -850,7 +853,7 @@ export class Peers {
       }
       // While another computer is on that sends no notes, its agents' state is read every LOOK_MS (one small row per computer).
       else if (cloud && (this.timers.get('look') || 0) <= Date.now() && (linked ? this.quietPeer() : [...(this.cloudSeen?.keys() || [])].some(node => this.seen(node)))) { this.timers.set('look', Date.now() + LOOK_MS); await bounded(() => this.presence({ write: false })); }
-      if ((this.timers.get('secure') || 0) <= Date.now()) { this.timers.set('secure', Date.now() + 300000); this.refreshSecure(); }
+      if ((this.timers.get('secure') || 0) <= Date.now()) { this.timers.set('secure', Date.now() + 300000); void this.https.check(); }
     };
     // A note runs the next tick at once, so a change from another computer shows here within a moment, not at the next second.
     const run = () => { if (this.ticking) { this.again = true; return; } this.ticking = true; void tick().finally(() => { this.ticking = false; if (this.again) { this.again = false; run(); } }); };

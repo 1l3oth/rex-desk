@@ -846,6 +846,8 @@ button.cn-main{cursor:pointer}
 .dv-warn{margin:0;color:var(--warn);font-size:12.5px}
 .dv-adv summary{cursor:pointer;padding:2px 0}.dv-adv[open] summary{margin-bottom:6px}
 .dv-field{flex-wrap:wrap}.dv-field>.dv-warn{flex-basis:100%}
+.dv-https{flex-basis:100%;padding-left:46px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.dv-https>span{flex:1;min-width:200px}
+@media (max-width:640px){.dv-https{padding-left:0}}
 .dv-label{flex:0 0 200px;font-size:13.5px}
 .dv-line{flex:1;min-width:220px;display:flex;gap:8px;align-items:center}.dv-line input{flex:1;min-width:0;padding:5px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font-size:13px}.dv-line input:focus{border-color:var(--accent);outline:0}
 .dv-ts{flex-basis:100%;display:flex;gap:14px;align-items:center;padding:4px 0 2px 46px}
