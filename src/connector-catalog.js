@@ -17,6 +17,13 @@ const FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'publ
 let cached = null;
 // An item marked "hidden" is left out everywhere (picker, Market, check and save) until it can really connect.
 export function loadCatalog(file = FILE) { if (!cached || file !== FILE) { const raw = JSON.parse(readFileSync(file, 'utf8')), data = { ...raw, items: (raw.items || []).filter(item => !item.hidden) }; if (file !== FILE) return data; cached = data; } return cached; }
+// An app that waits only for a sign-in Rex Desk does not ship yet (Google Drive) is ready on a computer whose developer set up
+// their own OAuth client for it; everyone else sees it as Later and cannot start a setup that ends at a missing client.
+export function readyItem(item, { env = process.env, oauthClients = {} } = {}) {
+  if (!item || item.phase === 1 || item.connect?.kind !== 'remote-mcp' || !item.connect?.oauth?.provider) return item;
+  return preRegisteredOAuthClient({ provider: item.connect.oauth.provider, url: item.connect.url, env, oauthClients })?.client ? { ...item, phase: 1 } : item;
+}
+export const readyCatalog = (catalog = loadCatalog(), options = {}) => ({ ...catalog, items: catalog.items.map(item => readyItem(item, options)) });
 export const catalogItem = (id, catalog = loadCatalog()) => catalog.items.find(item => item.id === id) || null;
 export function catalogItemByUrl(url, catalog = loadCatalog()) {
   const target = addressOf({ url }).replace(/\/$/, '');
@@ -118,6 +125,7 @@ async function probeOAuth(item, config, { fetcher, resolver, env, oauthClients, 
 export async function probe(item, input = {}, { connect = connectServer, fetcher, resolver, env = process.env, oauthClients = {} } = {}) {
   const httpFetch = fetcher || fetch;
   if (!item) return result(false, '', { error: 'Rex Desk does not know that app.' });
+  item = readyItem(item, { env, oauthClients });
   if (item.phase !== 1) return result(false, '', { error: item.note || 'Not ready to connect yet.' });
   let values; try { values = readValues(item, input); } catch (error) { return result(false, '', { error: error.message }); }
   const { kind } = item.connect;

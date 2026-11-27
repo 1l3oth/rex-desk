@@ -74,7 +74,7 @@ function ffmpegPath() {
 }
 import { ORBIT_URL, orbitDeviceStart, orbitDevicePoll } from './orbit.js';
 import { catalog as connectorCatalog, connections as connectionList, connector as connectorOf } from './connectors.js';
-import { loadCatalog, catalogItem, catalogItemByUrl, probe as probeConnector, saveConnector, catalogConnections, removeCatalogConnection } from './connector-catalog.js';
+import { loadCatalog, readyCatalog, catalogItem, catalogItemByUrl, probe as probeConnector, saveConnector, catalogConnections, removeCatalogConnection } from './connector-catalog.js';
 import { TelegramBridge } from './telegram.js';
 import { AgentBots } from './agent-bots.js';
 import { addressOf } from './mcp-signin.js';
@@ -1136,7 +1136,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         await Promise.race([Promise.all(remote.filter(([name]) => !desk.toolbox.failed.has(name)).map(([name, item]) => desk.toolbox.toolsOf(name, item))), new Promise(resolve => setTimeout(resolve, 6000).unref?.())]);
         const config = store.publicConfig(), account = desk.orbitAccount();
         return json(response, 200, { ...connectorCatalog(), connections: connectionList(config).map(item => ({ ...item, hasKey: Boolean(config.sources.find(source => source.id === item.id)?.hasKey) })),
-          accounts: account?.token ? [{ connectorId: 'orbit', since: account.at || '' }] : [], catalog: loadCatalog(), links: catalogConnections({ toolbox: desk.toolbox, store }), signIns: signInsFor(desk, response) });
+          accounts: account?.token ? [{ connectorId: 'orbit', since: account.at || '' }] : [], catalog: readyCatalog(), links: catalogConnections({ toolbox: desk.toolbox, store }), signIns: signInsFor(desk, response) });
       }
       // The catalog (connector-catalog.js): check connects for real and saves nothing; add checks again and saves only when it passes.
       const catalogMatch = url.pathname.match(/^\/api\/connectors\/catalog\/([a-z0-9-]+)(\/probe)?$/);
