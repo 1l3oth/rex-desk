@@ -20,7 +20,8 @@ const newCode = () => Array.from({ length: 6 }, () => ALPHABET[randomInt(ALPHABE
 const clip = (text, size = 3800) => { const value = String(text ?? ''); return value.length > size ? `${value.slice(0, size - 1)}…` : value; };
 const splitTelegramText = value => {
   const text = String(value || ''), chunks = [];
-  for (let rest = text; rest.length > 3800;) {
+  let rest = text;
+  while (rest.length > 3800) {
     let cut = rest.lastIndexOf('\n', 3800); if (cut < 1200) cut = rest.lastIndexOf(' ', 3800); if (cut < 1200) cut = 3800;
     chunks.push(rest.slice(0, cut)); rest = rest.slice(cut).trimStart();
   }
