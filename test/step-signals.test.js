@@ -19,6 +19,12 @@ function setup() {
 }
 // A worker run is the simplest current-task carrier: sessionTask reads run.taskId straight.
 const workerRun = (store, taskId, agentId = '') => { const id = `worker-${taskId}`; store.put('run', id, { id, role: 'worker', taskId, ...(agentId ? { specialistId: agentId } : {}), state: 'running' }); return id; };
+const chatRun = (store, agentId) => { const id = `run-${agentId}-chat`; store.put('run', id, { id, role: 'specialist', specialistId: agentId, state: 'finished' }); return id; };
+// Put a task on a given step and mark it as the agent's picked chat work, so that agent's chat run is current on it.
+const onStepFor = (desk, store, task, stepId, agentId, builtBy = '') => {
+  desk.localTasks.moveStep(task.id, stepId, { steps: desk.memory.playbook('shop').steps });
+  store.put('task', task.id, { ...store.get('task', task.id), chatWork: { agentId, at: now(), pickedAt: now() }, ...(builtBy ? { review: { builtBy } } : {}) });
+};
 
 test('default tracks carry a sensible signal per step, and an old saved step with none falls back to owner', async () => {
   const { desk } = setup();
@@ -147,4 +153,79 @@ test('desk_step moves the step for its owner, sends it back with round 2, and re
   desk.localTasks.moveStep(task.id, steps[3].id, { steps }); // Review (owner "reviewer")
   // A plain worker does not own the reviewer step: refused.
   assert.throws(() => desk.stepByOwner(run, {}), /owned by reviewer/);
+});
+
+test('a reviewer verdict: approved moves Review on, changes sends it back to Build as round 2 with a note and commit', async () => {
+  const { desk, store } = setup();
+  const reviewer = desk.specialists.create({ name: 'Code Reviewer', projectSlug: 'shop' });
+  const dev = desk.specialists.create({ name: 'Dev', projectSlug: 'shop' });
+  const steps = desk.memory.playbook('shop').steps; // ... Build(2, tests), Review(3, review)
+  const chat = chatRun(store, reviewer.id);
+
+  // Approved: Review -> Your OK, the verdict and its commit are kept.
+  const good = await desk.localTasks.create({ title: 'Login', project: 'shop' });
+  onStepFor(desk, store, good, steps[3].id, reviewer.id, dev.id);
+  const approved = desk.reviewVerdict(chat, { result: 'approved', commit: 'abc123' });
+  assert.equal(approved.to, 'Your OK');
+  assert.equal(desk.localTasks.taskStep(store.get('task', good.id), steps).name, 'Your OK');
+  assert.equal(store.get('task', good.id).review.result, 'approved');
+  assert.equal(store.get('task', good.id).review.commit, 'abc123');
+
+  // Changes: Review -> Build. The task was on Build (round 1) before Review, so a reject brings it back as round 2.
+  const bad = await desk.localTasks.create({ title: 'Signup', project: 'shop' });
+  desk.localTasks.moveStep(bad.id, steps[2].id, { steps }); // Build, round 1
+  onStepFor(desk, store, bad, steps[3].id, reviewer.id, dev.id);
+  const changes = desk.reviewVerdict(chat, { result: 'changes', note: 'handle the empty field' });
+  assert.equal(changes.to, 'Build');
+  const resolved = desk.localTasks.taskStep(store.get('task', bad.id), steps);
+  assert.equal(resolved.name, 'Build');
+  assert.equal(resolved.round, 2);
+  assert.equal(store.get('task', bad.id).review.note, 'handle the empty field');
+
+  // A second reject after another Build -> Review brings it back as round 3, still the same Build row, never a new one.
+  onStepFor(desk, store, bad, steps[3].id, reviewer.id, dev.id); // back on Review (its round 2)
+  desk.reviewVerdict(chat, { result: 'changes', note: 'still empty on submit' });
+  const again = desk.localTasks.taskStep(store.get('task', bad.id), steps);
+  assert.equal(again.name, 'Build');
+  assert.equal(again.round, 3);
+  // Still one Build row and one Review row in history, just higher rounds (no duplicate steps invented).
+  assert.equal(new Set(store.get('task', bad.id).stepHistory.map(move => move.to)).size, 2);
+});
+
+test('a verdict is refused for the wrong agent, a self-approval, no clear reviewer, a non-review step and no current task', async () => {
+  const { desk, store } = setup();
+  const reviewer = desk.specialists.create({ name: 'Code Reviewer', projectSlug: 'shop' });
+  const dev = desk.specialists.create({ name: 'Dev', projectSlug: 'shop' });
+  const steps = desk.memory.playbook('shop').steps;
+
+  // Wrong agent: Dev is not the reviewer.
+  const t1 = await desk.localTasks.create({ title: 'A', project: 'shop' });
+  onStepFor(desk, store, t1, steps[3].id, dev.id, reviewer.id);
+  assert.throws(() => desk.reviewVerdict(chatRun(store, dev.id), { result: 'approved' }), /Only Code Reviewer/);
+
+  // Self-approval: the reviewer built this one.
+  const t2 = await desk.localTasks.create({ title: 'B', project: 'shop' });
+  onStepFor(desk, store, t2, steps[3].id, reviewer.id, reviewer.id);
+  assert.throws(() => desk.reviewVerdict(chatRun(store, reviewer.id), { result: 'approved' }), /your own task/);
+
+  // Non-review step: the task is on Build.
+  const t3 = await desk.localTasks.create({ title: 'C', project: 'shop' });
+  onStepFor(desk, store, t3, steps[2].id, reviewer.id, dev.id);
+  assert.throws(() => desk.reviewVerdict(chatRun(store, reviewer.id), { result: 'approved' }), /not a review step/);
+
+  // No current task: an agent whose run carries no single task.
+  const idle = desk.specialists.create({ name: 'Idle', projectSlug: 'shop' });
+  assert.throws(() => desk.reviewVerdict(chatRun(store, idle.id), { result: 'approved' }), /nothing to review/);
+});
+
+test('with no single clear reviewer, a verdict refuses plainly and moves nothing', async () => {
+  const { desk, store } = setup();
+  // Two agents both look like reviewers: no single clear one.
+  const one = desk.specialists.create({ name: 'Code Reviewer', projectSlug: 'shop' });
+  desk.specialists.create({ name: 'Design Reviewer', projectSlug: 'shop' });
+  const steps = desk.memory.playbook('shop').steps;
+  const task = await desk.localTasks.create({ title: 'A', project: 'shop' });
+  onStepFor(desk, store, task, steps[3].id, one.id, 'someone');
+  assert.throws(() => desk.reviewVerdict(chatRun(store, one.id), { result: 'approved' }), /no single clear reviewer/i);
+  assert.equal(desk.localTasks.taskStep(store.get('task', task.id), steps).name, 'Review', 'nothing moved');
 });

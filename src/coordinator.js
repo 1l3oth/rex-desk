@@ -2080,8 +2080,66 @@ ${asked}` : STUCK_PROMPT;
     if (!next) return { moved: false, reason: 'already on the last step' };
     if (signal === 'handoff' && !this.stepOwnerIs(next, toOwnerId)) return { moved: false, reason: 'not handed to the next step owner' };
     const moved = this.localTasks.moveStep(id, next.id, { by: `${signal}: ${who}`.slice(0, 60), steps });
+    this.noteReviewEntry(id, next, this.runAgentId(runId));
     this.store.event(runId || '', 'step-move', { taskId: id, from: steps[current.index].name, to: next.name, round: moved.stepRound, signal, by: who }, true);
     return { moved: true, taskId: id, from: steps[current.index].name, to: next.name, round: moved.stepRound };
+  }
+  // When a task enters a review step, remember who built it (the agent that moved it in) so that agent can never approve its
+  // own task later. Kept on task.review alongside the verdict; a fresh entry (a new round) clears any stale verdict.
+  noteReviewEntry(taskId, step, builtBy) {
+    if (String(step?.signal || '') !== 'review') return;
+    const task = this.store.get('task', taskId); if (!task) return;
+    this.store.put('task', taskId, { ...task, review: { builtBy: builtBy || task.review?.builtBy || '', enteredAt: now() } });
+  }
+  // The single clear code reviewer of a project: another agent whose name or purpose says it reviews. Exactly one, or none
+  // (zero or several is "no single clear reviewer"), so a verdict is never pinned on a guessed agent.
+  clearReviewer(projectSlug, exceptId = '') {
+    const list = this.store.list('specialist').filter(agent => agent.id !== exceptId && agent.projectSlug === projectSlug && /review/i.test(`${agent.name} ${agent.purpose || ''}`));
+    return list.length === 1 ? list[0] : null;
+  }
+  // Who may give the verdict on a review step: a step owned by a named agent is that agent; a generic "reviewer" owner is the
+  // project's single clear reviewer, or nobody when there is not exactly one.
+  reviewerForStep(step, task) {
+    const role = String(step?.owner || '').trim().toLowerCase();
+    if (role && !['reviewer', 'agent', 'you'].includes(role)) return this.store.list('specialist').find(agent => [agent.name, agent.slug, agent.id].some(field => String(field || '').toLowerCase() === role)) || null;
+    return this.clearReviewer(task.projectSlug || '');
+  }
+  // A reviewer's structured verdict on the task it is reviewing: "approved" moves it from Review to the next step, "changes"
+  // sends it back to the build step as round 2 with a short note. Only the review step's owner may give it, the agent that
+  // built the task can never approve its own work, and free text never counts. The commit or version the verdict covers is
+  // stored, so a later change (new commit) is not read as already approved. With no current task, a non-review step, no clear
+  // reviewer, the wrong agent, or a self-approval, it refuses plainly and moves nothing.
+  reviewVerdict(runId, { result, note = '', commit = '' } = {}) {
+    if (!['approved', 'changes'].includes(result)) throw new Error('A verdict is "approved" or "changes".');
+    const agentId = this.runAgentId(runId);
+    if (!agentId) throw new Error('Only a project agent gives a review verdict.');
+    const id = this.sessionTask(runId);
+    if (!id) throw new Error('You have no single task in hand here, so there is nothing to review.');
+    const task = this.store.get('task', id);
+    if (!task?.local) throw new Error('That is not a Rex Desk task, so it has no review step.');
+    const steps = this.memory.playbook(task.projectSlug || '').steps;
+    const current = this.localTasks.taskStep(task, steps);
+    if (!current.found) throw new Error('This task is not on a playbook step yet.');
+    const step = steps[current.index];
+    if (step.signal !== 'review') throw new Error(`The current step "${step.name}" is not a review step, so a verdict does not apply here. Use desk_step if you own this step.`);
+    const reviewer = this.reviewerForStep(step, task);
+    if (!reviewer) throw new Error('No single clear reviewer is set for this project, so Review cannot move by a verdict. Name the reviewer as this step\'s owner (desk_set_playbook), or its owner moves it with desk_step.');
+    if (reviewer.id !== agentId) throw new Error(`Only ${reviewer.name}, the reviewer for this step, may give its verdict.`);
+    if (task.review?.builtBy && task.review.builtBy === agentId) throw new Error('You did the work on this task, so you cannot approve or reject your own task.');
+    const covered = String(commit || '').trim().slice(0, 120);
+    if (result === 'approved') {
+      const outcome = this.applyStepSignal(runId, 'review', { who: `${reviewer.name} approved` });
+      if (!outcome.moved) throw new Error(outcome.reason === 'already on the last step' ? 'Review is the last step; there is nothing after it.' : `Could not move the task: ${outcome.reason}.`);
+      this.store.put('task', id, { ...this.store.get('task', id), review: { ...(this.store.get('task', id).review || {}), result: 'approved', by: reviewer.name, note: String(note).slice(0, 300), commit: covered, at: now() } });
+      return { verdict: 'approved', taskId: id, to: outcome.to };
+    }
+    // changes: back to the nearest earlier build step (the one whose done-when is tests), else the step just before Review.
+    const build = [...steps.slice(0, current.index)].reverse().find(item => item.signal === 'tests') || steps[current.index - 1];
+    if (!build) throw new Error('There is no earlier build step to send this task back to.');
+    const moved = this.localTasks.moveStep(id, build.id, { by: `review: ${reviewer.name} changes`.slice(0, 60), steps });
+    this.store.put('task', id, { ...this.store.get('task', id), review: { ...(this.store.get('task', id).review || {}), result: 'changes', by: reviewer.name, note: String(note).slice(0, 300), commit: covered, at: now() } });
+    this.store.event(runId || '', 'step-move', { taskId: id, from: step.name, to: build.name, round: moved.stepRound, signal: 'review', by: reviewer.name, result: 'changes' }, true);
+    return { verdict: 'changes', taskId: id, to: build.name, round: moved.stepRound };
   }
   // The agent behind a run, as sessionTask reads it: the room agent, the chat specialist, the main coordinator, or a worker's
   // own specialist. Used so desk_step can check the caller owns the step it is moving.
@@ -2109,6 +2167,7 @@ ${asked}` : STUCK_PROMPT;
     const who = this.store.get('specialist', agentId)?.name || 'owner';
     const by = `${back ? 'sent back' : 'owner'}: ${who}${note ? ` (${String(note).slice(0, 120)})` : ''}`.slice(0, 60);
     const moved = this.localTasks.moveStep(id, target.id, { by, steps });
+    this.noteReviewEntry(id, target, agentId);
     this.store.event(runId || '', 'step-move', { taskId: id, from: step.name, to: target.name, round: moved.stepRound, signal: 'owner', by: who, back }, true);
     return { moved: true, taskId: id, from: step.name, to: target.name, round: moved.stepRound, back };
   }
