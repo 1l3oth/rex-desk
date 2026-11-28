@@ -50,7 +50,7 @@ export class Team {
     };
   }
 
-  async delegate(runId, { agent, task, title = '' }) {
+  async delegate(runId, { agent, task, title = '', deskTaskId = '' }) {
     const managerId = this.agentOf(runId); if (!managerId) throw new Error('Only an agent in a chat can give a task.');
     const text = String(task || '').trim().slice(0, 8000); if (text.length < 3) throw new Error('Say what the task is.');
     const worker = this.find(agent); if (!worker) throw new Error(`No agent "${agent}" here. See your team with desk_team.`);
@@ -58,7 +58,7 @@ export class Team {
     // A worker in the middle of a task from this agent does not hand work back up: that is how two agents end up waiting on each other.
     if (this.tasks(item => item.workerId === managerId && item.managerId === worker.id && open.has(item.state)).length) throw new Error(`${worker.name} gave you a task that is still open. Finish it, or ask with a line starting "NEED:".`);
     if (this.tasks(item => item.managerId === managerId && !item.foreign && open.has(item.state)).length >= MAX_OPEN_TASKS) throw new Error(`You already have ${MAX_OPEN_TASKS} tasks open. Wait for results, or cancel one.`);
-    const record = { id: crypto.randomUUID(), managerId, managerRunId: runId, workerId: worker.id, workerName: worker.name, title: clip(String(title || text).replace(/\s+/g, ' '), 80), text, state: 'queued', createdAt: now() };
+    const record = { id: crypto.randomUUID(), managerId, managerRunId: runId, workerId: worker.id, workerName: worker.name, title: clip(String(title || text).replace(/\s+/g, ' '), 80), text, ...(deskTaskId ? { deskTaskId } : {}), state: 'queued', createdAt: now() };
     // An agent that lives on the person's other computer: the task travels there, waits if that computer is off, and the result travels back.
     if (this.desk.peers.isRemote(worker)) {
       const device = this.desk.peers.deviceName(worker.node), on = this.desk.peers.online(worker.node);
@@ -115,6 +115,8 @@ export class Team {
 
 This task came from ${manager}. Your last reply of this turn goes back to ${manager} as the result, so end with what you did and what you found, and move the task on (desk_update_task) when you finish or block. If you cannot go on without an answer, end your reply with a line that starts with "NEED:" and your question.` : `Task ${short(next.id)} from ${manager}, who is managing this work for the person: ${next.title}\n\n${next.text}\n\nDo it now. Your last reply of this turn goes back to ${manager} as the result, so end with what you did and what you found. If you cannot go on without an answer, end your reply with a line that starts with "NEED:" and your question; ${manager} answers it.`;
     this.store.put('team-task', next.id, { ...next, state: 'working', startedAt: now() });
+    // The worker's session becomes current on the linked Rex Desk task only now, as the work starts, not while it was queued.
+    if (next.deskTaskId) { const linked = this.store.get('task', next.deskTaskId); if (linked && linked.status !== 'done') this.store.put('task', linked.id, { ...linked, team: [...new Set([...(linked.team || []), workerId])], chatWork: { agentId: workerId, at: now() } }); }
     try {
       const started = await this.desk.specialistTurn(workerId, { prompt, quiet: true });
       const runIdNow = started?.id || this.store.get('specialist', workerId)?.runId || '';

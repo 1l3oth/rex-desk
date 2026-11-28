@@ -2015,6 +2015,23 @@ ${asked}` : STUCK_PROMPT;
     this.store.event(run.id, 'loop-check', { text: 'Loop check: looking at my tasks' }, true);
     return { started: true, runId: run.id };
   }
+  // The one task an agent's session is on right now, so a later signal moves the right task and never crosses two. It is read,
+  // not stored: a separate worker run is its own run.taskId; a chat or room session is the single open task marked as its work
+  // (chatWork for a personal chat, roomWork or the task team for a room session). Several open tasks, or none, read as none, so
+  // nothing is ever guessed from the latest message or from text. A done task, or one handed to another agent, drops out by
+  // itself (its chatWork/roomWork move). A room session and the same agent's chat are read apart (different runs). desk_progress
+  // is not read here and never sets this.
+  sessionTask(runId) {
+    const run = runId && this.store.get('run', runId); if (!run) return '';
+    const isOpen = id => { const task = id && this.store.get('task', id); return Boolean(task && task.status !== 'done'); };
+    if (run.role === 'worker' && run.taskId) return isOpen(run.taskId) ? run.taskId : '';
+    const agentId = run.roomAgent || run.specialistId || (run.role === 'coordinator' && run.main ? 'main' : '');
+    if (!agentId) return '';
+    const matches = run.roomOf
+      ? this.store.list('task').filter(task => task.status !== 'done' && task.roomWork?.roomId === run.roomOf && (task.roomWork?.agentId === agentId || (task.team || []).includes(agentId)))
+      : this.store.list('task').filter(task => task.status !== 'done' && task.chatWork?.agentId === agentId);
+    return matches.length === 1 ? matches[0].id : '';
+  }
   // Gives a task to an agent. No separate run is started: in a room the agent does it in its room session, otherwise in its personal
   // chat, the way the person says. callerRunId: the agent took the task in the chat it is talking in, so it simply carries on there.
   async assignTask({ specialistId, taskId, roomId = '', instructions = '', callerRunId = '', giverRunId = '' }) {
