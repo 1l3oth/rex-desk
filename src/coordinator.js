@@ -289,9 +289,27 @@ export class Desk {
     for (const task of this.store.list('task')) { if (task.demo) continue; if (task.status === 'done') counts.done += 1; else if (task.active) counts[task.status === 'in_review' || task.status === 'blocked' ? 'waiting' : 'open'] += 1; }
     return counts;
   }
+  // The live task progress the island shows: one entry per task an agent is working right now, with its playbook track, the
+  // step it is on (honest: a removed or unset step reads as none, the track then shows "Working"), the owner and the quiet
+  // activity line. Read from what Rex Desk already sees, so agents spend no tokens. Off when the person turned the switch off.
+  progress() {
+    if (this.store.config().showTaskProgress === false) return [];
+    const seen = new Set(), out = [];
+    for (const run of this.store.list('run')) {
+      if (!['running', 'starting', 'queued', 'verifying'].includes(run.state) || this.hiddenTurn(run)) continue;
+      const taskId = this.sessionTask(run.id); if (!taskId || seen.has(taskId)) continue;
+      const task = this.store.get('task', taskId); if (!task?.local || task.status === 'done') continue;
+      seen.add(taskId);
+      const steps = this.memory.playbook(task.projectSlug || '').steps, cur = this.localTasks.taskStep(task, steps);
+      const act = this.activityOf(run.id), agentId = this.runAgentId(run.id);
+      out.push({ runId: run.id, taskId, agentId, title: String(task.title || ''), number: task.taskNumber || '', projectSlug: task.projectSlug || '',
+        playbook: { steps }, stepId: cur.found ? cur.id : '', round: cur.round, activity: act ? { verb: act.verb, at: act.at } : null, changedAt: run.activity?.at || task.updatedAt || run.updatedAt || now() });
+    }
+    return out.sort((a, b) => String(b.changedAt).localeCompare(String(a.changedAt)));
+  }
   snapshot() {
     // sidebar: the person's own order and pins for agents and group chats (dragged in the sidebar), on every computer.
-    return { computer: thisComputer(), sidebar: this.store.get('sidebar', 'main') || {}, config: this.store.publicConfig(), detection: this.detection(), jev: this.jev.status(), priorities: this.jev.ranking(), tasks: this.store.list('task').filter(task => task.active), taskCounts: this.taskCounts(),
+    return { computer: thisComputer(), sidebar: this.store.get('sidebar', 'main') || {}, config: this.store.publicConfig(), detection: this.detection(), jev: this.jev.status(), priorities: this.jev.ranking(), tasks: this.store.list('task').filter(task => task.active), taskCounts: this.taskCounts(), progress: this.progress(),
       notices: this.notifier.summary(), usage: this.store.list('usage'), schedules: this.schedules.list(), shownFile: this.shownFile, fileWindow: this.fileWindow || null, worktrees: this.worktrees.all(),
       // A local run for a chat whose agent now lives on another computer is hidden: that computer's live copy (in cloudRuns) shows instead, so the chat is not stuck on a stale local version.
       runs: [...this.store.list('run').filter(run => !this.peers.copyWins(this.store.get('chatcopy', run.id))), ...this.peers.remoteRuns(), ...this.peers.cloudRuns()].sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))),

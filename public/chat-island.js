@@ -1,6 +1,7 @@
 import { t } from './i18n.js';
 import { readAloudOn, toggleReadAloud, speakingNow, stopSpeaking } from '/chat-speak.js';
 import { openImage } from '/chat-viewer.js';
+import { renderTrack } from '/chat-playbook.js';
 // The island: a black pill at the top centre that shows only when something needs the person (a question or an approval
 // from any agent) or while replies are read aloud. It springs open with who asks and the question, and for approvals the
 // same Approve, Deny or Change as in Needs you, sent through the same form and API. Esc or a click outside folds it to a
@@ -34,6 +35,25 @@ const kindOf = item => {
   return item.kind === 'approval' && !properties.length && !item.request?.questions?.length ? 'approval' : 'other';
 };
 const aloudHere = ctx => ['run', 'main', 'room'].includes(ctx.ui.view?.type) && readAloudOn(ctx.draftKey());
+
+// Live task progress: one row per task an agent is working now, newest change first (the server already sorts and drops it
+// when the switch is off). It shows only when nothing needs the person; an ask always wins over progress.
+const progress = ctx => ctx.ui.snap.progress || [];
+// The agent working a task, for its avatar and name.
+function progWho(ctx, entry) {
+  const agents = ctx.ui.snap.specialists || [];
+  if (entry.agentId === 'main') return { name: t('Rex Agent'), agent: agents.find(agent => agent.id === 'main') || null };
+  const agent = agents.find(agent => agent.id === entry.agentId) || null;
+  return { name: agent?.name || t('Agent'), agent };
+}
+// The quiet activity line: the verb (its own words, Khmer where the app knows it) and how long it has run. No line when the AI
+// sends no activity. Rounded to whole minutes, so the island refreshes this line at most once a minute, not every second.
+const progMinutes = entry => entry.activity?.at ? Math.max(0, Math.round((Date.now() - Date.parse(entry.activity.at)) / 60000)) : 0;
+function progActivityText(entry) {
+  if (!entry.activity?.verb) return '';
+  const verb = t(entry.activity.verb), mins = progMinutes(entry);
+  return mins >= 1 ? `${verb} · ${mins}m` : verb;
+}
 
 function actions(ctx, item) {
   const { esc } = ctx, kind = kindOf(item), openButton = `<button type="button" class="isl-btn" data-island-open="${esc(item.id)}">${t`Open`}</button>`;
@@ -73,12 +93,39 @@ function speaker(ctx) {
   return `<button type="button" class="isl-voice${talking ? ' talking' : ''}" data-island-voice title="${talking ? t('Stop reading aloud') : t('Replies are read aloud. Press to turn it off')}" aria-label="${talking ? t('Stop reading aloud') : t('Turn off reading replies aloud')}">${SPEAKER}<span class="isl-wave" aria-hidden="true"><i></i><i></i><i></i></span></button>`;
 }
 
-function html(ctx, list) {
+// The small pill while a playbook task runs: the agent's avatar, the current step name and one dot per step (CSS shows only
+// the current step's name beside the dots). The row that changed last leads; "+N" counts the rest. No sentence, no piece count.
+function progPill(ctx, prog) {
+  const entry = prog[0], asker = progWho(ctx, entry);
+  const avatar = ctx.avatar({ name: asker.name, agent: asker.agent, size: 'sm' });
+  const track = renderTrack(entry.playbook, { stepId: entry.stepId, round: entry.round }, ctx.esc);
+  const more = prog.length > 1 ? `<span class="isl-count" aria-label="${t`${prog.length - 1} more`}">+${prog.length - 1}</span>` : '';
+  return `<div class="isl-pill isl-prog-pill">${avatar}<div class="isl-prog-mini">${track}</div>${more}</div>`;
+}
+// The open card: one compact row per task, with its title, the full track (step names, the owner on the current step), the
+// quiet activity line and Open chat. Reuses the one track component; no second track, no ids or status keys shown.
+function progCard(ctx, prog) {
+  const { esc } = ctx;
+  const rows = prog.map(entry => {
+    const asker = progWho(ctx, entry), avatar = ctx.avatar({ name: asker.name, agent: asker.agent, size: 'sm' });
+    const title = entry.title ? esc(entry.number ? `#${entry.number} ${entry.title}` : entry.title) : t('Untitled');
+    const act = progActivityText(entry), activity = act ? `<span class="isl-prog-act">${esc(act)}</span>` : '';
+    return `<div class="isl-prog-row"><div class="isl-prog-top">${avatar}<span class="isl-prog-title" title="${esc(entry.title || '')}">${title}</span><button type="button" class="isl-btn" data-prog-open="${esc(entry.runId)}">${t`Open chat`}</button></div><div class="isl-prog-full">${renderTrack(entry.playbook, { stepId: entry.stepId, round: entry.round }, esc)}</div>${activity}</div>`;
+  }).join('');
+  return `<div class="isl-body isl-prog">${rows}</div>`;
+}
+
+function html(ctx, list, prog) {
   const { esc } = ctx;
   if (state.done) return `<div class="isl-done" role="status">${CHECK}<span>${t`Sent`}</span></div>`;
-  if (!list.length) return `<div class="isl-pill only-voice">${speaker(ctx)}<span class="isl-label">${t`Reading replies aloud`}</span></div>`;
+  if (!list.length) {
+    // Progress wins over the quiet voice pill; an ask (above) always wins over progress.
+    if (prog.length) { state.shownId = ''; return state.open ? progCard(ctx, prog) : progPill(ctx, prog); }
+    return `<div class="isl-pill only-voice">${speaker(ctx)}<span class="isl-label">${t`Reading replies aloud`}</span></div>`;
+  }
   state.index = Math.min(state.index, list.length - 1);
   const item = list[state.index], asker = who(ctx, item), many = list.length > 1;
+  state.shownId = item.id; // the ask drawn on screen, so a click opens exactly this one even if the list reorders meanwhile
   const avatar = ctx.avatar({ name: asker.name, agent: asker.agent, size: 'sm' });
   const pill = `<div class="isl-pill">${avatar}<span class="isl-label"><b>${esc(asker.name)}</b> ${t`needs you`}</span>${many ? `<span class="isl-count">${list.length}</span>` : ''}${speaker(ctx)}</div>`;
   const step = many ? `<span class="isl-step"><button type="button" class="isl-nav" data-island-step="-1" aria-label="${t`Previous`}" ${state.index ? '' : 'disabled'}>${CHEV(-1)}</button><span>${t`${state.index + 1} of ${list.length}`}</span><button type="button" class="isl-nav" data-island-step="1" aria-label="${t`Next`}" ${state.index < list.length - 1 ? '' : 'disabled'}>${CHEV(1)}</button></span>` : '';
@@ -94,22 +141,27 @@ function fit() {
 
 export function syncIsland(ctx = ctxRef) {
   if (!ctx?.ui?.snap || !island) return;
-  const list = asks(ctx), ids = list.map(item => item.id);
-  // A new ask springs the island open on its own; the first look at the app only notes what was already waiting.
+  const list = asks(ctx), ids = list.map(item => item.id), prog = progress(ctx);
+  // A new ask springs the island open on its own; the first look at the app only notes what was already waiting. Progress never
+  // springs open by itself: it is passive, and an ask always takes priority over it.
   if (state.seen) { const fresh = ids.findIndex(id => !state.seen.has(id)); if (fresh >= 0) { state.open = true; state.folded = false; state.index = fresh; } }
   // Every ask seen stays noted, so a refresh that briefly leaves one out never springs it open again after it was folded.
   state.seen = new Set([...(state.seen || []), ...ids]);
-  if (!list.length) { state.open = false; state.change = ''; }
-  const show = Boolean(state.done || list.length || aloudHere(ctx));
-  const sig = JSON.stringify([show, state.open, state.index, state.done, state.change, ids, list[state.index]?.title, (list[state.index]?.request?.pictures || []).map(picture => picture?.url).join(), aloudHere(ctx), speakingNow(), (ctx.ui.snap.specialists || []).map(agent => agent.id + agent.name).join()]);
+  if (!list.length && !prog.length) { state.open = false; state.change = ''; }
+  const show = Boolean(state.done || list.length || prog.length || aloudHere(ctx));
+  // The progress part of the signature carries the rounded minute, not the raw time, so the activity line refreshes about once
+  // a minute instead of every second.
+  const progSig = list.length ? '' : prog.map(entry => `${entry.taskId}:${entry.stepId}:${entry.round}:${entry.activity?.verb || ''}:${progMinutes(entry)}:${entry.changedAt}`).join('|');
+  const sig = JSON.stringify([show, state.open, state.index, state.done, state.change, ids, list[state.index]?.title, (list[state.index]?.request?.pictures || []).map(picture => picture?.url).join(), progSig, aloudHere(ctx), speakingNow(), (ctx.ui.snap.specialists || []).map(agent => agent.id + agent.name).join()]);
   if (sig === state.sig) return;
   // While a change is typed, a refresh leaves the box alone. Checked before the drawing is noted, so the next change (a fold)
   // still draws: before, it was noted as drawn here, and the island stayed open after a click outside or Esc.
   if (state.open && island.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
   state.sig = sig;
-  island.hidden = !show; island.classList.toggle('open', state.open && Boolean(list.length) && !state.done);
+  island.hidden = !show; island.classList.toggle('open', state.open && Boolean(list.length || prog.length) && !state.done);
+  island.classList.toggle('progress', !list.length && Boolean(prog.length) && !state.done);
   if (!show) { island.innerHTML = ''; return; }
-  island.innerHTML = `<div class="isl-inner">${html(ctx, list)}</div>`;
+  island.innerHTML = `<div class="isl-inner">${html(ctx, list, prog)}</div>`;
   fit();
 }
 
@@ -162,7 +214,7 @@ export function wireIsland(ctx) {
   const dock = document.createElement('div'); dock.className = 'island-dock'; dock.append(island);
   document.body.append(dock);
   // Hover opens it; leaving folds it again unless it was opened on purpose (a click, or a new ask).
-  island.addEventListener('mouseenter', () => { if (!state.open && !state.folded && asks(ctx).length && matchMedia('(hover: hover)').matches) { state.hover = true; setOpen(true); } });
+  island.addEventListener('mouseenter', () => { if (!state.open && !state.folded && (asks(ctx).length || progress(ctx).length) && matchMedia('(hover: hover)').matches) { state.hover = true; setOpen(true); } });
   island.addEventListener('mouseleave', () => { if (state.hover && !island.contains(document.activeElement)) { state.hover = false; setOpen(false); } });
   island.addEventListener('click', event => {
     const voice = event.target.closest('[data-island-voice]');
@@ -177,10 +229,13 @@ export function wireIsland(ctx) {
     if (event.target.closest('[data-island-cancel]')) { delete state.drafts[state.change]; state.change = ''; state.sig = ''; syncIsland(); return; }
     const go = event.target.closest('[data-island-open]');
     if (go) { openInNeedsYou(ctx, go.dataset.islandOpen); return; }
-    if (!state.open && asks(ctx).length) { state.hover = false; state.folded = false; setOpen(true); return; }
-    // A click on the open card itself (its question, who asks, the space around) opens the ask too, never nothing. With a mouse
-    // the card is already open from the hover, so this is where most first clicks land. Its own controls keep their jobs.
-    if (state.open && !state.done && !event.target.closest('button,a,input,textarea,select,label')) { openInNeedsYou(ctx, asks(ctx)[state.index]?.id); return; }
+    // Open chat on a progress row: go to that agent's chat and fold the island.
+    const progOpen = event.target.closest('[data-prog-open]');
+    if (progOpen) { fold(); ctx.open('run', progOpen.dataset.progOpen); return; }
+    if (!state.open && (asks(ctx).length || progress(ctx).length)) { state.hover = false; state.folded = false; setOpen(true); return; }
+    // A click on the open ask card itself (its question, who asks, the space around) opens that exact ask in Needs you, by the id
+    // drawn on screen, never nothing. On a progress card, a click on the space does nothing (Open chat is the action).
+    if (state.open && !state.done && asks(ctx).length && state.shownId && !event.target.closest('button,a,input,textarea,select,label')) { openInNeedsYou(ctx, state.shownId); return; }
     if (state.open) state.hover = false;
   });
   // Approve, Deny and Change go through the app's own answer handler (the same form Needs you sends). Here the island only

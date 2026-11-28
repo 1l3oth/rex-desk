@@ -3314,6 +3314,42 @@ html[data-skin=crayon] .isl-btn{border-radius:12px 6px 13px 5px / 6px 13px 5px 1
 .isl-done{display:flex;align-items:center;gap:6px;height:var(--isl-h);padding:0 14px 0 12px;white-space:nowrap;font-weight:600}
 .isl-tick{stroke-dasharray:24;stroke-dashoffset:24;animation:isl-tick .36s ease-out .1s forwards}
 @keyframes isl-tick{to{stroke-dashoffset:0}}
+/* Live task progress: the one playbook track component (chat-playbook.js renderTrack), restyled white-on-dark for the island. */
+.island .pbt{gap:8px;min-width:0}
+.island .pbt-working{color:rgba(255,255,255,.72)}
+.island .pbt-step{color:rgba(255,255,255,.58)}
+.island .pbt-step:not(:last-child)::after{background:rgba(255,255,255,.22)}
+.island .pbt-dot{border-color:rgba(255,255,255,.4);background:transparent}
+.island .pbt-step.done{color:rgba(255,255,255,.58)}
+.island .pbt-step.done .pbt-dot{background:var(--isl-pri);border-color:var(--isl-pri)}
+.island .pbt-step.current{color:#fff}
+.island .pbt-step.current .pbt-dot{background:var(--isl-pri);border-color:var(--isl-pri);animation:isl-pulse 1.8s ease-in-out infinite}
+.island .pbt-step.todo .pbt-dot{background:transparent}
+.island .pbt-round{color:#ffd9a0}
+.island .pbt-av{border-color:rgba(255,255,255,.4);background:rgba(255,255,255,.14);color:#fff}
+.island .pbt-av.you{border-color:var(--isl-pri);color:#fff}
+@keyframes isl-pulse{0%,100%{box-shadow:0 0 0 2px rgba(255,255,255,.12)}50%{box-shadow:0 0 0 4px rgba(255,255,255,.26)}}
+/* The pill: avatar, the current step name and one dot per step; the other step names are hidden so it stays a glance. */
+.isl-prog-pill{gap:8px;max-width:min(60vw,420px)}
+.isl-prog-mini{display:flex;align-items:center;min-width:0;overflow:hidden}
+.isl-prog-mini .pbt-name{display:none}
+.isl-prog-mini .pbt-step.current .pbt-name{display:inline;font-weight:600}
+.isl-prog-mini .pbt-step{padding-right:6px}
+.isl-prog-mini .pbt-step:not(:last-child)::after{width:10px}
+.isl-prog-mini .pbt-working{max-width:130px;overflow:hidden;text-overflow:ellipsis}
+.isl-prog-mini .pbt-av{display:none}
+.isl-prog-mini .pbt-round{display:none}
+.isl-prog-pill .isl-count{background:rgba(255,255,255,.22);color:#fff}
+/* The open card: one compact row per task. */
+.isl-prog{display:flex;flex-direction:column;gap:12px;cursor:default}
+.isl-prog-row{display:flex;flex-direction:column;gap:7px;min-width:0}
+.isl-prog-row + .isl-prog-row{border-top:1px solid rgba(255,255,255,.12);padding-top:12px}
+.isl-prog-top{display:flex;align-items:center;gap:8px;min-width:0}
+.isl-prog-title{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.isl-prog-full{min-width:0;overflow-x:auto;scrollbar-width:none}
+.isl-prog-full::-webkit-scrollbar{display:none}
+.isl-prog-act{font-size:12px;color:rgba(255,255,255,.72)}
+@media (prefers-reduced-motion:reduce){.island .pbt-step.current .pbt-dot{animation:none}}
 @media (max-width:760px){.island-dock{--isl-h:36px;top:calc(env(safe-area-inset-top,0px) + 6px)}.island-dock::before,.island-dock::after{display:none}.island{border-radius:18px;box-shadow:0 6px 18px rgba(0,0,0,.28)}.island.open{border-radius:22px}.island.open .isl-inner{width:calc(100vw - 16px)}.isl-btn{height:32px}}
 @media (max-width:760px){html[data-skin=crayon] .island{border-radius:20px 9px 22px 10px / 10px 22px 9px 20px}html[data-skin=crayon] .island.open{border-radius:26px 12px 28px 12px / 12px 28px 12px 26px}}
 /* On a phone the island has a row of its own while it shows, like a status bar: the page moves down under it, so the pill
