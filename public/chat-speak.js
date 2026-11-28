@@ -360,6 +360,9 @@ export function speakLive({ runId, text = '', done = false, tool = '', input = {
 export function welcome(text, at) { sayPhrase(text, live.token, at); }
 // Stops live speech (read-aloud turned off, another chat opened).
 export function stopLive() { live.token += 1; live.queue = Promise.resolve(); live.pending = 0; live.playing = false; live.said = 0; live.text = ''; live.runId = ''; try { synth()?.cancel(); } catch { /* no voices */ } if (player) { try { player.pause(); } catch { /* not playing */ } } }
+// For the island: whether a reply is being read out now, and a way to stop it without turning reading aloud off.
+export const speakingNow = () => Boolean(playing) || live.pending > 0 || speechPlaying();
+export function stopSpeaking() { stop(); stopLive(); }
 export const readAloudButton = key => { const on = readAloudOn(key); return `<button type="button" class="icon-btn read-aloud${on ? ' on' : ''}" data-action="read-aloud" aria-pressed="${on}" title="${on ? t('Replies are read aloud. Press to stop') : t('Read replies aloud')}" aria-label="${t`Read replies aloud`}">${SPEAKER}</button>`; };
 let ctxToast = null;
 export function wireSpeak(toast) {

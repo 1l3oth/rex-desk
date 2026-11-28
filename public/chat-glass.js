@@ -79,7 +79,7 @@ if (shell === 'windows' || shell === 'macos') {
   const mac = shell === 'macos', key = mac ? '⌘ K' : t('Ctrl K');
   const middle = `<span class="win-fill"></span><button type="button" class="win-search" data-palette-open title="${t`Search or jump to anything (${key})`}"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>${t`Search or jump to a chat, agent or task`}</span><kbd>${key}</kbd></button><span class="win-fill"></span>
     <button type="button" class="win-update" data-action="update-show" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>${t`Update`}</span></button>
-    <button type="button" class="win-working" data-open="main" data-id="" hidden title="${t`Agents working right now`}"><i></i><span></span></button>
+    <button type="button" class="win-working" hidden aria-haspopup="menu" aria-expanded="false" title="${t`Agents working right now`}"><i></i><span></span></button>
     <button type="button" class="win-bell tile" data-action="nt-panel" aria-label="${t`Notifications`}" title="${t`Notifications`}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><b hidden></b></button>`;
   windowBar(middle);
 }

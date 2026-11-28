@@ -2984,5 +2984,14 @@
  "Voice mode needs a way to turn speech into words here. Install voice on this computer in Settings → Jev and voice, or add an OpenRouter key there under Advanced.": "របៀបសំឡេងត្រូវការវិធីបំប្លែងការនិយាយទៅជាពាក្យនៅទីនេះ។ ដំឡើងសំឡេងលើកុំព្យូទ័រនេះក្នុង ការកំណត់ → Jev និងសំឡេង ឬបន្ថែម OpenRouter key នៅទីនោះក្រោម កម្រិតខ្ពស់។",
  "Installed": "បានដំឡើង",
  "Voice on this computer": "សំឡេងលើកុំព្យូទ័រនេះ",
- "Free and offline, Khmer included. Turns what you say into words for the mic and Voice mode.": "ឥតគិតថ្លៃ និងក្រៅបណ្ដាញ រួមទាំងខ្មែរ។ បំប្លែងអ្វីដែលអ្នកនិយាយទៅជាពាក្យ សម្រាប់មីក្រូហ្វូន និងរបៀបសំឡេង។"
+ "Free and offline, Khmer included. Turns what you say into words for the mic and Voice mode.": "ឥតគិតថ្លៃ និងក្រៅបណ្ដាញ រួមទាំងខ្មែរ។ បំប្លែងអ្វីដែលអ្នកនិយាយទៅជាពាក្យ សម្រាប់មីក្រូហ្វូន និងរបៀបសំឡេង។",
+ "Stop reading aloud": "ឈប់អានឱ្យឮ",
+ "Replies are read aloud. Press to turn it off": "ការឆ្លើយតបកំពុងត្រូវបានអានឱ្យឮ។ ចុចដើម្បីបិទ",
+ "Turn off reading replies aloud": "បិទការអានការឆ្លើយតបឱ្យឮ",
+ "Reading replies aloud": "កំពុងអានការឆ្លើយតបឱ្យឮ",
+ "needs you": "ត្រូវការអ្នក",
+ "Previous": "មុន",
+ "Replying in a room": "កំពុងឆ្លើយតបក្នុងបន្ទប់",
+ "Replying in its chat": "កំពុងឆ្លើយតបក្នុងការជជែករបស់វា",
+ "Working now": "កំពុងធ្វើការឥឡូវនេះ"
 }

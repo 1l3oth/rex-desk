@@ -23,6 +23,7 @@ import { worktreesStage, fillWorktreeEmbeds, wireWorktrees, wireChatSwitch, WORK
 import { noticesAction, noticeKey, unreadFor, watchNotices } from '/chat-notices.js';
 import { signOutPhone } from '/chat-webpush.js';
 import { inboxStage, wireInbox } from '/chat-inbox.js';
+import { syncIsland, wireIsland } from '/chat-island.js';
 import { openSettings, SETTINGS_GEAR } from '/chat-settings.js';
 import { maybeStartTour, startTour } from '/chat-tour.js';
 import { maybeInstallGuide } from '/install-guide.js';
@@ -641,6 +642,7 @@ function focusKey(element) {
 function renderAll(full = false) {
   queueMicrotask(drawReplyBar);
   queueMicrotask(() => readNewReplies(draftKey()));
+  queueMicrotask(() => syncIsland(ctx));
   if (!ui.snap) return;
   // On a phone Rex Desk opens on the list, like a messaging app; a chat slides in over it and the back arrow returns.
   if (!document.getElementById('rail')) ui.railHtml = '', app.innerHTML = `<div class="chat-shell${phone() && !location.hash ? ' show-rail' : ''}"><aside class="rail" id="rail"></aside><main class="stage" id="stage"></main></div>`;
@@ -965,7 +967,7 @@ document.addEventListener('pointerdown', event => { const feed = event.target.cl
 document.addEventListener('keydown', event => { if (['PageUp', 'ArrowUp', 'Home'].includes(event.key) && document.activeElement?.closest?.('#feed')) letGo(); });
 document.addEventListener('scroll', event => { if (event.target.id === 'feed') { if (ui.gliding) return; ui.stick = event.target.scrollHeight - event.target.scrollTop - event.target.clientHeight < 80; if (ui.stick) ui.freshBelow = false; syncToEnd(); } }, true);
 
-initPickers(ctx); wireInbox(ctx); initRoomInfo(ctx); initAgentCard(ctx); wireLoop(ctx); initLocalTasks(ctx); initDevices(ctx); initMarket(ctx); window.__rexCtx = ctx; wireFiles(ctx); wireAgentCards(ctx); wireSpeak(toast); wireWorktrees(ctx); wireNet(ctx); wireExp(ctx); wireChatSwitch(); wireImageViewer();
+initPickers(ctx); wireInbox(ctx); wireIsland(ctx); initRoomInfo(ctx); initAgentCard(ctx); wireLoop(ctx); initLocalTasks(ctx); initDevices(ctx); initMarket(ctx); window.__rexCtx = ctx; wireFiles(ctx); wireAgentCards(ctx); wireSpeak(toast); wireWorktrees(ctx); wireNet(ctx); wireExp(ctx); wireChatSwitch(); wireImageViewer();
 // On a phone the side panels start closed, and the menu button opens the list of chats.
 if (window.matchMedia('(max-width: 760px)').matches) { ui.infoOpen = false; ui.chatInfo = false; ui.termOpen = false; }
 // A page an agent made (an explanation of its changes) opens full screen over the chat, in a sandbox with no access to Rex Desk.
