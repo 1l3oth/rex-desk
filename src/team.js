@@ -116,7 +116,7 @@ export class Team {
 This task came from ${manager}. Your last reply of this turn goes back to ${manager} as the result, so end with what you did and what you found, and move the task on (desk_update_task) when you finish or block. If you cannot go on without an answer, end your reply with a line that starts with "NEED:" and your question.` : `Task ${short(next.id)} from ${manager}, who is managing this work for the person: ${next.title}\n\n${next.text}\n\nDo it now. Your last reply of this turn goes back to ${manager} as the result, so end with what you did and what you found. If you cannot go on without an answer, end your reply with a line that starts with "NEED:" and your question; ${manager} answers it.`;
     this.store.put('team-task', next.id, { ...next, state: 'working', startedAt: now() });
     // The worker's session becomes current on the linked Rex Desk task only now, as the work starts, not while it was queued.
-    if (next.deskTaskId) { const linked = this.store.get('task', next.deskTaskId); if (linked && linked.status !== 'done') this.store.put('task', linked.id, { ...linked, team: [...new Set([...(linked.team || []), workerId])], chatWork: { agentId: workerId, at: now() } }); }
+    if (next.deskTaskId) { const linked = this.store.get('task', next.deskTaskId); if (linked && linked.status !== 'done') this.store.put('task', linked.id, { ...linked, team: [...new Set([...(linked.team || []), workerId])], chatWork: { agentId: workerId, at: now(), pickedAt: now() } }); }
     try {
       const started = await this.desk.specialistTurn(workerId, { prompt, quiet: true });
       const runIdNow = started?.id || this.store.get('specialist', workerId)?.runId || '';

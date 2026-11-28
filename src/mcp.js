@@ -205,7 +205,7 @@ export function createMcp(desk, scope) {
       // Asked in a room, the agent does it right there in the room.
       const run = scope.runId ? desk.store.get('run', scope.runId) : null, task = desk.store.get('task', input.taskId);
       const roomId = run?.roomAgent ? run.roomTurn?.roomId || (task?.roomWork?.agentId === agent.id ? task.roomWork.roomId : '') : '';
-      return desk.assignTask({ specialistId: agent.id, taskId: input.taskId, roomId, instructions: input.instructions || '', callerRunId: run && !run.roomAgent ? run.id : '' });
+      return desk.assignTask({ specialistId: agent.id, taskId: input.taskId, roomId, instructions: input.instructions || '', callerRunId: run && !run.roomAgent ? run.id : '', pick: true });
     });
   tool('desk_step', 'Move your current task to its next playbook step when you own this step and it is done, or send it back a step (shows as round 2). Rex Desk moves most steps by itself from what it already sees (tests passed, the person\'s OK, a push, a handoff); use this only for a step no such signal covers, or when you are the step\'s owner and it is finished. Only the current step\'s owner may move it. Nothing is tracked by writing status messages.',
     { runId, back: z.boolean().default(false).describe('True to send the task back to the step before this one (a rejected review back to Build), false to move it forward.'), note: z.string().max(300).optional().describe('One short line on why, kept in the move history.') },

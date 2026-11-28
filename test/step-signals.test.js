@@ -105,6 +105,30 @@ test('a handoff moves a step only when it reaches the next step owner', async ()
   assert.equal(moved.to, 'Check');
 });
 
+test('an explicit pick wins over an older open task: signals move only the taken one, and a newer pick replaces it', async () => {
+  const { desk, store } = setup();
+  const dev = desk.specialists.create({ name: 'Dev', projectSlug: 'shop' });
+  const chat = `run-${dev.id}-chat`; store.put('run', chat, { id: chat, role: 'specialist', specialistId: dev.id, state: 'finished' });
+  const steps = desk.memory.playbook('shop').steps;
+  const old = await desk.localTasks.create({ title: 'Old', project: 'shop' });
+  const fresh = await desk.localTasks.create({ title: 'Fresh', project: 'shop' });
+  // Both are the agent's open chat work (real agents keep old tasks), but only Fresh was explicitly taken (pickedAt).
+  store.put('task', old.id, { ...store.get('task', old.id), chatWork: { agentId: dev.id, at: now() } });
+  store.put('task', fresh.id, { ...store.get('task', fresh.id), chatWork: { agentId: dev.id, at: now(), pickedAt: '2026-01-01T00:00:00.000Z' } });
+  assert.equal(desk.sessionTask(chat), fresh.id, 'the taken task is current, not read as none');
+
+  // Both on Build: a tests signal moves only the taken one.
+  desk.localTasks.moveStep(old.id, steps[2].id, { steps });
+  desk.localTasks.moveStep(fresh.id, steps[2].id, { steps });
+  assert.equal(desk.applyStepSignal(chat, 'tests', { who: 'tests' }).taskId, fresh.id);
+  assert.equal(desk.localTasks.taskStep(store.get('task', fresh.id), steps).name, 'Review');
+  assert.equal(desk.localTasks.taskStep(store.get('task', old.id), steps).name, 'Build', 'the old task did not move');
+
+  // A newer explicit start on Old replaces the pick: now signals follow Old.
+  store.put('task', old.id, { ...store.get('task', old.id), chatWork: { agentId: dev.id, at: now(), pickedAt: '2026-02-01T00:00:00.000Z' } });
+  assert.equal(desk.sessionTask(chat), old.id, 'the newer pick is current');
+});
+
 test('desk_step moves the step for its owner, sends it back with round 2, and refuses a non-owner', async () => {
   const { desk, store } = setup();
   const dev = desk.specialists.create({ name: 'Dev', projectSlug: 'shop' });
