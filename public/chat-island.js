@@ -3,7 +3,7 @@ import { readAloudOn, toggleReadAloud, speakingNow, stopSpeaking } from '/chat-s
 // The island: a black pill at the top centre that shows only when something needs the person (a question or an approval
 // from any agent) or while replies are read aloud. It springs open with who asks and the question, and for approvals the
 // same Approve, Deny or Change as in Needs you, sent through the same form and API. Esc or a click outside folds it to a
-// small pill that stays until every ask is answered. Nothing waits and nothing is read aloud: no island at all.
+// small pill that stays folded until the person opens it or a new ask comes. Nothing waits and nothing is read aloud: no island at all.
 // The "working" count in the window bar opens a small list of the agents working right now, each a click from its chat.
 
 const plain = text => String(text || '').replace(/mcp__[a-z0-9_]+?__/gi, '').replace(/\s+/g, ' ').trim();
@@ -11,7 +11,8 @@ const SPEAKER = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" str
 const CHEV = dir => `<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="${dir < 0 ? 'M10 4 6 8l4 4' : 'M6 4l4 4-4 4'}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const CHECK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="isl-tick" d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
-const state = { open: false, hover: false, index: 0, seen: null, sig: '', done: 0, change: '' };
+// drafts: what was typed in a Change box, per ask, so folding and opening again never loses it.
+const state = { open: false, hover: false, index: 0, seen: null, sig: '', done: 0, change: '', drafts: {} };
 let ctxRef = null, island = null;
 
 // Who asks: the agent behind the run (Rex Agent, a specialist, or an agent answering in a room), and where Open goes.
@@ -37,7 +38,7 @@ function actions(ctx, item, open) {
   const { esc } = ctx, kind = kindOf(item), openButton = `<button type="button" class="isl-btn" ${open}>${t`Open`}</button>`;
   if (kind === 'approval') return `<form class="isl-act" data-interaction="${esc(item.id)}" data-island-form novalidate><button class="isl-btn" name="decision" value="decline" formnovalidate>${t`Deny`}</button>${openButton}<button class="isl-btn primary" name="decision" value="accept">${t`Approve`}</button></form>`;
   if (kind === 'review') {
-    if (state.change === item.id) return `<form class="isl-act col" data-interaction="${esc(item.id)}" data-island-form data-island-change novalidate><textarea class="isl-text" name="change" data-type="string" rows="2" placeholder="${t`What to change`}" aria-label="${t`What to change`}"></textarea><div class="isl-row"><button type="button" class="isl-btn" data-island-cancel>${t`Cancel`}</button><button class="isl-btn primary" name="decision" value="accept">${t`Send`}</button></div></form>`;
+    if (state.change === item.id) return `<form class="isl-act col" data-interaction="${esc(item.id)}" data-island-form data-island-change novalidate><textarea class="isl-text" name="change" data-type="string" rows="2" placeholder="${t`What to change`}" aria-label="${t`What to change`}">${esc(state.drafts[item.id] || '')}</textarea><div class="isl-row"><button type="button" class="isl-btn" data-island-cancel>${t`Cancel`}</button><button class="isl-btn primary" name="decision" value="accept">${t`Send`}</button></div></form>`;
     return `<form class="isl-act" data-interaction="${esc(item.id)}" data-island-form novalidate><button type="button" class="isl-btn" data-island-change-open>${t`Change`}</button>${openButton}<button class="isl-btn primary" name="decision" value="accept">${t`Approve`}</button></form>`;
   }
   return `<div class="isl-act">${openButton}</div>`;
@@ -72,20 +73,31 @@ export function syncIsland(ctx = ctxRef) {
   if (!ctx?.ui?.snap || !island) return;
   const list = asks(ctx), ids = list.map(item => item.id);
   // A new ask springs the island open on its own; the first look at the app only notes what was already waiting.
-  if (state.seen) { const fresh = ids.findIndex(id => !state.seen.has(id)); if (fresh >= 0) { state.open = true; state.index = fresh; } }
-  state.seen = new Set(ids);
+  if (state.seen) { const fresh = ids.findIndex(id => !state.seen.has(id)); if (fresh >= 0) { state.open = true; state.folded = false; state.index = fresh; } }
+  // Every ask seen stays noted, so a refresh that briefly leaves one out never springs it open again after it was folded.
+  state.seen = new Set([...(state.seen || []), ...ids]);
   if (!list.length) { state.open = false; state.change = ''; }
   const show = Boolean(state.done || list.length || aloudHere(ctx));
   const sig = JSON.stringify([show, state.open, state.index, state.done, state.change, ids, list[state.index]?.title, aloudHere(ctx), speakingNow(), (ctx.ui.snap.specialists || []).map(agent => agent.id + agent.name).join()]);
-  if (sig === state.sig) return; state.sig = sig;
-  if (island.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
+  if (sig === state.sig) return;
+  // While a change is typed, a refresh leaves the box alone. Checked before the drawing is noted, so the next change (a fold)
+  // still draws: before, it was noted as drawn here, and the island stayed open after a click outside or Esc.
+  if (state.open && island.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
+  state.sig = sig;
   island.hidden = !show; island.classList.toggle('open', state.open && Boolean(list.length) && !state.done);
   if (!show) { island.innerHTML = ''; return; }
   island.innerHTML = `<div class="isl-inner">${html(ctx, list)}</div>`;
   fit();
 }
 
-function setOpen(open) { if (state.open === open) return; state.open = open; state.change = ''; state.sig = ''; syncIsland(); }
+// Folding keeps an open Change box and its text for when it opens again; focus leaves the island so the fold draws.
+function setOpen(open) {
+  if (state.open === open) return;
+  if (!open && island.contains(document.activeElement)) document.activeElement.blur();
+  state.open = open; state.sig = ''; syncIsland();
+}
+// Folded on purpose (a press outside, Esc, Open): hover no longer opens it, only a click or a new ask.
+const fold = () => { state.hover = false; state.folded = true; setOpen(false); };
 
 // The window bar's working count: a small list of who works right now, each opening its chat.
 function workingList(ctx) {
@@ -118,7 +130,7 @@ export function wireIsland(ctx) {
   island.setAttribute('role', 'region'); island.setAttribute('aria-label', t('Needs you')); island.setAttribute('aria-live', 'polite');
   document.body.append(island);
   // Hover opens it; leaving folds it again unless it was opened on purpose (a click, or a new ask).
-  island.addEventListener('mouseenter', () => { if (!state.open && asks(ctx).length && matchMedia('(hover: hover)').matches) { state.hover = true; setOpen(true); } });
+  island.addEventListener('mouseenter', () => { if (!state.open && !state.folded && asks(ctx).length && matchMedia('(hover: hover)').matches) { state.hover = true; setOpen(true); } });
   island.addEventListener('mouseleave', () => { if (state.hover && !island.contains(document.activeElement)) { state.hover = false; setOpen(false); } });
   island.addEventListener('click', event => {
     const voice = event.target.closest('[data-island-voice]');
@@ -126,29 +138,33 @@ export function wireIsland(ctx) {
     const stepBy = event.target.closest('[data-island-step]');
     if (stepBy) { state.index = Math.max(0, state.index + Number(stepBy.dataset.islandStep)); state.change = ''; state.hover = false; state.sig = ''; syncIsland(); return; }
     if (event.target.closest('[data-island-change-open]')) { state.change = asks(ctx)[state.index]?.id || ''; state.hover = false; state.sig = ''; syncIsland(); island.querySelector('textarea')?.focus(); return; }
-    if (event.target.closest('[data-island-cancel]')) { state.change = ''; state.sig = ''; syncIsland(); return; }
-    if (event.target.closest('[data-open]')) { state.hover = false; setOpen(false); return; } // the app's own handler opens the chat
-    if (!state.open && asks(ctx).length) { state.hover = false; setOpen(true); }
+    if (event.target.closest('[data-island-cancel]')) { delete state.drafts[state.change]; state.change = ''; state.sig = ''; syncIsland(); return; }
+    if (event.target.closest('[data-open]')) { fold(); return; } // the app's own handler opens the chat
+    if (!state.open && asks(ctx).length) { state.hover = false; state.folded = false; setOpen(true); }
     else if (state.open) state.hover = false;
   });
   // Approve, Deny and Change go through the app's own answer handler (the same form Needs you sends). Here the island only
   // checks a change is written, then shows a short check and folds.
+  island.addEventListener('input', event => { if (event.target.matches('textarea[name=change]') && state.change) state.drafts[state.change] = event.target.value; });
   island.addEventListener('submit', event => {
     const form = event.target.closest('[data-island-form]'); if (!form) return;
     if (form.hasAttribute('data-island-change') && !form.querySelector('textarea')?.value.trim()) { event.preventDefault(); event.stopImmediatePropagation(); form.querySelector('textarea')?.focus(); return; }
     // The answer handler reads this form after this listener, so the check replaces it only on the next turn.
-    setTimeout(() => { state.change = ''; state.open = false; state.hover = false; state.done = Date.now(); state.sig = ''; syncIsland(); });
+    setTimeout(() => { delete state.drafts[state.change]; state.change = ''; state.open = false; state.hover = false; state.done = Date.now(); state.sig = ''; syncIsland(); });
     setTimeout(() => { state.done = 0; state.sig = ''; syncIsland(); }, 1200);
   });
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
     if (document.getElementById('wk-pop')) { closeWorking(); return; }
-    if (state.open) { state.hover = false; setOpen(false); }
+    if (state.open) fold();
   });
+  // Any press outside folds it: caught on the way down, so a panel that stops its own clicks cannot keep the island open.
   document.addEventListener('pointerdown', event => {
-    if (state.open && !island.contains(event.target)) { state.hover = false; setOpen(false); }
+    if (state.open && !island.contains(event.target)) fold();
     if (document.getElementById('wk-pop') && !event.target.closest('#wk-pop, .win-working')) closeWorking();
-  });
+  }, true);
+  // A press inside a frame (a page or file preview) never reaches this page; the frame taking focus is the sign of it.
+  addEventListener('blur', () => setTimeout(() => { if (state.open && document.activeElement?.tagName === 'IFRAME') fold(); }));
   // The working count in the window bar is a button that opens the list, instead of jumping to Rex Agent's chat.
   document.addEventListener('click', event => {
     const pill = event.target.closest('.win-working');
