@@ -19,6 +19,7 @@ import { marketStage, marketAction, loadMarket, initMarket, MARKET_ICON } from '
 import { monitorStage, monitorAction } from '/chat-monitor.js';
 import { netStage, loadNet, wireNet } from '/chat-net.js';
 import { expStage, wireExp, expTab, EXP_ICON } from '/chat-exp.js';
+import { playbookView, centerTrack, wirePlaybook } from '/chat-playbook.js';
 import { worktreesStage, fillWorktreeEmbeds, wireWorktrees, wireChatSwitch, WORKTREE_ICON, chatWorktrees, worktreeSideHtml } from '/chat-worktrees.js';
 import { noticesAction, noticeKey, unreadFor, watchNotices } from '/chat-notices.js';
 import { signOutPhone } from '/chat-webpush.js';
@@ -417,7 +418,12 @@ function stageModel() {
     actions: `<div class="kg-switch" role="tablist" aria-label="${t`How to look at your knowledge`}"><button type="button" role="tab" aria-selected="${graph}" class="${graph ? 'on' : ''}" data-action="kg-view" data-view="graph">${t`Graph`}</button><button type="button" role="tab" aria-selected="${!graph}" class="${graph ? '' : 'on'}" data-action="kg-view" data-view="list">${t`List`}</button></div>`,
     feed: graph ? '<div class="kg" id="kg" data-keep="kg"></div>' : personPage() }; }
   if (type === 'project') {
-    return { title: id, meta: t('Project memory'), feed: `<div class="page"><div class="row"><button class="btn primary small" data-action="spec-new">${t`Create agent for this project`}</button></div><div class="card"><div class="md">${markdown(ui.page || t('Loading…'))}</div></div></div>` };
+    const tab = ui.projectTab === 'memory' ? 'memory' : 'playbook';
+    const tabs = `<div class="kg-switch" role="tablist" aria-label="${t`Project`}"><button type="button" role="tab" aria-selected="${tab === 'playbook'}" class="${tab === 'playbook' ? 'on' : ''}" data-project-tab="playbook">${t`Playbook`}</button><button type="button" role="tab" aria-selected="${tab === 'memory'}" class="${tab === 'memory' ? 'on' : ''}" data-project-tab="memory">${t`Memory`}</button></div>`;
+    const feed = tab === 'playbook'
+      ? (ui.playbook && ui.playbook.slug === id ? playbookView(ctx, id, ui.playbook, ui.playbookRules ? markdown(ui.playbookRules) : '') : `<div class="page"><div class="card"><div class="md">${t('Loading…')}</div></div></div>`)
+      : `<div class="page"><div class="row"><button class="btn primary small" data-action="spec-new">${t`Create agent for this project`}</button></div><div class="card"><div class="md">${markdown(ui.page || t('Loading…'))}</div></div></div>`;
+    return { title: id, meta: tab === 'playbook' ? t('Playbook') : t('Project memory'), top: true, actions: tabs, feed };
   }
   const run = type === 'main' ? mainRun() : runById(id);
   if (!run && type === 'main') return welcomeStage();
@@ -665,6 +671,7 @@ function renderAll(full = false) {
   renderStage(full);
   if (ui.profileId) { if ((ui.snap.specialists || []).some(item => item.id === ui.profileId)) drawProfile(); else closeProfile(); }
   fillWorktreeEmbeds(ctx);
+  if (ui.view.type === 'project' && (ui.projectTab || 'playbook') === 'playbook') queueMicrotask(() => centerTrack());
   if (ui.view.type === 'worktrees' && ui.view.id && ui.wtFocused !== ui.view.id) { const card = document.querySelector(`.wt-page [data-wt-id="${CSS.escape(ui.view.id)}"]`); if (card) { ui.wtFocused = ui.view.id; card.classList.add('focus'); card.scrollIntoView({ block: 'center' }); } }
 }
 
@@ -684,7 +691,11 @@ async function loadView(early = null) {
     } else if (type === 'worktrees') { await api('/worktrees');
     } else if (type === 'monitor') { ui.monitor = await api('/monitor'); 
     } else if (type === 'person') { ui.page = (await api('/memory/page?name=user')).text; }
-    else if (type === 'project') ui.page = (await api(`/memory/page?name=${encodeURIComponent(id)}`)).text;
+    else if (type === 'project') {
+      ui.page = (await api(`/memory/page?name=${encodeURIComponent(id)}`)).text;
+      ui.playbook = await api(`/playbook?project=${encodeURIComponent(id)}`).catch(() => null);
+      ui.playbookRules = (await api(`/workflow?project=${encodeURIComponent(id)}`).catch(() => null))?.text || '';
+    }
   } catch (error) { if (type === 'project') ui.page = error.message; }
 }
 let busy = false, again = false, againFull = false, lastTyped = 0, typingHold = 0;
@@ -970,7 +981,7 @@ document.addEventListener('pointerdown', event => { const feed = event.target.cl
 document.addEventListener('keydown', event => { if (['PageUp', 'ArrowUp', 'Home'].includes(event.key) && document.activeElement?.closest?.('#feed')) letGo(); });
 document.addEventListener('scroll', event => { if (event.target.id === 'feed') { if (ui.gliding) return; ui.stick = event.target.scrollHeight - event.target.scrollTop - event.target.clientHeight < 80; if (ui.stick) ui.freshBelow = false; syncToEnd(); } }, true);
 
-initPickers(ctx); wireInbox(ctx); wireIsland(ctx); initRoomInfo(ctx); initAgentCard(ctx); wireLoop(ctx); initLocalTasks(ctx); initDevices(ctx); initMarket(ctx); window.__rexCtx = ctx; wireFiles(ctx); wireAgentCards(ctx); wireSpeak(toast); wireWorktrees(ctx); wireNet(ctx); wireExp(ctx); wireChatSwitch(); wireImageViewer();
+initPickers(ctx); wireInbox(ctx); wireIsland(ctx); initRoomInfo(ctx); initAgentCard(ctx); wireLoop(ctx); initLocalTasks(ctx); initDevices(ctx); initMarket(ctx); window.__rexCtx = ctx; wireFiles(ctx); wireAgentCards(ctx); wireSpeak(toast); wireWorktrees(ctx); wireNet(ctx); wireExp(ctx); wirePlaybook(ctx); wireChatSwitch(); wireImageViewer();
 // On a phone the side panels start closed, and the menu button opens the list of chats.
 if (window.matchMedia('(max-width: 760px)').matches) { ui.infoOpen = false; ui.chatInfo = false; ui.termOpen = false; }
 // A page an agent made (an explanation of its changes) opens full screen over the chat, in a sandbox with no access to Rex Desk.
