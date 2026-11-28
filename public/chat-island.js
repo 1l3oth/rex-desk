@@ -151,7 +151,10 @@ export function wireIsland(ctx) {
   ctxRef = ctx;
   island = document.createElement('div'); island.id = 'island'; island.className = 'island'; island.hidden = true;
   island.setAttribute('role', 'region'); island.setAttribute('aria-label', t('Needs you')); island.setAttribute('aria-live', 'polite');
-  document.body.append(island);
+  // The island hangs from the top edge like a notch: a dock pinned to the edge holds it, and the dock's two small curves
+  // (the notch's shoulders) follow the island's width as it springs open.
+  const dock = document.createElement('div'); dock.className = 'island-dock'; dock.append(island);
+  document.body.append(dock);
   // Hover opens it; leaving folds it again unless it was opened on purpose (a click, or a new ask).
   island.addEventListener('mouseenter', () => { if (!state.open && !state.folded && asks(ctx).length && matchMedia('(hover: hover)').matches) { state.hover = true; setOpen(true); } });
   island.addEventListener('mouseleave', () => { if (state.hover && !island.contains(document.activeElement)) { state.hover = false; setOpen(false); } });

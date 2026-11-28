@@ -19,7 +19,20 @@ test('the working count opens a list instead of jumping to Rex Agent, and motion
   assert.doesNotMatch(read('chat-glass.js'), /class="win-working" data-open/);
   const css = read('chat.css');
   assert.match(css, /prefers-reduced-motion:reduce\)\{\.island\{transition:none\}/);
-  assert.match(css, /\.island\{position:fixed;top:8px;left:50%/);
+  assert.match(css, /\.island-dock\{[^}]*position:fixed;top:0;left:50%/);
+});
+
+test('the island hangs from the top edge like a notch, floats only on a phone, and the search sits on the left of the window bar', () => {
+  const css = read('chat.css'), glass = read('glass.css'), bar = read('chat-glass.js').replace(/\r\n/g, '\n'), island = read('chat-island.js');
+  assert.match(island, /dock\.className = 'island-dock'; dock\.append\(island\);/, 'a dock pinned to the edge holds it');
+  assert.match(css, /\.island\{position:relative;[^}]*border-radius:0 0 var\(--isl-r\) var\(--isl-r\)/, 'square top, round bottom');
+  assert.match(css, /\.island-dock::before\{left:-10px;background:radial-gradient/, 'the shoulders');
+  assert.match(css, /html\.has-win-bar \.island-dock\{--isl-h:40px/, 'as tall as the window bar');
+  assert.match(css, /\.isl-pill\{[^}]*height:var\(--isl-h\);padding:0 12px;/, 'even padding');
+  assert.doesNotMatch(css, /html\.has-win-bar \.island\{top:40px\}/, 'no longer under the bar');
+  assert.match(css, /@media \(max-width:760px\)\{\.island-dock\{--isl-h:36px;top:calc\(env\(safe-area-inset-top,0px\) \+ 6px\)\}\.island-dock::before,\.island-dock::after\{display:none\}/, 'a floating pill on a phone');
+  assert.match(bar, /const middle = `<button type="button" class="win-search" data-palette-open/, 'search first, right after the name');
+  assert.match(glass, /\.win-search\{[^}]*width:min\(260px,24vw\)/);
 });
 
 test('a press outside or Esc folds the island even while a change is typed, keeps the text, and only a click or a new ask opens it again', () => {
