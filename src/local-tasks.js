@@ -41,8 +41,45 @@ export class LocalTasks {
     return agent.id;
   }
   checkLinks(task, { parentTaskId, blockedBy }) {
-    if (parentTaskId) { const parent = this.get(parentTaskId); if (parent.id === task.id) throw new Error('A task cannot be its own parent.'); }
-    for (const id of blockedBy || []) if (this.get(id).id === task.id) throw new Error('A task cannot block itself.');
+    if (parentTaskId) {
+      if (parentTaskId === task.id) throw new Error('A task cannot be its own parent.');
+      // Walk up the parent chain; reaching this task means a loop (A under B under A).
+      let cursor = parentTaskId, guard = 0;
+      while (cursor && guard++ < 1000) { if (cursor === task.id) throw new Error('That parent would make a loop: this task is already above it.'); cursor = this.store.get('task', cursor)?.parentTaskId || ''; }
+    }
+    // Walk the blocked-by graph; reaching this task means a loop (A waits on B and B waits on A).
+    const seen = new Set(), stack = [...(blockedBy || [])];
+    while (stack.length) {
+      const current = stack.pop();
+      if (current === task.id) throw new Error('That blocker would make a loop: those tasks already wait on this one.');
+      if (seen.has(current)) continue; seen.add(current);
+      stack.push(...(this.store.get('task', current)?.blockedBy || []));
+    }
+  }
+  // The playbook step a task is on, resolved against the project's current steps: a step removed from the playbook reads as
+  // none, a renamed one keeps its place (steps carry a stable id). `steps` is the project's playbook steps
+  // (memory.playbook(slug).steps). This never guesses; it only resolves what a signal already set.
+  taskStep(task, steps = []) {
+    const id = String(task?.step || ''), index = steps.findIndex(step => step.id === id);
+    if (!id || index < 0) return { id: '', name: '', index: -1, total: steps.length, round: 0, found: false };
+    return { id, name: steps[index].name, index, total: steps.length, round: Number(task?.stepRound) || 1, found: true };
+  }
+  // Move a task to a playbook step: the one path everything later (signals, desk_step) uses. `to` is a step id; '' or an id
+  // that is not in `steps` becomes none, never a guess. Re-entering a step (a rejected review back to Build) bumps its round
+  // and shows the same step again, never a new row. Each move is kept in stepHistory: from, to, round, when, and who or which
+  // signal moved it. desk_progress is left alone and never moves a step.
+  moveStep(id, to, { by = 'agent run', steps = null } = {}) {
+    const task = this.get(id);
+    let target = String(to || '');
+    if (target && Array.isArray(steps) && !steps.some(step => step.id === target)) target = '';
+    const from = String(task.step || '');
+    if (target === from) return task; // already there: nothing moves, and the round is not bumped
+    const history = Array.isArray(task.stepHistory) ? task.stepHistory : [];
+    const round = target ? history.filter(move => move.to === target).length + 1 : 0;
+    const move = { from, to: target, round, at: now(), by: text(by, 60) };
+    const updated = { ...task, step: target, stepRound: round, stepHistory: [...history, move].slice(-200), updatedAt: now() };
+    this.store.put('task', task.id, updated);
+    return updated;
   }
   fields(input, previous = {}) {
     const status = input.status !== undefined ? String(input.status) : previous.status || 'todo';
