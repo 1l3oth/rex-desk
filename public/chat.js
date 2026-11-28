@@ -641,7 +641,7 @@ function focusKey(element) {
 }
 function renderAll(full = false) {
   queueMicrotask(drawReplyBar);
-  queueMicrotask(() => readNewReplies(draftKey()));
+  queueMicrotask(() => readNewReplies(draftKey(), ui.loadedKey === draftKey()));
   queueMicrotask(() => syncIsland(ctx));
   if (!ui.snap) return;
   // On a phone Rex Desk opens on the list, like a messaging app; a chat slides in over it and the back arrow returns.
@@ -710,7 +710,10 @@ async function refresh({ full = false } = {}) {
     ui.snap = snap;
     // The server restarted on new code: load the new page too, so it never asks for a file or route the old one lacked.
     if (ui.snap.code && ui.code && ui.snap.code !== ui.code) { location.reload(); return; } ui.code ||= ui.snap.code; ui.memory = memory; ui.profile = profile;
-    await loadView(view === ui.view && early ? early.then(events => events || api(`/runs/${view.id}/messages${historyQuery(view.id)}`)) : null); renderAll(full); maybeStartTour(ctx); maybeInstallGuide(); if (!window.__starWatch && !document.documentElement.classList.contains('embed')) { window.__starWatch = true; watchForStar(); } if (!window.__pinWatch) { window.__pinWatch = true; watchMessagePins(ctx); } showUpdateCard(ui.snap.update); showSyncNote(ui.snap.cloudSync); initSidebarDrag(ctx); if (ui.snap.update?.supported) watchForUpdates(api); watchNotices(ctx); watchShownFile(ctx); watchFileWindow(ctx);
+    await loadView(view === ui.view && early ? early.then(events => events || api(`/runs/${view.id}/messages${historyQuery(view.id)}`)) : null);
+    // The open chat's messages are in: read-aloud starts after them (chat-speak.js), so opening a chat reads nothing old.
+    if (view === ui.view) ui.loadedKey = `${view.type}:${view.id || ''}`;
+    renderAll(full); maybeStartTour(ctx); maybeInstallGuide(); if (!window.__starWatch && !document.documentElement.classList.contains('embed')) { window.__starWatch = true; watchForStar(); } if (!window.__pinWatch) { window.__pinWatch = true; watchMessagePins(ctx); } showUpdateCard(ui.snap.update); showSyncNote(ui.snap.cloudSync); initSidebarDrag(ctx); if (ui.snap.update?.supported) watchForUpdates(api); watchNotices(ctx); watchShownFile(ctx); watchFileWindow(ctx);
   } finally { busy = false; if (again) { const wasFull = againFull; again = false; againFull = false; void refresh({ full: wasFull }); } }
 }
 // A chat opened is drawn at once from what the page already holds (its messages from the last visit), and brought up to
@@ -886,7 +889,7 @@ document.addEventListener('click', async event => {
     else if (action === 'update-reveal') await revealInstaller(api);
     else if (action === 'update-later') updateLater();
     else if (action === 'voice-mode') { const on = toggleVoiceMode(draftKey()); if (!on) { cancelVoiceTurn(); stopLive(); } voiceRest = 0; toast(on ? t('Voice mode is on. Talk when the mic lights up; the reply is spoken as it is written.') : t('Voice mode is off.')); renderAll(); }
-    else if (action === 'read-aloud') { const on = toggleReadAloud(draftKey()); toast(on ? t('New replies in this chat are read aloud.') : t('Replies are no longer read aloud.')); renderAll(); }
+    else if (action === 'read-aloud') { const on = toggleReadAloud(draftKey()); toast(on ? t('New replies are read aloud in whichever chat you have open.') : t('Replies are no longer read aloud.')); renderAll(); }
     else if (action === 'update-show') updateShow(ui.snap.update);
     else if (action === 'cover-reset') { const agent = (ui.snap.specialists || []).find(item => item.id === target.closest('[data-agent]')?.dataset.agent); if (agent) void saveCover(ctx, agent, null);
     } else if (action === 'avatar-pick') { const agent = (ui.snap.specialists || []).find(item => item.id === target.closest('[data-agent-id]')?.dataset.agentId); if (agent) openAvatarPicker(ctx, agent); }
