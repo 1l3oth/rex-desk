@@ -3244,16 +3244,24 @@ html:has(.iv[open]){overflow:hidden}
 .dialog .acct-list div.acct-dup+label.acct-row{border-top:1px solid var(--line)}
 .dialog .acct-list .acct-dup .acct-dup-act{display:flex!important;flex-direction:row!important;align-self:flex-start;justify-content:flex-start;gap:12px;margin:8px 0 0}.dialog .acct-list .acct-dup .acct-acts{margin-left:0}
 
-/* The island: a true black shape at the top centre, only while something needs the person or replies are read aloud.
+/* The island: a near-black shape at the top centre (true black in dark skins), only while something needs the person or replies are read aloud.
    Width and height spring between the small pill and the open card; the content fades in once the shape has moved. */
-.island-dock{--isl-h:34px;--isl-r:16px;position:fixed;top:0;left:50%;z-index:95;transform:translateX(-50%);display:flex;pointer-events:none}
+.island-dock{--isl-h:34px;--isl-r:16px;--isl-bg:#000;--isl-pri:#fff;--isl-pri-ink:#000;position:fixed;top:0;left:50%;z-index:95;transform:translateX(-50%);display:flex;pointer-events:none}
 html.has-win-bar .island-dock{--isl-h:40px;--isl-r:18px}
+/* Light skins: the island is a very dark shade of the skin's own ink with a touch of its accent instead of plain black, so it
+   belongs to the skin chosen, and the main button is a light tint of the skin accent with the island colour as its text. Dark skins keep true black. */
+html:not([data-theme=dark]) .island-dock{--isl-bg:color-mix(in oklab,var(--accent) 12%,color-mix(in oklab,var(--ink) 45%,#000));--isl-pri:color-mix(in oklab,var(--accent) 38%,#fff);--isl-pri-ink:var(--isl-bg)}
+/* Crayon draws its island by hand like its cards: uneven corners and an offset crayon shadow, no notch ears. */
+html[data-skin=crayon] .island-dock::before,html[data-skin=crayon] .island-dock::after{display:none}
+html[data-skin=crayon] .island{border-radius:0 0 20px 9px / 0 0 12px 22px;box-shadow:3px 4px 0 color-mix(in srgb,var(--ink) 22%,transparent)}
+html[data-skin=crayon] .island.open{border-radius:0 0 26px 12px / 0 0 16px 28px}
+html[data-skin=crayon] .isl-btn{border-radius:12px 6px 13px 5px / 6px 13px 5px 12px}
 .island-dock:has(> .island[hidden]){display:none}
 /* The notch's shoulders: where the shape meets the top edge it curves outwards into the edge instead of starting square. */
 .island-dock::before,.island-dock::after{content:"";position:absolute;top:0;width:10px;height:10px;pointer-events:none}
-.island-dock::before{left:-10px;background:radial-gradient(circle at 0 100%,transparent 9.5px,#000 10px)}
-.island-dock::after{right:-10px;background:radial-gradient(circle at 100% 100%,transparent 9.5px,#000 10px)}
-.island{position:relative;pointer-events:auto;overflow:hidden;background:#000;color:#fff;border-radius:0 0 var(--isl-r) var(--isl-r);box-shadow:0 10px 18px -12px rgba(0,0,0,.45);font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;transition:width .52s cubic-bezier(.32,1.42,.5,1),height .52s cubic-bezier(.32,1.42,.5,1),border-radius .4s ease;will-change:width,height}
+.island-dock::before{left:-10px;background:radial-gradient(circle at 0 100%,transparent 9.5px,var(--isl-bg) 10px)}
+.island-dock::after{right:-10px;background:radial-gradient(circle at 100% 100%,transparent 9.5px,var(--isl-bg) 10px)}
+.island{position:relative;pointer-events:auto;overflow:hidden;background:var(--isl-bg);color:#fff;border-radius:0 0 var(--isl-r) var(--isl-r);box-shadow:0 10px 18px -12px rgba(0,0,0,.45);font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;transition:width .52s cubic-bezier(.32,1.42,.5,1),height .52s cubic-bezier(.32,1.42,.5,1),border-radius .4s ease;will-change:width,height}
 .island[hidden]{display:none}
 .island.open{border-radius:0 0 22px 22px}
 .isl-inner{position:absolute;top:0;left:50%;transform:translateX(-50%);width:max-content;animation:isl-in .22s ease .14s both}
@@ -3264,7 +3272,7 @@ html.has-win-bar .island-dock{--isl-h:40px;--isl-r:18px}
 .isl-pill.only-voice{cursor:default}
 .isl-label{font-size:12.5px;color:rgba(255,255,255,.78)}
 .isl-label b{color:#fff;font-weight:600}
-.isl-count{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#fff;color:#000;font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.isl-count{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#fff;color:var(--isl-bg);font-size:11px;font-weight:700;line-height:18px;text-align:center}
 .isl-body{padding:12px 16px 14px}
 .isl-head{display:flex;align-items:center;gap:8px;min-height:24px}
 .isl-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
@@ -3289,8 +3297,8 @@ html.has-win-bar .island-dock{--isl-h:40px;--isl-r:18px}
 .isl-row{display:flex;justify-content:flex-end;gap:6px}
 .isl-btn{height:28px;padding:0 12px;border:0;border-radius:8px;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer}
 .isl-btn:hover{background:rgba(255,255,255,.22)}
-.isl-btn.primary{background:#fff;color:#000;font-weight:600}
-.isl-btn.primary:hover{background:rgba(255,255,255,.86)}
+.isl-btn.primary{background:var(--isl-pri);color:var(--isl-pri-ink);font-weight:600}
+.isl-btn.primary:hover{background:color-mix(in oklab,var(--isl-pri) 86%,#fff)}
 .isl-btn:focus-visible,.isl-nav:focus-visible,.isl-voice:focus-visible{outline:2px solid rgba(255,255,255,.7);outline-offset:1px}
 .isl-text{width:100%;box-sizing:border-box;resize:none;padding:7px 9px;border:0;border-radius:8px;background:rgba(255,255,255,.12);color:#fff;font:inherit}
 .isl-text::placeholder{color:rgba(255,255,255,.5)}
@@ -3306,6 +3314,7 @@ html.has-win-bar .island-dock{--isl-h:40px;--isl-r:18px}
 .isl-tick{stroke-dasharray:24;stroke-dashoffset:24;animation:isl-tick .36s ease-out .1s forwards}
 @keyframes isl-tick{to{stroke-dashoffset:0}}
 @media (max-width:760px){.island-dock{--isl-h:36px;top:calc(env(safe-area-inset-top,0px) + 6px)}.island-dock::before,.island-dock::after{display:none}.island{border-radius:18px;box-shadow:0 6px 18px rgba(0,0,0,.28)}.island.open{border-radius:22px}.island.open .isl-inner{width:calc(100vw - 16px)}.isl-btn{height:32px}}
+@media (max-width:760px){html[data-skin=crayon] .island{border-radius:20px 9px 22px 10px / 10px 22px 9px 20px}html[data-skin=crayon] .island.open{border-radius:26px 12px 28px 12px / 12px 28px 12px 26px}}
 /* On a phone the island has a row of its own while it shows, like a status bar: the page moves down under it, so the pill
    never covers a title or a button. The open card still drops over the page. */
 @media (max-width:760px){.chat-shell{transition:padding-top .28s ease}body:has(.island-dock > .island:not([hidden])) .chat-shell{padding-top:48px;box-sizing:border-box}body:has(.island-dock > .island:not([hidden])) .chat-shell > :is(.rail,.stage){height:auto;min-height:0}}
