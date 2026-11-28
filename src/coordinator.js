@@ -104,6 +104,28 @@ const MEMORY_REMINDER = '(Memory: if your last work had a decision, a correction
 const kiloTokens = value => { const n = Number(value || 0); return n >= 1000000 ? `${(n / 1000000).toFixed(1)}M` : `${Math.round(n / 1000)}k`; };
 const terminalStates = new Set(['ready_for_review', 'published', 'failed', 'stopped', 'interrupted', 'finished', 'qa_passed', 'qa_failed', 'qa_blocked']);
 
+// The quiet "what the agent is doing right now" line, level 2 of the playbook design. It is read from the tool each AI is
+// using (every AI already sends a tool event), so an agent spends no tokens saying it; it never moves a step. The verb is one
+// of a fixed short list. When a tool cannot be placed, it is "Running a command" (the safe default), never a guess like
+// Testing from loose text: Testing is only a clear test runner or desk_verify. An AI that sends no tool event gets no line.
+export const ACTIVITY_VERBS = ['Thinking', 'Reading', 'Writing', 'Running a command', 'Waiting for a command', 'Testing', 'Checking the screen', 'Rendering', 'Opening a pull request', 'Asking another agent', 'Waiting for you'];
+const TEST_COMMAND = /\b(npm (run )?test|yarn test|pnpm test|node\s+--test|jest|vitest|pytest|go test|cargo test|mocha|playwright test|rspec|phpunit|gradle test|mvn test)\b/i;
+export function activityVerb(tool, input = {}) {
+  const name = String(tool || '').replace(/^mcp__[a-z0-9_]+?__/i, ''), n = name.toLowerCase();
+  const command = String(input?.command ?? input?.cmd ?? input?.script ?? '').slice(0, 400);
+  // Testing is only a clear test runner or desk_verify, never a guess from the word "test" in loose text.
+  if (n === 'desk_verify' || (command && TEST_COMMAND.test(command))) return 'Testing';
+  if (/(^|_)(write|edit|multiedit|notebookedit|create|replace|insert)(_|$)/.test(n) || /apply_?patch|str_replace/.test(n)) return 'Writing';
+  if (/(^|_)(read|glob|grep|ls|list|cat|find|search|view|fetch|open)(_|$)/.test(n) || /websearch|webfetch|list_?dir|readfile/.test(n)) return 'Reading';
+  if (/browser|screenshot|computer|screen|snapshot/.test(n)) return 'Checking the screen';
+  if (n === 'desk_publish' || /pull.?request|pr[_-]?create|\bgh\b/.test(n)) return 'Opening a pull request';
+  if (/(^|_)(task|agent)(_|$)/.test(n) || /desk_team_task|desk_assign|desk_meeting|desk_background|desk_room|desk_agent_say/.test(n)) return 'Asking another agent';
+  if (/desk_ask|desk_elicit|desk_edit_file|desk_sign_in|desk_share_evidence|desk_show/.test(n)) return 'Waiting for you';
+  if (/render|show_page|three|animate/.test(n)) return 'Rendering';
+  // Everything else, a shell command among it, is the safe default: a command is running, nothing more specific is claimed.
+  return 'Running a command';
+}
+
 // An answer in plain words, for the message that brings it to the agent.
 export function answerText(answer = {}) {
   if (answer.action === 'decline') return 'No (declined).';
@@ -1031,10 +1053,14 @@ export class Desk {
           // The quiet memory check after a working turn (L49) is not shown in the chat: the agent only writes its notebook.
           const hushed = Boolean(this.store.get('run', runId)?.memoryNudge);
           if (hushed && ['agent-text-partial', 'agent-text', 'agent-tool', 'agent-tool-result', 'subagent-text', 'subagent-done', 'app-message'].includes(kind)) { this.store.event(runId, kind, data, false); return; }
-          if (kind === 'agent-text-partial') { if (!reading) this.store.emit('partial', { runId, text: String(data.text || '') }); return; }
+          // The model is composing its reply: that is "Thinking" until a tool sets a more specific verb. Hidden/voice turns send nothing.
+          if (kind === 'agent-text-partial') { if (!reading) { this.store.emit('partial', { runId, text: String(data.text || '') }); this.setActivity(runId, 'Thinking'); } return; }
           if (kind === 'agent-result' && reading) { const voice = this.store.get('run', runId)?.voice; if (voice) this.patchRun(runId, { voice: { ...voice, reading: false } }); }
           // A step the agent takes (reading files, running a command, searching), so Voice mode can say what it is doing.
           if (kind === 'agent-tool' && !data.parent) this.store.emit('partial', { runId, tool: String(data.tool || ''), input: { description: String(data.input?.description || '').slice(0, 120) } });
+          // The quiet live-activity line (level 2): the verb comes from the tool the agent is using now. A sub-agent's own tools
+          // (data.parent) do not change the parent's line. It never moves a step.
+          if (kind === 'agent-tool' && !data.parent) this.setActivity(runId, activityVerb(data.tool, data.input));
           if (kind === 'session') this.patchRun(runId, { sessionId: data.sessionId, ...(codexHome !== undefined ? { sessionAccount: codexHome } : {}) });
           // Steps kept getting cancelled: the runner stopped its own processes; the end of the turn starts a fresh chat.
           if (kind === 'steps-stuck') { this.patchRun(runId, { stepsStuck: true, ...(data.helpers?.length ? { helpers: data.helpers } : {}) }); this.store.event(runId, kind, data); return; }
@@ -1086,7 +1112,7 @@ export class Desk {
       entry.runner = runner;
       if (attach) {
         this.store.event(runId, 'phase', { text: 'Rex Desk restarted; the agent kept working and is followed again' }, true);
-        this.patchRun(runId, { state: 'running', reattach: undefined });
+        this.patchRun(runId, { state: 'running', reattach: undefined, activity: undefined });
         // Followed again after a restart: the tickets its turn carried are still this turn's.
         // A hand-over the process had not confirmed before the restart stays unconfirmed (its send was cut off with Rex Desk).
         for (const item of this.store.list('delivery').filter(entry => entry.runId === runId && entry.state === 'turn')) { bound.add(item.id); if (item.handedOver === 'sent') unconfirmed.add(item.id); else if (item.handedOver === 'delivered') delivered.add(item.id); }
@@ -1095,7 +1121,7 @@ export class Desk {
       } else {
       // Each turn records its own start, so a resumed run shows time since it resumed, not since it was first created.
       // The account this turn really runs on, so a usage limit is put on that account, not on whatever is chosen by the time it hits.
-      this.patchRun(runId, { state: 'running', startedAt: run.startedAt || now(), turnStartedAt: now(), endedAt: null, error: '', stuckStopped: undefined, turnAccount: this.usesLocalModel(run) ? undefined : turnAccount });
+      this.patchRun(runId, { state: 'running', startedAt: run.startedAt || now(), turnStartedAt: now(), endedAt: null, error: '', stuckStopped: undefined, activity: undefined, turnAccount: this.usesLocalModel(run) ? undefined : turnAccount });
       this.store.event(runId, 'turn-start', { provider: run.provider, resumed: Boolean(run.startedAt) });
       // A headless session that is being reopened already holds the whole conversation, so it is given only what is new.
       const reopened = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(run.sessionId || '')) && run.followUp;
@@ -1172,6 +1198,9 @@ ${message}` : message;
       }
       if (run.role === 'helper') this.helperDone(runId, friendlyDiskError(error.message));
     } finally {
+      // The live activity line belongs to this turn only: it is cleared at every end (finished, failed, stopped, handed on),
+      // so a finished agent never shows a stale "Running tests".
+      this.clearActivity(runId);
       // The Telegram reply destination ends with this turn; a turn handed on to the next one passes it on.
       // Its reply goes now, unless the turn was handed on (another account or model): then the retry answers on Telegram.
       const telegramReply = turnFailed ? TURN_FAILED : heldResult;
@@ -2018,6 +2047,31 @@ ${asked}` : STUCK_PROMPT;
     this.store.put('specialist', agentId, { ...this.store.get('specialist', agentId), loop: { ...(this.store.get('specialist', agentId).loop || {}), runId: run.id } });
     this.store.event(run.id, 'loop-check', { text: 'Loop check: looking at my tasks' }, true);
     return { started: true, runId: run.id };
+  }
+  // A hidden turn shows the person nothing (the quiet memory-tidy after a turn, or Voice mode reading a reply aloud), so it
+  // never writes a live activity line.
+  hiddenTurn(run) { return Boolean(run?.memoryNudge) || Boolean(run?.voice?.reading); }
+  // Set the run's live activity to one verb and remember when that verb began, so the open card can show "Running tests, 2 min"
+  // without the agent writing anything. The same verb continuing keeps its start time (the timer does not reset); a new verb
+  // stamps a fresh start. Kept small and on the run so a card opened mid-turn reads the current value. It never touches a step.
+  setActivity(runId, verb) {
+    if (!ACTIVITY_VERBS.includes(verb)) return;
+    const run = this.store.get('run', runId); if (!run || this.hiddenTurn(run)) return;
+    if (run.activity?.verb === verb) return;
+    this.patchRun(runId, { activity: { verb, at: now() } });
+    this.store.emit('activity', { runId, verb, at: now() });
+  }
+  clearActivity(runId) {
+    const run = this.store.get('run', runId); if (!run || run.activity === undefined) return;
+    this.patchRun(runId, { activity: undefined });
+    this.store.emit('activity', { runId, verb: '', at: now() });
+  }
+  // The one read: what a run is doing right now and for how long, or null when it shows nothing (idle, hidden, or an AI that
+  // sends no tool events). The page draws this single line and refreshes it from the 'activity' signal without redrawing.
+  activityOf(runId) {
+    const run = this.store.get('run', runId); if (!run?.activity?.verb) return null;
+    if (['finished', 'failed', 'stopped', 'interrupted', 'published'].includes(run.state)) return null;
+    return { verb: run.activity.verb, at: run.activity.at, seconds: Math.max(0, Math.round((Date.now() - Date.parse(run.activity.at || now())) / 1000)) };
   }
   // The one task an agent's session is on right now, so a later signal moves the right task and never crosses two. It is read,
   // not stored: a separate worker run is its own run.taskId. A chat or room session takes an EXPLICIT start first: a task the
