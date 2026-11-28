@@ -71,3 +71,13 @@ test('a review ask shows its pictures as thumbnails from the same files Needs yo
   assert.match(css, /\.isl-shots\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
   for (const text of ['Before', 'After', 'Picture', 'Open picture', '{0} more pictures', 'Not on this computer yet']) assert.ok(km[text], text);
 });
+
+test('a click on the island always goes somewhere: Open and the open card go to that ask in Needs you, picked and in view', () => {
+  const island = read('chat-island.js'), css = read('chat.css');
+  assert.match(island, /class="isl-btn" data-island-open="\$\{esc\(item\.id\)\}">\$\{t`Open`\}/, 'Open names the ask, for every kind');
+  assert.doesNotMatch(island.slice(island.indexOf('function who('), island.indexOf('function fit()')), /data-open=/, 'the card never opens a chat or session instead of the ask');
+  assert.match(island, /ctx\.ui\.nySelected = id; ctx\.ui\.nyOpen = true; ctx\.open\('inbox'\)/, 'the same as picking its row in Needs you');
+  assert.match(island, /\.ny-item\[data-ny-pick=.*scrollIntoView/, 'its row is scrolled into view');
+  assert.match(island, /state\.open && !state\.done && !event\.target\.closest\('button,a,input,textarea,select,label'\)\) \{ openInNeedsYou\(ctx, asks\(ctx\)\[state\.index\]\?\.id\)/, 'the question, the name and the card open it too');
+  assert.match(css, /\.isl-body\{[^}]*cursor:pointer/, 'the card looks clickable');
+});

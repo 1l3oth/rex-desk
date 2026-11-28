@@ -16,18 +16,18 @@ const CHECK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" strok
 const state = { open: false, hover: false, index: 0, seen: null, sig: '', done: 0, change: '', drafts: {} };
 let ctxRef = null, island = null;
 
-// Who asks: the agent behind the run (Rex Agent, a specialist, or an agent answering in a room), and where Open goes.
+// Who asks: the agent behind the run (Rex Agent, a specialist, or an agent answering in a room).
 function who(ctx, item) {
   const snap = ctx.ui.snap, run = ctx.runById(item.runId), agents = snap.specialists || [];
-  if (run?.role === 'coordinator' && run.main) return { name: t('Rex Agent'), agent: agents.find(agent => agent.id === 'main') || null, open: 'data-open="main" data-id=""' };
+  if (run?.role === 'coordinator' && run.main) return { name: t('Rex Agent'), agent: agents.find(agent => agent.id === 'main') || null };
   const agent = agents.find(entry => entry.id === (run?.roomAgent || run?.specialistId)) || null;
-  const open = run?.roomOf ? `data-open="room" data-id="${ctx.esc(run.roomOf)}"` : agent && agent.runId === run?.id ? `data-open="specialist" data-id="${ctx.esc(agent.id)}"` : run ? `data-open="run" data-id="${ctx.esc(run.id)}"` : 'data-open="inbox" data-id=""';
-  return { name: agent?.name || run?.title || t('Agent'), agent, open };
+  return { name: agent?.name || run?.title || t('Agent'), agent };
 }
 
 // The asks the island can show: every pending question and approval, oldest first, so they are stepped through in order.
 const asks = ctx => ctx.pending().slice().sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt)));
 // An approval with nothing to fill in answers right here; a picture review gets OK or a change; anything else opens.
+// Open goes to the ask itself in Needs you, picked and in view, where every kind (typed fields, option buttons) is answered.
 const kindOf = item => {
   if (item.kind === 'review') return 'review';
   const properties = Object.keys(item.request?.requestedSchema?.properties || {});
@@ -35,8 +35,8 @@ const kindOf = item => {
 };
 const aloudHere = ctx => ['run', 'main', 'room'].includes(ctx.ui.view?.type) && readAloudOn(ctx.draftKey());
 
-function actions(ctx, item, open) {
-  const { esc } = ctx, kind = kindOf(item), openButton = `<button type="button" class="isl-btn" ${open}>${t`Open`}</button>`;
+function actions(ctx, item) {
+  const { esc } = ctx, kind = kindOf(item), openButton = `<button type="button" class="isl-btn" data-island-open="${esc(item.id)}">${t`Open`}</button>`;
   if (kind === 'approval') return `<form class="isl-act" data-interaction="${esc(item.id)}" data-island-form novalidate><button class="isl-btn" name="decision" value="decline" formnovalidate>${t`Deny`}</button>${openButton}<button class="isl-btn primary" name="decision" value="accept">${t`Approve`}</button></form>`;
   if (kind === 'review') {
     if (state.change === item.id) return `<form class="isl-act col" data-interaction="${esc(item.id)}" data-island-form data-island-change novalidate><textarea class="isl-text" name="change" data-type="string" rows="2" placeholder="${t`What to change`}" aria-label="${t`What to change`}">${esc(state.drafts[item.id] || '')}</textarea><div class="isl-row"><button type="button" class="isl-btn" data-island-cancel>${t`Cancel`}</button><button class="isl-btn primary" name="decision" value="accept">${t`Send`}</button></div></form>`;
@@ -82,7 +82,7 @@ function html(ctx, list) {
   const avatar = ctx.avatar({ name: asker.name, agent: asker.agent, size: 'sm' });
   const pill = `<div class="isl-pill">${avatar}<span class="isl-label"><b>${esc(asker.name)}</b> ${t`needs you`}</span>${many ? `<span class="isl-count">${list.length}</span>` : ''}${speaker(ctx)}</div>`;
   const step = many ? `<span class="isl-step"><button type="button" class="isl-nav" data-island-step="-1" aria-label="${t`Previous`}" ${state.index ? '' : 'disabled'}>${CHEV(-1)}</button><span>${t`${state.index + 1} of ${list.length}`}</span><button type="button" class="isl-nav" data-island-step="1" aria-label="${t`Next`}" ${state.index < list.length - 1 ? '' : 'disabled'}>${CHEV(1)}</button></span>` : '';
-  const body = `<div class="isl-body"><div class="isl-head">${avatar}<b class="isl-name">${esc(asker.name)}</b>${step}${speaker(ctx)}</div><p class="isl-q">${esc(plain(item.title))}</p>${shots(ctx, item)}${actions(ctx, item, asker.open)}</div>`;
+  const body = `<div class="isl-body"><div class="isl-head">${avatar}<b class="isl-name">${esc(asker.name)}</b>${step}${speaker(ctx)}</div><p class="isl-q">${esc(plain(item.title))}</p>${shots(ctx, item)}${actions(ctx, item)}</div>`;
   return state.open ? body : pill;
 }
 
@@ -121,6 +121,12 @@ function setOpen(open) {
 }
 // Folded on purpose (a press outside, Esc, Open): hover no longer opens it, only a click or a new ask.
 const fold = () => { state.hover = false; state.folded = true; setOpen(false); };
+// Opens an ask in Needs you the way its row there opens: picked, shown on the right (over the list on a phone) and scrolled into view.
+function openInNeedsYou(ctx, id) {
+  if (!id) return;
+  fold(); ctx.ui.nySelected = id; ctx.ui.nyOpen = true; ctx.open('inbox');
+  requestAnimationFrame(() => document.querySelector(`.ny-item[data-ny-pick="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' }));
+}
 
 // The window bar's working count: a small list of who works right now, each opening its chat.
 function workingList(ctx) {
@@ -169,9 +175,13 @@ export function wireIsland(ctx) {
     if (stepBy) { state.index = Math.max(0, state.index + Number(stepBy.dataset.islandStep)); state.change = ''; state.hover = false; state.sig = ''; syncIsland(); return; }
     if (event.target.closest('[data-island-change-open]')) { state.change = asks(ctx)[state.index]?.id || ''; state.hover = false; state.sig = ''; syncIsland(); island.querySelector('textarea')?.focus(); return; }
     if (event.target.closest('[data-island-cancel]')) { delete state.drafts[state.change]; state.change = ''; state.sig = ''; syncIsland(); return; }
-    if (event.target.closest('[data-open]')) { fold(); return; } // the app's own handler opens the chat
-    if (!state.open && asks(ctx).length) { state.hover = false; state.folded = false; setOpen(true); }
-    else if (state.open) state.hover = false;
+    const go = event.target.closest('[data-island-open]');
+    if (go) { openInNeedsYou(ctx, go.dataset.islandOpen); return; }
+    if (!state.open && asks(ctx).length) { state.hover = false; state.folded = false; setOpen(true); return; }
+    // A click on the open card itself (its question, who asks, the space around) opens the ask too, never nothing. With a mouse
+    // the card is already open from the hover, so this is where most first clicks land. Its own controls keep their jobs.
+    if (state.open && !state.done && !event.target.closest('button,a,input,textarea,select,label')) { openInNeedsYou(ctx, asks(ctx)[state.index]?.id); return; }
+    if (state.open) state.hover = false;
   });
   // Approve, Deny and Change go through the app's own answer handler (the same form Needs you sends). Here the island only
   // checks a change is written, then shows a short check and folds.

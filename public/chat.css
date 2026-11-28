@@ -3273,7 +3273,8 @@ html[data-skin=crayon] .isl-btn{border-radius:12px 6px 13px 5px / 6px 13px 5px 1
 .isl-label{font-size:12.5px;color:rgba(255,255,255,.78)}
 .isl-label b{color:#fff;font-weight:600}
 .isl-count{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#fff;color:var(--isl-bg);font-size:11px;font-weight:700;line-height:18px;text-align:center}
-.isl-body{padding:12px 16px 14px}
+.isl-body{padding:12px 16px 14px;cursor:pointer}
+.isl-text{cursor:text}
 .isl-head{display:flex;align-items:center;gap:8px;min-height:24px}
 .isl-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .isl-step{display:flex;align-items:center;gap:2px;font-size:11.5px;color:rgba(255,255,255,.6);font-variant-numeric:tabular-nums}
