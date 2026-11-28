@@ -1736,6 +1736,7 @@ html[data-theme=dark] #update-card{box-shadow:0 20px 60px rgb(0 0 0 / .55)}
 .st-folder-actions{display:flex;gap:6px;flex-wrap:wrap}
 /* The setup tour. */
 .tour-back{z-index:60}
+.dev-skip-note{position:fixed;left:8px;bottom:6px;z-index:5;font:11px/1.4 system-ui,sans-serif;color:var(--muted,#888);opacity:.7;pointer-events:none}
 /* A window opened from the tour (AI accounts, a folder picker) goes on top of it, not behind it. */
 .tour-back~.dialog-back{z-index:61}
 .tour-card{background:var(--panel,var(--bg));color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.25);width:min(720px,calc(100vw - 24px));max-height:calc(100vh - 32px);overflow:auto;padding:22px 24px;display:flex;flex-direction:column;gap:12px}

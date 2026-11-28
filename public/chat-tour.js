@@ -75,8 +75,15 @@ const HEARD_NAME = { friend: t('A friend or colleague'), search: t('A search eng
 let tourFinished = false;
 export function maybeStartTour(ctx) {
   const config = ctx.ui.snap?.config;
+  // REX_DEV_SKIP_SETUP=1 on a dev copy (src/dev-setup.js): no setup, only a quiet note so nobody takes it for a real state.
+  if (ctx.ui.snap?.devSkipSetup) { devSkipNote(); return; }
   if (!config || tourFinished || config.tourDismissed || (config.repositories || []).length || document.querySelector('.tour-back')) return;
   startTour(ctx, { firstRun: true });
+}
+
+function devSkipNote() {
+  if (document.querySelector('.dev-skip-note')) return;
+  const note = document.createElement('div'); note.className = 'dev-skip-note'; note.textContent = t('Setup skipped (dev)'); document.body.append(note);
 }
 
 export function startTour(ctx, { firstRun = false } = {}) {
