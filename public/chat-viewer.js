@@ -29,7 +29,8 @@ function draw() {
 // The pictures a tap can open: in a message, and the thumbnails of attachments and shared media.
 const PICS = 'img.md-media, a.att-thumb img, a.sh-thumb img';
 export function openImage(src, scope = document) {
-  const all = [...scope.querySelectorAll(PICS)].map(img => ({ src: img.getAttribute('src'), alt: img.getAttribute('alt') || '' }));
+  // scope is where to look for the pictures to step through, or the list itself (the island holds more than it shows).
+  const all = Array.isArray(scope) ? scope : [...scope.querySelectorAll(PICS)].map(img => ({ src: img.getAttribute('src'), alt: img.getAttribute('alt') || '' }));
   const list = all.some(item => item.src === src) ? all : [{ src, alt: '' }];
   Object.assign(state, { list, index: Math.max(0, list.findIndex(item => item.src === src)), actual: false });
   state.view = { k: 1, x: 0, y: 0 }; draw(); const dialog = box(); if (!dialog.dataset.gestures) { dialog.dataset.gestures = '1'; wireGestures(dialog); } if (!dialog.open) dialog.showModal();

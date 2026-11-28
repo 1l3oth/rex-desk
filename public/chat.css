@@ -3265,6 +3265,17 @@ html.has-win-bar .island{top:40px}
 .isl-nav:hover:not(:disabled){background:rgba(255,255,255,.12)}
 .isl-nav:disabled{opacity:.3;cursor:default}
 .isl-q{margin:6px 0 10px;color:rgba(255,255,255,.92);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+/* A review ask's pictures: small thumbnails, three at most, then a count; a page or file is a small button. */
+.isl-shots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:-2px 0 10px}
+.isl-shot{position:relative;display:block;height:64px;padding:0;border:1px solid rgba(255,255,255,.14);border-radius:8px;overflow:hidden;background:rgba(255,255,255,.08);color:rgba(255,255,255,.8);cursor:zoom-in;font:inherit}
+.isl-shot img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
+.isl-shot:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.isl-side{position:absolute;left:4px;bottom:4px;padding:1px 6px;border-radius:5px;background:rgba(0,0,0,.66);color:#fff;font-size:10.5px;font-weight:600;line-height:16px}
+.isl-more{display:grid;place-items:center;font-size:13px;font-weight:600;cursor:pointer}
+.isl-gone{display:grid;place-items:center;padding:0 6px;font-size:10.5px;line-height:1.3;text-align:center;color:rgba(255,255,255,.55);cursor:default}
+.isl-files{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 10px}
+.isl-file{max-width:100%;height:26px;padding:0 10px;border:0;border-radius:7px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+@media (hover:hover){.isl-shot:hover,.isl-file:hover{border-color:rgba(255,255,255,.32);background-color:rgba(255,255,255,.14)}}
 .isl-act{display:flex;justify-content:flex-end;gap:6px;margin:0}
 .isl-act.col{flex-direction:column;align-items:stretch}
 .isl-row{display:flex;justify-content:flex-end;gap:6px}

@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { readAloudOn, toggleReadAloud, speakingNow, stopSpeaking } from '/chat-speak.js';
+import { openImage } from '/chat-viewer.js';
 // The island: a black pill at the top centre that shows only when something needs the person (a question or an approval
 // from any agent) or while replies are read aloud. It springs open with who asks and the question, and for approvals the
 // same Approve, Deny or Change as in Needs you, sent through the same form and API. Esc or a click outside folds it to a
@@ -44,6 +45,28 @@ function actions(ctx, item, open) {
   return `<div class="isl-act">${openButton}</div>`;
 }
 
+// The pictures a review ask holds, as small thumbnails: the same files and links Needs you shows (so the same sign-in and
+// access), never a new route. Before and After only when the picture's own title says so. Up to three in one row, two and a count when there are more, the count opening
+// the rest in the viewer. A page or another file is a small Open button; a picture that does not load says so quietly.
+const SHOWN = 3;
+const askPictures = ctx => (asks(ctx)[state.index]?.request?.pictures || []).filter(picture => picture?.url && String(picture.type || '').startsWith('image/')).map(picture => ({ src: picture.url, alt: picture.title || '' }));
+const sideOf = title => /\bbefore\b/i.test(title) ? t('Before') : /\bafter\b/i.test(title) ? t('After') : '';
+function shots(ctx, item) {
+  if (kindOf(item) !== 'review') return '';
+  const { esc } = ctx, pictures = (item.request?.pictures || []).filter(picture => picture?.url);
+  if (!pictures.length) return '';
+  const images = pictures.filter(picture => String(picture.type || '').startsWith('image/')), others = pictures.filter(picture => !images.includes(picture));
+  // One row at most: three pictures, or two and a count for the rest.
+  const room = images.length > SHOWN ? SHOWN - 1 : SHOWN;
+  const thumbs = images.slice(0, room).map(picture => {
+    const side = sideOf(picture.title || ''), name = esc(picture.title || t('Picture'));
+    return `<button type="button" class="isl-shot" data-island-pic="${esc(picture.url)}" title="${name}" aria-label="${t`Open picture`}: ${name}"><img src="${esc(picture.url)}" alt="${name}" loading="lazy" draggable="false">${side ? `<span class="isl-side">${esc(side)}</span>` : ''}</button>`;
+  }).join('');
+  const more = images.length > room ? `<button type="button" class="isl-shot isl-more" data-island-pic="${esc(images[room].url)}" aria-label="${t`${images.length - room} more pictures`}">+${images.length - room}</button>` : '';
+  const files = others.slice(0, 2).map(picture => `<button type="button" class="isl-file" ${picture.page ? `data-page-open="${esc(picture.url)}"` : `data-open-url="${esc(picture.url)}"`}>${esc(picture.title || t('Open'))}</button>`).join('');
+  return `${thumbs || more ? `<div class="isl-shots">${thumbs}${more}</div>` : ''}${files ? `<div class="isl-files">${files}</div>` : ''}`;
+}
+
 function speaker(ctx) {
   if (!aloudHere(ctx)) return '';
   const talking = speakingNow();
@@ -59,7 +82,7 @@ function html(ctx, list) {
   const avatar = ctx.avatar({ name: asker.name, agent: asker.agent, size: 'sm' });
   const pill = `<div class="isl-pill">${avatar}<span class="isl-label"><b>${esc(asker.name)}</b> ${t`needs you`}</span>${many ? `<span class="isl-count">${list.length}</span>` : ''}${speaker(ctx)}</div>`;
   const step = many ? `<span class="isl-step"><button type="button" class="isl-nav" data-island-step="-1" aria-label="${t`Previous`}" ${state.index ? '' : 'disabled'}>${CHEV(-1)}</button><span>${t`${state.index + 1} of ${list.length}`}</span><button type="button" class="isl-nav" data-island-step="1" aria-label="${t`Next`}" ${state.index < list.length - 1 ? '' : 'disabled'}>${CHEV(1)}</button></span>` : '';
-  const body = `<div class="isl-body"><div class="isl-head">${avatar}<b class="isl-name">${esc(asker.name)}</b>${step}${speaker(ctx)}</div><p class="isl-q">${esc(plain(item.title))}</p>${actions(ctx, item, asker.open)}</div>`;
+  const body = `<div class="isl-body"><div class="isl-head">${avatar}<b class="isl-name">${esc(asker.name)}</b>${step}${speaker(ctx)}</div><p class="isl-q">${esc(plain(item.title))}</p>${shots(ctx, item)}${actions(ctx, item, asker.open)}</div>`;
   return state.open ? body : pill;
 }
 
@@ -78,7 +101,7 @@ export function syncIsland(ctx = ctxRef) {
   state.seen = new Set([...(state.seen || []), ...ids]);
   if (!list.length) { state.open = false; state.change = ''; }
   const show = Boolean(state.done || list.length || aloudHere(ctx));
-  const sig = JSON.stringify([show, state.open, state.index, state.done, state.change, ids, list[state.index]?.title, aloudHere(ctx), speakingNow(), (ctx.ui.snap.specialists || []).map(agent => agent.id + agent.name).join()]);
+  const sig = JSON.stringify([show, state.open, state.index, state.done, state.change, ids, list[state.index]?.title, (list[state.index]?.request?.pictures || []).map(picture => picture?.url).join(), aloudHere(ctx), speakingNow(), (ctx.ui.snap.specialists || []).map(agent => agent.id + agent.name).join()]);
   if (sig === state.sig) return;
   // While a change is typed, a refresh leaves the box alone. Checked before the drawing is noted, so the next change (a fold)
   // still draws: before, it was noted as drawn here, and the island stayed open after a click outside or Esc.
@@ -135,6 +158,10 @@ export function wireIsland(ctx) {
   island.addEventListener('click', event => {
     const voice = event.target.closest('[data-island-voice]');
     if (voice) { event.stopPropagation(); if (speakingNow()) stopSpeaking(); else { toggleReadAloud(ctx.draftKey()); ctx.toast(t('Replies are no longer read aloud.')); ctx.renderAll(); } state.sig = ''; syncIsland(); return; }
+    const pic = event.target.closest('[data-island-pic]');
+    if (pic) { state.hover = false; openImage(pic.dataset.islandPic, askPictures(ctx)); return; }
+    const file = event.target.closest('[data-open-url]');
+    if (file) { state.hover = false; window.open(file.dataset.openUrl, '_blank', 'noopener'); return; }
     const stepBy = event.target.closest('[data-island-step]');
     if (stepBy) { state.index = Math.max(0, state.index + Number(stepBy.dataset.islandStep)); state.change = ''; state.hover = false; state.sig = ''; syncIsland(); return; }
     if (event.target.closest('[data-island-change-open]')) { state.change = asks(ctx)[state.index]?.id || ''; state.hover = false; state.sig = ''; syncIsland(); island.querySelector('textarea')?.focus(); return; }
@@ -145,6 +172,12 @@ export function wireIsland(ctx) {
   });
   // Approve, Deny and Change go through the app's own answer handler (the same form Needs you sends). Here the island only
   // checks a change is written, then shows a short check and folds.
+  // A thumbnail that does not load: a quiet line instead of a broken picture.
+  island.addEventListener('error', event => {
+    const image = event.target; if (image?.tagName !== 'IMG' || !image.closest('.isl-shot')) return;
+    const shot = image.closest('.isl-shot'), gone = document.createElement('span'); gone.className = 'isl-shot isl-gone'; gone.setAttribute('role', 'img'); gone.textContent = t('Not on this computer yet');
+    shot.replaceWith(gone); fit();
+  }, true);
   island.addEventListener('input', event => { if (event.target.matches('textarea[name=change]') && state.change) state.drafts[state.change] = event.target.value; });
   island.addEventListener('submit', event => {
     const form = event.target.closest('[data-island-form]'); if (!form) return;
@@ -155,12 +188,14 @@ export function wireIsland(ctx) {
   });
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
+    // Esc closes the big picture first (the viewer does that itself); only the next Esc folds the island.
+    if (document.getElementById('img-viewer')?.open) return;
     if (document.getElementById('wk-pop')) { closeWorking(); return; }
     if (state.open) fold();
   });
   // Any press outside folds it: caught on the way down, so a panel that stops its own clicks cannot keep the island open.
   document.addEventListener('pointerdown', event => {
-    if (state.open && !island.contains(event.target)) fold();
+    if (state.open && !island.contains(event.target) && !event.target.closest?.('#img-viewer')) fold();
     if (document.getElementById('wk-pop') && !event.target.closest('#wk-pop, .win-working')) closeWorking();
   }, true);
   // A press inside a frame (a page or file preview) never reaches this page; the frame taking focus is the sign of it.
