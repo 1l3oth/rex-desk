@@ -31,6 +31,8 @@ test('the island hangs from the top edge like a notch, floats only on a phone, a
   assert.match(css, /\.isl-pill\{[^}]*height:var\(--isl-h\);padding:0 12px;/, 'even padding');
   assert.doesNotMatch(css, /html\.has-win-bar \.island\{top:40px\}/, 'no longer under the bar');
   assert.match(css, /@media \(max-width:760px\)\{\.island-dock\{--isl-h:36px;top:calc\(env\(safe-area-inset-top,0px\) \+ 6px\)\}\.island-dock::before,\.island-dock::after\{display:none\}/, 'a floating pill on a phone');
+  assert.match(css, /@media \(max-width:760px\)\{\.chat-shell\{transition:padding-top \.28s ease\}body:has\(\.island-dock > \.island:not\(\[hidden\]\)\) \.chat-shell\{padding-top:48px;/, 'on a phone the page moves down under the island, so it covers no title');
+  assert.match(css, /\.chat-shell > :is\(\.rail,\.stage\)\{height:auto;min-height:0\}/, 'and the tab bar stays on screen');
   assert.match(bar, /const middle = `<button type="button" class="win-search" data-palette-open/, 'search first, right after the name');
   assert.match(glass, /\.win-search\{[^}]*width:min\(260px,24vw\)/);
 });

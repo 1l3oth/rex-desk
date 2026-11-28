@@ -3305,6 +3305,10 @@ html.has-win-bar .island-dock{--isl-h:40px;--isl-r:18px}
 .isl-tick{stroke-dasharray:24;stroke-dashoffset:24;animation:isl-tick .36s ease-out .1s forwards}
 @keyframes isl-tick{to{stroke-dashoffset:0}}
 @media (max-width:760px){.island-dock{--isl-h:36px;top:calc(env(safe-area-inset-top,0px) + 6px)}.island-dock::before,.island-dock::after{display:none}.island{border-radius:18px;box-shadow:0 6px 18px rgba(0,0,0,.28)}.island.open{border-radius:22px}.island.open .isl-inner{width:calc(100vw - 16px)}.isl-btn{height:32px}}
+/* On a phone the island has a row of its own while it shows, like a status bar: the page moves down under it, so the pill
+   never covers a title or a button. The open card still drops over the page. */
+@media (max-width:760px){.chat-shell{transition:padding-top .28s ease}body:has(.island-dock > .island:not([hidden])) .chat-shell{padding-top:48px;box-sizing:border-box}body:has(.island-dock > .island:not([hidden])) .chat-shell > :is(.rail,.stage){height:auto;min-height:0}}
+@media (max-width:760px) and (prefers-reduced-motion:reduce){.chat-shell{transition:none}}
 @media (prefers-reduced-motion:reduce){.island{transition:none}.isl-inner{animation:none}.isl-voice.talking .isl-wave i{animation:none;height:8px}.isl-tick{animation:none;stroke-dashoffset:0}}
 
 /* The window bar's working count opens a small native list of who works right now. */
