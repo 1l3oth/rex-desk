@@ -111,7 +111,7 @@ npm start
 
 Then open http://127.0.0.1:4318 (a checkout runs as development on 4318; the installed app is the real Rex Desk on 4317). Use `npm run dev` to restart on every change. A source checkout updates itself: when new commits reach its branch and no agent is working, it pulls them and restarts.
 
-To test screens in a dev or test copy without the first-run setup or the Rex Desk account sign-in, start it with `REX_DEV_SKIP_SETUP=1`. The installed app ignores it, it saves nothing, and it does not connect an AI.
+To test screens in a dev or test copy without the first-run setup or the Rex Desk account sign-in, start it with `REX_DEV_SKIP_SETUP=1`. The installed app ignores it, it saves nothing, and it does not connect an AI. An agent inside Rex Desk inherits the app's REX_DESK_EXE and REX_DESK_VERSION, which turn the switch off: start the copy without them (env -u REX_DESK_EXE -u REX_DESK_VERSION).
 
 ### Google Drive connector (OAuth setup)
 
