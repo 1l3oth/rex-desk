@@ -79,7 +79,60 @@ test('the read-aloud switch, its message and the island all use the one app-wide
   const read = file => readFileSync(new URL(`../public/${file}`, import.meta.url), 'utf8');
   const chat = read('chat.js'), km = JSON.parse(read('i18n/km.json'));
   assert.match(chat, /readNewReplies\(draftKey\(\), ui\.loadedKey === draftKey\(\)\)/, 'reading starts after the open chat\'s messages are in');
-  assert.match(chat, /New replies are read aloud in whichever chat you have open\./);
-  assert.ok(km['New replies are read aloud in whichever chat you have open.']);
+  assert.match(chat, /Replies from all your agents are read aloud, with the name for chats you are not looking at./);
+  assert.ok(km['Replies from all your agents are read aloud, with the name for chats you are not looking at.']);
   assert.match(read('chat-island.js'), /readAloudOn\(ctx\.draftKey\(\)\)/);
+});
+
+test('a new reply from another agent\'s chat is read with its name, one at a time and in order; Stop empties the queue; off is silent', async () => {
+  const spoken = [];
+  let hang = false;
+  globalThis.localStorage = storage({ 'rex-read-aloud-on': '1' });
+  globalThis.fetch = async (url, options = {}) => {
+    if (url === '/api/speak/engine') return { ok: true, json: async () => ({ engine: 'standard' }) };
+    const { text, lang } = JSON.parse(options.body); spoken.push([text.trim(), lang]); return { ok: true, blob: async () => new Blob(['x']) };
+  };
+  globalThis.Audio = class { play() { if (!hang) setTimeout(() => this.onended?.(), 5); return Promise.resolve(); } pause() {} };
+  page();
+  const { readOtherReply, stopSpeaking, toggleReadAloud, wireSpeak } = await import('../public/chat-speak.js?others');
+  wireSpeak(() => {});
+  const words = () => spoken.map(([text]) => text);
+
+  // The first reply's text comes last (it is fetched): the queue still keeps the order they came in.
+  readOtherReply({ name: 'Maya', text: new Promise(resolve => setTimeout(() => resolve('**Done.** See [the page](https://x.dev) and `npm test`.'), 30)) });
+  readOtherReply({ name: 'Jev', text: 'Second reply.' });
+  readOtherReply({ name: 'Maya', text: 'សួស្តី ខ្ញុំបានធ្វើរួចហើយ។' });
+  await new Promise(resolve => setTimeout(resolve, 150));
+  assert.deepEqual(words(), ['Maya says: Done. See the page and npm test.', 'Jev says: Second reply.', 'Maya និយាយថា៖ សួស្តី ខ្ញុំបានធ្វើរួចហើយ។'], 'the name first, markdown and links cleaned like the open chat, in order');
+  assert.deepEqual(spoken.map(([, lang]) => lang), ['en', 'en', 'km'], 'the name is said in the reply\'s own language');
+
+  // Stop in the middle: what waits is dropped, and a later reply is still read.
+  spoken.length = 0; hang = true;
+  readOtherReply({ name: 'Maya', text: 'A long reply.' }); readOtherReply({ name: 'Jev', text: 'Waiting behind it.' });
+  await settle(); assert.deepEqual(words(), ['Maya says: A long reply.'], 'one voice at a time: the next waits, it never cuts in');
+  stopSpeaking(); hang = false; await settle();
+  assert.deepEqual(words(), ['Maya says: A long reply.'], 'Stop empties the queue');
+  readOtherReply({ name: 'Jev', text: 'After the stop.' }); await settle();
+  assert.deepEqual(words(), ['Maya says: A long reply.', 'Jev says: After the stop.'], 'later replies are still read');
+
+  // Microphone in use, then the switch off: nothing is said.
+  spoken.length = 0;
+  readOtherReply({ name: 'Maya', text: 'Not over the mic.', quiet: () => true }); await settle();
+  const late = new Promise(resolve => setTimeout(() => resolve('Came after it was turned off.'), 20));
+  readOtherReply({ name: 'Maya', text: late }); toggleReadAloud('run:x');
+  readOtherReply({ name: 'Jev', text: 'Off.' }); await new Promise(resolve => setTimeout(resolve, 60));
+  assert.deepEqual(words(), [], 'quiet while the mic is in use; off is silent, also for a reply waiting in the queue');
+});
+
+test('the notices watcher hands each new reply from another personal chat over once, never old ones, the open chat, group chats or muted chats', async () => {
+  // chat-notices.js imports page modules by their web path, so it is checked by reading it.
+  const { readFileSync } = await import('node:fs');
+  const notices = readFileSync(new URL('../public/chat-notices.js', import.meta.url), 'utf8');
+  const has = (text, why) => assert.ok(notices.includes(text), why);
+  has('if (!seen) { seen = new Set(recent.map(item => item.id)); return; }', 'what was there when the app loaded is never read');
+  has('const unseen = recent.filter(item => !seen.has(item.id));', 'each notice once');
+  has("item.kind === 'reply' && ['run', 'main'].includes(item.target?.type) && item.key !== key && !looking.has(item.key) && !mutes.includes(item.key)", 'personal chats only, not the open one, not muted');
+  has('[...unseen].reverse()', 'oldest first');
+  has('readOtherReply({ name: who(item), text, quiet: () => voiceOnScreen() || Boolean(ctx.micBusy?.()) })', 'with its name, quiet over the mic and Voice mode');
+  assert.ok(readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8').includes('micBusy: () => voiceBusy()'));
 });

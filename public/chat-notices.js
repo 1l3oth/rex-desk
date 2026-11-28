@@ -1,6 +1,7 @@
 import { askConfirm } from './confirm.js';
 import { t, locale } from './i18n.js';
 import { avatarHtml } from './chat-rooms.js';
+import { readOtherReply } from './chat-speak.js';
 import { webPushHtml, checkWebPush, turnOnWebPush, testWebPush, webPushState, phonesHtml, loadPhones, removePhone, webPushList } from './chat-webpush.js';
 // Notifications: everything agents said or asked while you were elsewhere, newest first, with unread counts on each chat.
 // A new one pops up at the bottom right with a sound (both can be turned off), and you can open it or answer it from there.
@@ -237,14 +238,29 @@ function openInPanes() {
 // Voice mode is on screen somewhere in this window (its body writes this every few seconds): no pop-ups, no sounds.
 const voiceOnScreen = () => { try { return Date.now() - Number(localStorage.getItem('rex-voice-live') || 0) < 5000; } catch { return false; } };
 const embedded = new URLSearchParams(location.search).has('embed');
+// The notice holds only the start of the reply: the whole of it is read, from the chat's own messages.
+function readOther(ctx, item) {
+  const runId = item.target.type === 'main' ? ctx.mainRun?.()?.id : item.target.id;
+  const text = !runId ? Promise.resolve(item.body) : ctx.api(`/runs/${runId}/messages?limit=40`)
+    .then(events => { const last = (events || []).filter(event => ['agent-text', 'message'].includes(event.kind)).at(-1); return last?.text || last?.message || item.body; })
+    .catch(() => item.body);
+  readOtherReply({ name: who(item), text, quiet: () => voiceOnScreen() || Boolean(ctx.micBusy?.()) });
+}
 export function watchNotices(ctx) {
   const { ui } = ctx, recent = ui.snap?.notices?.recent || [], prefs = ui.snap?.notices?.prefs || {};
   drawPane(ctx); window.__rexNoticeSettingsRedraw?.();
   const key = noticeKey(ui.view); if (window.rexView !== key) { window.rexView = key; window.rexPresence?.(); }
   if (!seen) { seen = new Set(recent.map(item => item.id)); return; }
   const looking = openInPanes();
-  const fresh = recent.filter(item => !seen.has(item.id) && item.alert && !item.read && item.key !== key && !looking.has(item.key));
+  const unseen = recent.filter(item => !seen.has(item.id));
+  const fresh = unseen.filter(item => item.alert && !item.read && item.key !== key && !looking.has(item.key));
   for (const item of recent) seen.add(item.id);
+  // Reply out loud: a finished reply from an agent's personal chat that is not open is read too, with its name. The open
+  // chat reads its own (chat-speak.js), group chats are not read, and a muted chat stays quiet. Oldest first.
+  if (!embedded) {
+    const mutes = ui.snap?.notices?.mutes || [];
+    for (const item of [...unseen].reverse()) if (item.kind === 'reply' && ['run', 'main'].includes(item.target?.type) && item.key !== key && !looking.has(item.key) && !mutes.includes(item.key)) readOther(ctx, item);
+  }
   // A pane of the split view is a page of its own: only the window around it pops up, once, not every pane.
   if (embedded || voiceOnScreen()) return;
   if (!fresh.length || prefs.inapp === false) return;
