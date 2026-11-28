@@ -15,7 +15,7 @@ import { Net } from './net.js';
 import { Toolbox } from './toolbox.js';
 import { AgentBrowser } from './agent-browser.js';
 import { AgentReach } from './agent-reach.js';
-import { Memory } from './memory.js';
+import { Memory, STEP_SIGNAL_SET } from './memory.js';
 import { Specialists, EVIDENCE_RULE, ELI5_RULE, NOTICE_RULE, LEARN_RULE, WORKFLOW_RULE, inHours } from './specialists.js';
 import { PROTECT_RULE, APP_GUIDE } from './app-guard.js';
 import { ClaudeRunner, existingMcpConnections } from './runners.js';
@@ -1430,6 +1430,10 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (!waiter && !interaction.parked) throw new Error('Agent disconnected. Resume the run to ask again.');
     validateAnswer(interaction, answer);
     this.store.put('interaction', interactionId, { ...interaction, state: 'answered', answer, answeredAt: now() });
+    // The person's OK on a Your OK step: an accept with no change on a review or approval card (never a plain question or a
+    // Change) moves the task on, but only when the current step waits on the person's answer.
+    const change = String(answer.content?.change || '').trim();
+    if (answer.action === 'accept' && !change && interaction.kind !== 'question') this.applyStepSignal(interaction.runId, 'answered', { who: 'the person' });
     if (!waiter) { this.deliverAnswer(interaction, answer); return { answered: true, delivered: true }; }
     this.waiters.delete(interactionId); waiter.resolve(answer);
     if (!this.store.list('interaction').some(item => item.runId === interaction.runId && item.state === 'pending' && !item.parked)) this.patchRun(interaction.runId, { state: interaction.resumeState === 'waiting' ? 'running' : interaction.resumeState });
@@ -2032,6 +2036,77 @@ ${asked}` : STUCK_PROMPT;
       : this.store.list('task').filter(task => task.status !== 'done' && task.chatWork?.agentId === agentId);
     return matches.length === 1 ? matches[0].id : '';
   }
+  // Does `agentId` own this playbook step? "you" is the person, never an agent. The generic "agent" owner is any agent, so a
+  // handoff to whoever works the next step counts. A named owner (a role or an agent name) must match the agent's name, slug
+  // or id. Used to keep a handoff signal honest: it only moves a task when it reaches the next step's real owner.
+  stepOwnerIs(step, agentId) {
+    const role = String(step?.owner || '').trim().toLowerCase();
+    if (!role || role === 'you') return false;
+    if (role === 'agent') return Boolean(agentId);
+    const agent = agentId && this.store.get('specialist', agentId);
+    return Boolean(agent) && [agent.name, agent.slug, agent.id].some(field => String(field || '').toLowerCase() === role);
+  }
+  // How a task first enters the track: the moment it becomes an agent's work (assigned to a chat, shared to a room, or a
+  // worker run starts), it is placed on the FIRST playbook step if it has none. This is the only place a step is set with no
+  // signal, and it never jumps into the middle. A task already on a step, or not a Rex Desk task, is left as it is.
+  enterTrack(taskId, by = 'started') {
+    const task = taskId && this.store.get('task', taskId);
+    if (!task?.local || task.step) return;
+    const steps = this.memory.playbook(task.projectSlug || '').steps;
+    if (steps.length) this.localTasks.moveStep(taskId, steps[0].id, { by, steps });
+  }
+  // A "done when" signal fired (tests passed, the person's OK, a push, a handoff, or an owner's own word). It moves ONE task
+  // forward by ONE step, and only when the signal is the one the current step waits on. No current task, no resolved current
+  // step, or a signal that does not match the current step does nothing, so a signal never crosses two tasks or skips a step.
+  // A task reaches the track's first step through enterTrack, never through a signal; a signal only moves a task already on it.
+  // `taskId` names the task when it is known (a handoff moves the handed task); otherwise the agent's single current task is
+  // used. A handoff also carries `toOwnerId`, the agent it went to, and advances only when that agent owns the next step.
+  applyStepSignal(runId, signal, { who = signal, toOwnerId = '', taskId = '' } = {}) {
+    if (!STEP_SIGNAL_SET.has(signal)) return { moved: false, reason: 'unknown signal' };
+    const id = taskId || this.sessionTask(runId);
+    if (!id) return { moved: false, reason: 'no current task' };
+    const task = this.store.get('task', id);
+    if (!task?.local) return { moved: false, reason: 'not a Rex Desk task' };
+    const steps = this.memory.playbook(task.projectSlug || '').steps;
+    const current = this.localTasks.taskStep(task, steps);
+    if (!current.found) return { moved: false, reason: 'no current step' };
+    if (steps[current.index].signal !== signal) return { moved: false, reason: 'signal does not match the current step' };
+    const next = steps[current.index + 1];
+    if (!next) return { moved: false, reason: 'already on the last step' };
+    if (signal === 'handoff' && !this.stepOwnerIs(next, toOwnerId)) return { moved: false, reason: 'not handed to the next step owner' };
+    const moved = this.localTasks.moveStep(id, next.id, { by: `${signal}: ${who}`.slice(0, 60), steps });
+    this.store.event(runId || '', 'step-move', { taskId: id, from: steps[current.index].name, to: next.name, round: moved.stepRound, signal, by: who }, true);
+    return { moved: true, taskId: id, from: steps[current.index].name, to: next.name, round: moved.stepRound };
+  }
+  // The agent behind a run, as sessionTask reads it: the room agent, the chat specialist, the main coordinator, or a worker's
+  // own specialist. Used so desk_step can check the caller owns the step it is moving.
+  runAgentId(runId) {
+    const run = runId && this.store.get('run', runId); if (!run) return '';
+    return run.roomAgent || run.specialistId || (run.role === 'coordinator' && run.main ? 'main' : '');
+  }
+  // desk_step: the owner of a task's current step says it is done (move to the next step) or sends it back (to the step
+  // before, which shows as round 2). Only the current step's owner may move it; anyone else is refused plainly. This is the
+  // fallback for steps no automatic signal covers, and for the "owner says so" signal. With no single current task or no
+  // current step, it says so and changes nothing, and it never invents a middle step.
+  stepByOwner(runId, { back = false, note = '' } = {}) {
+    const agentId = this.runAgentId(runId);
+    const id = this.sessionTask(runId);
+    if (!id) throw new Error('You have no single task in hand here, so there is no step to move. Take one task with desk_take_task first.');
+    const task = this.store.get('task', id);
+    if (!task?.local) throw new Error('That is not a Rex Desk task, so it has no playbook step.');
+    const steps = this.memory.playbook(task.projectSlug || '').steps;
+    const current = this.localTasks.taskStep(task, steps);
+    if (!current.found) throw new Error('This task is not on a playbook step yet, so there is nothing to move.');
+    const step = steps[current.index];
+    if (!this.stepOwnerIs(step, agentId)) throw new Error(`The "${step.name}" step is owned by ${step.owner || 'someone else'}, not you. Only its owner marks it done or sends it back.`);
+    const target = back ? steps[current.index - 1] : steps[current.index + 1];
+    if (!target) throw new Error(back ? 'This is the first step; there is nothing before it.' : `"${step.name}" is the last step; there is nothing after it.`);
+    const who = this.store.get('specialist', agentId)?.name || 'owner';
+    const by = `${back ? 'sent back' : 'owner'}: ${who}${note ? ` (${String(note).slice(0, 120)})` : ''}`.slice(0, 60);
+    const moved = this.localTasks.moveStep(id, target.id, { by, steps });
+    this.store.event(runId || '', 'step-move', { taskId: id, from: step.name, to: target.name, round: moved.stepRound, signal: 'owner', by: who, back }, true);
+    return { moved: true, taskId: id, from: step.name, to: target.name, round: moved.stepRound, back };
+  }
   // Gives a task to an agent. No separate run is started: in a room the agent does it in its room session, otherwise in its personal
   // chat, the way the person says. callerRunId: the agent took the task in the chat it is talking in, so it simply carries on there.
   async assignTask({ specialistId, taskId, roomId = '', instructions = '', callerRunId = '', giverRunId = '' }) {
@@ -2039,6 +2114,9 @@ ${asked}` : STUCK_PROMPT;
     if (roomId) return this.shareTask({ taskId, add: [agent.id], roomId, instructions });
     const task = this.task(taskId), number = task.taskNumber || task.externalId || '', name = await this.englishName(taskId).catch(() => task.title);
     this.store.put('task', taskId, { ...this.task(taskId), team: [...new Set([agent.id, ...(task.team || [])])], chatWork: { agentId: agent.id, at: now() } });
+    // The task is handed to this agent: enter the track if it is new here, then move a handoff step forward if this agent owns the next one.
+    this.enterTrack(taskId, `given to ${agent.name}`);
+    this.applyStepSignal(giverRunId || '', 'handoff', { who: agent.name, toOwnerId: agent.id, taskId });
     if (callerRunId && callerRunId === agent.runId) return { inChat: true, agentId: agent.id, runId: callerRunId, taskId, note: 'The task is yours. Do it now, here in this chat; no separate run is started.' };
     const brief = [`You were given task #${number} ${name}. Do it here in this chat, the way the person asks.`, task.url ? `Tracker link: ${task.url}` : '',
       `What it says:\n${String(task.description || task.title || '').slice(0, 4000)}`, instructions ? `Notes from the person: ${instructions}` : '',
@@ -2066,6 +2144,9 @@ ${asked}` : STUCK_PROMPT;
     for (const id of add) if (!team.includes(id)) team.push(id);
     const lead = pass || (team.includes(task.roomWork?.agentId) ? task.roomWork.agentId : team[0]);
     this.store.put('task', taskId, { ...this.task(taskId), roomWork: { agentId: lead, roomId: room, at: now() }, team });
+    // The lead agent (a pass hands it to a new one) enters the track if new, then a handoff step moves on when the lead owns the next step.
+    this.enterTrack(taskId, `in ${this.rooms.room(room)?.name || 'room'}`);
+    this.applyStepSignal('', 'handoff', { who: this.specialists.get(lead)?.name || 'an agent', toOwnerId: lead, taskId });
     const fresh = team.filter(id => !before.has(id));
     for (const id of fresh) if (!this.rooms.room(room).members.includes(id)) this.rooms.addMember(room, id);
     if (!quiet) for (const id of fresh) await this.workInRoom({ agent: this.specialists.get(id), taskId, roomId: room, name: await this.englishName(taskId), instructions, lead: this.specialists.get(lead), team, by });
@@ -2224,6 +2305,7 @@ ${asked}` : STUCK_PROMPT;
     writeFileSync(file, `${JSON.stringify(verification, null, 2)}\n\n${result.output}`);
     this.evidence.attach(runId, file, verification.passed ? 'Passing test output' : 'Failing test output', 'text/plain');
     this.patchRun(runId, { verification }); this.store.event(runId, 'verification-result', verification, true);
+    if (verification.passed) this.applyStepSignal(runId, 'tests', { who: 'tests' });
     return verification;
   }
   // No test command is set or found in the repository's files: the worker proposes one, the human approves it once, and it is saved for the repository.
@@ -2419,6 +2501,7 @@ ${asked}` : STUCK_PROMPT;
       this.message(runId, `Pushed ${plan.commits.length} commit${plan.commits.length === 1 ? '' : 's'} straight to ${plan.target}, without a pull request.`);
       const live = await pullLiveCheckout({ root: this.root, repositoryPath: this.repositoryFor(run)?.path, target: plan.target });
       if (live) this.message(runId, live);
+      this.applyStepSignal(runId, 'publish', { who: 'push' });
       return { pushed: true, target: plan.target, commits: plan.commits.length, ...(live ? { liveCheckout: live } : {}) };
     }
     const head = plan.rebuild ? await this.rebuildForTarget(run, plan) : { branch: run.branch, worktree: run.worktree };
@@ -2433,6 +2516,7 @@ ${asked}` : STUCK_PROMPT;
       const url = String(stdout).trim();
       const pullRequests = [...this.pullRequests(run), { url, target: plan.target, head: head.branch, fingerprint: plan.fingerprint, createdAt: now() }];
       this.patchRun(runId, { state: 'published', prUrl: url, targetBranch: plan.target, pullRequests });
+      this.applyStepSignal(runId, 'publish', { who: 'pull request' });
       this.message(runId, `Draft pull request created: ${url} (${head.branch} into ${plan.target})`); return { url };
     } finally { if (head.temporary) await this.removeWorktree(run, head.worktree); }
   }

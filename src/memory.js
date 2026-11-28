@@ -40,28 +40,32 @@ const atomic = (file, text) => { mkdirSync(path.dirname(file), { recursive: true
 // A project's playbook also holds a short ordered row of steps a task moves through, beside its text rules. These three
 // default tracks apply with nothing saved, so a brand new project shows task progress at once; the person can rename,
 // reorder, add or remove the steps. "you" means the person; other owners are agents or roles (the step keeps its own text).
+// A step is completed by one signal Rex Desk already sees (src/coordinator.js applyStepSignal). "owner" is the fallback: the
+// step's owner says so with desk_step. "review" is wired in a later step; until then such a step moves only by its owner.
+export const STEP_SIGNALS = ['handoff', 'tests', 'review', 'answered', 'publish', 'owner'];
+export const STEP_SIGNAL_SET = new Set(STEP_SIGNALS);
 export const PLAYBOOK_TRACKS = {
   general: [
-    { name: 'Plan', owner: 'agent', doneWhen: 'the plan is agreed' },
-    { name: 'Do', owner: 'agent', doneWhen: 'the work is done' },
-    { name: 'Check', owner: 'agent', doneWhen: 'the work is checked' },
-    { name: 'Your OK', owner: 'you', doneWhen: 'you approve' },
-    { name: 'Done', owner: 'agent', doneWhen: 'the task is finished' },
+    { name: 'Plan', owner: 'agent', doneWhen: 'the plan is agreed', signal: 'owner' },
+    { name: 'Do', owner: 'agent', doneWhen: 'the work is done', signal: 'owner' },
+    { name: 'Check', owner: 'agent', doneWhen: 'the work is checked', signal: 'owner' },
+    { name: 'Your OK', owner: 'you', doneWhen: 'you approve', signal: 'answered' },
+    { name: 'Done', owner: 'agent', doneWhen: 'the task is finished', signal: 'owner' },
   ],
   code: [
-    { name: 'Plan', owner: 'agent', doneWhen: 'the plan is agreed' },
-    { name: 'Find cause', owner: 'agent', doneWhen: 'the cause is found' },
-    { name: 'Build', owner: 'agent', doneWhen: 'the change is made' },
-    { name: 'Review', owner: 'reviewer', doneWhen: 'the reviewer approves' },
-    { name: 'Your OK', owner: 'you', doneWhen: 'you approve' },
-    { name: 'Ship', owner: 'agent', doneWhen: 'the change is pushed or the pull request is open' },
+    { name: 'Plan', owner: 'agent', doneWhen: 'the plan is agreed', signal: 'owner' },
+    { name: 'Find cause', owner: 'agent', doneWhen: 'the cause is found', signal: 'owner' },
+    { name: 'Build', owner: 'agent', doneWhen: 'the tests pass', signal: 'tests' },
+    { name: 'Review', owner: 'reviewer', doneWhen: 'the reviewer approves', signal: 'review' },
+    { name: 'Your OK', owner: 'you', doneWhen: 'you approve', signal: 'answered' },
+    { name: 'Ship', owner: 'agent', doneWhen: 'the change is pushed or the pull request is open', signal: 'publish' },
   ],
   noncode: [
-    { name: 'Plan', owner: 'agent', doneWhen: 'the plan is agreed' },
-    { name: 'Draft', owner: 'agent', doneWhen: 'the draft is ready' },
-    { name: 'Check', owner: 'agent', doneWhen: 'the work is checked' },
-    { name: 'Your OK', owner: 'you', doneWhen: 'you approve' },
-    { name: 'Deliver', owner: 'agent', doneWhen: 'delivered to you' },
+    { name: 'Plan', owner: 'agent', doneWhen: 'the plan is agreed', signal: 'owner' },
+    { name: 'Draft', owner: 'agent', doneWhen: 'the draft is ready', signal: 'owner' },
+    { name: 'Check', owner: 'agent', doneWhen: 'the work is checked', signal: 'owner' },
+    { name: 'Your OK', owner: 'you', doneWhen: 'you approve', signal: 'answered' },
+    { name: 'Deliver', owner: 'agent', doneWhen: 'delivered to you', signal: 'owner' },
   ],
 };
 export const PLAYBOOK_TRACK_LABELS = { general: 'Solo', code: 'Team (code)', noncode: 'Not code' };
@@ -343,7 +347,7 @@ export class Memory {
     if (name) try { saved = JSON.parse(readFileSync(this.file('playbooks', `${name}.json`), 'utf8')); } catch { saved = null; }
     if (saved && Array.isArray(saved.steps) && saved.steps.length) {
       const taken = new Set(saved.steps.map(step => String(step?.id || '')).filter(Boolean));
-      const steps = saved.steps.map(step => ({ id: step?.id ? String(step.id) : stepId(step?.name, taken), name: String(step?.name || ''), owner: String(step?.owner || 'agent'), doneWhen: String(step?.doneWhen || '') }));
+      const steps = saved.steps.map(step => ({ id: step?.id ? String(step.id) : stepId(step?.name, taken), name: String(step?.name || ''), owner: String(step?.owner || 'agent'), doneWhen: String(step?.doneWhen || ''), signal: STEP_SIGNAL_SET.has(step?.signal) ? String(step.signal) : 'owner' }));
       return { slug: name, source: 'saved', track: saved.track || this.playbookKind(name), updatedAt: saved.updatedAt || '', steps };
     }
     const kind = this.playbookKind(name), taken = new Set();
@@ -360,6 +364,7 @@ export class Memory {
       name: String(step?.name || '').replace(/\s+/g, ' ').trim().slice(0, 60),
       owner: String(step?.owner || 'agent').replace(/\s+/g, ' ').trim().slice(0, 60) || 'agent',
       doneWhen: redactText(String(step?.doneWhen || '')).replace(/\s+/g, ' ').trim().slice(0, 120),
+      signal: STEP_SIGNAL_SET.has(step?.signal) ? String(step.signal) : 'owner',
     })).filter(step => step.name);
     if (cleaned.length < PLAYBOOK_LIMITS.min || cleaned.length > PLAYBOOK_LIMITS.max) throw new Error(`A playbook has ${PLAYBOOK_LIMITS.min} to ${PLAYBOOK_LIMITS.max} steps.`);
     const taken = new Set();
