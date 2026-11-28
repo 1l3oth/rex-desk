@@ -1519,7 +1519,7 @@ function personalSide(run, agent, items, shells) {
   const setup = agent.main ? '' : sec(t('Setup'), [
     row('AI', esc(provider(agent.provider || 'claude'))),
     row(t('Model'), esc(model)),
-    row(t('Account'), pickerHtml(ctx, { id: 'pp-profile', label: t('Account'), value: agent.profile || '', compact: true, items: [{ value: '', label: t('Same as everyone'), hint: t('The account chosen at the bottom left') }, ...((ui.accounts?.[ai === 'codex' ? 'codex' : 'claude']?.profiles) || []).filter(item => item.loggedIn && (!item.sameAs || item.profile === (agent.profile || ''))).map(item => ({ value: item.profile, label: item.account || item.label, hint: [item.label, item.plan].filter(Boolean).join(' · ') }))] })),
+    row(t('Account'), pickerHtml(ctx, { id: 'pp-profile', remember: false, label: t('Account'), value: agent.profile || '', compact: true, items: [{ value: '', label: t('Same as everyone'), hint: t('The account chosen at the bottom left') }, ...((ui.accounts?.[ai === 'codex' ? 'codex' : 'claude']?.profiles) || []).filter(item => item.loggedIn && (!item.sameAs || item.profile === (agent.profile || ''))).map(item => ({ value: item.profile, label: item.account || item.label, hint: [item.label, item.plan].filter(Boolean).join(' · ') }))] })),
     whereLine(ctx, agent),
     row(t('Tasks from'), esc(sources.join(', ') || t('Not set yet'))),
   ].join('') + (agent.remote && !agent.pinned ? `<button class="btn small aps-wide" data-action="spec-move" data-agent-id="${esc(agent.id)}">${t`Move to this computer`}</button>` : ''));

@@ -364,12 +364,12 @@ export function taskStage(ctx) {
   if (!task) return { title: t('Task'), meta: '', feed: `<div class="empty"><h2>${t`That task is gone.`}</h2></div>` };
   if (task.local) return localTaskStage(ctx, task);
   ensureNames(ctx, [task]);
-  const on = agentOnTask(ui, task), agents = ui.snap.specialists || [], rooms = ui.snap.rooms || [];
+  const on = agentOnTask(ui, task), agents = ui.snap.specialists || [], rooms = ui.snap.rooms || [], kept = ui.assignPicks?.[task.id] || {};
   const assign = on?.agent
     ? `<p class="assigned"><span class="dot working"></span><strong>${esc(on.agent.name)}</strong> ${t`is working on this.`} <button class="btn small" data-open="run" data-id="${esc(on.run.id)}">${t`Open the work`}</button></p>`
-    : agents.length ? `<div class="assign"><label>${t('Assign to')}${pickerHtml(ctx, { id: 'assign-agent', label: t('Assign to'), searchable: agents.length > 6, value: agents.find(agent => agent.status?.state !== 'busy')?.id || '', items: agents.map(agent => ({ value: agent.id, label: agent.name, hint: agent.projectSlug, meta: agent.status?.state === 'busy' ? 'busy' : '', disabled: agent.status?.state === 'busy' })) })}</label>
-        <label>${t('Tell this room')}${pickerHtml(ctx, { id: 'assign-room', label: t('Tell this room'), value: '', items: [{ value: '', label: t('No room') }, ...rooms.map(room => ({ value: room.id, label: room.name, hint: t`${room.members.length} agents` }))] })}</label>
-        <button class="btn primary" data-action="task-assign" data-id="${esc(task.id)}">${t`Assign`}</button></div>` : `<p class="muted">${t`Create an agent first (the + next to Agents), then assign this task to it.`}</p>`;
+    : agents.length ? `<div class="assign"><label>${t('Assign to')}${pickerHtml(ctx, { id: 'assign-agent', remember: false, label: t('Assign to'), searchable: agents.length > 6, value: (kept.agent && agents.some(agent => agent.id === kept.agent) ? kept.agent : '') || agents.find(agent => agent.status?.state !== 'busy')?.id || '', items: agents.map(agent => ({ value: agent.id, label: agent.name, hint: agent.projectSlug, meta: agent.status?.state === 'busy' ? 'busy' : '', disabled: agent.status?.state === 'busy' })) })}</label>
+        <label>${t('Tell this room')}${pickerHtml(ctx, { id: 'assign-room', remember: false, label: t('Tell this room'), value: kept.room && rooms.some(room => room.id === kept.room) ? kept.room : '', items: [{ value: '', label: t('No room') }, ...rooms.map(room => ({ value: room.id, label: room.name, hint: t`${room.members.length} agents` }))] })}</label>
+        <button class="btn primary" data-action="task-assign" data-id="${esc(task.id)}" data-assign-task="${esc(task.id)}">${t`Assign`}</button></div>` : `<p class="muted">${t`Create an agent first (the + next to Agents), then assign this task to it.`}</p>`;
   const source = (ui.snap.config?.sources || []).find(item => item.id === task.sourceId) || { type: task.source || '', name: task.sourceName || '' };
   const rank = (ui.snap.priorities || []).findIndex(item => item.taskId === task.id || item.id === task.id), jev = task.jev || task.priority?.jev || null;
   const when = value => value ? new Date(value).toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: 'numeric' }) : '';
@@ -478,10 +478,10 @@ function localTaskStage(ctx, task) {
   const projects = ui.memory?.projects || [], when = value => value ? new Date(value).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   const field = (label, control) => `<label class="lt-field"><span>${label}</span>${control}</label>`;
   const side = `<aside class="lt-side">
-    ${field(t('Status'), pickerHtml(ctx, { id: 'lt-status', label: t('Status'), value: task.status, items: STATUS.map(([value, label]) => ({ value, label })) }))}
-    ${field(t('Priority'), pickerHtml(ctx, { id: 'lt-priority', label: t('Priority'), value: task.priority || 'normal', items: PRIORITY.map(([value, label]) => ({ value, label })) }))}
-    ${field(t('Agent'), pickerHtml(ctx, { id: 'lt-assignee', label: t('Agent'), value: task.assignee || '', items: [{ value: '', label: t('Nobody yet') }, ...agents.map(agent => ({ value: agent.id, label: agent.name, hint: agent.projectSlug }))] }))}
-    ${field(t('Project'), pickerHtml(ctx, { id: 'lt-project', label: t('Project'), value: task.projectSlug || '', items: [{ value: '', label: t('No project') }, ...projects.map(project => ({ value: project.slug, label: project.slug })), ...(task.projectSlug && !projects.some(project => project.slug === task.projectSlug) ? [{ value: task.projectSlug, label: task.projectSlug }] : [])] }))}
+    ${field(t('Status'), pickerHtml(ctx, { id: 'lt-status', remember: false, label: t('Status'), value: task.status, items: STATUS.map(([value, label]) => ({ value, label })) }))}
+    ${field(t('Priority'), pickerHtml(ctx, { id: 'lt-priority', remember: false, label: t('Priority'), value: task.priority || 'normal', items: PRIORITY.map(([value, label]) => ({ value, label })) }))}
+    ${field(t('Agent'), pickerHtml(ctx, { id: 'lt-assignee', remember: false, label: t('Agent'), value: task.assignee || '', items: [{ value: '', label: t('Nobody yet') }, ...agents.map(agent => ({ value: agent.id, label: agent.name, hint: agent.projectSlug }))] }))}
+    ${field(t('Project'), pickerHtml(ctx, { id: 'lt-project', remember: false, label: t('Project'), value: task.projectSlug || '', items: [{ value: '', label: t('No project') }, ...projects.map(project => ({ value: project.slug, label: project.slug })), ...(task.projectSlug && !projects.some(project => project.slug === task.projectSlug) ? [{ value: task.projectSlug, label: task.projectSlug }] : [])] }))}
     ${field(t('Due'), `<input id="lt-due" type="date" value="${esc(task.dueDate || '')}">`)}
     ${field(t('Tags'), `<input id="lt-tags" type="text" value="${esc((task.tags || []).join(', '))}" placeholder="${t`ui, bug`}" autocomplete="off" title="${t`Separate tags with commas`}">`)}
     <p class="lt-made">${t`Made by ${esc(task.createdBy || 'you')} · ${esc(when(task.createdAt))}`}</p>
@@ -499,7 +499,7 @@ function localTaskStage(ctx, task) {
   const linkSubs = `<div class="lt-lgroup"><h4>${t`Subtasks`}${children.length ? ` <span>${t`${children.filter(item => item.status === 'done').length} of ${children.length} done`}</span>` : ''}</h4>${children.length ? `<ul class="lt-links">${children.map(child => linkRow(child, x('lt-sub-remove', child.id, t('Unlink this subtask')))).join('')}</ul>` : ''}
     <form class="lt-inline" data-lt-sub-add><input name="title" type="text" maxlength="200" placeholder="${t`Add a subtask…`}" autocomplete="off" aria-label="${t`Add a subtask`}"></form></div>`;
   const linkBlocks = `<div class="lt-lgroup"><h4>${t`Waits for`}</h4>${blockers.length ? `<ul class="lt-links">${blockers.map(blocker => linkRow(blocker, x('lt-block-remove', blocker.id, t('Stop waiting for this task')))).join('')}</ul>` : ''}
-    ${canBlock.length ? pickerHtml(ctx, { id: 'lt-block-add', label: t('Add a task it waits for'), value: '', placeholder: t('Add a task it waits for…'), searchable: canBlock.length > 6, items: canBlock.map(item => ({ value: item.id, label: `#${item.taskNumber} ${item.title}`, hint: item.statusName })) }) : ''}</div>`;
+    ${canBlock.length ? pickerHtml(ctx, { id: 'lt-block-add', remember: false, label: t('Add a task it waits for'), value: '', placeholder: t('Add a task it waits for…'), searchable: canBlock.length > 6, items: canBlock.map(item => ({ value: item.id, label: `#${item.taskNumber} ${item.title}`, hint: item.statusName })) }) : ''}</div>`;
   const links = `<section class="lt-sec"><h3>${t`Linked tasks`}</h3>${linkPart}${linkSubs}${linkBlocks}</section>`;
   const comments = `<section class="lt-sec"><h3>${t`Comments`}</h3>${(task.comments || []).length ? `<ol class="lt-comments">${task.comments.map(comment => `<li><div><strong>${esc(comment.by)}</strong> <time>${esc(when(comment.at))}</time></div><div class="md">${markdown(comment.text)}</div></li>`).join('')}</ol>` : `<p class="muted small">${t`No comments yet. Agents write here what they did and found.`}</p>`}
     <form class="lt-inline" data-lt-comment><textarea name="text" rows="2" placeholder="${t`Write a comment…`}" aria-label="${t`Write a comment`}"></textarea><button class="btn small">${t`Comment`}</button></form></section>`;
@@ -533,8 +533,9 @@ export function initLocalTasks(ctx) {
     else if (id === 'lt-project') void save({ project: value });
     else if (id === 'lt-due') void save({ dueDate: value });
     else if (id === 'task-add-project') ui.lastTaskProject = value;
+    else if (id === 'assign-agent' || id === 'assign-room') { const task = document.querySelector('[data-assign-task]')?.dataset.assignTask; if (task) { ui.assignPicks ||= {}; ui.assignPicks[task] = { ...ui.assignPicks[task], [id === 'assign-agent' ? 'agent' : 'room']: value }; } }
     else if (filterPick[id]) { ui[filterPick[id]] = value; ctx.render(); }
-    else if (id === 'lt-block-add' && value) { const task = current(); delete ui.picks?.['lt-block-add']; if (task) void save({ blockedBy: [...(task.blockedBy || []), value] }); }
+    else if (id === 'lt-block-add' && value) { const task = current(); if (task) void save({ blockedBy: [...(task.blockedBy || []), value] }); }
     else if (event.target.dataset.ltCheck !== undefined) { const task = current(); if (task) void save({ checklist: task.checklist.map((item, index) => index === Number(event.target.dataset.ltCheck) ? { ...item, done: event.target.checked } : item) }); }
   });
   document.addEventListener('focusout', event => {
