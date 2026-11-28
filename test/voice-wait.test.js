@@ -17,6 +17,19 @@ test('when the free on-computer voice is not set up, the mic offers to set it up
   assert.doesNotMatch(composer, /Voice is not installed yet\. Install it in Settings/, 'the old Settings-only dead end is gone');
 });
 
+test('Voice mode with no way to turn speech into words offers the free setup too, and Settings, Jev and voice has the install at the top', () => {
+  const composer = readFileSync(new URL('../public/chat-composer.js', import.meta.url), 'utf8');
+  const turn = composer.slice(composer.indexOf('export async function voiceTurn('), composer.indexOf('export function endDictation('));
+  assert.match(turn, /const missing = \/no voice engine\|not installed\|install\/i\.test\(error\.message\);/);
+  assert.match(turn, /if \(missing && await offerInstallVoice\(ctx\)\) return;/, 'Voice mode offers the install like the mic');
+  assert.doesNotMatch(composer, /add an OpenRouter key \(or install the voice model\) in Settings/, 'the old message that pointed at a place with no install is gone');
+  const settings = readFileSync(new URL('../public/chat-settings.js', import.meta.url), 'utf8');
+  const jev = settings.slice(settings.indexOf('jev: () =>'), settings.indexOf('schedule: () =>'));
+  assert.ok(jev.indexOf('${voiceRow()}') > 0 && jev.indexOf('${voiceRow()}') < jev.indexOf('st-adv-top'), 'the install row sits above Advanced');
+  assert.match(settings, /data-st-voice-install/);
+  assert.match(settings, /api\('\/voice\/install', \{ method: 'POST', data: \{\} \}\)/, 'the Settings button starts the install');
+});
+
 test('the Voice dialog says plainly that browser dictation sends voice to the browser maker, and the chosen engine is used in the app', () => {
   const composer = readFileSync(new URL('../public/chat-composer.js', import.meta.url), 'utf8');
   // Browser speech recognition is tried before the chosen engine (the free live path on phones), so the dialog must be

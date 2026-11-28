@@ -202,6 +202,30 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       ${details}
       ${['en', 'ko', 'km'].map(lang => field(t`Reading voice, ${{ en: t('English'), ko: t('Korean'), km: t('Khmer') }[lang]}`, `<select data-st-voice="${lang}"><option value="">${t`Natural voice (recommended)`}</option><optgroup label="${t`Natural voices`}">${(state.extra.neural?.[lang] || []).map(([id, label]) => `<option value="${esc(id)}" ${chosenVoice(lang) === id ? 'selected' : ''}>${esc(label)}</option>`).join('')}</optgroup>${(state.extra.voices?.[lang] || []).length ? `<optgroup label="${t`This computer's voices`}">${state.extra.voices[lang].map(voice => `<option value="${esc(voice.name)}" ${chosenVoice(lang) === voice.name ? 'selected' : ''}>${esc(voice.name)}</option>`).join('')}</optgroup>` : ''}</select>`, lang === 'en' ? t("For the speaker button on agent messages. Natural voices are Microsoft's Edge voices (the same studybook uses): the text is sent to Microsoft to be read. This computer's voices stay on this computer.") : '')).join('')}`;
   };
+  // The free on-computer voice, at the top of Jev and voice: the place the voice messages send people to. Install starts here,
+  // with its progress; the engine choice and compare stay under Advanced.
+  const voiceRow = () => {
+    const info = state.extra.voiceEngines, local = info?.local || {};
+    const p = local.progress;
+    const value = !info ? `<span class="muted">${t`Checking…`}</span>`
+      : local.supported === false ? `<span class="muted">${t`Not available on this computer.`}</span>`
+      : info.available?.local ? `<span>${t`Installed`}</span>`
+      : local.installing ? `<span class="muted">${!p ? t`Downloading… You can keep working.` : p.sizeMB ? t`Downloading ${p.index} of ${p.total}: ${Math.round(p.receivedMB)} of ${Math.round(p.sizeMB)} MB… You can keep working.` : t`Downloading ${p.index} of ${p.total}… You can keep working.`}</span>`
+      : `<button type="button" class="btn small" data-st-voice-install>${t`Install (${local.downloadMB || 1900} MB download)`}</button>`;
+    const failed = info && !info.available?.local && !local.installing && local.error ? `<span class="error-text">${t`Install failed: ${esc(local.error)}. `}</span>` : '';
+    return `<div class="st-field st-voice"><span>${t`Voice on this computer`}</span><div class="st-voice-ctl">${value}</div><small>${failed}${t`Free and offline, Khmer included. Turns what you say into words for the mic and Voice mode.`}</small></div>`;
+  };
+  let voiceTimer = 0;
+  const watchVoice = () => {
+    if (voiceTimer) return;
+    voiceTimer = setInterval(async () => {
+      if (!document.body.contains(back)) { clearInterval(voiceTimer); voiceTimer = 0; return; }
+      const info = await api('/voice/engines').catch(() => null); if (!info) return;
+      state.extra.voiceEngines = info;
+      if (!info.local?.installing) { clearInterval(voiceTimer); voiceTimer = 0; if (info.available?.local) toast(t('Voice on this computer is installed.')); }
+      jevDraw();
+    }, 2000);
+  };
   const jevStatus = () => {
     if (config().control?.enabled === false) return t('Off. Jev does nothing until you turn it on.');
     const claude = ui.accounts?.claude?.profiles?.some(item => item.loggedIn);
@@ -332,6 +356,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       ${check('control.agents', config().control?.agents, t('Let agents control this computer too'))}
       ${(config().control?.allow || []).length ? `<div class="st-field"><span>${t`Done without asking`}</span><div class="st-chips">${config().control.allow.map(action => `<span class="st-chip">${esc(ASKS[action] || action.replaceAll('_', ' '))}<button type="button" class="ag-x" data-st-allow-off="${esc(action)}" aria-label="${t`Ask again before this`}">×</button></span>`).join('')}</div><small>${t`Press × to have Jev ask you again first. "Yes, always" on a Jev question adds one here.`}</small></div>` : ''}
       ${field(t('Voice language'), `<select name="control.language">${LANGS.map(([value, label]) => `<option value="${value}" ${(config().control?.language || 'en') === value ? 'selected' : ''}>${label}</option>`).join('')}</select>`)}
+      ${voiceRow()}
       <details class="st-adv st-adv-top"><summary>${t`Advanced`}</summary><div class="st-adv-body">
       <h3>${t`OpenRouter`}</h3>
       ${field(t('OpenRouter key'), `<input type="password" name="jev.apiKey" autocomplete="off" spellcheck="false" placeholder="${config().jev?.hasKey ? t('Saved. Paste a new key to replace it.') : 'sk-or-…'}">`, t('Optional. For issue ranking and the Gemini voice engine. Kept locked on this computer and sent only to OpenRouter.'))}
@@ -489,6 +514,12 @@ export function openSettings(ctx, section = 'general', extra = {}) {
         state.extra.ranking = true; draw();
         try { const result = await api('/jev/prioritize', { method: 'POST', data: { force: event.shiftKey } }); await refresh(); toast(result.failed ? t`Jev rated ${result.done - result.failed} of ${result.total}; ${result.failed} failed: ${result.error}` : result.total ? (result.total === 1 ? t`Jev rated ${result.total} issue.` : t`Jev rated ${result.total} issues.`) : t('Every issue is already rated. Shift-click to check them all again.'), Boolean(result.failed)); }
         finally { state.extra.ranking = false; draw(); } return;
+      }
+      if (target.closest('[data-st-voice-install]')) {
+        target.closest('[data-st-voice-install]').disabled = true;
+        try { const local = await api('/voice/install', { method: 'POST', data: {} }); state.extra.voiceEngines = { ...(state.extra.voiceEngines || {}), local }; watchVoice(); }
+        catch (error) { toast(error.message, true); }
+        draw(); return;
       }
       if (target.closest('[data-st-schedule-run]')) {
         state.extra.scheduling = true; draw();
@@ -659,6 +690,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
   // A background answer redraws the Jev tab only when no edit is waiting to save; otherwise the redraw waits until that save has read the fields.
   const jevDraw = () => { if (!has('jev') || !document.body.contains(back)) return; if (pendingSave) { jevLater = true; return; } draw(); };
   if (has('jev') && !ui.accounts) void api('/agents').then(list => { ui.accounts ||= list; jevDraw(); }).catch(() => {});
+  void api('/voice/engines').then(info => { state.extra.voiceEngines = info; if (info?.local?.installing) watchVoice(); jevDraw(); }).catch(() => {});
   void api('/computer').then(info => { state.extra.anywhere = info.anywhere; jevDraw(); }).catch(() => {});
   void takeTts(() => api('/speak/engine')).then(status => { if (status) jevDraw(); }).catch(() => {});
   void api('/speak/voices').then(neural => { state.extra.neural = neural; keepVoiceLists(neural); jevDraw(); }).catch(() => {});

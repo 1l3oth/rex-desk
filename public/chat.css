@@ -2818,6 +2818,9 @@ html[data-theme=dark] .pf-menu{background:linear-gradient(var(--panel),var(--pan
   .settings-pop .st-field:has(>input:not([type=checkbox]),>select,>.st-unit,>.pick2)>small{grid-column:1;grid-row:2}
   .settings-pop .st-field:has(>input:not([type=checkbox]),>select,>.st-unit,>.pick2)>:not(span:not(.st-unit,.pick2)):not(small){grid-column:2;grid-row:1/span 2}
 }
+.settings-pop .st-field.st-voice{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;row-gap:2px;align-items:center}
+.settings-pop .st-voice>span{grid-column:1;grid-row:1}.settings-pop .st-voice>small{grid-column:1;grid-row:2}
+.settings-pop .st-voice-ctl{grid-column:2;grid-row:1/span 2;justify-self:end;text-align:right;max-width:260px}
 .settings-pop .lang-pick{border-radius:8px;padding:2px;background:var(--raised);gap:0}
 .settings-pop .lang-pick button{border-radius:6px;padding:5px 16px}
 .settings-pop .lang-pick button.on{background:var(--panel);color:var(--ink);box-shadow:0 0 0 1px var(--line)}

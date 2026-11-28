@@ -1438,7 +1438,6 @@
  "Set up Rex Desk": "រៀបចំ Rex Desk",
  "Set up voice": "រៀបចំសំឡេង",
  "Set up voice on this computer from the mic menu → Voice, or connect an online voice there.": "រៀបចំសំឡេងលើកុំព្យូទ័រនេះពីម៉ឺនុយមីក្រូហ្វូន → សំឡេង ឬតភ្ជាប់សំឡេងអនឡាញនៅទីនោះ។",
- "Set up voice on this computer? It is free and works offline, Khmer included, with nothing sent online. One download of about {0} MB, once. You can keep working while it downloads.": "រៀបចំសំឡេងលើកុំព្យូទ័រនេះ? វាឥតគិតថ្លៃ ហើយដំណើរការក្រៅបណ្ដាញ រួមទាំងខ្មែរ ដោយគ្មានអ្វីផ្ញើតាមអនឡាញ។ ទាញយកមួយដងប្រហែល {0} MB ម្ដង។ អ្នកអាចបន្តធ្វើការពេលវាកំពុងទាញយក។",
  "Set your name so agents call you by it, and turn on \"Start Rex Desk when I sign in\" so schedules and your phone keep working.": "កំណត់ឈ្មោះរបស់អ្នកដើម្បីឱ្យភ្នាក់ងារហៅអ្នកតាមវា ហើយបើក \"ចាប់ផ្ដើម Rex Desk នៅពេលខ្ញុំចូល\" ដើម្បីឱ្យកាលវិភាគ និងទូរសព្ទរបស់អ្នកបន្តដំណើរការ។",
  "Sets progress: {0}": "កំណត់វឌ្ឍនភាព: {0}",
  "Setting up": "កំពុងរៀបចំ",
@@ -1809,7 +1808,6 @@
  "Voice mode is off.": "របៀបសំឡេងបានបិទ។",
  "Voice mode is on: talk, and the reply is spoken as it is written. Press to end": "របៀបសំឡេងបានបើក: និយាយ ហើយការឆ្លើយតបត្រូវបាននិយាយនៅពេលវាត្រូវបានសរសេរ។ ចុចដើម្បីបញ្ចប់",
  "Voice mode is on. Talk when the mic lights up; the reply is spoken as it is written.": "របៀបសំឡេងបានបើក។ និយាយនៅពេលមីក្រូភ្លឺ។ ការឆ្លើយតបត្រូវបាននិយាយនៅពេលវាត្រូវបានសរសេរ។",
- "Voice mode needs a way to turn speech into words here: add an OpenRouter key (or install the voice model) in Settings → Jev and voice.": "របៀបសំឡេងត្រូវការវិធីបំប្លែងសំឡេងទៅជាពាក្យនៅទីនេះ: បន្ថែម OpenRouter key (ឬដំឡើងម៉ូដែលសំឡេង) ក្នុងការកំណត់ → Jev និងសំឡេង។",
  "Voice mode: {0}": "របៀបសំឡេង: {0}",
  "Voice mode: talk with this agent": "របៀបសំឡេង: និយាយជាមួយភ្នាក់ងារនេះ",
  "Voice now uses your online engine, so the words come back fast. Change it in the mic menu → Voice.": "ឥឡូវសំឡេងប្រើម៉ាស៊ីនអនឡាញរបស់អ្នក ដូច្នេះពាក្យត្រឡប់មកវិញលឿន។ ប្ដូរវាក្នុងម៉ឺនុយមីក្រូហ្វូន → សំឡេង។",
@@ -2981,5 +2979,10 @@
  "The https ports of this computer's Tailscale address are used by another app, so Rex Desk leaves them alone.": "ច្រក https នៃអាសយដ្ឋាន Tailscale របស់កុំព្យូទ័រនេះ កំពុងប្រើដោយកម្មវិធីផ្សេង ដូច្នេះ Rex Desk មិនប៉ះពាល់វាទេ។",
  "Learn more": "ស្វែងយល់បន្ថែម",
  "Tailscale could not make the address: {0}": "Tailscale មិនអាចបង្កើតអាសយដ្ឋានបានទេ៖ {0}",
- "Tailscale could not be checked.": "មិនអាចពិនិត្យ Tailscale បានទេ។"
+ "Tailscale could not be checked.": "មិនអាចពិនិត្យ Tailscale បានទេ។",
+ "Set up voice on this computer? It is free and works offline, Khmer included, with nothing sent online. One download of about {0} MB, once. You can keep working while it downloads. Or use an online voice instead: add an OpenRouter key in Settings → Jev and voice → Advanced.": "រៀបចំសំឡេងលើកុំព្យូទ័រនេះ? វាឥតគិតថ្លៃ ហើយដំណើរការក្រៅបណ្ដាញ រួមទាំងខ្មែរ ដោយគ្មានអ្វីផ្ញើតាមអនឡាញ។ ទាញយកមួយដងប្រហែល {0} MB ម្ដង។ អ្នកអាចបន្តធ្វើការពេលវាកំពុងទាញយក។ ឬប្រើសំឡេងអនឡាញជំនួសវិញ៖ បន្ថែម OpenRouter key ក្នុង ការកំណត់ → Jev និងសំឡេង → កម្រិតខ្ពស់។",
+ "Voice mode needs a way to turn speech into words here. Install voice on this computer in Settings → Jev and voice, or add an OpenRouter key there under Advanced.": "របៀបសំឡេងត្រូវការវិធីបំប្លែងការនិយាយទៅជាពាក្យនៅទីនេះ។ ដំឡើងសំឡេងលើកុំព្យូទ័រនេះក្នុង ការកំណត់ → Jev និងសំឡេង ឬបន្ថែម OpenRouter key នៅទីនោះក្រោម កម្រិតខ្ពស់។",
+ "Installed": "បានដំឡើង",
+ "Voice on this computer": "សំឡេងលើកុំព្យូទ័រនេះ",
+ "Free and offline, Khmer included. Turns what you say into words for the mic and Voice mode.": "ឥតគិតថ្លៃ និងក្រៅបណ្ដាញ រួមទាំងខ្មែរ។ បំប្លែងអ្វីដែលអ្នកនិយាយទៅជាពាក្យ សម្រាប់មីក្រូហ្វូន និងរបៀបសំឡេង។"
 }

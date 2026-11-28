@@ -449,7 +449,9 @@ async function offerInstallVoice(ctx) {
     const yes = await askConfirm(
       t`Set up voice on this computer?
 
-It is free and works offline, Khmer included, with nothing sent online. One download of about ${info?.local?.downloadMB || 1900} MB, once. You can keep working while it downloads.`,
+It is free and works offline, Khmer included, with nothing sent online. One download of about ${info?.local?.downloadMB || 1900} MB, once. You can keep working while it downloads.
+
+Or use an online voice instead: add an OpenRouter key in Settings → Jev and voice → Advanced.`,
       { ok: t('Set up voice') });
     if (!yes) return false;
     try { await ctx.api('/voice/install', { method: 'POST' }); } catch (error) { ctx.toast(t`Could not start the voice setup: ${error.message}`, true); return true; }
@@ -646,7 +648,14 @@ export async function voiceTurn(ctx, { onState = () => {} } = {}) {
     if (!recording.heard) { onState('idle'); return; }
     transcribing = true; onState('thinking');
     try { const heard = await hearWords(ctx, recording.wav(), { alive }); if (alive()) await sendSpoken(ctx, String(heard.text || '').trim()); }
-    catch (error) { if (error.cancelled || !alive()) return; ctx.toast(/no voice engine|not installed|install/i.test(error.message) ? t('Voice mode needs a way to turn speech into words here: add an OpenRouter key (or install the voice model) in Settings → Jev and voice.') : t`Voice mode: ${error.message}`, true); }
+    catch (error) {
+      if (error.cancelled || !alive()) return;
+      // No way to turn speech into words yet (a new desktop app has no browser speech): offer the free on-computer voice right
+      // here, as the mic does, instead of a path to look for.
+      const missing = /no voice engine|not installed|install/i.test(error.message);
+      if (missing && await offerInstallVoice(ctx)) return;
+      ctx.toast(missing ? t('Voice mode needs a way to turn speech into words here. Install voice on this computer in Settings → Jev and voice, or add an OpenRouter key there under Advanced.') : t`Voice mode: ${error.message}`, true);
+    }
     finally { transcribing = false; onState('idle'); }
   }
   return true;
