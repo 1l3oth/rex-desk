@@ -46,7 +46,7 @@ test('the Playbook page shows step cards with owners, live task chips, and an ed
   assert.doesNotMatch(html, /class="pbp-track"/, 'the cards list the steps, so there is no extra track row on top');
   assert.doesNotMatch(html, /Old one/, 'a done task is not shown on the step');
   assert.match(html, /data-pb-act="edit"/);
-  assert.match(html, /No tasks on this step\./, 'empty steps say so');
+  assert.doesNotMatch(html, /No tasks on this step/, 'empty steps are quiet, not a repeated line on every card');
 });
 
 test('the inline editor renders a row per step with name, owner and done-when, plus reorder and save', () => {

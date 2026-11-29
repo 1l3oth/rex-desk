@@ -54,8 +54,8 @@ test('the island reuses the one track in its pill and card, and opens that agent
   assert.match(island, /import \{ renderTrack \} from '\/chat-playbook\.js'/, 'reuses the one track component');
   assert.match(island, /function progPill\(ctx, prog\)/);
   assert.match(island, /function progCard\(ctx, prog\)/);
-  assert.match(island, /data-prog-open="\$\{esc\(entry\.runId\)\}"/, 'Open chat names the run');
-  assert.match(island, /progOpen\) \{ fold\(\); ctx\.open\('run', progOpen\.dataset\.progOpen\); return; \}/, 'clicking it opens that chat');
+  assert.match(island, /data-prog-open="\$\{esc\(entry\.agentId \|\| ''\)\}"/, 'Open chat names the agent');
+  assert.match(island, /ctx\.openChatFor\(agentId\)/, 'clicking it opens that agent own chat, not the raw run');
   assert.match(island, /if \(prog\.length\) \{ state\.shownId = ''; return state\.open \? progCard\(ctx, prog\) : progPill\(ctx, prog\); \}/, 'asks win, then progress');
 });
 

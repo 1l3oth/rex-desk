@@ -77,21 +77,29 @@ const tasksOnStep = (ctx, slug, stepId) => (ctx.ui.snap.tasks || [])
 export function playbookView(ctx, slug, playbook, rulesHtml = '') {
   const esc = ctx.esc, ui = ctx.ui, editing = ui.pbEdit === slug;
   const steps = (playbook && playbook.steps) || [];
+  // A default track is stored in English and shown in the person's language; once the person saves their own steps, every name
+  // is shown exactly as they typed it, so a step they named "Review" is never turned into the Khmer word for the default step.
+  const translate = (playbook && playbook.source) ? playbook.source === 'default' : true;
+  const tr = value => translate ? stepText(value) : String(value || '');
   const hint = seenHint() ? '' : `<p class="pbp-hint">${esc(t`This is your project's playbook. Each dot is a step.`)} <button type="button" class="pbp-hint-x" data-pb-act="hint-ok" aria-label="${t`Dismiss`}">${t`Got it`}</button></p>`;
-  if (editing) return `<div class="page pbp">${editor(ctx, slug, ui.pbDraft || steps)}</div>`;
+  if (editing) return `<div class="page pbp">${editor(ctx, slug, ui.pbDraft || steps, translate)}</div>`;
   // The cards already list every step in order, so the page has no separate track row on top.
   const chip = task => {
     const round = Number(task.stepRound) > 1 ? `<span class="pbp-chip-r">${esc(t`Round ${Number(task.stepRound)}`)}</span>` : '';
     return `<li><button type="button" class="pbp-chip" data-open="task" data-id="${esc(task.id)}" title="${esc(task.title || '')}"><span class="pbp-chip-t">${esc(task.taskNumber ? `#${task.taskNumber} ` : '')}${esc(task.title || t`Untitled`)}</span>${round}</button></li>`;
   };
+  // An empty step shows nothing (the "No tasks" line on every card was just noise); one quiet line appears only when the whole
+  // playbook has no live task yet.
+  const anyTasks = steps.some(step => tasksOnStep(ctx, slug, step.id).length);
   const card = step => {
     const chips = tasksOnStep(ctx, slug, step.id);
-    const chipHtml = chips.length ? `<ul class="pbp-chips">${chips.map(chip).join('')}</ul>` : `<p class="pbp-none">${esc(t`No tasks on this step.`)}</p>`;
-    return `<li class="pbp-card"><div class="pbp-card-head"><span class="pbt-dot" aria-hidden="true"></span><span class="pbp-card-name">${esc(stepText(step.name))}</span><span class="pbp-card-owner">${esc(ownerName(step.owner))}</span></div>${step.doneWhen ? `<p class="pbp-done">${esc(t`Done when`)}: ${esc(stepText(step.doneWhen))}</p>` : ''}${chipHtml}</li>`;
+    const chipHtml = chips.length ? `<ul class="pbp-chips">${chips.map(chip).join('')}</ul>` : '';
+    return `<li class="pbp-card"><div class="pbp-card-head"><span class="pbt-dot" aria-hidden="true"></span><span class="pbp-card-name">${esc(tr(step.name))}</span><span class="pbp-card-owner">${esc(ownerName(step.owner))}</span></div>${step.doneWhen ? `<p class="pbp-done">${esc(t`Done when`)}: ${esc(tr(step.doneWhen))}</p>` : ''}${chipHtml}</li>`;
   };
   return `<div class="page pbp">
     ${hint}
     <ol class="pbp-cards">${steps.map(card).join('')}</ol>
+    ${steps.length && !anyTasks ? `<p class="pbp-none">${esc(t`No tasks are on this playbook yet.`)}</p>` : ''}
     <div class="pbp-foot"><button type="button" class="btn small" data-pb-act="edit">${t`Edit steps`}</button>${playbook && playbook.source === 'default' ? `<span class="pbp-src">${esc(t`Default track; no steps saved yet.`)}</span>` : ''}</div>
     ${rulesHtml ? `<details class="pbp-rules"><summary>${t`Work rules`}</summary><div class="md">${rulesHtml}</div></details>` : ''}
   </div>`;
@@ -99,13 +107,13 @@ export function playbookView(ctx, slug, playbook, rulesHtml = '') {
 
 // The plain inline editor: one row per step (name, owner, done when), reorder with up and down, remove, add a step. Save sends
 // the whole list to PUT /api/playbook; the hidden signal of each step is kept, so editing text never changes how it is tracked.
-function editor(ctx, slug, draft) {
-  const esc = ctx.esc;
+function editor(ctx, slug, draft, translate = true) {
+  const esc = ctx.esc, tr = value => translate ? stepText(value) : String(value || '');
   const row = (step, i) => `<li class="pbe-row" data-i="${i}">
     <div class="pbe-fields">
-      <input class="pbe-name" data-pb-field="name" data-i="${i}" value="${esc(stepText(step.name))}" placeholder="${t`Step name`}" maxlength="60" aria-label="${t`Step name`}">
+      <input class="pbe-name" data-pb-field="name" data-i="${i}" value="${esc(tr(step.name))}" placeholder="${t`Step name`}" maxlength="60" aria-label="${t`Step name`}">
       <input class="pbe-owner" data-pb-field="owner" data-i="${i}" value="${esc(ownerName(step.owner || 'agent'))}" placeholder="${t`Owner`}" maxlength="60" list="pbe-owners" aria-label="${t`Owner`}">
-      <input class="pbe-done" data-pb-field="doneWhen" data-i="${i}" value="${esc(stepText(step.doneWhen))}" placeholder="${t`Done when`}" maxlength="120" aria-label="${t`Done when`}">
+      <input class="pbe-done" data-pb-field="doneWhen" data-i="${i}" value="${esc(tr(step.doneWhen))}" placeholder="${t`Done when`}" maxlength="120" aria-label="${t`Done when`}">
     </div>
     <div class="pbe-ops">
       <button type="button" class="pbe-op" data-pb-act="up" data-i="${i}" title="${t`Move up`}" aria-label="${t`Move up`}">↑</button>

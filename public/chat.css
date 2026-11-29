@@ -3325,9 +3325,10 @@ html[data-skin=crayon] .isl-btn{border-radius:12px 6px 13px 5px / 6px 13px 5px 1
 .island .pbt-step:not(:last-child)::after{background:rgba(255,255,255,.22)}
 .island .pbt-dot{border-color:rgba(255,255,255,.4);background:transparent}
 .island .pbt-step.done{color:rgba(255,255,255,.58)}
-.island .pbt-step.done .pbt-dot{background:var(--isl-pri);border-color:var(--isl-pri)}
+/* Done is a quiet, dimmer fill; current is the bright island colour with a ring, so the two never look alike (light skins too). */
+.island .pbt-step.done .pbt-dot{background:rgba(255,255,255,.5);border-color:rgba(255,255,255,.5)}
 .island .pbt-step.current{color:#fff}
-.island .pbt-step.current .pbt-dot{background:var(--isl-pri);border-color:var(--isl-pri);animation:isl-pulse 1.8s ease-in-out infinite}
+.island .pbt-step.current .pbt-dot{background:var(--isl-pri);border-color:var(--isl-pri);box-shadow:0 0 0 3px rgba(255,255,255,.24);animation:isl-pulse 1.8s ease-in-out infinite}
 .island .pbt-step.todo .pbt-dot{background:transparent}
 .island .pbt-round{color:#ffd9a0}
 .island .pbt-av{border-color:rgba(255,255,255,.4);background:rgba(255,255,255,.14);color:#fff}
@@ -3356,6 +3357,8 @@ html[data-skin=crayon] .isl-btn{border-radius:12px 6px 13px 5px / 6px 13px 5px 1
 .isl-prog-voice{display:flex;justify-content:flex-end;margin-top:2px}
 @media (prefers-reduced-motion:reduce){.island .pbt-step.current .pbt-dot{animation:none}}
 @media (max-width:760px){.island-dock{--isl-h:36px;top:calc(env(safe-area-inset-top,0px) + 6px)}.island-dock::before,.island-dock::after{display:none}.island{border-radius:18px;box-shadow:0 6px 18px rgba(0,0,0,.28)}.island.open{border-radius:22px}.island.open .isl-inner{width:calc(100vw - 16px)}.isl-btn{height:32px}}
+/* Phone pill: let it take the width it needs so the current step name and the last dot are never cut off (the installed-iPhone pill below stays a fixed 198px). */
+@media (max-width:760px){.isl-prog-pill{max-width:calc(100vw - 20px)}}
 @media (max-width:760px){html[data-skin=crayon] .island{border-radius:20px 9px 22px 10px / 10px 22px 9px 20px}html[data-skin=crayon] .island.open{border-radius:26px 12px 28px 12px / 12px 28px 12px 26px}}
 /* On a phone the island floats over the page and never pushes it: an agent starting or stopping no longer jumps the screen.
    On an installed iPhone with a real Dynamic Island (isl-island-phone, set by chat-island.js) the closed pill wraps the camera

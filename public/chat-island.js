@@ -52,7 +52,7 @@ const progMinutes = entry => entry.activity?.at ? Math.max(0, Math.round((Date.n
 function progActivityText(entry) {
   if (!entry.activity?.verb) return '';
   const verb = t(entry.activity.verb), mins = progMinutes(entry);
-  return mins >= 1 ? `${verb} · ${mins}m` : verb;
+  return mins >= 1 ? `${verb} · ${t`${mins}m`}` : verb;
 }
 
 function actions(ctx, item) {
@@ -110,7 +110,7 @@ function progCard(ctx, prog) {
     const asker = progWho(ctx, entry), avatar = ctx.avatar({ name: asker.name, agent: asker.agent, size: 'sm' });
     const title = entry.title ? esc(entry.number ? `#${entry.number} ${entry.title}` : entry.title) : t('Untitled');
     const act = progActivityText(entry), activity = act ? `<span class="isl-prog-act">${esc(act)}</span>` : '';
-    return `<div class="isl-prog-row"><div class="isl-prog-top">${avatar}<span class="isl-prog-title" title="${esc(entry.title || '')}">${title}</span><button type="button" class="isl-btn" data-prog-open="${esc(entry.runId)}">${t`Open chat`}</button></div><div class="isl-prog-full">${renderTrack(entry.playbook, { stepId: entry.stepId, round: entry.round }, esc)}</div>${activity}</div>`;
+    return `<div class="isl-prog-row"><div class="isl-prog-top">${avatar}<span class="isl-prog-title" title="${esc(entry.title || '')}">${title}</span><button type="button" class="isl-btn" data-prog-open="${esc(entry.agentId || '')}" data-prog-run="${esc(entry.runId || '')}">${t`Open chat`}</button></div><div class="isl-prog-full">${renderTrack(entry.playbook, { stepId: entry.stepId, round: entry.round }, esc)}</div>${activity}</div>`;
   }).join('');
   const voice = speaker(ctx);
   return `<div class="isl-body isl-prog">${rows}${voice ? `<div class="isl-prog-voice">${voice}</div>` : ''}</div>`;
@@ -139,6 +139,14 @@ function fit() {
   const inner = island.firstElementChild; if (!inner) return;
   island.style.width = `${Math.ceil(inner.offsetWidth)}px`; island.style.height = `${Math.ceil(inner.offsetHeight)}px`;
 }
+// Center the current step in each track, by scrolling only the track box so the current step is always on screen (never the page).
+function centerCurrent() {
+  for (const cur of island.querySelectorAll('.pbt-step.current')) {
+    const box = cur.closest('.pbt-steps'); if (!box || box.scrollWidth <= box.clientWidth + 1) continue;
+    const bb = box.getBoundingClientRect(), cb = cur.getBoundingClientRect();
+    box.scrollLeft += (cb.left - bb.left) - (box.clientWidth - cb.width) / 2;
+  }
+}
 
 export function syncIsland(ctx = ctxRef) {
   if (!ctx?.ui?.snap || !island) return;
@@ -166,7 +174,7 @@ export function syncIsland(ctx = ctxRef) {
   island.classList.toggle('progress', !list.length && Boolean(prog.length) && !state.done);
   if (!show) { island.innerHTML = ''; return; }
   island.innerHTML = `<div class="isl-inner">${html(ctx, list, prog)}</div>`;
-  fit();
+  fit(); centerCurrent();
 }
 
 // Folding keeps an open Change box and its text for when it opens again; focus leaves the island so the fold draws.
@@ -249,9 +257,9 @@ export function wireIsland(ctx) {
     if (event.target.closest('[data-island-cancel]')) { delete state.drafts[state.change]; state.change = ''; state.sig = ''; syncIsland(); return; }
     const go = event.target.closest('[data-island-open]');
     if (go) { openInNeedsYou(ctx, go.dataset.islandOpen); return; }
-    // Open chat on a progress row: go to that agent's chat and fold the island.
+    // Open chat on a progress row: go to that agent's own chat for the task (not the raw work run) and fold the island.
     const progOpen = event.target.closest('[data-prog-open]');
-    if (progOpen) { fold(); ctx.open('run', progOpen.dataset.progOpen); return; }
+    if (progOpen) { fold(); const agentId = progOpen.dataset.progOpen; if (agentId && ctx.openChatFor) ctx.openChatFor(agentId); else if (progOpen.dataset.progRun) ctx.open('run', progOpen.dataset.progRun); return; }
     if (!state.open && (asks(ctx).length || progress(ctx).length)) { state.hover = false; state.folded = false; state.userOpen = true; setOpen(true); return; }
     // A click on the open ask card itself (its question, who asks, the space around) opens that exact ask in Needs you, by the id
     // drawn on screen, never nothing. On a progress card, a click on the space does nothing (Open chat is the action).
