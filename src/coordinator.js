@@ -1536,10 +1536,21 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
   // room does not fill with it. Returns true when it took over the end of the turn.
   // Mid-turn (L58): a long working turn that passes the token limit by half again is cut at the step it just finished, so the
   // handoff and fresh start come now, not after more steps that each re-send the whole chat. Not during the handoff turn itself.
+  // The limit for one chat: the person's setting, and for the manager chat at most 80k (it answers in many short steps, each re-sending the chat).
+  handoffLimit(run, config = this.store.config()) {
+    const tokens = config.handoffTokens ?? 120000;
+    return tokens && run?.role === 'coordinator' && run.main ? Math.min(tokens, 80000) : tokens;
+  }
+  // A task handed to an agent starts in a fresh chat when its chat is already heavy and idle: the handoff keeps what matters.
+  async freshForTask(agent) {
+    const run = agent?.runId ? this.store.get('run', agent.runId) : null;
+    if (!run || run.external || this.live.has(run.id) || !['finished', 'needs_evidence'].includes(run.state)) return;
+    if (Number(run.contextUsed || 0) > 50000 && this.store.config().autoHandoff !== false) await this.freshStart(run.id, { reason: 'because a new task was handed to it' }).catch(() => {});
+  }
   handoffMidTurn(runId) {
-    const run = this.store.get('run', runId), config = this.store.config(), tokens = config.handoffTokens ?? 200000;
+    const run = this.store.get('run', runId), config = this.store.config(), tokens = this.handoffLimit(run, config);
     if (!run || !tokens || config.autoHandoff === false || run.external || run.autoHandoff === 'writing' || run.handoffMidTurn) return false;
-    if (Number(run.contextUsed || 0) < 1.5 * tokens) return false;
+    if (Number(run.contextUsed || 0) < 1.25 * tokens) return false;
     const live = this.live.get(runId); if (!live?.runner) return false;
     // A helper still working (L117): the cut waits for it, so its work is not lost, unless the context is all but full.
     const helpers = live.runner.helpersRunning?.() || run.helpers || [];
@@ -1623,7 +1634,7 @@ ${asked}` : STUCK_PROMPT;
       }
       return true;
     }
-    const used = Number(run.contextUsed || 0), share = used / Number(run.contextWindow || 200000), tokens = this.store.config().handoffTokens ?? 200000;
+    const used = Number(run.contextUsed || 0), share = used / Number(run.contextWindow || 200000), tokens = this.handoffLimit(run);
     const byTokens = Boolean(tokens) && used >= tokens;
     if (!(byTokens || share >= Number(limit)) || !['finished', 'needs_evidence'].includes(run.state)) { if (run.handoffMidTurn) this.patchRun(runId, { handoffMidTurn: undefined }); return false; }
     const why = byTokens ? `reached ${kiloTokens(used)} tokens (the limit is ${kiloTokens(tokens)})` : `filled ${Math.round(100 * share)}% of the context`;
@@ -2278,6 +2289,7 @@ ${asked}` : STUCK_PROMPT;
     if (callerRunId && callerRunId === agent.runId) return { inChat: true, agentId: agent.id, runId: callerRunId, taskId, note: 'The task is yours. Do it now, here in this chat; no separate run is started.' };
     const brief = this.assignBrief(task, number, name, instructions, agent);
     // Given by another agent: tracked like a team task, so the result (or a stall) goes back to the giver by itself.
+    await this.freshForTask(agent);
     const tracked = giverRunId ? await this.team.handOver(giverRunId, { workerId: agent.id, title: `#${number} ${name}`, prompt: brief, deskTaskId: task.local ? taskId : '' }) : null;
     if (tracked) {
       if (tracked.runId) this.store.event(tracked.runId, 'loop-check', { text: `Task given: #${number} ${name}` }, true);
