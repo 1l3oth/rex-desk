@@ -18,7 +18,7 @@ test('the island answers through the same Needs you form and API, and stays hidd
 test('the working count opens a list instead of jumping to Rex Agent, and motion follows reduced motion', () => {
   assert.doesNotMatch(read('chat-glass.js'), /class="win-working" data-open/);
   const css = read('chat.css');
-  assert.match(css, /prefers-reduced-motion:reduce\)\{\.island\{transition:none\}/);
+  assert.match(css, /prefers-reduced-motion:reduce\)\{\.island,html\.isl-island-phone \.island:not\(\[hidden\]\)\{transition:none\}/);
   assert.match(css, /\.island-dock\{[^}]*position:fixed;top:0;left:50%/);
 });
 
@@ -38,7 +38,7 @@ test('the island hangs from the top edge like a notch, floats only on a phone, a
   assert.doesNotMatch(css, /padding-top:48px/, 'the old 48px page push is gone: the island never moves the page');
   assert.match(css, /html\.isl-island-phone \.island-dock\{top:calc\(var\(--sat\) - 48px\)\}/, 'an installed iPhone draws the pill around the camera');
   assert.match(css, /html\.isl-island-phone \.island:not\(\.open\) \.isl-pill[^{]*\{width:198px;height:37px/, 'the closed pill is a camera-wide black pill, avatar left, count or step dot right');
-  assert.match(css, /html\.isl-island-phone \.island-dock:has\(> \.island\.open\)\{top:calc\(var\(--sat\) \+ 4px\)\}/, 'a tap opens the card down below the camera, over the page');
+  assert.match(css, /html\.isl-island-phone \.island-dock:has\(> \.island\.open\)\{top:calc\(var\(--sat\) - 48px\)\}/, 'the open card keeps the camera top edge and grows out of it, over the page');
   assert.match(island, /function tagIslandPhone\(\)/, 'the island phone is detected in JS from display-mode, orientation and the top inset');
   assert.match(bar, /const middle = `<button type="button" class="win-search" data-palette-open/, 'search first, right after the name');
   assert.match(glass, /\.win-search\{[^}]*width:min\(260px,24vw\)/);
@@ -53,12 +53,12 @@ test('a press outside or Esc folds the island even while a change is typed, keep
   assert.doesNotMatch(island.slice(island.indexOf('function setOpen'), island.indexOf('const fold')), /state\.change = ''/, 'folding keeps the Change box');
   assert.match(island, /state\.drafts\[state\.change\] = event\.target\.value/);
   assert.match(island, /\$\{esc\(state\.drafts\[item\.id\] \|\| ''\)\}<\/textarea>/, 'the typed text comes back');
-  assert.match(island, /if \(state\.open && !island\.contains\(event\.target\)[^\n]*\) fold\(\);[\s\S]*?\}, true\);/, 'caught on the way down, so no panel can stop it');
+  assert.match(island, /if \(state\.open && !dock\.contains\(event\.target\)[^\n]*\) fold\(\);[\s\S]*?\}, true\);/, 'caught on the way down, so no panel can stop it');
   assert.match(island, /document\.activeElement\?\.tagName === 'IFRAME'\) fold\(\)/, 'a press in a frame folds it too');
   assert.match(island, /if \(state\.open\) fold\(\);/, 'Esc');
   assert.match(island, /mouseenter', \(\) => \{ if \(!state\.open && !state\.folded/, 'hover does not open it after a fold');
   assert.match(island, /state\.seen = new Set\(\[\.\.\.\(state\.seen \|\| \[\]\), \.\.\.ids\]\)/, 'a refresh of the same ask does not open it again');
-  assert.match(island, /if \(fresh >= 0\) \{ state\.open = true; state\.folded = false;/, 'a new ask opens it');
+  assert.match(island, /if \(fresh >= 0\) \{ state\.showProg = false; state\.open = true; state\.folded = false;/, 'a new ask opens it');
 });
 
 test('a review ask shows its pictures as thumbnails from the same files Needs you shows, opens them large, and Esc closes the picture before it folds', () => {
@@ -87,6 +87,6 @@ test('a click on the island always goes somewhere: Open and the open card go to 
   assert.match(island, /\.ny-item\[data-ny-pick=.*scrollIntoView/, 'its row is scrolled into view');
   // The card background opens the exact ask drawn on screen, by its stored id, never by position in a list that may have reordered.
   assert.match(island, /state\.shownId = item\.id;/, 'the id of the ask on screen is kept');
-  assert.match(island, /state\.open && !state\.done && asks\(ctx\)\.length && state\.shownId && !event\.target\.closest\('button,a,input,textarea,select,label'\)\) \{ openInNeedsYou\(ctx, state\.shownId\)/, 'the question, the name and the card open that exact ask');
+  assert.match(island, /state\.open && !state\.done && !state\.showProg && asks\(ctx\)\.length && state\.shownId && !event\.target\.closest\('button,a,input,textarea,select,label'\)\) \{ openInNeedsYou\(ctx, state\.shownId\)/, 'the question, the name and the card open that exact ask');
   assert.match(css, /\.isl-body\{[^}]*cursor:pointer/, 'the card looks clickable');
 });

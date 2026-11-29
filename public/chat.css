@@ -3391,17 +3391,35 @@ html.isl-slim:not(.has-win-bar) .island:not(.open) .isl-prog-mini .pbt-step.curr
 html.isl-slim:not(.has-win-bar) .island:not(.open) .isl-prog-mini .pbt-working{font-size:0;width:24px;height:3px;border-radius:2px;background:#fff}
 html.isl-slim:not(.has-win-bar) .island.asking:not(.open) .isl-pill::after,html.isl-slim:not(.has-win-bar) .island:not(.open) .only-voice::after{content:"";width:28px;height:3px;border-radius:2px;background:#ffb340}
 html.isl-slim:not(.has-win-bar) .island:not(.open) .only-voice::after{background:#fff}
+/* Minimal: more than one thing is going on, so a small circle of its own sits beside the island and holds the next one. */
+html:not(.has-win-bar) .isl-bud:not([hidden]){position:absolute;top:0;left:calc(100% + 6px);display:grid;place-items:center;width:var(--isl-h);height:var(--isl-h);padding:0;border:0;border-radius:50%;background:var(--isl-bg);color:#fff;font:600 11px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;pointer-events:auto;cursor:pointer;animation:isl-bud .45s cubic-bezier(.32,1.42,.5,1)}
+html:not(.has-win-bar) .isl-bud .av.sm{width:calc(var(--isl-h) - 8px);height:calc(var(--isl-h) - 8px);font-size:9px}
+html:not(.has-win-bar) .island.multi:not(.open) .isl-count{display:none}
+html:not(.has-win-bar) :is(.island:not(.open),.isl-bud){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html.isl-slim:not(.has-win-bar) .isl-bud:not([hidden]){width:10px;height:8px;border-radius:0 0 5px 5px;font-size:0}
+html.isl-slim:not(.has-win-bar) .isl-bud > *{display:none}
+html.isl-slim:not(.has-win-bar) .isl-bud.asking:not([hidden]){background:#ffb340}
 }
+.isl-bud{display:none}
+@keyframes isl-bud{from{transform:translateX(-16px) scale(.4);opacity:0}}
 /* On a phone the island floats over the page and never pushes it: an agent starting or stopping no longer jumps the screen.
    On an installed iPhone with a real Dynamic Island (isl-island-phone, set by chat-island.js) the closed pill wraps the camera
    like Apple's live activities: a black pill about 198x37 at the camera, the avatar on the left, the count or one step dot on
-   the right, the camera's space left empty in the middle. A tap opens the card down over the page; the page still never moves. */
+   the right, the camera's space left empty in the middle. A tap or a long press grows the card out of that same shape, over
+   the page; the page still never moves. It grows out of the camera's own 126 by 37 and shrinks back into it. */
 html.isl-island-phone .island-dock{top:calc(var(--sat) - 48px)}
 html.isl-island-phone .island-dock::before,html.isl-island-phone .island-dock::after{display:none}
 html.isl-island-phone .island{--isl-h:37px;background:#000;color:#fff;border-radius:19px;box-shadow:none}
 html.isl-island-phone .island.open{border-radius:26px}
-/* The open card drops below the camera, over the page. */
-html.isl-island-phone .island-dock:has(> .island.open){top:calc(var(--sat) + 4px)}
+html.isl-island-phone .island-dock{--isl-h:37px}
+html.isl-island-phone .island:not([hidden]){left:0;transition:width .42s cubic-bezier(.32,1.3,.5,1),height .42s cubic-bezier(.32,1.3,.5,1),border-radius .4s ease,left .42s cubic-bezier(.32,1.3,.5,1)}
+html.isl-island-phone .island.leaving{pointer-events:none}
+html.isl-island-phone .island.leaving .isl-inner{opacity:0;transition:opacity .15s}
+/* Expanded: the card keeps the camera's top edge and grows down and out of it. Its first 37 px stay empty for the camera,
+   where the system also draws its clock and battery over the black. */
+html.isl-island-phone .island-dock:has(> .island.open){top:calc(var(--sat) - 48px)}
+html.isl-island-phone .island.open{border-radius:38px}
+html.isl-island-phone .island.open .isl-inner{width:calc(100vw - 22px);padding-top:37px;box-sizing:border-box}
 /* The closed pill: 36 avatar, 126 empty for the camera, 36 for the count or the current step dot. No label, no voice chip. */
 html.isl-island-phone .island:not(.open) .isl-pill,html.isl-island-phone .island:not(.open) .isl-prog-pill{width:198px;height:37px;padding:0 8px;gap:0;justify-content:space-between;max-width:none}
 html.isl-island-phone .island:not(.open) .isl-label,html.isl-island-phone .island:not(.open) .isl-pill .isl-voice,html.isl-island-phone .island:not(.open) .isl-prog-pill .isl-voice{display:none}
@@ -3409,19 +3427,22 @@ html.isl-island-phone .island:not(.open) .isl-prog-mini{flex:none;margin-left:au
 html.isl-island-phone .island:not(.open) .isl-prog-mini .pbt-step:not(.current){display:none}
 html.isl-island-phone .island:not(.open) .isl-prog-mini .pbt-step::after{display:none}
 html.isl-island-phone .island:not(.open) .isl-prog-mini .pbt-name{display:none}
-/* The right slot holds one thing: the count when there is more than one task (never the dot behind it, under the camera), or the
-   current step dot, drawn without a clip so no dark box shows round its ring. A single ask shows "1", so a folded question
-   never looks like a bare avatar. */
-html.isl-island-phone .island:not(.open) .isl-prog-pill:has(.isl-count) .isl-prog-mini{display:none}
+/* The right slot holds one thing: the current step dot, drawn without a clip so no dark box shows round its ring. A single ask
+   shows "1", so a folded question never looks like a bare avatar. */
 html.isl-island-phone .island:not(.open) .isl-prog-mini,html.isl-island-phone .island:not(.open) .isl-prog-mini .pbt,html.isl-island-phone .island:not(.open) .isl-prog-mini .pbt-step{overflow:visible;background:none;padding:0;margin:0}
 html.isl-island-phone .island:not(.open) .isl-count.isl-one{display:block}
 /* Reading aloud with nothing else to show: the speaker sits in the right slot, so the pill is not an empty black shape. */
 html.isl-island-phone .island:not(.open) .only-voice{justify-content:flex-end}
 html.isl-island-phone .island:not(.open) .only-voice .isl-voice{display:flex}
+/* Minimal on the real island: the island reaches out only on the left (36 px) and a circle sits just right of the camera. */
+html.isl-island-phone .island.multi:not(.open):not(.leaving){left:-18px}
+html.isl-island-phone .island.multi:not(.open) .isl-pill{width:162px;justify-content:flex-start}
+html.isl-island-phone .island.multi:not(.open) .isl-pill :is(.isl-count,.isl-count.isl-one,.isl-prog-mini){display:none}
+html.isl-island-phone:not(.has-win-bar) .isl-bud:not([hidden]){left:calc(100% - 12px);background:#000}
 /* Sent: the tick in the left slot and the word in the right one, both clear of the camera. */
 html.isl-island-phone .isl-done{width:198px;height:37px;padding:0 10px;gap:0;justify-content:space-between;box-sizing:border-box;font-size:12px}
 html.isl-island-phone .isl-done span{max-width:48px;overflow:hidden;text-overflow:ellipsis}
-@media (prefers-reduced-motion:reduce){.island{transition:none}.isl-inner{animation:none}.isl-voice.talking .isl-wave i{animation:none;height:8px}.isl-tick{animation:none;stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){.island,html.isl-island-phone .island:not([hidden]){transition:none}html:not(.has-win-bar) .isl-bud:not([hidden]){animation:none}.isl-inner{animation:none}.isl-voice.talking .isl-wave i{animation:none;height:8px}.isl-tick{animation:none;stroke-dashoffset:0}}
 
 /* The window bar's working count opens a small native list of who works right now. */
 .win-working{cursor:pointer}

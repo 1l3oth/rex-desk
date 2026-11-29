@@ -14,8 +14,8 @@ const CHEV = dir => `<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden
 const CHECK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="isl-tick" d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
 // drafts: what was typed in a Change box, per ask, so folding and opening again never loses it.
-const state = { open: false, userOpen: false, hover: false, index: 0, seen: null, sig: '', done: 0, change: '', drafts: {} };
-let ctxRef = null, island = null;
+const state = { open: false, userOpen: false, showProg: false, hover: false, index: 0, seen: null, sig: '', done: 0, change: '', drafts: {} };
+let ctxRef = null, island = null, bud = null, leaving = 0;
 
 // Who asks: the agent behind the run (Rex Agent, a specialist, or an agent answering in a room).
 function who(ctx, item) {
@@ -119,7 +119,8 @@ function progCard(ctx, prog) {
 function html(ctx, list, prog) {
   const { esc } = ctx;
   if (state.done) return `<div class="isl-done" role="status">${CHECK}<span>${t`Sent`}</span></div>`;
-  if (!list.length) {
+  // The open card shows the work instead of the ask only when the person opened it from the work's own small circle.
+  if (!list.length || (state.open && state.showProg && prog.length)) {
     // Progress wins over the quiet voice pill; an ask (above) always wins over progress.
     if (prog.length) { state.shownId = ''; return state.open ? progCard(ctx, prog) : progPill(ctx, prog); }
     return `<div class="isl-pill only-voice">${speaker(ctx)}<span class="isl-label">${t`Reading replies aloud`}</span></div>`;
@@ -132,6 +133,41 @@ function html(ctx, list, prog) {
   const step = many ? `<span class="isl-step"><button type="button" class="isl-nav" data-island-step="-1" aria-label="${t`Previous`}" ${state.index ? '' : 'disabled'}>${CHEV(-1)}</button><span>${t`${state.index + 1} of ${list.length}`}</span><button type="button" class="isl-nav" data-island-step="1" aria-label="${t`Next`}" ${state.index < list.length - 1 ? '' : 'disabled'}>${CHEV(1)}</button></span>` : '';
   const body = `<div class="isl-body"><div class="isl-head">${avatar}<b class="isl-name">${esc(asker.name)}</b>${step}${speaker(ctx)}</div><p class="isl-q">${esc(plain(item.title))}</p>${shots(ctx, item)}${actions(ctx, item)}</div>`;
   return state.open ? body : pill;
+}
+
+// The three presentations of Apple's Live Activities, as far as a web page can draw them. Compact: one thing, drawn in one
+// pill (on an iPhone with an island, on both sides of the camera). Minimal: more than one thing, so the island keeps the first
+// and a small circle beside it holds the next (its agent, or a count of the rest). Expanded: a tap or a long press grows the
+// card. Only phones draw the circle (CSS); the desktop keeps the count in the pill.
+function minimal(ctx, list, prog) {
+  const total = list.length + prog.length, show = !state.done && !state.open && total > 1;
+  island.classList.toggle('multi', !state.done && total > 1);
+  bud.hidden = !show; if (!show) return;
+  const ask = list.length > 1, other = ask ? null : prog[list.length ? 0 : 1];
+  const asker = total === 2 && other ? progWho(ctx, other) : null;
+  const markup = asker ? ctx.avatar({ name: asker.name, agent: asker.agent, size: 'sm' }) : `<span>+${total - 1}</span>`;
+  if (bud.dataset.html !== markup) { bud.dataset.html = markup; bud.innerHTML = markup; }
+  bud.classList.toggle('asking', ask);
+  bud.dataset.face = list.length && !ask ? 'progress' : '';
+  bud.setAttribute('aria-label', t`${total - 1} more`);
+}
+
+// On an iPhone with a Dynamic Island the pill grows out of the camera's own shape and shrinks back into it before it goes.
+const CUTOUT = { width: '126px', height: '37px' };
+const growsFromCamera = () => document.documentElement.classList.contains('isl-island-phone') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+function stayed() { clearTimeout(leaving); leaving = 0; island.classList.remove('leaving'); }
+function gone() { stayed(); island.hidden = true; island.innerHTML = ''; state.drawn = null; }
+function leave() {
+  if (leaving) return;
+  if (island.hidden || !growsFromCamera()) { gone(); return; }
+  island.classList.remove('open', 'multi'); island.classList.add('leaving'); Object.assign(island.style, CUTOUT);
+  leaving = setTimeout(gone, 420);
+}
+
+// Opens the card (a tap or a long press). From the small circle it opens what the circle holds.
+function expand(face) {
+  if (state.open || state.done || !(asks(ctxRef).length || progress(ctxRef).length)) return;
+  state.showProg = face === 'progress'; state.hover = false; state.folded = false; state.userOpen = true; setOpen(true);
 }
 
 // Sizes the black shape to what it holds, so width and height spring between the pill and the open card.
@@ -153,29 +189,37 @@ export function syncIsland(ctx = ctxRef) {
   const list = asks(ctx), ids = list.map(item => item.id), prog = progress(ctx);
   // A new ask springs the island open on its own; the first look at the app only notes what was already waiting. Progress never
   // springs open by itself: it is passive, and an ask always takes priority over it.
-  if (state.seen) { const fresh = ids.findIndex(id => !state.seen.has(id)); if (fresh >= 0) { state.open = true; state.folded = false; state.userOpen = false; state.index = fresh; } }
+  if (state.seen) { const fresh = ids.findIndex(id => !state.seen.has(id)); if (fresh >= 0) { state.showProg = false; state.open = true; state.folded = false; state.userOpen = false; state.index = fresh; } }
   // Every ask seen stays noted, so a refresh that briefly leaves one out never springs it open again after it was folded.
   state.seen = new Set([...(state.seen || []), ...ids]);
   // An ask that ends folds the island back to the pill, unless the person opened it on purpose: progress never holds the card
   // open by itself, so it no longer pops open when an ask clears.
   if (!list.length) { state.change = ''; if (!state.userOpen) state.open = false; }
   if (!prog.length && !list.length) state.open = false;
+  if (!state.open || !prog.length) state.showProg = false;
   const show = Boolean(state.done || list.length || prog.length || aloudHere(ctx));
   // The progress part of the signature carries the rounded minute, not the raw time, so the activity line refreshes about once
   // a minute instead of every second.
-  const progSig = list.length ? '' : prog.map(entry => `${entry.taskId}:${entry.stepId}:${entry.round}:${entry.activity?.verb || ''}:${progMinutes(entry)}:${entry.changedAt}`).join('|');
+  const working = Boolean(prog.length) && (!list.length || state.showProg);
+  const progSig = !working ? prog.map(entry => `${entry.taskId}:${entry.agentId}`).join('|') : prog.map(entry => `${entry.taskId}:${entry.stepId}:${entry.round}:${entry.activity?.verb || ''}:${progMinutes(entry)}:${entry.changedAt}`).join('|');
   const sig = JSON.stringify([show, state.open, state.index, state.done, state.change, ids, list[state.index]?.title, (list[state.index]?.request?.pictures || []).map(picture => picture?.url).join(), progSig, aloudHere(ctx), speakingNow(), (ctx.ui.snap.specialists || []).map(agent => agent.id + agent.name).join()]);
   if (sig === state.sig) return;
   // While a change is typed, a refresh leaves the box alone. Checked before the drawing is noted, so the next change (a fold)
   // still draws: before, it was noted as drawn here, and the island stayed open after a click outside or Esc.
   if (state.open && island.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
   state.sig = sig;
-  island.hidden = !show; island.classList.toggle('open', state.open && Boolean(list.length || prog.length) && !state.done);
-  island.classList.toggle('progress', !list.length && Boolean(prog.length) && !state.done);
-  island.classList.toggle('asking', Boolean(list.length) && !state.done);
-  if (!show) { island.innerHTML = ''; state.drawn = null; return; }
+  if (!show) { bud.hidden = true; leave(); return; }
+  const appears = island.hidden || Boolean(leaving);
+  stayed(); island.hidden = false;
+  island.classList.toggle('open', state.open && Boolean(list.length || prog.length) && !state.done);
+  island.classList.toggle('progress', working && !state.done);
+  island.classList.toggle('asking', Boolean(list.length) && !working && !state.done);
+  minimal(ctx, list, prog);
   draw(`<div class="isl-inner">${html(ctx, list, prog)}</div>`);
+  const grow = appears && growsFromCamera();
+  if (grow) island.style.transition = 'none';
   fit(); centerCurrent();
+  if (grow) { const { width, height } = island.style; Object.assign(island.style, CUTOUT); void island.offsetWidth; island.style.transition = ''; Object.assign(island.style, { width, height }); }
 }
 
 // An update touches only what changed, inside the island: the new drawing is compared with the last one and just those texts,
@@ -211,7 +255,7 @@ function setOpen(open) {
   state.open = open; state.sig = ''; syncIsland();
 }
 // Folded on purpose (a press outside, Esc, Open): hover no longer opens it, only a click or a new ask.
-const fold = () => { state.hover = false; state.folded = true; state.userOpen = false; setOpen(false); };
+const fold = () => { state.hover = false; state.folded = true; state.userOpen = false; state.showProg = false; setOpen(false); };
 // Opens an ask in Needs you the way its row there opens: picked, shown on the right (over the list on a phone) and scrolled into view.
 function openInNeedsYou(ctx, id) {
   if (!id) return;
@@ -244,21 +288,24 @@ function openWorking(button) {
   button.setAttribute('aria-expanded', 'true');
 }
 
-// A web app can never enter the real Dynamic Island; it can only draw a black pill around the camera. That only looks right on
+// A web page can never register in the real Dynamic Island (that takes a native Live Activity). It can only draw black around
+// the camera, under the system's own clock and battery, while Rex Desk is on screen. That only looks right on
 // an installed iPhone with an island (portrait, a top inset of 55 px or more). Every other phone keeps the pill at the very top
 // too, in the status bar area: at a notch's lower edge (44 px or more), or, where the page has no status bar area at all
 // (Android, an iPhone browser tab: under 20 px), as a slim tab on the top edge that stays clear of the header buttons. The
 // place comes from the top inset alone (the --sat custom property, so a screenshot can set it) and is set by CSS: it floats,
-// takes no row, and is only looked at again when the screen itself changes, never when the island updates.
+// takes no row, and is only looked at again when the screen itself changes, never when the island updates. Another screen
+// shape (the phone is turned) sizes the shape again.
 function tagIslandPhone() {
   let sat = 0, around = false;
   try {
     sat = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat')) || 0;
     const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-    around = standalone && matchMedia('(orientation: portrait)').matches && sat >= 55;
+    around = standalone && /iPhone/.test(navigator.userAgent) && matchMedia('(orientation: portrait)').matches && sat >= 55;
   } catch { /* an old browser: the slim tab */ }
-  const root = document.documentElement.classList;
+  const root = document.documentElement.classList, was = root.value;
   for (const [name, on] of [['isl-island-phone', around], ['isl-notch', !around && sat >= 44], ['isl-slim', sat < 20]]) if (root.contains(name) !== on) root.toggle(name, on);
+  if (root.value !== was && island && !island.hidden && !leaving) fit();
 }
 
 export function wireIsland(ctx) {
@@ -271,10 +318,28 @@ export function wireIsland(ctx) {
   // The island hangs from the top edge like a notch: a dock pinned to the edge holds it, and the dock's two small curves
   // (the notch's shoulders) follow the island's width as it springs open.
   const dock = document.createElement('div'); dock.className = 'island-dock'; dock.append(island);
+  bud = document.createElement('button'); bud.type = 'button'; bud.className = 'isl-bud'; bud.hidden = true; dock.append(bud);
   document.body.append(dock);
+  // When a phone keyboard pans the page, a fixed element can move with it: the dock alone is moved back to the top of what is seen.
+  const view = window.visualViewport, pin = () => { const down = Math.max(0, Math.round(view.offsetTop)); dock.style.translate = down ? `0 ${down}px` : ''; };
+  view?.addEventListener('scroll', pin); view?.addEventListener('resize', pin);
+  // A long press grows the card, as on the real island. The lift that ends it does nothing more, so the focus stays put.
+  let press = 0, held = false, from = null;
+  const letPress = () => { clearTimeout(press); press = 0; };
+  dock.addEventListener('pointerdown', event => {
+    letPress(); held = false; from = { x: event.clientX, y: event.clientY };
+    const face = event.target.closest('.isl-bud') ? bud.dataset.face : '';
+    if (!state.open) press = setTimeout(() => { held = true; expand(face); }, 450);
+  });
+  dock.addEventListener('pointermove', event => { if (press && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 10) letPress(); });
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) dock.addEventListener(type, letPress);
+  dock.addEventListener('touchend', event => { if (held && event.cancelable) event.preventDefault(); }, { passive: false });
+  dock.addEventListener('contextmenu', event => { if (!event.target.closest('textarea') && matchMedia('(pointer: coarse)').matches) event.preventDefault(); });
+  dock.addEventListener('click', event => { if (held) { held = false; event.stopPropagation(); event.preventDefault(); } }, true);
+  bud.addEventListener('click', () => expand(bud.dataset.face));
   // A tap on the island while the person types never takes the focus from their box, so the phone keyboard stays open. Only
   // a press on the island's own Change box moves it.
-  island.addEventListener('mousedown', event => { if (!event.target.closest('textarea') && !island.contains(document.activeElement) && document.activeElement?.matches?.('textarea,input,[contenteditable=true]')) event.preventDefault(); });
+  dock.addEventListener('mousedown', event => { if (!event.target.closest('textarea') && !island.contains(document.activeElement) && document.activeElement?.matches?.('textarea,input,[contenteditable=true]')) event.preventDefault(); });
   // Hover opens it; leaving folds it again unless it was opened on purpose (a click, or a new ask).
   island.addEventListener('mouseenter', () => { if (!state.open && !state.folded && (asks(ctx).length || progress(ctx).length) && matchMedia('(hover: hover)').matches) { state.hover = true; setOpen(true); } });
   island.addEventListener('mouseleave', () => { if (state.hover && !island.contains(document.activeElement)) { state.hover = false; setOpen(false); } });
@@ -294,10 +359,10 @@ export function wireIsland(ctx) {
     // Open chat on a progress row: go to that agent's own chat for the task (not the raw work run) and fold the island.
     const progOpen = event.target.closest('[data-prog-open]');
     if (progOpen) { fold(); const agentId = progOpen.dataset.progOpen; if (agentId && ctx.openChatFor) ctx.openChatFor(agentId); else if (progOpen.dataset.progRun) ctx.open('run', progOpen.dataset.progRun); return; }
-    if (!state.open && (asks(ctx).length || progress(ctx).length)) { state.hover = false; state.folded = false; state.userOpen = true; setOpen(true); return; }
+    if (!state.open && (asks(ctx).length || progress(ctx).length)) { expand(''); return; }
     // A click on the open ask card itself (its question, who asks, the space around) opens that exact ask in Needs you, by the id
     // drawn on screen, never nothing. On a progress card, a click on the space does nothing (Open chat is the action).
-    if (state.open && !state.done && asks(ctx).length && state.shownId && !event.target.closest('button,a,input,textarea,select,label')) { openInNeedsYou(ctx, state.shownId); return; }
+    if (state.open && !state.done && !state.showProg && asks(ctx).length && state.shownId && !event.target.closest('button,a,input,textarea,select,label')) { openInNeedsYou(ctx, state.shownId); return; }
     if (state.open) state.hover = false;
   });
   // Approve, Deny and Change go through the app's own answer handler (the same form Needs you sends). Here the island only
@@ -325,7 +390,7 @@ export function wireIsland(ctx) {
   });
   // Any press outside folds it: caught on the way down, so a panel that stops its own clicks cannot keep the island open.
   document.addEventListener('pointerdown', event => {
-    if (state.open && !island.contains(event.target) && !event.target.closest?.('#img-viewer')) fold();
+    if (state.open && !dock.contains(event.target) && !event.target.closest?.('#img-viewer')) fold();
     if (document.getElementById('wk-pop') && !event.target.closest('#wk-pop, .win-working')) closeWorking();
   }, true);
   // A press inside a frame (a page or file preview) never reaches this page; the frame taking focus is the sign of it.
