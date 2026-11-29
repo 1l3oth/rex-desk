@@ -321,7 +321,8 @@ export function wireIsland(ctx) {
   bud = document.createElement('button'); bud.type = 'button'; bud.className = 'isl-bud'; bud.hidden = true; dock.append(bud);
   document.body.append(dock);
   // When a phone keyboard pans the page, a fixed element can move with it: the dock alone is moved back to the top of what is seen.
-  const view = window.visualViewport, pin = () => { const down = Math.max(0, Math.round(view.offsetTop)); dock.style.translate = down ? `0 ${down}px` : ''; };
+  // Only on a touch screen: a desktop pinch zoom also changes the visual viewport and must leave the island where it is.
+  const view = window.visualViewport, phone = matchMedia('(pointer: coarse)'), pin = () => { const down = phone.matches ? Math.max(0, Math.round(view.offsetTop)) : 0; dock.style.translate = down ? `0 ${down}px` : ''; };
   view?.addEventListener('scroll', pin); view?.addEventListener('resize', pin);
   // A long press grows the card, as on the real island. The lift that ends it does nothing more, so the focus stays put.
   let press = 0, held = false, from = null;
