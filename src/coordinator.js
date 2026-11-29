@@ -164,6 +164,9 @@ export const WORKTREE_RULE = 'When you make a git worktree, put it in the work f
 // Before an agent writes its own script for something a tool does (a browser, a sign-in, an API call) or asks the person to do
 // a step by hand, it looks for a tool that does it (L53).
 export const TOOLS_FIRST_RULE = 'Before you script something yourself (driving a browser, signing in, calling an API, reading a tracker) or ask the person to do a step by hand, search desk_find for a tool or skill that does it, and use it. Ask the person for a manual step only when no tool can do it, and say which tools you checked.';
+// A manager chat saves what it was asked and feeds it to every fresh session. Silent turns (Voice briefings, job results) are not
+// saved and the total stays short, so a fresh session does not open with 100k+ tokens of old briefings (every step re-sends it).
+const growText = (old, add) => { const text = `${old || ''}${add}`.trim(); return text.length > 6000 ? `${text.slice(0, 2000)}\n…\n${text.slice(-3500)}` : text; };
 export const APP_HELP_POINTER = 'When the person asks how Rex Desk itself works (restart, updates, where a setting is), read desk_memory("app-help") and tell them the steps; you never restart or update it yourself.';
 export const TOOLBOX_RULE = 'Your everyday Rex Desk tools are loaded and ready. The person\'s other MCP tools and skills, and Rex Desk\'s own less-common tools (computer control, sign-in, files for the person to fill in, worktrees, rooms and more), are reached through desk_find (search by plain words) and desk_run: search before saying you cannot. These are the tools and skills of the computer you run on; each of the person\'s computers has its own. When one is only on their other computer, give the task to an agent there with desk_team_task, and never say a tool is installed here because you saw it there.';
 
@@ -1995,8 +1998,8 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     }
     this.patchRun(runId, { ...batchDone, modelFallback: undefined, replyTo: telegram || undefined, state: 'queued', provider, followUp: sameProvider ? skillCall(String(prompt).trim(), String(prompt).trim().startsWith('/') ? this.slashTools(run) : null) : '', sessionId: sameProvider ? run.sessionId : undefined, ...(!sameProvider ? { model: '', cardModel: undefined, modelPicked: undefined, profile: '', permissionMode: modesFor(provider).some(item => item.id === run.permissionMode) ? run.permissionMode : '' } : {}),
       ...(roomTurn !== undefined ? { roomTurn, roomPosted: false } : {}),
-      instructions: run.role === 'specialist' ? `${run.instructions || ''}${carried}` : `${run.instructions || ''}${carried}\nContinue from the recorded work and evidence. ${prompt}`, targetBranch: targetBranch || run.targetBranch, endedAt: null,
-      ...runOptions({ ...picked, provider }, this.store), ...(picked.model ? { modelPicked: true } : {}), ...(run.role === 'coordinator' && !roomTurn ? { prompt: `${run.prompt || ''}${carried}\n${prompt}`.trim() } : {}), execution: 'headless' });
+      instructions: run.role === 'specialist' ? `${run.instructions || ''}${carried}` : growText(run.instructions, `${carried}${silent ? '' : `\nContinue from the recorded work and evidence. ${prompt}`}`), targetBranch: targetBranch || run.targetBranch, endedAt: null,
+      ...runOptions({ ...picked, provider }, this.store), ...(picked.model ? { modelPicked: true } : {}), ...(run.role === 'coordinator' && !roomTurn ? { prompt: growText(run.prompt, `${carried}${silent ? '' : `\n${prompt}`}`) } : {}), execution: 'headless' });
     void this.drain(); return this.run(runId);
   }
   async verify(runId, { command: proposed = '' } = {}) {
