@@ -268,7 +268,7 @@ function renderItems(items, run, live) {
     out.push(item.role === 'qa-ask' ? askHtml(item, run) : item.role === 'qa-answer' ? answerHtml(item)
       : item.role === 'human' ? bubble({ mine: true, name: t('You'), time: hhmm(item.at), voice: item.voice, html: (attached => attached.top + markdown(attached.text) + attached.html)(attachedFiles(item.text, esc)), unsend: item.sequence ? `${run.id}:${item.sequence}` : '' })
       : item.role === 'agent' ? bubble({ name: provider(run.provider), uid: item.uid, time: hhmm(item.at), html: markdown(item.text) + (item.tokens ? `<div class="tok" title="${t`Tokens this reply used`}">${esc(tokenText(item.tokens))}</div>` : '') })
-      : item.role === 'cleared' ? `<div class="cleared"><span>${t`Chat cleared · ${esc(clearedText(item))}`}${item.tokens ? ` · <span class="tok">${esc(typeof item.tokens === 'object' ? tokenText(item.tokens) : typeof item.tokens === 'number' ? `${kilo(item.tokens)} ${t('tokens')}` : String(item.tokens))}</span>` : ''}</span>${item.earlier ? `<button type="button" class="btn small quiet" data-action="show-earlier">${t`Show earlier messages`}</button>` : ''}</div>`
+      : item.role === 'cleared' ? `<div class="cleared"><span>${item.keep ? t`Fresh session · ${esc(clearedText(item))}` : t`Chat cleared · ${esc(clearedText(item))}`}${item.tokens ? ` · <span class="tok">${esc(typeof item.tokens === 'object' ? tokenText(item.tokens) : typeof item.tokens === 'number' ? `${kilo(item.tokens)} ${t('tokens')}` : String(item.tokens))}</span>` : ''}</span>${item.earlier ? `<button type="button" class="btn small quiet" data-action="show-earlier">${t`Show earlier messages`}</button>` : ''}</div>`
       : item.role === 'stuck' ? `<div class="stuck-note" role="status"><svg class="stuck-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg><span class="stuck-text">${t`This agent got stuck, so I stopped it. Your chat is kept.`}</span>${run.stuckStopped && !live ? `<button type="button" class="btn small" data-action="stuck-continue">${t`Continue working`}</button>` : ''}</div>`
       : item.role === 'subagent' ? subagentHtml(item, live)
       : item.role === 'error' ? `<div class="card bad"><h4>${t`Needs attention`}</h4><div class="md">${markdown(clearedText(item))}</div>${/is not installed|usage limit|limit reached|not signed in|not logged in|log ?in again|sign ?in again|unauthorized|401/i.test(item.text) ? `<button type="button" class="btn small primary" data-action="agent-signin" data-provider="${esc(run.provider || 'claude')}">${/is not installed/i.test(item.text) ? t`Install Claude Code` : t`Sign in again`}</button>` : ''}</div>`
@@ -305,15 +305,16 @@ function answerHtml(item) {
 function transcript(all, runId = '') {
   // After /clear the chat starts empty again; what came before stays one click away. Events are kept in arrival order,
   // so a reply synced from another computer can sit before the marker in the list yet be newer; cut by time against the
-  // newest chat-cleared marker, not by list position, or those replies would stay hidden.
-  const clearedAt = all.reduce((latest, event) => event.kind === 'chat-cleared' && String(event.createdAt || '') > latest ? String(event.createdAt) : latest, '');
+  // newest chat-cleared marker, not by list position, or those replies would stay hidden. An automatic fresh start the person did
+  // not ask for (keep: a chat idle past its cache, one from another computer) cuts nothing: the chat stays on screen.
+  const clearedAt = all.reduce((latest, event) => event.kind === 'chat-cleared' && !event.keep && String(event.createdAt || '') > latest ? String(event.createdAt) : latest, '');
   const hideEarlier = Boolean(clearedAt) && !ui.showEarlier?.[runId];
   const hasEarlier = hideEarlier && all.some(event => String(event.createdAt || '') < clearedAt);
   const events = hideEarlier ? all.filter(event => String(event.createdAt || '') >= clearedAt) : all;
   const items = [], results = new Map(events.filter(event => event.kind === 'agent-tool-result').map(event => [event.id, event])), subs = new Map();
   let lastSwitch = null;
   for (const event of events) {
-    if (event.kind === 'chat-cleared') { const item = { role: 'cleared', text: event.text, why: event.why, at: event.createdAt, earlier: hasEarlier, tokens: event.usage || event.tokens || null }; items.push(item); lastSwitch = item; continue; }
+    if (event.kind === 'chat-cleared') { const item = { role: 'cleared', text: event.text, why: event.why, minutes: event.minutes, keep: event.keep, at: event.createdAt, earlier: hasEarlier, tokens: event.usage || event.tokens || null }; items.push(item); lastSwitch = item; continue; }
     // A sub-agent shows as one card: what it was asked, its steps, and what it reported back.
     if (event.kind === 'agent-tool' && event.tool === 'Agent') { const sub = { role: 'subagent', id: event.id, input: event.input || {}, steps: [], text: '', done: false, failed: false, at: event.createdAt }; subs.set(event.id, sub); if (!subs.has(event.parent)) items.push(sub); else subs.get(event.parent).steps.push({ tool: t('Agent'), input: { description: sub.input.description } }); continue; }
     if (event.parent && subs.has(event.parent)) { const sub = subs.get(event.parent); if (event.kind === 'agent-tool') sub.steps.push(event); else if (event.kind === 'subagent-text') sub.text = event.text; continue; }
@@ -459,7 +460,7 @@ function stageModel() {
     if (agent) { setTimeout(() => agent.remote ? open('specialist', agent.id) : void openAgentChat(ctx, agent)); return emptyStage(agent.remote ? t`${esc(agent.name)}'s chat is on ${esc(agent.device || 'another computer')}.` : t`Starting a new chat with ${esc(agent.name)}…`); }
     return emptyStage(t('That run is gone.'));
   }
-  const shown = ui.events.get(run.id) || [], cleared = ui.showEarlier?.[run.id] ? '' : shown.reduce((latest, event) => event.kind === 'chat-cleared' && String(event.createdAt || '') > latest ? String(event.createdAt) : latest, '');
+  const shown = ui.events.get(run.id) || [], cleared = ui.showEarlier?.[run.id] ? '' : shown.reduce((latest, event) => event.kind === 'chat-cleared' && !event.keep && String(event.createdAt || '') > latest ? String(event.createdAt) : latest, '');
   const items = [...transcript(shown, run.id), ...(ui.snap.interactions || []).filter(item => item.runId === run.id && (!cleared || String(item.createdAt || item.at || '') >= cleared) && item.state !== 'pending').flatMap(answeredItem)].sort((left, right) => String(left.at).localeCompare(String(right.at))), live = ['starting', 'running'].includes(run.state) && !run.inApp; // a chat open in the Claude app waits for the person; it is not "typing"
   // Only the newest page is loaded; when it is full there are older messages to fetch, so offer a quiet button at the top.
   const pageLimit = (ui.historyLimit?.[run.id]) || FIRST_PAGE;
@@ -659,6 +660,7 @@ function drawSide(html, extra = '') {
 function clearedText(event) {
   if (event.why === 'codex-account') return t('This chat moved to another Codex account, which keeps its own history. It carries on in a fresh session that first reads a handoff of this chat.');
   if (event.why === 'codex-missing') return t('Codex could not find the earlier conversation on this account. It carries on in a fresh session that first reads a handoff of this chat.');
+  if (event.why === 'idle' && event.minutes) return t`After ${event.minutes} minutes away it carries on in a fresh session that reads a short handoff of this chat, which costs far less than reopening the whole chat.`;
   if (event.why === 'codex-unchecked') return t("Rex Desk could not read this Codex account's history folder to check the earlier conversation, so nothing was sent yet. Your message is kept: press Resume or send again to retry.");
   return event.text;
 }

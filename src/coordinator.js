@@ -204,9 +204,17 @@ export const WORKTREE_RULE = 'When you make a git worktree, put it in the work f
 // Before an agent writes its own script for something a tool does (a browser, a sign-in, an API call) or asks the person to do
 // a step by hand, it looks for a tool that does it (L53).
 export const TOOLS_FIRST_RULE = 'Before you script something yourself (driving a browser, signing in, calling an API, reading a tracker) or ask the person to do a step by hand, search desk_find for a tool or skill that does it, and use it. Ask the person for a manual step only when no tool can do it, and say which tools you checked.';
+// How long a heavy idle chat may rest before reopening it costs more than a fresh start from its handoff. It follows the prompt
+// cache the chat really writes (cacheTtl, src/runners.js): a 1-hour cache stays warm for 50 minutes (the same span the agent list
+// shows as warm), the 5-minute one, or a chat with no cache seen yet, for 6. Logs here: 92% of first requests after a 6 to 60
+// minute break still came from the 1-hour cache, and 6% after 60 to 90 minutes.
+const IDLE_CACHE_MS = 6 * 60000, IDLE_CACHE_1H_MS = 50 * 60000;
+export const idleLimit = run => Number(run?.cacheTtlSeen || run?.lastTokens?.cacheTtl || 0) >= 3600 ? IDLE_CACHE_1H_MS : IDLE_CACHE_MS;
+// The cache a chat writes, kept across turns: a turn that only read the cache reports 300 seconds whatever it was, so only a turn
+// that wrote some decides it.
+const cacheSeen = (old, tokens = {}) => tokens.cacheTtl >= 3600 ? 3600 : tokens.cacheTtl && tokens.cacheWrite > 0 ? tokens.cacheTtl : old;
 // A manager chat saves what it was asked and feeds it to every fresh session. Silent turns (Voice briefings, job results) are not
 // saved and the total stays short, so a fresh session does not open with 100k+ tokens of old briefings (every step re-sends it).
-const IDLE_CACHE_MS = 6 * 60000;
 const growText =(old, add) => { const text = `${old || ''}${add}`.trim(); return text.length > 6000 ? `${text.slice(0, 2000)}\n…\n${text.slice(-3500)}` : text; };
 export const APP_HELP_POINTER = 'When the person asks how Rex Desk itself works (restart, updates, where a setting is), read desk_memory("app-help") and tell them the steps; you never restart or update it yourself.';
 export const TOOLBOX_RULE = 'Your everyday Rex Desk tools are loaded and ready. The person\'s other MCP tools and skills, and Rex Desk\'s own less-common tools (computer control, sign-in, files for the person to fill in, worktrees, rooms and more), are reached through desk_find (search by plain words) and desk_run: search before saying you cannot. These are the tools and skills of the computer you run on; each of the person\'s computers has its own. When one is only on their other computer, give the task to an agent there with desk_team_task, and never say a tool is installed here because you saw it there.';
@@ -1116,7 +1124,7 @@ export class Desk {
           // Helpers that never reported back ended with the turn: one plain line, and the next handoff lists them (L117).
           if (kind === 'helpers-stopped') { if (data.helpers?.length) this.patchRun(runId, { helpers: data.helpers }); this.store.event(runId, 'helpers-stopped', { text: HELPERS_STOPPED_LINE, count: data.helpers?.length || 0 }, true); return; }
           if (kind === 'helpers') { this.patchRun(runId, { helpers: data.running?.length ? data.running : undefined }); if (!data.running?.length) this.handoffMidTurn(runId); return; }
-          if (kind === 'agent-result' && data.tokens) this.patchRun(runId, { lastTokens: { ...data.tokens, steps: data.steps || 0, at: now() }, tokensTotal: addTokens(this.store.get('run', runId)?.tokensTotal, data.tokens) });
+          if (kind === 'agent-result' && data.tokens) this.patchRun(runId, { lastTokens: { ...data.tokens, steps: data.steps || 0, at: now() }, cacheTtlSeen: cacheSeen(this.store.get('run', runId)?.cacheTtlSeen, data.tokens), tokensTotal: addTokens(this.store.get('run', runId)?.tokensTotal, data.tokens) });
           // How full the chat's context is, for the ring by the message box. A 1M-context model says so in its name.
           if (kind === 'context') { if (String(this.store.get('run', runId)?.contextResetAt || '') > turnAt) return; const window = data.window || run.contextWindowReported || (/\[1m\]|-1m\b|1m-context/i.test(`${run.model || ''} ${data.model || ''}`) ? 1000000 : 200000); this.patchRun(runId, { contextUsed: data.used, contextWindow: window, contextAt: now(), ...(data.window ? { contextWindowReported: data.window } : {}) }); this.handoffMidTurn(runId); return; }
           if (kind === 'rate-limit') { this.recordUsage(run.provider, turnAccount, data); if (data.status === 'rejected') this.store.event(runId, 'rate-limit', { status: 'rejected', type: data.rateLimitType || '' }); return; }
@@ -1751,7 +1759,7 @@ ${asked}` : STUCK_PROMPT;
   sessionAway(run, provider) {
     if (provider !== 'claude' || run.provider !== provider || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(run.sessionId || ''))) return null;
     return !this.runnerFactory && !conversationHere(run.sessionId)
-      ? { reason: 'because its earlier conversation is on another computer', notice: 'This conversation started on another computer, so it continues here in a fresh session that first reads a handoff of this chat.' } : null;
+      ? { reason: 'because its earlier conversation is on another computer', notice: 'This conversation started on another computer, so it continues here in a fresh session that first reads a handoff of this chat.', keep: true } : null;
   }
   // Whether a Codex chat's thread can be reopened on the account (CODEX_HOME, '' for ~/.codex) this turn launches with. A Codex
   // thread lives in one account only: after the person (or the usage-limit switch) moves the agent to another Codex account, or
@@ -1774,7 +1782,7 @@ ${asked}` : STUCK_PROMPT;
     const mine = !(this.starting ||= new Set()).has(runId); if (mine) this.starting.add(runId);
     try { return await this.freshStart(runId, options); } finally { if (mine) this.starting.delete(runId); }
   }
-  async freshStart(runId, { note = '', reason = '', notice = '', why = '', inTurn = false } = {}) {
+  async freshStart(runId, { note = '', reason = '', notice = '', why = '', inTurn = false, keep = false, minutes = 0 } = {}) {
     const run = this.run(runId);
     if (run.external) throw new Error('This conversation lives in another app.');
     // Helpers (sub-agents, background jobs) still running are named in the handoff with where their output goes, so the fresh
@@ -1800,7 +1808,7 @@ ${asked}` : STUCK_PROMPT;
     const file = path.join(directory, `${runId}-${Date.now()}.md`); writeFileSync(file, handoff);
     if (agentId) this.distillHandoff(agentId, { note, task, lines, file });
     this.patchRun(runId, { contextUsed: 0, ...(inTurn ? {} : { contextResetAt: now() }), handoffMidTurn: undefined, helpers: undefined, stuckStopped: undefined, sessionId: undefined, sessionAccount: undefined, mirror: undefined, ...(inTurn ? {} : { followUp: '' }), handoffFile: file, modelFallback: undefined, error: '', ...(['failed', 'stopped', 'interrupted'].includes(run.state) ? { state: 'finished' } : {}) });
-    this.store.event(runId, inTurn ? 'account-switched' : 'chat-cleared', { ...(why ? { why } : {}), text: notice ? notice : reason ? `${name}'s context was nearly full, so it starts fresh with your next message and reads a handoff of this chat first.` : `${name} starts fresh with your next message and reads a handoff of what was said before.`, auto: Boolean(reason) }, true);
+    this.store.event(runId, inTurn ? 'account-switched' : 'chat-cleared', { ...(why ? { why } : {}), ...(minutes ? { minutes } : {}), ...(keep ? { keep: true } : {}), text: notice ? notice : reason ? `${name}'s context was nearly full, so it starts fresh with your next message and reads a handoff of this chat first.` : `${name} starts fresh with your next message and reads a handoff of what was said before.`, auto: Boolean(reason) }, true);
     return { cleared: true, handoff: file };
   }
   // An agent tested something and shares the proof: a screenshot, a recording or the test output. The file is kept with the run's evidence,
@@ -2441,18 +2449,14 @@ ${asked}` : STUCK_PROMPT;
     const provider = aiProvider(picked.provider || run.provider || this.store.config().provider);
     if (run.external) throw new Error('Reconnect this conversation from the external AI using desk_connect.');
     if (this.live.has(runId)) throw new Error('Stop the active run before resuming.');
-    // A heavy chat that sat idle past the prompt cache (about 5 minutes) would be re-written whole, at a higher price, just to be reopened.
-    // It starts fresh instead and reads its short handoff: a wake-up costs about 25k tokens, not the whole chat. Not while it writes its handoff.
+    // A heavy chat that sat idle past its prompt cache (idleLimit) would be re-written whole, at a higher price, just to be reopened.
+    // It starts fresh instead and reads its short handoff: a wake-up costs about 25k tokens, not the whole chat. Not while it writes
+    // its handoff. Like a chat from another computer, the message shows and is saved first and the fresh start runs after it.
     const idleMs = Date.now() - Date.parse(run.endedAt || run.updatedAt || 0);
-    if (provider === 'claude' && run.provider === 'claude' && run.sessionId && !run.autoHandoff && !run.external && this.store.config().autoHandoff !== false
-      && Number(run.contextUsed || 0) > 40000 && idleMs > IDLE_CACHE_MS && !this.starting?.has(runId)) {
-      // Marked as starting while it runs: a second message that arrives meanwhile waits in the queue for the fresh session
-      // instead of starting a second fresh session of its own.
-      (this.starting ||= new Set()).add(runId);
-      try { await this.freshStart(runId, { reason: `automatically, because it sat idle for ${Math.round(idleMs / 60000)} minutes with ${kiloTokens(run.contextUsed)} tokens, and reopening that chat would cost far more than reading its handoff` }); }
-      finally { this.starting.delete(runId); }
-      run = this.run(runId);
-    }
+    const idle = provider === 'claude' && run.provider === 'claude' && run.sessionId && !run.autoHandoff && !run.external && this.store.config().autoHandoff !== false
+      && Number(run.contextUsed || 0) > 40000 && idleMs > idleLimit(run)
+      ? { reason: `automatically, because it sat idle for ${Math.round(idleMs / 60000)} minutes with ${kiloTokens(run.contextUsed)} tokens, and reopening that chat would cost far more than reading its handoff`,
+        notice: `After ${Math.round(idleMs / 60000)} minutes away it carries on in a fresh session that reads a short handoff of this chat, which costs far less than reopening the whole chat.`, why: 'idle', minutes: Math.round(idleMs / 60000), keep: true } : null;
     if (run.specialistId && run.role === 'specialist') this.projectRules.guard(this.store.get('specialist', run.specialistId));
     // A Claude conversation started on another computer (an account restored from backup, an agent shared between computers) is not
     // here to reopen: the agent starts a fresh session that first reads a handoff of the chat, which this computer has in full.
@@ -2465,7 +2469,7 @@ ${asked}` : STUCK_PROMPT;
       prompt = [...(run.queued || []), String(prompt).trim()].filter(Boolean).join('\n'); silent = true;
       this.patchRun(runId, { queued: [], freshRetry: undefined, threadUnchecked: undefined, freshBatch: [prompt], ...this.sentMark(runId, sendId) }); run = this.run(runId);
     }
-    const away = starting ? null : this.sessionAway(run, provider);
+    const away = starting ? null : idle || this.sessionAway(run, provider);
     if (starting || away) {
       if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(starting ? { queued: true } : {}) }, true);
       // A room message keeps its reply target beside its queue entry (roomTargets), so the reply still goes to that room; a Telegram

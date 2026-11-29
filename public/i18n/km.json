@@ -390,6 +390,8 @@
  "Changes save at once. Turning one off deletes it from the cloud; turning it on sends it back.": "ការផ្លាស់ប្ដូររក្សាទុកភ្លាមៗ។ ការបិទមួយនឹងលុបវាពីពពក ការបើកវាផ្ញើវាត្រឡប់មកវិញ។",
  "Chat": "ការជជែក",
  "Chat cleared · {0}": "បានសម្អាតការជជែក · {0}",
+ "Fresh session · {0}": "វគ្គថ្មី · {0}",
+ "After {0} minutes away it carries on in a fresh session that reads a short handoff of this chat, which costs far less than reopening the whole chat.": "បន្ទាប់ពីទុកចោល {0} នាទី វាបន្តក្នុងវគ្គថ្មីដែលអានសេចក្តីសង្ខេបខ្លីនៃការជជែកនេះ ដែលចំណាយតិចជាងការបើកការជជែកទាំងមូលឡើងវិញច្រើន។",
  "Chat history": "ប្រវត្តិការជជែក",
  "Chat info": "ព័ត៌មានការជជែក",
  "Chats": "ការជជែក",
