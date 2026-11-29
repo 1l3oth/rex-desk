@@ -743,7 +743,7 @@ async function refresh({ full = false } = {}) {
   if (busy) { again = true; againFull ||= full; return; } busy = true;
   try {
     // Everything the page needs is asked for at once, not one after another: opening a chat waited for four answers in a row.
-    const view = ui.view, msgRunId = view.type === 'run' ? view.id : view.type === 'main' ? mainRun()?.id : '';
+    const view = ui.view, msgRunId = view.type === 'run' ? view.id : view.type === 'main' && ui.snap ? mainRun()?.id : '';
     // This chat's own messages, fetched straight away and drawn the moment they arrive, without waiting for the whole /state.
     const early = (view.type === 'run' || view.type === 'main') && msgRunId
       ? api(`/runs/${msgRunId}/messages${historyQuery(msgRunId)}`, { timeout: 15000 }).then(events => {
