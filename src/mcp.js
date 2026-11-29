@@ -200,6 +200,10 @@ export function createMcp(desk, scope) {
     { taskId: z.string().describe('Task id or number (like L8 or 49760).'), instructions: z.string().max(4000).optional() }, input => {
       const agent = agentOf(); if (!agent) throw new Error('Only a project agent takes its own tasks.');
       input = { ...input, taskId: findTask(input.taskId).id };
+      // Task graph: a worker takes only the first takeable task in its own line. Anything else is refused with a plain reason;
+      // an empty line never refuses, so a fresh hand-off still works. Only Rex Desk tasks carry a line.
+      const taking = desk.store.get('task', input.taskId);
+      if (taking?.local) { const gate = desk.localTasks.canTake(agent.id, input.taskId); if (!gate.ok) throw new Error(gate.reason); }
       // Any task can be taken: one that is not the agent's yet is added to its tasks (the person decides who does what, not a rule).
       if (!desk.specialists.ownTasks(agent).some(task => task.id === input.taskId)) { const task = desk.store.get('task', input.taskId); if (!task) throw new Error('No task with that id. Read desk_tasks.'); desk.store.put('task', task.id, { ...task, team: [...new Set([...(task.team || []), agent.id])] }); }
       // Asked in a room, the agent does it right there in the room.
@@ -402,6 +406,39 @@ export function createMcp(desk, scope) {
   const findTask = text => { const key = String(text || '').replace(/^#/, ''); const task = desk.store.get('task', key) || desk.store.list('task').find(item => String(item.taskNumber || '') === key || String(item.externalId || '') === key); if (!task) throw new Error(`No task "${text}". Read desk_tasks.`); return task; };
   tool('desk_stop_run', 'Main agent only: stop a working run, or close a stuck one, when the person asks or a run is clearly stuck. Its branch and worktree are kept.', { runId: z.string().min(1) }, async input => { desk.authorize(scope, null, { coordinator: true }); return desk.stop(desk.run(input.runId).id); });
   tool('desk_assign_task', 'Give a task to an agent (yourself included), as the person asked. With roomId, the agent does the task right there in the room, in its room session, and reports in the room (no separate run). Without a room, the agent does it in its personal chat (no separate run).', { agent: z.string().describe('Agent name, handle or id.'), task: z.string().describe('Task number (like 49760) or id.'), roomId: z.string().optional().describe('Room to report in.'), instructions: z.string().max(4000).optional() }, async input => { const caller = scope.runId ? desk.store.get('run', scope.runId) : null; const run = await desk.assignTask({ specialistId: findAgent(input.agent).id, taskId: findTask(input.task).id, roomId: input.roomId || caller?.roomTurn?.roomId || caller?.roomOf || '', instructions: input.instructions || '', giverRunId: caller ? scope.runId : '' }); return { runId: run.runId || run.id, state: run.state || 'working', inChat: Boolean(run.inChat), inRoom: Boolean(run.inRoom), ...(run.note ? { note: run.note } : {}) }; });
+  // Task graph, part 1 (no screen): one ordered line per agent (Now, Next, Later). Managers and Rex Agent set the order; workers
+  // only read their own line and take its first task. Who counts as a manager: Rex Agent, plus any agent that manages others
+  // (it has given team tasks). Every move is recorded on the task in laneHistory.
+  const callerAgentId = () => { const run = scope.runId ? desk.store.get('run', scope.runId) : null; return run?.roomAgent || run?.specialistId || 'main'; };
+  const laneManagers = () => new Set(['main', ...desk.store.list('team-task').map(task => task.managerId).filter(Boolean)]);
+  const laneBy = () => { const id = callerAgentId(); return id === 'main' ? 'Rex Agent' : (desk.store.get('specialist', id)?.name || 'a manager'); };
+  const laneAgentId = ref => { const key = String(ref || '').replace(/^@/, '').toLowerCase(); if (!key || key === 'rex' || key === 'main') return 'main'; return findAgent(ref).id; };
+  const laneWhen = index => index === 0 ? 'Now' : index === 1 ? 'Next' : 'Later';
+  const laneView = agentId => {
+    const name = agentId === 'main' ? 'Rex Agent' : (desk.store.get('specialist', agentId)?.name || agentId);
+    const steps = slug => desk.memory.playbook(slug || '').steps;
+    return { agent: name, tasks: desk.localTasks.laneList(agentId).map((task, index) => {
+      const step = desk.localTasks.taskStep(task, steps(task.projectSlug));
+      return { number: task.taskNumber, title: task.title, when: laneWhen(index), position: index + 1, status: task.statusName, priority: task.priority,
+        ...(step.found ? { step: `${step.name}, ${step.index + 1} of ${step.total}`, ...(step.round > 1 ? { round: step.round } : {}) } : {}),
+        ...(task.dueDate ? { due: task.dueDate } : {}), takeable: desk.localTasks.takeable(task),
+        ...(desk.localTasks.openBlockers(task).length ? { waitsOn: desk.localTasks.openBlockers(task).map(item => `#${item.taskNumber}`) } : {}) };
+    }) };
+  };
+  tool('desk_lane', 'The task graph: one ordered line of tasks per agent (Now, Next, Later). read: see an agent\'s line (yours by default). next: put a task at the front of its line, just after the task its agent is on now. place: set a task at a position (1 = front). move: send a task to another agent\'s line (position optional). Only manager agents and Rex Agent change an order; a worker reads its own line and takes its first task (desk_take_task). Every move is kept on the task. A task cannot be placed before a task it waits on.',
+    { action: z.enum(['read', 'next', 'place', 'move']).default('read'), agent: z.string().optional().describe('Whose line. For read it defaults to you; for move it is the agent to move the task to.'),
+      task: z.string().optional().describe('Task number (like L8) or id. Needed for next, place and move.'), position: z.number().int().positive().optional().describe('1-based spot in the line for place and move (1 = front).'), note: z.string().max(300).optional().describe('One line on why, kept in the move history.') },
+    input => {
+      if (input.action === 'read') return laneView(input.agent ? laneAgentId(input.agent) : callerAgentId());
+      const me = callerAgentId();
+      if (me !== 'main' && !laneManagers().has(me)) throw new Error('Only a manager agent or Rex Agent sets the task order. Read your line with action "read" and take its first task, or ask your manager to move one.');
+      if (!input.task) throw new Error('Name the task to move.');
+      const id = findTask(input.task).id, by = laneBy(), note = input.note || '';
+      if (input.action === 'next') { desk.localTasks.putNext(id, { by, note }); return laneView(desk.localTasks.laneOf(desk.store.get('task', id))); }
+      if (input.action === 'place') { if (!Number.isFinite(input.position)) throw new Error('Give the position (1 = front).'); desk.localTasks.placeInLane(id, null, input.position, { by, note }); return laneView(desk.localTasks.laneOf(desk.store.get('task', id))); }
+      if (input.action === 'move') { if (!input.agent) throw new Error('Name the agent to move it to.'); const to = laneAgentId(input.agent); desk.localTasks.moveToAgent(id, to, { position: Number.isFinite(input.position) ? input.position : null, by, note }); return laneView(to); }
+      throw new Error('Unknown action.');
+    });
   tool('desk_task_team', 'Who works on a task in this group chat. Add agents to work on it with you (add), or hand it to another agent (passTo). Nothing new is started: they work on it here, in the same worktree and branch. Any agent in the room may use it; tell the room what you did in one line.',
     { task: z.string().describe('Task number (like 49760) or id.'), add: z.array(z.string()).max(6).optional().describe('Agent names or handles to add.'), passTo: z.string().optional().describe('Agent name or handle to hand the task to; you leave it.'), roomId: z.string().optional() },
     async input => {

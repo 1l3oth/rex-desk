@@ -81,6 +81,86 @@ export class LocalTasks {
     this.store.put('task', task.id, updated);
     return updated;
   }
+  // --- Task graph: the order of all tasks (part 1, no screen) ---
+  // Each agent has one ordered line (lane): Now, Next, Later. Managers and Rex Agent set the order; a free worker always takes
+  // the first takeable task in its own line and never picks for itself. Every move is kept on the task in laneHistory, so the
+  // order is never a mystery. A task's lane is its explicit `lane` (set by a move) or, failing that, its assignee.
+  laneOf(task) { return String(task?.lane || task?.assignee || ''); }
+  // Deterministic order within a lane: an explicit laneRank first (ascending), then urgent..low, then the oldest task first.
+  orderLane(tasks) {
+    const rank = task => Number.isFinite(task?.laneRank) ? task.laneRank : Number.POSITIVE_INFINITY;
+    const pr = task => PRIORITIES.indexOf(task?.priority || 'normal');
+    return [...tasks].sort((left, right) => rank(left) - rank(right) || pr(right) - pr(left)
+      || String(left.createdAt).localeCompare(String(right.createdAt)) || left.id.localeCompare(right.id));
+  }
+  // Open tasks in one agent's line, in order. Done tasks drop out of the line.
+  laneList(agentId) {
+    const id = String(agentId || ''); if (!id) return [];
+    return this.orderLane(this.all().filter(task => task.status !== 'done' && this.laneOf(task) === id));
+  }
+  // A task can start only when it is open and nothing it waits on is still open.
+  takeable(task) {
+    if (!task || task.status === 'done') return false;
+    return !(task.blockedBy || []).map(blocker => this.store.get('task', blocker)).some(blocker => blocker && blocker.status !== 'done');
+  }
+  // The one task a free worker in this lane should take: the first takeable task in order (blocked ones are skipped, not started).
+  firstInLane(agentId) { return this.laneList(agentId).find(task => this.takeable(task)) || null; }
+  openBlockers(task) { return (task.blockedBy || []).map(id => this.store.get('task', id)).filter(blocker => blocker && blocker.status !== 'done'); }
+  // May this agent take this task now? A worker may take only the first task in its own line; anything else is refused with a
+  // plain reason. An empty line never refuses, so a fresh hand-off still works.
+  canTake(agentId, taskId) {
+    const task = this.get(taskId);
+    if (task.status === 'done') return { ok: false, reason: `#${task.taskNumber} is already done.` };
+    const blocked = this.openBlockers(task);
+    if (blocked.length) return { ok: false, reason: `#${task.taskNumber} waits on ${blocked.map(item => `#${item.taskNumber}`).join(', ')}, so it cannot start yet.` };
+    const first = this.firstInLane(agentId);
+    if (first && first.id !== task.id) return { ok: false, reason: `The first task in your line is #${first.taskNumber} "${first.title}". Take that one, or ask a manager to move #${task.taskNumber} up the line (Do next).` };
+    return { ok: true, task };
+  }
+  // Write the lane order: every task in `ordered` gets its index as laneRank; the moved task gets its lane and one history line.
+  resequence(lane, ordered, { moved, by, action, from, note } = {}) {
+    const at = now();
+    ordered.forEach((task, index) => {
+      const fresh = this.store.get('task', task.id); if (!fresh) return;
+      const patch = { ...fresh, laneRank: index, updatedAt: at };
+      if (task.id === moved) {
+        patch.lane = lane;
+        const entry = { at, by: text(by || 'a manager', 60), action: text(action || 'moved', 60), from: from || '', to: lane, position: index + 1, note: text(note || '', 300) };
+        patch.laneHistory = [...(Array.isArray(fresh.laneHistory) ? fresh.laneHistory : []), entry].slice(-200);
+      }
+      this.store.put('task', task.id, patch);
+    });
+  }
+  // Put a task into an agent's line at a 1-based position (1 = front, past the end = last). Refuses to place it before any open
+  // task it waits on that shares the same line.
+  placeInLane(id, agentId, position, { by = 'a manager', action = 'placed', note = '' } = {}) {
+    const task = this.get(id);
+    const lane = String(agentId || this.laneOf(task) || '');
+    if (!lane) throw new Error('Name the agent whose line this task goes in.');
+    const from = this.laneOf(task);
+    const others = this.laneList(lane).filter(item => item.id !== task.id);
+    const index = Number.isFinite(position) ? Math.max(0, Math.min(others.length, Math.round(position) - 1)) : others.length;
+    const ordered = [...others.slice(0, index), task, ...others.slice(index)];
+    const place = new Map(ordered.map((item, at) => [item.id, at]));
+    for (const item of ordered) for (const blockerId of (item.blockedBy || [])) {
+      const blocker = this.store.get('task', blockerId);
+      if (blocker && blocker.status !== 'done' && place.has(blockerId) && place.get(blockerId) > place.get(item.id))
+        throw new Error(`#${item.taskNumber} waits on #${blocker.taskNumber}, so it cannot go before it in the line.`);
+    }
+    this.resequence(lane, ordered, { moved: task.id, by, action: from && from !== lane ? `moved from ${from}'s line` : action, from, note });
+    return this.get(id);
+  }
+  // Front of its own line, just after any task an agent is really on now (in progress), so a "do next" never cuts live work.
+  nextPosition(lane) { const ordered = this.laneList(lane); let at = 0; while (at < ordered.length && ordered[at].status === 'in_progress') at += 1; return at + 1; }
+  putNext(id, { by = 'a manager', note = '' } = {}) {
+    const task = this.get(id), lane = this.laneOf(task);
+    if (!lane) throw new Error(`#${task.taskNumber} is in no agent's line yet. Move it to an agent first.`);
+    return this.placeInLane(id, lane, this.nextPosition(lane), { by, action: 'to next', note });
+  }
+  moveToAgent(id, agentId, { position = null, by = 'a manager', note = '' } = {}) {
+    if (!agentId) throw new Error('Name the agent to move it to.');
+    return this.placeInLane(id, agentId, Number.isFinite(position) ? position : undefined, { by, action: 'moved to this agent', note });
+  }
   fields(input, previous = {}) {
     const status = input.status !== undefined ? String(input.status) : previous.status || 'todo';
     if (!LOCAL_STATUSES.includes(status)) throw new Error(`Status must be one of: ${LOCAL_STATUSES.join(', ')}.`);
