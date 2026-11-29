@@ -54,7 +54,10 @@ export class Team {
     const managerId = this.agentOf(runId); if (!managerId) throw new Error('Only an agent in a chat can give a task.');
     const text = String(task || '').trim().slice(0, 8000); if (text.length < 3) throw new Error('Say what the task is.');
     const worker = this.find(agent); if (!worker) throw new Error(`No agent "${agent}" here. See your team with desk_team.`);
-    this.precheck(managerId, worker, { waitTurn });
+    if (worker.id === managerId) throw new Error('That is you. Do it yourself, or give it to another agent.');
+    // A worker in the middle of a task from this agent does not hand work back up: that is how two agents end up waiting on each other.
+    if (this.tasks(item => item.workerId === managerId && item.managerId === worker.id && open.has(item.state)).length) throw new Error(`${worker.name} gave you a task that is still open. Finish it, or ask with a line starting "NEED:".`);
+    if (this.tasks(item => item.managerId === managerId && !item.foreign && open.has(item.state)).length >= MAX_OPEN_TASKS) throw new Error(`You already have ${MAX_OPEN_TASKS} tasks open. Wait for results, or cancel one.`);
     const record = { id: crypto.randomUUID(), managerId, managerRunId: runId, workerId: worker.id, workerName: worker.name, title: clip(String(title || text).replace(/\s+/g, ' '), 80), text, ...(deskTaskId ? { deskTaskId } : {}), ...(waitTurn ? { waitTurn: true } : {}), state: 'queued', createdAt: now() };
     // An agent that lives on the person's other computer: the task travels there, waits if that computer is off, and the result travels back.
     if (this.desk.peers.isRemote(worker)) {
@@ -69,17 +72,6 @@ export class Team {
     if (state === 'queued' && record.waitTurn) return { id: short(record.id), agent: worker.name, state, note: `${worker.name} starts it by itself when the task reaches the front of its line. End your reply; the result reaches you when it is done.` };
     return { id: short(record.id), agent: worker.name, state, note: state === 'working' ? `${worker.name} is on it. End your reply; the result reaches you when it is done.` : `${worker.name} is busy; this starts when it is free. End your reply; the result reaches you when it is done.` };
   }
-
-  // The refusals of a team task, checked before anything is saved (desk_team_task runs it before the task order is applied).
-  precheck(managerId, worker, { waitTurn = false } = {}) {
-    if (worker.id === managerId) throw new Error('That is you. Do it yourself, or give it to another agent.');
-    // A worker in the middle of a task from this agent does not hand work back up: that is how two agents end up waiting on each
-    // other. A handoff still waiting for its turn is not started work, so it does not count.
-    if (this.tasks(item => item.workerId === managerId && item.managerId === worker.id && open.has(item.state) && !(item.waitTurn && item.state === 'queued')).length) throw new Error(`${worker.name} gave you a task that is still open. Finish it, or ask with a line starting "NEED:".`);
-    if (this.tasks(item => item.managerId === managerId && !item.foreign && open.has(item.state)).length >= MAX_OPEN_TASKS) throw new Error(`You already have ${MAX_OPEN_TASKS} tasks open. Wait for results, or cancel one.`);
-    if (waitTurn && this.desk.peers.isRemote(worker)) throw new Error(this.remoteWait(worker));
-  }
-  remoteWait(worker) { return `${worker.name} works on ${this.desk.peers.deviceName(worker.node)}, and this task is not its turn yet. A waiting handoff cannot travel to another computer; ask Rex Agent or a manager to move it up ${worker.name}'s line, or give it when it reaches the front.`; }
 
   // A task handed over another way (desk_assign_task, desk_create_task with assignTo) by an agent: it is tracked like a team task,
   // so the worker's last reply goes back to the giver, and a turn that ends without moving the task on comes back as stalled.

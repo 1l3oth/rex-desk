@@ -2265,7 +2265,6 @@ ${asked}` : STUCK_PROMPT;
   // the giver.
   async assignTask({ specialistId, taskId, roomId = '', instructions = '', callerRunId = '', giverRunId = '', pick = false, wait = false }) {
     const agent = this.specialists.get(specialistId);
-    if (wait && this.peers.isRemote(agent)) throw new Error(this.team.remoteWait(agent));
     if (wait && giverRunId) {
       const waiting = roomId ? this.team.waitFor(giverRunId, { workerId: agent.id, deskTaskId: taskId, room: { roomId, add: true, instructions, by: this.team.nameOf(this.team.agentOf(giverRunId)) } }) : null;
       if (waiting) return { inChat: false, agentId: agent.id, taskId, state: 'queued' };

@@ -124,7 +124,7 @@ export class LocalTasks {
   validGiver(task, giver) {
     if (giver === undefined) return true;
     const owner = this.laneOf(task);
-    return !owner || giver === owner || giver === this.giverOf(task).id || giver === 'main' || giver === 'person' || Boolean(giver && this.store.get('specialist', giver)?.manager);
+    return !owner || giver === owner || giver === task.giver || giver === 'main' || giver === 'person' || Boolean(giver && this.store.get('specialist', giver)?.manager);
   }
   // A real handoff of this task to this agent, from a valid giver other than the agent itself: an open team task for it (one still
   // waiting for its turn does not count yet), an assignment to the agent's chat it did not pick itself, or a room lead passed to it.
@@ -138,27 +138,10 @@ export class LocalTasks {
   }
   // The agent that first put this task in a line or properly handed it out. It may send it on (reviewer, QA, back) and close it
   // once the work started; it never gets that right by giving a task to itself.
-  gaveHandoff(agentId, task) { return Boolean(agentId) && this.giverOf(task).id === agentId && this.laneOf(task) !== agentId; }
-  // Who gave this task, and how: kind 'line' put it in a line (it may send it on even while queued), 'handoff' only handed it to
-  // its owner (it may send it on or close it once the work started). A task from before givers were kept falls back to the oldest
-  // agent that handed it to its owner (a team task, or a chat assignment), counted as a handoff. A handoff to anyone else is no
-  // giver: that is how an agent would unlock a task in another agent's line for a friend.
-  giverOf(task) {
-    if (!task) return { id: '', kind: '' };
-    if (task.giver) return { id: task.giver, kind: task.giverKind || 'line' };
-    const owner = this.laneOf(task);
-    const team = this.store.list('team-task').filter(item => item.deskTaskId === task.id && owner && item.workerId === owner && item.managerId && item.managerId !== owner && !item.foreign)
-      .sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt)))[0];
-    if (team) return { id: team.managerId, kind: 'handoff' };
-    const given = task.chatWork?.givenBy;
-    if (owner && given && task.chatWork.agentId === owner && !['person', owner].includes(given)) return { id: given, kind: 'handoff' };
-    return { id: '', kind: '' };
-  }
+  gaveHandoff(agentId, task) { return Boolean(agentId) && task.giver === agentId && this.laneOf(task) !== agentId; }
   // Has anyone really started this task (a take, an In progress by whoever holds it, or a handed-over start)? Kept on the task
   // across owner changes, so a giver can tell work that never began from work that went to review.
-  // A task already In review counts too: the tools let it get there only through a start, and a task from before starts were
-  // kept has no other mark.
-  everStarted(task) { return Boolean(task?.startedAt) || Boolean((task?.takenBy || []).length) || task?.status === 'in_review'; }
+  everStarted(task) { return Boolean(task?.startedAt) || Boolean((task?.takenBy || []).length); }
   // Has this agent really started the task: it took it (desk_take_task, in its chat or a room; kept in takenBy, so a reviewer
   // picking it up does not wipe the owner's start) and still holds it (owner, or a valid handoff).
   startedBy(agentId, task) {
