@@ -120,11 +120,26 @@ export function createMcp(desk, scope) {
   const applyPlan = (task, plan, me) => {
     let current = desk.store.get('task', task.id); if (!current?.local) return current;
     const patch = {};
-    if (plan.giver !== undefined && plan.giver !== current.giver) patch.giver = plan.giver;
+    if (plan.giver !== undefined && (plan.giver !== current.giver || (plan.giverKind || 'line') !== (current.giverKind || 'line'))) { patch.giver = plan.giver; patch.giverKind = plan.giverKind || 'line'; }
     if (plan.start && me) { patch.takenBy = [...new Set([...(current.takenBy || []), me])]; patch.startedAt = current.startedAt || new Date().toISOString(); }
     if (plan.toEnd && !['backlog', 'done'].includes(current.status)) current = desk.localTasks.addToEnd(current.id, plan.toEnd, { by: author(), patch });
     else if (Object.keys(patch).length) current = desk.store.put('task', current.id, { ...current, ...patch, updatedAt: new Date().toISOString() });
     return current;
+  };
+  // All or nothing: a change that fails partway (a refused handoff after the task order was applied, a failed start) puts every
+  // Rex Desk task it changed back as it was, and removes any task or waiting handoff it made, so nothing is half saved.
+  const whole = async work => {
+    const tasks = new Map(desk.store.list('task').filter(task => task.local).map(task => [task.id, JSON.stringify(task)]));
+    const handoffs = new Set(desk.store.list('team-task').map(item => item.id));
+    try { return await work(); } catch (error) {
+      for (const task of desk.store.list('task').filter(item => item.local)) {
+        const was = tasks.get(task.id);
+        if (was === undefined) desk.store.delete('task', task.id);
+        else if (was !== JSON.stringify(task)) desk.store.put('task', task.id, JSON.parse(was));
+      }
+      for (const item of desk.store.list('team-task')) if (!handoffs.has(item.id) && item.state === 'queued') desk.store.delete('team-task', item.id);
+      throw error;
+    }
   };
   // A line changed: a waiting handoff whose task is now at the front starts.
   const kick = (...agents) => { for (const id of new Set(agents.filter(id => id && id !== 'main'))) void desk.team.startNext(id).catch(() => {}); };
@@ -177,7 +192,17 @@ export function createMcp(desk, scope) {
   tool('desk_dispatch', 'Ask the human to start a run for one task; it starts only after they approve it in the dashboard. The run gets its own worktree, branch and preview port, and investigates that one issue. Respect task dependencies.',
     { taskId: z.string(), repositoryId: z.string().optional().describe('The repository whose code holds this issue, from desk_repositories. Always set it; omitting it falls back to the connection default, which is right only by chance.'), baseBranch: z.string().optional(), targetBranch: z.string().optional(), instructions: z.string().optional(), category: z.string().optional(),
       runtimeProfile: z.string().optional().describe('Flow/Morningmate Tomcat profile ID from desk_repositories, for example flow or morningmate. Omit for the repository default.') },
-    input => { desk.authorize(scope, null, { coordinator: true }); return desk.dispatch(scope.runId, withTask(input)); });
+    input => { desk.authorize(scope, null, { coordinator: true });
+      // Task order: a Rex Desk task from an agent that is not a manager starts only on its turn, by the agent that would do it.
+      const ref = input.taskId ? taskRef(input.taskId) : '', task = ref ? desk.store.get('task', ref) : null, me = orderCaller();
+      if (task?.local && me && !orderManager(me)) {
+        const run = callerRun(), to = (run?.roomTurn?.roomId || run?.roomOf) && me !== 'main' ? me : desk.projectAgentFor(task)?.id || '';
+        if (to) {
+          const { manager, plan } = planFor(task, { handTo: [to], via: 'dispatch' });
+          if (mustWait(plan, manager, to, task.id)) refuse(me, `#${task.taskNumber} is not the first task in ${desk.store.get('specialist', to)?.name || 'its agent'}'s line yet. It starts when it reaches the front; Rex Agent or a manager can move it up.`);
+        }
+      }
+      return desk.dispatch(scope.runId, withTask(input)); });
   tool('desk_runs', 'Read task execution states and evidence checks without internal reasoning.', {}, () =>
     desk.store.list('run').filter(run => scope.role !== 'worker' || run.id === scope.runId), true);
   tool('desk_message', 'Send a deliberate message to the human in the dashboard. Use for meaningful findings, blockers, and reports.',
@@ -379,7 +404,7 @@ export function createMcp(desk, scope) {
     });
   tool('desk_create_task', 'Create a Rex Desk task (kept here, not in a tracker): for personal projects, work the person describes in chat, or a piece you split off your own task. Returns its number, like #L4. Only when the person wants the work tracked as a task: when they just ask you to do something, do it in the chat without a task. Ask the person before creating more than three at once.',
     { title: z.string().min(1).max(200), description: z.string().max(20000).optional(), project: z.string().optional().describe('Project slug from desk_memory index. Defaults to your own project.'), status: z.enum(['backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done']).optional(), priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(), dueDate: z.string().optional().describe('YYYY-MM-DD'), tags: z.array(z.string()).optional(), checklist: z.array(z.string()).optional(), parentTaskId: z.string().optional(), blockedBy: z.array(z.string()).optional(), assignTo: z.string().optional().describe('Agent name or handle.') },
-    async input => { requireEnglish(input.title, 'the title');
+    async input => whole(async () => { requireEnglish(input.title, 'the title');
       // Task order: the same check as every other change, on a stand-in for the new task, before it is made.
       const owner = input.assignTo ? desk.localTasks.agentId(input.assignTo) : '';
       const { me, manager, plan } = planFor({ local: true, id: '', taskNumber: '', status: input.status || 'todo', priority: input.priority || 'normal', blockedBy: [] }, { assignee: owner || undefined, via: 'create' });
@@ -390,8 +415,9 @@ export function createMcp(desk, scope) {
       // not the worker's turn yet, the handoff waits and starts by itself once the task reaches the front of its line.
       if (!giverId || !worker || giverId === worker.id || ['backlog', 'done'].includes(task.status)) return task;
       const waits = !manager && !desk.localTasks.turnOf(worker.id, task);
+      if (waits && desk.peers.isRemote(worker)) throw new Error(desk.team.remoteWait(worker));
       await desk.assignTask({ specialistId: worker.id, taskId: task.id, giverRunId: scope.runId, wait: waits }).catch(error => desk.store.event(scope.runId, 'error', { message: `Handing #${task.taskNumber} over failed: ${error.message}` }));
-      return waits ? { ...desk.store.get('task', task.id), queued: queuedNote(task, worker.id) } : desk.store.get('task', task.id); });
+      return waits ? { ...desk.store.get('task', task.id), queued: queuedNote(task, worker.id) } : desk.store.get('task', task.id); }));
   tool('desk_update_task', 'Change a Rex Desk task: status, title, description, priority, due date, tags, checklist (send the whole list with done flags), assignee, blockers, or add a comment. Done is refused while a blocker or subtask is open unless force is true. Tracker tasks change only through their tracker.',
     { taskId: z.string().describe('Task id or number, like L4.'), title: z.string().max(200).optional(), description: z.string().max(20000).optional(), status: z.enum(['backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done']).optional(), priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(), dueDate: z.string().optional(), tags: z.array(z.string()).optional(), checklist: z.array(z.object({ text: z.string(), done: z.boolean() })).optional(), blockedBy: z.array(z.string()).optional(), assignTo: z.string().optional(), comment: z.string().max(4000).optional(), force: z.boolean().optional() },
     input => { const { taskId, assignTo, force, ...rest } = input; const change = { ...rest, ...(assignTo !== undefined ? { assignee: assignTo } : {}) };
@@ -460,7 +486,7 @@ export function createMcp(desk, scope) {
   const findAgent = text => { const key = String(text || '').replace(/^@/, '').toLowerCase(); const agent = desk.specialists.list().find(item => [item.id, item.name, item.slug].some(value => String(value || '').toLowerCase() === key)); if (!agent) throw new Error(`No agent "${text}". Read desk_specialists.`); return agent; };
   const findTask = text => { const key = String(text || '').replace(/^#/, ''); const task = desk.store.get('task', key) || desk.store.list('task').find(item => String(item.taskNumber || '') === key || String(item.externalId || '') === key); if (!task) throw new Error(`No task "${text}". Read desk_tasks.`); return task; };
   tool('desk_stop_run', 'Main agent only: stop a working run, or close a stuck one, when the person asks or a run is clearly stuck. Its branch and worktree are kept.', { runId: z.string().min(1) }, async input => { desk.authorize(scope, null, { coordinator: true }); return desk.stop(desk.run(input.runId).id); });
-  tool('desk_assign_task', 'Give a task to an agent (yourself included), as the person asked. With roomId, the agent does the task right there in the room, in its room session, and reports in the room (no separate run). Without a room, the agent does it in its personal chat (no separate run).', { agent: z.string().describe('Agent name, handle or id.'), task: z.string().describe('Task number (like 49760) or id.'), roomId: z.string().optional().describe('Room to report in.'), instructions: z.string().max(4000).optional() }, async input => { const caller = scope.runId ? desk.store.get('run', scope.runId) : null;
+  tool('desk_assign_task', 'Give a task to an agent (yourself included), as the person asked. With roomId, the agent does the task right there in the room, in its room session, and reports in the room (no separate run). Without a room, the agent does it in its personal chat (no separate run).', { agent: z.string().describe('Agent name, handle or id.'), task: z.string().describe('Task number (like 49760) or id.'), roomId: z.string().optional().describe('Room to report in.'), instructions: z.string().max(4000).optional() }, async input => whole(async () => { const caller = scope.runId ? desk.store.get('run', scope.runId) : null;
     // Task order: the same check as every other change. A task new to the target's line goes to its END; a handoff to the line's
     // owner starts now only when it is that agent's turn on it, otherwise it waits and starts by itself when it reaches the front.
     const target = findAgent(input.agent);
@@ -473,7 +499,7 @@ export function createMcp(desk, scope) {
     const run = await desk.assignTask({ specialistId: target.id, taskId: giving.id, roomId, instructions: input.instructions || '', giverRunId: caller ? scope.runId : '', wait: waits });
     if (giving.local) kick(from);
     if (waits) return { state: 'queued', inChat: false, inRoom: false, note: queuedNote(giving, target.id) };
-    return { runId: run.runId || run.id, state: run.state || 'working', inChat: Boolean(run.inChat), inRoom: Boolean(run.inRoom), ...(run.note ? { note: run.note } : {}) }; });
+    return { runId: run.runId || run.id, state: run.state || 'working', inChat: Boolean(run.inChat), inRoom: Boolean(run.inRoom), ...(run.note ? { note: run.note } : {}) }; }));
   // Task graph, part 1 (no screen): one ordered line per agent (Now, Next, Later). Managers and Rex Agent set the order; workers
   // only read their own line and take its first task. Who counts as a manager: orderManager (Rex Agent, or an agent marked as a
   // manager). Every move is recorded on the task in laneHistory.
@@ -507,7 +533,7 @@ export function createMcp(desk, scope) {
     });
   tool('desk_task_team', 'Who works on a task in this group chat. Add agents to work on it with you (add), or hand it to another agent (passTo). Nothing new is started: they work on it here, in the same worktree and branch. Any agent in the room may use it; tell the room what you did in one line.',
     { task: z.string().describe('Task number (like 49760) or id.'), add: z.array(z.string()).max(6).optional().describe('Agent names or handles to add.'), passTo: z.string().optional().describe('Agent name or handle to hand the task to; you leave it.'), roomId: z.string().optional() },
-    async input => {
+    async input => whole(async () => {
       const run = desk.store.get('run', scope.runId), me = run?.roomAgent || run?.specialistId || (run?.main ? 'main' : '');
       if (!input.add?.length && !input.passTo) throw new Error('Say who to add, or who to pass it to.');
       const roomId = input.roomId || run?.roomTurn?.roomId || run?.roomOf || '';
@@ -515,7 +541,8 @@ export function createMcp(desk, scope) {
       // Task order: the same check as every other change. Passing or adding helpers never moves the task between lines; the line's
       // owner joins only on its turn (a waiting handoff starts it in the room when the task reaches the front).
       const task = findTask(input.task), add = (input.add || []).map(name => findAgent(name).id), pass = input.passTo ? findAgent(input.passTo).id : '';
-      const { manager, plan } = planFor(task, { handTo: [...add, ...(pass ? [pass] : [])], via: 'room' });
+      // The pass target first: of an unowned task it becomes the owner (the end of its line), so a pass never jumps its line.
+      const { manager, plan } = planFor(task, { handTo: [...(pass ? [pass] : []), ...add], via: 'room' });
       if (task.local) applyPlan(task, plan, me);
       const later = task.local ? [...add, pass].filter(id => id && mustWait(plan, manager, id, task.id)) : [];
       for (const id of later) desk.team.waitFor(scope.runId, { workerId: id, deskTaskId: task.id, room: { roomId, pass: id === pass, from: me, by: who || 'An agent' } });
@@ -523,7 +550,7 @@ export function createMcp(desk, scope) {
       if (!nowAdd.length && !nowPass) return { inRoom: false, taskId: task.id, queued: later.map(id => queuedNote(task, id)).join(' ') };
       const shared = await desk.shareTask({ taskId: task.id, add: nowAdd, pass: nowPass, from: me, roomId, by: who || 'An agent' });
       return later.length ? { ...shared, queued: later.map(id => queuedNote(task, id)).join(' ') } : shared;
-    });
+    }));
   tool('desk_tell_run', 'Main agent only: send a message to any run or agent session, as if the person typed it there. A working run gets it next; a finished one is reopened with it.', { runId: z.string().min(1), text: z.string().min(1).max(8000) }, async input => { desk.authorize(scope, null, { coordinator: true }); const run = desk.run(input.runId); if (run.id === scope.runId) throw new Error('That is your own session.'); return desk.live.has(run.id) || ['starting', 'running', 'queued', 'verifying'].includes(run.state) ? desk.say(run.id, input.text, {}) : desk.resume(run.id, { prompt: input.text }); });
   // Doing things for the person by name, so they never have to click (Voice mode above all): make a group chat, say
   // something in one as the person, or write to an agent's personal chat as the person.
@@ -673,19 +700,20 @@ export function createMcp(desk, scope) {
   tool('desk_team', 'See your team: the other agents here, whether each is busy, and the tasks you gave them with their state (queued, working, needs-manager, done, failed, canceled) and results.', {}, () => desk.team.overview(scope.runId), true);
   tool('desk_team_task', 'Give a task to another agent, as its manager. It works on it in its own chat while you stay free: tell the person in one line who is on it and end your reply. The result is handed to you when it is done; never wait or poll for it. Use it to split work (a developer agent builds, a QA agent checks, a reviewer reviews) so the person only talks to you. A busy agent takes the task when it is free.',
     { agent: z.string().min(1).describe('Agent name or handle, from desk_team.'), task: z.string().min(3).max(8000).describe('Everything it needs: what to do, where, what done looks like, and what to report back.'), title: z.string().max(80).optional().describe('A few words naming it.'), taskId: z.string().optional().describe('A Rex Desk or tracker task this work is for (its id or number): the receiving agent\'s session becomes current on it, and the handoff is linked to it.') },
-    async input => {
+    async input => whole(async () => {
       // Task order: linking a Rex Desk task is a handoff, so it goes through the same check as every other change. The task stays in its line
       // (a review comes back to its owner); the agent it is given to may work on it because its owner, a manager or Rex Agent gave it.
       const linked = input.taskId ? findTask(input.taskId) : null, worker = findAgent(input.agent);
       if (!linked?.local) return desk.team.delegate(scope.runId, { ...input, deskTaskId: linked ? linked.id : '' });
       const { me, manager, plan } = planFor(linked, { handTo: [worker.id], via: 'team' });
-      const from = desk.localTasks.laneOf(linked);
+      const from = desk.localTasks.laneOf(linked), giverId = desk.team.agentOf(scope.runId);
+      if (giverId) desk.team.precheck(giverId, worker); // its plain refusals come before the task order is applied
       applyPlan(linked, plan, me);
       const waits = mustWait(plan, manager, worker.id, linked.id);
       const given = await desk.team.delegate(scope.runId, { ...input, deskTaskId: linked.id, waitTurn: waits });
       kick(from);
       return waits ? { ...given, state: 'queued', note: queuedNote(desk.store.get('task', linked.id), worker.id) } : given;
-    });
+    }));
   tool('desk_team_answer', 'Answer the question of an agent whose task is in state needs-manager, so it carries on. If only the person can decide, ask them first, then pass their answer on.',
     { id: z.string().min(4).describe('Task id from desk_team.'), text: z.string().min(1).max(6000) }, input => desk.team.answer(scope.runId, input));
   tool('desk_team_cancel', 'Cancel a task you gave to another agent that has not ended yet.', { id: z.string().min(4).describe('Task id from desk_team.') }, input => desk.team.cancel(scope.runId, input));

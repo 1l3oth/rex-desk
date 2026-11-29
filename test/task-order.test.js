@@ -111,8 +111,8 @@ test('blocker 3: assigning a task to yourself gives no new rights, and a non-giv
     assert.equal(w.desk.localTasks.canTake(w.agents.Builder.id, second.id).ok, false);
     const peer = await w.open('Peer');
     assert.equal((await w.call(peer, 'desk_assign_task', { agent: 'Builder', task: second.taskNumber })).data.state, 'queued');
-    assert.equal(w.task(second.id).giver, undefined, 'sending a task to its owner does not make the sender its giver');
-    assert.match((await w.call(peer, 'desk_update_task', { taskId: second.taskNumber, status: 'done' })).error, /another agent's line/);
+    assert.equal(w.task(second.id).giverKind, 'handoff', 'sending a task to its owner makes the sender only a handoff giver');
+    assert.match((await w.call(peer, 'desk_update_task', { taskId: second.taskNumber, status: 'done' })).error, /never started/);
   } finally { await w.done(); }
 });
 
@@ -126,10 +126,11 @@ test('blocker 4: a peer\'s team task on a later task waits its turn, is not a st
     assert.ok(!w.store.get('specialist', w.agents.Builder.id).runId, 'Builder was not started on B');
     assert.equal(w.desk.localTasks.canTake(w.agents.Builder.id, second.id).ok, false);
     assert.equal(w.desk.localTasks.startedBy(w.agents.Builder.id, w.task(second.id)), false);
-    assert.match((await w.call(peer, 'desk_update_task', { taskId: second.taskNumber, status: 'done' })).error, /another agent's line/);
-    // A peer's team task on the first task starts it (it is Builder's turn), but the peer still cannot close it.
+    assert.match((await w.call(peer, 'desk_update_task', { taskId: second.taskNumber, status: 'done' })).error, /never started/);
+    // A peer's team task on the first task starts it (it is Builder's turn); as its handoff giver the peer may now send it on.
     assert.equal((await w.call(peer, 'desk_team_task', { agent: 'Builder', task: 'Do A', taskId: first.taskNumber })).data.state, 'working');
-    assert.match((await w.call(peer, 'desk_update_task', { taskId: first.taskNumber, status: 'done' })).error, /another agent's line/);
+    assert.equal(w.task(first.id).giverKind, 'handoff');
+    assert.ok((await w.call(peer, 'desk_update_task', { taskId: first.taskNumber, status: 'in_review' })).data, 'started work goes on to review');
     await w.end('Builder');
   } finally { await w.done(); }
 });
@@ -194,5 +195,92 @@ test('allowed as is: a worker starts a task, marks it Blocked and takes the next
     assert.ok((await w.call(builder, 'desk_take_task', { taskId: first.taskNumber })).data);
     assert.equal((await w.call(builder, 'desk_update_task', { taskId: first.taskNumber, status: 'blocked' })).data.status, 'blocked');
     assert.ok((await w.call(builder, 'desk_take_task', { taskId: second.taskNumber })).data);
+  } finally { await w.done(); }
+});
+
+for (const via of ['desk_team_task', 'desk_assign_task']) test(`review fix 1: the boss loop on a task the person put in Builder's line, handed over with ${via}`, async () => {
+  const w = await world();
+  try {
+    const task = await w.make('Feature', { assignee: 'builder' });
+    const args = via === 'desk_team_task' ? { agent: 'Builder', task: 'Build it', taskId: task.taskNumber } : { agent: 'Builder', task: task.taskNumber };
+    assert.equal((await w.call(w.boss, via, args)).data.state, 'working');
+    assert.equal(w.task(task.id).giver, w.agents.Boss.id); assert.equal(w.task(task.id).giverKind, 'handoff');
+    assert.equal((await w.call(w.session('Builder'), 'desk_update_task', { taskId: task.taskNumber, status: 'in_review' })).data.status, 'in_review');
+    await w.end('Builder');
+    assert.equal((await w.call(w.boss, 'desk_team_task', { agent: 'Peer', task: 'Review it', taskId: task.taskNumber })).data.state, 'working', 'the handoff giver sends started work to review');
+    assert.ok((await w.call(w.boss, 'desk_update_task', { taskId: task.taskNumber, status: 'done' })).data, 'and closes it');
+  } finally { await w.done(); }
+});
+
+test('review fix 1: a handoff from before givers were kept still counts, and a handoff giver cannot send on work that never started', async () => {
+  const w = await world();
+  try {
+    await w.make('A first', { assignee: 'builder', priority: 'high' }); const task = await w.make('B second', { assignee: 'builder' });
+    // An old record: Boss handed B to its owner before the update, so the task has no giver.
+    w.store.put('team-task', 'old', { id: 'old', managerId: w.agents.Boss.id, workerId: w.agents.Builder.id, workerName: 'Builder', deskTaskId: task.id, state: 'done', createdAt: new Date().toISOString() });
+    assert.deepEqual(w.desk.localTasks.giverOf(w.task(task.id)), { id: w.agents.Boss.id, kind: 'handoff' });
+    assert.match((await w.call(w.boss, 'desk_team_task', { agent: 'Peer', task: 'Review it', taskId: task.taskNumber })).error, /not yours/, 'never started');
+    w.store.put('task', task.id, { ...w.task(task.id), takenBy: [w.agents.Builder.id], startedAt: new Date().toISOString(), status: 'in_review' });
+    assert.equal((await w.call(w.boss, 'desk_team_task', { agent: 'Peer', task: 'Review it', taskId: task.taskNumber })).data.state, 'working');
+  } finally { await w.done(); }
+});
+
+test('review fix 2: a handoff still waiting for its turn does not block a team task back to its giver', async () => {
+  const w = await world();
+  try {
+    await w.make('Builder first', { assignee: 'builder', priority: 'high' });
+    const later = await w.make('Builder later', { assignee: 'builder' });
+    assert.equal((await w.call(w.boss, 'desk_team_task', { agent: 'Builder', task: 'Do it later', taskId: later.taskNumber })).data.state, 'queued');
+    const builder = await w.open('Builder');
+    assert.equal((await w.call(builder, 'desk_team_task', { agent: 'Boss', task: 'A quick look', title: 'Look' })).data.agent, 'Boss', 'the waiting handoff is not open work');
+  } finally { await w.done(); }
+});
+
+for (const via of ['desk_team_task', 'desk_assign_task']) test(`review fix 3: a waiting handoff to an agent on another computer is refused with ${via}, and nothing is saved`, async () => {
+  const w = await world();
+  try {
+    await w.make('A first', { assignee: 'builder', priority: 'high' }); const second = await w.make('B second', { assignee: 'builder' });
+    w.store.put('specialist', w.agents.Builder.id, { ...w.store.get('specialist', w.agents.Builder.id), node: 'other-computer' });
+    const plain = task => { const { _v, ...rest } = task; return JSON.stringify(rest); }, before = plain(w.task(second.id));
+    const args = via === 'desk_team_task' ? { agent: 'Builder', task: 'Do B', taskId: second.taskNumber } : { agent: 'Builder', task: second.taskNumber };
+    assert.match((await w.call(w.boss, via, args)).error, /cannot travel to another computer/);
+    assert.equal(plain(w.task(second.id)), before, 'the task is as it was');
+    assert.equal(w.store.list('team-task').length, 0); assert.equal(w.store.list('peercmd').length, 0);
+  } finally { await w.done(); }
+});
+
+test('review fix 4: refused team tasks save nothing', async () => {
+  const w = await world();
+  try {
+    const loose = await w.make('Loose'), feature = await w.make('Feature');
+    const builder = await w.open('Builder');
+    assert.match((await w.call(builder, 'desk_team_task', { agent: 'Builder', task: 'Do it now', taskId: loose.taskNumber })).error, /That is you/);
+    assert.equal(w.task(loose.id).assignee || '', ''); assert.equal(w.task(loose.id).giver, undefined);
+    await w.end('Builder');
+    await w.call(w.boss, 'desk_assign_task', { agent: 'Builder', task: feature.taskNumber });
+    assert.match((await w.call(w.session('Builder'), 'desk_team_task', { agent: 'Boss', task: 'Check this', taskId: loose.taskNumber })).error, /still open/);
+    assert.equal(w.task(loose.id).assignee || '', '', 'not put in the line of Boss'); assert.equal(w.desk.localTasks.laneList(w.agents.Boss.id).length, 0);
+  } finally { await w.done(); }
+});
+
+test('review fix 5: a room pass of an unowned task puts it at the end of the line of the target, where it waits', async () => {
+  const w = await world();
+  try {
+    await w.make('A first', { assignee: 'builder', priority: 'high' }); const loose = await w.make('Loose');
+    const room = w.desk.rooms.create({ name: 'Team', members: [w.agents.Builder.id, w.agents.Peer.id] });
+    const peer = await w.open('Peer'); const builder = await w.open('Builder');
+    const passed = (await w.call(peer, 'desk_task_team', { task: loose.taskNumber, passTo: 'Builder', roomId: room.id })).data;
+    assert.match(passed.queued, /number 2 of 2/);
+    assert.equal(w.task(loose.id).assignee, w.agents.Builder.id); assert.equal(w.task(loose.id).giver, w.agents.Peer.id);
+    assert.match((await w.call(builder, 'desk_take_task', { taskId: loose.taskNumber })).error, /first task in your line/);
+  } finally { await w.done(); }
+});
+
+test('review fix: desk_dispatch from an agent that is not a manager never starts a task out of turn', async () => {
+  const w = await world();
+  try {
+    await w.make('A first', { assignee: 'builder', priority: 'high' }); const second = await w.make('B second', { assignee: 'builder' });
+    assert.match((await w.call(w.boss, 'desk_dispatch', { taskId: second.taskNumber })).error, /Only the main agent|not the first task in Builder's line/);
+    assert.equal(w.store.list('run').filter(run => run.taskId === second.id).length, 0);
   } finally { await w.done(); }
 });
