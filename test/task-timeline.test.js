@@ -84,10 +84,12 @@ test('both task stages render the timeline, and the page loads and centers it', 
 test('centering the current step scrolls only the step row, never the page, and the island edge fade applies at every width', () => {
   const source = read('chat-playbook.js');
   assert.doesNotMatch(source, /\.scrollIntoView\(/, 'a refresh never moves the page');
-  const steps = { scrollWidth: 600, clientWidth: 300, scrollLeft: 40, getBoundingClientRect: () => ({ left: 10 }) };
+  const marks = [], steps = { classList: { add: name => marks.push(name) }, scrollWidth: 600, clientWidth: 300, scrollLeft: 40, getBoundingClientRect: () => ({ left: 10 }) };
   const current = { closest: () => steps, getBoundingClientRect: () => ({ left: 310, width: 80 }) };
   centerTrack({ querySelectorAll: () => [current] });
   assert.equal(steps.scrollLeft, 230, 'the current step lands in the middle of the row');
+  assert.deepEqual(marks, ['clipped'], 'a row that does not fit is marked for the edge fade');
+  assert.match(read('playbook.css'), /\.tp-track \.pbt-steps\.clipped\{-webkit-mask-image:/, 'and the task page fades it');
   assert.match(read('chat.css'), /^\.island \.isl-prog-full \.pbt-steps\{-webkit-mask-image:/m, 'the fade is not limited to phones');
 });
 

@@ -84,6 +84,7 @@ export function centerTrack(root = document) {
   for (const track of root.querySelectorAll('.pbt .pbt-step.current')) {
     const steps = track.closest('.pbt-steps');
     if (!steps || steps.scrollWidth <= steps.clientWidth) continue;
+    steps.classList.add('clipped');
     const box = steps.getBoundingClientRect(), cur = track.getBoundingClientRect();
     steps.scrollLeft += (cur.left - box.left) - (steps.clientWidth - cur.width) / 2;
   }
