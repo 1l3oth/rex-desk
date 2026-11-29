@@ -128,7 +128,7 @@ function html(ctx, list, prog) {
   const item = list[state.index], asker = who(ctx, item), many = list.length > 1;
   state.shownId = item.id; // the ask drawn on screen, so a click opens exactly this one even if the list reorders meanwhile
   const avatar = ctx.avatar({ name: asker.name, agent: asker.agent, size: 'sm' });
-  const pill = `<div class="isl-pill">${avatar}<span class="isl-label"><b>${esc(asker.name)}</b> ${t`needs you`}</span>${many ? `<span class="isl-count">${list.length}</span>` : ''}${speaker(ctx)}</div>`;
+  const pill = `<div class="isl-pill">${avatar}<span class="isl-label"><b>${esc(asker.name)}</b> ${t`needs you`}</span>${many ? `<span class="isl-count">${list.length}</span>` : `<span class="isl-count isl-one" aria-hidden="true">1</span>`}${speaker(ctx)}</div>`;
   const step = many ? `<span class="isl-step"><button type="button" class="isl-nav" data-island-step="-1" aria-label="${t`Previous`}" ${state.index ? '' : 'disabled'}>${CHEV(-1)}</button><span>${t`${state.index + 1} of ${list.length}`}</span><button type="button" class="isl-nav" data-island-step="1" aria-label="${t`Next`}" ${state.index < list.length - 1 ? '' : 'disabled'}>${CHEV(1)}</button></span>` : '';
   const body = `<div class="isl-body"><div class="isl-head">${avatar}<b class="isl-name">${esc(asker.name)}</b>${step}${speaker(ctx)}</div><p class="isl-q">${esc(plain(item.title))}</p>${shots(ctx, item)}${actions(ctx, item)}</div>`;
   return state.open ? body : pill;
@@ -174,7 +174,7 @@ export function syncIsland(ctx = ctxRef) {
   island.classList.toggle('progress', !list.length && Boolean(prog.length) && !state.done);
   if (!show) { island.innerHTML = ''; return; }
   island.innerHTML = `<div class="isl-inner">${html(ctx, list, prog)}</div>`;
-  fit(); centerCurrent();
+  fit(); centerCurrent(); placeBelowHeader();
 }
 
 // Folding keeps an open Change box and its text for when it opens again; focus leaves the island so the fold draws.
@@ -228,12 +228,33 @@ function islandPhone() {
     return standalone && portrait && inset >= 55;
   } catch { return false; }
 }
-function tagIslandPhone() { document.documentElement.classList.toggle('isl-island-phone', islandPhone()); }
+function tagIslandPhone() { document.documentElement.classList.toggle('isl-island-phone', islandPhone()); placeBelowHeader(); }
+// Every other phone (Android, an iPhone browser tab, a notch iPhone): the pill floats just below the bar at the top of whatever is
+// on screen (a chat, the chat list, the file window, a page), so it never covers a title or a button and never pushes the page.
+// The bar is found under the pill's spot: the largest box there that starts at the top edge and is no taller than a header.
+function placeBelowHeader() {
+  const root = document.documentElement, dock = island?.parentElement;
+  if (!dock || island.hidden || root.classList.contains('isl-island-phone') || innerWidth > 760) { root.style.removeProperty('--isl-top'); return; }
+  const sat = parseFloat(getComputedStyle(root).getPropertyValue('--sat')) || 0;
+  let bar = null;
+  for (const x of [innerWidth / 2, innerWidth * 0.25, innerWidth * 0.75]) {
+    const first = document.elementsFromPoint(x, sat + 12).find(node => !dock.contains(node) && node.id !== 'fake-sb');
+    for (let node = first; node && node !== document.body && node !== root; node = node.parentElement) {
+      const box = node.getBoundingClientRect();
+      if (box.top <= sat + 4 && box.height <= 140 && box.width >= innerWidth * 0.6 && (!bar || box.bottom > bar.bottom)) bar = box;
+    }
+  }
+  const top = Math.round(Math.min(bar ? bar.bottom + 6 : sat + 6, innerHeight / 3));
+  if (root.style.getPropertyValue('--isl-top') !== `${top}px`) root.style.setProperty('--isl-top', `${top}px`);
+}
 
 export function wireIsland(ctx) {
   ctxRef = ctx;
   tagIslandPhone(); requestAnimationFrame(tagIslandPhone);
   addEventListener('load', tagIslandPhone); addEventListener('resize', tagIslandPhone); addEventListener('orientationchange', tagIslandPhone);
+  // The screen under the pill changes without the island redrawing (a chat opens, the file window or a page shows): look again
+  // after each tap and a few times a second while the pill is up. Cheap: a few hit tests, and only on a phone.
+  addEventListener('click', () => setTimeout(placeBelowHeader, 250), true); setInterval(() => { if (island && !island.hidden && innerWidth <= 760) placeBelowHeader(); }, 700);
   matchMedia('(display-mode: standalone)').addEventListener?.('change', tagIslandPhone);
   island = document.createElement('div'); island.id = 'island'; island.className = 'island'; island.hidden = true;
   island.setAttribute('role', 'region'); island.setAttribute('aria-label', t('Needs you')); island.setAttribute('aria-live', 'polite');

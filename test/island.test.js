@@ -30,7 +30,8 @@ test('the island hangs from the top edge like a notch, floats only on a phone, a
   assert.match(css, /html\.has-win-bar \.island-dock\{--isl-h:40px/, 'as tall as the window bar');
   assert.match(css, /\.isl-pill\{[^}]*height:var\(--isl-h\);padding:0 12px;/, 'even padding');
   assert.doesNotMatch(css, /html\.has-win-bar \.island\{top:40px\}/, 'no longer under the bar');
-  assert.match(css, /@media \(max-width:760px\)\{\.island-dock\{--isl-h:36px;top:calc\(env\(safe-area-inset-top,0px\) \+ 6px\)\}\.island-dock::before,\.island-dock::after\{display:none\}/, 'a floating pill on a phone');
+  assert.match(css, /@media \(max-width:760px\)\{\.island-dock\{--isl-h:30px;top:var\(--isl-top,calc\(env\(safe-area-inset-top,0px\) \+ 6px\)\)\}/, 'a floating pill on a phone, dropped below the top bar via --isl-top');
+  assert.match(island, /function placeBelowHeader\(\)/, 'the floating pill is placed just below whatever bar sits at the top, so it never covers a header or button');
   assert.doesNotMatch(css, /padding-top:48px/, 'the old 48px page push is gone: the island never moves the page');
   assert.match(css, /html\.isl-island-phone \.island-dock\{top:calc\(var\(--sat\) - 48px\)\}/, 'an installed iPhone draws the pill around the camera');
   assert.match(css, /html\.isl-island-phone \.island:not\(\.open\) \.isl-pill[^{]*\{width:198px;height:37px/, 'the closed pill is a camera-wide black pill, avatar left, count or step dot right');
