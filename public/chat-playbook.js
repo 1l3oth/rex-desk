@@ -78,11 +78,14 @@ export function taskTrack(ctx, task) {
   return `<section class="tp-sec tp-track"><h3>${t`Progress`}</h3>${renderTrack(book, state, esc)}${caption}</section>`;
 }
 
-// Center the current step on a narrow pane, after a render. Called from chat.js afterRender.
+// Center the current step on a narrow pane, after a render. Called from chat.js afterRender. Only the step row scrolls, sideways:
+// scrollIntoView would also move the page, pulling a person who scrolled down back up on every refresh.
 export function centerTrack(root = document) {
   for (const track of root.querySelectorAll('.pbt .pbt-step.current')) {
     const steps = track.closest('.pbt-steps');
-    if (steps && steps.scrollWidth > steps.clientWidth) track.scrollIntoView({ inline: 'center', block: 'nearest' });
+    if (!steps || steps.scrollWidth <= steps.clientWidth) continue;
+    const box = steps.getBoundingClientRect(), cur = track.getBoundingClientRect();
+    steps.scrollLeft += (cur.left - box.left) - (steps.clientWidth - cur.width) / 2;
   }
 }
 

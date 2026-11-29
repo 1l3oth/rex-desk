@@ -3329,7 +3329,8 @@ html[data-skin=crayon] .isl-btn{border-radius:12px 6px 13px 5px / 6px 13px 5px 1
 .island .pbt-dot{border-color:rgba(255,255,255,.4);background:transparent}
 .island .pbt-step.done{color:rgba(255,255,255,.58)}
 /* Done is a quiet, dimmer fill; current is the bright island colour with a ring, so the two never look alike (light skins too). */
-.island .pbt-step.done .pbt-dot{background:rgba(255,255,255,.5);border-color:rgba(255,255,255,.5)}
+.island .pbt-step.done .pbt-dot{background:rgba(255,255,255,.72);border-color:rgba(255,255,255,.72)}
+.island .pbt-step.done .pbt-dot::after{border-color:#000}
 .island .pbt-step.current{color:#fff}
 .island .pbt-step.current .pbt-dot{background:var(--isl-pri);border-color:var(--isl-pri);box-shadow:0 0 0 3px rgba(255,255,255,.24);animation:isl-pulse 1.8s ease-in-out infinite}
 .island .pbt-step.todo .pbt-dot{background:transparent}
@@ -3359,7 +3360,7 @@ html[data-skin=crayon] .isl-btn{border-radius:12px 6px 13px 5px / 6px 13px 5px 1
 /* On a narrow card the step row can be wider than the card. The current step is scrolled into the middle (chat-island.js
    centerCurrent), and the two edges fade instead of a hard cut, so a scrolled-off step reads as "more this way", the way an
    iOS Live Activity shows a long timeline, never a chopped word. */
-@media (max-width:760px){.island .isl-prog-full .pbt-steps{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%)}}
+.island .isl-prog-full .pbt-steps{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%)}
 .isl-prog-act{font-size:12px;color:rgba(255,255,255,.72)}
 .isl-prog-voice{display:flex;justify-content:flex-end;margin-top:2px}
 @media (prefers-reduced-motion:reduce){.island .pbt-step.current .pbt-dot{animation:none}}

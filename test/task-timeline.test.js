@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { useLanguage } from '../public/i18n.js';
-import { taskTrack, renderTrack } from '../public/chat-playbook.js';
+import { taskTrack, renderTrack, centerTrack } from '../public/chat-playbook.js';
 
 useLanguage('en', {});
 const read = file => readFileSync(new URL(`../public/${file}`, import.meta.url), 'utf8');
@@ -79,6 +79,16 @@ test('both task stages render the timeline, and the page loads and centers it', 
   assert.match(chat, /ui\.taskPlaybook = slug \? await api\(`\/playbook\?project=/, 'the task page loads its project playbook');
   assert.match(chat, /ui\.view\.type === 'task' \|\|.*centerTrack/, 'the current step is centered on the task page too');
   assert.match(read('playbook.css'), /\.tp-track \.pbt\{border:1px solid var\(--line\)/, 'the card timeline is boxed in the native style');
+});
+
+test('centering the current step scrolls only the step row, never the page, and the island edge fade applies at every width', () => {
+  const source = read('chat-playbook.js');
+  assert.doesNotMatch(source, /\.scrollIntoView\(/, 'a refresh never moves the page');
+  const steps = { scrollWidth: 600, clientWidth: 300, scrollLeft: 40, getBoundingClientRect: () => ({ left: 10 }) };
+  const current = { closest: () => steps, getBoundingClientRect: () => ({ left: 310, width: 80 }) };
+  centerTrack({ querySelectorAll: () => [current] });
+  assert.equal(steps.scrollLeft, 230, 'the current step lands in the middle of the row');
+  assert.match(read('chat.css'), /^\.island \.isl-prog-full \.pbt-steps\{-webkit-mask-image:/m, 'the fade is not limited to phones');
 });
 
 test('in Khmer the default step names and the status lines are translated', () => {
