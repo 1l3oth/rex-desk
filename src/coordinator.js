@@ -293,21 +293,45 @@ export class Desk {
     for (const task of this.store.list('task')) { if (task.demo) continue; if (task.status === 'done') counts.done += 1; else if (task.active) counts[task.status === 'in_review' || task.status === 'blocked' ? 'waiting' : 'open'] += 1; }
     return counts;
   }
-  // The live task progress the island shows: one entry per task an agent is working right now, with its playbook track, the
-  // step it is on (honest: a removed or unset step reads as none, the track then shows "Working"), the owner and the quiet
-  // activity line. Read from what Rex Desk already sees, so agents spend no tokens. Off when the person turned the switch off.
+  // The team task an agent is really working on this run now: a running desk_team_task handoff (its own runId, or the agent as
+  // worker) wins over the session's stale "current task", so the island shows the island hotfix the Helper is really on, not an
+  // old L7 its chat still points at. Newest start first, so the latest handoff is the live one.
+  activeTeamTask(runId, agentId) {
+    return this.store.list('team-task')
+      .filter(task => task.state === 'working' && (task.runId === runId || (agentId && task.workerId === agentId)))
+      .sort((a, b) => String(b.startedAt || b.createdAt || '').localeCompare(String(a.startedAt || a.createdAt || '')))[0] || null;
+  }
+  // The live task progress the island shows: one entry per thing an agent is working right now, with its playbook track, the
+  // step it is on, the owner and the quiet activity line. What the agent is doing NOW wins: a running team task (its linked
+  // Rex Desk task, or a bare handoff with just a title) beats the chat's stale current task. The current step is honest: the
+  // task's real tracked step, else the first step this agent owns on the playbook, else the first step, so the island always
+  // marks one clear current step instead of a row of empty dots. A bare handoff shows its title and a plain "Working", no dots.
+  // Read from what Rex Desk already sees, so agents spend no tokens. Off when the person turned the switch off.
   progress() {
     if (this.store.config().showTaskProgress === false) return [];
     const seen = new Set(), out = [];
     for (const run of this.store.list('run')) {
       if (!['running', 'starting', 'verifying'].includes(run.state) || this.hiddenTurn(run)) continue;
-      const taskId = this.sessionTask(run.id); if (!taskId || seen.has(taskId)) continue;
-      const task = this.store.get('task', taskId); if (!task?.local || task.status === 'done') continue;
+      const agentId = this.runAgentId(run.id), act = this.activityOf(run.id);
+      const activity = act ? { verb: act.verb, at: act.at } : null;
+      const team = this.activeTeamTask(run.id, agentId);
+      const taskId = (team && team.deskTaskId) || this.sessionTask(run.id);
+      const task = taskId ? this.store.get('task', taskId) : null;
+      const live = task?.local && task.status !== 'done';
+      // A handoff with no open Rex Desk task behind it (e.g. the island hotfix): show its title, working, no track.
+      if (team && !live) {
+        if (seen.has(`team:${team.id}`)) continue; seen.add(`team:${team.id}`);
+        out.push({ runId: run.id, taskId: '', agentId, title: String(team.title || ''), number: '', projectSlug: '',
+          playbook: { steps: [] }, stepId: '', round: 0, activity, changedAt: run.activity?.at || team.startedAt || run.updatedAt || now() });
+        continue;
+      }
+      if (!live || seen.has(taskId)) continue;
       seen.add(taskId);
       const steps = this.memory.playbook(task.projectSlug || '').steps, cur = this.localTasks.taskStep(task, steps);
-      const act = this.activityOf(run.id), agentId = this.runAgentId(run.id);
-      out.push({ runId: run.id, taskId, agentId, title: String(task.title || ''), number: task.taskNumber || '', projectSlug: task.projectSlug || '',
-        playbook: { steps }, stepId: cur.found ? cur.id : '', round: cur.round, activity: act ? { verb: act.verb, at: act.at } : null, changedAt: run.activity?.at || task.updatedAt || run.updatedAt || now() });
+      let stepId = cur.found ? cur.id : '';
+      if (!stepId && steps.length) { const owned = steps.find(step => this.stepOwnerIs(step, agentId)); stepId = (owned || steps[0]).id; }
+      out.push({ runId: run.id, taskId, agentId, title: String((team && team.title) || task.title || ''), number: task.taskNumber || '', projectSlug: task.projectSlug || '',
+        playbook: { steps }, stepId, round: cur.round, activity, changedAt: run.activity?.at || task.updatedAt || run.updatedAt || now() });
     }
     return out.sort((a, b) => String(b.changedAt).localeCompare(String(a.changedAt)));
   }
@@ -1546,7 +1570,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
   async freshForTask(agent) {
     const run = agent?.runId ? this.store.get('run', agent.runId) : null;
     if (!run || run.external || this.live.has(run.id) || !['finished', 'needs_evidence'].includes(run.state)) return;
-    if (Number(run.contextUsed || 0) > 50000 && this.store.config().autoHandoff !== false) await this.freshStart(run.id, { reason: 'because a new task was handed to it', notice: 'Started a fresh chat for the new task to save usage. It reads a short handoff of this chat first.' }).catch(() => {});
+    if (Number(run.contextUsed || 0) > 50000 && this.store.config().autoHandoff !== false) await this.freshGuarded(run.id, { reason: 'because a new task was handed to it', notice: 'Started a fresh chat for the new task to save usage. It reads a short handoff of this chat first.' }).catch(() => {});
   }
   handoffMidTurn(runId) {
     const run = this.store.get('run', runId), config = this.store.config(), tokens = this.handoffLimit(run, config);
@@ -1584,7 +1608,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (spoke && run.autoContinues) this.patchRun(runId, { autoContinues: 0 });
     // The person's last message goes into the fresh chat's prompt, so it is answered even when the handoff cut it short.
     const asked = request?.text || '';
-    await this.freshStart(runId, { reason: 'automatically, because several steps in a row were cancelled by Claude Code (a job left running in the background)', notice: 'Steps kept getting cancelled, so I started a fresh chat.' });
+    await this.freshGuarded(runId, { reason: 'automatically, because several steps in a row were cancelled by Claude Code (a job left running in the background)', notice: 'Steps kept getting cancelled, so I started a fresh chat.' });
     this.patchRun(runId, { stuckFreshAt: new Date(at).toISOString() });
     const waiting = this.store.get('run', runId);
     if (waiting?.queued?.length) { this.store.event(runId, 'stuck-resume', { result: 'queued-messages' }); this.resumeQueued(runId, waiting); return true; }
@@ -1621,7 +1645,7 @@ ${asked}` : STUCK_PROMPT;
     if (run.autoHandoff === 'writing') {
       const note = this.store.events(runId, { visible: true, limit: 400 }).filter(event => event.kind === 'agent-text' && String(event.createdAt || '') >= String(run.turnStartedAt || '')).map(event => event.text).join('\n\n');
       this.patchRun(runId, { autoHandoff: undefined, handoffWhy: undefined });
-      await this.freshStart(runId, { note, reason: `automatically, because the conversation ${run.handoffWhy || `filled ${Math.round(100 * (run.handoffShare || limit))}% of the context`}` });
+      await this.freshGuarded(runId, { note, reason: `automatically, because the conversation ${run.handoffWhy || `filled ${Math.round(100 * (run.handoffShare || limit))}% of the context`}` });
       const waiting = this.store.get('run', runId);
       if (waiting?.queued?.length && !this.closed) this.resumeQueued(runId, waiting);
       // Nothing waiting: the fresh session carries on by itself from the handoff, so the person does not have to say "continue".
@@ -1639,7 +1663,7 @@ ${asked}` : STUCK_PROMPT;
     const byTokens = Boolean(tokens) && used >= tokens;
     if (!(byTokens || share >= Number(limit)) || !['finished', 'needs_evidence'].includes(run.state)) { if (run.handoffMidTurn) this.patchRun(runId, { handoffMidTurn: undefined }); return false; }
     const why = byTokens ? `reached ${kiloTokens(used)} tokens (the limit is ${kiloTokens(tokens)})` : `filled ${Math.round(100 * share)}% of the context`;
-    if (run.roomAgent) { this.patchRun(runId, { handoffMidTurn: undefined }); await this.freshStart(runId, { reason: `automatically, because the conversation ${why}` }); return false; }
+    if (run.roomAgent) { this.patchRun(runId, { handoffMidTurn: undefined }); await this.freshGuarded(runId, { reason: `automatically, because the conversation ${why}` }); return false; }
     this.patchRun(runId, { autoHandoff: 'writing', handoffShare: share, handoffWhy: why, handoffMidTurn: undefined });
     this.store.event(runId, 'phase', { text: byTokens ? `Context at ${kiloTokens(used)} tokens: writing a handoff for a fresh session` : `Context ${Math.round(100 * share)}% full: writing a handoff for a fresh session` }, true);
     await this.resume(runId, { silent: true, prompt: HANDOFF_PROMPT });
@@ -1740,6 +1764,13 @@ ${asked}` : STUCK_PROMPT;
     // Chats from before sessionAccount was kept: moved when another Codex account on this computer holds the thread.
     const others = () => { try { return ['', ...this.agents.profiles('codex').map(item => item.profile)].filter(item => canonicalProfile(item || '') !== canonicalProfile(account)); } catch { return []; } };
     return (run.sessionAccount !== undefined ? canonicalProfile(run.sessionAccount || '') !== canonicalProfile(account) : others().some(item => here(run.sessionId, item) === true)) ? 'moved' : 'missing';
+  }
+  // An automatic fresh start (a new task, the token cap, a stuck chat) marks the chat as starting while it runs: a message sent
+  // meanwhile waits in the queue (resume) and goes to the fresh session once, in order. Without the mark it was set as the old
+  // session's next prompt, and the fresh start then wiped it: shown in the chat, never read by the agent.
+  async freshGuarded(runId, options) {
+    const mine = !(this.starting ||= new Set()).has(runId); if (mine) this.starting.add(runId);
+    try { return await this.freshStart(runId, options); } finally { if (mine) this.starting.delete(runId); }
   }
   async freshStart(runId, { note = '', reason = '', notice = '', why = '', inTurn = false } = {}) {
     const run = this.run(runId);
@@ -2435,7 +2466,9 @@ ${asked}` : STUCK_PROMPT;
     const away = starting ? null : this.sessionAway(run, provider);
     if (starting || away) {
       if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(starting ? { queued: true } : {}) }, true);
-      if (starting) { if (String(prompt).trim()) this.patchRun(runId, { queued: [...(this.run(runId).queued || []), String(prompt).trim()], ...this.sentMark(runId, sendId) }); return this.run(runId); }
+      // A room message keeps its reply target beside its queue entry (roomTargets), so the reply still goes to that room; a Telegram
+      // one keeps its [Telegram #id] mark, which carries its chat (telegram.batchReplyTo).
+      if (starting) { const entry = String(prompt).trim(), waiting = this.run(runId); if (entry) this.patchRun(runId, { queued: [...(waiting.queued || []), entry], ...(roomTurn?.roomId ? { queuedRooms: [...(waiting.queuedRooms || []), { entry, roomId: roomTurn.roomId, messageId: roomTurn.messageId }] } : {}), ...this.sentMark(runId, sendId) }); return this.run(runId); }
       (this.starting ||= new Set()).add(runId);
       // The message waits on the run itself (freshBatch) until the agent is queued with it, not only in memory: a Rex Desk that
       // closes during the fresh start keeps it for a retry (keepFreshBatches).
