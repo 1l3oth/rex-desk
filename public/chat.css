@@ -3398,6 +3398,9 @@ html:not(.has-win-bar) .island.multi:not(.open) .isl-count{display:none}
 html:not(.has-win-bar) :is(.island:not(.open),.isl-bud){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 html.isl-slim:not(.has-win-bar) .isl-bud:not([hidden]){width:10px;height:8px;border-radius:0 0 5px 5px;font-size:0}
 html.isl-slim:not(.has-win-bar) .isl-bud > *{display:none}
+/* The circle stays small to look at, but its tap area is at least 44 by 44: invisible padding that never changes its size or the page. */
+html:not(.has-win-bar) .isl-bud:not([hidden])::after{content:"";position:absolute;inset:-4px}
+html.isl-slim:not(.has-win-bar) .isl-bud:not([hidden])::after{inset:0 -34px -36px -3px}
 html.isl-slim:not(.has-win-bar) .isl-bud.asking:not([hidden]){background:#ffb340}
 }
 .isl-bud{display:none}
