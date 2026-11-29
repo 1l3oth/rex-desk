@@ -276,7 +276,7 @@ test('keep: a room handoff from the owner lets the new lead take the task and ch
   assert.match(desk.localTasks.canTake(peer.id, task.id).reason, /in Builder's line/);
 });
 
-test('keep: an unmarked manager adds work to the end of a line, its assign is queued when not first, and it closes what it handed on', async () => {
+test('keep: an unmarked manager adds work to the end of a line, its assign is queued when not first, and it is the giver of what it put in a line', async () => {
   const { desk, store } = setup();
   const who = callers(store, desk);
   await desk.localTasks.create({ title: 'Already first', project: 'shop', assignee: 'builder' });
@@ -288,13 +288,14 @@ test('keep: an unmarked manager adds work to the end of a line, its assign is qu
   assert.deepEqual(desk.localTasks.laneList(who.builder.id).map(task => task.title), ['Already first', 'Builder second', 'Unowned'], 'added at the end, nothing put ahead');
   const made = (await call(desk, who.manager, 'desk_create_task', { title: 'New for Builder', project: 'shop', assignTo: 'builder' })).data;
   assert.match(made.queued, /number 4 of 4/);
-  // Its own task given on goes to the end of the other line.
+  // Its own task given on goes to the end of the other line (not its first ready one, which it must start first).
+  await desk.localTasks.create({ title: 'Boss first', project: 'shop', assignee: 'boss', priority: 'high' });
   const bossOwn = await desk.localTasks.create({ title: 'Boss own', project: 'shop', assignee: 'boss' });
   assert.equal((await call(desk, who.manager, 'desk_update_task', { taskId: bossOwn.taskNumber, assignTo: 'builder' })).data.assignee, who.builder.id);
   assert.equal(desk.localTasks.laneList(who.builder.id).at(-1).title, 'Boss own');
-  // It handed "Builder second" on, so it may close it after the review.
-  store.put('task', own.id, { ...store.get('task', own.id), status: 'in_review', chatWork: { agentId: who.builder.id, at: 'x', givenBy: who.boss.id } });
-  assert.equal((await call(desk, who.manager, 'desk_update_task', { taskId: own.taskNumber, status: 'done' })).data.status, 'done');
+  // It put "Unowned" in the line, so it is its giver; it closes that only once the work started (see task-order.test.js).
+  assert.equal(store.get('task', loose.id).giver, who.boss.id);
+  assert.match((await call(desk, who.manager, 'desk_update_task', { taskId: loose.taskNumber, status: 'done' })).error, /never started/);
   assert.match((await call(desk, who.manager, 'desk_update_task', { taskId: bossOwn.taskNumber, priority: 'urgent' })).error, /Only Rex Agent or a manager/, 'it never raises priority');
 });
 

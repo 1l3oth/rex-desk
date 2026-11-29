@@ -2245,24 +2245,35 @@ ${asked}` : STUCK_PROMPT;
   }
   // Gives a task to an agent. No separate run is started: in a room the agent does it in its room session, otherwise in its personal
   // chat, the way the person says. callerRunId: the agent took the task in the chat it is talking in, so it simply carries on there.
-  async assignTask({ specialistId, taskId, roomId = '', instructions = '', callerRunId = '', giverRunId = '', pick = false }) {
+  // wait: not this agent's turn on the task yet (task order). Nothing is marked or started now: a waiting handoff is kept (in the
+  // store, so it outlives a restart) and starts by itself when the task reaches the front of the agent's line, reporting back to
+  // the giver.
+  async assignTask({ specialistId, taskId, roomId = '', instructions = '', callerRunId = '', giverRunId = '', pick = false, wait = false }) {
     const agent = this.specialists.get(specialistId);
-    // A take (desk_take_task) is kept on a Rex Desk task: the task order then knows this agent really started it.
-    if (pick) { const taken = this.store.get('task', taskId); if (taken?.local) this.store.put('task', taskId, { ...taken, takenBy: [...new Set([...(taken.takenBy || []), agent.id])] }); }
+    if (wait && giverRunId) {
+      const waiting = roomId ? this.team.waitFor(giverRunId, { workerId: agent.id, deskTaskId: taskId, room: { roomId, add: true, instructions, by: this.team.nameOf(this.team.agentOf(giverRunId)) } }) : null;
+      if (waiting) return { inChat: false, agentId: agent.id, taskId, state: 'queued' };
+    }
+    // A take (desk_take_task), or the person giving the task straight to the agent, is kept on a Rex Desk task: the task order
+    // then knows this agent really started it. A handoff from another agent is marked when its team task starts.
+    if (pick || !giverRunId) { const taken = this.store.get('task', taskId); if (taken?.local) this.store.put('task', taskId, { ...taken, takenBy: [...new Set([...(taken.takenBy || []), agent.id])], startedAt: taken.startedAt || now() }); }
     if (roomId) return this.shareTask({ taskId, add: [agent.id], roomId, instructions, pick });
     const task = this.task(taskId), number = task.taskNumber || task.externalId || '', name = await this.englishName(taskId).catch(() => task.title);
     // pick: an explicit start (desk_take_task) stamps pickedAt, so this becomes the session's current task over any older open one.
     // givenBy: who handed it over (an agent, or the person), so the task order can tell a real handoff from an agent helping itself.
     const givenBy = pick ? agent.id : giverRunId ? this.team.agentOf(giverRunId) : 'person';
+    // Waiting: the brief is kept with the waiting handoff, and the task is marked only once that handoff starts.
+    if (wait && giverRunId) {
+      const brief = this.assignBrief(task, number, name, instructions, agent);
+      const tracked = await this.team.handOver(giverRunId, { workerId: agent.id, title: `#${number} ${name}`, prompt: brief, deskTaskId: task.local ? taskId : '', waitTurn: true });
+      if (tracked) return { inChat: false, agentId: agent.id, taskId, state: tracked.state };
+    }
     this.store.put('task', taskId, { ...this.task(taskId), team: [...new Set([agent.id, ...(task.team || [])])], chatWork: { agentId: agent.id, at: now(), givenBy, ...(pick ? { pickedAt: now() } : {}) } });
     // The task is handed to this agent: enter the track if it is new here, then move a handoff step forward if this agent owns the next one.
     this.enterTrack(taskId, `given to ${agent.name}`);
     this.applyStepSignal(giverRunId || '', 'handoff', { who: agent.name, toOwnerId: agent.id, taskId });
     if (callerRunId && callerRunId === agent.runId) return { inChat: true, agentId: agent.id, runId: callerRunId, taskId, note: 'The task is yours. Do it now, here in this chat; no separate run is started.' };
-    const brief = [`You were given task #${number} ${name}. Do it here in this chat, the way the person asks.`, task.url ? `Tracker link: ${task.url}` : '',
-      `What it says:\n${String(task.description || task.title || '').slice(0, 4000)}`, instructions ? `Notes from the person: ${instructions}` : '',
-      'Change, run and test the code in your project, share test results with desk_share_evidence, commit when it works, and send it out the way the person wants (desk_publish with worktree set to the folder you worked in and taskId). Say what you did in a short reply.',
-      this.worktrees.briefFor(taskId) || WORKTREE_RULE, this.memory.workflowText(agent.projectSlug)].filter(Boolean).join('\n\n');
+    const brief = this.assignBrief(task, number, name, instructions, agent);
     // Given by another agent: tracked like a team task, so the result (or a stall) goes back to the giver by itself.
     const tracked = giverRunId ? await this.team.handOver(giverRunId, { workerId: agent.id, title: `#${number} ${name}`, prompt: brief, deskTaskId: task.local ? taskId : '' }) : null;
     if (tracked) {
@@ -2272,6 +2283,12 @@ ${asked}` : STUCK_PROMPT;
     const run = await this.specialistTurn(agent.id, { prompt: brief, quiet: true });
     this.store.event(run.id, 'loop-check', { text: `Task given: #${number} ${name}` }, true);
     return { inChat: true, agentId: agent.id, runId: run.id, taskId, state: run.state };
+  }
+  assignBrief(task, number, name, instructions, agent) {
+    return [`You were given task #${number} ${name}. Do it here in this chat, the way the person asks.`, task.url ? `Tracker link: ${task.url}` : '',
+      `What it says:\n${String(task.description || task.title || '').slice(0, 4000)}`, instructions ? `Notes from the person: ${instructions}` : '',
+      'Change, run and test the code in your project, share test results with desk_share_evidence, commit when it works, and send it out the way the person wants (desk_publish with worktree set to the folder you worked in and taskId). Say what you did in a short reply.',
+      this.worktrees.briefFor(task.id) || WORKTREE_RULE, this.memory.workflowText(agent.projectSlug)].filter(Boolean).join('\n\n');
   }
   // Who works on a task: the agent who leads it, and the agents added to work on it with them, all in the room.
   taskTeam(task) { return [...new Set([task?.roomWork?.agentId, ...(task?.team || [])].filter(Boolean))].filter(id => this.store.get('specialist', id)); }

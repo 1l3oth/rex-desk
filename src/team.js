@@ -50,7 +50,7 @@ export class Team {
     };
   }
 
-  async delegate(runId, { agent, task, title = '', deskTaskId = '' }) {
+  async delegate(runId, { agent, task, title = '', deskTaskId = '', waitTurn = false }) {
     const managerId = this.agentOf(runId); if (!managerId) throw new Error('Only an agent in a chat can give a task.');
     const text = String(task || '').trim().slice(0, 8000); if (text.length < 3) throw new Error('Say what the task is.');
     const worker = this.find(agent); if (!worker) throw new Error(`No agent "${agent}" here. See your team with desk_team.`);
@@ -58,7 +58,7 @@ export class Team {
     // A worker in the middle of a task from this agent does not hand work back up: that is how two agents end up waiting on each other.
     if (this.tasks(item => item.workerId === managerId && item.managerId === worker.id && open.has(item.state)).length) throw new Error(`${worker.name} gave you a task that is still open. Finish it, or ask with a line starting "NEED:".`);
     if (this.tasks(item => item.managerId === managerId && !item.foreign && open.has(item.state)).length >= MAX_OPEN_TASKS) throw new Error(`You already have ${MAX_OPEN_TASKS} tasks open. Wait for results, or cancel one.`);
-    const record = { id: crypto.randomUUID(), managerId, managerRunId: runId, workerId: worker.id, workerName: worker.name, title: clip(String(title || text).replace(/\s+/g, ' '), 80), text, ...(deskTaskId ? { deskTaskId } : {}), state: 'queued', createdAt: now() };
+    const record = { id: crypto.randomUUID(), managerId, managerRunId: runId, workerId: worker.id, workerName: worker.name, title: clip(String(title || text).replace(/\s+/g, ' '), 80), text, ...(deskTaskId ? { deskTaskId } : {}), ...(waitTurn ? { waitTurn: true } : {}), state: 'queued', createdAt: now() };
     // An agent that lives on the person's other computer: the task travels there, waits if that computer is off, and the result travels back.
     if (this.desk.peers.isRemote(worker)) {
       const device = this.desk.peers.deviceName(worker.node), on = this.desk.peers.online(worker.node);
@@ -69,20 +69,42 @@ export class Team {
     this.store.put('team-task', record.id, record);
     await this.startNext(worker.id);
     const state = this.store.get('team-task', record.id).state;
+    if (state === 'queued' && record.waitTurn) return { id: short(record.id), agent: worker.name, state, note: `${worker.name} starts it by itself when the task reaches the front of its line. End your reply; the result reaches you when it is done.` };
     return { id: short(record.id), agent: worker.name, state, note: state === 'working' ? `${worker.name} is on it. End your reply; the result reaches you when it is done.` : `${worker.name} is busy; this starts when it is free. End your reply; the result reaches you when it is done.` };
   }
 
   // A task handed over another way (desk_assign_task, desk_create_task with assignTo) by an agent: it is tracked like a team task,
   // so the worker's last reply goes back to the giver, and a turn that ends without moving the task on comes back as stalled.
   // Returns null when there is no agent to report back to (the person gave it).
-  async handOver(giverRunId, { workerId, title, prompt, deskTaskId = '' }) {
+  async handOver(giverRunId, { workerId, title, prompt, deskTaskId = '', waitTurn = false }) {
     const managerId = this.agentOf(giverRunId), worker = this.store.get('specialist', workerId);
     if (!managerId || !worker || managerId === workerId || this.desk.peers.isRemote(worker)) return null;
     const desk = deskTaskId ? this.store.get('task', deskTaskId) : null;
-    const record = { id: crypto.randomUUID(), managerId, managerRunId: giverRunId, workerId, workerName: worker.name, title: clip(String(title || '').replace(/\s+/g, ' '), 80), text: clip(prompt, 8000), prompt: String(prompt || ''), deskTaskId, deskStatus: desk?.status || '', via: 'assign', state: 'queued', createdAt: now() };
+    const record = { id: crypto.randomUUID(), managerId, managerRunId: giverRunId, workerId, workerName: worker.name, title: clip(String(title || '').replace(/\s+/g, ' '), 80), text: clip(prompt, 8000), prompt: String(prompt || ''), deskTaskId, deskStatus: desk?.status || '', via: 'assign', ...(waitTurn ? { waitTurn: true, deferred: true } : {}), state: 'queued', createdAt: now() };
     this.store.put('team-task', record.id, record);
     await this.startNext(workerId);
     return this.store.get('team-task', record.id);
+  }
+
+  // A room handoff that waits for the worker's turn on the task (task order): kept like a team task, and when the task reaches
+  // the front of the worker's line it is passed or shared in the room, and the giver is told.
+  waitFor(giverRunId, { workerId, deskTaskId, room }) {
+    const managerId = this.agentOf(giverRunId), worker = this.store.get('specialist', workerId), task = this.store.get('task', deskTaskId);
+    if (!managerId || !worker || !task) return null;
+    const record = { id: crypto.randomUUID(), managerId, managerRunId: giverRunId, workerId, workerName: worker.name, title: clip(`#${task.taskNumber} ${task.title}`, 80), text: `Work on #${task.taskNumber} in the room.`, deskTaskId, via: 'room', room, waitTurn: true, state: 'queued', createdAt: now() };
+    this.store.put('team-task', record.id, record);
+    void this.startNext(workerId).catch(() => {});
+    return record;
+  }
+  // A waiting handoff (task order) starts only on the worker's turn on its task. One whose task was closed, or moved to another
+  // agent's line, before its turn came is ended and the giver told.
+  turnReady(item) {
+    if (!item.waitTurn || !item.deskTaskId) return true;
+    const task = this.store.get('task', item.deskTaskId);
+    if (!task) { this.finish(item.id, 'canceled', 'The task was removed before its turn came.'); return false; }
+    if (task.status === 'done') { this.finish(item.id, 'canceled', `#${task.taskNumber} was closed before its turn came.`); return false; }
+    if ((task.assignee || '') !== item.workerId) { this.finish(item.id, 'canceled', `#${task.taskNumber} moved to another agent's line before its turn came.`); return false; }
+    return this.desk.localTasks.turnOf(item.workerId, task);
   }
 
   // ---------- between the person's computers ----------
@@ -109,14 +131,31 @@ export class Team {
     if (this.tasks(item => item.workerId === workerId && item.state === 'working').length) return;
     const worker = this.store.get('specialist', workerId), run = worker?.runId ? this.store.get('run', worker.runId) : null;
     if (run && this.desk.live.has(run.id)) return;
-    const next = this.tasks(item => item.workerId === workerId && item.state === 'queued')[0]; if (!next) return;
+    const next = this.tasks(item => item.workerId === workerId && item.state === 'queued').find(item => this.store.get('team-task', item.id)?.state === 'queued' && this.turnReady(item)); if (!next) return;
     const manager = this.managerName(next);
+    // A waiting room handoff whose turn came: the worker joins (or leads) the task in the room, where it reports.
+    if (next.via === 'room') {
+      this.store.put('team-task', next.id, { ...next, state: 'working', startedAt: now() });
+      try {
+        const { roomId, pass, from, instructions, by } = next.room || {};
+        await this.desk.shareTask({ taskId: next.deskTaskId, add: pass ? [] : [workerId], pass: pass ? workerId : '', from: from || '', roomId, instructions: instructions || '', by: by || manager });
+        this.finish(next.id, 'done', `#${this.store.get('task', next.deskTaskId)?.taskNumber || ''} reached the front of ${next.workerName}'s line, and ${next.workerName} started it in the room.`);
+      } catch (error) { this.finish(next.id, 'failed', `It could not start: ${error.message}`); }
+      return;
+    }
     const prompt = next.prompt ? `${next.prompt}
 
 This task came from ${manager}. Your last reply of this turn goes back to ${manager} as the result, so end with what you did and what you found, and move the task on (desk_update_task) when you finish or block. If you cannot go on without an answer, end your reply with a line that starts with "NEED:" and your question.` : `Task ${short(next.id)} from ${manager}, who is managing this work for the person: ${next.title}\n\n${next.text}\n\nDo it now. Your last reply of this turn goes back to ${manager} as the result, so end with what you did and what you found. If you cannot go on without an answer, end your reply with a line that starts with "NEED:" and your question; ${manager} answers it.`;
     this.store.put('team-task', next.id, { ...next, state: 'working', startedAt: now() });
     // The worker's session becomes current on the linked Rex Desk task only now, as the work starts, not while it was queued.
-    if (next.deskTaskId) { const linked = this.store.get('task', next.deskTaskId); if (linked && linked.status !== 'done') this.store.put('task', linked.id, { ...linked, team: [...new Set([...(linked.team || []), workerId])], chatWork: { agentId: workerId, at: now(), pickedAt: now() } }); }
+    // It counts as started (takenBy, startedAt) and records who gave it, so the task order knows a real, in-turn start.
+    if (next.deskTaskId) {
+      const linked = this.store.get('task', next.deskTaskId);
+      if (linked && linked.status !== 'done') this.store.put('task', linked.id, { ...linked, team: [...new Set([...(linked.team || []), workerId])], chatWork: { agentId: workerId, at: now(), givenBy: next.managerId, pickedAt: now() },
+        ...(linked.local ? { takenBy: [...new Set([...(linked.takenBy || []), workerId])], startedAt: linked.startedAt || now() } : {}) });
+      // A waiting chat handoff enters the task's track only now, as it starts.
+      if (next.deferred && linked) { this.desk.enterTrack?.(linked.id, `given to ${next.workerName}`); this.desk.applyStepSignal?.(next.managerRunId || '', 'handoff', { who: next.workerName, toOwnerId: workerId, taskId: linked.id }); }
+    }
     try {
       const started = await this.desk.specialistTurn(workerId, { prompt, quiet: true });
       const runIdNow = started?.id || this.store.get('specialist', workerId)?.runId || '';
@@ -154,7 +193,8 @@ ${last}`);
     const age = stamp => at - Date.parse(stamp || 0);
     for (const task of this.tasks(item => !item.foreign && !item.remote && open.has(item.state))) {
       const fresh = this.store.get('team-task', task.id); if (!fresh || !open.has(fresh.state)) continue;
-      if (fresh.state === 'queued') { if (age(fresh.createdAt) > NUDGE_AFTER) await this.startNext(fresh.workerId).catch(() => {}); continue; }
+      // A waiting handoff is looked at every check (its task may have reached the front, also after a restart).
+      if (fresh.state === 'queued') { if (fresh.waitTurn || age(fresh.createdAt) > NUDGE_AFTER) await this.startNext(fresh.workerId).catch(() => {}); continue; }
       if (fresh.state !== 'working' || (fresh.runId && this.desk.live.has(fresh.runId))) continue;
       if (!fresh.nudgedAt) {
         if (age(fresh.startedAt || fresh.createdAt) < NUDGE_AFTER) continue;

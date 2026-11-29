@@ -118,28 +118,30 @@ export class LocalTasks {
   // The one task a free worker in this lane should take: the first takeable task in order (blocked ones are skipped, not started).
   firstInLane(agentId) { return this.laneList(agentId).find(task => this.takeable(task)) || null; }
   openBlockers(task) { return (task.blockedBy || []).map(id => this.store.get('task', id)).filter(blocker => blocker && blocker.status !== 'done'); }
-  // Who may hand a task on so that it counts: its owner, Rex Agent, an agent marked as a manager, or the person. For a task in
-  // nobody's line anyone may. A mark with no giver recorded is from before givers were kept and counts as the person's.
+  // Who may hand a task on so that it counts: its owner, its giver (who first put it in a line or properly handed it out), Rex
+  // Agent, an agent marked as a manager, or the person. For a task in nobody's line anyone may. A mark with no giver recorded is
+  // from before givers were kept and counts as the person's.
   validGiver(task, giver) {
     if (giver === undefined) return true;
     const owner = this.laneOf(task);
-    return !owner || giver === owner || giver === 'main' || giver === 'person' || Boolean(giver && this.store.get('specialist', giver)?.manager);
+    return !owner || giver === owner || giver === task.giver || giver === 'main' || giver === 'person' || Boolean(giver && this.store.get('specialist', giver)?.manager);
   }
-  // A real handoff of this task to this agent, from a valid giver: an open team task for it, an assignment to the agent's chat
-  // it did not pick itself, or a room lead passed to it.
+  // A real handoff of this task to this agent, from a valid giver other than the agent itself: an open team task for it (one still
+  // waiting for its turn does not count yet), an assignment to the agent's chat it did not pick itself, or a room lead passed to it.
   handedTo(agentId, task) {
     if (!agentId) return false;
     const work = task.chatWork, room = task.roomWork;
-    if (work?.agentId === agentId && !work.pickedAt && this.validGiver(task, work.givenBy)) return true;
+    if (work?.agentId === agentId && !work.pickedAt && work.givenBy !== agentId && this.validGiver(task, work.givenBy)) return true;
     if (room?.agentId === agentId && room.givenBy !== undefined && room.givenBy !== agentId && this.validGiver(task, room.givenBy)) return true;
-    return this.store.list('team-task').some(item => item.deskTaskId === task.id && item.workerId === agentId && ['queued', 'working', 'needs-manager'].includes(item.state) && this.validGiver(task, item.managerId));
+    return this.store.list('team-task').some(item => item.deskTaskId === task.id && item.workerId === agentId && item.managerId !== agentId && !(item.waitTurn && item.state === 'queued')
+      && ['queued', 'working', 'needs-manager'].includes(item.state) && this.validGiver(task, item.managerId));
   }
-  // The agent that handed this task on (and so may close it after a review): a team task, a chat assignment or a room pass it gave.
-  gaveHandoff(agentId, task) {
-    if (!agentId) return false;
-    if (task.chatWork?.givenBy === agentId || task.roomWork?.givenBy === agentId) return true;
-    return this.store.list('team-task').some(item => item.deskTaskId === task.id && item.managerId === agentId);
-  }
+  // The agent that first put this task in a line or properly handed it out. It may send it on (reviewer, QA, back) and close it
+  // once the work started; it never gets that right by giving a task to itself.
+  gaveHandoff(agentId, task) { return Boolean(agentId) && task.giver === agentId && this.laneOf(task) !== agentId; }
+  // Has anyone really started this task (a take, an In progress by whoever holds it, or a handed-over start)? Kept on the task
+  // across owner changes, so a giver can tell work that never began from work that went to review.
+  everStarted(task) { return Boolean(task?.startedAt) || Boolean((task?.takenBy || []).length); }
   // Has this agent really started the task: it took it (desk_take_task, in its chat or a room; kept in takenBy, so a reviewer
   // picking it up does not wipe the owner's start) and still holds it (owner, or a valid handoff).
   startedBy(agentId, task) {
@@ -147,11 +149,21 @@ export class LocalTasks {
     const took = (task.takenBy || []).includes(agentId) || (task.chatWork?.agentId === agentId && Boolean(task.chatWork.pickedAt));
     return took && (this.laneOf(task) === agentId || this.handedTo(agentId, task));
   }
+  // Is it this agent's turn on this task: it is the first ready task in the agent's own line, or one the agent already started
+  // (a review sent it back). A handoff that is not its turn waits (a waiting team task) and starts when it is.
+  turnOf(agentId, task) {
+    if (!agentId || !task || task.status === 'done') return false;
+    if (this.laneOf(task) !== agentId) return false;
+    return this.firstInLane(agentId)?.id === task.id || this.startedBy(agentId, task);
+  }
   // A new owner: the old owner's work marks go, so a task moved away is no longer "handed to" or "started by" the old owner.
   dropWorkMarks(task, owner) {
     const next = { ...task };
     if (next.chatWork && next.chatWork.agentId !== owner) delete next.chatWork;
-    if (Array.isArray(next.takenBy)) next.takenBy = next.takenBy.filter(id => id === owner);
+    if (Array.isArray(next.takenBy)) {
+      if (next.takenBy.length && !next.startedAt) next.startedAt = now();
+      next.takenBy = next.takenBy.filter(id => id === owner);
+    }
     return next;
   }
   // May this agent take this task now? Only the first takeable task in its own line. A task in another agent's line is never
@@ -197,22 +209,32 @@ export class LocalTasks {
   // Put a task into an agent's line at a 1-based position (1 = front, past the end = last). Only the moved task is checked: it
   // may not go before an open task it waits on, nor after an open task that waits on it. A finished task keeps its place; a
   // Backlog task placed in a line is scheduled (To do).
-  placeInLane(id, agentId, position, { by = 'a manager', action = 'placed', note = '' } = {}) {
+  // Where a task would go, checked before anything is written. At the end of a line (addToEnd) a task another task there waits
+  // on goes just before that waiting task instead, so giving someone the work their own task waits on always works.
+  planPlace(id, agentId, position, { beforeWaiting = false } = {}) {
     const task = this.get(id);
     if (task.status === 'done') throw new Error(`#${task.taskNumber} is done; a finished task is not moved.`);
     const lane = String(agentId || this.laneOf(task) || '');
     if (!lane) throw new Error('Name the agent whose line this task goes in.');
-    const from = this.laneOf(task);
     const others = this.laneList(lane).filter(item => item.id !== task.id);
-    const index = Number.isFinite(position) ? Math.max(0, Math.min(others.length, Math.round(position) - 1)) : others.length;
+    let index = Number.isFinite(position) ? Math.max(0, Math.min(others.length, Math.round(position) - 1)) : others.length;
+    if (beforeWaiting) { const waits = others.findIndex(item => (item.blockedBy || []).includes(task.id)); if (waits >= 0 && waits < index) index = waits; }
     const ordered = [...others.slice(0, index), task, ...others.slice(index)];
     for (const blocker of this.openBlockers(task)) {
       if (ordered.findIndex(item => item.id === blocker.id) > index) throw new Error(`#${task.taskNumber} waits on #${blocker.taskNumber}, so it cannot go before it in the line.`);
     }
     const waiting = ordered.slice(0, index).find(item => (item.blockedBy || []).includes(task.id));
     if (waiting) throw new Error(`#${waiting.taskNumber} waits on #${task.taskNumber}, so #${task.taskNumber} cannot go after it in the line.`);
+    return { task, lane, ordered, index };
+  }
+  // Put a task into an agent's line at a 1-based position (1 = front, past the end = last). Only the moved task is checked: it
+  // may not go before an open task it waits on, nor after an open task that waits on it. A finished task keeps its place; a
+  // Backlog task placed in a line is scheduled (To do).
+  placeInLane(id, agentId, position, { by = 'a manager', action = 'placed', note = '', beforeWaiting = false, patch = {} } = {}) {
+    const { task, lane, ordered } = this.planPlace(id, agentId, position, { beforeWaiting });
+    const from = this.laneOf(task);
     const scheduled = task.status === 'backlog' ? { status: 'todo', statusName: STATUS_NAMES.todo } : {};
-    this.resequence(lane, ordered, { moved: task.id, by, action: from && from !== lane ? `moved from ${from}'s line` : action, from, note, patch: scheduled });
+    this.resequence(lane, ordered, { moved: task.id, by, action: from && from !== lane ? `moved from ${from}'s line` : action, from, note, patch: { ...scheduled, ...patch } });
     return this.get(id);
   }
   // Front of its own line, just after the last task the agent is really on now (in progress), so a "do next" never cuts live work
@@ -225,8 +247,8 @@ export class LocalTasks {
   }
   // Add a task at the end of an agent's line: what an agent that is not a manager may do (new work for itself or another agent,
   // an unowned task, or its own task given on). It never puts anything ahead of work already waiting.
-  addToEnd(id, agentId, { by = 'an agent', note = '' } = {}) {
-    return this.placeInLane(id, agentId, Number.POSITIVE_INFINITY, { by, action: 'added at the end', note });
+  addToEnd(id, agentId, { by = 'an agent', note = '', patch = {} } = {}) {
+    return this.placeInLane(id, agentId, Number.POSITIVE_INFINITY, { by, action: 'added at the end', note, beforeWaiting: true, patch });
   }
   moveToAgent(id, agentId, { position = null, by = 'a manager', note = '' } = {}) {
     if (!agentId) throw new Error('Name the agent to move it to.');
