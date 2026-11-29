@@ -201,6 +201,14 @@ export class Specialists {
     if ((updated.model || '') !== (item.model || '') || updated.provider !== item.provider) this.syncRuns(updated);
     return updated;
   }
+  // The manager mark: this agent may set the task order (task graph). Not part of update(), so no agent sets it through the
+  // agent tools; only the person (dashboard) or Rex Agent on the person's word (desk_update_agent). Rex Agent is always one.
+  setManager(id, on) {
+    const item = this.get(id);
+    if (item.kind === 'main') return item;
+    const updated = { ...item, manager: Boolean(on), updatedAt: now() };
+    this.store.put('specialist', id, updated); return updated;
+  }
   // Renaming moves the card too; the run history and the project stay as they are.
   rename(id, name) {
     const item = this.get(id), { name: clean, slug } = this.checkName(name, id);

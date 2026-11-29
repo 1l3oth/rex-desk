@@ -84,78 +84,110 @@ export class LocalTasks {
   // --- Task graph: the order of all tasks (part 1, no screen) ---
   // Each agent has one ordered line (lane): Now, Next, Later. Managers and Rex Agent set the order; a free worker always takes
   // the first takeable task in its own line and never picks for itself. Every move is kept on the task in laneHistory, so the
-  // order is never a mystery. A task's lane is its explicit `lane` (set by a move) or, failing that, its assignee.
-  laneOf(task) { return String(task?.lane || task?.assignee || ''); }
+  // order is never a mystery. A task has one owner field, its assignee: that is its line. A move to another line changes the
+  // assignee; a new assignee set any other way clears the old place (laneRank), so an old order never overrides a new owner.
+  laneOf(task) { return String(task?.assignee || ''); }
   // Deterministic order within a lane: an explicit laneRank first (ascending), then urgent..low, then the oldest task first.
+  // A task never sits before an open task it waits on in the same line: by default it drops in just after that blocker, so the
+  // default order is always one a manager could have set, and an urgent blocked task never freezes unrelated moves.
   orderLane(tasks) {
     const rank = task => Number.isFinite(task?.laneRank) ? task.laneRank : Number.POSITIVE_INFINITY;
     const pr = task => PRIORITIES.indexOf(task?.priority || 'normal');
-    return [...tasks].sort((left, right) => rank(left) - rank(right) || pr(right) - pr(left)
-      || String(left.createdAt).localeCompare(String(right.createdAt)) || left.id.localeCompare(right.id));
+    const number = task => Number(String(task?.taskNumber || '').replace(/^L/, '')) || 0;
+    const sorted = [...tasks].sort((left, right) => rank(left) - rank(right) || pr(right) - pr(left)
+      || String(left.createdAt).localeCompare(String(right.createdAt)) || number(left) - number(right) || left.id.localeCompare(right.id));
+    const here = new Set(sorted.map(task => task.id)), placed = new Set(), ordered = [];
+    while (sorted.length) {
+      const ready = sorted.findIndex(task => (task.blockedBy || []).every(id => !here.has(id) || placed.has(id)));
+      const [next] = sorted.splice(ready < 0 ? 0 : ready, 1); // < 0 only for a loop, which checkLinks refuses
+      ordered.push(next); placed.add(next.id);
+    }
+    return ordered;
   }
-  // Open tasks in one agent's line, in order. Done tasks drop out of the line.
+  // Tasks in one agent's line, in order. Done tasks drop out, and Backlog tasks have no place yet (they wait in the drawer).
   laneList(agentId) {
     const id = String(agentId || ''); if (!id) return [];
-    return this.orderLane(this.all().filter(task => task.status !== 'done' && this.laneOf(task) === id));
+    return this.orderLane(this.all().filter(task => !['done', 'backlog'].includes(task.status) && this.laneOf(task) === id));
   }
-  // A task can start only when it is open and nothing it waits on is still open.
+  // A task can start only when it is To do or In progress and nothing it waits on is still open. Backlog (no place yet), Blocked
+  // and In review (waiting on someone else) are not takeable, and the line goes on past them.
   takeable(task) {
-    if (!task || task.status === 'done') return false;
-    return !(task.blockedBy || []).map(blocker => this.store.get('task', blocker)).some(blocker => blocker && blocker.status !== 'done');
+    if (!task || !['todo', 'in_progress'].includes(task.status)) return false;
+    return !this.openBlockers(task).length;
   }
   // The one task a free worker in this lane should take: the first takeable task in order (blocked ones are skipped, not started).
   firstInLane(agentId) { return this.laneList(agentId).find(task => this.takeable(task)) || null; }
   openBlockers(task) { return (task.blockedBy || []).map(id => this.store.get('task', id)).filter(blocker => blocker && blocker.status !== 'done'); }
-  // May this agent take this task now? A worker may take only the first task in its own line; anything else is refused with a
-  // plain reason. An empty line never refuses, so a fresh hand-off still works.
+  // A real handoff of this task to this agent: a manager or Rex Agent gave it (an open team task for it), or the person or a
+  // manager assigned it to the agent's chat without it picking it itself.
+  handedTo(agentId, task) {
+    if (task.chatWork?.agentId === agentId && !task.chatWork.pickedAt) return true;
+    return this.store.list('team-task').some(item => item.deskTaskId === task.id && item.workerId === agentId && ['queued', 'working', 'needs-manager'].includes(item.state));
+  }
+  // May this agent take this task now? Only the first takeable task in its own line. A task in another agent's line is never
+  // taken from it, unless it was really handed over. With nothing takeable in its own line, an agent may take an unowned task.
   canTake(agentId, taskId) {
-    const task = this.get(taskId);
-    if (task.status === 'done') return { ok: false, reason: `#${task.taskNumber} is already done.` };
+    const task = this.get(taskId), number = `#${task.taskNumber}`;
+    if (task.status === 'done') return { ok: false, reason: `${number} is already done.` };
+    if (task.status === 'backlog') return { ok: false, reason: `${number} is in the Backlog and has no place in a line yet. Ask a manager to schedule it.` };
+    if (task.status === 'blocked') return { ok: false, reason: `${number} is marked Blocked, so it cannot start yet.` };
+    if (task.status === 'in_review') return { ok: false, reason: `${number} is In review, waiting on its reviewer.` };
     const blocked = this.openBlockers(task);
-    if (blocked.length) return { ok: false, reason: `#${task.taskNumber} waits on ${blocked.map(item => `#${item.taskNumber}`).join(', ')}, so it cannot start yet.` };
+    if (blocked.length) return { ok: false, reason: `${number} waits on ${blocked.map(item => `#${item.taskNumber}`).join(', ')}, so it cannot start yet.` };
+    const owner = this.laneOf(task), handed = this.handedTo(agentId, task);
+    if (owner && owner !== agentId && !handed) {
+      const name = this.store.get('specialist', owner)?.name || (owner === 'main' ? 'Rex Agent' : owner);
+      return { ok: false, reason: `${number} is in ${name}'s line, not yours. Ask a manager to move it to you.` };
+    }
     const first = this.firstInLane(agentId);
-    if (first && first.id !== task.id) return { ok: false, reason: `The first task in your line is #${first.taskNumber} "${first.title}". Take that one, or ask a manager to move #${task.taskNumber} up the line (Do next).` };
+    if (first && first.id !== task.id && !handed) return { ok: false, reason: `The first task in your line is #${first.taskNumber} "${first.title}". Take that one, or ask a manager to move ${number} up the line (Do next).` };
     return { ok: true, task };
   }
-  // Write the lane order: every task in `ordered` gets its index as laneRank; the moved task gets its lane and one history line.
-  resequence(lane, ordered, { moved, by, action, from, note } = {}) {
+  // Write the lane order: only tasks whose place really changed are written; the moved task gets its owner and one history line.
+  resequence(lane, ordered, { moved, by, action, from, note, patch: extra = {} } = {}) {
     const at = now();
     ordered.forEach((task, index) => {
       const fresh = this.store.get('task', task.id); if (!fresh) return;
+      const isMoved = task.id === moved;
+      if (!isMoved && fresh.laneRank === index) return;
       const patch = { ...fresh, laneRank: index, updatedAt: at };
-      if (task.id === moved) {
-        patch.lane = lane;
+      if (isMoved) {
+        Object.assign(patch, extra, { assignee: lane });
+        delete patch.lane;
         const entry = { at, by: text(by || 'a manager', 60), action: text(action || 'moved', 60), from: from || '', to: lane, position: index + 1, note: text(note || '', 300) };
         patch.laneHistory = [...(Array.isArray(fresh.laneHistory) ? fresh.laneHistory : []), entry].slice(-200);
       }
       this.store.put('task', task.id, patch);
     });
   }
-  // Put a task into an agent's line at a 1-based position (1 = front, past the end = last). Refuses to place it before any open
-  // task it waits on that shares the same line.
+  // Put a task into an agent's line at a 1-based position (1 = front, past the end = last). Only the moved task is checked: it
+  // may not go before an open task it waits on, nor after an open task that waits on it. A finished task keeps its place; a
+  // Backlog task placed in a line is scheduled (To do).
   placeInLane(id, agentId, position, { by = 'a manager', action = 'placed', note = '' } = {}) {
     const task = this.get(id);
+    if (task.status === 'done') throw new Error(`#${task.taskNumber} is done; a finished task is not moved.`);
     const lane = String(agentId || this.laneOf(task) || '');
     if (!lane) throw new Error('Name the agent whose line this task goes in.');
     const from = this.laneOf(task);
     const others = this.laneList(lane).filter(item => item.id !== task.id);
     const index = Number.isFinite(position) ? Math.max(0, Math.min(others.length, Math.round(position) - 1)) : others.length;
     const ordered = [...others.slice(0, index), task, ...others.slice(index)];
-    const place = new Map(ordered.map((item, at) => [item.id, at]));
-    for (const item of ordered) for (const blockerId of (item.blockedBy || [])) {
-      const blocker = this.store.get('task', blockerId);
-      if (blocker && blocker.status !== 'done' && place.has(blockerId) && place.get(blockerId) > place.get(item.id))
-        throw new Error(`#${item.taskNumber} waits on #${blocker.taskNumber}, so it cannot go before it in the line.`);
+    for (const blocker of this.openBlockers(task)) {
+      if (ordered.findIndex(item => item.id === blocker.id) > index) throw new Error(`#${task.taskNumber} waits on #${blocker.taskNumber}, so it cannot go before it in the line.`);
     }
-    this.resequence(lane, ordered, { moved: task.id, by, action: from && from !== lane ? `moved from ${from}'s line` : action, from, note });
+    const waiting = ordered.slice(0, index).find(item => (item.blockedBy || []).includes(task.id));
+    if (waiting) throw new Error(`#${waiting.taskNumber} waits on #${task.taskNumber}, so #${task.taskNumber} cannot go after it in the line.`);
+    const scheduled = task.status === 'backlog' ? { status: 'todo', statusName: STATUS_NAMES.todo } : {};
+    this.resequence(lane, ordered, { moved: task.id, by, action: from && from !== lane ? `moved from ${from}'s line` : action, from, note, patch: scheduled });
     return this.get(id);
   }
-  // Front of its own line, just after any task an agent is really on now (in progress), so a "do next" never cuts live work.
-  nextPosition(lane) { const ordered = this.laneList(lane); let at = 0; while (at < ordered.length && ordered[at].status === 'in_progress') at += 1; return at + 1; }
+  // Front of its own line, just after the last task the agent is really on now (in progress), so a "do next" never cuts live work
+  // even when the running task is not at the front.
+  nextPosition(lane, except = '') { const ordered = this.laneList(lane).filter(item => item.id !== except); return ordered.findLastIndex(item => item.status === 'in_progress') + 2; }
   putNext(id, { by = 'a manager', note = '' } = {}) {
     const task = this.get(id), lane = this.laneOf(task);
     if (!lane) throw new Error(`#${task.taskNumber} is in no agent's line yet. Move it to an agent first.`);
-    return this.placeInLane(id, lane, this.nextPosition(lane), { by, action: 'to next', note });
+    return this.placeInLane(id, lane, this.nextPosition(lane, task.id), { by, action: 'to next', note });
   }
   moveToAgent(id, agentId, { position = null, by = 'a manager', note = '' } = {}) {
     if (!agentId) throw new Error('Name the agent to move it to.');
@@ -206,6 +238,8 @@ export class LocalTasks {
       if (open.length) throw new Error(`Still open: ${open.map(item => `#${item.taskNumber} ${item.title}`).join(', ')}. Finish those first, or pass force.`);
     }
     const updated = { ...task, ...fields, projectName: fields.projectSlug, updatedAt: now(), updatedBy: text(by, 60), ...(fields.status === 'done' && task.status !== 'done' ? { doneAt: now() } : {}) };
+    // A new owner set here (not through a line move) starts at its default place in the new line, never the old line's rank.
+    if (fields.assignee !== (task.assignee || '')) { delete updated.laneRank; delete updated.lane; }
     if (input.comment) updated.comments = [...(task.comments || []), { by: text(by, 60), text: text(input.comment, 4000), at: now() }].slice(-200);
     this.store.put('task', task.id, updated); return updated;
   }
