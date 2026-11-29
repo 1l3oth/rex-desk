@@ -258,3 +258,62 @@ test('a heavy chat that sat idle past the prompt cache starts fresh from its han
     assert.ok(store.get('run', run.id).handoffFile, 'and reads its handoff');
   } finally { await desk.shutdown(); store.close(); }
 });
+
+test('a long worker brief survives a resume unchanged; only the manager chat is capped', async () => {
+  const store = new Store(temporary('handoff-brief')), prompts = [];
+  const desk = new Desk(store, { root: temporary('handoff-brief-root'), runnerFactory: options => ({ async start(prompt) { prompts.push(prompt); options.event('agent-text', { text: 'ok' }); }, async interrupt() {} }) });
+  try {
+    const brief = `Start of the brief. ${'Step detail. '.repeat(400)}THE MIDDLE RULE. ${'More detail. '.repeat(400)}End of the brief.`;
+    const at = new Date().toISOString();
+    for (const role of ['worker', 'web', 'helper']) {
+      store.put('run', role, { id: role, role, provider: 'claude', state: 'finished', sessionId: 's1', instructions: brief, createdAt: at, updatedAt: at, endedAt: at });
+      await desk.resume(role, { prompt: 'Carry on.' });
+      const saved = store.get('run', role).instructions;
+      assert.ok(saved.startsWith(brief), `${role}: the whole brief is kept`); assert.match(saved, /THE MIDDLE RULE/);
+    }
+    store.put('run', 'manager', { id: 'manager', role: 'coordinator', main: true, provider: 'claude', state: 'finished', sessionId: 's2', instructions: brief, prompt: 'hi', createdAt: at, updatedAt: at, endedAt: at });
+    await desk.resume('manager', { prompt: 'Carry on.' });
+    assert.ok(store.get('run', 'manager').instructions.length <= 6000, 'the manager chat stays capped');
+  } finally { await desk.shutdown(); store.close(); }
+});
+
+test('a saved 200000 from the old default reads as the new 120k; Off, custom values and a 200000 chosen since are kept', () => {
+  const store = new Store(temporary('handoff-old-default'));
+  try {
+    store.put('config', 'main', { ...store.get('config', 'main'), handoffTokens: 200000 });
+    assert.equal(store.config().handoffTokens, 120000, 'an old saved 200000 is the new default');
+    store.saveConfig({ ...store.publicConfig() });
+    assert.equal(store.config().handoffTokens, 120000, 'saving the settings keeps the new default');
+    store.saveConfig({ ...store.publicConfig(), handoffTokens: 300000 }); assert.equal(store.config().handoffTokens, 300000);
+    store.saveConfig({ ...store.publicConfig(), handoffTokens: 0 }); assert.equal(store.config().handoffTokens, 0, 'Off stays off');
+    store.saveConfig({ ...store.publicConfig(), handoffTokens: 200000 }); assert.equal(store.config().handoffTokens, 200000, 'a 200000 picked now stays');
+    const desk = new Desk(store, { root: temporary('handoff-old-default-root'), runnerFactory: () => ({ async start() {}, async interrupt() {} }) });
+    assert.equal(desk.handoffLimit({ role: 'coordinator', main: true }), 80000, 'the manager chat stays at 80k');
+    desk.close?.();
+  } finally { store.close(); }
+});
+
+test('two messages to an idle heavy chat at once start one fresh session, and the second waits for it', async () => {
+  const store = new Store(temporary('handoff-twice')), prompts = [];
+  const desk = new Desk(store, { root: temporary('handoff-twice-root'), runnerFactory: options => ({ async start(prompt) { prompts.push(prompt); options.event('agent-text', { text: 'ok' }); }, async interrupt() {} }) });
+  try {
+    const agent = desk.specialists.create({ name: 'Builder', purpose: 'Builds the shop.' }), old = new Date(Date.now() - 60 * 60000).toISOString();
+    store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: agent.id, provider: 'claude', state: 'finished', sessionId: 's1', contextUsed: 90000, createdAt: old, updatedAt: old, endedAt: old });
+    await Promise.all([desk.resume('chat', { prompt: 'First message.' }), desk.resume('chat', { prompt: 'Second message.' })]);
+    assert.equal(store.events('chat', { visible: true }).filter(event => event.kind === 'chat-cleared').length, 1, 'one fresh start');
+    assert.equal(readdirSync(path.join(store.directory, 'handoffs')).length, 1, 'one handoff');
+    assert.ok((store.get('run', 'chat').queued || []).includes('Second message.'), 'the second message waits for the fresh session');
+  } finally { await desk.shutdown(); store.close(); }
+});
+
+test('a fresh start for a new task says it saves usage, not that the context was full', async () => {
+  const store = new Store(temporary('handoff-newtask'));
+  const desk = new Desk(store, { root: temporary('handoff-newtask-root'), runnerFactory: () => ({ async start() {}, async interrupt() {} }) });
+  try {
+    const agent = desk.specialists.create({ name: 'Builder', purpose: 'Builds the shop.' }), at = new Date().toISOString();
+    store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: agent.id, provider: 'claude', state: 'finished', sessionId: 's1', contextUsed: 60000, createdAt: at, updatedAt: at });
+    await desk.freshForTask({ ...agent, runId: 'chat' });
+    const cleared = store.events('chat', { visible: true }).find(event => event.kind === 'chat-cleared');
+    assert.match(cleared.text, /fresh chat for the new task to save usage/); assert.doesNotMatch(cleared.text, /nearly full/);
+  } finally { await desk.shutdown(); store.close(); }
+});

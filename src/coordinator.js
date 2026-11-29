@@ -1546,7 +1546,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
   async freshForTask(agent) {
     const run = agent?.runId ? this.store.get('run', agent.runId) : null;
     if (!run || run.external || this.live.has(run.id) || !['finished', 'needs_evidence'].includes(run.state)) return;
-    if (Number(run.contextUsed || 0) > 50000 && this.store.config().autoHandoff !== false) await this.freshStart(run.id, { reason: 'because a new task was handed to it' }).catch(() => {});
+    if (Number(run.contextUsed || 0) > 50000 && this.store.config().autoHandoff !== false) await this.freshStart(run.id, { reason: 'because a new task was handed to it', notice: 'Started a fresh chat for the new task to save usage. It reads a short handoff of this chat first.' }).catch(() => {});
   }
   handoffMidTurn(runId) {
     const run = this.store.get('run', runId), config = this.store.config(), tokens = this.handoffLimit(run, config);
@@ -2413,8 +2413,12 @@ ${asked}` : STUCK_PROMPT;
     // It starts fresh instead and reads its short handoff: a wake-up costs about 25k tokens, not the whole chat. Not while it writes its handoff.
     const idleMs = Date.now() - Date.parse(run.endedAt || run.updatedAt || 0);
     if (provider === 'claude' && run.provider === 'claude' && run.sessionId && !run.autoHandoff && !run.external && this.store.config().autoHandoff !== false
-      && Number(run.contextUsed || 0) > 40000 && idleMs > IDLE_CACHE_MS) {
-      await this.freshStart(runId, { reason: `automatically, because it sat idle for ${Math.round(idleMs / 60000)} minutes with ${kiloTokens(run.contextUsed)} tokens, and reopening that chat would cost far more than reading its handoff` });
+      && Number(run.contextUsed || 0) > 40000 && idleMs > IDLE_CACHE_MS && !this.starting?.has(runId)) {
+      // Marked as starting while it runs: a second message that arrives meanwhile waits in the queue for the fresh session
+      // instead of starting a second fresh session of its own.
+      (this.starting ||= new Set()).add(runId);
+      try { await this.freshStart(runId, { reason: `automatically, because it sat idle for ${Math.round(idleMs / 60000)} minutes with ${kiloTokens(run.contextUsed)} tokens, and reopening that chat would cost far more than reading its handoff` }); }
+      finally { this.starting.delete(runId); }
       run = this.run(runId);
     }
     if (run.specialistId && run.role === 'specialist') this.projectRules.guard(this.store.get('specialist', run.specialistId));
@@ -2464,7 +2468,9 @@ ${asked}` : STUCK_PROMPT;
     }
     this.patchRun(runId, { ...batchDone, modelFallback: undefined, replyTo: telegram || undefined, state: 'queued', provider, followUp: sameProvider ? skillCall(String(prompt).trim(), String(prompt).trim().startsWith('/') ? this.slashTools(run) : null) : '', sessionId: sameProvider ? run.sessionId : undefined, ...(!sameProvider ? { model: '', cardModel: undefined, modelPicked: undefined, profile: '', permissionMode: modesFor(provider).some(item => item.id === run.permissionMode) ? run.permissionMode : '' } : {}),
       ...(roomTurn !== undefined ? { roomTurn, roomPosted: false } : {}),
-      instructions: run.role === 'specialist' ? `${run.instructions || ''}${carried}` : growText(run.instructions, `${carried}${silent ? '' : `\nContinue from the recorded work and evidence. ${prompt}`}`), targetBranch: targetBranch || run.targetBranch, endedAt: null,
+      // Only the manager chat's instructions are capped (they grew with every briefing); for a worker, web or helper run they are the
+      // whole task brief, which is never cut.
+      instructions: run.role === 'specialist' ? `${run.instructions || ''}${carried}` : run.role === 'coordinator' ? growText(run.instructions, `${carried}${silent ? '' : `\nContinue from the recorded work and evidence. ${prompt}`}`) : `${run.instructions || ''}${carried}\nContinue from the recorded work and evidence. ${prompt}`, targetBranch: targetBranch || run.targetBranch, endedAt: null,
       ...runOptions({ ...picked, provider }, this.store), ...(picked.model ? { modelPicked: true } : {}), ...(run.role === 'coordinator' && !roomTurn ? { prompt: growText(run.prompt, `${carried}${silent ? '' : `\n${prompt}`}`) } : {}), execution: 'headless' });
     void this.drain(); return this.run(runId);
   }
