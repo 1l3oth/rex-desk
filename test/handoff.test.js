@@ -229,10 +229,32 @@ test('if the context is all but full, the cut goes ahead and the handoff lists t
     const folder = path.join(store.directory, 'handoffs'), handoff = readFileSync(path.join(folder, readdirSync(folder)[0]), 'utf8');
     assert.match(handoff, /sub-agent: audit the docs \(its output so far: D:\\work\\audit\.jsonl\)/);
   } finally { await desk.shutdown(); store.close(); }
+});
+
 test('the manager chat hands off at 80k at most, other chats at the setting, and a setting of Off stays off', () => {
   const store = new Store(temporary('handoff-limit')), desk = new Desk(store, { root: temporary('handoff-limit-root') });
   assert.equal(desk.handoffLimit({ role: 'coordinator', main: true }), 80000);
   assert.equal(desk.handoffLimit({ role: 'specialist' }), 120000);
   store.saveConfig({ ...store.publicConfig(), handoffTokens: 0 });
   assert.equal(desk.handoffLimit({ role: 'coordinator', main: true }), 0);
+});
+
+test('a heavy chat that sat idle past the prompt cache starts fresh from its handoff, a recent one carries on', async () => {
+  const store = new Store(temporary('handoff-idle')), prompts = [];
+  const desk = new Desk(store, { root: temporary('handoff-idle-root'), runnerFactory: options => ({ async start(prompt) {
+    prompts.push(prompt); options.event('context', { used: 60000 }); options.event('agent-text', { text: 'ok' });
+  }, async interrupt() {} }) });
+  try {
+    const run = await desk.startWebTask('fix the login page');
+    await waitFor(() => store.get('run', run.id)?.state === 'finished', 'the first turn');
+    store.put('run', run.id, { ...store.get('run', run.id), sessionId: 'abc', contextUsed: 60000, endedAt: new Date().toISOString() });
+    desk.live.delete(run.id);
+    await desk.resume(run.id, { prompt: 'again', silent: true });
+    await waitFor(() => store.get('run', run.id)?.state === 'finished', 'the quick turn');
+    assert.ok(!store.events(run.id, { visible: true }).some(event => event.kind === 'chat-cleared'), 'a recent chat is reopened as it is');
+    store.put('run', run.id, { ...store.get('run', run.id), sessionId: 'abc', contextUsed: 60000, endedAt: new Date(Date.now() - 20 * 60000).toISOString() });
+    await desk.resume(run.id, { prompt: 'after a long break', silent: true });
+    assert.ok(store.events(run.id, { visible: true }).some(event => event.kind === 'chat-cleared'), 'an idle heavy chat starts fresh');
+    assert.ok(store.get('run', run.id).handoffFile, 'and reads its handoff');
+  } finally { await desk.shutdown(); store.close(); }
 });
