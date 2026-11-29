@@ -546,11 +546,15 @@ function renderStage(full) {
   // Rex Agent's chat carries the setup checklist until everything is set up.
   if (ui.view.type === 'main') { model.banner = setupHtml(ctx) + (model.banner || ''); if (model.banner && !ui.accounts && !ui.setupAccounts) { ui.setupAccounts = true; void loadAccounts().then(() => renderAll()); } }
   const head = `<div class="stage-head"><button type="button" class="pane-toggle" data-pane="rail" aria-pressed="true" aria-label="${t`Show or hide the list`}" title="${t`Show or hide the list (Ctrl+B)`}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><rect class="fill" x="3" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55"/><path d="M9.5 4v16"/></svg></button><button class="m-menu" data-action="m-rail" aria-label="${t`Back to the list`}"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><div class="head-title"><h1>${esc(model.title)}</h1><span class="meta">${esc(model.meta || '')}</span>${model.chips || ''}</div><span class="spacer"></span><div class="head-actions">${model.composer && ['run', 'main', 'room'].includes(ui.view.type) ? readAloudButton(draftKey()) + voiceModeButton(draftKey()) : ''}${model.actions || ''}</div><button type="button" class="pane-toggle" data-pane="side" aria-pressed="true" aria-label="${t`Show or hide the side panel`}" title="${t`Show or hide the side panel (Ctrl+.)`}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><rect class="fill" x="14.5" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55"/><path d="M14.5 4v16"/></svg></button></div>`;
+  // Someone typing in this chat's message box is never redrawn from nothing: a whole redraw replaced the box, so the phone
+  // keyboard closed and the caret jumped. Their own chat is already on screen, so its feed is patched instead.
+  const box = document.getElementById('draft');
+  if (full && box && document.activeElement === box && ui.stageKey === draftKey() && model.composer) full = false;
   // A view that needs the message box always gets it, even when an earlier view had none.
   if (full || !document.getElementById('feed') || Boolean(model.composer) !== Boolean(document.getElementById('composer'))) {
     stage.innerHTML = `<div class="stage-main"><div><div id="head">${head}</div><div id="members">${model.members || ''}</div></div><div id="banner"></div><div class="feed" id="feed"><div class="feed-inner" id="feed-inner"></div><div class="feed-inner live-reply" id="live-reply" aria-live="polite"></div></div>${model.composer ? composerHtml(ctx, model) : '<div></div>'}${model.top ? '' : `<button type="button" class="to-end" id="to-end" hidden aria-label="${t`Go to the newest messages`}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg><span class="to-end-new">${t`New messages`}</span></button>`}</div><aside class="side" id="side"></aside>`;
-    ui.stick = !model.top; redrawAttachments(ctx); if (model.top) document.getElementById('feed').scrollTop = 0;
-  } else { document.getElementById('head').innerHTML = head; const slot = document.getElementById('members'); if (!slot.contains(document.activeElement) && !pickerOpen()) slot.innerHTML = model.members || ''; }
+    ui.stageKey = draftKey(); ui.stick = !model.top; redrawAttachments(ctx); if (model.top) document.getElementById('feed').scrollTop = 0;
+  } else { const headSlot = document.getElementById('head'); if (headSlot.dataset.html !== head) { headSlot.innerHTML = head; headSlot.dataset.html = head; } const slot = document.getElementById('members'); if (!slot.contains(document.activeElement) && !pickerOpen()) slot.innerHTML = model.members || ''; }
   // The hint in the message box follows the AI picked under it without redrawing what is typed.
   const draftBox = document.getElementById('draft'); if (draftBox && model.composer?.placeholder && draftBox.placeholder !== model.composer.placeholder) draftBox.placeholder = model.composer.placeholder;
   document.getElementById('feed').className = `feed ${model.feedClass || ''}`;
@@ -743,7 +747,9 @@ async function refresh({ full = false } = {}) {
     // This chat's own messages, fetched straight away and drawn the moment they arrive, without waiting for the whole /state.
     const early = (view.type === 'run' || view.type === 'main') && msgRunId
       ? api(`/runs/${msgRunId}/messages${historyQuery(msgRunId)}`, { timeout: 15000 }).then(events => {
-          if (view === ui.view && Array.isArray(events)) { ui.events.set(msgRunId, events); cacheMessages(msgRunId, events); ui.loadedKey = `${view.type}:${view.id || ''}`; renderAll(true); }
+          // Drawn like the refresh that asked for it: only a chat being opened is drawn whole. A live update (every few hundred ms
+          // while an agent replies) patches the feed, so the message box, its text and the phone keyboard stay as they are.
+          if (view === ui.view && Array.isArray(events)) { ui.events.set(msgRunId, events); cacheMessages(msgRunId, events); ui.loadedKey = `${view.type}:${view.id || ''}`; renderAll(full); }
           return events;
         }).catch(() => null)
       : null;
