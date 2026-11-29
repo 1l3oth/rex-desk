@@ -704,7 +704,7 @@ function renderAll(full = false) {
   renderStage(full);
   if (ui.profileId) { if ((ui.snap.specialists || []).some(item => item.id === ui.profileId)) drawProfile(); else closeProfile(); }
   fillWorktreeEmbeds(ctx);
-  if (ui.view.type === 'project' && (ui.projectTab || 'playbook') === 'playbook') queueMicrotask(() => centerTrack());
+  if (ui.view.type === 'task' || (ui.view.type === 'project' && (ui.projectTab || 'playbook') === 'playbook')) queueMicrotask(() => centerTrack());
   if (ui.view.type === 'worktrees' && ui.view.id && ui.wtFocused !== ui.view.id) { const card = document.querySelector(`.wt-page [data-wt-id="${CSS.escape(ui.view.id)}"]`); if (card) { ui.wtFocused = ui.view.id; card.classList.add('focus'); card.scrollIntoView({ block: 'center' }); } }
 }
 
@@ -718,6 +718,11 @@ async function loadView(early = null) {
     } else if (type === 'room') {
       const room = ui.snap.rooms.find(item => item.id === id);
       if (room && ui.infoOpen !== false && ['activity', 'subagents', 'team', 'terminal'].includes(ui.sideTab)) await Promise.all(roomRunIds(ui, room).map(async runId => ui.events.set(runId, await api(`/runs/${runId}/messages`).catch(() => []))));
+    } else if (type === 'task') {
+      // The task's own playbook, so its page can show the one timeline the island and Playbook page use. Kept keyed by project
+      // slug; a task with no project or no saved track clears it, and the page then shows no timeline.
+      const task = (ui.snap.tasks || []).find(item => item.id === id), slug = task?.projectSlug || '';
+      ui.taskPlaybook = slug ? await api(`/playbook?project=${encodeURIComponent(slug)}`).catch(() => null) : null;
     } else if (type === 'net') { await loadNet(ctx);
     } else if (type === 'exp') { if (expTab(ui) === 'a2a') await loadNet(ctx);
     } else if (type === 'market') { await loadMarket(ctx);

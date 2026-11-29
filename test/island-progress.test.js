@@ -35,9 +35,10 @@ test('progress() lists one entry per task an agent works now, with its track, st
   assert.equal(prog[0].activity.verb, 'Testing');
   assert.equal(prog[0].playbook.steps.length, steps.length, 'it carries the whole track for the one component');
 
-  // Honest: a task on no step is still listed, but with no step id (the track then shows "Working").
+  // Honest: a task on no tracked step still shows one clear current step, worked out from the agent's role on the playbook
+  // (the first step this agent owns, else the first step), so the island never shows a row of empty dots.
   store.put('task', task.id, { ...store.get('task', task.id), step: '' });
-  assert.equal(desk.progress()[0].stepId, '');
+  assert.equal(desk.progress()[0].stepId, steps[0].id, 'an untracked step falls back to the first step the agent owns');
 
   // The switch off hides all progress.
   store.saveConfig({ ...store.publicConfig(), showTaskProgress: false });
@@ -47,6 +48,35 @@ test('progress() lists one entry per task an agent works now, with its track, st
   store.saveConfig({ ...store.publicConfig(), showTaskProgress: true });
   store.put('run', run, { ...store.get('run', run), state: 'finished' });
   assert.deepEqual(desk.progress(), []);
+});
+
+test('progress() shows the team task an agent is really on now, not its chat session stale current task', async () => {
+  const { desk, store } = setup();
+  const manager = desk.specialists.create({ name: 'Manager', projectSlug: 'shop' });
+  const dev = desk.specialists.create({ name: 'Dev', projectSlug: 'shop' });
+  const steps = desk.memory.playbook('shop').steps;
+  // The agent's chat still points at an old task (its stale "current task").
+  const old = await desk.localTasks.create({ title: 'Old workflow task', project: 'shop' });
+  store.put('task', old.id, { ...store.get('task', old.id), chatWork: { agentId: dev.id, at: now(), pickedAt: now() } });
+  const run = 'dev-run';
+  store.put('run', run, { id: run, role: 'specialist', specialistId: dev.id, state: 'running', activity: { verb: 'Running a command', at: now() } });
+
+  // A desk_team_task handoff linked to a real Rex Desk task: the island must show THAT task and its step.
+  const real = await desk.localTasks.create({ title: 'Island hotfix', project: 'shop' });
+  desk.localTasks.moveStep(real.id, steps[2].id, { steps });
+  store.put('team-task', 'tt-1', { id: 'tt-1', managerId: manager.id, workerId: dev.id, workerName: 'Dev', title: '#9 Island hotfix', deskTaskId: real.id, state: 'working', runId: run, startedAt: now(), createdAt: now() });
+  let prog = desk.progress();
+  assert.equal(prog.length, 1, 'one entry for the one working agent, not both tasks');
+  assert.equal(prog[0].taskId, real.id, 'the team task wins over the chat stale current task');
+  assert.equal(prog[0].stepId, steps[2].id, 'with the real task step');
+
+  // A bare handoff (no linked Rex Desk task): show its title, working, and no track (no empty dots).
+  store.put('team-task', 'tt-1', { ...store.get('team-task', 'tt-1'), deskTaskId: '' });
+  prog = desk.progress();
+  assert.equal(prog.length, 1);
+  assert.equal(prog[0].title, '#9 Island hotfix', 'the handoff title is shown');
+  assert.equal(prog[0].stepId, '', 'a bare handoff is on no step');
+  assert.equal(prog[0].playbook.steps.length, 0, 'and carries no track, so the island shows a plain Working with no dots');
 });
 
 test('progress() leaves out a queued run: the island shows only work that has really started', async () => {

@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { useLanguage } from '../public/i18n.js';
+import { taskTrack, renderTrack } from '../public/chat-playbook.js';
+
+useLanguage('en', {});
+const read = file => readFileSync(new URL(`../public/${file}`, import.meta.url), 'utf8');
+const esc = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const steps = [
+  { id: 'plan', name: 'Plan', owner: 'agent', doneWhen: 'the plan is agreed' },
+  { id: 'build', name: 'Build', owner: 'agent', doneWhen: 'the tests pass' },
+  { id: 'review', name: 'Review', owner: 'reviewer', doneWhen: 'the reviewer approves' },
+  { id: 'ok', name: 'Your OK', owner: 'you', doneWhen: 'you approve' },
+];
+const book = { slug: 'shop', source: 'default', steps };
+const localTask = extra => ({ id: 'local:1', taskNumber: 'L1', title: 'Fix the login', status: 'in_progress', projectSlug: 'shop', ...extra });
+const track = (task, playbook = book) => taskTrack({ esc, ui: { taskPlaybook: playbook } }, task);
+
+test('a task page shows the one timeline: full step names, the current step and its plain done-when, never an id', () => {
+  const html = track(localTask({ step: 'build', stepRound: 1 }));
+  assert.match(html, /tp-track/, 'the timeline section is on the page');
+  assert.match(html, /Plan/); assert.match(html, /Build/); assert.match(html, /Your OK/);
+  assert.match(html, /pbt-step current" aria-current="step".*Build/s, 'Build is the current step');
+  assert.match(html, /tp-track-next.*the tests pass/s, "the current step's done-when guides what happens next");
+  assert.doesNotMatch(html, /\bbuild\b(?![ -])/, 'the raw step id is never shown');
+});
+
+test('a task sent back shows Round 2 on the current step', () => {
+  assert.match(track(localTask({ step: 'build', stepRound: 2 })), /pbt-round">Round 2</);
+});
+
+test('a Your OK step marks the person as the owner', () => {
+  assert.match(track(localTask({ step: 'ok', stepRound: 1 })), /pbt-av you"[^>]*>Y</);
+});
+
+test('a task not on a step shows a quiet line, never a false "Working" on the card', () => {
+  const html = track(localTask({ status: 'todo', step: '' }));
+  assert.match(html, /tp-track/, 'the steps still show as a quiet overview');
+  assert.match(html, /Not on a step yet\./);
+  assert.doesNotMatch(html, /aria-current/, 'nothing is highlighted');
+  assert.doesNotMatch(html, /Working/, 'a not-started task is not called working');
+});
+
+test('a finished task says so and highlights no step', () => {
+  const html = track(localTask({ status: 'done', step: 'ok' }));
+  assert.match(html, /This task is finished\./);
+  assert.doesNotMatch(html, /aria-current/);
+});
+
+test('the island track marks one clear current step, checks the done ones, and draws no empty dots when the step is unknown', () => {
+  const known = renderTrack(book, { stepId: 'review' }, esc);
+  assert.match(known, /pbt-step current" aria-current="step"[^<]*<span class="pbt-dot"[^>]*><\/span><span class="pbt-name">Review/, 'the current step is marked');
+  assert.match(known, /pbt-step done" data-done="1"/, 'steps behind the current one are checked as done');
+  assert.equal((known.match(/pbt-step /g) || []).length, steps.length, 'a known track draws every step');
+
+  // Unknown step, not the Playbook-page overview: one plain "Working" and NO row of empty dots.
+  const unknown = renderTrack(book, {}, esc);
+  assert.match(unknown, /pbt-working">Working/, 'it says Working in plain words');
+  assert.doesNotMatch(unknown, /pbt-step /, 'and draws no step dots at all');
+
+  // The Playbook-page overview (definition mode) still lists every step, quietly, with nothing current.
+  const overview = renderTrack(book, { definition: true }, esc);
+  assert.equal((overview.match(/pbt-step /g) || []).length, steps.length);
+  assert.doesNotMatch(overview, /aria-current|pbt-working/, 'the overview highlights nothing and shows no Working label');
+});
+
+test('a task with no playbook, or whose project differs, shows no timeline', () => {
+  assert.equal(track(localTask({ step: 'build' }), null), '', 'no playbook, no timeline');
+  assert.equal(track(localTask({ step: 'build' }), { slug: 'other', source: 'default', steps }), '', 'a stale playbook for another project never shows');
+  assert.equal(track(localTask({ step: 'build' }), { slug: 'shop', source: 'default', steps: [] }), '', 'an empty track shows nothing');
+});
+
+test('both task stages render the timeline, and the page loads and centers it', () => {
+  const rooms = read('chat-rooms.js');
+  assert.match(rooms, /import \{ taskTrack \} from '\/chat-playbook\.js'/);
+  assert.equal((rooms.match(/\$\{taskTrack\(ctx, task\)\}/g) || []).length, 2, 'both the tracker-task page and the Rex Desk task page show it');
+  const chat = read('chat.js');
+  assert.match(chat, /ui\.taskPlaybook = slug \? await api\(`\/playbook\?project=/, 'the task page loads its project playbook');
+  assert.match(chat, /ui\.view\.type === 'task' \|\|.*centerTrack/, 'the current step is centered on the task page too');
+  assert.match(read('playbook.css'), /\.tp-track \.pbt\{border:1px solid var\(--line\)/, 'the card timeline is boxed in the native style');
+});
+
+test('in Khmer the default step names and the status lines are translated', () => {
+  useLanguage('km', JSON.parse(read('i18n/km.json')));
+  try {
+    assert.doesNotMatch(track(localTask({ status: 'todo', step: '' })), /Not on a step yet\.|>Build</, 'the quiet line and default names are translated');
+    assert.doesNotMatch(track(localTask({ step: 'build' })), />Build<|the tests pass/, 'a current step and its done-when are translated');
+  } finally { useLanguage('en', {}); }
+});

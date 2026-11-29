@@ -44,16 +44,38 @@ export function renderTrack(playbook, state = {}, esc = value => value) {
   const steps = (playbook && playbook.steps) || [];
   const index = state.stepId ? steps.findIndex(step => step.id === state.stepId) : -1;
   const known = index >= 0;
-  const row = steps.map((step, i) => {
+  // A known step marks exactly one current step (filled accent dot, bold name) and checks the steps behind it. When the step is
+  // truly unknown, no dots are drawn at all (an empty row of dots reads as "nowhere"); only a plain "Working" shows. Definition
+  // mode (the Playbook page header) still lists every step as a quiet overview with nothing highlighted.
+  const draw = known || state.definition;
+  const row = draw ? steps.map((step, i) => {
     const phase = !known ? 'todo' : i < index ? 'done' : i === index ? 'current' : 'todo';
     const round = i === index && Number(state.round) > 1 ? `<span class="pbt-round">${esc(t`Round ${Number(state.round)}`)}</span>` : '';
     const owner = i === index ? ownerAvatar(step.owner, esc) : '';
-    return `<li class="pbt-step ${phase}"${phase === 'current' ? ' aria-current="step"' : ''}><span class="pbt-dot" aria-hidden="true"></span><span class="pbt-name">${esc(stepText(step.name))}</span>${round}${owner}</li>`;
-  }).join('');
-  // On a task, an unknown step reads as "Working" with no highlight. As a plain track overview (the Playbook page header),
-  // definition mode shows the step names with nothing highlighted and no "Working" label.
-  const working = known || state.definition ? '' : `<span class="pbt-working">${esc(t`Working`)}${state.activity ? ` · ${esc(state.activity)}` : ''}</span>`;
+    const check = phase === 'done' ? ' data-done="1"' : '';
+    return `<li class="pbt-step ${phase}"${phase === 'current' ? ' aria-current="step"' : ''}${check}><span class="pbt-dot" aria-hidden="true"></span><span class="pbt-name">${esc(stepText(step.name))}</span>${round}${owner}</li>`;
+  }).join('') : '';
+  const working = draw ? '' : `<span class="pbt-working">${esc(t`Working`)}${state.activity ? ` · ${esc(state.activity)}` : ''}</span>`;
   return `<div class="pbt${known ? '' : ' unknown'}" role="group" aria-label="${esc(t`Task progress`)}" data-current="${known ? index : ''}">${working}<ol class="pbt-steps">${row}</ol></div>`;
+}
+
+// The task timeline on a task's own page (the task card): the same one track the island and the Playbook page use, so where a
+// task stands reads the same everywhere. It shows where this task is now (which step, who owns it, round 2 when a step is
+// re-entered) and the plain "done when" line of the current step, so a beginner reads what has to happen next without jargon. A
+// task on no step shows the steps as a quiet overview with one plain line (never a false "working"); no playbook shows nothing.
+// ctx.ui.taskPlaybook is the project's playbook loaded when the task page opens (keyed by slug); task carries step and stepRound.
+export function taskTrack(ctx, task) {
+  const esc = ctx.esc, book = ctx.ui.taskPlaybook;
+  if (!book || book.slug !== (task.projectSlug || '') || !((book.steps || []).length)) return '';
+  const translate = book.source ? book.source === 'default' : true;
+  const tr = value => translate ? stepText(value) : String(value || '');
+  const steps = book.steps, done = task.status === 'done';
+  const current = !done && task.step ? steps.find(step => step.id === task.step) : null;
+  const state = current ? { stepId: current.id, round: task.stepRound } : { definition: true };
+  const caption = current
+    ? (current.doneWhen ? `<p class="tp-track-next"><span>${t`Done when`}</span> ${esc(tr(current.doneWhen))}</p>` : '')
+    : `<p class="tp-track-next tp-track-quiet">${done ? t`This task is finished.` : t`Not on a step yet.`}</p>`;
+  return `<section class="tp-sec tp-track"><h3>${t`Progress`}</h3>${renderTrack(book, state, esc)}${caption}</section>`;
 }
 
 // Center the current step on a narrow pane, after a render. Called from chat.js afterRender.

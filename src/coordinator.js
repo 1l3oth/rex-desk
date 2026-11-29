@@ -315,7 +315,9 @@ export class Desk {
       const agentId = this.runAgentId(run.id), act = this.activityOf(run.id);
       const activity = act ? { verb: act.verb, at: act.at } : null;
       const team = this.activeTeamTask(run.id, agentId);
-      const taskId = (team && team.deskTaskId) || this.sessionTask(run.id);
+      // A running handoff always wins: use its linked Rex Desk task if it has one, else show the handoff itself (no stale
+      // fallback). Only with no running handoff does the chat's own current task show.
+      const taskId = team ? (team.deskTaskId || '') : this.sessionTask(run.id);
       const task = taskId ? this.store.get('task', taskId) : null;
       const live = task?.local && task.status !== 'done';
       // A handoff with no open Rex Desk task behind it (e.g. the island hotfix): show its title, working, no track.
@@ -330,7 +332,7 @@ export class Desk {
       const steps = this.memory.playbook(task.projectSlug || '').steps, cur = this.localTasks.taskStep(task, steps);
       let stepId = cur.found ? cur.id : '';
       if (!stepId && steps.length) { const owned = steps.find(step => this.stepOwnerIs(step, agentId)); stepId = (owned || steps[0]).id; }
-      out.push({ runId: run.id, taskId, agentId, title: String((team && team.title) || task.title || ''), number: task.taskNumber || '', projectSlug: task.projectSlug || '',
+      out.push({ runId: run.id, taskId, agentId, title: String(task.title || ''), number: task.taskNumber || '', projectSlug: task.projectSlug || '',
         playbook: { steps }, stepId, round: cur.round, activity, changedAt: run.activity?.at || task.updatedAt || run.updatedAt || now() });
     }
     return out.sort((a, b) => String(b.changedAt).localeCompare(String(a.changedAt)));
