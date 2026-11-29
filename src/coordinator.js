@@ -2056,7 +2056,7 @@ ${asked}` : STUCK_PROMPT;
       loop.prompt ? `What the person wants you to do on each check: ${loop.prompt}` : '',
       `1. Read your tasks with desk_tasks. Yours are the Rex Desk tasks given to you or to nobody on ${agent.projectSlug}, and the issues from your task sources.`,
       '2. Skip tasks that are done, blocked, waiting for the person, or already given to another agent.',
-      `3. If one needs work, pick the most important (priority, then due date) and take it with desk_take_task and do it right here, following the ${agent.projectSlug} workflow, testing it and sharing the evidence.`,
+      `3. If one needs work, take the first ready task in your line (desk_lane shows your line in order; Rex Desk tasks are taken in that order) with desk_take_task and do it right here, following the ${agent.projectSlug} workflow, testing it and sharing the evidence. Never pick a later one; Rex Agent or a manager changes the order.`,
       '4. If nothing needs you, reply exactly "Nothing new." and stop. In a loop check, ask the person only when a task cannot move without them.',
       'Pace yourself: do one task per check, then stop; the next check comes by itself. If the same step fails twice, stop, write one line on why, and leave it for the next check or the person.',
       loop.hours.on ? `Your work hours are ${loop.hours.start} to ${loop.hours.end}. Do not start a big new piece of work in the last half hour; leave it for the next shift.` : '',
@@ -2247,10 +2247,14 @@ ${asked}` : STUCK_PROMPT;
   // chat, the way the person says. callerRunId: the agent took the task in the chat it is talking in, so it simply carries on there.
   async assignTask({ specialistId, taskId, roomId = '', instructions = '', callerRunId = '', giverRunId = '', pick = false }) {
     const agent = this.specialists.get(specialistId);
+    // A take (desk_take_task) is kept on a Rex Desk task: the task order then knows this agent really started it.
+    if (pick) { const taken = this.store.get('task', taskId); if (taken?.local) this.store.put('task', taskId, { ...taken, takenBy: [...new Set([...(taken.takenBy || []), agent.id])] }); }
     if (roomId) return this.shareTask({ taskId, add: [agent.id], roomId, instructions, pick });
     const task = this.task(taskId), number = task.taskNumber || task.externalId || '', name = await this.englishName(taskId).catch(() => task.title);
     // pick: an explicit start (desk_take_task) stamps pickedAt, so this becomes the session's current task over any older open one.
-    this.store.put('task', taskId, { ...this.task(taskId), team: [...new Set([agent.id, ...(task.team || [])])], chatWork: { agentId: agent.id, at: now(), ...(pick ? { pickedAt: now() } : {}) } });
+    // givenBy: who handed it over (an agent, or the person), so the task order can tell a real handoff from an agent helping itself.
+    const givenBy = pick ? agent.id : giverRunId ? this.team.agentOf(giverRunId) : 'person';
+    this.store.put('task', taskId, { ...this.task(taskId), team: [...new Set([agent.id, ...(task.team || [])])], chatWork: { agentId: agent.id, at: now(), givenBy, ...(pick ? { pickedAt: now() } : {}) } });
     // The task is handed to this agent: enter the track if it is new here, then move a handoff step forward if this agent owns the next one.
     this.enterTrack(taskId, `given to ${agent.name}`);
     this.applyStepSignal(giverRunId || '', 'handoff', { who: agent.name, toOwnerId: agent.id, taskId });
@@ -2281,7 +2285,9 @@ ${asked}` : STUCK_PROMPT;
     for (const id of add) if (!team.includes(id)) team.push(id);
     const lead = pass || (team.includes(task.roomWork?.agentId) ? task.roomWork.agentId : team[0]);
     // pick (a room take, or a pass handing the lead on): stamp pickedAt so the lead's room session is current on this task.
-    this.store.put('task', taskId, { ...this.task(taskId), roomWork: { agentId: lead, roomId: room, at: now(), ...(pick || pass ? { pickedAt: now() } : {}) }, team });
+    // givenBy: who passed the lead on (an agent, or the person), kept while the lead stays, so the task order sees a real handoff.
+    const givenBy = pass ? (from || 'person') : task.roomWork?.agentId === lead ? task.roomWork.givenBy : undefined;
+    this.store.put('task', taskId, { ...this.task(taskId), roomWork: { agentId: lead, roomId: room, at: now(), ...(givenBy !== undefined ? { givenBy } : {}), ...(pick || pass ? { pickedAt: now() } : {}) }, team });
     // The lead agent (a pass hands it to a new one) enters the track if new, then a handoff step moves on when the lead owns the next step.
     this.enterTrack(taskId, `in ${this.rooms.room(room)?.name || 'room'}`);
     this.applyStepSignal('', 'handoff', { who: this.specialists.get(lead)?.name || 'an agent', toOwnerId: lead, taskId });

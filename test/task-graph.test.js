@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -133,14 +133,17 @@ function callers(store, desk) {
     external: { role: 'external' } };
 }
 
-test('review 1: only the real Rex Agent run counts as Rex Agent; a worker run with no agent or an outside connection is refused', async () => {
+test('review 1: only the real Rex Agent run counts as Rex Agent; an outside app is told to ask Rex Agent, not a manager', async () => {
   const { desk, store } = setup();
   const who = callers(store, desk);
   const task = await desk.localTasks.create({ title: 'Fix', project: 'shop', assignee: 'builder' });
   for (const scope of [who.anonymous, who.external]) {
     const result = await call(desk, scope, 'desk_lane', { action: 'next', task: task.taskNumber });
-    assert.match(result.error, /Only a manager agent or Rex Agent/);
+    assert.match(result.error, /changed inside Rex Desk\. Ask Rex Agent/);
+    assert.doesNotMatch(result.error, /your manager/);
   }
+  assert.match((await call(desk, who.external, 'desk_update_task', { taskId: task.taskNumber, status: 'done' })).error, /Ask Rex Agent there/);
+  assert.match((await call(desk, who.external, 'desk_create_task', { title: 'From outside', project: 'shop', assignTo: 'builder' })).error, /Ask Rex Agent there/);
   assert.ok((await call(desk, who.rex, 'desk_lane', { action: 'next', task: task.taskNumber })).data, 'Rex Agent sets the order');
   assert.match((await call(desk, who.anonymous, 'desk_lane', { action: 'read' })).error, /Name the agent/, 'nobody has no line of its own');
 });
@@ -150,7 +153,7 @@ test('review 2: a manager is an agent marked on its card, never one that merely 
   const who = callers(store, desk);
   const task = await desk.localTasks.create({ title: 'Fix', project: 'shop', assignee: 'builder' });
   store.put('team-task', 'old', { id: 'old', managerId: who.builder.id, workerId: who.boss.id, state: 'done' });
-  assert.match((await call(desk, who.worker, 'desk_lane', { action: 'next', task: task.taskNumber })).error, /Only a manager/, 'giving a team task does not make a manager');
+  assert.match((await call(desk, who.worker, 'desk_lane', { action: 'next', task: task.taskNumber })).error, /Only Rex Agent or a manager/, 'giving a team task does not make a manager');
   assert.match((await call(desk, who.manager, 'desk_update_agent', { agent: 'Boss', manager: true })).error, /Only Rex Agent/, 'an agent cannot mark itself');
   assert.match((await call(desk, who.worker, 'desk_update_agent', { agent: 'Builder', manager: true })).error, /Only Rex Agent/);
   desk.specialists.update(who.builder.id, { manager: true });
@@ -160,35 +163,160 @@ test('review 2: a manager is an agent marked on its card, never one that merely 
   assert.ok((await call(desk, who.manager, 'desk_lane', { action: 'next', task: task.taskNumber })).data, 'a marked manager sets the order');
 });
 
-test('review 3: priority, blockers, status and owner changes that reorder a line need a manager; own current task progress still works', async () => {
+test('review 3: a worker cannot raise priority, remove a blocker or move another agent\'s task; Rex Agent can', async () => {
   const { desk, store } = setup();
   const who = callers(store, desk);
-  const mine = await desk.localTasks.create({ title: 'Mine now', project: 'shop', assignee: 'builder', priority: 'high' });
   const later = await desk.localTasks.create({ title: 'Mine later', project: 'shop', assignee: 'builder' });
   const theirs = await desk.localTasks.create({ title: 'Boss line', project: 'shop', assignee: 'boss' });
-  const loose = await desk.localTasks.create({ title: 'Loose', project: 'shop' });
-  const refused = async args => assert.match((await call(desk, who.worker, 'desk_update_task', args)).error, /Only a manager agent or Rex Agent/, JSON.stringify(args));
+  const refused = async args => assert.match((await call(desk, who.worker, 'desk_update_task', args)).error, /Only Rex Agent or a manager agent/, JSON.stringify(args));
   await refused({ taskId: later.taskNumber, priority: 'urgent' });
-  await refused({ taskId: later.taskNumber, status: 'in_progress' });
   await refused({ taskId: theirs.taskNumber, status: 'done' });
   await refused({ taskId: theirs.taskNumber, assignTo: 'builder' });
-  await refused({ taskId: loose.taskNumber, assignTo: 'builder' });
   const blocked = await desk.localTasks.create({ title: 'Waits', project: 'shop', assignee: 'builder', blockedBy: [later.id] });
   await refused({ taskId: blocked.taskNumber, blockedBy: [] });
-  // Normal progress on the task it is on now works, and so do changes that reorder nothing.
-  assert.equal((await call(desk, who.worker, 'desk_update_task', { taskId: mine.taskNumber, status: 'in_progress' })).data.status, 'in_progress');
-  assert.equal((await call(desk, who.worker, 'desk_update_task', { taskId: mine.taskNumber, status: 'in_review' })).data.status, 'in_review');
-  assert.equal((await call(desk, who.worker, 'desk_update_task', { taskId: later.taskNumber, comment: 'noted', title: 'Mine later (renamed)' })).data.title, 'Mine later (renamed)');
-  // Rex Agent changes anything.
+  assert.equal((await call(desk, who.worker, 'desk_update_task', { taskId: later.taskNumber, comment: 'noted', title: 'Mine later (renamed)' })).data.title, 'Mine later (renamed)', 'changes that reorder nothing still work');
   assert.equal((await call(desk, who.rex, 'desk_update_task', { taskId: later.taskNumber, priority: 'urgent' })).data.priority, 'urgent');
-  // Creating: not into another agent's line, not ahead in its own line.
-  assert.match((await call(desk, who.worker, 'desk_create_task', { title: 'Sneak in', project: 'shop', assignTo: 'boss' })).error, /Only a manager/);
-  assert.match((await call(desk, who.worker, 'desk_create_task', { title: 'Jump', project: 'shop', assignTo: 'builder', priority: 'urgent' })).error, /Only a manager/);
-  assert.ok((await call(desk, who.worker, 'desk_create_task', { title: 'Piece of mine', project: 'shop', assignTo: 'builder' })).data.id);
-  // Self-assigning: only what it may take; never a task from another agent's line.
-  assert.match((await call(desk, who.worker, 'desk_assign_task', { agent: 'Builder', task: theirs.taskNumber })).error, /in Boss's line/);
-  assert.match((await call(desk, who.worker, 'desk_assign_task', { agent: 'Boss', task: theirs.taskNumber })).error, /not in your line/);
-  assert.match((await call(desk, who.anonymous, 'desk_assign_task', { agent: 'Boss', task: loose.taskNumber })).error, /not in your line/, 'nobody hands out tasks');
+  assert.match((await call(desk, who.worker, 'desk_assign_task', { agent: 'Builder', task: theirs.taskNumber })).error, /in Boss's line, not yours/);
+});
+
+test('bypass 1: an unstarted first task cannot be parked, blocked, sent to review or closed to reach the next one', async () => {
+  const { desk, store } = setup();
+  const who = callers(store, desk);
+  const first = await desk.localTasks.create({ title: 'A first', project: 'shop', assignee: 'builder', priority: 'high' });
+  await desk.localTasks.create({ title: 'B second', project: 'shop', assignee: 'builder' });
+  for (const status of ['backlog', 'blocked', 'in_review', 'done']) {
+    const result = await call(desk, who.worker, 'desk_update_task', { taskId: first.taskNumber, status });
+    assert.match(result.error, /is not started/, status);
+  }
+  assert.equal(desk.localTasks.firstInLane(who.builder.id).id, first.id);
+  // Once started, the worker moves its own task anywhere.
+  assert.equal((await call(desk, who.worker, 'desk_update_task', { taskId: first.taskNumber, status: 'in_progress' })).data.status, 'in_progress');
+  assert.equal((await call(desk, who.worker, 'desk_update_task', { taskId: first.taskNumber, status: 'blocked' })).data.status, 'blocked');
+});
+
+test('bypass 2: without a manager a blocker is added only to a started task', async () => {
+  const { desk, store } = setup();
+  const who = callers(store, desk);
+  const first = await desk.localTasks.create({ title: 'A first', project: 'shop', assignee: 'builder', priority: 'high' });
+  const dummy = await desk.localTasks.create({ title: 'Dummy', project: 'shop' });
+  assert.match((await call(desk, who.worker, 'desk_update_task', { taskId: first.taskNumber, blockedBy: [dummy.id] })).error, /only to a task you started/);
+  await call(desk, who.worker, 'desk_update_task', { taskId: first.taskNumber, status: 'in_progress' });
+  assert.deepEqual((await call(desk, who.worker, 'desk_update_task', { taskId: first.taskNumber, blockedBy: [dummy.id] })).data.blockedBy, [dummy.id]);
+});
+
+test('bypass 3: a team task or room pass of another agent\'s task is refused, and a handoff counts only from the owner, a manager or Rex Agent', async () => {
+  const { desk, store } = setup();
+  const who = callers(store, desk);
+  const peer = desk.specialists.create({ name: 'Peer', projectSlug: 'shop' });
+  const bossTask = await desk.localTasks.create({ title: 'Boss line', project: 'shop', assignee: 'boss' });
+  assert.match((await call(desk, who.worker, 'desk_team_task', { agent: 'Peer', task: 'Do this one for me please', taskId: bossTask.taskNumber })).error, /in Boss's line, not yours/);
+  assert.match((await call(desk, who.worker, 'desk_task_team', { task: bossTask.taskNumber, passTo: 'Peer', roomId: 'r1' })).error, /in Boss's line, not yours/);
+  assert.match((await call(desk, who.worker, 'desk_task_team', { task: bossTask.taskNumber, add: ['Builder'], roomId: 'r1' })).error, /in Boss's line, not yours/);
+  // A team task record from a non-owner does not unlock the task.
+  store.put('team-task', 'sneaky', { id: 'sneaky', managerId: who.builder.id, workerId: peer.id, deskTaskId: bossTask.id, state: 'queued' });
+  assert.match(desk.localTasks.canTake(peer.id, bossTask.id).reason, /in Boss's line/);
+  store.put('team-task', 'real', { id: 'real', managerId: who.boss.id, workerId: peer.id, deskTaskId: bossTask.id, state: 'queued' });
+  assert.equal(desk.localTasks.canTake(peer.id, bossTask.id).ok, true, 'the owner gave it');
+});
+
+test('bypass 4: when a task gets a new owner, the old owner\'s work marks go', async () => {
+  const { desk, store } = setup();
+  const who = callers(store, desk);
+  const task = await desk.localTasks.create({ title: 'Mine', project: 'shop', assignee: 'builder' });
+  store.put('task', task.id, { ...store.get('task', task.id), chatWork: { agentId: who.builder.id, at: 'x', givenBy: 'person' }, takenBy: [who.builder.id] });
+  desk.localTasks.moveToAgent(task.id, who.boss.id, { by: 'Rex Agent' });
+  const moved = store.get('task', task.id);
+  assert.equal(moved.chatWork, undefined); assert.deepEqual(moved.takenBy, []);
+  assert.match(desk.localTasks.canTake(who.builder.id, task.id).reason, /in Boss's line/);
+  assert.match((await call(desk, who.worker, 'desk_update_task', { taskId: task.taskNumber, status: 'done' })).error, /another agent's line/);
+});
+
+test('bypass 5: new work a worker makes for itself goes to the end of its line', async () => {
+  const { desk, store } = setup();
+  const who = callers(store, desk);
+  await desk.localTasks.create({ title: 'Low one', project: 'shop', assignee: 'builder', priority: 'low' });
+  await desk.localTasks.create({ title: 'Low two', project: 'shop', assignee: 'builder', priority: 'low' });
+  await call(desk, who.worker, 'desk_create_task', { title: 'My pick', project: 'shop', assignTo: 'builder', priority: 'urgent' });
+  assert.deepEqual(desk.localTasks.laneList(who.builder.id).map(task => task.title), ['Low one', 'Low two', 'My pick']);
+});
+
+test('keep: the reviewer loop works (send for review, reviewer takes it, owner takes it back after changes)', async () => {
+  const { desk, store } = setup();
+  const who = callers(store, desk);
+  const peer = desk.specialists.create({ name: 'Peer', projectSlug: 'shop' });
+  const peerRun = { role: 'specialist', runId: 'peer-run' }; store.put('run', 'peer-run', { id: 'peer-run', role: 'specialist', specialistId: peer.id, state: 'running' });
+  const task = await desk.localTasks.create({ title: 'Feature', project: 'shop', assignee: 'builder' });
+  await desk.localTasks.create({ title: 'Next one', project: 'shop', assignee: 'builder', priority: 'low' });
+  await call(desk, who.worker, 'desk_update_task', { taskId: task.taskNumber, status: 'in_progress' });
+  assert.equal((await call(desk, who.worker, 'desk_update_task', { taskId: task.taskNumber, status: 'in_review' })).data.status, 'in_review');
+  // The owner hands it to the reviewer (as desk_team_task with taskId records it).
+  store.put('team-task', 'review', { id: 'review', managerId: who.builder.id, workerId: peer.id, deskTaskId: task.id, state: 'working' });
+  assert.equal(desk.localTasks.canTake(peer.id, task.id).ok, true, 'the reviewer handed the task can take it');
+  // Changes requested: the owner moves it back to In progress and may take it again.
+  assert.equal((await call(desk, who.worker, 'desk_update_task', { taskId: task.taskNumber, status: 'in_progress' })).data.status, 'in_progress');
+  assert.equal(desk.localTasks.canTake(who.builder.id, task.id).ok, true);
+  // The reviewer, once it took it, can move it on.
+  store.put('task', task.id, { ...store.get('task', task.id), takenBy: [who.builder.id, peer.id] });
+  assert.equal((await call(desk, peerRun, 'desk_update_task', { taskId: task.taskNumber, status: 'in_review' })).data.status, 'in_review');
+});
+
+test('keep: a room handoff from the owner lets the new lead take the task and change its status', async () => {
+  const { desk, store } = setup();
+  const who = callers(store, desk);
+  const peer = desk.specialists.create({ name: 'Peer', projectSlug: 'shop' });
+  store.put('run', 'peer-room', { id: 'peer-room', role: 'specialist', roomAgent: peer.id, state: 'running' });
+  const task = await desk.localTasks.create({ title: 'Shared', project: 'shop', assignee: 'builder' });
+  // As shareTask records a pass from the owner.
+  store.put('task', task.id, { ...store.get('task', task.id), roomWork: { agentId: peer.id, roomId: 'r1', at: 'x', givenBy: who.builder.id, pickedAt: 'x' } });
+  assert.equal(desk.localTasks.canTake(peer.id, task.id).ok, true);
+  store.put('task', task.id, { ...store.get('task', task.id), takenBy: [peer.id] });
+  assert.equal((await call(desk, { role: 'specialist', runId: 'peer-room' }, 'desk_update_task', { taskId: task.taskNumber, status: 'in_review' })).data.status, 'in_review');
+  // A pass from someone who is not the owner does not count.
+  store.put('task', task.id, { ...store.get('task', task.id), status: 'todo', takenBy: [], roomWork: { agentId: peer.id, roomId: 'r1', at: 'x', givenBy: 'someone-else', pickedAt: 'x' } });
+  assert.match(desk.localTasks.canTake(peer.id, task.id).reason, /in Builder's line/);
+});
+
+test('keep: an unmarked manager adds work to the end of a line, its assign is queued when not first, and it closes what it handed on', async () => {
+  const { desk, store } = setup();
+  const who = callers(store, desk);
+  await desk.localTasks.create({ title: 'Already first', project: 'shop', assignee: 'builder' });
+  const own = await desk.localTasks.create({ title: 'Builder second', project: 'shop', assignee: 'builder' });
+  const queued = (await call(desk, who.manager, 'desk_assign_task', { agent: 'Builder', task: own.taskNumber })).data;
+  assert.equal(queued.state, 'queued'); assert.match(queued.note, /queued: number 2 of 2 in Builder's line/);
+  const loose = await desk.localTasks.create({ title: 'Unowned', project: 'shop' });
+  assert.equal((await call(desk, who.manager, 'desk_assign_task', { agent: 'Builder', task: loose.taskNumber })).data.state, 'queued');
+  assert.deepEqual(desk.localTasks.laneList(who.builder.id).map(task => task.title), ['Already first', 'Builder second', 'Unowned'], 'added at the end, nothing put ahead');
+  const made = (await call(desk, who.manager, 'desk_create_task', { title: 'New for Builder', project: 'shop', assignTo: 'builder' })).data;
+  assert.match(made.queued, /number 4 of 4/);
+  // Its own task given on goes to the end of the other line.
+  const bossOwn = await desk.localTasks.create({ title: 'Boss own', project: 'shop', assignee: 'boss' });
+  assert.equal((await call(desk, who.manager, 'desk_update_task', { taskId: bossOwn.taskNumber, assignTo: 'builder' })).data.assignee, who.builder.id);
+  assert.equal(desk.localTasks.laneList(who.builder.id).at(-1).title, 'Boss own');
+  // It handed "Builder second" on, so it may close it after the review.
+  store.put('task', own.id, { ...store.get('task', own.id), status: 'in_review', chatWork: { agentId: who.builder.id, at: 'x', givenBy: who.boss.id } });
+  assert.equal((await call(desk, who.manager, 'desk_update_task', { taskId: own.taskNumber, status: 'done' })).data.status, 'done');
+  assert.match((await call(desk, who.manager, 'desk_update_task', { taskId: bossOwn.taskNumber, priority: 'urgent' })).error, /Only Rex Agent or a manager/, 'it never raises priority');
+});
+
+test('keep: a task run with no agent changes only its own run\'s task status', async () => {
+  const { desk, store } = setup();
+  callers(store, desk);
+  const own = await desk.localTasks.create({ title: 'Run task', project: 'shop', assignee: 'builder' });
+  const other = await desk.localTasks.create({ title: 'Other', project: 'shop', assignee: 'builder' });
+  store.put('run', 'dispatch', { id: 'dispatch', role: 'worker', taskId: own.id, state: 'running' });
+  const scope = { role: 'worker', runId: 'dispatch' };
+  assert.equal((await call(desk, scope, 'desk_update_task', { taskId: own.taskNumber, status: 'in_review' })).data.status, 'in_review');
+  assert.match((await call(desk, scope, 'desk_update_task', { taskId: other.taskNumber, status: 'done' })).error, /Ask Rex Agent/);
+  assert.match((await call(desk, scope, 'desk_update_task', { taskId: own.taskNumber, priority: 'urgent' })).error, /Ask Rex Agent/);
+});
+
+test('the first-in-line refusal says Rex Agent or a manager can reorder, and the loop check takes the first ready task', async () => {
+  const { desk } = setup();
+  const worker = desk.specialists.create({ name: 'Builder', projectSlug: 'shop' });
+  await desk.localTasks.create({ title: 'First', project: 'shop', assignee: 'builder', priority: 'high' });
+  const second = await desk.localTasks.create({ title: 'Second', project: 'shop', assignee: 'builder' });
+  assert.match(desk.localTasks.canTake(worker.id, second.id).reason, /ask Rex Agent or a manager to move #L2 up the line/);
+  assert.match(readFileSync(new URL('../src/coordinator.js', import.meta.url), 'utf8'), /take the first ready task in your line/);
 });
 
 test('review 4: Backlog, Blocked and In review tasks are not takeable and do not block the line', async () => {

@@ -1455,7 +1455,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (request.method === 'POST' && part === 'schedules') return json(response, 200, desk.schedules.create(specialistId, await body(request)));
         if (request.method === 'POST' && part === 'take-run') return json(response, 200, desk.specialists.moveToChat(String((await body(request)).runId || ''), specialistId));
         if (request.method === 'POST' && part === 'chat-pick') { const input = await body(request); return json(response, 200, desk.chatSplits.pick(specialistId, String(input.node || ''))); }
-        // The person marks an agent as a manager that may set the task order (agents cannot reach this dashboard route).
+        // The person marks an agent as a manager that may set the task order. A dashboard route: it needs the window's sign-in,
+        // and no agent tool calls it.
         if (request.method === 'POST' && part === 'manager') return json(response, 200, desk.specialists.setManager(specialistId, Boolean((await body(request)).on)));
         if (request.method === 'POST' && part === 'follow') { const input = await body(request); const agent = store.get('specialist', specialistId); if (!agent || agent.kind === 'main') return json(response, 404, { error: 'No such agent.' }); return json(response, 200, store.put('specialist', specialistId, { ...agent, follows: Boolean(input.on) })); }
         const followsHere = desk.peers.followsHere(remoteAgent);

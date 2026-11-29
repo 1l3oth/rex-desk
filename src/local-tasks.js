@@ -118,29 +118,62 @@ export class LocalTasks {
   // The one task a free worker in this lane should take: the first takeable task in order (blocked ones are skipped, not started).
   firstInLane(agentId) { return this.laneList(agentId).find(task => this.takeable(task)) || null; }
   openBlockers(task) { return (task.blockedBy || []).map(id => this.store.get('task', id)).filter(blocker => blocker && blocker.status !== 'done'); }
-  // A real handoff of this task to this agent: a manager or Rex Agent gave it (an open team task for it), or the person or a
-  // manager assigned it to the agent's chat without it picking it itself.
+  // Who may hand a task on so that it counts: its owner, Rex Agent, an agent marked as a manager, or the person. For a task in
+  // nobody's line anyone may. A mark with no giver recorded is from before givers were kept and counts as the person's.
+  validGiver(task, giver) {
+    if (giver === undefined) return true;
+    const owner = this.laneOf(task);
+    return !owner || giver === owner || giver === 'main' || giver === 'person' || Boolean(giver && this.store.get('specialist', giver)?.manager);
+  }
+  // A real handoff of this task to this agent, from a valid giver: an open team task for it, an assignment to the agent's chat
+  // it did not pick itself, or a room lead passed to it.
   handedTo(agentId, task) {
-    if (task.chatWork?.agentId === agentId && !task.chatWork.pickedAt) return true;
-    return this.store.list('team-task').some(item => item.deskTaskId === task.id && item.workerId === agentId && ['queued', 'working', 'needs-manager'].includes(item.state));
+    if (!agentId) return false;
+    const work = task.chatWork, room = task.roomWork;
+    if (work?.agentId === agentId && !work.pickedAt && this.validGiver(task, work.givenBy)) return true;
+    if (room?.agentId === agentId && room.givenBy !== undefined && room.givenBy !== agentId && this.validGiver(task, room.givenBy)) return true;
+    return this.store.list('team-task').some(item => item.deskTaskId === task.id && item.workerId === agentId && ['queued', 'working', 'needs-manager'].includes(item.state) && this.validGiver(task, item.managerId));
+  }
+  // The agent that handed this task on (and so may close it after a review): a team task, a chat assignment or a room pass it gave.
+  gaveHandoff(agentId, task) {
+    if (!agentId) return false;
+    if (task.chatWork?.givenBy === agentId || task.roomWork?.givenBy === agentId) return true;
+    return this.store.list('team-task').some(item => item.deskTaskId === task.id && item.managerId === agentId);
+  }
+  // Has this agent really started the task: it took it (desk_take_task, in its chat or a room; kept in takenBy, so a reviewer
+  // picking it up does not wipe the owner's start) and still holds it (owner, or a valid handoff).
+  startedBy(agentId, task) {
+    if (!agentId) return false;
+    const took = (task.takenBy || []).includes(agentId) || (task.chatWork?.agentId === agentId && Boolean(task.chatWork.pickedAt));
+    return took && (this.laneOf(task) === agentId || this.handedTo(agentId, task));
+  }
+  // A new owner: the old owner's work marks go, so a task moved away is no longer "handed to" or "started by" the old owner.
+  dropWorkMarks(task, owner) {
+    const next = { ...task };
+    if (next.chatWork && next.chatWork.agentId !== owner) delete next.chatWork;
+    if (Array.isArray(next.takenBy)) next.takenBy = next.takenBy.filter(id => id === owner);
+    return next;
   }
   // May this agent take this task now? Only the first takeable task in its own line. A task in another agent's line is never
   // taken from it, unless it was really handed over. With nothing takeable in its own line, an agent may take an unowned task.
   canTake(agentId, taskId) {
     const task = this.get(taskId), number = `#${task.taskNumber}`;
+    const owner = this.laneOf(task), handed = this.handedTo(agentId, task);
+    // Back to your own work: the owner picks up again a task it already started (a review sent it back), and an agent handed
+    // a task for review takes it while it is In review.
+    const resume = (owner === agentId && this.startedBy(agentId, task)) || (handed && task.status === 'in_review');
     if (task.status === 'done') return { ok: false, reason: `${number} is already done.` };
-    if (task.status === 'backlog') return { ok: false, reason: `${number} is in the Backlog and has no place in a line yet. Ask a manager to schedule it.` };
-    if (task.status === 'blocked') return { ok: false, reason: `${number} is marked Blocked, so it cannot start yet.` };
-    if (task.status === 'in_review') return { ok: false, reason: `${number} is In review, waiting on its reviewer.` };
+    if (task.status === 'backlog') return { ok: false, reason: `${number} is in the Backlog and has no place in a line yet. Ask Rex Agent or a manager to schedule it.` };
+    if (task.status === 'blocked' && !resume) return { ok: false, reason: `${number} is marked Blocked, so it cannot start yet.` };
+    if (task.status === 'in_review' && !resume) return { ok: false, reason: `${number} is In review, waiting on its reviewer.` };
     const blocked = this.openBlockers(task);
     if (blocked.length) return { ok: false, reason: `${number} waits on ${blocked.map(item => `#${item.taskNumber}`).join(', ')}, so it cannot start yet.` };
-    const owner = this.laneOf(task), handed = this.handedTo(agentId, task);
     if (owner && owner !== agentId && !handed) {
       const name = this.store.get('specialist', owner)?.name || (owner === 'main' ? 'Rex Agent' : owner);
-      return { ok: false, reason: `${number} is in ${name}'s line, not yours. Ask a manager to move it to you.` };
+      return { ok: false, reason: `${number} is in ${name}'s line, not yours. Ask Rex Agent or a manager to move it to you.` };
     }
     const first = this.firstInLane(agentId);
-    if (first && first.id !== task.id && !handed) return { ok: false, reason: `The first task in your line is #${first.taskNumber} "${first.title}". Take that one, or ask a manager to move ${number} up the line (Do next).` };
+    if (first && first.id !== task.id && !handed && !resume) return { ok: false, reason: `The first task in your line is #${first.taskNumber} "${first.title}". Take that one, or ask Rex Agent or a manager to move ${number} up the line (Do next).` };
     return { ok: true, task };
   }
   // Write the lane order: only tasks whose place really changed are written; the moved task gets its owner and one history line.
@@ -150,8 +183,9 @@ export class LocalTasks {
       const fresh = this.store.get('task', task.id); if (!fresh) return;
       const isMoved = task.id === moved;
       if (!isMoved && fresh.laneRank === index) return;
-      const patch = { ...fresh, laneRank: index, updatedAt: at };
+      let patch = { ...fresh, laneRank: index, updatedAt: at };
       if (isMoved) {
+        if ((fresh.assignee || '') !== lane) patch = this.dropWorkMarks(patch, lane);
         Object.assign(patch, extra, { assignee: lane });
         delete patch.lane;
         const entry = { at, by: text(by || 'a manager', 60), action: text(action || 'moved', 60), from: from || '', to: lane, position: index + 1, note: text(note || '', 300) };
@@ -188,6 +222,11 @@ export class LocalTasks {
     const task = this.get(id), lane = this.laneOf(task);
     if (!lane) throw new Error(`#${task.taskNumber} is in no agent's line yet. Move it to an agent first.`);
     return this.placeInLane(id, lane, this.nextPosition(lane, task.id), { by, action: 'to next', note });
+  }
+  // Add a task at the end of an agent's line: what an agent that is not a manager may do (new work for itself or another agent,
+  // an unowned task, or its own task given on). It never puts anything ahead of work already waiting.
+  addToEnd(id, agentId, { by = 'an agent', note = '' } = {}) {
+    return this.placeInLane(id, agentId, Number.POSITIVE_INFINITY, { by, action: 'added at the end', note });
   }
   moveToAgent(id, agentId, { position = null, by = 'a manager', note = '' } = {}) {
     if (!agentId) throw new Error('Name the agent to move it to.');
@@ -237,9 +276,10 @@ export class LocalTasks {
       const open = [...fields.blockedBy.map(blocker => this.store.get('task', blocker)), ...this.all().filter(item => item.parentTaskId === task.id)].filter(item => item && item.status !== 'done');
       if (open.length) throw new Error(`Still open: ${open.map(item => `#${item.taskNumber} ${item.title}`).join(', ')}. Finish those first, or pass force.`);
     }
-    const updated = { ...task, ...fields, projectName: fields.projectSlug, updatedAt: now(), updatedBy: text(by, 60), ...(fields.status === 'done' && task.status !== 'done' ? { doneAt: now() } : {}) };
+    const moving = fields.assignee !== (task.assignee || '');
+    const updated = { ...(moving ? this.dropWorkMarks(task, fields.assignee) : task), ...fields, projectName: fields.projectSlug, updatedAt: now(), updatedBy: text(by, 60), ...(fields.status === 'done' && task.status !== 'done' ? { doneAt: now() } : {}) };
     // A new owner set here (not through a line move) starts at its default place in the new line, never the old line's rank.
-    if (fields.assignee !== (task.assignee || '')) { delete updated.laneRank; delete updated.lane; }
+    if (moving) { delete updated.laneRank; delete updated.lane; }
     if (input.comment) updated.comments = [...(task.comments || []), { by: text(by, 60), text: text(input.comment, 4000), at: now() }].slice(-200);
     this.store.put('task', task.id, updated); return updated;
   }
