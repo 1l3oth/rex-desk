@@ -1378,6 +1378,8 @@ body.dropping-files::after{content:attr(data-drop-hint);position:fixed;inset:10p
 
 /* /clear: the chat starts again under a quiet line */
 .cleared{display:flex;flex-direction:column;align-items:center;gap:6px;margin:10px 0 18px;color:var(--muted);font-size:12.5px}.cleared span{padding:4px 12px;border-radius:999px;background:var(--raised)}
+/* The quiet "Load earlier messages" button above the newest page of a long chat. */
+.load-earlier{display:flex;justify-content:center;padding:4px 0 12px}
 
 /* The context ring: how full this chat is */
 .ring.ctx{display:inline-flex;align-items:center;gap:4px;width:auto;height:20px;border:0;background:none;animation:none;cursor:pointer;color:var(--muted);font-size:11px;font-weight:600;padding:0 2px;line-height:1}

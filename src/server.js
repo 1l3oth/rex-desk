@@ -5,7 +5,7 @@ import http from 'node:http';
 import { gzipSync } from 'node:zlib';
 import { tailscaleAddresses } from './peers.js';
 import QRCode from 'qrcode';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import path from 'node:path';
 import { installedServer } from './disk.js';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -110,6 +110,17 @@ const json = (response, code, data) => {
     response.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' }); return response.end(gzipSync(text));
   }
   response.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); response.end(text);
+};
+// The big, frequently re-asked answers (/state, ~855 KB) carry an ETag. A poll or a chat open where nothing on the desk
+// changed comes back 304 with no body, so the phone over a slow relay stops re-downloading the whole state every 15 s and the
+// moment a chat is tapped. The ETag is a short hash of the answer, so it changes only when the answer itself does.
+const jsonCached = (response, request, code, data) => {
+  const text = JSON.stringify(data), etag = `"${createHash('sha1').update(text).digest('base64').slice(0, 22)}"`;
+  if (String(request.headers['if-none-match'] || '') === etag) { response.writeHead(304, { ETag: etag, 'Cache-Control': 'no-store' }); return response.end(); }
+  if (response.rexRemote && text.length > 16384 && /\bgzip\b/i.test(String(request.headers['accept-encoding'] || ''))) {
+    response.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ETag: etag, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' }); return response.end(gzipSync(text));
+  }
+  response.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ETag: etag }); response.end(text);
 };
 // The phone keeps the app's own files (scripts, styles, icons) saved in the browser so only data goes over the relay. The
 // service worker (public/sw.js) names its cache after the running build, written in here: the installed app's version, or
@@ -775,7 +786,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       }
       // Settings › About: version, counts and storage.
       if (url.pathname === '/api/about' && request.method === 'GET') return json(response, 200, await aboutRexDesk({ store, rooms: desk.rooms.list(), update: updates.status(), install: process.env.REX_DESK_EXE ? path.dirname(process.env.REX_DESK_EXE) : root, fresh: url.searchParams.has('fresh') }));
-      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); return json(response, 200, { ...snapshot, ...(response.rexRemote ? { mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), update: { ...updates.status(), whenIdle: updateWhenIdle, busy: busyAgents(store) }, cloudSync: session.cloud || null, account: { email: session.email, role: role() }, code: codeVersion(), ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
+      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), update: { ...updates.status(), whenIdle: updateWhenIdle, busy: busyAgents(store) }, cloudSync: session.cloud || null, account: { email: session.email, role: role() }, code: codeVersion(), ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
       // One-click cloud backup: start opens Turso's sign-in page in the browser; finish waits for it, makes the database and connects it.
       if (['/api/database/turso-start', '/api/database/turso-finish', '/api/database/connect'].includes(url.pathname)) ownDatabaseOnly();
       if (url.pathname === '/api/database/turso-start' && request.method === 'POST') { tursoPending?.cancel(); tursoPending = await tursoSignIn(); return json(response, 200, { url: tursoPending.url }); }

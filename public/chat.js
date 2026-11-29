@@ -44,13 +44,32 @@ const app = document.getElementById('app');
 // Which screen is open lives in the address (#/room/ID) and is also saved, so a refresh or a restart comes back to the same place.
 const SCREENS = ['main', 'inbox', 'room', 'run', 'specialist', 'task', 'tasks', 'project', 'person', 'devices', 'market', 'jev', 'monitor', 'worktrees', 'net', 'exp', 'split'];
 const hashOf = view => `#/${view.type}${view.id ? `/${encodeURIComponent(view.id)}` : ''}`;
-// A chat loads its newest messages; "Show in chat" of an old pin asks for more (ui.historyLimit) until it finds the message.
-const historyQuery = runId => (ui?.historyLimit?.[runId] ? `?limit=${ui.historyLimit[runId]}` : '');
+// A chat loads only its newest page (FIRST_PAGE), so tapping it on a slow phone is not held up by thousands of old messages;
+// "Load earlier messages" and "Show in chat" of an old pin raise ui.historyLimit to ask for more.
+const FIRST_PAGE = 60;
+const historyQuery = runId => `?limit=${(ui?.historyLimit?.[runId]) || FIRST_PAGE}`;
 function viewFromHash() { const match = /^#\/([a-z]+)(?:\/(.+))?$/.exec(location.hash); return match && SCREENS.includes(match[1]) ? { type: match[1], id: match[2] ? decodeURIComponent(match[2]) : '' } : null; }
 function savedView() { try { const view = JSON.parse(localStorage.getItem('rex-desk-view') || 'null'); return view && SCREENS.includes(view.type) ? { type: view.type, id: String(view.id || '') } : null; } catch { return null; } }
 // Task states that count as open on the Team tab. Defined before the first render (the top-level await refresh), which can draw it.
 const TEAM_OPEN = new Set(['queued', 'working', 'needs-manager']);
 const ui = { chatTab: savedSideTab('chat'), sideTab: savedSideTab('room'), snap: null, view: viewFromHash() || savedView() || { type: 'main' }, events: new Map(), memory: null, page: '', menu: null, done: false, drafts: new Map(), stick: true, attachments: [], openSteps: new Map(), termOpen: true, qstep: new Map(), qanswers: new Map(), files: new Map() };
+// The last few chats keep their newest messages saved in the browser, so reopening one (even after a relaunch) shows them at
+// once while the fresh page loads, the way Messenger or Instagram do. It is a nicety: a quota error or a private window just
+// skips it. Kept small (a handful of chats, their last messages) so it never fills storage.
+const MSG_CACHE_KEY = 'rex-msg-cache', MSG_CACHE_RUNS = 6, MSG_CACHE_MSGS = 50;
+function warmMessageCache() {
+  try { for (const [runId, entry] of Object.entries(JSON.parse(localStorage.getItem(MSG_CACHE_KEY) || '{}'))) if (Array.isArray(entry?.events) && entry.events.length && !ui.events.has(runId)) ui.events.set(runId, entry.events); } catch { /* bad json or private window */ }
+}
+function cacheMessages(runId, events) {
+  if (!runId || !Array.isArray(events) || !events.length) return;
+  try {
+    const raw = JSON.parse(localStorage.getItem(MSG_CACHE_KEY) || '{}');
+    raw[runId] = { at: Date.now(), events: events.slice(-MSG_CACHE_MSGS) };
+    const kept = Object.fromEntries(Object.entries(raw).sort((left, right) => (right[1]?.at || 0) - (left[1]?.at || 0)).slice(0, MSG_CACHE_RUNS));
+    localStorage.setItem(MSG_CACHE_KEY, JSON.stringify(kept));
+  } catch { /* quota or private window: the cache is a nicety, never required */ }
+}
+warmMessageCache();
 // Tokens one reply used: what was new, what the agent wrote, and the context it read again from the cache (cheap, but it counts toward limits).
 const kilo = number => number >= 1000000 ? `${(number / 1000000).toFixed(1)}M` : number >= 1000 ? `${(number / 1000).toFixed(number >= 10000 ? 0 : 1)}k` : String(number);
 // The agent's last reply of this turn: the newest agent message since the person last wrote.
@@ -69,15 +88,19 @@ const ctx = { get ui() { return ui; }, micBusy: () => voiceBusy(), api, esc, toa
   commands: { assign: () => { const box = document.getElementById('draft'); if (box) { box.value = '/assign '; ui.drafts.set(draftKey(), box.value); box.focus(); } }, sync: () => syncIssues().catch(error => toast(error.message, true)), projects: () => scanProjects().catch(error => toast(error.message, true)), room: () => newRoomDialog(), agent: () => agentAction(ctx, 'spec-new'), main: () => open('main'), stop: () => stopAgent().catch(error => toast(error.message, true)), clear: () => clearAgent().catch(error => toast(error.message, true)), loop: () => loopNow().catch(error => toast(error.message, true)), settings: () => openSettings(ctx), setup: () => { showSetup(ctx); open('main'); renderAll(); } }, get initials() { return initials; } };
 const initials = text => (String(text).match(/[\p{L}\p{N}]/gu) || ['?']).slice(0, 2).join('').toUpperCase();
 
-async function api(path, { method = 'GET', data, retry = false, timeout = 0 } = {}) {
+const etagStore = new Map();
+async function api(path, { method = 'GET', data, retry = false, timeout = 0, etag = false } = {}) {
   // A timeout is set only by callers that must never hang (the live refresh): a slow server then aborts the fetch instead of
   // freezing every later update. Long calls (uploads, model actions) pass no timeout and wait as before.
   // An answer that cannot be read is an error with its real cause, never an empty {}: over a slow link (the phone through a
   // Tailscale relay) a cut-off /api/state used to become {} and the page crashed on it ("ui.snap.runs.find").
   const slow = error => error?.name === 'TimeoutError' || error?.name === 'AbortError';
   let response, text;
-  try { response = await fetch(`/api${path}`, { method, ...(timeout ? { signal: AbortSignal.timeout(timeout) } : {}), headers: { 'Content-Type': 'application/json', 'x-rex-desk': '1' }, ...(data !== undefined ? { body: JSON.stringify(data) } : {}) }); }
+  try { response = await fetch(`/api${path}`, { method, ...(timeout ? { signal: AbortSignal.timeout(timeout) } : {}), headers: { 'Content-Type': 'application/json', 'x-rex-desk': '1', ...(etag && etagStore.has(path) ? { 'If-None-Match': etagStore.get(path) } : {}) }, ...(data !== undefined ? { body: JSON.stringify(data) } : {}) }); }
   catch (error) { throw new Error(slow(error) ? t('Your computer answered too slowly. Trying again.') : t('Cannot reach your computer. Trying again.')); }
+  // Nothing changed since the last time (same ETag): no body was sent, so the caller keeps what it already has.
+  if (etag && response.status === 304) return { notModified: true };
+  if (etag) { const tag = response.headers.get('etag'); if (tag) etagStore.set(path, tag); }
   try { text = await response.text(); }
   catch (error) { throw new Error(slow(error) ? t('Your computer answered too slowly. Trying again.') : t('The answer from your computer was cut off. Trying again.')); }
   let body = {};
@@ -437,7 +460,10 @@ function stageModel() {
   }
   const shown = ui.events.get(run.id) || [], cleared = ui.showEarlier?.[run.id] ? '' : shown.reduce((latest, event) => event.kind === 'chat-cleared' && String(event.createdAt || '') > latest ? String(event.createdAt) : latest, '');
   const items = [...transcript(shown, run.id), ...(ui.snap.interactions || []).filter(item => item.runId === run.id && (!cleared || String(item.createdAt || item.at || '') >= cleared) && item.state !== 'pending').flatMap(answeredItem)].sort((left, right) => String(left.at).localeCompare(String(right.at))), live = ['starting', 'running'].includes(run.state) && !run.inApp; // a chat open in the Claude app waits for the person; it is not "typing"
-  const feed = (items.length ? renderItems(items, run, live) : `<div class="empty"><h2>${esc(runTitle(run))}</h2><p>${ui.events.has(run.id) ? t('Nothing recorded yet.') : t('Loading the conversation…')}</p></div>`) + outboxHtml(run, shown)
+  // Only the newest page is loaded; when it is full there are older messages to fetch, so offer a quiet button at the top.
+  const pageLimit = (ui.historyLimit?.[run.id]) || FIRST_PAGE;
+  const earlierTop = ui.events.has(run.id) && shown.length >= pageLimit ? `<div class="load-earlier"><button type="button" class="btn small quiet" data-action="load-earlier">${t`Load earlier messages`}</button></div>` : '';
+  const feed = earlierTop + (items.length ? renderItems(items, run, live) : `<div class="empty"><h2>${esc(runTitle(run))}</h2><p>${ui.events.has(run.id) ? t('Nothing recorded yet.') : t('Loading the conversation…')}</p></div>`) + outboxHtml(run, shown)
     + pending(run.id).map(item => `<div class="msg qfloat"><div class="avatar">${esc(initials(provider(run.provider)))}</div>${decisionCard(item)}</div>`).join('') + (live ? typing(provider(run.provider), run.state === 'starting' ? t('Preparing…') : '') : '')
     // At the end, beside the composer: at the top of a long chat it sat above a thousand messages and nobody saw it.
     + splitCard(run);
@@ -683,7 +709,7 @@ async function loadView(early = null) {
   try {
     if (type === 'main' || type === 'run') {
       const run = type === 'main' ? mainRun() : runById(id); if (!run) return;
-      const events = await (early && type === 'run' ? early : api(`/runs/${run.id}/messages${historyQuery(run.id)}`)); ui.events.set(run.id, events);
+      const events = await (early && (type === 'run' || type === 'main') ? early : api(`/runs/${run.id}/messages${historyQuery(run.id)}`)); ui.events.set(run.id, events); cacheMessages(run.id, events);
     } else if (type === 'room') {
       const room = ui.snap.rooms.find(item => item.id === id);
       if (room && ui.infoOpen !== false && ['activity', 'subagents', 'team', 'terminal'].includes(ui.sideTab)) await Promise.all(roomRunIds(ui, room).map(async runId => ui.events.set(runId, await api(`/runs/${runId}/messages`).catch(() => []))));
@@ -713,17 +739,28 @@ async function refresh({ full = false } = {}) {
   if (busy) { again = true; againFull ||= full; return; } busy = true;
   try {
     // Everything the page needs is asked for at once, not one after another: opening a chat waited for four answers in a row.
-    const view = ui.view, early = view.type === 'run' ? api(`/runs/${view.id}/messages${historyQuery(view.id)}`, { timeout: 15000 }).catch(() => null) : null;
+    const view = ui.view, msgRunId = view.type === 'run' ? view.id : view.type === 'main' ? mainRun()?.id : '';
+    // This chat's own messages, fetched straight away and drawn the moment they arrive, without waiting for the whole /state.
+    const early = (view.type === 'run' || view.type === 'main') && msgRunId
+      ? api(`/runs/${msgRunId}/messages${historyQuery(msgRunId)}`, { timeout: 15000 }).then(events => {
+          if (view === ui.view && Array.isArray(events)) { ui.events.set(msgRunId, events); cacheMessages(msgRunId, events); ui.loadedKey = `${view.type}:${view.id || ''}`; renderAll(true); }
+          return events;
+        }).catch(() => null)
+      : null;
     // The live refresh gives up after 15 s so one slow answer never freezes later updates; the first load has nothing to show
     // yet, so it waits up to 90 s (a whole state over a slow relay can take longer than 15 s).
     // A link that is always slow (the phone over a relay) gets twice the time its last whole answer took, up to 90 s.
     const wait = ui.snap?.runs ? Math.min(90000, Math.max(15000, (ui.stateMs || 0) * 2)) : 90000, asked = Date.now();
-    const [snap, memory, profile] = await Promise.all([api('/state', { timeout: wait }).then(answer => { ui.stateMs = Date.now() - asked; return answer; }), api('/memory', { timeout: wait }).catch(() => ui.memory), api('/profile', { timeout: wait }).catch(() => ui.profile)]);
-    if (!snap || !Array.isArray(snap.runs)) throw new Error(t('The answer from your computer was cut off. Trying again.'));
-    ui.snap = snap;
-    // The server restarted on new code: load the new page too, so it never asks for a file or route the old one lacked.
-    if (ui.snap.code && ui.code && ui.snap.code !== ui.code) { location.reload(); return; } ui.code ||= ui.snap.code; ui.memory = memory; ui.profile = profile;
-    await loadView(view === ui.view && early ? early.then(events => events || api(`/runs/${view.id}/messages${historyQuery(view.id)}`)) : null);
+    // /state carries an ETag: a poll or chat open where nothing changed comes back 304 with no body, so the phone stops
+    // re-downloading the whole ~1 MB state every 15 s when the desk is idle.
+    const [snap, memory, profile] = await Promise.all([api('/state', { timeout: wait, etag: true }).then(answer => { ui.stateMs = Date.now() - asked; return answer; }), api('/memory', { timeout: wait }).catch(() => ui.memory), api('/profile', { timeout: wait }).catch(() => ui.profile)]);
+    if (!(snap && snap.notModified)) {
+      if (!snap || !Array.isArray(snap.runs)) throw new Error(t('The answer from your computer was cut off. Trying again.'));
+      // The server restarted on new code: load the new page too, so it never asks for a file or route the old one lacked.
+      if (snap.code && ui.code && snap.code !== ui.code) { location.reload(); return; } ui.code ||= snap.code; ui.snap = snap;
+    }
+    ui.memory = memory; ui.profile = profile;
+    await loadView(view === ui.view && early ? early.then(events => events || api(`/runs/${msgRunId}/messages${historyQuery(msgRunId)}`)) : null);
     // The open chat's messages are in: read-aloud starts after them (chat-speak.js), so opening a chat reads nothing old.
     if (view === ui.view) ui.loadedKey = `${view.type}:${view.id || ''}`;
     renderAll(full); maybeStartTour(ctx); maybeInstallGuide(); if (!window.__starWatch && !document.documentElement.classList.contains('embed')) { window.__starWatch = true; watchForStar(); } if (!window.__pinWatch) { window.__pinWatch = true; watchMessagePins(ctx); } showUpdateCard(ui.snap.update); showSyncNote(ui.snap.cloudSync); initSidebarDrag(ctx); if (ui.snap.update?.supported) watchForUpdates(api); watchNotices(ctx); watchShownFile(ctx); watchFileWindow(ctx);
@@ -732,10 +769,11 @@ async function refresh({ full = false } = {}) {
 // A chat opened is drawn at once from what the page already holds (its messages from the last visit), and brought up to
 // date a moment later; before, the screen stayed on the old chat until the server had answered everything.
 function showNow() {
-  const { type, id } = ui.view; if (!ui.snap) return;
-  const run = type === 'main' ? mainRun() : type === 'run' ? runById(id) : null;
-  if (['main', 'run'].includes(type) && !(run && ui.events.has(run.id))) return;
+  const { type } = ui.view; if (!ui.snap) return;
   if (!['main', 'run', 'room'].includes(type)) return;
+  // Draw the tapped chat's frame at once from what the page already holds: its header and either its cached messages or a quiet
+  // "Loading the conversation…" line. It no longer waits for the whole /state (about 855 KB) to arrive, so the old chat never
+  // lingers on screen; the messages fill in as soon as that chat's own page arrives (refresh below).
   try { renderAll(true); } catch { /* the refresh below draws it */ }
 }
 // The last chat that was open, for a file dropped while none is (chat-composer.js), also when it was opened from the address bar.
@@ -917,6 +955,7 @@ document.addEventListener('click', async event => {
     else if (action === 'update-cancel') await updateWhenIdle(api, false);
     else if (action === 'new-room') newRoomDialog();
     else if (action === 'show-earlier') { ui.showEarlier = { ...(ui.showEarlier || {}), [ui.view.type === 'main' ? mainRun()?.id : ui.view.id]: true }; renderAll(true); }
+    else if (action === 'load-earlier') { const rid = ui.view.type === 'main' ? mainRun()?.id : ui.view.id; if (rid) { ui.historyLimit = { ...(ui.historyLimit || {}), [rid]: ((ui.historyLimit?.[rid]) || FIRST_PAGE) + 200 }; void refresh({ full: true }); } }
     else if (action === 'move-to-chat') { const run = runById(ui.view.id); if (run) moveRunDialog(ctx, run); }
     else if (action === 'handoff') await handoffAgent();
     else if (action === 'stuck-continue') { const run = ui.view.type === 'main' ? mainRun() : runById(ui.view.id); if (run) { await api(`/runs/${run.id}/continue`, { method: 'POST', data: {} }); await refresh(); } }
