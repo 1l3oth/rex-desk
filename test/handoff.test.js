@@ -10,7 +10,7 @@ const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}
 const waitFor = async (check, what) => { for (let i = 0; i < 300; i++) { const value = check(); if (value) return value; await new Promise(resolve => setTimeout(resolve, 20)); } throw new Error(`Timed out waiting for ${what}`); };
 
 test('a chat whose context is nearly full writes its own handoff, starts fresh and carries on by itself', async () => {
-  const store = new Store(temporary('handoff')), prompts = [];
+  const store = new Store(temporary('handoff')), prompts = []; store.saveConfig({ ...store.publicConfig(), handoffTokens: 200000 });
   // Each turn: the agent reports how full its context is and says something. The fresh session (turn 3 on) is nearly empty.
   const desk = new Desk(store, { root: temporary('handoff-root'), runnerFactory: options => ({ async start(prompt) {
     prompts.push(prompt);
@@ -92,7 +92,7 @@ test('on a 1M window the fresh start comes at 200k tokens, not at 85% of the win
     options.event('agent-text', { text: prompts.length === 2 ? 'HANDOFF: next step is the test.' : 'ok' });
   }, async interrupt() {} }) });
   try {
-    assert.equal(store.config().handoffTokens, 200000, '200k by default');
+    assert.equal(store.config().handoffTokens, 120000, '120k by default'); store.saveConfig({ ...store.publicConfig(), handoffTokens: 200000 });
     const run = await desk.startWebTask('fix the login page');
     await waitFor(() => store.events(run.id, { visible: true }).some(event => event.kind === 'chat-cleared'), 'the fresh start at 210k of 1M');
     assert.match(prompts[1], /context is nearly full/);
@@ -117,7 +117,7 @@ test('the token limit is a setting: 300k waits longer, and off leaves only the s
 });
 
 test('a long turn far past the limit stops at the next step and hands off, without waiting for the turn to end (L58)', async () => {
-  const store = new Store(temporary('handoff-mid')), prompts = []; let cut = false, stepsAfter = 0;
+  const store = new Store(temporary('handoff-mid')), prompts = []; store.saveConfig({ ...store.publicConfig(), handoffTokens: 200000 }); let cut = false, stepsAfter = 0;
   const desk = new Desk(store, { root: temporary('handoff-mid-root'), runnerFactory: options => {
     let stopped = false;
     return { async start(prompt) {
@@ -187,4 +187,12 @@ test('a working reply makes no hidden memory turn; the next real message carries
     assert.match(prompts[1], /\(Memory: if your last work/);
     assert.doesNotMatch(prompts[1], /Quiet memory check/);
   } finally { await desk.shutdown(); store.close(); }
+});
+
+test('the manager chat hands off at 80k at most, other chats at the setting, and a setting of Off stays off', () => {
+  const store = new Store(temporary('handoff-limit')), desk = new Desk(store, { root: temporary('handoff-limit-root') });
+  assert.equal(desk.handoffLimit({ role: 'coordinator', main: true }), 80000);
+  assert.equal(desk.handoffLimit({ role: 'specialist' }), 120000);
+  store.saveConfig({ ...store.publicConfig(), handoffTokens: 0 });
+  assert.equal(desk.handoffLimit({ role: 'coordinator', main: true }), 0);
 });
