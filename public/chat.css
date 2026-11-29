@@ -3356,13 +3356,40 @@ html[data-skin=crayon] .isl-btn{border-radius:12px 6px 13px 5px / 6px 13px 5px 1
 .isl-prog-title{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .isl-prog-full{min-width:0;overflow-x:auto;scrollbar-width:none}
 .isl-prog-full::-webkit-scrollbar{display:none}
+/* On a narrow card the step row can be wider than the card. The current step is scrolled into the middle (chat-island.js
+   centerCurrent), and the two edges fade instead of a hard cut, so a scrolled-off step reads as "more this way", the way an
+   iOS Live Activity shows a long timeline, never a chopped word. */
 .isl-prog-act{font-size:12px;color:rgba(255,255,255,.72)}
 .isl-prog-voice{display:flex;justify-content:flex-end;margin-top:2px}
 @media (prefers-reduced-motion:reduce){.island .pbt-step.current .pbt-dot{animation:none}}
-@media (max-width:760px){.island-dock{--isl-h:30px;top:var(--isl-top,calc(env(safe-area-inset-top,0px) + 6px))}html:not(.isl-island-phone) .island{font-size:12px}html:not(.isl-island-phone) .island .av.sm{width:20px;height:20px}html:not(.isl-island-phone) .isl-pill{gap:6px;padding:0 10px}.island-dock::before,.island-dock::after{display:none}.island{border-radius:18px;box-shadow:0 6px 18px rgba(0,0,0,.28)}.island.open{border-radius:22px}.island.open .isl-inner{width:calc(100vw - 16px)}.isl-btn{height:32px}}
+@media (max-width:760px){.island-dock{--isl-h:24px;top:max(0px,calc(var(--sat) - 18px))}html:not(.isl-island-phone) .island{font-size:12px}html:not(.isl-island-phone) .island .av.sm{width:20px;height:20px}html:not(.isl-island-phone) .isl-pill{gap:6px;padding:0 10px}.island-dock::before,.island-dock::after{display:none}.island{border-radius:18px;box-shadow:0 6px 18px rgba(0,0,0,.28)}.island.open{border-radius:22px}.island.open .isl-inner{width:calc(100vw - 16px)}.isl-btn{height:32px}}
 /* Phone pill: let it take the width it needs so the current step name and the last dot are never cut off (the installed-iPhone pill below stays a fixed 198px). */
 @media (max-width:760px){.isl-prog-pill{max-width:calc(100vw - 20px)}}
 @media (max-width:760px){html[data-skin=crayon] .island{border-radius:20px 9px 22px 10px / 10px 22px 9px 20px}html[data-skin=crayon] .island.open{border-radius:26px 12px 28px 12px / 12px 28px 12px 26px}}
+/* On a phone the closed pill sits at the very top, in the status bar area, and ends above the header buttons (they start 8 px
+   under the top inset). The open card drops just under the inset, over the page. The desktop app's own window bar keeps its place. */
+@media (max-width:760px){
+html:not(.has-win-bar) .island:not(.open){border-radius:12px;box-shadow:none}
+html:not(.has-win-bar) .island-dock:has(> .island.open){top:calc(var(--sat) + 4px)}
+html.isl-notch:not(.has-win-bar) .island-dock{--isl-h:20px;top:calc(var(--sat) - 13px)}
+html.isl-notch:not(.has-win-bar) .island:not(.open) :is(.av.sm,.isl-voice,.isl-count){height:18px;min-height:0;line-height:18px}
+html.isl-notch:not(.has-win-bar) .island:not(.open) .av.sm{width:18px;font-size:9px}
+/* No status bar area to use (Android, a browser tab): a slim black tab on the top edge, 8 px, so no button is ever under it.
+   It shows the step dots, or an amber mark while something waits; a tap opens the card. */
+html.isl-slim:not(.has-win-bar) .island-dock{--isl-h:8px;top:0}
+html.isl-slim:not(.has-win-bar) .island:not(.open){border-radius:0 0 8px 8px}
+html.isl-slim:not(.has-win-bar) .island:not(.open) :is(.isl-pill,.isl-done){width:132px;max-width:none;height:8px;padding:0;gap:0;justify-content:center;overflow:hidden;font-size:0}
+html.isl-slim:not(.has-win-bar) .island:not(.open) :is(.av,.isl-label,.isl-voice,.isl-count,.isl-done svg,.isl-done span,.pbt-name,.pbt-round,.pbt-av){display:none}
+html.isl-slim:not(.has-win-bar) .island:not(.open) :is(.isl-prog-mini,.isl-prog-mini .pbt,.isl-prog-mini .pbt-steps){display:flex;align-items:center;justify-content:center;gap:0;padding:0;margin:0;height:8px;min-height:0;overflow:hidden;background:none}
+html.isl-slim:not(.has-win-bar) .island:not(.open) .isl-prog-mini .pbt-step{display:flex;align-items:center;gap:0;height:8px;min-height:0;padding:0 3px;margin:0;background:none}
+html.isl-slim:not(.has-win-bar) .island:not(.open) .isl-prog-mini .pbt-step::after{display:none}
+html.isl-slim:not(.has-win-bar) .island:not(.open) .isl-prog-mini .pbt-step .pbt-dot{width:4px;height:4px;min-width:0;border:0;margin:0;background:rgba(255,255,255,.34);box-shadow:none;animation:none}
+html.isl-slim:not(.has-win-bar) .island:not(.open) .isl-prog-mini .pbt-step.done .pbt-dot{background:rgba(255,255,255,.65)}
+html.isl-slim:not(.has-win-bar) .island:not(.open) .isl-prog-mini .pbt-step.current .pbt-dot{width:10px;border-radius:2px;background:#fff}
+html.isl-slim:not(.has-win-bar) .island:not(.open) .isl-prog-mini .pbt-working{font-size:0;width:24px;height:3px;border-radius:2px;background:#fff}
+html.isl-slim:not(.has-win-bar) .island.asking:not(.open) .isl-pill::after,html.isl-slim:not(.has-win-bar) .island:not(.open) .only-voice::after{content:"";width:28px;height:3px;border-radius:2px;background:#ffb340}
+html.isl-slim:not(.has-win-bar) .island:not(.open) .only-voice::after{background:#fff}
+}
 /* On a phone the island floats over the page and never pushes it: an agent starting or stopping no longer jumps the screen.
    On an installed iPhone with a real Dynamic Island (isl-island-phone, set by chat-island.js) the closed pill wraps the camera
    like Apple's live activities: a black pill about 198x37 at the camera, the avatar on the left, the count or one step dot on

@@ -172,9 +172,36 @@ export function syncIsland(ctx = ctxRef) {
   state.sig = sig;
   island.hidden = !show; island.classList.toggle('open', state.open && Boolean(list.length || prog.length) && !state.done);
   island.classList.toggle('progress', !list.length && Boolean(prog.length) && !state.done);
-  if (!show) { island.innerHTML = ''; return; }
-  island.innerHTML = `<div class="isl-inner">${html(ctx, list, prog)}</div>`;
-  fit(); centerCurrent(); placeBelowHeader();
+  island.classList.toggle('asking', Boolean(list.length) && !state.done);
+  if (!show) { island.innerHTML = ''; state.drawn = null; return; }
+  draw(`<div class="isl-inner">${html(ctx, list, prog)}</div>`);
+  fit(); centerCurrent();
+}
+
+// An update touches only what changed, inside the island: the new drawing is compared with the last one and just those texts,
+// attributes and parts are patched. A pill that turns into a card (or the other way) is drawn new, so it still fades in.
+// It never reads, measures or writes anything outside the island, so an update cannot disturb someone typing.
+function draw(markup) {
+  const next = document.createElement('template'); next.innerHTML = markup;
+  const view = `${island.classList.contains('open')}:${Boolean(state.done)}`;
+  if (state.drawn && state.view === view && island.childElementCount) patch(island, state.drawn.content, next.content);
+  else island.innerHTML = markup;
+  state.drawn = next; state.view = view;
+}
+// Compared drawing to drawing, not with the screen, so what code added on screen later (a scroll place, a fallback) stays.
+function patch(live, was, next) {
+  const shown = [...live.childNodes], before = [...was.childNodes], after = [...next.childNodes];
+  if (before.length !== after.length || shown.length !== before.length) { live.replaceChildren(...next.cloneNode(true).childNodes); return; }
+  after.forEach((node, index) => {
+    const old = before[index], here = shown[index];
+    if (old.isEqualNode(node)) return;
+    // Another ask is another form: it is drawn new, so a typed change never carries over to a different question.
+    if (old.nodeName !== node.nodeName || here.nodeName !== node.nodeName || old.dataset?.interaction !== node.dataset?.interaction) { here.replaceWith(node.cloneNode(true)); return; }
+    if (node.nodeType !== 1) { here.nodeValue = node.nodeValue; return; }
+    for (const { name } of [...old.attributes]) if (!node.hasAttribute(name)) here.removeAttribute(name);
+    for (const { name, value } of [...node.attributes]) if (old.getAttribute(name) !== value) here.setAttribute(name, value);
+    patch(here, old, node);
+  });
 }
 
 // Folding keeps an open Change box and its text for when it opens again; focus leaves the island so the fold draws.
@@ -218,43 +245,26 @@ function openWorking(button) {
 }
 
 // A web app can never enter the real Dynamic Island; it can only draw a black pill around the camera. That only looks right on
-// an installed iPhone with an island (portrait, a top inset of 55 px or more). Everyone else floats the pill over the page and
-// never pushes it. The inset is read from the --sat custom property (env(safe-area-inset-top)), so a screenshot can set it.
-function islandPhone() {
+// an installed iPhone with an island (portrait, a top inset of 55 px or more). Every other phone keeps the pill at the very top
+// too, in the status bar area: at a notch's lower edge (44 px or more), or, where the page has no status bar area at all
+// (Android, an iPhone browser tab: under 20 px), as a slim tab on the top edge that stays clear of the header buttons. The
+// place comes from the top inset alone (the --sat custom property, so a screenshot can set it) and is set by CSS: it floats,
+// takes no row, and is only looked at again when the screen itself changes, never when the island updates.
+function tagIslandPhone() {
+  let sat = 0, around = false;
   try {
+    sat = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat')) || 0;
     const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-    const portrait = matchMedia('(orientation: portrait)').matches;
-    const inset = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat')) || 0;
-    return standalone && portrait && inset >= 55;
-  } catch { return false; }
-}
-function tagIslandPhone() { document.documentElement.classList.toggle('isl-island-phone', islandPhone()); placeBelowHeader(); }
-// Every other phone (Android, an iPhone browser tab, a notch iPhone): the pill floats just below the bar at the top of whatever is
-// on screen (a chat, the chat list, the file window, a page), so it never covers a title or a button and never pushes the page.
-// The bar is found under the pill's spot: the largest box there that starts at the top edge and is no taller than a header.
-function placeBelowHeader() {
-  const root = document.documentElement, dock = island?.parentElement;
-  if (!dock || island.hidden || root.classList.contains('isl-island-phone') || innerWidth > 760) { root.style.removeProperty('--isl-top'); return; }
-  const sat = parseFloat(getComputedStyle(root).getPropertyValue('--sat')) || 0;
-  let bar = null;
-  for (const x of [innerWidth / 2, innerWidth * 0.25, innerWidth * 0.75]) {
-    const first = document.elementsFromPoint(x, sat + 12).find(node => !dock.contains(node) && node.id !== 'fake-sb');
-    for (let node = first; node && node !== document.body && node !== root; node = node.parentElement) {
-      const box = node.getBoundingClientRect();
-      if (box.top <= sat + 4 && box.height <= 140 && box.width >= innerWidth * 0.6 && (!bar || box.bottom > bar.bottom)) bar = box;
-    }
-  }
-  const top = Math.round(Math.min(bar ? bar.bottom + 6 : sat + 6, innerHeight / 3));
-  if (root.style.getPropertyValue('--isl-top') !== `${top}px`) root.style.setProperty('--isl-top', `${top}px`);
+    around = standalone && matchMedia('(orientation: portrait)').matches && sat >= 55;
+  } catch { /* an old browser: the slim tab */ }
+  const root = document.documentElement.classList;
+  for (const [name, on] of [['isl-island-phone', around], ['isl-notch', !around && sat >= 44], ['isl-slim', sat < 20]]) if (root.contains(name) !== on) root.toggle(name, on);
 }
 
 export function wireIsland(ctx) {
   ctxRef = ctx;
   tagIslandPhone(); requestAnimationFrame(tagIslandPhone);
   addEventListener('load', tagIslandPhone); addEventListener('resize', tagIslandPhone); addEventListener('orientationchange', tagIslandPhone);
-  // The screen under the pill changes without the island redrawing (a chat opens, the file window or a page shows): look again
-  // after each tap and a few times a second while the pill is up. Cheap: a few hit tests, and only on a phone.
-  addEventListener('click', () => setTimeout(placeBelowHeader, 250), true); setInterval(() => { if (island && !island.hidden && innerWidth <= 760) placeBelowHeader(); }, 700);
   matchMedia('(display-mode: standalone)').addEventListener?.('change', tagIslandPhone);
   island = document.createElement('div'); island.id = 'island'; island.className = 'island'; island.hidden = true;
   island.setAttribute('role', 'region'); island.setAttribute('aria-label', t('Needs you')); island.setAttribute('aria-live', 'polite');
@@ -262,6 +272,9 @@ export function wireIsland(ctx) {
   // (the notch's shoulders) follow the island's width as it springs open.
   const dock = document.createElement('div'); dock.className = 'island-dock'; dock.append(island);
   document.body.append(dock);
+  // A tap on the island while the person types never takes the focus from their box, so the phone keyboard stays open. Only
+  // a press on the island's own Change box moves it.
+  island.addEventListener('mousedown', event => { if (!event.target.closest('textarea') && !island.contains(document.activeElement) && document.activeElement?.matches?.('textarea,input,[contenteditable=true]')) event.preventDefault(); });
   // Hover opens it; leaving folds it again unless it was opened on purpose (a click, or a new ask).
   island.addEventListener('mouseenter', () => { if (!state.open && !state.folded && (asks(ctx).length || progress(ctx).length) && matchMedia('(hover: hover)').matches) { state.hover = true; setOpen(true); } });
   island.addEventListener('mouseleave', () => { if (state.hover && !island.contains(document.activeElement)) { state.hover = false; setOpen(false); } });
