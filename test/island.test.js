@@ -31,8 +31,11 @@ test('the island hangs from the top edge like a notch, floats only on a phone, a
   assert.match(css, /\.isl-pill\{[^}]*height:var\(--isl-h\);padding:0 12px;/, 'even padding');
   assert.doesNotMatch(css, /html\.has-win-bar \.island\{top:40px\}/, 'no longer under the bar');
   assert.match(css, /@media \(max-width:760px\)\{\.island-dock\{--isl-h:36px;top:calc\(env\(safe-area-inset-top,0px\) \+ 6px\)\}\.island-dock::before,\.island-dock::after\{display:none\}/, 'a floating pill on a phone');
-  assert.match(css, /@media \(max-width:760px\)\{\.chat-shell\{transition:padding-top \.28s ease\}body:has\(\.island-dock > \.island:not\(\[hidden\]\)\) \.chat-shell\{padding-top:48px;/, 'on a phone the page moves down under the island, so it covers no title');
-  assert.match(css, /\.chat-shell > :is\(\.rail,\.stage\)\{height:auto;min-height:0\}/, 'and the tab bar stays on screen');
+  assert.doesNotMatch(css, /padding-top:48px/, 'the old 48px page push is gone: the island never moves the page');
+  assert.match(css, /html\.isl-island-phone \.island-dock\{top:calc\(var\(--sat\) - 48px\)\}/, 'an installed iPhone draws the pill around the camera');
+  assert.match(css, /html\.isl-island-phone \.island:not\(\.open\) \.isl-pill[^{]*\{width:198px;height:37px/, 'the closed pill is a camera-wide black pill, avatar left, count or step dot right');
+  assert.match(css, /html\.isl-island-phone \.island-dock:has\(> \.island\.open\)\{top:calc\(var\(--sat\) \+ 4px\)\}/, 'a tap opens the card down below the camera, over the page');
+  assert.match(island, /function islandPhone\(\)/, 'the island phone is detected in JS from display-mode, orientation and the top inset');
   assert.match(bar, /const middle = `<button type="button" class="win-search" data-palette-open/, 'search first, right after the name');
   assert.match(glass, /\.win-search\{[^}]*width:min\(260px,24vw\)/);
 });

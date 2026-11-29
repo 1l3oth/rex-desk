@@ -868,6 +868,7 @@ button.cn-main{cursor:pointer}
   .stage-head{padding:10px 12px;gap:8px}.stage-head .meta{display:none}
   .rail{height:100dvh}
   .side.on{position:fixed;inset:0;width:100%;z-index:20;box-shadow:none}
+  .side.on .side-head{padding-top:calc(10px + var(--sat))}
   .composer{padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
   .composer .foot .hint{display:none}
   .page,.page.tk,.page.tp,.page.ag,.page.pf,.page.lt,.page.jv{padding-left:12px!important;padding-right:12px!important}
@@ -1087,7 +1088,7 @@ button.cn-main{cursor:pointer}
 .md-page:hover{background:color-mix(in srgb,var(--accent) 18%,var(--panel))}
 .md-page-icon{width:14px;height:16px;border:2px solid var(--accent);border-radius:3px;position:relative}.md-page-icon::after{content:"";position:absolute;left:2px;right:2px;top:4px;height:2px;background:var(--accent);box-shadow:0 4px 0 var(--accent)}
 .page-view{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:var(--bg)}
-.pv-bar{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}.pv-bar b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pv-bar{display:flex;align-items:center;gap:8px;padding:calc(10px + var(--sat)) 16px 10px;border-bottom:1px solid var(--line);background:var(--panel)}.pv-bar b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pv-bar .spacer{flex:1}
 .pv-frame{flex:1;width:100%;border:0;background:#fff}
 .tok{margin-top:4px;font-size:11px;color:var(--muted);opacity:.8}
@@ -1290,7 +1291,7 @@ button.cn-main{cursor:pointer}
 .fw-pill{position:fixed;z-index:55;left:50%;transform:translateX(-50%);bottom:14px;display:flex;align-items:center;gap:8px;padding:8px 14px 8px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--ink);font:inherit;font-size:13px;font-weight:600;box-shadow:0 10px 28px rgba(0,0,0,.22);cursor:pointer}.fw-pill:hover{border-color:var(--accent)}
 .fw-pill-ic{display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:var(--accent);color:var(--accent-ink);font-family:var(--mono);font-size:10px}.fw-pill-n{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--raised);font-size:11.5px;line-height:20px;text-align:center}
 code.md-file{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}code.md-file:hover{color:var(--accent)}
-@media (max-width:640px){.fw{inset:0;width:auto;height:auto;border-radius:0}.fw-path{max-width:100%}}
+@media (max-width:640px){.fw{inset:0;width:auto;height:auto;border-radius:0}.fw-path{max-width:100%}.fw-head{padding-top:var(--sat)}}
 /* CodeMirror colors that follow the theme */
 .fw .CodeMirror-gutters{background:var(--bg);border-right:1px solid var(--line)}.fw .CodeMirror-linenumber{color:var(--muted)}
 .fw .CodeMirror-cursor{border-left-color:var(--ink)}.fw .CodeMirror-activeline-background{background:color-mix(in srgb,var(--accent) 6%,transparent)}
@@ -1360,7 +1361,7 @@ body.fw-alone{margin:0;background:var(--panel);overflow:hidden}
 /* A window of its own always fills it: a place an agent asks for, or a size saved in the chat, never shrinks it. */
 body.fw-alone .fw{inset:0!important;width:auto!important;height:auto!important;border:0;border-radius:0;box-shadow:none}
 body.fw-alone .fw-rs,body.fw-alone [data-fw="hide"],body.fw-alone [data-fw="big"],body.fw-alone [data-fw="popout"]{display:none}
-body.fw-alone .fw-head{cursor:default}
+body.fw-alone .fw-head{cursor:default;padding-top:var(--sat)}
 
 /* The file window keeps its scrolling to itself */
 .fw,.fw-view,.fw-table-wrap,.fw .CodeMirror-scroll,.pcard,.nt-pane{overscroll-behavior:contain}
@@ -1464,7 +1465,7 @@ button.wt-task-open:hover .wt-task-name{color:var(--accent)}
 .iv{inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:rgba(8,10,13,.97);backdrop-filter:blur(6px);color:#e6e8eb;display:none}
 .iv[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
 .iv::backdrop{background:transparent}
-.iv-head{display:flex;align-items:center;gap:8px;padding:10px 14px;background:rgba(0,0,0,.35)}
+.iv-head{display:flex;align-items:center;gap:8px;padding:calc(10px + var(--sat)) 14px 10px;background:rgba(0,0,0,.35)}
 .iv-head strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .iv-count{font-size:12px;color:#9aa3b1;white-space:nowrap}.iv-sp{flex:1}
 .iv-btn{display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:8px;background:none;color:#e6e8eb;text-decoration:none}
@@ -1473,7 +1474,7 @@ button.wt-task-open:hover .wt-task-name{color:var(--accent)}
 .iv-stage img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:4px;cursor:zoom-in}
 .iv-stage{touch-action:none;-webkit-user-select:none;user-select:none}
 .iv-stage img{transform-origin:center center;transition:transform .12s ease-out;will-change:transform}.iv-stage img.zoomed{cursor:grab;border-radius:0}.iv-stage img.zoomed:active{cursor:grabbing}
-@media (max-width:700px){.iv-stage{padding:8px}.iv-head{padding:8px 10px;gap:4px}.iv-head strong{font-size:14px}.iv-nav{width:38px;height:38px;background:rgba(0,0,0,.45)}.iv-nav.prev{left:6px}.iv-nav.next{right:6px}}
+@media (max-width:700px){.iv-stage{padding:8px}.iv-head{padding:calc(8px + var(--sat)) 10px 8px;gap:4px}.iv-head strong{font-size:14px}.iv-nav{width:38px;height:38px;background:rgba(0,0,0,.45)}.iv-nav.prev{left:6px}.iv-nav.next{right:6px}}
 .iv-nav{position:fixed;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff}
 .iv-nav:hover{background:rgba(255,255,255,.22)}.iv-nav.prev{left:12px}.iv-nav.next{right:12px}
 .fw-ic.fw-away{display:inline-grid;place-items:center}.fw-ic.fw-away.on{color:var(--accent)}
@@ -1978,7 +1979,7 @@ html[data-theme=dark] #update-card{box-shadow:0 20px 60px rgb(0 0 0 / .55)}
 .voice-stage{position:absolute;inset:0;z-index:40;background:#05030c;overflow:hidden;animation:vs-in .6s ease-out}
 @keyframes vs-in{from{opacity:0}}
 .orb-canvas{position:absolute;z-index:0;inset:0;width:100%;height:100%;display:block}
-.voice-exit{position:absolute;top:14px;right:14px;z-index:2;display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:rgba(214,200,255,.45);cursor:pointer;transition:color .2s,background .2s}
+.voice-exit{position:absolute;top:calc(14px + var(--sat));right:14px;z-index:2;display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:rgba(214,200,255,.45);cursor:pointer;transition:color .2s,background .2s}
 .voice-exit:hover,.voice-exit:focus-visible{color:#efe8ff;background:rgba(160,130,255,.14);outline:none}
 .voice-word{position:absolute;left:0;right:0;bottom:7%;margin:0;text-align:center;font:500 14px/1 var(--font,system-ui),sans-serif;letter-spacing:.18em;color:rgba(206,190,255,.5);pointer-events:none;transition:opacity .4s}
 .voice-word:empty{opacity:0}
@@ -3244,6 +3245,9 @@ html:has(.iv[open]){overflow:hidden}
 .dialog .acct-list div.acct-dup+label.acct-row{border-top:1px solid var(--line)}
 .dialog .acct-list .acct-dup .acct-dup-act{display:flex!important;flex-direction:row!important;align-self:flex-start;justify-content:flex-start;gap:12px;margin:8px 0 0}.dialog .acct-list .acct-dup .acct-acts{margin-left:0}
 
+/* The top inset (the status bar / Dynamic Island height) as a value JS and CSS can both read; 0 off a safe-area device. With the
+   status bar set to black-translucent the page draws under the status bar, so every top-edge surface pads itself by this. */
+html{--sat:env(safe-area-inset-top,0px)}
 /* The island: a near-black shape at the top centre (true black in dark skins), only while something needs the person or replies are read aloud.
    Width and height spring between the small pill and the open card; the content fades in once the shape has moved. */
 .island-dock{--isl-h:34px;--isl-r:16px;--isl-bg:#000;--isl-pri:#fff;--isl-pri-ink:#000;position:fixed;top:0;left:50%;z-index:95;transform:translateX(-50%);display:flex;pointer-events:none}
@@ -3349,13 +3353,27 @@ html[data-skin=crayon] .isl-btn{border-radius:12px 6px 13px 5px / 6px 13px 5px 1
 .isl-prog-full{min-width:0;overflow-x:auto;scrollbar-width:none}
 .isl-prog-full::-webkit-scrollbar{display:none}
 .isl-prog-act{font-size:12px;color:rgba(255,255,255,.72)}
+.isl-prog-voice{display:flex;justify-content:flex-end;margin-top:2px}
 @media (prefers-reduced-motion:reduce){.island .pbt-step.current .pbt-dot{animation:none}}
 @media (max-width:760px){.island-dock{--isl-h:36px;top:calc(env(safe-area-inset-top,0px) + 6px)}.island-dock::before,.island-dock::after{display:none}.island{border-radius:18px;box-shadow:0 6px 18px rgba(0,0,0,.28)}.island.open{border-radius:22px}.island.open .isl-inner{width:calc(100vw - 16px)}.isl-btn{height:32px}}
 @media (max-width:760px){html[data-skin=crayon] .island{border-radius:20px 9px 22px 10px / 10px 22px 9px 20px}html[data-skin=crayon] .island.open{border-radius:26px 12px 28px 12px / 12px 28px 12px 26px}}
-/* On a phone the island has a row of its own while it shows, like a status bar: the page moves down under it, so the pill
-   never covers a title or a button. The open card still drops over the page. */
-@media (max-width:760px){.chat-shell{transition:padding-top .28s ease}body:has(.island-dock > .island:not([hidden])) .chat-shell{padding-top:48px;box-sizing:border-box}body:has(.island-dock > .island:not([hidden])) .chat-shell > :is(.rail,.stage){height:auto;min-height:0}}
-@media (max-width:760px) and (prefers-reduced-motion:reduce){.chat-shell{transition:none}}
+/* On a phone the island floats over the page and never pushes it: an agent starting or stopping no longer jumps the screen.
+   On an installed iPhone with a real Dynamic Island (isl-island-phone, set by chat-island.js) the closed pill wraps the camera
+   like Apple's live activities: a black pill about 198x37 at the camera, the avatar on the left, the count or one step dot on
+   the right, the camera's space left empty in the middle. A tap opens the card down over the page; the page still never moves. */
+html.isl-island-phone .island-dock{top:calc(var(--sat) - 48px)}
+html.isl-island-phone .island-dock::before,html.isl-island-phone .island-dock::after{display:none}
+html.isl-island-phone .island{--isl-h:37px;background:#000;color:#fff;border-radius:19px;box-shadow:none}
+html.isl-island-phone .island.open{border-radius:26px}
+/* The open card drops below the camera, over the page. */
+html.isl-island-phone .island-dock:has(> .island.open){top:calc(var(--sat) + 4px)}
+/* The closed pill: 36 avatar, 126 empty for the camera, 36 for the count or the current step dot. No label, no voice chip. */
+html.isl-island-phone .island:not(.open) .isl-pill,html.isl-island-phone .island:not(.open) .isl-prog-pill{width:198px;height:37px;padding:0 8px;gap:0;justify-content:space-between;max-width:none}
+html.isl-island-phone .island:not(.open) .isl-label,html.isl-island-phone .island:not(.open) .isl-pill .isl-voice,html.isl-island-phone .island:not(.open) .isl-prog-pill .isl-voice{display:none}
+html.isl-island-phone .island:not(.open) .isl-prog-mini{flex:none;margin-left:auto;justify-content:flex-end}
+html.isl-island-phone .island:not(.open) .isl-prog-mini .pbt-step:not(.current){display:none}
+html.isl-island-phone .island:not(.open) .isl-prog-mini .pbt-step::after{display:none}
+html.isl-island-phone .island:not(.open) .isl-prog-mini .pbt-name{display:none}
 @media (prefers-reduced-motion:reduce){.island{transition:none}.isl-inner{animation:none}.isl-voice.talking .isl-wave i{animation:none;height:8px}.isl-tick{animation:none;stroke-dashoffset:0}}
 
 /* The window bar's working count opens a small native list of who works right now. */

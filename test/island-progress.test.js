@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/store.js';
-import { Desk } from '../src/coordinator.js';
+import { Desk, ACTIVITY_VERBS } from '../src/coordinator.js';
 
 const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const now = () => new Date().toISOString();
@@ -57,4 +57,16 @@ test('the island reuses the one track in its pill and card, and opens that agent
   assert.match(island, /data-prog-open="\$\{esc\(entry\.runId\)\}"/, 'Open chat names the run');
   assert.match(island, /progOpen\) \{ fold\(\); ctx\.open\('run', progOpen\.dataset\.progOpen\); return; \}/, 'clicking it opens that chat');
   assert.match(island, /if \(prog\.length\) \{ state\.shownId = ''; return state\.open \? progCard\(ctx, prog\) : progPill\(ctx, prog\); \}/, 'asks win, then progress');
+});
+
+test('every live activity verb has a Khmer translation, so the activity line is never half English', () => {
+  const km = JSON.parse(readFileSync(new URL('../public/i18n/km.json', import.meta.url), 'utf8'));
+  for (const verb of ACTIVITY_VERBS) assert.ok(km[verb] && km[verb] !== verb, `missing Khmer for activity verb "${verb}"`);
+});
+
+test('the read-aloud speaker stays on the progress pill and card when reading aloud is on', () => {
+  const island = readFileSync(new URL('../public/chat-island.js', import.meta.url), 'utf8');
+  assert.match(island, /isl-prog-pill">\$\{avatar\}<div class="isl-prog-mini">\$\{track\}<\/div>\$\{more\}\$\{speaker\(ctx\)\}/, 'the speaker is on the progress pill');
+  assert.match(island, /const voice = speaker\(ctx\);\s*\n\s*return `<div class="isl-body isl-prog">\$\{rows\}\$\{voice \? `<div class="isl-prog-voice">\$\{voice\}<\/div>` : ''\}/, 'and on the progress card');
+  assert.match(island, /if \(!list\.length\) \{ state\.change = ''; if \(!state\.userOpen\) state\.open = false; \}/, 'an ask that ends folds the island unless the person opened it');
 });

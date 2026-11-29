@@ -14,7 +14,7 @@ const CHEV = dir => `<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden
 const CHECK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="isl-tick" d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
 // drafts: what was typed in a Change box, per ask, so folding and opening again never loses it.
-const state = { open: false, hover: false, index: 0, seen: null, sig: '', done: 0, change: '', drafts: {} };
+const state = { open: false, userOpen: false, hover: false, index: 0, seen: null, sig: '', done: 0, change: '', drafts: {} };
 let ctxRef = null, island = null;
 
 // Who asks: the agent behind the run (Rex Agent, a specialist, or an agent answering in a room).
@@ -100,7 +100,7 @@ function progPill(ctx, prog) {
   const avatar = ctx.avatar({ name: asker.name, agent: asker.agent, size: 'sm' });
   const track = renderTrack(entry.playbook, { stepId: entry.stepId, round: entry.round }, ctx.esc);
   const more = prog.length > 1 ? `<span class="isl-count" aria-label="${t`${prog.length - 1} more`}">+${prog.length - 1}</span>` : '';
-  return `<div class="isl-pill isl-prog-pill">${avatar}<div class="isl-prog-mini">${track}</div>${more}</div>`;
+  return `<div class="isl-pill isl-prog-pill">${avatar}<div class="isl-prog-mini">${track}</div>${more}${speaker(ctx)}</div>`;
 }
 // The open card: one compact row per task, with its title, the full track (step names, the owner on the current step), the
 // quiet activity line and Open chat. Reuses the one track component; no second track, no ids or status keys shown.
@@ -112,7 +112,8 @@ function progCard(ctx, prog) {
     const act = progActivityText(entry), activity = act ? `<span class="isl-prog-act">${esc(act)}</span>` : '';
     return `<div class="isl-prog-row"><div class="isl-prog-top">${avatar}<span class="isl-prog-title" title="${esc(entry.title || '')}">${title}</span><button type="button" class="isl-btn" data-prog-open="${esc(entry.runId)}">${t`Open chat`}</button></div><div class="isl-prog-full">${renderTrack(entry.playbook, { stepId: entry.stepId, round: entry.round }, esc)}</div>${activity}</div>`;
   }).join('');
-  return `<div class="isl-body isl-prog">${rows}</div>`;
+  const voice = speaker(ctx);
+  return `<div class="isl-body isl-prog">${rows}${voice ? `<div class="isl-prog-voice">${voice}</div>` : ''}</div>`;
 }
 
 function html(ctx, list, prog) {
@@ -144,10 +145,13 @@ export function syncIsland(ctx = ctxRef) {
   const list = asks(ctx), ids = list.map(item => item.id), prog = progress(ctx);
   // A new ask springs the island open on its own; the first look at the app only notes what was already waiting. Progress never
   // springs open by itself: it is passive, and an ask always takes priority over it.
-  if (state.seen) { const fresh = ids.findIndex(id => !state.seen.has(id)); if (fresh >= 0) { state.open = true; state.folded = false; state.index = fresh; } }
+  if (state.seen) { const fresh = ids.findIndex(id => !state.seen.has(id)); if (fresh >= 0) { state.open = true; state.folded = false; state.userOpen = false; state.index = fresh; } }
   // Every ask seen stays noted, so a refresh that briefly leaves one out never springs it open again after it was folded.
   state.seen = new Set([...(state.seen || []), ...ids]);
-  if (!list.length && !prog.length) { state.open = false; state.change = ''; }
+  // An ask that ends folds the island back to the pill, unless the person opened it on purpose: progress never holds the card
+  // open by itself, so it no longer pops open when an ask clears.
+  if (!list.length) { state.change = ''; if (!state.userOpen) state.open = false; }
+  if (!prog.length && !list.length) state.open = false;
   const show = Boolean(state.done || list.length || prog.length || aloudHere(ctx));
   // The progress part of the signature carries the rounded minute, not the raw time, so the activity line refreshes about once
   // a minute instead of every second.
@@ -172,7 +176,7 @@ function setOpen(open) {
   state.open = open; state.sig = ''; syncIsland();
 }
 // Folded on purpose (a press outside, Esc, Open): hover no longer opens it, only a click or a new ask.
-const fold = () => { state.hover = false; state.folded = true; setOpen(false); };
+const fold = () => { state.hover = false; state.folded = true; state.userOpen = false; setOpen(false); };
 // Opens an ask in Needs you the way its row there opens: picked, shown on the right (over the list on a phone) and scrolled into view.
 function openInNeedsYou(ctx, id) {
   if (!id) return;
@@ -205,8 +209,24 @@ function openWorking(button) {
   button.setAttribute('aria-expanded', 'true');
 }
 
+// A web app can never enter the real Dynamic Island; it can only draw a black pill around the camera. That only looks right on
+// an installed iPhone with an island (portrait, a top inset of 55 px or more). Everyone else floats the pill over the page and
+// never pushes it. The inset is read from the --sat custom property (env(safe-area-inset-top)), so a screenshot can set it.
+function islandPhone() {
+  try {
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const portrait = matchMedia('(orientation: portrait)').matches;
+    const inset = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat')) || 0;
+    return standalone && portrait && inset >= 55;
+  } catch { return false; }
+}
+function tagIslandPhone() { document.documentElement.classList.toggle('isl-island-phone', islandPhone()); }
+
 export function wireIsland(ctx) {
   ctxRef = ctx;
+  tagIslandPhone(); requestAnimationFrame(tagIslandPhone);
+  addEventListener('load', tagIslandPhone); addEventListener('resize', tagIslandPhone); addEventListener('orientationchange', tagIslandPhone);
+  matchMedia('(display-mode: standalone)').addEventListener?.('change', tagIslandPhone);
   island = document.createElement('div'); island.id = 'island'; island.className = 'island'; island.hidden = true;
   island.setAttribute('role', 'region'); island.setAttribute('aria-label', t('Needs you')); island.setAttribute('aria-live', 'polite');
   // The island hangs from the top edge like a notch: a dock pinned to the edge holds it, and the dock's two small curves
@@ -232,7 +252,7 @@ export function wireIsland(ctx) {
     // Open chat on a progress row: go to that agent's chat and fold the island.
     const progOpen = event.target.closest('[data-prog-open]');
     if (progOpen) { fold(); ctx.open('run', progOpen.dataset.progOpen); return; }
-    if (!state.open && (asks(ctx).length || progress(ctx).length)) { state.hover = false; state.folded = false; setOpen(true); return; }
+    if (!state.open && (asks(ctx).length || progress(ctx).length)) { state.hover = false; state.folded = false; state.userOpen = true; setOpen(true); return; }
     // A click on the open ask card itself (its question, who asks, the space around) opens that exact ask in Needs you, by the id
     // drawn on screen, never nothing. On a progress card, a click on the space does nothing (Open chat is the action).
     if (state.open && !state.done && asks(ctx).length && state.shownId && !event.target.closest('button,a,input,textarea,select,label')) { openInNeedsYou(ctx, state.shownId); return; }
