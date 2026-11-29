@@ -13,6 +13,25 @@ const ownerName = owner => {
   if (key === 'reviewer') return t`Reviewer`;
   return String(owner || '');
 };
+// The editor shows a role in words; typing those words (or the plain role word) saves the role again, never the shown text.
+const ownerKey = value => {
+  const text = String(value || '').trim(), low = text.toLowerCase();
+  for (const role of ['you', 'agent', 'reviewer']) if (low === role || text === ownerName(role)) return role;
+  return text || 'agent';
+};
+
+// The default tracks (src/memory.js PLAYBOOK_TRACKS) are saved in English. Shown, an unchanged default name or "done when"
+// line is in the person's language; anything the person typed stays exactly as typed.
+const defaultText = () => ({
+  'Plan': t`Plan`, 'Do': t`Do`, 'Check': t`Check`, 'Your OK': t`Your OK`, 'Done': t`Done`, 'Find cause': t`Find cause`,
+  'Build': t`Build`, 'Review': t`Review`, 'Ship': t`Ship`, 'Draft': t`Draft`, 'Deliver': t`Deliver`,
+  'the plan is agreed': t`the plan is agreed`, 'the work is done': t`the work is done`, 'the work is checked': t`the work is checked`,
+  'you approve': t`you approve`, 'the task is finished': t`the task is finished`, 'the cause is found': t`the cause is found`,
+  'the tests pass': t`the tests pass`, 'the reviewer approves': t`the reviewer approves`,
+  'the change is pushed or the pull request is open': t`the change is pushed or the pull request is open`,
+  'the draft is ready': t`the draft is ready`, 'delivered to you': t`delivered to you`,
+});
+export const stepText = text => { const value = String(text || ''); return Object.hasOwn(defaultText(), value) ? defaultText()[value] : value; };
 // A quiet monochrome initial, not a decorative avatar: the person is marked apart from an agent or role.
 function ownerAvatar(owner, esc) {
   const name = ownerName(owner), initial = name.trim().slice(0, 1).toUpperCase() || '?';
@@ -29,7 +48,7 @@ export function renderTrack(playbook, state = {}, esc = value => value) {
     const phase = !known ? 'todo' : i < index ? 'done' : i === index ? 'current' : 'todo';
     const round = i === index && Number(state.round) > 1 ? `<span class="pbt-round">${esc(t`Round ${Number(state.round)}`)}</span>` : '';
     const owner = i === index ? ownerAvatar(step.owner, esc) : '';
-    return `<li class="pbt-step ${phase}"${phase === 'current' ? ' aria-current="step"' : ''}><span class="pbt-dot" aria-hidden="true"></span><span class="pbt-name">${esc(step.name)}</span>${round}${owner}</li>`;
+    return `<li class="pbt-step ${phase}"${phase === 'current' ? ' aria-current="step"' : ''}><span class="pbt-dot" aria-hidden="true"></span><span class="pbt-name">${esc(stepText(step.name))}</span>${round}${owner}</li>`;
   }).join('');
   // On a task, an unknown step reads as "Working" with no highlight. As a plain track overview (the Playbook page header),
   // definition mode shows the step names with nothing highlighted and no "Working" label.
@@ -59,18 +78,19 @@ export function playbookView(ctx, slug, playbook, rulesHtml = '') {
   const esc = ctx.esc, ui = ctx.ui, editing = ui.pbEdit === slug;
   const steps = (playbook && playbook.steps) || [];
   const hint = seenHint() ? '' : `<p class="pbp-hint">${esc(t`This is your project's playbook. Each dot is a step.`)} <button type="button" class="pbp-hint-x" data-pb-act="hint-ok" aria-label="${t`Dismiss`}">${t`Got it`}</button></p>`;
-  const track = `<div class="pbp-track">${renderTrack(playbook, { definition: true }, esc)}</div>`;
   if (editing) return `<div class="page pbp">${editor(ctx, slug, ui.pbDraft || steps)}</div>`;
+  // The cards already list every step in order, so the page has no separate track row on top.
+  const chip = task => {
+    const round = Number(task.stepRound) > 1 ? `<span class="pbp-chip-r">${esc(t`Round ${Number(task.stepRound)}`)}</span>` : '';
+    return `<li><button type="button" class="pbp-chip" data-open="task" data-id="${esc(task.id)}" title="${esc(task.title || '')}"><span class="pbp-chip-t">${esc(task.taskNumber ? `#${task.taskNumber} ` : '')}${esc(task.title || t`Untitled`)}</span>${round}</button></li>`;
+  };
   const card = step => {
     const chips = tasksOnStep(ctx, slug, step.id);
-    const chipHtml = chips.length
-      ? `<ul class="pbp-chips">${chips.map(task => `<li><button type="button" class="pbp-chip" data-open="task" data-id="${esc(task.id)}" title="${esc(task.title || '')}">${esc(task.taskNumber ? `#${task.taskNumber} ` : '')}${esc(task.title || t`Untitled`)}${Number(task.stepRound) > 1 ? ` · ${esc(t`Round ${Number(task.stepRound)}`)}` : ''}</button></li>`).join('')}</ul>`
-      : `<p class="pbp-none">${esc(t`No tasks on this step.`)}</p>`;
-    return `<li class="pbp-card"><div class="pbp-card-head"><span class="pbt-dot" aria-hidden="true"></span><span class="pbp-card-name">${esc(step.name)}</span><span class="pbp-card-owner">${esc(ownerName(step.owner))}</span></div>${step.doneWhen ? `<p class="pbp-done">${esc(t`Done when`)}: ${esc(step.doneWhen)}</p>` : ''}${chipHtml}</li>`;
+    const chipHtml = chips.length ? `<ul class="pbp-chips">${chips.map(chip).join('')}</ul>` : `<p class="pbp-none">${esc(t`No tasks on this step.`)}</p>`;
+    return `<li class="pbp-card"><div class="pbp-card-head"><span class="pbt-dot" aria-hidden="true"></span><span class="pbp-card-name">${esc(stepText(step.name))}</span><span class="pbp-card-owner">${esc(ownerName(step.owner))}</span></div>${step.doneWhen ? `<p class="pbp-done">${esc(t`Done when`)}: ${esc(stepText(step.doneWhen))}</p>` : ''}${chipHtml}</li>`;
   };
   return `<div class="page pbp">
     ${hint}
-    ${track}
     <ol class="pbp-cards">${steps.map(card).join('')}</ol>
     <div class="pbp-foot"><button type="button" class="btn small" data-pb-act="edit">${t`Edit steps`}</button>${playbook && playbook.source === 'default' ? `<span class="pbp-src">${esc(t`Default track; no steps saved yet.`)}</span>` : ''}</div>
     ${rulesHtml ? `<details class="pbp-rules"><summary>${t`Work rules`}</summary><div class="md">${rulesHtml}</div></details>` : ''}
@@ -83,9 +103,9 @@ function editor(ctx, slug, draft) {
   const esc = ctx.esc;
   const row = (step, i) => `<li class="pbe-row" data-i="${i}">
     <div class="pbe-fields">
-      <input class="pbe-name" data-pb-field="name" data-i="${i}" value="${esc(step.name || '')}" placeholder="${t`Step name`}" maxlength="60" aria-label="${t`Step name`}">
-      <input class="pbe-owner" data-pb-field="owner" data-i="${i}" value="${esc(step.owner || 'agent')}" placeholder="${t`Owner`}" maxlength="60" list="pbe-owners" aria-label="${t`Owner`}">
-      <input class="pbe-done" data-pb-field="doneWhen" data-i="${i}" value="${esc(step.doneWhen || '')}" placeholder="${t`Done when`}" maxlength="120" aria-label="${t`Done when`}">
+      <input class="pbe-name" data-pb-field="name" data-i="${i}" value="${esc(stepText(step.name))}" placeholder="${t`Step name`}" maxlength="60" aria-label="${t`Step name`}">
+      <input class="pbe-owner" data-pb-field="owner" data-i="${i}" value="${esc(ownerName(step.owner || 'agent'))}" placeholder="${t`Owner`}" maxlength="60" list="pbe-owners" aria-label="${t`Owner`}">
+      <input class="pbe-done" data-pb-field="doneWhen" data-i="${i}" value="${esc(stepText(step.doneWhen))}" placeholder="${t`Done when`}" maxlength="120" aria-label="${t`Done when`}">
     </div>
     <div class="pbe-ops">
       <button type="button" class="pbe-op" data-pb-act="up" data-i="${i}" title="${t`Move up`}" aria-label="${t`Move up`}">↑</button>
@@ -95,7 +115,7 @@ function editor(ctx, slug, draft) {
   </li>`;
   const agents = (ctx.ui.snap.specialists || []).filter(agent => agent.id !== 'main').map(agent => `<option value="${esc(agent.name)}">`).join('');
   return `<form class="pbe" data-pb-form data-slug="${esc(slug)}">
-    <datalist id="pbe-owners"><option value="you"><option value="agent"><option value="reviewer">${agents}</datalist>
+    <datalist id="pbe-owners">${['you', 'agent', 'reviewer'].map(role => `<option value="${esc(ownerName(role))}">`).join('')}${agents}</datalist>
     <ol class="pbe-list">${draft.map(row).join('')}</ol>
     <div class="pbe-foot">
       <button type="button" class="btn small" data-pb-act="add">${t`Add step`}</button>
@@ -113,7 +133,9 @@ function readDraft(ctx) {
   return [...list.querySelectorAll('.pbe-row')].map((rowEl, i) => {
     const base = (ctx.ui.pbDraft || [])[Number(rowEl.dataset.i)] || {};
     const value = name => rowEl.querySelector(`[data-pb-field="${name}"]`)?.value ?? '';
-    return { ...base, name: value('name'), owner: value('owner') || 'agent', doneWhen: value('doneWhen') };
+    // A default name or line left as shown keeps its saved English, so it stays translatable; typed text is saved as typed.
+    const kept = (name, saved) => { const typed = value(name); return saved && typed === stepText(saved) ? saved : typed; };
+    return { ...base, name: kept('name', base.name), owner: ownerKey(value('owner')), doneWhen: kept('doneWhen', base.doneWhen) };
   });
 }
 
