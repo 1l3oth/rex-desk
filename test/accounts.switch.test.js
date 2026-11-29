@@ -119,7 +119,7 @@ test('when every account is full the chat says so and carries on at the reset, n
   await waitFor(() => desk.run(run.id).state === 'finished');
   assert.equal(turns.length, 3, 'A, B and C each tried once');
   const notice = store.events(run.id, { limit: 100 }).find(event => event.kind === 'account-limit');
-  assert.match(notice.text, /Every signed-in Claude( Code)? account has hit its usage limit. It carries on by itself at/);
+  assert.match(notice.text, /Every signed-in Claude( Code)? account has hit its usage limit. It tries again by itself at/);
   assert.ok(desk.run(run.id).resumeAt, 'a time to carry on is set');
   desk.closed = true;
 });

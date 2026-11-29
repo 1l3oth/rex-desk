@@ -78,7 +78,7 @@ test('when every account is out, the chat carries on by itself right after the l
   const reset = Date.now() + 3600000;
   store.put('accounts', 'limited', { id: 'limited', until: { a: reset, b: reset + 7200000 } });
   store.put('run', 'r1', { id: 'r1', role: 'specialist', state: 'finished', createdAt: new Date().toISOString() });
-  assert.match(desk.resumeAfterLimit('r1'), /carries on by itself at/);
+  assert.ok(Date.parse(desk.resumeAfterLimit('r1')), 'it gives the time it carries on');
   assert.equal(Date.parse(store.get('run', 'r1').resumeAt), reset + 60000, 'a minute after the soonest reset');
   const resumed = []; desk.resume = async (runId, input) => { resumed.push({ runId, ...input }); };
   await desk.resumeTick(reset);

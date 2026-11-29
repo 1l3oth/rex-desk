@@ -199,6 +199,8 @@ export class Specialists {
       ...(model !== undefined ? { model: this.cleanModel(model, { strict: true, provider: selectedProvider }) } : {}), ...(effort !== undefined ? { effort: this.cleanEffort(effort, selectedProvider) } : {}), ...(taskSources !== undefined ? { taskSources: this.cleanSources(taskSources) } : {}), ...(profile !== undefined ? { profile: String(profile || '').slice(0, 500) } : {}), ...(loop !== undefined ? { loop: { ...this.loopOf(item), ...cleanLoop(loop) } } : {}), ...(cover !== undefined ? { cover: this.cleanCover(cover) } : {}), ...(avatar !== undefined ? { avatar: this.cleanAvatar(avatar) || this.nextAvatar(id) } : {}), updatedAt: now() };
     this.store.put('specialist', id, updated); this.writeCard(updated);
     if ((updated.model || '') !== (item.model || '') || updated.provider !== item.provider) this.syncRuns(updated);
+    // Moved to another account or AI: its chats waiting on a usage limit try again now.
+    if ((updated.profile || '') !== (item.profile || '') || updated.provider !== item.provider) void this.desk.accountChanged?.(updated.provider, id)?.catch?.(() => {});
     return updated;
   }
   // The manager mark: this agent may set the task order (task graph). Not part of update(), so no agent sets it through the

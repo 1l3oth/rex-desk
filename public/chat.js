@@ -343,10 +343,18 @@ function transcript(all, runId = '') {
     else if (event.kind === 'agent-tool-result') continue;
     else if (event.kind === 'agent-tool') items.push({ role: 'tool', id: event.id, output: results.get(event.id), tool: event.tool, input: event.input, change: event.change, failed: event.failed, text: event.text, at: event.createdAt });
     else if (event.kind === 'error') items.push({ role: 'error', text: event.text || event.message || t('The run needs attention.'), why: event.why, at: event.createdAt });
+    else if (event.kind === 'account-limit' && event.resumeAt) items.push({ role: 'status', text: limitWaitText(event), at: event.createdAt });
     else if (['provider-switch', 'account-switched'].includes(event.kind)) { const item = { role: 'status', text: event.text || event.message || event.kind.replaceAll('-', ' '), why: event.why, at: event.createdAt, tokens: event.usage || event.tokens || null }; items.push(item); lastSwitch = item; }
     else if (event.visible) items.push({ role: 'status', text: event.text || event.message || event.kind.replaceAll('-', ' '), at: event.createdAt });
   }
   return items;
+}
+// A chat that stopped at a usage limit and tries again by itself: why, and when (a day too when it is not today).
+function limitWaitText(event) {
+  const date = new Date(event.resumeAt), title = event.title || 'Claude';
+  const time = Number.isNaN(+date) ? '' : date.toDateString() === new Date().toDateString() ? hhmm(date) : `${date.toLocaleDateString(locale(), { weekday: 'short' })} ${hhmm(date)}`;
+  const head = event.why === 'one' ? t`This ${title} account hit its usage limit. Switch accounts at the bottom left, or wait.` : event.why === 'gemini' ? t`${title} hit its usage limit.` : t`Every signed-in ${title} account has hit its usage limit.`;
+  return `${head} ${t`It tries again by itself at ${time}, or send a message to try sooner.`}`;
 }
 const UNSEND_ICON = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const bubble = ({ mine, name, time, html, voice = false, unsend = '', uid = '' }) => `<div class="msg ${mine ? 'mine' : ''}"${uid ? ` data-event="${esc(uid)}"` : ''}>${unsend ? `<button type="button" class="unsend" data-unsend="${unsend}" title="${t`Unsend`}" aria-label="${t`Unsend this message`}">${UNSEND_ICON}</button>` : ''}<div class="avatar">${esc(initials(name))}</div><div class="bubble"><div class="who"><strong>${esc(name)}</strong><span>${esc(time)}${voice ? ` ${micIcon()}` : ''}</span></div><div class="md">${html}</div>${mine ? '' : `<div class="msg-acts">${speakButton()}</div>`}</div></div>`;

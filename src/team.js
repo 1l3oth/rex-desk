@@ -196,6 +196,8 @@ ${last}`);
       // A waiting handoff is looked at every check (its task may have reached the front, also after a restart).
       if (fresh.state === 'queued') { if (fresh.waitTurn || age(fresh.createdAt) > NUDGE_AFTER) await this.startNext(fresh.workerId).catch(() => {}); continue; }
       if (fresh.state !== 'working' || (fresh.runId && this.desk.live.has(fresh.runId))) continue;
+      // Its worker waits on a usage limit and carries on by itself at the reset (resumeAt): not stalled, no nudge.
+      if (fresh.runId && this.store.get('run', fresh.runId)?.resumeAt) continue;
       if (!fresh.nudgedAt) {
         if (age(fresh.startedAt || fresh.createdAt) < NUDGE_AFTER) continue;
         this.store.put('team-task', fresh.id, { ...fresh, nudgedAt: new Date(at).toISOString(), startedAt: new Date(at).toISOString() });

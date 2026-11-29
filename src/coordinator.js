@@ -92,6 +92,21 @@ const webAgentPrompt = task => [
 const LIMIT = /usage limit|limit reached|out of (extra )?usage|credit balance is too low|weekly limit|5-hour limit|rate_limit_error|reached your .{0,20}limit/i;
 // A short reply that reads as a usage limit notice, the same measure switchIfLimited uses.
 const limitNotice = text => String(text || '').length <= 240 && LIMIT.test(String(text || ''));
+// What Antigravity (Gemini) says when its quota is used up. Read only from errors and short replies, like LIMIT.
+const GEMINI_LIMIT = /RESOURCE_EXHAUSTED|quota (?:exceeded|exhausted)|exceeded your current quota|usage limit|rate limit exceeded/i;
+// The reset time a limit notice gives, when it gives one: "usage limit reached|1717000000" or "resets at 5pm" (this computer's
+// clock). 0 when the notice says nothing usable.
+export function limitResetFrom(text, at = Date.now()) {
+  const value = String(text || ''), epoch = value.match(/\|(\d{10})\b/);
+  if (epoch) return Number(epoch[1]) * 1000;
+  const clock = value.match(/resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i); if (!clock) return 0;
+  const hour = (Number(clock[1]) % 12) + (/pm/i.test(clock[3]) ? 12 : 0), when = new Date(at);
+  when.setHours(hour, Number(clock[2] || 0), 0, 0);
+  if (when.getTime() <= at) when.setDate(when.getDate() + 1);
+  return when.getTime();
+}
+// How long a chat waits before it tries again when no reset time is known: 30 minutes, then 1, 2 and 4 hours, then 5 at most.
+const LIMIT_BACKOFF = [30, 60, 120, 240, 300].map(minutes => minutes * 60000);
 const firstTaskReview = project => `This is the first task on ${project} whose workflow the person has not checked yet. When the work is done and verified, before your final report: write the workflow you actually followed as a short numbered list (where you branched from, how you set it up, how you tested and verified, where the pull request goes, who reviews, anything you avoided touching). Ask the person with desk_ask whether to change anything, with the options "Looks right" and "Change something" plus a text box for what to change. Save each step they confirm or correct with desk_learn_workflow (one short rule each), then call desk_confirm_workflow so every agent on ${project} follows it from now on and nobody asks again.`;
 const addTokens = (total = {}, more = {}) => Object.fromEntries(['input', 'output', 'cacheRead', 'cacheWrite'].map(key => [key, (total?.[key] || 0) + (more?.[key] || 0)]));
 // Codex on a ChatGPT plan says "The '<model>' model is not supported when using Codex with a ChatGPT account" (model_not_found).
@@ -576,35 +591,68 @@ export class Desk {
   // the same conversation there (both accounts share their history folder), unless the person turned this off.
   // Every account is out: the chat is sent "continue" by itself a minute after the first limit resets, so the agent carries on
   // without anyone there (Rex: like an alarm set for when the usage comes back).
-  resumeAfterLimit(runId, profiles = null) {
-    const until = this.store.get('accounts', 'limited')?.until || {}, keys = profiles ? profiles.map(profile => canonicalProfile(profile || '')) : Object.keys(until);
-    const soonest = Math.min(...keys.map(key => Number(until[key]) || 0).filter(value => value > Date.now()));
-    const at = new Date((Number.isFinite(soonest) ? soonest : Date.now() + 5 * 3600000) + 60000);
-    this.patchRun(runId, { resumeAt: at.toISOString(), resumeSetAt: now() });
-    return `It carries on by itself at ${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}, right after the limit resets (or send a message sooner)`;
+  // A reset time that is known (Claude's usage report, or the notice itself) is used, a minute after it. With none, it backs off
+  // (LIMIT_BACKOFF) by the tries this chat made since its last clean turn, instead of a blind 5 hours; never sooner than 2 minutes.
+  resumeAfterLimit(runId, profiles = null, reset = 0) {
+    const record = this.store.get('accounts', 'limited') || {}, until = record.until || {}, guessed = record.guessed || {};
+    const keys = profiles ? profiles.map(profile => canonicalProfile(profile || '')) : Object.keys(until);
+    const soonest = Math.min(...[reset, ...keys.filter(key => !guessed[key]).map(key => Number(until[key]) || 0)].filter(value => value > Date.now()));
+    const tries = (Number(this.store.get('run', runId)?.limitTries) || 0) + 1;
+    const at = new Date(Math.max(Date.now() + 2 * 60000, Number.isFinite(soonest) ? soonest + 60000 : Date.now() + LIMIT_BACKOFF[Math.min(tries, LIMIT_BACKOFF.length) - 1]));
+    this.patchRun(runId, { resumeAt: at.toISOString(), resumeSetAt: now(), limitTries: tries });
+    return at.toISOString();
   }
-  // Called by the server's timer: chats whose usage limit has reset are told to continue.
-  async resumeTick(at = Date.now()) {
-    for (const run of this.store.list('run').filter(item => item.resumeAt && Date.parse(item.resumeAt) <= at)) {
+  // The chat tells the person it stopped at a limit and when it tries again. The app shows it in their language from `why`,
+  // `title` and `resumeAt` (public/chat.js); the text is the English fallback, also for the phone and old clients.
+  limitWait(runId, { why = 'all', title = 'Claude', profiles = null, reset = 0 } = {}) {
+    const resumeAt = this.resumeAfterLimit(runId, profiles, reset), time = new Date(resumeAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const head = why === 'one' ? `This ${title} account hit its usage limit. Switch accounts at the bottom left, or wait.` : why === 'gemini' ? `${title} hit its usage limit.` : `Every signed-in ${title} account has hit its usage limit.`;
+    this.store.event(runId, 'account-limit', { text: `${head} It tries again by itself at ${time}, or send a message to try sooner.`, why, title, resumeAt }, true);
+    return { wait: true, resumeAt };
+  }
+  // The person chose another account: chats waiting on a limit for that AI try again now, not at their set time.
+  // agentId: only that agent's chats (its own account was changed on its card).
+  accountChanged(provider = 'claude', agentId = '') {
+    const idle = run => !this.live.has(run.id) && !['starting', 'running', 'queued', 'verifying'].includes(run.state);
+    const mine = run => !agentId || run.specialistId === agentId || run.roomAgent === agentId || (agentId === 'main' && run.role === 'coordinator');
+    return this.resumeTick(Date.now(), run => (agentId || (run.provider || 'claude') === provider) && mine(run) && idle(run));
+  }
+  // Called by the server's timer: chats whose usage limit has reset are told to continue. only: pick the waiting chats yourself.
+  async resumeTick(at = Date.now(), only = null) {
+    for (const run of this.store.list('run').filter(item => item.resumeAt && (only ? only(item) : Date.parse(item.resumeAt) <= at))) {
       this.patchRun(run.id, { resumeAt: '' });
       // The person already wrote in the chat after the limit, so it is going again: no extra "continue".
       if (this.store.events(run.id, { limit: 40 }).some(event => event.kind === 'human-message' && event.createdAt >= (run.resumeSetAt || '~'))) continue;
       if (this.live.has(run.id) || ['starting', 'running', 'queued', 'verifying'].includes(run.state)) continue;
       this.store.event(run.id, 'limit-resumed', { text: 'The usage limit reset. Carrying on where it stopped.' }, true);
-      await this.resume(run.id, { prompt: 'You were cut off by a usage limit. Continue exactly where you left off.' }).catch(error => this.store.event(run.id, 'error', { message: error.message }, true));
+      // It answers where the cut-off turn would have: its Telegram chat, and its room (roomTurn stays on the run while it waits).
+      await this.resume(run.id, { prompt: 'You were cut off by a usage limit. Continue exactly where you left off.', silent: true, telegram: run.limitReplyTo || undefined }).catch(error => this.store.event(run.id, 'error', { message: error.message }, true));
     }
   }
+  // true: the turn moved to another account and goes on now. { wait: true }: no account is free, so the chat waits and tries
+  // again by itself (resumeAt). false: it was no usage limit.
   async switchIfLimited(runId, message = '', turnKey = '') {
-    const run = this.store.get('run', runId), provider = run?.provider || 'claude'; if (!run || !['claude', 'codex'].includes(provider)) return false;
+    const run = this.store.get('run', runId), provider = run?.provider || 'claude'; if (!run || !['claude', 'codex', 'gemini'].includes(provider)) return false;
     const title = providerTitle(provider);
+    // Antigravity has no account switch here: the chat only waits and tries again.
+    if (provider === 'gemini') {
+      const since = Date.parse(run.turnStartedAt || 0) || 0;
+      const hit = message || this.store.events(runId, { limit: 60 }).filter(event => Date.parse(event.createdAt) >= since - 1000 && String(event.createdAt) > String(run.limitSeenAt || '') && (event.kind === 'error' || (['agent-text', 'agent-result'].includes(event.kind) && String(event.text || event.result || '').length <= 240)))
+        .map(event => String(event.text || event.message || event.result || '')).find(text => GEMINI_LIMIT.test(text));
+      if (!hit) return false;
+      this.patchRun(runId, { limitSeenAt: now() });
+      return this.limitWait(runId, { why: 'gemini', title, reset: limitResetFrom(hit) });
+    }
     const since = Date.parse(run.turnStartedAt || 0) || 0;
     // Only Claude's own limit notice counts: a rejected rate-limit report, an error, or a short reply that is nothing but the
     // notice ("Claude AI usage limit reached…"). An agent writing about limits (another service's quota, say) is not one.
-    const recent = this.store.events(runId, { limit: 60 }).filter(event => Date.parse(event.createdAt) >= since - 1000);
+    const recent = this.store.events(runId, { limit: 60 }).filter(event => Date.parse(event.createdAt) >= since - 1000 && String(event.createdAt) > String(run.limitSeenAt || ''));
     const rejected = recent.find(event => event.kind === 'rate-limit' && event.status === 'rejected');
     const hit = message || (rejected ? 'Claude usage limit reached.' : '') || recent.filter(event => event.kind === 'error' || (['agent-text', 'agent-result'].includes(event.kind) && String(event.text || event.result || '').length <= 240))
       .map(event => String(event.text || event.message || event.result || '')).find(text => LIMIT.test(text));
     if (!hit) return false;
+    // This notice is handled now: a retry that starts within a second of it (the event window above) does not read it again.
+    this.patchRun(runId, { limitSeenAt: now() });
     // The account the limited turn ran on. Using "the account chosen now" blamed the account an earlier switch had just moved
     // everyone to: a second agent hitting the limit marked the fresh account full, and the next limit found none left (L40).
     // '' is the main account recorded outright; only a turn with no account recorded falls back to the one chosen now.
@@ -612,13 +660,14 @@ export class Desk {
     // Limited until the reset Claude reported for this account, not a blind 5 hours: an account whose window reset minutes
     // later was skipped for hours, and Rex Desk said every account was full while one was at 7%.
     const usage = this.store.get('usage', `${provider}:${current || 'default'}`)?.windows || {};
-    this.agents.markLimited(current, Math.max(0, ...Object.values(usage).filter(window => window?.status === 'rejected' || Number(window?.used) >= 100).map(window => Number(window.resetsAt) || 0)), provider);
-    if (this.store.get('accounts', 'auto')?.off) { this.store.event(runId, 'account-limit', { text: `This ${title} account hit its usage limit. Switch accounts at the bottom left, or ${this.resumeAfterLimit(runId, [current])}.` }, true); return false; }
+    const reset = Math.max(0, limitResetFrom(hit), ...Object.values(usage).filter(window => window?.status === 'rejected' || Number(window?.used) >= 100).map(window => Number(window.resetsAt) || 0));
+    this.agents.markLimited(current, reset, provider);
+    if (this.store.get('accounts', 'auto')?.off) return this.limitWait(runId, { why: 'one', title, profiles: [current], reset });
     // This turn already switched (the limit is noticed twice for one turn): it is handled. A new turn that hits a limit again
     // switches again, however soon; it used to stop silently for 2 minutes after a switch.
     if (run.accountSwitchedAt && Date.parse(run.accountSwitchedAt) >= since && since) return true;
     const next = await this.agents.alternative(provider, current);
-    if (!next) { this.store.event(runId, 'account-limit', { text: `Every signed-in ${title} account has hit its usage limit. ${this.resumeAfterLimit(runId)}.` }, true); return false; }
+    if (!next) return this.limitWait(runId, { why: 'all', title });
     const owner = run.roomAgent || run.specialistId || (run.role === 'coordinator' && run.main ? 'main' : '');
     if (pinned && owner) this.store.put('specialist', owner, { ...this.store.get('specialist', owner), profile: next.profile });
     else this.store.saveConfig({ ...this.store.publicConfig(), agentProfiles: { ...this.store.config().agentProfiles, [provider]: next.profile } });
@@ -934,7 +983,7 @@ export class Desk {
     // heldResult: the final reply of a Telegram turn, sent once the turn really ended (see finally), never before the
     // usage-limit check: Claude can report its result and then fail on the limit, and the retry answers instead.
     // turnFailed: Telegram is then told only that there is no answer, never the error or a failed reply's own words.
-    let run = this.run(runId), token, handedOn = false, heldResult = null, turnFailed = false, codexHome, turnAccount;
+    let run = this.run(runId), token, handedOn = false, heldResult = null, turnFailed = false, limitWait = false, codexHome, turnAccount;
     // Scheduled message tickets this turn carries (see deliveryState), in flight until the agent really took them: the runner
     // says so (prompt-accepted, after the turn's prompt or after a message handed over mid-turn, like a Codex steer that was
     // accepted) or the turn ends cleanly. A hand-over the runner gives back (requeue) waits again; any other end loses them.
@@ -1222,17 +1271,24 @@ ${message}` : message;
       if (remoteOn) this.seenMarks?.delete(runId); else this.saveSeenMark(runId);
       if (run.handoffFile && !reopened) this.patchRun(runId, { handoffFile: undefined });
       }
-      if (await this.switchIfLimited(runId, '', turnKey)) { handedOn = true; return; }
-      // A usage limit told as an ordinary reply, with no other account to go on with, is a failed turn too.
-      turnFailed = ['claude', 'codex'].includes(run.provider || 'claude') && limitNotice(heldResult);
+      const limited = await this.switchIfLimited(runId, '', turnKey);
+      if (limited === true) { handedOn = true; return; }
+      // No other account to go on with: the turn waits for the limit to reset and carries on by itself (limitWait). It is not
+      // failed and not done: its team task, room reply, Telegram answer and job report wait for the resumed turn.
+      limitWait = Boolean(limited?.wait);
+      // A usage limit told as an ordinary reply that was not caught above is a failed turn too.
+      turnFailed = !limitWait && ['claude', 'codex'].includes(run.provider || 'claude') && limitNotice(heldResult);
+      if (!limitWait && !turnFailed && this.store.get('run', runId)?.limitTries) this.patchRun(runId, { limitTries: undefined });
       const current = this.run(runId);
       if (!terminalStates.has(current.state)) this.patchRun(runId, { state: run.role === 'coordinator' || run.role === 'specialist' || run.role === 'web' || run.role === 'helper' || run.role === 'net' || this.personalRun(run) ? 'finished' : 'needs_evidence', endedAt: now() });
-      if (run.role === 'helper') this.helperDone(runId);
+      if (run.role === 'helper' && !limitWait) this.helperDone(runId);
       // The quiet turn that read Voice mode's report is over: what the agent says next is said out loud.
       const voiceAfter = this.store.get('run', runId)?.voice; if (voiceAfter?.reading) this.patchRun(runId, { voice: { ...voiceAfter, reading: false } });
       void this.nudgeMemory(runId).catch(() => {});
     } catch (error) {
-      if (!controller.signal.aborted && LIMIT.test(error.message) && await this.switchIfLimited(runId, error.message, turnKey)) { handedOn = true; return; }
+      const limited = !controller.signal.aborted && ((run.provider || 'claude') === 'gemini' ? GEMINI_LIMIT : LIMIT).test(error.message) ? await this.switchIfLimited(runId, error.message, turnKey) : false;
+      if (limited === true) { handedOn = true; return; }
+      if (limited?.wait) { limitWait = true; this.patchRun(runId, { state: 'finished', endedAt: now() }); return; }
       // The chosen model is not available on this Claude account: the turn runs again once on the account's default model, and the agent stops asking for that model.
       if (!controller.signal.aborted && MODEL_MISSING.test(error.message) && !run.modelFallback && !isLocalModel(run.model)) {
         const agentId = run.roomAgent || run.specialistId, agent = agentId && agentId !== 'main' ? this.store.get('specialist', agentId) : null;
@@ -1260,10 +1316,12 @@ ${message}` : message;
       // The Telegram reply destination ends with this turn; a turn handed on to the next one passes it on.
       // Its reply goes now, unless the turn was handed on (another account or model): then the retry answers on Telegram.
       const telegramReply = turnFailed ? TURN_FAILED : heldResult;
-      if (telegramReply !== null && !handedOn) void this.telegram?.onTurnResult?.(runId, telegramReply)?.catch?.(() => {});
-      { const replyBack = this.telegram?.onTurnEnd?.(runId, turnKey); if (handedOn && replyBack) this.patchRun(runId, { replyTo: replyBack }); }
-      // Tickets whose prompt was never taken: a turn handed on to the next one keeps them waiting for it; any other end loses them.
-      for (const ticket of bound) this.setDelivery(ticket, { state: handedOn ? 'waiting' : 'lost' });
+      // A turn waiting on a usage limit answers nothing yet: its Telegram chat is kept on the run for the resumed turn (resumeTick).
+      if (telegramReply !== null && !handedOn && !limitWait) void this.telegram?.onTurnResult?.(runId, telegramReply)?.catch?.(() => {});
+      { const replyBack = this.telegram?.onTurnEnd?.(runId, turnKey); if (handedOn && replyBack) this.patchRun(runId, { replyTo: replyBack }); else if (limitWait && replyBack) this.patchRun(runId, { limitReplyTo: replyBack }); }
+      // Tickets whose prompt was never taken: a turn handed on to the next one (or waiting on a limit) keeps them waiting for
+      // it; any other end loses them.
+      for (const ticket of bound) this.setDelivery(ticket, { state: handedOn || limitWait ? 'waiting' : 'lost' });
       bound.clear(); unconfirmed.clear(); delivered.clear();
       if (handedOn) {
         if (token) this.forgetToken(token);
@@ -1283,6 +1341,9 @@ ${message}` : message;
       // Only this turn's own entry: an account switch may already have started the next turn under the same run.
       if (this.live.get(runId)?.controller === controller) this.live.delete(runId);
       void this.drain();
+      // Waiting on a usage limit is not the end of the turn's work: the room reply, the team report, the handoff and the queued
+      // messages all wait for the resumed turn, which ends it the normal way.
+      if (limitWait && this.store.get('run', runId)?.resumeAt) return;
       // A stuck turn is not the end of the work: the fresh chat carries on, and its own end reports to the manager and finishes
       // the room reply. Recovering first keeps the room turn, so the resumed answer still reaches the room.
       if (!this.closed && this.store.get('run', runId)?.stepsStuck && await this.recoverStuck(runId).catch(error => { this.store.event(runId, 'error', { message: `Fresh start after cancelled steps failed: ${error.message}` }, true); return false; })) return;
@@ -2412,10 +2473,13 @@ ${asked}` : STUCK_PROMPT;
     catch (error) { this.patchRun(runId, { inApp: undefined }); throw error; }
   }
   async stop(runId) {
-    const active = this.live.get(runId);
+    const active = this.live.get(runId), waited = Boolean(this.store.get('run', runId)?.resumeAt);
     active?.controller.abort();
     this.cancelQuestions(runId); await active?.runner?.interrupt();
-    await this.evidence.close(runId); this.patchRun(runId, { state: 'stopped', endedAt: now() }); return { stopped: true };
+    // Stopped while it waited on a usage limit: it does not carry on later, and its team task ends as stopped.
+    await this.evidence.close(runId); this.patchRun(runId, { state: 'stopped', endedAt: now(), ...(waited ? { resumeAt: '', limitReplyTo: undefined, limitTries: undefined, roomTurn: null, roomPosted: false } : {}) });
+    if (waited && !active && !this.closed) { const ended = this.store.get('run', runId); if (!ended.roomAgent && ['specialist', 'coordinator'].includes(ended.role)) this.team.turnEnded(runId, 'it was stopped'); }
+    return { stopped: true };
   }
   // What was said in a run so far, newest last and clipped, for an agent that takes over from another one.
   conversationDigest(runId, from) {
@@ -2443,6 +2507,12 @@ ${asked}` : STUCK_PROMPT;
   // telegram: the Telegram chat this turn answers (src/telegram.js); every other resume, one from the app too, answers in the app.
   async resume(runId, { prompt = '', targetBranch, execution, silent = false, roomTurn, greeting = false, telegram, sendId, ...picked } = {}) {
     let run = this.run(runId);
+    // Any message (the person's, a room's, a report) takes over from a waiting usage-limit retry. The cut-off turn's Telegram chat
+    // goes with it when the new message brings none; its room target stays on the run unless the new one brings its own.
+    if ((run.resumeAt || run.limitReplyTo) && !this.live.has(runId)) {
+      telegram ||= run.limitReplyTo || undefined;
+      this.patchRun(runId, { resumeAt: '', limitReplyTo: undefined }); run = this.run(runId);
+    }
     // The person wrote (an idle chat sends through here, not say): the count of fresh sessions that carried on by themselves
     // starts again, or after three stuck restarts over a day every later one would end silently.
     if (String(prompt).trim() && !silent && run.autoContinues) { this.patchRun(runId, { autoContinues: 0 }); run = this.run(runId); }

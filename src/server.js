@@ -1066,6 +1066,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         // Picked by the person: an old "limited" mark does not keep the automatic switch away from it.
         if (input.profile) desk.agents.clearLimited(input.profile);
         desk.agents.invalidate(input.provider);
+        // Chats waiting on a usage limit for this AI try again now, on the account just chosen.
+        void desk.accountChanged(input.provider).catch(error => store.event('', 'resume-error', { message: error.message }, true));
         return json(response, 200, await desk.agents.overview());
       }
       if (url.pathname === '/api/agents/mcp' && request.method === 'POST') {

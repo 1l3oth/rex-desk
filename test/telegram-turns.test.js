@@ -50,9 +50,9 @@ test('a failed turn sends a short plain message on Telegram, never the raw error
     assert.deepEqual(await ask([result({ subtype: 'error_during_execution', is_error: true, result: undefined, errors: [RAW] })]), [SORRY], 'an error with no words');
     assert.deepEqual(await ask(new Error(RAW)), [SORRY], 'the runner fails before any result');
     assert.deepEqual(await ask([result({ result: 'Not logged in · Please run /login' })]), [SORRY], 'a signed-out profile');
-    // A usage limit with no other account to switch to.
     app.desk.agents.alternative = async () => null;
-    assert.deepEqual(await ask([result({ result: 'Claude AI usage limit reached|1790000000' })]), [SORRY], 'a usage limit told as an ordinary reply');
+    // A usage limit with no other account to switch to: nothing is sent yet, the answer goes out when it carries on at the reset.
+    assert.deepEqual(await ask([result({ result: 'Claude AI usage limit reached|1790000000' })]), [], 'a usage limit told as an ordinary reply waits instead of failing');
   } finally { await app.close(); }
 });
 

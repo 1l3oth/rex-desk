@@ -265,8 +265,9 @@ export class AgentProfiles {
   // The account the folder was on when the limit was hit is saved with it: the folder may sign in to another account later.
   markLimited(profile, until = 0, provider = 'claude') {
     const record = this.store.get('accounts', 'limited') || { id: 'limited', until: {} }, key = canonical(profile || ''), account = this.lastAccount(provider, profile);
+    // guessed: the 5 hours were not told by Claude, so a chat waiting on this account backs off instead of waiting them out.
     this.store.put('accounts', 'limited', { ...record, until: { ...record.until, [key]: until > Date.now() ? until : Date.now() + 5 * 3600000 },
-      accounts: { ...record.accounts, [`${provider}:${key}`]: account } });
+      guessed: { ...record.guessed, [key]: !(until > Date.now()) }, accounts: { ...record.accounts, [`${provider}:${key}`]: account } });
   }
   // The person chose this account: an earlier "limited" mark no longer keeps it out of the automatic switch.
   clearLimited(profile) {
