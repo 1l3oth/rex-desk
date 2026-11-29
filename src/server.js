@@ -948,6 +948,22 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const next = { ...saved, [kind]: { ...(saved[kind] || {}), ...(order ? { order } : {}), ...(pins ? { pins } : {}) } };
         store.put('sidebar', 'main', next); notify(); return json(response, 200, next);
       }
+      // The person's agent groups (folders in the agent list): { groups: [{ id, name, agents: [ids] }] }, the whole list each time.
+      // An agent sits in one group at most (the first one that names it); names are cut to 60 characters.
+      if (url.pathname === '/api/sidebar/groups' && request.method === 'POST') {
+        const input = await body(request);
+        if (!Array.isArray(input.groups)) throw new Error('Send the list of groups.');
+        const id = value => /^[A-Za-z0-9_-]{1,80}$/.test(String(value || '')) ? String(value) : '';
+        const seen = new Set(), taken = new Set(), groups = [];
+        for (const group of input.groups.slice(0, 100)) {
+          const key = id(group?.id), name = String(group?.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+          if (!key || !name || seen.has(key)) continue; seen.add(key);
+          const agents = (Array.isArray(group.agents) ? group.agents : []).map(id).filter(agent => agent && !taken.has(agent) && taken.add(agent)).slice(0, 500);
+          groups.push({ id: key, name, agents });
+        }
+        const next = { ...(store.get('sidebar', 'main') || {}), groups };
+        store.put('sidebar', 'main', next); notify(); return json(response, 200, next);
+      }
       if (url.pathname === '/api/folders' && request.method === 'GET') return json(response, 200, folderStatus({ dataRoot, store, memory: memoryFolder() }));
       if (url.pathname === '/api/folders/files' && request.method === 'POST') { await moveMedia(store, (await body(request)).to); return json(response, 200, folderStatus({ dataRoot, store, memory: memoryFolder() })); }
       if (url.pathname === '/api/folders/move' && request.method === 'POST') {

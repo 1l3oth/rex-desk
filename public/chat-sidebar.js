@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { flip, press } from './pin-motion.js';
+import { sortIntoGroups, groupHeadHtml, groupEmptyHtml, newGroupHtml } from './chat-groups.js';
 // The sidebar's lists of agents and group chats: the person's own order and pins (dragged, or Alt+Up/Down), saved with their
 // workspace so every computer shows the same. Agents are grouped: pinned, then one team per project on this computer, then other
 // computers (dimmed, and the group folds away). A filter box finds an agent by name or project.
@@ -22,7 +23,7 @@ const rowHtml = (ctx, kind, item, inner, pinned, search = '', state = '') => {
 // While a search or state filter is on, folded teams open so a match inside one shows; the saved fold is not changed, so
 // clearing the filter brings each team back as it was (0.0.135 review).
 export const filtering = ui => Boolean(ui?.agentFilter || ui?.agentState);
-const folded = (ctx, key) => !(key.startsWith('team-') || key === 'agents-away') || !filtering(ctx.ui) ? Boolean(ctx.isCollapsed?.(key)) : false;
+const folded = (ctx, key) => !(key.startsWith('team-') || key.startsWith('group-') || key === 'agents-away') || !filtering(ctx.ui) ? Boolean(ctx.isCollapsed?.(key)) : false;
 const subhead = (ctx, key, title, count, foldable) => {
   const shut = foldable && folded(ctx, key);
   return `<button type="button" class="sub-sec${shut ? ' shut' : ''}" ${foldable ? `data-action="sec-toggle" data-sec="${key}" aria-expanded="${!shut}"` : 'tabindex="-1"'} data-drop-pin="${key === 'pinned-agents' || key === 'pinned-rooms' ? 'yes' : ''}">${foldable ? '<span class="chev" aria-hidden="true">▾</span>' : ''}${title}<span class="cnt">${count}</span></button>`;
@@ -54,15 +55,18 @@ export function agentToolsHtml(ctx, agents) {
   return tool('search', SEARCH_ICON, t('Filter agents or projects'), searchOpen(ui), Boolean(ui.agentFilter)) + tool('states', FILTER_ICON, t('Show agents'), statesOpen(ui), Boolean(ui.agentState));
 }
 export function agentListHtml(ctx, agents, inner, stateOf = () => '') {
-  const { ui, esc } = ctx, saved = ui.snap.sidebar?.agents || {}, { pinned, rest } = arrange(agents, saved);
+  // The person's groups come first after Pinned, each folding on its own; the agents in no group follow as before.
+  const { ui, esc } = ctx, saved = ui.snap.sidebar?.agents || {}, { pinned, rest: unpinned } = arrange(agents, saved), { groups, rest } = sortIntoGroups(ui, unpinned);
   const search = agent => `${agent.name} ${agent.projectSlug || ''}`;
   const rows = (list, isPinned) => list.map(agent => rowHtml(ctx, 'agents', agent, inner(agent), isPinned, search(agent), stateOf(agent))).join('');
   const local = rest.filter(here), away = rest.filter(agent => !here(agent));
   // An active filter always shows, at any list size, so it can be seen and cleared (L122).
   const box = searchOpen(ui) ? `<label class="rail-filter">${SEARCH_ICON}<input type="search" data-rail-filter="agents" value="${esc(ui.agentFilter || '')}" placeholder="${t`Filter agents or projects`}" aria-label="${t`Filter agents or projects`}"></label>` : '';
   const filter = box + (statesOpen(ui) ? stateChipsHtml(ctx, agents.map(stateOf)) : '');
-  return filter
+  const grouped = groups.map(group => { const key = `group-${group.id}`, shut = folded(ctx, key); return `${groupHeadHtml(key, group, group.list.length, shut)}${shut ? '' : group.list.length ? `<div class="drag-list" data-list="agents">${rows(group.list, false)}</div>` : groupEmptyHtml()}`; }).join('');
+  return newGroupHtml(ui) + filter
     + (pinned.length ? `${subhead(ctx, 'pinned-agents', t('Pinned'), pinned.length, false)}<div class="drag-list" data-list="agents" data-pins="yes">${rows(pinned, true)}</div>` : '')
+    + grouped
     + teams(local).map(([slug, list]) => { const key = `team-${slug || 'none'}`; return `${subhead(ctx, key, slug ? t`Team ${teamName(slug)}` : t('Other agents'), list.length, true)}${folded(ctx, key) ? '' : `<div class="drag-list" data-list="agents">${rows(list, false)}</div>`}`; }).join('')
     + (filter ? `<p class="rail-empty rail-none" hidden>${t`No agents match.`} <button type="button" class="rail-clear" data-rail-clear>${t`Clear`}</button></p>` : '')
     + (away.length ? `${subhead(ctx, 'agents-away', t('On other computers'), away.length, true)}${folded(ctx, 'agents-away') ? '' : `<div class="drag-list away" data-list="agents">${rows(away, false)}</div>`}` : '');
@@ -83,7 +87,7 @@ export function applyFilter(root, text, state = '') {
   const words = String(text || '').toLowerCase().split(/\s+/).filter(Boolean);
   for (const row of root.querySelectorAll('.drag-row[data-drag-kind="agents"]')) row.hidden = (words.length > 0 && !words.every(word => row.dataset.search.includes(word))) || Boolean(state && row.dataset.state !== state);
   // A team with nothing left to show hides its heading too, so a filtered list has no empty groups.
-  for (const list of root.querySelectorAll('.drag-list[data-list="agents"]')) { const head = list.previousElementSibling; if (head?.matches('.sub-sec')) head.hidden = ![...list.children].some(row => !row.hidden); }
+  for (const list of root.querySelectorAll('.drag-list[data-list="agents"]')) { const head = list.previousElementSibling; if (head?.matches('.sub-sec, .group-head')) head.hidden = ![...list.children].some(row => !row.hidden); }
   const none = root.querySelector?.('.rail-none'); if (none) none.hidden = [...root.querySelectorAll('.drag-row[data-drag-kind="agents"]')].some(row => !row.hidden);
 }
 

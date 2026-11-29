@@ -3,6 +3,7 @@ import './layers.js';
 import { t, locale } from './i18n.js';
 import { splitStage } from '/chat-split.js';
 import { rexCore } from '/rex-core.js';
+import { initGroups, FOLDER, sortIntoGroups, groupHeadHtml, groupEmptyHtml, newGroupHtml } from '/chat-groups.js';
 import { agentListHtml, agentToolsHtml, roomListHtml, initSidebarDrag, togglePin, applyFilter, stateChipsHtml, filtering as agentFiltering } from '/chat-sidebar.js';
 import { agentStage, agentAction, agentGroups, chatTakers, moveRunDialog, initAgentCard, openAgentChat, savedChatGone, toggleGroup, wireLoop } from '/chat-agents.js';
 import { subagentHtml as subagentCard, subagentsFromEvents, subagentsPanel } from '/chat-subagents.js';
@@ -769,7 +770,7 @@ async function refresh({ full = false } = {}) {
     await loadView(view === ui.view && early ? early.then(events => events || api(`/runs/${msgRunId}/messages${historyQuery(msgRunId)}`)) : null);
     // The open chat's messages are in: read-aloud starts after them (chat-speak.js), so opening a chat reads nothing old.
     if (view === ui.view) ui.loadedKey = `${view.type}:${view.id || ''}`;
-    renderAll(full); maybeStartTour(ctx); maybeInstallGuide(); if (!window.__starWatch && !document.documentElement.classList.contains('embed')) { window.__starWatch = true; watchForStar(); } if (!window.__pinWatch) { window.__pinWatch = true; watchMessagePins(ctx); } showUpdateCard(ui.snap.update); showSyncNote(ui.snap.cloudSync); initSidebarDrag(ctx); if (ui.snap.update?.supported) watchForUpdates(api); watchNotices(ctx); watchShownFile(ctx); watchFileWindow(ctx);
+    renderAll(full); maybeStartTour(ctx); maybeInstallGuide(); if (!window.__starWatch && !document.documentElement.classList.contains('embed')) { window.__starWatch = true; watchForStar(); } if (!window.__pinWatch) { window.__pinWatch = true; watchMessagePins(ctx); } showUpdateCard(ui.snap.update); showSyncNote(ui.snap.cloudSync); initSidebarDrag(ctx); initGroups(ctx); if (ui.snap.update?.supported) watchForUpdates(api); watchNotices(ctx); watchShownFile(ctx); watchFileWindow(ctx);
   } finally { busy = false; if (again) { const wasFull = againFull; again = false; againFull = false; void refresh({ full: wasFull }); } }
 }
 // A chat opened is drawn at once from what the page already holds (its messages from the last visit), and brought up to
@@ -2073,15 +2074,19 @@ function phoneChats() {
     rows.push({ at: said?.at || room.createdAt || '', html: phoneRow('room', room.id, avatarHtml(ctx, { name: room.name, image: room.image, id: room.id, members: (room.members || []).map(member => member.id || member), at: room.imageAt || '', size: 'sm' }), working ? 'working' : '', room.name,
       working ? t('Someone is typing…') : said ? `${who}: ${String(said.text || '').replace(/\s+/g, ' ').slice(0, 90)}` : `${room.members.length} ${room.members.length === 1 ? 'agent' : 'agents'}`, said?.at || '', unreadFor(ui, `room:${room.id}`)) });
   }
-  for (const agent of snap.specialists || []) {
+  // The person's groups fold above the list on a phone too (same saved fold as the computer's sidebar keys, kept on this device).
+  const { groups, rest: ungrouped } = sortIntoGroups(ui, snap.specialists || []), agentRow = agent => {
     const run = runById(agent.runId), state = agent.status?.state;
-    rows.push({ at: run?.updatedAt || agent.updatedAt || agent.createdAt || '', html: phoneRow('specialist', agent.id, avatarHtml(ctx, { name: agent.name, agent, size: 'sm' }), agentDot(state, agent), agent.name,
-      [agentStopped(agent) ? t('Stopped') : agent.status?.label || t('Idle'), agent.projectSlug].filter(Boolean).join(' · '), run?.updatedAt || '', agent.runId ? unreadFor(ui, `run:${agent.runId}`) : 0, agentState(agent)) });
-  }
+    return { at: run?.updatedAt || agent.updatedAt || agent.createdAt || '', html: phoneRow('specialist', agent.id, avatarHtml(ctx, { name: agent.name, agent, size: 'sm' }), agentDot(state, agent), agent.name,
+      [agentStopped(agent) ? t('Stopped') : agent.status?.label || t('Idle'), agent.projectSlug].filter(Boolean).join(' · '), run?.updatedAt || '', agent.runId ? unreadFor(ui, `run:${agent.runId}`) : 0, agentState(agent)) };
+  };
+  for (const agent of ungrouped) rows.push(agentRow(agent));
   rows.sort((left, right) => String(right.at).localeCompare(String(left.at)));
+  const newest = list => list.map(agentRow).sort((left, right) => String(right.at).localeCompare(String(left.at))).map(row => row.html).join('');
+  const grouped = groups.map(group => { const key = `group-${group.id}`, shut = collapsed.has(key) && !ui.chatFilter && !ui.agentState; return `<div class="m-group">${groupHeadHtml(key, group, group.list.length, shut)}${shut ? '' : group.list.length ? newest(group.list) : groupEmptyHtml()}</div>`; }).join('');
   const main = mainRun();
   const pinned = phoneRow('main', '', rexCore('sm', (ui.snap?.specialists || []).filter(agent => agent.kind !== 'main').length), main ? stateTone(main) : '', t('Rex Agent'), main ? stateLabel(main) : t('Your helper for everything'), main?.updatedAt || '', unreadFor(ui, 'main:'));
-  return `<div class="m-chats">${pinned}${rows.map(row => row.html).join('')}<p class="m-none" hidden>${t`No chat matches.`} <button type="button" class="rail-clear" data-rail-clear>${t`Clear`}</button></p></div>`;
+  return `<div class="m-chats">${pinned}${newGroupHtml(ui)}${grouped}${grouped && rows.length ? `<p class="sub-sec m-rest-head">${t`Other chats`}</p>` : ''}${rows.map(row => row.html).join('')}<p class="m-none" hidden>${t`No chat matches.`} <button type="button" class="rail-clear" data-rail-clear>${t`Clear`}</button></p></div>`;
 }
 function phoneRow(type, id, avatar, dot, name, sub, at, badge, state = '') {
   return `<button type="button" class="m-row${badge ? ' unread' : ''}" data-open="${type}" data-id="${esc(id || '')}" data-name="${esc(String(name).toLowerCase())}" data-state="${state}">${withDot(avatar, dot)}<span class="m-text"><span class="m-top"><b>${esc(name)}</b>${at ? `<time>${esc(ago(at))}</time>` : ''}</span><span class="m-sub"><span>${esc(sub)}</span>${badge ? `<span class="m-badge">${badge}</span>` : ''}</span></span></button>`;
@@ -2091,6 +2096,7 @@ function filterChats() {
   let shown = 0;
   // A status chip (Working, Needs you, Stopped) shows only the agents in that state.
   for (const row of list.querySelectorAll('.m-row')) { const match = (!words || row.dataset.name.includes(words)) && (!ui.agentState || row.dataset.state === ui.agentState); row.hidden = !match; if (match) shown += 1; }
+  for (const group of list.querySelectorAll('.m-group')) { const head = group.querySelector('.group-head'), rows = [...group.querySelectorAll('.m-row')]; if (head) head.hidden = Boolean(words || ui.agentState) && !rows.some(row => !row.hidden); }
   const none = list.querySelector('.m-none'); if (none) none.hidden = shown > 0;
 }
 document.addEventListener('input', event => { if (event.target.id !== 'm-search') return; ui.chatFilter = event.target.value; filterChats(); });
@@ -2129,6 +2135,7 @@ document.addEventListener('click', event => {
   back.innerHTML = `<div class="dialog m-sheet" role="dialog" aria-label="${t`More`}">
     ${item('data-action="new-room"', iconAv('main'), t('New meeting room'))}
     ${item('data-action="spec-new"', iconAv('person'), t('New agent'))}
+    ${item('data-action="group-new"', `<span class="av sm icon">${FOLDER}</span>`, t('New group'))}
     ${item('data-action="accounts"', iconAv('usage'), t('AI usage'))}
     ${item('data-open="devices" data-id=""', iconAv('devices'), t('Devices'))}
     ${item('data-open="monitor" data-id=""', iconAv('monitor'), t('Memory'))}
