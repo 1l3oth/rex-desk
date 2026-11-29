@@ -296,7 +296,7 @@ export class Desk {
     if (this.store.config().showTaskProgress === false) return [];
     const seen = new Set(), out = [];
     for (const run of this.store.list('run')) {
-      if (!['running', 'starting', 'queued', 'verifying'].includes(run.state) || this.hiddenTurn(run)) continue;
+      if (!['running', 'starting', 'verifying'].includes(run.state) || this.hiddenTurn(run)) continue;
       const taskId = this.sessionTask(run.id); if (!taskId || seen.has(taskId)) continue;
       const task = this.store.get('task', taskId); if (!task?.local || task.status === 'done') continue;
       seen.add(taskId);

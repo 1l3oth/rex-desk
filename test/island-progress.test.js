@@ -49,6 +49,17 @@ test('progress() lists one entry per task an agent works now, with its track, st
   assert.deepEqual(desk.progress(), []);
 });
 
+test('progress() leaves out a queued run: the island shows only work that has really started', async () => {
+  const { desk, store } = setup();
+  const dev = desk.specialists.create({ name: 'Dev', projectSlug: 'shop' });
+  const task = await desk.localTasks.create({ title: 'Fix login', project: 'shop' });
+  store.put('task', task.id, { ...store.get('task', task.id), chatWork: { agentId: dev.id, at: now(), pickedAt: now() } });
+  store.put('run', 'worker-q', { id: 'worker-q', role: 'worker', taskId: task.id, specialistId: dev.id, state: 'queued' });
+  assert.deepEqual(desk.progress(), [], 'a queued run has not started, so it is not shown as working');
+  store.put('run', 'worker-q', { ...store.get('run', 'worker-q'), state: 'running' });
+  assert.equal(desk.progress().length, 1, 'once it runs it shows');
+});
+
 test('the island reuses the one track in its pill and card, and opens that agent chat', () => {
   const island = readFileSync(new URL('../public/chat-island.js', import.meta.url), 'utf8');
   assert.match(island, /import \{ renderTrack \} from '\/chat-playbook\.js'/, 'reuses the one track component');
