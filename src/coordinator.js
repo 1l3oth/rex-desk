@@ -166,7 +166,8 @@ export const WORKTREE_RULE = 'When you make a git worktree, put it in the work f
 export const TOOLS_FIRST_RULE = 'Before you script something yourself (driving a browser, signing in, calling an API, reading a tracker) or ask the person to do a step by hand, search desk_find for a tool or skill that does it, and use it. Ask the person for a manual step only when no tool can do it, and say which tools you checked.';
 // A manager chat saves what it was asked and feeds it to every fresh session. Silent turns (Voice briefings, job results) are not
 // saved and the total stays short, so a fresh session does not open with 100k+ tokens of old briefings (every step re-sends it).
-const growText = (old, add) => { const text = `${old || ''}${add}`.trim(); return text.length > 6000 ? `${text.slice(0, 2000)}\n…\n${text.slice(-3500)}` : text; };
+const IDLE_CACHE_MS = 6 * 60000;
+const growText =(old, add) => { const text = `${old || ''}${add}`.trim(); return text.length > 6000 ? `${text.slice(0, 2000)}\n…\n${text.slice(-3500)}` : text; };
 export const APP_HELP_POINTER = 'When the person asks how Rex Desk itself works (restart, updates, where a setting is), read desk_memory("app-help") and tell them the steps; you never restart or update it yourself.';
 export const TOOLBOX_RULE = 'Your everyday Rex Desk tools are loaded and ready. The person\'s other MCP tools and skills, and Rex Desk\'s own less-common tools (computer control, sign-in, files for the person to fill in, worktrees, rooms and more), are reached through desk_find (search by plain words) and desk_run: search before saying you cannot. These are the tools and skills of the computer you run on; each of the person\'s computers has its own. When one is only on their other computer, give the task to an agent there with desk_team_task, and never say a tool is installed here because you saw it there.';
 
@@ -1964,6 +1965,14 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     const provider = aiProvider(picked.provider || run.provider || this.store.config().provider);
     if (run.external) throw new Error('Reconnect this conversation from the external AI using desk_connect.');
     if (this.live.has(runId)) throw new Error('Stop the active run before resuming.');
+    // A heavy chat that sat idle past the prompt cache (about 5 minutes) would be re-written whole, at a higher price, just to be reopened.
+    // It starts fresh instead and reads its short handoff: a wake-up costs about 25k tokens, not the whole chat. Not while it writes its handoff.
+    const idleMs = Date.now() - Date.parse(run.endedAt || run.updatedAt || 0);
+    if (provider === 'claude' && run.provider === 'claude' && run.sessionId && !run.autoHandoff && !run.external && this.store.config().autoHandoff !== false
+      && Number(run.contextUsed || 0) > 40000 && idleMs > IDLE_CACHE_MS) {
+      await this.freshStart(runId, { reason: `automatically, because it sat idle for ${Math.round(idleMs / 60000)} minutes with ${kiloTokens(run.contextUsed)} tokens, and reopening that chat would cost far more than reading its handoff` });
+      run = this.run(runId);
+    }
     if (run.specialistId && run.role === 'specialist') this.projectRules.guard(this.store.get('specialist', run.specialistId));
     // A Claude conversation started on another computer (an account restored from backup, an agent shared between computers) is not
     // here to reopen: the agent starts a fresh session that first reads a handoff of the chat, which this computer has in full.
