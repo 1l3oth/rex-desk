@@ -39,7 +39,7 @@ import { openAvatarPicker, saveCover } from '/chat-avatar.js';
 import { watchForStar } from '/chat-star.js';
 import { setupHtml, setupClick, showSetup } from '/chat-setup.js';
 import { showUpdateCard, updateLater, updateShow, installUpdate, revealInstaller, updateWhenIdle, watchForUpdates, showSyncNote } from '/chat-update.js';
-import { composerHtml, initComposer, pickedOptions, attachmentText, redrawAttachments, voiceTurn, voiceBusy, cancelVoiceTurn, voiceListening, endDictation } from '/chat-composer.js';
+import { composerHtml, syncHandoffHint, initComposer, pickedOptions, attachmentText, redrawAttachments, voiceTurn, voiceBusy, cancelVoiceTurn, voiceListening, endDictation } from '/chat-composer.js';
 // Rex Desk, chat first. One conversation at a time: the main agent, an agent run, a room of agents, or what needs you.
 const app = document.getElementById('app');
 // Which screen is open lives in the address (#/room/ID) and is also saved, so a refresh or a restart comes back to the same place.
@@ -346,7 +346,7 @@ function transcript(all, runId = '') {
     else if (event.kind === 'agent-tool') items.push({ role: 'tool', id: event.id, output: results.get(event.id), tool: event.tool, input: event.input, change: event.change, failed: event.failed, text: event.text, at: event.createdAt });
     else if (event.kind === 'error') items.push({ role: 'error', text: event.text || event.message || t('The run needs attention.'), why: event.why, at: event.createdAt });
     else if (event.kind === 'account-limit' && event.resumeAt) items.push({ role: 'status', text: limitWaitText(event), at: event.createdAt });
-    else if (['provider-switch', 'account-switched'].includes(event.kind)) { const item = { role: 'status', text: event.text || event.message || event.kind.replaceAll('-', ' '), why: event.why, at: event.createdAt, tokens: event.usage || event.tokens || null }; items.push(item); lastSwitch = item; }
+    else if (['provider-switch', 'account-switched', 'compacted'].includes(event.kind)) { const item = { role: 'status', text: event.text || event.message || event.kind.replaceAll('-', ' '), why: event.why, at: event.createdAt, tokens: event.usage || event.tokens || null }; items.push(item); lastSwitch = item; }
     else if (event.visible) items.push({ role: 'status', text: event.text || event.message || event.kind.replaceAll('-', ' '), at: event.createdAt });
   }
   return items;
@@ -583,6 +583,7 @@ function renderStage(full) {
   if (!editing && !choosing) { const changed = patchFeed(inner, model.feed, full); if (ui.stick && !model.top) followFeed(feed, changed && !full); else if (changed && feed.scrollHeight > ui.feedHeight) ui.freshBelow = true; ui.feedHeight = feed.scrollHeight; }
   syncToEnd();
   ui.mentions = model.composer?.mentions || [];
+  syncHandoffHint(ctx);
   syncVoiceStage();
   drawLive();
 }

@@ -553,6 +553,8 @@ export class Store extends EventEmitter {
       defaultMode: ['bypassPermissions', 'auto', 'acceptEdits', 'manual', 'plan'].includes(input.defaultMode) ? input.defaultMode : 'auto',
       // How full a chat's context may get before it hands over to a fresh session by itself (false: never).
       autoHandoff: input.autoHandoff === false ? false : Math.min(0.98, Math.max(0.5, Number(input.autoHandoff) || 0.85)),
+      // Compact a heavy idle chat in place before its prompt cache runs out. On unless turned off.
+      autoCompact: input.autoCompact === false ? false : true,
       // And the size in tokens that starts a fresh session whatever the window (L58): a 1M window at 85% let chats grow to 700k+
       // tokens, and every step re-sent all of it. 0: only the share above counts.
       handoffTokens: handoffTokens(input.handoffTokens), handoffTokensV2: true,

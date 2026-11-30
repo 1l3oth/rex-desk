@@ -1405,6 +1405,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
             return json(response, 200, desk.voiceMode(runId, input.on !== false));
           }
           if (action === 'fresh') return json(response, 200, await desk.freshStart(runId));
+          if (action === 'handoff-hint') return json(response, 200, desk.dismissHandoffHint(runId));
           // Continue after the loop guard stopped the agent (L117).
           if (action === 'continue') return json(response, 200, await desk.continueStuck(runId));
           if (action === 'say') return json(response, 200, await desk.say(runId, input.text, input));

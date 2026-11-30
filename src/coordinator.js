@@ -226,7 +226,18 @@ export const TOOLS_FIRST_RULE = 'Before you script something yourself (driving a
 // shows as warm), the 5-minute one, or a chat with no cache seen yet, for 6. Logs here: 92% of first requests after a 6 to 60
 // minute break still came from the 1-hour cache, and 6% after 60 to 90 minutes.
 const IDLE_CACHE_MS = 6 * 60000, IDLE_CACHE_1H_MS = 50 * 60000;
-export const idleLimit = run => Number(run?.cacheTtlSeen || run?.lastTokens?.cacheTtl || 0) >= 3600 ? IDLE_CACHE_1H_MS : IDLE_CACHE_MS;
+// Compact in place a few minutes before the 1-hour prompt cache runs out (still warm, so the compact is cheap), only for a chat
+// worth it: past 100k tokens (or the person's own fresh-start number when that is lower) and not working. Claude only: it has
+// /compact for a headless session; Codex and Gemini have none to run there, so they are skipped and never handed off for it.
+export const COMPACT_AFTER_MS = 55 * 60000, COMPACT_BEFORE_MS = 60 * 60000, COMPACT_MIN_TOKENS = 100000;
+export const COMPACTED_LINE = 'Compacted to save tokens while you were away.';
+// The handoff suggestion's steps: nothing, show (65%), dismissed (Not now), late (85%), done (Not now again). Once per session.
+export const HANDOFF_HINT_AT = 0.65, HANDOFF_HINT_LATE_AT = 0.85;
+export function handoffHintNext(state, share) {
+  if (!state && share >= HANDOFF_HINT_AT) return 'show';
+  if (state === 'dismissed' && share >= HANDOFF_HINT_LATE_AT) return 'late';
+  return state || '';
+}export const idleLimit = run => Number(run?.cacheTtlSeen || run?.lastTokens?.cacheTtl || 0) >= 3600 ? IDLE_CACHE_1H_MS : IDLE_CACHE_MS;
 // The cache a chat writes, kept across turns: a turn that only read the cache reports 300 seconds whatever it was, so only a turn
 // that wrote some decides it.
 const cacheSeen = (old, tokens = {}) => tokens.cacheTtl >= 3600 ? 3600 : tokens.cacheTtl && tokens.cacheWrite > 0 ? tokens.cacheTtl : old;
@@ -250,7 +261,7 @@ export class Desk {
     // so a model the person adds shows in the AI picker by itself, without opening Settings.
     if (!runnerFactory) {
       const look = () => { if (!this.closed) void this.localAi.status().catch(() => {}); };
-      this.localTimers = [setTimeout(look, 5000), setInterval(look, 120000)]; if (!process.env.NODE_TEST_CONTEXT) { const tidy = () => { if (!this.closed) { this.dropOldRuntime(); void this.tidyWorktrees().catch(() => {}); } }; this.localTimers.push(setTimeout(tidy, 60000), setInterval(tidy, 30 * 60000), setInterval(() => void this.team.check().catch(() => {}), 5 * 60000)); }; for (const timer of this.localTimers) timer.unref?.();
+      this.localTimers = [setTimeout(look, 5000), setInterval(look, 120000)]; if (!process.env.NODE_TEST_CONTEXT) { const tidy = () => { if (!this.closed) { this.dropOldRuntime(); void this.tidyWorktrees().catch(() => {}); } }; this.localTimers.push(setInterval(() => void this.compactSweep().catch(() => {}), 60000), setTimeout(tidy, 60000), setInterval(tidy, 30 * 60000), setInterval(() => void this.team.check().catch(() => {}), 5 * 60000)); }; for (const timer of this.localTimers) timer.unref?.();
     }
     // The installed app on Windows copies itself beside the data once per version, in the background; agents started after
     // that run from the copy, so an update installs while they work (see prepareRuntime). Until it is ready they start as before.
@@ -1178,6 +1189,9 @@ export class Desk {
           if (kind === 'agent-tool' && !data.parent) this.setActivity(runId, activityVerb(data.tool, data.input));
           if (kind === 'session') this.patchRun(runId, { sessionId: data.sessionId, ...(codexHome !== undefined ? { sessionAccount: codexHome } : {}) });
           // Steps kept getting cancelled: the runner stopped its own processes; the end of the turn starts a fresh chat.
+          // Claude Code compacted this session in place (idle compact): it stays the same session, smaller. One quiet line, and the
+          // size is not known until its next reply reports it, so the ring shows empty until then.
+          if (kind === 'compacted') { this.patchRun(runId, { contextUsed: 0, compactedAt: now(), compactedFrom: Number(data.before) || undefined }); this.store.event(runId, 'compacted', { text: COMPACTED_LINE, before: Number(data.before) || 0 }, true); return; }
           if (kind === 'steps-stuck') { this.patchRun(runId, { stepsStuck: true, ...(data.helpers?.length ? { helpers: data.helpers } : {}) }); this.store.event(runId, kind, data); return; }
           // The helpers (sub-agents, background jobs) of this turn still running: a fresh start waits for them or lists them (L117).
           // Helpers that never reported back ended with the turn: one plain line, and the next handoff lists them (L117).
@@ -1185,7 +1199,7 @@ export class Desk {
           if (kind === 'helpers') { this.patchRun(runId, { helpers: data.running?.length ? data.running : undefined }); if (!data.running?.length) this.handoffMidTurn(runId); return; }
           if (kind === 'agent-result' && data.tokens) this.patchRun(runId, { lastTokens: { ...data.tokens, steps: data.steps || 0, at: now() }, cacheTtlSeen: cacheSeen(this.store.get('run', runId)?.cacheTtlSeen, data.tokens), tokensTotal: addTokens(this.store.get('run', runId)?.tokensTotal, data.tokens) });
           // How full the chat's context is, for the ring by the message box. A 1M-context model says so in its name.
-          if (kind === 'context') { if (String(this.store.get('run', runId)?.contextResetAt || '') > turnAt) return; const window = data.window || run.contextWindowReported || (/\[1m\]|-1m\b|1m-context/i.test(`${run.model || ''} ${data.model || ''}`) ? 1000000 : 200000); this.patchRun(runId, { contextUsed: data.used, contextWindow: window, contextAt: now(), ...(data.window ? { contextWindowReported: data.window } : {}) }); this.handoffMidTurn(runId); return; }
+          if (kind === 'context') { if (String(this.store.get('run', runId)?.contextResetAt || '') > turnAt || this.store.get('run', runId)?.compactTurn) return; const window = data.window || run.contextWindowReported || (/\[1m\]|-1m\b|1m-context/i.test(`${run.model || ''} ${data.model || ''}`) ? 1000000 : 200000); this.patchRun(runId, { contextUsed: data.used, contextWindow: window, contextAt: now(), ...(data.window ? { contextWindowReported: data.window } : {}) }); this.suggestHandoff(runId); this.handoffMidTurn(runId); return; }
           if (kind === 'rate-limit') { this.recordUsage(run.provider, turnAccount, data); if (data.status === 'rejected') this.store.event(runId, 'rate-limit', { status: 'rejected', type: data.rateLimitType || '' }); return; }
           // The open session is connected to the Claude app (or could not be): keep its link on the run for the chat to show.
           if (kind === 'remote-control') {
@@ -1268,7 +1282,9 @@ export class Desk {
         message = reopened ? run.followUp : [base, latest, run.handoffFile ? `Your earlier conversation was cleared to give you a fresh start. First read the handoff ${run.handoffFile} with the Read tool, then answer this:\n${run.followUp || '(no new message: say in one line that you read the handoff and are ready)'}` : ''].filter(Boolean).join('\n\n');
       // The handoff is used up only by a turn that really ran: a turn that fails to start reads it next time.
       // An open Claude-app session starts with no message: it waits for the person to write, there or here.
-      const sending = remoteOn ? '' : digest ? `${digest}
+      // An idle compact sends the bare /compact command: none of the chat's reminders ride along, and nothing is marked as seen.
+      const compacting = Boolean(this.store.get('run', runId)?.compactTurn);
+      const sending = remoteOn ? '' : compacting ? '/compact' : digest ? `${digest}
 
 ${message}` : message;
       // Whatever the agent was handed before this turn (its follow-up, its first instructions, the chat so far) goes in now.
@@ -1278,7 +1294,7 @@ ${message}` : message;
       // A turn that ended without a start error took its prompt, even if the runner never said so on the way.
       markLaunched(null, { final: true });
       // In-app mode starts with no message, so the missed context was not sent: it stays unseen for the next turn.
-      if (remoteOn) this.seenMarks?.delete(runId); else this.saveSeenMark(runId);
+      if (remoteOn) this.seenMarks?.delete(runId); else if (!compacting) this.saveSeenMark(runId);
       if (run.handoffFile && !reopened) this.patchRun(runId, { handoffFile: undefined });
       }
       const limited = await this.switchIfLimited(runId, '', turnKey);
@@ -1360,6 +1376,14 @@ ${message}` : message;
       // A stuck turn is not the end of the work: the fresh chat carries on, and its own end reports to the manager and finishes
       // the room reply. Recovering first keeps the room turn, so the resumed answer still reaches the room.
       if (!this.closed && this.store.get('run', runId)?.stepsStuck && await this.recoverStuck(runId).catch(error => { this.store.event(runId, 'error', { message: `Fresh start after cancelled steps failed: ${error.message}` }, true); return false; })) return;
+      // An idle compact is not work: nothing is reported to a room, a manager or Telegram, and no handoff follows. A message that
+      // came in meanwhile goes in now as the next turn, on the same (smaller) session.
+      if (this.store.get('run', runId)?.compactTurn) {
+        this.patchRun(runId, { compactTurn: undefined });
+        const waiting = this.store.get('run', runId);
+        if (!this.closed && waiting?.queued?.length) this.resumeQueued(runId, waiting);
+        return;
+      }
       void this.rooms.turnFinished(runId).catch(error => this.store.event(runId, 'error', { message: error.message }));
       // An answer to another person's agent: it is sent, held for the person, or the person is asked.
       { const ended = this.store.get('run', runId); if (!this.closed && ended?.role === 'net') void this.net.turnEnded(runId, ended.state === 'failed' ? ended.error || 'it failed' : '').catch(error => this.store.event(runId, 'error', { message: error.message })); }
@@ -1728,8 +1752,41 @@ ${asked}` : STUCK_PROMPT;
     await this.resume(runId, { silent: true, prompt: STUCK_CONTINUE_PROMPT });
     return { continued: true };
   }
-  async autoHandoff(runId) {
-    const run = this.store.get('run', runId), limit = this.store.config().autoHandoff ?? 0.85;
+  // Idle compact. A heavy Claude chat that has rested about 55 minutes is compacted in place while its 1-hour prompt cache is still
+  // warm, so the next message costs far less than re-writing the whole chat. Same session, smaller; never a handoff. Only a chat
+  // worth it (past 100k tokens, or the person's own fresh-start number when lower), not working, and once per rest. Providers with
+  // no compact to run headless (Codex, Gemini) are skipped. Config autoCompact: false turns it off.
+  compactDue(run, at = Date.now()) {
+    if (!run || run.external || run.provider !== 'claude' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(run.sessionId || ''))) return false;
+    if (this.store.config().autoCompact === false || this.live.has(run.id) || this.starting?.has(run.id) || !['finished', 'needs_evidence'].includes(run.state) || run.autoHandoff || run.compactTurn || (run.queued || []).length) return false;
+    // The warm cache is the whole point: only a chat that really writes the 1-hour cache.
+    if (idleLimit(run) < IDLE_CACHE_1H_MS) return false;
+    const ended = Date.parse(run.endedAt || run.updatedAt || 0), idle = at - ended, limit = this.handoffLimit(run), min = limit ? Math.min(COMPACT_MIN_TOKENS, limit) : COMPACT_MIN_TOKENS;
+    if (!(ended > 0) || idle < COMPACT_AFTER_MS || idle >= COMPACT_BEFORE_MS || run.compactedFor === run.endedAt) return false;
+    return Number(run.contextUsed || 0) >= min;
+  }
+  async compactSweep(at = Date.now()) {
+    const started = [];
+    for (const run of this.store.list('run')) {
+      if (this.closed || !this.compactDue(run, at) || this.sessionAway(run, 'claude')) continue;
+      this.patchRun(run.id, { compactTurn: true, compactedFor: run.endedAt });
+      started.push(run.id);
+      void this.resume(run.id, { prompt: '/compact', silent: true }).catch(error => { this.patchRun(run.id, { compactTurn: undefined }); this.store.event(run.id, 'error', { message: `Compact failed: ${error.message}` }, true); });
+    }
+    return started;
+  }
+  // A quiet suggestion, never an action (L125): when a chat reaches about 65% of its own model's window the chat shows one line asking
+  // whether to start fresh with a handoff. Not now hides it until about 85%, then it shows one last time. Nothing is handed off here.
+  suggestHandoff(runId) {
+    const run = this.store.get('run', runId); if (!run || run.external) return;
+    const share = Number(run.contextUsed || 0) / Number(run.contextWindow || 200000), next = handoffHintNext(run.handoffHint, share);
+    if (next && next !== run.handoffHint) this.patchRun(runId, { handoffHint: next });
+  }
+  dismissHandoffHint(runId) {
+    const run = this.store.get('run', runId); if (!run) throw new Error('No such chat.');
+    this.patchRun(runId, { handoffHint: run.handoffHint === 'late' ? 'done' : 'dismissed' }); return { ok: true };
+  }
+  async autoHandoff(runId) {    const run = this.store.get('run', runId), limit = this.store.config().autoHandoff ?? 0.85;
     if (run?.autoHandoff && run.state === 'stopped') this.patchRun(runId, { autoHandoff: undefined });
     if (!run || run.external || limit === false || run.state === 'stopped') return false;
     if (run.autoHandoff === 'writing') {
@@ -1888,7 +1945,7 @@ ${asked}` : STUCK_PROMPT;
     const directory = path.join(this.store.directory, 'handoffs'); mkdirSync(directory, { recursive: true });
     const file = path.join(directory, `${runId}-${Date.now()}.md`); writeFileSync(file, handoff);
     if (agentId) this.distillHandoff(agentId, { note, task, lines, file });
-    this.patchRun(runId, { contextUsed: 0, ...(inTurn ? {} : { contextResetAt: now() }), handoffMidTurn: undefined, helpers: undefined, stuckStopped: undefined, sessionId: undefined, sessionAccount: undefined, mirror: undefined, ...(inTurn ? {} : { followUp: '' }), handoffFile: file, modelFallback: undefined, error: '', ...(['failed', 'stopped', 'interrupted'].includes(run.state) ? { state: 'finished' } : {}) });
+    this.patchRun(runId, { contextUsed: 0, handoffHint: undefined, ...(inTurn ? {} : { contextResetAt: now() }), handoffMidTurn: undefined, helpers: undefined, stuckStopped: undefined, sessionId: undefined, sessionAccount: undefined, mirror: undefined, ...(inTurn ? {} : { followUp: '' }), handoffFile: file, modelFallback: undefined, error: '', ...(['failed', 'stopped', 'interrupted'].includes(run.state) ? { state: 'finished' } : {}) });
     this.store.event(runId, inTurn ? 'account-switched' : 'chat-cleared', { ...(why ? { why } : {}), ...(minutes ? { minutes } : {}), ...(keep ? { keep: true } : {}), text: notice ? notice : reason ? `${name}'s context was nearly full, so it starts fresh with your next message and reads a handoff of this chat first.` : `${name} starts fresh with your next message and reads a handoff of what was said before.`, auto: Boolean(reason) }, true);
     return { cleared: true, handoff: file };
   }
@@ -2543,12 +2600,8 @@ ${asked}` : STUCK_PROMPT;
     // A heavy chat that sat idle past its prompt cache (idleLimit) would be re-written whole, at a higher price, just to be reopened.
     // It starts fresh instead and reads its short handoff: a wake-up costs about 25k tokens, not the whole chat. Not while it writes
     // its handoff. Like a chat from another computer, the message shows and is saved first and the fresh start runs after it.
-    const idleMs = Date.now() - Date.parse(run.endedAt || run.updatedAt || 0);
-    const idleTokens = this.handoffLimit(run);
-    const idle = provider === 'claude' && run.provider === 'claude' && run.sessionId && !run.autoHandoff && !run.external && this.store.config().autoHandoff !== false
-      && Boolean(idleTokens) && Number(run.contextUsed || 0) >= idleTokens && idleMs > idleLimit(run)
-      ? { reason: `automatically, because it sat idle for ${Math.round(idleMs / 60000)} minutes with ${kiloTokens(run.contextUsed)} tokens, and reopening that chat would cost far more than reading its handoff`,
-        notice: `After ${Math.round(idleMs / 60000)} minutes away it carries on in a fresh session that reads a short handoff of this chat, which costs far less than reopening the whole chat.`, why: 'idle', minutes: Math.round(idleMs / 60000), keep: true } : null;
+    // No fresh start for idleness any more: a heavy chat is compacted in place a few minutes before its cache runs out (compactSweep).
+    const idle = null;
     if (run.specialistId && run.role === 'specialist') this.projectRules.guard(this.store.get('specialist', run.specialistId));
     // A Claude conversation started on another computer (an account restored from backup, an agent shared between computers) is not
     // here to reopen: the agent starts a fresh session that first reads a handoff of the chat, which this computer has in full.

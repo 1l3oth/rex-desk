@@ -78,7 +78,7 @@ function redrawOptionPickers(ctx) {
 }
 export function composerHtml(ctx, model) {
   const { ui, esc } = ctx, working = Boolean(model.working);
-  return `<div class="composer" id="composer"><div class="composer-inner">
+  return `<div class="composer" id="composer"><div class="composer-inner"><div id="handoff-hint"></div>
     <div class="attach-chips" id="attach-chips"></div>
     <div class="box2"><div id="menu"></div>
       <button class="icon-btn" data-action="plus" aria-label="${t`Add`}" title="${t`Add`}">${ICON.plus}</button>
@@ -154,6 +154,31 @@ export function contextDetailHtml(ctx) {
   </div>`;
 }
 
+// The quiet handoff suggestion (L125): one line above the message box when the chat is about 65% full of its own model's window (the
+// server decides, run.handoffHint). It never hands off by itself; Start fresh is the same handoff as the Handoff button.
+function handoffHintHtml(run, ctx) {
+  if (!run || !['show', 'late'].includes(run.handoffHint)) return '';
+  return `<div class="handoff-hint" role="status"><span class="hh-text">${ctx.esc(t('This chat is getting long. Start fresh with a handoff?'))}</span><span class="hh-actions"><button type="button" class="hh-btn primary" data-hint="fresh">${ctx.esc(t('Start fresh'))}</button><button type="button" class="hh-btn" data-hint="later">${ctx.esc(t('Not now'))}</button></span></div>`;
+}
+export function syncHandoffHint(ctx) {
+  const slot = document.getElementById('handoff-hint'); if (!slot) return;
+  const view = ctx.ui.view, run = view.type === 'main' ? ctx.mainRun() : view.type === 'run' ? ctx.runById(view.id) : null;
+  const html = handoffHintHtml(run, ctx);
+  slot.dataset.run = run?.id || '';
+  if (slot.dataset.html !== html) { slot.dataset.html = html; slot.innerHTML = html; }
+  if (!slot.dataset.wired) {
+    slot.dataset.wired = '1';
+    slot.addEventListener('click', async event => {
+      const button = event.target.closest('[data-hint]'), id = slot.dataset.run; if (!button || !id) return;
+      button.disabled = true;
+      try {
+        if (button.dataset.hint === 'fresh') { await ctx.api(`/runs/${id}/fresh`, { method: 'POST', data: {} }); ctx.toast(t('Handed off. Your next message starts a fresh chat.')); }
+        else await ctx.api(`/runs/${id}/handoff-hint`, { method: 'POST', data: {} });
+      } catch (error) { ctx.toast(error.message, true); }
+      await ctx.refresh();
+    });
+  }
+}
 // ---------- menus: slash commands and @ mentions share one list ----------
 function commands(ctx) {
   const { ui } = ctx, c = ctx.commands;

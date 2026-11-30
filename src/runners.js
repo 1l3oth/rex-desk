@@ -289,6 +289,8 @@ export class ClaudeRunner {
         continue;
       }
       if (message.type === 'system' && /^task_(started|notification|updated)$/.test(message.subtype || '')) this.noteTask(message);
+      // Claude Code's own /compact finished in the same session: say so, with the size it started from (the window stays the same).
+      if (message.type === 'system' && message.subtype === 'compact_boundary') this.event('compacted', { before: message.compact_metadata?.pre_tokens || 0, trigger: message.compact_metadata?.trigger || '' });
       if (message.type === 'system' && message.subtype === 'init') { this.apiKeySource = message.apiKeySource; this.event('session', { sessionId: message.session_id, apiKeySource: message.apiKeySource }); }
       // How much of the account's 5-hour and weekly limits is used, as Claude Code reports it during a turn.
       if (message.type === 'rate_limit_event' && message.rate_limit_info) this.event('rate-limit', { ...message.rate_limit_info });

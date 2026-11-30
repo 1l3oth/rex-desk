@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/store.js';
-import { Desk } from '../src/coordinator.js';
+import { Desk, handoffHintNext } from '../src/coordinator.js';
 import { TelegramBridge } from '../src/telegram.js';
 
 const temporary = label => mkdtempSync(path.join(process.env.REX_TEST_TMP || os.tmpdir(), `rex-desk-${label}-`));
@@ -270,26 +270,6 @@ test('with the setting at 300k, a main chat at 101k does not hand off; it hands 
   } finally { await desk.shutdown(); store.close(); }
 });
 
-test('a heavy chat that sat idle past the prompt cache starts fresh from its handoff, a recent one carries on', async () => {
-  const store = new Store(temporary('handoff-idle')), prompts = [];
-  const desk = new Desk(store, { root: temporary('handoff-idle-root'), runnerFactory: options => ({ async start(prompt) {
-    prompts.push(prompt); options.event('context', { used: 60000 }); options.event('agent-text', { text: 'ok' });
-  }, async interrupt() {} }) });
-  try {
-    const run = await desk.startWebTask('fix the login page');
-    await waitFor(() => store.get('run', run.id)?.state === 'finished', 'the first turn');
-    store.put('run', run.id, { ...store.get('run', run.id), sessionId: 'abc', contextUsed: 130000, endedAt: new Date().toISOString() });
-    desk.live.delete(run.id);
-    await desk.resume(run.id, { prompt: 'again', silent: true });
-    await waitFor(() => store.get('run', run.id)?.state === 'finished', 'the quick turn');
-    assert.ok(!store.events(run.id, { visible: true }).some(event => event.kind === 'chat-cleared'), 'a recent chat is reopened as it is');
-    store.put('run', run.id, { ...store.get('run', run.id), sessionId: 'abc', contextUsed: 130000, endedAt: new Date(Date.now() - 20 * 60000).toISOString() });
-    await desk.resume(run.id, { prompt: 'after a long break', silent: true });
-    await waitFor(() => store.events(run.id, { visible: true }).some(event => event.kind === 'chat-cleared'), 'an idle heavy chat starts fresh');
-    await waitFor(() => store.get('run', run.id).handoffFile, 'and reads its handoff');
-  } finally { await desk.shutdown(); store.close(); }
-});
-
 // The idle limit follows the cache the chat really writes: the 1-hour cache stays warm for 50 minutes, the 5-minute one for 6.
 // Logs on Rex's PC showed only 1-hour cache writes, and reopening after 6 to 55 minutes still came mostly from the cache.
 const idleHarness = label => {
@@ -303,6 +283,9 @@ const idleHarness = label => {
   const facts = desk.handoffFacts.bind(desk);
   desk.handoffFacts = async (...args) => { entered++; await gate; return facts(...args); };
   const hold = () => { gate = new Promise(resolve => { release = resolve; }); };
+  // An idle chat no longer starts fresh by itself (it is compacted instead), but a chat whose conversation is on another computer still
+  // does, through the same path. These tests drive that path (message saved first, one fresh session, replies kept) with that trigger.
+  desk.sessionAway = run => run.sessionId === 'old-session' ? { reason: 'because its earlier conversation is on another computer', notice: 'This conversation started on another computer, so it continues here in a fresh session that first reads a handoff of this chat.', why: 'idle', minutes: 70, keep: true } : null;
   const settled = () => store.list('run').every(run => !desk.live.has(run.id) && run.state !== 'queued' && !(run.queued || []).length && !desk.starting?.has(run.id));
   const idleChat = (runId, minutes, cacheTtl, extra = {}) => { const at = new Date(Date.now() - minutes * 60000).toISOString(); store.put('run', runId, { ...store.get('run', runId), provider: 'claude', state: 'finished', sessionId: 'old-session', contextUsed: 130000, lastTokens: cacheTtl ? { cacheTtl, cacheWrite: 100, at } : undefined, cacheTtlSeen: undefined, updatedAt: at, endedAt: at, ...extra }); };
   return { store, desk, turns, hold, release: () => release(), entered: () => entered, settled, idleChat };
@@ -311,20 +294,53 @@ const idleHarness = label => {
 const asked = prompt => prompt.split(/answer this:\n|The person's new message:\n/).at(-1);
 const freshTurns = (turns, text, runId) => turns.filter(turn => turn.runId === runId && turn.session !== 'old-session' && asked(turn.prompt).includes(text));
 
-test('the idle limit follows the cache: a 1-hour cache chat reopens after 20 minutes, a 5-minute one starts fresh', async () => {
-  const { store, desk, turns, settled, idleChat } = idleHarness('handoff-ttl');
+test('an idle heavy chat is compacted in place about 55 minutes in, on a warm 1-hour cache, and is never handed off', async () => {
+  const { store, desk, turns, settled, idleChat } = idleHarness('handoff-compact');
   try {
     const agent = desk.specialists.create({ name: 'Builder', purpose: 'Builds the shop.' });
     store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: agent.id, createdAt: new Date().toISOString() });
     const cleared = () => store.events('chat', { visible: true }).filter(event => event.kind === 'chat-cleared').length;
-    idleChat('chat', 20, 3600); await desk.resume('chat', { prompt: 'Back after 20 minutes.' }); await waitFor(() => settled() && turns.length === 1, 'the 20 minute turn');
-    assert.equal(cleared(), 0, 'a 1-hour cache chat idle 20 minutes is reopened, its cache is still warm');
-    assert.equal(turns.at(-1).session, 'old-session', 'in its old session');
-    idleChat('chat', 55, 3600); await desk.resume('chat', { prompt: 'Back after 55 minutes.' }); await waitFor(() => settled() && cleared() === 1 && turns.length === 2, 'the 55 minute fresh start');
-    assert.equal(freshTurns(turns, 'Back after 55 minutes.', 'chat').length, 1, 'past 50 minutes it starts fresh and gets the message once');
-    idleChat('chat', 20, 300); await desk.resume('chat', { prompt: 'Back on the short cache.' }); await waitFor(() => settled() && cleared() === 2 && turns.length === 3, 'the 5-minute cache fresh start');
-    assert.equal(freshTurns(turns, 'Back on the short cache.', 'chat').length, 1, 'a 5-minute cache chat idle 20 minutes starts fresh');
-    idleChat('chat', 20, 0); await desk.resume('chat', { prompt: 'No cache seen yet.' }); await waitFor(() => settled() && cleared() === 3 && turns.length === 4, 'the unknown cache fresh start');
+    const sid = '22222222-2222-4222-8222-222222222222', due = (minutes, ttl, extra = {}) => { idleChat('chat', minutes, ttl, { sessionId: sid, ...extra }); return desk.compactDue(store.get('run', 'chat')); };
+    assert.equal(due(20, 3600), false, 'too early: the cache has a long time left');
+    assert.equal(due(54, 3600), false, 'not before 55 minutes');
+    assert.equal(due(56, 3600), true, 'about 55 minutes on a warm 1-hour cache, heavy: compact');
+    assert.equal(due(62, 3600), false, 'once the cache has run out, compacting would cost the whole chat again: skip');
+    assert.equal(due(56, 300), false, 'a 5-minute cache has nothing to save');
+    assert.equal(due(56, 0), false, 'no cache seen yet');
+    assert.equal(due(56, 3600, { contextUsed: 60000 }), false, 'a light chat is left alone');
+    assert.equal(due(56, 3600, { contextUsed: 70000 }), false, 'below 100k with the default setting');
+    store.saveConfig({ ...store.publicConfig(), handoffTokens: 60000 }); assert.equal(due(56, 3600, { contextUsed: 70000 }), true, 'the own number counts when it is lower');
+    store.saveConfig({ ...store.publicConfig(), handoffTokens: 120000 });
+    assert.equal(due(56, 3600, { state: 'running' }), false, 'not while it works');
+    assert.equal(due(56, 3600, { provider: 'codex' }), false, 'Codex has no compact to run: skipped');
+    assert.equal(due(56, 3600, { provider: 'gemini' }), false, 'Gemini has none either: skipped');
+    store.saveConfig({ ...store.publicConfig(), autoCompact: false }); assert.equal(due(56, 3600), false, 'can be turned off'); store.saveConfig({ ...store.publicConfig(), autoCompact: true });
+    idleChat('chat', 56, 3600, { sessionId: sid });
+    assert.deepEqual(await desk.compactSweep(), ['chat'], 'the sweep compacts it');
+    await waitFor(() => settled() && turns.length === 1, 'the compact turn');
+    assert.equal(turns[0].prompt, '/compact', 'the bare /compact command, none of the chat reminders');
+    assert.equal(turns[0].session, sid, 'in the same session');
+    assert.equal(cleared(), 0, 'never a handoff or a fresh start');
+    assert.equal(store.get('run', 'chat').compactTurn, undefined, 'the compact flag is cleared');
+    assert.deepEqual(await desk.compactSweep(), [], 'once per rest');
+  } finally { await desk.shutdown(); store.close(); }
+});
+
+test('after a compact the chat shows one quiet line, reports to nobody, and a message sent meanwhile still goes through', async () => {
+  const store = new Store(temporary('handoff-compact-line')), seen = [];
+  const desk = new Desk(store, { root: temporary('handoff-compact-line-root'), runnerFactory: options => ({ async start(prompt) {
+    seen.push(prompt); if (prompt === '/compact') { options.event('compacted', { before: 140000 }); options.event('context', { used: 140000 }); } else options.event('agent-text', { text: 'ok' });
+  }, async interrupt() {} }) });
+  try {
+    const agent = desk.specialists.create({ name: 'Builder', purpose: 'Builds the shop.' }), old = new Date(Date.now() - 56 * 60000).toISOString();
+    store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: agent.id, provider: 'claude', state: 'finished', sessionId: '11111111-1111-4111-8111-111111111111', contextUsed: 140000, lastTokens: { cacheTtl: 3600, cacheWrite: 1, at: old }, createdAt: old, updatedAt: old, endedAt: old });
+    desk.team.turnEnded = () => { throw new Error('a compact must not report to a manager'); };
+    await desk.compactSweep();
+    await waitFor(() => store.get('run', 'chat').compactedAt && !store.get('run', 'chat').compactTurn && !desk.live.has('chat'), 'the compact ends');
+    const line = store.events('chat', { visible: true }).find(event => event.kind === 'compacted');
+    assert.equal(line.text, 'Compacted to save tokens while you were away.');
+    assert.equal(store.get('run', 'chat').contextUsed, 0, 'the late context report of the compact itself does not bring the ring back');
+    assert.equal(store.events('chat', { visible: true }).filter(event => event.kind === 'chat-cleared').length, 0);
   } finally { await desk.shutdown(); store.close(); }
 });
 
@@ -447,10 +463,11 @@ test('the fresh-start setting is read back exactly as saved: a number stays afte
   } finally { store.close(); }
 });
 
-test('two messages to an idle heavy chat at once start one fresh session, and the second waits for it', async () => {
+test('two messages to a chat that must start fresh at once start one fresh session, and the second waits for it', async () => {
   const store = new Store(temporary('handoff-twice')), prompts = [];
   const desk = new Desk(store, { root: temporary('handoff-twice-root'), runnerFactory: options => ({ async start(prompt) { prompts.push(prompt); options.event('agent-text', { text: 'ok' }); }, async interrupt() {} }) });
   try {
+    desk.sessionAway = run => run.sessionId === 's1' ? { reason: 'because its earlier conversation is on another computer', notice: 'It continues here in a fresh session.', keep: true } : null;
     const agent = desk.specialists.create({ name: 'Builder', purpose: 'Builds the shop.' }), old = new Date(Date.now() - 60 * 60000).toISOString();
     store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: agent.id, provider: 'claude', state: 'finished', sessionId: 's1', contextUsed: 130000, createdAt: old, updatedAt: old, endedAt: old });
     await Promise.all([desk.resume('chat', { prompt: 'First message.' }), desk.resume('chat', { prompt: 'Second message.' })]);
@@ -478,5 +495,60 @@ test('a new task starts a chat fresh only when it is past the setting, with a me
     await desk.freshForTask({ ...big, runId: 'chat' });
     const cleared = store.events('chat', { visible: true }).find(event => event.kind === 'chat-cleared');
     assert.match(cleared.text, /fresh chat for the new task to save usage/); assert.doesNotMatch(cleared.text, /nearly full/);
+  } finally { await desk.shutdown(); store.close(); }
+});
+
+// L125: a quiet suggestion at about 65% of the model's own window, once; Not now hides it until about 85%. Never an automatic handoff.
+test('the handoff suggestion shows at 65% of the real window, once, and Not now moves it to 85%', () => {
+  assert.equal(handoffHintNext('', 0.5), '');
+  assert.equal(handoffHintNext('', 0.65), 'show');
+  assert.equal(handoffHintNext('show', 0.9), 'show', 'an open suggestion is not replaced');
+  assert.equal(handoffHintNext('dismissed', 0.8), 'dismissed', 'Not now hides it below 85%');
+  assert.equal(handoffHintNext('dismissed', 0.85), 'late');
+  assert.equal(handoffHintNext('done', 0.99), 'done', 'never a third time');
+});
+
+test('a 1M chat is suggested at 650k and a 200k chat at 130k; Not now and Start fresh clear it, and nothing hands off by itself', async () => {
+  const store = new Store(temporary('hint')), at = new Date().toISOString();
+  store.saveConfig({ ...store.publicConfig(), handoffTokens: 0 });
+  const desk = new Desk(store, { root: temporary('hint-root'), runnerFactory: () => ({ async start() {}, async interrupt() {} }) });
+  try {
+    store.put('run', 'big', { id: 'big', role: 'specialist', provider: 'claude', state: 'finished', sessionId: 's1', contextUsed: 640000, contextWindow: 1000000, createdAt: at, updatedAt: at });
+    store.put('run', 'small', { id: 'small', role: 'specialist', provider: 'claude', state: 'finished', sessionId: 's2', contextUsed: 131000, contextWindow: 200000, createdAt: at, updatedAt: at });
+    desk.suggestHandoff('big'); desk.suggestHandoff('small');
+    assert.equal(store.get('run', 'big').handoffHint, undefined, '640k of 1M is below 65%');
+    assert.equal(store.get('run', 'small').handoffHint, 'show', '131k of 200k is past 65%');
+    store.put('run', 'big', { ...store.get('run', 'big'), contextUsed: 660000 }); desk.suggestHandoff('big');
+    assert.equal(store.get('run', 'big').handoffHint, 'show');
+    desk.dismissHandoffHint('small'); assert.equal(store.get('run', 'small').handoffHint, 'dismissed');
+    store.put('run', 'small', { ...store.get('run', 'small'), contextUsed: 172000 }); desk.suggestHandoff('small');
+    assert.equal(store.get('run', 'small').handoffHint, 'late');
+    desk.dismissHandoffHint('small'); assert.equal(store.get('run', 'small').handoffHint, 'done');
+    assert.ok(!store.events('small', { visible: true }).some(event => event.kind === 'chat-cleared'), 'a suggestion never hands off');
+    await desk.freshStart('big'); assert.equal(store.get('run', 'big').handoffHint, undefined, 'a fresh session can suggest again');
+  } finally { await desk.shutdown(); store.close(); }
+});
+
+// L125: a heavy chat that rests about 55 minutes is compacted in place while its 1-hour cache is warm, never handed off.
+test('an idle heavy chat is compacted in place at about 55 minutes, once, and a light or recent one is left alone', async () => {
+  const store = new Store(temporary('compact')), prompts = [], at = Date.now();
+  const desk = new Desk(store, { root: temporary('compact-root'), runnerFactory: options => ({ async start(prompt) { prompts.push(prompt); options.event('context', { used: 30000 }); }, async interrupt() {} }) });
+  try {
+    const sid = '11111111-2222-3333-4444-555555555555', ended = new Date(at - 56 * 60000).toISOString();
+    const base = { role: 'specialist', provider: 'claude', state: 'finished', sessionId: sid, cacheTtlSeen: 3600, endedAt: ended, createdAt: ended, updatedAt: ended };
+    store.put('run', 'heavy', { ...base, id: 'heavy', contextUsed: 300000 });
+    store.put('run', 'light', { ...base, id: 'light', contextUsed: 20000 });
+    store.put('run', 'recent', { ...base, id: 'recent', contextUsed: 300000, endedAt: new Date(at - 10 * 60000).toISOString() });
+    store.put('run', 'late', { ...base, id: 'late', contextUsed: 300000, endedAt: new Date(at - 61 * 60000).toISOString() });
+    assert.ok(desk.compactDue(store.get('run', 'heavy'), at));
+    assert.ok(!desk.compactDue(store.get('run', 'light'), at), 'not worth it');
+    assert.ok(!desk.compactDue(store.get('run', 'recent'), at), 'the cache is warm for a while yet');
+    assert.ok(!desk.compactDue(store.get('run', 'late'), at), 'the cache already ran out');
+    assert.ok(!desk.compactDue({ ...store.get('run', 'heavy'), provider: 'codex' }, at), 'only Claude has a headless compact');
+    const started = await desk.compactSweep(at);
+    assert.deepEqual(started, ['heavy']);
+    await waitFor(() => prompts.includes('/compact') && !store.get('run', 'heavy').compactTurn, 'the compact turn');
+    assert.ok(!store.events('heavy', { visible: true }).some(event => event.kind === 'chat-cleared'), 'compacting is never a handoff');
+    assert.ok(!desk.compactDue(store.get('run', 'heavy'), at), 'once per rest');
   } finally { await desk.shutdown(); store.close(); }
 });
