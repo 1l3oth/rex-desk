@@ -1783,6 +1783,8 @@ ${asked}` : STUCK_PROMPT;
   // whether to start fresh with a handoff. Not now hides it until about 85%, then it shows one last time. Nothing is handed off here.
   suggestHandoff(runId) {
     const run = this.store.get('run', runId); if (!run || run.external) return;
+    // The person's handoff setting Off means no suggestion at all, and one already showing goes away.
+    if (this.store.config().autoHandoff === false) { if (run.handoffHint) this.patchRun(runId, { handoffHint: undefined }); return; }
     const share = Number(run.contextUsed || 0) / Number(run.contextWindow || 200000), next = handoffHintNext(run.handoffHint, share);
     if (next && next !== run.handoffHint) this.patchRun(runId, { handoffHint: next });
   }

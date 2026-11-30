@@ -529,6 +529,19 @@ test('a 1M chat is suggested at 650k and a 200k chat at 130k; Not now and Start 
   } finally { await desk.shutdown(); store.close(); }
 });
 
+test('with the handoff setting Off the suggestion never shows, and one already showing goes away', async () => {
+  const store = new Store(temporary('hint-off')), at = new Date().toISOString();
+  store.saveConfig({ ...store.publicConfig(), autoHandoff: false });
+  const desk = new Desk(store, { root: temporary('hint-off-root'), runnerFactory: () => ({ async start() {}, async interrupt() {} }) });
+  try {
+    store.put('run', 'full', { id: 'full', role: 'specialist', provider: 'claude', state: 'finished', sessionId: 's1', contextUsed: 190000, contextWindow: 200000, handoffHint: 'show', createdAt: at, updatedAt: at });
+    store.put('run', 'new', { id: 'new', role: 'specialist', provider: 'claude', state: 'finished', sessionId: 's2', contextUsed: 190000, contextWindow: 200000, createdAt: at, updatedAt: at });
+    desk.suggestHandoff('full'); desk.suggestHandoff('new');
+    assert.equal(store.get('run', 'full').handoffHint, undefined);
+    assert.equal(store.get('run', 'new').handoffHint, undefined);
+  } finally { await desk.shutdown(); store.close(); }
+});
+
 // L125: a heavy chat that rests about 55 minutes is compacted in place while its 1-hour cache is warm, never handed off.
 test('an idle heavy chat is compacted in place at about 55 minutes, once, and a light or recent one is left alone', async () => {
   const store = new Store(temporary('compact')), prompts = [], at = Date.now();
