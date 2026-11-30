@@ -6,7 +6,7 @@ import { webPushHtml, checkWebPush, turnOnWebPush, testWebPush, webPushState, ph
 // Notifications: everything agents said or asked while you were elsewhere, newest first, with unread counts on each chat.
 // A new one pops up at the bottom right with a sound (both can be turned off), and you can open it or answer it from there.
 // The settings decide what counts, how it reaches you, and when Rex Desk stays quiet.
-const KIND = { ask: [t('Needs you'), 'ask'], reply: [t('Replied'), 'reply'], room: [t('Group chat'), 'room'], mention: [t('To you'), 'ask'], failed: [t('Stopped'), 'failed'] };
+const KIND = { work: [t('Done'), 'reply'], ask: [t('Needs you'), 'ask'], reply: [t('Replied'), 'reply'], room: [t('Group chat'), 'room'], mention: [t('To you'), 'ask'], failed: [t('Stopped'), 'failed'] };
 const TONES = [['chime', t('Chime')], ['soft', t('Soft')], ['pop', t('Pop')], ['bell', t('Bell')]];
 
 // The key of the chat on screen, the same key the server gives each notification.
@@ -57,7 +57,7 @@ function noticeListHtml(ctx) {
   const { ui, esc } = ctx, data = ui.snap?.notices || { recent: [], unread: 0, prefs: {} }, prefs = data.prefs || {};
   const filter = ui.noticeFilter === 'unread' ? 'unread' : 'all', list = data.recent.filter(item => filter === 'all' || !item.read);
   const dnd = prefs.dndUntil && prefs.dndUntil > Date.now();
-  const row = item => { const [label, tone] = KIND[item.kind] || [t('Update'), 'reply'], name = who(item);
+  const row = item => { const [kindLabel, tone] = KIND[item.kind] || [t('Update'), 'reply'], label = item.label ? t(item.label) : kindLabel, name = who(item);
     return `<li class="nt-row${item.read ? '' : ' unread'}"><button type="button" class="nt-open" data-action="nt-open" data-key="${esc(item.key)}" data-type="${esc(item.target.type)}" data-id="${esc(item.target.id || '')}">
       ${avatarHtml(ctx, { name, size: 'sm' })}<span class="nt-text"><span class="nt-top"><b>${esc(item.title)}</b><span class="nt-kind ${tone}">${esc(label)}</span></span><small>${esc(item.body)}</small></span><span class="nt-when">${esc(when(item.at))}${item.read ? '' : '<i class="nt-dot"></i>'}</span></button></li>`; };
   return `<div class="nt-pane-head"><h2>${t`Notifications`}</h2>${dnd ? `<span class="nt-kind">${t`Do not disturb`}</span>` : prefs.quietNow ? `<span class="nt-kind">${t`Quiet hours`}</span>` : ''}<span class="spacer"></span>
@@ -137,6 +137,10 @@ export function noticeSettingsHtml(ctx) {
       ${toggle('kinds.failed', kinds.failed !== false, t('Stopped or failed work'))}
       <label class="nt-field"><span><b>${t`Group chats`}</b><small>${t`Messages that @mention you always count, unless this is Off.`}</small></span>${select('kinds.room', kinds.room || 'all', [['all', t('Every message')], ['mentions', t('Only messages to me')], ['off', t('Off')]])}</label>
       <label class="nt-field"><span><b>${t`Busy group chats`}</b><small>${t`How often one room may pop up.`}</small></span>${select('roomGap', prefs.roomGap ?? 60, [[0, t('Every message')], [60, t('At most once a minute')], [300, t('Every 5 minutes')], [900, t('Every 15 minutes')]])}</label></section>
+    <section class="card nt-card"><h3>${t`When work finishes`}</h3><p class="muted small">${t`One short note when an agent's task is done, fails or stops on a usage limit.`}</p>
+      ${toggle('report.desktop', prefs.report?.desktop !== false, t('Desktop notification'), t('When Rex Desk is not the window in front.'))}
+      ${toggle('report.phone', Boolean(prefs.report?.phone), t('Phone'), t('To the phones set up above.'))}
+      ${toggle('report.telegram', Boolean(prefs.report?.telegram), t('Telegram'), t('To the Telegram chat you linked in Connectors.'))}</section>
     <section class="card nt-card"><h3>${t`How it reaches you`}</h3>
       ${toggle('inapp', prefs.inapp !== false, t('Pop-up inside Rex Desk'), onPhone() ? t('At the top of the screen, for chats you are not looking at.') : t('Bottom right, for chats you are not looking at.'))}
       ${onPhone() ? '' : toggle('windows', prefs.windows !== false, t('Windows pop-ups'), t('When Rex Desk is not the window in front.'))}
@@ -200,7 +204,7 @@ document.addEventListener('change', event => {
 let seen = null;
 function stack() { let box = document.querySelector('.nt-stack'); if (!box) { box = document.createElement('div'); box.className = 'nt-stack'; box.setAttribute('aria-live', 'polite'); document.body.append(box); } return box; }
 function popUp(ctx, item, more) {
-  const { esc } = ctx, prefs = ctx.ui.snap.notices?.prefs || {}, [label, tone] = KIND[item.kind] || [t('Update'), 'reply'], name = who(item);
+  const { esc } = ctx, prefs = ctx.ui.snap.notices?.prefs || {}, [kindLabel, tone] = KIND[item.kind] || [t('Update'), 'reply'], label = item.label ? t(item.label) : kindLabel, name = who(item);
   const chat = item.target.type === 'room' ? (ctx.ui.snap.rooms || []).find(room => room.id === item.target.id)?.name : '';
   const canReply = ['room', 'run', 'main'].includes(item.target.type);
   const card = document.createElement('div'); card.className = `nt-pop ${tone}`; card.setAttribute('role', 'status');

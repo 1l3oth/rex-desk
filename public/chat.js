@@ -1,3 +1,4 @@
+import { workStage, liveWork, reportHtml } from '/chat-work.js';
 import { askConfirm } from './confirm.js';
 import './layers.js';
 import { t, locale } from './i18n.js';
@@ -44,7 +45,7 @@ import { composerHtml, syncHandoffHint, initComposer, pickedOptions, attachmentT
 // Rex Desk, chat first. One conversation at a time: the main agent, an agent run, a room of agents, or what needs you.
 const app = document.getElementById('app');
 // Which screen is open lives in the address (#/room/ID) and is also saved, so a refresh or a restart comes back to the same place.
-const SCREENS = ['main', 'inbox', 'room', 'run', 'specialist', 'task', 'tasks', 'project', 'person', 'devices', 'market', 'jev', 'monitor', 'worktrees', 'net', 'exp', 'split'];
+const SCREENS = ['main', 'inbox', 'room', 'run', 'specialist', 'task', 'tasks', 'work', 'project', 'person', 'devices', 'market', 'jev', 'monitor', 'worktrees', 'net', 'exp', 'split'];
 const hashOf = view => `#/${view.type}${view.id ? `/${encodeURIComponent(view.id)}` : ''}`;
 // A chat loads only its newest page (FIRST_PAGE), so tapping it on a slow phone is not held up by thousands of old messages;
 // "Load earlier messages" and "Show in chat" of an old pin raise ui.historyLimit to ask for more.
@@ -198,6 +199,7 @@ function railItem(type, id, { dot = '', avatar = '', name, sub = '', badge = 0, 
 }
 // Sidebar pieces: an icon or a picture for every row, a status dot on agents, and sections that fold and remember it.
 const SVG = {
+  work: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>',
   main: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.4 5 5.6.8-4 3.9.9 5.5L12 15.6 7.1 18.2 8 12.7 4 8.8l5.6-.8z"/></svg>',
   split: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M12 4v16M3 12h9"/></svg>',
   inbox: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></svg>',
@@ -249,6 +251,7 @@ function renderRail() {
       ${railItem('main', '', { avatar: withDot(rexCore('sm', (ui.snap?.specialists || []).filter(agent => agent.kind !== 'main').length), main ? stateTone(main) : ''), name: t('Rex Agent'), sub: guardStopped(main) ? t('Stopped') : mainLive().state === 'idle' ? t('Asleep') : main ? stateLabel(main) : t('Not started'), badge: unreadFor(ui, 'main:'), live: mainLive(), stopped: guardStopped(main) })}
       <nav class="places" aria-label="${t`Places`}">${[
         place('inbox', 'inbox', t('Needs you'), asks + tgUnread, true, t('Replies and approvals waiting for you'), t('Replies and approvals')),
+        place('work', 'work', t('Work'), liveWork(snap), false, t('Who is working on what right now'), liveWork(snap) ? t`${liveWork(snap)} in progress` : ''),
         place('tasks', 'tasks', t('Tasks'), busy || openTasks, false, busy ? t`${busy} being worked on` : '', taskSummary(snap.taskCounts)),
         place('person', 'person', t('Knowledge'), 0),
         place('split', 'split', t('Split view'), 0),
@@ -274,6 +277,7 @@ function renderItems(items, run, live) {
       : item.role === 'cleared' ? `<div class="cleared"><span>${item.keep ? t`Fresh session · ${esc(clearedText(item))}` : t`Chat cleared · ${esc(clearedText(item))}`}${item.tokens ? ` · <span class="tok">${esc(typeof item.tokens === 'object' ? tokenText(item.tokens) : typeof item.tokens === 'number' ? `${kilo(item.tokens)} ${t('tokens')}` : String(item.tokens))}</span>` : ''}</span>${item.earlier ? `<button type="button" class="btn small quiet" data-action="show-earlier">${t`Show earlier messages`}</button>` : ''}</div>`
       : item.role === 'stuck' ? `<div class="stuck-note" role="status"><svg class="stuck-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg><span class="stuck-text">${t`This agent got stuck, so I stopped it. Your chat is kept.`}</span>${run.stuckStopped && !live ? `<button type="button" class="btn small" data-action="stuck-continue">${t`Continue working`}</button>` : ''}</div>`
       : item.role === 'subagent' ? subagentHtml(item, live)
+      : item.role === 'report' ? reportHtml(item, esc, hhmm)
       : item.role === 'error' ? `<div class="card bad"><h4>${t`Needs attention`}</h4><div class="md">${markdown(clearedText(item))}</div>${/is not installed|usage limit|limit reached|not signed in|not logged in|log ?in again|sign ?in again|unauthorized|401/i.test(item.text) ? `<button type="button" class="btn small primary" data-action="agent-signin" data-provider="${esc(run.provider || 'claude')}">${/is not installed/i.test(item.text) ? t`Install Claude Code` : t`Sign in again`}</button>` : ''}</div>`
       : note(`${esc(clearedText(item))}${item.tokens ? ` · <span class="tok">${esc(typeof item.tokens === 'object' ? tokenText(item.tokens) : typeof item.tokens === 'number' ? `${kilo(item.tokens)} ${t('tokens')}` : String(item.tokens))}</span>` : ''} · ${hhmm(item.at)}`));
   }
@@ -346,6 +350,7 @@ function transcript(all, runId = '') {
     else if (event.kind === 'agent-tool-result') continue;
     else if (event.kind === 'agent-tool') items.push({ role: 'tool', id: event.id, output: results.get(event.id), tool: event.tool, input: event.input, change: event.change, failed: event.failed, text: event.text, at: event.createdAt });
     else if (event.kind === 'error') items.push({ role: 'error', text: event.text || event.message || t('The run needs attention.'), why: event.why, at: event.createdAt });
+    else if (event.kind === 'task-report') items.push({ role: 'report', report: event, at: event.createdAt });
     else if (event.kind === 'account-limit' && event.resumeAt) items.push({ role: 'status', text: limitWaitText(event), at: event.createdAt });
     else if (['provider-switch', 'account-switched', 'compacted'].includes(event.kind)) { const item = { role: 'status', text: event.text || event.message || event.kind.replaceAll('-', ' '), why: event.why, at: event.createdAt, tokens: event.usage || event.tokens || null }; items.push(item); lastSwitch = item; }
     else if (event.visible) items.push({ role: 'status', text: event.text || event.message || event.kind.replaceAll('-', ' '), at: event.createdAt });
@@ -441,6 +446,7 @@ function stageModel() {
   const { type, id } = ui.view, snap = ui.snap;
   if (type === 'room') return roomStage(ctx);
   if (type === 'tasks') return tasksStage(ctx);
+  if (type === 'work') return workStage(ctx);
   if (type === 'task') return taskStage(ctx);
   if (type === 'inbox') return inboxStage(ctx, { decisionCard, personalAgent, runTitle });
   if (type === 'specialist') return agentStage(ctx);
@@ -2010,6 +2016,7 @@ function phoneTabs(asks) {
   return `<nav class="m-tabs" aria-label="${t`Sections`}">
     ${tab('data-action="m-top"', t('Chats'), ic('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'), true)}
     ${tab('data-open="inbox" data-id=""', t('Needs you'), ic('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>'), false, asks)}
+    ${tab('data-open="work" data-id=""', t('Work'), ic('<path d="M3 12h4l3-8 4 16 3-8h4"/>'), false, liveWork(ui.snap))}
     ${tab('data-open="tasks" data-id=""', t('Tasks'), ic('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>'))}
     ${tab('data-open="jev" data-id=""', t('Jev'), ic('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'))}
     ${tab('data-action="settings-open"', t('Settings'), ic(SETTINGS_GEAR))}

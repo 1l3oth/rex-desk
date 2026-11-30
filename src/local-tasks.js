@@ -112,7 +112,8 @@ export class LocalTasks {
   // A task can start only when it is To do or In progress and nothing it waits on is still open. Backlog (no place yet), Blocked
   // and In review (waiting on someone else) are not takeable, and the line goes on past them.
   takeable(task) {
-    if (!task || !['todo', 'in_progress'].includes(task.status)) return false;
+    // The board entry of a team handoff is started by the handoff itself (team.js), never picked up from the line.
+    if (!task || task.handoff || !['todo', 'in_progress'].includes(task.status)) return false;
     return !this.openBlockers(task).length;
   }
   // The one task a free worker in this lane should take: the first takeable task in order (blocked ones are skipped, not started).

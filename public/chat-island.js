@@ -113,7 +113,7 @@ function progCard(ctx, prog) {
     return `<div class="isl-prog-row"><div class="isl-prog-top">${avatar}<span class="isl-prog-title" title="${esc(entry.title || '')}">${title}</span><button type="button" class="isl-btn" data-prog-open="${esc(entry.agentId || '')}" data-prog-run="${esc(entry.runId || '')}">${t`Open chat`}</button></div><div class="isl-prog-full">${renderTrack(entry.playbook, { stepId: entry.stepId, round: entry.round }, esc)}</div>${activity}</div>`;
   }).join('');
   const voice = speaker(ctx);
-  return `<div class="isl-body isl-prog">${rows}${voice ? `<div class="isl-prog-voice">${voice}</div>` : ''}</div>`;
+  return `<div class="isl-body isl-prog">${rows}${voice ? `<div class="isl-prog-voice">${voice}</div>` : ''}<button type="button" class="isl-btn isl-prog-all" data-island-work>${t`All work`}</button></div>`;
 }
 
 function html(ctx, list, prog) {
@@ -281,7 +281,7 @@ function closeWorking() { document.getElementById('wk-pop')?.remove(); document.
 function openWorking(button) {
   closeWorking();
   const pop = document.createElement('div'); pop.id = 'wk-pop'; pop.className = 'wk-pop'; pop.setAttribute('role', 'menu'); pop.setAttribute('aria-label', t('Agents working right now'));
-  pop.innerHTML = `<div class="wk-title">${t`Working now`}</div>${workingList(ctxRef)}`;
+  pop.innerHTML = `<div class="wk-title">${t`Working now`}</div>${workingList(ctxRef)}<button type="button" class="wk-row wk-all" role="menuitem" data-open="work" data-id="">${t`See all work`}</button>`;
   document.body.append(pop);
   const box = button.getBoundingClientRect(), width = pop.offsetWidth;
   pop.style.top = `${Math.round(box.bottom + 6)}px`; pop.style.left = `${Math.round(Math.max(8, Math.min(innerWidth - width - 8, box.left + box.width / 2 - width / 2)))}px`;
@@ -355,6 +355,7 @@ export function wireIsland(ctx) {
     if (stepBy) { state.index = Math.max(0, state.index + Number(stepBy.dataset.islandStep)); state.change = ''; state.hover = false; state.sig = ''; syncIsland(); return; }
     if (event.target.closest('[data-island-change-open]')) { state.change = asks(ctx)[state.index]?.id || ''; state.hover = false; state.sig = ''; syncIsland(); island.querySelector('textarea')?.focus(); return; }
     if (event.target.closest('[data-island-cancel]')) { delete state.drafts[state.change]; state.change = ''; state.sig = ''; syncIsland(); return; }
+    if (event.target.closest('[data-island-work]')) { fold(); ctx.open('work'); return; }
     const go = event.target.closest('[data-island-open]');
     if (go) { openInNeedsYou(ctx, go.dataset.islandOpen); return; }
     // Open chat on a progress row: go to that agent's own chat for the task (not the raw work run) and fold the island.

@@ -56,6 +56,8 @@ export class Team {
     const worker = this.find(agent); if (!worker) throw new Error(`No agent "${agent}" here. See your team with desk_team.`);
     this.precheck(managerId, worker, { waitTurn });
     const record = { id: crypto.randomUUID(), managerId, managerRunId: runId, workerId: worker.id, workerName: worker.name, title: clip(String(title || text).replace(/\s+/g, ' '), 80), text, ...(deskTaskId ? { deskTaskId } : {}), ...(waitTurn ? { waitTurn: true } : {}), state: 'queued', createdAt: now() };
+    // A handoff with no task behind it gets a light one on the board, so the person sees it on the Tasks page and its timeline.
+    if (!deskTaskId) record.boardTaskId = await this.boardEntry(managerId, worker, record);
     // An agent that lives on the person's other computer: the task travels there, waits if that computer is off, and the result travels back.
     if (this.desk.peers.isRemote(worker)) {
       const device = this.desk.peers.deviceName(worker.node), on = this.desk.peers.online(worker.node);
@@ -68,6 +70,15 @@ export class Team {
     const state = this.store.get('team-task', record.id).state;
     if (state === 'queued' && record.waitTurn) return { id: short(record.id), agent: worker.name, state, note: `${worker.name} starts it by itself when the task reaches the front of its line. End your reply; the result reaches you when it is done.` };
     return { id: short(record.id), agent: worker.name, state, note: state === 'working' ? `${worker.name} is on it. End your reply; the result reaches you when it is done.` : `${worker.name} is busy; this starts when it is free. End your reply; the result reaches you when it is done.` };
+  }
+
+  // reports.js keeps this task's status in step with the handoff. No agent takes it by itself (local-tasks.js takeable).
+  async boardEntry(managerId, worker, record) {
+    try {
+      const made = await this.desk.localTasks.create({ title: record.title, description: record.text, projectSlug: worker.projectSlug || '', status: 'todo', assignee: worker.id, tags: ['handoff'] }, { by: this.nameOf(managerId) });
+      this.store.put('task', made.id, { ...this.store.get('task', made.id), handoff: record.id });
+      return made.id;
+    } catch { return ''; } // the handoff itself never fails over its board entry
   }
 
   // The refusals of a team task, checked before anything is saved (desk_team_task runs it before the task order is applied).

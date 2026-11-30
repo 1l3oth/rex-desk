@@ -9,7 +9,7 @@ const KEEP = 300;
 const header = text => /^[ -~]*$/.test(text) ? text : `=?UTF-8?B?${Buffer.from(text, 'utf8').toString('base64')}?=`;
 export const TONES = ['chime', 'soft', 'pop', 'bell'];
 const DEFAULTS = { windows: true, inapp: true, sound: true, volume: 0.6, tone: 'chime', preview: true, roomGap: 60, dndUntil: 0, push: { on: false, server: 'https://ntfy.sh', topic: '', always: false },
-  kinds: { ask: true, reply: true, room: 'all', failed: true }, quiet: { on: false, from: '22:00', to: '08:00' } };
+  kinds: { ask: true, reply: true, room: 'all', failed: true }, report: { desktop: true, phone: false, telegram: false }, quiet: { on: false, from: '22:00', to: '08:00' } };
 
 // A Windows toast. The text goes in through the environment, never into the script, so nothing in an agent's message can run as a command.
 const SCRIPT = [
@@ -55,7 +55,7 @@ export class Notifier {
   }
   prefs() {
     const saved = this.store.get('prefs', 'notify') || {};
-    const prefs = { ...DEFAULTS, ...saved, kinds: { ...DEFAULTS.kinds, ...(saved.kinds || {}) }, quiet: { ...DEFAULTS.quiet, ...(saved.quiet || {}) }, push: { ...DEFAULTS.push, ...(saved.push || {}) }, mutes: saved.mutes || [] };
+    const prefs = { ...DEFAULTS, ...saved, kinds: { ...DEFAULTS.kinds, ...(saved.kinds || {}) }, quiet: { ...DEFAULTS.quiet, ...(saved.quiet || {}) }, report: { ...DEFAULTS.report, ...(saved.report || {}) }, push: { ...DEFAULTS.push, ...(saved.push || {}) }, mutes: saved.mutes || [] };
     // A private topic name, made once: whoever knows it can read the pushes, so it is long and random.
     if (!prefs.push.topic) { prefs.push.topic = `rexdesk-${randomUUID().replaceAll('-', '').slice(0, 24)}`; this.store.put('prefs', 'notify', { ...saved, id: 'notify', push: prefs.push }); }
     return prefs;
@@ -71,6 +71,7 @@ export class Notifier {
     if (input.tone !== undefined && TONES.includes(input.tone)) next.tone = input.tone;
     if (input.roomGap !== undefined) next.roomGap = [0, 60, 300, 900].includes(Number(input.roomGap)) ? Number(input.roomGap) : 60;
     if (input.kinds) for (const [kind, value] of Object.entries(input.kinds)) if (kind in DEFAULTS.kinds) next.kinds[kind] = kind === 'room' ? (['all', 'mentions', 'off'].includes(value) ? value : 'all') : Boolean(value);
+    if (input.report) next.report = Object.fromEntries(Object.keys(DEFAULTS.report).map(key => [key, input.report[key] !== undefined ? Boolean(input.report[key]) : prefs.report[key]]));
     if (input.quiet) next.quiet = { on: input.quiet.on !== undefined ? Boolean(input.quiet.on) : prefs.quiet.on, from: time(input.quiet.from) || prefs.quiet.from, to: time(input.quiet.to) || prefs.quiet.to };
     if (input.push) {
       const push = { ...prefs.push };
@@ -104,7 +105,9 @@ export class Notifier {
       const item = this.store.get('interaction', id);
       if (!item || item.state !== 'pending' || this.seen.has(id)) return;
       this.seen.add(id);
-      this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(item.kind) ? 'Needs your OK' : 'Needs your answer'} · ${this.runTitle(this.store.get('run', item.runId))}`, body: item.title, target: { type: 'inbox', id: '' }, source: `ask:${item.id}` });
+      // A question asked while working on a task names that task.
+      const about = this.reports?.taskTitle(item.runId);
+      this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(item.kind) ? 'Needs your OK' : 'Needs your answer'} · ${this.runTitle(this.store.get('run', item.runId))}`, body: about ? `${about}: ${item.title}` : item.title, target: { type: 'inbox', id: '' }, source: `ask:${item.id}` });
     } else if (kind === 'chatcopy') {
       // An agent on another computer asks: its question comes here only inside the synced copy of its chat, never as an
       // interaction of this computer, so it needs its own pop-up and sound. Only a copy that wins over the local chat counts, the
@@ -121,6 +124,7 @@ export class Notifier {
       const run = this.store.get('run', id); if (!run) return;
       const before = this.states.get(id); this.states.set(id, run.state);
       if (!before || !working.has(before) || !settled.has(run.state)) return;
+      if (this.reports?.covers(run)) return; // the work report says it (reports.js)
       if (run.roomAgent) return; // a group chat turn is told by its messages
       if (run.state === 'failed') return this.notify({ kind: 'failed', title: `${this.runTitle(run)} stopped`, body: run.error || 'The run failed.', target: this.targetOfRun(run), source: `run:${run.id}:failed:${run.updatedAt || ''}` });
       const last = this.store.events(id, { visible: true, limit: 20 }).filter(event => ['agent-text', 'message'].includes(event.kind)).at(-1);
@@ -154,6 +158,24 @@ export class Notifier {
     if (!alert || !prefs.windows || !this.enabled() || this.focused()) return notice;
     const now = Date.now(); if (now - this.lastAt < this.minGapMs) return notice; this.lastAt = now;
     this.show(title, prefs.preview ? body : 'Open Rex Desk to read it.', { sound: prefs.sound ? (kind === 'ask' || kind === 'mention' ? 'Reminder' : kind === 'failed' ? 'Default' : 'IM') : '' }); return notice;
+  }
+  // A work report (reports.js): kept in the list like any notification, and sent on the channels the person switched on in
+  // Settings, Notifications. Quiet hours, Do not disturb and a muted chat keep it silent. Reports are grouped before they get
+  // here, so the pop-up gap does not apply: a second one is never dropped.
+  report({ kind = 'work', title, body, target = { type: 'work', id: '' }, agentId = '', agentName = '', source = '' }) {
+    const prefs = this.prefs(), key = this.keyOf(target), focused = this.focused(), looking = focused && this.viewing() === key, quiet = this.quietNow(), muted = this.muted(key);
+    const alert = !muted && !quiet && !looking, text = prefs.preview ? body : 'Open Rex Desk to read it.';
+    // label: what happened ("Done", "Failed", "All done"), the first part of the title, shown on the in-app pop-up.
+    const notice = { id: randomUUID(), at: new Date().toISOString(), kind, label: clip(String(title).split(' · ')[0], 60), title: clip(title, 120), body: clip(body, 400), target, key, from: agentName, read: looking || muted, alert };
+    this.store.put('notice', notice.id, notice); this.prune();
+    if (!alert || !this.enabled()) return notice;
+    if (prefs.report.phone && (prefs.push.always || !focused)) {
+      if (prefs.push.on) void this.push({ kind, title, body: text });
+      if (this.webPush) void this.webPush.send({ source, kind, title, body, target, preview: prefs.preview }).catch(() => {});
+    }
+    if (prefs.report.telegram) void Promise.resolve(this.telegram?.(agentId, agentName || 'Rex Desk', `${title}\n${text}`)).catch(() => {});
+    if (prefs.report.desktop && !focused) this.show(title, text, { sound: prefs.sound ? (kind === 'failed' ? 'Default' : 'IM') : '' });
+    return notice;
   }
   async push({ kind = 'reply', title, body, test = false }) {
     const { push } = this.prefs();
