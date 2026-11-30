@@ -223,7 +223,11 @@ export async function connectorsClick(ctx, state, target, back, draw) {
       } else {
         const outcome = await api('/mcp-sign-in/sign-out', { method: 'POST', data: { name: mcpSignOut } });
         const notes = state.extra.signOutNotes ||= {};
-        if (outcome?.revocation === 'failed') {
+        if (outcome?.revocation === 'kept') {
+          // Another service still uses this Google account: only this one's sign-in was removed here, Google access stays on.
+          delete notes[mcpSignOut];
+          toast(t`Signed out of ${signOutLabel} here. ${(outcome.keptFor || []).join(', ')} still uses this Google account, so its access at Google stays on.`);
+        } else if (outcome?.revocation === 'failed') {
           notes[mcpSignOut] = { label: signOutLabel, manageUrl: outcome.manageUrl || '' };
           toast(outcome.manageUrl ? t`Signed out here, but remote revoke failed. Remove access at ${outcome.manageUrl}.` : t`Signed out here, but remote revoke failed. Remove access in your account permissions.`, true);
         } else {

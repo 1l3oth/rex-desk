@@ -606,6 +606,13 @@ export class McpSignIn {
     const endpoint = secret?.revocationEndpoint || secret?.metadata?.revocation_endpoint || (secret && provider?.revocationEndpoint) || '';
     const token = secret?.refreshToken || secret?.accessToken || '';
     if (!endpoint || !token) return { localCleared: Boolean(record), revocation: 'none', revoked: false, ...(manageUrl ? { manageUrl } : {}) };
+    // Google drops every access the person gave Rex Desk's Google project when one token is revoked ("Revocation removes all
+    // OAuth 2.0 scopes previously granted to a project"), so revoking Drive would quietly end Gmail too. While another Google
+    // service on this computer still uses the same Google account (or an account Rex Desk could not name), its tokens here are
+    // removed but the access at Google is kept, and the person is told why. The last one to go revokes it.
+    const sameAccount = other => !other.accountEmail || !record?.accountEmail || other.accountEmail.toLowerCase() === record.accountEmail.toLowerCase();
+    const keptFor = provider?.brokered ? this.store.list(KIND).filter(other => other.status === 'connected' && other.url !== url && oauthProviderFor({ url: other.url })?.id === provider.id && sameAccount(other)) : [];
+    if (keptFor.length) return { localCleared: Boolean(record), revocation: 'kept', revoked: false, keptFor: keptFor.map(other => other.name), ...(manageUrl ? { manageUrl } : {}) };
     const revoked = await this.revoke(url, endpoint, token, secret?.client, provider);
     return { localCleared: Boolean(record), revocation: revoked ? 'revoked' : 'failed', revoked, ...(manageUrl ? { manageUrl } : {}) };
   }

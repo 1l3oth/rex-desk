@@ -3150,5 +3150,6 @@
  "When work finishes": "ពេលការងារបញ្ចប់",
  "One short note when an agent's task is done, fails or stops on a usage limit.": "ការជូនដំណឹងខ្លីមួយ ពេលកិច្ចការរបស់ភ្នាក់ងាររួចរាល់ បរាជ័យ ឬឈប់ដោយសារដែនកំណត់ប្រើប្រាស់។",
  "All work": "ការងារទាំងអស់",
- "See all work": "មើលការងារទាំងអស់"
+ "See all work": "មើលការងារទាំងអស់",
+ "Signed out of {0} here. {1} still uses this Google account, so its access at Google stays on.": "បានចាកចេញពី {0} នៅទីនេះ។ {1} នៅតែប្រើគណនី Google នេះ ដូច្នេះសិទ្ធិចូលប្រើនៅ Google នៅតែបើក។"
 }
