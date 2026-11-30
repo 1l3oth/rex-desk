@@ -125,6 +125,10 @@ const KEY = 'rex-playbook-seen';
 const seenHint = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return true; } };
 
 // The live tasks sitting on one step of a project, newest first. From the snapshot, so no extra request.
+// The prompt the "Set up a team like this" button sends to Rex Agent: he asks which project, then runs the two built-in setup skills.
+const USE_PROMPT = t`Set up an AI team and its first playbook for one of my projects, like the example team on the Playbook page. Ask me which project, then use the rex-setup-orchestration and rex-setup-playbook skills to plan the team and its workflow, show me the plan, and create the agents and rules once I say yes.`;
+const EXAMPLE_ROLES = () => [t`Manager`, t`QA`, t`Developer`, t`Web developer`, t`Code reviewer`];
+
 const tasksOnStep = (ctx, slug, stepId) => (ctx.ui.snap.tasks || [])
   .filter(task => task.projectSlug === slug && task.status !== 'done' && task.step === stepId)
   .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
@@ -153,10 +157,13 @@ export function playbookView(ctx, slug, playbook, rulesHtml = '') {
     const chipHtml = chips.length ? `<ul class="pbp-chips">${chips.map(chip).join('')}</ul>` : '';
     return `<li class="pbp-card"><div class="pbp-card-head"><span class="pbt-dot" aria-hidden="true"></span><span class="pbp-card-name">${esc(tr(step.name))}</span><span class="pbp-card-owner">${esc(ownerName(step.owner))}</span></div>${step.doneWhen ? `<p class="pbp-done">${esc(t`Done when`)}: ${esc(tr(step.doneWhen))}</p>` : ''}${chipHtml}</li>`;
   };
+  // The first-time example: one compact line naming a typical team, and a button that asks Rex Agent to set one up.
+  const example = !anyTasks ? `<div class="pbp-example"><span class="pbp-example-t">${esc(t`An example team: ${EXAMPLE_ROLES().join(', ')}.`)}</span><button type="button" class="btn small" data-pb-act="use">${t`Set up a team like this`}</button></div>` : '';
   return `<div class="page pbp">
     ${hint}
     <ol class="pbp-cards">${steps.map(card).join('')}</ol>
     ${steps.length && !anyTasks ? `<p class="pbp-none">${esc(t`No tasks are on this playbook yet.`)}</p>` : ''}
+    ${example}
     <div class="pbp-foot"><button type="button" class="btn small" data-pb-act="edit">${t`Edit steps`}</button>${playbook && playbook.source === 'default' ? `<span class="pbp-src">${esc(t`Default track; no steps saved yet.`)}</span>` : ''}</div>
     ${rulesHtml ? `<details class="pbp-rules"><summary>${t`Work rules`}</summary><div class="md">${rulesHtml}</div></details>` : ''}
   </div>`;
@@ -211,6 +218,7 @@ export function wirePlaybook(ctx) {
     const act = event.target.closest?.('[data-pb-act]'); if (!act) return;
     const kind = act.dataset.pbAct, ui = ctx.ui, slug = ui.view?.id || '';
     if (kind === 'hint-ok') { try { localStorage.setItem(KEY, '1'); } catch { /* storage blocked */ } ctx.render(); return; }
+    if (kind === 'use') { ctx.askMain(USE_PROMPT).catch(error => ctx.toast(error.message, true)); return; }
     if (kind === 'edit') { ui.pbEdit = slug; ui.pbDraft = ((ui.playbook && ui.playbook.steps) || []).map(step => ({ ...step })); ctx.render(); return; }
     if (kind === 'cancel') { ui.pbEdit = ''; ui.pbDraft = null; ctx.render(); return; }
     event.preventDefault();

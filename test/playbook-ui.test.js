@@ -99,3 +99,13 @@ test('the stylesheet is calm and respects reduced motion, and the page is wired 
   assert.match(read('../src/server.js'), /'\/playbook\.css': 'playbook\.css'/);
   assert.match(read('chat.js'), /wirePlaybook\(ctx\)/);
 });
+
+test('the Experimental page has no Playbook tab, and the example team sits on the real Playbook page', () => {
+  const exp = read('chat-exp.js');
+  assert.doesNotMatch(exp, /data-exp-tab|playbookPanel|USE_PROMPT/, 'no Playbook tab or copy on the Experimental page');
+  const ctx = { esc, ui: { snap: { tasks: [] } } };
+  const html = playbookView(ctx, 'shop', { source: 'default', steps: track.steps }, '');
+  assert.match(html, /pbp-example/); assert.match(html, /data-pb-act="use"/); assert.match(html, /Set up a team like this/);
+  const busy = playbookView({ esc, ui: { snap: { tasks: [{ id: 't', title: 'x', projectSlug: 'shop', status: 'in_progress', step: 'build' }] } } }, 'shop', { source: 'saved', steps: track.steps }, '');
+  assert.doesNotMatch(busy, /pbp-example/, 'the example shows only while the playbook has no live task');
+});

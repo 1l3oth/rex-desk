@@ -19,7 +19,7 @@ import { devicesStage, devicesAction, initDevices } from '/chat-devices.js';
 import { marketStage, marketAction, loadMarket, initMarket, MARKET_ICON } from '/chat-market.js';
 import { monitorStage, monitorAction } from '/chat-monitor.js';
 import { netStage, loadNet, wireNet } from '/chat-net.js';
-import { expStage, wireExp, expTab, EXP_ICON } from '/chat-exp.js';
+import { expStage, EXP_ICON } from '/chat-exp.js';
 import { playbookView, centerTrack, wirePlaybook } from '/chat-playbook.js';
 import { worktreesStage, fillWorktreeEmbeds, wireWorktrees, wireChatSwitch, WORKTREE_ICON, chatWorktrees, worktreeSideHtml } from '/chat-worktrees.js';
 import { noticesAction, noticeKey, unreadFor, watchNotices } from '/chat-notices.js';
@@ -737,7 +737,7 @@ async function loadView(early = null) {
       const task = (ui.snap.tasks || []).find(item => item.id === id), slug = task?.projectSlug || '';
       ui.taskPlaybook = await api(`/playbook?project=${encodeURIComponent(slug)}`).catch(() => null);
     } else if (type === 'net') { await loadNet(ctx);
-    } else if (type === 'exp') { if (expTab(ui) === 'a2a') await loadNet(ctx);
+    } else if (type === 'exp') { await loadNet(ctx);
     } else if (type === 'market') { await loadMarket(ctx);
     } else if (type === 'worktrees') { await api('/worktrees');
     } else if (type === 'monitor') { ui.monitor = await api('/monitor'); 
@@ -1048,7 +1048,7 @@ document.addEventListener('pointerdown', event => { const feed = event.target.cl
 document.addEventListener('keydown', event => { if (['PageUp', 'ArrowUp', 'Home'].includes(event.key) && document.activeElement?.closest?.('#feed')) letGo(); });
 document.addEventListener('scroll', event => { if (event.target.id === 'feed') { if (ui.gliding) return; ui.stick = event.target.scrollHeight - event.target.scrollTop - event.target.clientHeight < 80; if (ui.stick) ui.freshBelow = false; syncToEnd(); } }, true);
 
-initPickers(ctx); wireInbox(ctx); wireIsland(ctx); initRoomInfo(ctx); initAgentCard(ctx); wireLoop(ctx); initLocalTasks(ctx); initDevices(ctx); initMarket(ctx); window.__rexCtx = ctx; wireFiles(ctx); wireAgentCards(ctx); wireSpeak(toast); wireWorktrees(ctx); wireNet(ctx); wireExp(ctx); wirePlaybook(ctx); wireChatSwitch(); wireImageViewer();
+initPickers(ctx); wireInbox(ctx); wireIsland(ctx); initRoomInfo(ctx); initAgentCard(ctx); wireLoop(ctx); initLocalTasks(ctx); initDevices(ctx); initMarket(ctx); window.__rexCtx = ctx; wireFiles(ctx); wireAgentCards(ctx); wireSpeak(toast); wireWorktrees(ctx); wireNet(ctx); wirePlaybook(ctx); wireChatSwitch(); wireImageViewer();
 // On a phone the side panels start closed, and the menu button opens the list of chats.
 if (window.matchMedia('(max-width: 760px)').matches) { ui.infoOpen = false; ui.chatInfo = false; ui.termOpen = false; }
 // A page an agent made (an explanation of its changes) opens full screen over the chat, in a sandbox with no access to Rex Desk.
