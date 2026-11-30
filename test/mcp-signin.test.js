@@ -202,7 +202,7 @@ test('Google Drive pre-registered OAuth: no DCR, offline/select_account consent,
   // Missing credentials fail cleanly with plain language.
   const missing = new McpSignIn(store, { fetcher: mock.fetcher, resolver: mock.resolver, env: {} });
   try {
-    await assert.rejects(() => missing.start('googledrive', mock.url, gdriveOAuth), /REX_GOOGLE_OAUTH_CLIENT_ID.*REX_GOOGLE_OAUTH_CLIENT_SECRET/);
+    await assert.rejects(() => missing.start('googledrive', mock.url, gdriveOAuth), error => /Sign in to your Rex Desk account/.test(error.message) && !/REX_|OAUTH|client/i.test(error.message));
   } finally { missing.stop(); }
 
   const signIn = new McpSignIn(store, { fetcher: mock.fetcher, resolver: mock.resolver, env: { REX_GOOGLE_OAUTH_CLIENT_ID: 'google-cid', REX_GOOGLE_OAUTH_CLIENT_SECRET: 'google-csecret' } });

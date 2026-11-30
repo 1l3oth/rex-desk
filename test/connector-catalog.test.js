@@ -31,14 +31,15 @@ test('the catalog: a version, task trackers are only Orbit, Flow and Morningmate
   assert.equal(catalogItem('atlassian').connect.url, 'https://mcp.atlassian.com/v2/mcp');
   assert.equal(catalogItem('slack').phase, 2); assert.equal(catalogItem('asana').phase, 2);
   const gdrive = catalogItem('googledrive');
-  // Google Drive waits (Later) until Rex Desk ships a shared Google sign-in; a computer with its own developer client keeps it ready.
-  assert.equal(gdrive.phase, 2); assert.equal(gdrive.verified, false); assert.equal(gdrive.connect.auth, 'oauth');
-  assert.equal(readyItem(gdrive, { env: {} }).phase, 2);
-  assert.equal(readyItem(gdrive, { env: { REX_GOOGLE_OAUTH_CLIENT_ID: 'id' } }).phase, 2, 'an id without a secret is not a client');
-  assert.equal(readyItem(gdrive, { env: { REX_GOOGLE_OAUTH_CLIENT_ID: 'id', REX_GOOGLE_OAUTH_CLIENT_SECRET: 's' } }).phase, 1);
-  assert.equal(readyCatalog(loadCatalog(), { env: {} }).items.find(item => item.id === 'googledrive').phase, 2);
-  assert.equal(readyCatalog(loadCatalog(), { env: { REX_GOOGLE_OAUTH_CLIENT_ID: 'id', REX_GOOGLE_OAUTH_CLIENT_SECRET: 's' } }).items.find(item => item.id === 'googledrive').phase, 1);
-  assert.equal(readyItem(catalogItem('slack'), { env: { REX_GOOGLE_OAUTH_CLIENT_ID: 'id', REX_GOOGLE_OAUTH_CLIENT_SECRET: 's' } }).phase, 2, 'only the app that waits for that sign-in');
+  // Google Drive and Gmail are ready on every computer: the Rex Desk server holds the Google client and signs in for them, so
+  // no client id or secret is set on this computer.
+  assert.equal(gdrive.phase, 1); assert.equal(gdrive.verified, false); assert.equal(gdrive.connect.auth, 'oauth'); assert.equal(gdrive.note, undefined);
+  assert.equal(readyItem(gdrive, { env: {} }).phase, 1);
+  assert.equal(readyCatalog(loadCatalog(), { env: {} }).items.find(item => item.id === 'googledrive').phase, 1);
+  const gmail = catalogItem('gmail');
+  assert.equal(gmail.phase, 1); assert.equal(gmail.connect.url, 'https://gmailmcp.googleapis.com/mcp/v1'); assert.equal(gmail.connect.oauth?.provider, 'google');
+  assert.deepEqual(gmail.connect.oauth?.scopes, ['https://www.googleapis.com/auth/gmail.readonly', 'openid', 'email'], 'reading mail only');
+  assert.equal(readyItem(catalogItem('slack'), { env: { REX_GOOGLE_OAUTH_CLIENT_ID: 'id', REX_GOOGLE_OAUTH_CLIENT_SECRET: 's' } }).phase, 2, 'only the apps Google signs in for');
   assert.equal(gdrive.connect.oauth?.provider, 'google'); assert.equal(gdrive.connect.oauth?.includeResource, false);
   assert.deepEqual(gdrive.connect.oauth?.scopes, ['https://www.googleapis.com/auth/drive.readonly', 'openid', 'email']);
   assert.deepEqual(gdrive.connect.oauth?.authParams, { access_type: 'offline', prompt: 'select_account consent' });
@@ -101,9 +102,9 @@ test('Google Drive pre-registered OAuth probe: HTTP 200 on tools/list still need
     if (address.includes('openid-configuration')) return { ok: true, json: async () => ({ issuer: 'https://accounts.google.com', authorization_endpoint: 'https://accounts.google.com/o/oauth2/v2/auth', token_endpoint: 'https://oauth2.googleapis.com/token', revocation_endpoint: 'https://oauth2.googleapis.com/revoke', userinfo_endpoint: 'https://openidconnect.googleapis.com/v1/userinfo', code_challenge_methods_supported: ['plain', 'S256'] }) };
     return { ok: false, json: async () => null };
   };
-  // Without a client on this computer Drive is not ready: the check stops at once with the plain note, no setting names.
-  const missing = await probe(gdrive, {}, { connect: fakeClient(4), fetcher: googleMeta, resolver: publicResolver, env: {} });
-  assert.equal(missing.ok, false); assert.match(missing.error, /^Coming soon/); assert.doesNotMatch(missing.error, /REX_GOOGLE/);
+  // Without a client on this computer Drive is still ready: the Rex Desk server signs in to Google for it.
+  const brokered = await probe(gdrive, {}, { connect: fakeClient(4), fetcher: googleMeta, resolver: publicResolver, env: {} });
+  assert.equal(brokered.ok, true); assert.equal(brokered.needs, 'sign-in'); assert.doesNotMatch(brokered.error, /REX_GOOGLE/);
   // With pre-registered client credentials, HTTP 200 on tools/list still requires OAuth sign-in.
   const ready = await probe(gdrive, {}, { connect: fakeClient(4), fetcher: googleMeta, resolver: publicResolver, env: { REX_GOOGLE_OAUTH_CLIENT_ID: 'google-client-id', REX_GOOGLE_OAUTH_CLIENT_SECRET: 'google-client-secret' } });
   assert.deepEqual([ready.ok, ready.method, ready.needs, ready.tools], [true, 'oauth', 'sign-in', 4]);

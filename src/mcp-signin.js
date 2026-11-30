@@ -35,7 +35,9 @@ const OAUTH_PROVIDERS = {
     clientIdEnv: 'REX_GOOGLE_OAUTH_CLIENT_ID',
     clientSecretEnv: 'REX_GOOGLE_OAUTH_CLIENT_SECRET',
     scopesEnv: 'REX_GOOGLE_OAUTH_SCOPES',
-    resourceUrls: new Set(['https://drivemcp.googleapis.com/mcp/v1']),
+    resourceUrls: new Set(['https://drivemcp.googleapis.com/mcp/v1', 'https://gmailmcp.googleapis.com/mcp/v1']),
+    // Which Google service each MCP server is, for the Rex Desk server that holds our Google client (src/google-connect.ts there).
+    services: { 'https://drivemcp.googleapis.com/mcp/v1': 'drive', 'https://gmailmcp.googleapis.com/mcp/v1': 'gmail' },
     issuers: new Set(['https://accounts.google.com']),
     endpoints: {
       authorization: new Set(['https://accounts.google.com/o/oauth2/v2/auth']),
@@ -47,12 +49,14 @@ const OAUTH_PROVIDERS = {
       ]),
     },
     includeResource: false,
+    // The Rex Desk server holds our Google client and does the sign-in (startBroker): no client is needed on this computer.
+    brokered: true,
     authParams: { access_type: 'offline', prompt: 'select_account consent' },
     defaultScopes: ['https://www.googleapis.com/auth/drive.readonly', 'openid', 'email'],
     revocationEndpoint: 'https://oauth2.googleapis.com/revoke',
     managePermissionsUrl: 'https://myaccount.google.com/permissions',
     unsupportedUrlMessage: 'This server address is not a supported Google MCP server, so Rex Desk will not use Google sign-in credentials there.',
-    missingMessage: (name = 'Google') => `${name} sign-in is not set up in this copy of Rex Desk yet. For developers: set REX_GOOGLE_OAUTH_CLIENT_ID and REX_GOOGLE_OAUTH_CLIENT_SECRET, then restart Rex Desk.`,
+    missingMessage: (name = 'Google') => `${name} cannot be connected from this copy of Rex Desk. Sign in to your Rex Desk account and try again.`,
   },
 };
 const normalizeScopes = value => {
@@ -141,6 +145,14 @@ export function validatePreRegisteredOAuth(spec, { authorizationServerUrl = '', 
     throw new Plain('The account info address does not match the trusted sign-in addresses, so Rex Desk stopped to keep your sign-in safe.');
   }
 }
+// What the person reads when connecting Google through the Rex Desk server did not work.
+const brokerError = error => {
+  const code = String(error?.errorCode || '');
+  if (code === 'scope_missing') return 'Google did not give Rex Desk the access it needs. Press Connect again and leave the boxes ticked.';
+  if (code === 'exchange_failed') return 'Google did not finish the sign-in. Try again.';
+  if (error instanceof Plain) return error.message;
+  return signInError(error);
+};
 export const signInError = error => {
   if (error instanceof Plain) return error.message;
   const code = String(error?.errorCode || error?.constructor?.errorCode || '');
@@ -413,6 +425,8 @@ export class McpSignIn {
     const home = originOf(url);
     const couldNot = error => new Error(error instanceof Plain ? error.message : `Rex Desk could not start the sign-in. ${signInError(error)}`);
     const options = oauth || this.oauthFor?.(name, url) || {};
+    const google = oauthProviderFor({ provider: 'google', url });
+    if (google && this.broker && !preRegisteredOAuthClient({ provider: 'google', url, env: this.env, oauthClients: this.oauthClients })?.client) return this.startBroker(name, url, google);
     let found;
     try {
       if (carriesCredential(safeAddress(url, 'server address', this.loopback))) throw new Plain('This address has a key or password in it, so Rex Desk does not sign in there.');
@@ -472,6 +486,87 @@ export class McpSignIn {
       timer = setTimeout(() => fail(new Plain('The sign-in took too long. Try again.')), WAIT_MS); timer.unref?.();
       return { url: attempt.link, done: attempt.done };
     } catch (error) { close(); throw couldNot(error); }
+  }
+  // ---- Google Drive and Gmail through the Rex Desk server ----
+  // Google asks for our client secret on every code swap and refresh, and the secret stays on the Rex Desk server, never in
+  // this app. So the person only signs in to Google: the server opens Google's page, takes Google's answer, and hands this
+  // computer a one-time code on its own port, which only this computer can swap (it alone knows the verifier). The tokens
+  // then stay encrypted here like any other sign-in. Needs the Rex Desk account sign-in (the server only serves its accounts).
+  async brokerCall(route, body) {
+    const token = this.broker.token();
+    if (!token) throw new Plain('Sign in to your Rex Desk account first, then press Connect again.');
+    const base = this.endpoint(this.broker.base, 'Rex Desk server'), to = new URL(`v1/connect/google/${route}`, `${base.href.replace(/\/$/, '')}/`);
+    let response;
+    try { response = await (this.broker.fetcher || fetch)(to.href, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(this.ms) }); }
+    catch { throw new Plain('Rex Desk could not reach its server. Check the internet connection and try again.'); }
+    const data = await response.json().catch(() => ({}));
+    if (response.ok) return data;
+    const code = String(data?.error?.code || '');
+    if (response.status === 401) throw new Plain('Your Rex Desk sign-in ended. Sign in again, then press Connect again.');
+    if (code === 'not_set_up') throw new Plain('Google is not set up on the Rex Desk server yet. Try again later.');
+    throw Object.assign(new Plain('Google did not answer just now. Try again.'), { errorCode: code });
+  }
+  async startBroker(name, url, provider) {
+    const service = provider.services?.[url];
+    if (!service) throw new Error('Rex Desk could not start the sign-in. This server is not a Google service Rex Desk connects.');
+    this.cancel(url);
+    const state = randomBytes(24).toString('base64url'), verifier = randomBytes(48).toString('base64url'), challenge = createHash('sha256').update(verifier).digest('base64url');
+    let answer, fail; const code = new Promise((resolve, reject) => { answer = resolve; fail = reject; });
+    code.catch(() => {});
+    let reply = null;
+    const sayTo = (response, status, text) => { if (response && !response.writableEnded) response.writeHead(status, { 'content-type': 'text/html; charset=utf-8', connection: 'close' }).end(page(text)); };
+    const finish = (status, text) => sayTo(reply, status, text);
+    const listener = http.createServer((request, response) => {
+      const say = (status, text) => sayTo(response, status, text);
+      let asked; try { asked = new URL(request.url, 'http://127.0.0.1'); } catch { return say(400, 'This is not the sign-in Rex Desk is waiting for. Start it again from Rex Desk.'); }
+      if (asked.pathname !== '/callback') return say(404, 'Nothing here.');
+      if (asked.searchParams.get('state') !== state) return say(400, 'This is not the sign-in Rex Desk is waiting for. Start it again from Rex Desk.');
+      const given = asked.searchParams.get('code');
+      if (!given || !/^[A-Za-z0-9_-]{43}$/.test(given)) { say(200, 'The connection did not finish. You can close this tab and try again from Rex Desk.'); fail(Object.assign(new Error('refused'), { errorCode: asked.searchParams.get('error') || '' })); return; }
+      // Hold this tab open: it is told the outcome only once the tokens are saved.
+      reply = response;
+      answer(given);
+    });
+    listener.on('clientError', (error, socket) => { if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nconnection: close\r\n\r\n'); else socket.destroy(); });
+    await new Promise((resolve, reject) => { listener.once('error', reject); listener.listen(0, '127.0.0.1', resolve); });
+    let timer = null; const close = () => { clearTimeout(timer); listener.close(); };
+    try {
+      const begun = await this.brokerCall('begin', { service, port: String(listener.address().port), state, challenge });
+      // Only Google's own sign-in page is ever opened.
+      let link; try { link = new URL(String(begun?.url || '')); } catch { link = null; }
+      if (!link || !trustedProviderEndpoint(provider, 'authorization', `${link.origin}${link.pathname}`)) throw new Plain('The Rex Desk server named a sign-in page that is not Google, so Rex Desk stopped.');
+      const attempt = { link: link.href, error: '', cancel: () => fail(new Plain('The sign-in was cancelled.')) };
+      this.waiting.set(url, attempt);
+      attempt.done = code.then(async value => {
+        const got = await this.brokerCall('exchange', { code: value, verifier });
+        if (got?.service !== service || typeof got.accessToken !== 'string' || !got.accessToken) throw new Plain('The connection did not finish. Try again.');
+        const email = sanitizeEmail(got.email);
+        const secret = { broker: this.broker.base, service, accessToken: got.accessToken, refreshToken: typeof got.refreshToken === 'string' ? got.refreshToken : '', expiresAt: got.expiresIn ? Date.now() + Number(got.expiresIn) * 1000 : 0, revocationEndpoint: provider.revocationEndpoint };
+        // Saved first, then the tab is told it worked: "Connected" shows only after the connection is really saved.
+        if (this.waiting.get(url) === attempt) { this.save(url, name, secret, 'connected', email); this.waiting.delete(url); this.changed(url); }
+        finish(200, `Connected${email ? ` as ${email}` : ''}. You can close this tab and go back to Rex Desk.`);
+      }).catch(error => {
+        finish(200, 'Rex Desk could not finish connecting. Close this tab and try again from Rex Desk.');
+        if (this.waiting.get(url) !== attempt) return;
+        this.waiting.set(url, { error: brokerError(error), link: '', cancel: () => {}, failed: true }); this.changed(url);
+      }).finally(close);
+      timer = setTimeout(() => fail(new Plain('The sign-in took too long. Try again.')), WAIT_MS); timer.unref?.();
+      return { url: attempt.link, done: attempt.done };
+    } catch (error) { close(); throw new Error(error instanceof Plain ? error.message : `Rex Desk could not start the sign-in. ${signInError(error)}`); }
+  }
+  async renewBroker(record, secret) {
+    try {
+      const got = await this.brokerCall('refresh', { service: secret.service, refreshToken: secret.refreshToken });
+      // Signed out or connected again while this ran: the old answer is dropped.
+      if (this.store.get(KIND, record.id)?.sealed !== record.sealed) return false;
+      if (typeof got?.accessToken !== 'string' || !got.accessToken) return false;
+      this.save(record.url, record.name, { ...secret, accessToken: got.accessToken, expiresAt: got.expiresIn ? Date.now() + Number(got.expiresIn) * 1000 : 0 }, 'connected', record.accountEmail || '');
+      return true;
+    } catch (error) {
+      // Google said this connection is over (removed in the Google account, or expired): only connecting again helps.
+      if (error?.errorCode === 'invalid_grant' && this.store.get(KIND, record.id)?.sealed === record.sealed) this.expire(record);
+      return false;
+    }
   }
   // A discovered address: secure, and with no credential of its own, so nothing the server named carries one onward.
   endpoint(value, what) { const url = safeAddress(value, what, this.loopback); if (carriesCredential(url)) throw new Plain(`The ${what} this server named has a key or password in it, so Rex Desk does not sign in there.`); return url; }
@@ -539,6 +634,7 @@ export class McpSignIn {
     const record = this.record(url), secret = record && this.secret(record);
     if (!secret || record.status === 'expired') return false;
     if (!secret.refreshToken) { if (secret.expiresAt && secret.expiresAt <= Date.now()) this.expire(record); return false; }
+    if (secret.broker) return this.renewBroker(record, secret);
     const provider = oauthProviderFor({ url });
     if (provider && !trustedProviderEndpoint(provider, 'token', secret.metadata?.token_endpoint)) return false;
     try {

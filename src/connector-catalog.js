@@ -17,11 +17,12 @@ const FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'publ
 let cached = null;
 // An item marked "hidden" is left out everywhere (picker, Market, check and save) until it can really connect.
 export function loadCatalog(file = FILE) { if (!cached || file !== FILE) { const raw = JSON.parse(readFileSync(file, 'utf8')), data = { ...raw, items: (raw.items || []).filter(item => !item.hidden) }; if (file !== FILE) return data; cached = data; } return cached; }
-// An app that waits only for a sign-in Rex Desk does not ship yet (Google Drive) is ready on a computer whose developer set up
-// their own OAuth client for it; everyone else sees it as Later and cannot start a setup that ends at a missing client.
+// An app that waits for a sign-in client is ready when the Rex Desk server signs in for it (Google Drive and Gmail), or on a
+// computer whose developer set up their own OAuth client for it; otherwise it shows as Later and no setup can start.
 export function readyItem(item, { env = process.env, oauthClients = {} } = {}) {
   if (!item || item.phase === 1 || item.connect?.kind !== 'remote-mcp' || !item.connect?.oauth?.provider) return item;
-  return preRegisteredOAuthClient({ provider: item.connect.oauth.provider, url: item.connect.url, env, oauthClients })?.client ? { ...item, phase: 1 } : item;
+  const pre = preRegisteredOAuthClient({ provider: item.connect.oauth.provider, url: item.connect.url, env, oauthClients });
+  return pre?.client || pre?.provider?.brokered ? { ...item, phase: 1 } : item;
 }
 export const readyCatalog = (catalog = loadCatalog(), options = {}) => ({ ...catalog, items: catalog.items.map(item => readyItem(item, options)) });
 export const catalogItem = (id, catalog = loadCatalog()) => catalog.items.find(item => item.id === id) || null;
@@ -113,7 +114,7 @@ async function probeOAuth(item, config, { fetcher, resolver, env, oauthClients, 
     } catch (error) {
       return result(false, 'oauth', { error: error.message });
     }
-    if (pre.client) return result(true, 'oauth', { needs: 'sign-in', ...extra });
+    if (pre.client || pre.provider.brokered) return result(true, 'oauth', { needs: 'sign-in', ...extra });
     return result(false, 'oauth', { error: pre.provider.missingMessage(item.name) });
   }
   if (way.oauth && way.register) return result(true, 'oauth', { needs: 'sign-in', ...extra });

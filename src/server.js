@@ -374,6 +374,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.agentBots = new AgentBots(desk);
     if (!process.env.NODE_TEST_CONTEXT) desk.agentBots.start();
     desk.onMcpSignIn = () => notify();
+    // Google Drive and Gmail connect through the Rex Desk server, which holds our Google client secret (never this app).
+    desk.mcpSignIn.broker = { base: accountOptions.base || ACCOUNT_API, token: () => session?.account?.token || session?.store?.cloud?.account?.saved?.token || '', fetcher: (...args) => (accountOptions.fetcher || fetch)(...args) };
     if (!process.env.NODE_TEST_CONTEXT) desk.mcpSignIn.startTimer();
     desk.bugBot = new BugBot(desk);
     if (!process.env.NODE_TEST_CONTEXT) desk.bugBot.start();
