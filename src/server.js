@@ -90,7 +90,8 @@ import { followDataMove, followMemoryMove, planDataMove, moveMedia, folderStatus
 import { readdirSync } from 'node:fs';
 import { knowledgeGraph } from './knowledge.js';
 import { BackoffPoll } from './poll-backoff.js';
-import { accountSignIn, accountDatabase, accountMe, accountReachable, billingCheckout, billingPortal, billingPack, billingDetails } from './rexdesk-account.js';
+import { accountSignIn, accountDatabase, accountMe, accountReachable, billingCheckout, billingPortal, billingPack, billingDetails, ACCOUNT_API } from './rexdesk-account.js';
+import { createSurvey } from './survey.js';
 import { bridge } from './local-ai.js';
 import { marketList, setToolOff } from './market.js';
 import { devSkipSetup } from './dev-setup.js';
@@ -331,7 +332,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (store.fresh) { if (bootStage) bootStage = 'Bringing your desk back from your cloud backup'; await sync(); }
       else { opened.cloud = { pulled: false, syncing: true }; void sync().catch(error => { opened.cloud = { pulled: false, reason: error.message }; }); }
     } else void store.cloud.open();
-    notify(); return session;
+    surveyCheck(); return session;
   }
   // Once the server has its address: reconnect agents' terminals, resume interrupted runs, and get the agents ready.
   let listenPort = 0, remoteAt = '', remoteOpen = () => {}; const remoteServers = [];
@@ -450,27 +451,12 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       } catch (error) { note(error.code === 'needs_plan' ? { state: 'no-plan', at: new Date().toISOString() } : { state: 'failed', error: String(error.message || error).slice(0, 300), at: new Date().toISOString() }); }
     })();
   };
-  // The welcome answers go to the Rex Desk account service, where the owner sees them on the admin Survey page. They wait here
-  // until it says it has them: answered before there was an account, offline, or while the service failed, they go later
-  // (tried again every 5 minutes, see the timer below), never dropped.
-  let surveySending = null;
-  const sendSurvey = () => surveySending ||= (async () => {
-    const store = session?.store, saved = store?.get('survey', 'main');
-    // An answer saved before this existed has no "sent" mark: it goes once more (the service keeps one row per person).
-    if (!saved || saved.sent === true) return false;
-    const token = session.account?.token || store.cloud.account?.saved?.token;
-    if (!token) return false;
-    const { sent, tries, error, ...answer } = saved;
-    try {
-      const reply = await (accountOptions.fetcher || fetch)(`${accountOptions.base || ACCOUNT_API}/v1/survey`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(answer), signal: AbortSignal.timeout(15000) });
-      if (!reply.ok) throw new Error(`The account service answered ${reply.status}.`);
-      if (store.get('survey', 'main')?.at === saved.at) store.put('survey', 'main', { ...answer, sent: true, sentAt: new Date().toISOString() });
-      return true;
-    } catch (failure) {
-      if (store.get('survey', 'main')?.at === saved.at) store.put('survey', 'main', { ...saved, tries: (tries || 0) + 1, error: String(failure.message || failure).slice(0, 200) });
-      return false;
-    }
-  })().finally(() => { surveySending = null; });
+  // The welcome answers go to the Rex Desk account service, where the owner sees them on the admin Survey page (src/survey.js).
+  const survey = createSurvey({ store: () => session?.store, token: () => session?.account?.token || session?.store?.cloud?.account?.saved?.token || '', base: accountOptions.base || ACCOUNT_API, fetcher: (...args) => (accountOptions.fetcher || fetch)(...args) });
+  const sendSurvey = survey.send;
+  // A start or a sign-in: send what still waits, and tell the window to ask again whether the questions are owed.
+  let surveyStamp = 0;
+  const surveyCheck = () => { surveyStamp++; void sendSurvey().catch(() => {}); notify(); };
   // After the payment page opens: look at the plan every 5 seconds at first, slowing to every 30 s, for up to 20 minutes. Paid:
   // join the account's cloud space (or, on a desk with its own database, just show the new plan) and tell the window.
   let billingWatch = null, billingSeen = null;
@@ -534,7 +520,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     } else if (gated) input.email = accountFound.session.user?.email || '';
     // The account sign-in is also kept on disk, locked with the workspace, so a restart (an update) does not lose it: Agents
     // online and the welcome answers use it. A sign-in that already carries a cloud backup database is left as it is.
-    const linked = () => { if (requireAccount && accountFound) { session.account = accountFound.session; accountFound = null; const link = session.store?.cloud?.account; if (link && !link.signedIn && session.account?.token) { try { link.save(session.account, {}); } catch (error) { session.store.event('', 'account-save-error', { message: error.message }); } } } };
+    const linked = () => { if (requireAccount && accountFound) { session.account = accountFound.session; accountFound = null; const link = session.store?.cloud?.account; if (link && !link.signedIn && session.account?.token) { try { link.save(session.account, {}); } catch (error) { session.store.event('', 'account-save-error', { message: error.message }); } } surveyCheck(); } };
     if (url.pathname === '/api/auth/create') { await activate(accounts.create(input.email, input.passphrase)); linked(); joinAccount(); return respond(); }
     if (url.pathname === '/api/auth/login') { await activate(await accounts.signIn(input.email, input.passphrase, { claimId: input.claimId }).catch(slow)); linked(); joinAccount(); return respond(); }
     // A new computer, from the sign-in screen: Turso's browser sign-in finds the person's existing Rex Desk backup, so they never type its address or key.
@@ -788,7 +774,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       }
       // Settings › About: version, counts and storage.
       if (url.pathname === '/api/about' && request.method === 'GET') return json(response, 200, await aboutRexDesk({ store, rooms: desk.rooms.list(), update: updates.status(), install: process.env.REX_DESK_EXE ? path.dirname(process.env.REX_DESK_EXE) : root, fresh: url.searchParams.has('fresh') }));
-      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), update: { ...updates.status(), whenIdle: updateWhenIdle, busy: busyAgents(store) }, cloudSync: session.cloud || null, account: { email: session.email, role: role() }, code: codeVersion(), ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
+      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), update: { ...updates.status(), whenIdle: updateWhenIdle, busy: busyAgents(store) }, cloudSync: session.cloud || null, account: { email: session.email, role: role() }, code: codeVersion(), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
       // One-click cloud backup: start opens Turso's sign-in page in the browser; finish waits for it, makes the database and connects it.
       if (['/api/database/turso-start', '/api/database/turso-finish', '/api/database/connect'].includes(url.pathname)) ownDatabaseOnly();
       if (url.pathname === '/api/database/turso-start' && request.method === 'POST') { tursoPending?.cancel(); tursoPending = await tursoSignIn(); return json(response, 200, { url: tursoPending.url }); }
@@ -815,7 +801,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           const signedIn = waited, made = await accountDatabase(signedIn.token, accountOptions);
           const status = await store.cloud.connect({ url: made.url, authToken: made.authToken });
           store.cloud.account.save(signedIn, made); session.account = null;
-          void sendSurvey();
+          surveyCheck();
           return json(response, 200, { ...status, ...store.cloud.status(), created: Boolean(made.created) });
         } catch (error) { if (error.status === 401) session.account = null; throw error; }
         finally { if (done && started && accountPending === started) accountPending = null; }
@@ -825,7 +811,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/net/sign-in' && request.method === 'POST') {
         accountPending?.cancel(); accountPending = await accountSignIn(accountOptions);
         const started = accountPending;
-        void started.session.then(signedIn => { if (!store.cloud.account.signedIn) store.cloud.account.save(signedIn, {}); else session.account = signedIn; store.event('', 'net-thread', { signedIn: true }); })
+        void started.session.then(signedIn => { if (!store.cloud.account.signedIn) store.cloud.account.save(signedIn, {}); else session.account = signedIn; store.event('', 'net-thread', { signedIn: true }); surveyCheck(); })
           .catch(() => {}).finally(() => { if (accountPending === started) accountPending = null; });
         return json(response, 200, { url: started.url });
       }
@@ -1023,11 +1009,13 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       // service when this person is signed in to it, so the owner sees them. Only the listed answers are kept.
       if (url.pathname === '/api/survey' && request.method === 'POST') {
         const input = await body(request), clean = value => String(value || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120);
-        const answer = { age: clean(input.age).slice(0, 40), heard: (Array.isArray(input.heard) ? input.heard : []).map(item => clean(item).slice(0, 30)).filter(Boolean).slice(0, 20), other: clean(input.other), at: new Date().toISOString() };
+        const answer = { age: clean(input.age).slice(0, 40), heard: (Array.isArray(input.heard) ? input.heard : []).map(item => clean(item).slice(0, 30)).filter(Boolean).slice(0, 20), other: clean(input.other), ...(Number(input.round) > 0 ? { round: Math.trunc(Number(input.round)) } : {}), at: new Date().toISOString() };
         store.put('survey', 'main', { ...answer, sent: false });
         void sendSurvey();
         return json(response, 200, { saved: true });
       }
+      if (url.pathname === '/api/survey/status' && request.method === 'GET') return json(response, 200, await survey.status());
+      if (url.pathname === '/api/survey/skip' && request.method === 'POST') { survey.skip((await body(request)).round); return json(response, 200, { saved: true }); }
       if (url.pathname === '/api/config' && request.method === 'PUT') { const before = new Set(store.config().repositories.map(item => path.resolve(item.path).toLowerCase())), saved = store.saveConfig(await body(request)); desk.rememberProjects((saved.repositories || []).map(item => item.path).filter(folder => !before.has(path.resolve(folder).toLowerCase()))); desk.agents.invalidate(); void desk.refreshModels().catch(() => {}); return json(response, 200, saved); }
       // The skills, commands and MCP servers an agent has (or Rex Agent, with agent=main), for the / menu and its profile.
       // Local AI: the servers on this computer and their models, downloads into Ollama, and Hugging Face search.

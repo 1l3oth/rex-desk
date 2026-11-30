@@ -29,7 +29,7 @@ import { signOutPhone } from '/chat-webpush.js';
 import { inboxStage, wireInbox } from '/chat-inbox.js';
 import { syncIsland, wireIsland } from '/chat-island.js';
 import { openSettings, SETTINGS_GEAR } from '/chat-settings.js';
-import { maybeStartTour, startTour } from '/chat-tour.js';
+import { maybeStartTour, startTour, checkSurvey } from '/chat-tour.js';
 import { maybeInstallGuide } from '/install-guide.js';
 import { wireFiles, watchShownFile, watchFileWindow } from '/chat-files.js';
 import { wireAgentCards, signInDone } from '/chat-card.js';
@@ -795,7 +795,7 @@ async function refresh({ full = false } = {}) {
     await loadView(view === ui.view && early ? early.then(events => events || api(`/runs/${msgRunId}/messages${historyQuery(msgRunId)}`)) : null);
     // The open chat's messages are in: read-aloud starts after them (chat-speak.js), so opening a chat reads nothing old.
     if (view === ui.view) ui.loadedKey = `${view.type}:${view.id || ''}`;
-    renderAll(full); maybeStartTour(ctx); maybeInstallGuide(); if (!window.__starWatch && !document.documentElement.classList.contains('embed')) { window.__starWatch = true; watchForStar(); } if (!window.__pinWatch) { window.__pinWatch = true; watchMessagePins(ctx); } showUpdateCard(ui.snap.update); showSyncNote(ui.snap.cloudSync); initSidebarDrag(ctx); initGroups(ctx); if (ui.snap.update?.supported) watchForUpdates(api); watchNotices(ctx); watchShownFile(ctx); watchFileWindow(ctx);
+    renderAll(full); maybeStartTour(ctx); void checkSurvey(ctx); maybeInstallGuide(); if (!window.__starWatch && !document.documentElement.classList.contains('embed')) { window.__starWatch = true; watchForStar(); } if (!window.__pinWatch) { window.__pinWatch = true; watchMessagePins(ctx); } showUpdateCard(ui.snap.update); showSyncNote(ui.snap.cloudSync); initSidebarDrag(ctx); initGroups(ctx); if (ui.snap.update?.supported) watchForUpdates(api); watchNotices(ctx); watchShownFile(ctx); watchFileWindow(ctx);
   } finally { busy = false; if (again) { const wasFull = againFull; again = false; againFull = false; void refresh({ full: wasFull }); } }
 }
 // A chat opened is drawn at once from what the page already holds (its messages from the last visit), and brought up to

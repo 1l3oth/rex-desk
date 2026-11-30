@@ -398,3 +398,18 @@ test('a picture and a 10 MB recording an agent shared on one computer open on th
     assert.notEqual(gone.status, 200); assert.match(gone.body.error, /^3-never-uploaded\.webm was made on your other computer and could not be fetched/);
   } finally { await home.close(); await work?.close(); }
 });
+
+// The installed app passes no address for the account service: it must use the built-in one. (Every other test passes one,
+// which hid that the built-in address was never imported and no real answer was ever sent.)
+test('with no address passed in, the welcome answers go to the built-in account service', async () => {
+  const sent = [];
+  const app = await accountApp(temporary('survey-built-in'), { cloudClientFactory: fakeTurso().clientFactory, accountFetcher: async (url, options) => { sent.push(`${options?.method || 'GET'} ${url}`); return new Response('{}', { status: 200 }); } });
+  try {
+    const person = browser(app);
+    await person('/api/auth/create', { method: 'POST', data: { email: 'person@example.com', passphrase } });
+    app.store.cloud.account.save({ token: 'key', user: { id: 'u1', email: 'person@example.com' } }, {});
+    app.store.put('survey', 'main', { age: '25 to 34', heard: [], other: '', at: 'then', sent: false, tries: 40, error: 'ACCOUNT_API is not defined' });
+    assert.equal(await app.sendSurvey(), true, app.store.get('survey', 'main').error);
+    assert.ok(sent.includes('POST https://api.rexdesk.dev/v1/survey'), sent.join(', '));
+  } finally { await app.close(); }
+});

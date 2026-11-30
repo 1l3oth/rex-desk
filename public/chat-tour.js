@@ -63,7 +63,8 @@ const TOUR_STEPS = ['welcome', 'about', 'ai', 'folders', 'project', 'done'];
 // Agent opens and sets up projects and agents through the chat.
 const FIRST_STEPS = ['welcome', 'about', 'connect'];
 // The two welcome questions (both can be skipped): an age range, and where the person heard about Rex Desk.
-const AGES = [t('Under 18'), '18 to 24', '25 to 34', '35 to 44', '45 to 54', '55 or older', t('Prefer not to say')];
+// [what is sent, what is shown]: the answer stays English whatever language the person reads.
+const AGES = [['Under 18', t('Under 18')], ['18 to 24', t('18 to 24')], ['25 to 34', t('25 to 34')], ['35 to 44', t('35 to 44')], ['45 to 54', t('45 to 54')], ['55 or older', t('55 or older')], ['Prefer not to say', t('Prefer not to say')]];
 const HEARD = ['tiktok', 'youtube', 'facebook', 'instagram', 'x', 'linkedin', 'reddit', 'github', 'telegram', 'discord', 'threads', 'friend', 'search', 'other'];
 const OTHER_ICON = {
   friend: '<path d="M8 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20a6 6 0 0 1 12 0M16.5 11a3 3 0 1 0 0-6M18 20a5 5 0 0 0-3-4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
@@ -71,6 +72,55 @@ const OTHER_ICON = {
   other: '<circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/>',
 };
 const HEARD_NAME = { friend: t('A friend or colleague'), search: t('A search engine'), other: t('Somewhere else') };
+// The two questions, used by the tour and by the small popup that asks again.
+function aboutHtml(esc, survey) {
+  const icon = id => { const brand = SOCIAL[id]; return `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">${brand ? brand.svg || `<path d="${brand.path}" fill="${brand.color}"/>` : OTHER_ICON[id]}</svg>`; };
+  return `<h2>${t`A little about you`}</h2><p>${t`Two quick questions so we can make Rex Desk better for people like you. Skip them if you like.`}</p>
+  <fieldset class="tour-q"><legend>${t`Your age`}</legend><div class="tour-chips">${AGES.map(([age, shown]) => `<label class="tour-chip"><input type="radio" name="tour-age" value="${esc(age)}" ${survey.age === age ? 'checked' : ''}><span>${esc(shown)}</span></label>`).join('')}</div></fieldset>
+  <fieldset class="tour-q"><legend>${t`Where did you hear about Rex Desk? Pick any that apply.`}</legend><div class="tour-chips tour-heard">${HEARD.map(id => `<label class="tour-chip"><input type="checkbox" name="tour-heard" value="${id}" ${survey.heard.includes(id) ? 'checked' : ''}>${icon(id)}<span>${esc(SOCIAL[id]?.name || HEARD_NAME[id])}</span></label>`).join('')}</div>
+  <input class="tour-other" data-tour-other maxlength="120" placeholder="${t`Where? (optional)`}" value="${esc(survey.other)}" ${survey.heard.includes('other') ? '' : 'hidden'} aria-label="${t`Where you heard about Rex Desk`}"></fieldset>`;
+}
+function readSurvey(back, survey) {
+  survey.age = back.querySelector('[name="tour-age"]:checked')?.value || survey.age;
+  if (back.querySelector('[name="tour-heard"]')) survey.heard = [...back.querySelectorAll('[name="tour-heard"]:checked')].map(box => box.value);
+  survey.other = back.querySelector('[data-tour-other]')?.value.trim() ?? survey.other;
+}
+const answered = survey => Boolean(survey.age || survey.heard.length);
+// Ticking "Somewhere else" shows a box for where.
+function showOtherBox(back, event) {
+  if (event.target.name !== 'tour-heard' || event.target.value !== 'other') return;
+  const box = back.querySelector('[data-tour-other]'); box.hidden = !event.target.checked; if (event.target.checked) box.focus();
+}
+
+// An account that still owes an answer for the current round gets only the two questions, in a small popup. Asked when the
+// window opens and after a sign-in (the desk raises surveyStamp), never on top of the tour.
+let surveyAsked = null;
+export async function checkSurvey(ctx) {
+  const { ui, api } = ctx, stamp = ui.snap?.surveyStamp;
+  if (stamp === undefined || stamp === surveyAsked || ui.snap.devSkipSetup || document.querySelector('.tour-back') || document.documentElement.classList.contains('embed')) return;
+  surveyAsked = stamp;
+  const found = await api('/survey/status').catch(() => null);
+  if (found?.needed && !document.querySelector('.tour-back, .survey-back')) showSurvey(ctx, found.round);
+}
+
+function showSurvey({ esc, api, toast }, round) {
+  const survey = { age: '', heard: [], other: '' };
+  const back = document.createElement('div'); back.className = 'dialog-back survey-back';
+  back.innerHTML = `<div class="tour-card survey-card" role="dialog" aria-modal="true" aria-label="${t`A little about you`}"><div class="tour-body">${aboutHtml(esc, survey)}</div>
+    <div class="tour-foot"><span class="spacer"></span><button type="button" class="btn quiet" data-survey-skip>${t`Skip`}</button><button type="button" class="btn primary" data-survey-send disabled>${t`Send`}</button></div></div>`;
+  back.addEventListener('change', event => { showOtherBox(back, event); readSurvey(back, survey); back.querySelector('[data-survey-send]').disabled = !answered(survey); });
+  back.addEventListener('click', async event => {
+    const send = event.target.closest('[data-survey-send]');
+    if (!send && !event.target.closest('[data-survey-skip]')) return;
+    try {
+      if (send) { readSurvey(back, survey); send.disabled = true; await api('/survey', { method: 'POST', data: { ...survey, round } }); toast(t`Thank you.`); }
+      else await api('/survey/skip', { method: 'POST', data: { round } });
+      back.remove();
+    } catch (error) { if (send) send.disabled = false; toast(error.message, true); }
+  });
+  document.body.append(back);
+}
+
 // Set once the tour is finished here: a refresh already on its way still carries the old settings and would open it again.
 let tourFinished = false;
 export function maybeStartTour(ctx) {
@@ -104,13 +154,7 @@ export function startTour(ctx, { firstRun = false } = {}) {
     welcome: () => `<h2>${t`Welcome to Rex Desk`}</h2><p>${t`An agent is an AI teammate you hand a project to: it reads your code, does the work, and you chat with it like a colleague. A few short steps get you ready.`}</p>
       <div class="tour-lang">${languagePicker(t('Language'))}</div>
       <label class="st-field"><span>${t`What should agents call you?`}</span><input data-tour-name value="" placeholder="${esc(ui.snap.config?.name || t('Your name'))}" maxlength="60"></label>`,
-    about: () => {
-      const icon = id => { const brand = SOCIAL[id]; return `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">${brand ? brand.svg || `<path d="${brand.path}" fill="${brand.color}"/>` : OTHER_ICON[id]}</svg>`; };
-      return `<h2>${t`A little about you`}</h2><p>${t`Two quick questions so we can make Rex Desk better for people like you. Skip them if you like.`}</p>
-      <fieldset class="tour-q"><legend>${t`Your age`}</legend><div class="tour-chips">${AGES.map(age => `<label class="tour-chip"><input type="radio" name="tour-age" value="${esc(age)}" ${state.survey.age === age ? 'checked' : ''}><span>${esc(age)}</span></label>`).join('')}</div></fieldset>
-      <fieldset class="tour-q"><legend>${t`Where did you hear about Rex Desk? Pick any that apply.`}</legend><div class="tour-chips tour-heard">${HEARD.map(id => `<label class="tour-chip"><input type="checkbox" name="tour-heard" value="${id}" ${state.survey.heard.includes(id) ? 'checked' : ''}>${icon(id)}<span>${esc(SOCIAL[id]?.name || HEARD_NAME[id])}</span></label>`).join('')}</div>
-      <input class="tour-other" data-tour-other maxlength="120" placeholder="${t`Where? (optional)`}" value="${esc(state.survey.other)}" ${state.survey.heard.includes('other') ? '' : 'hidden'} aria-label="${t`Where you heard about Rex Desk`}"></fieldset>`;
-    },
+    about: () => aboutHtml(esc, state.survey),
     ai: () => tourAiHtml(ctx, state),
     connect: () => firstRunHtml(ctx, state),
     folders: () => `<h2>${t`Where things are kept`}</h2><p>${t`These are good places to start. You can change any of them now, or later in Settings, Folders.`}</p>${foldersHtml(ctx, state)}`,
@@ -132,21 +176,19 @@ export function startTour(ctx, { firstRun = false } = {}) {
     const name = back.querySelector('[data-tour-name]')?.value.trim();
     if (name && name !== ui.snap.config?.name) ui.snap.config = await api('/config', { method: 'PUT', data: { ...ui.snap.config, name } });
   };
-  const readSurvey = () => {
-    state.survey.age = back.querySelector('[name="tour-age"]:checked')?.value || state.survey.age;
-    if (back.querySelector('[name="tour-heard"]')) state.survey.heard = [...back.querySelectorAll('[name="tour-heard"]:checked')].map(box => box.value);
-    state.survey.other = back.querySelector('[data-tour-other]')?.value.trim() ?? state.survey.other;
-  };
-  // Ticking "Somewhere else" shows a box for where.
-  back.addEventListener('change', event => { if (event.target.name === 'tour-heard' && event.target.value === 'other') { const box = back.querySelector('[data-tour-other]'); box.hidden = !event.target.checked; if (event.target.checked) box.focus(); } });
+  back.addEventListener('change', event => showOtherBox(back, event));
   back.addEventListener('click', async event => {
     const target = event.target;
     try {
       if (target.closest('[data-tour-skip]')) { await finish(); return; }
-      if (target.closest('[data-tour-back]')) { if (STEPS[state.step] === 'about') readSurvey(); state.step = Math.max(0, state.step - 1); draw(); return; }
+      if (target.closest('[data-tour-back]')) { if (STEPS[state.step] === 'about') readSurvey(back, state.survey); state.step = Math.max(0, state.step - 1); draw(); return; }
       if (target.closest('[data-tour-next]')) {
         if (STEPS[state.step] === 'welcome') await saveName();
-        if (STEPS[state.step] === 'about') { readSurvey(); if (state.survey.age || state.survey.heard.length) void api('/survey', { method: 'POST', data: state.survey }).catch(() => {}); }
+        if (STEPS[state.step] === 'about') {
+          readSurvey(back, state.survey);
+          // Left empty: that skips this round, so the small popup does not ask again right after the tour.
+          void api(...(answered(state.survey) ? ['/survey', { method: 'POST', data: state.survey }] : ['/survey/skip', { method: 'POST', data: {} }])).catch(() => {});
+        }
         if (STEPS[state.step] === 'done') { await finish(); return; }
         state.step += 1; draw();
         if (['ai', 'connect'].includes(STEPS[state.step])) void loadTourAi(ctx, state).then(() => { if (['ai', 'connect'].includes(STEPS[state.step]) && document.body.contains(back)) draw(); });
