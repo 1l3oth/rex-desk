@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { useLanguage } from '../public/i18n.js';
-import { taskTrack, renderTrack, centerTrack } from '../public/chat-playbook.js';
+import { taskTrack, renderTrack, centerTrack, timelineEvents } from '../public/chat-playbook.js';
 
 useLanguage('en', {});
 const read = file => readFileSync(new URL(`../public/${file}`, import.meta.url), 'utf8');
@@ -65,10 +65,34 @@ test('the island track marks one clear current step, checks the done ones, and d
   assert.doesNotMatch(overview, /aria-current|pbt-working/, 'the overview highlights nothing and shows no Working label');
 });
 
-test('a task with no playbook, or whose project differs, shows no timeline', () => {
-  assert.equal(track(localTask({ step: 'build' }), null), '', 'no playbook, no timeline');
-  assert.equal(track(localTask({ step: 'build' }), { slug: 'other', source: 'default', steps }), '', 'a stale playbook for another project never shows');
-  assert.equal(track(localTask({ step: 'build' }), { slug: 'shop', source: 'default', steps: [] }), '', 'an empty track shows nothing');
+test('a task whose playbook is missing or stale still shows the Progress section with a quiet line, never nothing', () => {
+  for (const playbook of [null, { slug: 'other', source: 'default', steps }, { slug: 'shop', source: 'default', steps: [] }]) {
+    const html = track(localTask({ step: 'build' }), playbook);
+    assert.match(html, /tp-track/); assert.doesNotMatch(html, /pbt-step /, 'a stale track is never drawn');
+    assert.match(html, /No steps yet\. It fills in as agents work on this task\./);
+  }
+});
+
+test('a project with no saved track shows the default track on its tasks', () => {
+  const html = track(localTask({ step: '' }), { slug: 'shop', source: 'default', steps });
+  assert.equal((html.match(/pbt-step /g) || []).length, steps.length);
+});
+
+test('a team handoff linked to the task adds events, and an unlinked one does not', () => {
+  const task = localTask({ id: 'local:1' });
+  const handoff = { deskTaskId: 'local:1', workerName: 'Ana', managerName: 'Max', state: 'done', createdAt: '2026-11-30T01:00:00Z', startedAt: '2026-11-30T01:05:00Z', endedAt: '2026-11-30T02:00:00Z', limitAt: '2026-11-30T01:30:00Z', limitResumeAt: '2026-11-30T01:40:00Z' };
+  const other = { deskTaskId: 'local:2', workerName: 'Bo', createdAt: '2026-11-30T01:00:00Z' };
+  const events = timelineEvents(task, [handoff, other], Date.parse('2026-11-30T03:00:00Z')).map(event => event.text);
+  assert.deepEqual(events, ['Handed to Ana by Max', 'Ana started', 'Ana stopped on a usage limit', 'Ana reported done']);
+  const html = taskTrack({ esc, ui: { taskPlaybook: book, snap: { teamTasks: [handoff, other] } } }, task);
+  assert.match(html, /Handed to Ana by Max/); assert.doesNotMatch(html, /Bo/); assert.doesNotMatch(html, /No steps yet/);
+  assert.match(html, /data-open="project" data-id="shop"[^>]*>Edit steps</, 'Edit steps opens the project Playbook page');
+});
+
+test('the Playbook page has its own entry in the rail and the phone More sheet, and Edit steps opens its Playbook tab', () => {
+  const chat = read('chat.js');
+  assert.equal((chat.match(/data-project-tab-open="playbook"/g) || []).length, 2, 'rail tool and More sheet');
+  assert.match(chat, /target\.dataset\.projectTabOpen/);
 });
 
 test('both task stages render the timeline, and the page loads and centers it', () => {
@@ -76,7 +100,7 @@ test('both task stages render the timeline, and the page loads and centers it', 
   assert.match(rooms, /import \{ taskTrack \} from '\/chat-playbook\.js'/);
   assert.equal((rooms.match(/\$\{taskTrack\(ctx, task\)\}/g) || []).length, 2, 'both the tracker-task page and the Rex Desk task page show it');
   const chat = read('chat.js');
-  assert.match(chat, /ui\.taskPlaybook = slug \? await api\(`\/playbook\?project=/, 'the task page loads its project playbook');
+  assert.match(chat, /ui\.taskPlaybook = await api\(`\/playbook\?project=/, 'the task page loads its project playbook');
   assert.match(chat, /ui\.view\.type === 'task' \|\|.*centerTrack/, 'the current step is centered on the task page too');
   assert.match(read('playbook.css'), /\.tp-track \.pbt\{border:1px solid var\(--line\)/, 'the card timeline is boxed in the native style');
 });

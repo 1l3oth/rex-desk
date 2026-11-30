@@ -59,23 +59,50 @@ export function renderTrack(playbook, state = {}, esc = value => value) {
   return `<div class="pbt${known ? '' : ' unknown'}" role="group" aria-label="${esc(t`Task progress`)}" data-current="${known ? index : ''}">${working}<ol class="pbt-steps">${row}</ol></div>`;
 }
 
-// The task timeline on a task's own page (the task card): the same one track the island and the Playbook page use, so where a
-// task stands reads the same everywhere. It shows where this task is now (which step, who owns it, round 2 when a step is
-// re-entered) and the plain "done when" line of the current step, so a beginner reads what has to happen next without jargon. A
-// task on no step shows the steps as a quiet overview with one plain line (never a false "working"); no playbook shows nothing.
-// ctx.ui.taskPlaybook is the project's playbook loaded when the task page opens (keyed by slug); task carries step and stepRound.
+// The events of one task, from the team handoffs linked to it (desk_team_task with a taskId), oldest first. Plain sentences, no ids.
+// teamTasks come from the snapshot with deskTaskId, createdAt, startedAt, endedAt, state and the usage-limit marks.
+export function timelineEvents(task, teamTasks = [], nowMs = Date.now()) {
+  const out = [];
+  for (const item of (teamTasks || []).filter(entry => entry.deskTaskId && entry.deskTaskId === task.id)) {
+    const who = item.workerName || t`An agent`, from = item.managerName ? ` ${t`by`} ${item.managerName}` : '';
+    out.push({ at: item.createdAt, text: `${t`Handed to`} ${who}${from}` });
+    if (item.startedAt) out.push({ at: item.startedAt, text: `${who} ${t`started`}` });
+    if (item.limitAt) out.push({ at: item.limitAt, text: `${who} ${t`stopped on a usage limit`}` });
+    if (item.limitResumeAt && Date.parse(item.limitResumeAt) <= nowMs && item.state === 'working') out.push({ at: item.limitResumeAt, text: `${who} ${t`carried on after the limit`}` });
+    if (item.endedAt) {
+      const word = { done: t`reported done`, failed: t`failed`, canceled: t`was stopped`, stalled: t`stalled`, 'needs-manager': t`has a question` }[item.state];
+      if (word) out.push({ at: item.endedAt, text: `${who} ${word}` });
+    }
+  }
+  return out.filter(event => event.at).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+}
+const clock = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+
+// The task timeline on a task's own page: it always shows. The one track the island and Playbook page use (the project's saved
+// steps, or the default track when none are saved), where this task stands, and below it what happened and when. A task with no
+// events yet shows one quiet line, never nothing. "Edit steps" opens that project's Playbook page.
+// ctx.ui.taskPlaybook is the project's playbook loaded when the task page opens; task carries step and stepRound.
 export function taskTrack(ctx, task) {
-  const esc = ctx.esc, book = ctx.ui.taskPlaybook;
-  if (!book || book.slug !== (task.projectSlug || '') || !((book.steps || []).length)) return '';
-  const translate = book.source ? book.source === 'default' : true;
-  const tr = value => translate ? stepText(value) : String(value || '');
-  const steps = book.steps, done = task.status === 'done';
-  const current = !done && task.step ? steps.find(step => step.id === task.step) : null;
-  const state = current ? { stepId: current.id, round: task.stepRound } : { definition: true };
-  const caption = current
-    ? (current.doneWhen ? `<p class="tp-track-next"><span>${t`Done when`}</span> ${esc(tr(current.doneWhen))}</p>` : '')
-    : `<p class="tp-track-next tp-track-quiet">${done ? t`This task is finished.` : t`Not on a step yet.`}</p>`;
-  return `<section class="tp-sec tp-track"><h3>${t`Progress`}</h3>${renderTrack(book, state, esc)}${caption}</section>`;
+  const esc = ctx.esc, book = ctx.ui.taskPlaybook, slug = String(task.projectSlug || '');
+  const fits = book && String(book.slug || '').toLowerCase() === slug.toLowerCase().replace(/[^a-z0-9._-]/g, '') && (book.steps || []).length;
+  let track = '', caption = '';
+  if (fits) {
+    const translate = book.source ? book.source === 'default' : true;
+    const tr = value => translate ? stepText(value) : String(value || '');
+    const steps = book.steps, done = task.status === 'done';
+    const current = !done && task.step ? steps.find(step => step.id === task.step) : null;
+    const state = current ? { stepId: current.id, round: task.stepRound } : { definition: true };
+    track = renderTrack(book, state, esc);
+    caption = current
+      ? (current.doneWhen ? `<p class="tp-track-next"><span>${t`Done when`}</span> ${esc(tr(current.doneWhen))}</p>` : '')
+      : `<p class="tp-track-next tp-track-quiet">${done ? t`This task is finished.` : t`Not on a step yet.`}</p>`;
+  }
+  const events = timelineEvents(task, ctx.ui.snap?.teamTasks).slice(-8);
+  const log = events.length
+    ? `<ol class="tp-events">${events.map(event => `<li><span class="tp-ev-text">${esc(event.text)}</span><time>${esc(clock(event.at))}</time></li>`).join('')}</ol>`
+    : `<p class="tp-track-next tp-track-quiet tp-events-none">${t`No steps yet. It fills in as agents work on this task.`}</p>`;
+  const edit = slug ? `<button type="button" class="link-btn tp-edit-steps" data-open="project" data-id="${esc(slug)}" data-project-tab-open="playbook">${t`Edit steps`}</button>` : '';
+  return `<section class="tp-sec tp-track"><div class="tp-track-head"><h3>${t`Progress`}</h3>${edit}</div>${track}${caption}${log}</section>`;
 }
 
 // Center the current step on a narrow pane, after a render. Called from chat.js afterRender. Only the step row scrolls, sideways:

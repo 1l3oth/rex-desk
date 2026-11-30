@@ -211,6 +211,8 @@ const SVG = {
   worktrees: WORKTREE_ICON,
   run: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 3 14 9-14 9z"/></svg>',
 };
+// The project the Playbook entry opens: the task on screen, else the newest task with a project, else the first agent's project.
+const playbookSlug = () => { const tasks = ui.snap?.tasks || [], on = ui.view?.type === 'task' ? tasks.find(item => item.id === ui.view.id) : null; return on?.projectSlug || [...tasks].filter(item => item.projectSlug).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0]?.projectSlug || (ui.snap?.specialists || []).find(agent => agent.projectSlug)?.projectSlug || ''; };
 const iconAv = (name, tone = '') => `<span class="av sm icon ${tone}">${SVG[name]}</span>`;
 const withDot = (avatar, dot) => `<span class="avwrap">${avatar}${dot ? `<span class="sdot ${dot}"></span>` : ''}</span>`;
 const collapsed = (() => { try { return new Set(JSON.parse(localStorage.getItem('rex-desk-collapsed') || '[]')); } catch { return new Set(); } })();
@@ -253,7 +255,7 @@ function renderRail() {
     </div>
     ${section('rooms', t('Meeting rooms'), snap.rooms.length, plus('new-room', t('New meeting room')), snap.rooms.length ? roomListHtml(ctx, snap.rooms, room => railItem('room', room.id, { avatar: withDot(avatarHtml(ctx, { name: room.name, image: room.image, id: room.id, members: (room.members || []).map(member => member.id || member), at: room.imageAt || '', size: 'sm' }), room.members.some(member => member.state === 'replying' || member.state === 'busy') ? 'working' : ''), name: room.name, sub: room.endedAt ? t('Ended') : room.members.length === 1 ? t`${room.members.length} agent` : t`${room.members.length} agents`, badge: unreadFor(ui, `room:${room.id}`) })) : `<p class="rail-empty">${t`No meeting rooms yet.`}</p>`)}
     ${section('agents', t('Agents'), agents.length, agentToolsHtml(ctx, agents) + plus('spec-new', t('New agent')), agents.length ? agentListHtml(ctx, agents, agent => railItem('specialist', agent.id, { avatar: withDot(avatarHtml(ctx, { name: agent.name, agent, size: 'sm' }), agentDot(agent.status?.state, agent)), name: agent.name, sub: agentWhere(agent), live: agent.device && agent.status?.state === 'offline' ? null : agent.status, title: [agent.device && t`Works on ${agent.device}`, agent.projectPath && `Folder: ${agent.projectPath}`].filter(Boolean).join(' · '), badge: agent.runId ? unreadFor(ui, `run:${agent.runId}`) : 0, stopped: agentStopped(agent) }), agentState) : `<p class="rail-empty">${t`No agents yet.`}</p>`)}
-  </div>${phoneTabs(asks + tgUnread)}<div class="rail-tools" role="toolbar" aria-label="${t`Tools`}"><button type="button" class="tool" data-open="jev" title="${t`Jev: control this computer and websites`}" aria-label="${t`Jev`}">${iconAv('mic', 'accent')}</button><button type="button" class="tool" data-open="monitor" title="${esc(ui.monitor ? t`Memory: ${ui.monitor.freeMb >= 1024 ? `${(ui.monitor.freeMb / 1024).toFixed(1)} GB` : `${ui.monitor.freeMb} MB`} free` : t('Memory and what uses it'))}" aria-label="${t`Memory`}">${iconAv('monitor')}</button><button type="button" class="tool${snap.devices?.self?.named === false ? ' needs-name' : ''}" data-open="devices" title="${snap.devices?.self?.named === false ? t`Name this computer` : t`Devices: your other computers and phone`}" aria-label="${t`Devices`}">${iconAv('devices')}</button><button type="button" class="tool" data-open="market" data-id="" title="${t`Market: skills, commands and MCP servers`}" aria-label="${t`Market`}">${iconAv('market')}</button><button type="button" class="tool" data-open="exp" data-id="" title="${t`Experimental`}" aria-label="${t`Experimental`}"><span class="av sm icon">${EXP_ICON}</span></button></div><div class="rail-foot">${profileFoot()}</div></div>`;
+  </div>${phoneTabs(asks + tgUnread)}<div class="rail-tools" role="toolbar" aria-label="${t`Tools`}"><button type="button" class="tool" data-open="jev" title="${t`Jev: control this computer and websites`}" aria-label="${t`Jev`}">${iconAv('mic', 'accent')}</button><button type="button" class="tool" data-open="project" data-id="${esc(playbookSlug())}" data-project-tab-open="playbook" title="${t`Playbook: the steps a task goes through`}" aria-label="${t`Playbook`}">${iconAv('tasks')}</button><button type="button" class="tool" data-open="monitor" title="${esc(ui.monitor ? t`Memory: ${ui.monitor.freeMb >= 1024 ? `${(ui.monitor.freeMb / 1024).toFixed(1)} GB` : `${ui.monitor.freeMb} MB`} free` : t('Memory and what uses it'))}" aria-label="${t`Memory`}">${iconAv('monitor')}</button><button type="button" class="tool${snap.devices?.self?.named === false ? ' needs-name' : ''}" data-open="devices" title="${snap.devices?.self?.named === false ? t`Name this computer` : t`Devices: your other computers and phone`}" aria-label="${t`Devices`}">${iconAv('devices')}</button><button type="button" class="tool" data-open="market" data-id="" title="${t`Market: skills, commands and MCP servers`}" aria-label="${t`Market`}">${iconAv('market')}</button><button type="button" class="tool" data-open="exp" data-id="" title="${t`Experimental`}" aria-label="${t`Experimental`}"><span class="av sm icon">${EXP_ICON}</span></button></div><div class="rail-foot">${profileFoot()}</div></div>`;
 }
 
 // ---------- run conversation ----------
@@ -730,9 +732,9 @@ async function loadView(early = null) {
       if (room && ui.infoOpen !== false && ['activity', 'subagents', 'team', 'terminal'].includes(ui.sideTab)) await Promise.all(roomRunIds(ui, room).map(async runId => ui.events.set(runId, await api(`/runs/${runId}/messages`).catch(() => []))));
     } else if (type === 'task') {
       // The task's own playbook, so its page can show the one timeline the island and Playbook page use. Kept keyed by project
-      // slug; a task with no project or no saved track clears it, and the page then shows no timeline.
+      // slug; a task with no saved track gets the default track from the server, and a task with no project the short general one.
       const task = (ui.snap.tasks || []).find(item => item.id === id), slug = task?.projectSlug || '';
-      ui.taskPlaybook = slug ? await api(`/playbook?project=${encodeURIComponent(slug)}`).catch(() => null) : null;
+      ui.taskPlaybook = await api(`/playbook?project=${encodeURIComponent(slug)}`).catch(() => null);
     } else if (type === 'net') { await loadNet(ctx);
     } else if (type === 'exp') { if (expTab(ui) === 'a2a') await loadNet(ctx);
     } else if (type === 'market') { await loadMarket(ctx);
@@ -947,6 +949,7 @@ document.addEventListener('click', async event => {
     }
     // On a wide screen the full profile is a popup over the chat; the chat stays as it was.
     if (target.dataset.open === 'specialist' && target.dataset.profile && !phone() && ui.view.type !== 'specialist' && (ui.snap.specialists || []).some(item => item.id === target.dataset.id)) return showProfile(target.dataset.id);
+    if (target.dataset.open === 'project' && target.dataset.projectTabOpen) ui.projectTab = target.dataset.projectTabOpen === 'memory' ? 'memory' : 'playbook';
     return open(target.dataset.open, target.dataset.id);
   }
   const action = target.dataset.action;
@@ -2153,6 +2156,7 @@ document.addEventListener('click', event => {
     ${item('data-action="group-new"', `<span class="av sm icon">${FOLDER}</span>`, t('New group'))}
     ${item('data-action="accounts"', iconAv('usage'), t('AI usage'))}
     ${item('data-open="devices" data-id=""', iconAv('devices'), t('Devices'))}
+    ${item(`data-open="project" data-id="${esc(playbookSlug())}" data-project-tab-open="playbook"`, iconAv('tasks'), t('Playbook'))}
     ${item('data-open="monitor" data-id=""', iconAv('monitor'), t('Memory'))}
     ${item('data-open="exp" data-id=""', `<span class="av sm icon">${EXP_ICON}</span>`, t('Experimental'))}
     ${item('data-action="sync"', iconAv('tasks'), t('Sync tasks now'))}
