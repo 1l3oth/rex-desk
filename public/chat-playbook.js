@@ -101,7 +101,7 @@ export function taskTrack(ctx, task) {
   const log = events.length
     ? `<ol class="tp-events">${events.map(event => `<li><span class="tp-ev-text">${esc(event.text)}</span><time>${esc(clock(event.at))}</time></li>`).join('')}</ol>`
     : `<p class="tp-track-next tp-track-quiet tp-events-none">${t`No steps yet. It fills in as agents work on this task.`}</p>`;
-  const edit = slug ? `<button type="button" class="link-btn tp-edit-steps" data-open="project" data-id="${esc(slug)}" data-project-tab-open="playbook">${t`Edit steps`}</button>` : '';
+  const edit = slug ? `<button type="button" class="btn small tp-edit-steps" data-open="project" data-id="${esc(slug)}" data-project-tab-open="playbook">${t`Edit steps`}</button>` : '';
   return `<section class="tp-sec tp-track"><div class="tp-track-head"><h3>${t`Progress`}</h3>${edit}</div>${track}${caption}${log}</section>`;
 }
 
