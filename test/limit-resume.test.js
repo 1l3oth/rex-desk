@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/store.js';
-import { Desk } from '../src/coordinator.js';
+import { Desk, LIMIT_MAX_TRIES } from '../src/coordinator.js';
 
 // Every account is out: a chat or team task that hits a usage limit waits, says when it tries again, and carries on by itself
 // in the same place (team report, room, Telegram), without anyone resending it.
@@ -120,19 +120,58 @@ test('choosing another account retries the waiting chats at once', async () => {
   } finally { await close(made); }
 });
 
-test('with no reset time known the retry backs off (30 minutes, then an hour) instead of a blind 5 hours, and a clean turn starts over', async () => {
+test('with no reset time known it tries once soon (2 minutes), then backs off to 30 minutes, and a clean turn starts over', async () => {
   const made = await limitedChat((prompt, run, count) => count <= 2 ? LIMITED : 'Done.');
   const { store, desk, run } = made;
   try {
     const first = Date.parse(store.get('run', run.id).resumeAt) - Date.now();
-    assert.ok(first > 25 * 60000 && first < 35 * 60000, `first retry in about 30 minutes, not ${Math.round(first / 60000)}`);
+    assert.ok(first > 90000 && first <= 2 * 60000 + 1000, `first retry in about 2 minutes, not ${Math.round(first / 1000)}s`);
     await desk.resumeTick(due(store, run.id));
     await waitFor(() => made.turns.length === 2 && waiting(store, run.id) && settled(store, desk), 'the second limit');
     const second = Date.parse(store.get('run', run.id).resumeAt) - Date.now();
-    assert.ok(second > 55 * 60000 && second < 65 * 60000, `second retry in about an hour, not ${Math.round(second / 60000)}`);
+    assert.ok(second > 25 * 60000 && second < 35 * 60000, `second retry in about 30 minutes, not ${Math.round(second / 60000)}`);
     await desk.resumeTick(due(store, run.id));
     await waitFor(() => made.turns.length === 3 && settled(store, desk), 'the clean turn');
     assert.ok(!store.get('run', run.id).limitTries, 'the try count starts over');
+  } finally { await close(made); }
+});
+
+test('a team task that keeps hitting the limit gives up after a few waits and reports the failure with the reason', async () => {
+  const made = setup(prompt => /Task \w+ from Rex Agent|Continue exactly where you left off/.test(prompt) ? LIMITED : 'Noted.');
+  const { store, desk } = made;
+  try {
+    desk.specialists.create({ name: 'Dev', purpose: 'Builds features' });
+    const rex = await desk.startMain({ prompt: 'hi' });
+    await waitFor(() => store.get('run', rex.id).state === 'finished', 'the first turn');
+    await desk.team.delegate(rex.id, { agent: 'Dev', task: 'Build the login page.', title: 'Login page' });
+    const task = () => desk.team.tasks()[0];
+    await waitFor(() => task().runId && waiting(store, task().runId) && settled(store, desk), 'the first limit');
+    const worker = task().runId, turns = () => made.turns.filter(turn => turn.run.id === worker).length;
+    for (let wait = 1; wait < LIMIT_MAX_TRIES; wait++) {
+      assert.equal(task().state, 'working', `still open after wait ${wait}`);
+      await desk.resumeTick(due(store, worker));
+      await waitFor(() => turns() === wait + 1 && waiting(store, worker) && settled(store, desk), `limit ${wait + 1}`);
+    }
+    await desk.resumeTick(due(store, worker));
+    await waitFor(() => task().state === 'failed', 'the task to give up');
+    assert.equal(turns(), LIMIT_MAX_TRIES + 1, 'one first try and one retry per wait, no more');
+    assert.match(task().answer, /usage limit \d+ times in a row/);
+    assert.equal(store.get('run', worker).state, 'failed');
+    assert.ok(!store.get('run', worker).resumeAt, 'no retry is left');
+    await desk.resumeTick(Date.now() + 24 * 3600000);
+    assert.equal(turns(), LIMIT_MAX_TRIES + 1, 'nothing retries after giving up');
+  } finally { await close(made); }
+});
+
+test('a due retry is sent once, even when the timer fires twice', async () => {
+  const made = await limitedChat();
+  try {
+    const at = due(made.store, made.run.id);
+    await Promise.all([made.desk.resumeTick(at), made.desk.resumeTick(at)]);
+    await waitFor(() => made.turns.length === 2 && settled(made.store, made.desk), 'the retry');
+    await made.desk.resumeTick(at + 6 * 3600000);
+    assert.equal(made.turns.length, 2, 'one retry, not two');
+    assert.equal(made.store.events(made.run.id, { limit: 100 }).filter(event => event.kind === 'limit-resumed').length, 1);
   } finally { await close(made); }
 });
 

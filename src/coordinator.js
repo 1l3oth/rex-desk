@@ -105,8 +105,10 @@ export function limitResetFrom(text, at = Date.now()) {
   if (when.getTime() <= at) when.setDate(when.getDate() + 1);
   return when.getTime();
 }
-// How long a chat waits before it tries again when no reset time is known: 30 minutes, then 1, 2 and 4 hours, then 5 at most.
-const LIMIT_BACKOFF = [30, 60, 120, 240, 300].map(minutes => minutes * 60000);
+// How long a chat waits before it tries again when no reset time is known: one quick try after 2 minutes (limits are per
+// account and may already be free), then 30 minutes, 1, 2 and 4 hours. After LIMIT_MAX_TRIES waits in a row it gives up.
+const LIMIT_BACKOFF = [2, 30, 60, 120, 240].map(minutes => minutes * 60000);
+export const LIMIT_MAX_TRIES = LIMIT_BACKOFF.length;
 const firstTaskReview = project => `This is the first task on ${project} whose workflow the person has not checked yet. When the work is done and verified, before your final report: write the workflow you actually followed as a short numbered list (where you branched from, how you set it up, how you tested and verified, where the pull request goes, who reviews, anything you avoided touching). Ask the person with desk_ask whether to change anything, with the options "Looks right" and "Change something" plus a text box for what to change. Save each step they confirm or correct with desk_learn_workflow (one short rule each), then call desk_confirm_workflow so every agent on ${project} follows it from now on and nobody asks again.`;
 const addTokens = (total = {}, more = {}) => Object.fromEntries(['input', 'output', 'cacheRead', 'cacheWrite'].map(key => [key, (total?.[key] || 0) + (more?.[key] || 0)]));
 // Codex on a ChatGPT plan says "The '<model>' model is not supported when using Codex with a ChatGPT account" (model_not_found).
@@ -604,7 +606,12 @@ export class Desk {
   }
   // The chat tells the person it stopped at a limit and when it tries again. The app shows it in their language from `why`,
   // `title` and `resumeAt` (public/chat.js); the text is the English fallback, also for the phone and old clients.
+  // After LIMIT_MAX_TRIES waits in a row with no clean turn between them, it stops trying: { gaveUp } is the reason the turn fails with.
   limitWait(runId, { why = 'all', title = 'Claude', profiles = null, reset = 0 } = {}) {
+    if ((Number(this.store.get('run', runId)?.limitTries) || 0) >= LIMIT_MAX_TRIES) {
+      this.patchRun(runId, { limitTries: undefined, resumeAt: '', limitReplyTo: undefined });
+      return { wait: false, gaveUp: `${title} hit its usage limit ${LIMIT_MAX_TRIES} times in a row, so Rex Desk stopped trying again by itself. Send a message to try again.` };
+    }
     const resumeAt = this.resumeAfterLimit(runId, profiles, reset), time = new Date(resumeAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const head = why === 'one' ? `This ${title} account hit its usage limit. Switch accounts at the bottom left, or wait.` : why === 'gemini' ? `${title} hit its usage limit.` : `Every signed-in ${title} account has hit its usage limit.`;
     this.store.event(runId, 'account-limit', { text: `${head} It tries again by itself at ${time}, or send a message to try sooner.`, why, title, resumeAt }, true);
@@ -1273,6 +1280,8 @@ ${message}` : message;
       }
       const limited = await this.switchIfLimited(runId, '', turnKey);
       if (limited === true) { handedOn = true; return; }
+      // It waited on the limit too many times: the turn fails with that reason, so a team task reports it to its manager.
+      if (limited?.gaveUp) throw Object.assign(new Error(limited.gaveUp), { limitGaveUp: true });
       // No other account to go on with: the turn waits for the limit to reset and carries on by itself (limitWait). It is not
       // failed and not done: its team task, room reply, Telegram answer and job report wait for the resumed turn.
       limitWait = Boolean(limited?.wait);
@@ -1286,9 +1295,10 @@ ${message}` : message;
       const voiceAfter = this.store.get('run', runId)?.voice; if (voiceAfter?.reading) this.patchRun(runId, { voice: { ...voiceAfter, reading: false } });
       void this.nudgeMemory(runId).catch(() => {});
     } catch (error) {
-      const limited = !controller.signal.aborted && ((run.provider || 'claude') === 'gemini' ? GEMINI_LIMIT : LIMIT).test(error.message) ? await this.switchIfLimited(runId, error.message, turnKey) : false;
+      const limited = !controller.signal.aborted && !error.limitGaveUp && ((run.provider || 'claude') === 'gemini' ? GEMINI_LIMIT : LIMIT).test(error.message) ? await this.switchIfLimited(runId, error.message, turnKey) : false;
       if (limited === true) { handedOn = true; return; }
       if (limited?.wait) { limitWait = true; this.patchRun(runId, { state: 'finished', endedAt: now() }); return; }
+      if (limited?.gaveUp) error.message = limited.gaveUp;
       // The chosen model is not available on this Claude account: the turn runs again once on the account's default model, and the agent stops asking for that model.
       if (!controller.signal.aborted && MODEL_MISSING.test(error.message) && !run.modelFallback && !isLocalModel(run.model)) {
         const agentId = run.roomAgent || run.specialistId, agent = agentId && agentId !== 'main' ? this.store.get('specialist', agentId) : null;
