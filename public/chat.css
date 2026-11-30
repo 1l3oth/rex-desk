@@ -1084,6 +1084,8 @@ button.cn-main{cursor:pointer}
 .st-cloud-why-ic{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent)}
 .st-cloud-fine{margin:0;color:var(--muted);font-size:12.5px}.st-cloud-fine a{color:var(--accent);font-weight:600}.st-cloud-fine a:hover{text-decoration:underline}.st-cloud-account{margin-bottom:10px}.st-cloud-account small{overflow-wrap:anywhere}
 .st-db-manual>.btn{margin:4px 0 10px}.st-account>span:nth-child(2){flex:1;display:flex;flex-direction:column}.st-account small{color:var(--muted);font-size:12px}
+/* Sign out everywhere: a plain row under the account, its words stacked and its button on one line. */
+.st-everywhere>span:first-child{flex:1;display:flex;flex-direction:column;gap:2px}.st-everywhere>.btn{flex:none;white-space:nowrap}
 .md-page{display:inline-flex;align-items:center;gap:8px;margin:6px 0;padding:8px 14px;border:1px solid var(--accent);border-radius:10px;background:color-mix(in srgb,var(--accent) 10%,var(--panel));color:var(--ink);font-weight:600}
 .md-page:hover{background:color-mix(in srgb,var(--accent) 18%,var(--panel))}
 .md-page-icon{width:14px;height:16px;border:2px solid var(--accent);border-radius:3px;position:relative}.md-page-icon::after{content:"";position:absolute;left:2px;right:2px;top:4px;height:2px;background:var(--accent);box-shadow:0 4px 0 var(--accent)}

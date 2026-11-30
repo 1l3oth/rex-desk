@@ -61,6 +61,9 @@ export async function accountReachable({ base = ACCOUNT_API, fetcher = fetch } =
   try { await fetcher(`${base}/health`, { signal: AbortSignal.timeout(8000) }); return true; } catch { return false; }
 }
 export const accountSignOut =(token, { base = ACCOUNT_API, fetcher = fetch } = {}) => call(fetcher, base, 'DELETE', '/v1/session', { token });
+// Every sign-in of the account ends (phones, browsers, every computer, this one too), its cloud database keys stop and its
+// phones are forgotten for notifications.
+export const accountRevokeAll = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => call(fetcher, base, 'POST', '/v1/sessions/revoke-all', { token, body: {} });
 
 const SOON = 7 * 86400000, WAIT = 10 * 60000;
 

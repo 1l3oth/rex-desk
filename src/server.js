@@ -90,7 +90,7 @@ import { followDataMove, followMemoryMove, planDataMove, moveMedia, folderStatus
 import { readdirSync } from 'node:fs';
 import { knowledgeGraph } from './knowledge.js';
 import { BackoffPoll } from './poll-backoff.js';
-import { accountSignIn, accountDatabase, accountMe, accountReachable, billingCheckout, billingPortal, billingPack, billingDetails, ACCOUNT_API } from './rexdesk-account.js';
+import { accountSignIn, accountDatabase, accountMe, accountReachable, accountRevokeAll, billingCheckout, billingPortal, billingPack, billingDetails, ACCOUNT_API } from './rexdesk-account.js';
 import { createSurvey } from './survey.js';
 import { bridge } from './local-ai.js';
 import { marketList, setToolOff } from './market.js';
@@ -841,6 +841,25 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (url.pathname === '/api/billing/pack') { const result = await billingPack(token, accountOptions); if (store.cloud.checkSpace) { store.cloud.spaceAt = 0; void store.cloud.checkSpace(); } return json(response, 200, result); }
       }
       // Signing the account out stops key renewal. The backup keeps working until its current key runs out (about a month).
+      // Sign out everywhere: the account service ends every sign-in of this Rex Desk account (phones, browsers, every computer,
+      // this one too) and stops its cloud database keys. "done" only when the service says it all finished. Chats and files on
+      // this computer are not touched; this computer moves to signed out and the next sign-in gets a fresh backup key.
+      if (url.pathname === '/api/account/sign-out-everywhere' && request.method === 'POST') {
+        const token = session.account?.token || store.cloud.account?.saved?.token;
+        if (!token) return json(response, 400, { error: 'Sign in with your Rex Desk account first.' });
+        const signedOutHere = () => { session.account = null; store.cloud.account.clear(); billingSeen = null; desk.phoneRelay?.stop?.(); notify(); };
+        try { await accountRevokeAll(token, accountOptions); }
+        catch (error) {
+          // The sign-in here was already over: nothing more can be asked with it.
+          if (error.status === 401) { signedOutHere(); return json(response, 200, { done: false, outcome: 'ended' }); }
+          // Did the sign-ins end before the failure? Then this computer is signed out too, but the rest is not confirmed.
+          const stillIn = await accountMe(token, accountOptions).then(() => true, failed => failed.status !== 401);
+          if (!stillIn) { signedOutHere(); return json(response, 200, { done: false, outcome: 'partial' }); }
+          return json(response, 200, { done: false, outcome: 'unreachable' });
+        }
+        signedOutHere();
+        return json(response, 200, { done: true });
+      }
       if (url.pathname === '/api/database/account-signout' && request.method === 'POST') { await store.cloud.account.signOut(); notify(); return json(response, 200, store.cloud.status()); }
       if (url.pathname === '/api/database/disconnect' && request.method === 'POST') { const status = await store.cloud.disconnect(); notify(); return json(response, 200, status); }
       if (url.pathname === '/api/database/connect' && request.method === 'POST') return json(response, 200, await store.cloud.connect(await body(request)));

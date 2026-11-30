@@ -383,6 +383,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       ${tip('backup', t('Sign in with your Rex Desk account to back up, and your agents and chats follow you to your other computers.'))}
       ${state.extra.billing?.signedIn ? planCard(database, state) : ''}<p>${esc((hosted ? { connected: t('Backed up with your Rex Desk account.'), syncing: t('Uploading your backup…'), connecting: t('Connecting to your backup…'), offline: t('Your backup is offline; changes wait and upload later.'), error: t('Your backup needs attention.') } : { connected: t('Copied to your Turso database.'), syncing: t('Uploading to Turso…'), connecting: t('Connecting to Turso…'), offline: t('Turso is offline; changes wait and upload later.'), error: t('Turso needs attention.') })[database.state] || t('Kept on this computer only.'))}${database.pending ? t` ${Number(database.pending)} changes waiting.` : ''}</p>
       ${account ? `<div class="st-account st-cloud-account"><span class="si-avatar">${esc((account.name || account.email || '?')[0].toUpperCase())}</span><span><b>${esc(account.name || account.email)}</b><small>${esc(hosted ? t`Rex Desk account${account.name ? ` · ${account.email}` : ''}. This computer renews its backup key by itself.` : t`Rex Desk account${account.name ? ` · ${account.email}` : ''}. Signed in, but the backup uses another database.`)}</small></span><button type="button" class="btn small" data-st-account-out>${t`Sign out`}</button></div>` : ''}
+      ${account || state.extra.billing?.signedIn ? `<div class="st-account st-everywhere"><span><b>${t`Every device`}</b><small>${t`Lost a phone or signed in somewhere you should not have? This ends the sign-in on every phone, browser and computer, this one too.`}</small></span><button type="button" class="btn small" data-st-everywhere ${state.extra.everywhere ? 'disabled' : ''}>${state.extra.everywhere ? t`Signing out everywhere…` : t`Sign out everywhere`}</button></div>` : ''}
       ${database.configured ? '' : `<div class="st-cloud">${CLOUD_ART}<div class="st-cloud-head"><b>${t`Back up with your Rex Desk account`}</b><small>${t`Your whole desk, kept safe in the cloud and ready on every computer you sign in on.`}</small></div><ul class="st-cloud-why">${CLOUD_WHY.map(([icon, title, text]) => `<li><span class="st-cloud-why-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${icon}</svg></span><span><b>${title}</b><small>${text}</small></span></li>`).join('')}</ul>${state.extra.billing?.signedIn ? (state.extra.billing.space?.paid ? `<button type="button" class="btn primary" data-st-account ${state.extra.account ? 'disabled' : ''}>${esc(state.extra.account || t('Turn on cloud backup'))}</button>` : `<button type="button" class="btn primary" data-st-section="plan">${t`See plans`}</button><p class="st-cloud-fine">${t`Cloud backup comes with the Cloud backup plan, from $2.99 a month.`}</p>`) : `<button type="button" class="btn primary" data-st-account ${state.extra.account ? 'disabled' : ''}>${esc(state.extra.account || t('Sign in with Rex Desk'))}</button><p class="st-cloud-fine">${t`New here? Signing in also makes your account.`}</p>`}</div>`}${database.accountNote ? `<p class="error-text" role="alert">${esc(database.accountNote)}</p>` : ''}${database.configured ? `<div class="st-actions"><button type="button" class="btn" data-st-db-sync>${t`Upload now and check`}</button><button type="button" class="btn" data-st-db-off>${t`Stop using this database`}</button></div>${backupPartsHtml(database.parts || {})}` : ''}
 
       ${database.configured && !hosted ? `<p class="muted">${t`Pictures and files stay on this computer: only a Rex Desk account backup keeps them in the cloud.`}</p>` : ''}${database.error ? `<p class="error-text" role="alert">${esc(database.error)}</p>` : ''}`; },
@@ -549,6 +550,21 @@ export function openSettings(ctx, section = 'general', extra = {}) {
           await refresh();
         } finally { state.extra.account = ''; draw(); }
         return;
+      }
+      if (target.closest('[data-st-everywhere]')) {
+        if (state.extra.everywhere || !await askConfirm(t('Sign out everywhere? Every phone, browser and computer signed in to this Rex Desk account is signed out, this one too. Open phone screens close within a few minutes. Cloud backup pauses until you sign in again here. Chats and files on this computer stay.'))) return;
+        state.extra.everywhere = true; draw();
+        try {
+          const result = await api('/account/sign-out-everywhere', { method: 'POST' });
+          const said = {
+            ended: t('This computer was already signed out. Sign in again, then use Sign out everywhere.'),
+            partial: t('Your sign-ins ended everywhere, but Rex Desk could not confirm that the backup keys stopped. Sign in again and use Sign out everywhere once more.'),
+            unreachable: t('Nothing was signed out. Rex Desk could not reach its account service. Try again.'),
+          };
+          toast(result.done ? t('Signed out everywhere. Sign in again here to turn cloud backup back on.') : said[result.outcome] || said.unreachable, !result.done);
+        } catch (error) { toast(error.message || t('Nothing was signed out. Rex Desk could not reach its account service. Try again.'), true); }
+        finally { state.extra.everywhere = false; }
+        await refresh(); draw(); return;
       }
       if (target.closest('[data-st-account-out]')) {
         if (!await askConfirm(t('Sign this computer out of your Rex Desk account? The backup keeps working for up to 30 days, then stops until you sign in again.'))) return;
