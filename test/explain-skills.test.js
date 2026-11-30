@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
-import { SKILLS, ELI5_RULE, explainRule } from '../src/specialists.js';
+import { SKILLS, ELI5_RULE, EXPLAIN_RENDER, explainRule } from '../src/specialists.js';
 import { listSkills, rank } from '../src/toolbox.js';
-import { render as renderChanges } from '../skills/rex-code-explainer/scripts/render.mjs';
 import { render as renderSimply, cleanSvg } from '../skills/rex-eli5/scripts/render.mjs';
 
 const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
@@ -32,6 +32,7 @@ test('the code change rule: on with a reviewer, on without one, and off', () => 
   const alone = explainRule({ on: true });
   assert.match(alone, /After you change code, always/); assert.match(alone, /needsOk: true, right away, asking the person to OK the change/);
   const off = explainRule({ on: false, reviewer: 'Codex Reviewer' });
+  for (const rule of [reviewed, alone, off]) assert.ok(rule.includes(EXPLAIN_RENDER), 'every agent gets the exact render command');
   assert.doesNotMatch(off, /After you change code|needsOk/); assert.match(off, /When the person asks what you changed/);
 });
 
@@ -50,13 +51,31 @@ test('an agent gets the rule for its own team and the person\'s setting', () => 
   assert.doesNotMatch(desk.specialists.identity(store.get('specialist', dev.id)), /After you change code/, 'off: no page after each change');
 });
 
-test('rex-code-explainer renders a self-contained page with the changed lines, notes and a picture', () => {
-  const html = renderChanges({ title: 'Footer fits — small windows', summary: 'The hint hides when the box is narrow.', idea: ['Box gets narrow', 'Hint hides', 'One row'],
-    files: [{ path: 'public/chat.css', blocks: [{ start: 176, code: '-.hint{font-size:12px}\n+.hint{white-space:nowrap}\n <b>kept</b>', note: 'Stays on one line.' }] }] });
-  selfContained(html);
-  assert.match(html, /<svg class="flow"/); assert.match(html, /class="ln del"/); assert.match(html, /class="ln add"><span class="no">176/);
-  assert.match(html, /&lt;b&gt;kept&lt;\/b&gt;/, 'code is escaped'); assert.match(html, /Stays on one line\./);
-  assert.match(html, /prefers-color-scheme:dark/); assert.doesNotMatch(html, /—/, 'no em dashes');
+test('the bundled code explainer has its four files, and SKILL.md and the agent rule point at the bundled renderer', () => {
+  const folder = path.join(SKILLS, 'rex-code-explainer');
+  for (const file of ['SKILL.md', 'scripts/render.mjs', 'examples/mm43949.json', 'examples/record-proof-video.mjs']) assert.ok(existsSync(path.join(folder, file)), file);
+  const skill = readFileSync(path.join(folder, 'SKILL.md'), 'utf8');
+  // From the skill's folder, three up is the desktop payload that holds node/ (desktop/stage.mjs puts skills/ in payload/app).
+  assert.ok(skill.includes('"<skill folder>/../../../node/node.exe" "<skill folder>/scripts/render.mjs"'));
+  assert.match(skill, /desk_show_page.*needsOk: true/);
+  assert.ok(!skill.includes('~/.agents') && !skill.includes('--open'), 'nothing left from the copy it came from');
+  assert.match(readFileSync(path.join(SKILLS, '..', 'desktop', 'stage.mjs'), 'utf8'), /'scripts', 'skills'/, 'the whole skills folder ships');
+  assert.ok(EXPLAIN_RENDER.startsWith(`"${process.execPath}" `) && EXPLAIN_RENDER.includes(path.join(folder, 'scripts', 'render.mjs')));
+});
+
+test('rex-code-explainer renders the worked example into a self-contained page that stays on disk', () => {
+  const folder = path.join(SKILLS, 'rex-code-explainer'), out = path.join(temporary('explainer'), 'code-explainer-example.html');
+  const run = (...args) => spawnSync(process.execPath, [path.join(folder, 'scripts', 'render.mjs'), ...args], { encoding: 'utf8', windowsHide: true });
+  // --out may come first, and the old --open flag does nothing.
+  const made = run('--out', out, path.join(folder, 'examples', 'mm43949.json'), '--open');
+  assert.equal(made.status, 0, made.stderr); assert.equal(made.stderr, '', 'the example has no style warnings'); assert.equal(made.stdout.trim(), out);
+  const html = readFileSync(out, 'utf8');
+  const outside = html.replaceAll('http://www.w3.org/2000/svg', ''); // the name of the SVG format, not a link
+  assert.doesNotMatch(outside, new RegExp('https?:|<link|<script src|@import|--clean', 'i'), 'nothing loaded from outside');
+  assert.match(html, /<tr class="ln add"/); assert.match(html, /class="badge/); assert.match(html, /prefers-color-scheme:dark/);
+  const clean = run('--clean', out);
+  assert.equal(clean.status, 2); assert.ok(existsSync(out), 'the page is kept');
+  assert.doesNotMatch(readFileSync(path.join(folder, 'scripts', 'render.mjs'), 'utf8'), /spawn|xdg-open|rmSync/, 'never opens a browser or deletes');
 });
 
 test('rex-eli5 renders numbered picture steps, and an agent\'s own drawing keeps no links or scripts', () => {

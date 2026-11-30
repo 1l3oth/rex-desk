@@ -1,43 +1,146 @@
 ---
 name: rex-code-explainer
-description: Explain my changes. Turns your code changes into one self-contained HTML page for the person, the changed lines with plain notes beside them and a small picture of the idea, light and dark, works offline.
+description: Explain my changes. Turns a code change or a fix into one self-contained HTML page for the person, with big picture steps drawn in SVG, a read-only code view pulled straight from git (line numbers, colors, green and red diff lines), numbered notes pinned to lines, a double-check table and a glossary. Use after changing code, or when the person asks what you changed, to walk through a diff, commit or PR, or wants to read the code before approving.
 ---
 
-# Explain my changes
+# Code explainer page
 
-Use this when the person asks what you changed, or asks you to explain your changes or a piece of code.
+One HTML file that lets a non-expert owner read real code with plain-English notes beside it.
+Self-contained (inline CSS and JS, no internet), light and dark, shown inside Rex Desk and kept on the task.
+
+## When to use
+- After you change code.
+- "Show me the code", "explain this fix", "walk me through the diff", "what does this change do".
+- Before asking the owner to approve a commit or PR, so they can read what they approve.
+- Not for architecture overviews or for publishing docs.
 
 ## Steps
 
-1. Look at the change (for example `git diff` or `git show <commit>`). Pick the parts that matter: usually 2 to 6 blocks. Leave out moves, renames and formatting noise.
-2. Write a spec file (JSON) in your work folder:
+1. **Double-check the code first.** Read the changed lines and every caller of what changed. Note
+   real evidence: file:line, values, types, what overrides what. Anything you could not verify
+   goes in the checks as `warn`, never as `pass`.
+2. **Write a spec JSON** in your work folder, next to the project (format below). Prefer `git` blocks over
+   pasted code: the script reads the exact file at a commit and marks added and removed lines against
+   `base`, so line numbers cannot drift. A worked spec is in `examples/mm43949.json`.
+3. **Render.** The script is `scripts/render.mjs` in the folder of this SKILL.md (`<skill folder>`).
+   It needs no packages. In the desktop app, use the Node.js that ships with Rex Desk, in
+   `<skill folder>/../../../node/`. If your instructions give a full render command, use that one.
+
+   Windows, PowerShell:
+   ```powershell
+   & "<skill folder>\..\..\..\node\node.exe" "<skill folder>\scripts\render.mjs" "<spec.json>" --out "<work folder>\code-explainer-<short-name>.html"
+   ```
+   Windows, Git Bash:
+   ```bash
+   "<skill folder>/../../../node/node.exe" "<skill folder>/scripts/render.mjs" "<spec.json>" --out "<work folder>/code-explainer-<short-name>.html"
+   ```
+   Mac and Linux: the Git Bash form, with `node/node` in place of `node/node.exe`.
+   Rex Desk run from its source folder has no bundled Node: use plain `node`.
+
+   It prints the output path. Without `--out` the page is written next to the spec. `git` blocks need `git`.
+4. **Check the page yourself before showing it.** Fix every `warn:` line the script prints. If you have a
+   headless browser, screenshot it, click one note, and check its badge sits on the right lines and that
+   the page has no script errors. Do not open it in the person's browser.
+5. **Show it** with `desk_show_page` and `needsOk: true`, only after your own check (when your
+   instructions name a code reviewer, after that approval too). Write two or three plain lines beside it.
+   Do not paste the page into the chat.
+6. **Keep the file.** It is kept on the task. Never delete it; the script refuses `--clean`.
+
+## Spec format
 
 ```json
 {
-  "title": "Footer fits small windows",
-  "summary": "The hint under the message box now hides when the box is narrow, so the pickers never wrap.",
-  "idea": ["Box gets narrow", "Hint hides", "Pickers stay on one row"],
+  "meta": { "title": "...", "subtitle": "...", "slug": "short-name",
+            "repo": "...", "branch": "...", "commit": "...", "date": "YYYY-MM-DD" },
+  "bigPicture": [ { "title": "What people saw", "text": "One or two plain sentences.",
+                    "svg": "<svg viewBox='0 0 260 190' xmlns='http://www.w3.org/2000/svg'>...</svg>" } ],
   "files": [
-    {
-      "path": "public/chat.css",
-      "blocks": [
-        { "start": 176, "code": "-.hint{font-size:12px}\n+.hint{font-size:12px;white-space:nowrap}", "note": "The hint stays on one line and is cut off with dots instead of wrapping." }
-      ]
-    }
-  ]
+    { "path": "src/x.js", "language": "javascript",
+      "git": { "repo": "D:/path/to/repo", "rev": "HEAD", "base": "HEAD~1",
+               "path": "src/x.js", "from": 10, "to": 80 } },
+    { "path": "snippet.js", "language": "javascript", "startLine": 1,
+      "code": "pasted code when there is no git", "added": [3, 4],
+      "removed": [ { "after": 2, "text": "old line" } ] }
+  ],
+  "notes": [ { "file": 0, "lines": [12, 15], "kind": "fix",
+               "title": "Short title", "body": "Plain words. `code` and **bold** work." } ],
+  "checks": [ { "status": "pass", "label": "What was checked", "detail": "Evidence with file:line." } ],
+  "glossary": [ { "term": "postCode", "meaning": "Plain meaning." } ]
 }
 ```
 
-   - `idea`: 2 to 5 short labels, drawn as boxes joined by arrows.
-   - `code`: the lines as in a diff. Start a line with `+` for added, `-` for removed, a space for unchanged.
-   - `start` (optional): the first line number in the new file.
-   - `note`: one or two plain sentences on what the block does and why. No jargon, no emoji, no em dashes.
-3. Render it:
+- **Every changed file needs `base`** so its panel shows the green CHANGED banner. A panel with no
+  diff lines is labeled "NOT CHANGED: shown only to explain the fix", and changed panels are listed
+  first. Never show a context file in a way that looks edited; say in its notes that it is unchanged.
+- `files[].git.base` is optional; without it no diff marks are drawn. `from`/`to` are line numbers
+  in the `rev` version of the file. Several panels from the same file are fine.
+- `notes[].file` is the index in `files` (or its `path`). `lines` are real line numbers.
+- `kind`: `what` (what it does), `why`, `fix`, `risk` (watch out), `check`. Each gets a color.
+- `checks[].status`: `pass`, `warn` or `fail`.
 
-```
-node "<this folder>/scripts/render.mjs" <spec.json> --out <work folder>/code-explainer-<short-name>.html
-```
+## Match the size of the change
 
-4. Do not open the page yourself. Show it with `desk_show_page` and write two or three plain lines beside it.
+A 3-line fix gets a small page. The owner must see at once how big the change really is.
 
-The page has no links to the internet and needs nothing installed besides Node.
+- The main code section shows only what changed: each changed file opens on its changed lines plus
+  3 lines around them (`files[].context` to change that). The rest sits behind a "Show the N lines
+  around it" button.
+- The banner counts what was added: lines of code, comment lines and blank lines, separately.
+- Unchanged files (context) go into a closed "Background, not changed" section with their notes.
+  Add one only when the owner needs it to understand why; never more than two.
+- In the main section, pin notes on the changed lines only. One note per changed block is usually enough.
+- Never present more code than the change itself as if it were the change.
+
+## Proof: before and after
+
+When the change has a visible result (UI fix, error message, output), the page must show proof,
+**before and after**, in a "Proof it works" section placed right after the code.
+
+- Add `proof` to the spec:
+  ```json
+  "proof": [
+    { "label": "before", "path": "C:/.../before-bug.webm", "caption": "Old code: what goes wrong." },
+    { "label": "after",  "path": "C:/.../after-fixed.webm", "caption": "New code: same steps, fixed." }
+  ]
+  ```
+  `label` is `before` or `after` (red or green tag). Video `.webm`/`.mp4`/`.mov` or image
+  `.png`/`.jpg`/`.gif`/`.webp`. Files up to 30 MB are embedded in the page (it stays self-contained
+  and survives scratchpad cleanup); bigger ones are linked.
+- **Before must be the real old code**, never a simulation: put the base version of the changed
+  file back in the working tree without committing (`git show <base>:<path> > <path>`), rebuild,
+  record, then `git checkout -- <path>`, rebuild again and record after. Check `git status` is
+  clean at the end (revert any build churn).
+- Record both with **the same steps** so they compare side by side. Use Playwright `recordVideo`
+  in a fresh context; add a caption bar with what is measured at each step (for example the
+  element positions and "overlap: YES/no"), so the video proves it with numbers, not only looks.
+  Optional starting point: `examples/record-proof-video.mjs`. It uses the Playwright that ships with Rex Desk
+  and needs a Chromium on this computer; copy it and adapt the steps. The page renders without it.
+- Wait for the element under test before measuring (`waitForSelector`), or the first caption
+  measures an empty screen.
+- No proof possible (backend-only change, no test environment)? Say so in a `checks` row with
+  status `warn`; never leave the section looking complete.
+
+## ELI5 style: big pictures, few words
+
+Same style as the `eli5` skill: explain to someone who knows nothing about the code, with big
+pictures and few words. The renderer prints a `warn:` line when a step has no picture or a text
+runs long. Fix every warning before you show the page.
+
+- `bigPicture`: 3 to 5 steps that tell the story without code: what the user saw, what was really
+  happening, why, the fix. **Every step has an `svg`**: a simple inline SVG drawing
+  (`viewBox='0 0 260 190'`, single quotes inside the JSON string, no external images, no emoji).
+  Draw the screen or the idea: boxes, labels, one red mark for the problem, green for the fix.
+  Text: one or two short sentences, under 30 words. A reader who looks only at the pictures should
+  still get the story.
+- `notes`: one idea each, under 45 words, everyday words. Put the fix note first. Notes on files
+  that did not change start with "Not changed:".
+- Explain a term the first time or put it in the glossary (keep meanings to a few words).
+- Say what a line does for the user, not only what it does in code.
+- Pin a note on every line range the owner must understand to approve the change; skip boilerplate.
+- No emoji. No em dashes. Never invent behavior: every claim in a note or check comes from the code
+  you read or a test you ran.
+
+## Files
+- `scripts/render.mjs`: the renderer (no packages; needs `git` for git blocks).
+- `examples/mm43949.json`: a full worked spec with made-up code (a Save bar that covers a form field).
+- `examples/record-proof-video.mjs`: optional, records a before or after video with Playwright.

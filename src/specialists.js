@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 // The skills that ship with Rex Desk (skills/ next to src/, also in the desktop app): every agent of every person has them.
 export const SKILLS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills');
 const skillFile = name => path.join(SKILLS, name, 'SKILL.md');
+// The explainer page is rendered with the Node.js Rex Desk runs on (the app's own copy): a computer may have no other.
+export const EXPLAIN_RENDER = `"${process.execPath}" "${path.join(SKILLS, 'rex-code-explainer', 'scripts', 'render.mjs')}"`;
 // Explaining an idea, a cause or how something works: a picture page in eli5 style, the way the person likes to learn.
 export const LOOP_EVERY = [15, 30, 60, 120, 240, 1440];
 const LOOP_DEFAULT = { on: true, every: 60, prompt: '', hours: { on: false, start: '08:00', end: '17:00', days: [1, 2, 3, 4, 5] } };
@@ -32,9 +34,9 @@ export const ELI5_RULE = `When you explain how something works, why something br
 // After each code change the person gets a page of it to read and OK (Settings, Agents, "Show code changes after each change").
 // With a code reviewer on the team the page waits for the reviewer's approval; without one it goes to the person at once.
 export function explainRule({ on = true, reviewer = '' } = {}) {
-  const how = `use the rex-code-explainer skill: read ${skillFile('rex-code-explainer')} and follow it`;
-  if (!on) return `When the person asks what you changed or to explain code, ${how}.`;
-  return `After you change code, always ${how}, then show the page with desk_show_page and needsOk: true, ${reviewer ? `only once ${reviewer} (the team's code reviewer) has approved the change` : 'right away, asking the person to OK the change'}.`;
+  const how = `use the rex-code-explainer skill: read ${skillFile('rex-code-explainer')} and follow it. Render command (in PowerShell put & first): ${EXPLAIN_RENDER} <spec.json> --out <file.html>`;
+  if (!on) return `When the person asks what you changed or to explain code, ${how}`;
+  return `After you change code, always ${how}\nThen show the page with desk_show_page and needsOk: true, ${reviewer ? `only once ${reviewer} (the team's code reviewer) has approved the change` : 'right away, asking the person to OK the change'}.`;
 }
 // Short standing rules every chat agent gets (L62: the start prompt stays small; the long versions were re-sent on every step).
 export const NOTICE_RULE = 'Notice what the person likes and dislikes from how they react (corrections, praise, frustration, repeats) and save it with desk_learn_person (pass replaces when it changes an old note); what they say now wins over old notes.';
