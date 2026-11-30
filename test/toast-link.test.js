@@ -73,8 +73,11 @@ test('one report opens its task, a grouped note opens Work and a question opens 
     await page.waitForFunction(() => location.hash === '#/inbox' && !document.querySelector('.dialog-back.settings'), null, { timeout: 10000 });
     await waitFor(() => desk.store.list('notice').filter(item => item.key === 'inbox:').every(item => item.read), 'the question to be marked read');
     // A window that was closed opens straight on the screen: the app adds it to the page's address.
+    // The first window is closed first, as it is in that case. Only the page itself is waited for: the screen showing is
+    // what counts, and on a busy CI computer the full load (every picture and stream) did not finish within 30 s.
+    await page.context().close();
     const fresh = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
-    await fresh.goto(`http://127.0.0.1:${app.server.address().port}/#/work`);
+    await fresh.goto(`http://127.0.0.1:${app.server.address().port}/#/work`, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await fresh.waitForSelector('.page.wv', { timeout: 20000 });
     assert.deepEqual(errors, []);
   } finally {
