@@ -84,3 +84,22 @@ test('the Manager switch on the agent card marks and unmarks a manager', async (
   assert.match(lanes, /action: 'move', agent: to/);
   assert.match(lanes, /action: 'place', position/);
 });
+
+test('the state carries each task\'s playbook step for the step dots, and Tree jumps to the task in Lanes', async () => {
+  const { app, call, close } = await start();
+  try {
+    const builder = app.desk.specialists.create({ name: 'Builder', purpose: 'Test agent' });
+    const task = (await call('/api/local-tasks', { title: 'Dots', assignee: builder.id })).body;
+    const steps = app.desk.memory.playbook('').steps;
+    assert.ok(steps.length > 1, 'a task with no project uses the default track');
+    assert.deepEqual((await call('/api/state')).body.taskSteps[task.id], [steps.length, -1, 0], 'no step yet');
+    app.desk.localTasks.moveStep(task.id, steps[1].id, { by: 'test', steps });
+    assert.deepEqual((await call('/api/state')).body.taskSteps[task.id], [steps.length, 1, 0], 'on the second step');
+    await app.desk.localTasks.update(task.id, { status: 'done' });
+    assert.equal((await call('/api/state')).body.taskSteps[task.id][2], 1, 'a done task shows every dot done');
+  } finally { await close(); }
+  const lanes = readFileSync(new URL('../public/chat-lanes.js', import.meta.url), 'utf8');
+  assert.match(lanes, /data-action="tv-jump"/, 'a Tree row in a line jumps to Lanes');
+  assert.match(lanes, /data-action="lt-sub-remove"/, 'a piece keeps its unlink button');
+  assert.doesNotMatch(lanes, /<article[^>]*data-open="task"/, 'only the title opens the task page in Lanes, so drag and buttons never open it');
+});

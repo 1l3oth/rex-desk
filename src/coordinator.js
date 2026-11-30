@@ -387,9 +387,22 @@ export class Desk {
     for (const id of new Set(this.store.list('task').filter(task => task.local && task.assignee && !['done', 'backlog'].includes(task.status)).map(task => String(task.assignee)))) out[id] = this.localTasks.laneList(id).map(task => task.id);
     return out;
   }
+  // Where each Rex Desk task stands on its project's playbook, as [steps, current index, done] for the step dots on the Lanes cards
+  // and Tree rows (L127). The same steps the island and task page draw; -1 is a task on no step yet.
+  taskStepDots() {
+    const books = new Map(), out = {};
+    for (const task of this.store.list('task')) {
+      if (!task.local) continue;
+      const slug = task.projectSlug || '';
+      if (!books.has(slug)) books.set(slug, this.memory.playbook(slug).steps || []);
+      const steps = books.get(slug); if (!steps.length) continue;
+      out[task.id] = [steps.length, this.localTasks.taskStep(task, steps).index, task.status === 'done' ? 1 : 0];
+    }
+    return out;
+  }
   snapshot() {
     // sidebar: the person's own order and pins for agents and group chats (dragged in the sidebar), on every computer.
-    return { computer: thisComputer(), sidebar: this.store.get('sidebar', 'main') || {}, config: this.store.publicConfig(), detection: this.detection(), jev: this.jev.status(), priorities: this.jev.ranking(), tasks: this.store.list('task').filter(task => task.active), lanes: this.laneOrders(), taskCounts: this.taskCounts(), progress: this.progress(),
+    return { computer: thisComputer(), sidebar: this.store.get('sidebar', 'main') || {}, config: this.store.publicConfig(), detection: this.detection(), jev: this.jev.status(), priorities: this.jev.ranking(), tasks: this.store.list('task').filter(task => task.active), lanes: this.laneOrders(), taskSteps: this.taskStepDots(), taskCounts: this.taskCounts(), progress: this.progress(),
       notices: this.notifier.summary(), usage: this.store.list('usage'), schedules: this.schedules.list(), shownFile: this.shownFile, fileWindow: this.fileWindow || null, worktrees: this.worktrees.all(),
       // A local run for a chat whose agent now lives on another computer is hidden: that computer's live copy (in cloudRuns) shows instead, so the chat is not stuck on a stale local version.
       runs: [...this.store.list('run').filter(run => !this.peers.copyWins(this.store.get('chatcopy', run.id))), ...this.peers.remoteRuns(), ...this.peers.cloudRuns()].sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))),

@@ -1345,7 +1345,6 @@
  "Rex Desk restarts and opens again in about a minute.": "Rex Desk នឹងចាប់ផ្ដើមឡើងវិញ ហើយបើកម្ដងទៀតក្នុងរយៈពេលប្រហែលមួយនាទី។",
  "Rex Desk shows in the language you pick.": "Rex Desk បង្ហាញជាភាសាដែលអ្នកជ្រើសរើស។",
  "Rex Desk stopped while moving the data, so it stays in the old folder. Empty the new folder and try again.": "Rex Desk បានឈប់ពេលកំពុងផ្លាស់ទីទិន្នន័យ ដូច្នេះវានៅក្នុងថតចាស់។ សម្អាតថតថ្មី ហើយព្យាយាមម្ដងទៀត។",
- "Rex Desk task · {0}": "កិច្ចការ Rex Desk · {0}",
  "Rex Desk tasks": "កិច្ចការ Rex Desk",
  "Rex Desk tasks and the Flow and Morningmate issues you synced.": "កិច្ចការ Rex Desk និងបញ្ហា Flow និង Morningmate ដែលអ្នកបានធ្វើសមកាលកម្ម។",
  "Room": "បន្ទប់",
@@ -3106,11 +3105,13 @@
  "No tasks yet": "មិនទាន់មានកិច្ចការទេ",
  "Try another status above.": "សាកល្បងស្ថានភាពផ្សេងខាងលើ។",
  "Add a task in List. Pieces of a task (its subtasks) grow under it here.": "បន្ថែមកិច្ចការក្នុងបញ្ជី។ ផ្នែកនៃកិច្ចការ (កិច្ចការរងរបស់វា) បង្ហាញនៅក្រោមវានៅទីនេះ។",
- "Fold a branch with the arrow. Click a task to open it.": "បត់មែកដោយប្រើព្រួញ។ ចុចកិច្ចការដើម្បីបើកវា។",
  "Pieces of this task ({0} of {1} done)": "ផ្នែកនៃកិច្ចការនេះ (រួច {0} ក្នុង {1})",
  "Pieces of this task": "ផ្នែកនៃកិច្ចការនេះ",
  "No pieces yet. Split this task into smaller ones below; each gets its own agent and line.": "មិនទាន់មានផ្នែកទេ។ បំបែកកិច្ចការនេះជាកិច្ចការតូចៗខាងក្រោម។ នីមួយៗមានភ្នាក់ងារ និងជួររបស់វាផ្ទាល់។",
  "Add a piece…": "បន្ថែមផ្នែក…",
  "Add a piece": "បន្ថែមផ្នែក",
- "In {0}'s line": "ក្នុងជួររបស់ {0}"
+ "In {0}'s line": "ក្នុងជួររបស់ {0}",
+ "Unlink this piece": "ផ្ដាច់ផ្នែកនេះ",
+ "Fold a branch with the arrow. Click any task to jump to it in Lanes.": "បត់មែកដោយប្រើព្រួញ។ ចុចកិច្ចការណាមួយដើម្បីលោតទៅវាក្នុងជួរ។",
+ "Rex Desk task": "កិច្ចការ Rex Desk"
 }

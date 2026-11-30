@@ -346,9 +346,12 @@ export function tasksStage(ctx) {
   const openEverything = everything.filter(task => task.status !== 'done').length, view = tasksView(ui);
   // Lanes and Tree (L127): Rex Desk tasks only, full width, with their own status chips; the search box still narrows them.
   if (view !== 'list') {
-    const local = (ui.snap.tasks || []).filter(task => task.local && !task.demo), found = local.filter(task => !needle || `${task.taskNumber} ${task.title} ${(task.tags || []).join(' ')}`.toLowerCase().includes(needle));
-    return { title: t('Tasks'), meta: openEverything === 1 ? t('1 task') : t`${openEverything} tasks`, top: true,
-      members: `<div class="members tbar tk-bar"><input id="task-filter" type="search" placeholder="${t`Search tasks, numbers, tags…`}" value="${esc(ui.taskFilter || '')}" autocomplete="off" aria-label="${t`Search tasks`}"><span class="tv-grow"></span>${viewSwitch(ctx)}</div>`,
+    const every = (ui.snap.tasks || []).filter(task => task.local && !task.demo), slugs = [...new Set(every.map(task => task.projectSlug || '').filter(Boolean))].sort();
+    const project = slugs.includes(ui.taskProject) ? ui.taskProject : '', only = !project && slugs.length === 1 && every.every(task => task.projectSlug) ? slugs[0] : '';
+    const local = project ? every.filter(task => task.projectSlug === project) : every, found = local.filter(task => !needle || `${task.taskNumber} ${task.title} ${(task.tags || []).join(' ')}`.toLowerCase().includes(needle));
+    const projectPick = slugs.length > 1 || (slugs.length && !only) ? pickerHtml(ctx, { id: 'task-filter-project', label: t('Project'), value: project, compact: true, items: [{ value: '', label: t('All projects') }, ...slugs.map(slug => ({ value: slug, label: slug }))] }) : '';
+    return { title: t('Tasks'), meta: project || only || t('All projects'), top: true,
+      members: `<div class="members tbar tk-bar"><input id="task-filter" type="search" placeholder="${t`Search tasks, numbers, tags…`}" value="${esc(ui.taskFilter || '')}" autocomplete="off" aria-label="${t`Search tasks`}">${projectPick}<span class="tv-grow"></span>${viewSwitch(ctx)}</div>`,
       feed: `<div class="page tk tv tv-${view}">${chipsHtml(ctx, local)}${view === 'lanes' ? lanesHtml(ctx, found) : treeHtml(ctx, found)}</div>` };
   }
   return { title: t('Tasks'), meta: openEverything === 1 ? t('1 task') : t`${openEverything} tasks`, top: true,
@@ -488,6 +491,7 @@ function localTaskStage(ctx, task) {
   const projects = ui.memory?.projects || [], when = value => value ? new Date(value).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   const field = (label, control) => `<label class="lt-field"><span>${label}</span>${control}</label>`;
   const side = `<aside class="lt-side">
+    ${field(t('Task title'), `<textarea id="lt-title" class="lt-title-field" rows="2" maxlength="200" aria-label="${t`Task title`}">${esc(task.title)}</textarea>`)}
     ${field(t('Status'), pickerHtml(ctx, { id: 'lt-status', remember: false, label: t('Status'), value: task.status, items: STATUS.map(([value, label]) => ({ value, label })) }))}
     ${field(t('Priority'), pickerHtml(ctx, { id: 'lt-priority', remember: false, label: t('Priority'), value: task.priority || 'normal', items: PRIORITY.map(([value, label]) => ({ value, label })) }))}
     ${field(t('Agent'), pickerHtml(ctx, { id: 'lt-assignee', remember: false, label: t('Agent'), value: task.assignee || '', items: [{ value: '', label: t('Nobody yet') }, ...agents.map(agent => ({ value: agent.id, label: agent.name, hint: agent.projectSlug }))] }))}
@@ -514,9 +518,8 @@ function localTaskStage(ctx, task) {
     <form class="lt-inline" data-lt-comment><textarea name="text" rows="2" placeholder="${t`Write a comment…`}" aria-label="${t`Write a comment`}"></textarea><button class="btn small">${t`Comment`}</button></form></section>`;
   const work = on?.agent ? `<p class="assigned"><span class="dot working"></span><strong>${esc(on.agent.name)}</strong> ${t`is working on this.`} <button class="btn small" data-open="run" data-id="${esc(on.run.id)}">${t`Open the work`}</button></p>`
     : task.assignee && agents.some(agent => agent.id === task.assignee) ? `<p class="lt-start"><button class="btn primary small" data-action="lt-start" data-id="${esc(task.id)}">${t`Start ${esc(agents.find(agent => agent.id === task.assignee).name)} on this`}</button></p>` : '';
-  const main = `<div class="lt-main"><textarea id="lt-title" class="lt-title" rows="1" maxlength="200" aria-label="${t`Task title`}">${esc(task.title)}</textarea>
-    ${taskBar(ctx, task)}${work}${lineBoxHtml(ctx, task)}${piecesHtml(ctx, task, tasks)}${taskTrack(ctx, task)}<section class="lt-sec"><h3>${t`Description`}</h3><textarea id="lt-desc" class="lt-desc" placeholder="${t`What needs doing, and how to tell it is done.`}">${esc(task.description || '')}</textarea></section>${checklist}${evidenceHtml(ctx, task)}${links}${comments}</div>`;
-  return { title: `#${task.taskNumber} ${task.title}`, meta: t`Rex Desk task · ${task.statusName}`, top: true, feed: `<div class="page lt" data-lt="${esc(task.id)}">${main}${side}${del}</div>` };
+  const main = `<div class="lt-main">${taskBar(ctx, task)}${work}${lineBoxHtml(ctx, task)}${piecesHtml(ctx, task, tasks)}<section class="lt-sec"><h3>${t`Description`}</h3><textarea id="lt-desc" class="lt-desc" placeholder="${t`What needs doing, and how to tell it is done.`}">${esc(task.description || '')}</textarea></section>${checklist}${evidenceHtml(ctx, task)}${links}${comments}<details class="lt-sec tv-history"${ui.historyOpen?.[task.id] ? ' open' : ''} data-history="${esc(task.id)}"><summary>${t`History`}</summary>${taskTrack(ctx, task)}</details></div>`;
+  return { title: task.title, meta: task.projectSlug || t('Rex Desk task'), back: 'tasks', top: true, feed: `<div class="page lt" data-lt="${esc(task.id)}">${main}${side}${del}</div>` };
 }
 // After an add box is redrawn, the new box gets the cursor and anything typed while the page was saving.
 const keepTyping = (old, selector) => { const box = document.querySelector(selector); if (!box) return; if (box !== old && old.value) box.value = old.value; box.focus(); };
@@ -533,7 +536,7 @@ export function initLocalTasks(ctx) {
       delete ui.picks?.['lt-status']; await refresh({ full: true });
     }
   };
-  const filterPick = { 'task-filter-state': 'taskState', 'task-filter-agent': 'taskAgent', 'task-filter-priority': 'taskPriority' };
+  const filterPick = { 'task-filter-project': 'taskProject', 'task-filter-state': 'taskState', 'task-filter-agent': 'taskAgent', 'task-filter-priority': 'taskPriority' };
   document.addEventListener('change', event => {
     const id = event.target.id, value = event.target.value;
     if (id === 'lt-status') void save({ status: value });

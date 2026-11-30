@@ -20,6 +20,13 @@ const face = (ctx, agent) => agent ? `<span class="tv-face" title="${ctx.esc(age
 const status = (ctx, task) => `<span class="tv-stat ${STATUS_TONE[task.status] || ''}">${ctx.esc(task.statusName || STATUS_WORD()[task.status] || task.status || '')}</span>`;
 const piecesOf = (all, task) => all.filter(item => item.parentTaskId === task.id).sort((a, b) => (Number(String(a.taskNumber).replace(/^L/, '')) || 0) - (Number(String(b.taskNumber).replace(/^L/, '')) || 0));
 const doneCount = list => list.filter(item => item.status === 'done').length;
+// The playbook step dots of one task (snap.taskSteps: [steps, current index, done]), the same steps the island and task page draw.
+export function stepDots(ctx, task) {
+  const info = ctx.ui.snap.taskSteps?.[task.id]; if (!info) return '<span class="tv-steps none"></span>';
+  const [total, index, done] = info, label = done ? t('Done') : index >= 0 ? t`Step ${index + 1} of ${total}` : t('Not on a step yet.');
+  const dot = i => `<i class="${done || i < index ? 'done' : i === index ? 'current' : ''}"></i>`;
+  return `<span class="tv-steps" role="img" aria-label="${ctx.esc(label)}" title="${ctx.esc(label)}">${Array.from({ length: total }, (_, i) => dot(i)).join('')}</span>`;
+}
 
 // The status chips over Lanes and Tree, plus Show done and Backlog (n).
 const CHIPS = () => [['', t('All')], ['in_progress', t('In progress')], ['todo', t('To do')], ['in_review', t('In review')], ['blocked', t('Blocked')]];
@@ -37,10 +44,10 @@ function laneCard(ctx, task, { all, agent, index, lane }) {
   const running = task.status === 'in_progress';
   const nextAt = Math.max(1, (ui.snap.lanes?.[lane] || []).map(id => all.find(item => item.id === id)).findLastIndex(item => item?.status === 'in_progress') + 1);
   const buttons = lane && index > 0 && !running ? `<span class="tv-acts">${index !== nextAt ? `<button type="button" class="btn small" data-action="lane-next" data-id="${esc(task.id)}">${t`Do next`}</button>` : ''}<button type="button" class="btn small" data-action="lane-now" data-id="${esc(task.id)}">${t`Do now`}</button></span>` : '';
-  return `<article class="tv-card${running ? ' live' : ''}${matches(ui, task) ? '' : ' dim'}" tabindex="0" draggable="true" data-open="task" data-id="${esc(task.id)}" data-lane-task="${esc(task.id)}" data-lane="${esc(lane)}" data-pos="${index + 1}">
-    <div class="tv-card-top"><b class="tv-title">${esc(task.title)}</b>${task.dueDate ? `<span class="tv-due">${esc(new Date(`${task.dueDate}T00:00`).toLocaleDateString(locale(), { month: 'short', day: 'numeric' }))}</span>` : ''}</div>
+  return `<article class="tv-card${running ? ' live' : ''}${matches(ui, task) ? '' : ' dim'}${ui.tvFocus === task.id ? ' focus' : ''}" draggable="true" data-id="${esc(task.id)}" data-lane-task="${esc(task.id)}" data-lane="${esc(lane)}" data-pos="${index + 1}">
+    <div class="tv-card-top"><button type="button" class="tv-title" data-open="task" data-id="${esc(task.id)}" title="#${esc(task.taskNumber)}">${esc(task.title)}</button>${task.dueDate ? `<span class="tv-due">${esc(new Date(`${task.dueDate}T00:00`).toLocaleDateString(locale(), { month: 'short', day: 'numeric' }))}</span>` : ''}</div>
     ${parent ? `<p class="tv-part">${t`part of ${esc(parent.title)}`}</p>` : ''}
-    <div class="tv-card-mid">${face(ctx, agent)}<span class="tnum">#${esc(task.taskNumber)}</span>${pieces.length ? `<span class="tv-count">${t`${doneCount(pieces)} of ${pieces.length}`}</span>` : ''}</div>
+    <div class="tv-card-mid">${face(ctx, agent)}${stepDots(ctx, task)}${pieces.length ? `<span class="tv-count">${t`${doneCount(pieces)} of ${pieces.length}`}</span>` : ''}</div>
     ${status(ctx, task)}
     ${pieces.length ? `<button type="button" class="tv-link" data-open="task" data-id="${esc(task.id)}">${pieces.length === 1 ? t('See the 1 piece') : t`See the ${pieces.length} pieces`}</button>` : ''}
     ${buttons}</article>`;
@@ -63,12 +70,12 @@ export function lanesHtml(ctx, local) {
 }
 
 // ---------- Tree ----------
-function treeRow(ctx, task, { all, depth, number, folded, agents, current = '' }) {
+function treeRow(ctx, task, { all, depth, number, folded, agents, current = '', unlink = false, lanes = {} }) {
   const { esc } = ctx, pieces = piecesOf(all, task), open = pieces.length && !folded.has(task.id);
   const fold = pieces.length ? `<button type="button" class="tv-fold" data-action="tv-fold" data-id="${esc(task.id)}" aria-expanded="${Boolean(open)}" aria-label="${open ? t('Fold') : t('Unfold')}"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="${open ? 'M4 6l4 4 4-4' : 'M6 4l4 4-4 4'}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : '<span class="tv-fold"></span>';
   const mark = task.status === 'done' ? '<svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M4 8.5l2.5 2.5L12 5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '';
-  const row = `<div class="tv-row d${Math.min(depth, 3)}${task.status === 'in_progress' ? ' live' : ''}${task.status === 'done' ? ' done' : ''}${task.id === current ? ' here' : ''}" role="treeitem" aria-level="${depth + 1}"${pieces.length ? ` aria-expanded="${Boolean(open)}"` : ''}>${fold}<span class="tv-num">${number}</span><span class="tv-dot ${STATUS_TONE[task.status] || ''}">${mark}</span><button type="button" class="tv-name" data-open="task" data-id="${esc(task.id)}"><span class="tnum">#${esc(task.taskNumber)}</span> ${esc(task.title)}</button>${face(ctx, agents.get(task.assignee))}<span class="tv-count">${pieces.length ? t`${doneCount(pieces)} of ${pieces.length}` : ''}</span>${status(ctx, task)}</div>`;
-  return row + (open ? pieces.map((piece, index) => treeRow(ctx, piece, { all, depth: depth + 1, number: index + 1, folded, agents, current })).join('') : '');
+  const row = `<div class="tv-row d${Math.min(depth, 3)}${task.status === 'in_progress' ? ' live' : ''}${task.status === 'done' ? ' done' : ''}${task.id === current ? ' here' : ''}" role="treeitem" aria-level="${depth + 1}"${pieces.length ? ` aria-expanded="${Boolean(open)}"` : ''}>${fold}<span class="tv-num">${number}</span><span class="tv-dot ${STATUS_TONE[task.status] || ''}">${mark}</span>${(lanes[task.assignee] || []).includes(task.id) ? `<button type="button" class="tv-name" data-action="tv-jump" data-id="${esc(task.id)}" title="#${esc(task.taskNumber)}">` : `<button type="button" class="tv-name" data-open="task" data-id="${esc(task.id)}" title="#${esc(task.taskNumber)}">`}${esc(task.title)}</button>${face(ctx, agents.get(task.assignee))}${stepDots(ctx, task)}<span class="tv-count">${pieces.length ? t`${doneCount(pieces)} of ${pieces.length}` : ''}</span>${status(ctx, task)}${unlink ? `<button type="button" class="ag-x tv-x" data-action="lt-sub-remove" data-id="${esc(task.id)}" aria-label="${t`Unlink this piece`}" title="${t`Unlink this piece`}"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>` : ''}</div>`;
+  return row + (open ? pieces.map((piece, index) => treeRow(ctx, piece, { all, depth: depth + 1, number: index + 1, folded, agents, current, lanes })).join('') : '');
 }
 export function treeHtml(ctx, local) {
   const { ui } = ctx, agents = agentsById(ui), folded = new Set(ui.tvFolded || []), lanes = ui.snap.lanes || {};
@@ -80,15 +87,15 @@ export function treeHtml(ctx, local) {
   for (const id of Object.keys(lanes).sort((a, b) => (a === 'main' ? -1 : b === 'main' ? 1 : String(agents.get(a)?.name || '').localeCompare(String(agents.get(b)?.name || ''))))) for (const taskId of lanes[id]) place.set(taskId, at++);
   roots.sort((a, b) => (place.get(a.id) ?? 1e9) - (place.get(b.id) ?? 1e9) || String(a.createdAt).localeCompare(String(b.createdAt)));
   if (!roots.length) return `<div class="empty tv-empty"><h2>${ui.tvStatus ? t('Nothing matches') : t('No tasks yet')}</h2><p>${ui.tvStatus ? t('Try another status above.') : t('Add a task in List. Pieces of a task (its subtasks) grow under it here.')}</p></div>`;
-  return `<p class="tv-hint">${t`Fold a branch with the arrow. Click a task to open it.`}</p><div class="tv-tree" role="tree">${roots.map((task, index) => treeRow(ctx, task, { all: local, depth: 0, number: index + 1, folded, agents })).join('')}</div>`;
+  return `<p class="tv-hint">${t`Fold a branch with the arrow. Click any task to jump to it in Lanes.`}</p><div class="tv-tree" role="tree">${roots.map((task, index) => treeRow(ctx, task, { all: local, depth: 0, number: index + 1, folded, agents, lanes })).join('')}</div>`;
 }
 
 // The pieces list on a task page: its subtasks as tree rows, under the step bar.
 export function piecesHtml(ctx, task, local) {
   const pieces = piecesOf(local, task), agents = agentsById(ctx.ui), folded = new Set(ctx.ui.tvFolded || []);
   const head = pieces.length ? t`Pieces of this task (${doneCount(pieces)} of ${pieces.length} done)` : t('Pieces of this task');
-  const rows = pieces.map((piece, index) => treeRow(ctx, piece, { all: local, depth: 0, number: index + 1, folded, agents })).join('');
-  return `<section class="lt-sec tv-pieces"><h3>${head}</h3>${pieces.length ? `<div class="tv-tree" role="tree">${rows}</div>` : `<p class="muted small">${t`No pieces yet. Split this task into smaller ones below; each gets its own agent and line.`}</p>`}
+  const rows = pieces.map((piece, index) => treeRow(ctx, piece, { all: local, depth: 0, number: index + 1, folded, agents, unlink: true })).join('');
+  return `<section class="lt-sec tv-pieces"><h3>${head}</h3>${pieces.length ? `<div class="tv-tree tv-unlink" role="tree">${rows}</div>` : `<p class="muted small">${t`No pieces yet. Split this task into smaller ones below; each gets its own agent and line.`}</p>`}
     <form class="lt-inline" data-lt-sub-add><input name="title" type="text" maxlength="200" placeholder="${t`Add a piece…`}" autocomplete="off" aria-label="${t`Add a piece`}"></form></section>`;
 }
 
@@ -115,9 +122,16 @@ export function wireLanes(ctx) {
     else if (action === 'tv-status') { event.stopPropagation(); ui.tvStatus = target.dataset.status; ctx.render(); }
     else if (action === 'tv-toggle') { event.stopPropagation(); ui[target.dataset.key] = !ui[target.dataset.key]; ctx.render(); }
     else if (action === 'tv-fold') { event.stopPropagation(); const set = new Set(ui.tvFolded || []); if (set.has(target.dataset.id)) set.delete(target.dataset.id); else set.add(target.dataset.id); ui.tvFolded = [...set]; ctx.render(); }
+    else if (action === 'tv-jump') {
+      event.stopPropagation(); const id = target.dataset.id; ui.taskView = 'lanes'; saveView('lanes'); ui.tvFocus = id; ui.tvStatus = ''; ctx.render();
+      requestAnimationFrame(() => { const card = document.querySelector(`.tv-card[data-lane-task="${CSS.escape(id)}"]`); card?.scrollIntoView({ block: 'center', inline: 'center' }); card?.querySelector('.tv-title')?.focus({ preventScroll: true }); });
+      setTimeout(() => { if (ui.tvFocus === id) { ui.tvFocus = ''; document.querySelector('.tv-card.focus')?.classList.remove('focus'); } }, 2400);
+    }
     else if (action === 'lane-now' || action === 'lane-next') { event.stopPropagation(); void laneMove(ctx, target.dataset.id, { action: action === 'lane-now' ? 'now' : 'next' }); }
   }, true);
-  document.addEventListener('keydown', event => { const card = event.target.closest?.('.tv-card'); if (card && event.target === card && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); card.click(); } });
+  // The card's title is a button: Tab reaches it and Enter opens the task page.
+  // The task page's History stays open or closed across refreshes.
+  document.addEventListener('toggle', event => { const box = event.target; if (!box?.dataset?.history) return; ui.historyOpen = { ...ui.historyOpen, [box.dataset.history]: box.open }; }, true);
   // Drag a card inside its line to set its place, or onto another agent's line to move it there.
   let dragged = null;
   document.addEventListener('dragstart', event => { const card = event.target.closest?.('[data-lane-task]'); if (!card) return; dragged = card.dataset.laneTask; card.classList.add('dragging'); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', dragged); });
