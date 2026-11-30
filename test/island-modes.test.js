@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { createApp } from '../src/server.js';
+import { webkitTurn, still } from './webkit-turn.js';
 
 // The phone island in Apple's three presentations: compact around the camera, minimal (a circle of its own beside it when
 // more than one thing is going on) and expanded (a tap or a long press grows the card out of the camera's shape). None of it
@@ -27,10 +28,11 @@ async function withApp(run) {
   const touch = () => app.store.put('run', 'chat', { ...app.store.get('run', 'chat'), activity: { verb: `Editing ${Math.random()}`, at: new Date().toISOString() } });
   const tasks = count => { work.tasks = count; touch(); };
   const ask = state => { app.store.put('interaction', 'ask1', { id: 'ask1', runId: 'chat', kind: 'approval', state, title: 'Push the fix?', request: { requestedSchema: { properties: {} } }, createdAt: at }); touch(); };
-  const browser = await webkit.launch();
-  try { await run({ tasks, ask, browser, base: `http://127.0.0.1:${app.server.address().port}` }); }
+  // The browser starts inside try: when it cannot start (CI once had no WebKit), the app still closes and the file exits instead of hanging.
+  let browser, release;
+  try { release = await webkitTurn(); browser = await webkit.launch(); await run({ tasks, ask, browser, base: `http://127.0.0.1:${app.server.address().port}` }); }
   finally {
-    await browser.close(); await app.close?.();
+    await browser?.close().catch(() => {}); await app.close?.(); release?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
     try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ }
   }
@@ -82,10 +84,11 @@ const look = page => page.evaluate(() => {
     focus: document.activeElement?.id || '', draft: document.getElementById('draft')?.value, feed: Math.round(document.getElementById('feed').getBoundingClientRect().top) };
 });
 const near = (actual, expected, label) => { for (const [key, value] of Object.entries(expected)) assert.ok(Math.abs(actual?.[key] - value) <= 1, `${label}: ${key} is ${actual?.[key]}, wanted ${value} (${JSON.stringify(actual)})`); };
-const settle = page => page.waitForTimeout(900);
+// Waits for the island to finish moving instead of a fixed time, which a busy computer overruns.
+const settle = page => still(page);
 const press = async (page, selector, hold) => { const r = await page.locator(selector).boundingBox(); await page.mouse.move(r.x + 12, r.y + r.height / 2); await page.mouse.down(); await page.waitForTimeout(hold); };
 
-test('an iPhone with a Dynamic Island: compact, minimal and expanded grow from the camera and never take the focus', { timeout: 240000 }, async () => {
+test('an iPhone with a Dynamic Island: compact, minimal and expanded grow from the camera and never take the focus', { timeout: 600000 }, async () => {
   await withApp(async ({ tasks, ask, browser, base }) => {
     tasks(0);
     const page = await open(browser, base);
@@ -189,7 +192,7 @@ test('an iPhone with a Dynamic Island: compact, minimal and expanded grow from t
   });
 });
 
-test('reduced motion: no growing or shrinking', { timeout: 120000 }, async () => {
+test('reduced motion: no growing or shrinking', { timeout: 600000 }, async () => {
   await withApp(async ({ tasks, browser, base }) => {
     const page = await open(browser, base, { motion: 'reduce' });
     await page.waitForSelector('#island .isl-prog-pill', { timeout: 30000 });
@@ -201,7 +204,7 @@ test('reduced motion: no growing or shrinking', { timeout: 120000 }, async () =>
   });
 });
 
-test('phones with no Dynamic Island never pretend to have one, and keep the three shapes', { timeout: 240000 }, async () => {
+test('phones with no Dynamic Island never pretend to have one, and keep the three shapes', { timeout: 600000 }, async () => {
   await withApp(async ({ tasks, browser, base }) => {
     const shapes = [
       { name: 'notch', width: 390, height: 844, sat: 47, camera: 'notch', pill: 20 },

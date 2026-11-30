@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { createApp } from '../src/server.js';
+import { webkitTurn, still } from './webkit-turn.js';
 
 // The small circle of the phone island may look tiny, but a finger needs at least 44 by 44 px: invisible padding around it adds
 // that without changing its size, its place or the page. And a desktop pinch zoom must not move the island, while a phone
@@ -24,10 +25,11 @@ async function withApp(run) {
   app.store.event('chat', 'human-message', { text: 'Fix the phone chat' }, true);
   app.store.event('chat', 'agent-text', { text: 'Looking at it now.' }, true);
   app.desk.progress = () => [0, 1].map(index => ({ taskId: `t${index}`, number: index + 1, title: index ? 'Write the guide' : 'Fix login', agentId: 'main', runId: 'chat', stepId: 'build', round: 1, activity: { verb: 'Editing', at }, changedAt: 'build', playbook: { steps: STEPS } }));
-  const browser = await webkit.launch();
-  try { await run({ browser, base: `http://127.0.0.1:${app.server.address().port}` }); }
+  // The browser starts inside try: when it cannot start (CI once had no WebKit), the app still closes and the file exits instead of hanging.
+  let browser, release;
+  try { release = await webkitTurn(); browser = await webkit.launch(); await run({ browser, base: `http://127.0.0.1:${app.server.address().port}` }); }
   finally {
-    await browser.close(); await app.close?.();
+    await browser?.close().catch(() => {}); await app.close?.(); release?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
     try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ }
   }
@@ -67,7 +69,7 @@ const shapes = [
   { name: 'iphone-safari-tab', width: 393, height: 750, sat: 0, slim: true },
 ];
 
-test('the small circle has a tap area of at least 44 by 44 and keeps its size, place and the page', { timeout: 240000 }, async () => {
+test('the small circle has a tap area of at least 44 by 44 and keeps its size, place and the page', { timeout: 600000 }, async () => {
   await withApp(async ({ browser, base }) => {
     for (const shape of shapes) {
       const page = await open(browser, base, shape);
@@ -95,7 +97,7 @@ test('the small circle has a tap area of at least 44 by 44 and keeps its size, p
   });
 });
 
-test('pinch zoom on a desktop does not move the island, while a phone keyboard still does', { timeout: 240000 }, async () => {
+test('pinch zoom on a desktop does not move the island, while a phone keyboard still does', { timeout: 600000 }, async () => {
   await withApp(async ({ browser, base }) => {
     const pan = page => page.evaluate(() => {
       Object.defineProperty(visualViewport, 'offsetTop', { configurable: true, get: () => 120 });

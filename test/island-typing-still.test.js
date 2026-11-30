@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { createApp } from '../src/server.js';
+import { webkitTurn, still as settled } from './webkit-turn.js';
 
 // On the phone the island updated while the person typed and an agent worked. An island update may only patch the island's own
 // elements: the message box keeps its focus, caret and text, nothing outside the island is replaced or restyled, and the
@@ -24,10 +25,11 @@ async function withApp(run) {
   const work = { step: 'understand', verb: 'Reading', tasks: 1 };
   app.desk.progress = () => Array.from({ length: work.tasks }, (_, index) => ({ taskId: `t${index}`, number: index + 1, title: 'Fix login', agentId: 'main', runId: 'chat', stepId: work.step, round: 1, activity: { verb: work.verb, at: new Date().toISOString() }, changedAt: `${work.step}${work.verb}`, playbook: { steps: STEPS } }));
   const change = next => { Object.assign(work, next); app.store.put('run', 'chat', { ...app.store.get('run', 'chat'), activity: { verb: work.verb, at: new Date().toISOString() } }); };
-  const browser = await webkit.launch();
-  try { await run({ app, change, browser, dir, base: `http://127.0.0.1:${app.server.address().port}` }); }
+  // The browser starts inside try: when it cannot start (CI once had no WebKit), the app still closes and the file exits instead of hanging.
+  let browser, release;
+  try { release = await webkitTurn(); browser = await webkit.launch(); await run({ app, change, browser, dir, base: `http://127.0.0.1:${app.server.address().port}` }); }
   finally {
-    await browser.close(); await app.close?.();
+    await browser?.close().catch(() => {}); await app.close?.(); release?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
     try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ }
   }
@@ -37,23 +39,24 @@ async function openChat(browser, base, { width = 393, height = 852, sat = 0, sta
   const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, userAgent: IPHONE, bypassCSP: true });
   if (standalone) await context.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
   const page = await context.newPage();
-  await page.goto(`${base}/#/run/chat`);
+  await page.goto(`${base}/#/run/chat`, { timeout: 90000 });
   // A real phone's top inset is faked through the same --sat property the page reads.
   await page.addStyleTag({ content: `:has(>.tour-card){display:none!important}html{--sat:${sat}px!important}.stage-head{margin-top:${sat}px}` });
-  await page.waitForSelector('#draft', { timeout: 15000 });
-  await page.waitForFunction(() => document.querySelector('#feed-inner')?.textContent.includes('Looking at it now.'), null, { timeout: 15000 });
-  await page.waitForSelector('.isl-prog-pill', { timeout: 15000 });
+  await page.waitForSelector('#draft', { timeout: 30000 });
+  await page.waitForFunction(() => document.querySelector('#feed-inner')?.textContent.includes('Looking at it now.'), null, { timeout: 30000 });
+  await page.waitForSelector('.isl-prog-pill', { timeout: 30000 });
   await page.evaluate(() => dispatchEvent(new Event('resize')));
-  await page.waitForTimeout(1200);
+  await settled(page);
   return page;
 }
 
-test('typing on a phone while the island changes step and activity keeps focus, caret and text, and replaces nothing outside the island', async () => {
+test('typing on a phone while the island changes step and activity keeps focus, caret and text, and replaces nothing outside the island', { timeout: 600000 }, async () => {
   await withApp(async ({ app, change, browser, base, dir }) => {
     const page = await openChat(browser, base);
     await page.locator('#draft').tap();
     await page.keyboard.insertText('Start. ');
-    await page.waitForTimeout(1600);
+    // The page finishes its first loads before watching starts, so only what the island does is counted.
+    await settled(page, { quiet: 1500 });
     await page.evaluate(() => {
       const outside = node => !(node.nodeType === 1 ? node : node.parentElement)?.closest('.island-dock');
       window.__draft = document.getElementById('draft'); window.__pill = document.querySelector('#island .isl-prog-pill');
@@ -70,14 +73,14 @@ test('typing on a phone while the island changes step and activity keeps focus, 
     const changes = [{ step: 'plan', verb: 'Editing' }, { step: 'build', verb: 'Testing' }, { verb: 'Searching' }, { step: 'review', verb: 'Reading' }, { step: 'build', verb: 'Editing' }];
     const words = 'This is a long message typed on the phone while the agent works through its steps and the island keeps changing'.split(' ');
     let typed = 'Start. ', next = 0;
-    const steps = [];
+    const steps = [], wanted = ['Plan', 'Build', 'Build', 'Review', 'Build'];
     for (const [index, word] of words.entries()) {
       for (const letter of `${word} `) { await page.keyboard.insertText(letter); await page.waitForTimeout(25); }
       typed += `${word} `;
       // The person pauses mid-sentence: this is when the held back update lands.
-      if (index % 4 === 3 && next < changes.length) { change(changes[next++]); await page.waitForTimeout(2200); steps.push(await page.evaluate(() => document.querySelector('#island .pbt-step.current .pbt-name')?.textContent)); }
+      if (index % 4 === 3 && next < changes.length) { change(changes[next++]); await page.waitForFunction(name => document.querySelector('#island .pbt-step.current .pbt-name')?.textContent === name, wanted[next - 1], { timeout: 15000 }).catch(() => {}); steps.push(await page.evaluate(() => document.querySelector('#island .pbt-step.current .pbt-name')?.textContent)); }
     }
-    assert.deepEqual(steps, ['Plan', 'Build', 'Build', 'Review', 'Build'], 'the island followed every step change');
+    assert.deepEqual(steps, wanted, 'the island followed every step change');
     const seen = await page.evaluate(() => ({
       sameBox: document.getElementById('draft') === window.__draft, focused: document.activeElement === window.__draft,
       value: window.__draft.value, caret: window.__draft.selectionStart, blur: window.__blur, replaced: window.__replaced, rootStyle: window.__rootStyle,
@@ -126,7 +129,7 @@ test('typing on a phone while the island changes step and activity keeps focus, 
   });
 });
 
-test('on every phone shape the pill is at the very top, takes no row and covers no header button or first message', async () => {
+test('on every phone shape the pill is at the very top, takes no row and covers no header button or first message', { timeout: 600000 }, async () => {
   await withApp(async ({ browser, base }) => {
     const shapes = [
       { name: 'iPhone Pro, installed', width: 393, height: 852, sat: 59, standalone: true, top: [10, 12] },
