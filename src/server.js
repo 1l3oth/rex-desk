@@ -23,7 +23,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { inspectRepository, pickRepositoryFolder, cloneRepository, discoverRepositories } from './repositories.js';
 import { githubAccounts, startGithubLogin, cancelGithubLogin, switchGithubAccount } from './github.js';
-import { autostartStatus, setAutostart } from './autostart.js';
+import { autostartStatus, repairAutostart, setAutostart } from './autostart.js';
 import { issueBranch } from './branches.js';
 import { profileEnvironment, discoverProfiles } from './agents.js';
 import { kindOf, mimeOf } from './files.js';
@@ -70,7 +70,7 @@ let ffmpegChecked;
 function ffmpegPath() {
   if (ffmpegChecked !== undefined) return ffmpegChecked;
   const candidate = process.env.REX_FFMPEG || 'ffmpeg';
-  try { execFileSync(candidate, ['-version'], { stdio: 'ignore' }); ffmpegChecked = candidate; } catch { ffmpegChecked = ''; }
+  try { execFileSync(candidate, ['-version'], { stdio: 'ignore', windowsHide: true }); ffmpegChecked = candidate; } catch { ffmpegChecked = ''; }
   return ffmpegChecked;
 }
 import { ORBIT_URL, orbitDeviceStart, orbitDevicePoll } from './orbit.js';
@@ -359,7 +359,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       const inFile = `${tmp}.oga`, wavFile = `${tmp}.wav`;
       try {
         writeFileSync(inFile, ogg);
-        execFileSync(ffmpeg, ['-y', '-i', inFile, '-ar', '16000', '-ac', '1', '-f', 'wav', wavFile], { stdio: 'ignore' });
+        execFileSync(ffmpeg, ['-y', '-i', inFile, '-ar', '16000', '-ac', '1', '-f', 'wav', wavFile], { stdio: 'ignore', windowsHide: true });
         const wav = readFileSync(wavFile);
         if (voice.status().installed) return await voice.transcribe(wav, language);
         if (desk.jev.apiKey()) return await transcribeGemini(wav, language, desk.jev.apiKey());
@@ -1806,7 +1806,8 @@ async function startReplacement(port) {
     // WMI starts it with the user's plain environment, so the folders and the installed app's details this server was given are passed on.
     const carry = ['REX_DATA_DIR', 'REX_DESK_MEMORY', 'REX_DESK_VERSION', 'REX_DESK_EXE', 'REX_DESK_LINKS', 'REX_CLONE_DIR', 'REX_NO_AUTO_PULL', 'TEMP', 'TMP'].filter(name => process.env[name]).map(name => `set "${name}=${process.env[name]}"&& `).join('');
     const command = `cmd.exe /c "${carry}set REX_RESTART_AFTER=${process.pid}&& set PORT=${port}&& "${process.execPath}" src/server.js >> "${log}" 2>&1"`;
-    const script = `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '${command.replaceAll("'", "''")}'; CurrentDirectory = '${root.replaceAll("'", "''")}' }; exit $r.ReturnValue`;
+    // ShowWindow 0: without it Windows shows the new server's console, a window that stays as long as Rex Desk runs.
+    const script = `$s = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }; $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '${command.replaceAll("'", "''")}'; CurrentDirectory = '${root.replaceAll("'", "''")}'; ProcessStartupInformation = $s }; exit $r.ReturnValue`;
     await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 30000 });
     return;
   }
@@ -1820,6 +1821,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   process.on('unhandledRejection', error => console.error(`Unhandled: ${error?.stack || error}`));
   const app = await createApp({ catchUp: true });
   console.log(`Rex Desk: ${app.address}\nMCP: ${app.address}/mcp\n${app.store ? `Keys and history stay in ${app.store.directory}` : 'Locked: sign in from the dashboard.'}`);
+  // The person's own Rex Desk (its fixed address) rewrites sign-in entries that an older version saved with a visible window.
+  if (new URL(app.address).port === '4317') {
+    void new Anywhere({ root, dataRoot: root }).repair().catch(() => {});
+    void repairAutostart(root).catch(() => {});
+  }
   let closing = false;
   const shutdown = async () => { if (closing) return; closing = true; await app.close(); process.exit(0); };
   process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);

@@ -18,4 +18,6 @@ for (const name of Object.keys(process.env)) if (/^REX_/i.test(name)) delete pro
 
 const mine = mkdtempSync(path.join(os.tmpdir(), 'rex-desk-run-'));
 for (const name of ['TMPDIR', 'TMP', 'TEMP']) process.env[name] = mine;
+// Settings can turn "Start at sign-in" on and off, and that is a file under APPDATA: tests must never touch the person's own.
+process.env.APPDATA = mine;
 process.on('exit', () => { try { rmSync(mine, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch { /* a file still in use: the next run's cleanup takes it */ } });
