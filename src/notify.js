@@ -19,17 +19,28 @@ const SCRIPT = [
   '$t = [Security.SecurityElement]::Escape($env:REX_TOAST_TITLE); $b = [Security.SecurityElement]::Escape($env:REX_TOAST_BODY)',
   '$xml = New-Object Windows.Data.Xml.Dom.XmlDocument',
   '$audio = if ($env:REX_TOAST_SOUND) { "<audio src=\'ms-winsoundevent:Notification." + $env:REX_TOAST_SOUND + "\'/>" } else { "<audio silent=\'true\'/>" }',
-  '$xml.LoadXml("<toast><visual><binding template=\'ToastGeneric\'><text>$t</text><text>$b</text></binding></visual>$audio</toast>")',
+  '$open = if ($env:REX_TOAST_LINK) { " activationType=\'protocol\' launch=\'" + [Security.SecurityElement]::Escape($env:REX_TOAST_LINK) + "\'" } else { \'\' }',
+  '$xml.LoadXml("<toast$open><visual><binding template=\'ToastGeneric\'><text>$t</text><text>$b</text></binding></visual>$audio</toast>")',
   "$id = if ($env:REX_TOAST_APP) { $env:REX_TOAST_APP } else { '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe' }",
   '[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show([Windows.UI.Notifications.ToastNotification]::new($xml))',
 ].join('; ');
 // The installed desktop app's id in Windows (its Start menu entry), so a toast shows Rex Desk's name and logo.
 export const TOAST_APP = 'com.rexdesk.desktop';
-export function windowsToast(title, body, { sound = 'Default' } = {}) {
+// Where a click on the toast goes, as a link the desktop app opens (desktop/src-tauri/src/link.rs): a task, Work, Needs
+// you or a chat. The app says it can take these links by naming their scheme in REX_DESK_LINKS; without that (a source
+// checkout, an older app) the toast carries no link, because Windows would have nothing to open it with.
+export function toastLink(target, scheme = process.env.REX_DESK_LINKS || '') {
+  if (!/^[a-z][a-z0-9.-]{1,30}$/.test(scheme)) return '';
+  const type = /^(task|work|inbox|main|run|room|notices)$/.test(target?.type || '') ? target.type : '';
+  const id = ['task', 'run', 'room'].includes(type) && target.id ? encodeURIComponent(target.id).replace(/[!'()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`) : '';
+  // With no screen to name, the click still brings the window to the front.
+  return `${scheme}://open${type ? `/${type}` : ''}${id ? `/${id}` : ''}`;
+}
+export function windowsToast(title, body, { sound = 'Default', target = null } = {}) {
   if (process.platform === 'darwin') { macNotice(title, body, sound); return; }
   if (process.platform !== 'win32') return;
   execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', SCRIPT],
-    { windowsHide: true, timeout: 15000, env: { ...process.env, REX_TOAST_TITLE: clip(title, 100), REX_TOAST_BODY: clip(body, 220), REX_TOAST_APP: process.env.REX_DESK_EXE ? TOAST_APP : '', REX_TOAST_SOUND: /^(Default|IM|Mail|Reminder|SMS)$/.test(sound) ? sound : '' } }, () => {});
+    { windowsHide: true, timeout: 15000, env: { ...process.env, REX_TOAST_TITLE: clip(title, 100), REX_TOAST_BODY: clip(body, 220), REX_TOAST_APP: process.env.REX_DESK_EXE ? TOAST_APP : '', REX_TOAST_LINK: toastLink(target), REX_TOAST_SOUND: /^(Default|IM|Mail|Reminder|SMS)$/.test(sound) ? sound : '' } }, () => {});
 }
 
 // A Mac notification. Title and text travel as arguments to a fixed script, so nothing in them runs.
@@ -157,7 +168,7 @@ export class Notifier {
     if (alert && this.webPush && (prefs.push.always || !this.focused()) && this.enabled()) void this.webPush.send({ source, kind, title, body, target, preview: prefs.preview }).catch(() => {});
     if (!alert || !prefs.windows || !this.enabled() || this.focused()) return notice;
     const now = Date.now(); if (now - this.lastAt < this.minGapMs) return notice; this.lastAt = now;
-    this.show(title, prefs.preview ? body : 'Open Rex Desk to read it.', { sound: prefs.sound ? (kind === 'ask' || kind === 'mention' ? 'Reminder' : kind === 'failed' ? 'Default' : 'IM') : '' }); return notice;
+    this.show(title, prefs.preview ? body : 'Open Rex Desk to read it.', { target, sound: prefs.sound ? (kind === 'ask' || kind === 'mention' ? 'Reminder' : kind === 'failed' ? 'Default' : 'IM') : '' }); return notice;
   }
   // A work report (reports.js): kept in the list like any notification, and sent on the channels the person switched on in
   // Settings, Notifications. Quiet hours, Do not disturb and a muted chat keep it silent. Reports are grouped before they get
@@ -174,7 +185,7 @@ export class Notifier {
       if (this.webPush) void this.webPush.send({ source, kind, title, body, target, preview: prefs.preview }).catch(() => {});
     }
     if (prefs.report.telegram) void Promise.resolve(this.telegram?.(agentId, agentName || 'Rex Desk', `${title}\n${text}`)).catch(() => {});
-    if (prefs.report.desktop && !focused) this.show(title, text, { sound: prefs.sound ? (kind === 'failed' ? 'Default' : 'IM') : '' });
+    if (prefs.report.desktop && !focused) this.show(title, text, { target, sound: prefs.sound ? (kind === 'failed' ? 'Default' : 'IM') : '' });
     return notice;
   }
   async push({ kind = 'reply', title, body, test = false }) {

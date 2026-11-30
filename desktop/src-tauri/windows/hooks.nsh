@@ -370,6 +370,11 @@ FunctionEnd
     RMDir /r "$INSTDIR\payload.old"
     Delete "$INSTDIR\payload.pending"
     !insertmacro RexNote "finished: the new version is in place"
+    ; A click on a Rex Desk notification opens rexdesk://open/...: Windows starts Rex Desk with that link, and the running
+    ; window takes it (src/link.rs). Per user, like the install itself.
+    WriteRegStr HKCU "Software\Classes\rexdesk" "" "URL:Rex Desk"
+    WriteRegStr HKCU "Software\Classes\rexdesk" "URL Protocol" ""
+    WriteRegStr HKCU "Software\Classes\rexdesk\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
     System::Call 'kernel32::ReleaseMutex(p $RexSwapLock)'
     System::Call 'kernel32::CloseHandle(p $RexSwapLock)'
   ${Else}
@@ -396,5 +401,12 @@ FunctionEnd
     System::Call 'kernel32::CloseHandle(p $RexSwapLock)'
     SetErrorLevel 2
     !insertmacro RexStop "$RexLine"
+  ${EndIf}
+!macroend
+
+; The notification link goes with the program. An update removes nothing here: it writes the link again once it is done.
+!macro NSIS_HOOK_POSTUNINSTALL
+  ${If} $UpdateMode <> 1
+    DeleteRegKey HKCU "Software\Classes\rexdesk"
   ${EndIf}
 !macroend

@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod link;
 mod payload_swap;
 
 use std::{
@@ -43,6 +44,32 @@ fn fix_size(window: &tauri::WebviewWindow) {
 }
 
 const ADDRESS: &str = "127.0.0.1:4317";
+// A notification's link that arrived before Rex Desk's own page was on screen: it opens with that page.
+static PENDING_LINK: Mutex<Option<link::Target>> = Mutex::new(None);
+
+// A click on a Rex Desk notification starts the program with its link. The window comes to the front on that screen; while
+// the start page is up (Rex Desk is starting or restarting) the screen is kept for when the server answers. On Windows the
+// second start hands its right to come to the front to this window (the single instance plugin).
+fn open_from_args(app: &tauri::AppHandle, args: &[String]) {
+    show_window(app);
+    let Some(target) = link::from_args(args) else { return };
+    let Some(window) = app.get_webview_window("main") else { return };
+    let on_rex_desk = window.url().map(|url| url.scheme() == "http" && url.host_str() == Some("127.0.0.1")).unwrap_or(false);
+    if on_rex_desk {
+        if let Some(script) = target.script() { let _ = window.eval(&script); }
+    } else if let Ok(mut pending) = PENDING_LINK.lock() {
+        *pending = Some(target);
+    }
+}
+
+// Rex Desk's page, on the screen a waiting notification asked for.
+fn home_url(runtime: &Runtime) -> tauri::Url {
+    let mut url = server_url(runtime);
+    if let Some(target) = PENDING_LINK.lock().ok().and_then(|mut pending| pending.take()) {
+        url.set_fragment(target.fragment().as_deref());
+    }
+    url
+}
 static OPENED: AtomicUsize = AtomicUsize::new(0);
 // How solid the window is, in percent (Settings, General: See-through window). Never below 20, so it never disappears.
 static SOLID: AtomicUsize = AtomicUsize::new(100);
@@ -457,6 +484,10 @@ fn start_server(runtime: &Runtime) -> std::io::Result<Child> {
         .stdin(std::process::Stdio::null())
         .stdout(log_file(runtime, "server.log")?)
         .stderr(log_file(runtime, "server-error.log")?);
+    if cfg!(windows) && runtime.bundled {
+        // The installer registers this link type (windows/hooks.nsh), so a notification may open a screen (src/notify.js).
+        command.env("REX_DESK_LINKS", link::SCHEME);
+    }
     if runtime.bundled {
         // The server writes server.version itself once it listens, so the file always names the server that answers.
         command.env("REX_DESK_VERSION", env!("CARGO_PKG_VERSION"));
@@ -616,7 +647,7 @@ fn main() {
     }
     tauri::Builder::default()
         // Opening Rex Desk again brings the existing window back instead of starting a second copy.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| open_from_args(app, &args)))
         .invoke_handler(tauri::generate_handler![restart_server, startup_error])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -684,6 +715,10 @@ fn main() {
                 }
             });
             let home = window.url().ok();
+            // Started by a click on a notification while the window was not running.
+            if let (Some(target), Ok(mut pending)) = (link::from_args(&std::env::args().collect::<Vec<_>>()), PENDING_LINK.lock()) {
+                *pending = Some(target);
+            }
             thread::spawn(move || {
                 let fail = |message: String| { set_error(&message); let _ = window.eval(&format!("showError({message:?})")); };
                 let runtime = match runtime_with(true) {
@@ -704,7 +739,7 @@ fn main() {
                         return fail(error);
                     }
                 }
-                let _ = window.navigate(server_url(&runtime));
+                let _ = window.navigate(home_url(&runtime));
                 // Watchdog: when the server stops answering for about 8 seconds (longer than a self-update handover), the window
                 // shows the app's own page with a Restart button and the app starts the server again by itself. When the server
                 // answers again, the window goes back to Rex Desk.
@@ -716,7 +751,7 @@ fn main() {
                         down = 0;
                         if away {
                             away = false;
-                            let _ = window.navigate(server_url(&runtime));
+                            let _ = window.navigate(home_url(&runtime));
                         }
                         continue;
                     }

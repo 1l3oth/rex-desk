@@ -158,8 +158,24 @@ async function savePref(ctx, name, value) {
   const [group, key] = name.split('.'), data = key ? { [group]: { [key]: value } } : { [group]: value };
   try { await ctx.api('/notices/prefs', { method: 'POST', data }); await ctx.refresh(); } catch (error) { ctx.toast(error.message, true); }
 }
+// One way to a notice's screen, for a click in the list or on a pop-up, and for a click on the desktop notification (the
+// desktop app calls window.__rexOpenLink with what the notification named). It only ever moves to a screen.
+async function goTo(ctx, type, id = '') {
+  // A test notification points at the list itself.
+  if (type === 'notices') { if (!pane) toggleNoticePane(ctx); await ctx.refresh(); return; }
+  closeNoticePane(); ctx.open(type, id);
+}
+export async function openFromLink(ctx, type, encoded = '') {
+  if (!ctx || !/^(task|work|inbox|main|run|room|notices)$/.test(type)) return;
+  let id = ''; try { id = decodeURIComponent(encoded); } catch { return; }
+  // Settings or the list would cover the screen asked for.
+  document.querySelector('.dialog-back.settings')?.remove(); document.querySelector('.nt-stack')?.replaceChildren();
+  void ctx.api('/notices/read', { method: 'POST', data: { key: `${type}:${id}` } }).catch(() => {});
+  await goTo(ctx, type, id);
+}
+if (typeof window !== 'undefined') window.__rexOpenLink = (type, id) => { void openFromLink(window.__rexCtx, type, id); };
 export async function noticesAction(ctx, action, target) {
-  const { api, ui, refresh, open } = ctx, prefs = ui.snap.notices?.prefs || {};
+  const { api, ui, refresh } = ctx, prefs = ui.snap.notices?.prefs || {};
   if (action === 'nt-panel') { toggleNoticePane(ctx); return; }
   if (action === 'nt-settings') { closeNoticePane(); ctx.openSettings('notify'); return; }
   if (action === 'nt-filter') { ui.noticeFilter = target.dataset.tab; drawPane(ctx); return; }
@@ -188,9 +204,7 @@ export async function noticesAction(ctx, action, target) {
   if (action === 'nt-read') { await api('/notices/read', { method: 'POST', data: { key: target.dataset.key } }).catch(() => {}); target.closest('.nt-pop')?.remove(); await refresh(); return; }
   if (action === 'nt-open') {
     await api('/notices/read', { method: 'POST', data: { key: target.dataset.key } }).catch(() => {}); target.closest('.nt-pop')?.remove();
-    // A test notification points at the list itself.
-    if (target.dataset.type === 'notices') { if (!pane) toggleNoticePane(ctx); await refresh(); return; }
-    closeNoticePane(); open(target.dataset.type === 'inbox' ? 'inbox' : target.dataset.type, target.dataset.id || '');
+    await goTo(ctx, target.dataset.type, target.dataset.id || '');
   }
 }
 document.addEventListener('change', event => {
