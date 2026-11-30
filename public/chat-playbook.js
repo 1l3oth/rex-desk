@@ -109,6 +109,18 @@ export function taskTrack(ctx, task) {
   return `<section class="tp-sec tp-track"><div class="tp-track-head"><h3>${t`Progress`}</h3>${edit}</div>${track}${caption}${log}</section>`;
 }
 
+// The step bar on top of a task page (L127): the same track the island draws (renderTrack), with this task's place on it. A task
+// with no step yet shows every step quietly; a finished task shows every step done.
+export function taskBar(ctx, task) {
+  const book = ctx.ui.taskPlaybook, slug = String(task.projectSlug || '');
+  if (!book || String(book.slug || '').toLowerCase() !== slug.toLowerCase().replace(/[^a-z0-9._-]/g, '') || !(book.steps || []).length) return '';
+  const steps = book.steps, done = task.status === 'done', stepId = done ? '' : steps.some(step => step.id === task.step) ? task.step : '';
+  const state = done ? { stepId: steps.at(-1).id } : stepId ? { stepId, round: task.stepRound } : { definition: true };
+  let html = renderTrack(book, state, ctx.esc);
+  if (done) html = html.replace('pbt-step current" aria-current="step"', 'pbt-step done" data-done="1"');
+  return `<div class="tp-bar">${html}</div>`;
+}
+
 // Center the current step on a narrow pane, after a render. Called from chat.js afterRender. Only the step row scrolls, sideways:
 // scrollIntoView would also move the page, pulling a person who scrolled down back up on every refresh.
 export function centerTrack(root = document) {

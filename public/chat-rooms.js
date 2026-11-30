@@ -11,7 +11,8 @@ import { collectShared, sharedTabsHtml, sharedCount, attachedFiles } from '/chat
 import { chatPins } from '/chat-pins.js';
 import { toolLine, changeHtml, terminalHtml } from '/chat-activity.js';
 import { AVATARS } from '/avatars.js';
-import { taskTrack } from '/chat-playbook.js';
+import { taskTrack, taskBar } from '/chat-playbook.js';
+import { tasksView, viewSwitch, chipsHtml, lanesHtml, treeHtml, piecesHtml, lineBoxHtml, laneMove } from '/chat-lanes.js';
 // Rooms (group chats with agents) and Tasks. Both are their own screens, apart from the main agent.
 const WORKING = ['starting', 'running', 'queued', 'verifying'];
 // A round picture: the room's own image, or its initials on a colour taken from its name.
@@ -342,9 +343,16 @@ export function tasksStage(ctx) {
   const filters = pickerHtml(ctx, { id: 'task-filter-state', label: t('Status'), value: state, compact: true, items: [{ value: 'open', label: t('Open tasks') }, { value: 'done', label: t('Done tasks') }, { value: 'all', label: t('All tasks') }] })
     + pickerHtml(ctx, { id: 'task-filter-agent', label: t('Agent'), value: agentPick, compact: true, searchable: agents.length > 6, items: [{ value: '', label: t('Any agent') }, { value: 'none', label: t('No agent') }, ...agents.map(agent => ({ value: agent.id, label: agent.name, hint: agent.projectSlug }))] })
     + pickerHtml(ctx, { id: 'task-filter-priority', label: t('Priority'), value: priorityPick, compact: true, items: [{ value: '', label: t('Any priority') }, ...PRIORITY.map(([value, label]) => ({ value, label }))] });
-  const openEverything = everything.filter(task => task.status !== 'done').length;
+  const openEverything = everything.filter(task => task.status !== 'done').length, view = tasksView(ui);
+  // Lanes and Tree (L127): Rex Desk tasks only, full width, with their own status chips; the search box still narrows them.
+  if (view !== 'list') {
+    const local = (ui.snap.tasks || []).filter(task => task.local && !task.demo), found = local.filter(task => !needle || `${task.taskNumber} ${task.title} ${(task.tags || []).join(' ')}`.toLowerCase().includes(needle));
+    return { title: t('Tasks'), meta: openEverything === 1 ? t('1 task') : t`${openEverything} tasks`, top: true,
+      members: `<div class="members tbar tk-bar"><input id="task-filter" type="search" placeholder="${t`Search tasks, numbers, tags…`}" value="${esc(ui.taskFilter || '')}" autocomplete="off" aria-label="${t`Search tasks`}"><span class="tv-grow"></span>${viewSwitch(ctx)}</div>`,
+      feed: `<div class="page tk tv tv-${view}">${chipsHtml(ctx, local)}${view === 'lanes' ? lanesHtml(ctx, found) : treeHtml(ctx, found)}</div>` };
+  }
   return { title: t('Tasks'), meta: openEverything === 1 ? t('1 task') : t`${openEverything} tasks`, top: true,
-    members: `<div class="members tbar tk-bar"><input id="task-filter" type="search" placeholder="${t`Search tasks, numbers, tags…`}" value="${esc(ui.taskFilter || '')}" autocomplete="off" aria-label="${t`Search tasks`}">${filters}</div>`,
+    members: `<div class="members tbar tk-bar"><input id="task-filter" type="search" placeholder="${t`Search tasks, numbers, tags…`}" value="${esc(ui.taskFilter || '')}" autocomplete="off" aria-label="${t`Search tasks`}">${filters}<span class="tv-grow"></span>${viewSwitch(ctx)}</div>`,
     feed: `<div class="page tk">${side}<div class="tk-main">${add}${shown.length ? `<div class="tk-list${shown.some(task => task.local ? task.projectSlug : task.projectName || task.sourceId) ? '' : ' no-project'}">${head}${groups}</div>` : empty}</div></div>` };
 }
 
@@ -475,7 +483,7 @@ export async function roomAction(ctx, action, target) {
 // ---------- a Rex Desk task, edited in place ----------
 function localTaskStage(ctx, task) {
   const { ui, esc, markdown } = ctx, agents = ui.snap.specialists || [], tasks = (ui.snap.tasks || []).filter(item => item.local);
-  const on = agentOnTask(ui, task), parent = task.parentTaskId && tasks.find(item => item.id === task.parentTaskId), children = tasks.filter(item => item.parentTaskId === task.id);
+  const on = agentOnTask(ui, task), parent = task.parentTaskId && tasks.find(item => item.id === task.parentTaskId);
   const blockers = (task.blockedBy || []).map(id => tasks.find(item => item.id === id)).filter(Boolean);
   const projects = ui.memory?.projects || [], when = value => value ? new Date(value).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   const field = (label, control) => `<label class="lt-field"><span>${label}</span>${control}</label>`;
@@ -498,17 +506,16 @@ function localTaskStage(ctx, task) {
   const family = new Set([task.id, ...(task.blockedBy || []), ...tasks.filter(item => item.blockedBy?.includes(task.id)).map(item => item.id)]);
   const canBlock = tasks.filter(item => !family.has(item.id) && item.status !== 'done');
   const linkPart = parent ? `<div class="lt-lgroup"><h4>${t`Part of`}</h4><ul class="lt-links">${linkRow(parent, x('lt-unparent', parent.id, t('Unlink from this task')))}</ul></div>` : '';
-  const linkSubs = `<div class="lt-lgroup"><h4>${t`Subtasks`}${children.length ? ` <span>${t`${children.filter(item => item.status === 'done').length} of ${children.length} done`}</span>` : ''}</h4>${children.length ? `<ul class="lt-links">${children.map(child => linkRow(child, x('lt-sub-remove', child.id, t('Unlink this subtask')))).join('')}</ul>` : ''}
-    <form class="lt-inline" data-lt-sub-add><input name="title" type="text" maxlength="200" placeholder="${t`Add a subtask…`}" autocomplete="off" aria-label="${t`Add a subtask`}"></form></div>`;
+
   const linkBlocks = `<div class="lt-lgroup"><h4>${t`Waits for`}</h4>${blockers.length ? `<ul class="lt-links">${blockers.map(blocker => linkRow(blocker, x('lt-block-remove', blocker.id, t('Stop waiting for this task')))).join('')}</ul>` : ''}
     ${canBlock.length ? pickerHtml(ctx, { id: 'lt-block-add', remember: false, label: t('Add a task it waits for'), value: '', placeholder: t('Add a task it waits for…'), searchable: canBlock.length > 6, items: canBlock.map(item => ({ value: item.id, label: `#${item.taskNumber} ${item.title}`, hint: item.statusName })) }) : ''}</div>`;
-  const links = `<section class="lt-sec"><h3>${t`Linked tasks`}</h3>${linkPart}${linkSubs}${linkBlocks}</section>`;
+  const links = `<section class="lt-sec"><h3>${t`Linked tasks`}</h3>${linkPart}${linkBlocks}</section>`;
   const comments = `<section class="lt-sec"><h3>${t`Comments`}</h3>${(task.comments || []).length ? `<ol class="lt-comments">${task.comments.map(comment => `<li><div><strong>${esc(comment.by)}</strong> <time>${esc(when(comment.at))}</time></div><div class="md">${markdown(comment.text)}</div></li>`).join('')}</ol>` : `<p class="muted small">${t`No comments yet. Agents write here what they did and found.`}</p>`}
     <form class="lt-inline" data-lt-comment><textarea name="text" rows="2" placeholder="${t`Write a comment…`}" aria-label="${t`Write a comment`}"></textarea><button class="btn small">${t`Comment`}</button></form></section>`;
   const work = on?.agent ? `<p class="assigned"><span class="dot working"></span><strong>${esc(on.agent.name)}</strong> ${t`is working on this.`} <button class="btn small" data-open="run" data-id="${esc(on.run.id)}">${t`Open the work`}</button></p>`
     : task.assignee && agents.some(agent => agent.id === task.assignee) ? `<p class="lt-start"><button class="btn primary small" data-action="lt-start" data-id="${esc(task.id)}">${t`Start ${esc(agents.find(agent => agent.id === task.assignee).name)} on this`}</button></p>` : '';
   const main = `<div class="lt-main"><textarea id="lt-title" class="lt-title" rows="1" maxlength="200" aria-label="${t`Task title`}">${esc(task.title)}</textarea>
-    ${work}${taskTrack(ctx, task)}<section class="lt-sec"><h3>${t`Description`}</h3><textarea id="lt-desc" class="lt-desc" placeholder="${t`What needs doing, and how to tell it is done.`}">${esc(task.description || '')}</textarea></section>${checklist}${evidenceHtml(ctx, task)}${links}${comments}</div>`;
+    ${taskBar(ctx, task)}${work}${lineBoxHtml(ctx, task)}${piecesHtml(ctx, task, tasks)}${taskTrack(ctx, task)}<section class="lt-sec"><h3>${t`Description`}</h3><textarea id="lt-desc" class="lt-desc" placeholder="${t`What needs doing, and how to tell it is done.`}">${esc(task.description || '')}</textarea></section>${checklist}${evidenceHtml(ctx, task)}${links}${comments}</div>`;
   return { title: `#${task.taskNumber} ${task.title}`, meta: t`Rex Desk task · ${task.statusName}`, top: true, feed: `<div class="page lt" data-lt="${esc(task.id)}">${main}${side}${del}</div>` };
 }
 // After an add box is redrawn, the new box gets the cursor and anything typed while the page was saving.
@@ -531,7 +538,7 @@ export function initLocalTasks(ctx) {
     const id = event.target.id, value = event.target.value;
     if (id === 'lt-status') void save({ status: value });
     else if (id === 'lt-priority') void save({ priority: value });
-    else if (id === 'lt-assignee') void save({ assignee: value });
+    else if (id === 'lt-assignee') { const task = current(); if (task && value && !['done', 'backlog'].includes(task.status) && value !== task.assignee) void laneMove(ctx, task.id, { action: 'move', agent: value }); else void save({ assignee: value }); }
     else if (id === 'lt-project') void save({ project: value });
     else if (id === 'lt-due') void save({ dueDate: value });
     else if (id === 'task-add-project') ui.lastTaskProject = value;

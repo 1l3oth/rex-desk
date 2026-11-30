@@ -1338,6 +1338,19 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       const pinMatch = url.pathname.match(/^\/api\/pins\/([^/]+)$/);
       if (pinMatch && request.method === 'DELETE') return json(response, 200, desk.pins.remove(decodeURIComponent(pinMatch[1])));
       if (url.pathname === '/api/local-tasks' && request.method === 'POST') return json(response, 200, await desk.localTasks.create(await body(request), { by: 'you' }));
+      // The person orders work like a manager does (L127): Do now (front of the line), Do next (just after the work under way),
+      // a place in the line (drag), or a move to another agent's line. Every move is kept in the task's laneHistory, by "you".
+      const laneMatch = url.pathname.match(/^\/api\/local-tasks\/([^/]+)\/lane$/);
+      if (laneMatch && request.method === 'POST') {
+        const input = await body(request), id = decodeURIComponent(laneMatch[1]), tasks = desk.localTasks, opts = { by: 'you', note: String(input.note || '') };
+        const position = Number(input.position);
+        if (input.action === 'now') tasks.placeInLane(id, null, 1, { ...opts, action: 'to now' });
+        else if (input.action === 'next') tasks.putNext(id, opts);
+        else if (input.action === 'place' && Number.isFinite(position) && position >= 1) tasks.placeInLane(id, null, position, opts);
+        else if (input.action === 'move' && input.agent) tasks.moveToAgent(id, tasks.agentId(String(input.agent)), { ...opts, position: Number.isFinite(position) && position >= 1 ? position : null });
+        else return json(response, 400, { error: 'Say now, next, place (with a position) or move (with an agent).' });
+        return json(response, 200, { task: store.get('task', tasks.get(id).id), lanes: desk.laneOrders() });
+      }
       const localMatch = url.pathname.match(/^\/api\/local-tasks\/([^/]+)(\/comments)?$/);
       if (localMatch && !localMatch[2] && request.method === 'PUT') { const input = await body(request); return json(response, 200, desk.localTasks.update(decodeURIComponent(localMatch[1]), input, { by: 'you', force: Boolean(input.force) })); }
       if (localMatch && !localMatch[2] && request.method === 'DELETE') return json(response, 200, desk.localTasks.remove(decodeURIComponent(localMatch[1])));
@@ -1485,7 +1498,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       const scheduleMatch = url.pathname.match(/^\/api\/schedules\/([^/]+)$/);
       if (scheduleMatch && request.method === 'DELETE') return json(response, 200, desk.schedules.remove(scheduleMatch[1]));
       if (scheduleMatch && request.method === 'PUT') return json(response, 200, desk.schedules.toggle(scheduleMatch[1], (await body(request)).on));
-      const specialistMatch = url.pathname.match(/^\/api\/specialists\/([^/]+)(?:\/(rename|duplicate|assign|say|loop|move|follow|chat-pick|take-run|schedules))?$/);
+      const specialistMatch = url.pathname.match(/^\/api\/specialists\/([^/]+)(?:\/(rename|duplicate|assign|say|loop|move|follow|chat-pick|take-run|schedules|manager))?$/);
       if (specialistMatch) {
         const [, specialistId, part] = specialistMatch;
         let remoteAgent = store.get('specialist', specialistId);

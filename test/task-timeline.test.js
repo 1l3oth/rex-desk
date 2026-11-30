@@ -97,7 +97,8 @@ test('the Playbook page has its own entry in the rail and the phone More sheet, 
 
 test('both task stages render the timeline, and the page loads and centers it', () => {
   const rooms = read('chat-rooms.js');
-  assert.match(rooms, /import \{ taskTrack \} from '\/chat-playbook\.js'/);
+  assert.match(rooms, /import \{ taskTrack, taskBar \} from '\/chat-playbook\.js'/);
+  assert.match(rooms, /\$\{taskBar\(ctx, task\)\}/, 'the Rex Desk task page has the step bar on top (L127)');
   assert.equal((rooms.match(/\$\{taskTrack\(ctx, task\)\}/g) || []).length, 2, 'both the tracker-task page and the Rex Desk task page show it');
   const chat = read('chat.js');
   assert.match(chat, /ui\.taskPlaybook = await api\(`\/playbook\?project=/, 'the task page loads its project playbook');

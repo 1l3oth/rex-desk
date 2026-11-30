@@ -374,9 +374,15 @@ export class Desk {
     }
     return out.sort((a, b) => String(b.changedAt).localeCompare(String(a.changedAt)));
   }
+  // Each agent's line, in order (task ids), for the Lanes and Tree views of the Tasks page: the same order agents read.
+  laneOrders() {
+    const out = {};
+    for (const id of new Set(this.store.list('task').filter(task => task.local && task.assignee && !['done', 'backlog'].includes(task.status)).map(task => String(task.assignee)))) out[id] = this.localTasks.laneList(id).map(task => task.id);
+    return out;
+  }
   snapshot() {
     // sidebar: the person's own order and pins for agents and group chats (dragged in the sidebar), on every computer.
-    return { computer: thisComputer(), sidebar: this.store.get('sidebar', 'main') || {}, config: this.store.publicConfig(), detection: this.detection(), jev: this.jev.status(), priorities: this.jev.ranking(), tasks: this.store.list('task').filter(task => task.active), taskCounts: this.taskCounts(), progress: this.progress(),
+    return { computer: thisComputer(), sidebar: this.store.get('sidebar', 'main') || {}, config: this.store.publicConfig(), detection: this.detection(), jev: this.jev.status(), priorities: this.jev.ranking(), tasks: this.store.list('task').filter(task => task.active), lanes: this.laneOrders(), taskCounts: this.taskCounts(), progress: this.progress(),
       notices: this.notifier.summary(), usage: this.store.list('usage'), schedules: this.schedules.list(), shownFile: this.shownFile, fileWindow: this.fileWindow || null, worktrees: this.worktrees.all(),
       // A local run for a chat whose agent now lives on another computer is hidden: that computer's live copy (in cloudRuns) shows instead, so the chat is not stuck on a stale local version.
       runs: [...this.store.list('run').filter(run => !this.peers.copyWins(this.store.get('chatcopy', run.id))), ...this.peers.remoteRuns(), ...this.peers.cloudRuns()].sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))),

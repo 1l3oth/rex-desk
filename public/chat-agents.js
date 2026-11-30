@@ -97,7 +97,9 @@ export function agentStage(ctx, id = (ctx.ui.profileId || ctx.ui.view.id)) {
       + row(t('Model'), pickerHtml(ctx, { id: 'sp-model', label: t('Model'), value: agent.model || '', items: models })), t('Switching starts fresh with a summary of the chat.'))
     + (followRows || agent.remote || agent.noCloud ? group(t('Where it works'), `${followRows}${agent.remote && !agent.pinned ? row(t('Move'), `<button class="btn small" data-action="spec-move">${t`Move to this computer`}</button>`) : ''}${agent.noCloud ? row(t('Cloud'), `<span class="agp-value">${t`Kept out of the cloud`}</span>`) : ''}`, agent.pinned ? t('Set in Settings, Projects.') : '') : '')
     + group('', row(t`Remove ${esc(agent.name)}`, `<button class="btn small danger" data-action="spec-remove">${t`Remove`}</button>`, t`Created by ${esc(agent.createdBy || t('you'))}${origin ? t`, copied from ${esc(origin.name)}` : ''}.`));
-  const work = taskSources + loopBox + hoursBox + scheduleBox(ctx, agent, { row, block, group, toggle });
+  // The manager mark (L127): a manager may set the task order like Rex Agent and the person do (Do now, Do next, moving tasks).
+  const managerBox = agent.kind === 'main' ? '' : group(t('Task order'), row(t('Manager'), agent.remote ? `<span class="agp-value">${agent.manager ? t('On') : t('Off')}</span>` : toggle('data-spec-manager', agent.manager, t('Manager')), t`A manager may reorder any agent's line and move tasks between agents, like you can on the Tasks page.`));
+  const work = taskSources + managerBox + loopBox + hoursBox + scheduleBox(ctx, agent, { row, block, group, toggle });
   const body = tabId === 'notes' ? notesSection(ctx, agent) : tabId === 'work' ? work : tabId === 'setup' ? setup : about;
   // The side card: where and how it works, at a glance (the controls are in the Setup and Work tabs).
   const fact = (label, value) => `<div class="agp-fact"><span>${label}</span><b>${value}</b></div>`;
@@ -265,6 +267,14 @@ export function initAgentCard(ctx) {
     try { await agentAction(ctx, 'spec-rename'); } catch (error) { ctx.toast(error.message, true); }
   }, true);
   document.addEventListener('focusout', event => { if (event.target.id === 'sp-name') event.target.form?.requestSubmit(); });
+  // The Manager switch saves at once.
+  document.addEventListener('change', async event => {
+    if (event.target.dataset?.specManager === undefined) return;
+    const agent = (ctx.ui.snap.specialists || []).find(item => item.id === (ctx.ui.profileId || ctx.ui.view.id)); if (!agent) return;
+    const on = event.target.checked;
+    try { await ctx.api(`/specialists/${agent.id}/manager`, { method: 'POST', data: { on } }); ctx.toast(on ? t`${agent.name} is now a manager.` : t`${agent.name} is no longer a manager.`); await ctx.refresh({ full: true }); }
+    catch (error) { event.target.checked = !on; ctx.toast(error.message, true); }
+  });
   // Ticking where tasks come from saves at once.
   document.addEventListener('change', async event => {
     if (event.target.dataset?.taskSource === undefined) return;
