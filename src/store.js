@@ -5,11 +5,14 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync, statSync } from 'no
 import path from 'node:path';
 import os from 'node:os';
 import { EventEmitter } from 'node:events';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID, randomBytes, createCipheriv, createDecipheriv, createHash, timingSafeEqual } from 'node:crypto';
 import { issueBranch } from './branches.js';
 import { validateFlowRuntime } from './flow-runtime.js';
 import { validateElectronRuntime } from './electron-runtime.js';
 import { TursoSync } from './turso.js';
+// The writes of one tracked piece of work (Store.trackWrites), followed through its awaits.
+const writeLog = new AsyncLocalStorage();
 
 // Where an issue stands in Rex Desk itself. The tracker keeps its own status; this one is for the people and agents
 // working here, and anyone may change it.
@@ -298,8 +301,17 @@ export class Store extends EventEmitter {
     if (kind === 'interaction' || kind === 'artifact') return this.privateRun(value.runId);
     return false;
   }
+  // Runs work and notes each record of these kinds that IT writes (the value before its first write, the text after its last),
+  // so the caller can undo only its own writes. Writes by other work running at the same time are not noted.
+  async trackWrites(kinds, work) { const log = { kinds: new Set(kinds), writes: new Map() }; return writeLog.run(log, () => work(log)); }
+  noteWrite(kind, key) {
+    const log = writeLog.getStore(); if (!log?.kinds.has(kind)) return null;
+    const slot = `${kind}:${key}`; if (!log.writes.has(slot)) log.writes.set(slot, { kind, id: key, before: this.get(kind, key) ?? null, after: null });
+    return log.writes.get(slot);
+  }
   put(kind, key, value) {
     if (kind === 'specialist') this.privateAgents = null;
+    const noted = this.noteWrite(kind, key);
     if (shared(kind, key) && !this.remote && this.nodeId) value = { ...value, node: value.node || this.nodeId, _v: this.stamp() };
     this.transaction(() => {
       this.logChange(kind, key);
@@ -307,12 +319,13 @@ export class Store extends EventEmitter {
       this.db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value').run(kind, key, text);
       this.cloud?.record(kind, key, value);
       this.cacheSet(kind, key, text);
+      if (noted) noted.after = text;
     });
     this.cloud?.schedule();
     this.emit('change', { kind, id: key });
     return value;
   }
-  delete(kind, key) { if (kind === 'specialist') this.privateAgents = null; this.transaction(() => { this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, key); this.logChange(kind, key, true); this.cloud?.remove(kind, key); this.cacheDrop(kind, key); }); this.cloud?.schedule(); this.emit('change', { kind, id: key }); }
+  delete(kind, key) { if (kind === 'specialist') this.privateAgents = null; const noted = this.noteWrite(kind, key); if (noted) noted.after = null; this.transaction(() => { this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, key); this.logChange(kind, key, true); this.cloud?.remove(kind, key); this.cacheDrop(kind, key); }); this.cloud?.schedule(); this.emit('change', { kind, id: key }); }
   // A message id: this computer, its number here, and a random part, so two computers that once numbered alike under one
   // id (a restored copy) can never write the same id again.
   newUid(sequence) { return `${this.nodeId}.${sequence}.${randomBytes(4).toString('hex')}`; }

@@ -23,7 +23,7 @@ const statusWord = status => String(status).replace('_', ' ');
 // Returns the plan the caller carries out: toEnd (add the task at the end of this agent's line), giver (record as its giver),
 // waitTurn (agent ids whose start waits for their turn on it), start (the caller starts it now).
 export function orderPlan(tasks, who, task, change = {}) {
-  const plan = { toEnd: '', giver: undefined, waitTurn: [], start: false };
+  const plan = { toEnd: '', giver: undefined, giverKind: 'line', waitTurn: [], start: false };
   if (!task?.local) return plan;
   const { me = '', manager = false, ownRun = false } = who;
   const owner = tasks.laneOf(task), number = task.taskNumber ? `#${task.taskNumber}` : 'This task';
@@ -32,9 +32,11 @@ export function orderPlan(tasks, who, task, change = {}) {
   let newOwner = change.assignee === undefined ? owner : (change.assignee ? tasks.agentId(change.assignee) : '');
   // A non-manager's desk_assign_task moves the task into the target's line; a team task or room pass of an unowned task puts it
   // there too, so it always has one line and one giver. Managers keep their old ways (they may set any order).
-  if (!manager && handTo.length === 1 && change.assignee === undefined) {
-    if (via === 'assign' && handTo[0] !== owner) newOwner = handTo[0];
-    if (via === 'team' && !owner) newOwner = handTo[0];
+  // A room pass or add of an unowned task makes the pass target (listed first) its owner: it joins the end of that line and waits.
+  if (!manager && handTo.length && change.assignee === undefined) {
+    if (via === 'assign' && handTo.length === 1 && handTo[0] !== owner) newOwner = handTo[0];
+    if (via === 'team' && handTo.length === 1 && !owner) newOwner = handTo[0];
+    if (via === 'room' && !owner) newOwner = handTo[0];
   }
   const ownerChange = newOwner !== owner;
   const status = change.status !== undefined && change.status !== task.status ? change.status : '';
@@ -56,9 +58,15 @@ export function orderPlan(tasks, who, task, change = {}) {
   }
   if (!owner && !ownerChange && !handTo.length) return plan; // an unowned task that stays unowned reorders nothing
 
-  const isOwner = owner === me, isGiver = tasks.gaveHandoff(me, task);
+  const isOwner = owner === me, isGiver = tasks.gaveHandoff(me, task), giver = tasks.giverOf(task);
   const started = tasks.startedBy(me, task), ever = tasks.everStarted(task);
   const holds = isOwner || tasks.handedTo(me, task);
+  // A giver that put the task in a line may send it on even while queued; one that only handed it to its owner, once it started.
+  // A handoff giver counts only for work that started after its handoff: a peer that handed over a task its owner had already
+  // begun gets no say over it (it may not close it or move it on).
+  const lineGiver = isGiver && giver.kind !== 'handoff';
+  const startedAfter = !giver.at || !task.startedAt || String(task.startedAt) >= String(giver.at);
+  const mayMove = lineGiver || (isGiver && ever && startedAfter);
   const firstReady = isOwner && tasks.firstInLane(me)?.id === task.id;
   const notYours = () => refusal(me, `${number} is in ${nameOf(owner)}'s line, not yours; ask Rex Agent or a manager to give it.`);
 
@@ -67,16 +75,24 @@ export function orderPlan(tasks, who, task, change = {}) {
   if (added && !started) throw refusal(me, `You add a blocker only to a task you started. ${number} is not started; ask Rex Agent or a manager.`);
 
   if (ownerChange) {
-    if (owner && !isOwner && !isGiver) throw notYours();
+    if (owner && !isOwner && !mayMove) throw notYours();
+    // A handoff giver sends the task on, never into its own line.
+    if (owner && !isOwner && !lineGiver && newOwner === me) throw notYours();
     if (isOwner && !started && firstReady) throw refusal(me, `${number} is the first task in your line and you have not started it. Start it first, or ask Rex Agent or a manager to move it.`);
     plan.toEnd = ends(newOwner);
-    if (newOwner && newOwner !== me) plan.giver = isGiver || !owner || isOwner ? me : undefined;
+    if (newOwner && newOwner !== me) plan.giver = mayMove || !owner || isOwner ? me : undefined;
   }
   for (const target of handTo) {
-    if (target === newOwner) { plan.waitTurn.push(target); if (target !== me && !owner) plan.giver = me; continue; }
+    if (target === newOwner) {
+      plan.waitTurn.push(target);
+      if (target !== me && !owner) plan.giver = me;
+      // A handoff to the owner of a task with no giver yet: the caller becomes its giver, but only as a handoff giver.
+      else if (target !== me && owner && !ownerChange && !giver.id && !ever && plan.giver === undefined) { plan.giver = me; plan.giverKind = 'handoff'; }
+      continue;
+    }
     // To someone other than the line's owner (a reviewer, QA, a room helper): only from the giver, from whoever just put the task
     // in a line, or from the owner, except its first ready task before it started it (handing that one on skips the line).
-    if (isGiver || plan.giver === me || (!owner && !newOwner)) { if (!owner && !newOwner) plan.giver = me; continue; }
+    if (mayMove || (plan.giver === me && plan.giverKind === 'line') || (!owner && !newOwner)) { if (!owner && !newOwner) plan.giver = me; continue; }
     if (isOwner && (started || !firstReady)) continue;
     if (isOwner) throw refusal(me, `${number} is the first task in your line. Start it before you send it on; to give it away, ask Rex Agent or a manager.`);
     throw notYours();
@@ -86,16 +102,16 @@ export function orderPlan(tasks, who, task, change = {}) {
     const target = status;
     let ok = false;
     if (started && holds) ok = true;
-    else if (isGiver && ever && ['in_progress', 'in_review', 'done'].includes(target)) ok = true;
+    else if (mayMove && ever && ['in_progress', 'in_review', 'done'].includes(target)) ok = true;
     else if (holds && target === 'in_progress') {
       const gate = tasks.canTake(me, task.id); if (!gate.ok) throw refusal(me, gate.reason);
       ok = true;
-    } else if ((isOwner || isGiver) && task.status === 'backlog' && target === 'todo') {
+    } else if ((isOwner || lineGiver) && task.status === 'backlog' && target === 'todo') {
       ok = true; plan.toEnd = newOwner; // scheduled at the END of the line, whatever its priority
     }
     if (!ok) {
-      if (!holds && !isGiver) throw refusal(me, `${number} is in another agent's line; ask Rex Agent or a manager.`);
       if (isGiver && !ever) throw refusal(me, `${number} never started, so it cannot go to ${statusWord(target)}. It starts when it reaches the front of ${nameOf(owner)}'s line; Rex Agent or a manager can move it up.`);
+      if (!holds && !mayMove) throw refusal(me, `${number} is in another agent's line; ask Rex Agent or a manager.`);
       if (target === 'in_review' && holds) throw refusal(me, `${number} is not started. Set it to In progress first (take it), then In review.`);
       throw refusal(me, `${number} is not started, so it cannot go to ${statusWord(target)}. Take the first task in your line, or ask Rex Agent or a manager.`);
     }
