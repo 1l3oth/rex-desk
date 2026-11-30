@@ -207,6 +207,8 @@ export class CodexRunner {
     }
     if (method === 'item/completed') {
       const item = params.item || {};
+      // Codex compacted this thread (asked by Rex Desk, or on its own): the same thread, smaller.
+      if (item.type === 'contextCompaction') this.event('compacted', { before: this.lastUsed || 0, trigger: this.compacting ? 'manual' : 'auto' });
       if (item.type === 'agentMessage' && item.text) { this.text = `${this.text || ''}${item.text}\n`; this.lastMessage = item.text; this.event('agent-text', { text: item.text }); }
       if (item.type === 'commandExecution') this.event('agent-tool-result', { id: item.id, text: String(item.aggregatedOutput || '').slice(-6000), failed: item.status === 'failed' || Boolean(item.exitCode) });
       if (item.type === 'mcpToolCall' && item.status === 'failed') this.event('agent-tool-result', { id: item.id, text: item.error?.message || 'MCP tool failed.', failed: true });
@@ -219,6 +221,7 @@ export class CodexRunner {
     if (method === 'account/rateLimits/updated' && params?.rateLimits) this.event('rate-limit', { codex: params.rateLimits });
     if (method === 'thread/tokenUsage/updated') {
       const usage = params.tokenUsage?.last || {};
+      this.lastUsed = usage.inputTokens || 0;
       this.event('context', { used: usage.inputTokens || 0, window: params.tokenUsage?.modelContextWindow || 0 });
       this.tokens = { input: usage.inputTokens || 0, output: usage.outputTokens || 0, cacheRead: usage.cachedInputTokens || 0, cacheWrite: 0 };
     }
@@ -231,7 +234,7 @@ export class CodexRunner {
     if (method === 'error' && !params.willRetry) this.rejectTurn?.(new Error(params.error?.message || 'Codex failed.'));
   }
   // The turn ended on a promise with no tool used: one more turn on the same thread instead of going idle.
-  shouldNudge() { return !this.turnTools && (this.nudges || 0) < CODEX_NUDGE_LIMIT && isPromise(this.lastMessage) && !this.signal?.aborted; }
+  shouldNudge() { return !this.compacting && !this.turnTools && (this.nudges || 0) < CODEX_NUDGE_LIMIT && isPromise(this.lastMessage) && !this.signal?.aborted; }
   nudge() {
     this.nudges = (this.nudges || 0) + 1;
     void this.client.request('turn/start', { ...this.turnOptions, threadId: this.threadId, input: [{ type: 'text', text: CODEX_NUDGE }] })
@@ -259,6 +262,14 @@ export class CodexRunner {
       const result = await this.client.request(session ? 'thread/resume' : 'thread/start', { ...common, ...(session ? { threadId: session, excludeTurns: true } : {}) });
       this.threadId = result.thread.id; this.event('session', { sessionId: this.threadId, apiKeySource: 'subscription' });
       this.turnOptions = { approvalPolicy: permissions.approvalPolicy, sandboxPolicy: permissions.sandboxPolicy, ...(this.model ? { model: this.model } : {}), ...(this.run.effort ? { effort: this.run.effort === 'max' ? 'xhigh' : this.run.effort } : {}) };
+      // /compact on a thread being reopened is the app-server's own compact call, not words for the model. It answers at once; the
+      // compaction then runs as a turn, which ends this one the usual way.
+      this.compacting = Boolean(session) && prompt.trim() === '/compact';
+      if (this.compacting) {
+        await this.client.request('thread/compact/start', { threadId: this.threadId });
+        this.event('prompt-accepted', {});
+        return await completed;
+      }
       // A new thread also gets the rule at the top of its first message, in case this Codex version ignores developerInstructions.
       const text = session ? prompt : `${CODEX_RULE}\n\n${prompt}`;
       const started = await this.client.request('turn/start', { ...this.turnOptions, threadId: this.threadId, input: [{ type: 'text', text }] });

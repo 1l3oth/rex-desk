@@ -485,7 +485,7 @@ export class Store extends EventEmitter {
     this.filesRoot = chosen;
   }
   // A connection saved at an address that moved (connectors.js currentBase) is read, and saved again, at the right one.
-  // The person's "Start a fresh chat at" setting is read back exactly as saved: a saved number stays that number after a restart,
+  // The person's "Compact a chat at" setting is read back exactly as saved: a saved number stays that number after a restart,
   // and is never quietly reset to a default.
   config() { const saved = this.get('config', 'main') || {}; return { ...defaults, ...saved, ...(Array.isArray(saved.sources) ? { sources: saved.sources.map(source => source.baseUrl ? { ...source, baseUrl: currentBase(source.type, source.baseUrl) } : source) } : {}), control: { ...defaults.control, ...(saved.control || {}) } }; }
   publicConfig() {

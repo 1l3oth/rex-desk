@@ -7,7 +7,7 @@ import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { TelegramBridge } from '../src/telegram.js';
 
-// An automatic fresh start (a new task given to a heavy chat, the token cap) ran without marking the chat as starting. A message
+// An automatic fresh start (a new task given to a heavy chat) ran without marking the chat as starting. A message
 // sent meanwhile was set as the old session's next prompt and the fresh start then wiped it, or the old session took it and was
 // stopped: it showed in the chat, but the new session never got it. Every message sent during the restart must reach the new
 // session exactly once, in order, with its room or Telegram reply target.
@@ -15,7 +15,7 @@ const temporary = label => mkdtempSync(path.join(process.env.REX_TEST_TMP || os.
 const waitFor = async (check, what) => { for (let i = 0; i < 500; i++) { const value = check(); if (value) return value; await new Promise(resolve => setTimeout(resolve, 20)); } throw new Error(`Timed out waiting for ${what}`); };
 const OLD = 'old-session';
 
-// context: what each turn reports as its context size (the token cap test makes the first turn heavy).
+// context: what each turn reports as its context size.
 function setup({ context = () => 1000 } = {}) {
   const store = new Store(temporary('fresh-msg')), turns = [];
   const desk = new Desk(store, { root: temporary('fresh-msg-root'), memoryDirectory: temporary('fresh-msg-memory'), runnerFactory: options => ({ async start(prompt) {
@@ -24,7 +24,7 @@ function setup({ context = () => 1000 } = {}) {
     options.event('session', { sessionId: `new-${turns.length}` });
     options.event('context', { used: context(turn, turns.length) });
     await new Promise(resolve => setTimeout(resolve, 30));
-    options.event('agent-text', { text: /handoff/i.test(prompt) && /context/i.test(prompt) && !/First read the handoff/.test(prompt) ? 'HANDOFF: working on the cart.' : 'ok' });
+    options.event('agent-text', { text: 'ok' });
   }, async interrupt() {} }) });
   // The fresh start is held half-way (while it gathers the handoff facts) so messages land inside it; the rest is the real code.
   let release = () => {}, entered = 0, gate = Promise.resolve();
@@ -33,11 +33,13 @@ function setup({ context = () => 1000 } = {}) {
   const hold = () => { gate = new Promise(resolve => { release = resolve; }); };
   return { store, desk, turns, hold, release: () => release(), entered: () => entered };
 }
-const settled = (store, desk) => store.list('run').every(run => !desk.live.has(run.id) && run.state !== 'queued' && !(run.queued || []).length && run.autoHandoff !== 'writing');
+const settled = (store, desk) => store.list('run').every(run => !desk.live.has(run.id) && run.state !== 'queued' && !(run.queued || []).length);
 const heavyChat = (store, agent, { idleMinutes = 0 } = {}) => {
   const at = new Date(Date.now() - idleMinutes * 60000).toISOString();
   store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: agent.id, provider: 'claude', state: 'finished', sessionId: OLD, contextUsed: 130000, createdAt: at, updatedAt: at, endedAt: at });
   store.put('specialist', agent.id, { ...store.get('specialist', agent.id), runId: 'chat' });
+  // The last task is done, so a new one may start in a fresh chat (L125).
+  store.put('team-task', 'last', { id: 'last', workerId: agent.id, state: 'done' });
 };
 // Turns of the new session that carried this text (a turn of the old session does not count: it was stopped or never existed).
 const fresh = (turns, text, runId = 'chat') => turns.filter(turn => turn.runId === runId && turn.session !== OLD && turn.prompt.includes(text));
@@ -65,30 +67,6 @@ for (const count of [1, 3]) {
       assert.ok(shownOnce(store, texts), 'each shows once in the chat');
       assert.equal(fresh(turns, 'Fix the cart').length, 1, 'the task itself reached the new session');
       assert.equal(turns.filter(turn => turn.session === OLD).length, 0, 'the old session took nothing');
-    } finally { await desk.shutdown(); store.close(); }
-  });
-
-  test(`${count} message(s) sent while the token cap restarts the chat reach the new session once, in order`, async () => {
-    // The first turn ends past the 120k cap: the agent writes its handoff, then the chat starts fresh.
-    const { store, desk, turns, hold, release, entered } = setup({ context: (turn, index) => index === 1 ? 150000 : 5000 });
-    try {
-      const agent = desk.specialists.create({ name: 'Builder', purpose: 'Builds the shop.' });
-      store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: agent.id, provider: 'claude', state: 'finished', sessionId: OLD, contextUsed: 1000, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), endedAt: new Date().toISOString() });
-      store.put('specialist', agent.id, { ...store.get('specialist', agent.id), runId: 'chat' });
-      hold();
-      await desk.say('chat', 'Do the big job.');
-      await waitFor(() => entered() === 1, 'the fresh start after the handoff note');
-      const texts = Array.from({ length: count }, (_, index) => `Cap note ${index + 1}.`);
-      for (const text of texts) await desk.say('chat', text);
-      release();
-      await waitFor(() => settled(store, desk) && turns.some(turn => turn.prompt.includes(texts.at(-1))), 'all turns to end');
-      assert.equal(store.events('chat', { visible: true }).filter(event => event.kind === 'chat-cleared').length, 1, 'one fresh start');
-      for (const text of texts) assert.equal(turns.filter(turn => turn.prompt.includes(text)).length, 1, `"${text}" reached the agent once`);
-      // The note went in after the fresh start: the turn that carried it did not resume the handoff-writing session.
-      const writer = turns.find(turn => /handoff/i.test(turn.prompt) && turn.session);
-      for (const text of texts) assert.notEqual(turns.find(turn => turn.prompt.includes(text)).session, writer?.session || 'none', `"${text}" went to the new session`);
-      assert.ok(inOrder(turns, texts), 'in the order sent');
-      assert.ok(shownOnce(store, texts), 'each shows once in the chat');
     } finally { await desk.shutdown(); store.close(); }
   });
 }
@@ -162,29 +140,5 @@ test('a Telegram message during a restart for a new task reaches the new session
     assert.equal(got.length, 1, 'the Telegram message reached the new session once');
     assert.equal(got[0].replyTo?.chatId, '42', 'its reply goes back to that Telegram chat');
     assert.equal(fresh(turns, 'Fix the cart')[0].replyTo?.chatId, undefined, 'the task turn does not answer in Telegram');
-  } finally { await desk.shutdown(); store.close(); }
-});
-
-test('room messages during a room chat\'s token cap restart reach its new session once, still answering in that room', async () => {
-  const { store, desk, turns, hold, release, entered } = setup({ context: (turn, index) => index === 1 ? 150000 : 5000 });
-  try {
-    const agent = desk.specialists.create({ name: 'Builder', purpose: 'Builds the shop.' });
-    const room = desk.rooms.create('Shop', [agent.id]);
-    hold();
-    await desk.rooms.post(room.id, { text: 'do the big job', to: ['Builder'] });
-    await waitFor(() => entered() === 1, 'the room chat\'s fresh start');
-    const runId = store.list('run').find(run => run.roomAgent === agent.id && run.roomOf === room.id).id;
-    const first = await desk.rooms.post(room.id, { text: 'room note one', to: ['Builder'] });
-    const second = await desk.rooms.post(room.id, { text: 'room note two', to: ['Builder'] });
-    release();
-    await waitFor(() => settled(store, desk) && turns.some(turn => turn.prompt.includes('room note two')), 'all turns to end');
-    assert.equal(store.events(runId, { visible: true }).filter(event => event.kind === 'chat-cleared').length, 1, 'one fresh start');
-    const one = turns.filter(turn => turn.runId === runId && turn.prompt.includes('room note one')), two = turns.filter(turn => turn.runId === runId && turn.prompt.includes('room note two'));
-    assert.equal(one.length, 1, 'the first room message reached the room session once');
-    assert.equal(two.length, 1, 'the second room message reached the room session once');
-    assert.ok(inOrder(turns, ['room note one', 'room note two'], runId), 'in the order sent');
-    const target = two[0].roomTurn;
-    assert.equal(target?.roomId, room.id, 'the reply goes to that room');
-    assert.ok([first?.id, second?.id].includes(target?.messageId), 'answering a message sent during the restart');
   } finally { await desk.shutdown(); store.close(); }
 });

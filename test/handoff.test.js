@@ -10,167 +10,6 @@ import { TelegramBridge } from '../src/telegram.js';
 const temporary = label => mkdtempSync(path.join(process.env.REX_TEST_TMP || os.tmpdir(), `rex-desk-${label}-`));
 const waitFor = async (check, what) => { for (let i = 0; i < 300; i++) { const value = check(); if (value) return value; await new Promise(resolve => setTimeout(resolve, 20)); } throw new Error(`Timed out waiting for ${what}`); };
 
-test('a chat whose context is nearly full writes its own handoff, starts fresh and carries on by itself', async () => {
-  const store = new Store(temporary('handoff')), prompts = []; store.saveConfig({ ...store.publicConfig(), handoffTokens: 200000 });
-  // Each turn: the agent reports how full its context is and says something. The fresh session (turn 3 on) is nearly empty.
-  const desk = new Desk(store, { root: temporary('handoff-root'), runnerFactory: options => ({ async start(prompt) {
-    prompts.push(prompt);
-    const turn = prompts.length;
-    options.event('context', { used: turn === 1 ? 205000 : turn === 2 ? 210000 : 20000, window: 1000000 });
-    options.event('agent-text', { text: turn === 2 ? 'HANDOFF: fixing the login page; next step is the test.' : `reply ${turn}` });
-  }, async interrupt() {} }) });
-  try {
-    const run = await desk.startWebTask('fix the login page');
-    await waitFor(() => store.events(run.id, { visible: true }).some(event => event.kind === 'chat-cleared'), 'the automatic fresh start');
-    const after = store.get('run', run.id);
-    assert.match(prompts[1], /context is nearly full/);
-    assert.ok(after.contextUsed < 100000, 'the fresh session starts with a nearly empty context');
-    assert.equal(after.autoHandoff, undefined);
-    const folder = path.join(store.directory, 'handoffs'), handoff = readFileSync(path.join(folder, readdirSync(folder)[0]), 'utf8');
-    assert.match(handoff, /automatically, because the conversation reached 205k tokens \(the limit is 200k\)/);
-    assert.match(handoff, /HANDOFF: fixing the login page/);
-    assert.ok(store.events(run.id, { visible: true }).find(event => event.kind === 'chat-cleared').auto);
-
-    // Without anyone saying "continue", the fresh session reads the handoff first and carries on.
-    await waitFor(() => prompts.length === 3, 'the fresh session carrying on');
-    assert.match(prompts[2], /First read the handoff/);
-    assert.match(prompts[2], /Carry on with the work from the handoff/);
-    await waitFor(() => store.get('run', run.id).state === 'finished', 'the carried-on turn');
-    await new Promise(resolve => setTimeout(resolve, 100));
-    assert.equal(prompts.length, 3, 'it carries on once, it does not loop');
-
-    // The person's next message goes to the same fresh session.
-    await desk.say(run.id, 'carry on');
-    await waitFor(() => prompts.length === 4, 'the next turn');
-    assert.match(prompts[3], /carry on/);
-  } finally { await desk.shutdown(); store.close(); }
-});
-
-test('a fresh session that fills up again at once carries on at most three times, not for ever', async () => {
-  const store = new Store(temporary('handoff-loop')), prompts = [];
-  const desk = new Desk(store, { root: temporary('handoff-loop-root'), runnerFactory: options => ({ async start(prompt) {
-    prompts.push(prompt); options.event('context', { used: 190000 });
-  }, async interrupt() {} }) });
-  try {
-    const run = await desk.startWebTask('fix the login page');
-    await waitFor(() => store.events(run.id, { visible: true }).filter(event => event.kind === 'chat-cleared').length === 4, 'four fresh starts');
-    await new Promise(resolve => setTimeout(resolve, 300));
-    assert.equal(prompts.filter(prompt => /Carry on with the work from the handoff/.test(prompt)).length, 3);
-  } finally { await desk.shutdown(); store.close(); }
-});
-
-test('with autoContinue off, the fresh session waits for the next message', async () => {
-  const store = new Store(temporary('handoff-wait')), prompts = [];
-  const desk = new Desk(store, { root: temporary('handoff-wait-root'), runnerFactory: options => ({ async start(prompt) {
-    prompts.push(prompt); options.event('context', { used: prompts.length === 1 ? 180000 : 185000 });
-  }, async interrupt() {} }) });
-  try {
-    store.saveConfig({ ...store.publicConfig(), autoContinue: false });
-    const run = await desk.startWebTask('fix the login page');
-    await waitFor(() => store.events(run.id, { visible: true }).some(event => event.kind === 'chat-cleared'), 'the automatic fresh start');
-    await new Promise(resolve => setTimeout(resolve, 200));
-    assert.equal(prompts.length, 2);
-  } finally { await desk.shutdown(); store.close(); }
-});
-
-test('automatic handoff stays off below the threshold and when turned off', async () => {
-  const store = new Store(temporary('handoff-off')); let turns = 0;
-  const desk = new Desk(store, { root: temporary('handoff-off-root'), runnerFactory: options => ({ async start() { turns++; options.event('context', { used: 190000 }); }, async interrupt() {} }) });
-  try {
-    store.saveConfig({ ...store.publicConfig(), autoHandoff: false });
-    const run = await desk.startWebTask('look at this');
-    await waitFor(() => store.get('run', run.id).state === 'finished', 'the turn');
-    await new Promise(resolve => setTimeout(resolve, 200));
-    assert.equal(turns, 1);
-    assert.ok(!store.events(run.id, { visible: true }).some(event => event.kind === 'chat-cleared'));
-  } finally { await desk.shutdown(); store.close(); }
-});
-
-test('on a 1M window the fresh start comes at 200k tokens, not at 85% of the window (L58)', async () => {
-  const store = new Store(temporary('handoff-tokens')), prompts = [];
-  const desk = new Desk(store, { root: temporary('handoff-tokens-root'), runnerFactory: options => ({ async start(prompt) {
-    prompts.push(prompt); options.event('context', { used: prompts.length === 1 ? 210000 : prompts.length === 2 ? 215000 : 15000, window: 1000000 });
-    options.event('agent-text', { text: prompts.length === 2 ? 'HANDOFF: next step is the test.' : 'ok' });
-  }, async interrupt() {} }) });
-  try {
-    assert.equal(store.config().handoffTokens, 120000, '120k by default'); store.saveConfig({ ...store.publicConfig(), handoffTokens: 200000 });
-    const run = await desk.startWebTask('fix the login page');
-    await waitFor(() => store.events(run.id, { visible: true }).some(event => event.kind === 'chat-cleared'), 'the fresh start at 210k of 1M');
-    assert.match(prompts[1], /context is nearly full/);
-    const folder = path.join(store.directory, 'handoffs'), handoff = readFileSync(path.join(folder, readdirSync(folder)[0]), 'utf8');
-    assert.match(handoff, /reached 210k tokens \(the limit is 200k\)/);
-  } finally { await desk.shutdown(); store.close(); }
-});
-
-test('the token limit is a setting: 300k waits longer, and Off never hands off even at a high share (L58/hotfix)', async () => {
-  const store = new Store(temporary('handoff-setting')); let turns = 0, used = 250000;
-  const desk = new Desk(store, { root: temporary('handoff-setting-root'), runnerFactory: options => ({ async start() { turns++; options.event('context', { used, window: 1000000 }); }, async interrupt() {} }) });
-  try {
-    store.saveConfig({ ...store.publicConfig(), handoffTokens: 300000 });
-    assert.equal(store.config().handoffTokens, 300000);
-    const run = await desk.startWebTask('look at this');
-    await waitFor(() => store.get('run', run.id).state === 'finished', 'the turn');
-    await new Promise(resolve => setTimeout(resolve, 200));
-    assert.equal(turns, 1, 'no handoff below 300k');
-    // Off, with the context filling most of the window: still no handoff. The dropdown is the only control.
-    store.saveConfig({ ...store.publicConfig(), handoffTokens: '0' });
-    assert.equal(store.config().handoffTokens, 0);
-    used = 880000; await desk.say(run.id, 'again');
-    await waitFor(() => store.get('run', run.id).state === 'finished' && turns === 2, 'the second turn');
-    await new Promise(resolve => setTimeout(resolve, 200));
-    assert.ok(!store.events(run.id, { visible: true }).some(event => event.kind === 'chat-cleared'), 'Off never hands off, whatever the share');
-  } finally { await desk.shutdown(); store.close(); }
-});
-
-test('a long turn far past the setting runs to its end and hands off only after the turn, never cut mid-turn (hotfix)', async () => {
-  const store = new Store(temporary('handoff-mid')), prompts = []; store.saveConfig({ ...store.publicConfig(), handoffTokens: 300000 }); let cut = false, steps = 0;
-  const desk = new Desk(store, { root: temporary('handoff-mid-root'), runnerFactory: options => ({ async start(prompt) {
-    prompts.push(prompt);
-    if (prompts.length > 1) { options.event('context', { used: prompts.length === 2 ? 320000 : 12000, window: 1000000 }); options.event('agent-text', { text: prompts.length === 2 ? 'HANDOFF: half way.' : 'ok' }); return; }
-    // A working turn well past the 300k setting but far below the 1M window: it is never cut mid-turn.
-    for (let step = 1; step <= 8; step++) { steps = step; options.event('context', { used: 400000 + 10000 * step, window: 1000000 }); await new Promise(resolve => setTimeout(resolve, 10)); }
-    options.event('agent-text', { text: 'done the long job' });
-  }, async interrupt() { cut = true; } }) });
-  try {
-    const run = await desk.startWebTask('a long job');
-    await waitFor(() => store.events(run.id, { visible: true }).some(event => event.kind === 'chat-cleared'), 'the fresh start after the turn ends');
-    assert.ok(!cut, 'the turn was never interrupted mid-way');
-    assert.equal(steps, 8, 'every step ran');
-    assert.ok(!store.events(run.id, { visible: true }).some(event => event.kind === 'phase' && /almost the full window/.test(event.text)), 'no mid-turn overflow cut below the window');
-    assert.match(prompts[1], /context is nearly full/);
-    const folder = path.join(store.directory, 'handoffs'), handoff = readFileSync(path.join(folder, readdirSync(folder)[0]), 'utf8');
-    assert.match(handoff, /reached 480k tokens \(the limit is 300k\)/);
-    assert.equal(store.get('run', run.id).handoffMidTurn, undefined);
-  } finally { await desk.shutdown(); store.close(); }
-});
-
-test('a late context report from the old session after a fresh start is ignored, and no second handoff fires (L60)', async () => {
-  const store = new Store(temporary('handoff-stale')), prompts = [], reporters = [];
-  const desk = new Desk(store, { root: temporary('handoff-stale-root'), runnerFactory: options => ({ async start(prompt) {
-    prompts.push(prompt); reporters.push(options.event);
-    options.event('context', { used: prompts.length === 1 ? 210000 : prompts.length === 2 ? 215000 : 40000, window: 1000000 });
-    options.event('agent-text', { text: prompts.length === 2 ? `HANDOFF:\n${'a long line of notes\n'.repeat(2000)}` : 'ok' });
-  }, async interrupt() {} }) });
-  try {
-    const run = await desk.startWebTask('fix the login page');
-    await waitFor(() => prompts.length === 3 && store.get('run', run.id).state === 'finished', 'the fresh session carrying on');
-    assert.equal(store.get('run', run.id).contextUsed, 40000, 'the ring shows the fresh session');
-    // The old session's runner reports its size once more, after the reset (the cut turn, a late result).
-    reporters[1]('context', { used: 447000, window: 1000000 });
-    reporters[0]('context', { used: 447000, window: 1000000 });
-    assert.equal(store.get('run', run.id).contextUsed, 40000, 'a stale report does not change the ring');
-    await desk.say(run.id, 'next');
-    await waitFor(() => prompts.length === 4 && store.get('run', run.id).state === 'finished', 'the next turn');
-    await new Promise(resolve => setTimeout(resolve, 200));
-    assert.equal(store.events(run.id, { visible: true }).filter(event => event.kind === 'chat-cleared').length, 1, 'no second handoff');
-    // The agent's own note is kept whole, never cut mid-sentence; only the conversation part is kept short.
-    const folder = path.join(store.directory, 'handoffs'), handoff = readFileSync(path.join(folder, readdirSync(folder)[0]), 'utf8');
-    assert.ok(handoff.includes('a long line of notes\n'.repeat(2000).trim()), 'the whole note');
-    assert.doesNotMatch(handoff, /cut to keep the handoff short/);
-    assert.equal(store.get('run', run.id).handoffMidTurn, undefined);
-  } finally { await desk.shutdown(); store.close(); }
-});
-
 test('a working reply makes no hidden memory turn; the next real message carries the reminder in one line (L61)', async () => {
   const store = new Store(temporary('memory-fold')), prompts = [];
   const desk = new Desk(store, { root: temporary('memory-fold-root'), memoryDirectory: temporary('memory-fold-mem'), runnerFactory: options => ({ async start(prompt) {
@@ -194,51 +33,7 @@ test('a working reply makes no hidden memory turn; the next real message carries
   } finally { await desk.shutdown(); store.close(); }
 });
 
-test('the window-overflow cut waits while a helper still runs, and comes once it is done (L117)', async () => {
-  const store = new Store(temporary('handoff-helpers')), prompts = []; let cutAt = 0, step = 0;
-  const desk = new Desk(store, { root: temporary('handoff-helpers-root'), runnerFactory: options => {
-    let stopped = false;
-    return { async start(prompt) {
-      prompts.push(prompt);
-      if (prompts.length > 1) { options.event('context', { used: prompts.length === 2 ? 700000 : 12000, window: 1000000 }); options.event('agent-text', { text: prompts.length === 2 ? 'HANDOFF: half way.' : 'ok' }); return; }
-      options.event('helpers', { running: [{ id: 't1', type: 'local_agent', description: 'research' }] });
-      // The window is near full the whole time (above the 92% overflow line, below the 95% all-but-full line), so the only
-      // thing holding the cut is the running helper.
-      for (step = 1; step <= 50 && !stopped; step++) {
-        options.event('context', { used: 920000 + 2000 * step, window: 1000000 });
-        if (step === 6) options.event('helpers', { running: [] });
-        await new Promise(resolve => setTimeout(resolve, 10));
-      }
-    }, async interrupt() { cutAt = step; stopped = true; } };
-  } });
-  try {
-    const run = await desk.startWebTask('a long job with a helper');
-    await waitFor(() => store.events(run.id, { visible: true }).some(event => event.kind === 'chat-cleared'), 'the fresh start');
-    assert.equal(cutAt, 6, 'not while the helper ran, but right when it was done, with the window near full');
-  } finally { await desk.shutdown(); store.close(); }
-});
-
-test('if the context is all but full, the cut goes ahead and the handoff lists the running helper (L117)', async () => {
-  const store = new Store(temporary('handoff-forced')), prompts = []; let cutAt = 0, step = 0;
-  const desk = new Desk(store, { root: temporary('handoff-forced-root'), runnerFactory: options => {
-    let stopped = false;
-    return { async start(prompt) {
-      prompts.push(prompt);
-      if (prompts.length > 1) { options.event('context', { used: prompts.length === 2 ? 960000 : 12000, window: 1000000 }); options.event('agent-text', { text: 'ok' }); return; }
-      options.event('helpers', { running: [{ id: 't1', type: 'local_agent', description: 'audit the docs', outputFile: 'D:\\work\\audit.jsonl' }] });
-      for (step = 1; step <= 20 && !stopped; step++) { options.event('context', { used: 100000 * step, window: 1000000 }); await new Promise(resolve => setTimeout(resolve, 10)); }
-    }, async interrupt() { cutAt = step; stopped = true; } };
-  } });
-  try {
-    const run = await desk.startWebTask('a long job');
-    await waitFor(() => store.events(run.id, { visible: true }).some(event => event.kind === 'chat-cleared'), 'the fresh start');
-    assert.equal(cutAt, 10, 'at 95% of the window');
-    const folder = path.join(store.directory, 'handoffs'), handoff = readFileSync(path.join(folder, readdirSync(folder)[0]), 'utf8');
-    assert.match(handoff, /sub-agent: audit the docs \(its output so far: D:\\work\\audit\.jsonl\)/);
-  } finally { await desk.shutdown(); store.close(); }
-});
-
-test('every chat, the manager chat included, hands off at the person\'s own setting with no hidden cap, and Off stays off', () => {
+test('every chat, the manager chat included, uses the person\'s own setting with no hidden cap, and Off stays off', () => {
   const store = new Store(temporary('handoff-limit')), desk = new Desk(store, { root: temporary('handoff-limit-root') });
   // The default and a chosen number apply to the manager/main chat exactly, with no secret 80k cap.
   assert.equal(desk.handoffLimit({ role: 'coordinator', main: true }), 120000);
@@ -248,26 +43,6 @@ test('every chat, the manager chat included, hands off at the person\'s own sett
   assert.equal(desk.handoffLimit({ role: 'specialist' }), 300000);
   store.saveConfig({ ...store.publicConfig(), handoffTokens: 0 });
   assert.equal(desk.handoffLimit({ role: 'coordinator', main: true }), 0, 'Off is 0 for every chat');
-});
-
-test('with the setting at 300k, a main chat at 101k does not hand off; it hands off only once past 300k, after the turn ends', async () => {
-  const store = new Store(temporary('handoff-main')), prompts = []; store.saveConfig({ ...store.publicConfig(), handoffTokens: 300000 });
-  let used = 101000;
-  const desk = new Desk(store, { root: temporary('handoff-main-root'), runnerFactory: options => ({ async start(prompt) {
-    prompts.push(prompt); options.event('context', { used, window: 1000000 }); options.event('agent-text', { text: prompts.length === 2 ? 'HANDOFF: next step.' : 'ok' });
-  }, async interrupt() {} }) });
-  try {
-    const at = new Date().toISOString();
-    store.put('run', 'main', { id: 'main', role: 'coordinator', main: true, provider: 'claude', state: 'finished', sessionId: 's1', createdAt: at, updatedAt: at, endedAt: at });
-    await desk.resume('main', { prompt: 'do a thing', silent: true });
-    await waitFor(() => !desk.live.has('main') && store.get('run', 'main').state === 'finished', 'the 101k turn');
-    await new Promise(resolve => setTimeout(resolve, 150));
-    assert.ok(!store.events('main', { visible: true }).some(event => event.kind === 'chat-cleared'), 'a main chat at 101k does not hand off when the setting is 300k');
-    // Now past 300k: the handoff comes between turns.
-    used = 320000;
-    await desk.resume('main', { prompt: 'another thing', silent: true });
-    await waitFor(() => store.events('main', { visible: true }).some(event => event.kind === 'chat-cleared'), 'the fresh start past 300k');
-  } finally { await desk.shutdown(); store.close(); }
 });
 
 // The idle limit follows the cache the chat really writes: the 1-hour cache stays warm for 50 minutes, the 5-minute one for 6.
@@ -477,7 +252,7 @@ test('two messages to a chat that must start fresh at once start one fresh sessi
   } finally { await desk.shutdown(); store.close(); }
 });
 
-test('a new task starts a chat fresh only when it is past the setting, with a message about saving usage, not a full context', async () => {
+test('a new task starts a chat fresh past the setting once its last one is done, and says so, not that the context was full', async () => {
   const store = new Store(temporary('handoff-newtask'));
   const desk = new Desk(store, { root: temporary('handoff-newtask-root'), runnerFactory: () => ({ async start() {}, async interrupt() {} }) });
   try {
@@ -486,15 +261,17 @@ test('a new task starts a chat fresh only when it is past the setting, with a me
     store.saveConfig({ ...store.publicConfig(), handoffTokens: 300000 });
     const small = desk.specialists.create({ name: 'Small', purpose: 'Builds the shop.' });
     store.put('run', 'small', { id: 'small', role: 'specialist', specialistId: small.id, provider: 'claude', state: 'finished', sessionId: 's1', contextUsed: 60000, createdAt: at, updatedAt: at });
+    store.put('team-task', 'old-small', { id: 'old-small', workerId: small.id, state: 'done' });
     await desk.freshForTask({ ...small, runId: 'small' });
     assert.ok(!store.events('small', { visible: true }).some(event => event.kind === 'chat-cleared'), 'a 60k chat is not started fresh when the setting is 300k');
     // A chat past the setting is started fresh, and the message is about saving usage, not a full context.
     store.saveConfig({ ...store.publicConfig(), handoffTokens: 120000 });
     const big = desk.specialists.create({ name: 'Big', purpose: 'Builds the shop.' });
     store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: big.id, provider: 'claude', state: 'finished', sessionId: 's2', contextUsed: 130000, createdAt: at, updatedAt: at });
+    store.put('team-task', 'old-big', { id: 'old-big', workerId: big.id, state: 'done' });
     await desk.freshForTask({ ...big, runId: 'chat' });
     const cleared = store.events('chat', { visible: true }).find(event => event.kind === 'chat-cleared');
-    assert.match(cleared.text, /fresh chat for the new task to save usage/); assert.doesNotMatch(cleared.text, /nearly full/);
+    assert.match(cleared.text, /last task is done, so the new one starts in a fresh chat/); assert.doesNotMatch(cleared.text, /nearly full/);
   } finally { await desk.shutdown(); store.close(); }
 });
 

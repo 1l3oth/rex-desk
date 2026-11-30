@@ -186,6 +186,9 @@ export function createMcp(desk, scope) {
       if (!taskId) throw new Error('Name the issue with taskId.');
       return desk.setDeskStatus(taskId, { status: input.status, note: input.note, by: runId ? `${desk.run(runId).provider} run` : 'agent' });
     });
+  tool('desk_task_notes', 'Keep the short live notes of the work you are on: rewrite them after each step or decision (they replace the old ones). A fresh start reads only these and git, so the next step must be clear from them alone. No secrets.',
+    { goal: z.string().min(1).max(600), done: z.array(z.string().max(300)).max(30).default([]), decisions: z.array(z.string().max(300)).max(20).default([]).describe('Each with why.'), next: z.string().min(1).max(600).describe('The one concrete next step.'), files: z.array(z.string().max(300)).max(30).default([]), taskId: z.string().optional().describe('Task id or number, when the work is for one.'), runId: z.string().optional() },
+    input => desk.saveWorkNotes(resolveRun(input.runId), withTask(input)));
   tool('desk_categorize', 'Set an issue category after analysis. Does not change the source tracker.', { taskId: z.string(), category: z.string().min(1).max(80) }, ({ taskId: ref, category }) => {
     desk.authorize(scope, null, { coordinator: true }); const taskId = taskRef(ref), task = desk.task(taskId);
     desk.store.put('task', taskId, { ...task, category }); return { updated: true };
@@ -361,7 +364,7 @@ export function createMcp(desk, scope) {
     });
   // Always loaded (not found through desk_find): the main agent renames and changes agents the moment the person asks (L29).
   // Rex Desk settings an agent may change when the person asks (L63). Only safe ones: never keys, accounts or folders.
-  tool('desk_setting', 'Change a Rex Desk setting when the person asks. "freshChatAt": when a chat holds this many tokens the agent hands off to a fresh chat (Settings, Agents, "Start a fresh chat at"): 150000, 200000, 300000, or 0 for Off. Tell the person in one line what changed.',
+  tool('desk_setting', 'Change a Rex Desk setting when the person asks. "freshChatAt": when a chat holds this many tokens after a reply it is compacted in place, same chat (Settings, Agents, "Compact a chat at"): 150000, 200000, 300000, or 0 for Off. Tell the person in one line what changed.',
     { setting: z.enum(['freshChatAt']), value: z.union([z.literal(150000), z.literal(200000), z.literal(300000), z.literal(0)]) },
     input => {
       const saved = desk.store.saveConfig({ ...desk.store.publicConfig(), handoffTokens: input.value });

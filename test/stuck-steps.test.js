@@ -46,7 +46,7 @@ test('the process tree stop never touches Rex Desk itself or a missing id', asyn
   assert.deepEqual(calls, [['taskkill', '/PID', '4242', '/T', '/F']]);
 });
 
-test('a stuck turn starts a fresh chat with a handoff, says so in one line, and carries on by itself', async () => {
+test('a stuck turn carries on in the same chat, once, with one quiet line and no fresh start (L125)', async () => {
   const store = new Store(temporary('stuck')), prompts = [];
   const desk = new Desk(store, { root: temporary('stuck-root'), runnerFactory: options => ({ async start(prompt) {
     prompts.push(prompt);
@@ -55,18 +55,13 @@ test('a stuck turn starts a fresh chat with a handoff, says so in one line, and 
   }, async interrupt() {} }) });
   try {
     const run = await desk.startWebTask('take the screenshots');
-    const cleared = await waitFor(() => store.events(run.id, { visible: true }).find(event => event.kind === 'chat-cleared'), 'the fresh start');
-    assert.equal(cleared.text, 'Steps kept getting cancelled, so I started a fresh chat.');
-    assert.ok(cleared.auto);
-    const folder = path.join(store.directory, 'handoffs'), handoff = readFileSync(path.join(folder, readdirSync(folder)[0]), 'utf8');
-    assert.match(handoff, /several steps in a row were cancelled/);
-    assert.match(handoff, /Starting the dev server/);
-    await waitFor(() => prompts.length === 2, 'the fresh session carrying on');
-    assert.match(prompts[1], /First read the handoff/);
+    await waitFor(() => prompts.length === 2, 'the chat carrying on');
     assert.match(prompts[1], /stopped that turn's own processes/);
     await waitFor(() => store.get('run', run.id).state === 'finished', 'the carried-on turn');
     await new Promise(resolve => setTimeout(resolve, 100));
     assert.equal(prompts.length, 2, 'once, not a loop');
+    assert.ok(!store.events(run.id, { visible: true }).some(event => event.kind === 'chat-cleared'), 'no fresh start');
+    assert.ok(store.events(run.id, { visible: true }).some(event => event.kind === 'phase' && /stopped the stuck job and carried on/.test(event.text)));
     assert.equal(store.get('run', run.id).stepsStuck, undefined);
     assert.ok(prompts[0].includes(BACKGROUND_RULE), 'agents are told to use the background mode and stop jobs by id');
   } finally { await desk.shutdown(); store.close(); }
@@ -131,7 +126,7 @@ test('the reply does not end the turn while a background sub-agent still works; 
   assert.equal(running.description, 'research the handbook');
 });
 
-test('loop guard: a real stuck gives one fresh start; stuck again soon after stops the agent with Continue (L117)', async () => {
+test('loop guard: a real stuck carries on once; stuck again soon after stops the agent with Continue (L117)', async () => {
   const store = new Store(temporary('stuck-guard')), prompts = [];
   const desk = new Desk(store, { root: temporary('stuck-guard-root'), runnerFactory: options => ({ async start(prompt) {
     prompts.push(prompt);
@@ -143,7 +138,7 @@ test('loop guard: a real stuck gives one fresh start; stuck again soon after sto
     const stopped = await waitFor(() => store.events(run.id, { visible: true }).find(event => event.kind === 'stuck-stopped'), 'the loop guard stop');
     await waitFor(() => store.get('run', run.id).state === 'finished', 'the stopped turn');
     await new Promise(resolve => setTimeout(resolve, 150));
-    assert.equal(store.events(run.id, { visible: true }).filter(event => event.kind === 'chat-cleared').length, 1, 'one fresh start, not three');
+    assert.equal(store.events(run.id, { visible: true }).filter(event => event.kind === 'chat-cleared').length, 0, 'never a fresh start');
     assert.equal(prompts.length, 2, 'no silent restart after the second stuck');
     assert.match(stopped.text, /got stuck, so I stopped it/);
     assert.ok(store.get('run', run.id).stuckStopped);
@@ -156,7 +151,7 @@ test('loop guard: a real stuck gives one fresh start; stuck again soon after sto
   } finally { await desk.shutdown(); store.close(); }
 });
 
-test('a stuck again after the person wrote is a new problem: it gets its own fresh start (L117)', async () => {
+test('a stuck again after the person wrote is a new problem: it carries on once more (L117)', async () => {
   const store = new Store(temporary('stuck-spoke'));
   const desk = new Desk(store, { root: temporary('stuck-spoke-root'), runnerFactory: () => ({ async start() {}, async interrupt() {} }) });
   try {
@@ -165,13 +160,12 @@ test('a stuck again after the person wrote is a new problem: it gets its own fre
     const at = Date.now() + 5000;
     store.put('run', run.id, { ...store.get('run', run.id), stuckFreshAt: new Date(at - 60000).toISOString(), autoContinues: 3 });
     store.event(run.id, 'human-message', { text: 'try again' }, true);
-    await desk.recoverStuck(run.id, at);
-    assert.equal(store.events(run.id, { visible: true }).filter(event => event.kind === 'chat-cleared').length, 1);
+    assert.equal(await desk.recoverStuck(run.id, at), true);
     assert.ok(!store.events(run.id, { visible: true }).some(event => event.kind === 'stuck-stopped'));
   } finally { await desk.shutdown(); store.close(); }
 });
 
-test('a fresh start lists the helpers it cut off and where their output is, and says not to start them again unseen (L117)', async () => {
+test('carrying on names the helpers that were cut off and where their output is, and says not to start them again unseen (L117)', async () => {
   const store = new Store(temporary('stuck-helpers')), prompts = [];
   const helper = { id: 't1', type: 'local_bash', description: 'npm run dev', outputFile: 'D:\\work\\dev.log' };
   const desk = new Desk(store, { root: temporary('stuck-helpers-root'), runnerFactory: options => ({ async start(prompt) {
@@ -181,26 +175,14 @@ test('a fresh start lists the helpers it cut off and where their output is, and 
   }, async interrupt() {} }) });
   try {
     const run = await desk.startWebTask('take the screenshots');
-    await waitFor(() => prompts.length === 2, 'the fresh session');
-    const folder = path.join(store.directory, 'handoffs'), handoff = readFileSync(path.join(folder, readdirSync(folder)[0]), 'utf8');
-    assert.match(handoff, /Helpers that were still running/);
-    assert.match(handoff, /background command: npm run dev \(its output so far: D:\\work\\dev\.log\)/);
-    assert.match(handoff, /do not start them again without telling the person/);
+    await waitFor(() => prompts.length === 2, 'the next turn');
+    assert.match(prompts[1], /background command: npm run dev \(its output so far: D:\\work\\dev\.log\)/);
     assert.match(prompts[1], /do not start them again without telling the person/);
     assert.equal(store.get('run', run.id).helpers, undefined);
   } finally { await desk.shutdown(); store.close(); }
 });
 
-test('a background command left running does not hide a real cancel loop: three cancels still count as stuck (L117 review)', async () => {
-  const seen = {}, events = [], ended = [];
-  const runner = new ClaudeRunner({ sdk: fakeSdk([started('dev', 'local_bash'), refused('a'), refused('b'), refused('c'), result('never')], seen), run: { id: 'r', provider: 'claude' }, cwd: os.tmpdir(), event: (kind, data) => events.push([kind, data]), requeue: () => {}, endTree: async pid => { ended.push(pid); } });
-  runner.childPid = 9;
-  assert.deepEqual(await runner.start('go'), { status: 'completed', stuck: true });
-  assert.deepEqual(ended, [9]);
-  assert.equal(events.find(([kind]) => kind === 'steps-stuck')[1].helpers[0].type, 'local_bash', 'the job is named for the handoff');
-});
-
-test('a dev server with repeated cancels gets its one fresh start, then the stop with Continue (L117 review)', async () => {
+test('a dev server with repeated cancels carries on once, then the stop with Continue (L117 review)', async () => {
   const store = new Store(temporary('stuck-devserver')), prompts = [];
   const desk = new Desk(store, { root: temporary('stuck-devserver-root'), runnerFactory: options => {
     const turn = prompts.length + 1;
@@ -214,10 +196,9 @@ test('a dev server with repeated cancels gets its one fresh start, then the stop
     const run = await desk.startWebTask('take the screenshots');
     await waitFor(() => store.events(run.id, { visible: true }).some(event => event.kind === 'stuck-stopped'), 'the loop guard stop');
     await new Promise(resolve => setTimeout(resolve, 150));
-    assert.equal(store.events(run.id, { visible: true }).filter(event => event.kind === 'chat-cleared').length, 1, 'one fresh start');
-    assert.equal(prompts.length, 2, 'then a stop, not another restart');
-    const folder = path.join(store.directory, 'handoffs'), handoff = readFileSync(path.join(folder, readdirSync(folder)[0]), 'utf8');
-    assert.match(handoff, /background command: helper dev1/);
+    assert.equal(store.events(run.id, { visible: true }).filter(event => event.kind === 'chat-cleared').length, 0, 'no fresh start');
+    assert.equal(prompts.length, 2, 'then a stop, not another try');
+    assert.match(prompts[1], /background command: helper dev1/);
     assert.ok(store.get('run', run.id).stuckStopped);
   } finally { await desk.shutdown(); store.close(); }
 });
@@ -339,7 +320,7 @@ test('a More sheet closes before its item opens, a guard stop wins over the slee
   assert.match(chat, /head-more"\$\{personal \? ' data-personal' : ''\}/);
 });
 
-test('a stuck restart starts a turn that answers the person\'s last message, and the chat says it carries on', async () => {
+test('after a stuck turn the next turn runs in the same chat, and the chat says it carries on', async () => {
   const store = new Store(temporary('stuck-answer')), prompts = [];
   const desk = new Desk(store, { root: temporary('stuck-answer-root'), runnerFactory: options => ({ async start(prompt) {
     prompts.push(prompt);
@@ -348,10 +329,8 @@ test('a stuck restart starts a turn that answers the person\'s last message, and
   }, async interrupt() {} }) });
   try {
     const run = await desk.startWebTask('I connected a bot, can you send me a message via that bot?');
-    await waitFor(() => prompts.length === 2, 'the fresh turn');
-    assert.match(prompts[1], /last message, which still needs your answer/);
-    assert.match(prompts[1], /I connected a bot, can you send me a message via that bot\?/);
-    assert.ok(store.events(run.id, { visible: true }).some(event => event.kind === 'phase' && /answering your last message/.test(event.text)));
+    await waitFor(() => prompts.length === 2, 'the next turn');
+    assert.ok(store.events(run.id, { visible: true }).some(event => event.kind === 'phase' && /carried on/.test(event.text)));
     await waitFor(() => store.events(run.id).find(event => event.kind === 'stuck-resume'), 'the resume log');
     assert.equal(store.events(run.id).find(event => event.kind === 'stuck-resume').result, 'started');
   } finally { await desk.shutdown(); store.close(); }
@@ -389,7 +368,7 @@ test('a message sent to an idle chat resets the carried-on count, so later stuck
   } finally { await desk.shutdown(); store.close(); }
 });
 
-test('a stuck restart finds the person\'s request even 250 messages back, never the greeting, and starts one turn (0.0.135 review)', async () => {
+test('a stuck turn after 250 messages carries on once, and a greeting never counts (0.0.135 review)', async () => {
   const store = new Store(temporary('stuck-old')), prompts = [];
   const desk = new Desk(store, { root: temporary('stuck-old-root'), runnerFactory: options => ({ async start(prompt) { prompts.push(prompt); options.event('agent-text', { text: 'ok' }); }, async interrupt() {} }) });
   try {
@@ -398,8 +377,7 @@ test('a stuck restart finds the person\'s request even 250 messages back, never 
     for (let i = 0; i < 250; i++) store.event(run.id, 'agent-text', { text: `step ${i}` }, true);
     store.event(run.id, 'human-message', { text: 'Hi! Introduce yourself.', greeting: true }, true);
     assert.equal(await desk.recoverStuck(run.id), true);
-    await waitFor(() => prompts.length === 2, 'the fresh turn');
-    assert.match(prompts[1], /Please rename the Settings tab to Preferences/);
+    await waitFor(() => prompts.length === 2, 'the next turn');
     assert.doesNotMatch(prompts[1], /Introduce yourself/);
     await waitFor(() => store.get('run', run.id).state === 'finished' && !desk.live.has(run.id), 'the fresh turn to end'); await new Promise(resolve => setTimeout(resolve, 100));
     // Stuck again soon after with no new word from the person: the guard stops it, no second restart and no extra turn.
