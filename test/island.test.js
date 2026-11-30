@@ -31,7 +31,9 @@ test('the island hangs from the top edge like a notch, floats only on a phone, a
   assert.match(css, /\.isl-pill\{[^}]*height:var\(--isl-h\);padding:0 12px;/, 'even padding');
   assert.doesNotMatch(css, /html\.has-win-bar \.island\{top:40px\}/, 'no longer under the bar');
   assert.match(css, /@media \(max-width:760px\)\{\.island-dock\{--isl-h:24px;top:max\(0px,calc\(var\(--sat\) - 18px\)\)\}/, 'on a phone the pill sits at the very top, in the status bar area');
-  assert.match(css, /html\.isl-slim:not\(\.has-win-bar\) \.island-dock\{--isl-h:8px;top:0\}/, 'with no status bar area, a slim tab on the top edge clear of the header buttons');
+  assert.match(css, /html\.isl-slim:not\(\.has-win-bar\) \.island-dock\{--isl-h:8px;top:0\}/, 'with no status bar area, a line on the top edge clear of the header buttons');
+  assert.match(css, /\.island:not\(\.open\)\{--isl-mark:var\(--accent\);border-radius:0;box-shadow:none;background:linear-gradient\(var\(--isl-mark\) 0 3px,transparent 3px\)\}/, 'it is a plain line, nothing shaped like an island');
+  assert.doesNotMatch(island + css, /isl-bud/, 'never a second shape beside the island');
   assert.doesNotMatch(island + css, /placeBelowHeader|--isl-top|elementsFromPoint/, 'the island never measures the page to place itself');
   const update = island.slice(island.indexOf('export function syncIsland'), island.indexOf('function setOpen'));
   assert.doesNotMatch(update, /document\.(body|documentElement|querySelector|getElementById)|\.focus\(|\.blur\(|scrollIntoView/, 'an update patches only the island: no focus, scroll or page change');
@@ -58,7 +60,7 @@ test('a press outside or Esc folds the island even while a change is typed, keep
   assert.match(island, /if \(state\.open\) fold\(\);/, 'Esc');
   assert.match(island, /mouseenter', \(\) => \{ if \(!state\.open && !state\.folded/, 'hover does not open it after a fold');
   assert.match(island, /state\.seen = new Set\(\[\.\.\.\(state\.seen \|\| \[\]\), \.\.\.ids\]\)/, 'a refresh of the same ask does not open it again');
-  assert.match(island, /if \(fresh >= 0\) \{ state\.showProg = false; state\.open = true; state\.folded = false;/, 'a new ask opens it');
+  assert.match(island, /if \(fresh >= 0\) \{ state\.open = true; state\.folded = false;/, 'a new ask opens it');
 });
 
 test('a review ask shows its pictures as thumbnails from the same files Needs you shows, opens them large, and Esc closes the picture before it folds', () => {
@@ -87,6 +89,6 @@ test('a click on the island always goes somewhere: Open and the open card go to 
   assert.match(island, /\.ny-item\[data-ny-pick=.*scrollIntoView/, 'its row is scrolled into view');
   // The card background opens the exact ask drawn on screen, by its stored id, never by position in a list that may have reordered.
   assert.match(island, /state\.shownId = item\.id;/, 'the id of the ask on screen is kept');
-  assert.match(island, /state\.open && !state\.done && !state\.showProg && asks\(ctx\)\.length && state\.shownId && !event\.target\.closest\('button,a,input,textarea,select,label'\)\) \{ openInNeedsYou\(ctx, state\.shownId\)/, 'the question, the name and the card open that exact ask');
+  assert.match(island, /state\.open && !state\.done && asks\(ctx\)\.length && state\.shownId && !event\.target\.closest\('button,a,input,textarea,select,label'\)\) \{ openInNeedsYou\(ctx, state\.shownId\)/, 'the question, the name and the card open that exact ask');
   assert.match(css, /\.isl-body\{[^}]*cursor:pointer/, 'the card looks clickable');
 });

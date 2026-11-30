@@ -49,49 +49,23 @@ async function open(browser, base, { width, height, sat = 0, standalone = false,
   return page;
 }
 
-const measure = page => page.evaluate(() => {
-  const r = document.querySelector('.isl-bud').getBoundingClientRect();
-  return { left: r.left, top: r.top, width: r.width, height: r.height, feed: Math.round(document.getElementById('feed').getBoundingClientRect().top) };
-});
-// Every point of a 44 by 44 square that holds the circle must land on the circle (the invisible padding counts as the circle).
-const reach = (page, square) => page.evaluate(({ left, top }) => {
-  const misses = [];
-  for (let x = left + 1; x < left + 44; x += 4) for (let y = top + 1; y < top + 44; y += 4) {
-    const hit = document.elementFromPoint(x, y);
-    if (!hit?.closest('.isl-bud')) misses.push([Math.round(x), Math.round(y)]);
-  }
-  return misses;
-}, square);
-
-const shapes = [
-  { name: 'iphone', width: 393, height: 852, sat: 59, standalone: true, slim: false },
-  { name: 'android', width: 360, height: 800, sat: 0, agent: ANDROID, slim: true },
-  { name: 'iphone-safari-tab', width: 393, height: 750, sat: 0, slim: true },
-];
-
-test('the small circle has a tap area of at least 44 by 44 and keeps its size, place and the page', { timeout: 600000 }, async () => {
+// With no status bar area the closed island is a thin line: its whole 8 px strip, from edge to edge, takes the tap.
+test('the edge line takes a tap anywhere along it, opens the card and leaves the page as it was', { timeout: 600000 }, async () => {
   await withApp(async ({ browser, base }) => {
-    for (const shape of shapes) {
+    for (const shape of [{ name: 'android', width: 360, height: 800, agent: ANDROID }, { name: 'iphone-safari-tab', width: 393, height: 750 }]) {
       const page = await open(browser, base, shape);
-      await page.waitForSelector('.isl-bud:not([hidden])', { timeout: 30000 });
-      const box = await measure(page);
-      if (shape.slim) { assert.equal(box.width, 10, `${shape.name}: the visible circle is still 10 wide`); assert.equal(box.height, 8, `${shape.name}: and 8 tall`); }
-      else { assert.equal(box.width, 37, `${shape.name}: the island circle is still 37 wide`); assert.equal(box.height, 37); }
-      // The padded square starts 3 px left of a slim circle (so it never covers the island) and reaches 44 px.
-      const square = shape.slim ? { left: box.left - 3, top: box.top } : { left: box.left - 3.5, top: box.top - 3.5 };
-      const misses = await reach(page, square);
-      assert.deepEqual(misses, [], `${shape.name}: every point of the 44 by 44 square hits the circle`);
-      // Well outside that square the circle is not hit, so the padding does not swallow the page.
-      const outside = await page.evaluate(({ left, top }) => !document.elementFromPoint(left + 60, top + 60)?.closest('.isl-bud'), square);
-      assert.equal(outside, true, `${shape.name}: the padding stops at 44`);
-      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `tap-area-${shape.name}.png`) });
-      // A real tap on the padding, far from the dot itself, opens what the circle holds.
-      await page.touchscreen.tap(box.left + (shape.slim ? 8 : 18), box.top + (shape.slim ? 30 : 18));
+      const measure = () => page.evaluate(() => { const r = document.getElementById('island').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height), Math.round(document.getElementById('feed').getBoundingClientRect().top)]; });
+      const box = await measure();
+      assert.deepEqual(box.slice(0, 4), [0, 0, shape.width, 8], `${shape.name}: the line`);
+      const misses = await page.evaluate(width => { const missed = []; for (let x = 2; x < width; x += 12) for (const y of [1, 4, 7]) if (!document.elementFromPoint(x, y)?.closest('#island')) missed.push([x, y]); return missed; }, shape.width);
+      assert.deepEqual(misses, [], `${shape.name}: every point of the strip hits it`);
+      assert.equal(await page.evaluate(() => Boolean(document.elementFromPoint(60, 10)?.closest('#island'))), false, `${shape.name}: and nothing under the strip is taken`);
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `tap-line-${shape.name}.png`) });
+      await page.touchscreen.tap(40, 4);
       await page.waitForSelector('#island.open', { timeout: 10000 });
-      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `tap-area-${shape.name}-opened.png`) });
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `tap-line-${shape.name}-opened.png`) });
       await page.keyboard.press('Escape'); await page.waitForTimeout(2000);
-      const after = await measure(page);
-      assert.deepEqual([after.width, after.height, after.feed], [box.width, box.height, box.feed], `${shape.name}: size and page unchanged`);
+      assert.deepEqual(await measure(), box, `${shape.name}: line and page unchanged`);
       await page.context().close();
     }
   });

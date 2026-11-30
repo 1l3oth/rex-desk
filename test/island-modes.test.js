@@ -6,9 +6,10 @@ import { webkit } from 'playwright';
 import { createApp } from '../src/server.js';
 import { webkitTurn, still } from './webkit-turn.js';
 
-// The phone island in Apple's three presentations: compact around the camera, minimal (a circle of its own beside it when
-// more than one thing is going on) and expanded (a tap or a long press grows the card out of the camera's shape). None of it
-// may take the focus from the message box. ISLAND_SHOT_DIR saves screenshots with a drawn clock, battery and camera.
+// The phone island: on an iPhone with a Dynamic Island it is one shape with the camera, compact (more things add a count
+// inside it, never a second shape) and expanded (a tap or a long press grows the card out of the camera's shape). A phone
+// with no status bar area to draw in gets a thin line that looks like no island. None of it may take the focus from the
+// message box. ISLAND_SHOT_DIR saves screenshots with a drawn clock, battery and camera.
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36';
@@ -80,7 +81,9 @@ async function shot(page, name, { camera = 'island' } = {}) {
 const look = page => page.evaluate(() => {
   const box = element => { if (!element || !element.getClientRects().length) return null; const r = element.getBoundingClientRect(); return { left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }; };
   const island = document.getElementById('island');
-  return { island: box(island), bud: box(document.querySelector('.isl-bud')), classes: island.className, text: island.textContent.replace(/\s+/g, ' ').trim(),
+  const count = island.querySelector('.isl-count:not(.isl-one), .isl-count.isl-one');
+  return { island: box(island), shapes: [...document.querySelector('.island-dock').children].filter(child => child.getClientRects().length).length, radius: getComputedStyle(island).borderTopLeftRadius,
+    count: box(count) && { ...box(count), text: count.textContent }, classes: island.className, text: island.textContent.replace(/\s+/g, ' ').trim(),
     focus: document.activeElement?.id || '', draft: document.getElementById('draft')?.value, feed: Math.round(document.getElementById('feed').getBoundingClientRect().top) };
 });
 const near = (actual, expected, label) => { for (const [key, value] of Object.entries(expected)) assert.ok(Math.abs(actual?.[key] - value) <= 1, `${label}: ${key} is ${actual?.[key]}, wanted ${value} (${JSON.stringify(actual)})`); };
@@ -88,7 +91,7 @@ const near = (actual, expected, label) => { for (const [key, value] of Object.en
 const settle = page => still(page);
 const press = async (page, selector, hold) => { const r = await page.locator(selector).boundingBox(); await page.mouse.move(r.x + 12, r.y + r.height / 2); await page.mouse.down(); await page.waitForTimeout(hold); };
 
-test('an iPhone with a Dynamic Island: compact, minimal and expanded grow from the camera and never take the focus', { timeout: 600000 }, async () => {
+test('an iPhone with a Dynamic Island: compact and expanded grow from the camera and never take the focus', { timeout: 600000 }, async () => {
   await withApp(async ({ tasks, ask, browser, base }) => {
     tasks(0);
     const page = await open(browser, base);
@@ -108,18 +111,19 @@ test('an iPhone with a Dynamic Island: compact, minimal and expanded grow from t
     assert.deepEqual(runs[0], ["126px", "198px"], 'it grows out of the camera width');
     const compact = await look(page);
     near(compact.island, { left: 98, top: 11, width: 198, height: 37 }, 'compact wraps the camera');
-    assert.equal(compact.bud, null, 'one thing: no second circle');
+    assert.deepEqual([compact.shapes, compact.radius], [1, '18.5px'], 'one shape, with the camera own round ends');
     assert.equal(compact.feed, rest.feed, 'the page is not pushed down');
     await shot(page, 'iphone-1-compact');
 
     await page.locator('#draft').tap(); await page.keyboard.insertText('typing ');
     tasks(2);
-    await page.waitForSelector('.isl-bud:not([hidden])', { timeout: 30000 }); await settle(page);
-    const minimal = await look(page);
-    near(minimal.island, { left: 98, top: 11, width: 162, height: 37 }, 'minimal: the island reaches out on the left only');
-    near(minimal.bud, { left: 266, top: 11, width: 37, height: 37 }, 'minimal: a circle of its own beside the camera');
-    assert.deepEqual([minimal.focus, minimal.draft], ['draft', 'typing ']);
-    await shot(page, 'iphone-2-minimal');
+    await page.waitForSelector('#island .isl-prog-pill .isl-count', { timeout: 30000 }); await settle(page);
+    const more = await look(page);
+    near(more.island, { left: 98, top: 11, width: 198, height: 37 }, 'two things: still the same one shape, still centred');
+    assert.deepEqual([more.shapes, more.count.text], [1, '+1'], 'the count is inside it, with no second blob beside it');
+    assert.ok(more.count.left >= (393 + 126) / 2 - 1, `the count is clear of the camera (${JSON.stringify(more.count)})`);
+    assert.deepEqual([more.focus, more.draft], ['draft', 'typing ']);
+    await shot(page, 'iphone-2-two-things');
 
     // A long press grows the card; lifting the finger keeps it open and the focus in the box.
     await press(page, '#island .isl-prog-pill', 700);
@@ -128,7 +132,7 @@ test('an iPhone with a Dynamic Island: compact, minimal and expanded grow from t
     const expanded = await look(page);
     near(expanded.island, { left: 11, top: 11, width: 371 }, 'expanded keeps the camera top edge');
     assert.ok(expanded.island.height > 84, 'a larger card');
-    assert.equal(expanded.bud, null, 'the open card has no second circle');
+    assert.deepEqual([expanded.shapes, expanded.radius], [1, '38px']);
     assert.deepEqual([expanded.focus, expanded.draft, expanded.feed], ['draft', 'typing ', rest.feed]);
     const first = await page.evaluate(() => Math.round(document.querySelector('#island .isl-prog-row').getBoundingClientRect().top));
     assert.ok(first >= 48, `nothing sits behind the camera (first row at ${first})`);
@@ -136,7 +140,7 @@ test('an iPhone with a Dynamic Island: compact, minimal and expanded grow from t
 
     // A tap outside returns to the small shapes.
     await page.locator('#feed').tap({ position: { x: 200, y: 400 } }); await settle(page);
-    near((await look(page)).island, { width: 162, height: 37 }, 'a tap outside returns');
+    near((await look(page)).island, { width: 198, height: 37 }, 'a tap outside returns');
 
     // A short tap opens it too, without taking the focus.
     await page.locator('#draft').tap();
@@ -145,22 +149,19 @@ test('an iPhone with a Dynamic Island: compact, minimal and expanded grow from t
     assert.match(tapped.classes, /\bopen\b/); assert.equal(tapped.focus, 'draft');
     await page.keyboard.press('Escape'); await settle(page);
 
-    // A question springs open; folded, it leads and the circle holds the work. The circle opens the work.
+    // A question springs open; folded, it leads in the same one shape.
     tasks(1); await page.waitForTimeout(2500);
     ask('pending');
     await page.waitForSelector('#island.open .isl-q', { timeout: 30000 }); await settle(page);
     assert.equal((await look(page)).focus, 'draft', 'a card that springs open leaves the focus alone');
     await shot(page, 'iphone-4-question');
     await page.keyboard.press('Escape'); await settle(page);
-    assert.ok((await look(page)).bud, 'a question and a task: two things, so the circle shows');
-    await shot(page, 'iphone-5-question-minimal');
-    await page.locator('.isl-bud').tap(); await settle(page);
-    const work = await look(page);
-    assert.match(work.classes, /\bprogress\b/); assert.match(work.text, /Fix login/); assert.doesNotMatch(work.text, /Push the fix/);
-    assert.equal(work.focus, 'draft');
-    await page.keyboard.press('Escape'); await settle(page);
+    const folded = await look(page);
+    near(folded.island, { left: 98, top: 11, width: 198, height: 37 }, 'a folded question');
+    assert.deepEqual([folded.shapes, folded.count.text], [1, '1']);
+    await shot(page, 'iphone-5-question-folded');
     await page.locator('#island .isl-pill').tap({ position: { x: 14, y: 18 } }); await settle(page);
-    assert.match((await look(page)).text, /Push the fix/, 'the island itself still opens the question');
+    assert.match((await look(page)).text, /Push the fix/, 'a tap on the island opens the question');
     await page.keyboard.press('Escape'); await settle(page);
 
     // It shrinks back into the camera shape before it goes.
@@ -204,13 +205,25 @@ test('reduced motion: no growing or shrinking', { timeout: 600000 }, async () =>
   });
 });
 
-test('phones with no Dynamic Island never pretend to have one, and keep the three shapes', { timeout: 600000 }, async () => {
+test('the closed island sits on the camera of each size of Dynamic Island iPhone', { timeout: 600000 }, async () => {
+  await withApp(async ({ browser, base }) => {
+    // Width, height and top inset as iOS gives them; the camera shape starts at the inset less 48 and is centred.
+    for (const phone of [{ name: '15 Pro', width: 393, height: 852, sat: 59, top: 11 }, { name: '16 Pro', width: 402, height: 874, sat: 62, top: 14 }, { name: '16 Pro Max', width: 440, height: 956, sat: 62, top: 14 }]) {
+      const page = await open(browser, base, phone);
+      await page.waitForSelector('#island .isl-prog-pill', { timeout: 30000 }); await settle(page);
+      near((await look(page)).island, { left: Math.round((phone.width - 198) / 2), top: phone.top, width: 198, height: 37 }, phone.name);
+      await page.context().close();
+    }
+  });
+});
+
+test('phones with no Dynamic Island never pretend to have one', { timeout: 600000 }, async () => {
   await withApp(async ({ tasks, browser, base }) => {
     const shapes = [
       { name: 'notch', width: 390, height: 844, sat: 47, camera: 'notch', pill: 20 },
-      { name: 'android-punch-hole', width: 360, height: 800, sat: 0, standalone: false, agent: ANDROID, camera: 'none', pill: 8 },
+      { name: 'android-punch-hole', width: 360, height: 800, sat: 0, standalone: false, agent: ANDROID, camera: 'none', pill: 8, line: true },
       { name: 'android-tall-inset', width: 412, height: 915, sat: 56, standalone: true, agent: ANDROID, camera: 'android', pill: 20 },
-      { name: 'iphone-safari-tab', width: 393, height: 750, sat: 0, standalone: false, camera: 'none', pill: 8 },
+      { name: 'iphone-safari-tab', width: 393, height: 750, sat: 0, standalone: false, camera: 'none', pill: 8, line: true },
       { name: 'iphone-landscape', width: 852, height: 393, sat: 0, camera: 'none' },
     ];
     for (const shape of shapes) {
@@ -220,11 +233,18 @@ test('phones with no Dynamic Island never pretend to have one, and keep the thre
       assert.equal(await page.evaluate(() => document.documentElement.classList.contains('isl-island-phone')), false, `${shape.name}: not treated as a Dynamic Island`);
       const small = await look(page);
       if (shape.pill) near(small.island, { height: shape.pill }, `${shape.name}: the closed pill has its own height`);
-      if (shape.width <= 760) {
-        assert.ok(small.bud && small.bud.left >= small.island.left + small.island.width, `${shape.name}: the circle sits beside the pill (${JSON.stringify(small)})`);
-        assert.ok(small.bud.left + small.bud.width <= shape.width, `${shape.name}: on screen`);
-      } else assert.equal(small.bud, null, `${shape.name}: a wide screen keeps the count in the pill`);
-      await shot(page, `${shape.name}-minimal`, shape);
+      assert.equal(small.shapes, 1, `${shape.name}: nothing beside it`);
+      if (shape.line) {
+        near(small.island, { left: 0, top: 0, width: shape.width, height: 8 }, `${shape.name}: an edge to edge line, not an island`);
+        const drawn = await page.evaluate(() => {
+          const island = document.getElementById('island'), css = getComputedStyle(island);
+          const covered = [...document.querySelectorAll('.stage-head button')].filter(button => button.getClientRects().length).filter(button => { const r = button.getBoundingClientRect(); return island.contains(document.elementFromPoint(r.left + r.width / 2, r.top + 1)); });
+          return { image: css.backgroundImage, color: css.backgroundColor, radius: css.borderTopLeftRadius, shown: [...island.querySelectorAll('.isl-prog-pill > *')].filter(part => part.getClientRects().length).length, covered: covered.length };
+        });
+        assert.match(drawn.image, /linear-gradient/);
+        assert.deepEqual([drawn.color, drawn.radius, drawn.shown, drawn.covered], ['rgba(0, 0, 0, 0)', '0px', 0, 0], `${shape.name}: only the line, over no header button`);
+      }
+      await shot(page, `${shape.name}-closed`, shape);
       await page.locator('#island .isl-prog-pill').tap({ position: { x: 40, y: 4 } }); await settle(page);
       const card = await look(page);
       assert.match(card.classes, /\bopen\b/, `${shape.name}: opens`);
