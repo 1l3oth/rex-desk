@@ -11,7 +11,7 @@ import { collectShared, sharedTabsHtml, sharedCount, attachedFiles } from '/chat
 import { chatPins } from '/chat-pins.js';
 import { toolLine, changeHtml, terminalHtml } from '/chat-activity.js';
 import { AVATARS } from '/avatars.js';
-import { taskTrack, taskBar } from '/chat-playbook.js';
+import { taskTrack } from '/chat-playbook.js';
 import { tasksView, viewSwitch, chipsHtml, lanesHtml, treeHtml, piecesHtml, lineBoxHtml, laneMove } from '/chat-lanes.js';
 // Rooms (group chats with agents) and Tasks. Both are their own screens, apart from the main agent.
 const WORKING = ['starting', 'running', 'queued', 'verifying'];
@@ -518,7 +518,7 @@ function localTaskStage(ctx, task) {
     <form class="lt-inline" data-lt-comment><textarea name="text" rows="2" placeholder="${t`Write a comment…`}" aria-label="${t`Write a comment`}"></textarea><button class="btn small">${t`Comment`}</button></form></section>`;
   const work = on?.agent ? `<p class="assigned"><span class="dot working"></span><strong>${esc(on.agent.name)}</strong> ${t`is working on this.`} <button class="btn small" data-open="run" data-id="${esc(on.run.id)}">${t`Open the work`}</button></p>`
     : task.assignee && agents.some(agent => agent.id === task.assignee) ? `<p class="lt-start"><button class="btn primary small" data-action="lt-start" data-id="${esc(task.id)}">${t`Start ${esc(agents.find(agent => agent.id === task.assignee).name)} on this`}</button></p>` : '';
-  const main = `<div class="lt-main">${taskBar(ctx, task)}${work}${lineBoxHtml(ctx, task)}${piecesHtml(ctx, task, tasks)}<section class="lt-sec"><h3>${t`Description`}</h3><textarea id="lt-desc" class="lt-desc" placeholder="${t`What needs doing, and how to tell it is done.`}">${esc(task.description || '')}</textarea></section>${checklist}${evidenceHtml(ctx, task)}${links}${comments}<details class="lt-sec tv-history"${ui.historyOpen?.[task.id] ? ' open' : ''} data-history="${esc(task.id)}"><summary>${t`History`}</summary>${taskTrack(ctx, task)}</details></div>`;
+  const main = `<div class="lt-main">${taskTrack(ctx, task, 'steps')}${work}${lineBoxHtml(ctx, task)}${piecesHtml(ctx, task, tasks)}<section class="lt-sec"><h3>${t`Description`}</h3><textarea id="lt-desc" class="lt-desc" placeholder="${t`What needs doing, and how to tell it is done.`}">${esc(task.description || '')}</textarea></section>${checklist}${evidenceHtml(ctx, task)}${links}${comments}<details class="lt-sec tv-history"${ui.historyOpen?.[task.id] ? ' open' : ''} data-history="${esc(task.id)}"><summary>${t`History`}</summary>${taskTrack(ctx, task, 'events')}</details></div>`;
   return { title: task.title, meta: task.projectSlug || t('Rex Desk task'), back: 'tasks', top: true, feed: `<div class="page lt" data-lt="${esc(task.id)}">${main}${side}${del}</div>` };
 }
 // After an add box is redrawn, the new box gets the cursor and anything typed while the page was saving.

@@ -82,7 +82,8 @@ const clock = iso => { const d = new Date(iso); return Number.isNaN(d.getTime())
 // steps, or the default track when none are saved), where this task stands, and below it what happened and when. A task with no
 // events yet shows one quiet line, never nothing. "Edit steps" opens that project's Playbook page.
 // ctx.ui.taskPlaybook is the project's playbook loaded when the task page opens; task carries step and stepRound.
-export function taskTrack(ctx, task) {
+// part: 'all' (a tracker task page), or 'steps' (the track on top) and 'events' (under History) on a Rex Desk task page.
+export function taskTrack(ctx, task, part = 'all') {
   const esc = ctx.esc, book = ctx.ui.taskPlaybook, slug = String(task.projectSlug || '');
   const fits = book && String(book.slug || '').toLowerCase() === slug.toLowerCase().replace(/[^a-z0-9._-]/g, '') && (book.steps || []).length;
   let track = '', caption = '';
@@ -90,35 +91,22 @@ export function taskTrack(ctx, task) {
     const translate = book.source ? book.source === 'default' : true;
     const tr = value => translate ? stepText(value) : String(value || '');
     const steps = book.steps, done = task.status === 'done';
-    const index = !done && task.step ? steps.findIndex(step => step.id === task.step) : -1;
-    // The same step cards as the Playbook page: name, owner, one "done when" line. The task's own step is marked as current and
-    // the steps behind it as done, so the page reads the same as the Playbook page with this task's place on it.
-    const card = (step, i) => {
-      const phase = done ? 'done' : index < 0 ? '' : i < index ? 'done' : i === index ? 'current' : '';
-      const round = i === index && Number(task.stepRound) > 1 ? `<span class="pbp-chip-r">${esc(t`Round ${Number(task.stepRound)}`)}</span>` : '';
-      return `<li class="pbp-card tp-card ${phase}"${phase === 'current' ? ' aria-current="step"' : ''}><div class="pbp-card-head"><span class="pbt-dot" aria-hidden="true"></span><span class="pbp-card-name">${esc(tr(step.name))}</span>${round}<span class="pbp-card-owner">${esc(ownerName(step.owner))}</span></div>${step.doneWhen ? `<p class="pbp-done">${esc(t`Done when`)}: ${esc(tr(step.doneWhen))}</p>` : ''}</li>`;
-    };
-    track = `<ol class="pbp-cards tp-cards">${steps.map(card).join('')}</ol>`;
-    if (index < 0) caption = `<p class="tp-track-next tp-track-quiet">${done ? t`This task is finished.` : t`Not on a step yet.`}</p>`;
+    const current = !done && task.step ? steps.find(step => step.id === task.step) : null;
+    const state = current ? { stepId: current.id, round: task.stepRound } : { definition: true };
+    track = renderTrack(book, state, esc);
+    caption = current
+      ? (current.doneWhen ? `<p class="tp-track-next"><span>${t`Done when`}</span> ${esc(tr(current.doneWhen))}</p>` : '')
+      : `<p class="tp-track-next tp-track-quiet">${done ? t`This task is finished.` : t`Not on a step yet.`}</p>`;
   }
   const events = timelineEvents(task, ctx.ui.snap?.teamTasks).slice(-8);
   const log = events.length
     ? `<ol class="tp-events">${events.map(event => `<li><span class="tp-ev-text">${esc(event.text)}</span><time>${esc(clock(event.at))}</time></li>`).join('')}</ol>`
     : `<p class="tp-track-next tp-track-quiet tp-events-none">${t`No steps yet. It fills in as agents work on this task.`}</p>`;
   const edit = slug ? `<button type="button" class="btn small tp-edit-steps" data-open="project" data-id="${esc(slug)}" data-project-tab-open="playbook">${t`Edit steps`}</button>` : '';
-  return `<section class="tp-sec tp-track"><div class="tp-track-head"><h3>${t`Progress`}</h3>${edit}</div>${track}${caption}${log}</section>`;
-}
-
-// The step bar on top of a task page (L127): the same track the island draws (renderTrack), with this task's place on it. A task
-// with no step yet shows every step quietly; a finished task shows every step done.
-export function taskBar(ctx, task) {
-  const book = ctx.ui.taskPlaybook, slug = String(task.projectSlug || '');
-  if (!book || String(book.slug || '').toLowerCase() !== slug.toLowerCase().replace(/[^a-z0-9._-]/g, '') || !(book.steps || []).length) return '';
-  const steps = book.steps, done = task.status === 'done', stepId = done ? '' : steps.some(step => step.id === task.step) ? task.step : '';
-  const state = done ? { stepId: steps.at(-1).id } : stepId ? { stepId, round: task.stepRound } : { definition: true };
-  let html = renderTrack(book, state, ctx.esc);
-  if (done) html = html.replace('pbt-step current" aria-current="step"', 'pbt-step done" data-done="1"');
-  return `<div class="tp-bar">${html}</div>`;
+  const head = `<div class="tp-track-head"><h3>${t`Progress`}</h3>${edit}</div>`;
+  const body = part === 'events' ? log : part === 'steps' ? `${head}${track}${caption}` : `${head}${track}${caption}${log}`;
+  // The steps part with no usable playbook has nothing to draw: History still says what happened.
+  return part === 'steps' && !track ? '' : `<section class="tp-sec tp-track">${body}</section>`;
 }
 
 // Center the current step on a narrow pane, after a render. Called from chat.js afterRender. Only the step row scrolls, sideways:
