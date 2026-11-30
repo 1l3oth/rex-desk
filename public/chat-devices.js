@@ -18,7 +18,7 @@ export function devicesStage(ctx) {
   const join = devices.join?.state === 'other-desk' ? t`Your account already holds another desk, so this computer kept its own and is not linked to your other computers. To link it, sign in on this computer to the desk from your account (Settings, Backup and updates).` : devices.join?.state === 'no-plan' ? t`Linking your computers and cloud backup are part of a paid plan. Buy it on rexdesk.app, then sign in again here.` : devices.join?.state === 'failed' ? t`This computer could not join your account's shared space: ${esc(devices.join.error || '')}` : '';
   const computers = `<section class="dv-group"><h2>${t`Computers`}</h2><ul class="dv-list">${here}${devices.peers.map(row).join('')}</ul>${join ? `<p class="dv-warn">${join}</p>` : ''}<p class="dv-foot">${t`To add another computer, sign in to the same Rex Desk account on it.`}</p></section>`;
   const tailscale = `<div class="dv-field"><label class="dv-switch"><input type="checkbox" data-action="dev-remote" ${devices.remote ? 'checked' : ''}><span class="dv-track" aria-hidden="true"></span><span><b>${t`Connect over Tailscale`}</b><small>${t`Only devices on your own Tailscale network can reach it.`}</small></span></label>
-      ${devices.remote && !address ? `<p class="dv-warn">${t`Tailscale is not running on this computer. Open Tailscale and sign in; the address shows up here.`}</p>` : ''}
+      ${devices.remote ? httpsHtml(ctx, devices.https) : ''}
       ${devices.remote && address ? `<div class="dv-ts"><img class="dv-qr" src="/api/devices/qr?v=${encodeURIComponent(address)}" alt="${t`QR code that opens Rex Desk on your phone`}" width="150" height="150"><div class="dv-ts-text"><p class="dv-foot">${t`Scan with your phone camera. The phone needs Tailscale on the same account.`}</p><div class="dv-link"><code title="${esc(address)}">${esc(address)}</code><button class="btn small" data-action="dev-copy-link" data-link="${esc(address)}">${t`${ICON.copy} Copy link`}</button></div></div></div>` : ''}</div>`;
   const askCode = ui.snap.phones ? `<div class="dv-field"><label class="dv-switch"><input type="checkbox" data-action="dev-phone-askcode" ${ui.snap.phones.askCode ? 'checked' : ''}><span class="dv-track" aria-hidden="true"></span><span><b>${t`Ask for a code on new phones`}</b><small>${t`Even a phone signed in to your own account must show a code you approve here.`}</small></span></label></div>` : '';
   const advanced = `<details class="dv-group dv-adv"${devices.remote ? ' open' : ''}><summary>${t`Advanced`}</summary><div class="dv-list dv-adv-body">
@@ -29,6 +29,26 @@ export function devicesStage(ctx) {
       <div class="dv-field"><span class="dv-label">${t`Join with a key`}</span><div class="dv-line"><input id="dev-join" type="text" placeholder="${t`Paste the key from your other computer`}" aria-label="${t`Key from another computer`}"><button class="btn small" data-action="dev-join">${t`Join`}</button></div></div></div></details>`;
   return { title: t('Devices'), meta: devices.peers.length ? t`${on} of ${devices.peers.length + 1} computers on` : t`${on} of ${devices.peers.length + 1} computer on`, top: true,
     feed: `<div class="page dv">${phoneRelayCard(ctx)}${computers}${advanced}</div>` };
+}
+// The private https address for the phone (the phone's microphone only works over https): one button makes it with Tailscale,
+// and each thing still missing gets one sentence, the Tailscale page that fixes it, and Check again.
+let httpsAsked = false;
+export function httpsHtml(ctx, https = {}) {
+  const { esc } = ctx, state = https.state || 'unknown';
+  if (state === 'unknown') { if (!httpsAsked && ctx.api) { httpsAsked = true; void ctx.api('/peers', { method: 'POST', data: { action: 'https-check' } }).then(() => ctx.refresh?.()).catch(() => {}); } return `<p class="dv-foot dv-https">${t`Checking Tailscale…`}</p>`; }
+  if (state === 'on') return https.ours ? `<div class="dv-https"><span class="dv-foot">${t`Private https address is on, so the phone microphone works.`}</span><button class="btn small" data-action="dev-https-off"${https.busy ? ' disabled' : ''}>${t`Turn off`}</button></div>` : '';
+  if (state === 'ready') return `<div class="dv-https"><span class="dv-foot">${t`The phone microphone only works over https. Make a private https address that only your own Tailscale devices can open.`}</span><button class="btn small primary" data-action="dev-https-on"${https.busy ? ' disabled' : ''}>${https.busy ? t`Making…` : t`Make https address`}</button></div>`;
+  const text = {
+    missing: [t`Tailscale is not installed on this computer. Install it and sign in, then press Check again.`, t`Get Tailscale`],
+    'signed-out': [t`Tailscale is not signed in on this computer. Open Tailscale and sign in, then press Check again.`, t`Open Tailscale`],
+    'no-dns': [t`MagicDNS is off for your Tailscale network. Turn it on in the DNS settings, then press Check again.`, t`Open DNS settings`],
+    'no-https': [t`HTTPS certificates are off for your Tailscale network. In the DNS settings press Enable HTTPS, then press Check again.`, t`Open DNS settings`],
+    allow: [t`Tailscale asks you to allow HTTPS once. Open the page, allow it, then press Check again.`, t`Allow HTTPS`],
+    taken: [t`The https ports of this computer's Tailscale address are used by another app, so Rex Desk leaves them alone.`, t`Learn more`],
+    failed: [t`Tailscale could not make the address: ${esc(https.detail || '')}`, t`Learn more`],
+  }[state] || [t`Tailscale could not be checked.`, ''];
+  const link = /^https:\/\/([a-z0-9-]+\.)*tailscale\.com\//i.test(https.link || '') ? `<a class="btn small" href="${esc(https.link)}" target="_blank" rel="noopener">${text[1]}</a>` : '';
+  return `<div class="dv-https"><span class="dv-warn">${text[0]}</span>${link}<button class="btn small" data-action="dev-https-check"${https.busy ? ' disabled' : ''}>${t`Check again`}</button></div>`;
 }
 // A phone that asks to come in through the relay: its code, to check against the one the phone shows, with Deny and Approve.
 // Used here and in Needs you.
@@ -58,6 +78,9 @@ export async function devicesAction(ctx, action, target) {
   if (action === 'dev-ask-phone') { await ctx.askMain(t('Help me set up Rex Desk on my phone. Follow the rex-setup-phone skill: check what is already set up, do what you can for me, and walk me through the rest in plain words with no terminal, then test it end to end before telling me it works.')); return; }
   if (action === 'dev-rename') { await post({ action: 'rename', name: value('dev-name') }); toast(t('Renamed.')); }
   else if (action === 'dev-remote') await post({ action: 'remote', on: target.checked });
+  else if (action === 'dev-https-on') { target.disabled = true; target.textContent = t('Making…'); await post({ action: 'https-on' }); }
+  else if (action === 'dev-https-off') await post({ action: 'https-off' });
+  else if (action === 'dev-https-check') await post({ action: 'https-check' });
   else if (action === 'dev-show') { const box = document.getElementById('dev-key'); if (box) box.type = box.type === 'password' ? 'text' : 'password'; return; }
   else if (action === 'dev-copy') { await navigator.clipboard.writeText(value('dev-key')); toast(t('Key copied.')); return; }
   else if (action === 'dev-copy-link') { await navigator.clipboard.writeText(target.dataset.link); toast(t('Link copied.')); return; }
@@ -74,15 +97,35 @@ export async function devicesAction(ctx, action, target) {
   }
   await refresh();
 }
+// The small naming dialog: the question, a name field filled with the computer's own name, then Not now and Save.
+export function nameComputer(ctx) {
+  return new Promise(resolve => {
+    const back = document.createElement('div'), self = ctx.ui.snap?.devices?.self || {};
+    back.className = 'dialog-back newpc-back';
+    back.innerHTML = `<form class="dialog newpc-dialog" role="dialog" aria-modal="true" aria-labelledby="newpc-title">
+      <h2 id="newpc-title">${t`Name this computer`}</h2><p class="muted">${t`So you can tell your computers apart, like Home or Work.`}</p>
+      <input name="name" maxlength="40" value="${ctx.esc(self.name || '')}" aria-label="${t`Name of this computer`}" autocomplete="off">
+      <div class="confirm-foot"><button type="button" class="btn" data-newpc-skip>${t`Not now`}</button><button class="btn primary">${t`Save`}</button></div></form>`;
+    const done = () => { back.remove(); document.removeEventListener('keydown', key, true); resolve(); };
+    const key = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); done(); } };
+    back.addEventListener('click', event => { if (event.target === back || event.target.closest('[data-newpc-skip]')) done(); });
+    back.querySelector('form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const name = event.target.elements.name.value.trim(); if (!name) return;
+      try { await ctx.api('/peers', { method: 'POST', data: { action: 'rename', name } }); ctx.toast(t`This computer is now ${name}.`); await ctx.refresh(); done(); } catch (error) { ctx.toast(error.message, true); }
+    });
+    document.addEventListener('keydown', key, true);
+    document.body.append(back); const box = back.querySelector('input'); box.focus(); box.select();
+  });
+}
 // The name saves when you leave the field or press Enter.
 export function initDevices(ctx) {
-  // The "New computer" card in the sidebar.
-  document.addEventListener('submit', event => {
-    if (!event.target.matches?.('[data-newpc]')) return;
-    event.preventDefault();
-    const name = event.target.elements.name.value.trim(); if (!name) return;
-    void ctx.api('/peers', { method: 'POST', data: { action: 'rename', name } }).then(() => { ctx.toast(t`This computer is now ${name}.`); return ctx.refresh(); }).catch(error => ctx.toast(error.message, true));
-  });
+  // A computer with no name yet (L122): Devices asks for one in a small dialog first, then opens as usual.
+  document.addEventListener('click', event => {
+    const button = event.target.closest?.('[data-open="devices"]'); if (!button || ctx.ui.snap?.devices?.self?.named !== false || document.querySelector('.newpc-back')) return;
+    event.preventDefault(); event.stopPropagation();
+    void nameComputer(ctx).then(() => ctx.open('devices', ''));
+  }, true);
   document.addEventListener('keydown', event => { if (event.target.id === 'dev-name' && event.key === 'Enter') { event.preventDefault(); event.target.blur(); } });
   document.addEventListener('focusout', event => {
     if (event.target.id !== 'dev-name') return;

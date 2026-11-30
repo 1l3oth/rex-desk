@@ -9,7 +9,10 @@ const ICON = {
   help: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.2 9a2.8 2.8 0 0 1 5.4 1c0 1.8-2.6 2.2-2.6 4"/><path d="M12 17h.01"/></svg>',
 };
 import { pickerHtml } from '/chat-pick.js';
-import { micProblem, openMicrophone, startRecorder, transcribe, wavFrom } from '/recorder.js';
+import { micAction, micProblem, openMicrophone, startRecorder, transcribe, wavFrom } from '/recorder.js';
+import { askConfirm } from './confirm.js';
+import { LIVE_EVERY_MS, livePieces, finalPass, finalChunks, voicedSeconds, looksTruncated, pickFinal, joinWindows, withinBudget, WINDOWED_FINAL_BUDGET_MS, needsWarm } from '/voice-live.js';
+import { VoiceStream, streamSupported } from '/voice-stream.js';
 const EFFORT_LABEL = { low: t('Low'), medium: t('Medium'), high: t('High'), xhigh: t('Extra high'), max: t('Max') };
 const EFFORT_HINT = { low: t('Fast, light thinking'), medium: t('Balanced'), high: t('Thinks longer'), xhigh: t('Thinks a lot longer'), max: t('Longest thinking, slowest') };
 const MODE_HINT = { bypassPermissions: t('Runs tools without asking'), manual: t('Asks you for each tool, in the chat'), auto: t('A checker decides what is safe'), plan: t('Plans only, runs nothing'), acceptEdits: t('Edits files freely, asks for the rest') };
@@ -75,7 +78,7 @@ function redrawOptionPickers(ctx) {
 }
 export function composerHtml(ctx, model) {
   const { ui, esc } = ctx, working = Boolean(model.working);
-  return `<div class="composer" id="composer"><div class="composer-inner">
+  return `<div class="composer" id="composer"><div class="composer-inner"><div id="handoff-hint"></div>
     <div class="attach-chips" id="attach-chips"></div>
     <div class="box2"><div id="menu"></div>
       <button class="icon-btn" data-action="plus" aria-label="${t`Add`}" title="${t`Add`}">${ICON.plus}</button>
@@ -151,6 +154,37 @@ export function contextDetailHtml(ctx) {
   </div>`;
 }
 
+// The quiet handoff suggestion (L125): one small muted line just above the message box when the chat is about 65% full of its
+// own model's window (the server decides, run.handoffHint). It is a hint in the middle of the person's work, so it is plain
+// text with two text actions, not a card. It never hands off by itself; Start fresh is the same handoff as the Handoff button.
+function handoffHintHtml(run, ctx) {
+  if (!run || !['show', 'late'].includes(run.handoffHint)) return '';
+  return `<div class="handoff-hint" role="status"><span class="hh-text">${ctx.esc(t('This chat is getting long.'))}</span><button type="button" class="hh-btn" data-hint="fresh" title="${ctx.esc(t('Start a fresh chat with a handoff'))}">${ctx.esc(t('Start fresh'))}</button><button type="button" class="hh-btn quiet" data-hint="later">${ctx.esc(t('Not now'))}</button></div>`;
+}
+export function syncHandoffHint(ctx) {
+  const slot = document.getElementById('handoff-hint'); if (!slot) return;
+  const view = ctx.ui.view, run = view.type === 'main' ? ctx.mainRun() : view.type === 'run' ? ctx.runById(view.id) : null;
+  const html = handoffHintHtml(run, ctx);
+  slot.dataset.run = run?.id || '';
+  if (slot.dataset.html !== html) {
+    // The line takes a little room from the chat: someone reading the newest message keeps seeing all of it.
+    const feed = document.getElementById('feed'), atEnd = feed && feed.scrollHeight - feed.scrollTop - feed.clientHeight < 40;
+    slot.dataset.html = html; slot.innerHTML = html;
+    if (atEnd) feed.scrollTop = feed.scrollHeight;
+  }
+  if (!slot.dataset.wired) {
+    slot.dataset.wired = '1';
+    slot.addEventListener('click', async event => {
+      const button = event.target.closest('[data-hint]'), id = slot.dataset.run; if (!button || !id) return;
+      button.disabled = true;
+      try {
+        if (button.dataset.hint === 'fresh') { await ctx.api(`/runs/${id}/fresh`, { method: 'POST', data: {} }); ctx.toast(t('Handed off. Your next message starts a fresh chat.')); }
+        else await ctx.api(`/runs/${id}/handoff-hint`, { method: 'POST', data: {} });
+      } catch (error) { ctx.toast(error.message, true); }
+      await ctx.refresh();
+    });
+  }
+}
 // ---------- menus: slash commands and @ mentions share one list ----------
 function commands(ctx) {
   const { ui } = ctx, c = ctx.commands;
@@ -298,43 +332,44 @@ function liveShow(ctx, live, text, { final = false } = {}) {
   if (final && words) box.focus();
   box.dispatchEvent(new Event('input', { bubbles: true }));
 }
-// Where words cannot come live (the on-computer engine), the box says it is listening until the words arrive.
-function liveWaiting(live, on) {
+// Where words cannot come live (the on-computer engine), the box says it is listening, or preparing while the model loads,
+// until the words arrive, so it never sits silent and frozen.
+function liveWaiting(live, on, text) {
   const box = document.getElementById('draft'); if (!live || !box) return;
-  box.setAttribute('placeholder', on ? t('Listening…') : live.placeholder); box.classList.toggle('listening', on);
+  box.setAttribute('placeholder', on ? (text || t('Listening…')) : live.placeholder); box.classList.toggle('listening', on);
 }
 // The on-computer engine has no live results, so the recording is turned into words piece by piece while the person talks.
-// Every 1.5 seconds only the part since the last finished piece is sent, so each request stays short however long they
-// talk. Once that part is longer than 5 seconds, it is cut at its quietest moment between 2.5 and 5 seconds in (between
-// words; never further, even when a slow request left more waiting), the words before the cut are kept, and the next
-// requests start from there. A request that fails (the engine still warming up) keeps its piece for the next try. When the person stops, the whole recording is
-// heard once more, and those words replace the live ones.
-const LIVE_EVERY_MS = 1500, LIVE_PIECE_S = 5, LIVE_CUT_S = 2.5;
-export function livePieces(recording, from = 0) {
-  const per = 4096 / recording.rate, end = recording.chunks.length;
-  if ((end - from) * per <= LIVE_PIECE_S) return { cut: 0, end };
-  let cut = from + Math.ceil(LIVE_CUT_S / per);
-  const last = Math.min(end, from + Math.floor(LIVE_PIECE_S / per));
-  for (let index = cut; index < last; index++) if ((recording.levels[index] ?? 1) < (recording.levels[cut] ?? 1)) cut = index;
-  return { cut, end };
-}
+// Every LIVE_EVERY_MS only the part since the last finished piece is sent, so each request stays short however long they
+// talk, and livePieces (voice-live.js) says where to cut the kept words at a sustained pause. A request that fails (the
+// engine still warming up) keeps its piece for the next try. When the person stops, only the uncommitted tail is heard
+// once more and replaces the live tail (finalPass in voice-live.js picks the tail-only or whole-recording pass).
 function liveLocal(ctx, recording) {
   const live = liveStart(ctx); recording.live = live; if (!live) return;
   if (!live.written.trim()) liveWaiting(live, true);
   let busy = false, kept = '', from = 0;
+  recording.liveKept = ''; recording.liveFrom = 0;
   const hear = async (start, stop) => {
-    const heard = await transcribe(wavFrom(recording.chunks.slice(start, stop), recording.rate), voiceLanguage(ctx)).catch(() => null);
-    return heard ? String(heard.text || '').trim() : null;
+    try {
+      const heard = await transcribe(wavFrom(recording.chunks.slice(start, stop), recording.rate), voiceLanguage(ctx));
+      recording.notReady = false;
+      return heard ? String(heard.text || '').trim() : null;
+    } catch (error) {
+      // The model is still loading, or not installed: keep this piece for the next try and let the box say so.
+      if (error.starting || /not installed|starting|\binstall\b/i.test(error.message || '')) recording.notReady = true;
+      return null;
+    }
   };
   const tick = async () => {
     if (busy || recording.stopped || !recording.heard) return;
     busy = true;
     try {
       const { cut, end } = livePieces(recording, from);
-      if (cut) { const words = await hear(from, cut); if (recording.stopped || words === null) return; kept = [kept, words].filter(Boolean).join(' '); from = cut; }
+      if (cut) { const words = await hear(from, cut); if (recording.stopped || words === null) return; kept = [kept, words].filter(Boolean).join(' '); from = cut; recording.liveKept = kept; recording.liveFrom = from; }
       const words = cut ? '' : await hear(from, end);
       const text = [kept, words].filter(Boolean).join(' ');
-      if (!recording.stopped && text) { liveWaiting(live, false); liveShow(ctx, live, text); }
+      if (recording.stopped) return;
+      if (text) { liveWaiting(live, false); liveShow(ctx, live, text); }
+      else if (recording.notReady && !live.written.trim()) liveWaiting(live, true, t('Preparing the voice model…'));
     } finally { busy = false; }
   };
   recording.liveTimer = setInterval(() => void tick(), LIVE_EVERY_MS);
@@ -377,12 +412,18 @@ async function browserDictate(ctx, { untilRelease = false } = {}) {
 // turning a recording into words. The on-computer engine can still be loading after a restart: the recording is kept and
 // sent again by itself until the engine is up, instead of an error. Voice mode only seemed to work better because its
 // greeting gave the engine time to load first.
-let warmed = '';
+let warmed = null;
 export function warmVoice(ctx) {
-  const language = voiceLanguage(ctx); if (warmed === language) return; warmed = language;
+  loadVoiceEngine(ctx);
+  const language = voiceLanguage(ctx), now = Date.now(); if (!needsWarm(warmed, now, language)) return; warmed = { language, at: now };
   try { localStorage.setItem('rex-voice-used', '1'); } catch { /* private window */ }
-  void fetch(`/api/voice/prepare?language=${language}`, { method: 'POST', headers: { 'x-rex-desk': '1' } }).catch(() => { warmed = ''; });
+  void fetch(`/api/voice/prepare?language=${language}`, { method: 'POST', headers: { 'x-rex-desk': '1' } }).catch(() => { warmed = null; });
 }
+// The chosen voice engine, cached so pressing the mic can pick the live stream (ElevenLabs) without a round trip first.
+// Refreshed when voice warms up and whenever the engine is changed, so a switch in the Voice dialog is honoured next press.
+let voiceEngine = '';
+export function loadVoiceEngine(ctx) { void ctx.api('/voice/engines').then(info => { voiceEngine = info?.engine || ''; }).catch(() => {}); }
+export function setVoiceEngine(engine) { voiceEngine = engine || ''; }
 const STARTING_TRIES = 12, STARTING_WAIT_MS = 5000;
 // alive: false once the turn is cancelled (Voice mode closed), so a retry for a still-starting engine stops there.
 async function hearWords(ctx, wav, { alive = () => true } = {}) {
@@ -396,30 +437,223 @@ async function hearWords(ctx, wav, { alive = () => true } = {}) {
     }
   }
 }
+// The desktop app runs in a webview with no live browser speech, so dictation there leans on the on-computer model. When
+// that model is not installed yet, or is still loading, and the person has already connected an online voice (their
+// OpenRouter key for Gemini, or an ElevenLabs key), offer it: one tap turns this recording into words online in a second
+// or two, and keeps voice on that engine, so from then on the words stream in live while they speak (the live pieces go to
+// whichever engine is chosen). Nothing is sent online until this tap, so the on-this-computer promise still holds.
+async function onlineVoice(ctx) {
+  let info; try { info = await ctx.api('/voice/engines'); } catch { return ''; }
+  if (info?.engine && info.engine !== 'local') return ''; // already on an online engine
+  return info?.available?.gemini ? 'gemini' : info?.available?.elevenlabs ? 'elevenlabs' : '';
+}
+async function offerOnlineVoice(ctx, error, recording, live) {
+  if (!error.starting && !/not installed|still starting|is starting|\binstall\b/i.test(error.message || '')) return false;
+  const engine = await onlineVoice(ctx); if (!engine) return false;
+  const name = engine === 'gemini' ? t('your online voice (Gemini)') : t('ElevenLabs');
+  const yes = await askConfirm(
+    t`The voice model on this computer is not ready yet.
+
+Use ${name} instead? It turns speech into words online in a moment, and your voice stays fast from now on. This recording is sent to that service.`,
+    { ok: t('Use online voice') });
+  if (!yes) return false;
+  liveWaiting(live, true);
+  try {
+    await ctx.api('/voice/engine', { method: 'POST', data: { engine } }); setVoiceEngine(engine);
+    const heard = await transcribe(recording.wav(), voiceLanguage(ctx));
+    liveShow(ctx, live, heard.text, { final: true });
+    ctx.toast(t('Voice now uses your online engine, so the words come back fast. Change it in the mic menu → Voice.'));
+  } catch (failed) { ctx.toast(t`Voice input: ${failed.message}`, true); }
+  finally { liveWaiting(live, false); }
+  return true;
+}
+// The on-computer voice is the free route: it runs offline, costs nothing, and handles Khmer, with no key and no per-use
+// limit (online free tiers cannot: they cap requests too low for live, second-by-second pieces). It needs one download the
+// first time, so when it is not set up the mic offers to set it up right here, with progress, instead of a silent wait or a
+// "go to Settings". The download runs in the background; the person keeps working and is told when it is ready.
+let voiceWatch = null;
+function watchInstallVoice(ctx) {
+  if (voiceWatch) return;
+  voiceWatch = setInterval(async () => {
+    let info; try { info = await ctx.api('/voice/engines'); } catch { return; }
+    if (info?.available?.local) { clearInterval(voiceWatch); voiceWatch = null; ctx.toast(t('Voice on this computer is ready. Press the mic and speak.')); }
+    else if (info?.local && !info.local.installing && info.local.error) { clearInterval(voiceWatch); voiceWatch = null; ctx.toast(t`Voice setup did not finish: ${info.local.error}`, true); }
+  }, 3000);
+}
+async function offerInstallVoice(ctx) {
+  let info; try { info = await ctx.api('/voice/engines'); } catch { return false; }
+  if (info?.available?.local || info?.local?.supported === false) return false; // already set up, or not a platform it runs on
+  if (!info?.local?.installing) {
+    const yes = await askConfirm(
+      t`Set up voice on this computer?
+
+It is free and works offline, Khmer included, with nothing sent online. One download of about ${info?.local?.downloadMB || 1900} MB, once. You can keep working while it downloads.
+
+Or use an online voice instead: add an OpenRouter key in Settings → Jev and voice → Advanced.`,
+      { ok: t('Set up voice') });
+    if (!yes) return false;
+    try { await ctx.api('/voice/install', { method: 'POST' }); } catch (error) { ctx.toast(t`Could not start the voice setup: ${error.message}`, true); return true; }
+  }
+  ctx.toast(t('Setting up voice on this computer (free). Keep working; I will tell you when it is ready.'));
+  watchInstallVoice(ctx);
+  return true;
+}
+// A windowed final gave up because the machine is too loaded to finish all its requests. Truncated so the box is
+// cleared and nothing partial is sent; the message says the computer is busy, not that the model failed.
+const tooBusy = () => Object.assign(new Error(t('This computer is too busy right now to turn all of your speech into words. Press the mic and try again in a moment.')), { truncated: true });
+// Hear one wav, capped at the time left before `deadline` (the one deadline shared by the whole final pass). A slow or
+// stalled request is cut off at the deadline and surfaces the too-busy error (truncated), which the finishMic catch
+// turns into a cleared box; model-not-ready and install errors still bubble so the setup/online offers can run.
+async function hearWavWithin(ctx, wav, deadline) {
+  const left = deadline - Date.now();
+  if (left <= 0) throw tooBusy(); // the shared budget is already spent
+  try { return String((await withinBudget(hearWords(ctx, wav), left, tooBusy)).text || '').trim(); }
+  catch (error) { if (error.truncated || error.starting || /not installed|\binstall\b/i.test(error.message || '')) throw error; throw tooBusy(); }
+}
+// Hear the whole recording in short windows (finalChunks) and join the pieces, failing closed, within the shared
+// `deadline`. One request per window keeps each short enough to complete under a fully loaded machine, where a single
+// long request would stop early. Every request (the single-window short-clip path included) is raced against the time
+// left before the deadline, so a slow or stalled request is cut off rather than keeping the box waiting. If any spoken
+// window fails, times out or comes back empty, the whole final fails (tooBusy) and the catch clears the box: a subset
+// of the phrases is never returned as if it were complete.
+async function hearInWindows(ctx, recording, deadline) {
+  const windows = finalChunks(recording);
+  if (windows.length <= 1) return hearWavWithin(ctx, recording.wav(), deadline);
+  const voicedOf = (from, to) => voicedSeconds({ rate: recording.rate, levels: recording.levels.slice(from, to) });
+  const hearOne = (from, to) => hearWavWithin(ctx, wavFrom(recording.chunks.slice(from, to), recording.rate), deadline);
+  try { return await joinWindows(windows, voicedOf, hearOne); }
+  catch (error) { throw error.busy ? tooBusy() : error; }
+}
+// Live dictation straight to ElevenLabs: the microphone streams to the online engine, the words show up as they are said,
+// and the committed text replaces them in place on stop. Used only when the person chose ElevenLabs. Returns false (so the
+// caller falls back to the browser or on-computer path) when streaming is off, the token or socket fails to start.
+async function streamDictate(ctx, stream, { untilRelease = false } = {}) {
+  if (voiceEngine !== 'elevenlabs' || !streamSupported()) return false;
+  let token, model;
+  try { const info = await ctx.api('/voice/stream-token', { method: 'POST' }); token = info?.token; model = info?.model; } catch { return false; }
+  if (!token) return false;
+  const live = liveStart(ctx); if (!live) return false;
+  const stub = new VoiceStream({ token, model, language: voiceLanguage(ctx),
+    onText: text => { liveWaiting(live, false); liveShow(ctx, live, text); }, onError: () => {} });
+  try { await stub.opened; } catch { stub.cancel(); return false; }
+  // While Space is held, a pause does not end it (only letting go does); a mic-button dictation ends on a pause.
+  const recording = startRecorder(stream, { onQuiet: () => { if (!untilRelease || performance.now() - recording.started > 60000) void finishMic(ctx); } });
+  recording.live = live; recording.streaming = stub; recording.sentChunks = 0;
+  recording.streamTimer = setInterval(() => {
+    if (recording.stopped) return;
+    const chunks = recording.chunks; let extra = 0; for (let index = recording.sentChunks; index < chunks.length; index++) extra += chunks[index].length;
+    if (!extra) return;
+    const batch = new Float32Array(extra); let offset = 0;
+    for (let index = recording.sentChunks; index < chunks.length; index++) { batch.set(chunks[index], offset); offset += chunks[index].length; }
+    recording.sentChunks = chunks.length; stub.send(batch, recording.rate);
+  }, 250);
+  listening = recording; micButton()?.classList.add('rec');
+  if (!live.written.trim()) liveWaiting(live, true, t('Listening…'));
+  return true;
+}
+async function finishStreaming(ctx) {
+  const recording = listening; if (!recording?.streaming) return;
+  listening = null; const stub = recording.streaming, live = recording.live;
+  clearInterval(recording.streamTimer); recording.stop(); micButton()?.classList.remove('rec');
+  transcribing = true; micButton()?.classList.add('busy');
+  try {
+    const rest = recording.chunks.slice(recording.sentChunks);
+    if (rest.length) { const extra = new Float32Array(rest.reduce((sum, chunk) => sum + chunk.length, 0)); let offset = 0; for (const chunk of rest) { extra.set(chunk, offset); offset += chunk.length; } stub.send(extra, recording.rate); }
+    const text = await stub.finish();
+    liveShow(ctx, live, text, { final: true });
+    if (!text.trim()) ctx.toast(t('Nothing was heard. Hold Space (or press the mic) and speak.'), true);
+  } catch (error) {
+    // The stream dropped: fall back to one batch pass of the whole recording through the chosen online engine.
+    try { const heard = await transcribe(recording.wav(), voiceLanguage(ctx)); liveShow(ctx, live, heard.text, { final: true }); }
+    catch (failed) { liveShow(ctx, live, live?.said || ''); ctx.toast(t`Voice input: ${failed.message}`, true); }
+  } finally { liveWaiting(live, false); transcribing = false; micButton()?.classList.remove('busy'); }
+}
+// Opens the microphone and tries the live stream. Returns true when it took over (streaming, or the mic press was cancelled
+// meanwhile), false when the caller should fall back to the browser or on-computer path.
+async function tryStream(ctx, { untilRelease = false } = {}) {
+  if (voiceEngine !== 'elevenlabs' || !streamSupported()) return false;
+  const start = micStarts; let stream;
+  try { stream = await openMicrophone(); } catch { return false; }
+  if (start !== micStarts) { stream.getTracks().forEach(track => track.stop()); return true; }
+  const started = await streamDictate(ctx, stream, { untilRelease });
+  if (!started) stream.getTracks().forEach(track => track.stop());
+  return started;
+}
 async function finishMic(ctx) {
   const recording = listening; if (!recording) return;
   // The browser's recognition puts the words in the box itself when it ends.
   if (recording.browser) { recording.stop(); return; }
+  if (recording.streaming) return finishStreaming(ctx);
   listening = null; recording.stop(); clearInterval(recording.liveTimer); micButton()?.classList.remove('rec');
   const live = recording.live || liveStart(ctx);
   if (!recording.heard) { liveWaiting(live, false); liveShow(ctx, live, ''); ctx.toast(t('Nothing was heard. Hold Space (or press the mic) and speak.'), true); return; }
   transcribing = true; micButton()?.classList.add('busy');
   const slow = setTimeout(() => ctx.toast(t('Loading the voice model. The first time after a restart takes a minute or two.')), 4000);
   try {
-    const heard = await hearWords(ctx, recording.wav());
-    liveShow(ctx, live, heard.text, { final: true });
+    // The final pass caps its own time. finalPass (voice-live.js) picks the path: the live pieces already committed at
+    // quiet cuts are kept as they are, and only the uncommitted tail (one live window at most) is heard once more cleanly,
+    // instead of re-transcribing the whole recording. On a long dictation this turns a final pass of a minute or more into
+    // a few seconds. A recording too short to have committed anything is still heard whole, which is already quick.
+    const pass = finalPass(recording);
+    // One deadline for the WHOLE final pass: the tail hearing, the whole-recording windows, the single-window short clip
+    // and the retry below all share it, so the total can never pass WINDOWED_FINAL_BUDGET_MS, even across a retry.
+    const deadline = Date.now() + WINDOWED_FINAL_BUDGET_MS;
+    let finalText;
+    if (pass.path === 'tail') {
+      let tailText;
+      try { tailText = await hearWavWithin(ctx, wavFrom(pass.tail, recording.rate), deadline); }
+      catch (error) {
+        // Model-not-ready still bubbles up (so the install/online offer runs). Any other failure must not quietly
+        // finalize only the committed words and drop the tail: the whole recording is heard instead, so no words are lost.
+        if (error.starting || /not installed|\binstall\b/i.test(error.message || '')) throw error;
+        finalText = await hearInWindows(ctx, recording, deadline);
+      }
+      if (finalText === undefined) finalText = [pass.kept, tailText].filter(Boolean).join(' ');
+    } else {
+      // Nothing committed (short recording, or no pause to cut at), so the whole recording is heard in short windows.
+      // On a fully loaded machine the on-computer engine stays correct but turns very slow: one request for a long
+      // recording can take a minute or two and be cut off by the request timeout, leaving only the opening words.
+      // hearInWindows sends one short request per window (each completes in a handful of seconds even under load) and
+      // joins them, so the whole text comes back, just slower. A short recording is still one request inside hearInWindows.
+      finalText = await hearInWindows(ctx, recording, deadline);
+    }
+    // Last guard against a cold engine's cut-off answer, measured against how much was actually spoken
+    // (voicedSeconds), never the whole recording, so a short phrase inside a long silence is never suspected. If
+    // the answer looks far too short, re-hear the whole recording once (the engine is warm by now) and let
+    // pickFinal keep the candidate that passes the guard (or the one with the greater reach by its own measure),
+    // so a valid retry with more words but fewer characters is never dropped. Discard (and ask the person to
+    // retry) only if the chosen answer is STILL far too short for a long voiced span; any non-empty, plausible
+    // answer is kept, so a complete Khmer or short transcript is never cleared.
+    const voiced = voicedSeconds(recording);
+    if (looksTruncated(finalText, voiced)) {
+      let retry = '';
+      try { retry = await hearInWindows(ctx, recording, deadline); } // the SAME deadline: the retry only gets the time left
+      catch (error) { if (error.starting || /not installed|\binstall\b/i.test(error.message || '')) throw error; }
+      finalText = pickFinal(finalText, retry, voiced);
+      if (looksTruncated(finalText, voiced)) throw Object.assign(new Error(t('The voice model returned only part of what was said. Press the mic and try again in a moment.')), { truncated: true });
+    }
+    liveShow(ctx, live, finalText, { final: true });
   } catch (error) {
-    liveShow(ctx, live, live?.said || '');
-    ctx.toast(/not installed|install/i.test(error.message) ? t('Voice is not installed yet. Install it in Settings → Jev and voice.') : t`Voice input: ${error.message}`, true);
+    // A failed final pass must never leave partial dictation in the box to be sent, truncated or not: clear the
+    // dictated portion and show the error. If an online or install offer below then re-hears the recording, it
+    // sets the box itself with the full final text.
+    liveShow(ctx, live, '');
+    clearTimeout(slow);
+    // The free on-computer voice is not set up yet: offer to set it up here. If they would rather use an online voice they
+    // already connected, that is offered next. Never a silent wait, never a "go to Settings".
+    if (/not installed|\binstall\b/i.test(error.message) && await offerInstallVoice(ctx)) return;
+    if (await offerOnlineVoice(ctx, error, recording, live)) return;
+    ctx.toast(/not installed|install/i.test(error.message) ? t('Set up voice on this computer from the mic menu → Voice, or connect an online voice there.') : t`Voice input: ${error.message}`, true);
   } finally { clearTimeout(slow); liveWaiting(live, false); transcribing = false; micButton()?.classList.remove('busy'); }
 }
 async function toggleMic(ctx) {
   if (transcribing) return;
   if (listening) return finishMic(ctx);
+  if (await tryStream(ctx)) return;
   if (await browserDictate(ctx)) return;
   warmVoice(ctx);
   let stream; const start = micStarts;
-  try { stream = await openMicrophone(); } catch (error) { if (start === micStarts) ctx.toast(micProblem(error), true); return; }
+  try { stream = await openMicrophone(); } catch (error) { if (start === micStarts) ctx.toast(micProblem(error), true, micAction(error)); return; }
   if (start !== micStarts) { stream.getTracks().forEach(track => track.stop()); return; }
   listening = startRecorder(stream, { onQuiet: () => void finishMic(ctx) });
   liveLocal(ctx, listening);
@@ -494,11 +728,11 @@ export async function voiceTurn(ctx, { onState = () => {} } = {}) {
   if (browserSpeech !== 'no') {
     const started = await browserTurn(ctx, onState, alive);
     if (started === 'started' || started === 'cancelled') return true;
-    if (started?.blocked) { if (!alive()) return true; ctx.toast(micProblem(started.blocked), true); return false; } // a failure after a switch is a cancel
+    if (started?.blocked) { if (!alive()) return true; ctx.toast(micProblem(started.blocked), true, micAction(started.blocked)); return false; } // a failure after a switch is a cancel
   }
   warmVoice(ctx);
   let stream;
-  try { stream = await openMicrophone(); } catch (error) { if (!alive()) return true; ctx.toast(micProblem(error), true); return false; }
+  try { stream = await openMicrophone(); } catch (error) { if (!alive()) return true; ctx.toast(micProblem(error), true, micAction(error)); return false; }
   if (!alive()) { stream.getTracks().forEach(track => track.stop()); return true; }
   onState('listening');
   const recording = startRecorder(stream, { onQuiet: () => void finish(), onLevel: level => hearLevel(Math.min(1, level * 6)), longest: 90000, pause: 1800 });
@@ -509,7 +743,14 @@ export async function voiceTurn(ctx, { onState = () => {} } = {}) {
     if (!recording.heard) { onState('idle'); return; }
     transcribing = true; onState('thinking');
     try { const heard = await hearWords(ctx, recording.wav(), { alive }); if (alive()) await sendSpoken(ctx, String(heard.text || '').trim()); }
-    catch (error) { if (error.cancelled || !alive()) return; ctx.toast(/no voice engine|not installed|install/i.test(error.message) ? t('Voice mode needs a way to turn speech into words here: add an OpenRouter key (or install the voice model) in Settings → Jev and voice.') : t`Voice mode: ${error.message}`, true); }
+    catch (error) {
+      if (error.cancelled || !alive()) return;
+      // No way to turn speech into words yet (a new desktop app has no browser speech): offer the free on-computer voice right
+      // here, as the mic does, instead of a path to look for.
+      const missing = /no voice engine|not installed|install/i.test(error.message);
+      if (missing && await offerInstallVoice(ctx)) return;
+      ctx.toast(missing ? t('Voice mode needs a way to turn speech into words here. Install voice on this computer in Settings → Jev and voice, or add an OpenRouter key there under Advanced.') : t`Voice mode: ${error.message}`, true);
+    }
     finally { transcribing = false; onState('idle'); }
   }
   return true;
@@ -522,7 +763,7 @@ export function endDictation() {
   micStarts++;
   const turn = listening, live = turn?.live || liveNow?.live;
   if (live) live.ended = true; liveNow = null;
-  if (turn && !turn.voiceTurn) { listening = null; clearInterval(turn.liveTimer); turn.stop(); micButton()?.classList.remove('rec'); document.body.classList.remove('ptt'); hold.active = false; }
+  if (turn && !turn.voiceTurn) { listening = null; clearInterval(turn.liveTimer); clearInterval(turn.streamTimer); turn.streaming?.cancel(); turn.stop(); micButton()?.classList.remove('rec'); document.body.classList.remove('ptt'); hold.active = false; }
   if (live) liveWaiting(live, false);
 }
 export function cancelVoiceTurn() { voiceTurns++; const turn = listening; if (!turn) return; listening = null; micLevel = 0; turn.stop(); micButton()?.classList.remove('rec'); }
@@ -535,6 +776,14 @@ const holdable = target => target?.id === 'draft' || !(target?.closest?.('input,
 async function startHold(ctx) {
   if (listening || transcribing) return;
   hold.active = true; hold.pending = true; const start = micStarts;
+  // The chosen live stream (ElevenLabs), until Space is let go: the words show up as they are said.
+  if (await tryStream(ctx, { untilRelease: true })) {
+    hold.pending = false; if (start !== micStarts) { hold.active = hold.releasedEarly = false; return; }
+    const seat = document.getElementById('composer')?.getBoundingClientRect(); if (seat) document.body.style.setProperty('--ptt-bottom', `${Math.max(16, Math.round(innerHeight - seat.top + 12))}px`);
+    document.body.classList.add('ptt');
+    if (hold.releasedEarly) { hold.releasedEarly = false; hold.active = false; document.body.classList.remove('ptt'); void finishMic(ctx); }
+    return;
+  }
   // The browser's own recognition, until Space is let go: the words are ready the moment it is.
   if (await browserDictate(ctx, { untilRelease: true })) {
     hold.pending = false; if (start !== micStarts) { hold.active = hold.releasedEarly = false; return; }
@@ -545,7 +794,7 @@ async function startHold(ctx) {
   }
   warmVoice(ctx);
   let stream;
-  try { stream = await openMicrophone(); } catch (error) { hold.active = hold.pending = hold.releasedEarly = false; if (start === micStarts) ctx.toast(micProblem(error), true); return; }
+  try { stream = await openMicrophone(); } catch (error) { hold.active = hold.pending = hold.releasedEarly = false; if (start === micStarts) ctx.toast(micProblem(error), true, micAction(error)); return; }
   if (start !== micStarts) { hold.active = hold.pending = hold.releasedEarly = false; stream.getTracks().forEach(track => track.stop()); return; }
   // While Space is held, quiet does not end the recording; only letting go does (or a minute at most).
   const recording = startRecorder(stream, { onQuiet: () => { if (performance.now() - recording.started > 60000) void finishMic(ctx); } });
@@ -733,6 +982,7 @@ async function voiceDialog(ctx) {
       <div class="vlang"><span>${t`I speak`}</span>${pickerHtml(ctx, { id: 'v-language', label: t('I speak'), compact: true, value: language, items: LANG.map(([value, label]) => ({ value, label })) })}</div>
       <details class="vguide"><summary>${t`How to set up voice`}</summary><ol>${(VOICE_GUIDE[language] || VOICE_GUIDE.en).map(step => `<li>${esc(step)}</li>`).join('')}</ol></details>
       <fieldset class="vengines"><legend>${t`Turn speech into text with`}</legend>${Object.entries(ENGINE).map(([key, [label, hint]]) => `<label class="${info.available[key] ? '' : 'off'}"><input type="radio" name="engine" value="${key}" ${info.engine === key ? 'checked' : ''} ${info.available[key] ? '' : 'disabled'}><span><b>${label}</b><small>${info.available[key] && !(key === 'local' && info.local?.starting?.length) ? hint : key === 'local' ? localHint() : key === 'gemini' ? t('Needs your OpenRouter key: Settings → Jev and voice.') : t('Paste a key below to use it.')}</small></span></label>`).join('')}</fieldset>
+      ${browserSpeech !== 'no' ? `<p class="muted small">${t`In a phone or web browser, dictation first uses the browser's own speech recognition, which sends your voice to the browser maker (for example Google in Chrome). The engine you pick above is used in the Rex Desk app, or when the browser has none.`}</p>` : ''}
       <label>${t`ElevenLabs API key`}<span class="vkey"><input type="password" data-v-key autocomplete="off" spellcheck="false" placeholder="${info.available.elevenlabs ? t('Saved. Paste a new key to replace it.') : t('From elevenlabs.io → Profile → API keys')}"><button type="button" class="btn small" data-v-savekey>${t`Save key`}</button>${info.available.elevenlabs ? `<button type="button" class="btn small quiet danger" data-v-dropkey>${t`Remove`}</button>` : ''}</span></label>
       <section class="vcompare"><h3>${t`Which one understands you?`}</h3><p class="muted small">${t`Press Record, say one sentence, then Stop. It goes through every engine that is ready, so you can pick the best. Online engines receive this recording.`}</p>
         <button type="button" class="btn ${recording ? 'danger' : 'primary'}" data-v-record ${busy ? 'disabled' : ''}>${recording ? t('Stop') : busy ? t('Comparing…') : t('Record a sentence')}</button>
@@ -741,7 +991,7 @@ async function voiceDialog(ctx) {
       <div class="row"><button type="button" class="btn" data-v-close>${t`Done`}</button></div></form>`;
   };
   draw();
-  const choose = async engine => { try { info = { ...info, engine: (await api('/voice/engine', { method: 'POST', data: { engine } })).engine }; toast(t`Voice now uses ${ENGINE[engine][0]}.`); draw(); } catch (error) { toast(error.message, true); draw(); } };
+  const choose = async engine => { try { info = { ...info, engine: (await api('/voice/engine', { method: 'POST', data: { engine } })).engine }; setVoiceEngine(info.engine); toast(t`Voice now uses ${ENGINE[engine][0]}.`); draw(); } catch (error) { toast(error.message, true); draw(); } };
   back.addEventListener('change', event => {
     if (event.target.matches('#v-language')) { setLanguage(event.target.value); results = null; draw(); }
     if (event.target.name === 'engine') void choose(event.target.value);
@@ -754,7 +1004,7 @@ async function voiceDialog(ctx) {
     if (target.closest('[data-v-savekey]') || target.closest('[data-v-dropkey]')) {
       const key = target.closest('[data-v-dropkey]') ? '' : back.querySelector('[data-v-key]').value.trim();
       if (!key && !target.closest('[data-v-dropkey]')) return toast(t('Paste the key first.'), true);
-      try { await api('/voice/key', { method: 'POST', data: { key } }); info = await api('/voice/engines'); toast(key ? t('ElevenLabs key saved.') : t('ElevenLabs key removed.')); draw(); } catch (error) { toast(error.message, true); }
+      try { await api('/voice/key', { method: 'POST', data: { key } }); info = await api('/voice/engines'); setVoiceEngine(info.engine); toast(key ? t('ElevenLabs key saved.') : t('ElevenLabs key removed.')); draw(); } catch (error) { toast(error.message, true); }
       return;
     }
     if (!target.closest('[data-v-record]')) return;
@@ -769,6 +1019,6 @@ async function voiceDialog(ctx) {
       busy = false; draw(); return;
     }
     try { recording = startRecorder(await openMicrophone(), { onQuiet: () => {} }); results = null; draw(); }
-    catch (error) { toast(micProblem(error), true); }
+    catch (error) { toast(micProblem(error), true, micAction(error)); }
   });
 }

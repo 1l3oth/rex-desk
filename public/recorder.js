@@ -81,13 +81,26 @@ export async function transcribe(wav, language) {
   return result;
 }
 // Why the microphone did not open, in plain words, from the browser's own error name. The name is also logged, so a
-// report says NotAllowedError or NotFoundError instead of "could not use the microphone".
-export function micProblem(error) {
-  const name = String(error?.name || 'Error');
-  console.warn(`Microphone: ${name}${error?.message ? `: ${error.message}` : ''}`);
-  const windows = /Windows/i.test(navigator.userAgent || '');
-  if (name === 'NotAllowedError' || name === 'SecurityError') return windows ? t('Microphone blocked (NotAllowedError). Allow it for Rex Desk, and in Windows Settings > Privacy > Microphone turn on "Let desktop apps access your microphone".') : t('Microphone blocked (NotAllowedError). Allow it for Rex Desk in your browser or system settings, then try again.');
+// report says NotAllowedError or NotFoundError instead of "could not use the microphone". device is navigator (tests pass one).
+export const MAC_MIC_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone';
+// A Mac computer, not an iPad (iPadOS says Macintosh too, but has a touch screen).
+const onMac = device => /Macintosh/i.test(device?.userAgent || '') && !(device?.maxTouchPoints > 1);
+const blocked = name => name === 'NotAllowedError' || name === 'SecurityError';
+export function micProblem(error, device = globalThis.navigator) {
+  const name = String(error?.name || 'Error'), detail = String(error?.message || '').trim();
+  console.warn(`Microphone: ${name}${detail ? `: ${detail}` : ''}`);
+  const windows = /Windows/i.test(device?.userAgent || '');
+  // Mac: macOS itself said no for Rex Desk (Privacy & Security > Microphone). A copy signed ad hoc lost that permission
+  // with every update, and an entry left from an older copy can stay on while macOS no longer matches it.
+  if (blocked(name) && onMac(device)) return t('The Mac blocked the microphone for Rex Desk. Press Open microphone settings and turn Rex Desk on. If Rex Desk is already on, remove it with the minus button, then reopen Rex Desk and press Allow.');
+  if (blocked(name)) return windows ? t('Microphone blocked (NotAllowedError). Allow it for Rex Desk, and in Windows Settings > Privacy > Microphone turn on "Let desktop apps access your microphone".') : t('Microphone blocked (NotAllowedError). Allow it for Rex Desk in your browser or system settings, then try again.');
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return t('No microphone found (NotFoundError). Plug one in or pick one in your sound settings, then try again.');
   if (name === 'NotReadableError' || name === 'AbortError') return t('The microphone is busy (NotReadableError). Close other apps using it, like Zoom or Teams, then try again.');
-  return t`Rex Desk could not use the microphone (${name}). Try again.`;
+  // Anything else: the browser's own words, so the real reason shows.
+  return detail ? t`Rex Desk could not use the microphone (${name}: ${detail}). Try again.` : t`Rex Desk could not use the microphone (${name}). Try again.`;
+}
+// The button that goes with micProblem's message, or null: on a Mac that blocked the microphone, it opens the Microphone
+// page of Privacy & Security (the desktop app hands the link to macOS).
+export function micAction(error, device = globalThis.navigator) {
+  return blocked(String(error?.name || '')) && onMac(device) ? { label: t('Open microphone settings'), url: MAC_MIC_SETTINGS } : null;
 }

@@ -2,6 +2,7 @@ import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { headless } from './headless.js';
 
 // Jev anywhere: Jev without opening the Rex Desk window.
 // Windows: a tray helper (scripts/jev-anywhere.ps1) holds Ctrl+Alt+J, opens the small Jev bar over any app, and starts
@@ -20,7 +21,8 @@ export class Anywhere {
   get script() { return path.join(this.root, 'scripts', 'jev-anywhere.ps1'); }
   get pidFile() { return path.join(this.dataRoot, 'jev-anywhere.pid'); }
   get macAgent() { return path.join(this.home, 'Library', 'LaunchAgents', `${macAgentLabel}.plist`); }
-  windowsCommand() { return `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${this.script}"`; }
+  // Not "-WindowStyle Hidden" alone: with Windows Terminal as the default, that window stayed open as long as the helper ran.
+  windowsCommand() { return `conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${this.script}"`; }
   running() {
     try { const pid = Number(readFileSync(this.pidFile, 'utf8')); if (!Number.isInteger(pid) || pid <= 0) return false; process.kill(pid, 0); return true; } catch { return false; }
   }
@@ -35,12 +37,20 @@ export class Anywhere {
   // Starts the tray helper now (it outlives the server), so Ctrl+Alt+J works straight away.
   start() {
     if (this.platform !== 'win32' || this.running()) return false;
-    const child = this.spawner('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', this.script], { detached: true, stdio: 'ignore', windowsHide: true, cwd: this.root });
+    const child = this.spawner(...headless('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', this.script]), { detached: true, stdio: 'ignore', windowsHide: true, cwd: this.root });
     child.unref?.(); return true;
   }
   stop() {
     try { const pid = Number(readFileSync(this.pidFile, 'utf8')); if (pid > 0) process.kill(pid); } catch {}
     rmSync(this.pidFile, { force: true });
+  }
+  // A sign-in entry saved by an older version opened a PowerShell window. The installed app takes over any such entry;
+  // a checkout only its own.
+  async repair({ installed = Boolean(process.env.REX_DESK_EXE) } = {}) {
+    if (this.platform !== 'win32') return false;
+    const found = await this.runner('reg.exe', ['query', runKey, '/v', runName]);
+    if (!found.ok || !/powershell/i.test(found.stdout) || /--headless/i.test(found.stdout) || (!installed && !found.stdout.includes(this.script))) return false;
+    return (await this.runner('reg.exe', ['add', runKey, '/v', runName, '/t', 'REG_SZ', '/d', this.windowsCommand(), '/f'])).ok;
   }
   async set(on) {
     if (this.platform === 'win32') {

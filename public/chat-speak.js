@@ -68,7 +68,8 @@ function stop() {
   synth()?.cancel?.();
   if (playing?.audio) { playing.audio.pause(); playing.audio.onended = null; playing.audio.onerror = null; URL.revokeObjectURL(playing.audio.src); }
   if (playing) { playing.button.innerHTML = SPEAKER; playing.button.classList.remove('on', 'loading'); playing.button.title = t('Listen'); }
-  playing = null;
+  // A reply stopped part way ends its wait too: otherwise the next reply read aloud waited behind it until another chat was opened.
+  const finish = playing?.finish; playing = null; finish?.();
 }
 // The computer's own voices: used when the neural voice cannot be reached, or when the person picked one in Settings.
 async function playLocal(text, lang, mine) {
@@ -77,6 +78,7 @@ async function playLocal(text, lang, mine) {
   // Resolves when the last piece has been spoken, so replies read one after another do not cut each other off.
   return new Promise(resolve => {
     if (!parts.length) { resolve(); return; }
+    if (mine) mine.finish = resolve;
     parts.forEach((part, index) => {
       const utterance = new SpeechSynthesisUtterance(part);
       utterance.lang = voice?.lang || { en: 'en-US', ko: 'ko-KR', km: 'km-KH' }[lang]; if (voice) utterance.voice = voice;
@@ -90,9 +92,16 @@ async function playLocal(text, lang, mine) {
 async function play(button) {
   const message = button.closest('.bubble')?.querySelector('.md'); if (!message) return;
   const text = spokenText(message); if (!text) return;
+  return speakText(text, language(text), button);
+}
+// Says a text in the voice for lang, in short pieces. button: the message's play button, which shows that it is playing; a
+// reply from a chat that is not open has none (other: true), and opening another chat does not cut it off.
+const NO_BUTTON = () => ({ innerHTML: '', title: '', classList: { add() {}, remove() {} } });
+async function speakText(text, lang, button = null) {
+  const other = !button; button ||= NO_BUTTON();
   stop(); unlockSound();
-  const lang = language(text), chosen = chosenVoice(lang);
-  playing = { button }; button.innerHTML = STOP; button.classList.add('on', 'loading'); button.title = t('Stop');
+  const chosen = chosenVoice(lang);
+  playing = { button, other }; button.innerHTML = STOP; button.classList.add('on', 'loading'); button.title = t('Stop');
   const mine = playing;
   // A neural voice (Microsoft's Edge voices, the same studybook uses) unless the person chose one of the computer's voices.
   if (viaServer(lang, chosen)) {
@@ -107,7 +116,7 @@ async function play(button) {
         const url = await next; if (playing !== mine) { URL.revokeObjectURL(url); return; }
         next = index + 1 < parts.length ? fetchPart(parts[index + 1]) : null;
         const audio = player || new Audio(); audio.src = url; mine.audio = audio; button.classList.remove('loading');
-        await new Promise((resolve, reject) => { audio.onended = resolve; audio.onerror = () => reject(new Error(t('The sound could not play.'))); audio.play().catch(reject); });
+        await new Promise((resolve, reject) => { mine.finish = resolve; audio.onended = resolve; audio.onerror = () => reject(new Error(t('The sound could not play.'))); audio.play().catch(reject); });
         URL.revokeObjectURL(url); if (playing !== mine) return;
       }
       if (playing === mine) stop(); return;
@@ -116,34 +125,69 @@ async function play(button) {
   button.classList.remove('loading');
   if (synth()) await playLocal(text, lang, mine); else stop();
 }
-// Read replies aloud: a switch in every chat that has the play button (personal chats, Rex Agent and group chats). While
-// it is on, each new reply is read out once it is finished (not while the AI is still typing), one after another, in the
-// voice picked in Settings. Replies that were there when it was switched on, or when the chat was opened, are not read.
-const AUTO = 'rex-read-aloud', heard = new Map();
-let reading = Promise.resolve();
-const autoChats = () => { try { return new Set(JSON.parse(localStorage.getItem(AUTO) || '[]')); } catch { return new Set(); } };
-export const readAloudOn = key => autoChats().has(key);
+// Read replies aloud: one switch for the whole app, shown in every chat that has the play button (personal chats, Rex Agent
+// and group chats). While it is on, each new reply in the chat that is open is read out once it is finished (not while the AI
+// is still typing), one after another, in the voice picked in Settings. Replies that were there when it was switched on, or
+// when the chat was opened (also those that came while it was closed), are not read.
+// It was kept per chat once: someone who turned it on and opened another chat heard nothing. Anyone who had it on in a chat
+// keeps it on.
+const AUTO = 'rex-read-aloud-on', OLD = 'rex-read-aloud', heard = new Map();
+// One queue for everything read aloud, so replies never talk over each other. Stop empties it (every reply waiting is
+// dropped, later ones are read); opening another chat drops only what was waiting from the chat that was open.
+let reading = Promise.resolve(), allGen = 0, openGen = 0;
+const clearQueue = () => { allGen += 1; openGen += 1; };
+function autoOn() {
+  try {
+    const saved = localStorage.getItem(AUTO); if (saved !== null) return saved === '1';
+    let old = []; try { old = JSON.parse(localStorage.getItem(OLD) || '[]'); } catch { /* unreadable: off */ }
+    const on = Array.isArray(old) && old.length > 0; localStorage.setItem(AUTO, on ? '1' : '0'); localStorage.removeItem(OLD); return on;
+  } catch { return false; }
+}
+// The key is not needed any more (one switch for all chats); callers still pass the chat.
+export const readAloudOn = () => autoOn();
 const replies = () => [...document.querySelectorAll('#feed-inner .msg:not(.mine) [data-speak]')];
 const replyId = button => { const message = button.closest('.msg'), text = button.closest('.bubble')?.querySelector('.md')?.textContent || ''; return message?.dataset.msg || (text ? `${text.length}:${text.slice(0, 120)}` : ''); };
 const markAll = key => heard.set(key, new Set(replies().map(replyId)));
 export function toggleReadAloud(key) {
-  const chats = autoChats(), on = !chats.has(key);
-  if (on) { chats.add(key); unlockSound(); markAll(key); } else { chats.delete(key); stop(); }
-  try { localStorage.setItem(AUTO, JSON.stringify([...chats])); } catch { /* private window */ }
+  const on = !autoOn();
+  if (on) { unlockSound(); markAll(key); } else { clearQueue(); stop(); stopLive(); }
+  try { localStorage.setItem(AUTO, on ? '1' : '0'); } catch { /* private window */ }
   return on;
 }
 // After each redraw: finished replies not read yet are read, oldest first. A reply Voice mode already spoke is not read again.
-export function readNewReplies(key) {
+// ready: the open chat's messages have come from the server since it was opened. Until then the feed is empty or shows what
+// the page kept from the last visit, so where reading starts is set only once they are in: nothing old is read.
+export function readNewReplies(key, ready = true) {
+  if (!ready) { heard.delete(key); return; }
   // In Voice mode, Voice mode alone decides what is said (never a written report or code), so read-aloud stays quiet.
-  if (!heard.has(key) || !readAloudOn(key) || voiceModeOn(key)) { markAll(key); return; }
+  if (!heard.has(key) || !readAloudOn() || voiceModeOn(key)) { markAll(key); return; }
   if (document.querySelector('#feed-inner .bubble.typing')) return;
   const seen = heard.get(key);
   for (const button of replies()) {
     const id = replyId(button); if (!id || seen.has(id)) continue;
     seen.add(id);
     if (spokenLive(button.closest('.bubble')?.querySelector('.md')?.textContent || '')) continue;
-    reading = reading.then(() => (readAloudOn(key) && document.body.contains(button) ? play(button) : null)).catch(() => {});
+    const all = allGen, open = openGen;
+    reading = reading.then(() => (all === allGen && open === openGen && readAloudOn() && document.body.contains(button) ? play(button) : null)).catch(() => {});
   }
+}
+// A reply from an agent's personal chat that is not open (chat-notices.js hands over each new one once). It is read after
+// whatever is being read, starting with who it is ("Maya says:") in the reply's own language. text: the reply, or a promise
+// of it (the full reply is fetched; the queue keeps the order the replies came in). quiet(): the microphone is in use or
+// Voice mode is on screen, so nothing is said over it. Voice mode on in any chat keeps it quiet too: there, as in the open
+// chat, Voice mode alone decides what is said.
+const SAYS = { en: name => `${name} says:`, km: name => `${name} និយាយថា៖`, ko: name => `${name}님의 답장입니다.` };
+// The same cleanup as the reply spoken in the open chat: code is said as "code", links as "a link", markdown marks dropped.
+const speechOf = raw => sayable(raw).split(/\n+/).map(cleanPhrase).filter(Boolean).join('\n');
+export function readOtherReply({ name = '', text = '', quiet = () => false } = {}) {
+  if (!readAloudOn()) return;
+  const all = allGen;
+  reading = reading.then(async () => {
+    const words = speechOf(await text);
+    if (all !== allGen || !readAloudOn() || voiceOnIn.size || quiet() || !words || spokenLive(words)) return null;
+    const lang = language(words);
+    return speakText(name ? `${(SAYS[lang] || SAYS.en)(name)} ${words}` : words, lang);
+  }).catch(() => {});
 }
 
 // ---------- Voice mode ----------
@@ -340,7 +384,7 @@ function sayTool(tool, input) {
   told.at = now; told.last = line; sayPhrase(line, live.token);
 }
 export function speakLive({ runId, text = '', done = false, tool = '', input = {} }, key, openRunId) {
-  if (!runId || runId !== openRunId || !(voiceModeOn(key) || readAloudOn(key))) return;
+  if (!runId || runId !== openRunId || !(voiceModeOn(key) || readAloudOn())) return;
   if (tool) { if (voiceModeOn(key)) sayTool(tool, input); return; }
   const said = sayable(text);
   // A new block (the agent wrote, used a tool, and writes again) starts over.
@@ -360,7 +404,10 @@ export function speakLive({ runId, text = '', done = false, tool = '', input = {
 export function welcome(text, at) { sayPhrase(text, live.token, at); }
 // Stops live speech (read-aloud turned off, another chat opened).
 export function stopLive() { live.token += 1; live.queue = Promise.resolve(); live.pending = 0; live.playing = false; live.said = 0; live.text = ''; live.runId = ''; try { synth()?.cancel(); } catch { /* no voices */ } if (player) { try { player.pause(); } catch { /* not playing */ } } }
-export const readAloudButton = key => { const on = readAloudOn(key); return `<button type="button" class="icon-btn read-aloud${on ? ' on' : ''}" data-action="read-aloud" aria-pressed="${on}" title="${on ? t('Replies are read aloud. Press to stop') : t('Read replies aloud')}" aria-label="${t`Read replies aloud`}">${SPEAKER}</button>`; };
+// For the island: whether a reply is being read out now, and a way to stop it without turning reading aloud off.
+export const speakingNow = () => Boolean(playing) || live.pending > 0 || speechPlaying();
+export function stopSpeaking() { clearQueue(); stop(); stopLive(); }
+export const readAloudButton = () => { const on = readAloudOn(); return `<button type="button" class="icon-btn read-aloud${on ? ' on' : ''}" data-action="read-aloud" aria-pressed="${on}" title="${on ? t('Replies are read aloud. Press to stop') : t('Read replies aloud')}" aria-label="${t`Read replies aloud`}">${SPEAKER}</button>`; };
 let ctxToast = null;
 export function wireSpeak(toast) {
   ctxToast = toast; void loadSpeechEngine();
@@ -368,10 +415,9 @@ export function wireSpeak(toast) {
   document.addEventListener('click', event => {
     const button = event.target.closest?.('[data-speak]'); if (!button) return;
     event.preventDefault(); event.stopPropagation();
-    if (playing?.button === button) stop(); else play(button);
+    if (playing?.button === button) { clearQueue(); stop(); } else play(button);
   }, true);
-  // Leaving the chat stops the voice.
-  window.addEventListener('hashchange', stop);
+  // Leaving the chat stops its voice; a reply from another agent's chat (read by name) goes on.
   // Opening another chat starts fresh there: replies it already had are not read out.
-  window.addEventListener('hashchange', () => { heard.clear(); reading = Promise.resolve(); stopLive(); });
+  window.addEventListener('hashchange', () => { openGen += 1; if (playing && !playing.other) stop(); heard.clear(); stopLive(); });
 }

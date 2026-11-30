@@ -1,6 +1,12 @@
 ﻿import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
+import { randomBytes } from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { resolveCommand, stopTree } from './processes.js';
+
+// This Rex Desk, for the stdio proxy Codex runs to reach the desk tools.
+const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export const AI_PROVIDERS = ['claude', 'codex', 'gemini', 'openrouter'];
 export function aiProvider(value = 'claude') {
@@ -8,14 +14,68 @@ export function aiProvider(value = 'claude') {
   return value;
 }
 export const providerTitle = value => value === 'codex' ? 'Codex' : value === 'gemini' ? 'Gemini (Antigravity)' : value === 'openrouter' ? 'OpenRouter' : 'Claude Code';
-// Antigravity keeps one Google sign-in per computer for now, so its "profile" variable is only Rex Desk's own marker.
+// Antigravity profiles: REX_GEMINI_HOME marks the profile home, and profileEnvironment points ANTIGRAVITY_GEMINI_DIR at its .gemini folder.
 // OpenRouter runs through Claude Code with an OpenRouter key (see openrouter.js); it has no profile folders of its own.
 export const profileKey = value => value === 'codex' ? 'CODEX_HOME' : value === 'gemini' ? 'REX_GEMINI_HOME' : value === 'openrouter' ? 'REX_OPENROUTER_HOME' : 'CLAUDE_CONFIG_DIR';
 
 export function codexEnvironment(env = process.env) {
   const clean = { ...env };
-  for (const key of ['OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENAI_BASE_URL', 'CODEX_ACCESS_TOKEN']) delete clean[key];
+  // Strip the account keys and any desk sign-in inherited from the parent: the run's own token is placed back
+  // below under an unguessable per-run name, never these guessable ones, so nothing in a profile can grab it.
+  for (const key of ['OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENAI_BASE_URL', 'CODEX_ACCESS_TOKEN', 'REX_DESK_TOKEN', 'REX_AGENT_TOKEN', 'REX_DESK_TOKEN_VAR']) delete clean[key];
   return clean;
+}
+
+// The app-server's environment: inherited sign-ins stripped, but the per-run token's variable name kept when it names a
+// per-run token variable that is really set. Stripping it too (0.0.127) left stdio.js without REX_DESK_TOKEN_VAR, so it
+// looked for the local vault, failed before the MCP handshake, and every Codex run stopped at 'initialize response'.
+export function appServerEnvironment(env = process.env) {
+  const clean = codexEnvironment(env), named = env.REX_DESK_TOKEN_VAR;
+  if (/^REX_DESK_TOKEN_[0-9A-F]{18}$/.test(named || '') && env[named]) clean.REX_DESK_TOKEN_VAR = named;
+  return clean;
+}
+
+const uniqueId = () => randomBytes(9).toString('hex');
+
+// The run's own connection to this Rex Desk, built fresh for each run so nothing in the person's Codex profile
+// (or in extraMcp) can read, redirect or replace it:
+//  - The desk proxy is launched as a stdio server (node src/stdio.js) under a per-run unguessable name, never
+//    'rex_desk' or any fixed name. Codex deep-merges same-named server tables by key, so a fixed name could be
+//    merged into - or overwritten by - a profile/extraMcp entry (a url laid over a command becomes an invalid
+//    command+url table, rejected as "url is not supported for stdio"); a per-run name no profile can predict
+//    sidesteps every such clash and leaves the profile untouched. The entry is added last, so extraMcp cannot
+//    overwrite it. required: true, so the run always has its connection to this desk.
+//  - The run token lives in Codex's environment only under a per-run unguessable name (never REX_DESK_TOKEN /
+//    REX_AGENT_TOKEN), forwarded to the proxy by name via env_vars. So: the token value is never in the thread
+//    configuration (env_vars lists names, not values), the command line or a log; a profile url server's
+//    bearer_token_env_var / env_http_headers cannot name a variable it cannot guess; and shell_environment_policy
+//    keeps it out of the environment of shell/exec tools Codex runs. stdio.js reads the var named by
+//    REX_DESK_TOKEN_VAR, so no raw token crosses in the server table.
+export function codexDeskConnection({ agentEnv = {}, token = '', mcpUrl = '', node = process.execPath, root = packageRoot } = {}) {
+  const tokenVar = `REX_DESK_TOKEN_${uniqueId().toUpperCase()}`;
+  const serverName = `rex_desk_${uniqueId()}`;
+  const env = { ...codexEnvironment(agentEnv), REX_DESK_URL: mcpUrl || '', REX_DESK_TOKEN_VAR: tokenVar, [tokenVar]: token || '' };
+  const server = mcpUrl ? { command: node, args: [path.join(root, 'src', 'stdio.js')], env_vars: ['REX_DESK_URL', 'REX_DESK_TOKEN_VAR', tokenVar], required: true } : null;
+  // Only our own proxy may carry the token; shell/exec tools and any other subprocess never inherit it.
+  const shellEnvironmentPolicy = { exclude: ['REX_DESK_TOKEN*', 'REX_AGENT_TOKEN', tokenVar] };
+  return { tokenVar, serverName, server, env, shellEnvironmentPolicy };
+}
+
+// Build the Codex mcp_servers map: the person's extra servers first, then the run's desk server added last under
+// its per-run name, so nothing in extraMcp can take that name or overwrite the desk connection. HTTP header
+// secrets from extra servers are placed on `env` under throwaway names, as before.
+export function codexMcpServers({ serverName, server }, extraMcp = {}, env = {}) {
+  const servers = {};
+  for (const [name, item] of Object.entries(extraMcp || {})) {
+    if (name === serverName) continue;
+    if (item.url) {
+      const headers = {};
+      for (const [header, value] of Object.entries(item.headers || {})) { const key = `REX_CODEX_MCP_${Object.keys(env).length}`; env[key] = value; headers[header] = key; }
+      servers[name] = { url: item.url, env_http_headers: headers };
+    } else if (item.command) servers[name] = { command: item.command, args: item.args || [], env: item.env || {} };
+  }
+  if (server) servers[serverName] = server;
+  return servers;
 }
 
 // One app-server per caller keeps account, MCP credentials, and pending approvals isolated.
@@ -27,7 +87,7 @@ export class CodexClient {
   async open() {
     const executable = resolveCommand('codex');
     this.child = this.spawnProcess(executable.command, [...executable.args, 'app-server', '--listen', 'stdio://', '-c', 'forced_login_method="chatgpt"'],
-      { env: codexEnvironment(this.env), cwd: this.cwd, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
+      { env: appServerEnvironment(this.env), cwd: this.cwd, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
     this.child.once('error', error => this.fail(error));
     this.child.once('exit', code => { if (!this.closed) this.fail(new Error(`Codex app-server exited (${code}).`)); });
     this.child.stdin.on('error', error => { if (!this.closed) this.fail(error); });
@@ -147,6 +207,8 @@ export class CodexRunner {
     }
     if (method === 'item/completed') {
       const item = params.item || {};
+      // Codex compacted this thread (asked by Rex Desk, or on its own): the same thread, smaller.
+      if (item.type === 'contextCompaction') this.event('compacted', { before: this.lastUsed || 0, trigger: this.compacting ? 'manual' : 'auto' });
       if (item.type === 'agentMessage' && item.text) { this.text = `${this.text || ''}${item.text}\n`; this.lastMessage = item.text; this.event('agent-text', { text: item.text }); }
       if (item.type === 'commandExecution') this.event('agent-tool-result', { id: item.id, text: String(item.aggregatedOutput || '').slice(-6000), failed: item.status === 'failed' || Boolean(item.exitCode) });
       if (item.type === 'mcpToolCall' && item.status === 'failed') this.event('agent-tool-result', { id: item.id, text: item.error?.message || 'MCP tool failed.', failed: true });
@@ -159,6 +221,7 @@ export class CodexRunner {
     if (method === 'account/rateLimits/updated' && params?.rateLimits) this.event('rate-limit', { codex: params.rateLimits });
     if (method === 'thread/tokenUsage/updated') {
       const usage = params.tokenUsage?.last || {};
+      this.lastUsed = usage.inputTokens || 0;
       this.event('context', { used: usage.inputTokens || 0, window: params.tokenUsage?.modelContextWindow || 0 });
       this.tokens = { input: usage.inputTokens || 0, output: usage.outputTokens || 0, cacheRead: usage.cachedInputTokens || 0, cacheWrite: 0 };
     }
@@ -171,7 +234,7 @@ export class CodexRunner {
     if (method === 'error' && !params.willRetry) this.rejectTurn?.(new Error(params.error?.message || 'Codex failed.'));
   }
   // The turn ended on a promise with no tool used: one more turn on the same thread instead of going idle.
-  shouldNudge() { return !this.turnTools && (this.nudges || 0) < CODEX_NUDGE_LIMIT && isPromise(this.lastMessage) && !this.signal?.aborted; }
+  shouldNudge() { return !this.compacting && !this.turnTools && (this.nudges || 0) < CODEX_NUDGE_LIMIT && isPromise(this.lastMessage) && !this.signal?.aborted; }
   nudge() {
     this.nudges = (this.nudges || 0) + 1;
     void this.client.request('turn/start', { ...this.turnOptions, threadId: this.threadId, input: [{ type: 'text', text: CODEX_NUDGE }] })
@@ -180,16 +243,9 @@ export class CodexRunner {
   async start(prompt) {
     this.nudges = 0; this.turnTools = 0; this.lastMessage = '';
     if (this.signal?.aborted) throw new Error('Codex was stopped.');
-    const env = { ...codexEnvironment(this.agentEnv), REX_DESK_TOKEN: this.token || '', REX_AGENT_TOKEN: this.token || '', REX_DESK_URL: this.mcpUrl || '' };
-    const servers = {};
-    if (this.mcpUrl) servers.rex_desk = { url: this.mcpUrl, bearer_token_env_var: 'REX_DESK_TOKEN', required: true };
-    for (const [name, server] of Object.entries(this.extraMcp || {})) {
-      if (server.url) {
-        const headers = {};
-        for (const [header, value] of Object.entries(server.headers || {})) { const key = `REX_CODEX_MCP_${Object.keys(env).length}`; env[key] = value; headers[header] = key; }
-        servers[name] = { url: server.url, env_http_headers: headers };
-      } else if (server.command) servers[name] = { command: server.command, args: server.args || [], env: server.env || {} };
-    }
+    const desk = codexDeskConnection({ agentEnv: this.agentEnv, token: this.token, mcpUrl: this.mcpUrl });
+    const env = desk.env;
+    const servers = codexMcpServers(desk, this.extraMcp, env);
     const permissions = codexPermissions(this.run.permissionMode, [this.cwd, this.projectDirectory, this.artifactDirectory, this.uploadsDirectory].filter(Boolean));
     const completed = new Promise((resolve, reject) => { this.resolveTurn = resolve; this.rejectTurn = reject; });
     completed.catch(() => {});
@@ -200,12 +256,20 @@ export class CodexRunner {
       await this.client.open();
       const auth = await this.client.request('account/read', { refreshToken: false });
       if (auth.account?.type !== 'chatgpt') throw new Error('Codex needs you to sign in with your ChatGPT plan. Connect Codex in Settings.');
-      const config = { model_provider: 'openai', forced_login_method: 'chatgpt', mcp_servers: servers };
+      const config = { model_provider: 'openai', forced_login_method: 'chatgpt', mcp_servers: servers, shell_environment_policy: desk.shellEnvironmentPolicy };
       const common = { cwd: this.cwd, approvalPolicy: permissions.approvalPolicy, approvalsReviewer: 'user', sandbox: permissions.sandbox, config, developerInstructions: CODEX_RULE, ...(this.model ? { model: this.model } : {}) };
       const session = this.run.sessionId;
       const result = await this.client.request(session ? 'thread/resume' : 'thread/start', { ...common, ...(session ? { threadId: session, excludeTurns: true } : {}) });
       this.threadId = result.thread.id; this.event('session', { sessionId: this.threadId, apiKeySource: 'subscription' });
       this.turnOptions = { approvalPolicy: permissions.approvalPolicy, sandboxPolicy: permissions.sandboxPolicy, ...(this.model ? { model: this.model } : {}), ...(this.run.effort ? { effort: this.run.effort === 'max' ? 'xhigh' : this.run.effort } : {}) };
+      // /compact on a thread being reopened is the app-server's own compact call, not words for the model. It answers at once; the
+      // compaction then runs as a turn, which ends this one the usual way.
+      this.compacting = Boolean(session) && prompt.trim() === '/compact';
+      if (this.compacting) {
+        await this.client.request('thread/compact/start', { threadId: this.threadId });
+        this.event('prompt-accepted', {});
+        return await completed;
+      }
       // A new thread also gets the rule at the top of its first message, in case this Codex version ignores developerInstructions.
       const text = session ? prompt : `${CODEX_RULE}\n\n${prompt}`;
       const started = await this.client.request('turn/start', { ...this.turnOptions, threadId: this.threadId, input: [{ type: 'text', text }] });

@@ -24,15 +24,20 @@ Get the newest build from the [Releases page](https://github.com/1l3oth/rex-desk
 
 | System | File |
 |---|---|
-| Windows 10/11 (64-bit) | `Rex.Desk_<version>_x64-setup.exe` (installer) |
-| Windows, if `.exe` installers are blocked | `Rex.Desk_<version>_x64_en-US.msi`, or `Rex.Desk_<version>_x64-portable.zip` (unzip it and run `rex-desk.exe`, no install needed) |
+| Windows 10/11 (64-bit) | `Rex.Desk_<version>_x64-setup.exe` (installer for you only, updates itself) |
+| Windows, for IT or if `.exe` installers are blocked | `Rex.Desk_<version>_x64_en-US.msi` (installs for every user on the computer; silent install: `msiexec /i Rex.Desk_<version>_x64_en-US.msi /qn`). Or `Rex.Desk_<version>_x64-portable.zip`: unzip it and run `rex-desk.exe`, no install needed |
+| Linux x64, Ubuntu 22.04+ or Debian 12+ | `Rex-Desk_<version>_amd64.deb`: `sudo apt install ./Rex-Desk_<version>_amd64.deb` |
+| Linux x64, other distributions | `Rex-Desk_<version>_amd64.AppImage`: `chmod +x` it and run it (needs FUSE 2, `libfuse2` or `libfuse2t64`) |
 | macOS (Apple Silicon) | `Rex.Desk_<version>_aarch64.dmg` |
 
 The installers bundle Node.js and the Rex Desk server, so you don't need to install anything else to open the app.
 
+How each one updates: the Windows `.exe`, the macOS app and the Linux AppImage update themselves (Settings, Updates). The `.msi` and the `.deb` are for IT: install the newer `.msi` or `.deb` over the old one (`msiexec /i ... /qn`, or `sudo apt install ./....deb`, or your deployment tool); your data stays. On Linux your data is in `~/.local/share/Rex Desk`.
+
 The installers are **not code-signed yet**. A Certum open-source code signing certificate is on its way; [docs/CODE-SIGNING.md](docs/CODE-SIGNING.md) says what will be signed and how to check it. Until then your computer warns you the first time:
 
 - **Windows:** if SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**.
+- **Linux:** there is no system warning. To check a file, compare its SHA-256 (`sha256sum <file>`) with the `sha256` for it in <https://downloads.rexdesk.dev/stable/latest.json>.
 - **macOS:** open the `.dmg` and drag Rex Desk to Applications. The first time, right-click Rex Desk and choose **Open**. If macOS says the app is damaged, run this once in Terminal:
 
   ```bash
@@ -61,7 +66,7 @@ What happened is written to `install-update.log` in the updates folder.
 
 ## What you can do
 
-- **Chat with agents.** Each project has its own agent and personal chat. Group chats bring several agents together, and Rex Agent can make a group chat or talk in one for you. You can switch an agent between Claude, Codex, Gemini and Local AI and choose the model, effort and permission mode under the message box.
+- **Chat with agents.** Each project has its own agent and personal chat. Group chats bring several agents together, and Rex Agent can make a group chat or talk in one for you. A room can also sync text messages both ways with one allowed Telegram group through an agent bot in that room, with speaker labels and reply links. Media (photos, files, voice notes, stickers) is not synced, and one Telegram group links to one room at a time. For all incoming group text messages beyond bot mentions and replies, make the bot a group admin or disable Group Privacy in @BotFather. You can switch an agent between Claude, Codex, Gemini and Local AI and choose the model, effort and permission mode under the message box.
 - **Split view and quick search.** Put up to four chats side by side. Press Ctrl+K (Cmd+K on a Mac) to jump to any chat, agent, task or setting.
 - **Background jobs.** An agent can hand a slow job to a quick helper and keep talking to you; the result shows up in the chat.
 - **Tasks.** Keep tasks in Rex Desk, or connect a tracker such as Orbit. Hand a task to an agent and it does the work in its own chat or group.
@@ -106,9 +111,28 @@ npm start
 
 Then open http://127.0.0.1:4318 (a checkout runs as development on 4318; the installed app is the real Rex Desk on 4317). Use `npm run dev` to restart on every change. A source checkout updates itself: when new commits reach its branch and no agent is working, it pulls them and restarts.
 
+To test screens in a dev or test copy without the first-run setup or the Rex Desk account sign-in, start it with `REX_DEV_SKIP_SETUP=1`. The installed app ignores it, it saves nothing, and it does not connect an AI. An agent inside Rex Desk inherits the app's REX_DESK_EXE and REX_DESK_VERSION, which turn the switch off: start the copy without them (env -u REX_DESK_EXE -u REX_DESK_VERSION).
+
+### Google Drive connector (OAuth setup)
+
+Google OAuth does not support dynamic client registration, so the **Google Drive** connector (`Settings → Connectors → Add connector`) reads a pre-registered Google Cloud OAuth client from environment variables on the computer running Rex Desk (client secrets are never stored in `public/connectors/catalog.json`):
+
+| Variable | Required | Default / notes |
+|---|---|---|
+| `REX_GOOGLE_OAUTH_CLIENT_ID` | Yes | OAuth 2.0 Client ID from Google Cloud Console |
+| `REX_GOOGLE_OAUTH_CLIENT_SECRET` | Yes | OAuth 2.0 Client Secret from Google Cloud Console |
+| `REX_GOOGLE_OAUTH_SCOPES` | No | Space- or comma-separated scopes. Defaults to `https://www.googleapis.com/auth/drive.readonly openid email` |
+
+To configure a Google Cloud OAuth client:
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create or select a project and enable the **Google Drive API**.
+2. Configure the **OAuth consent screen** (for external users outside Testing mode, Google requires OAuth verification for restricted Drive scopes; while testing, add your Google account under **Test users**).
+3. Under **Credentials → Create Credentials → OAuth client ID**, choose **Desktop app** (Desktop apps support Rex Desk's loopback `http://127.0.0.1:<port>/callback` redirect).
+4. Set `REX_GOOGLE_OAUTH_CLIENT_ID` and `REX_GOOGLE_OAUTH_CLIENT_SECRET` in the environment before starting Rex Desk, then connect **Google Drive** in **Settings → Connectors**.
+
 ## Build the installers
 
-The **Desktop installers** workflow (`.github/workflows/desktop.yml`) builds the Windows `.exe`, `.msi` and portable `.zip` and the macOS `.dmg` on GitHub. Start it from the Actions tab with **Run workflow** and fill in:
+The **Desktop installers** workflow (`.github/workflows/desktop.yml`) builds the Windows `.exe`, `.msi` and portable `.zip`, the macOS `.dmg` and the Linux `.deb` and `.AppImage` on GitHub. Its **try** job then installs the Windows and Linux packages on clean GitHub machines, opens them and checks that the server answers; on Windows it also upgrades the version people have now to the new one, for the `.exe` and the `.msi`. Start it from the Actions tab with **Run workflow** and fill in:
 
 - **channel**: `beta` for a test release, `stable` for everyone, `none` to only build.
 - **version**: like `0.3.0`. Leave it empty to use the version in `desktop/src-tauri/tauri.conf.json`.

@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { flip, press } from './pin-motion.js';
+import { sortIntoGroups, groupHeadHtml, groupEmptyHtml, newGroupHtml } from './chat-groups.js';
 // The sidebar's lists of agents and group chats: the person's own order and pins (dragged, or Alt+Up/Down), saved with their
 // workspace so every computer shows the same. Agents are grouped: pinned, then one team per project on this computer, then other
 // computers (dimmed, and the group folds away). A filter box finds an agent by name or project.
@@ -14,13 +15,17 @@ function arrange(items, saved = {}) {
   return { pinned: pins.map(id => items.find(item => item.id === id)), rest: items.filter(item => !pins.includes(item.id)).sort(byOrder), pins };
 }
 
-const rowHtml = (ctx, kind, item, inner, pinned, search = '') => {
+const rowHtml = (ctx, kind, item, inner, pinned, search = '', state = '') => {
   const { esc } = ctx;
-  return `<div class="drag-row${pinned ? ' pinned' : ''}" draggable="true" data-drag-kind="${kind}" data-drag-id="${esc(item.id)}" data-search="${esc(search.toLowerCase())}">${inner}`
+  return `<div class="drag-row${pinned ? ' pinned' : ''}" draggable="true" data-drag-kind="${kind}" data-drag-id="${esc(item.id)}" data-search="${esc(search.toLowerCase())}"${kind === 'agents' ? ` data-state="${state}"` : ''}>${inner}`
     + `<button type="button" class="pin-btn${pinned ? ' on' : ''}" data-action="pin-toggle" data-kind="${kind}" data-id="${esc(item.id)}" title="${pinned ? t('Unpin') : t('Pin to the top')}" aria-label="${pinned ? t`Unpin ${esc(item.name)}` : t`Pin ${esc(item.name)} to the top`}" aria-pressed="${pinned}">${PIN}</button></div>`;
 };
+// While a search or state filter is on, folded teams open so a match inside one shows; the saved fold is not changed, so
+// clearing the filter brings each team back as it was (0.0.135 review).
+export const filtering = ui => Boolean(ui?.agentFilter || ui?.agentState);
+const folded = (ctx, key) => !(key.startsWith('team-') || key.startsWith('group-') || key === 'agents-away') || !filtering(ctx.ui) ? Boolean(ctx.isCollapsed?.(key)) : false;
 const subhead = (ctx, key, title, count, foldable) => {
-  const shut = foldable && ctx.isCollapsed?.(key);
+  const shut = foldable && folded(ctx, key);
   return `<button type="button" class="sub-sec${shut ? ' shut' : ''}" ${foldable ? `data-action="sec-toggle" data-sec="${key}" aria-expanded="${!shut}"` : 'tabindex="-1"'} data-drop-pin="${key === 'pinned-agents' || key === 'pinned-rooms' ? 'yes' : ''}">${foldable ? '<span class="chev" aria-hidden="true">▾</span>' : ''}${title}<span class="cnt">${count}</span></button>`;
 };
 
@@ -31,16 +36,40 @@ const teams = list => {
   for (const agent of list) { const slug = agent.projectSlug || ''; if (!groups.has(slug)) groups.set(slug, []); groups.get(slug).push(agent); }
   return [...groups].sort(([left], [right]) => (left === '') - (right === '') || teamName(left).localeCompare(teamName(right)));
 };
-export function agentListHtml(ctx, agents, inner) {
-  const { ui, esc } = ctx, saved = ui.snap.sidebar?.agents || {}, { pinned, rest } = arrange(agents, saved);
+// The status chips (L122): Working, Needs you, Stopped, each with how many are in it. One is on at a time; pressing it
+// again shows every agent. A state no agent is in is dimmed and cannot be picked.
+export function stateChipsHtml(ctx, states) {
+  const on = ctx.ui.agentState || '', count = state => states.filter(item => item === state).length;
+  const chip = (state, label) => `<button type="button" class="state-chip${on === state ? ' on' : ''}" data-rail-state="${state}" aria-pressed="${on === state}"${count(state) || on === state ? '' : ' disabled'}>${label}<span>${count(state)}</span></button>`;
+  return `<div class="rail-states" role="group" aria-label="${t`Show agents`}">${chip('working', t('Working'))}${chip('waiting', t('Needs you'))}${chip('stopped', t('Stopped'))}</div>`;
+}
+// Search and the status filter are rarely used, so they sit as two small icons in the Agents header and open on a click; the
+// list of agents keeps the room. One that is in use (text typed, a state on) stays open and its icon shows it is on.
+const SEARCH_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>';
+const FILTER_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
+export const searchOpen = ui => Boolean(ui.agentSearchOpen || ui.agentFilter);
+export const statesOpen = ui => Boolean(ui.agentStatesOpen || ui.agentState);
+export function agentToolsHtml(ctx, agents) {
+  const { ui } = ctx; if (agents.length < 2 && !ui.agentFilter && !ui.agentState) return '';
+  const tool = (name, icon, label, open, on) => `<button type="button" class="sec-tool${open ? ' open' : ''}${on ? ' on' : ''}" data-rail-tool="${name}" title="${label}" aria-label="${label}" aria-expanded="${open}">${icon}</button>`;
+  return tool('search', SEARCH_ICON, t('Filter agents or projects'), searchOpen(ui), Boolean(ui.agentFilter)) + tool('states', FILTER_ICON, t('Show agents'), statesOpen(ui), Boolean(ui.agentState));
+}
+export function agentListHtml(ctx, agents, inner, stateOf = () => '') {
+  // The person's groups come first after Pinned, each folding on its own; the agents in no group follow as before.
+  const { ui, esc } = ctx, saved = ui.snap.sidebar?.agents || {}, { pinned, rest: unpinned } = arrange(agents, saved), { groups, rest } = sortIntoGroups(ui, unpinned);
   const search = agent => `${agent.name} ${agent.projectSlug || ''}`;
-  const rows = (list, isPinned) => list.map(agent => rowHtml(ctx, 'agents', agent, inner(agent), isPinned, search(agent))).join('');
+  const rows = (list, isPinned) => list.map(agent => rowHtml(ctx, 'agents', agent, inner(agent), isPinned, search(agent), stateOf(agent))).join('');
   const local = rest.filter(here), away = rest.filter(agent => !here(agent));
-  const filter = agents.length > 6 ? `<label class="rail-filter"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input type="search" data-rail-filter="agents" value="${esc(ui.agentFilter || '')}" placeholder="${t`Filter agents or projects`}" aria-label="${t`Filter agents or projects`}"></label>` : '';
-  return filter
+  // An active filter always shows, at any list size, so it can be seen and cleared (L122).
+  const box = searchOpen(ui) ? `<label class="rail-filter">${SEARCH_ICON}<input type="search" data-rail-filter="agents" value="${esc(ui.agentFilter || '')}" placeholder="${t`Filter agents or projects`}" aria-label="${t`Filter agents or projects`}"></label>` : '';
+  const filter = box + (statesOpen(ui) ? stateChipsHtml(ctx, agents.map(stateOf)) : '');
+  const grouped = groups.map(group => { const key = `group-${group.id}`, shut = folded(ctx, key); return `${groupHeadHtml(key, group, group.list.length, shut)}${shut ? '' : group.list.length ? `<div class="drag-list" data-list="agents">${rows(group.list, false)}</div>` : groupEmptyHtml()}`; }).join('');
+  return newGroupHtml(ui) + filter
     + (pinned.length ? `${subhead(ctx, 'pinned-agents', t('Pinned'), pinned.length, false)}<div class="drag-list" data-list="agents" data-pins="yes">${rows(pinned, true)}</div>` : '')
-    + teams(local).map(([slug, list]) => { const key = `team-${slug || 'none'}`; return `${subhead(ctx, key, slug ? t`Team ${teamName(slug)}` : t('Other agents'), list.length, true)}${ctx.isCollapsed?.(key) ? '' : `<div class="drag-list" data-list="agents">${rows(list, false)}</div>`}`; }).join('')
-    + (away.length ? `${subhead(ctx, 'agents-away', t('On other computers'), away.length, true)}${ctx.isCollapsed?.('agents-away') ? '' : `<div class="drag-list away" data-list="agents">${rows(away, false)}</div>`}` : '');
+    + grouped
+    + teams(local).map(([slug, list]) => { const key = `team-${slug || 'none'}`; return `${subhead(ctx, key, slug ? t`Team ${teamName(slug)}` : t('Other agents'), list.length, true)}${folded(ctx, key) ? '' : `<div class="drag-list" data-list="agents">${rows(list, false)}</div>`}`; }).join('')
+    + (filter ? `<p class="rail-empty rail-none" hidden>${t`No agents match.`} <button type="button" class="rail-clear" data-rail-clear>${t`Clear`}</button></p>` : '')
+    + (away.length ? `${subhead(ctx, 'agents-away', t('On other computers'), away.length, true)}${folded(ctx, 'agents-away') ? '' : `<div class="drag-list away" data-list="agents">${rows(away, false)}</div>`}` : '');
 }
 
 export function roomListHtml(ctx, rooms, inner) {
@@ -54,9 +83,12 @@ export function roomListHtml(ctx, rooms, inner) {
 }
 
 // Hides the rows the filter does not match, without drawing the sidebar again (the cursor stays in the box).
-export function applyFilter(root, text) {
+export function applyFilter(root, text, state = '') {
   const words = String(text || '').toLowerCase().split(/\s+/).filter(Boolean);
-  for (const row of root.querySelectorAll('.drag-row[data-drag-kind="agents"]')) row.hidden = words.length > 0 && !words.every(word => row.dataset.search.includes(word));
+  for (const row of root.querySelectorAll('.drag-row[data-drag-kind="agents"]')) row.hidden = (words.length > 0 && !words.every(word => row.dataset.search.includes(word))) || Boolean(state && row.dataset.state !== state);
+  // A team with nothing left to show hides its heading too, so a filtered list has no empty groups.
+  for (const list of root.querySelectorAll('.drag-list[data-list="agents"]')) { const head = list.previousElementSibling; if (head?.matches('.sub-sec, .group-head')) head.hidden = ![...list.children].some(row => !row.hidden); }
+  const none = root.querySelector?.('.rail-none'); if (none) none.hidden = [...root.querySelectorAll('.drag-row[data-drag-kind="agents"]')].some(row => !row.hidden);
 }
 
 // Saving: the order of every row of that kind as it shows now, and the pins.
@@ -134,6 +166,38 @@ export function initSidebarDrag(ctx) {
   document.addEventListener('focusin', event => { ctx.ui.filterFocused = Boolean(event.target.closest?.('[data-rail-filter]')); });
   document.addEventListener('input', event => {
     const box = event.target.closest?.('[data-rail-filter]'); if (!box) return;
-    ctx.ui.agentFilter = box.value; applyFilter(document, box.value);
+    // Typing the first letter or clearing the last one draws the list again, so folded teams open while searching and fold back
+    // after; the box keeps the cursor (filterFocused).
+    const was = filtering(ctx.ui); ctx.ui.agentFilter = box.value;
+    if (was !== filtering(ctx.ui)) { ctx.ui.filterFocused = true; ctx.renderAll(); } else applyFilter(document, box.value, ctx.ui.agentState);
+  });
+  // The search and filter icons in the Agents header open and close their row; an open search box takes the cursor, and
+  // closing one that is in use clears it, so nothing stays filtered out of sight.
+  document.addEventListener('click', event => {
+    const tool = event.target.closest?.('[data-rail-tool]'); if (!tool) return;
+    const ui = ctx.ui;
+    const search = tool.dataset.railTool === 'search', open = search ? !searchOpen(ui) : !statesOpen(ui);
+    if (search) { ui.agentSearchOpen = open; if (!open) ui.agentFilter = ''; }
+    else { ui.agentStatesOpen = open; if (!open) ui.agentState = ''; }
+    ctx.renderAll();
+    if (search && open) document.querySelector('[data-rail-filter="agents"]')?.focus();
+  });
+  // Escape in an empty search box closes it again.
+  document.addEventListener('keydown', event => {
+    const box = event.target.closest?.('[data-rail-filter="agents"]'); if (!box || event.key !== 'Escape' || box.value) return;
+    ctx.ui.agentSearchOpen = false; ctx.ui.filterFocused = false; ctx.renderAll();
+    document.querySelector('[data-rail-tool="search"]')?.focus();
+  });
+  // A status chip: one at a time; the one that is on turns it off again.
+  document.addEventListener('click', event => {
+    const chip = event.target.closest?.('[data-rail-state]'); if (!chip) return;
+    const state = chip.dataset.railState; ctx.ui.agentState = ctx.ui.agentState === state ? '' : state;
+    ctx.renderAll();
+  });
+  // Clear under an empty result: every agent shows again, the name filter and the status chip both off.
+  document.addEventListener('click', event => {
+    if (!event.target.closest?.('[data-rail-clear]')) return;
+    ctx.ui.agentFilter = ''; ctx.ui.agentState = ''; ctx.ui.chatFilter = '';
+    ctx.renderAll();
   });
 }

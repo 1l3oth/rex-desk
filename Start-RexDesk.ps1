@@ -19,7 +19,9 @@ if (-not $rexRunning) {
     # This launcher runs a checkout as the everyday Rex Desk, so it keeps the real address (4317); npm start is development (4318).
     $env:PORT = '4317'
     $rexCommand = "cmd.exe /c `"set PORT=4317&& `"$rexNode`" src/server.js > `"$(Join-Path $rexLocal 'server.log')`" 2> `"$(Join-Path $rexLocal 'server-error.log')`"`""
-    $rexCreated = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $rexCommand; CurrentDirectory = $rexProject }
+    # ShowWindow 0: without it Windows shows the server's console, a window that stays as long as Rex Desk runs.
+    $rexStartup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
+    $rexCreated = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $rexCommand; CurrentDirectory = $rexProject; ProcessStartupInformation = $rexStartup }
     if ($rexCreated.ReturnValue -ne 0) {
         Start-Process -FilePath $rexNode -ArgumentList @('src/server.js') -WorkingDirectory $rexProject -WindowStyle Hidden -RedirectStandardOutput (Join-Path $rexLocal 'server.log') -RedirectStandardError (Join-Path $rexLocal 'server-error.log')
     }

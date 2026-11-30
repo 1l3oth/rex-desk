@@ -1,10 +1,10 @@
 import { AI_PROVIDERS, aiProvider, providerTitle, profileKey } from './codex.js';
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { resolveCommand } from './processes.js';
-import { agyCommand, antigravityMcpInstalled, parseAgyModels } from './antigravity.js';
+import { resolveCommand, stopTree } from './processes.js';
+import { agyCommand, antigravityMcpInstalled, antigravityModels, parseAgyModels } from './antigravity.js';
 import { checkOpenRouterKey, openrouterEnvironment, openrouterHome } from './openrouter.js';
 
 // The command and arguments that check, and start, a provider's sign-in. Antigravity has no status command: listing the
@@ -12,6 +12,9 @@ import { checkOpenRouterKey, openrouterEnvironment, openrouterHome } from './ope
 const cli = provider => provider === 'gemini' ? { command: agyCommand(), args: [] } : resolveCommand(provider);
 const statusArgs = { claude: ['auth', 'status', '--json'], codex: ['login', 'status'], gemini: ['models'] };
 const loginArgs = { claude: ['auth', 'login'], codex: ['login'], gemini: ['acp', '--login'] };
+// Each CLI's own sign-out (L123). Claude Code: `claude auth logout`; Codex: `codex logout`. Antigravity has none on the command
+// line: its docs say to type /logout in the agy prompt, so Rex Desk opens agy in a window and says so.
+const logoutArgs = { claude: ['auth', 'logout'], codex: ['logout'] };
 // What the sign-in window runs first when the CLI is not on this computer yet.
 export const CODEX_WINDOWS_INSTALL = "$rexArch = if (($env:PROCESSOR_ARCHITEW6432, $env:PROCESSOR_ARCHITECTURE) -contains 'ARM64') { 'Arm64' } else { 'X64' }; "
   + "iex ([string](irm https://chatgpt.com/codex/install.ps1)).Replace('[System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture', \"'$rexArch'\")";
@@ -94,6 +97,12 @@ export function profileEnvironment(provider, profile, env = process.env) {
   const result = { ...env, REX_AI_PROVIDER: aiProvider(provider) }, key = profileKey(aiProvider(provider));
   const selected = profile === undefined ? inheritedProfile(provider, env) : profile;
   if (selected) result[key] = path.resolve(selected); else delete result[key];
+  // Antigravity keeps each Google sign-in apart only with its data folder moved and the token kept in a file there
+  // (by default the token sits in the shared Windows credential store, one per computer).
+  if (aiProvider(provider) === 'gemini') {
+    if (selected) { result.ANTIGRAVITY_GEMINI_DIR = path.join(path.resolve(selected), '.gemini'); result.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = '1'; }
+    else { delete result.ANTIGRAVITY_GEMINI_DIR; delete result.AGY_CLI_FORCE_FILE_TOKEN_STORAGE; }
+  }
   return result;
 }
 export function profileLabel(provider, profile) {
@@ -158,12 +167,31 @@ export function conversationHere(sessionId, { roots = { home, appData }, profile
   return false;
 }
 
+// Whether a Codex thread can be reopened on this account: true, false, or null when it could not be checked. Each Codex account
+// (CODEX_HOME) keeps its own threads: the rollout file under sessions/YYYY/MM/DD and Codex's own thread databases beside it. A
+// chat that moved to another account, or back, finds no rollout there ("no rollout found for thread id"), so it starts a fresh
+// thread with a handoff instead. Only a folder that is not there counts as missing; any other read error (access refused, busy)
+// is null, so a good conversation is never swapped for a summary because of a passing error. Nothing is copied into any account:
+// copying the rollout alone would leave Codex's databases without it. Only names are read.
+export function codexThreadHere(threadId, codexHome = '', { roots = { home }, readdir = readdirSync } = {}) {
+  if (!threadId) return false;
+  const sessions = path.join(codexHome || path.join(roots.home, '.codex'), 'sessions'), tail = `-${String(threadId).toLowerCase()}.jsonl`;
+  let unsure = false;
+  const names = folder => { try { return readdir(folder, { withFileTypes: true }); } catch (error) { if (!['ENOENT', 'ENOTDIR'].includes(error?.code)) unsure = true; return []; } };
+  for (const year of names(sessions)) if (year.isDirectory()) for (const month of names(path.join(sessions, year.name))) if (month.isDirectory())
+    for (const day of names(path.join(sessions, year.name, month.name))) if (day.isDirectory())
+      if (names(path.join(sessions, year.name, month.name, day.name)).some(file => file.isFile() && file.name.toLowerCase().endsWith(tail))) return true;
+  return unsure ? null : false;
+}
+
 function capture(command, args, env, timeout) {
   return new Promise(resolve => {
     execFile(command, args, { env, windowsHide: true, timeout, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) =>
       resolve({ code: error ? (typeof error.code === 'number' ? error.code : -1) : 0, stdout: String(stdout || ''), stderr: String(stderr || ''), error }));
   });
 }
+// The JSON object Claude's status prints, as it is, or null.
+function statusJson(output) { const start = output.indexOf('{'); if (start < 0) return null; try { const data = JSON.parse(output.slice(start)); return data && typeof data === 'object' ? data : null; } catch { return null; } }
 export function parseClaudeStatus(output) {
   const start = output.indexOf('{');
   if (start < 0) return null;
@@ -175,10 +203,26 @@ export function parseClaudeStatus(output) {
 }
 
 // Where each AI program sends people to sign in.
+// A sign-in asking for the code its page shows, and a sign-in turning a sent code down.
+const CODE_ASKED = /paste (the |your )?(authori[sz]ation |sign-?in )?code|enter (the |your )?(authori[sz]ation |verification |sign-?in )?code|code here/i;
+const CODE_REFUSED = /invalid|expired|incorrect|not valid|wrong code|failed|error/i;
+const CODE_FAILED = 'The code may be wrong or too old. Start again to get a new code.';
+// Claude Code 2.1.330 turns a bad paste down with its own line and keeps waiting for another (its manual code entry): part of
+// the code, a web address, a short verification code, a local address, or a code from another sign-in. The field comes back.
+const CODE_PARTIAL = /doesn't look like the full code|not from this sign-in/i, CODE_WRONG_KIND = /that's a web address, not the code|looks like a verification code|that address only works in a browser on this machine/i;
+const CODE_AGAIN = 'That was only part of the code. Copy the whole code the browser page shows, including the # in the middle, and paste it again.';
+const CODE_NOT_IT = 'That is not the sign-in code. Copy the whole code the last browser page shows and paste it here.';
+// A sent code with no answer for this long: the field comes back, in case the paste never reached the sign-in.
+const CODE_QUIET_MS = 20000;
+const LOCAL_ADDRESS = /^(https?:\/\/)?(localhost|127(\.\d{1,3}){3}|\[::1\]|0\.0\.0\.0)([:/?#]|$)/i;
+const CODE_QUIET = 'Nothing came back yet. If the browser page still shows a code, paste the whole code again.';
 const SIGN_IN_HOSTS = { codex: ['openai.com', 'chatgpt.com'], claude: ['anthropic.com', 'claude.ai', 'claude.com'], gemini: ['google.com'] };
 
+// Which account a signed-in folder is: its email and organisation, or '' when not signed in or not known.
+export const accountKey = status => status?.loggedIn && status.account ? `${String(status.account).toLowerCase()}|${status.organization || ''}` : '';
+
 export class AgentProfiles {
-  constructor(store, { run = capture, ttl = 120000, spawnHidden = spawn, checkKey = checkOpenRouterKey } = {}) { this.store = store; this.run = run; this.spawnHidden = spawnHidden; this.checkKey = checkKey; this.ttl = ttl; this.cache = new Map(); this.pending = new Map(); this.standIn = new Map(); }
+  constructor(store, { run = capture, ttl = 120000, spawnHidden = spawn, stopProcessTree = stopTree, checkKey = checkOpenRouterKey, openWindow = null, roots = { home }, found = cliFound } = {}) { this.openWindow = openWindow; this.roots = roots; this.found = found; this.store = store; this.run = run; this.spawnHidden = spawnHidden; this.stopTree = child => { try { stopProcessTree(child); } catch {} }; this.checkKey = checkKey; this.ttl = ttl; this.cache = new Map(); this.pending = new Map(); this.standIn = new Map(); }
   // The OpenRouter key: the one saved in Settings (encrypted, shared with Jev), else OPENROUTER_API_KEY from the launch environment.
   openrouterKey() { const saved = this.store.get?.('secret', 'openrouter'); try { return saved ? this.store.decrypt(saved) : process.env.OPENROUTER_API_KEY || ''; } catch { return ''; } }
   withKey(provider, env) { return provider === 'openrouter' ? openrouterEnvironment(env, this.openrouterKey(), this.store.directory ? openrouterHome(this.store.directory) : '') : env; }
@@ -195,21 +239,41 @@ export class AgentProfiles {
   environment(provider, env = process.env) { return this.withKey(provider, profileEnvironment(provider, this.use(provider), env)); }
   // An agent can be pinned to one Claude account; otherwise it uses the one chosen for everyone.
   environmentFor(provider, profile, env = process.env) { return this.withKey(provider, profileEnvironment(provider, this.use(provider, profile), env)); }
+  // The environment for one account already picked (see use), without picking again: a turn picks its account once.
+  environmentOn(provider, account, env = process.env) { return this.withKey(provider, profileEnvironment(provider, account || '', env)); }
   // Another signed-in account to move to when this one hits its usage limit. Accounts that hit theirs recently are skipped.
   async alternative(provider, current) {
     if (provider === 'openrouter') return null;
-    const limited = this.store.get('accounts', 'limited')?.until || {}, key = value => canonical(value || '');
-    for (const item of discoverProfiles(provider, { configured: current })) {
+    const record = this.store.get('accounts', 'limited') || {}, limited = record.until || {}, key = value => canonical(value || '');
+    // Another folder signed in to the same account (email and organisation) shares its limit. So the accounts kept out are the one
+    // that is out (the one it was last seen on only when its status cannot be read, never when it says signed out) and the account
+    // each limit was hit on, saved with the limit (an older limit saved without one keeps out only its own folder).
+    const now = await this.status(provider, current).catch(() => null);
+    const blocked = new Set([accountKey(now) || (!now || (!now.loggedIn && now.error) ? this.lastAccount(provider, current) : '')]);
+    for (const [folder, until] of Object.entries(limited)) if (until > Date.now()) blocked.add(record.accounts?.[`${provider}:${folder}`] || '');
+    blocked.delete('');
+    for (const item of this.profiles(provider, { configured: current })) {
       if (key(item.profile) === key(current) || (limited[key(item.profile)] || 0) > Date.now()) continue;
       const status = await this.status(provider, item.profile, { refresh: true }).catch(() => null);
+      if (status?.loggedIn && blocked.has(accountKey(status))) continue;
       if (status?.loggedIn) return { profile: item.profile, label: status.label, account: status.account, plan: status.plan };
     }
     return null;
   }
+  // The account a folder was last seen signed in to ('' when never seen), kept across restarts for a status that cannot be read.
+  lastAccount(provider, profile) { return this.store.get('accounts', 'known')?.of?.[`${provider}:${canonical(profile || '')}`] || ''; }
+  rememberAccount(provider, profile, account) {
+    if (!account || this.lastAccount(provider, profile) === account) return;
+    const record = this.store.get('accounts', 'known') || { id: 'known', of: {} };
+    this.store.put('accounts', 'known', { ...record, of: { ...record.of, [`${provider}:${canonical(profile || '')}`]: account } });
+  }
   // until: when the account's limit resets (from Claude's own usage report); 5 hours when that is not known.
-  markLimited(profile, until = 0) {
-    const record = this.store.get('accounts', 'limited') || { id: 'limited', until: {} };
-    this.store.put('accounts', 'limited', { ...record, until: { ...record.until, [canonical(profile || '')]: until > Date.now() ? until : Date.now() + 5 * 3600000 } });
+  // The account the folder was on when the limit was hit is saved with it: the folder may sign in to another account later.
+  markLimited(profile, until = 0, provider = 'claude') {
+    const record = this.store.get('accounts', 'limited') || { id: 'limited', until: {} }, key = canonical(profile || ''), account = this.lastAccount(provider, profile);
+    // guessed: the 5 hours were not told by Claude, so a chat waiting on this account backs off instead of waiting them out.
+    this.store.put('accounts', 'limited', { ...record, until: { ...record.until, [key]: until > Date.now() ? until : Date.now() + 5 * 3600000 },
+      guessed: { ...record.guessed, [key]: !(until > Date.now()) }, accounts: { ...record.accounts, [`${provider}:${key}`]: account } });
   }
   // The person chose this account: an earlier "limited" mark no longer keeps it out of the automatic switch.
   clearLimited(profile) {
@@ -228,30 +292,51 @@ export class AgentProfiles {
         this.cache.set(`${provider}:`, status); return status;
       }
       const executable = cli(provider), env = profileEnvironment(provider, profile);
-      const args = [...executable.args, ...statusArgs[provider]];
-      const result = await this.run(executable.command, args, env, 30000);
-      const parsed = provider === 'gemini' ? { loggedIn: result.code === 0 && parseAgyModels(result.stdout).length > 0, method: 'Google', account: '', plan: '' } : provider === 'codex' ? codexStatus(result) : parseClaudeStatus(result.stdout);
+      let result, parsed;
+      if (provider === 'gemini' && profile) {
+        try {
+          const models = await antigravityModels({ env, cwd: profile });
+          parsed = { loggedIn: models.length > 0, method: 'Google', account: '', plan: '' };
+        } catch (error) { result = { stderr: String(error?.message || error) }; }
+      } else {
+        result = await this.run(executable.command, [...executable.args, ...statusArgs[provider]], env, 30000);
+        parsed = provider === 'gemini' ? { loggedIn: result.code === 0 && parseAgyModels(result.stdout).length > 0, method: 'Google', account: '', plan: '' } : provider === 'codex' ? codexStatus(result) : parseClaudeStatus(result.stdout);
+      }
       const status = { provider, profile, label: profileLabel(provider, profile), checkedAt: new Date().toISOString(), checkedAtMs: Date.now(),
-        installed: !(result.error?.code === 'ENOENT'), loggedIn: Boolean(parsed?.loggedIn), method: parsed?.method || '', account: parsed?.account || '',
+        installed: result ? result.error?.code !== 'ENOENT' : this.found(executable), loggedIn: Boolean(parsed?.loggedIn), method: parsed?.method || '', account: parsed?.account || '',
         organization: parsed?.organization || '', plan: parsed?.plan || '',
-        error: parsed ? '' : result.error?.code === 'ENOENT' ? `${providerTitle(provider)} CLI is not installed.` : (result.stderr || result.stdout || 'Sign-in status unavailable.').trim().slice(0, 300) };
-      this.cache.set(key, status); return status;
+        error: parsed ? '' : result?.error?.code === 'ENOENT' ? `${providerTitle(provider)} CLI is not installed.` : (result?.stderr || result?.stdout || 'Sign-in status unavailable.').trim().slice(0, 300) };
+      this.cache.set(key, status); if (status.loggedIn) this.rememberAccount(provider, profile, accountKey(status)); return status;
     })().finally(() => this.pending.delete(key));
     this.pending.set(key, check); return check;
   }
   async overview({ refresh = false } = {}) {
     const providers = await Promise.all(AI_PROVIDERS.map(async provider => {
-      const selected = this.selected(provider), profiles = discoverProfiles(provider, { configured: selected });
+      const selected = this.selected(provider), profiles = this.profiles(provider, { configured: selected });
       const statuses = await Promise.all(profiles.map(item => this.status(provider, item.profile, { refresh })));
-      // The same account signed in in two folders (Orca keeps its own copy of each sign-in) is one account: it shows once,
-      // as the folder in use, otherwise the first one found (the person's own folders come before Orca's).
-      const accountOf = index => statuses[index]?.loggedIn && statuses[index].account ? `${statuses[index].account.toLowerCase()}|${statuses[index].organization || ''}` : '';
-      const inUse = canonical(this.use(provider, selected) || ''), shown = new Map();
-      profiles.forEach((item, index) => { const key = accountOf(index); if (key && (!shown.has(key) || canonical(item.profile || '') === inUse)) shown.set(key, index); });
-      const keep = profiles.map((item, index) => !accountOf(index) || shown.get(accountOf(index)) === index);
-      return [provider, { selected, saved: this.store.config().agentProfiles?.[provider] ?? null, inherited: inheritedProfile(provider), mcp: this.mcpInstalled(provider, selected),
+      // Orca keeps its own copy of each sign-in: an Orca folder signed in to an account already listed is that account, and
+      // shows once (the folder in use wins). Only Orca copies merge: a folder the person has (added here, ~/.claude-*, the
+      // launch one) always shows, so a name Rex Desk says is taken always has a row to act on. Such a folder signed in to an
+      // account another row already shows (the browser was still signed in to the first claude.ai account) is marked sameAs.
+      const accountOf = index => accountKey(statuses[index]);
+      // The account in use (the one chosen, or the one standing in for it) is never the duplicate: it is the row the others match,
+      // and stays a normal row marked In use, whatever its kind (added, Orca, launch).
+      const chosen = canonical(selected || ''), standIn = canonical(this.use(provider, selected) || ''), first = new Map();
+      const using = item => [chosen, standIn].includes(canonical(item.profile || ''));
+      const rank = index => (canonical(profiles[index].profile || '') === chosen ? 0 : using(profiles[index]) ? 1 : 2);
+      const lead = new Map();
+      profiles.forEach((item, index) => { const key = accountOf(index); if (!key) return; const own = item.origin !== 'orca', current = lead.get(key);
+        if (current === undefined || rank(index) < rank(current) || (rank(index) === rank(current) && own && profiles[current].origin === 'orca')) lead.set(key, index); });
+      const keep = profiles.map((item, index) => !accountOf(index) || item.origin !== 'orca' || lead.get(accountOf(index)) === index);
+      profiles.forEach((item, index) => { const key = accountOf(index); if (key && keep[index] && (!first.has(key) || rank(index) < rank(first.get(key)))) first.set(key, index); });
+      const sameAs = index => { const at = first.get(accountOf(index)); return accountOf(index) && keep[index] && at !== index ? { profile: profiles[at].profile, label: profiles[at].label, account: statuses[at].account } : null; };
+      const saved = this.store.config().agentProfiles?.[provider] ?? null;
+      // A profile the person once saved whose folder has since disappeared: kept in the config, but agents fall back to the
+      // default, so the tab says so (L119) instead of letting the account look chosen.
+      const savedMissing = Boolean(saved && typeof saved === 'string' && !directory(saved));
+      return [provider, { selected, saved, savedMissing, inherited: inheritedProfile(provider), mcp: this.mcpInstalled(provider, selected),
         mcpEverywhere: profiles.every(item => this.mcpInstalled(provider, item.profile)),
-        profiles: profiles.map((item, index) => ({ ...item, ...publicStatus(statuses[index]), mcp: this.mcpInstalled(provider, item.profile) })).filter((item, index) => keep[index]) }];
+        profiles: profiles.map((item, index) => ({ ...item, ...publicStatus(statuses[index]), sameAs: sameAs(index), mcp: this.mcpInstalled(provider, item.profile), removable: this.removable(provider, item.profile) })).filter((item, index) => keep[index]) }];
     }));
     return Object.fromEntries(providers);
   }
@@ -287,8 +372,9 @@ export class AgentProfiles {
     if (process.platform === 'win32') {
       const script = signInWindowScript({ name, found, install, executable, bare: bareName[provider], args });
       // `start` gives it a window of its own (a console started straight from Rex Desk closes at once), and the encoded script
-      // passes through cmd untouched, so `|`, `&` and quotes in it are not read by cmd.
-      child = spawn('cmd.exe', ['/c', 'start', 'Rex Desk sign-in', 'powershell.exe', '-NoExit', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { env: terminalEnv, windowsHide: false, detached: true, stdio: 'ignore' });
+      // passes through cmd untouched, so `|`, `&` and quotes in it are not read by cmd. The window works from the home folder, never
+      // Rex Desk's own: a window left open there keeps an update from renaming Rex Desk's folder.
+      child = spawn('cmd.exe', ['/c', 'start', 'Rex Desk sign-in', 'powershell.exe', '-NoExit', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { env: terminalEnv, windowsHide: false, cwd: os.homedir(), detached: true, stdio: 'ignore' });
     } else {
       const key = profileKey(aiProvider(provider)), profileSet = env[key] ? `export ${key}=${shQuote(env[key])}; ` : '';
       const line = profileSet + signInShellLine({ name, found, install, executable, bare: bareName[provider], args });
@@ -303,7 +389,7 @@ export class AgentProfiles {
   }
   loginHidden({ provider, profile, executable, found, install, name, env, args }) {
     this.jobs ||= new Map();
-    const old = this.jobs.get(provider); if (old?.child && !old.done) { old.done = true; clearTimeout(old.timer); try { old.child.kill(); } catch {} }
+    const old = this.jobs.get(provider); if (old?.child && !old.done) { old.done = true; clearTimeout(old.timer); this.stopTree(old.child); }
     const MARK = 'REXDESK-SIGNIN-STARTS';
     let command, commandArgs;
     if (process.platform === 'win32') {
@@ -325,8 +411,9 @@ export class AgentProfiles {
     this.jobs.set(provider, job);
     const fail = message => { if (job.done) return; job.done = true; job.state = 'failed'; job.error = message; clearTimeout(job.timer); this.invalidate(provider); };
     let child;
-    // stdin stays open: a CLI that cannot open the browser waits for a pasted code instead of quitting at once.
-    try { child = this.spawnHidden(command, commandArgs, { env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }); } catch (error) { fail(`Rex Desk could not start the ${name} sign-in: ${error.message}`); return { started: false, background: true, profile, ...this.loginJob(provider) }; }
+    // stdin stays open: a CLI that cannot finish through the browser by itself asks for the code the page shows, and the
+    // first-run screen sends it there (sendLoginCode). Its own process group off Windows, so Cancel stops all of it.
+    try { child = this.spawnHidden(command, commandArgs, { env, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] }); } catch (error) { fail(`Rex Desk could not start the ${name} sign-in: ${error.message}`); return { started: false, background: true, profile, ...this.loginJob(provider) }; }
     job.child = child;
     const read = chunk => {
       job.output = (job.output + String(chunk)).slice(-6000);
@@ -341,17 +428,28 @@ export class AgentProfiles {
           if ((SIGN_IN_HOSTS[provider] || []).some(known => host === known || host.endsWith(`.${known}`))) { job.url = link; break; }
         }
       }
+      // The CLI asks for the code the sign-in page shows (Claude Code: "Paste code here if prompted", Antigravity: "Enter the
+      // authorization code"). After a code was sent, a complaint about it means it was wrong or too old.
+      if (after !== undefined) {
+        const since = job.codeSent ? after.slice(job.codeMark) : after;
+        if (CODE_ASKED.test(since)) job.codeAsked = true;
+        if (job.codeSent && (CODE_PARTIAL.test(since) || CODE_WRONG_KIND.test(since))) { job.codeSent = false; job.codeProblem = CODE_PARTIAL.test(since) ? CODE_AGAIN : CODE_NOT_IT; clearTimeout(job.quiet); }
+        else if (job.codeSent && CODE_REFUSED.test(since)) job.codeError = true;
+      }
     };
     child.stdout?.on('data', read); child.stderr?.on('data', read);
+    // A sign-in that ended while a code was on its way: the write fails here instead of taking the server down; exit says why.
+    child.stdin?.on?.('error', () => { job.stdinClosed = true; });
     child.on('error', error => fail(`Rex Desk could not start the ${name} sign-in: ${error.message}`));
     child.on('exit', code => {
       if (job.done) return;
       if (code === 0) { job.done = true; job.state = 'finished'; clearTimeout(job.timer); this.invalidate(provider); return; }
       if (job.output.includes('REXDESK-INSTALL-FAILED') || job.state === 'installing') fail(`${name} could not be installed. Check that this computer is online, then try again.`);
+      else if (job.codeSent) fail(CODE_FAILED);
       else fail(`The ${name} sign-in did not finish. Try again, and finish it in the browser page that opens.`);
     });
-    // Nobody finished it in fifteen minutes: stop waiting.
-    job.timer = setTimeout(() => { if (!job.done) { try { child.kill(); } catch {} fail(`The ${name} sign-in waited too long. Try again when you are ready.`); } }, 15 * 60000);
+    // Nobody finished it in fifteen minutes: stop waiting, and stop the sign-in with everything it started.
+    job.timer = setTimeout(() => { if (!job.done) { this.stopTree(child); fail(`The ${name} sign-in waited too long. Try again when you are ready.`); } }, 15 * 60000);
     job.timer.unref?.();
     this.invalidate(provider);
     return { started: true, installing: !found, background: true, profile, label: profileLabel(provider, profile) };
@@ -359,24 +457,109 @@ export class AgentProfiles {
   // How far the hidden sign-in of one AI got, without its output (it can hold an account name or a code).
   loginJob(provider) {
     const job = this.jobs?.get(provider);
-    return job ? { provider, state: job.state, url: job.url, error: job.error, at: job.at } : { provider, state: 'none' };
+    return job ? { provider, state: job.state, url: job.url, error: job.error || (job.codeError && !job.done ? CODE_FAILED : ''), at: job.at, codeAsked: Boolean(job.codeAsked), codeSent: Boolean(job.codeSent), codeError: Boolean(job.codeError), codeProblem: job.codeProblem || '' } : { provider, state: 'none' };
   }
-  // A new profile folder for another Claude account. It shares the conversation history folder with the others when there is
-  // one, so an agent keeps its conversation when it moves between accounts.
-  addProfile(provider, name, { roots = { home } } = {}) {
+  // The code the sign-in page shows, typed into the first-run screen, goes to the waiting sign-in. It is never kept or logged.
+  sendLoginCode(provider, code) {
+    // A paste can pick up a tab or a line break (a code that wrapped where it was copied): a code has none, so they go.
+    const job = this.jobs?.get(provider), text = String(code ?? '').replace(/[\t\r\n]+/g, '').trim();
+    if (!job || job.done || job.stdinClosed || !job.child?.stdin?.writable) throw new Error('This sign-in has stopped. Start it again to get a new code.');
+    if (!text || text.length > 2000 || /[\u0000-\u001f\u007f]/.test(text)) throw new Error('That does not look like a sign-in code. Copy the code the browser page shows and paste it here.');
+    // A local address (the browser's last page on this computer) is never the code, and the real Claude Code can stay quiet
+    // about it: it is not sent, and the field comes back at once with the plain line, like the other refused pastes.
+    if (LOCAL_ADDRESS.test(text)) { clearTimeout(job.quiet); job.codeSent = false; job.codeError = false; job.codeProblem = CODE_NOT_IT; return this.loginJob(provider); }
+    job.codeMark = (job.output.split('REXDESK-SIGNIN-STARTS')[1] || '').length; job.codeSent = true; job.codeError = false; job.codeProblem = '';
+    job.child.stdin.write(`${text}\n`);
+    clearTimeout(job.quiet);
+    job.quiet = setTimeout(() => { if (!job.done && job.codeSent && !job.codeError) { job.codeSent = false; job.codeProblem = CODE_QUIET; } }, CODE_QUIET_MS);
+    job.quiet.unref?.();
+    return this.loginJob(provider);
+  }
+  // Cancel, back or another AI picked: the hidden sign-in stops, with every program it started.
+  cancelLogin(provider) {
+    const job = this.jobs?.get(provider);
+    if (job && !job.done) { job.done = true; job.state = 'canceled'; clearTimeout(job.timer); this.stopTree(job.child); this.invalidate(provider); }
+    return this.loginJob(provider);
+  }
+  // A new isolated profile folder for another account. Claude shares conversation history with the others when there is
+  // one, so an agent keeps its conversation when it moves between accounts; Gemini uses its own .gemini folder for sign-in and settings.
+  addProfile(provider, name, { roots = this.roots } = {}) {
     const slug = String(name || '').trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
     if (!slug) throw new Error('Give the account a short name, like work or personal.');
     const folder = path.join(roots.home, '.config', `${aiProvider(provider)}-${slug}`);
-    if (existsSync(folder)) throw new Error(`There is already a profile called ${slug}.`);
+    // An account removed from Rex Desk earlier kept its folder: adding the same name brings it back, sign-in and all, and says so.
+    if (existsSync(folder) && this.hidden(provider, folder)) { this.unhideProfile(provider, folder); return { profile: folder, label: profileLabel(provider, folder), restored: true }; }
+    // A taken name always points at something the person can act on: a listed account, or a plain reason when nothing can be listed.
+    if (/shared-history/.test(slug)) throw new Error('That name is kept for the shared conversation history. Pick another name.');
+    if (existsSync(folder)) {
+      let real = false; try { real = lstatSync(folder).isDirectory(); } catch { real = false; }
+      if (!real) throw new Error(`The name ${slug} is taken by a file or link that is not an account (${folder}). Pick another name.`);
+      throw new Error(`There is already an account called ${slug}. It is in the list: sign it in again or remove it there.`);
+    }
     mkdirSync(folder, { recursive: true });
+    // A removed account whose folder the person deleted since: the new one must not stay hidden.
+    if (this.hidden(provider, folder)) this.unhideProfile(provider, folder);
+    if (provider === 'gemini') mkdirSync(path.join(folder, '.gemini'), { recursive: true });
     const shared = path.join(roots.home, '.config', 'claude-code-shared-history');
     if (provider === 'claude' && existsSync(shared)) { try { symlinkSync(shared, path.join(folder, 'projects'), 'junction'); } catch {} }
     return { profile: folder, label: profileLabel(provider, folder) };
   }
+  // Accounts the person removed from Rex Desk (L123). Remove never touches a file: the folder, its chats, commands, skills and
+  // sign-in stay where they are, and Rex Desk only stops listing and using it, also after a restart.
+  hiddenRecord() { try { return this.store.get?.('accounts', 'hidden') || { id: 'hidden', folders: {} }; } catch { return { id: 'hidden', folders: {} }; } }
+  hidden(provider, profile) { return Boolean(profile) && this.hiddenRecord().folders?.[canonical(profile)]?.provider === aiProvider(provider); }
+  unhideProfile(provider, profile) { const record = this.hiddenRecord(), { [canonical(profile)]: _gone, ...rest } = record.folders || {}; this.store.put?.('accounts', 'hidden', { ...record, folders: rest }); this.invalidate(provider); }
+  hideProfile(provider, profile) { const record = this.hiddenRecord(); this.store.put?.('accounts', 'hidden', { ...record, folders: { ...record.folders, [canonical(profile)]: { provider: aiProvider(provider), at: new Date().toISOString() } } }); this.invalidate(provider); }
+  profiles(provider, options = {}) { return discoverProfiles(provider, { roots: { home, appData, ...this.roots }, ...options }).filter(item => !this.hidden(provider, item.profile)); }
+  // An account that can be removed: one added like Rex Desk adds them, ~/.config/<provider>-<name>, never the default ~/.claude,
+  // ~/.codex or ~/.gemini, never the shared conversation history, never anything deeper.
+  removable(provider, profile, { roots = this.roots } = {}) {
+    if (!profile || provider === 'openrouter' || provider === 'gemini') return false;
+    const config = canonical(path.join(roots.home, '.config')), folder = canonical(profile), name = folder.slice(config.length + 1);
+    return folder.startsWith(`${config}/`) && !name.includes('/') && name.startsWith(`${aiProvider(provider)}-`) && name.length > aiProvider(provider).length + 1 && !/shared-history/i.test(name);
+  }
+  // Signs one account out with the CLI's own sign-out. Gemini (Antigravity) only signs out inside its prompt: a window opens with
+  // agy and the line to type. The cached status is dropped, so the list shows Signed out at once.
+  async signOut(provider, profile) {
+    if (provider === 'openrouter') throw new Error('OpenRouter has no sign-in: remove the key instead.');
+    const name = providerTitle(provider), executable = cli(provider), env = profileEnvironment(provider, profile);
+    if (!this.found(executable)) throw new Error(`${name} is not installed on this computer, so there is nothing to sign out of.`);
+    if (provider === 'gemini') { this.openLogoutWindow(executable, env); this.invalidate(provider); return { window: true }; }
+    const result = await this.run(executable.command, [...executable.args, ...logoutArgs[provider]], env, 30000).catch(error => ({ code: -1, stdout: '', stderr: '', error }));
+    this.invalidate(provider);
+    // Signed out only when the sign-out command worked and the CLI's own status then says not signed in. A status that cannot be
+    // read, or a sign-out that failed, is never taken as signed out.
+    const check = await this.run(executable.command, [...executable.args, ...statusArgs[provider]], env, 30000).catch(error => ({ code: -1, stdout: '', stderr: '', error }));
+    // Claude: the status JSON must say loggedIn: false outright (no field, or no JSON, proves nothing). Codex: its status must
+    // answer with nothing but "Not logged in" (an error that mentions it does not count).
+    const raw = provider === 'codex' ? null : statusJson(check.stdout || '');
+    const stillIn = provider === 'codex' ? codexStatus(check).loggedIn : raw?.loggedIn === true;
+    const confirmedOut = !check.error && (provider === 'codex' ? /^\s*not logged in\.?\s*$/i.test(String(check.stdout || '').trim() || String(check.stderr || '').trim()) : raw?.loggedIn === false);
+    this.invalidate(provider);
+    if (stillIn) throw new Error(`${name} did not sign out: ${(result.stderr || result.stdout || 'no reason given').trim().slice(0, 200)}`);
+    if (result.code !== 0 || result.error || !confirmedOut) throw new Error('Rex Desk could not confirm the sign-out. Press Check again to see if this account is still signed in.');
+    for (const [key, value] of this.standIn) if (canonical(value || '') === canonical(profile || '')) this.standIn.delete(key);
+    return { signedOut: true };
+  }
+  openLogoutWindow(executable, env) {
+    const line = 'Rex Desk: to sign out of Antigravity, type /logout and press Enter, then close this window.';
+    if (this.openWindow) return this.openWindow({ executable, env, line });
+    let child;
+    if (process.platform === 'win32') {
+      const script = ["$Host.UI.RawUI.WindowTitle = 'Rex Desk sign-out'", `Write-Host ${psQuote(line)}`, "Write-Host ''", `& ${[executable.command, ...executable.args].map(psQuote).join(' ')}`].join('\n');
+      child = spawn('cmd.exe', ['/c', 'start', 'Rex Desk sign-out', 'powershell.exe', '-NoExit', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { env, windowsHide: false, cwd: os.homedir(), detached: true, stdio: 'ignore' });
+    } else {
+      const shell = `echo ${shQuote(line)}; ${[executable.command, ...executable.args].map(shQuote).join(' ')}`;
+      child = process.platform === 'darwin'
+        ? spawn('osascript', ['-e', `tell application "Terminal" to do script ${JSON.stringify(shell)}`, '-e', 'tell application "Terminal" to activate'], { env, detached: true, stdio: 'ignore' })
+        : spawn('x-terminal-emulator', ['-e', 'bash', '-lc', `${shell}; exec bash`], { env, detached: true, stdio: 'ignore' });
+    }
+    child.on('error', () => {}); child.unref();
+  }
   invalidate(provider) { for (const key of this.cache.keys()) if (!provider || key.startsWith(`${provider}:`)) this.cache.delete(key); }
   mcpInstalled(provider, profile = this.selected(provider)) {
     try {
-      if (provider === 'gemini') return antigravityMcpInstalled();
+      if (provider === 'gemini') return antigravityMcpInstalled(home, profile);
       if (provider === 'openrouter') return true;
       if (provider === 'codex') { const config = path.join(profile || path.join(home, '.codex'), 'config.toml'); return existsSync(config) && /\[mcp_servers\.rex_desk\]/.test(readFileSync(config, 'utf8')); }
       const file = profile ? path.join(profile, '.claude.json') : path.join(home, '.claude.json');

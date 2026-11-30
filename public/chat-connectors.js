@@ -28,6 +28,29 @@ export async function loadConnectors(ctx, state, draw) {
 
 const ago = at => { const minutes = Math.round((Date.now() - new Date(at).getTime()) / 60000); return !at ? t('not synced yet') : minutes < 1 ? t('synced just now') : minutes < 60 ? t`synced ${minutes} min ago` : minutes < 1440 ? t`synced ${Math.round(minutes / 60)} h ago` : t`synced ${Math.round(minutes / 1440)} d ago`; };
 
+// Remote MCP servers Rex Desk signs in to itself (L30): how each stands, with its actions.
+export function signInParts({ esc }, item, signOutNote = null) {
+  const name = esc(item.name);
+  const email = item.accountEmail ? esc(item.accountEmail) : '';
+  const bad = (text, title = '') => `<span class="tb-status bad"${title ? ` title="${title}"` : ''}><i aria-hidden="true"></i>${text}</span>`;
+  const expired = email ? t`Sign-in expired (${email})` : t`Sign-in expired`;
+  // On a phone or another computer: the sign-in can only be finished where Rex Desk runs.
+  if (item.elsewhere && item.state !== 'connected') return { sub: `${item.state === 'expired' ? bad(expired, email) : ''}<span>${t`Finish sign-in on the computer running Rex Desk.`}</span>`, button: '' };
+  if (item.waiting && item.link) return { sub: `<span>${t`Finish signing in in your browser.`} <a href="${esc(item.link)}" target="_blank" rel="noopener noreferrer">${t`Open the sign-in page`}</a></span>`, button: `<button type="button" class="btn small quiet" data-mcp-cancel="${name}">${t`Cancel`}</button>` };
+  const again = item.state === 'expired';
+  if (item.state === 'connected') {
+    const switchBtn = item.elsewhere ? '' : `<button type="button" class="btn small quiet" data-mcp-start="${name}">${t`Switch account`}</button>`;
+    return {
+      sub: `${item.error ? bad(esc(item.error)) : ''}<span${email ? ` title="${email}"` : ''}>${email ? t`Signed in as ${email}. Rex Desk keeps the sign-in fresh.` : t`Signed in. Rex Desk keeps the sign-in fresh.`}</span>`,
+      button: `${switchBtn}<button type="button" class="btn small quiet" data-mcp-sign-out="${name}">${t`Sign out`}</button>`,
+    };
+  }
+  const revokeNote = signOutNote
+    ? `${bad(esc(t`Signed out here, but ${signOutNote.label} could not revoke access remotely.`))}${/^https:\/\//.test(signOutNote.manageUrl || '') ? `<span>${t`Remove access in your account settings:`} <a href="${esc(signOutNote.manageUrl)}" target="_blank" rel="noopener noreferrer">${esc(signOutNote.manageUrl)}</a></span>` : `<span>${t`Remove Rex Desk in that app's account permissions if needed.`}</span>`}`
+    : '';
+  return { sub: item.error ? bad(esc(item.error)) : revokeNote || (again ? bad(expired, email) : `<span>${t`Not signed in`}</span>`), button: `<button type="button" class="btn small primary" data-mcp-start="${name}">${again ? t`Sign in again` : t`Sign in`}</button>` };
+}
+
 // One linked connection: its state line (or its failed sync, kept on its own row), then Sync, Change and Remove.
 function connectionRow({ ui, esc }, state, item, kind, tag) {
   const sync = (ui.snap.sync || []).find(entry => entry.sourceId === item.id), busy = state.extra.connectorBusy === item.id;
@@ -37,9 +60,9 @@ function connectionRow({ ui, esc }, state, item, kind, tag) {
   const sub = failed ? `<span class="tb-status bad"><i aria-hidden="true"></i>${esc(failed)}</span>` : `<span>${esc(kind.name)} · ${tasks === 1 ? t('1 task') : t`${tasks} tasks`} · ${ago(sync?.at)}${item.enabled ? '' : ` · ${t('Off')}`}</span>`;
   const report = kind.gives.includes('report') ? `<label class="cx-opt"><input type="checkbox" data-cn-report="${esc(item.id)}" ${item.options.sendReport ? 'checked' : ''}> ${t`Agents send their final report here`}</label>` : '';
   return `<li class="tb-row cx-row">${logoHtml(kind, esc)}<div class="tb-text"><span class="mk-name"><b>${esc(item.name)}</b><span class="mk-tag">${esc(tag)}</span></span>${sub}${report}</div>
-      <button type="button" class="btn small" data-cn-sync="${esc(item.id)}" ${busy ? 'disabled' : ''}>${busy ? t('Syncing…') : t('Sync')}</button>
+      <div class="cx-actions"><button type="button" class="btn small" data-cn-sync="${esc(item.id)}" ${busy ? 'disabled' : ''}>${busy ? t('Syncing…') : t('Sync')}</button>
       <button type="button" class="btn small quiet" data-cn-edit="${esc(item.id)}">${failed ? t('Paste a new key') : t('Change')}</button>
-      <button type="button" class="btn small quiet danger" data-cn-remove="${esc(item.id)}" aria-label="${esc(t`Remove ${item.name}`)}">${t`Remove`}</button></li>`;
+      <button type="button" class="btn small quiet danger" data-cn-remove="${esc(item.id)}" aria-label="${esc(t`Remove ${item.name}`)}">${t`Remove`}</button></div></li>`;
 }
 
 // The page. trackers: the Flow and Morningmate cards (chat-trackers.js), which keep their own editor for now.
@@ -67,29 +90,34 @@ export function connectorsHtml(ctx, state, cfg, { trackers = '', syncField = '' 
     const kind = items.get(link.connectorId); if (!kind) continue;
     // Telegram needs a second step after the token: the person presses Start in the bot, then links that one chat.
     const tg = link.connectorId === 'telegram';
-    const sub = link.error ? `<span class="tb-status bad"><i aria-hidden="true"></i>${esc(link.error)}</span>`
+    const signIn = link.server ? (data.signIns || []).find(item => item.name === link.server) : null, parts = signIn ? signInParts(ctx, signIn, state.extra.signOutNotes?.[signIn.name]) : null;
+    const sub = parts ? parts.sub : link.error ? `<span class="tb-status bad"><i aria-hidden="true"></i>${esc(link.error)}</span>`
       : tg ? `<span>${link.pairCode ? esc(t`Send ${link.pairCode} to your bot in Telegram, then tap Link.`) : link.linked ? esc(t`Linked to ${link.linkedName || t('your chat')}`) : esc(t`Tap Link to get a code to send to your bot.`)}</span>`
       : `<span>${esc(howLine(kind, true))}</span>`;
     const linkBtn = tg ? `<button type="button" class="btn small${link.linked ? ' quiet' : ' primary'}" data-cn-tg-link="${esc(link.id)}">${link.linked ? t`Relink` : t`Link`}</button>` : '';
     (rows[kind.group] ||= []).push(`<li class="tb-row cx-row">${logoHtml(kind, esc)}<div class="tb-text"><span class="mk-name"><b>${esc(link.name)}</b><span class="mk-tag">${esc(tagOf(kind))}</span></span>${sub}</div>
-      ${linkBtn}<button type="button" class="btn small quiet danger" data-cn-unlink="${esc(link.id)}" aria-label="${esc(t`Remove ${link.name}`)}">${t`Remove`}</button></li>`);
+      <div class="cx-actions">${parts?.button || ''}${linkBtn}<button type="button" class="btn small quiet danger" data-cn-unlink="${esc(link.id)}" aria-label="${esc(t`Remove ${link.name}`)}">${t`Remove`}</button></div></li>`);
   }
+  // Servers added by hand (not from this list) that need a sign-in get a row of their own.
+  const listed = new Set((data.links || []).filter(link => items.has(link.connectorId)).map(link => link.server));
+  const others = (data.signIns || []).filter(item => !listed.has(item.name)).map(item => { const parts = signInParts(ctx, item, state.extra.signOutNotes?.[item.name]); return `<li class="tb-row cx-row"><div class="tb-text"><span class="mk-name"><b>${esc(item.name)}</b><span class="mk-tag">${t`MCP`}</span></span>${parts.sub}</div>${parts.button ? `<div class="cx-actions">${parts.button}</div>` : ''}</li>`; });
   const hasTrackers = Boolean(trackers);
   const groups = (data.catalog?.groups || data.types).map(type => {
     const list = rows[type.id] || [], extra = type.id === 'tasks' ? trackers : '';
     if (!list.length && !extra) return '';
     return `<h3>${TYPE_NAMES[type.id] || esc(type.name)}</h3>${list.length ? `<ul class="tb-list">${list.join('')}</ul>` : ''}${extra}`;
   }).join('');
-  const empty = !groups && !hasTrackers;
+  const signInRows = others.length ? `<h3>${t`MCP sign-ins`}</h3><ul class="tb-list">${others.join('')}</ul>` : '';
+  const empty = !groups && !hasTrackers && !signInRows;
   return `<h2>${t`Connectors`}</h2><p class="muted">${t`Apps Rex Desk reaches through their API with a key you paste (API), or that agents use as an MCP server (MCP). Skills, commands, hooks and your other MCP servers are in Market.`}</p>
-    ${empty ? `<div class="cx-empty"><p>${t`No apps connected.`}</p></div>` : `${syncField}${groups}`}
+    ${empty ? `<div class="cx-empty"><p>${t`No apps connected.`}</p></div>` : `${syncField}${groups}${signInRows}`}
     <div class="st-actions"><button type="button" class="btn small${empty ? ' primary' : ''}" data-cn-add>${t`Add connector`}</button></div>`;
 }
 
 // How an item connects, in one line, from its catalog hint. after: the line under a connected row.
 function howLine(item, after = false) {
   const { kind, auth } = item.connect || {};
-  if (kind === 'remote-mcp' && auth === 'oauth') return after ? t`Agents can use ${item.name}. You sign in the first time one does.` : t`Sign in with ${item.name}`;
+  if (kind === 'remote-mcp' && auth === 'oauth') return after ? t`Agents can use ${item.name} after you sign in.` : t`Sign in with ${item.name}`;
   if (kind === 'remote-mcp' && auth === 'none') return after ? t`Agents can use ${item.name}.` : t('No sign-in');
   if (kind === 'local-mcp') return after ? t`Agents can use ${item.name}. It runs on this computer.` : t('Runs on this computer');
   if (kind === 'webhook') return after ? t('Messages go to one channel.') : t('Paste a webhook address');
@@ -127,11 +155,11 @@ function catalogFormHtml({ esc }, state, data) {
     const hint = name === 'host' ? 'gitlab.com' : name === 'folder' ? 'D:\\work\\docs' : '';
     return `<label class="st-field"><span>${labels[name] || esc(name)}${optional ? ` <em class="muted">${t`optional`}</em>` : ''}</span><input data-cn-field="${esc(name)}" type="${secret ? 'password' : 'text'}" autocomplete="off" spellcheck="false" value="${esc(values[name] || '')}" placeholder="${esc(hint)}"></label>`;
   }).join('');
-  const okLine = () => probe.needs === 'sign-in' ? t`${item.name} answered. You sign in with ${item.name} the first time an agent uses it.` : probe.tools != null ? (probe.tools === 1 ? t('It works: 1 tool for your agents.') : t`It works: ${probe.tools} tools for your agents.`) : probe.label ? t`It works: ${probe.label}.` : t('It works.');
+  const okLine = () => probe.needs === 'sign-in' ? t`${item.name} answered. Add it, then press Sign in.` : probe.tools != null ? (probe.tools === 1 ? t('It works: 1 tool for your agents.') : t`It works: ${probe.tools} tools for your agents.`) : probe.label ? t`It works: ${probe.label}.` : t('It works.');
   const line = busy ? `<p class="cx-probe muted" role="status">${t`Checking…`}</p>`
     : !probe ? ''
     : probe.ok ? `<p class="cx-probe ok" role="status">${esc(okLine())}</p>`
-    : `<p class="cx-probe error-text" role="alert">${esc(probe.error || t('It did not connect.'))}</p>`;
+    : `<p class="cx-probe error-text" role="alert">${esc(probe.error ? t(probe.error) : t('It did not connect.'))}</p>`;
   const button = probe?.ok ? `<button type="button" class="btn small primary" data-cn-save ${busy ? 'disabled' : ''}>${t`Add`}</button>` : `<button type="button" class="btn small primary" data-cn-probe ${busy ? 'disabled' : ''}>${probe ? t('Check again') : t('Check')}</button>`;
   const help = [item.connect.helpUrl && fields ? `<a href="${esc(item.connect.helpUrl)}" target="_blank" rel="noopener noreferrer">${t`Where to find it`}</a>` : '', item.connect.source && (item.connect.source !== item.connect.helpUrl || !fields) ? `<a href="${esc(item.connect.source)}" target="_blank" rel="noopener noreferrer">${t`${item.name} docs`}</a>` : ''].filter(Boolean).join(' · ');
   return `<h2>${t`Connect ${esc(item.name)}`}</h2><p class="muted">${esc(howLine(item))}.${item.note ? ` ${esc(item.note)}` : ''}</p>
@@ -167,10 +195,51 @@ function orbitFormHtml(ctx, state, cfg, kind) {
     <div class="st-actions"><button type="button" class="btn small primary" data-cn-orbit-save ${busy ? 'disabled' : ''}>${busy ? t('Checking the key…') : editing ? t('Save and sync') : t('Connect and sync')}</button><button type="button" class="btn small" data-cn-back>${t`Back`}</button></div>`;
 }
 
+// Starts Rex Desk's own sign-in for an MCP server and opens its page in the browser.
+export async function startMcpSignIn(ctx, name) {
+  const { url } = await ctx.api('/mcp-sign-in/start', { method: 'POST', data: { name } });
+  window.open(url, '_blank', 'noopener');
+}
+
 // Clicks on the page. Returns true when it handled the click.
 export async function connectorsClick(ctx, state, target, back, draw) {
   const { api, toast, refresh } = ctx, hit = name => target.closest(`[data-${name}]`);
   const reload = async () => { state.extra.connectors = await api('/connectors').catch(() => state.extra.connectors); await refresh({ full: true }); draw(); };
+  const mcp = hit('mcp-start') || hit('mcp-cancel') || hit('mcp-sign-out');
+  if (mcp) {
+    const { mcpStart, mcpCancel, mcpSignOut } = mcp.dataset;
+    const signOutLabel = mcpSignOut
+      ? ((state.extra.connectors?.links || []).find(entry => entry.server === mcpSignOut)?.name
+        || (state.extra.connectors?.catalog?.items || []).find(entry => entry.id === mcpSignOut)?.name
+        || mcpSignOut)
+      : '';
+    if (mcpSignOut && !await askConfirm(t`Sign out of ${signOutLabel}? Agents cannot use it until you sign in again.`)) return true;
+    try {
+      if (mcpStart) {
+        if (state.extra.signOutNotes) delete state.extra.signOutNotes[mcpStart];
+        await startMcpSignIn(ctx, mcpStart);
+      } else if (mcpCancel) {
+        await api('/mcp-sign-in/cancel', { method: 'POST', data: { name: mcpCancel } });
+      } else {
+        const outcome = await api('/mcp-sign-in/sign-out', { method: 'POST', data: { name: mcpSignOut } });
+        const notes = state.extra.signOutNotes ||= {};
+        if (outcome?.revocation === 'failed') {
+          notes[mcpSignOut] = { label: signOutLabel, manageUrl: outcome.manageUrl || '' };
+          toast(outcome.manageUrl ? t`Signed out here, but remote revoke failed. Remove access at ${outcome.manageUrl}.` : t`Signed out here, but remote revoke failed. Remove access in your account permissions.`, true);
+        } else {
+          delete notes[mcpSignOut];
+        }
+      }
+    } catch (error) { toast(error.message, true); }
+    await reload();
+    // The browser comes back on its own: the row is looked at again until it does, while this page stays open.
+    while (mcpStart && back.isConnected && (state.extra.connectors?.signIns || []).some(item => item.name === mcpStart && item.waiting && item.link)) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      const next = await api('/connectors').catch(() => null); if (!next) break;
+      const changed = JSON.stringify(next.signIns) !== JSON.stringify(state.extra.connectors.signIns); state.extra.connectors = next; if (changed && back.isConnected) draw();
+    }
+    return true;
+  }
   if (hit('cn-add')) { state.extra.connectorPick = 'all'; state.extra.connectorError = ''; draw(); return true; }
   if (hit('cn-back')) { const toOrbit = state.extra.connectorPick === 'orbit' && Boolean(state.extra.connectorEdit); state.extra.cnProbe = null; state.extra.cnValues = {}; state.extra.connectorPick = ''; state.extra.connectorEdit = ''; state.extra.connectorError = ''; state.extra.orbitLogin = null; if (toOrbit) state.extra.connectorPick = 'orbit'; draw(); return true; }
   // Flow and Morningmate open their card in the list (chat-trackers.js adds it); this just leaves the picker.

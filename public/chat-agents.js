@@ -93,11 +93,13 @@ export function agentStage(ctx, id = (ctx.ui.profileId || ctx.ui.view.id)) {
   // Where it works (L57): stays on one computer or follows you, the map of the person's computers, and the move steps.
   const followRows = agent.kind !== 'main' ? whereHtml(ctx, agent, { row }) : '';
   const setup = group(t('AI'), row('AI', pickerHtml(ctx, { id: 'sp-provider', label: 'AI', value: ai, items: aiChoices().map(item => ({ value: item.id, label: item.label, hint: item.hint })) }))
-      + row(t('Account'), pickerHtml(ctx, { id: 'sp-profile', label: t('Account'), value: agent.profile || '', items: [{ value: '', label: t('Same as everyone'), hint: t('The account chosen at the bottom left') }, ...((ui.accounts?.[ai]?.profiles) || []).filter(item => item.loggedIn).map(item => ({ value: item.profile, label: item.account || item.label, hint: [item.label, item.plan].filter(Boolean).join(' · ') }))] }))
+      + row(t('Account'), pickerHtml(ctx, { id: 'sp-profile', remember: false, label: t('Account'), value: agent.profile || '', items: [{ value: '', label: t('Same as everyone'), hint: t('The account chosen at the bottom left') }, ...((ui.accounts?.[ai]?.profiles) || []).filter(item => item.loggedIn && (!item.sameAs || item.profile === (agent.profile || ''))).map(item => ({ value: item.profile, label: item.account || item.label, hint: [item.label, item.plan].filter(Boolean).join(' · ') }))] }))
       + row(t('Model'), pickerHtml(ctx, { id: 'sp-model', label: t('Model'), value: agent.model || '', items: models })), t('Switching starts fresh with a summary of the chat.'))
     + (followRows || agent.remote || agent.noCloud ? group(t('Where it works'), `${followRows}${agent.remote && !agent.pinned ? row(t('Move'), `<button class="btn small" data-action="spec-move">${t`Move to this computer`}</button>`) : ''}${agent.noCloud ? row(t('Cloud'), `<span class="agp-value">${t`Kept out of the cloud`}</span>`) : ''}`, agent.pinned ? t('Set in Settings, Projects.') : '') : '')
     + group('', row(t`Remove ${esc(agent.name)}`, `<button class="btn small danger" data-action="spec-remove">${t`Remove`}</button>`, t`Created by ${esc(agent.createdBy || t('you'))}${origin ? t`, copied from ${esc(origin.name)}` : ''}.`));
-  const work = taskSources + loopBox + hoursBox + scheduleBox(ctx, agent, { row, block, group, toggle });
+  // The manager mark (L127): a manager may set the task order like Rex Agent and the person do (Do now, Do next, moving tasks).
+  const managerBox = agent.kind === 'main' ? '' : group(t('Task order'), row(t('Manager'), agent.remote ? `<span class="agp-value">${agent.manager ? t('On') : t('Off')}</span>` : toggle('data-spec-manager', agent.manager, t('Manager')), t`A manager may reorder any agent's line and move tasks between agents, like you can on the Tasks page.`));
+  const work = taskSources + managerBox + loopBox + hoursBox + scheduleBox(ctx, agent, { row, block, group, toggle });
   const body = tabId === 'notes' ? notesSection(ctx, agent) : tabId === 'work' ? work : tabId === 'setup' ? setup : about;
   // The side card: where and how it works, at a glance (the controls are in the Setup and Work tabs).
   const fact = (label, value) => `<div class="agp-fact"><span>${label}</span><b>${value}</b></div>`;
@@ -108,7 +110,7 @@ export function agentStage(ctx, id = (ctx.ui.profileId || ctx.ui.view.id)) {
 
 function dialog(ctx, { title, nameValue = '', projects = null, submit }) {
   const { esc, toast } = ctx, back = document.createElement('div'); back.className = 'dialog-back';
-  back.innerHTML = `<form class="dialog"><h2>${esc(title)}</h2><label>${t`Name`}<input type="text" name="name" value="${esc(nameValue)}" maxlength="40" required></label>${projects ? `<label>${t('Project')}${pickerHtml(ctx, { id: 'newagent-project', name: 'project', label: t('Project'), searchable: projects.length > 6, value: (projects.find(project => project.selected) || projects[0] || {}).slug || '', items: projects.map(project => ({ value: project.slug, label: project.label || project.slug, ...(project.hint ? { hint: project.hint } : {}) })) })}</label><label>${t`What is it for?`}<textarea name="purpose" rows="3" maxlength="400" placeholder="${t`Like: helps me write posts for my shop. Needed when there is no project.`}"></textarea></label>` : ''}<div class="row"><button class="btn primary">${t`Create`}</button><button class="btn" type="button" data-close>${t`Cancel`}</button></div></form>`;
+  back.innerHTML = `<form class="dialog"><h2>${esc(title)}</h2><label>${t`Name`}<input type="text" name="name" value="${esc(nameValue)}" maxlength="40" required></label>${projects ? `<label>${t('Project')}${pickerHtml(ctx, { id: 'newagent-project', remember: false, name: 'project', label: t('Project'), searchable: projects.length > 6, value: (projects.find(project => project.selected) || projects[0] || {}).slug || '', items: projects.map(project => ({ value: project.slug, label: project.label || project.slug, ...(project.hint ? { hint: project.hint } : {}) })) })}</label><label>${t`What is it for?`}<textarea name="purpose" rows="3" maxlength="400" placeholder="${t`Like: helps me write posts for my shop. Needed when there is no project.`}"></textarea></label>` : ''}<div class="row"><button class="btn primary">${t`Create`}</button><button class="btn" type="button" data-close>${t`Cancel`}</button></div></form>`;
   document.body.append(back); back.querySelector('input').select();
   back.addEventListener('click', event => { if (event.target === back || event.target.dataset.close !== undefined) back.remove(); });
   back.querySelector('form').addEventListener('submit', async event => {
@@ -204,8 +206,10 @@ export async function agentAction(ctx, action, target = null) {
   // The agent is the one being viewed, or the one a button names (so the same actions work from a chat's Profile panel).
   const agent = (ui.snap.specialists || []).find(item => item.id === (target?.dataset?.agentId || ui.profileId || ui.view.id));
   if (action === 'spec-new') {
-    let projects = ui.memory?.projects || [];
-    if (!projects.length) { toast(t('Looking for your projects…')); await api('/memory/scan', { method: 'POST', data: {} }).catch(() => {}); await refresh(); projects = ui.memory?.projects || []; }
+    // Only the projects added in Settings are listed, Git or not: not every folder found on the computer.
+    const added = () => { const paths = new Set((ui.snap.config?.repositories || []).map(item => String(item.path || '').replace(/[\/]+$/, '').toLowerCase())); return (ui.memory?.projects || []).filter(project => paths.has(String(project.path || '').replace(/[\/]+$/, '').toLowerCase())); };
+    let projects = added();
+    if (!projects.length) { toast(t('Looking for your projects…')); await api('/memory/scan', { method: 'POST', data: {} }).catch(() => {}); await refresh(); projects = added(); }
     const current = ui.view.type === 'project' ? ui.view.id : '';
     // An agent does not need a code project: the first choice makes one for anything else (writing, research, study, planning).
     const choices = [{ slug: '', label: t('No project'), hint: t('An agent for anything: writing, research, study, planning'), selected: !current }, ...projects.map(project => ({ slug: project.slug, selected: project.slug === current }))];
@@ -263,6 +267,14 @@ export function initAgentCard(ctx) {
     try { await agentAction(ctx, 'spec-rename'); } catch (error) { ctx.toast(error.message, true); }
   }, true);
   document.addEventListener('focusout', event => { if (event.target.id === 'sp-name') event.target.form?.requestSubmit(); });
+  // The Manager switch saves at once.
+  document.addEventListener('change', async event => {
+    if (event.target.dataset?.specManager === undefined) return;
+    const agent = (ctx.ui.snap.specialists || []).find(item => item.id === (ctx.ui.profileId || ctx.ui.view.id)); if (!agent) return;
+    const on = event.target.checked;
+    try { await ctx.api(`/specialists/${agent.id}/manager`, { method: 'POST', data: { on } }); ctx.toast(on ? t`${agent.name} is now a manager.` : t`${agent.name} is no longer a manager.`); await ctx.refresh({ full: true }); }
+    catch (error) { event.target.checked = !on; ctx.toast(error.message, true); }
+  });
   // Ticking where tasks come from saves at once.
   document.addEventListener('change', async event => {
     if (event.target.dataset?.taskSource === undefined) return;

@@ -1,0 +1,32 @@
+/* Agent groups: the person's own folders in the agent list. Same quiet headings as Pinned and the project teams, a folder mark,
+   and a ⋯ that shows on hover (always on a phone). New group is a plain text action at the top of the list. */
+.group-head{position:relative;display:flex;align-items:center}
+.group-head .group-sec{padding-right:34px}
+.group-sec .group-icon{display:inline-grid;place-items:center;color:var(--muted)}
+.group-sec .group-icon svg{width:13px;height:13px}
+.group-sec .group-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.group-more{position:absolute;right:6px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:24px;height:22px;border:0;border-radius:6px;background:none;color:var(--muted);opacity:0;cursor:pointer}
+.group-head:hover .group-more,.group-more:focus-visible{opacity:1}
+.group-more:hover{background:var(--raised);color:var(--ink)}
+.group-empty{margin:0 10px 4px 30px;font-size:12px}
+.group-new-row{margin:2px 0 4px}
+.group-new{display:flex;align-items:center;gap:7px;width:100%;padding:5px 10px;border:0;border-radius:8px;background:none;color:var(--muted);font-size:12.5px;text-align:left;cursor:pointer}
+.group-new:hover{background:var(--raised);color:var(--ink)}
+.group-new:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.group-what{margin:0 10px 4px 32px;color:var(--muted);font-size:11.5px;line-height:1.35}
+.group-menu-title{margin:2px 8px 4px;color:var(--muted);font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.group-menu-line{margin:4px 6px;border:0;border-top:1px solid var(--line)}
+.group-menu .m-sheet-item.danger{color:var(--bad,#d9534f)}
+.group-menu .group-tick{margin-left:auto;color:var(--accent);font-weight:600}
+.head-menu-pop.group-menu .m-sheet-close{display:none}
+.head-menu-pop.group-menu .m-sheet-item small{display:block;color:var(--muted);font-size:11.5px}
+/* The phone chat list: a group is a quiet heading above its chats. */
+.m-chats .group-new-row{margin:6px 8px 2px}
+.m-chats .group-new{font-size:14px;padding:8px 10px}
+.m-chats .group-what{margin-left:36px;font-size:12.5px}
+.m-group .group-head{margin:6px 8px 0}
+.m-group .group-sec{font-size:13px;padding:6px 40px 6px 8px}
+.m-group .group-more{opacity:1;width:32px;height:30px}
+.m-group .group-empty{margin:2px 16px 6px 36px;font-size:13px}
+@media (prefers-reduced-motion:reduce){.group-more,.group-new{transition:none}}
+.m-chats .m-rest-head{margin:10px 8px 0;padding:6px 8px;font-size:13px;cursor:default}

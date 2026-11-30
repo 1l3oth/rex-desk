@@ -2,6 +2,10 @@ import { t } from './i18n.js';
 // The card that tells the person a new version is downloaded and checked. Nothing installs until they press Update now;
 // Later hides the card for a day, and the button in Settings stays.
 const LATER = 'rex-desk-update-later', SHOWN = 4;
+// The folder of an installer that Explorer could not open, kept for the card's version until the card is dismissed or a
+// later Install manually opens it: a card refresh (every few seconds) must not take the path away while the person reads it.
+let revealFailed = null, lastFailed = null;
+export const revealNote = version => revealFailed?.version === version ? revealFailed.text : '';
 const laterChoice = () => { try { return JSON.parse(localStorage.getItem(LATER) || '{}'); } catch { return {}; } };
 const ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19h14"/></svg>';
 const CLOSE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
@@ -19,7 +23,7 @@ export function showUpdateCard(update) {
   if (document.documentElement.classList.contains('embed')) { card?.remove(); return; }
   // Shown from the moment a new version starts downloading (with how much has arrived), then as ready to install.
   // A new version that cannot download or install yet (the drive is full) shows too, with the reason, instead of nothing.
-  // An install that did not take (antivirus blocked it) shows first: what happened, and where the installer is to run it by hand.
+  // An install that did not take shows first: what is known about it, and where the installer is to run it by hand.
   const failed = !update?.downloading && update?.installFailed?.version ? update.installFailed : null;
   const loading = !failed && !update?.ready && update?.downloading, blocked = !failed && !update?.ready && !loading && update?.problem && update?.available?.version;
   const version = failed ? failed.version : update?.ready ? update.available?.version : loading ? update.downloading.version : blocked ? update.available.version : '', later = laterChoice();
@@ -47,17 +51,35 @@ export function showUpdateCard(update) {
   document.body.append(card);
 }
 
+// What is known about an update that did not install, in the person's language. The installer's own stop reason (its log) is
+// shown as it wrote it.
+function failedText(failed) {
+  // Mac and Linux: the helper's own reason when it wrote one, else only that it did not install (it has no "did not start").
+  if (failed.helper) return failed.stopped ? t`The update stopped: ${helperReason(failed.stopped)}` : failed.manual ? t('The update did not install. Press Install manually to download it and install it yourself.') : t('The update did not install. Check for updates to try again.');
+  if (failed.why === 'gone') return t('The downloaded installer is gone, so the update could not run. Check for updates to download it again.');
+  if (failed.why === 'not-started') return t('The installer did not start. Press Install manually to run it yourself.');
+  if (failed.stopped) return t`The installer stopped: ${failed.stopped}`;
+  if (failed.why === 'not-installed') return t('The update did not install. Press Install manually to run the installer yourself.');
+  return failed.reason || '';
+}
+
+// The Mac and Linux helpers write these fixed reasons in English; shown in the person's language, any other as written.
+const helperReason = text => ({ 'Rex Desk cannot write in the folder it is in.': t('Rex Desk cannot write in the folder it is in.'), 'The new version could not replace the old one.': t('The new version could not replace the old one.'), 'The downloaded update could not be unpacked or moved into place.': t('The downloaded update could not be unpacked or moved into place.'), 'The new AppImage could not replace the old one.': t('The new AppImage could not replace the old one.') })[text] || text;
+// How to install by hand on a Mac or Linux, under the card's buttons.
+const manualHint = failed => !failed?.manual ? '' : failed.helper === 'mac' ? t('Download the disk image, open it, and drag Rex Desk into Applications.') : t('Download the new AppImage and use it in place of the old one.');
+export const MOVE_APP = 'Rex Desk is running from the disk image or a temporary copy, so it cannot update itself. Move Rex Desk into your Applications folder, open it from there, then update.';
 const who = names => names.length === 1 ? names[0] : names.length === 2 ? t`${names[0]} and ${names[1]}` : t`${names[0]}, ${names[1]} and ${names.length - 2} more`;
 // The bottom of the card follows what is going on: free to update, agents working (updating would cut them off), or
 // waiting for them to finish. Only this part redraws, so an expanded list of changes stays open.
 function renderFoot(card, update) {
   const foot = card.querySelector('.uc-foot'), error = card.querySelector('.uc-error');
   if (card.dataset.failed === 'true' && update.installFailed) {
-    error.textContent = update.installFailed.reason; error.hidden = false;
+    lastFailed = update.installFailed;
+    error.textContent = revealNote(card.dataset.version) || failedText(update.installFailed); error.hidden = false;
     const key = `failed#${update.ready ? 1 : 0}`;
     if (foot.dataset.key !== key) {
       foot.dataset.key = key;
-      foot.innerHTML = `<p class="uc-hint"></p><div class="uc-actions"><button type="button" class="btn quiet" data-action="update-later">${t`Later`}</button>${update.installFailed.installer ? `<button type="button" class="btn quiet" data-action="update-reveal">${t`Install manually`}</button>` : ''}${update.ready ? `<button type="button" class="btn primary" data-action="update-install">${t`Try again`}</button>` : ''}</div>`;
+      foot.innerHTML = `<p class="uc-hint">${update.installFailed.helper ? manualHint(update.installFailed) : update.installFailed.installer ? t('Running the installer closes Rex Desk, so let working agents finish first.') : ''}</p><div class="uc-actions"><button type="button" class="btn quiet" data-action="update-later">${t`Later`}</button>${update.installFailed.installer || update.installFailed.manual ? `<button type="button" class="btn quiet" data-action="update-reveal">${t`Install manually`}</button>` : ''}${update.ready ? `<button type="button" class="btn primary" data-action="update-install">${t`Try again`}</button>` : ''}</div>`;
     }
     return;
   }
@@ -119,6 +141,7 @@ export function updateShow(update) {
 export function updateLater() {
   const card = document.getElementById('update-card'); if (!card) return;
   try { localStorage.setItem(LATER, JSON.stringify({ version: card.dataset.version, until: Date.now() + 24 * 3600000 })); } catch { /* private window */ }
+  revealFailed = null;
   card.remove();
 }
 
@@ -136,7 +159,20 @@ export async function whyUnreachable(api, failure, { tries = 4, pause = 2500 } =
 // Opens the folder of the installer that did not install, with the file selected, so the person can run it by hand.
 export async function revealInstaller(api) {
   const error = document.querySelector('#update-card .uc-error');
-  try { await api('/update/reveal', { method: 'POST' }); } catch (failure) { if (error) { error.textContent = failure.message; error.hidden = false; } }
+  const hint = document.querySelector('#update-card .uc-hint');
+  // Mac and Linux: the disk image or AppImage opens in the browser to download; the hint under the buttons says what to do.
+  if (lastFailed?.helper && /^https:\/\//.test(lastFailed.manual || '')) { window.open(lastFailed.manual, '_blank', 'noopener'); return; }
+  try {
+    const shown = await api('/update/reveal', { method: 'POST' });
+    const version = document.getElementById('update-card')?.dataset.version || '';
+    if (shown?.opened === false) {
+      revealFailed = { version, text: t`Rex Desk could not open the folder. Open it yourself: ${shown.folder}` };
+      if (error) { error.textContent = revealFailed.text; error.hidden = false; }
+      return;
+    }
+    if (revealFailed) { revealFailed = null; if (error && document.getElementById('update-card')?.dataset.failed === 'true') error.textContent = failedText(lastFailed || {}); }
+    if (hint) hint.textContent = `${t('The installer is selected in the window that opened. Double-click it to run it.')} ${t('Running the installer closes Rex Desk, so let working agents finish first.')}`;
+  } catch (failure) { if (error) { error.textContent = failure.message; error.hidden = false; } }
 }
 
 export async function installUpdate(api) {
@@ -147,9 +183,9 @@ export async function installUpdate(api) {
   catch (failure) {
     // Agents still working, or the download went away: say why here and let the person try again.
     if (button) { button.disabled = false; button.textContent = t('Update now'); }
-    // The installer did not start (antivirus): a button opens its folder with the file selected, to run it by hand.
+    // The installer did not start: a button opens its folder with the file selected, to run it by hand.
     if (button && /installer did not start/i.test(failure.message) && !card.querySelector('[data-action="update-reveal"]')) { const manual = document.createElement('button'); manual.type = 'button'; manual.className = 'btn quiet'; manual.dataset.action = 'update-reveal'; manual.textContent = t('Install manually'); button.before(manual); }
-    if (error) { error.textContent = await whyUnreachable(api, failure); error.hidden = false; return; }
+    if (error) { error.textContent = failure.message === MOVE_APP ? t('Rex Desk is running from the disk image or a temporary copy, so it cannot update itself. Move Rex Desk into your Applications folder, open it from there, then update.') : await whyUnreachable(api, failure); error.hidden = false; return; }
     throw failure;
   }
   card?.remove();

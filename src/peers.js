@@ -10,17 +10,33 @@ import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { HUMAN } from './rooms.js';
 import { keepLines } from './store.js';
+import { modesFor } from './choices.js';
 import { MERGED_FILES, mergeNotes, mergeForgotten, parseNotes, noteKey } from './notes-merge.js';
 // Whether a notes page holds a note that matches.
 const parseNotesHas = (text, match) => [...parseNotes(text).sections.values()].some(items => items.some(line => match(noteKey(line))));
 import { execFile } from 'node:child_process';
+import { PhoneHttps } from './phone-https.js';
 
 const now = () => new Date().toISOString();
 const STALE_CHAT_MS = 24 * 3600000;
-// The hourly second look at the last day of chat messages (Peers.pullChats).
-const CHAT_DEEP_MS = 3600000, CHAT_DEEP_SPAN = 24 * 3600000;
-// How often the other computers' agent states are read while one of them is on (a 2 s old "Replying..." is near enough).
-const LOOK_MS = 2000;
+// The second look at the last day of chat messages, done by a safety look at most this often (Peers.pullChats).
+const CHAT_DEEP_MS = 6 * 3600000, CHAT_DEEP_SPAN = 24 * 3600000;
+// Sync by note, not by polling (L88). Each change saved here is uploaded, then a small sealed note goes to the account's other
+// computers through the relay line; they read the cloud only then, and only the rows after the ones they have. Small changes
+// ride inside the note, so nothing is read for them at all. The cloud database stays the backup:
+// SAFETY_MS: with the line up, one safety look at the cloud this often (and once each time the line comes back).
+// FALLBACK_MS: with the line down (or another computer still on a version without notes), the cloud is looked at this often.
+// BEAT_MS: the note that says this computer is on, with what its agents do; a change goes at once.
+// CLOUD_BEAT_MS: this computer's heartbeat row in the cloud, for computers without the line; a change is written at once too.
+// NOTE_BYTES: a note bigger than this leaves its records and messages out, and the other computers read them instead.
+// SETTLE_MS: a safety look this long past the overlap after the newest row read settles it (see pullChats).
+// MORE_MS: a look that stopped at its page limit goes on from where it stopped this much later, not in a tight loop.
+const SAFETY_MS = 5 * 60000, SETTLE_MS = 60000, MORE_MS = 2000, FALLBACK_MS = 20000, BEAT_MS = 60000, CLOUD_BEAT_MS = 5 * 60000, NOTE_BYTES = 16000;
+// How often the other computers' agent states are read while one of them is on but sends no notes.
+const LOOK_MS = FALLBACK_MS;
+const older = (left, right) => !left ? right || '' : !right ? left : left < right ? left : right;
+// The cursor just below a version, so a look "after" it brings that version too.
+const justBelow = version => Math.max(0, (parseInt(String(version).split('.')[0], 36) || 0) - 1).toString(36).padStart(9, '0');
 // What an agent is doing, without what changes on its own (warm-cache times), so only a real change counts.
 const statusKey = agents => JSON.stringify(Object.entries(agents || {}).sort(([left], [right]) => left.localeCompare(right)).map(([id, item]) => [id, item?.state || '', item?.label || '', item?.runId || '', item?.taskId || '']));
 const STEP_MS = 30000, ONLINE_MS = 15000, CLOUD_MS = 90000, PAGE = 400, QUEUE_DAYS = 7, COPY_EVENTS = 400, COPY_KEEP = 160, COPY_TEXT = 6000, COPY_TOOL = 1500, REPEAT_MS = 10 * 60000, PICTURE_BYTES = 2 * 1024 * 1024, CARRY_BYTES = 8 * 1024 * 1024;
@@ -42,9 +58,11 @@ const same = (left, right) => { const a = Buffer.from(String(left || '')), b = B
 const cleanUrl = value => { const text = String(value || '').trim().replace(/\/+$/, ''); const url = new URL(/^https?:\/\//i.test(text) ? text : `http://${text}`); if (!url.port) url.port = '4317'; return `${url.protocol}//${url.host}`; };
 
 export class Peers {
-  constructor(desk, { transport } = {}) {
+  constructor(desk, { transport, tailscale } = {}) {
     this.desk = desk; this.store = desk.store; this.live = new Map(); this.timers = new Map(); this.notes = new Map();
     this.transport = transport || ((peer, method, route, data) => this.http(peer, method, route, data));
+    // The phone's https address (Devices, Advanced): made, checked and turned off here; tailscale is a fake command in tests.
+    this.https = new PhoneHttps({ store: this.store, port: () => this.port, ...(tailscale ? { run: tailscale } : {}), onAddress: url => { this.secure = url; } });
   }
   get self() { return { id: this.store.nodeId, name: this.settings().name || os.hostname() }; }
   settings() { return this.store.get('peers', 'main') || { name: '', remote: false, peers: [], cursors: {}, files: {} }; }
@@ -100,7 +118,7 @@ export class Peers {
   status(port) {
     const settings = this.settings();
     // named: the person gave this computer a name. A new computer has none yet and asks for one (Home, Work...).
-    return { self: { ...this.self, named: Boolean(settings.name), addresses: port ? this.addresses(port) : [] }, remote: Boolean(settings.remote), key: this.key(), tailscale: tailscaleAddresses().length > 0,
+    return { self: { ...this.self, named: Boolean(settings.name), addresses: port ? this.addresses(port) : [] }, remote: Boolean(settings.remote), https: this.https.view(), key: this.key(), tailscale: tailscaleAddresses().length > 0,
       peers: [...settings.peers.map(peer => ({ id: peer.id, name: peer.name, url: peer.url, online: this.online(peer.id), via: this.direct(peer.id) ? 'tailscale' : this.seen(peer.id) ? 'turso' : '', lastSeen: this.live.get(peer.id)?.at ? new Date(this.live.get(peer.id).at).toISOString() : peer.lastSeen || '', error: peer.error || '' })),
         ...[...(this.cloudSeen || new Map()).values()].filter(row => !settings.peers.some(peer => peer.id === row.node)).map(row => ({ id: row.node, name: row.name, url: 'through Turso', online: this.seen(row.node), via: 'turso', lastSeen: new Date(this.lastHeard(row.node) || row.at).toISOString(), error: '' }))],
       // Whether this computer joined the account's shared space when the person signed in, and why not if it did not.
@@ -311,7 +329,12 @@ export class Peers {
         // The command's id goes on the run in the same write that queues the message (L114). When this computer restarted after
         // that write but before the command was marked done, the id is already there: the command is only marked done now.
         if (run.sentIds?.includes(command.id)) result = run;
-        else result = ['starting', 'running', 'queued', 'waiting', 'verifying'].includes(run.state) ? await this.desk.say(run.id, text, { echoed, sendId: command.id }) : await this.desk.resume(run.id, { prompt: text, silent: echoed, sendId: command.id });
+        else {
+          // Only a mode this chat's AI has, picked for that AI: a mode picked for another AI never carries over, and never costs the message.
+          const ai = run.provider || this.store.config().provider || 'claude', { permissionMode, provider } = command.input || {};
+          const picked = (!provider || provider === ai) && modesFor(ai).some(item => item.id === permissionMode) ? { permissionMode } : {};
+          result = ['starting', 'running', 'queued', 'waiting', 'verifying'].includes(run.state) ? await this.desk.say(run.id, text, { ...picked, echoed, sendId: command.id }) : await this.desk.resume(run.id, { ...picked, prompt: text, silent: echoed, sendId: command.id });
+        }
       }
     } catch (failure) { error = failure.message; }
     // A message that could not be delivered must never just vanish: show it in the chat so the person sees it failed,
@@ -336,8 +359,13 @@ export class Peers {
   // ---------- agents' chats, the same on every computer (docs/design/cross-device-chat.md) ----------
   // Messages the other computers wrote, brought in by their ids. A short overlap re-reads what clocks that differ may
   // have stamped a little in the past; reading a message twice changes nothing.
-  async pullChats() {
-    if (!this.store.cloud?.ready || !this.store.cloud.pullChat) return 0;
+  // A safety look (no arguments) starts two minutes back, and now and then a day back. from: a note said messages from this
+  // version on were uploaded; the look then starts there (or at the last one read, if that is older) and reads nothing twice.
+  // after: the exact last version a look that stopped at its page limit read; the look goes on strictly after it (no rewind).
+  async pullChats({ from = '', after = '', overlap = 120000 } = {}) {
+    // What a look answers (the tick keeps a note's hint until one says done): false when the cloud could not be read (nothing
+    // is saved then), { done: false, next } when it stopped at its page limit at next, { done: true } once it read to the end.
+    if (!this.store.cloud?.ready || !this.store.cloud.pullChat) return false;
     // Each database call is named while it runs (step), so the freeze log names the one that is really running.
     // chatRead 2: read everything once more, so messages dropped by an id clash (see Store.applyChatEvents) come in.
     const settings = step('sync chat: read peer settings', () => this.settings()), again = settings.chatNode !== this.self.id || settings.chatRead !== 2;
@@ -346,24 +374,41 @@ export class Peers {
     // or it uploaded late) would otherwise stay missing on this computer for good. Reading a message twice changes nothing.
     // A second look longer than one pull's 40 pages keeps its place (chatDeepFrom) and goes on from there next pull, until it
     // reaches the newest row; only then is it done for the hour, so rows past the page limit are never skipped.
-    const going = !again && settings.chatDeepFrom ? String(settings.chatDeepFrom) : '';
-    const deep = !again && (Boolean(going) || Date.now() - (Number(settings.chatDeepAt) || 0) > CHAT_DEEP_MS);
+    const safety = overlap > 0, going = safety && !again && settings.chatDeepFrom ? String(settings.chatDeepFrom) : '';
+    const deep = safety && !again && (Boolean(going) || Date.now() - (Number(settings.chatDeepAt) || 0) > CHAT_DEEP_MS);
+    // The overlap is read again only until one safety look ran a minute past it after the newest row read (chatSettled): by
+    // then a row from a clock up to the overlap behind is uploaded and was read, so the looks after it start at the last row
+    // read. Measured from the last row, not from now, the overlap read an idle computer's own last rows on every look (L88).
+    const settled = safety && !again && !deep && Boolean(since) && String(settings.chatSettled || '') === since;
     if (going) since = going;
-    else if (since) { const time = parseInt(since.split('.')[0], 36) || 0; since = Math.max(0, time - (deep ? CHAT_DEEP_SPAN : 120000)).toString(36).padStart(9, '0'); }
+    else if (since && !settled) { const time = parseInt(since.split('.')[0], 36) || 0; since = Math.max(0, time - (deep ? CHAT_DEEP_SPAN : overlap)).toString(36).padStart(9, '0'); }
+    // Uploaded late, or by a computer whose clock is behind: the note names the oldest one, so it is read now, not lost.
+    if (from && since && from <= since) since = justBelow(from);
+    // Going on after a page limit: from the exact row it stopped at. Back to the start of that millisecond, more rows than one
+    // look reads sharing it (a clock that moved back) were read again on every look and the rest never came.
+    if (after) since = String(after);
     let finished = false;
     for (let page = 0; page < 40; page++) {
       const rows = await waitStep(`sync chat: cloud page ${page + 1}`, () => this.store.cloud.pullChat(since));
-      if (!rows?.length) { finished = true; break; }
-      total += step(`sync chat: applyChatEvents (${rows.length} rows, page ${page + 1})`, () => this.store.applyChatEvents(rows));
+      // No answer (the cloud closed or not reached) is not an empty page: nothing is saved, and the hint stays for the next look.
+      if (!Array.isArray(rows)) return false;
+      // scanned and last count this computer's own rows too (TursoSync.pullChat), so the read position moves past them and
+      // they are read once, not on every look (L88). The overlap, the note's from and the daily look still catch a late row.
+      const count = rows?.scanned ?? rows?.length ?? 0, last = rows?.last || (rows?.length ? String(rows.at(-1).v) : '');
+      if (!count) { finished = true; break; }
+      if (rows.length) total += step(`sync chat: applyChatEvents (${rows.length} rows, page ${page + 1})`, () => this.store.applyChatEvents(rows));
       // Only a message newer than the last one read is a sign of life: the overlap reads the same last rows on every pull,
       // and counting those kept a computer that went off "online" forever (L26). An old message read for the first time is not either.
       step('sync chat: mark computers heard', () => { for (const row of rows) { const [time, , ...node] = String(row.v).split('.'); if (String(row.v) <= read || Date.now() - (parseInt(time, 36) || 0) > CLOUD_MS) continue; this.hear(node.join('.')); } });
-      newest = String(rows.at(-1).v) > newest ? String(rows.at(-1).v) : newest; since = String(rows.at(-1).v);
-      if (rows.length < 500) { finished = true; break; }
+      newest = last > newest ? last : newest; since = last;
+      if (count < 500) { finished = true; break; }
     }
-    const look = deep && !finished ? { chatDeepFrom: since } : again || deep ? { chatDeepAt: Date.now(), chatDeepFrom: '' } : {};
-    if (again || deep || newest !== String(settings.chatAt || '')) step('sync chat: save read position', () => this.save({ chatAt: newest, chatNode: this.self.id, chatRead: 2, ...look }));
-    return total;
+    // A look from a note that went on from the second look's place (chatDeepFrom) to the newest row finished that one too.
+    const start = after || from, through = !deep && finished && start && settings.chatDeepFrom && start <= String(settings.chatDeepFrom);
+    const look = deep && !finished ? { chatDeepFrom: since } : again || deep || through ? { chatDeepAt: Date.now(), chatDeepFrom: '' } : {};
+    const calm = safety ? { chatSettled: newest && Date.now() >= (parseInt(newest.split('.')[0], 36) || 0) + overlap + SETTLE_MS ? newest : '' } : {};
+    if (again || deep || newest !== String(settings.chatAt || '') || (safety && calm.chatSettled !== String(settings.chatSettled || ''))) step('sync chat: save read position', () => this.save({ chatAt: newest, chatNode: this.self.id, chatRead: 2, ...look, ...calm }));
+    return finished ? { done: true, total } : { done: false, next: since, total };
   }
   // Messages written here before chats were shared (or while offline with nothing queued) go up once.
   // Only the computer running the agent: another computer's own unsent messages of that chat are a story of their own,
@@ -383,25 +428,38 @@ export class Peers {
   }
 
   // With the same Turso database on every computer, the chats also arrive from there, even while the other computer is off.
-  async pullTurso() {
-    if (!this.store.cloud?.ready) return;
+  // Like pullChats: a safety look starts two minutes back; one after a note starts where the note says (or at the last one read).
+  // Answers like pullChats: false when the cloud could not be read, { done: false, next } at the page limit, true at the end.
+  async pullTurso({ from = '', after = '', overlap = 120000 } = {}) {
+    if (!this.store.cloud?.ready) return false;
     // Under another computer id (a restore that got its own), what was skipped as "this computer's own" is read again from the start.
     const settings = step('sync shared: read peer settings', () => this.settings()), again = settings.tursoNode !== this.self.id, at = again ? 0 : settings.tursoAt || 0;
-    let since = `${Math.max(0, at - 120000).toString(36).padStart(9, '0')}`, newest = at;
+    // Settled like pullChats: once a safety look ran a minute past the overlap after the newest row, the looks after it start at
+    // that row's whole version (tursoSettled). tursoAt keeps only the time, and rows stamped in its last millisecond came back each look.
+    const settled = overlap > 0 && !again && at > 0 && Boolean(settings.tursoSettled) && (parseInt(String(settings.tursoSettled).split('.')[0], 36) || 0) === at;
+    let since = settled ? String(settings.tursoSettled) : `${Math.max(0, at - overlap).toString(36).padStart(9, '0')}`, newest = at, newestV = settled ? since : '';
+    if (from && !again && from <= since) since = justBelow(from);
+    if (after) since = String(after); // on after a page limit, from the exact row it stopped at (see pullChats)
+    let finished = false;
     try {
       // Page by the last version read: more than one page of changes inside the 2-minute overlap (a first upload stamps
       // everything at once) would otherwise re-read the same first page on every poll and never get past it.
       for (let page = 0; page < 50; page++) {
         const rows = await waitStep(`sync shared: cloud page ${page + 1}`, () => this.store.cloud.pullShared(since));
+        if (!Array.isArray(rows)) return false; // not reached: nothing saved, the hint stays
         if (rows?.length) step(`sync shared: applyAll (${rows.length} rows, page ${page + 1})`, () => this.applyAll(rows));
         // Anything new from a computer means it is on (its own stamp is only used to tell new from already seen).
         for (const row of rows || []) { const [time, , ...node] = String(row.v).split('.'), stamp = parseInt(time, 36) || 0, from = node.join('.'); if (from && stamp > ((this.newestFrom ||= new Map()).get(from) || 0)) { if (this.newestFrom.has(from)) this.hear(from); this.newestFrom.set(from, stamp); } }
-        newest = Math.max(newest, ...(rows || []).map(row => parseInt(String(row.v).split('.')[0], 36) || 0));
-        if (!rows || rows.length < 400) break;
-        since = String(rows.at(-1).v);
+        // Past this computer's own rows too (TursoSync.pullShared counts them in scanned and last), so they are read once (L88).
+        const count = rows?.scanned ?? rows?.length ?? 0, last = rows?.last || (rows?.length ? String(rows.at(-1).v) : '');
+        if (last) { newest = Math.max(newest, parseInt(last.split('.')[0], 36) || 0); if (last > newestV) newestV = last; }
+        if (count < 400) { finished = true; break; }
+        since = last;
       }
-      if (again || newest > at) step('sync shared: save read position', () => this.save({ tursoAt: newest, tursoNode: this.self.id }));
-    } catch { /* Turso shows its own state in Settings */ }
+      const calm = overlap > 0 ? { tursoSettled: newestV && Date.now() >= (parseInt(newestV.split('.')[0], 36) || 0) + overlap + SETTLE_MS ? newestV : '' } : {};
+      if (again || newest > at || (overlap > 0 && calm.tursoSettled !== String(settings.tursoSettled || ''))) step('sync shared: save read position', () => this.save({ tursoAt: newest, tursoNode: this.self.id, ...calm }));
+      return finished ? true : { done: false, next: since };
+    } catch { /* Turso shows its own state in Settings */ return false; }
   }
   // What this computer's agents are doing, as the other computers show it in their sidebar.
   mineStatus() {
@@ -410,19 +468,21 @@ export class Peers {
   }
   // write: this computer's heartbeat and agents go up too (every 30 s, and at once when an agent starts or stops working).
   // Without it only the other computers' rows are read, which is how a reply starting over there shows here within seconds.
-  async presence({ write = true } = {}) {
+  // read: false writes this computer's row only; the other computers' rows then come with their notes (L88).
+  async presence({ write = true, read = true } = {}) {
     if (!this.store.cloud?.ready) return;
     try {
       const agents = write ? this.mineStatus() : null;
-      const rows = write ? await this.store.cloud.presence(this.self.name, agents) : await this.store.cloud.readPresence?.();
-      if (!rows) return;
+      const rows = write ? await this.store.cloud.presence(this.self.name, agents, { read }) : await this.store.cloud.readPresence?.();
       if (write) this.sentStatus = statusKey(agents);
+      if (!rows || (write && !read)) return;
       const before = new Set([...(this.cloudSeen || new Map())].filter(([node]) => this.seen(node)).map(([node]) => node));
       const was = new Map([...(this.cloudSeen || new Map())].map(([node, row]) => [node, statusKey(row.agents)]));
       // A heartbeat that changed since the last look means that computer is on now, whatever its clock says.
       // One that said it is closing (at 0) is off now.
       for (const row of rows || []) { const before = this.cloudSeen?.get(row.node); if (!Number(row.at)) { this.heard?.delete(row.node); continue; } if (before ? before.at !== row.at : Math.abs(Date.now() - row.at) < CLOUD_MS) this.hear(row.node); }
-      this.cloudSeen = new Map((rows || []).map(row => [row.node, row]));
+      // What a note said a moment ago is newer than the cloud row it also wrote: the note's copy stays.
+      this.cloudSeen = new Map((rows || []).map(row => { const noted = this.cloudSeen?.get(row.node); return [row.node, noted?.noted && noted.at >= Number(row.at) ? noted : row]; }));
       if ([...this.cloudSeen.keys()].some(node => this.seen(node) !== before.has(node)) || rows.some(row => was.get(row.node) !== statusKey(row.agents))) this.store.emit?.('change', { kind: 'peers' });
     } catch { /* Turso shows its own state in Settings */ }
   }
@@ -659,6 +719,9 @@ export class Peers {
     if (sendId && this.store.get('peercmd', `send-${sendId}`)) return { queued: true };
     if (action !== 'stop' && this.store.get('chatsplit', copy.agentId)?.open) throw new Error('This agent has two different chats on your computers. Pick the one to keep first.');
     const id = sendId ? `send-${sendId}` : randomUUID(), packed = action === 'stop' ? { text, files: [] } : this.packFiles(text, copy.node, copy.agentId);
+    // The mode picked under the message box goes with the message, with the AI it was picked for. Without it the agent's computer
+    // ran the turn on its own default, so a Codex agent set to Dangerous still asked at every step.
+    if (action !== 'stop' && input.permissionMode) Object.assign(packed, { permissionMode: String(input.permissionMode), provider: String(input.provider || '') });
     // The message shows in this computer's copy of the shared chat at once and reaches the others with its own id; the
     // computer running the agent passes it on without writing it again.
     if (action !== 'stop' && this.store.syncedChat(copy.id)) {
@@ -672,45 +735,144 @@ export class Peers {
     return { queued: true, message: this.online(copy.node) ? `Sent to ${name} on ${this.deviceName(copy.node)}. The reply shows here in a few seconds.` : `${this.deviceName(copy.node)} is off. ${name} gets this when it is back on.` };
   }
 
+  // ---------- notes between this account's computers, through the relay line (L88) ----------
+  // The line is up and the cloud database is in use: changes are told by note, and the cloud is only looked at now and then.
+  linked() { return Boolean(this.store.cloud?.ready && this.desk.phoneRelay?.online); }
+  // A note is sealed with the account's own key, so the relay and anyone else on the way can only pass it on.
+  note(extra = {}) {
+    const cloud = this.store.cloud; if (!cloud?.ready || !this.desk.phoneRelay?.online) return false;
+    const body = { w: cloud.workspace, n: this.self.id, at: Date.now(), ...extra };
+    let text = JSON.stringify(body);
+    if (text.length > NOTE_BYTES) { delete body.rows; delete body.records; body.more = true; text = JSON.stringify(body); }
+    return this.desk.phoneRelay.sync(this.store.encrypt(text));
+  }
+  // An upload went through: the other computers hear what it carried. With the line down, the oldest versions are kept and told
+  // when it is back, so the other computers still read rows that were uploaded late.
+  uploaded({ shared = '', chat = '', rows = [], records = [] } = {}) {
+    if (!shared && !chat) return;
+    if (this.note({ shared, chat, rows, records })) return;
+    const kept = this.unsent || {};
+    this.unsent = { shared: older(kept.shared, shared), chat: older(kept.chat, chat) };
+  }
+  // The line came up (again): the other computers hear this one is on, with anything uploaded while it was down, and this one
+  // looks at the cloud once for what it missed meanwhile.
+  relayUp() {
+    const kept = this.unsent || {}; this.unsent = null;
+    this.note({ shared: kept.shared || '', chat: kept.chat || '', p: { name: this.self.name, agents: this.mineStatus() } });
+    this.catchUp = true; this.kick?.();
+  }
+  // Rex Desk is closing: the other computers show this one as off at once.
+  goodbye() { try { this.note({ bye: true }); } catch { /* closing anyway */ } }
+  // A note from another computer of this account.
+  onSync(text) {
+    let body; try { body = JSON.parse(this.store.decrypt(String(text))); } catch { return; }
+    if (!body || body.w !== this.store.cloud?.workspace || !body.n || body.n === this.self.id) return;
+    const node = String(body.n);
+    (this.noted ||= new Map()).set(node, Date.now());
+    if (body.bye) { this.heard?.delete(node); this.store.emit?.('change', { kind: 'peers' }); return; }
+    const was = this.seen(node); this.hear(node);
+    if (body.p) {
+      const before = this.cloudSeen?.get(node);
+      (this.cloudSeen ||= new Map()).set(node, { node, name: String(body.p.name || before?.name || ''), at: Date.now(), agents: body.p.agents || {}, noted: true });
+      if (!was || statusKey(before?.agents) !== statusKey(body.p.agents)) this.store.emit?.('change', { kind: 'peers' });
+    } else if (!was) this.store.emit?.('change', { kind: 'peers' });
+    // What rode inside the note is applied as it is: nothing is read from the cloud for it.
+    const due = this.due ||= {};
+    if (Array.isArray(body.records) && body.records.length) {
+      step('sync note: records', () => this.applyAll(body.records));
+      const seen = this.store.cloud?.pulled; if (seen) for (const item of body.records) seen.set(`${item.kind}\u001f${item.id}`, item.v);
+    }
+    if (Array.isArray(body.rows) && body.rows.length) step('sync note: chat messages', () => this.store.applyChatEvents(body.rows));
+    // Each hint goes through hint(): a look's exact place stays apart from it, and one that comes during a look outlives that look.
+    if (body.shared && (body.more || !Array.isArray(body.records))) this.hint('shared', String(body.shared));
+    if (body.chat && (body.more || !Array.isArray(body.rows))) this.hint('chat', String(body.chat));
+    if ('shared' in due || 'chat' in due) this.kick?.();
+  }
+  // A note's rewind hint (the oldest row it uploaded). A look going on after its page limit keeps its exact place (cursor);
+  // only a hint below that place rewinds it, and then the look starts at the hint (rows from there on were not all read yet).
+  // A hint at or past the place changes nothing: the look reaches it anyway (the row at the place itself was read). During a
+  // look the hint waits in lateHint, and is applied the same way once the look is over, whatever it answered (see start).
+  hint(part, at) {
+    if ((this.reading || {})[part]) { const late = this.lateHint ||= {}; late[part] = older(late[part], at); return; }
+    const due = this.due ||= {}, cursor = this.cursor ||= {};
+    if (cursor[part]) { if (at < cursor[part]) { delete cursor[part]; due[part] = at; } else due[part] ||= at; return; }
+    due[part] = older(due[part], at);
+  }
+  // Another computer that is on but sends no notes (its line is down, or it runs a version without them): it is still looked
+  // for in the cloud every FALLBACK_MS.
+  quietPeer() {
+    const noted = this.noted || new Map();
+    return [...(this.cloudSeen?.keys() || [])].some(node => this.seen(node) && Date.now() - (noted.get(node) || 0) > 3 * BEAT_MS);
+  }
+
   // ---------- the loop ----------
   start() {
     this.pendingCommands(); this.watchChats(); this.refreshSecure();
     // Each step gets at most this long. A cloud call that never answers (a dropped connection, a laptop waking from sleep)
     // used to hold the loop for good: nothing new arrived from the other computers until Rex Desk was restarted.
-    const bounded = (step, ms = STEP_MS) => Promise.race([Promise.resolve().then(step).catch(() => {}), new Promise(resolve => { const timer = setTimeout(resolve, ms); timer.unref?.(); })]);
+    const bounded = (step, ms = this.stepMs ?? STEP_MS) => Promise.race([Promise.resolve().then(step).catch(() => {}), new Promise(resolve => { const timer = setTimeout(resolve, ms); timer.unref?.(); })]);
     const tick = async () => {
       for (const peer of this.settings().peers) {
         if (this.timers.get(peer.id) > Date.now()) continue;
         await bounded(() => this.pullFrom(peer));
         this.timers.set(peer.id, Date.now() + (this.direct(peer.id) ? 2500 : 10000));
       }
-      // Read the shared cloud fast while something is in flight (an agent replying here, or a message waiting to cross
-      // between computers), slowly when nothing is happening. A cross-device chat then feels near-instant without the
-      // cost of a fast poll when idle. store.list is cached, so this check is cheap on every tick.
-      if ((this.timers.get('turso') || 0) <= Date.now()) { this.timers.set('turso', Date.now() + (this.inFlight() ? 1500 : 5000)); await bounded(() => this.pullTurso()); this.timers.set('turso', Date.now() + (this.inFlight() ? 1500 : 5000)); }
-      // Chat messages: about every second while an agent works or a message is on its way, every 5 seconds otherwise.
-      if ((this.timers.get('chat') || 0) <= Date.now()) { this.timers.set('chat', Date.now() + (this.inFlight() ? 1000 : 5000)); await bounded(() => this.pullChats()); doing(''); this.timers.set('chat', Date.now() + (this.inFlight() ? 1000 : 5000)); }
+      // The cloud is read when a note says something new is there (only from there on), and otherwise only for a safety look:
+      // every SAFETY_MS with the relay line up, every FALLBACK_MS without it (L88). Nothing polls it every second any more.
+      this.desk.phoneRelay?.ensure?.();
+      const linked = this.linked(), safety = linked && !this.quietPeer() ? SAFETY_MS : FALLBACK_MS, due = this.due ||= {}, catchUp = this.catchUp; this.catchUp = false;
+      for (const [part, pull] of [['shared', options => this.pullTurso(options)], ['chat', options => this.pullChats(options)]]) {
+        // A note's hint (where its rows start) goes with the safety look too, and stays until a look read to the end: dropped at
+        // the start, a look that failed or timed out lost a late row stamped below the settled read position (L88 review).
+        // The hint is cleared only by a look that says it read to the end. One that failed, timed out or found the cloud not there
+        // leaves it as it was; one that stopped at its page limit leaves where it stopped instead (rows below that are read), and
+        // the next look goes on from there MORE_MS later. A note that came during the look keeps its own hint.
+        const timer = part === 'shared' ? 'turso' : 'chat', from = due[part], more = this.more ||= {}, cursor = this.cursor ||= {}, after = cursor[part];
+        const read = async options => {
+          const reading = this.reading ||= {}, late = this.lateHint ||= {};
+          reading[part] = true; delete late[part];
+          let result;
+          try { result = await bounded(async () => { const answer = await pull(options); return answer === false ? null : answer && typeof answer === 'object' ? answer : { done: true }; }); }
+          finally { reading[part] = false; doing(''); }
+          const later = late[part]; delete late[part];
+          // Read to the end: the hint and the place are done. Stopped at its page limit: the exact place is kept apart from the
+          // hints, and the look goes on strictly after it. Failed, timed out or the cloud not there: both stay as they were.
+          if (result?.done) { delete cursor[part]; if (due[part] === from) delete due[part]; }
+          else if (result?.next) { cursor[part] = String(result.next); due[part] ||= String(result.next); more[part] = Date.now() + (this.moreMs ?? MORE_MS); }
+          // A note that came during the look, after any of these: a hint below the place rewinds the next look to it (L88 review).
+          if (later) this.hint(part, later);
+        };
+        const options = after ? { after } : from ? { from } : undefined;
+        if (catchUp || (this.timers.get(timer) || 0) <= Date.now()) { this.timers.set(timer, Date.now() + safety); await read(options); }
+        else if ((part in due || after) && (more[part] || 0) <= Date.now()) await read({ ...options, overlap: 0 });
+        else if ((this.timers.get(timer) || 0) > Date.now() + safety) this.timers.set(timer, Date.now() + safety);
+      }
       if ((this.timers.get('chatpush') || 0) <= Date.now()) { this.timers.set('chatpush', Date.now() + 60000); try { step('sync: settling split chats', () => this.desk.chatSplits?.settleAll()); step('sync: detecting split chats', () => this.desk.chatSplits?.detect()); step('sync: pushing chat messages', () => this.pushChats()); } catch { /* tried again in a minute */ } finally { doing(''); } }
       // Rex Desk tasks from another computer: a number both computers gave out is settled (LocalTasks.settle).
       if (this.tasksArrived || (this.timers.get('tasks') || 0) <= Date.now()) { this.tasksArrived = false; this.timers.set('tasks', Date.now() + 60000); await bounded(() => this.desk.localTasks?.settle()); }
       if ((this.timers.get('commands') || 0) <= Date.now()) { this.timers.set('commands', Date.now() + 3000); this.pendingCommands(); }
-      // An agent here started or stopped working: the other computers hear it now, not at the next 30 s heartbeat.
+      // An agent here started or stopped working: the other computers hear it now, by note, and the cloud row is written too.
       const cloud = this.store.cloud?.ready, changed = cloud && this.sentStatus !== undefined && statusKey(this.mineStatus()) !== this.sentStatus;
-      if (changed || (this.timers.get('presence') || 0) <= Date.now()) { this.timers.set('presence', Date.now() + 30000); this.timers.set('look', Date.now() + LOOK_MS); await bounded(() => this.presence()); }
-      // While another computer is on, its agents' state is read every 2 s (one small row per computer).
-      else if (cloud && (this.timers.get('look') || 0) <= Date.now() && [...(this.cloudSeen?.keys() || [])].some(node => this.seen(node))) { this.timers.set('look', Date.now() + LOOK_MS); await bounded(() => this.presence({ write: false })); }
-      if ((this.timers.get('secure') || 0) <= Date.now()) { this.timers.set('secure', Date.now() + 300000); this.refreshSecure(); }
+      if (linked && (changed || (this.timers.get('beat') || 0) <= Date.now())) { this.timers.set('beat', Date.now() + BEAT_MS); const agents = this.mineStatus(); if (this.note({ p: { name: this.self.name, agents } })) this.sentStatus = statusKey(agents); }
+      // The cloud row: every CLOUD_BEAT_MS with the line up (written only, unless a computer without notes is on or it is the
+      // safety look), every 30 s without it.
+      if (changed || catchUp || (this.timers.get('presence') || 0) <= Date.now()) {
+        const read = !linked || catchUp || this.quietPeer() || (this.timers.get('presence') || 0) <= Date.now();
+        this.timers.set('presence', Date.now() + (linked ? CLOUD_BEAT_MS : 30000)); this.timers.set('look', Date.now() + LOOK_MS); await bounded(() => this.presence({ read }));
+      }
+      // While another computer is on that sends no notes, its agents' state is read every LOOK_MS (one small row per computer).
+      else if (cloud && (this.timers.get('look') || 0) <= Date.now() && (linked ? this.quietPeer() : [...(this.cloudSeen?.keys() || [])].some(node => this.seen(node)))) { this.timers.set('look', Date.now() + LOOK_MS); await bounded(() => this.presence({ write: false })); }
+      if ((this.timers.get('secure') || 0) <= Date.now()) { this.timers.set('secure', Date.now() + 300000); void this.https.check(); }
     };
-    this.loop = setInterval(() => { if (!this.ticking) { this.ticking = true; void tick().finally(() => { this.ticking = false; }); } }, 1000);
+    // A note runs the next tick at once, so a change from another computer shows here within a moment, not at the next second.
+    const run = () => { if (this.ticking) { this.again = true; return; } this.ticking = true; void tick().finally(() => { this.ticking = false; if (this.again) { this.again = false; run(); } }); };
+    this.kick = () => { if (!this.stopped) run(); };
+    // Uploads done here are told to the other computers.
+    if (this.store.cloud) this.store.cloud.onUploaded = info => this.uploaded(info);
+    this.loop = setInterval(run, 1000);
     this.loop.unref?.();
   }
-  stop() { clearInterval(this.loop); this.stopped = true; }
-  // Something is worth polling fast for: an agent on this computer is mid-reply, or a command (a chat message, a task) is
-  // still waiting to be picked up or answered on either computer.
-  inFlight() {
-    const working = new Set(['starting', 'running', 'queued', 'waiting', 'verifying', 'replying']);
-    return this.store.list('run').some(run => working.has(run.state)) || this.store.list('peercmd').some(command => !command.done);
-  }
+  stop() { clearInterval(this.loop); this.stopped = true; if (this.store.cloud?.onUploaded) this.store.cloud.onUploaded = null; }
   selfUrl() { return this.port ? this.addresses(this.port).find(address => address.startsWith('http://')) || '' : ''; }
   async http(peer, method, route, data) {
     const response = await fetch(`${peer.url}${route}`, { method, signal: AbortSignal.timeout(6000),

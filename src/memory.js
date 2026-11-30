@@ -37,6 +37,47 @@ const exists = target => { try { return statSync(target); } catch { return null;
 export const PERSON_SECTIONS = { explain: 'How to explain things to me', personality: 'Personality', likes: 'Likes', dislikes: 'Dislikes', works: 'How they work', about: 'About them' };
 const atomic = (file, text) => { mkdirSync(path.dirname(file), { recursive: true }); const temporary = `${file}.${process.pid}.tmp`; writeFileSync(temporary, text); renameSync(temporary, file); };
 
+// A project's playbook also holds a short ordered row of steps a task moves through, beside its text rules. These three
+// default tracks apply with nothing saved, so a brand new project shows task progress at once; the person can rename,
+// reorder, add or remove the steps. "you" means the person; other owners are agents or roles (the step keeps its own text).
+// A step is completed by one signal Rex Desk already sees (src/coordinator.js applyStepSignal). "owner" is the fallback: the
+// step's owner says so with desk_step. "review" is wired in a later step; until then such a step moves only by its owner.
+export const STEP_SIGNALS = ['handoff', 'tests', 'review', 'answered', 'publish', 'owner'];
+export const STEP_SIGNAL_SET = new Set(STEP_SIGNALS);
+export const PLAYBOOK_TRACKS = {
+  general: [
+    { name: 'Plan', owner: 'agent', doneWhen: 'the plan is agreed', signal: 'owner' },
+    { name: 'Do', owner: 'agent', doneWhen: 'the work is done', signal: 'owner' },
+    { name: 'Check', owner: 'agent', doneWhen: 'the work is checked', signal: 'owner' },
+    { name: 'Your OK', owner: 'you', doneWhen: 'you approve', signal: 'answered' },
+    { name: 'Done', owner: 'agent', doneWhen: 'the task is finished', signal: 'owner' },
+  ],
+  code: [
+    { name: 'Plan', owner: 'agent', doneWhen: 'the plan is agreed', signal: 'owner' },
+    { name: 'Find cause', owner: 'agent', doneWhen: 'the cause is found', signal: 'owner' },
+    { name: 'Build', owner: 'agent', doneWhen: 'the tests pass', signal: 'tests' },
+    { name: 'Review', owner: 'reviewer', doneWhen: 'the reviewer approves', signal: 'review' },
+    { name: 'Your OK', owner: 'you', doneWhen: 'you approve', signal: 'answered' },
+    { name: 'Ship', owner: 'agent', doneWhen: 'the change is pushed or the pull request is open', signal: 'publish' },
+  ],
+  noncode: [
+    { name: 'Plan', owner: 'agent', doneWhen: 'the plan is agreed', signal: 'owner' },
+    { name: 'Draft', owner: 'agent', doneWhen: 'the draft is ready', signal: 'owner' },
+    { name: 'Check', owner: 'agent', doneWhen: 'the work is checked', signal: 'owner' },
+    { name: 'Your OK', owner: 'you', doneWhen: 'you approve', signal: 'answered' },
+    { name: 'Deliver', owner: 'agent', doneWhen: 'delivered to you', signal: 'owner' },
+  ],
+};
+export const PLAYBOOK_TRACK_LABELS = { general: 'Solo', code: 'Team (code)', noncode: 'Not code' };
+export const PLAYBOOK_LIMITS = { min: 3, max: 8 };
+// A short, stable id for a step, made from its name, kept unique within one playbook, so a rename never loses a task's place.
+const stepId = (name, taken) => {
+  const base = String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'step';
+  let id = base, n = 2;
+  while (taken.has(id)) id = `${base}-${n++}`;
+  taken.add(id); return id;
+};
+
 function gitFacts(directory) {
   const facts = { remote: '', branch: '' };
   const head = read(path.join(directory, '.git', 'HEAD'), 300).trim();
@@ -288,6 +329,55 @@ export class Memory {
     if (!name || !this.list().some(item => item.slug === name)) throw new Error(`No project "${slug}" in memory.`);
     mkdirSync(this.file('workflows'), { recursive: true }); atomic(this.file('workflows', `${name}.json`), JSON.stringify({ confirmedAt: now() }, null, 2));
     return { confirmed: true };
+  }
+  // Which default track a project with no saved steps gets: a code repo (a stack or a git remote) gets the code track, a
+  // non-code folder the "not code" track, and no project at all (a person with one agent, zero setup) the short general one.
+  playbookKind(slug) {
+    const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
+    if (!name) return 'general';
+    const project = this.list().find(item => item.slug === name);
+    if (!project) return 'general';
+    return (Array.isArray(project.stack) && project.stack.length > 0) || Boolean(project.remote) ? 'code' : 'noncode';
+  }
+  // A project's playbook steps: the saved ones, or the default track when none is saved. Nothing is written until the
+  // person or a manager edits it, so an unseen project still shows a working track.
+  playbook(slug) {
+    const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
+    let saved = null;
+    if (name) try { saved = JSON.parse(readFileSync(this.file('playbooks', `${name}.json`), 'utf8')); } catch { saved = null; }
+    if (saved && Array.isArray(saved.steps) && saved.steps.length) {
+      const taken = new Set(saved.steps.map(step => String(step?.id || '')).filter(Boolean));
+      const steps = saved.steps.map(step => ({ id: step?.id ? String(step.id) : stepId(step?.name, taken), name: String(step?.name || ''), owner: String(step?.owner || 'agent'), doneWhen: String(step?.doneWhen || ''), signal: STEP_SIGNAL_SET.has(step?.signal) ? String(step.signal) : 'owner' }));
+      return { slug: name, source: 'saved', track: saved.track || this.playbookKind(name), updatedAt: saved.updatedAt || '', steps };
+    }
+    const kind = this.playbookKind(name), taken = new Set();
+    return { slug: name, source: 'default', track: kind, steps: PLAYBOOK_TRACKS[kind].map(step => ({ id: stepId(step.name, taken), ...step })) };
+  }
+  // Set (or replace) a project's playbook steps. 3 to 8 steps, each with a name; an owner ("you" for the person) and a
+  // "done when" line are optional. A step id is kept so a rename never loses a task's place.
+  setPlaybook(slug, steps, { by = 'agent' } = {}) {
+    const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
+    if (!name || !this.list().some(item => item.slug === name)) throw new Error(`No project "${slug}" in memory.`);
+    if (!Array.isArray(steps)) throw new Error('Give the steps as a list.');
+    const cleaned = steps.map(step => ({
+      id: String(step?.id || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 32),
+      name: String(step?.name || '').replace(/\s+/g, ' ').trim().slice(0, 60),
+      owner: String(step?.owner || 'agent').replace(/\s+/g, ' ').trim().slice(0, 60) || 'agent',
+      doneWhen: redactText(String(step?.doneWhen || '')).replace(/\s+/g, ' ').trim().slice(0, 120),
+      signal: STEP_SIGNAL_SET.has(step?.signal) ? String(step.signal) : 'owner',
+    })).filter(step => step.name);
+    if (cleaned.length < PLAYBOOK_LIMITS.min || cleaned.length > PLAYBOOK_LIMITS.max) throw new Error(`A playbook has ${PLAYBOOK_LIMITS.min} to ${PLAYBOOK_LIMITS.max} steps.`);
+    const taken = new Set();
+    const finalSteps = cleaned.map(step => ({ ...step, id: step.id && !taken.has(step.id) ? (taken.add(step.id), step.id) : stepId(step.name, taken) }));
+    const record = { track: this.playbookKind(name), steps: finalSteps, updatedAt: now(), by: String(by).slice(0, 40) };
+    atomic(this.file('playbooks', `${name}.json`), JSON.stringify(record, null, 2));
+    return { saved: true, slug: name, track: record.track, steps: finalSteps };
+  }
+  // Remove a project's saved steps, so it falls back to its default track.
+  clearPlaybook(slug) {
+    const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
+    rmSync(this.file('playbooks', `${name}.json`), { force: true });
+    return { cleared: true, slug: name };
   }
   setUser(text) {
     this.ensure();

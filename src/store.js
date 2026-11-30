@@ -5,11 +5,14 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync, statSync } from 'no
 import path from 'node:path';
 import os from 'node:os';
 import { EventEmitter } from 'node:events';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID, randomBytes, createCipheriv, createDecipheriv, createHash, timingSafeEqual } from 'node:crypto';
 import { issueBranch } from './branches.js';
 import { validateFlowRuntime } from './flow-runtime.js';
 import { validateElectronRuntime } from './electron-runtime.js';
 import { TursoSync } from './turso.js';
+// The writes of one tracked piece of work (Store.trackWrites), followed through its awaits.
+const writeLog = new AsyncLocalStorage();
 
 // Where an issue stands in Rex Desk itself. The tracker keeps its own status; this one is for the people and agents
 // working here, and anyone may change it.
@@ -44,7 +47,7 @@ function mergeComments(base, other) {
 export const defaults = {
   name: 'Rex', notify: true, provider: 'claude', concurrency: 2, branchPrefix: 'rex-desk',
   syncMinutes: 5, reportToOrbit: false, autoPrLowRisk: false, sources: [], repositories: [],
-  models: { claude: '' }, agentProfiles: { claude: null }, tourDismissed: false, execution: 'headless', defaultMode: 'auto', handoffTokens: 200000,
+  models: { claude: '' }, agentProfiles: { claude: null }, tourDismissed: false, execution: 'headless', defaultMode: 'auto', handoffTokens: 120000,
   schedule: { enabled: false, time: '09:00', days: [1, 2, 3, 4, 5], fix: true, maxRuns: 6 }, jev: { model: '', auto: true, versions: '' }, testAccounts: [],
   // Computer control: on for the person here, with a yes asked before shutdown-like actions; agents only when allowed.
   // allow: actions that run without asking even though they normally ask (the person chose "Yes, always"). Closing an app is simple and asks no more.
@@ -67,14 +70,20 @@ function scheduleSettings(input = {}) {
   const maxRuns = Number.isInteger(Number(input.maxRuns)) ? Math.min(20, Math.max(1, Number(input.maxRuns))) : defaults.schedule.maxRuns;
   return { enabled: Boolean(input.enabled), time, days, fix: input.fix !== false, maxRuns };
 }
-// null keeps the profile inherited from the launching terminal; '' selects the CLI's default home folder.
-function agentProfile(value, name) {
+// null keeps the profile inherited from the launching terminal; '' selects the CLI's default home folder. A missing folder
+// is refused only when the person is choosing it now (the value differs from what was saved before): a profile saved
+// earlier whose folder has since disappeared is kept as-is, so it never blocks an unrelated save such as switching Claude
+// accounts (L119). Agents fall back to the default at launch (agents.js selected()), and its account tab shows a note.
+function agentProfile(value, name, previous) {
   if (value === undefined || value === null) return null;
   const folder = String(value).trim();
   if (!folder) return '';
   if (!path.isAbsolute(folder)) throw new Error(`${name} profile must be an absolute folder.`);
-  try { if (!statSync(folder).isDirectory()) throw new Error(); } catch { throw new Error(`${name} profile folder does not exist: ${folder}`); }
-  return path.resolve(folder);
+  const resolved = path.resolve(folder);
+  const unchanged = typeof previous === 'string' && previous.trim() !== '' && path.resolve(previous.trim()) === resolved;
+  try { if (!statSync(resolved).isDirectory()) throw new Error(); }
+  catch { if (!unchanged) throw new Error(`${name} profile folder does not exist: ${folder}`); }
+  return resolved;
 }
 
 // A counted or limited token is a size, not a credential, so a name such as max_tokens or token_count keeps its value.
@@ -90,7 +99,7 @@ export function redact(value) {
 }
 
 // Tokens that start a fresh session: 200k unless the person picked another size; 0 turns the token limit off.
-export const handoffTokens = value => value === 0 || value === '0' ? 0 : Math.min(2000000, Math.max(50000, Math.round(Number(value) || 200000)));
+export const handoffTokens = value => value === 0 || value === '0' ? 0 : Math.min(2000000, Math.max(50000, Math.round(Number(value) || 120000)));
 // The Agent Reach platforms agents may read (src/agent-reach.js): each on unless switched off.
 const reachPlatforms = (saved = {}) => Object.fromEntries(['youtube', 'github', 'reddit', 'web'].map(id => [id, (saved || {})[id] !== false]));
 
@@ -281,6 +290,8 @@ export class Store extends EventEmitter {
   backupOff(part) { return this.get('backup', 'parts')?.[part] === false; }
   isPrivate(kind, value) {
     if (!value) return false;
+    // MCP sign-ins stay on the computer they were made on (L30): each computer signs in once.
+    if (kind === 'mcpauth') return true;
     if (BACKUP_PART[kind] && this.backupOff(BACKUP_PART[kind])) return true;
     if (kind === 'run') return this.privateAgent(value.specialistId) || this.privateAgent(value.roomAgent);
     if (kind === 'chatcopy' || kind === 'peercmd' || kind === 'chatfile') return this.privateAgent(value.agentId);
@@ -290,8 +301,17 @@ export class Store extends EventEmitter {
     if (kind === 'interaction' || kind === 'artifact') return this.privateRun(value.runId);
     return false;
   }
+  // Runs work and notes each record of these kinds that IT writes (the value before its first write, the text after its last),
+  // so the caller can undo only its own writes. Writes by other work running at the same time are not noted.
+  async trackWrites(kinds, work) { const log = { kinds: new Set(kinds), writes: new Map() }; return writeLog.run(log, () => work(log)); }
+  noteWrite(kind, key) {
+    const log = writeLog.getStore(); if (!log?.kinds.has(kind)) return null;
+    const slot = `${kind}:${key}`; if (!log.writes.has(slot)) log.writes.set(slot, { kind, id: key, before: this.get(kind, key) ?? null, after: null });
+    return log.writes.get(slot);
+  }
   put(kind, key, value) {
     if (kind === 'specialist') this.privateAgents = null;
+    const noted = this.noteWrite(kind, key);
     if (shared(kind, key) && !this.remote && this.nodeId) value = { ...value, node: value.node || this.nodeId, _v: this.stamp() };
     this.transaction(() => {
       this.logChange(kind, key);
@@ -299,12 +319,13 @@ export class Store extends EventEmitter {
       this.db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value').run(kind, key, text);
       this.cloud?.record(kind, key, value);
       this.cacheSet(kind, key, text);
+      if (noted) noted.after = text;
     });
     this.cloud?.schedule();
     this.emit('change', { kind, id: key });
     return value;
   }
-  delete(kind, key) { if (kind === 'specialist') this.privateAgents = null; this.transaction(() => { this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, key); this.logChange(kind, key, true); this.cloud?.remove(kind, key); this.cacheDrop(kind, key); }); this.cloud?.schedule(); this.emit('change', { kind, id: key }); }
+  delete(kind, key) { if (kind === 'specialist') this.privateAgents = null; const noted = this.noteWrite(kind, key); if (noted) noted.after = null; this.transaction(() => { this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, key); this.logChange(kind, key, true); this.cloud?.remove(kind, key); this.cacheDrop(kind, key); }); this.cloud?.schedule(); this.emit('change', { kind, id: key }); }
   // A message id: this computer, its number here, and a random part, so two computers that once numbered alike under one
   // id (a restored copy) can never write the same id again.
   newUid(sequence) { return `${this.nodeId}.${sequence}.${randomBytes(4).toString('hex')}`; }
@@ -348,6 +369,15 @@ export class Store extends EventEmitter {
   events(runId, { visible = false, after = 0, limit = 500 } = {}) {
     return this.db.prepare(`SELECT * FROM events WHERE run_id=? AND sequence>? ${visible ? 'AND visible=1' : ''} ORDER BY sequence DESC LIMIT ?`)
       .all(runId, after, limit).reverse().map(row => ({ sequence: row.sequence, uid: row.uid, kind: row.kind, visible: Boolean(row.visible), ...JSON.parse(row.value), createdAt: row.created_at }));
+  }
+  // The newest event of one kind that passes a check, however far back it is (no window of recent events): read newest first, one
+  // row at a time, so a busy chat still finds the person's last real message.
+  lastEvent(runId, kind, accept = () => true) {
+    for (const row of this.db.prepare('SELECT * FROM events WHERE run_id=? AND kind=? ORDER BY sequence DESC').iterate(runId, kind)) {
+      const event = { sequence: row.sequence, uid: row.uid, kind: row.kind, visible: Boolean(row.visible), ...JSON.parse(row.value), createdAt: row.created_at };
+      if (accept(event)) return event;
+    }
+    return null;
   }
   // Messages from another computer's copy of a shared chat, each once (by its id); a removed one goes here too.
   // This computer shared its id with another one (src/turso.js presence). It takes a new id; its own messages take new ids
@@ -455,6 +485,8 @@ export class Store extends EventEmitter {
     this.filesRoot = chosen;
   }
   // A connection saved at an address that moved (connectors.js currentBase) is read, and saved again, at the right one.
+  // The person's "Compact a chat at" setting is read back exactly as saved: a saved number stays that number after a restart,
+  // and is never quietly reset to a default.
   config() { const saved = this.get('config', 'main') || {}; return { ...defaults, ...saved, ...(Array.isArray(saved.sources) ? { sources: saved.sources.map(source => source.baseUrl ? { ...source, baseUrl: currentBase(source.type, source.baseUrl) } : source) } : {}), control: { ...defaults.control, ...(saved.control || {}) } }; }
   publicConfig() {
     const config = this.config();
@@ -508,8 +540,8 @@ export class Store extends EventEmitter {
       username: String(account.username || '').trim().slice(0, 200) })).filter(account => account.username);
     const config = { ...defaults, name: String(input.name || 'Rex'), notify: input.notify !== false, autonomy: input.autonomy !== false, provider: aiProvider(input.provider || 'claude'),
       concurrency: input.concurrency, branchPrefix: String(input.branchPrefix || 'rex-desk').replace(/^\/+|\/+$/g, ''),
-      syncMinutes: input.syncMinutes, reportToOrbit: sources.some(source => source.sendReport && source.enabled !== false), autoPrLowRisk: Boolean(input.autoPrLowRisk), saver: input.saver !== false, showChanges: input.showChanges !== false, autoFree: input.autoFree !== false, models: { claude: modelName('claude', input.models?.claude), codex: modelName('codex', input.models?.codex), gemini: modelName('gemini', input.models?.gemini), openrouter: modelName('openrouter', input.models?.openrouter) }, sources, repositories,
-      agentProfiles: { claude: agentProfile(input.agentProfiles?.claude, 'Claude Code'), codex: agentProfile(input.agentProfiles?.codex, 'Codex'), gemini: agentProfile(input.agentProfiles?.gemini, 'Gemini') },
+      syncMinutes: input.syncMinutes, reportToOrbit: sources.some(source => source.sendReport && source.enabled !== false), autoPrLowRisk: Boolean(input.autoPrLowRisk), saver: input.saver !== false, showChanges: input.showChanges !== false, showTaskProgress: input.showTaskProgress !== false, autoFree: input.autoFree !== false, models: { claude: modelName('claude', input.models?.claude), codex: modelName('codex', input.models?.codex), gemini: modelName('gemini', input.models?.gemini), openrouter: modelName('openrouter', input.models?.openrouter) }, sources, repositories,
+      agentProfiles: { claude: agentProfile(input.agentProfiles?.claude, 'Claude Code', this.config().agentProfiles?.claude), codex: agentProfile(input.agentProfiles?.codex, 'Codex', this.config().agentProfiles?.codex), gemini: agentProfile(input.agentProfiles?.gemini, 'Gemini', this.config().agentProfiles?.gemini) },
       tourDismissed: Boolean(input.tourDismissed), keepHistory: [0, 365, 180, 90, 30].includes(Number(input.keepHistory)) ? Number(input.keepHistory) : 0, execution: 'headless', testAccounts: accounts,
       // The browser agents use (src/agent-browser.js); its time marks when it changed, so a no to a download counts until then.
       agentBrowser: ['obscura', 'chromium', 'off'].includes(input.agentBrowser) ? input.agentBrowser : 'obscura',
@@ -521,9 +553,11 @@ export class Store extends EventEmitter {
       defaultMode: ['bypassPermissions', 'auto', 'acceptEdits', 'manual', 'plan'].includes(input.defaultMode) ? input.defaultMode : 'auto',
       // How full a chat's context may get before it hands over to a fresh session by itself (false: never).
       autoHandoff: input.autoHandoff === false ? false : Math.min(0.98, Math.max(0.5, Number(input.autoHandoff) || 0.85)),
+      // Compact a heavy idle chat in place before its prompt cache runs out. On unless turned off.
+      autoCompact: input.autoCompact === false ? false : true,
       // And the size in tokens that starts a fresh session whatever the window (L58): a 1M window at 85% let chats grow to 700k+
       // tokens, and every step re-sent all of it. 0: only the share above counts.
-      handoffTokens: handoffTokens(input.handoffTokens),
+      handoffTokens: handoffTokens(input.handoffTokens), handoffTokensV2: true,
       // After such a handoff the fresh session carries on by itself (false: it waits for the person's next message).
       autoContinue: input.autoContinue !== false,
       schedule: scheduleSettings(input.schedule), jev: { model: String(input.jev?.model || '').trim().slice(0, 120), auto: input.jev?.auto !== false, versions: String(input.jev?.versions || '').trim().slice(0, 300) },

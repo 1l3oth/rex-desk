@@ -11,6 +11,8 @@ import { collectShared, sharedTabsHtml, sharedCount, attachedFiles } from '/chat
 import { chatPins } from '/chat-pins.js';
 import { toolLine, changeHtml, terminalHtml } from '/chat-activity.js';
 import { AVATARS } from '/avatars.js';
+import { taskTrack } from '/chat-playbook.js';
+import { tasksView, viewSwitch, chipsHtml, lanesHtml, treeHtml, piecesHtml, lineBoxHtml, laneMove } from '/chat-lanes.js';
 // Rooms (group chats with agents) and Tasks. Both are their own screens, apart from the main agent.
 const WORKING = ['starting', 'running', 'queued', 'verifying'];
 // A round picture: the room's own image, or its initials on a colour taken from its name.
@@ -28,11 +30,11 @@ export function agentPicture(agent) {
 }
 // Rex Agent's picture is Rex Desk's own mark.
 const REX_MARK = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#3a72e8"/><g fill="#fff"><rect x="16" y="16" width="14" height="14" rx="3"/><rect x="34" y="16" width="14" height="14" rx="3"/><rect x="16" y="34" width="14" height="14" rx="3"/><rect x="34" y="34" width="14" height="14" rx="3" opacity=".47"/></g></svg>');
-export function avatarHtml(ctx, { name, image = '', id = '', at = '', size = '', agent = null, members = null }) {
+export function avatarHtml(ctx, { name, image = '', id = '', at = '', size = '', agent = null, members = null, plain = false }) {
   const { esc, initials, ui } = ctx;
   // Whoever this is gets their own picture wherever it shows (group chat messages, cards, lists): an agent its avatar,
   // the person their profile photo, Rex Agent the Rex Desk mark. Letters only for someone with no picture at all.
-  if (!agent && !image && !members) {
+  if (!plain && !agent && !image && !members) {
     if (name === 'Rex Agent') return rexCore(size, (ui?.snap?.specialists || []).filter(item => item.kind !== 'main').length);
     if ((name === 'You' || (ui?.profile?.name && name === ui.profile.name)) && ui?.profile?.photo) return `<span class="av ${size}"><img src="/api/profile/photo?v=${encodeURIComponent(ui.profile.photo.updatedAt || '')}" alt=""></span>`;
     agent = (ui?.snap?.specialists || []).find(item => item.name === name) || null;
@@ -65,15 +67,17 @@ export function roomStage(ctx) {
   let previous = null;
   const byId = new Map(messages.map(message => [message.id, message]));
   const snippet = text => { const plain = String(text || '').replace(/\s+/g, ' ').trim(); return plain.length > 90 ? `${plain.slice(0, 90)}…` : plain; };
-  const quote = message => { const parent = message.replyTo && byId.get(message.replyTo); return parent ? `<button type="button" class="rquote" data-jump="${esc(parent.id)}" title="${t`Show the message this answers`}"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M6 4L2 8l4 4M2 8h8a4 4 0 0 1 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><b>${esc(parent.from.type === 'human' ? t('You') : parent.from.label)}</b> ${esc(snippet(parent.text))}</button>` : ''; };
+  const quote = message => { const parent = message.replyTo && byId.get(message.replyTo); if (!parent) return ''; const who = parent.from.type === 'human' ? t('You') : parent.from.type === 'telegram' ? `${parent.from.label} (${t('Telegram')})` : parent.from.label; return `<button type="button" class="rquote" data-jump="${esc(parent.id)}" title="${t`Show the message this answers`}"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M6 4L2 8l4 4M2 8h8a4 4 0 0 1 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><b>${esc(who)}</b> ${esc(snippet(parent.text))}</button>`; };
   const render = message => {
     if (message.from.type === 'system') { previous = null; return note(esc(message.text)); }
     const to = message.from.type === 'human' && message.to.some(id => id !== 'you') ? message.to.filter(id => id !== 'you').map(id => names.get(id)).filter(Boolean) : [];
     const shown = message.from.type === 'human' ? String(message.text).replace(/\s*\(Sent by voice: [^)]*\)\s*$/, '') : message.text;
     const attached = attachedFiles(shown, esc), html = attached.top + markdown(attached.text, { mentions: ['you', ...handles], tasks }) + attached.html + (to.length ? `<div class="to">to ${esc(to.join(', '))}</div>` : '') + (message.tokens ? `<div class="tok" title="${t`Tokens this reply used`}">${esc(ctx.tokenText(message.tokens))}</div>` : '');
-    const same = previous && previous.from.id === message.from.id && Date.parse(message.at) - Date.parse(previous.at) < 5 * 60000; previous = message;
+    const same = previous && previous.from.type === message.from.type && previous.from.id === message.from.id && previous.from.label === message.from.label && Date.parse(message.at) - Date.parse(previous.at) < 5 * 60000; previous = message;
     if (message.from.type === 'human') return bubble({ mine: true, name: t('You'), time: hhmm(message.at), voice: shown !== message.text, html: quote(message) + html }).replace('<div class="msg mine', `<div data-msg="${esc(message.id)}" class="msg mine`);
-    return `<div class="msg rmsg ${same ? 'cont' : ''}" data-msg="${esc(message.id)}"><div class="ravcol"${message.from.type === 'agent' ? ` data-agent-card="${esc(message.from.id)}" title="${t`${esc(message.from.label)}'s card`}"` : ''}>${same ? '' : ctx.avatar({ name: message.from.label, size: 'sm' })}</div><div class="bubble"><div class="who rwho"><strong class="nc${nameHash(message.from.label)}"${message.from.type === 'agent' ? ` data-agent-card="${esc(message.from.id)}"` : ''}>${esc(message.from.label)}</strong><span>${esc(hhmm(message.at))}</span>${message.from.type === 'human' ? `<button type="button" class="rreply rdel" data-msg-delete="${esc(message.id)}" title="${t`Unsend`}" aria-label="${t`Unsend this message`}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}${message.from.type === 'agent' ? speakButton('rreply') : ''}<button type="button" class="rreply" data-reply="${esc(message.id)}" title="${t`Reply to ${esc(message.from.label)}`}" aria-label="${t`Reply to ${esc(message.from.label)}`}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 4L2 8l4 4M2 8h8a4 4 0 0 1 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${t`Reply`}</button></div>${quote(message)}<div class="md">${html}</div></div></div>`;
+    const fromTelegram = message.from.type === 'telegram';
+    const av = same ? '' : (fromTelegram ? avatarHtml(ctx, { name: message.from.label, size: 'sm', plain: true }) : ctx.avatar({ name: message.from.label, size: 'sm' }));
+    return `<div class="msg rmsg ${same ? 'cont' : ''}" data-msg="${esc(message.id)}"><div class="ravcol"${message.from.type === 'agent' ? ` data-agent-card="${esc(message.from.id)}" title="${t`${esc(message.from.label)}'s card`}"` : ''}>${av}</div><div class="bubble"><div class="who rwho"><strong class="nc${nameHash(message.from.label)}"${message.from.type === 'agent' ? ` data-agent-card="${esc(message.from.id)}"` : ''}>${esc(message.from.label)}</strong>${fromTelegram ? `<span class="rtg-tag">${t`Telegram`}</span>` : ''}<span>${esc(hhmm(message.at))}</span>${message.from.type === 'human' ? `<button type="button" class="rreply rdel" data-msg-delete="${esc(message.id)}" title="${t`Unsend`}" aria-label="${t`Unsend this message`}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}${message.from.type === 'agent' ? speakButton('rreply') : ''}<button type="button" class="rreply" data-reply="${esc(message.id)}" title="${t`Reply to ${esc(message.from.label)}`}" aria-label="${t`Reply to ${esc(message.from.label)}`}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 4L2 8l4 4M2 8h8a4 4 0 0 1 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${t`Reply`}</button></div>${quote(message)}<div class="md">${html}</div></div></div>`;
   };
   const empty = `<div class="empty"><h2>${esc(room.name)}</h2><p>${t`Mention an agent with @ to talk to it, and a task with #. Agents answer only when they are mentioned, and each one reads this room before it answers.`}</p></div>`;
   // One typing line for everyone answering in the room, like a messenger; work on a task shows in the Activity tab instead.
@@ -86,7 +90,8 @@ export function roomStage(ctx) {
   const chip = member => `<span class="chip member ${esc(member.state)}"><button class="member-open" data-open="${member.runId ? 'run' : 'specialist'}" data-id="${esc(member.runId || member.id)}" title="${t`Open ${esc(member.name)}`}"><span class="dot ${dotFor(member.state)}"></span><strong>${esc(member.name)}</strong><span class="mlabel">${esc(member.label)}</span></button><button class="btn small x" data-action="room-remove" data-id="${esc(member.id)}" title="${t`Remove from the room`}">×</button></span>`;
   const awayBanner = room.away?.on ? `<div class="away-banner"><span class="dot working"></span><span><b>${t`Away mode`}</b> · ${t`${[room.away.goal ? t`The agents keep working on ${esc(room.away.goal)}` : t('The agents keep working'), room.away.every === 'auto' ? t`next check-in in about ${room.away.nextMinutes || 30} min (auto)` : t`check-in every ${room.away.every} min`, room.away.until ? t`until ${esc(new Date(room.away.until).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }))}` : t('until you are back')].join(' · ')}. Write here to end it.`}</span></div>` : '';
   const hostName = room.host === 'you' ? t('you') : room.host ? (room.members.find(member => member.id === room.host)?.name || '') : '';
-  const meetMeta = [hostName ? t`Called by ${hostName}` : '', room.topic || '', t`${room.members.length} agents`].filter(Boolean).join(' · ');
+  const tgMeta = room.telegramSync ? (room.telegramSyncState?.active === false ? t('Telegram paused') : t`Telegram: ${room.telegramSync.groupTitle || room.telegramSync.groupId}`) : '';
+  const meetMeta = [hostName ? t`Called by ${hostName}` : '', room.topic || '', t`${room.members.length} agents`, tgMeta].filter(Boolean).join(' · ');
   const endedBanner = room.endedAt ? `<div class="away-banner ended"><span class="dot"></span><span><b>${t`Meeting ended`}</b>${room.summary ? ` · ${esc(room.summary)}` : ''} · ${t`Write here to open it again.`}</span></div>` : '';
   const endButton = room.endedAt ? '' : `<button class="btn small" data-action="room-end" title="${t`End the meeting. The room and its history stay.`}">${t`End meeting`}</button> `;
   return { title: room.name, meta: meetMeta, feedClass: 'room', banner: endedBanner + awayBanner,
@@ -197,6 +202,20 @@ function roomSharedHtml(ctx, room) {
 }
 function roomInfoHtml(ctx, room) {
   const { ui, esc } = ctx, messages = (ui.snap.messages || []).filter(message => message.roomId === room.id);
+  const telegramOptions = room.telegramOptions || [], telegramLink = room.telegramSync || null, telegramState = room.telegramSyncState || null;
+  const savedTelegramValue = telegramLink ? `${telegramLink.agentId}|${telegramLink.groupId}` : '';
+  const telegramValue = ui.roomTelegramDraft && room.id in ui.roomTelegramDraft ? ui.roomTelegramDraft[room.id] : savedTelegramValue;
+  const telegramChoices = telegramOptions.map(item => ({ value: `${item.agentId}|${item.groupId}`, label: `${item.agentName} - ${item.groupTitle}${item.botUsername ? ` (@${item.botUsername})` : ''}`, ...(item.usedBy ? { hint: t`Linked to ${item.usedBy}`, disabled: true } : {}) }));
+  if (telegramLink && !telegramChoices.some(item => item.value === savedTelegramValue)) telegramChoices.unshift({ value: savedTelegramValue, label: `${telegramLink.groupTitle || telegramLink.groupId} (${t('Not available')})` });
+  const telegramPauseWhy = reason => ({
+    member_removed: t('Sync paused: the bot agent is no longer in this room.'),
+    bot_disconnected: t('Sync paused: the bot is disconnected.'),
+    group_removed: t('Sync paused: this group is no longer allowed in the agent Connectors tab.'),
+    bot_not_reading: t('Sync paused: this bot is not reading messages. Check its Connectors tab.'),
+  })[reason] || t('Sync paused: Telegram link is not available.');
+  const telegramStatus = !telegramLink ? ''
+    : telegramState?.active === false ? `<p class="rtelegram-status warn"><span class="dot warn"></span><span>${esc(telegramPauseWhy(telegramState.reason))}</span></p>`
+    : `<p class="rtelegram-status"><span class="dot good"></span><span>${esc(t`Synced with ${telegramLink.groupTitle || telegramLink.groupId}`)}</span></p>`;
   const mentioned = [...new Set(messages.flatMap(message => message.tasks || []))].map(id => (ui.snap.tasks || []).find(task => task.id === id)).filter(Boolean);
   const free = [{ id: 'main', name: t('Rex Agent'), projectSlug: 'all projects', status: { label: t('Knows every project') } }, ...(ui.snap.specialists || [])].filter(agent => !room.members.some(member => member.id === agent.id));
   const member = person => `<li class="rperson"><button class="rperson-main" data-open="${person.runId ? 'run' : 'specialist'}" data-id="${esc(person.runId || person.id)}" title="${t`Open ${esc(person.name)}`}"><span data-agent-card="${esc(person.id)}" title="${t`${esc(person.name)}'s card`}">${avatarHtml(ctx, { name: person.name, agent: person.id === 'main' ? null : (ctx.ui.snap.specialists || []).find(agent => agent.id === person.id) || null, size: 'sm' })}</span><span class="rperson-text"><b>${esc(person.name)}</b><small>${esc(person.project)} · <span class="st ${esc(person.state)}">${esc(person.label)}</span></small></span></button><button class="btn small x" data-action="room-remove" data-id="${esc(person.id)}" title="${t`Remove from the room`}" aria-label="${t`Remove ${esc(person.name)}`}">×</button></li>`;
@@ -207,6 +226,15 @@ function roomInfoHtml(ctx, room) {
       <h3>${t`Members`} <span>${room.members.length + 1}</span></h3>
       <ul class="rmembers"><li class="rperson me"><span class="rperson-main">${avatarHtml(ctx, { name: t('You'), size: 'sm' })}<span class="rperson-text"><b>${t`You`}</b><small>${t`The person`}</small></span></span></li>${room.members.map(member).join('')}</ul>
       ${free.length ? pickerHtml(ctx, { id: 'room-add-pick', label: t('Add people'), placeholder: '+ Add people', searchable: free.length > 6, action: 'room-add', items: free.map(agent => ({ value: agent.id, label: agent.name, hint: `${agent.projectSlug} · ${agent.status?.label || t('Idle')}` })) }) : ''}
+      <h3>${t('Telegram room sync')}</h3>
+      ${telegramStatus}
+      ${telegramChoices.length || telegramLink ? `<ul class="rtelegram-notes">
+        <li>${t('Text messages sync both ways with speaker names and reply links.')}</li>
+        <li>${t('Photos, files, voice notes, stickers, and other media are not synced.')}</li>
+        <li>${t('To receive every group text message (not only @mentions and replies), make the bot an admin or turn off Group Privacy in @BotFather.')}</li>
+        <li>${t('Each allowed Telegram group can link to one room at a time.')}</li>
+      </ul>` : ''}
+      ${telegramChoices.length ? `<label class="ra-field rtelegram-field"><span>${t('Allowed bot and group')}</span>${pickerHtml(ctx, { id: 'room-telegram-link', label: t('Allowed bot and group'), value: telegramValue, placeholder: t('Choose an allowed bot and group'), items: [{ value: '', label: t('Not linked') }, ...telegramChoices], remember: false })}</label><div class="rtelegram-actions"><button class="btn small primary" data-action="room-telegram-save">${t('Link Telegram group')}</button>${telegramLink ? `<button class="btn small" data-action="room-telegram-clear">${t('Unlink')}</button>` : ''}</div>` : `<p class="muted small">${t('Add a Telegram bot to this room and allow its group in the agent Connectors tab first.')}</p>`}
       ${roomSharedHtml(ctx, room)}
       <h3>${t`Tasks in this chat`} <span>${mentioned.length}</span></h3>
       ${mentioned.length ? `<ul class="rtasks">${mentioned.map(task => `<li><button class="rtask" data-open="task" data-id="${esc(task.id)}"><span class="tnum">#${esc(taskNumber(task))}</span><span>${esc(taskName(task))}</span></button></li>`).join('')}</ul>` : `<p class="muted small">${t`None yet. Type # in the message box to mention a task.`}</p>`}
@@ -315,9 +343,19 @@ export function tasksStage(ctx) {
   const filters = pickerHtml(ctx, { id: 'task-filter-state', label: t('Status'), value: state, compact: true, items: [{ value: 'open', label: t('Open tasks') }, { value: 'done', label: t('Done tasks') }, { value: 'all', label: t('All tasks') }] })
     + pickerHtml(ctx, { id: 'task-filter-agent', label: t('Agent'), value: agentPick, compact: true, searchable: agents.length > 6, items: [{ value: '', label: t('Any agent') }, { value: 'none', label: t('No agent') }, ...agents.map(agent => ({ value: agent.id, label: agent.name, hint: agent.projectSlug }))] })
     + pickerHtml(ctx, { id: 'task-filter-priority', label: t('Priority'), value: priorityPick, compact: true, items: [{ value: '', label: t('Any priority') }, ...PRIORITY.map(([value, label]) => ({ value, label }))] });
-  const openEverything = everything.filter(task => task.status !== 'done').length;
+  const openEverything = everything.filter(task => task.status !== 'done').length, view = tasksView(ui);
+  // Lanes and Tree (L127): Rex Desk tasks only, full width, with their own status chips; the search box still narrows them.
+  if (view !== 'list') {
+    const every = (ui.snap.tasks || []).filter(task => task.local && !task.demo), slugs = [...new Set(every.map(task => task.projectSlug || '').filter(Boolean))].sort();
+    const project = slugs.includes(ui.taskProject) ? ui.taskProject : '', only = !project && slugs.length === 1 && every.every(task => task.projectSlug) ? slugs[0] : '';
+    const local = project ? every.filter(task => task.projectSlug === project) : every, found = local.filter(task => !needle || `${task.taskNumber} ${task.title} ${(task.tags || []).join(' ')}`.toLowerCase().includes(needle));
+    const projectPick = slugs.length > 1 || (slugs.length && !only) ? pickerHtml(ctx, { id: 'task-filter-project', label: t('Project'), value: project, compact: true, items: [{ value: '', label: t('All projects') }, ...slugs.map(slug => ({ value: slug, label: slug }))] }) : '';
+    return { title: t('Tasks'), meta: project || only || t('All projects'), top: true,
+      members: `<div class="members tbar tk-bar"><input id="task-filter" type="search" placeholder="${t`Search tasks, numbers, tags…`}" value="${esc(ui.taskFilter || '')}" autocomplete="off" aria-label="${t`Search tasks`}">${projectPick}<span class="tv-grow"></span>${viewSwitch(ctx)}</div>`,
+      feed: `<div class="page tk tv tv-${view}">${chipsHtml(ctx, local)}${view === 'lanes' ? lanesHtml(ctx, found) : treeHtml(ctx, found)}</div>` };
+  }
   return { title: t('Tasks'), meta: openEverything === 1 ? t('1 task') : t`${openEverything} tasks`, top: true,
-    members: `<div class="members tbar tk-bar"><input id="task-filter" type="search" placeholder="${t`Search tasks, numbers, tags…`}" value="${esc(ui.taskFilter || '')}" autocomplete="off" aria-label="${t`Search tasks`}">${filters}</div>`,
+    members: `<div class="members tbar tk-bar"><input id="task-filter" type="search" placeholder="${t`Search tasks, numbers, tags…`}" value="${esc(ui.taskFilter || '')}" autocomplete="off" aria-label="${t`Search tasks`}">${filters}<span class="tv-grow"></span>${viewSwitch(ctx)}</div>`,
     feed: `<div class="page tk">${side}<div class="tk-main">${add}${shown.length ? `<div class="tk-list${shown.some(task => task.local ? task.projectSlug : task.projectName || task.sourceId) ? '' : ' no-project'}">${head}${groups}</div>` : empty}</div></div>` };
 }
 
@@ -338,12 +376,12 @@ export function taskStage(ctx) {
   if (!task) return { title: t('Task'), meta: '', feed: `<div class="empty"><h2>${t`That task is gone.`}</h2></div>` };
   if (task.local) return localTaskStage(ctx, task);
   ensureNames(ctx, [task]);
-  const on = agentOnTask(ui, task), agents = ui.snap.specialists || [], rooms = ui.snap.rooms || [];
+  const on = agentOnTask(ui, task), agents = ui.snap.specialists || [], rooms = ui.snap.rooms || [], kept = ui.assignPicks?.[task.id] || {};
   const assign = on?.agent
     ? `<p class="assigned"><span class="dot working"></span><strong>${esc(on.agent.name)}</strong> ${t`is working on this.`} <button class="btn small" data-open="run" data-id="${esc(on.run.id)}">${t`Open the work`}</button></p>`
-    : agents.length ? `<div class="assign"><label>${t('Assign to')}${pickerHtml(ctx, { id: 'assign-agent', label: t('Assign to'), searchable: agents.length > 6, value: agents.find(agent => agent.status?.state !== 'busy')?.id || '', items: agents.map(agent => ({ value: agent.id, label: agent.name, hint: agent.projectSlug, meta: agent.status?.state === 'busy' ? 'busy' : '', disabled: agent.status?.state === 'busy' })) })}</label>
-        <label>${t('Tell this room')}${pickerHtml(ctx, { id: 'assign-room', label: t('Tell this room'), value: '', items: [{ value: '', label: t('No room') }, ...rooms.map(room => ({ value: room.id, label: room.name, hint: t`${room.members.length} agents` }))] })}</label>
-        <button class="btn primary" data-action="task-assign" data-id="${esc(task.id)}">${t`Assign`}</button></div>` : `<p class="muted">${t`Create an agent first (the + next to Agents), then assign this task to it.`}</p>`;
+    : agents.length ? `<div class="assign"><label>${t('Assign to')}${pickerHtml(ctx, { id: 'assign-agent', remember: false, label: t('Assign to'), searchable: agents.length > 6, value: (kept.agent && agents.some(agent => agent.id === kept.agent) ? kept.agent : '') || agents.find(agent => agent.status?.state !== 'busy')?.id || '', items: agents.map(agent => ({ value: agent.id, label: agent.name, hint: agent.projectSlug, meta: agent.status?.state === 'busy' ? 'busy' : '', disabled: agent.status?.state === 'busy' })) })}</label>
+        <label>${t('Tell this room')}${pickerHtml(ctx, { id: 'assign-room', remember: false, label: t('Tell this room'), value: kept.room && rooms.some(room => room.id === kept.room) ? kept.room : '', items: [{ value: '', label: t('No room') }, ...rooms.map(room => ({ value: room.id, label: room.name, hint: t`${room.members.length} agents` }))] })}</label>
+        <button class="btn primary" data-action="task-assign" data-id="${esc(task.id)}" data-assign-task="${esc(task.id)}">${t`Assign`}</button></div>` : `<p class="muted">${t`Create an agent first (the + next to Agents), then assign this task to it.`}</p>`;
   const source = (ui.snap.config?.sources || []).find(item => item.id === task.sourceId) || { type: task.source || '', name: task.sourceName || '' };
   const rank = (ui.snap.priorities || []).findIndex(item => item.taskId === task.id || item.id === task.id), jev = task.jev || task.priority?.jev || null;
   const when = value => value ? new Date(value).toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: 'numeric' }) : '';
@@ -364,6 +402,7 @@ export function taskStage(ctx) {
     </section></aside>`;
   const main = `<div class="tp-main"><div class="tp-head"><span class="tnum">#${esc(taskNumber(task))}</span><h1>${esc(taskName(task))}</h1>${task.titleEn && task.titleEn !== task.title ? `<p class="orig">${esc(task.title)}</p>` : ''}</div>
     ${jev?.summary || jev?.reason ? `<p class="tp-jev">${esc(jev.summary || jev.reason)}</p>` : ''}
+    ${taskTrack(ctx, task)}
     <section class="tp-sec"><h3>${t`Description`}</h3><div class="md tp-desc">${markdown(String(task.description || t('No description.')).slice(0, 12000))}</div></section>
     ${evidenceHtml(ctx, task)}
     ${comments.length ? `<section class="tp-sec"><h3>${t`Comments`} <span>${comments.length}</span></h3><ol class="lt-comments">${comments.slice(-30).map(item => `<li><div><strong>${esc(item.author || item.by || item.name || t('Someone'))}</strong> <time>${esc(when(item.createdAt || item.at || item.date))}</time></div><div class="md">${markdown(String(item.text || item.content || item.body).slice(0, 3000))}</div></li>`).join('')}</ol></section>` : ''}</div>`;
@@ -376,6 +415,8 @@ export function initRoomInfo(ctx) {
     const { ui, api, toast, refresh } = ctx;
     if (event.target.id === 'room-name') {
       try { await api(`/rooms/${ui.view.id}`, { method: 'PUT', data: { name: event.target.value } }); await refresh(); } catch (error) { toast(error.message, true); await refresh(); }
+    } else if (event.target.id === 'room-telegram-link' && ui.view.type === 'room') {
+      ui.roomTelegramDraft = { ...(ui.roomTelegramDraft || {}), [ui.view.id]: event.target.value };
     } else if (event.target.id === 'room-image-input' && event.target.files[0]) {
       const file = event.target.files[0]; event.target.value = '';
       try {
@@ -420,6 +461,18 @@ export async function roomAction(ctx, action, target) {
     if (room && await askConfirm(t`Delete the room "${room.name}" and its messages? The agents and their own chats stay.`)) { await api(`/rooms/${room.id}`, { method: 'DELETE' }); ctx.open('main'); }
     return;
   }
+  if (action === 'room-telegram-save') {
+    const choice = document.getElementById('room-telegram-link')?.value || '', [agentId, groupId] = choice.split('|');
+    if (!agentId || !groupId) return toast(t('Choose an allowed bot and group.'), true);
+    try { await api(`/rooms/${ui.view.id}/telegram`, { method: 'PUT', data: { agentId, groupId } }); delete ui.roomTelegramDraft?.[ui.view.id]; await refresh(); toast(t('Telegram group linked.')); }
+    catch (error) { toast(error.message, true); }
+    return;
+  }
+  if (action === 'room-telegram-clear') {
+    try { await api(`/rooms/${ui.view.id}/telegram`, { method: 'DELETE' }); delete ui.roomTelegramDraft?.[ui.view.id]; await refresh(); toast(t('Telegram group unlinked.')); }
+    catch (error) { toast(error.message, true); }
+    return;
+  }
   if (action === 'room-stop') { await api(`/runs/${target.dataset.run}/stop`, { method: 'POST', data: {} }); toast(t('Stopped.')); await refresh(); return; }
   if (action === 'room-remove') { await api(`/rooms/${ui.view.id}/members/${target.dataset.id}`, { method: 'DELETE' }); await refresh(); }
   else if (action === 'task-assign') {
@@ -433,15 +486,16 @@ export async function roomAction(ctx, action, target) {
 // ---------- a Rex Desk task, edited in place ----------
 function localTaskStage(ctx, task) {
   const { ui, esc, markdown } = ctx, agents = ui.snap.specialists || [], tasks = (ui.snap.tasks || []).filter(item => item.local);
-  const on = agentOnTask(ui, task), parent = task.parentTaskId && tasks.find(item => item.id === task.parentTaskId), children = tasks.filter(item => item.parentTaskId === task.id);
+  const on = agentOnTask(ui, task), parent = task.parentTaskId && tasks.find(item => item.id === task.parentTaskId);
   const blockers = (task.blockedBy || []).map(id => tasks.find(item => item.id === id)).filter(Boolean);
   const projects = ui.memory?.projects || [], when = value => value ? new Date(value).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   const field = (label, control) => `<label class="lt-field"><span>${label}</span>${control}</label>`;
   const side = `<aside class="lt-side">
-    ${field(t('Status'), pickerHtml(ctx, { id: 'lt-status', label: t('Status'), value: task.status, items: STATUS.map(([value, label]) => ({ value, label })) }))}
-    ${field(t('Priority'), pickerHtml(ctx, { id: 'lt-priority', label: t('Priority'), value: task.priority || 'normal', items: PRIORITY.map(([value, label]) => ({ value, label })) }))}
-    ${field(t('Agent'), pickerHtml(ctx, { id: 'lt-assignee', label: t('Agent'), value: task.assignee || '', items: [{ value: '', label: t('Nobody yet') }, ...agents.map(agent => ({ value: agent.id, label: agent.name, hint: agent.projectSlug }))] }))}
-    ${field(t('Project'), pickerHtml(ctx, { id: 'lt-project', label: t('Project'), value: task.projectSlug || '', items: [{ value: '', label: t('No project') }, ...projects.map(project => ({ value: project.slug, label: project.slug })), ...(task.projectSlug && !projects.some(project => project.slug === task.projectSlug) ? [{ value: task.projectSlug, label: task.projectSlug }] : [])] }))}
+    ${field(t('Task title'), `<textarea id="lt-title" class="lt-title-field" rows="2" maxlength="200" aria-label="${t`Task title`}">${esc(task.title)}</textarea>`)}
+    ${field(t('Status'), pickerHtml(ctx, { id: 'lt-status', remember: false, label: t('Status'), value: task.status, items: STATUS.map(([value, label]) => ({ value, label })) }))}
+    ${field(t('Priority'), pickerHtml(ctx, { id: 'lt-priority', remember: false, label: t('Priority'), value: task.priority || 'normal', items: PRIORITY.map(([value, label]) => ({ value, label })) }))}
+    ${field(t('Agent'), pickerHtml(ctx, { id: 'lt-assignee', remember: false, label: t('Agent'), value: task.assignee || '', items: [{ value: '', label: t('Nobody yet') }, ...agents.map(agent => ({ value: agent.id, label: agent.name, hint: agent.projectSlug }))] }))}
+    ${field(t('Project'), pickerHtml(ctx, { id: 'lt-project', remember: false, label: t('Project'), value: task.projectSlug || '', items: [{ value: '', label: t('No project') }, ...projects.map(project => ({ value: project.slug, label: project.slug })), ...(task.projectSlug && !projects.some(project => project.slug === task.projectSlug) ? [{ value: task.projectSlug, label: task.projectSlug }] : [])] }))}
     ${field(t('Due'), `<input id="lt-due" type="date" value="${esc(task.dueDate || '')}">`)}
     ${field(t('Tags'), `<input id="lt-tags" type="text" value="${esc((task.tags || []).join(', '))}" placeholder="${t`ui, bug`}" autocomplete="off" title="${t`Separate tags with commas`}">`)}
     <p class="lt-made">${t`Made by ${esc(task.createdBy || 'you')} · ${esc(when(task.createdAt))}`}</p>
@@ -456,18 +510,16 @@ function localTaskStage(ctx, task) {
   const family = new Set([task.id, ...(task.blockedBy || []), ...tasks.filter(item => item.blockedBy?.includes(task.id)).map(item => item.id)]);
   const canBlock = tasks.filter(item => !family.has(item.id) && item.status !== 'done');
   const linkPart = parent ? `<div class="lt-lgroup"><h4>${t`Part of`}</h4><ul class="lt-links">${linkRow(parent, x('lt-unparent', parent.id, t('Unlink from this task')))}</ul></div>` : '';
-  const linkSubs = `<div class="lt-lgroup"><h4>${t`Subtasks`}${children.length ? ` <span>${t`${children.filter(item => item.status === 'done').length} of ${children.length} done`}</span>` : ''}</h4>${children.length ? `<ul class="lt-links">${children.map(child => linkRow(child, x('lt-sub-remove', child.id, t('Unlink this subtask')))).join('')}</ul>` : ''}
-    <form class="lt-inline" data-lt-sub-add><input name="title" type="text" maxlength="200" placeholder="${t`Add a subtask…`}" autocomplete="off" aria-label="${t`Add a subtask`}"></form></div>`;
+
   const linkBlocks = `<div class="lt-lgroup"><h4>${t`Waits for`}</h4>${blockers.length ? `<ul class="lt-links">${blockers.map(blocker => linkRow(blocker, x('lt-block-remove', blocker.id, t('Stop waiting for this task')))).join('')}</ul>` : ''}
-    ${canBlock.length ? pickerHtml(ctx, { id: 'lt-block-add', label: t('Add a task it waits for'), value: '', placeholder: t('Add a task it waits for…'), searchable: canBlock.length > 6, items: canBlock.map(item => ({ value: item.id, label: `#${item.taskNumber} ${item.title}`, hint: item.statusName })) }) : ''}</div>`;
-  const links = `<section class="lt-sec"><h3>${t`Linked tasks`}</h3>${linkPart}${linkSubs}${linkBlocks}</section>`;
+    ${canBlock.length ? pickerHtml(ctx, { id: 'lt-block-add', remember: false, label: t('Add a task it waits for'), value: '', placeholder: t('Add a task it waits for…'), searchable: canBlock.length > 6, items: canBlock.map(item => ({ value: item.id, label: `#${item.taskNumber} ${item.title}`, hint: item.statusName })) }) : ''}</div>`;
+  const links = `<section class="lt-sec"><h3>${t`Linked tasks`}</h3>${linkPart}${linkBlocks}</section>`;
   const comments = `<section class="lt-sec"><h3>${t`Comments`}</h3>${(task.comments || []).length ? `<ol class="lt-comments">${task.comments.map(comment => `<li><div><strong>${esc(comment.by)}</strong> <time>${esc(when(comment.at))}</time></div><div class="md">${markdown(comment.text)}</div></li>`).join('')}</ol>` : `<p class="muted small">${t`No comments yet. Agents write here what they did and found.`}</p>`}
     <form class="lt-inline" data-lt-comment><textarea name="text" rows="2" placeholder="${t`Write a comment…`}" aria-label="${t`Write a comment`}"></textarea><button class="btn small">${t`Comment`}</button></form></section>`;
   const work = on?.agent ? `<p class="assigned"><span class="dot working"></span><strong>${esc(on.agent.name)}</strong> ${t`is working on this.`} <button class="btn small" data-open="run" data-id="${esc(on.run.id)}">${t`Open the work`}</button></p>`
     : task.assignee && agents.some(agent => agent.id === task.assignee) ? `<p class="lt-start"><button class="btn primary small" data-action="lt-start" data-id="${esc(task.id)}">${t`Start ${esc(agents.find(agent => agent.id === task.assignee).name)} on this`}</button></p>` : '';
-  const main = `<div class="lt-main"><textarea id="lt-title" class="lt-title" rows="1" maxlength="200" aria-label="${t`Task title`}">${esc(task.title)}</textarea>
-    ${work}<section class="lt-sec"><h3>${t`Description`}</h3><textarea id="lt-desc" class="lt-desc" placeholder="${t`What needs doing, and how to tell it is done.`}">${esc(task.description || '')}</textarea></section>${checklist}${evidenceHtml(ctx, task)}${links}${comments}</div>`;
-  return { title: `#${task.taskNumber} ${task.title}`, meta: t`Rex Desk task · ${task.statusName}`, top: true, feed: `<div class="page lt" data-lt="${esc(task.id)}">${main}${side}${del}</div>` };
+  const main = `<div class="lt-main">${taskTrack(ctx, task, 'steps')}${work}${lineBoxHtml(ctx, task)}${piecesHtml(ctx, task, tasks)}<section class="lt-sec"><h3>${t`Description`}</h3><textarea id="lt-desc" class="lt-desc" placeholder="${t`What needs doing, and how to tell it is done.`}">${esc(task.description || '')}</textarea></section>${checklist}${evidenceHtml(ctx, task)}${links}${comments}<details class="lt-sec tv-history"${ui.historyOpen?.[task.id] ? ' open' : ''} data-history="${esc(task.id)}"><summary>${t`History`}</summary>${taskTrack(ctx, task, 'events')}</details></div>`;
+  return { title: task.title, meta: task.projectSlug || t('Rex Desk task'), back: 'tasks', top: true, feed: `<div class="page lt" data-lt="${esc(task.id)}">${main}${side}${del}</div>` };
 }
 // After an add box is redrawn, the new box gets the cursor and anything typed while the page was saving.
 const keepTyping = (old, selector) => { const box = document.querySelector(selector); if (!box) return; if (box !== old && old.value) box.value = old.value; box.focus(); };
@@ -484,17 +536,18 @@ export function initLocalTasks(ctx) {
       delete ui.picks?.['lt-status']; await refresh({ full: true });
     }
   };
-  const filterPick = { 'task-filter-state': 'taskState', 'task-filter-agent': 'taskAgent', 'task-filter-priority': 'taskPriority' };
+  const filterPick = { 'task-filter-project': 'taskProject', 'task-filter-state': 'taskState', 'task-filter-agent': 'taskAgent', 'task-filter-priority': 'taskPriority' };
   document.addEventListener('change', event => {
     const id = event.target.id, value = event.target.value;
     if (id === 'lt-status') void save({ status: value });
     else if (id === 'lt-priority') void save({ priority: value });
-    else if (id === 'lt-assignee') void save({ assignee: value });
+    else if (id === 'lt-assignee') { const task = current(); if (task && value && !['done', 'backlog'].includes(task.status) && value !== task.assignee) void laneMove(ctx, task.id, { action: 'move', agent: value }); else void save({ assignee: value }); }
     else if (id === 'lt-project') void save({ project: value });
     else if (id === 'lt-due') void save({ dueDate: value });
     else if (id === 'task-add-project') ui.lastTaskProject = value;
+    else if (id === 'assign-agent' || id === 'assign-room') { const task = document.querySelector('[data-assign-task]')?.dataset.assignTask; if (task) { ui.assignPicks ||= {}; ui.assignPicks[task] = { ...ui.assignPicks[task], [id === 'assign-agent' ? 'agent' : 'room']: value }; } }
     else if (filterPick[id]) { ui[filterPick[id]] = value; ctx.render(); }
-    else if (id === 'lt-block-add' && value) { const task = current(); delete ui.picks?.['lt-block-add']; if (task) void save({ blockedBy: [...(task.blockedBy || []), value] }); }
+    else if (id === 'lt-block-add' && value) { const task = current(); if (task) void save({ blockedBy: [...(task.blockedBy || []), value] }); }
     else if (event.target.dataset.ltCheck !== undefined) { const task = current(); if (task) void save({ checklist: task.checklist.map((item, index) => index === Number(event.target.dataset.ltCheck) ? { ...item, done: event.target.checked } : item) }); }
   });
   document.addEventListener('focusout', event => {

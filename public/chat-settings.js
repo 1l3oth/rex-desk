@@ -3,6 +3,7 @@ import { seeThroughHere, solidSlider } from './see-through.js';
 import { t, languagePicker } from './i18n.js';
 import { pickerHtml } from '/chat-pick.js';
 import { noticeSettingsHtml } from '/chat-notices.js';
+import { signOutPhone } from '/chat-webpush.js';
 import { voicesFor, chosenVoice, setSpeechEngine } from '/chat-speak.js';
 import { loadFolders, foldersHtml, folderClick, startTour } from '/chat-tour.js';
 import { skeletonHtml } from '/chat-skeleton.js';
@@ -201,6 +202,30 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       ${details}
       ${['en', 'ko', 'km'].map(lang => field(t`Reading voice, ${{ en: t('English'), ko: t('Korean'), km: t('Khmer') }[lang]}`, `<select data-st-voice="${lang}"><option value="">${t`Natural voice (recommended)`}</option><optgroup label="${t`Natural voices`}">${(state.extra.neural?.[lang] || []).map(([id, label]) => `<option value="${esc(id)}" ${chosenVoice(lang) === id ? 'selected' : ''}>${esc(label)}</option>`).join('')}</optgroup>${(state.extra.voices?.[lang] || []).length ? `<optgroup label="${t`This computer's voices`}">${state.extra.voices[lang].map(voice => `<option value="${esc(voice.name)}" ${chosenVoice(lang) === voice.name ? 'selected' : ''}>${esc(voice.name)}</option>`).join('')}</optgroup>` : ''}</select>`, lang === 'en' ? t("For the speaker button on agent messages. Natural voices are Microsoft's Edge voices (the same studybook uses): the text is sent to Microsoft to be read. This computer's voices stay on this computer.") : '')).join('')}`;
   };
+  // The free on-computer voice, at the top of Jev and voice: the place the voice messages send people to. Install starts here,
+  // with its progress; the engine choice and compare stay under Advanced.
+  const voiceRow = () => {
+    const info = state.extra.voiceEngines, local = info?.local || {};
+    const p = local.progress;
+    const value = !info ? `<span class="muted">${t`Checking…`}</span>`
+      : local.supported === false ? `<span class="muted">${t`Not available on this computer.`}</span>`
+      : info.available?.local ? `<span>${t`Installed`}</span>`
+      : local.installing ? `<span class="muted">${!p ? t`Downloading… You can keep working.` : p.sizeMB ? t`Downloading ${p.index} of ${p.total}: ${Math.round(p.receivedMB)} of ${Math.round(p.sizeMB)} MB… You can keep working.` : t`Downloading ${p.index} of ${p.total}… You can keep working.`}</span>`
+      : `<button type="button" class="btn small" data-st-voice-install>${t`Install (${local.downloadMB || 1900} MB download)`}</button>`;
+    const failed = info && !info.available?.local && !local.installing && local.error ? `<span class="error-text">${t`Install failed: ${esc(local.error)}. `}</span>` : '';
+    return `<div class="st-field st-voice"><span>${t`Voice on this computer`}</span><div class="st-voice-ctl">${value}</div><small>${failed}${t`Free and offline, Khmer included. Turns what you say into words for the mic and Voice mode.`}</small></div>`;
+  };
+  let voiceTimer = 0;
+  const watchVoice = () => {
+    if (voiceTimer) return;
+    voiceTimer = setInterval(async () => {
+      if (!document.body.contains(back)) { clearInterval(voiceTimer); voiceTimer = 0; return; }
+      const info = await api('/voice/engines').catch(() => null); if (!info) return;
+      state.extra.voiceEngines = info;
+      if (!info.local?.installing) { clearInterval(voiceTimer); voiceTimer = 0; if (info.available?.local) toast(t('Voice on this computer is installed.')); }
+      jevDraw();
+    }, 2000);
+  };
   const jevStatus = () => {
     if (config().control?.enabled === false) return t('Off. Jev does nothing until you turn it on.');
     const claude = ui.accounts?.claude?.profiles?.some(item => item.loggedIn);
@@ -281,8 +306,9 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       ${field(t('New agents and chats start in'), `<select name="defaultMode">${[['bypassPermissions', t('Dangerous: run everything without asking')], ['auto', t('Auto: safe steps run, risky ones ask')], ['acceptEdits', t('Accept edits: edit files freely, ask before commands')], ['manual', t('Ask first: ask before each step')], ['plan', t('Plan: plan only, change nothing')]].map(([value, label]) => `<option value="${value}" ${(config().defaultMode || 'bypassPermissions') === value ? 'selected' : ''}>${label}</option>`).join('')}</select>`, t('Used when you have not picked a mode for a chat. An AI without that mode asks first instead. You can still change the mode under the message box.'))}
       ${check('autonomy', config().autonomy !== false, t('Let agents act on their own'), t('They start work and open draft pull requests without asking you each time. Nothing is ever merged. Off: they ask first.'))}
       ${check('showChanges', config().showChanges !== false, t('Show code changes after each change'), t('After an agent changes code, it makes a page of the change with plain notes and asks you to OK it. With a code reviewer on the team, it asks after the reviewer approves.'))}
+      ${check('showTaskProgress', config().showTaskProgress !== false, t('Show task progress at the top'), t('While an agent works on a task, a small pill at the top shows which step the task is on. Open it to see the full track and what the agent is doing right now. Off: the pill stays hidden.'))}
       ${check('saver', config().saver !== false, t('Save my Claude usage'), t('Room chat and Away mode check-ins run on Sonnet, which uses much less of your Claude plan. Code changes, personal chats and Rex Agent keep the model you chose. An agent with its own model always uses it.'))}
-      ${field(t('Start a fresh chat at'), `<select name="handoffTokens">${[[150000, '150k'], [200000, '200k'], [300000, '300k'], [0, t('Off')]].map(([value, label]) => `<option value="${value}"${Number(config().handoffTokens ?? 200000) === value ? ' selected' : ''}>${label}</option>`).join('')}</select>`, t('When a chat holds this many tokens, the agent writes a short handoff and carries on in a fresh chat. Every step re-sends the whole chat, so smaller uses much less of your plan.'))}
+      ${field(t('Compact a chat at'), `<select name="handoffTokens">${[[80000, '80k'], [120000, '120k'], [150000, '150k'], [200000, '200k'], [300000, '300k'], [0, t('Off')]].map(([value, label]) => `<option value="${value}"${Number(config().handoffTokens ?? 120000) === value ? ' selected' : ''}>${label}</option>`).join('')}</select>`, t('After a reply, a chat holding this many tokens is shortened in place and stays the same chat (Claude and Codex). Smaller uses less of your plan. Off: never.'))}
       ${browserFieldHtml()}
       <h3>${t`Agent Reach`}</h3><p class="muted">${t`Lets agents read these sites without signing in. It downloads the first time an agent needs it, after you say yes in Needs you.`}</p>
       ${[['youtube', t('YouTube'), t('Video details, search and subtitles.')], ['github', t('GitHub'), t('Repositories, issues and pull requests.')], ['reddit', t('Reddit'), t('Public posts only. Reddit often blocks reading without a sign-in.')], ['web', t('Web pages'), t('Any public page as plain text, read through the Jina reader service.')]]
@@ -331,6 +357,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       ${check('control.agents', config().control?.agents, t('Let agents control this computer too'))}
       ${(config().control?.allow || []).length ? `<div class="st-field"><span>${t`Done without asking`}</span><div class="st-chips">${config().control.allow.map(action => `<span class="st-chip">${esc(ASKS[action] || action.replaceAll('_', ' '))}<button type="button" class="ag-x" data-st-allow-off="${esc(action)}" aria-label="${t`Ask again before this`}">×</button></span>`).join('')}</div><small>${t`Press × to have Jev ask you again first. "Yes, always" on a Jev question adds one here.`}</small></div>` : ''}
       ${field(t('Voice language'), `<select name="control.language">${LANGS.map(([value, label]) => `<option value="${value}" ${(config().control?.language || 'en') === value ? 'selected' : ''}>${label}</option>`).join('')}</select>`)}
+      ${voiceRow()}
       <details class="st-adv st-adv-top"><summary>${t`Advanced`}</summary><div class="st-adv-body">
       <h3>${t`OpenRouter`}</h3>
       ${field(t('OpenRouter key'), `<input type="password" name="jev.apiKey" autocomplete="off" spellcheck="false" placeholder="${config().jev?.hasKey ? t('Saved. Paste a new key to replace it.') : 'sk-or-…'}">`, t('Optional. For issue ranking and the Gemini voice engine. Kept locked on this computer and sent only to OpenRouter.'))}
@@ -375,6 +402,9 @@ export function openSettings(ctx, section = 'general', extra = {}) {
     queueMicrotask(() => { back.dataset.section = state.section; const panel = back.querySelector('.st-panel'); if (panel && keep) panel.scrollTop = keep; const nav = back.querySelector('.st-nav'); if (nav && keepNav) nav.scrollTop = keepNav; });
     // A redraw of the same section keeps the details blocks the person opened.
     const openDetails = back.dataset.section === state.section ? [...back.querySelectorAll('.st-panel details')].map(item => item.open) : [];
+    // The project folder box keeps what was typed, with its cursor, through any redraw (GitHub answering, a sign-in being
+    // waited on every 2 s). A successful Add empties it before its redraw.
+    const pathBox = back.querySelector('[data-st-repo-path]'), typed = pathBox?.value || '', typing = pathBox && document.activeElement === pathBox ? [pathBox.selectionStart, pathBox.selectionEnd, pathBox.selectionDirection] : null;
     const title = (SECTIONS.find(([id]) => id === state.section) || [])[1] || t('Settings');
     back.innerHTML = `<form class="settings-pop${state.list ? ' st-listing' : ' st-open'}" aria-label="${t`Settings`}"><nav class="st-nav"><div class="st-navhead"><h1>${t`Settings`}</h1><button type="button" class="st-done" data-st-close>${t`Done`}</button></div><button type="button" class="st-guide-btn" data-st-show-all><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg>${t`Take the tour`}</button>${GROUPS.map(([group, ids]) => `<div class="st-group" role="group" aria-label="${group}"><span class="st-glabel" aria-hidden="true">${group}</span>${ids.map(id => SECTIONS.find(([key]) => key === id)).filter(Boolean).map(([id, label, hint]) => `<button type="button" class="${state.section === id && !state.list ? 'on' : ''}" data-st-section="${id}">${stIcon(id)}<span class="st-nl"><b>${label}</b><small>${hint}</small></span><svg class="st-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`).join('')}</div>`).join('')}<div class="st-group"><button type="button" data-st-go="devices" data-st-section-link>${stIcon('devices')}<span class="st-nl"><b>${t`Devices`}</b></span></button></div></nav>
       <div class="st-body"><div class="st-mhead"><button type="button" class="st-back" data-st-back aria-label="${t`Back to Settings`}"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg><span>${t`Settings`}</span></button><b>${esc(title)}</b></div><div class="st-panel" data-st-panel>${sectionHtml()}</div>
@@ -382,6 +412,8 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       <button type="button" class="st-x" data-st-close aria-label="${t`Close settings`}">×</button></form>`;
     groupPanel(back.querySelector('[data-st-panel]'));
     back.querySelectorAll('.st-panel details').forEach((item, index) => { if (openDetails[index]) item.open = true; });
+    const newBox = typed || typing ? back.querySelector('[data-st-repo-path]') : null;
+    if (newBox) { newBox.value = typed; if (typing) { newBox.focus({ preventScroll: true }); try { newBox.setSelectionRange(...typing); } catch { /* not a text box */ } } }
   };
   // System Settings style: after each draw, the rows under a heading are wrapped in one rounded group, so rows read as a list with thin dividers.
   const groupPanel = panel => {
@@ -413,7 +445,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
     const base = JSON.parse(JSON.stringify(config())), v = values(), next = { ...base };
     let autostart = null;
     if (has('general')) { next.name = v.name; window.rexTheme?.set(v.theme); autostart = checked('autostart'); }
-    if (has('agents')) Object.assign(next, { defaultMode: v.defaultMode, reportToOrbit: back.querySelector('[name="reportToOrbit"]') ? checked('reportToOrbit') : Boolean(base.reportToOrbit), saver: checked('saver'), showChanges: checked('showChanges'), handoffTokens: Number(v.handoffTokens ?? base.handoffTokens ?? 200000), autonomy: checked('autonomy'), agentBrowser: v.agentBrowser || base.agentBrowser || 'obscura', agentReach: Object.fromEntries(['youtube', 'github', 'reddit', 'web'].map(id => [id, back.querySelector(`[name="reach.${id}"]`) ? checked(`reach.${id}`) : (base.agentReach || {})[id] !== false])) });
+    if (has('agents')) Object.assign(next, { defaultMode: v.defaultMode, reportToOrbit: back.querySelector('[name="reportToOrbit"]') ? checked('reportToOrbit') : Boolean(base.reportToOrbit), saver: checked('saver'), showChanges: checked('showChanges'), showTaskProgress: checked('showTaskProgress'), handoffTokens: Number(v.handoffTokens ?? base.handoffTokens ?? 200000), autonomy: checked('autonomy'), agentBrowser: v.agentBrowser || base.agentBrowser || 'obscura', agentReach: Object.fromEntries(['youtube', 'github', 'reddit', 'web'].map(id => [id, back.querySelector(`[name="reach.${id}"]`) ? checked(`reach.${id}`) : (base.agentReach || {})[id] !== false])) });
     if (has('accounts') && back.querySelector('#st-model')) next.models = { ...base.models, claude: back.querySelector('#st-model').value };
     if (has('projects') && back.querySelector('[name="branchPrefix"]')) next.branchPrefix = v.branchPrefix;
     if (has('projects')) next.repositories = base.repositories.map((repo, index) => ({ ...repo, ...Object.fromEntries(['baseBranch', 'targetBranch', 'setupCommand', 'devCommand', 'testCommand', 'workFolder', 'push'].map(key => [key, v[`repo.${index}.${key}`] ?? repo[key]])) }));
@@ -484,6 +516,12 @@ export function openSettings(ctx, section = 'general', extra = {}) {
         try { const result = await api('/jev/prioritize', { method: 'POST', data: { force: event.shiftKey } }); await refresh(); toast(result.failed ? t`Jev rated ${result.done - result.failed} of ${result.total}; ${result.failed} failed: ${result.error}` : result.total ? (result.total === 1 ? t`Jev rated ${result.total} issue.` : t`Jev rated ${result.total} issues.`) : t('Every issue is already rated. Shift-click to check them all again.'), Boolean(result.failed)); }
         finally { state.extra.ranking = false; draw(); } return;
       }
+      if (target.closest('[data-st-voice-install]')) {
+        target.closest('[data-st-voice-install]').disabled = true;
+        try { const local = await api('/voice/install', { method: 'POST', data: {} }); state.extra.voiceEngines = { ...(state.extra.voiceEngines || {}), local }; watchVoice(); }
+        catch (error) { toast(error.message, true); }
+        draw(); return;
+      }
       if (target.closest('[data-st-schedule-run]')) {
         state.extra.scheduling = true; draw();
         try { const result = await api('/schedule/run', { method: 'POST' }); toast(result.state === 'started' ? (result.issues === 1 ? t`Started Rex Agent on ${result.issues} new issue.` : t`Started Rex Agent on ${result.issues} new issues.`) : result.reason, result.state !== 'started'); await refresh(); }
@@ -496,7 +534,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       }
       const open = target.closest('[data-st-open]'); if (open) { flushSave(); back.remove(); document.body.insertAdjacentHTML('beforeend', `<button hidden data-action="${open.dataset.stOpen === 'accounts' ? 'accounts' : open.dataset.stOpen === 'sources' ? 'task-connect' : 'st-voice'}" id="st-opener"></button>`); document.getElementById('st-opener').click(); document.getElementById('st-opener')?.remove(); return; }
       const go = target.closest('[data-st-go]'); if (go) { flushSave(); back.remove(); ctx.open(go.dataset.stGo); return; }
-      if (target.closest('[data-st-signout]')) { if (!await askConfirm(t('Sign out of Rex Desk on this computer? Running agents of this account stop.'))) return; await api('/auth/logout', { method: 'POST', data: {} }); location.href = '/signin'; return; }
+      if (target.closest('[data-st-signout]')) { if (!await askConfirm(t('Sign out of Rex Desk on this computer? Running agents of this account stop.'))) return; await signOutPhone(api); await api('/auth/logout', { method: 'POST', data: {} }); location.href = '/signin'; return; }
       const allowOff = target.closest('[data-st-allow-off]'); if (allowOff) { await api('/computer/allow', { method: 'POST', data: { actions: [allowOff.dataset.stAllowOff], on: false } }); await refresh(); draw(); return; }
       if (target.closest('[data-st-account]')) {
         // One click: the Rex Desk sign-in opens in the browser; the account service then makes the person's database and this computer connects to it.
@@ -514,7 +552,8 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       }
       if (target.closest('[data-st-account-out]')) {
         if (!await askConfirm(t('Sign this computer out of your Rex Desk account? The backup keeps working for up to 30 days, then stops until you sign in again.'))) return;
-        await api('/database/account-signout', { method: 'POST' }); toast(t('Signed out of your Rex Desk account on this computer.')); await refresh(); draw(); return;
+        const phone = await signOutPhone(api);
+        await api('/database/account-signout', { method: 'POST' }); toast(phone.left || t('Signed out of your Rex Desk account on this computer.'), Boolean(phone.left)); await refresh(); draw(); return;
       }
       if (target.closest('[data-st-plan-signin]')) {
         try { const { url } = await api('/net/sign-in', { method: 'POST' }); if (url) window.open(url, '_blank', 'noopener'); toast(t('Finish signing in in the browser. Your plan shows here by itself.')); const until = Date.now() + 5 * 60000; const look = async () => { const data = await api('/billing').catch(() => null); if (data?.signedIn) { state.extra.billing = data; draw(); return; } if (Date.now() < until) setTimeout(look, 3000); }; setTimeout(look, 3000); }
@@ -567,6 +606,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
         }
         const found = await api('/repositories/inspect', { method: 'POST', data: { path: folder } });
         ui.snap.config = await api('/config', { method: 'PUT', data: { ...config(), repositories: [...config().repositories, { name: found.name, path: found.path, ...(found.git === false ? { plain: true } : { baseBranch: found.preferredBranch || 'develop', targetBranch: found.preferredBranch || 'develop' }) }] } });
+        const box = back.querySelector('[data-st-repo-path]'); if (box) box.value = '';
         await refresh(); toast(t`Added ${found.name}.`); draw(); return;
       }
     } catch (error) { toast(error.message, true); }
@@ -651,6 +691,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
   // A background answer redraws the Jev tab only when no edit is waiting to save; otherwise the redraw waits until that save has read the fields.
   const jevDraw = () => { if (!has('jev') || !document.body.contains(back)) return; if (pendingSave) { jevLater = true; return; } draw(); };
   if (has('jev') && !ui.accounts) void api('/agents').then(list => { ui.accounts ||= list; jevDraw(); }).catch(() => {});
+  void api('/voice/engines').then(info => { state.extra.voiceEngines = info; if (info?.local?.installing) watchVoice(); jevDraw(); }).catch(() => {});
   void api('/computer').then(info => { state.extra.anywhere = info.anywhere; jevDraw(); }).catch(() => {});
   void takeTts(() => api('/speak/engine')).then(status => { if (status) jevDraw(); }).catch(() => {});
   void api('/speak/voices').then(neural => { state.extra.neural = neural; keepVoiceLists(neural); jevDraw(); }).catch(() => {});

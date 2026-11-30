@@ -8,6 +8,11 @@ import { stopTree } from './processes.js';
 // Gemini through Google's own Antigravity CLI (agy), signed in with the person's Google account. Rex Desk talks to it over the
 // Agent Client Protocol (agy acp: JSON-RPC on stdio) and never reads, copies or stores the Google sign-in.
 
+// Windows: agy starts its own background updater, which then runs "agy --version" with no console, and Windows opens a
+// terminal window for it while Rex Desk is open. So no agy that Rex Desk starts runs that updater (agy opened by the
+// person in their own terminal still updates itself). A value the person set is kept.
+if (process.platform === 'win32') process.env.AGY_CLI_DISABLE_AUTO_UPDATE ||= 'true';
+
 // Where agy lives: the REX_AGY_PATH override, any PATH folder, or the folders its installers use. A Rex Desk server started
 // before agy was installed has an older PATH, so the install folders are searched directly too.
 export function agyCommand(env = process.env) {
@@ -22,8 +27,9 @@ export function agyCommand(env = process.env) {
 }
 
 // The Rex Desk tools reach agy through its own MCP list (it ignores servers handed over in the session), installed once from Setup.
-export function antigravityMcpInstalled(home = os.homedir()) {
-  try { return Boolean(JSON.parse(readFileSync(path.join(home, '.gemini', 'config', 'mcp_config.json'), 'utf8')).mcpServers?.rex_desk); } catch { return false; }
+export function antigravityMcpInstalled(home = os.homedir(), profile = '') {
+  const geminiDir = profile ? path.join(profile, '.gemini') : path.join(home, '.gemini');
+  try { return Boolean(JSON.parse(readFileSync(path.join(geminiDir, 'config', 'mcp_config.json'), 'utf8')).mcpServers?.rex_desk); } catch { return false; }
 }
 
 // Signed in when agy can list the account's models; the list is the proof, nothing is read from the sign-in itself.

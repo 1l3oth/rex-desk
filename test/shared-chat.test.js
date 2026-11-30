@@ -70,6 +70,33 @@ test('an agent has one chat on both computers: the whole history arrives, and a 
   assert.equal(texts(b.store, runId).at(-1), 'a answers');
 });
 
+test('the mode picked on the other computer reaches the agent: a Codex chat set to Dangerous there runs without asking here', async () => {
+  const { a, b, records } = account();
+  const dara = a.desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
+  await a.desk.specialistTurn(dara.id, { prompt: 'Fix the refund bug' });
+  const runId = a.store.get('specialist', dara.id).runId;
+  await idle(a.desk, runId);
+  // As after switching a Claude chat in Auto to Codex: no mode kept, so the agent's computer falls back to its own default.
+  a.store.put('run', runId, { ...a.store.get('run', runId), provider: 'codex', permissionMode: '', sessionId: '' });
+  // The AI check before a turn reads the real Codex history; it is not what this test is about.
+  a.desk.codexThread = () => 'here';
+  const modes = [], make = a.desk.runnerFactory;
+  a.desk.runnerFactory = options => { modes.push(options.run.permissionMode); return make(options); };
+  const send = async input => {
+    a.desk.peers.copyChat(runId); records(b, a);
+    await b.desk.peers.chatAction(b.desk.peers.chatCopy(runId), 'say', input);
+    const before = modes.length;
+    records(a, b); await a.desk.peers.pullChats();
+    await waitFor(() => modes.length > before); await idle(a.desk, runId);
+    return modes.at(-1);
+  };
+  assert.equal(await send({ text: 'one' }), 'manual', 'nobody picked: Codex has no Auto, so it asks');
+  assert.equal(await send({ text: 'two', provider: 'codex', permissionMode: 'bypassPermissions' }), 'bypassPermissions');
+  assert.equal(await send({ text: 'three' }), 'bypassPermissions', 'the chat keeps the pick');
+  assert.equal(await send({ text: 'four', provider: 'codex', permissionMode: 'manual' }), 'manual', 'Workspace still asks');
+  assert.equal(await send({ text: 'five', provider: 'claude', permissionMode: 'bypassPermissions' }), 'manual', 'a mode picked for another AI is not applied');
+});
+
 test('a message that waited more than a day is not acted on late, and the chat says why', async () => {
   const { a, b, records } = account();
   const dara = a.desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
@@ -175,14 +202,14 @@ test('a reply written after the other computer read past it still arrives: a clo
   try { a.store.event(runId, 'agent-text', { text: 'Fixed after the clock went back.' }, true); } finally { Date.now = realNow; }
   await b.desk.peers.pullChats();
   assert.equal(texts(b.store, runId).at(-1), 'Fixed after the clock went back.', 'a stamp never goes below one already read');
-  // A message another computer stamped long before it reached the cloud: the hourly second look brings it in.
+  // A message another computer stamped long before it reached the cloud: the safety look at the last day (every 6 h) brings it in.
   const late = { uid: `${a.store.nodeId}.999.late`, run_id: runId, kind: 'agent-text', visible: 1, value: JSON.stringify({ text: 'Uploaded late.' }), created_at: new Date().toISOString(), v: `${(Date.now() - 3600000).toString(36).padStart(9, '0')}.0000.${a.store.nodeId}`, node: a.store.nodeId, deleted: 0 };
   hub.chat.set(late.uid, late);
   await b.desk.peers.pullChats();
   assert.ok(!texts(b.store, runId).includes('Uploaded late.'), 'the usual two-minute look back does not reach it');
-  b.desk.peers.save({ chatDeepAt: Date.now() - 2 * 3600000 });
+  b.desk.peers.save({ chatDeepAt: Date.now() - 7 * 3600000 });
   await b.desk.peers.pullChats();
-  assert.equal(texts(b.store, runId).filter(text => text === 'Uploaded late.').length, 1, 'the hourly look at the last day brings it, once');
+  assert.equal(texts(b.store, runId).filter(text => text === 'Uploaded late.').length, 1, 'the look at the last day brings it, once');
   await b.desk.peers.pullChats();
   assert.equal(texts(b.store, runId).filter(text => text === 'Uploaded late.').length, 1);
 });
@@ -218,6 +245,137 @@ test('the hourly second look at the last day goes on from where its 40 pages sto
   assert.ok(peers.settings().chatDeepAt > 0); assert.equal(peers.settings().chatDeepFrom, '', 'done once it reached the newest row');
   asked.length = 0; await peers.pullChats();
   assert.equal(asked.length, 1, 'then the usual short look back');
+});
+
+// A note's hint below the read position, read by the real loop (Peers.start) against a stand-in cloud (L88 review).
+function hinted(count) {
+  const { b } = account(), peers = b.desk.peers, start = Date.now() - 3600000;
+  const stamp = i => `${(start + i * 10).toString(36).padStart(9, '0')}.0000.other`;
+  const rows = Array.from({ length: count }, (_, i) => ({ uid: `u${i}`, v: stamp(i) })), asked = [], got = new Set();
+  b.store.applyChatEvents = list => { for (const row of list) got.add(row.uid); return list.length; };
+  peers.save({ chatNode: peers.self.id, chatRead: 2, chatAt: stamp(count - 1), chatSettled: stamp(count - 1), chatDeepAt: Date.now(), chatDeepFrom: '' });
+  peers.moreMs = 30; peers.timers.set('chat', Date.now() + 600000); peers.timers.set('turso', Date.now() + 600000);
+  return { b, peers, stamp, rows, asked, got, page: since => rows.filter(row => row.v > since).slice(0, 500) };
+}
+
+test("a note's hint stays past the page limit: the next look goes on from where it stopped, not from the hint, until the newest row (L88 review)", async () => {
+  const { b, peers, stamp, asked, got, page } = hinted(25000);
+  b.store.cloud.pullChat = async since => { asked.push(since); return page(since); };
+  (peers.due ||= {}).chat = stamp(0);
+  peers.start();
+  try {
+    await waitFor(() => !('chat' in peers.due));
+    assert.equal(got.size, 25000, 'every row from the hint on, also past the first 40 pages');
+    assert.equal(asked.length, 51, 'no page read twice: 40, then 11 more from where it stopped');
+    assert.equal(new Set(asked).size, asked.length);
+  } finally { peers.stop(); }
+});
+
+test("a note's hint stays while the cloud is not there, and its rows are read once it is back (L88 review)", async () => {
+  const { b, peers, stamp, asked, got, page } = hinted(10);
+  let down = 2;
+  b.store.cloud.pullChat = async since => { asked.push(since); if (down > 0) { down--; return null; } return page(since); };
+  (peers.due ||= {}).chat = stamp(2);
+  peers.start();
+  try {
+    await waitFor(() => got.size === 8);
+    assert.deepEqual([...got].sort(), ['u2', 'u3', 'u4', 'u5', 'u6', 'u7', 'u8', 'u9']);
+    assert.ok(asked.length >= 3, 'tried again after each look the cloud did not answer');
+    await waitFor(() => !('chat' in peers.due));
+  } finally { peers.stop(); }
+});
+
+test('more rows than one look reads, all in one millisecond: each look goes on strictly after the last row read, and every row is read once (L88 review)', async () => {
+  const { b, peers, asked } = hinted(1);
+  const at = (Date.now() - 3600000).toString(36).padStart(9, '0'), version = i => `${at}.${i.toString(36).padStart(4, '0')}.other`;
+  const chat = Array.from({ length: 25000 }, (_, i) => ({ uid: `u${i}`, v: version(i) })), shared = Array.from({ length: 25000 }, (_, i) => ({ kind: 'roommsg', id: `m${i}`, deleted: false, value: null, v: version(i) }));
+  const applied = { chat: 0, shared: 0 }, seen = { chat: new Set(), shared: new Set() }, sharedAsked = [];
+  b.store.cloud.pullChat = async since => { asked.push(since); return chat.filter(row => row.v > since).slice(0, 500); };
+  b.store.cloud.pullShared = async since => { sharedAsked.push(since); return shared.filter(row => row.v > since).slice(0, 400); };
+  b.store.applyChatEvents = list => { for (const row of list) { applied.chat++; seen.chat.add(row.uid); } return list.length; };
+  peers.applyAll = list => { for (const row of list) { applied.shared++; seen.shared.add(row.id); } };
+  peers.save({ chatAt: version(24999), chatSettled: version(24999), tursoAt: parseInt(at, 36), tursoNode: peers.self.id, tursoSettled: version(24999) });
+  peers.due = { chat: version(0), shared: version(0) };
+  peers.start();
+  try {
+    await waitFor(() => !('chat' in peers.due) && !('shared' in peers.due));
+    assert.equal(seen.chat.size, 25000); assert.equal(applied.chat, 25000, 'each chat row once');
+    assert.equal(seen.shared.size, 25000); assert.equal(applied.shared, 25000, 'each shared record once');
+    assert.equal(new Set(asked).size, asked.length); assert.equal(new Set(sharedAsked).size, sharedAsked.length, 'no page read twice');
+  } finally { peers.stop(); }
+  // A hint at or past a look's place leaves the place as it is; only one below it rewinds the look, to that hint.
+  peers.cursor = { chat: version(20000) }; peers.due = { chat: version(0) };
+  peers.hint('chat', version(22000));
+  assert.deepEqual([peers.cursor.chat, peers.due.chat], [version(20000), version(0)]);
+  peers.hint('chat', version(100));
+  assert.equal(peers.cursor.chat, undefined); assert.equal(peers.due.chat, version(100));
+});
+
+test('the shared records look says when the cloud did not answer and when it stopped at its page limit (L88 review)', async () => {
+  const { b, peers } = hinted(1);
+  peers.applyAll = () => {};
+  b.store.cloud.pullShared = async () => null;
+  assert.equal(await peers.pullTurso(), false, 'not reached: not done');
+  let next = Date.now() - 3600000;
+  b.store.cloud.pullShared = async () => Array.from({ length: 400 }, () => ({ kind: 'roommsg', id: String(next), deleted: false, value: null, v: `${(next++).toString(36).padStart(9, '0')}.0000.other` }));
+  const answer = await peers.pullTurso();
+  assert.equal(answer.done, false, 'stopped at 50 pages');
+  assert.ok(answer.next, 'with where it stopped');
+});
+
+// One look going on after its page limit (an exact place saved), and a note with a newly uploaded row. Through the real loop
+// (Peers.start) against a stand-in cloud, for chat and shared records at once. Returns what went wrong, or '' (L88 review).
+async function lookAndNote({ outcome, when, where }) {
+  const { b } = account(), peers = b.desk.peers, T = Date.now() - 3600000;
+  const version = (i, tag = 'other') => `${(T + i).toString(36).padStart(9, '0')}.0000.${tag}`;
+  const k = 10, count = outcome === 'page limit' ? k + 1 + 21000 : 60, place = version(k);
+  // The new row: below the place, right at it (the note names the place itself), or after the newest row.
+  const fresh = where === 'below' ? version(k - 5, 'otherb') : where === 'at' ? version(k, 'otherz') : version(count + 10);
+  const hint = where === 'at' ? place : fresh;
+  const cloud = {}, seen = {}, first = {};
+  for (const part of ['chat', 'shared']) { cloud[part] = Array.from({ length: count }, (_, i) => version(i)); seen[part] = new Set(); first[part] = true; }
+  const arrive = part => { if (!cloud[part].includes(fresh)) { cloud[part].push(fresh); cloud[part].sort(); } peers.hint(part, hint); };
+  const answer = async (part, since, size) => {
+    if (first[part]) {
+      first[part] = false;
+      if (when === 'during') arrive(part);
+      if (outcome === 'failed') throw new Error('fetch failed');
+      if (outcome === 'cloud unavailable') return null;
+      if (outcome === 'timed out') { await new Promise(resolve => setTimeout(resolve, 900)); return null; }
+    }
+    const list = cloud[part]; let low = 0, high = list.length;
+    while (low < high) { const middle = (low + high) >> 1; if (list[middle] > since) high = middle; else low = middle + 1; }
+    return list.slice(low, low + size);
+  };
+  b.store.cloud.pullChat = async since => (await answer('chat', since, 500))?.map(v => ({ uid: v, v })) ?? null;
+  b.store.cloud.pullShared = async since => (await answer('shared', since, 400))?.map(v => ({ kind: 'roommsg', id: v, deleted: false, value: null, v })) ?? null;
+  b.store.applyChatEvents = list => { for (const row of list) seen.chat.add(row.v); return list.length; };
+  peers.applyAll = list => { for (const row of list) seen.shared.add(row.v); };
+  peers.save({ chatNode: peers.self.id, chatRead: 2, chatAt: place, chatSettled: '', chatDeepAt: Date.now(), chatDeepFrom: '', tursoAt: T + k, tursoNode: peers.self.id, tursoSettled: '' });
+  peers.cursor = { chat: place, shared: place }; peers.due = { chat: version(0), shared: version(0) };
+  peers.moreMs = 20; peers.stepMs = 300; peers.timers.set('chat', Date.now() + 600000); peers.timers.set('turso', Date.now() + 600000);
+  if (when === 'before') { arrive('chat'); arrive('shared'); }
+  peers.start();
+  try {
+    const settled = () => ['chat', 'shared'].every(part => !(part in peers.due) && !peers.cursor[part] && !peers.reading?.[part]);
+    for (let wait = 0; wait < 600 && !settled(); wait++) await new Promise(resolve => setTimeout(resolve, 25));
+    if (!settled()) return 'never finished';
+    const missing = ['chat', 'shared'].filter(part => cloud[part].some(v => (v > place || v === fresh) && !seen[part].has(v)));
+    return missing.length ? `missed rows in ${missing.join(' and ')}` : '';
+  } finally { peers.stop(); }
+}
+
+test('every outcome of a look, with a note before or during it below, at or after its place: no row is missed and it finishes, for chat and shared records (L88 review)', async () => {
+  const cases = [];
+  for (const outcome of ['reached the end', 'page limit', 'failed', 'timed out', 'cloud unavailable'])
+    for (const when of ['before', 'during']) for (const where of ['below', 'at', 'after']) cases.push({ outcome, when, where });
+  const wrong = [];
+  for (let start = 0; start < cases.length; start += 10) {
+    const batch = cases.slice(start, start + 10);
+    const answers = await Promise.all(batch.map(lookAndNote));
+    batch.forEach((item, index) => { if (answers[index]) wrong.push(`${item.outcome}, note ${item.when}, hint ${item.where} the place: ${answers[index]}`); });
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test('a different file already under the same upload name is never given out as the arriving one (L27)', () => {

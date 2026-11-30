@@ -8,7 +8,8 @@ import path from 'node:path';
 import { createApp } from '../src/server.js';
 import { Store } from '../src/store.js';
 import { TursoSync } from '../src/turso.js';
-import { accountSignIn } from '../src/rexdesk-account.js';
+import { accountSignIn, AccountLink } from '../src/rexdesk-account.js';
+import { existsSync } from 'node:fs';
 
 const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const passphrase = 'correct horse battery';
@@ -298,6 +299,32 @@ test('on a new computer the Rex Desk sign-in finds the backup, and its passphras
   } finally { await second.close(); }
 });
 
+test('a sign-in picture still downloading when the person logs out is thrown away, so it never rewrites the cache for a signed-out account', async () => {
+  const dir = temporary('avatar-logout');
+  const store = { directory: dir, encrypt: text => text, decrypt: text => text };
+  const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+  // A download the test holds open, so it can log out mid-flight and then let it finish.
+  let release; const gate = new Promise(resolve => { release = resolve; });
+  const fetcher = async () => { await gate; return { ok: true, headers: { get: () => 'image/png' }, arrayBuffer: async () => pngBytes.buffer.slice(0) }; };
+  const link = new AccountLink(store, { fetcher });
+  link.saved = { token: 't', user: { id: 'u1', image: 'https://pics.test/u1.png' } };
+
+  const download = link.refreshAvatar();
+  // The person logs out while the picture is still coming down (the closeSession forget path, which clears the avatar).
+  link.clearAvatar();
+  release();
+  await download;
+  assert.equal(link.avatar, '', 'the in-memory picture stays empty after logout');
+  assert.equal(existsSync(link.avatarFile), false, 'the finished download wrote nothing to the cache');
+
+  // Sanity: with no logout, the same download does cache the picture.
+  const ok = new AccountLink(store, { fetcher: async () => ({ ok: true, headers: { get: () => 'image/png' }, arrayBuffer: async () => pngBytes.buffer.slice(0) }) });
+  ok.saved = { token: 't', user: { id: 'u1', image: 'https://pics.test/u1.png' } };
+  await ok.refreshAvatar();
+  assert.match(ok.avatar, /^data:image\/png;base64,/, 'a download that finishes while signed in is cached');
+  assert.equal(existsSync(ok.avatarFile), true);
+});
+
 test('the sign-in screen can go straight to Google or GitHub; anything else gets the account page', async () => {
   const { accountSignIn: start } = await import('../src/rexdesk-account.js');
   for (const [provider, expected] of [['google', 'google'], ['github', 'github'], ['', null], ['evil', null]]) {
@@ -370,4 +397,33 @@ test('a picture and a 10 MB recording an agent shared on one computer open on th
     const gone = await visitor(`/api/files/open?path=${encodeURIComponent(there('3-never-uploaded.webm'))}`);
     assert.notEqual(gone.status, 200); assert.match(gone.body.error, /^3-never-uploaded\.webm was made on your other computer and could not be fetched/);
   } finally { await home.close(); await work?.close(); }
+});
+
+// The installed app passes no address for the account service: it must use the built-in one. (Every other test passes one,
+// which hid that the built-in address was never imported and no real answer was ever sent.)
+test('with no address passed in, the welcome answers go to the built-in account service', async () => {
+  const sent = [];
+  const app = await accountApp(temporary('survey-built-in'), { cloudClientFactory: fakeTurso().clientFactory, accountFetcher: async (url, options) => { sent.push(`${options?.method || 'GET'} ${url}`); return new Response('{}', { status: 200 }); } });
+  try {
+    const person = browser(app);
+    await person('/api/auth/create', { method: 'POST', data: { email: 'person@example.com', passphrase } });
+    app.store.cloud.account.save({ token: 'key', user: { id: 'u1', email: 'person@example.com' } }, {});
+    app.store.put('survey', 'main', { age: '25 to 34', heard: [], other: '', at: 'then', sent: false, tries: 40, error: 'ACCOUNT_API is not defined' });
+    assert.equal(await app.sendSurvey(), true, app.store.get('survey', 'main').error);
+    assert.ok(sent.includes('POST https://api.rexdesk.dev/v1/survey'), sent.join(', '));
+  } finally { await app.close(); }
+});
+
+test('an account service that never answers does not hold up the app while a welcome answer waits', async () => {
+  let release; const held = new Promise(resolve => { release = resolve; });
+  const app = await accountApp(temporary('survey-offline'), { cloudClientFactory: fakeTurso().clientFactory, accountFetcher: () => held });
+  try {
+    const person = browser(app);
+    await person('/api/auth/create', { method: 'POST', data: { email: 'person@example.com', passphrase } });
+    app.store.cloud.account.save({ token: 'key', user: { id: 'u1', email: 'person@example.com' } }, {});
+    const began = Date.now();
+    assert.equal((await person('/api/survey', { method: 'POST', data: { age: '25 to 34', heard: [], other: '' } })).status, 200);
+    assert.equal((await person('/api/state')).status, 200);
+    assert.ok(Date.now() - began < 5000, `answered in ${Date.now() - began} ms`);
+  } finally { release(new Response('{}', { status: 503 })); await new Promise(resolve => setTimeout(resolve, 100)); await app.close(); }
 });

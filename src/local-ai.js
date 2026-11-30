@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
+import { headless } from './headless.js';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -314,10 +315,13 @@ export function findOllama() {
   const found = places.find(place => place && existsSync(place)); if (found) return found;
   try { return execFileSync(process.platform === 'win32' ? 'where' : 'which', ['ollama'], { windowsHide: true, timeout: 10000, encoding: 'utf8' }).split(/\r?\n/)[0].trim(); } catch { return ''; }
 }
-// Starts Ollama's server in the background; it keeps running after Rex Desk closes, like the Ollama app does.
+// Starts Ollama's server in the background; it keeps running after Rex Desk closes, like the Ollama app does. It works from
+// the home folder, never Rex Desk's own: a program left working in Rex Desk's folder keeps an update from renaming it.
 export function startOllama(executable) {
   if (!executable) return;
-  const child = spawn(executable, ['serve'], { detached: true, windowsHide: true, stdio: 'ignore' });
+  // Windows: in a console that is never shown, so the programs Ollama starts for a model open no window either.
+  const [command, args] = process.platform === 'win32' ? headless(executable, ['serve']) : [executable, ['serve']];
+  const child = spawn(command, args, { cwd: os.homedir(), detached: true, windowsHide: true, stdio: 'ignore' });
   child.on('error', () => {}); child.unref();
 }
 // Installs Ollama without asking anything: winget on Windows, Homebrew on a Mac, Ollama's own script on Linux.

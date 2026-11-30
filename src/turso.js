@@ -18,7 +18,30 @@ import { development } from './folders.js';
 const DEV_CLOUD_OFF = 'This is a development copy of Rex Desk, so cloud backup is off. Start it with REX_DEV_CLOUD=1 to use a cloud database.';
 const cloudAllowed = () => !development() || process.env.REX_DEV_CLOUD === '1';
 
+// The rows of a look that are another computer's, with how many rows the cloud read (scanned, this computer's own included)
+// and the last version read (last), so Peers moves its read position past every row read, not only past the other computers'.
+export const scanned = (rows, read) => Object.assign(rows, { scanned: read.length, last: read.length ? String(read.at(-1).v) : '' });
+
 // Local transactions and their cloud outbox commit together. Failed uploads can be retried without losing work.
+// What one upload carried, for the sync note to the other computers (L88): the oldest version of the shared records in it, and
+// the records and chat rows themselves (small ones ride inside the note, so the other computer does not read them from the cloud).
+export function uploadedOf(pending) {
+  let shared = '', chat = '';
+  const rows = [], records = [];
+  for (const item of pending) {
+    const args = JSON.parse(item.args);
+    if (/^INSERT INTO rex_shared\(/.test(item.sql)) {
+      const [kind, id, value, deleted, v] = args; if (v && (!shared || String(v) < shared)) shared = String(v);
+      let parsed = null; try { parsed = deleted ? null : JSON.parse(value); } catch { continue; }
+      records.push({ kind, id, value: parsed, deleted: Boolean(Number(deleted)), v: String(v) });
+    }
+    else if (/^INSERT INTO rex_chat\(workspace,uid,run_id,kind,/.test(item.sql)) { const [, uid, run_id, kind, visible, value, created_at, v] = args; rows.push({ uid, run_id, kind, visible, value, created_at, v, deleted: 0 }); }
+    else if (/^INSERT INTO rex_chat\(workspace,uid,run_id,v,/.test(item.sql)) { const [, uid, run_id, v] = args; rows.push({ uid, run_id, kind: null, visible: null, value: null, created_at: null, v, deleted: 1 }); }
+  }
+  for (const row of rows) if (row.v && (!chat || row.v < chat)) chat = row.v;
+  return { shared, chat, rows, records };
+}
+
 export class TursoSync {
   constructor(store, { clientFactory = createClient, retryMs = 30000, accountFetcher, accountApi } = {}) {
     this.store = store; this.clientFactory = clientFactory; this.retryMs = retryMs; this.state = 'local'; this.error = ''; this.ready = false;
@@ -58,12 +81,14 @@ export class TursoSync {
   }
   // Each computer says it is on, every half minute, with how its agents are doing. A computer that cannot reach another one
   // directly (no Tailscale) still knows it is on, and messages for its agents go through this database.
-  async presence(name, agents) {
+  // read: false writes this computer's row only (L88): with the relay line up, the other computers' rows come with their sync notes.
+  async presence(name, agents, { read = true } = {}) {
     if (!this.ready || this.closed) return null;
     // Two computers already sharing one id: the one whose hostname sorts later takes a new id, so exactly one of them moves.
     const own = (await this.client.execute({ sql: 'SELECT host,at FROM rex_presence WHERE node=?', args: [this.store.nodeId] })).rows[0];
     if (own?.host && own.host !== os.hostname() && Date.now() - Number(own.at) < 7 * 86400000 && os.hostname() > own.host) this.store.reidentify();
     await this.client.execute({ sql: 'INSERT INTO rex_presence(node,name,at,agents,host,workspace) VALUES(?,?,?,?,?,?) ON CONFLICT(node) DO UPDATE SET name=excluded.name,at=excluded.at,agents=excluded.agents,host=excluded.host,workspace=excluded.workspace', args: [this.store.nodeId, name, Date.now(), JSON.stringify(agents), os.hostname(), this.workspace] });
+    if (!read) return [];
     const result = await this.client.execute({ sql: 'SELECT node,name,at,agents FROM rex_presence WHERE node != ? AND workspace = ?', args: [this.store.nodeId, this.workspace] });
     return result.rows.map(row => ({ node: row.node, name: row.name, at: Number(row.at), agents: JSON.parse(row.agents || '{}') }));
   }
@@ -78,7 +103,10 @@ export class TursoSync {
     // Each look re-reads a short overlap (for clocks that differ), so the versions come first and only the records not read
     // before are downloaded. Downloading every record of the overlap on every look moved tens of GB a month and crowded out
     // the account service on the same Turso servers.
-    const heads = await this.client.execute({ sql: 'SELECT kind,id,deleted,v FROM rex_shared WHERE v > ? AND node != ? AND workspace = ? ORDER BY v LIMIT ?', args: [since, this.store.nodeId, this.workspace, limit] });
+    // This computer's own rows are read too (their version only) and left out below: skipping them in the query still read
+    // them from the cloud on every look, and the read position never moved past them (L88). See scanned() for the position.
+    const all = await this.client.execute({ sql: 'SELECT kind,id,deleted,v,node FROM rex_shared WHERE v > ? AND workspace = ? ORDER BY v LIMIT ?', args: [since, this.workspace, limit] });
+    const heads = { rows: all.rows.filter(row => row.node !== this.store.nodeId) };
     const seen = this.pulled ||= new Map(), key = row => `${row.kind}\u001f${row.id}`;
     if (seen.size > 50000) seen.clear();
     const wanted = heads.rows.filter(row => !Number(row.deleted) && seen.get(key(row)) !== row.v);
@@ -89,12 +117,12 @@ export class TursoSync {
       const found = await this.client.execute({ sql: `SELECT kind,id,value,v FROM rex_shared WHERE (kind,id) IN (VALUES ${wanted.map(() => '(?,?)').join(',')}) AND +workspace = ?`, args: [...wanted.flatMap(row => [row.kind, row.id]), this.workspace] });
       for (const row of found.rows) values.set(key(row), row);
     }
-    return heads.rows.map(row => {
+    return scanned(heads.rows.map(row => {
       const deleted = Boolean(Number(row.deleted)), full = values.get(key(row));
       if (full) seen.set(key(row), full.v); else if (deleted) seen.set(key(row), row.v);
       // A record read before comes back without its value: applying it changes nothing, and it still counts for paging.
       return { kind: row.kind, id: row.id, deleted, value: deleted || !full ? null : JSON.parse(full.value), v: row.v };
-    });
+    }), all.rows);
   }
   // The next free number of a kind for this account, taken in the cloud database: the first computer to write a number gets it,
   // the other one tries the next. floor is the next number this computer knows of. null when the cloud cannot be reached.
@@ -135,11 +163,12 @@ export class TursoSync {
     if (!this.store.syncedChat(runId)) return;
     this.enqueue('INSERT INTO rex_chat(workspace,uid,run_id,v,node,deleted) VALUES(?,?,?,?,?,1) ON CONFLICT(workspace,uid) DO UPDATE SET deleted=1,v=excluded.v,value=NULL', [this.workspace, uid, runId, this.store.stamp(), this.store.nodeId]);
   }
-  // Messages other computers wrote since a version, oldest first.
+  // Messages other computers wrote since a version, oldest first. This computer's own messages are read too, without their
+  // text, only so the read position moves past them (L88): left out by the query, they were read again on every look.
   async pullChat(since, limit = 500) {
     if (!this.ready || this.closed) return null;
-    const result = await this.client.execute({ sql: 'SELECT uid,run_id,kind,visible,value,created_at,v,deleted FROM rex_chat WHERE workspace=? AND v>? AND node!=? ORDER BY v LIMIT ?', args: [this.workspace, since, this.store.nodeId, limit] });
-    return result.rows.map(row => ({ ...row }));
+    const result = await this.client.execute({ sql: 'SELECT uid,run_id,kind,visible,CASE WHEN node!=? THEN value END AS value,created_at,v,deleted,node FROM rex_chat WHERE workspace=? AND v>? ORDER BY v LIMIT ?', args: [this.store.nodeId, this.workspace, since, limit] });
+    return scanned(result.rows.filter(row => row.node !== this.store.nodeId).map(({ node, ...row }) => ({ ...row })), result.rows);
   }
   // Rex Agent's chats belong to this computer alone and never go to the cloud. Hidden records (raw agent output, tool steps,
   // sessions) stay here too: they were most of the rows and filled the account's cloud database.
@@ -431,6 +460,8 @@ export class TursoSync {
           // A cloud call that never answers would hold every later upload until a restart: it gives up after a minute and is tried again.
           await Promise.race([this.client.batch(pending.map(row => ({ sql: row.sql, args: JSON.parse(row.args) })), 'write'), new Promise((resolve, reject) => { const timer = setTimeout(() => reject(new Error('The cloud did not answer in time; the changes are kept and sent again.')), 60000); timer.unref?.(); })]);
           this.store.transaction(() => { const remove = this.store.db.prepare('DELETE FROM cloud_outbox WHERE sequence=?'); for (const row of pending) remove.run(row.sequence); });
+          // The other computers hear about it now (L88), so they read only these new rows, and only now.
+          try { this.onUploaded?.(uploadedOf(pending)); } catch { /* a missed note is caught by the next safety check */ }
         }
         this.state = 'connected'; this.error = ''; this.lastSyncedAt = new Date().toISOString();
       } catch (error) { this.fail(error); }

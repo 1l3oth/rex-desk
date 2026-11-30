@@ -1,15 +1,18 @@
+import { workStage, liveWork, reportHtml } from '/chat-work.js';
 import { askConfirm } from './confirm.js';
 import './layers.js';
 import { t, locale } from './i18n.js';
 import { splitStage } from '/chat-split.js';
 import { rexCore } from '/rex-core.js';
-import { agentListHtml, roomListHtml, initSidebarDrag, togglePin, applyFilter } from '/chat-sidebar.js';
+import { initGroups, FOLDER, sortIntoGroups, groupHeadHtml, groupEmptyHtml, newGroupHtml } from '/chat-groups.js';
+import { agentListHtml, agentToolsHtml, roomListHtml, initSidebarDrag, togglePin, applyFilter, stateChipsHtml, filtering as agentFiltering } from '/chat-sidebar.js';
 import { agentStage, agentAction, agentGroups, chatTakers, moveRunDialog, initAgentCard, openAgentChat, savedChatGone, toggleGroup, wireLoop } from '/chat-agents.js';
 import { subagentHtml as subagentCard, subagentsFromEvents, subagentsPanel } from '/chat-subagents.js';
 import { sideTabsHtml, crewHtml, savedSideTab, saveSideTab } from '/chat-sidetabs.js';
 import { stepsHtml, terminalItems, terminalHtml } from '/chat-activity.js';
 import { markdown } from '/chat-markdown.js';
 import { initPickers, setPickActions, pickerOpen, pickerHtml } from '/chat-pick.js';
+import { wireLanes } from '/chat-lanes.js';
 import { roomStage, newRoomDialog as openRoomDialog, tasksStage, taskStage, roomAction, initRoomInfo, avatarHtml, roomRunIds, initLocalTasks, sharedTabButtons } from '/chat-rooms.js';
 import { collectShared, sharedTabsHtml, attachedFiles } from '/chat-media.js';
 import { chatPins, pinsAction, watchMessagePins } from '/chat-pins.js';
@@ -18,14 +21,18 @@ import { devicesStage, devicesAction, initDevices } from '/chat-devices.js';
 import { marketStage, marketAction, loadMarket, initMarket, MARKET_ICON } from '/chat-market.js';
 import { monitorStage, monitorAction } from '/chat-monitor.js';
 import { netStage, loadNet, wireNet } from '/chat-net.js';
-import { expStage, wireExp, expTab, EXP_ICON } from '/chat-exp.js';
+import { expStage, EXP_ICON } from '/chat-exp.js';
+import { playbookView, centerTrack, wirePlaybook } from '/chat-playbook.js';
 import { worktreesStage, fillWorktreeEmbeds, wireWorktrees, wireChatSwitch, WORKTREE_ICON, chatWorktrees, worktreeSideHtml } from '/chat-worktrees.js';
 import { noticesAction, noticeKey, unreadFor, watchNotices } from '/chat-notices.js';
+import { signOutPhone } from '/chat-webpush.js';
 import { inboxStage, wireInbox } from '/chat-inbox.js';
+import { syncIsland, wireIsland } from '/chat-island.js';
 import { openSettings, SETTINGS_GEAR } from '/chat-settings.js';
-import { maybeStartTour } from '/chat-tour.js';
+import { maybeStartTour, startTour, checkSurvey } from '/chat-tour.js';
+import { maybeInstallGuide } from '/install-guide.js';
 import { wireFiles, watchShownFile, watchFileWindow } from '/chat-files.js';
-import { wireAgentCards } from '/chat-card.js';
+import { wireAgentCards, signInDone } from '/chat-card.js';
 import { wireImageViewer } from '/chat-viewer.js';
 import { wireSpeak, speakButton, readAloudButton, toggleReadAloud, readNewReplies, speakLive, voiceModeButton, toggleVoiceMode, voiceModeOn, speechIdle, speechPlaying, stopLive, outputLevel, welcome } from '/chat-speak.js';
 import { mountOrb } from '/voice-orb.js';
@@ -34,19 +41,38 @@ import { openAvatarPicker, saveCover } from '/chat-avatar.js';
 import { watchForStar } from '/chat-star.js';
 import { setupHtml, setupClick, showSetup } from '/chat-setup.js';
 import { showUpdateCard, updateLater, updateShow, installUpdate, revealInstaller, updateWhenIdle, watchForUpdates, showSyncNote } from '/chat-update.js';
-import { composerHtml, initComposer, pickedOptions, attachmentText, redrawAttachments, voiceTurn, voiceBusy, cancelVoiceTurn, voiceListening, endDictation } from '/chat-composer.js';
+import { composerHtml, syncHandoffHint, initComposer, pickedOptions, attachmentText, redrawAttachments, voiceTurn, voiceBusy, cancelVoiceTurn, voiceListening, endDictation } from '/chat-composer.js';
 // Rex Desk, chat first. One conversation at a time: the main agent, an agent run, a room of agents, or what needs you.
 const app = document.getElementById('app');
 // Which screen is open lives in the address (#/room/ID) and is also saved, so a refresh or a restart comes back to the same place.
-const SCREENS = ['main', 'inbox', 'room', 'run', 'specialist', 'task', 'tasks', 'project', 'person', 'devices', 'market', 'jev', 'monitor', 'worktrees', 'net', 'exp', 'split'];
+const SCREENS = ['main', 'inbox', 'room', 'run', 'specialist', 'task', 'tasks', 'work', 'project', 'person', 'devices', 'market', 'jev', 'monitor', 'worktrees', 'net', 'exp', 'split'];
 const hashOf = view => `#/${view.type}${view.id ? `/${encodeURIComponent(view.id)}` : ''}`;
-// A chat loads its newest messages; "Show in chat" of an old pin asks for more (ui.historyLimit) until it finds the message.
-const historyQuery = runId => (ui?.historyLimit?.[runId] ? `?limit=${ui.historyLimit[runId]}` : '');
+// A chat loads only its newest page (FIRST_PAGE), so tapping it on a slow phone is not held up by thousands of old messages;
+// "Load earlier messages" and "Show in chat" of an old pin raise ui.historyLimit to ask for more.
+const FIRST_PAGE = 60;
+const historyQuery = runId => `?limit=${(ui?.historyLimit?.[runId]) || FIRST_PAGE}`;
 function viewFromHash() { const match = /^#\/([a-z]+)(?:\/(.+))?$/.exec(location.hash); return match && SCREENS.includes(match[1]) ? { type: match[1], id: match[2] ? decodeURIComponent(match[2]) : '' } : null; }
 function savedView() { try { const view = JSON.parse(localStorage.getItem('rex-desk-view') || 'null'); return view && SCREENS.includes(view.type) ? { type: view.type, id: String(view.id || '') } : null; } catch { return null; } }
 // Task states that count as open on the Team tab. Defined before the first render (the top-level await refresh), which can draw it.
 const TEAM_OPEN = new Set(['queued', 'working', 'needs-manager']);
 const ui = { chatTab: savedSideTab('chat'), sideTab: savedSideTab('room'), snap: null, view: viewFromHash() || savedView() || { type: 'main' }, events: new Map(), memory: null, page: '', menu: null, done: false, drafts: new Map(), stick: true, attachments: [], openSteps: new Map(), termOpen: true, qstep: new Map(), qanswers: new Map(), files: new Map() };
+// The last few chats keep their newest messages saved in the browser, so reopening one (even after a relaunch) shows them at
+// once while the fresh page loads, the way Messenger or Instagram do. It is a nicety: a quota error or a private window just
+// skips it. Kept small (a handful of chats, their last messages) so it never fills storage.
+const MSG_CACHE_KEY = 'rex-msg-cache', MSG_CACHE_RUNS = 6, MSG_CACHE_MSGS = 50;
+function warmMessageCache() {
+  try { for (const [runId, entry] of Object.entries(JSON.parse(localStorage.getItem(MSG_CACHE_KEY) || '{}'))) if (Array.isArray(entry?.events) && entry.events.length && !ui.events.has(runId)) ui.events.set(runId, entry.events); } catch { /* bad json or private window */ }
+}
+function cacheMessages(runId, events) {
+  if (!runId || !Array.isArray(events) || !events.length) return;
+  try {
+    const raw = JSON.parse(localStorage.getItem(MSG_CACHE_KEY) || '{}');
+    raw[runId] = { at: Date.now(), events: events.slice(-MSG_CACHE_MSGS) };
+    const kept = Object.fromEntries(Object.entries(raw).sort((left, right) => (right[1]?.at || 0) - (left[1]?.at || 0)).slice(0, MSG_CACHE_RUNS));
+    localStorage.setItem(MSG_CACHE_KEY, JSON.stringify(kept));
+  } catch { /* quota or private window: the cache is a nicety, never required */ }
+}
+warmMessageCache();
 // Tokens one reply used: what was new, what the agent wrote, and the context it read again from the cache (cheap, but it counts toward limits).
 const kilo = number => number >= 1000000 ? `${(number / 1000000).toFixed(1)}M` : number >= 1000 ? `${(number / 1000).toFixed(number >= 10000 ? 0 : 1)}k` : String(number);
 // The agent's last reply of this turn: the newest agent message since the person last wrote.
@@ -57,21 +83,27 @@ const hhmm = value => { const date = new Date(value); return Number.isNaN(+date)
 const ago = value => { const minutes = Math.max(0, Math.round((Date.now() - new Date(value)) / 60000)); return minutes < 1 ? t('now') : minutes < 60 ? t`${minutes}m` : minutes < 1440 ? t`${Math.round(minutes / 60)}h` : t`${Math.round(minutes / 1440)}d`; };
 const provider = name => name === 'codex' ? t('Codex') : name === 'gemini' ? t('Gemini') : name === 'openrouter' ? t('OpenRouter') : name === 'claude' ? t('Claude Code') : t('Agent');
 const aiKey = value => ['codex', 'gemini', 'openrouter'].includes(value) ? value : 'claude';
-const ctx = { get ui() { return ui; }, api, esc, toast, refresh, open, railItem, markdown, mainRun: () => mainRun(), runById: id => runById(id), draftKey: () => draftKey(), send: () => send(),
+const ctx = { get ui() { return ui; }, micBusy: () => voiceBusy(), api, esc, toast, refresh, open, railItem, markdown, mainRun: () => mainRun(), runById: id => runById(id), draftKey: () => draftKey(), send: () => send(),
+  // Open an agent's own chat for a task (the live chat, like clicking it in the sidebar), not a raw work run.
+  openChatFor: agentId => { if (!agentId || agentId === 'main') return open('main'); const agent = (ui.snap.specialists || []).find(item => item.id === agentId); if (!agent) return; if (agent.remote) return open('specialist', agent.id); if (agent.runId && runById(agent.runId)) return open('run', agent.runId); if (savedChatGone(ctx, agent)) return openAgentChat(ctx, agent); return open('specialist', agent.id); },
   bubble: args => bubble(args), note: text => note(text), typing: (name, caption) => typing(name, caption), hhmm: value => hhmm(value), tokenText,
   render: () => renderAll(), renderAll: () => renderAll(), isCollapsed: key => collapsed.has(key), currentRunId: () => (ui.view.type === 'main' ? mainRun()?.id : ui.view.type === 'run' ? ui.view.id : '') || '', openSettings: (section, extra) => openSettings(ctx, section, extra), askMain: text => askMain(text), avatar: args => avatarHtml(ctx, args), pending: runId => pending(runId), decisionCard: item => decisionCard(item),
   commands: { assign: () => { const box = document.getElementById('draft'); if (box) { box.value = '/assign '; ui.drafts.set(draftKey(), box.value); box.focus(); } }, sync: () => syncIssues().catch(error => toast(error.message, true)), projects: () => scanProjects().catch(error => toast(error.message, true)), room: () => newRoomDialog(), agent: () => agentAction(ctx, 'spec-new'), main: () => open('main'), stop: () => stopAgent().catch(error => toast(error.message, true)), clear: () => clearAgent().catch(error => toast(error.message, true)), loop: () => loopNow().catch(error => toast(error.message, true)), settings: () => openSettings(ctx), setup: () => { showSetup(ctx); open('main'); renderAll(); } }, get initials() { return initials; } };
 const initials = text => (String(text).match(/[\p{L}\p{N}]/gu) || ['?']).slice(0, 2).join('').toUpperCase();
 
-async function api(path, { method = 'GET', data, retry = false, timeout = 0 } = {}) {
+const etagStore = new Map();
+async function api(path, { method = 'GET', data, retry = false, timeout = 0, etag = false } = {}) {
   // A timeout is set only by callers that must never hang (the live refresh): a slow server then aborts the fetch instead of
   // freezing every later update. Long calls (uploads, model actions) pass no timeout and wait as before.
   // An answer that cannot be read is an error with its real cause, never an empty {}: over a slow link (the phone through a
   // Tailscale relay) a cut-off /api/state used to become {} and the page crashed on it ("ui.snap.runs.find").
   const slow = error => error?.name === 'TimeoutError' || error?.name === 'AbortError';
   let response, text;
-  try { response = await fetch(`/api${path}`, { method, ...(timeout ? { signal: AbortSignal.timeout(timeout) } : {}), headers: { 'Content-Type': 'application/json', 'x-rex-desk': '1' }, ...(data !== undefined ? { body: JSON.stringify(data) } : {}) }); }
+  try { response = await fetch(`/api${path}`, { method, ...(timeout ? { signal: AbortSignal.timeout(timeout) } : {}), headers: { 'Content-Type': 'application/json', 'x-rex-desk': '1', ...(etag && etagStore.has(path) ? { 'If-None-Match': etagStore.get(path) } : {}) }, ...(data !== undefined ? { body: JSON.stringify(data) } : {}) }); }
   catch (error) { throw new Error(slow(error) ? t('Your computer answered too slowly. Trying again.') : t('Cannot reach your computer. Trying again.')); }
+  // Nothing changed since the last time (same ETag): no body was sent, so the caller keeps what it already has.
+  if (etag && response.status === 304) return { notModified: true };
+  if (etag) { const tag = response.headers.get('etag'); if (tag) etagStore.set(path, tag); }
   try { text = await response.text(); }
   catch (error) { throw new Error(slow(error) ? t('Your computer answered too slowly. Trying again.') : t('The answer from your computer was cut off. Trying again.')); }
   let body = {};
@@ -87,15 +119,17 @@ async function api(path, { method = 'GET', data, retry = false, timeout = 0 } = 
   if (response.status === 401 && body.signIn) {
     const auth = retry ? null : await fetch('/api/auth', { headers: { 'x-rex-desk': '1' } }).then(reply => reply.json()).catch(() => null);
     if (auth?.current) return api(path, { method, data, retry: true });
-    location.href = '/signin'; throw new Error(t('Sign in to Rex Desk.'));
+    await signOutPhone(null).catch(() => {}); location.href = '/signin'; throw new Error(t('Sign in to Rex Desk.'));
   }
   if (!response.ok) throw new Error(body.error ? t(body.error) : t`Request failed (${response.status})`);
   return body;
 }
 let toastTimer;
-function toast(text, bad = false) {
-  const box = document.getElementById('toast'); box.textContent = text; box.className = `on${bad ? ' bad' : ''}`;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { box.className = ''; }, 3500);
+// action { label, url }: a button after the text (like Open microphone settings); the toast then stays longer and can be clicked.
+function toast(text, bad = false, action = null) {
+  const box = document.getElementById('toast'); box.textContent = text; box.className = `on${bad ? ' bad' : ''}${action ? ' act' : ''}`;
+  if (action) { const button = document.createElement('button'); button.type = 'button'; button.className = 'toast-act'; button.textContent = action.label; button.addEventListener('click', () => { window.open(action.url, '_blank'); box.className = ''; }); box.append(button); }
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { box.className = ''; }, action ? 15000 : 3500);
 }
 
 const workingStates = ['starting', 'running', 'queued', 'waiting', 'verifying'];
@@ -103,6 +137,7 @@ const reviewStates = ['ready_for_review', 'needs_evidence', 'qa_passed', 'qa_fai
 const stateGroup = run => workingStates.includes(run.state) ? 'working' : reviewStates.includes(run.state) ? 'review' : 'done';
 // Continue in Claude app: a Claude chat stays open with Remote Control, so the person can chat with it from claude.ai/code or
 // the Claude app on a phone. While it is open the header links to it and offers to close it there; Rex Desk shows the same chat.
+const HANDOFF_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 14h6M12.5 11.5 15 14l-2.5 2.5"/></svg>';
 const APP_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/></svg>';
 function appControl(run, live) {
   if (run.inApp) {
@@ -114,8 +149,11 @@ function appControl(run, live) {
   if ((run.provider || 'claude') !== 'claude' || run.remote || run.cloudCopy || live || run.state === 'waiting') return '';
   return `<button class="btn small app-link" data-action="app-on" title="${t`Keep this chat open so you can chat with it from claude.ai/code or the Claude app on your phone`}">${APP_ICON}${t('Continue in Claude app')}</button> `;
 }
-const stateTone = run => ({ working: 'working', review: 'warn' })[stateGroup(run)] || (['failed', 'interrupted'].includes(run.state) ? 'bad' : 'good');
-const stateLabel = run => ({ starting: t('Preparing'), queued: t('Queued'), running: t('Working'), waiting: t('Needs you'), verifying: t('Checking'), ready_for_review: t('Ready for review'), needs_evidence: t('Needs proof'), published: t('PR created'), failed: t('Failed'), interrupted: t('Cut off'), stopped: t('Stopped'), finished: t('Finished') }[run.state] || String(run.state || '').replaceAll('_', ' '));
+const stateTone = run => guardStopped(run) ? 'warn' : ({ working: 'working', review: 'warn' })[stateGroup(run)] || (['failed', 'interrupted'].includes(run.state) ? 'bad' : 'good');
+// Stopped by the stuck guard (L117), in every chat: an agent's own chat and Rex Agent's show it too, though they show no other state.
+const guardStopped = run => Boolean(run?.stuckStopped) && FINISHED.includes(run.state);
+// Stopped by the stuck guard (L117): never read as done; back to normal after Continue working or a new message (src/coordinator.js clears stuckStopped).
+const stateLabel = run => guardStopped(run) ? t('Stopped') : ({ starting: t('Preparing'), queued: t('Queued'), running: t('Working'), waiting: t('Needs you'), verifying: t('Checking'), ready_for_review: t('Ready for review'), needs_evidence: t('Needs proof'), published: t('PR created'), failed: t('Failed'), interrupted: t('Cut off'), stopped: t('Stopped'), finished: t('Finished') }[run.state] || String(run.state || '').replaceAll('_', ' '));
 const pending = runId => (ui.snap?.interactions || []).filter(item => item.state === 'pending' && (!runId || item.runId === runId));
 const runById = id => ui.snap.runs.find(run => run.id === id);
 // The main agent's personal chat. Its room session (role coordinator, roomAgent main) is a separate conversation and never opens here.
@@ -132,7 +170,9 @@ const TILE_NAMES = { notices: t('Alerts'), inbox: t('Needs'), tasks: t('Tasks'),
 function place(type, icon, name, count = 0, warn = false, hint = '', sub = '') {
   // The bell opens a dropdown instead of a screen; it keeps the "tile" class the dropdown places itself by.
   const bell = type === 'notices', active = bell ? Boolean(document.querySelector('.nt-pane')) : ui.view.type === type;
-  return `<button type="button" class="place${bell ? ' tile' : ''}${active ? ' active' : ''}" ${bell ? 'data-action="nt-panel"' : `data-open="${type}" data-id=""`} ${active ? 'aria-current="page"' : ''} title="${esc(hint || name)}">${iconAv(icon, warn && count ? 'warn' : '')}<span>${esc(name)}${sub ? `<small class="place-sub">${esc(sub)}</small>` : ''}</span>${count ? `<b class="${warn ? 'warn' : ''}">${count > 99 ? '99+' : count}</b>` : ''}</button>`;
+  // A small icon with its name, state and count in the tooltip: the places are rarely opened, the agents below get the room.
+  const label = [name, sub || hint].filter(Boolean).join(' · ');
+  return `<button type="button" class="place${bell ? ' tile' : ''}${active ? ' active' : ''}" ${bell ? 'data-action="nt-panel"' : `data-open="${type}" data-id=""`} ${active ? 'aria-current="page"' : ''} title="${esc(label)}" aria-label="${esc(count ? `${label}, ${count}` : label)}">${iconAv(icon, warn && count ? 'warn' : '')}${count ? `<b class="${warn ? 'warn' : ''}">${count > 99 ? '99+' : count}</b>` : ''}</button>`;
 }
 function tile(type, avatar, name, sub, badge = 0, warn = false) {
   // The bell opens a dropdown list instead of a screen.
@@ -149,15 +189,17 @@ const mainLive = () => {
   const last = run?.lastTokens, span = last?.cacheTtl >= 3600 ? last.cacheTtl - 600 : Math.max(0, (last?.cacheTtl || 0) - 60), until = last?.at && span ? new Date(last.at).getTime() + span * 1000 : 0;
   return { state: 'idle', warmUntil: until > Date.now() ? new Date(until).toISOString() : '', warmTtl: span };
 };
-function railItem(type, id, { dot = '', avatar = '', name, sub = '', badge = 0, warn = false, title = '', live = '' }) {
+function railItem(type, id, { dot = '', avatar = '', name, sub = '', badge = 0, warn = false, title = '', live = '', stopped = false }) {
   const active = (ui.view.type === type && (ui.view.id || '') === (id || '')) || (type === 'specialist' && ui.view.type === 'run' && (ui.snap?.specialists || []).some(agent => agent.id === id && agent.runId === ui.view.id));
   // live: { state, warmUntil } of an agent: working shows a turning halo, asleep a dimmed face, warm a countdown.
-  const mood = live ? (['busy', 'replying'].includes(live.state) ? 'is-working' : live.state === 'waiting' ? 'is-waiting' : live.state === 'idle' || !live.state ? 'is-asleep' : '') : '';
+  // A guard stop (L117) wins over idle: an amber dot and Stopped, never the sleep moon.
+  const mood = stopped ? 'is-stopped' : live ? (['busy', 'replying'].includes(live.state) ? 'is-working' : live.state === 'waiting' ? 'is-waiting' : live.state === 'idle' || !live.state ? 'is-asleep' : '') : '';
   const warm = mood === 'is-asleep' && live.warmUntil ? ` data-warm="${esc(live.warmUntil)}" data-ttl="${Number(live.warmTtl) || 300}"` : '';
   return `<button class="item ${active ? 'active' : ''} ${mood}" data-open="${type}" data-id="${esc(id || '')}"${warm}${title ? ` title="${esc(title)}"` : ''}>${avatar || (dot ? `<span class="dot ${dot}"></span>` : '')}<span class="name">${esc(name)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</span>${badge ? `<span class="badge ${warn ? 'warn' : ''}">${badge}</span>` : ''}</button>`;
 }
 // Sidebar pieces: an icon or a picture for every row, a status dot on agents, and sections that fold and remember it.
 const SVG = {
+  work: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>',
   main: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.4 5 5.6.8-4 3.9.9 5.5L12 15.6 7.1 18.2 8 12.7 4 8.8l5.6-.8z"/></svg>',
   split: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M12 4v16M3 12h9"/></svg>',
   inbox: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></svg>',
@@ -172,15 +214,24 @@ const SVG = {
   worktrees: WORKTREE_ICON,
   run: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 3 14 9-14 9z"/></svg>',
 };
+// The project the Playbook entry opens: the task on screen, else the newest task with a project, else the first agent's project.
+const playbookSlug = () => { const tasks = ui.snap?.tasks || [], on = ui.view?.type === 'task' ? tasks.find(item => item.id === ui.view.id) : null; return on?.projectSlug || [...tasks].filter(item => item.projectSlug).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0]?.projectSlug || (ui.snap?.specialists || []).find(agent => agent.projectSlug)?.projectSlug || ''; };
 const iconAv = (name, tone = '') => `<span class="av sm icon ${tone}">${SVG[name]}</span>`;
 const withDot = (avatar, dot) => `<span class="avwrap">${avatar}${dot ? `<span class="sdot ${dot}"></span>` : ''}</span>`;
 const collapsed = (() => { try { return new Set(JSON.parse(localStorage.getItem('rex-desk-collapsed') || '[]')); } catch { return new Set(); } })();
 function section(key, title, count, extra, body) {
-  const shut = collapsed.has(key);
+  // A search or state filter on the agents opens a folded Agents section too, without changing what is saved.
+  const shut = collapsed.has(key) && !(key === 'agents' && agentFiltering(ui));
   return `<div class="sec ${shut ? 'shut' : ''}"><div class="sec-head"><button type="button" class="sec-toggle" data-action="sec-toggle" data-sec="${key}" aria-expanded="${!shut}"><span class="chev" aria-hidden="true">▾</span>${esc(title)}${count !== '' ? `<span class="cnt">${count}</span>` : ''}</button>${extra}</div>${shut ? '' : `<div class="sec-body">${body}</div>`}</div>`;
 }
 function toggleSection(key) { if (collapsed.has(key)) collapsed.delete(key); else collapsed.add(key); try { localStorage.setItem('rex-desk-collapsed', JSON.stringify([...collapsed])); } catch { /* private window */ } renderAll(); }
-const agentDot = state => ({ busy: 'working', replying: 'working', waiting: 'warn', idle: 'good', offline: 'off' })[state] || '';
+// An agent the stuck guard stopped (L117) reads Stopped, with an amber dot, wherever it is listed.
+const agentStopped = agent => Boolean(agent?.runId) && guardStopped(ui.snap?.runs?.find?.(run => run.id === agent.runId));
+// What the agent filter sorts by (L122): working, needs you, or stopped by the guard; idle agents have no state.
+const agentState = agent => agentStopped(agent) ? 'stopped' : ['busy', 'replying'].includes(agent?.status?.state) ? 'working' : agent?.status?.state === 'waiting' ? 'waiting' : '';
+// Notifications (activity) is a bell at the top of the list, apart from Needs you (replies and approvals).
+const railBell = unread => `<button type="button" class="rail-bell tile" data-action="nt-panel" title="${t`Notifications: what your agents did`}" aria-label="${t`Notifications`}">${SVG.bell}${unread ? `<b>${unread > 99 ? '99+' : unread}</b>` : ''}</button>`;
+const agentDot = (state, agent) => agentStopped(agent) ? 'warn' : ({ busy: 'working', replying: 'working', waiting: 'warn', idle: 'good', offline: 'off' })[state] || '';
 
 // The Tasks row says how they stand without opening it: open, waiting on someone, done.
 function taskSummary(counts) {
@@ -189,27 +240,26 @@ function taskSummary(counts) {
 }
 function renderRail() {
   // No Runs list: agents work in their own chats and rooms, the way the person tells them. An old run still opens from its task.
-  const snap = ui.snap, asks = pending().length;
+  const snap = ui.snap, asks = pending().length + (snap.mcpExpired || []).length;
   const tgUnread = (snap.telegramInbox || []).filter(row => !row.read).length;
   const main = mainRun(), agents = snap.specialists || [], tasks = (snap.tasks || []).filter(task => task.active && !task.demo), busy = agents.filter(agent => agent.status?.state === 'busy').length;
   // The Tasks badge counts work still to do: open and waiting, never done.
   const openTasks = snap.taskCounts ? (snap.taskCounts.open || 0) + (snap.taskCounts.waiting || 0) : tasks.filter(task => task.status !== 'done').length;
   const plus = (action, label) => `<button class="sec-add" data-action="${action}" title="${label}" aria-label="${label}">+</button>`;
-  return `<div class="rail-head"><span class="brand"><img class="brand-logo" src="/favicon.svg" alt="" width="26" height="26"><strong>${t`Rex Desk`}</strong></span><span class="spacer"></span></div>${phoneHead()}<div class="rail-scroll">${phoneChats()}
+  return `<div class="rail-head"><span class="brand"><img class="brand-logo" src="/favicon.svg" alt="" width="26" height="26"><strong>${t`Rex Desk`}</strong></span><span class="spacer"></span>${railBell(snap.notices?.unread || 0)}</div>${phoneHead()}<div class="rail-scroll">${phoneChats()}
     <div class="sec-body top">
-      ${railItem('main', '', { avatar: withDot(rexCore('sm', (ui.snap?.specialists || []).filter(agent => agent.kind !== 'main').length), main ? stateTone(main) : ''), name: t('Rex Agent'), sub: mainLive().state === 'idle' ? t('Asleep') : main ? stateLabel(main) : t('Not started'), badge: unreadFor(ui, 'main:'), live: mainLive() })}
+      ${railItem('main', '', { avatar: withDot(rexCore('sm', (ui.snap?.specialists || []).filter(agent => agent.kind !== 'main').length), main ? stateTone(main) : ''), name: t('Rex Agent'), sub: guardStopped(main) ? t('Stopped') : mainLive().state === 'idle' ? t('Asleep') : main ? stateLabel(main) : t('Not started'), badge: unreadFor(ui, 'main:'), live: mainLive(), stopped: guardStopped(main) })}
       <nav class="places" aria-label="${t`Places`}">${[
-        place('notices', 'bell', t('Notifications'), snap.notices?.unread || 0, true),
-        place('inbox', 'inbox', t('Needs you'), asks + tgUnread, true),
+        place('inbox', 'inbox', t('Needs you'), asks + tgUnread, true, t('Replies and approvals waiting for you'), t('Replies and approvals')),
+        place('work', 'work', t('Work'), liveWork(snap), false, t('Who is working on what right now'), liveWork(snap) ? t`${liveWork(snap)} in progress` : ''),
         place('tasks', 'tasks', t('Tasks'), busy || openTasks, false, busy ? t`${busy} being worked on` : '', taskSummary(snap.taskCounts)),
         place('person', 'person', t('Knowledge'), 0),
         place('split', 'split', t('Split view'), 0),
       ].join('')}</nav>
     </div>
-    ${newComputerCard(snap)}
-    ${section('rooms', t('Meeting rooms'), snap.rooms.length, plus('new-room', t('New meeting room')), snap.rooms.length ? roomListHtml(ctx, snap.rooms, room => railItem('room', room.id, { avatar: withDot(avatarHtml(ctx, { name: room.name, image: room.image, id: room.id, members: (room.members || []).map(member => member.id || member), at: room.imageAt || '', size: 'sm' }), room.members.some(member => member.state === 'replying' || member.state === 'busy') ? 'working' : ''), name: room.name, sub: room.endedAt ? t('Ended') : room.members.length === 1 ? t`${room.members.length} agent` : t`${room.members.length} agents`, badge: unreadFor(ui, `room:${room.id}`) })) : `<button type="button" class="rail-cta" data-action="new-room">${t`New meeting room`}</button>`)}
-    ${section('agents', t('Agents'), agents.length, plus('spec-new', t('New agent')), agents.length ? agentListHtml(ctx, agents, agent => railItem('specialist', agent.id, { avatar: withDot(avatarHtml(ctx, { name: agent.name, agent, size: 'sm' }), agentDot(agent.status?.state)), name: agent.name, sub: agentWhere(agent), live: agent.device && agent.status?.state === 'offline' ? null : agent.status, title: [agent.device && t`Works on ${agent.device}`, agent.projectPath && `Folder: ${agent.projectPath}`].filter(Boolean).join(' · '), badge: agent.runId ? unreadFor(ui, `run:${agent.runId}`) : 0 })) : `<button type="button" class="rail-cta" data-action="spec-new">${t`New agent`}</button>`)}
-  </div>${phoneTabs(asks + tgUnread)}<div class="rail-tools" role="toolbar" aria-label="${t`Tools`}"><button type="button" class="tool" data-open="jev" title="${t`Jev: control this computer and websites`}" aria-label="${t`Jev`}">${iconAv('mic', 'accent')}</button><button type="button" class="tool" data-open="monitor" title="${esc(ui.monitor ? t`Memory: ${ui.monitor.freeMb >= 1024 ? `${(ui.monitor.freeMb / 1024).toFixed(1)} GB` : `${ui.monitor.freeMb} MB`} free` : t('Memory and what uses it'))}" aria-label="${t`Memory`}">${iconAv('monitor')}</button><button type="button" class="tool" data-open="devices" title="${t`Devices: your other computers and phone`}" aria-label="${t`Devices`}">${iconAv('devices')}</button><button type="button" class="tool" data-open="market" data-id="" title="${t`Market: skills, commands and MCP servers`}" aria-label="${t`Market`}">${iconAv('market')}</button><button type="button" class="tool" data-open="exp" data-id="" title="${t`Experimental`}" aria-label="${t`Experimental`}"><span class="av sm icon">${EXP_ICON}</span></button></div><div class="rail-foot"><button class="acct-btn" data-action="account-open" title="${t`Your Rex Desk account`}">${rexAccountChip()}</button><button type="button" class="acct-ai" data-action="accounts" title="${t`Which Claude account the agents use`}">${accountChip()}</button><div class="rail-row"><button class="btn small rail-settings" data-action="settings-open" title="${t`Settings`}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SETTINGS_GEAR}</svg>${t`Settings`}</button><button class="btn small rail-theme" data-action="theme" title="${t`Light or dark`}" aria-label="${t`Light or dark`}"><svg class="ti-sun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="ti-moon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg><span class="ti-word" data-light>${t`Light`}</span><span class="ti-word" data-dark>${t`Dark`}</span></button><button type="button" class="rail-ver${ui.snap.update?.ready || ui.snap.update?.available ? ' new' : ''}" data-action="about-open" title="${t`About Rex Desk: version, storage and what it holds`}">${esc(ui.snap.update?.current ? `v${ui.snap.update.current}` : 'dev')}</button></div></div>`;
+    ${section('rooms', t('Meeting rooms'), snap.rooms.length, plus('new-room', t('New meeting room')), snap.rooms.length ? roomListHtml(ctx, snap.rooms, room => railItem('room', room.id, { avatar: withDot(avatarHtml(ctx, { name: room.name, image: room.image, id: room.id, members: (room.members || []).map(member => member.id || member), at: room.imageAt || '', size: 'sm' }), room.members.some(member => member.state === 'replying' || member.state === 'busy') ? 'working' : ''), name: room.name, sub: room.endedAt ? t('Ended') : room.members.length === 1 ? t`${room.members.length} agent` : t`${room.members.length} agents`, badge: unreadFor(ui, `room:${room.id}`) })) : `<p class="rail-empty">${t`No meeting rooms yet.`}</p>`)}
+    ${section('agents', t('Agents'), agents.length, agentToolsHtml(ctx, agents) + plus('spec-new', t('New agent')), agents.length ? agentListHtml(ctx, agents, agent => railItem('specialist', agent.id, { avatar: withDot(avatarHtml(ctx, { name: agent.name, agent, size: 'sm' }), agentDot(agent.status?.state, agent)), name: agent.name, sub: agentWhere(agent), live: agent.device && agent.status?.state === 'offline' ? null : agent.status, title: [agent.device && t`Works on ${agent.device}`, agent.projectPath && `Folder: ${agent.projectPath}`].filter(Boolean).join(' · '), badge: agent.runId ? unreadFor(ui, `run:${agent.runId}`) : 0, stopped: agentStopped(agent) }), agentState) : `<p class="rail-empty">${t`No agents yet.`}</p>`)}
+  </div>${phoneTabs(asks + tgUnread)}<div class="rail-tools" role="toolbar" aria-label="${t`Tools`}"><button type="button" class="tool" data-open="jev" title="${t`Jev: control this computer and websites`}" aria-label="${t`Jev`}">${iconAv('mic', 'accent')}</button><button type="button" class="tool" data-open="project" data-id="${esc(playbookSlug())}" data-project-tab-open="playbook" title="${t`Playbook: the steps a task goes through`}" aria-label="${t`Playbook`}">${iconAv('tasks')}</button><button type="button" class="tool" data-open="monitor" title="${esc(ui.monitor ? t`Memory: ${ui.monitor.freeMb >= 1024 ? `${(ui.monitor.freeMb / 1024).toFixed(1)} GB` : `${ui.monitor.freeMb} MB`} free` : t('Memory and what uses it'))}" aria-label="${t`Memory`}">${iconAv('monitor')}</button><button type="button" class="tool${snap.devices?.self?.named === false ? ' needs-name' : ''}" data-open="devices" title="${snap.devices?.self?.named === false ? t`Name this computer` : t`Devices: your other computers and phone`}" aria-label="${t`Devices`}">${iconAv('devices')}</button><button type="button" class="tool" data-open="market" data-id="" title="${t`Market: skills, commands and MCP servers`}" aria-label="${t`Market`}">${iconAv('market')}</button><button type="button" class="tool" data-open="exp" data-id="" title="${t`Experimental`}" aria-label="${t`Experimental`}"><span class="av sm icon">${EXP_ICON}</span></button></div><div class="rail-foot">${profileFoot()}</div></div>`;
 }
 
 // ---------- run conversation ----------
@@ -224,10 +274,12 @@ function renderItems(items, run, live) {
     out.push(item.role === 'qa-ask' ? askHtml(item, run) : item.role === 'qa-answer' ? answerHtml(item)
       : item.role === 'human' ? bubble({ mine: true, name: t('You'), time: hhmm(item.at), voice: item.voice, html: (attached => attached.top + markdown(attached.text) + attached.html)(attachedFiles(item.text, esc)), unsend: item.sequence ? `${run.id}:${item.sequence}` : '' })
       : item.role === 'agent' ? bubble({ name: provider(run.provider), uid: item.uid, time: hhmm(item.at), html: markdown(item.text) + (item.tokens ? `<div class="tok" title="${t`Tokens this reply used`}">${esc(tokenText(item.tokens))}</div>` : '') })
-      : item.role === 'cleared' ? `<div class="cleared"><span>${t`Chat cleared · ${esc(item.text)}`}${item.tokens ? ` · <span class="tok">${esc(typeof item.tokens === 'object' ? tokenText(item.tokens) : typeof item.tokens === 'number' ? `${kilo(item.tokens)} ${t('tokens')}` : String(item.tokens))}</span>` : ''}</span>${item.earlier ? `<button type="button" class="btn small quiet" data-action="show-earlier">${t`Show earlier messages`}</button>` : ''}</div>`
+      : item.role === 'cleared' ? `<div class="cleared"><span>${item.keep ? t`Fresh session · ${esc(clearedText(item))}` : t`Chat cleared · ${esc(clearedText(item))}`}${item.tokens ? ` · <span class="tok">${esc(typeof item.tokens === 'object' ? tokenText(item.tokens) : typeof item.tokens === 'number' ? `${kilo(item.tokens)} ${t('tokens')}` : String(item.tokens))}</span>` : ''}</span>${item.earlier ? `<button type="button" class="btn small quiet" data-action="show-earlier">${t`Show earlier messages`}</button>` : ''}</div>`
+      : item.role === 'stuck' ? `<div class="stuck-note" role="status"><svg class="stuck-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg><span class="stuck-text">${t`This agent got stuck, so I stopped it. Your chat is kept.`}</span>${run.stuckStopped && !live ? `<button type="button" class="btn small" data-action="stuck-continue">${t`Continue working`}</button>` : ''}</div>`
       : item.role === 'subagent' ? subagentHtml(item, live)
-      : item.role === 'error' ? `<div class="card bad"><h4>${t`Needs attention`}</h4><div class="md">${markdown(item.text)}</div>${/is not installed|usage limit|limit reached|not signed in|not logged in|log ?in again|sign ?in again|unauthorized|401/i.test(item.text) ? `<button type="button" class="btn small primary" data-action="agent-signin" data-provider="${esc(run.provider || 'claude')}">${/is not installed/i.test(item.text) ? t`Install Claude Code` : t`Sign in again`}</button>` : ''}</div>`
-      : note(`${esc(item.text)}${item.tokens ? ` · <span class="tok">${esc(typeof item.tokens === 'object' ? tokenText(item.tokens) : typeof item.tokens === 'number' ? `${kilo(item.tokens)} ${t('tokens')}` : String(item.tokens))}</span>` : ''} · ${hhmm(item.at)}`));
+      : item.role === 'report' ? reportHtml(item, esc, hhmm)
+      : item.role === 'error' ? `<div class="card bad"><h4>${t`Needs attention`}</h4><div class="md">${markdown(clearedText(item))}</div>${/is not installed|usage limit|limit reached|not signed in|not logged in|log ?in again|sign ?in again|unauthorized|401/i.test(item.text) ? `<button type="button" class="btn small primary" data-action="agent-signin" data-provider="${esc(run.provider || 'claude')}">${/is not installed/i.test(item.text) ? t`Install Claude Code` : t`Sign in again`}</button>` : ''}</div>`
+      : note(`${esc(clearedText(item))}${item.tokens ? ` · <span class="tok">${esc(typeof item.tokens === 'object' ? tokenText(item.tokens) : typeof item.tokens === 'number' ? `${kilo(item.tokens)} ${t('tokens')}` : String(item.tokens))}</span>` : ''} · ${hhmm(item.at)}`));
   }
   flush(true);
   return out.join('');
@@ -260,19 +312,23 @@ function answerHtml(item) {
 function transcript(all, runId = '') {
   // After /clear the chat starts empty again; what came before stays one click away. Events are kept in arrival order,
   // so a reply synced from another computer can sit before the marker in the list yet be newer; cut by time against the
-  // newest chat-cleared marker, not by list position, or those replies would stay hidden.
-  const clearedAt = all.reduce((latest, event) => event.kind === 'chat-cleared' && String(event.createdAt || '') > latest ? String(event.createdAt) : latest, '');
+  // newest chat-cleared marker, not by list position, or those replies would stay hidden. An automatic fresh start the person did
+  // not ask for (keep: a chat idle past its cache, one from another computer) cuts nothing: the chat stays on screen.
+  const clearedAt = all.reduce((latest, event) => event.kind === 'chat-cleared' && !event.keep && String(event.createdAt || '') > latest ? String(event.createdAt) : latest, '');
   const hideEarlier = Boolean(clearedAt) && !ui.showEarlier?.[runId];
   const hasEarlier = hideEarlier && all.some(event => String(event.createdAt || '') < clearedAt);
   const events = hideEarlier ? all.filter(event => String(event.createdAt || '') >= clearedAt) : all;
   const items = [], results = new Map(events.filter(event => event.kind === 'agent-tool-result').map(event => [event.id, event])), subs = new Map();
   let lastSwitch = null;
   for (const event of events) {
-    if (event.kind === 'chat-cleared') { const item = { role: 'cleared', text: event.text, at: event.createdAt, earlier: hasEarlier, tokens: event.usage || event.tokens || null }; items.push(item); lastSwitch = item; continue; }
+    if (event.kind === 'chat-cleared') { const item = { role: 'cleared', text: event.text, why: event.why, minutes: event.minutes, keep: event.keep, at: event.createdAt, earlier: hasEarlier, tokens: event.usage || event.tokens || null }; items.push(item); lastSwitch = item; continue; }
     // A sub-agent shows as one card: what it was asked, its steps, and what it reported back.
     if (event.kind === 'agent-tool' && event.tool === 'Agent') { const sub = { role: 'subagent', id: event.id, input: event.input || {}, steps: [], text: '', done: false, failed: false, at: event.createdAt }; subs.set(event.id, sub); if (!subs.has(event.parent)) items.push(sub); else subs.get(event.parent).steps.push({ tool: t('Agent'), input: { description: sub.input.description } }); continue; }
     if (event.parent && subs.has(event.parent)) { const sub = subs.get(event.parent); if (event.kind === 'agent-tool') sub.steps.push(event); else if (event.kind === 'subagent-text') sub.text = event.text; continue; }
     if (event.kind === 'subagent-text') continue;
+    // The loop guard stopped the agent (L117): one line, with Continue while it is still stopped.
+    if (event.kind === 'stuck-stopped') { items.push({ role: 'stuck', at: event.createdAt }); continue; }
+    if (event.kind === 'helpers-stopped') { items.push({ role: 'status', text: t('The helpers did not report back for 30 minutes, so I stopped them. The next handoff lists them.'), at: event.createdAt }); continue; }
     if (event.kind === 'subagent-done') { const sub = subs.get(event.id); if (sub) Object.assign(sub, { done: true, failed: event.failed, result: event.text, endedAt: event.createdAt }); continue; }
     if (['command-output', 'dev-output'].includes(event.kind)) continue;
     if (event.kind === 'human-message') { const said = spokenText(event.text); items.push({ role: 'human', text: said.text, voice: said.voice, at: event.createdAt, sequence: event.sequence }); }
@@ -293,11 +349,20 @@ function transcript(all, runId = '') {
     else if (event.kind === 'agent-tool' && ['desk_ask', 'desk_message', 'desk_elicit'].includes(event.tool)) continue; // shown as chat messages already
     else if (event.kind === 'agent-tool-result') continue;
     else if (event.kind === 'agent-tool') items.push({ role: 'tool', id: event.id, output: results.get(event.id), tool: event.tool, input: event.input, change: event.change, failed: event.failed, text: event.text, at: event.createdAt });
-    else if (event.kind === 'error') items.push({ role: 'error', text: event.text || event.message || t('The run needs attention.'), at: event.createdAt });
-    else if (['provider-switch', 'account-switched'].includes(event.kind)) { const item = { role: 'status', text: event.text || event.message || event.kind.replaceAll('-', ' '), at: event.createdAt, tokens: event.usage || event.tokens || null }; items.push(item); lastSwitch = item; }
+    else if (event.kind === 'error') items.push({ role: 'error', text: event.text || event.message || t('The run needs attention.'), why: event.why, at: event.createdAt });
+    else if (event.kind === 'task-report') items.push({ role: 'report', report: event, at: event.createdAt });
+    else if (event.kind === 'account-limit' && event.resumeAt) items.push({ role: 'status', text: limitWaitText(event), at: event.createdAt });
+    else if (['provider-switch', 'account-switched', 'compacted'].includes(event.kind)) { const item = { role: 'status', text: event.text || event.message || event.kind.replaceAll('-', ' '), why: event.why, at: event.createdAt, tokens: event.usage || event.tokens || null }; items.push(item); lastSwitch = item; }
     else if (event.visible) items.push({ role: 'status', text: event.text || event.message || event.kind.replaceAll('-', ' '), at: event.createdAt });
   }
   return items;
+}
+// A chat that stopped at a usage limit and tries again by itself: why, and when (a day too when it is not today).
+function limitWaitText(event) {
+  const date = new Date(event.resumeAt), title = event.title || 'Claude';
+  const time = Number.isNaN(+date) ? '' : date.toDateString() === new Date().toDateString() ? hhmm(date) : `${date.toLocaleDateString(locale(), { weekday: 'short' })} ${hhmm(date)}`;
+  const head = event.why === 'one' ? t`This ${title} account hit its usage limit. Switch accounts at the bottom left, or wait.` : event.why === 'gemini' ? t`${title} hit its usage limit.` : t`Every signed-in ${title} account has hit its usage limit.`;
+  return `${head} ${t`It tries again by itself at ${time}, or send a message to try sooner.`}`;
 }
 const UNSEND_ICON = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const bubble = ({ mine, name, time, html, voice = false, unsend = '', uid = '' }) => `<div class="msg ${mine ? 'mine' : ''}"${uid ? ` data-event="${esc(uid)}"` : ''}>${unsend ? `<button type="button" class="unsend" data-unsend="${unsend}" title="${t`Unsend`}" aria-label="${t`Unsend this message`}">${UNSEND_ICON}</button>` : ''}<div class="avatar">${esc(initials(name))}</div><div class="bubble"><div class="who"><strong>${esc(name)}</strong><span>${esc(time)}${voice ? ` ${micIcon()}` : ''}</span></div><div class="md">${html}</div>${mine ? '' : `<div class="msg-acts">${speakButton()}</div>`}</div></div>`;
@@ -381,6 +446,7 @@ function stageModel() {
   const { type, id } = ui.view, snap = ui.snap;
   if (type === 'room') return roomStage(ctx);
   if (type === 'tasks') return tasksStage(ctx);
+  if (type === 'work') return workStage(ctx);
   if (type === 'task') return taskStage(ctx);
   if (type === 'inbox') return inboxStage(ctx, { decisionCard, personalAgent, runTitle });
   if (type === 'specialist') return agentStage(ctx);
@@ -396,7 +462,12 @@ function stageModel() {
     actions: `<div class="kg-switch" role="tablist" aria-label="${t`How to look at your knowledge`}"><button type="button" role="tab" aria-selected="${graph}" class="${graph ? 'on' : ''}" data-action="kg-view" data-view="graph">${t`Graph`}</button><button type="button" role="tab" aria-selected="${!graph}" class="${graph ? '' : 'on'}" data-action="kg-view" data-view="list">${t`List`}</button></div>`,
     feed: graph ? '<div class="kg" id="kg" data-keep="kg"></div>' : personPage() }; }
   if (type === 'project') {
-    return { title: id, meta: t('Project memory'), feed: `<div class="page"><div class="row"><button class="btn primary small" data-action="spec-new">${t`Create agent for this project`}</button></div><div class="card"><div class="md">${markdown(ui.page || t('Loading…'))}</div></div></div>` };
+    const tab = ui.projectTab === 'memory' ? 'memory' : 'playbook';
+    const tabs = `<div class="kg-switch" role="tablist" aria-label="${t`Project`}"><button type="button" role="tab" aria-selected="${tab === 'playbook'}" class="${tab === 'playbook' ? 'on' : ''}" data-project-tab="playbook">${t`Playbook`}</button><button type="button" role="tab" aria-selected="${tab === 'memory'}" class="${tab === 'memory' ? 'on' : ''}" data-project-tab="memory">${t`Memory`}</button></div>`;
+    const feed = tab === 'playbook'
+      ? (ui.playbook && ui.playbook.slug === id ? playbookView(ctx, id, ui.playbook, ui.playbookRules ? markdown(ui.playbookRules) : '') : `<div class="page"><div class="card"><div class="md">${t('Loading…')}</div></div></div>`)
+      : `<div class="page"><div class="row"><button class="btn primary small" data-action="spec-new">${t`Create agent for this project`}</button></div><div class="card"><div class="md">${markdown(ui.page || t('Loading…'))}</div></div></div>`;
+    return { title: id, meta: tab === 'playbook' ? t('Playbook') : t('Project memory'), top: true, actions: tabs, feed };
   }
   const run = type === 'main' ? mainRun() : runById(id);
   if (!run && type === 'main') return welcomeStage();
@@ -406,9 +477,12 @@ function stageModel() {
     if (agent) { setTimeout(() => agent.remote ? open('specialist', agent.id) : void openAgentChat(ctx, agent)); return emptyStage(agent.remote ? t`${esc(agent.name)}'s chat is on ${esc(agent.device || 'another computer')}.` : t`Starting a new chat with ${esc(agent.name)}…`); }
     return emptyStage(t('That run is gone.'));
   }
-  const shown = ui.events.get(run.id) || [], cleared = ui.showEarlier?.[run.id] ? '' : shown.reduce((latest, event) => event.kind === 'chat-cleared' && String(event.createdAt || '') > latest ? String(event.createdAt) : latest, '');
+  const shown = ui.events.get(run.id) || [], cleared = ui.showEarlier?.[run.id] ? '' : shown.reduce((latest, event) => event.kind === 'chat-cleared' && !event.keep && String(event.createdAt || '') > latest ? String(event.createdAt) : latest, '');
   const items = [...transcript(shown, run.id), ...(ui.snap.interactions || []).filter(item => item.runId === run.id && (!cleared || String(item.createdAt || item.at || '') >= cleared) && item.state !== 'pending').flatMap(answeredItem)].sort((left, right) => String(left.at).localeCompare(String(right.at))), live = ['starting', 'running'].includes(run.state) && !run.inApp; // a chat open in the Claude app waits for the person; it is not "typing"
-  const feed = (items.length ? renderItems(items, run, live) : `<div class="empty"><h2>${esc(runTitle(run))}</h2><p>${ui.events.has(run.id) ? t('Nothing recorded yet.') : t('Loading the conversation…')}</p></div>`) + outboxHtml(run, shown)
+  // Only the newest page is loaded; when it is full there are older messages to fetch, so offer a quiet button at the top.
+  const pageLimit = (ui.historyLimit?.[run.id]) || FIRST_PAGE;
+  const earlierTop = ui.events.has(run.id) && shown.length >= pageLimit ? `<div class="load-earlier"><button type="button" class="btn small quiet" data-action="load-earlier">${t`Load earlier messages`}</button></div>` : '';
+  const feed = earlierTop + (items.length ? renderItems(items, run, live) : `<div class="empty"><h2>${esc(runTitle(run))}</h2><p>${ui.events.has(run.id) ? t('Nothing recorded yet.') : t('Loading the conversation…')}</p></div>`) + outboxHtml(run, shown)
     + pending(run.id).map(item => `<div class="msg qfloat"><div class="avatar">${esc(initials(provider(run.provider)))}</div>${decisionCard(item)}</div>`).join('') + (live ? typing(provider(run.provider), run.state === 'starting' ? t('Preparing…') : '') : '')
     // At the end, beside the composer: at the top of a long chat it sat above a thousand messages and nobody saw it.
     + splitCard(run);
@@ -419,8 +493,12 @@ function stageModel() {
   ui.pinChat = personal ? `agent:${personal.id}` : null;
   const side = personal ? (ui.chatInfo === false ? '' : personalSide(run, personal, items, shells)) : shells.length && ui.termOpen ? terminalHtml(shells, { esc, hhmm }) : '';
   const take = !personal && !run.inApp && chatTakers(ctx, run).length ? `<button class="btn small" data-action="move-to-chat" title="${t`Make this run an agent's personal chat: click the agent to see this work and keep talking`}">${t`Move to chat`}</button> ` : '';
-  const actions = take + appControl(run, live) + (personal ? `<button class="icon-btn head-add" data-action="chat-to-room" title="${t`Add agents: start a meeting with this agent and others`}" aria-label="${t`Add agents`}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></button> ${ui.chatInfo === false ? `<button class="btn small" data-action="chat-info">${t`Info`}</button> ` : ''}${live || run.state === 'waiting' ? `<button class="btn small danger" data-action="stop">${t`Stop`}</button>` : ''}` : run.inApp ? '' : stop);
-  return { title: personal ? personal.name : runTitle(run), meta: personal ? '' : `${provider(run.provider)}${run.branch ? ` · ${run.branch}` : ''}`, chips: run.inApp ? `<span class="chip working">${t`In Claude app`}</span>` : personal ? '' : `<span class="chip ${stateTone(run)}">${esc(stateLabel(run))}</span>`, actions, feed, side, sideClass: personal ? 'info' : '',
+  // Handoff (L117): a fresh chat on purpose, that first reads a handoff of this one. Not for a chat that lives in another app.
+  const handoff = run.external || run.inApp ? '' : `<button type="button" class="btn small head-handoff" data-action="handoff" title="${t`The agent starts fresh and reads a summary of this chat.`}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 14h6M12.5 11.5 15 14l-2.5 2.5"/></svg>${t('Hand off')}</button> `;
+  // More holds what the header hides for lack of room; a chat with nothing to hide never needs it.
+  const more = handoff || personal ? `<button type="button" class="icon-btn head-add head-more"${personal ? ' data-personal' : ''} data-action="head-more" aria-label="${t`More`}" title="${t`More`}"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button> ` : '';
+  const actions = take + appControl(run, live) + handoff + more + (personal ? `<button class="icon-btn head-add" data-action="chat-to-room" title="${t`Add agents: start a meeting with this agent and others`}" aria-label="${t`Add agents`}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></button> ${ui.chatInfo === false ? `<button class="btn small" data-action="chat-info">${t`Info`}</button> ` : ''}${live || run.state === 'waiting' ? `<button class="btn small danger" data-action="stop">${t`Stop`}</button>` : ''}` : run.inApp ? '' : stop);
+  return { title: personal ? personal.name : runTitle(run), meta: personal ? '' : `${provider(run.provider)}${run.branch ? ` · ${run.branch}` : ''}`, chips: run.inApp ? `<span class="chip working">${t`In Claude app`}</span>` : personal ? (guardStopped(run) ? `<span class="chip warn">${t('Stopped')}</span>` : '') : `<span class="chip ${stateTone(run)}">${esc(stateLabel(run))}</span>`, actions, feed, side, sideClass: personal ? 'info' : '',
     working: workingStates.includes(run.state), composer: { placeholder: composerHint(run, workingStates.includes(run.state)), mentions: [] } };
 }
 // Until the second brain is set up, the main agent's screen and About you offer to do it.
@@ -486,12 +564,16 @@ function renderStage(full) {
   const model = stageModel(), stage = document.getElementById('stage');
   // Rex Agent's chat carries the setup checklist until everything is set up.
   if (ui.view.type === 'main') { model.banner = setupHtml(ctx) + (model.banner || ''); if (model.banner && !ui.accounts && !ui.setupAccounts) { ui.setupAccounts = true; void loadAccounts().then(() => renderAll()); } }
-  const head = `<div class="stage-head"><button type="button" class="pane-toggle" data-pane="rail" aria-pressed="true" aria-label="${t`Show or hide the list`}" title="${t`Show or hide the list (Ctrl+B)`}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><rect class="fill" x="3" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55"/><path d="M9.5 4v16"/></svg></button><button class="m-menu" data-action="m-rail" aria-label="${t`Back to the list`}"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><div class="head-title"><h1>${esc(model.title)}</h1><span class="meta">${esc(model.meta || '')}</span>${model.chips || ''}</div><span class="spacer"></span><div class="head-actions">${model.composer && ['run', 'main', 'room'].includes(ui.view.type) ? readAloudButton(draftKey()) + voiceModeButton(draftKey()) : ''}${model.actions || ''}</div><button type="button" class="pane-toggle" data-pane="side" aria-pressed="true" aria-label="${t`Show or hide the side panel`}" title="${t`Show or hide the side panel (Ctrl+.)`}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><rect class="fill" x="14.5" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55"/><path d="M14.5 4v16"/></svg></button></div>`;
+  const head = `<div class="stage-head"><button type="button" class="pane-toggle" data-pane="rail" aria-pressed="true" aria-label="${t`Show or hide the list`}" title="${t`Show or hide the list (Ctrl+B)`}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><rect class="fill" x="3" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55"/><path d="M9.5 4v16"/></svg></button><button class="m-menu" data-action="m-rail" aria-label="${t`Back to the list`}"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>${model.back ? `<button type="button" class="head-back" data-open="${esc(model.back)}" aria-label="${t`Back`}" title="${t`Back`}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>` : ''}<div class="head-title"><h1>${esc(model.title)}</h1><span class="meta">${esc(model.meta || '')}</span>${model.chips || ''}</div><span class="spacer"></span><div class="head-actions">${model.composer && ['run', 'main', 'room'].includes(ui.view.type) ? readAloudButton(draftKey()) + voiceModeButton(draftKey()) : ''}${model.actions || ''}</div><button type="button" class="pane-toggle" data-pane="side" aria-pressed="true" aria-label="${t`Show or hide the side panel`}" title="${t`Show or hide the side panel (Ctrl+.)`}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><rect class="fill" x="14.5" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55"/><path d="M14.5 4v16"/></svg></button></div>`;
+  // Someone typing in this chat's message box is never redrawn from nothing: a whole redraw replaced the box, so the phone
+  // keyboard closed and the caret jumped. Their own chat is already on screen, so its feed is patched instead.
+  const box = document.getElementById('draft');
+  if (full && box && document.activeElement === box && ui.stageKey === draftKey() && model.composer) full = false;
   // A view that needs the message box always gets it, even when an earlier view had none.
   if (full || !document.getElementById('feed') || Boolean(model.composer) !== Boolean(document.getElementById('composer'))) {
     stage.innerHTML = `<div class="stage-main"><div><div id="head">${head}</div><div id="members">${model.members || ''}</div></div><div id="banner"></div><div class="feed" id="feed"><div class="feed-inner" id="feed-inner"></div><div class="feed-inner live-reply" id="live-reply" aria-live="polite"></div></div>${model.composer ? composerHtml(ctx, model) : '<div></div>'}${model.top ? '' : `<button type="button" class="to-end" id="to-end" hidden aria-label="${t`Go to the newest messages`}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg><span class="to-end-new">${t`New messages`}</span></button>`}</div><aside class="side" id="side"></aside>`;
-    ui.stick = !model.top; redrawAttachments(ctx); if (model.top) document.getElementById('feed').scrollTop = 0;
-  } else { document.getElementById('head').innerHTML = head; const slot = document.getElementById('members'); if (!slot.contains(document.activeElement) && !pickerOpen()) slot.innerHTML = model.members || ''; }
+    ui.stageKey = draftKey(); ui.stick = !model.top; redrawAttachments(ctx); if (model.top) document.getElementById('feed').scrollTop = 0;
+  } else { const headSlot = document.getElementById('head'); if (headSlot.dataset.html !== head) { headSlot.innerHTML = head; headSlot.dataset.html = head; } const slot = document.getElementById('members'); if (!slot.contains(document.activeElement) && !pickerOpen()) slot.innerHTML = model.members || ''; }
   // The hint in the message box follows the AI picked under it without redrawing what is typed.
   const draftBox = document.getElementById('draft'); if (draftBox && model.composer?.placeholder && draftBox.placeholder !== model.composer.placeholder) draftBox.placeholder = model.composer.placeholder;
   document.getElementById('feed').className = `feed ${model.feedClass || ''}`;
@@ -508,6 +590,7 @@ function renderStage(full) {
   if (!editing && !choosing) { const changed = patchFeed(inner, model.feed, full); if (ui.stick && !model.top) followFeed(feed, changed && !full); else if (changed && feed.scrollHeight > ui.feedHeight) ui.freshBelow = true; ui.feedHeight = feed.scrollHeight; }
   syncToEnd();
   ui.mentions = model.composer?.mentions || [];
+  syncHandoffHint(ctx);
   syncVoiceStage();
   drawLive();
 }
@@ -590,19 +673,35 @@ function drawSide(html, extra = '') {
   side.className = `side${html ? ' on' : ''} ${extra}`.trim();
   const fresh = document.getElementById('side-body'); if (fresh) fresh.scrollTop = keep.atTop ? 0 : keep.top;
 }
+// The Codex account notes Rex Desk writes itself (fresh starts, a history it could not check), in the person's language; any
+// other note shows as it was written.
+function clearedText(event) {
+  if (event.why === 'codex-account') return t('This chat moved to another Codex account, which keeps its own history. It carries on in a fresh session that first reads a handoff of this chat.');
+  if (event.why === 'codex-missing') return t('Codex could not find the earlier conversation on this account. It carries on in a fresh session that first reads a handoff of this chat.');
+  if (event.why === 'idle' && event.minutes) return t`After ${event.minutes} minutes away it carries on in a fresh session that reads a short handoff of this chat, which costs far less than reopening the whole chat.`;
+  if (event.why === 'codex-unchecked') return t("Rex Desk could not read this Codex account's history folder to check the earlier conversation, so nothing was sent yet. Your message is kept: press Resume or send again to retry.");
+  return event.text;
+}
 const draftKey = () => `${ui.view.type}:${ui.view.id || ''}`;
 // The message box names the AI the next message goes to: the one picked under the box, else the chat's own.
 function composerHint(run, working) {
   // Local AI runs through Claude Code: switching between them keeps the same conversation.
-  const picked = ui.providerPick?.[draftKey()], next = picked === 'local' ? 'claude' : picked || (run.provider === 'codex' ? 'claude' : run.provider);
+  const picked = ui.providerPick?.[draftKey()], next = picked === 'local' ? 'claude' : picked || run.provider || 'claude';
   const name = id => (id === 'claude' && (picked === 'local' || (!picked && String(run.model || '').startsWith('local:'))) ? t('Local AI') : provider(id));
   if (working) return t`Message ${name(run.provider)}…`;
   return next !== run.provider ? t`Message ${name(next)}. It takes over from ${provider(run.provider)} with the chat so far…` : t`Message ${name(next)}. It picks up where it left off…`;
 }
 
+// A selector that finds the same button again after the sidebar is drawn anew.
+function focusKey(element) {
+  const target = element.closest?.('button,a,[tabindex]'); if (!target) return '';
+  const parts = ['data-action', 'data-open', 'data-id', 'data-rail-state', 'data-rail-tool', 'data-sec', 'data-kind'].filter(name => target.hasAttribute(name)).map(name => `[${name}="${CSS.escape(target.getAttribute(name))}"]`);
+  return parts.length ? parts.join('') : '';
+}
 function renderAll(full = false) {
   queueMicrotask(drawReplyBar);
-  queueMicrotask(() => readNewReplies(draftKey()));
+  queueMicrotask(() => readNewReplies(draftKey(), ui.loadedKey === draftKey()));
+  queueMicrotask(() => syncIsland(ctx));
   if (!ui.snap) return;
   // On a phone Rex Desk opens on the list, like a messaging app; a chat slides in over it and the back arrow returns.
   if (!document.getElementById('rail')) ui.railHtml = '', app.innerHTML = `<div class="chat-shell${phone() && !location.hash ? ' show-rail' : ''}"><aside class="rail" id="rail"></aside><main class="stage" id="stage"></main></div>`;
@@ -610,15 +709,22 @@ function renderAll(full = false) {
   // The sidebar is rebuilt only when something in it changed.
   // While the person types in the phone search box, only the list under it is redrawn, so the box keeps its focus.
   const railHtml = renderRail(); if (railHtml !== ui.railHtml) { ui.railHtml = railHtml;
+    // An open menu in the footer (the profile menu) stays as it is while the rest of the list is redrawn under it (L122).
+    const menu = document.getElementById('pf-menu'), keepFoot = menu && !menu.hidden ? rail.querySelector('.rail-foot') : null, focused = keepFoot?.contains(document.activeElement) ? document.activeElement : null;
+    // A focused button in the list (the profile button after Escape, a chip, a row) keeps its focus through the redraw.
+    const refocus = !keepFoot && rail.contains(document.activeElement) ? focusKey(document.activeElement) : '';
     if (document.activeElement?.id === 'm-search' && rail.querySelector('.rail-scroll')) { const fresh = document.createElement('div'); fresh.innerHTML = railHtml; rail.querySelector('.rail-scroll').replaceWith(fresh.querySelector('.rail-scroll')); }
     else rail.innerHTML = railHtml;
+    if (keepFoot) { rail.querySelector('.rail-foot')?.replaceWith(keepFoot); ui.railHtml = ''; focused?.focus(); }
+    if (refocus && !rail.contains(document.activeElement)) rail.querySelector(refocus)?.focus({ preventScroll: true });
     const restored = rail.querySelector('.rail-scroll'); if (restored) restored.scrollTop = scroll; filterChats();
     // The agent filter keeps hiding what does not match, and keeps the cursor if the person was typing in it.
-    applyFilter(rail, ui.agentFilter);
+    applyFilter(rail, ui.agentFilter, ui.agentState);
     if (ui.filterFocused) { const box = rail.querySelector('[data-rail-filter]'); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); } } }
   renderStage(full);
   if (ui.profileId) { if ((ui.snap.specialists || []).some(item => item.id === ui.profileId)) drawProfile(); else closeProfile(); }
   fillWorktreeEmbeds(ctx);
+  if (ui.view.type === 'task' || (ui.view.type === 'project' && (ui.projectTab || 'playbook') === 'playbook')) queueMicrotask(() => centerTrack());
   if (ui.view.type === 'worktrees' && ui.view.id && ui.wtFocused !== ui.view.id) { const card = document.querySelector(`.wt-page [data-wt-id="${CSS.escape(ui.view.id)}"]`); if (card) { ui.wtFocused = ui.view.id; card.classList.add('focus'); card.scrollIntoView({ block: 'center' }); } }
 }
 
@@ -628,17 +734,26 @@ async function loadView(early = null) {
   try {
     if (type === 'main' || type === 'run') {
       const run = type === 'main' ? mainRun() : runById(id); if (!run) return;
-      const events = await (early && type === 'run' ? early : api(`/runs/${run.id}/messages${historyQuery(run.id)}`)); ui.events.set(run.id, events);
+      const events = await (early && (type === 'run' || type === 'main') ? early : api(`/runs/${run.id}/messages${historyQuery(run.id)}`)); ui.events.set(run.id, events); cacheMessages(run.id, events);
     } else if (type === 'room') {
       const room = ui.snap.rooms.find(item => item.id === id);
       if (room && ui.infoOpen !== false && ['activity', 'subagents', 'team', 'terminal'].includes(ui.sideTab)) await Promise.all(roomRunIds(ui, room).map(async runId => ui.events.set(runId, await api(`/runs/${runId}/messages`).catch(() => []))));
+    } else if (type === 'task') {
+      // The task's own playbook, so its page can show the one timeline the island and Playbook page use. Kept keyed by project
+      // slug; a task with no saved track gets the default track from the server, and a task with no project the short general one.
+      const task = (ui.snap.tasks || []).find(item => item.id === id), slug = task?.projectSlug || '';
+      ui.taskPlaybook = await api(`/playbook?project=${encodeURIComponent(slug)}`).catch(() => null);
     } else if (type === 'net') { await loadNet(ctx);
-    } else if (type === 'exp') { if (expTab(ui) === 'a2a') await loadNet(ctx);
+    } else if (type === 'exp') { await loadNet(ctx);
     } else if (type === 'market') { await loadMarket(ctx);
     } else if (type === 'worktrees') { await api('/worktrees');
     } else if (type === 'monitor') { ui.monitor = await api('/monitor'); 
     } else if (type === 'person') { ui.page = (await api('/memory/page?name=user')).text; }
-    else if (type === 'project') ui.page = (await api(`/memory/page?name=${encodeURIComponent(id)}`)).text;
+    else if (type === 'project') {
+      ui.page = (await api(`/memory/page?name=${encodeURIComponent(id)}`)).text;
+      ui.playbook = await api(`/playbook?project=${encodeURIComponent(id)}`).catch(() => null);
+      ui.playbookRules = (await api(`/workflow?project=${encodeURIComponent(id)}`).catch(() => null))?.text || '';
+    }
   } catch (error) { if (type === 'project') ui.page = error.message; }
 }
 let busy = false, again = false, againFull = false, lastTyped = 0, typingHold = 0;
@@ -654,26 +769,43 @@ async function refresh({ full = false } = {}) {
   if (busy) { again = true; againFull ||= full; return; } busy = true;
   try {
     // Everything the page needs is asked for at once, not one after another: opening a chat waited for four answers in a row.
-    const view = ui.view, early = view.type === 'run' ? api(`/runs/${view.id}/messages${historyQuery(view.id)}`, { timeout: 15000 }).catch(() => null) : null;
+    const view = ui.view, msgRunId = view.type === 'run' ? view.id : view.type === 'main' && ui.snap ? mainRun()?.id : '';
+    // This chat's own messages, fetched straight away and drawn the moment they arrive, without waiting for the whole /state.
+    const early = (view.type === 'run' || view.type === 'main') && msgRunId
+      ? api(`/runs/${msgRunId}/messages${historyQuery(msgRunId)}`, { timeout: 15000 }).then(events => {
+          // Drawn like the refresh that asked for it: only a chat being opened is drawn whole. A live update (every few hundred ms
+          // while an agent replies) patches the feed, so the message box, its text and the phone keyboard stay as they are.
+          if (view === ui.view && Array.isArray(events)) { ui.events.set(msgRunId, events); cacheMessages(msgRunId, events); ui.loadedKey = `${view.type}:${view.id || ''}`; renderAll(full); }
+          return events;
+        }).catch(() => null)
+      : null;
     // The live refresh gives up after 15 s so one slow answer never freezes later updates; the first load has nothing to show
     // yet, so it waits up to 90 s (a whole state over a slow relay can take longer than 15 s).
     // A link that is always slow (the phone over a relay) gets twice the time its last whole answer took, up to 90 s.
     const wait = ui.snap?.runs ? Math.min(90000, Math.max(15000, (ui.stateMs || 0) * 2)) : 90000, asked = Date.now();
-    const [snap, memory, profile] = await Promise.all([api('/state', { timeout: wait }).then(answer => { ui.stateMs = Date.now() - asked; return answer; }), api('/memory', { timeout: wait }).catch(() => ui.memory), api('/profile', { timeout: wait }).catch(() => ui.profile)]);
-    if (!snap || !Array.isArray(snap.runs)) throw new Error(t('The answer from your computer was cut off. Trying again.'));
-    ui.snap = snap;
-    // The server restarted on new code: load the new page too, so it never asks for a file or route the old one lacked.
-    if (ui.snap.code && ui.code && ui.snap.code !== ui.code) { location.reload(); return; } ui.code ||= ui.snap.code; ui.memory = memory; ui.profile = profile;
-    await loadView(view === ui.view && early ? early.then(events => events || api(`/runs/${view.id}/messages${historyQuery(view.id)}`)) : null); renderAll(full); maybeStartTour(ctx); if (!window.__starWatch && !document.documentElement.classList.contains('embed')) { window.__starWatch = true; watchForStar(); } if (!window.__pinWatch) { window.__pinWatch = true; watchMessagePins(ctx); } showUpdateCard(ui.snap.update); showSyncNote(ui.snap.cloudSync); initSidebarDrag(ctx); if (ui.snap.update?.supported) watchForUpdates(api); watchNotices(ctx); watchShownFile(ctx); watchFileWindow(ctx);
+    // /state carries an ETag: a poll or chat open where nothing changed comes back 304 with no body, so the phone stops
+    // re-downloading the whole ~1 MB state every 15 s when the desk is idle.
+    const [snap, memory, profile] = await Promise.all([api('/state', { timeout: wait, etag: true }).then(answer => { ui.stateMs = Date.now() - asked; return answer; }), api('/memory', { timeout: wait }).catch(() => ui.memory), api('/profile', { timeout: wait }).catch(() => ui.profile)]);
+    if (!(snap && snap.notModified)) {
+      if (!snap || !Array.isArray(snap.runs)) throw new Error(t('The answer from your computer was cut off. Trying again.'));
+      // The server restarted on new code: load the new page too, so it never asks for a file or route the old one lacked.
+      if (snap.code && ui.code && snap.code !== ui.code) { location.reload(); return; } ui.code ||= snap.code; ui.snap = snap;
+    }
+    ui.memory = memory; ui.profile = profile;
+    await loadView(view === ui.view && early ? early.then(events => events || api(`/runs/${msgRunId}/messages${historyQuery(msgRunId)}`)) : null);
+    // The open chat's messages are in: read-aloud starts after them (chat-speak.js), so opening a chat reads nothing old.
+    if (view === ui.view) ui.loadedKey = `${view.type}:${view.id || ''}`;
+    renderAll(full); maybeStartTour(ctx); void checkSurvey(ctx); maybeInstallGuide(); if (!window.__starWatch && !document.documentElement.classList.contains('embed')) { window.__starWatch = true; watchForStar(); } if (!window.__pinWatch) { window.__pinWatch = true; watchMessagePins(ctx); } showUpdateCard(ui.snap.update); showSyncNote(ui.snap.cloudSync); initSidebarDrag(ctx); initGroups(ctx); if (ui.snap.update?.supported) watchForUpdates(api); watchNotices(ctx); watchShownFile(ctx); watchFileWindow(ctx);
   } finally { busy = false; if (again) { const wasFull = againFull; again = false; againFull = false; void refresh({ full: wasFull }); } }
 }
 // A chat opened is drawn at once from what the page already holds (its messages from the last visit), and brought up to
 // date a moment later; before, the screen stayed on the old chat until the server had answered everything.
 function showNow() {
-  const { type, id } = ui.view; if (!ui.snap) return;
-  const run = type === 'main' ? mainRun() : type === 'run' ? runById(id) : null;
-  if (['main', 'run'].includes(type) && !(run && ui.events.has(run.id))) return;
+  const { type } = ui.view; if (!ui.snap) return;
   if (!['main', 'run', 'room'].includes(type)) return;
+  // Draw the tapped chat's frame at once from what the page already holds: its header and either its cached messages or a quiet
+  // "Loading the conversation…" line. It no longer waits for the whole /state (about 855 KB) to arrive, so the old chat never
+  // lingers on screen; the messages fill in as soon as that chat's own page arrives (refresh below).
   try { renderAll(true); } catch { /* the refresh below draws it */ }
 }
 // The last chat that was open, for a file dropped while none is (chat-composer.js), also when it was opened from the address bar.
@@ -760,6 +892,13 @@ async function clearAgent() {
   ui.drafts.set(key, ''); const box = document.getElementById('draft'); if (box && draftKey() === key) box.value = '';
   await api(`/runs/${run.id}/fresh`, { method: 'POST', data: {} }); toast(t('Cleared. Your next message starts a fresh session.')); await refresh();
 }
+// The Handoff button: like /clear, said as a handoff. Helpers still running are listed in the handoff (src/coordinator.js).
+async function handoffAgent() {
+  const run = ui.view.type === 'main' ? mainRun() : runById(ui.view.id); if (!run) return toast(t('No agent conversation here.'), true);
+  const working = ['starting', 'running'].includes(run.state);
+  if (!await askConfirm(working ? t('Hand off now? The agent stops, and a new chat starts with your next message and reads a summary of this one.') : t('Hand off to a new chat? The agent starts fresh with your next message and reads a summary of this one.'), { ok: t('Hand off') })) return;
+  await api(`/runs/${run.id}/fresh`, { method: 'POST', data: {} }); toast(t('Handed off. Your next message starts a fresh chat.')); await refresh();
+}
 async function stopAgent() { const run = ui.view.type === 'main' ? mainRun() : runById(ui.view.id); if (!run) return toast(t('No agent to stop here.'), true); await api(`/runs/${run.id}/stop`, { method: 'POST', data: {} }); await refresh(); }
 // Escape stops the working agent in the open chat and drops your last message back into the input to edit and resend,
 // the way Claude Code does. It steps aside for the menus and panels that already use Escape (a slash/@ menu, the reply
@@ -806,6 +945,8 @@ function showProfile(id) {
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && document.querySelector('.agp-modal') && !document.querySelector('.dialog-back')) closeProfile(); });
 document.addEventListener('click', async event => {
   const target = event.target.closest('[data-open],[data-action]'); if (!target) return;
+  // A profile-menu item that leaves the menu closes it first; the appearance segments keep it open so you can try each one.
+  if (target.closest('#pf-menu') && target.dataset.action !== 'theme-set') setTimeout(closeProfileMenu, 0);
   if (target.dataset.open) {
     event.preventDefault();
     // An agent you already chat with opens that chat, like a messenger; its profile is on the right ("Edit profile" opens the card).
@@ -816,6 +957,7 @@ document.addEventListener('click', async event => {
     }
     // On a wide screen the full profile is a popup over the chat; the chat stays as it was.
     if (target.dataset.open === 'specialist' && target.dataset.profile && !phone() && ui.view.type !== 'specialist' && (ui.snap.specialists || []).some(item => item.id === target.dataset.id)) return showProfile(target.dataset.id);
+    if (target.dataset.open === 'project' && target.dataset.projectTabOpen) ui.projectTab = target.dataset.projectTabOpen === 'memory' ? 'memory' : 'playbook';
     return open(target.dataset.open, target.dataset.id);
   }
   const action = target.dataset.action;
@@ -831,7 +973,7 @@ document.addEventListener('click', async event => {
     else if (action === 'update-reveal') await revealInstaller(api);
     else if (action === 'update-later') updateLater();
     else if (action === 'voice-mode') { const on = toggleVoiceMode(draftKey()); if (!on) { cancelVoiceTurn(); stopLive(); } voiceRest = 0; toast(on ? t('Voice mode is on. Talk when the mic lights up; the reply is spoken as it is written.') : t('Voice mode is off.')); renderAll(); }
-    else if (action === 'read-aloud') { const on = toggleReadAloud(draftKey()); toast(on ? t('New replies in this chat are read aloud.') : t('Replies are no longer read aloud.')); renderAll(); }
+    else if (action === 'read-aloud') { const on = toggleReadAloud(draftKey()); toast(on ? t('Replies from all your agents are read aloud, with the name for chats you are not looking at.') : t('Replies are no longer read aloud.')); renderAll(); }
     else if (action === 'update-show') updateShow(ui.snap.update);
     else if (action === 'cover-reset') { const agent = (ui.snap.specialists || []).find(item => item.id === target.closest('[data-agent]')?.dataset.agent); if (agent) void saveCover(ctx, agent, null);
     } else if (action === 'avatar-pick') { const agent = (ui.snap.specialists || []).find(item => item.id === target.closest('[data-agent-id]')?.dataset.agentId); if (agent) openAvatarPicker(ctx, agent); }
@@ -846,11 +988,14 @@ document.addEventListener('click', async event => {
     else if (action === 'update-cancel') await updateWhenIdle(api, false);
     else if (action === 'new-room') newRoomDialog();
     else if (action === 'show-earlier') { ui.showEarlier = { ...(ui.showEarlier || {}), [ui.view.type === 'main' ? mainRun()?.id : ui.view.id]: true }; renderAll(true); }
+    else if (action === 'load-earlier') { const rid = ui.view.type === 'main' ? mainRun()?.id : ui.view.id; if (rid) { ui.historyLimit = { ...(ui.historyLimit || {}), [rid]: ((ui.historyLimit?.[rid]) || FIRST_PAGE) + 200 }; void refresh({ full: true }); } }
     else if (action === 'move-to-chat') { const run = runById(ui.view.id); if (run) moveRunDialog(ctx, run); }
+    else if (action === 'handoff') await handoffAgent();
+    else if (action === 'stuck-continue') { const run = ui.view.type === 'main' ? mainRun() : runById(ui.view.id); if (run) { await api(`/runs/${run.id}/continue`, { method: 'POST', data: {} }); await refresh(); } }
     else if (action === 'chat-to-room') { const run = ui.view.type === 'main' ? mainRun() : runById(ui.view.id), agent = personalAgent(run); if (agent) openRoomDialog(ctx, { id: agent.id, name: agent.name }); }
     else if (action === 'term-close') { ui.termOpen = false; renderAll(); }
     else if (action === 'term-open') { ui.termOpen = true; renderAll(); }
-    else if (['room-shared', 'room-stop', 'room-remove', 'task-assign', 'info-toggle', 'room-image', 'room-delete', 'side-tab', 'agents-pop'].includes(action)) await roomAction(ctx, action, target);
+    else if (['room-shared', 'room-stop', 'room-remove', 'task-assign', 'info-toggle', 'room-image', 'room-delete', 'room-telegram-save', 'room-telegram-clear', 'side-tab', 'agents-pop'].includes(action)) await roomAction(ctx, action, target);
     else if (action?.startsWith('pin-')) await pinsAction(ctx, action, target);
     else if (action?.startsWith('dev-')) await devicesAction(ctx, action, target);
     else if (action?.startsWith('mk-')) await marketAction(ctx, action, target);
@@ -869,6 +1014,11 @@ document.addEventListener('click', async event => {
     else if (action === 'know-tab') { ui.knowTab = target.dataset.tab; renderAll(true); }
     else if (action === 'kg-view') { try { localStorage.setItem('rex-knowledge-view', target.dataset.view); } catch {} renderAll(true); }
     else if (action === 'theme') window.rexTheme?.set(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+    else if (action === 'profile-toggle') toggleProfileMenu();
+    else if (action === 'theme-set') { const mode = target.dataset.themeSet; window.rexTheme?.set(mode); target.parentElement?.querySelectorAll('.pf-seg').forEach(seg => { const on = seg.dataset.themeSet === mode; seg.classList.toggle('on', on); seg.setAttribute('aria-checked', String(on)); }); }
+    else if (action === 'upgrade-open') openSettings(ctx, 'backup');
+    else if (action === 'profile-tour') startTour(ctx);
+    else if (action === 'profile-logout') { if (!await askConfirm(t('Sign out of Rex Desk on this computer? Running agents of this account stop.'))) return; await signOutPhone(api); await api('/auth/logout', { method: 'POST', data: {} }); location.href = '/signin'; }
     else if (action === 'stop') { const run = ui.view.type === 'main' ? mainRun() : runById(ui.view.id); await api(`/runs/${run.id}/stop`, { method: 'POST', data: {} }); await refresh(); }
     else if (action === 'scan') await scanProjects();
     else if (action === 'wake-approve') { await api(`/rooms/x/wakes/${target.dataset.id}`, { method: 'POST', data: {} }); toast(t('Agent resumed.')); await refresh(); }
@@ -905,7 +1055,7 @@ document.addEventListener('pointerdown', event => { const feed = event.target.cl
 document.addEventListener('keydown', event => { if (['PageUp', 'ArrowUp', 'Home'].includes(event.key) && document.activeElement?.closest?.('#feed')) letGo(); });
 document.addEventListener('scroll', event => { if (event.target.id === 'feed') { if (ui.gliding) return; ui.stick = event.target.scrollHeight - event.target.scrollTop - event.target.clientHeight < 80; if (ui.stick) ui.freshBelow = false; syncToEnd(); } }, true);
 
-initPickers(ctx); wireInbox(ctx); initRoomInfo(ctx); initAgentCard(ctx); wireLoop(ctx); initLocalTasks(ctx); initDevices(ctx); initMarket(ctx); window.__rexCtx = ctx; wireFiles(ctx); wireAgentCards(ctx); wireSpeak(toast); wireWorktrees(ctx); wireNet(ctx); wireExp(ctx); wireChatSwitch(); wireImageViewer();
+initPickers(ctx); wireInbox(ctx); wireIsland(ctx); initRoomInfo(ctx); initAgentCard(ctx); wireLoop(ctx); initLocalTasks(ctx); wireLanes(ctx); initDevices(ctx); initMarket(ctx); window.__rexCtx = ctx; wireFiles(ctx); wireAgentCards(ctx); wireSpeak(toast); wireWorktrees(ctx); wireNet(ctx); wirePlaybook(ctx); wireChatSwitch(); wireImageViewer();
 // On a phone the side panels start closed, and the menu button opens the list of chats.
 if (window.matchMedia('(max-width: 760px)').matches) { ui.infoOpen = false; ui.chatInfo = false; ui.termOpen = false; }
 // A page an agent made (an explanation of its changes) opens full screen over the chat, in a sandbox with no access to Rex Desk.
@@ -1017,11 +1167,6 @@ async function openApp() {
   // An agent's words as they are written: Voice mode speaks them a phrase behind, without waiting for the whole reply.
   stream.addEventListener('partial', event => { try { const data = JSON.parse(event.data); speakLive(data, draftKey(), ctx.currentRunId()); showLive(data); } catch { /* a broken message is skipped */ } });
   setInterval(() => void refresh().catch(() => {}), 15000);
-}
-try { await openApp(); } catch (error) {
-  app.innerHTML = `<div class="boot boot-failed" data-retrying="1"><h2>${t`Rex Desk is unavailable`}</h2><p>${esc(error.message)}</p><p>${t`Opening it again by itself as soon as the server answers.`}</p></div>`;
-  const again = async () => { try { await openApp(); } catch (failure) { const line = app.querySelector('.boot-failed p'); if (line) line.textContent = failure.message; setTimeout(again, 5000); } };
-  setTimeout(again, 5000);
 }
 
 // A question card with several questions shows one at a time. Back and Next move between them; picking an answer moves on by itself.
@@ -1264,15 +1409,10 @@ document.addEventListener('click', async event => {
 });
 
 // ---------- a personal chat with an agent: its profile and what was shared, on the right ----------
-// A computer Rex Desk has not seen before has no name yet: it asks for one, so every screen can tell your computers apart.
-function newComputerCard(snap) {
-  const self = snap.devices?.self; if (!self || self.named !== false) return '';
-  return `<form class="newpc" data-newpc><b>${t('New computer')}</b><span class="muted small">${t('Name it so you can tell your computers apart, like Home or Work.')}</span>
-    <div class="newpc-row"><input name="name" maxlength="40" value="${esc(self.name || '')}" aria-label="${t('Name of this computer')}"><button class="btn small primary">${t('Save')}</button></div></form>`;
-}
 // The sidebar line under an agent: what it is doing and the computer it runs on (named, and whether that one is on).
 function agentWhere(agent) {
   const where = agent.device || '', state = agent.status?.state;
+  if (agentStopped(agent)) return [t('Stopped'), where].filter(Boolean).join(' · ');
   if (['busy', 'replying', 'waiting'].includes(state)) return [agent.status.label, where].filter(Boolean).join(' · ');
   if (state === 'offline') return t`Offline · ${where}`;
   return [t('Asleep'), where].filter(Boolean).join(' · ');
@@ -1333,7 +1473,7 @@ function connectorsPanel(agent) {
   const id = esc(agent.id), draft = ui.agentBotDraft || {};
   const about = `<section class="aps-sec"><h3>${t`What this is`}</h3><p class="cn-note">${t`A connector gives ${esc(agent.name)} its own Telegram bot. People message the bot and ${esc(agent.name)} answers, like a chat in this app.`}</p>
     <ul class="cn-note cn-steps"><li>${t`Make a bot with @BotFather and paste its token.`}</li><li>${t`Send the pairing code to the bot to make yourself its owner. The owner chats with it privately.`}</li><li>${t`Allow the bot in groups. Members of an allowed group can mention the bot or reply to its messages.`}</li></ul></section>`;
-  const head = `<div class="cn-head"><b>Telegram</b>${bot.connected ? `<span class="cn-state"><span class="dot good"></span>${t`Connected`}</span>` : ''}</div>`;
+  const head = `<div class="cn-head"><b>Telegram</b>${bot.connected ? sharedState(bot.readBy || bot.why) : ''}</div>`;
   if (!bot.connected) {
     return `<div class="side-body aps cn">${about}
       <section class="aps-sec">${head}<p class="cn-note">${t`Give ${esc(agent.name)} its own Telegram bot, so people can talk to it there. Make one with @BotFather and paste its token here.`}</p>
@@ -1344,14 +1484,30 @@ function connectorsPanel(agent) {
   const owner = bot.ownerLinked
     ? `<div class="aps-row"><span>${t`Owner`}</span><div>${esc(bot.owner || t('Linked'))}</div></div><button type="button" class="btn small quiet cn-wide" data-action="ab-code" data-agent="${id}">${t`Link another owner`}</button>`
     : `<p class="cn-note">${bot.pairCode ? t`Open @${esc(bot.botUsername)} in Telegram and send it this code to make you its owner:` : t`Make a new code, then send it to the bot in Telegram.`}</p>${bot.pairCode ? `<p class="cn-code">${esc(bot.pairCode)}</p>` : `<button type="button" class="btn small cn-wide" data-action="ab-code" data-agent="${id}">${t`Make a code`}</button>`}`;
-  const groups = `<section class="aps-sec"><h3>${t`Allow in groups`}</h3><p class="cn-note">${t`The bot works only in groups you allow, and only when someone mentions it or replies to its messages. Add it to a group, then allow it here.`}</p>
+  const groups = `<section class="aps-sec"><h3>${t`Allow in groups`}</h3><p class="cn-note">${t`The bot works only in groups you allow. Mention or reply to it there, or link one allowed group in a room's Chat info for two-way text sync.`}</p>
     ${bot.pending.length ? `<ul class="cn-list">${bot.pending.map(group => groupRow(group, `<button type="button" class="btn small" data-action="ab-allow" data-agent="${id}" data-gid="${esc(String(group.id))}" data-title="${esc(group.title || '')}">${t`Allow`}</button>`)).join('')}</ul>` : ''}
     ${bot.groups.length ? `<ul class="cn-list">${bot.groups.map(group => groupRow(group, `<button type="button" class="btn small quiet danger" data-action="ab-remove" data-agent="${id}" data-gid="${esc(String(group.id))}">${t`Remove`}</button>`)).join('')}</ul>` : (bot.pending.length ? '' : `<p class="cn-note">${t`No groups yet.`}</p>`)}</section>`;
   return `<div class="side-body aps cn">${about}
-    <section class="aps-sec">${head}<div class="aps-row"><span>${t`Bot`}</span><div>@${esc(bot.botUsername)}</div></div>${owner}
+    <section class="aps-sec">${head}${bot.why ? tokenFix(bot, id, draft) : sharedNote(bot.readBy)}<div class="aps-row"><span>${t`Bot`}</span><div>@${esc(bot.botUsername)}</div></div>${owner}
       <button type="button" class="btn small quiet danger cn-wide" data-action="ab-disconnect" data-agent="${id}">${t`Disconnect`}</button></section>
     ${groups}${bugBotSection(agent)}</div>`;
 }
+// A bot saved in two places is read by one of them only (src/bot-use.js): the other says which one, and that disconnecting
+// one of them is the fix. It takes over by itself once the other is gone.
+const sharedState = readBy => readBy ? `<span class="cn-state"><span class="dot warn"></span>${t`Not reading`}</span>` : `<span class="cn-state"><span class="dot good"></span>${t`Connected`}</span>`;
+const readerName = readBy => readBy.kind === 'personal' ? t`your personal Telegram bot` : readBy.kind === 'bugs' ? t`the bug report bot` : readBy.name ? t`${readBy.name}'s own bot` : t`another agent's own bot`;
+// The saved token is missing or cannot be read on this computer (a broken or foreign seal), so this bot gets nothing. Pasting the
+// same bot's token fixes it and keeps the owner and groups (agent-bots.js replaceToken); another bot's token is refused.
+// refused: Telegram turned the saved token down (it was revoked or made again in @BotFather).
+const tokenWhy = why => why === 'missing' ? t`This bot's token is no longer saved on this computer, so its messages don't reach this agent.`
+  : why === 'refused' ? t`Telegram turned down this bot's token. It was probably revoked or made again in @BotFather, so its messages don't reach this agent.`
+  : t`Rex Desk can't read this bot's saved token on this computer, so its messages don't reach this agent.`;
+const tokenFix = (bot, id, draft) => { const error = ui.agentBotError?.[ui.agentBotsFor] || ''; return `<p class="cn-note">${tokenWhy(bot.why)} ${t`Paste the token of @${esc(bot.botUsername)} from @BotFather. The owner and groups stay.`}</p>
+  <label class="cn-label" for="ab-token-${id}">${t`Bot token`}</label>
+  <input class="cn-input" id="ab-token-${id}" data-ab-token data-agent="${id}" type="password" autocomplete="off" spellcheck="false" placeholder="123456:ABC-..." value="${esc(draft.token || '')}"${error ? ` aria-invalid="true" aria-describedby="ab-error-${id}"` : ''}>
+  ${error ? `<p class="cn-error" id="ab-error-${id}" role="alert">${esc(error)}</p>` : ''}
+  <button type="button" class="btn small primary cn-wide" data-action="ab-token" data-agent="${id}">${t`Save token`}</button>`; };
+const sharedNote = readBy => readBy ? `<p class="cn-note">${t`This bot is also saved as ${esc(readerName(readBy))}, which reads its messages. Disconnect one of them; this one takes over by itself.`}</p>` : '';
 // The bug-report bot lives in the App Agent's Connectors tab, since its approved reports become tasks for that agent. Its queue
 // of reports waiting for an OK is in Needs you.
 function bugBotSection(agent) {
@@ -1362,7 +1518,7 @@ function bugBotSection(agent) {
   }
   // Bound to the agent's stable id, not its name: renaming the App Agent keeps its bug bot controls.
   if (!data.agentId || data.agentId !== agent.id) return '';
-  const head = `<div class="cn-head"><b>${t`Bug report bot`}</b>${data.connected ? `<span class="cn-state"><span class="dot good"></span>${t`Connected`}</span>` : ''}</div>`;
+  const head = `<div class="cn-head"><b>${t`Bug report bot`}</b>${data.connected ? sharedState(data.readBy) : ''}</div>`;
   if (!data.connected) {
     return `<section class="aps-sec">${head}<p class="cn-note">${t`A separate Telegram bot for customer groups. It only files bug reports. Make a second bot with @BotFather and paste its token here.`}</p>
       <input class="cn-input" data-bb-token type="password" autocomplete="off" spellcheck="false" placeholder="123456:ABC-..." aria-label="${t`Bug bot token`}">
@@ -1370,7 +1526,7 @@ function bugBotSection(agent) {
   }
   const row = (group, button) => `<li class="cn-row"><span class="cn-text"><b>${esc(group.title || t('Group'))}</b><small>${esc(String(group.id))}</small></span>${button}</li>`;
   const pending = data.pending || [], groups = data.groups || [];
-  return `<section class="aps-sec">${head}<div class="aps-row"><span>${t`Bot`}</span><div>@${esc(data.botUsername || '')}</div></div>
+  return `<section class="aps-sec">${head}${sharedNote(data.readBy)}<div class="aps-row"><span>${t`Bot`}</span><div>@${esc(data.botUsername || '')}</div></div>
     <div class="aps-row"><span>${t`Morning report`}</span><div><input class="cn-time" type="time" data-bb-time value="${esc(data.reportAt || '09:00')}" aria-label="${t`Morning report time`}"></div></div>
     <button type="button" class="btn small quiet danger cn-wide" data-action="bb-disconnect">${t`Disconnect`}</button></section>
     <section class="aps-sec"><h3>${t`Bug bot groups`}</h3><p class="cn-note">${t`It works only in allowed groups. Reports wait in Needs you until you approve them.`}</p>
@@ -1396,13 +1552,14 @@ document.addEventListener('click', async event => {
 }, true);
 // Coming back to the window while the Connectors tab is open: show what changed meanwhile, and the polling carries on.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ui.chatTab === 'connectors') { ui.agentBots = {}; ui.bugBot = null; renderAll(); } });
-document.addEventListener('input', event => { if (event.target.matches?.('[data-ab-token]')) ui.agentBotDraft = { token: event.target.value }; ui.agentBotsFor = event.target.dataset.agent || ui.agentBotsFor; });
+document.addEventListener('input', event => { if (event.target.matches?.('[data-ab-token]')) { ui.agentBotDraft = { token: event.target.value }; if (ui.agentBotError) ui.agentBotError = {}; } ui.agentBotsFor = event.target.dataset.agent || ui.agentBotsFor; });
 document.addEventListener('click', async event => {
   const target = event.target.closest?.('[data-action^="ab-"]'); if (!target) return;
   event.stopPropagation();
   const agentId = target.dataset.agent, base = `/agents/${encodeURIComponent(agentId)}/telegram`, set = status => { ui.agentBots = { ...(ui.agentBots || {}), [agentId]: status }; renderAll(); };
   try {
     switch (target.dataset.action) {
+      case 'ab-token': { const token = document.querySelector('[data-ab-token]')?.value.trim() || ''; if (!token) return toast(t('Paste the bot token first.'), true); target.disabled = true; try { set(await api(`${base}/token`, { method: 'POST', data: { botToken: token } })); } catch (error) { target.disabled = false; ui.agentBotError = { [agentId]: error.message }; renderAll(); document.querySelector('[data-ab-token]')?.focus(); break; } ui.agentBotDraft = {}; ui.agentBotError = {}; toast(t('Token saved.')); break; }
       case 'ab-connect': { const token = document.querySelector('[data-ab-token]')?.value.trim() || ''; if (!token) return toast(t('Paste the bot token first.'), true); target.disabled = true; set(await api(`${base}/connect`, { method: 'POST', data: { botToken: token } })); ui.agentBotDraft = {}; toast(t('Bot connected.')); break; }
       case 'ab-disconnect': if (await askConfirm(t`Disconnect this bot?
 
@@ -1441,13 +1598,13 @@ function personalSide(run, agent, items, shells) {
   const model = agent.model ? ((ui.snap.choices?.providers?.[ai] || ui.snap.choices || {}).models || []).find(item => item.id === agent.model)?.label || agent.model : t('Default');
   const avatar = agent.remote ? avatarHtml(ctx, { name: agent.name, agent, size: 'sm' }) : `<button type="button" class="av-edit" data-action="avatar-pick" data-agent-id="${esc(agent.id)}" title="${t`Change ${esc(agent.name)}'s avatar`}" aria-label="${t`Change ${esc(agent.name)}'s avatar`}">${avatarHtml(ctx, { name: agent.name, agent, size: 'sm' })}</button>`;
   const openFull = agent.main ? '' : `<button type="button" class="aps-open" data-open="specialist" data-id="${esc(agent.id)}" data-profile="1" title="${t`Open the full profile`}" aria-label="${t`Open the full profile`}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-8.5 8.5M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>`;
-  const head = `<header class="aps-head">${avatar}<div class="aps-who"><h2>${esc(agent.name)}</h2><p><span class="dot ${stateTone(run) === 'working' ? 'working' : 'good'}"></span>${esc(agent.status?.label || stateLabel(run))}${agent.main || !agent.projectSlug ? '' : ` · <a href="#" data-open="project" data-id="${esc(agent.projectSlug)}">${esc(agent.projectSlug)}</a>`}</p></div>${openFull}</header>`;
+  const head = `<header class="aps-head">${avatar}<div class="aps-who"><h2>${esc(agent.name)}</h2><p><span class="dot ${guardStopped(run) ? 'warn' : stateTone(run) === 'working' ? 'working' : 'good'}"></span>${esc(guardStopped(run) ? t('Stopped') : agent.status?.label || stateLabel(run))}${agent.main || !agent.projectSlug ? '' : ` · <a href="#" data-open="project" data-id="${esc(agent.projectSlug)}">${esc(agent.projectSlug)}</a>`}</p></div>${openFull}</header>`;
   const sec = (title, body, count = 0) => `<section class="aps-sec"><h3>${title}${count ? ` <span class="aps-count">${count}</span>` : ''}</h3>${body}</section>`;
   const row = (label, value) => `<div class="aps-row"><span>${label}</span><div>${value}</div></div>`;
   const setup = agent.main ? '' : sec(t('Setup'), [
     row('AI', esc(provider(agent.provider || 'claude'))),
     row(t('Model'), esc(model)),
-    row(t('Account'), pickerHtml(ctx, { id: 'pp-profile', label: t('Account'), value: agent.profile || '', compact: true, items: [{ value: '', label: t('Same as everyone'), hint: t('The account chosen at the bottom left') }, ...((ui.accounts?.[ai === 'codex' ? 'codex' : 'claude']?.profiles) || []).filter(item => item.loggedIn).map(item => ({ value: item.profile, label: item.account || item.label, hint: [item.label, item.plan].filter(Boolean).join(' · ') }))] })),
+    row(t('Account'), pickerHtml(ctx, { id: 'pp-profile', remember: false, label: t('Account'), value: agent.profile || '', compact: true, items: [{ value: '', label: t('Same as everyone'), hint: t('The account chosen at the bottom left') }, ...((ui.accounts?.[ai === 'codex' ? 'codex' : 'claude']?.profiles) || []).filter(item => item.loggedIn && (!item.sameAs || item.profile === (agent.profile || ''))).map(item => ({ value: item.profile, label: item.account || item.label, hint: [item.label, item.plan].filter(Boolean).join(' · ') }))] })),
     whereLine(ctx, agent),
     row(t('Tasks from'), esc(sources.join(', ') || t('Not set yet'))),
   ].join('') + (agent.remote && !agent.pinned ? `<button class="btn small aps-wide" data-action="spec-move" data-agent-id="${esc(agent.id)}">${t`Move to this computer`}</button>` : ''));
@@ -1502,21 +1659,94 @@ document.addEventListener('click', async event => {
 }, true);
 
 // ---------- Claude accounts: which subscription the agents run on ----------
-function rexAccountChip() {
-  const account = ui.snap?.database?.account, who = account?.name || account?.email || ui.snap?.account?.email || '';
-  if (!who) return `<span class="acct-av none" aria-hidden="true">?</span><span class="acct-text"><b>${t`Sign in to Rex Desk`}</b></span>`;
-  const paid = ui.snap?.database?.space?.paid, plan = ui.snap?.database?.space ? (paid ? t('Cloud backup') : t('Free')) : '';
-  return `<span class="acct-av" aria-hidden="true">${esc(who[0].toUpperCase())}</span><span class="acct-text"><b>${esc(who)}</b>${plan ? `<small>${esc(plan)}</small>` : ''}</span>`;
-}
-function accountChip() {
+// Thin line icons for the profile menu: one quiet stroke, no fill, so they read like native settings glyphs.
+const PF_ICON = {
+  up: '<svg class="pf-ic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16V8M8.5 11.5L12 8l3.5 3.5"/></svg>',
+  sliders: '<svg class="pf-ic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>',
+  chip: '<svg class="pf-ic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg>',
+  gear: '<svg class="pf-ic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + SETTINGS_GEAR + '</svg>',
+  info: '<svg class="pf-ic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>',
+  compass: '<svg class="pf-ic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>',
+  logout: '<svg class="pf-ic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-3"/><path d="M10 12H3M6 8l-4 4 4 4"/></svg>',
+};
+const PF_CHEV = '<svg class="pf-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// Whether the AI the agents use (Claude, Codex, Gemini) is connected right now, for the dot on the AI accounts row.
+function aiConnected() {
   const name = aiKey(ui.snap?.config?.provider), list = ui.accounts?.[name], current = list?.profiles?.find(item => item.profile === list.selected) || list?.profiles?.[0];
-  const ai = { codex: t('Codex'), gemini: t('Gemini') }[name] || t('Claude');
-  return `<span class="acct-dot ${current?.loggedIn ? 'good' : 'bad'}"></span><span class="acct-text">${current?.loggedIn ? t`${ai} connected` : t`${ai} not connected`}</span>`;
+  return Boolean(current?.loggedIn);
 }
+// The avatar: the person's real sign-in picture (Google or GitHub, cached beside the data folder so it works offline). The
+// initial is painted underneath, so if there is no picture, or it fails to load, the letter shows with nothing to fetch.
+function pfAvatar(who, image, extra = '') {
+  return `<span class="pf-av ${extra}" aria-hidden="true">${esc((who || '?')[0].toUpperCase())}${image ? `<img src="${esc(image)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : ''}</span>`;
+}
+// The footer: one quiet row (picture, name, plan) that opens the menu above it, plus an Upgrade button for free accounts.
+function profileFoot() {
+  const account = ui.snap?.database?.account, who = account?.name || account?.email || ui.snap?.account?.email || '';
+  const signedIn = Boolean(who), space = ui.snap?.database?.space, paid = space?.paid, free = Boolean(space) && !paid;
+  const plan = space ? (paid ? t('Cloud backup') : t('Free')) : '';
+  const image = account?.image || '', name = signedIn ? who : t('Sign in to Rex Desk');
+  const updateNew = ui.snap.update?.ready || ui.snap.update?.available;
+  const version = ui.snap.update?.current ? `v${ui.snap.update.current}` : 'dev';
+  const row = `<div class="pf-row"><button type="button" class="pf-trigger" data-action="profile-toggle" aria-haspopup="menu" aria-expanded="false" title="${t`Your account and settings`}">${pfAvatar(who, image)}<span class="pf-meta"><b>${esc(name)}</b>${plan ? `<small>${esc(plan)}</small>` : ''}</span>${updateNew ? `<span class="pf-new" title="${t`Update ready`}"></span>` : ''}</button><button type="button" class="pf-rowver${updateNew ? ' new' : ''}" data-action="about-open" title="${t`About Rex Desk: version, storage and what it holds`}">${esc(version)}</button></div>`;
+  return row + profileMenu({ who, image, name, plan, signedIn, free, updateNew });
+}
+// The menu above the row. Every item maps to a real action or page; nothing here is decoration.
+function profileMenu({ who, image, name, plan, signedIn, free, updateNew }) {
+  const item = (attrs, icon, label, extra = '') => `<button type="button" class="pf-item" role="menuitem" ${attrs}>${icon}<span class="pf-label">${label}</span>${extra}</button>`;
+  const version = ui.snap.update?.current ? `v${ui.snap.update.current}` : 'dev';
+  const pref = (typeof window !== 'undefined' && window.rexTheme?.preference) || 'system';
+  const seg = (value, label) => `<button type="button" class="pf-seg${pref === value ? ' on' : ''}" role="menuitemradio" aria-checked="${pref === value}" data-action="theme-set" data-theme-set="${value}">${label}</button>`;
+  return `<div class="pf-menu" id="pf-menu" role="menu" aria-label="${t`Account and settings`}" hidden>
+    <button type="button" class="pf-item pf-acct" role="menuitem" data-action="account-open">${pfAvatar(who, image, 'lg')}<span class="pf-meta"><b>${esc(name)}</b>${plan ? `<small>${esc(plan)}</small>` : ''}</span>${PF_CHEV}</button>
+    <div class="pf-div"></div>
+    ${free ? item('data-action="upgrade-open"', PF_ICON.up, t('Upgrade plan')) : ''}
+    ${item('data-open="person" data-id=""', PF_ICON.sliders, t('Personalization'))}
+    ${item('data-action="accounts"', PF_ICON.chip, t('AI provider'), `<span class="pf-dot ${aiConnected() ? 'good' : 'bad'}"></span>`)}
+    ${item('data-action="settings-open"', PF_ICON.gear, t('Settings'))}
+    <div class="pf-div"></div>
+    <div class="pf-appear" role="group" aria-label="${t`Appearance`}"><span class="pf-seg-wrap">${seg('light', t('Light'))}${seg('system', t('System'))}${seg('dark', t('Dark'))}</span></div>
+    <div class="pf-div"></div>
+    ${item('data-action="about-open"', PF_ICON.info, t('About Rex Desk'), `<span class="pf-ver">${esc(version)}</span>${updateNew ? `<span class="pf-dot good" title="${t`Update ready`}"></span>` : ''}`)}
+    ${item('data-action="profile-tour"', PF_ICON.compass, t('Take the tour'))}
+    ${signedIn ? `<div class="pf-div"></div>${item('data-action="profile-logout"', PF_ICON.logout, t('Log out'))}` : ''}
+  </div>`;
+}
+function closeProfileMenu() {
+  const menu = document.getElementById('pf-menu'), open = menu && !menu.hidden; if (menu) menu.hidden = true;
+  document.querySelector('[data-action="profile-toggle"]')?.setAttribute('aria-expanded', 'false');
+  // What changed while it was open is drawn once the click that closed it is done, so that click is never lost.
+  if (open && !ui.railHtml) setTimeout(() => renderAll(), 300);
+}
+function toggleProfileMenu() {
+  const menu = document.getElementById('pf-menu'); if (!menu) return;
+  if (menu.hidden) {
+    // Reflect the theme chosen anywhere (here or in Settings) on the segments before the menu shows.
+    const pref = window.rexTheme?.preference || 'system';
+    menu.querySelectorAll('.pf-seg').forEach(seg => { const on = seg.dataset.themeSet === pref; seg.classList.toggle('on', on); seg.setAttribute('aria-checked', String(on)); });
+    menu.hidden = false; document.querySelector('[data-action="profile-toggle"]')?.setAttribute('aria-expanded', 'true'); menu.querySelector('[role="menuitem"]')?.focus();
+  } else closeProfileMenu();
+}
+// The menu closes when the person clicks away or presses Escape, and arrow keys walk its items, like a native menu.
+document.addEventListener('pointerdown', event => { const menu = document.getElementById('pf-menu'); if (menu && !menu.hidden && !event.target.closest?.('.rail-foot')) closeProfileMenu(); }, true);
+document.addEventListener('keydown', event => {
+  const menu = document.getElementById('pf-menu'); if (!menu || menu.hidden) return;
+  if (event.key === 'Escape') { event.preventDefault(); closeProfileMenu(); document.querySelector('[data-action="profile-toggle"]')?.focus(); return; }
+  // Only steer the arrows while focus is inside the open menu, so Tabbing out and pressing an arrow is never pulled back in.
+  if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && menu.contains(document.activeElement)) {
+    event.preventDefault();
+    const items = [...menu.querySelectorAll('[role="menuitem"],[role="menuitemradio"]')].filter(element => element.offsetParent !== null);
+    const at = items.indexOf(document.activeElement), next = event.key === 'ArrowDown' ? (at + 1) % items.length : (at - 1 + items.length) % items.length;
+    items[next]?.focus();
+  }
+});
 async function loadAccounts(refreshStatus = false) { try { ui.accounts = await api(`/agents${refreshStatus ? '?refresh=1' : ''}`); ui.accountsAuto = (await api('/accounts/auto')).on; } catch {} }
 async function accountsDialog() {
   document.querySelector('.dialog-back.accounts')?.remove();
   const back = document.createElement('div'); back.className = 'dialog-back accounts'; document.body.append(back);
+  ui.acctMsg = null;
+  // What a Sign out or Remove did, as a plain line inside the dialog: a toast sits behind the dialog and the phone sheet (L123).
+  const say = (text, bad = false) => { ui.acctMsg = { text, bad }; };
   const NAMES = { claude: [t('Claude'), t('Claude Code'), t('Claude')], codex: [t('Codex'), t('Codex'), 'ChatGPT'], gemini: [t('Gemini'), t('Gemini'), t('Google')], openrouter: [t('OpenRouter'), t('OpenRouter'), 'OpenRouter'] };
   const tab = () => NAMES[ui.acctTab] ? ui.acctTab : aiKey(ui.snap?.config?.provider);
   const draw = () => {
@@ -1524,7 +1754,7 @@ async function accountsDialog() {
     const signedIn = list.profiles.filter(item => item.loggedIn), signedOut = list.profiles.filter(item => !item.loggedIn);
     // The title is the account; the line under it says where it lives and what plan it is, without repeating the title or saying "none".
     // Each account: a colored letter for the person, the email, its plan as a tag, and the profile folder it lives in, in plain words.
-    const where = item => { const label = String(item.label || ''), folder = label.match(/\.(?:claude|codex)(?:-([\w-]+?))?(?:-profile)?$/i); return /^Orca profile/i.test(label) ? t('Orca profile') : folder ? (folder[1] ? t`${folder[1][0].toUpperCase() + folder[1].slice(1)} profile` : t('Main profile')) : label; };
+    const where = item => { const label = String(item.label || ''), folder = label.match(/\.(?:claude|codex|gemini)(?:-([\w-]+?))?(?:-profile)?$/i); return /^Orca profile/i.test(label) ? t('Orca profile') : folder ? (folder[1] ? t`${folder[1][0].toUpperCase() + folder[1].slice(1)} profile` : t('Main profile')) : label; };
     const plan = item => item.plan && item.plan !== 'none' ? `<span class="acct-plan">${esc(`${item.plan[0].toUpperCase()}${item.plan.slice(1)}`)}</span>` : '';
     // How much of each limit the account used, and when it resets: Claude Code and Codex report it while agents work on that account.
     const resets = at => { if (!at) return ''; const date = new Date(at), today = new Date(); const time = date.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' }); return date.toDateString() === today.toDateString() ? t`resets ${time}` : t`resets ${date.toLocaleDateString(locale(), { weekday: 'short', month: 'short', day: 'numeric' })} ${time}`; };
@@ -1538,8 +1768,14 @@ async function accountsDialog() {
       if (!windows.length) return `<span class="acct-usage none">${t`Usage shows after an agent works on this account.`}</span>`;
       return `<span class="acct-usage">${windows.map(([key, label]) => { const limit = saved.windows[key], used = limit.used ?? 0, passed = limit.resetsAt && limit.resetsAt < Date.now(); return `<span class="acct-limit ${used >= 90 && !passed ? 'hot' : ''}"><span class="acct-lname">${label}</span><meter min="0" max="100" low="70" high="90" optimum="0" value="${passed ? 0 : used}"></meter><span class="acct-lval">${passed ? 'reset' : `${used}%`}</span><span class="acct-lreset">${passed ? '' : esc(resets(limit.resetsAt))}</span></span>`; }).join('')}</span>`;
     };
-    const row = item => { const who = item.account || item.label; return `<label class="acct-row${item.profile === list.selected ? ' on' : ''}" title="${esc(item.label)}"><input type="radio" name="profile" value="${esc(item.profile)}" ${item.profile === list.selected ? 'checked' : ''}><span class="acct-main"><span class="acct-name"><b>${esc(who)}</b>${plan(item)}${item.profile === list.selected ? `<span class="acct-badge"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>${t`In use`}</span>` : `<span class="acct-use">${t`Use`}</span>`}</span><small>${esc([item.account ? where(item) : '', item.method, savedUsage(name, item.profile)?.at ? t`as of ${new Date(savedUsage(name, item.profile).at).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })}` : ''].filter(Boolean).join(' · '))}</small>${usageHtml(name, item.profile)}</span></label>`; };
-    const out = item => `<li><span class="acct-main"><b>${esc(item.account || item.label)}</b><small>${esc(item.label !== (item.account || item.label) ? item.label : t('Not signed in'))}</small></span><button type="button" class="btn small" data-acct-login="${esc(item.profile)}">${t`Sign in`}</button></li>`;
+    // Sign out (each CLI's own sign-out) and Remove (only accounts added here; the main one stays), as quiet links at the row's end.
+    const acts = (item, signed) => { const buttons = [signed ? `<button type="button" class="or-link" data-acct-signout="${esc(item.profile)}">${t`Sign out`}</button>` : '', item.removable ? `<button type="button" class="or-link bad" data-acct-remove="${esc(item.profile)}">${t`Remove`}</button>` : ''].filter(Boolean); return buttons.length ? `<span class="acct-acts">${buttons.join('')}</span>` : ''; };
+    // A folder signed in to an account another row already shows (the browser was still signed in to that account when it was
+    // added): said plainly, with Sign in again and Remove, and never offered as a separate account to use.
+    const dup = item => { const twin = item.sameAs, site = name === 'codex' ? 'chatgpt.com' : 'claude.ai';
+      return `<div class="acct-row acct-dup" title="${esc(item.label)}"><span class="acct-main"><span class="acct-name"><b>${esc(item.label)}</b><span class="acct-same">${t`Same account as ${esc(twin.account || twin.label || '')}`}</span></span><small class="acct-dup-help">${t`To add a different account here, first sign out of ${site} in your browser (or pick the other email when it asks), then press Sign in again.`} ${t`Signing in with another email replaces this folder's sign-in, also for other tools that use this folder.`}</small><span class="acct-dup-act"><button type="button" class="btn small" data-acct-login="${esc(item.profile)}">${t`Sign in again`}</button>${acts(item, false)}</span></span></div>`; };
+    const row = item => { if (item.sameAs) return dup(item); const who = item.account || (name === 'gemini' && item.profile ? where(item) : item.label); return `<label class="acct-row${item.profile === list.selected ? ' on' : ''}" title="${esc(item.label)}"><input type="radio" name="profile" value="${esc(item.profile)}" ${item.profile === list.selected ? 'checked' : ''}><span class="acct-main"><span class="acct-name"><b>${esc(who)}</b>${plan(item)}${item.profile === list.selected ? `<span class="acct-badge"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>${t`In use`}</span>` : `<span class="acct-use">${t`Use`}</span>`}${acts(item, true)}</span><small>${esc([item.account ? where(item) : '', item.method, savedUsage(name, item.profile)?.at ? t`as of ${new Date(savedUsage(name, item.profile).at).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })}` : ''].filter(Boolean).join(' · '))}</small>${usageHtml(name, item.profile)}</span></label>`; };
+    const out = item => `<li><span class="acct-main"><b>${esc(item.account || item.label)}</b><small>${esc(item.label !== (item.account || item.label) ? item.label : t('Not signed in'))}</small></span>${acts(item, false)}<button type="button" class="btn small" data-acct-login="${esc(item.profile)}">${t`Sign in`}</button></li>`;
     // OpenRouter has no accounts to sign in to: one API key (typed here, checked, kept encrypted, never shown again) and the model agents use.
     const orBody = () => {
       const key = list.profiles[0] || {}, models = ui.snap.choices?.providers?.openrouter?.models || [], chosen = ui.snap.config?.models?.openrouter || '';
@@ -1565,9 +1801,11 @@ async function accountsDialog() {
     back.innerHTML = `<form class="dialog acct-dialog"><div class="acct-head"><h2>${t`AI accounts`}</h2><button type="button" class="side-x" data-close aria-label="${t`Close`}" title="${t`Close`}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>
       <div class="acct-tabs" role="tablist">${Object.entries(NAMES).map(([key, [, title]]) => `<button type="button" role="tab" aria-selected="${name === key}" class="acct-tab${name === key ? ' on' : ''}" data-acct-tab="${key}"><b>${title}</b>${defaultAi === key ? `<span class="acct-default-badge">${t`Default`}</span>` : ''}</button>`).join('')}</div>
       <div class="acct-body">${name === 'openrouter' ? orBody() : `<div class="acct-intro"><p>${t`Agents on ${product} run on the account marked ${`<b>${t`In use`}</b>`}. Click another account to switch.`}</p>${defaultAi === name ? `<span class="acct-note">${t`New agents and chats use ${product}`}</span>` : `<button type="button" class="btn small" data-acct-default="${name}">${t`Use ${product} for new agents`}</button>`}</div>
+      ${ui.acctMsg ? `<p class="acct-msg${ui.acctMsg.bad ? ' bad' : ''}" role="status">${esc(ui.acctMsg.text)}</p>` : ''}
+      ${list.savedMissing ? `<p class="acct-note bad" role="status">${t`That account's folder is gone. Using the default account.`}</p>` : ''}
       ${signedIn.length ? `<div class="acct-list">${signedIn.map(row).join('')}</div>` : `<p class="acct-empty">${t`No ${service} account is signed in yet. Press Sign in: a window opens, installs ${name === 'codex' ? 'the Codex CLI' : name === 'gemini' ? 'the Antigravity CLI' : t('Claude Code')} if this computer does not have it yet, and opens the sign-in in your browser.`}</p>`}
       ${signedOut.length ? `<details class="acct-out"${signedIn.length ? '' : ' open'}><summary>${t`Not signed in`} <span>${signedOut.length}</span></summary><ul>${signedOut.map(out).join('')}</ul></details>` : ''}
-      ${name === 'gemini' ? '' : `<div class="acct-add" data-acct-addbox>${ui.acctAdding ? `<input type="text" data-acct-name maxlength="30" placeholder="${t`Name for the new account, like work or personal`}" aria-label="${t`Name for the new account`}"><button type="button" class="btn small primary" data-acct-create>${t`Create and sign in`}</button><button type="button" class="btn small" data-acct-cancel>${t`Cancel`}</button>` : `<button type="button" class="btn small" data-acct-new>${t`+ Add a ${short} account`}</button>`}</div>`}
+      <div class="acct-add" data-acct-addbox>${ui.acctAdding ? `<input type="text" data-acct-name maxlength="30" placeholder="${t`Name for the new account, like work or personal`}" aria-label="${t`Name for the new account`}"><button type="button" class="btn small primary" data-acct-create>${t`Create and sign in`}</button><button type="button" class="btn small" data-acct-cancel>${t`Cancel`}</button>` : `<button type="button" class="btn small" data-acct-new>${t`+ Add a ${short} account`}</button>`}</div>
       ${ui.acctWaiting ? `<p class="acct-wait"><span class="dot working"></span> ${t`Finish signing in to ${service} in the window that opened. This list updates by itself.`}</p>` : ''}
       <label class="acct-auto"><input type="checkbox" data-acct-auto ${ui.accountsAuto !== false ? 'checked' : ''}><span>${t`When an account hits its usage limit, switch to another signed-in one and continue`}</span></label>`}</div></div>
       <div class="acct-foot"><button type="button" class="btn quiet" data-acct-refresh>${t`Check again`}</button><button type="button" class="btn primary" data-close>${t`Done`}</button></div></form>`;
@@ -1591,25 +1829,61 @@ async function accountsDialog() {
       try { await api('/agents/openrouter-key', { method: 'DELETE' }); } catch (error) { toast(error.message, true); }
       await loadAccounts(true); draw(); return;
     }
+    const signOut = event.target.closest('[data-acct-signout]');
+    if (signOut) {
+      event.preventDefault(); const name = tab();
+      if (!await askConfirm(name === 'gemini' ? t`Sign out of Antigravity? A window opens: type /logout there and press Enter.` : t`Sign out of this account? Agents on it move to another signed-in account, or wait until you sign in again.`)) return;
+      try { const done = await api('/agents/signout', { method: 'POST', data: { provider: name, profile: signOut.dataset.acctSignout } }); say(done.window ? t('Type /logout in the window that opened, then press Check again.') : t('Signed out.')); } catch (error) { say(/could not confirm the sign-out/.test(error.message) ? t('Rex Desk could not confirm the sign-out. Press Check again to see if this account is still signed in.') : error.message, true); }
+      await loadAccounts(true); draw(); return;
+    }
+    const remove = event.target.closest('[data-acct-remove]');
+    if (remove) {
+      event.preventDefault(); const name = tab(), profile = remove.dataset.acctRemove, inUse = profile === ui.accounts?.[name]?.selected;
+      // Remove only takes the account off Rex Desk: nothing on the computer is deleted (L123).
+      // A row that is the same account as another one (or that another row matches) has no Sign out of its own, and adding it
+      // again brings it back as such a row: the texts then never point at a Sign out button.
+      const rowsNow = ui.accounts?.[name]?.profiles || [], item = rowsNow.find(row => row.profile === profile);
+      const twin = Boolean(item?.sameAs) || rowsNow.some(row => row.sameAs?.profile === profile), signed = Boolean(item?.loggedIn) && !item?.sameAs;
+      const question = [t`Remove this account from Rex Desk?`, [inUse ? t`It is in use, so agents switch to the main account.` : '', t`Nothing on this computer is deleted: its folder, with its chats and sign-in, stays at ${profile}.`, signed ? t`To sign it out, press Sign out first.` : ''].filter(Boolean).join(' ')].join('\n\n');
+      if (!await askConfirm(question)) return;
+      try {
+        const done = await api('/agents/remove', { method: 'POST', data: { provider: name, profile } });
+        say(twin ? t`Removed from Rex Desk only. Nothing was deleted: its folder, with its chats and sign-in, stays at ${done.folder || profile}.` : t`Removed from Rex Desk only. Nothing was deleted: its folder, with its chats and sign-in, stays at ${done.folder || profile}. To sign out now, add this account again, then choose Sign out.`);
+      } catch (error) { say(/working on this account right now/.test(error.message) ? t('An agent is working on this account right now. Wait until it finishes, or stop it, then remove the account.') : error.message, true); }
+      await loadAccounts(true); await refresh(); draw(); return;
+    }
     if (event.target.closest('[data-acct-refresh]')) { back.querySelector('[data-acct-refresh]').textContent = t('Checking…'); await loadAccounts(true); draw(); }
     if (event.target.closest('[data-acct-new]')) { ui.acctAdding = true; draw(); back.querySelector('[data-acct-name]')?.focus(); }
     if (event.target.closest('[data-acct-cancel]')) { ui.acctAdding = false; draw(); }
     const login = event.target.closest('[data-acct-login]'), create = event.target.closest('[data-acct-create]');
     if (login || create) {
-      event.preventDefault(); const name = tab(), signedIn = () => (ui.accounts?.[name]?.profiles || []).filter(item => item.loggedIn).length;
+      event.preventDefault(); const name = tab(), folder = value => String(value || '').replace(/\\/g, '/').toLowerCase(), rowOf = profile => (ui.accounts?.[name]?.profiles || []).find(item => folder(item.profile) === folder(profile));
+      // The sign-in runs in its own window, as Add account does, and nothing is signed out first. The window cannot tell the page
+      // when it ends, so the page only reports what the list shows: done when the folder's account changes (or, for Codex and
+      // Antigravity, which name no account, when it signs in). name is the tab the sign-in started on.
+      const again = login ? rowOf(login.dataset.acctLogin) : null, twinRow = Boolean(again?.sameAs);
+      const wasIn = Boolean(again?.loggedIn), was = again?.account || '';
+      const sameNote = item => t`This folder shows the same account as another row (${item?.sameAs?.account || item?.account || ''}). To add a different account, sign out of it in your browser (or pick the other email when it asks), then press Sign in again.`;
       try {
         let started;
-        if (create) { const label = back.querySelector('[data-acct-name]').value.trim(); if (!label) return toast(t('Give the account a name first.'), true); started = await api('/agents/add', { method: 'POST', data: { name: label, provider: name } }); ui.acctAdding = false; }
+        if (create) { const label = back.querySelector('[data-acct-name]').value.trim(); if (!label) return toast(t('Give the account a name first.'), true); started = await api('/agents/add', { method: 'POST', data: { name: label, provider: name } }); ui.acctAdding = false; if (started?.restored) { say(t`This account was removed from Rex Desk before. Its earlier folder was found at ${started.profile}, so it is back.`); await loadAccounts(true); draw(); return; } }
         else started = await api('/agents/login', { method: 'POST', data: { profile: login.dataset.acctLogin, provider: name } });
         if (started?.installing) toast(t('A sign-in window opened. It installs the tool first, then opens the browser.'));
         ui.acctWaiting = true; await loadAccounts(true); draw();
         // Sign-in happens in the browser; look again every few seconds for up to three minutes, or ten while the tool installs.
+        let done = false;
         for (let tries = 0; tries < (started?.installing ? 200 : 60) && ui.acctWaiting && document.body.contains(back); tries++) {
           await new Promise(resolve => setTimeout(resolve, 3000));
-          const before = signedIn(); await loadAccounts(true);
-          if (signedIn() > before) { ui.acctWaiting = false; toast(t('Signed in. You can pick this account now.')); }
+          await loadAccounts(true);
+          const now = rowOf(login ? login.dataset.acctLogin : started?.profile);
+          if (signInDone({ now, wasIn, was })) {
+            ui.acctWaiting = false; done = true;
+            if (now.sameAs) say(sameNote(now), true); else toast(t('Signed in. You can pick this account now.'));
+          }
           if (document.body.contains(back)) draw();
         }
+        // The wait ended with no change: the row still shows what it showed. The window may still be open; it is not stopped.
+        if (!done && twinRow && ui.acctWaiting && document.body.contains(back)) say(sameNote(rowOf(again.profile) || again), true);
         ui.acctWaiting = false; if (document.body.contains(back)) draw();
       } catch (error) { ui.acctWaiting = false; toast(error.message, true); draw(); }
     }
@@ -1741,7 +2015,8 @@ function phoneTabs(asks) {
   const tab = (attrs, label, icon, on = false, badge = 0) => `<button type="button" ${attrs} class="${on ? 'on' : ''}">${icon}${badge ? `<span class="tb-badge">${badge}</span>` : ''}<span>${label}</span></button>`;
   return `<nav class="m-tabs" aria-label="${t`Sections`}">
     ${tab('data-action="m-top"', t('Chats'), ic('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'), true)}
-    ${tab('data-open="inbox" data-id=""', t('Needs you'), ic('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>'), false, asks)}
+    ${tab('data-open="inbox" data-id=""', t('Needs you'), ic('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>'), false, asks)}
+    ${tab('data-open="work" data-id=""', t('Work'), ic('<path d="M3 12h4l3-8 4 16 3-8h4"/>'), false, liveWork(ui.snap))}
     ${tab('data-open="tasks" data-id=""', t('Tasks'), ic('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>'))}
     ${tab('data-open="jev" data-id=""', t('Jev'), ic('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'))}
     ${tab('data-action="settings-open"', t('Settings'), ic(SETTINGS_GEAR))}
@@ -1815,7 +2090,7 @@ function phoneHead() {
   return `<div class="m-head"><div class="m-bar"><button type="button" class="m-me" data-open="person" data-id="" aria-label="${t`About you`}">${me}</button><h2>${t`Chats`}</h2>
     <button type="button" class="m-round" data-action="nt-panel" aria-label="${t`Notifications`}">${phIcon('bell')}${unread ? `<span class="tb-badge">${unread > 99 ? '99+' : unread}</span>` : ''}</button>
     <button type="button" class="m-round" data-action="m-more" aria-label="${t`More`}">${phIcon('more')}</button></div>
-    <label class="m-search">${phIcon('search')}<input id="m-search" type="search" placeholder="${t`Search`}" autocomplete="off" value="${esc(ui.chatFilter || '')}"></label></div>`;
+    <label class="m-search">${phIcon('search')}<input id="m-search" type="search" placeholder="${t`Search`}" autocomplete="off" value="${esc(ui.chatFilter || '')}"></label>${(ui.snap?.specialists || []).length > 3 || ui.agentState ? stateChipsHtml(ctx, (ui.snap?.specialists || []).filter(agent => agent.kind !== 'main').map(agentState)) : ''}</div>`;
 }
 function phoneChats() {
   const snap = ui.snap, rows = [], last = new Map();
@@ -1826,26 +2101,57 @@ function phoneChats() {
     rows.push({ at: said?.at || room.createdAt || '', html: phoneRow('room', room.id, avatarHtml(ctx, { name: room.name, image: room.image, id: room.id, members: (room.members || []).map(member => member.id || member), at: room.imageAt || '', size: 'sm' }), working ? 'working' : '', room.name,
       working ? t('Someone is typing…') : said ? `${who}: ${String(said.text || '').replace(/\s+/g, ' ').slice(0, 90)}` : `${room.members.length} ${room.members.length === 1 ? 'agent' : 'agents'}`, said?.at || '', unreadFor(ui, `room:${room.id}`)) });
   }
-  for (const agent of snap.specialists || []) {
+  // The person's groups fold above the list on a phone too (same saved fold as the computer's sidebar keys, kept on this device).
+  const { groups, rest: ungrouped } = sortIntoGroups(ui, snap.specialists || []), agentRow = agent => {
     const run = runById(agent.runId), state = agent.status?.state;
-    rows.push({ at: run?.updatedAt || agent.updatedAt || agent.createdAt || '', html: phoneRow('specialist', agent.id, avatarHtml(ctx, { name: agent.name, agent, size: 'sm' }), agentDot(state), agent.name,
-      [agent.status?.label || t('Idle'), agent.projectSlug].filter(Boolean).join(' · '), run?.updatedAt || '', agent.runId ? unreadFor(ui, `run:${agent.runId}`) : 0) });
-  }
+    return { at: run?.updatedAt || agent.updatedAt || agent.createdAt || '', html: phoneRow('specialist', agent.id, avatarHtml(ctx, { name: agent.name, agent, size: 'sm' }), agentDot(state, agent), agent.name,
+      [agentStopped(agent) ? t('Stopped') : agent.status?.label || t('Idle'), agent.projectSlug].filter(Boolean).join(' · '), run?.updatedAt || '', agent.runId ? unreadFor(ui, `run:${agent.runId}`) : 0, agentState(agent)) };
+  };
+  for (const agent of ungrouped) rows.push(agentRow(agent));
   rows.sort((left, right) => String(right.at).localeCompare(String(left.at)));
+  const newest = list => list.map(agentRow).sort((left, right) => String(right.at).localeCompare(String(left.at))).map(row => row.html).join('');
+  const grouped = groups.map(group => { const key = `group-${group.id}`, shut = collapsed.has(key) && !ui.chatFilter && !ui.agentState; return `<div class="m-group">${groupHeadHtml(key, group, group.list.length, shut)}${shut ? '' : group.list.length ? newest(group.list) : groupEmptyHtml()}</div>`; }).join('');
   const main = mainRun();
   const pinned = phoneRow('main', '', rexCore('sm', (ui.snap?.specialists || []).filter(agent => agent.kind !== 'main').length), main ? stateTone(main) : '', t('Rex Agent'), main ? stateLabel(main) : t('Your helper for everything'), main?.updatedAt || '', unreadFor(ui, 'main:'));
-  return `<div class="m-chats">${pinned}${rows.map(row => row.html).join('')}<p class="m-none" hidden>${t`No chat matches.`}</p></div>`;
+  return `<div class="m-chats">${pinned}${newGroupHtml(ui)}${grouped}${grouped && rows.length ? `<p class="sub-sec m-rest-head">${t`Other chats`}</p>` : ''}${rows.map(row => row.html).join('')}<p class="m-none" hidden>${t`No chat matches.`} <button type="button" class="rail-clear" data-rail-clear>${t`Clear`}</button></p></div>`;
 }
-function phoneRow(type, id, avatar, dot, name, sub, at, badge) {
-  return `<button type="button" class="m-row${badge ? ' unread' : ''}" data-open="${type}" data-id="${esc(id || '')}" data-name="${esc(String(name).toLowerCase())}">${withDot(avatar, dot)}<span class="m-text"><span class="m-top"><b>${esc(name)}</b>${at ? `<time>${esc(ago(at))}</time>` : ''}</span><span class="m-sub"><span>${esc(sub)}</span>${badge ? `<span class="m-badge">${badge}</span>` : ''}</span></span></button>`;
+function phoneRow(type, id, avatar, dot, name, sub, at, badge, state = '') {
+  return `<button type="button" class="m-row${badge ? ' unread' : ''}" data-open="${type}" data-id="${esc(id || '')}" data-name="${esc(String(name).toLowerCase())}" data-state="${state}">${withDot(avatar, dot)}<span class="m-text"><span class="m-top"><b>${esc(name)}</b>${at ? `<time>${esc(ago(at))}</time>` : ''}</span><span class="m-sub"><span>${esc(sub)}</span>${badge ? `<span class="m-badge">${badge}</span>` : ''}</span></span></button>`;
 }
 function filterChats() {
   const words = String(ui.chatFilter || '').trim().toLowerCase(), list = document.querySelector('.m-chats'); if (!list) return;
   let shown = 0;
-  for (const row of list.querySelectorAll('.m-row')) { const match = !words || row.dataset.name.includes(words); row.hidden = !match; if (match) shown += 1; }
+  // A status chip (Working, Needs you, Stopped) shows only the agents in that state.
+  for (const row of list.querySelectorAll('.m-row')) { const match = (!words || row.dataset.name.includes(words)) && (!ui.agentState || row.dataset.state === ui.agentState); row.hidden = !match; if (match) shown += 1; }
+  for (const group of list.querySelectorAll('.m-group')) { const head = group.querySelector('.group-head'), rows = [...group.querySelectorAll('.m-row')]; if (head) head.hidden = Boolean(words || ui.agentState) && !rows.some(row => !row.hidden); }
   const none = list.querySelector('.m-none'); if (none) none.hidden = shown > 0;
 }
 document.addEventListener('input', event => { if (event.target.id !== 'm-search') return; ui.chatFilter = event.target.value; filterChats(); });
+// A More sheet closes first when one of its items is tapped (L117): the item's own handlers run in capture and stop the click,
+// so a listener on the sheet would never hear it and Info would open behind the sheet.
+document.addEventListener('click', event => {
+  const back = event.target.closest?.('.dialog-back.m-more-sheet'); if (!back) return;
+  if (event.target === back || event.target.closest('.m-sheet-close') || event.target.closest('.m-sheet-item')) back.remove();
+}, true);
+// A chat's More on a phone (L117): the header keeps room for the name, so Handoff and Continue in Claude app sit here, with words.
+document.addEventListener('click', event => {
+  if (!event.target.closest?.('[data-action="head-more"]')) return;
+  event.stopPropagation();
+  document.querySelector('.dialog-back.m-more-sheet')?.remove();
+  // Only what the header hid for lack of room (a phone, or a narrow chat pane on a computer) goes in the menu, each with its words.
+  const hidden = action => { const button = document.querySelector(`.head-actions [data-action="${action}"]`); return button && getComputedStyle(button).display === 'none' ? button : null; };
+  const app = hidden('app-on'), add = hidden('chat-to-room'), info = hidden('chat-info'), hand = hidden('handoff');
+  const back = document.createElement('div'); back.className = `dialog-back m-more-sheet head-menu${matchMedia('(max-width:760px)').matches ? '' : ' head-menu-pop'}`;
+  back.innerHTML = `<div class="dialog m-sheet" role="dialog" aria-label="${t`More`}">
+    ${hand ? `<button type="button" class="m-sheet-item" data-action="handoff"><span class="av sm icon">${HANDOFF_ICON}</span><span class="m-sheet-text"><span>${t('Hand off to a new chat')}</span><small>${t('The agent starts fresh and reads a summary of this chat.')}</small></span></button>` : ''}
+    ${app ? `<button type="button" class="m-sheet-item" data-action="app-on"><span class="av sm icon">${APP_ICON}</span><span>${t('Continue in Claude app')}</span></button>` : ''}
+    ${add ? `<button type="button" class="m-sheet-item" data-action="chat-to-room"><span class="av sm icon"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></span><span class="m-sheet-text"><span>${t('Add agents')}</span><small>${t('Start a meeting with this agent and others.')}</small></span></button>` : ''}
+    ${info ? `<button type="button" class="m-sheet-item" data-action="chat-info"><span class="av sm icon"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></span><span>${t('Info')}</span></button>` : ''}
+    <button type="button" class="btn m-sheet-close">${t`Close`}</button></div>`;
+  // On a computer it opens as a small menu under the button, not a sheet across the window.
+  if (back.classList.contains('head-menu-pop')) { const at = event.target.closest('[data-action="head-more"]').getBoundingClientRect(), menu = back.firstElementChild; menu.style.top = `${Math.round(at.bottom + 6)}px`; menu.style.right = `${Math.max(8, Math.round(innerWidth - at.right))}px`; }
+  document.body.append(back);
+}, true);
 // More: what the round buttons used to hold, in a sheet from the bottom.
 document.addEventListener('click', event => {
   if (!event.target.closest?.('[data-action="m-more"]')) return;
@@ -1856,12 +2162,19 @@ document.addEventListener('click', event => {
   back.innerHTML = `<div class="dialog m-sheet" role="dialog" aria-label="${t`More`}">
     ${item('data-action="new-room"', iconAv('main'), t('New meeting room'))}
     ${item('data-action="spec-new"', iconAv('person'), t('New agent'))}
+    ${item('data-action="group-new"', `<span class="av sm icon">${FOLDER}</span>`, t('New group'))}
     ${item('data-action="accounts"', iconAv('usage'), t('AI usage'))}
     ${item('data-open="devices" data-id=""', iconAv('devices'), t('Devices'))}
+    ${item(`data-open="project" data-id="${esc(playbookSlug())}" data-project-tab-open="playbook"`, iconAv('tasks'), t('Playbook'))}
     ${item('data-open="monitor" data-id=""', iconAv('monitor'), t('Memory'))}
     ${item('data-open="exp" data-id=""', `<span class="av sm icon">${EXP_ICON}</span>`, t('Experimental'))}
     ${item('data-action="sync"', iconAv('tasks'), t('Sync tasks now'))}
     <button type="button" class="btn m-sheet-close">${t`Close`}</button></div>`;
   document.body.append(back);
-  back.addEventListener('click', inner => { if (inner.target === back || inner.target.closest('.m-sheet-close') || inner.target.closest('.m-sheet-item')) setTimeout(() => back.remove()); });
 }, true);
+// Opens the app last, once every top-level value above is set: anything openApp() reaches (like PF_CHEV in the profile menu) must not be read before its line runs.
+try { await openApp(); } catch (error) {
+  app.innerHTML = `<div class="boot boot-failed" data-retrying="1"><h2>${t`Rex Desk is unavailable`}</h2><p>${esc(error.message)}</p><p>${t`Opening it again by itself as soon as the server answers.`}</p></div>`;
+  const again = async () => { try { await openApp(); } catch (failure) { const line = app.querySelector('.boot-failed p'); if (line) line.textContent = failure.message; setTimeout(again, 5000); } };
+  setTimeout(again, 5000);
+}

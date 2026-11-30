@@ -341,7 +341,9 @@ function drawPane(pane, tab) {
     if (tab.view !== 'preview') void editorFor(tab, pane);
     return;
   }
-  pane.insertAdjacentHTML('beforeend', `<div class="fw-view">${viewer(tab)}</div>`);
+  // A page too big to edit here (an explanation page with its pictures) still shows: the same sandboxed preview, from its
+  // page link or the file, with no editor. Only editing keeps the size limit.
+  pane.insertAdjacentHTML('beforeend', `<div class="fw-view">${tab.kind === 'html' ? preview(tab) : viewer(tab)}</div>`);
   if (tab.kind === 'sheet') void drawSheet(tab, pane.querySelector(':scope > .fw-view'));
 }
 // Clicking into the other pane makes it the one the toolbar works on.

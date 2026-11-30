@@ -145,7 +145,7 @@ body.live-replying #feed-inner .bubble.typing{display:none}
 .dialog input[type=text]{padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 .dialog .pick{display:flex;gap:8px;align-items:center;color:var(--ink);flex-direction:row;font-size:13px}
 #toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#1e2230;color:#fff;border:1px solid rgba(255,255,255,.14);padding:10px 16px;border-radius:12px;font-size:14px;font-weight:500;line-height:1.4;max-width:min(520px,calc(100vw - 32px));text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
-#toast.on{opacity:1}#toast.bad{background:#b3261e;border-color:rgba(255,255,255,.25);color:#fff}
+#toast.on{opacity:1}#toast.act{pointer-events:auto;text-align:left}#toast .toast-act{display:block;margin:8px 0 0 auto;padding:4px 12px;border-radius:6px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:13px;cursor:pointer}#toast .toast-act:hover{background:rgba(255,255,255,.22)}#toast.bad{background:#b3261e;border-color:rgba(255,255,255,.25);color:#fff}
 
 @media (max-width:760px){.chat-shell{grid-template-columns:1fr}.rail{display:none}.chat-shell.show-rail .rail{display:flex}.chat-shell.show-rail .stage{display:none}}
 
@@ -351,6 +351,11 @@ body.live-replying #feed-inner .bubble.typing{display:none}
 .st.busy,.st.replying{color:var(--accent)}.st.waiting{color:var(--warn)}.st.idle{color:var(--good)}
 .rperson .x{opacity:0}.rperson:hover .x{opacity:1}
 .side.info .pick2{margin-top:6px}.side.info .pick2-btn{width:100%;border-style:dashed;color:var(--accent);justify-content:center}
+.side.info .rtelegram-field{margin-top:6px}.side.info .rtelegram-field .pick2{display:flex;margin-top:4px}.side.info .rtelegram-field .pick2-btn{border-style:solid;color:var(--ink);justify-content:space-between}
+.rtelegram-status{display:flex;align-items:center;gap:7px;margin:4px 0 6px;font-size:12.5px;color:var(--ink)}.rtelegram-status.warn{color:var(--warn)}
+.rtelegram-notes{margin:4px 0 8px;padding-left:16px;color:var(--muted);font-size:12px;line-height:1.45;display:flex;flex-direction:column;gap:3px}
+.rtelegram-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.rtg-tag{display:inline-flex;align-items:center;padding:0 6px;border-radius:999px;border:1px solid var(--line);background:var(--raised);color:var(--muted);font-size:10.5px;font-weight:600;line-height:1.5;vertical-align:middle}
 .rtask{display:flex;gap:8px;width:100%;text-align:left;border:0;background:none;padding:7px 8px;border-radius:9px;font-size:13.5px;color:var(--ink)}.rtask:hover{background:var(--raised)}
 .rdanger{margin-top:18px;padding-top:12px;border-top:1px solid var(--line)}.small{font-size:12.5px}
 
@@ -841,6 +846,8 @@ button.cn-main{cursor:pointer}
 .dv-warn{margin:0;color:var(--warn);font-size:12.5px}
 .dv-adv summary{cursor:pointer;padding:2px 0}.dv-adv[open] summary{margin-bottom:6px}
 .dv-field{flex-wrap:wrap}.dv-field>.dv-warn{flex-basis:100%}
+.dv-https{flex-basis:100%;padding-left:46px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.dv-https>span{flex:1;min-width:200px}
+@media (max-width:640px){.dv-https{padding-left:0}}
 .dv-label{flex:0 0 200px;font-size:13.5px}
 .dv-line{flex:1;min-width:220px;display:flex;gap:8px;align-items:center}.dv-line input{flex:1;min-width:0;padding:5px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font-size:13px}.dv-line input:focus{border-color:var(--accent);outline:0}
 .dv-ts{flex-basis:100%;display:flex;gap:14px;align-items:center;padding:4px 0 2px 46px}
@@ -861,6 +868,7 @@ button.cn-main{cursor:pointer}
   .stage-head{padding:10px 12px;gap:8px}.stage-head .meta{display:none}
   .rail{height:100dvh}
   .side.on{position:fixed;inset:0;width:100%;z-index:20;box-shadow:none}
+  .side.on .side-head{padding-top:calc(10px + var(--sat))}
   .composer{padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
   .composer .foot .hint{display:none}
   .page,.page.tk,.page.tp,.page.ag,.page.pf,.page.lt,.page.jv{padding-left:12px!important;padding-right:12px!important}
@@ -911,7 +919,6 @@ button.cn-main{cursor:pointer}
 .st-days input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
 .st-prompt{flex-shrink:0;max-height:260px;overflow:auto;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:12px;white-space:pre-wrap}
 .st-x{position:absolute;top:12px;right:14px;border:0;background:none;color:var(--muted);font-size:22px;line-height:1;padding:4px 8px;border-radius:8px}.st-x:hover{background:var(--raised);color:var(--ink)}
-.rail-settings{display:inline-flex;align-items:center;gap:6px}
 @media (max-width:760px){.dialog-back.settings{padding:0}.settings-pop{width:100vw;height:100dvh;border-radius:0;grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.st-nav{flex-direction:row;overflow-x:auto;padding:12px;border-right:0;border-bottom:1px solid var(--line)}.st-nav h1{display:none}.st-nav button{flex:none}.st-nav button small{display:none}.st-panel{padding:18px 16px}.st-row{grid-template-columns:1fr}}
 
 /* ---- file changes: +added −removed, and the lines in green and red ---- */
@@ -1081,7 +1088,7 @@ button.cn-main{cursor:pointer}
 .md-page:hover{background:color-mix(in srgb,var(--accent) 18%,var(--panel))}
 .md-page-icon{width:14px;height:16px;border:2px solid var(--accent);border-radius:3px;position:relative}.md-page-icon::after{content:"";position:absolute;left:2px;right:2px;top:4px;height:2px;background:var(--accent);box-shadow:0 4px 0 var(--accent)}
 .page-view{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:var(--bg)}
-.pv-bar{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}.pv-bar b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pv-bar{display:flex;align-items:center;gap:8px;padding:calc(10px + var(--sat)) 16px 10px;border-bottom:1px solid var(--line);background:var(--panel)}.pv-bar b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pv-bar .spacer{flex:1}
 .pv-frame{flex:1;width:100%;border:0;background:#fff}
 .tok{margin-top:4px;font-size:11px;color:var(--muted);opacity:.8}
@@ -1222,6 +1229,14 @@ button.cn-main{cursor:pointer}
 
 /* Phone pushes */
 .nt-steps{margin:0;padding-left:20px;font-size:13px;display:flex;flex-direction:column;gap:3px}
+/* Phone notifications (web push): one quiet row, text on the left and its one button on the right, like iPhone settings. */
+.nt-wp{display:flex;flex-direction:column;gap:8px}.nt-wp-row{display:flex;align-items:center;gap:12px}.nt-wp-row .nt-lbl{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;font-size:13.5px;color:var(--ink)}.nt-wp-row .nt-lbl small{font-size:12px;color:var(--muted);line-height:1.4}.nt-wp-row .btn{flex:none}.nt-wp-note{margin:0}.nt-wp-steps{color:var(--ink)}
+/* The account's phones: a plain list with hairlines, name and date on the left, Remove on the right. */
+.nt-wp-list{display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--line);padding-top:10px}.nt-wp-head{margin:0;font-size:12px;font-weight:600;color:var(--muted)}.nt-wp-empty{margin:2px 0}
+.nt-wp-phones{list-style:none;margin:0;padding:0}.nt-wp-phone{display:flex;align-items:center;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)}.nt-wp-phone:last-child{border-bottom:0}
+.nt-wp-phone .nt-lbl,.nt-wp-list .nt-lbl{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;font-size:13.5px;color:var(--ink)}.nt-wp-phone .nt-lbl b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nt-wp-phone .nt-lbl small{font-size:12px;color:var(--muted)}.nt-wp-phone .btn{flex:none}
+.nt-wp-me{font-size:11.5px;font-weight:500;color:var(--muted);margin-left:4px}
+.nt-other>summary{cursor:pointer;font-size:13px;color:var(--muted);padding:2px 0}.nt-other[open]{display:flex;flex-direction:column;gap:12px}
 .nt-qr{display:grid;place-items:center;padding:10px;border-radius:12px;background:#fff;width:180px;height:180px;margin:0 auto}.nt-qr svg{width:160px;height:160px}
 .nt-topic{display:flex;align-items:center;gap:8px}.nt-topic code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;padding:6px 8px;border-radius:8px;background:var(--bg);border:1px solid var(--line)}
 .nt-adv summary{cursor:pointer;font-size:12.5px;color:var(--muted)}.nt-adv input{width:100%;margin:6px 0 4px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;font-size:13px}
@@ -1276,7 +1291,7 @@ button.cn-main{cursor:pointer}
 .fw-pill{position:fixed;z-index:55;left:50%;transform:translateX(-50%);bottom:14px;display:flex;align-items:center;gap:8px;padding:8px 14px 8px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--ink);font:inherit;font-size:13px;font-weight:600;box-shadow:0 10px 28px rgba(0,0,0,.22);cursor:pointer}.fw-pill:hover{border-color:var(--accent)}
 .fw-pill-ic{display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:var(--accent);color:var(--accent-ink);font-family:var(--mono);font-size:10px}.fw-pill-n{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--raised);font-size:11.5px;line-height:20px;text-align:center}
 code.md-file{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}code.md-file:hover{color:var(--accent)}
-@media (max-width:640px){.fw{inset:0;width:auto;height:auto;border-radius:0}.fw-path{max-width:100%}}
+@media (max-width:640px){.fw{inset:0;width:auto;height:auto;border-radius:0}.fw-path{max-width:100%}.fw-head{padding-top:var(--sat)}}
 /* CodeMirror colors that follow the theme */
 .fw .CodeMirror-gutters{background:var(--bg);border-right:1px solid var(--line)}.fw .CodeMirror-linenumber{color:var(--muted)}
 .fw .CodeMirror-cursor{border-left-color:var(--ink)}.fw .CodeMirror-activeline-background{background:color-mix(in srgb,var(--accent) 6%,transparent)}
@@ -1292,6 +1307,8 @@ code.md-file{cursor:pointer;text-decoration:underline dotted;text-underline-offs
 /* AI accounts: colored letter, email with a plan tag, plain profile name, a quiet In use mark */
 .acct-intro{flex-direction:column;align-items:flex-start;gap:6px}.acct-intro p{flex:none}
 .acct-note{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:3px 10px;border-radius:999px;color:var(--good);background:color-mix(in srgb,var(--good) 12%,transparent)}
+/* A folder-gone note (L119): a quiet amber attention mark, not the green In-use tone, and a full-width bar so the sentence reads on one line. */
+.acct-note.bad{display:flex;color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent)}
 .acct-pic{width:36px;height:36px;font-size:14px}
 .acct-name{display:flex;align-items:center;gap:8px;min-width:0}.acct-name b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .acct-plan{flex:none;font-size:10.5px;font-weight:700;letter-spacing:.02em;padding:1px 7px;border-radius:6px;color:var(--muted);border:1px solid var(--line)}
@@ -1344,7 +1361,7 @@ body.fw-alone{margin:0;background:var(--panel);overflow:hidden}
 /* A window of its own always fills it: a place an agent asks for, or a size saved in the chat, never shrinks it. */
 body.fw-alone .fw{inset:0!important;width:auto!important;height:auto!important;border:0;border-radius:0;box-shadow:none}
 body.fw-alone .fw-rs,body.fw-alone [data-fw="hide"],body.fw-alone [data-fw="big"],body.fw-alone [data-fw="popout"]{display:none}
-body.fw-alone .fw-head{cursor:default}
+body.fw-alone .fw-head{cursor:default;padding-top:var(--sat)}
 
 /* The file window keeps its scrolling to itself */
 .fw,.fw-view,.fw-table-wrap,.fw .CodeMirror-scroll,.pcard,.nt-pane{overscroll-behavior:contain}
@@ -1361,6 +1378,8 @@ body.dropping-files::after{content:attr(data-drop-hint);position:fixed;inset:10p
 
 /* /clear: the chat starts again under a quiet line */
 .cleared{display:flex;flex-direction:column;align-items:center;gap:6px;margin:10px 0 18px;color:var(--muted);font-size:12.5px}.cleared span{padding:4px 12px;border-radius:999px;background:var(--raised)}
+/* The quiet "Load earlier messages" button above the newest page of a long chat. */
+.load-earlier{display:flex;justify-content:center;padding:4px 0 12px}
 
 /* The context ring: how full this chat is */
 .ring.ctx{display:inline-flex;align-items:center;gap:4px;width:auto;height:20px;border:0;background:none;animation:none;cursor:pointer;color:var(--muted);font-size:11px;font-weight:600;padding:0 2px;line-height:1}
@@ -1448,7 +1467,7 @@ button.wt-task-open:hover .wt-task-name{color:var(--accent)}
 .iv{inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:rgba(8,10,13,.97);backdrop-filter:blur(6px);color:#e6e8eb;display:none}
 .iv[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
 .iv::backdrop{background:transparent}
-.iv-head{display:flex;align-items:center;gap:8px;padding:10px 14px;background:rgba(0,0,0,.35)}
+.iv-head{display:flex;align-items:center;gap:8px;padding:calc(10px + var(--sat)) 14px 10px;background:rgba(0,0,0,.35)}
 .iv-head strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .iv-count{font-size:12px;color:#9aa3b1;white-space:nowrap}.iv-sp{flex:1}
 .iv-btn{display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:8px;background:none;color:#e6e8eb;text-decoration:none}
@@ -1457,7 +1476,7 @@ button.wt-task-open:hover .wt-task-name{color:var(--accent)}
 .iv-stage img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:4px;cursor:zoom-in}
 .iv-stage{touch-action:none;-webkit-user-select:none;user-select:none}
 .iv-stage img{transform-origin:center center;transition:transform .12s ease-out;will-change:transform}.iv-stage img.zoomed{cursor:grab;border-radius:0}.iv-stage img.zoomed:active{cursor:grabbing}
-@media (max-width:700px){.iv-stage{padding:8px}.iv-head{padding:8px 10px;gap:4px}.iv-head strong{font-size:14px}.iv-nav{width:38px;height:38px;background:rgba(0,0,0,.45)}.iv-nav.prev{left:6px}.iv-nav.next{right:6px}}
+@media (max-width:700px){.iv-stage{padding:8px}.iv-head{padding:calc(8px + var(--sat)) 10px 8px;gap:4px}.iv-head strong{font-size:14px}.iv-nav{width:38px;height:38px;background:rgba(0,0,0,.45)}.iv-nav.prev{left:6px}.iv-nav.next{right:6px}}
 .iv-nav{position:fixed;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff}
 .iv-nav:hover{background:rgba(255,255,255,.22)}.iv-nav.prev{left:12px}.iv-nav.next{right:12px}
 .fw-ic.fw-away{display:inline-grid;place-items:center}.fw-ic.fw-away.on{color:var(--accent)}
@@ -1502,6 +1521,10 @@ button.wt-task-open:hover .wt-task-name{color:var(--accent)}
   .head-title .chip{background:none!important;border:0!important;padding:0!important;font-size:12.5px;line-height:1.3;display:inline-flex;align-items:center;gap:5px}
   .head-title .chip::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
   .head-actions{gap:6px}
+  /* the name always keeps room; Continue in Claude app is a round icon like its neighbours (its words stay in the title) */
+  .head-title{min-width:88px}
+  .head-actions .btn.app-link{width:38px;padding:0;justify-content:center;gap:0;font-size:0;border-radius:50%;background:var(--raised);border-color:transparent;color:var(--ink)}
+  .head-actions .btn.app-link svg{width:19px;height:19px}
   .head-actions .btn{height:36px;min-height:36px;padding:0 12px;border-radius:18px;font-size:14px;white-space:nowrap;display:inline-flex;align-items:center}
   .head-actions [data-action="chat-to-room"],.head-actions [data-action="chat-info"],.head-actions [data-action="term-open"]{width:38px;height:38px;min-height:38px;padding:0;justify-content:center;font-size:0;border-radius:50%;background:var(--raised);border-color:transparent}
   .head-actions [data-action="chat-to-room"]::before,.head-actions [data-action="chat-info"]::before,.head-actions [data-action="term-open"]::before{content:'';width:19px;height:19px;background:var(--ink);-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
@@ -1716,6 +1739,7 @@ html[data-theme=dark] #update-card{box-shadow:0 20px 60px rgb(0 0 0 / .55)}
 .st-folder-actions{display:flex;gap:6px;flex-wrap:wrap}
 /* The setup tour. */
 .tour-back{z-index:60}
+.dev-skip-note{position:fixed;left:8px;bottom:6px;z-index:5;font:11px/1.4 system-ui,sans-serif;color:var(--muted,#888);opacity:.7;pointer-events:none}
 /* A window opened from the tour (AI accounts, a folder picker) goes on top of it, not behind it. */
 .tour-back~.dialog-back{z-index:61}
 .tour-card{background:var(--panel,var(--bg));color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.25);width:min(720px,calc(100vw - 24px));max-height:calc(100vh - 32px);overflow:auto;padding:22px 24px;display:flex;flex-direction:column;gap:12px}
@@ -1828,6 +1852,12 @@ html[data-theme=dark] #update-card{box-shadow:0 20px 60px rgb(0 0 0 / .55)}
 .tour-chip:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent)}
 .tour-chip:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
 .tour-other{margin-top:8px;width:100%;height:36px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+/* The questions asked again, on their own: a small dialog with square-cornered choices; the buttons stay in view. */
+.survey-back{z-index:60;padding:12px;box-sizing:border-box}
+.tour-card.survey-card{width:min(520px,100%);max-width:100%;max-height:calc(100dvh - 24px);box-sizing:border-box;overflow:hidden;display:flex;flex-direction:column;gap:12px;padding:18px 18px 14px;border-radius:12px}
+.survey-card .tour-body{overflow:auto;min-height:0;gap:10px}.survey-card .tour-body>*{flex:none}.survey-card h2{font-size:17px}.survey-card p{font-size:13px;color:var(--muted)}
+.survey-card .tour-q{margin-top:4px}.survey-card .tour-chip{border-radius:7px;padding:6px 10px}
+.survey-card .tour-foot{flex:none;margin:0;padding-top:12px;border-top:1px solid var(--line)}
 /* "Like Rex Desk?" star card: small, bottom left, out of the way of the update card and the message box. */
 #star-card{position:fixed;left:20px;bottom:20px;z-index:28;width:min(320px,calc(100vw - 32px));padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:var(--solid,var(--panel));color:var(--ink);box-shadow:0 18px 50px rgba(0,0,0,.35);animation:sc-in .3s ease-out}
 @keyframes sc-in{from{opacity:0;transform:translateY(10px)}}@media (prefers-reduced-motion:reduce){#star-card{animation:none}}
@@ -1908,6 +1938,7 @@ html[data-theme=dark] #update-card{box-shadow:0 20px 60px rgb(0 0 0 / .55)}
 .fr-actions{display:flex;flex-wrap:wrap;gap:8px}
 .fr-wait{display:flex;align-items:center;gap:8px;font-size:13.5px}
 .fr-hint{font-size:13px;color:var(--muted)}
+.fr-code{margin-top:12px}.fr-code .fr-key{margin:0 0 6px}.fr-code-label{display:block;font-size:13px;font-weight:600;margin:0 0 6px}
 .fr-error{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--bad,#dc2626) 45%,var(--line));border-radius:8px;background:color-mix(in srgb,var(--bad,#dc2626) 8%,transparent);font-size:13.5px}
 .fr-error b{color:var(--bad,#dc2626)}
 .tour-connect{width:min(680px,calc(100vw - 24px))}
@@ -1956,7 +1987,7 @@ html[data-theme=dark] #update-card{box-shadow:0 20px 60px rgb(0 0 0 / .55)}
 .voice-stage{position:absolute;inset:0;z-index:40;background:#05030c;overflow:hidden;animation:vs-in .6s ease-out}
 @keyframes vs-in{from{opacity:0}}
 .orb-canvas{position:absolute;z-index:0;inset:0;width:100%;height:100%;display:block}
-.voice-exit{position:absolute;top:14px;right:14px;z-index:2;display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:rgba(214,200,255,.45);cursor:pointer;transition:color .2s,background .2s}
+.voice-exit{position:absolute;top:calc(14px + var(--sat));right:14px;z-index:2;display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:rgba(214,200,255,.45);cursor:pointer;transition:color .2s,background .2s}
 .voice-exit:hover,.voice-exit:focus-visible{color:#efe8ff;background:rgba(160,130,255,.14);outline:none}
 .voice-word{position:absolute;left:0;right:0;bottom:7%;margin:0;text-align:center;font:500 14px/1 var(--font,system-ui),sans-serif;letter-spacing:.18em;color:rgba(206,190,255,.5);pointer-events:none;transition:opacity .4s}
 .voice-word:empty{opacity:0}
@@ -2116,61 +2147,20 @@ html:lang(km) :is(.btn,button,.chip,.tab,label,small){line-height:1.6}
 .na-empty{align-items:center;justify-content:center;gap:10px;min-height:320px;color:var(--muted);text-align:center}.na-empty svg{width:30px;height:30px}.na-empty p{margin:0;max-width:34ch;font-size:13px}
 @media (max-width:980px){.na-choices{grid-template-columns:1fr}.na-pair{grid-template-columns:1fr}}
 /* Experimental page */
+.pbp-example{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0 0;font-size:12.5px;color:var(--muted)}
+.pbp-example-t{flex:1 1 220px;min-width:0}
 .exp-flag{align-self:center;padding:2px 8px;border:1px solid var(--line);border-radius:999px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
 .feed-inner:has(> .page.exp){max-width:none;padding-left:0;padding-right:0}
 .page.exp{display:block;overflow:auto;max-width:none;margin:0;padding:0}
-.exp-doc{padding:22px clamp(16px,2.5vw,36px) 40px;display:flex;flex-direction:column;gap:22px}
-@media (max-width:640px){.exp-doc{padding:14px 16px 32px}}
-.exp-sec{display:flex;flex-direction:column;gap:8px}
-.exp-sec h3{margin:0;font-size:13.5px;font-weight:600;color:var(--ink)}
-.exp-list,.exp-steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
-.exp-list li,.exp-steps li{font-size:13.5px;line-height:1.5;color:var(--ink)}
-.exp-list{list-style:disc}.exp-steps{list-style:decimal}
-.exp-quiet{margin:0;font-size:12.5px;color:var(--muted)}
-.exp-orch{gap:10px;container-type:inline-size}
-.exp-flow-cap{margin:4px 0 0;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
-.pb-flow{list-style:none;margin:2px 0 6px;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));column-gap:22px}
-.pb-step{position:relative;display:flex;flex-direction:column;gap:4px;padding:10px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
-.pb-who{font-size:12.5px;font-weight:600;color:var(--ink)}
-.pb-do{font-size:11.5px;line-height:1.4;color:var(--muted)}
-.pb-step.rex{border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
-.pb-step.rex .pb-who{color:var(--accent)}
-.pb-step.gate{background:color-mix(in srgb,var(--warn) 12%,var(--panel));border-color:color-mix(in srgb,var(--warn) 55%,var(--line))}
-.pb-step.gate .pb-who{color:var(--warn)}
-/* The arrow between two cards sits in the gap: a dashed line and a small head, none after the last card. */
-.pb-step:not(:last-child)::before{content:"";position:absolute;top:50%;right:-20px;width:14px;border-top:1.5px dashed var(--line)}
-.pb-step:not(:last-child)::after{content:"";position:absolute;top:50%;right:-19px;width:5px;height:5px;margin-top:-3px;border-top:1.5px solid var(--line);border-right:1.5px solid var(--line);transform:rotate(45deg)}
-@container (max-width:860px){
-  .pb-flow{grid-template-columns:minmax(0,1fr);row-gap:18px}
-  .pb-step{flex-direction:row;align-items:baseline;gap:10px}
-  .pb-who{flex:0 0 112px}
-  .pb-step:not(:last-child)::before{top:auto;right:auto;bottom:-16px;left:28px;width:0;height:12px;border-top:0;border-left:1.5px dashed var(--line)}
-  .pb-step:not(:last-child)::after{top:auto;right:auto;bottom:-15px;left:25.5px;margin-top:0;transform:rotate(135deg)}
-}
-.exp-team{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:1px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.exp-mate{display:flex;flex-direction:column;gap:2px;padding:10px 13px;background:var(--panel)}
-.exp-mate+.exp-mate{border-top:1px solid var(--line)}
-.exp-mate-name{font-size:13px;font-weight:600;color:var(--ink)}
-.exp-mate-bio{font-size:12.5px;line-height:1.45;color:var(--muted)}
-.exp-use-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:4px}
-.exp-use{appearance:none;border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line));background:var(--accent);color:var(--accent-ink);font-size:13px;font-weight:600;padding:8px 16px;border-radius:9px;cursor:pointer;transition:filter .12s}
-.exp-use:hover{filter:brightness(1.06)}
-.exp-use-hint{font-size:12px;color:var(--muted)}
-@media (prefers-reduced-motion:no-preference){
-  .pb-step:not(:last-child)::before{animation:pb-flow 1.8s linear infinite}
-  .pb-step:nth-child(3n+2)::before{animation-delay:.45s}
-  .pb-step:nth-child(3n)::before{animation-delay:.9s}
-}
-@keyframes pb-flow{50%{opacity:.4}}
-html.fx-rest .pb-step::before{animation-play-state:paused}
 @media (max-width:820px){.page.na{grid-template-columns:1fr}.na-rail{position:static;max-height:none}.na-msg{max-width:92%}.na-head{flex-wrap:wrap}}
+@media (max-width:640px){.exp-doc{padding:14px 16px 32px}}
 @media (prefers-reduced-motion:reduce){.na-box,.na-choice{transition:none}}
 
 /* Settings, Tools and skills */
 .tb-list{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .tb-row{display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid var(--line)}.tb-row:first-child{border-top:0}
 .tb-text{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}.tb-text b{font-weight:600;font-size:13.5px}
-.tb-text span{font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.tb-text span{font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .tb-text .tb-status{display:inline-flex;align-items:center;gap:6px;margin-top:2px;font-size:12px;-webkit-line-clamp:unset;overflow:visible}.tb-status i{width:7px;height:7px;border-radius:50%;flex:none}
 .tb-status.ok{color:var(--good)}.tb-status.ok i{background:var(--good)}.tb-status.bad{color:var(--bad)}.tb-status.bad i{background:var(--bad)}
 .tb-alert{margin:0 0 12px;padding:9px 12px;border-radius:10px;background:color-mix(in srgb,var(--bad) 10%,var(--panel));font-size:13px}
@@ -2654,6 +2644,52 @@ button.wh-pill:hover{background:color-mix(in srgb,var(--accent) 20%,transparent)
 .rail-row .btn{flex:none}
 .rail-row .rail-ver{flex:1 1 0;min-width:0;margin-left:0;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rail-row .rail-ver.new::after{right:2px}
+/* Profile footer: one quiet row that opens a menu above it, in the native-settings look (compact, aligned, thin icons). */
+.rail-foot{position:relative;display:block;padding:8px;border-top:1px solid var(--line)}
+.pf-row{display:flex;align-items:center;gap:8px}
+.pf-trigger{flex:1;min-width:0;display:flex;align-items:center;gap:9px;padding:6px 8px;border:1px solid transparent;border-radius:10px;background:none;color:var(--ink);text-align:left;cursor:pointer}
+.pf-trigger:hover{background:var(--raised)}
+.pf-trigger[aria-expanded=true]{background:var(--raised);border-color:var(--line)}
+.pf-trigger:focus-visible,.pf-item:focus-visible,.pf-rowver:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pf-av{position:relative;flex:none;display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;font-size:12px;font-weight:650;color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent);overflow:hidden}
+.pf-av.lg{width:36px;height:36px;font-size:13px}
+.pf-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pf-meta{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.pf-meta b{font-weight:600;font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-meta small{font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-new{flex:none;width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.pf-rowver{flex:none;margin-left:auto;align-self:center;border:0;background:transparent;color:var(--muted);font:600 11px/1 ui-monospace,SFMono-Regular,Consolas,monospace;padding:4px 6px;border-radius:6px;cursor:pointer;font-variant-numeric:tabular-nums;position:relative}
+.pf-rowver:hover{color:var(--ink);background:var(--raised)}
+.pf-rowver.new::after{content:"";position:absolute;top:1px;right:0;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.pf-menu{position:absolute;left:8px;right:8px;bottom:calc(100% + 6px);z-index:40;display:flex;flex-direction:column;padding:6px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(var(--panel),var(--panel)),#fff;-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);box-shadow:0 12px 34px rgba(0,0,0,.28);max-height:min(72vh,520px);overflow:auto}
+html[data-theme=dark] .pf-menu{background:linear-gradient(var(--panel),var(--panel)),#10131a}
+.pf-menu[hidden]{display:none}
+.pf-item{display:flex;align-items:center;gap:11px;width:100%;padding:8px 9px;border:0;border-radius:8px;background:none;color:var(--ink);font-size:13px;text-align:left;cursor:pointer}
+.pf-item:hover{background:var(--raised)}
+.pf-ic{flex:none;color:var(--muted)}
+.pf-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-chev{flex:none;color:var(--muted)}
+.pf-acct{gap:10px;padding:8px}
+.pf-acct .pf-meta b{font-size:13.5px}
+.pf-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.pf-dot.good{background:var(--good)}.pf-dot.bad{background:var(--bad)}
+.pf-div{height:1px;margin:5px 6px;background:var(--line)}
+.pf-item .pf-new{margin-left:auto}
+.pf-ver{flex:none;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+/* Appearance: a three-way segmented control (Light / System / Dark), like a native settings toggle. */
+.pf-appear{display:flex;align-items:center;gap:11px;padding:6px 9px}
+.pf-seg-wrap{flex:1;display:flex;gap:2px;padding:2px;border-radius:8px;background:var(--raised)}
+.pf-seg{flex:1;padding:5px 2px;border:0;border-radius:6px;background:none;color:var(--muted);font:inherit;font-size:12px;cursor:pointer;transition:background .12s,color .12s}
+.pf-seg:hover{color:var(--ink)}
+.pf-seg.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.18)}
+.pf-seg:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+@media (max-width:760px){
+  .rail-foot{display:none}
+  .pf-menu{left:10px;right:10px;bottom:calc(100% + 8px)}
+  .pf-trigger{padding:9px 10px}
+  .pf-item{padding:11px 10px;font-size:14.5px}
+  .pf-seg{padding:8px 2px;font-size:13px}
+}
 /* AI accounts: a settings-style list. Fixed usage columns so every row lines up, a list that scrolls inside a dialog that fits the window. */
 .acct-dialog{width:min(620px,94vw);max-width:620px;max-height:calc(100dvh - 88px);overflow:hidden}
 .acct-dialog .acct-list{flex:1 1 auto;min-height:96px;overflow-y:auto;gap:0;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
@@ -2680,6 +2716,8 @@ button.wh-pill:hover{background:color-mix(in srgb,var(--accent) 20%,transparent)
 @media (max-width:560px){.acct-tab{padding:9px 4px;gap:4px;font-size:13px;min-width:0}.acct-default-badge{padding:0 5px;font-size:10px}}
 /* Four AIs do not fit one row on a phone: two rows of two. */
 @media (max-width:560px){.acct-dialog .acct-tabs{grid-auto-flow:row;grid-template-columns:1fr 1fr}.acct-or-row .btn{height:auto}}
+.acct-msg{margin:0 0 10px;font-size:12.5px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.acct-msg.bad{color:var(--warn)}
 .acct-intro .acct-note{padding:0;background:none;border-radius:0;font-size:12px;color:var(--muted)}
 /* The whole body between the fixed header and footer scrolls. */
 .acct-dialog .acct-body{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding-right:2px}
@@ -2750,6 +2788,9 @@ button.wh-pill:hover{background:color-mix(in srgb,var(--accent) 20%,transparent)
   .settings-pop .st-field:has(>input:not([type=checkbox]),>select,>.st-unit,>.pick2)>small{grid-column:1;grid-row:2}
   .settings-pop .st-field:has(>input:not([type=checkbox]),>select,>.st-unit,>.pick2)>:not(span:not(.st-unit,.pick2)):not(small){grid-column:2;grid-row:1/span 2}
 }
+.settings-pop .st-field.st-voice{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;row-gap:2px;align-items:center}
+.settings-pop .st-voice>span{grid-column:1;grid-row:1}.settings-pop .st-voice>small{grid-column:1;grid-row:2}
+.settings-pop .st-voice-ctl{grid-column:2;grid-row:1/span 2;justify-self:end;text-align:right;max-width:260px}
 .settings-pop .lang-pick{border-radius:8px;padding:2px;background:var(--raised);gap:0}
 .settings-pop .lang-pick button{border-radius:6px;padding:5px 16px}
 .settings-pop .lang-pick button.on{background:var(--panel);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
@@ -2857,6 +2898,9 @@ button.wh-pill:hover{background:color-mix(in srgb,var(--accent) 20%,transparent)
 /* Settings, Connectors (chat-connectors.js): brand marks are Simple Icons SVGs drawn in the text colour through a mask. */
 .cx-logo{flex:none;width:20px;height:20px;background:currentColor;-webkit-mask-position:center;mask-position:center;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;color:var(--ink)}
 .cx-logo.cx-letter{-webkit-mask:none;mask:none;background:color-mix(in srgb,var(--ink) 10%,transparent);border-radius:5px;display:grid;place-items:center;font-size:11.5px;font-weight:650;line-height:1}
+.cx-row{flex-wrap:wrap;row-gap:8px;column-gap:10px}
+.cx-row .tb-text{min-width:min(180px,calc(100% - 40px))}
+.cx-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;flex:none;max-width:100%}
 .cx-row .btn{flex:none}
 .cx-opt{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12.5px;color:var(--ink)}
 .cx-empty{padding:18px 14px;text-align:center;color:var(--muted);font-size:13px;border:1px dashed var(--line);border-radius:12px}
@@ -3109,6 +3153,8 @@ html:has(.iv[open]){overflow:hidden}
 .cn .cn-head{display:flex;align-items:center;justify-content:space-between;font-size:13px}
 .cn .cn-state{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
 .cn .cn-steps{margin:6px 0 0;padding-left:18px}.cn .cn-note{margin:0;font-size:12px;line-height:1.45;color:var(--muted)}
+.cn .cn-label{display:block;margin:10px 0 4px;font-size:12px;font-weight:600;color:var(--muted)}
+.cn .cn-error{margin:6px 0 0;font-size:12px;line-height:1.4;color:var(--danger,#cf222e)}
 .cn .cn-input{width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:color-mix(in srgb,var(--panel,#fff) 70%,transparent);color:var(--ink)}
 .cn .cn-wide{align-self:stretch;justify-content:center}
 .cn .cn-code{margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:600 18px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.18em;text-align:center;user-select:all}
@@ -3119,3 +3165,352 @@ html:has(.iv[open]){overflow:hidden}
 .cn .cn-text small{font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
 .cn .cn-row .btn{flex:none}
 .cn .cn-time{font:inherit;font-size:13px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit}
+/* Notifications, phone (QA 95872e35): the gear sits at the right of the panel head; on a phone the list is flat rows
+   like a native list, the kind is plain coloured text, the pop-up is a small banner at the top that opens the chat when
+   tapped, and the settings are plain sections instead of large cards. */
+.nt-gear{margin-left:auto}
+.nt-open .av{width:34px;height:34px;flex:none}
+.nt-mutes .av{width:28px;height:28px;flex:none}
+@media (max-width:760px){
+  .nt-pane{left:8px!important;right:8px;width:auto;max-height:calc(100dvh - 140px);padding:10px 10px 4px;border-radius:14px}
+  .nt-pane .nt-list{gap:0}
+  .nt-pane .nt-row + .nt-row{border-top:1px solid var(--line)}
+  .nt-pane .nt-open{border:0;border-radius:0;background:none;padding:10px 4px;gap:10px}
+  .nt-pane .nt-row.unread .nt-open{background:none}
+  .nt-pane .nt-kind{padding:0;background:none;font-weight:500;font-size:11.5px}
+  .nt-pane .nt-bar .tab{padding:3px 10px;font-size:12.5px}
+  .nt-pane .nt-bar .btn{padding:3px 8px;font-size:12.5px}
+  .nt-stack{top:calc(env(safe-area-inset-top,0px) + 64px);bottom:auto;left:8px;right:8px;width:auto}
+  .nt-pop{padding:8px 10px;gap:4px;border-radius:12px;background:var(--solid,var(--panel));-webkit-backdrop-filter:none;backdrop-filter:none;animation-name:nt-drop}
+  .nt-pop .nt-pop-row,.nt-pop .nt-pop-link,.nt-pop .nt-life{display:none}
+  .nt-pop-body{-webkit-line-clamp:1;font-size:13px}
+  .nt-settings .nt-card{padding:12px 4px!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important}
+  .nt-settings .nt-card + .nt-card{border-top:1px solid var(--line)!important}
+}
+@keyframes nt-drop{from{transform:translateY(-16px);opacity:0}}
+/* iPhone draws time and date pickers at its own size, so they pushed past their column. On a phone they use the app's own box,
+   shrink to their column and read left-aligned; tapping still opens iPhone's own wheel, and an empty one keeps its height. */
+@media (max-width:760px){
+  input[type=time],input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;box-sizing:border-box;text-align:left}
+  input[type=time]::-webkit-date-and-time-value,input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.3em}
+  .agp-time{min-width:0}.agp-time input[type=time]{flex:1 1 0;width:0}
+  .agp-formrow input[type=time]{flex:0 1 112px;width:112px}
+  .nt-row2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.nt-row2 label{min-width:0}
+  .st-field,.lt-field{min-width:0}.st-field input[type=time],.lt-field input[type=date]{width:100%}
+  .aps-row .cn-time{width:112px}
+}
+/* Sign out and Remove on each account row (L123): quiet links at the row end. */
+.acct-dialog .acct-acts{flex:none;display:inline-flex!important;flex-direction:row!important;flex-wrap:nowrap;align-items:center;gap:12px;margin-left:12px;white-space:nowrap}
+.acct-out li .acct-acts{align-self:center}
+.acct-dialog .acct-acts .or-link{font-size:12.5px;padding:1px 0;line-height:1.4}
+.acct-dialog .acct-one{margin:2px 2px 0;font-size:13px;line-height:1.45}
+.acct-list .acct-name .acct-badge,.acct-list .acct-name .acct-use{align-self:center}
+
+/* An account row that is the same account as another row: no Use, a quiet note, Sign in again and Remove. */
+.dialog .acct-list div.acct-dup{display:flex;padding:10px 14px;gap:12px;color:var(--ink);border-top:1px solid var(--line)}.dialog .acct-list div.acct-dup:first-child{border-top:0}
+.acct-dup .acct-main{flex:1;min-width:0}.acct-dup .acct-name{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.acct-same{font-size:12px;color:var(--warn)}.acct-dup-act{display:flex;gap:4px;align-items:center;margin-top:8px;white-space:nowrap}.acct-dup .acct-acts{margin:0}.dialog .acct-dup small.acct-dup-help{white-space:normal;overflow:visible;text-overflow:clip}
+.dialog .acct-list div.acct-dup+label.acct-row{border-top:1px solid var(--line)}
+.dialog .acct-list .acct-dup .acct-dup-act{display:flex!important;flex-direction:row!important;align-self:flex-start;justify-content:flex-start;gap:12px;margin:8px 0 0}.dialog .acct-list .acct-dup .acct-acts{margin-left:0}
+
+/* The top inset (the status bar / Dynamic Island height) as a value JS and CSS can both read; 0 off a safe-area device. With the
+   status bar set to black-translucent the page draws under the status bar, so every top-edge surface pads itself by this. */
+html{--sat:env(safe-area-inset-top,0px)}
+/* The island: a near-black shape at the top centre (true black in dark skins), only while something needs the person or replies are read aloud.
+   Width and height spring between the small pill and the open card; the content fades in once the shape has moved. */
+.island-dock{--isl-h:34px;--isl-r:16px;--isl-bg:#000;--isl-pri:#fff;--isl-pri-ink:#000;position:fixed;top:0;left:50%;z-index:95;transform:translateX(-50%);display:flex;pointer-events:none}
+html.has-win-bar .island-dock{--isl-h:40px;--isl-r:18px}
+/* Light skins: the island is a very dark shade of the skin's own ink with a touch of its accent instead of plain black, so it
+   belongs to the skin chosen, and the main button is a light tint of the skin accent with the island colour as its text. Dark skins keep true black. */
+html:not([data-theme=dark]) .island-dock{--isl-bg:color-mix(in oklab,var(--accent) 12%,color-mix(in oklab,var(--ink) 45%,#000));--isl-pri:color-mix(in oklab,var(--accent) 38%,#fff);--isl-pri-ink:var(--isl-bg)}
+/* Crayon draws its island by hand like its cards: uneven corners and an offset crayon shadow, no notch ears. */
+html[data-skin=crayon] .island-dock::before,html[data-skin=crayon] .island-dock::after{display:none}
+html[data-skin=crayon] .island{border-radius:0 0 20px 9px / 0 0 12px 22px;box-shadow:3px 4px 0 color-mix(in srgb,var(--ink) 22%,transparent)}
+html[data-skin=crayon] .island.open{border-radius:0 0 26px 12px / 0 0 16px 28px}
+html[data-skin=crayon] .isl-btn{border-radius:12px 6px 13px 5px / 6px 13px 5px 12px}
+.island-dock:has(> .island[hidden]){display:none}
+/* The notch's shoulders: where the shape meets the top edge it curves outwards into the edge instead of starting square. */
+.island-dock::before,.island-dock::after{content:"";position:absolute;top:0;width:10px;height:10px;pointer-events:none}
+.island-dock::before{left:-10px;background:radial-gradient(circle at 0 100%,transparent 9.5px,var(--isl-bg) 10px)}
+.island-dock::after{right:-10px;background:radial-gradient(circle at 100% 100%,transparent 9.5px,var(--isl-bg) 10px)}
+.island{position:relative;pointer-events:auto;overflow:hidden;background:var(--isl-bg);color:#fff;border-radius:0 0 var(--isl-r) var(--isl-r);box-shadow:0 10px 18px -12px rgba(0,0,0,.45);font:13px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;transition:width .52s cubic-bezier(.32,1.42,.5,1),height .52s cubic-bezier(.32,1.42,.5,1),border-radius .4s ease;will-change:width,height}
+.island[hidden]{display:none}
+.island.open{border-radius:0 0 22px 22px}
+.isl-inner{position:absolute;top:0;left:50%;transform:translateX(-50%);width:max-content;animation:isl-in .22s ease .14s both}
+.island.open .isl-inner{width:min(380px,calc(100vw - 24px))}
+@keyframes isl-in{from{opacity:0;filter:blur(2px)}to{opacity:1;filter:none}}
+.island .av.sm{width:22px;height:22px;font-size:10px;flex:none}
+.isl-pill{display:flex;align-items:center;gap:8px;height:var(--isl-h);padding:0 12px;cursor:pointer;white-space:nowrap}
+.isl-pill.only-voice{cursor:default}
+.isl-label{font-size:12.5px;color:rgba(255,255,255,.78)}
+.isl-label b{color:#fff;font-weight:600}
+.isl-count.isl-one{display:none}
+.isl-count{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#fff;color:var(--isl-bg);font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.isl-body{padding:12px 16px 14px;cursor:pointer}
+.isl-text{cursor:text}
+.isl-head{display:flex;align-items:center;gap:8px;min-height:24px}
+.isl-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.isl-step{display:flex;align-items:center;gap:2px;font-size:11.5px;color:rgba(255,255,255,.6);font-variant-numeric:tabular-nums}
+.isl-nav{display:grid;place-items:center;width:22px;height:22px;border:0;border-radius:6px;background:none;color:#fff;cursor:pointer}
+.isl-nav:hover:not(:disabled){background:rgba(255,255,255,.12)}
+.isl-nav:disabled{opacity:.3;cursor:default}
+.isl-q{margin:6px 0 10px;color:rgba(255,255,255,.92);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+/* A review ask's pictures: small thumbnails, three at most, then a count; a page or file is a small button. */
+.isl-shots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:-2px 0 10px}
+.isl-shot{position:relative;display:block;height:64px;padding:0;border:1px solid rgba(255,255,255,.14);border-radius:8px;overflow:hidden;background:rgba(255,255,255,.08);color:rgba(255,255,255,.8);cursor:zoom-in;font:inherit}
+.isl-shot img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
+.isl-shot:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.isl-side{position:absolute;left:4px;bottom:4px;padding:1px 6px;border-radius:5px;background:rgba(0,0,0,.66);color:#fff;font-size:10.5px;font-weight:600;line-height:16px}
+.isl-more{display:grid;place-items:center;font-size:13px;font-weight:600;cursor:pointer}
+.isl-gone{display:grid;place-items:center;padding:0 6px;font-size:10.5px;line-height:1.3;text-align:center;color:rgba(255,255,255,.55);cursor:default}
+.isl-files{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 10px}
+.isl-file{max-width:100%;height:26px;padding:0 10px;border:0;border-radius:7px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+@media (hover:hover){.isl-shot:hover,.isl-file:hover{border-color:rgba(255,255,255,.32);background-color:rgba(255,255,255,.14)}}
+.isl-act{display:flex;justify-content:flex-end;gap:6px;margin:0}
+.isl-act.col{flex-direction:column;align-items:stretch}
+.isl-row{display:flex;justify-content:flex-end;gap:6px}
+.isl-btn{height:28px;padding:0 12px;border:0;border-radius:8px;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-size:12.5px;font-weight:500;cursor:pointer}
+.isl-btn:hover{background:rgba(255,255,255,.22)}
+.isl-btn.primary{background:var(--isl-pri);color:var(--isl-pri-ink);font-weight:600}
+.isl-btn.primary:hover{background:color-mix(in oklab,var(--isl-pri) 86%,#fff)}
+.isl-btn:focus-visible,.isl-nav:focus-visible,.isl-voice:focus-visible{outline:2px solid rgba(255,255,255,.7);outline-offset:1px}
+.isl-text{width:100%;box-sizing:border-box;resize:none;padding:7px 9px;border:0;border-radius:8px;background:rgba(255,255,255,.12);color:#fff;font:inherit}
+.isl-text::placeholder{color:rgba(255,255,255,.5)}
+.isl-text:focus{outline:1px solid rgba(255,255,255,.4)}
+.isl-voice{display:flex;align-items:center;gap:4px;height:22px;padding:0 6px;border:0;border-radius:11px;background:rgba(255,255,255,.12);color:#fff;cursor:pointer;flex:none}
+.isl-wave{display:flex;align-items:center;gap:2px;height:12px}
+.isl-wave i{width:2px;height:4px;border-radius:1px;background:currentColor;opacity:.55}
+.isl-voice.talking .isl-wave i{opacity:1;animation:isl-wave .9s ease-in-out infinite}
+.isl-voice.talking .isl-wave i:nth-child(2){animation-delay:.15s}
+.isl-voice.talking .isl-wave i:nth-child(3){animation-delay:.3s}
+@keyframes isl-wave{0%,100%{height:3px}50%{height:12px}}
+.isl-done{display:flex;align-items:center;gap:6px;height:var(--isl-h);padding:0 14px 0 12px;white-space:nowrap;font-weight:600}
+.isl-tick{stroke-dasharray:24;stroke-dashoffset:24;animation:isl-tick .36s ease-out .1s forwards}
+@keyframes isl-tick{to{stroke-dashoffset:0}}
+/* Live task progress: the one playbook track component (chat-playbook.js renderTrack), restyled white-on-dark for the island. */
+.island .pbt{gap:8px;min-width:0}
+.island .pbt-working{color:rgba(255,255,255,.72)}
+.island .pbt-step{color:rgba(255,255,255,.58)}
+.island .pbt-step:not(:last-child)::after{background:rgba(255,255,255,.22)}
+.island .pbt-dot{border-color:rgba(255,255,255,.4);background:transparent}
+.island .pbt-step.done{color:rgba(255,255,255,.58)}
+/* Done is a quiet, dimmer fill; current is the bright island colour with a ring, so the two never look alike (light skins too). */
+.island .pbt-step.done .pbt-dot{background:rgba(255,255,255,.72);border-color:rgba(255,255,255,.72)}
+.island .pbt-step.done .pbt-dot::after{border-color:#000}
+.island .pbt-step.current{color:#fff}
+.island .pbt-step.current .pbt-dot{background:var(--isl-pri);border-color:var(--isl-pri);box-shadow:0 0 0 3px rgba(255,255,255,.24);animation:isl-pulse 1.8s ease-in-out infinite}
+.island .pbt-step.todo .pbt-dot{background:transparent}
+.island .pbt-round{color:#ffd9a0}
+.island .pbt-av{border-color:rgba(255,255,255,.4);background:rgba(255,255,255,.14);color:#fff}
+.island .pbt-av.you{border-color:var(--isl-pri);color:#fff}
+@keyframes isl-pulse{0%,100%{box-shadow:0 0 0 2px rgba(255,255,255,.12)}50%{box-shadow:0 0 0 4px rgba(255,255,255,.26)}}
+/* The pill: avatar, the current step name and one dot per step; the other step names are hidden so it stays a glance. */
+.isl-prog-pill{gap:8px;max-width:min(60vw,420px)}
+.isl-prog-mini{display:flex;align-items:center;min-width:0;overflow:hidden}
+.isl-prog-mini .pbt-name{display:none}
+.isl-prog-mini .pbt-step.current .pbt-name{display:inline;font-weight:600}
+.isl-prog-mini .pbt-step{padding-right:6px}
+.isl-prog-mini .pbt-step:not(:last-child)::after{width:10px}
+.isl-prog-mini .pbt-working{max-width:130px;overflow:hidden;text-overflow:ellipsis}
+.isl-prog-mini .pbt-av{display:none}
+.isl-prog-mini .pbt-round{display:none}
+.isl-prog-pill .isl-count{background:rgba(255,255,255,.22);color:#fff}
+/* The open card: one compact row per task. */
+.isl-prog{display:flex;flex-direction:column;gap:12px;cursor:default}
+.isl-prog-row{display:flex;flex-direction:column;gap:7px;min-width:0}
+.isl-prog-row + .isl-prog-row{border-top:1px solid rgba(255,255,255,.12);padding-top:12px}
+.isl-prog-top{display:flex;align-items:center;gap:8px;min-width:0}
+.isl-prog-title{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.isl-prog-full{min-width:0;overflow-x:auto;scrollbar-width:none}
+.isl-prog-full::-webkit-scrollbar{display:none}
+/* On a narrow card the step row can be wider than the card. The current step is scrolled into the middle (chat-island.js
+   centerCurrent), and the two edges fade instead of a hard cut, so a scrolled-off step reads as "more this way", the way an
+   iOS Live Activity shows a long timeline, never a chopped word. */
+.island .isl-prog-full .pbt-steps{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%)}
+.isl-prog-act{font-size:12px;color:rgba(255,255,255,.72)}
+.isl-prog-voice{display:flex;justify-content:flex-end;margin-top:2px}
+@media (prefers-reduced-motion:reduce){.island .pbt-step.current .pbt-dot{animation:none}}
+@media (max-width:760px){.island-dock{--isl-h:24px;top:max(0px,calc(var(--sat) - 18px))}html:not(.isl-island-phone) .island{font-size:12px}html:not(.isl-island-phone) .island .av.sm{width:20px;height:20px}html:not(.isl-island-phone) .isl-pill{gap:6px;padding:0 10px}.island-dock::before,.island-dock::after{display:none}.island{border-radius:18px;box-shadow:0 6px 18px rgba(0,0,0,.28)}.island.open{border-radius:22px}.island.open .isl-inner{width:calc(100vw - 16px)}.isl-btn{height:32px}}
+/* Phone pill: let it take the width it needs so the current step name and the last dot are never cut off (the installed-iPhone pill below stays a fixed 198px). */
+@media (max-width:760px){.isl-prog-pill{max-width:calc(100vw - 20px)}}
+@media (max-width:760px){html[data-skin=crayon] .island{border-radius:20px 9px 22px 10px / 10px 22px 9px 20px}html[data-skin=crayon] .island.open{border-radius:26px 12px 28px 12px / 12px 28px 12px 26px}}
+/* On a phone the closed pill sits at the very top, in the status bar area, and ends above the header buttons (they start 8 px
+   under the top inset). The open card drops just under the inset, over the page. The desktop app's own window bar keeps its place. */
+@media (max-width:760px){
+html:not(.has-win-bar) .island:not(.open){border-radius:12px;box-shadow:none}
+html:not(.has-win-bar) .island-dock:has(> .island.open){top:calc(var(--sat) + 4px)}
+html.isl-notch:not(.has-win-bar) .island-dock{--isl-h:20px;top:calc(var(--sat) - 13px)}
+html.isl-notch:not(.has-win-bar) .island:not(.open) :is(.av.sm,.isl-voice,.isl-count){height:18px;min-height:0;line-height:18px}
+html.isl-notch:not(.has-win-bar) .island:not(.open) .av.sm{width:18px;font-size:9px}
+/* No status bar area to draw in (a browser tab, most Android phones): the phone's own camera cannot be reached, so nothing
+   here looks like an island. Closed, it is a 3 px line along the top edge: the accent colour while agents work, amber while
+   something needs you. Its 8 px tap area ends where the header buttons start; a tap opens the card. */
+html.isl-slim:not(.has-win-bar) .island-dock{--isl-h:8px;top:0}
+html.isl-slim:not(.has-win-bar) .island:not(.open){--isl-mark:var(--accent);border-radius:0;box-shadow:none;background:linear-gradient(var(--isl-mark) 0 3px,transparent 3px)}
+html.isl-slim:not(.has-win-bar) .island.asking:not(.open){--isl-mark:#e8960c}
+html.isl-slim:not(.has-win-bar) .island:not(.open) :is(.isl-pill,.isl-done){width:100vw;max-width:none;height:8px;padding:0;overflow:hidden}
+html.isl-slim:not(.has-win-bar) .island:not(.open) :is(.isl-pill,.isl-done) > *{display:none}
+html:not(.has-win-bar) .island:not(.open){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+}
+/* On a phone the island floats over the page and never pushes it: an agent starting or stopping no longer jumps the screen.
+   On an installed iPhone with a real Dynamic Island (isl-island-phone, set by chat-island.js) the closed pill wraps the camera
+   like Apple's live activities, one black shape with it: the same top, centre, 37 px height and round ends, 198 wide so there
+   is room for the avatar on the left and the count or one step dot on the right, the camera's space left empty in the middle. A tap or a long press grows the card out of that same shape, over
+   the page; the page still never moves. It grows out of the camera's own 126 by 37 and shrinks back into it. */
+html.isl-island-phone .island-dock{top:calc(var(--sat) - 48px)}
+html.isl-island-phone .island-dock::before,html.isl-island-phone .island-dock::after{display:none}
+html.isl-island-phone .island{--isl-h:37px;background:#000;color:#fff}
+html.isl-island-phone .island-dock{--isl-h:37px;--isl-bg:#000}
+/* Said twice over so no phone or skin rule above can change the camera's own round ends. */
+html.isl-island-phone .island-dock .island:not(.open){border-radius:18.5px;box-shadow:none}
+html.isl-island-phone .island:not([hidden]){transition:width .42s cubic-bezier(.32,1.3,.5,1),height .42s cubic-bezier(.32,1.3,.5,1),border-radius .4s ease}
+html.isl-island-phone .island.leaving{pointer-events:none}
+html.isl-island-phone .island.leaving .isl-inner{opacity:0;transition:opacity .15s}
+/* Expanded: the card keeps the camera's top edge and grows down and out of it. Its first 37 px stay empty for the camera,
+   where the system also draws its clock and battery over the black. */
+html.isl-island-phone .island-dock:has(> .island.open){top:calc(var(--sat) - 48px)}
+html.isl-island-phone .island-dock .island.open{border-radius:38px;box-shadow:none}
+html.isl-island-phone .island.open .isl-inner{width:calc(100vw - 22px);padding-top:37px;box-sizing:border-box}
+/* The closed pill: 36 avatar, 126 empty for the camera, 36 for the count or the current step dot. No label, no voice chip. */
+html.isl-island-phone .island:not(.open) .isl-pill,html.isl-island-phone .island:not(.open) .isl-prog-pill{width:198px;height:37px;padding:0 8px;gap:0;justify-content:space-between;max-width:none}
+html.isl-island-phone .island:not(.open) .isl-label,html.isl-island-phone .island:not(.open) .isl-pill .isl-voice,html.isl-island-phone .island:not(.open) .isl-prog-pill .isl-voice{display:none}
+html.isl-island-phone .island:not(.open) .isl-prog-mini{flex:none;margin-left:auto;justify-content:flex-end}
+html.isl-island-phone .island:not(.open) .isl-prog-mini .pbt-step:not(.current){display:none}
+html.isl-island-phone .island:not(.open) .isl-prog-mini .pbt-step::after{display:none}
+html.isl-island-phone .island:not(.open) .isl-prog-mini .pbt-name{display:none}
+/* The right slot holds one thing: the current step dot, drawn without a clip so no dark box shows round its ring. A single ask
+   shows "1", so a folded question never looks like a bare avatar. */
+html.isl-island-phone .island:not(.open) .isl-prog-mini,html.isl-island-phone .island:not(.open) .isl-prog-mini .pbt,html.isl-island-phone .island:not(.open) .isl-prog-mini .pbt-steps,html.isl-island-phone .island:not(.open) .isl-prog-mini .pbt-step{overflow:visible;background:none;padding:0;margin:0}
+html.isl-island-phone .island:not(.open) .isl-count.isl-one{display:block}
+/* Reading aloud with nothing else to show: the speaker sits in the right slot, so the pill is not an empty black shape. */
+html.isl-island-phone .island:not(.open) .only-voice{justify-content:flex-end}
+html.isl-island-phone .island:not(.open) .only-voice .isl-voice{display:flex}
+/* More than one thing: the count takes the right slot, never a second shape beside the island. */
+html.isl-island-phone .island:not(.open) .isl-prog-pill:has(.isl-count) .isl-prog-mini{display:none}
+html.isl-island-phone .island:not(.open) .isl-prog-pill .isl-count{margin-left:auto}
+/* Sent: the tick in the left slot and the word in the right one, both clear of the camera. */
+html.isl-island-phone .isl-done{width:198px;height:37px;padding:0 10px;gap:0;justify-content:space-between;box-sizing:border-box;font-size:12px}
+html.isl-island-phone .isl-done span{max-width:48px;overflow:hidden;text-overflow:ellipsis}
+@media (prefers-reduced-motion:reduce){.island,html.isl-island-phone .island:not([hidden]){transition:none}.isl-inner{animation:none}.isl-voice.talking .isl-wave i{animation:none;height:8px}.isl-tick{animation:none;stroke-dashoffset:0}}
+
+/* The window bar's working count opens a small native list of who works right now. */
+.win-working{cursor:pointer}
+.wk-pop{position:fixed;z-index:96;width:300px;max-width:calc(100vw - 16px);max-height:60vh;overflow:auto;padding:6px;border-radius:10px;background:#fff;color:#1f2328;border:1px solid var(--line,rgba(0,0,0,.12));box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.wk-title{padding:4px 8px 6px;font-size:11px;font-weight:600;color:var(--muted)}
+.wk-row{display:flex;align-items:center;gap:9px;width:100%;padding:6px 8px;border:0;border-radius:6px;background:none;color:inherit;text-align:left;font:inherit;cursor:pointer}
+.wk-row:hover,.wk-row:focus-visible{background:color-mix(in srgb,var(--ink) 8%,transparent);outline:none}
+.wk-text{display:flex;flex-direction:column;min-width:0}
+.wk-text b{font-size:12.5px;font-weight:600}
+.wk-text span{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-theme=dark] .wk-pop{background:#1b1e24;color:#e6e8eb}
+.wk-empty{margin:0;padding:8px;font-size:12px;color:var(--muted)}
+/* The "start fresh" hint (L125): one muted line in the space above the message box. No card, no filled buttons, no colour. */
+.composer:has(.handoff-hint){padding-top:2px}
+.handoff-hint{display:flex;align-items:center;gap:14px;height:18px;margin:0 0 3px;padding:0 12px;font-size:12px;line-height:18px;color:var(--muted);white-space:nowrap}
+.handoff-hint .hh-text{min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* Plain words to press; the unseen area around each one keeps it easy to tap without making the line taller. */
+.handoff-hint .hh-btn{position:relative;flex:none;border:0;background:none;box-shadow:none;margin:0;padding:0;min-height:0;height:18px;color:var(--ink);font:inherit;font-weight:500;cursor:pointer}
+.handoff-hint .hh-btn.quiet{color:var(--muted);font-weight:400}
+.handoff-hint .hh-btn::after{content:'';position:absolute;inset:-5px -7px -3px}
+.handoff-hint .hh-btn:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.handoff-hint .hh-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:3px}
+.handoff-hint .hh-btn:disabled{opacity:.5;cursor:default}
+@media (max-width:760px){.handoff-hint{gap:16px;padding:0 6px}.handoff-hint .hh-btn::after{inset:-8px -8px -4px}}
+
+/* Tasks page views (L127): the List / Lanes / Tree switch, status chips, Lanes, Tree, and the pieces list on a task page. */
+.tv-grow{flex:1 1 auto}
+.tv-switch{display:inline-flex;flex:none;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--raised)}
+.tv-switch button{border:0;background:none;color:var(--muted);padding:3px 14px;border-radius:6px;font-size:12.5px;font-weight:500;cursor:pointer}
+.tv-switch button.on{background:var(--bg);color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0 / .18)}
+.page.tk.tv{display:block}
+.tv-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:14px}
+.tv-chip{border:1px solid var(--line);background:none;color:var(--muted);border-radius:6px;padding:3px 10px;font-size:12.5px;cursor:pointer}
+.tv-chip:hover{color:var(--ink)}.tv-chip.on{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.tv-stat{font-size:12px;color:var(--muted)}.tv-stat.working{color:var(--accent)}.tv-stat.warn{color:var(--warn)}.tv-stat.bad{color:var(--bad)}.tv-stat.good{color:var(--good)}
+.tv-face{display:inline-flex;flex:none}.tv-face.none{width:20px;height:20px}
+.tv-count{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tv-acts{display:flex;gap:6px;flex-wrap:wrap}
+.tv-empty{margin-top:40px}
+/* Lanes: one row per agent; cards keep one width so Now, Next and Later line up down the page. */
+.tv-lanes{--tv-who:170px;--tv-card:220px;display:flex;flex-direction:column;gap:12px}
+.tv-lhead{display:grid;grid-template-columns:var(--tv-who) var(--tv-card) var(--tv-card) 1fr;gap:10px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.tv-lane{display:grid;grid-template-columns:var(--tv-who) minmax(0,1fr);gap:10px;align-items:start;padding:4px;border-radius:8px}
+.tv-lane.tv-drop{outline:1px dashed var(--accent)}
+.tv-who{display:flex;gap:8px;align-items:flex-start;padding-top:8px;min-width:0}.tv-who>span:last-child{display:flex;flex-direction:column;min-width:0}
+.tv-who b{font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tv-who small{font-size:12px;color:var(--muted)}
+.tv-strip{display:flex;gap:10px;overflow-x:auto;padding-bottom:2px}
+.tv-card{flex:0 0 var(--tv-card);display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--raised);cursor:pointer;min-width:0}
+.tv-card:hover{border-color:color-mix(in srgb,var(--ink) 25%,var(--line))}
+.tv-card.live{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.tv-card.dim{opacity:.4}.tv-card.dragging{opacity:.5}.tv-card.tv-drop{box-shadow:-3px 0 0 var(--accent)}
+.tv-card-top{display:flex;gap:6px;align-items:flex-start}.tv-title{flex:1;min-width:0;border:0;background:none;padding:0;color:var(--ink);text-align:left;font:inherit;font-size:13.5px;font-weight:600;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}.tv-title:hover{text-decoration:underline}
+.tv-due{font-size:11.5px;color:var(--muted);flex:none}
+.tv-part{margin:0;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tv-card-mid{display:flex;gap:8px;align-items:center}.tv-card-mid .tv-count{margin-left:auto}.tv-card{cursor:grab}.tv-card.focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent)}
+.tv-link{align-self:flex-start;border:0;background:none;padding:0;color:var(--muted);font-size:12px;cursor:pointer}.tv-link:hover{color:var(--ink);text-decoration:underline}
+/* Tree: one aligned grid per row, pieces indented under their task. */
+.tv-hint{margin:0 0 8px;font-size:12.5px;color:var(--muted)}
+.tv-tree{display:flex;flex-direction:column}
+.tv-row{display:grid;grid-template-columns:18px 22px 16px minmax(0,1fr) 20px 64px 56px 90px;gap:8px;align-items:center;min-height:36px;padding:0 10px;border-radius:6px}
+.tv-row:hover{background:var(--raised)}.tv-row.live,.tv-row.here{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.tv-row.d1{padding-left:34px}.tv-row.d2{padding-left:58px}.tv-row.d3{padding-left:82px}
+.tv-row .tv-stat,.tv-row .tv-count{text-align:right}
+.tv-fold{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:0;background:none;color:var(--muted);padding:0;cursor:pointer;border-radius:4px}button.tv-fold:hover{background:var(--line);color:var(--ink)}
+.tv-num{font-size:12px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.tv-dot{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--muted);display:inline-flex;align-items:center;justify-content:center;color:var(--bg)}
+.tv-dot.working{border-color:var(--accent);background:var(--accent)}.tv-dot.warn{border-color:var(--warn)}.tv-dot.bad{border-color:var(--bad)}.tv-dot.good{border-color:var(--good);background:var(--good)}
+.tv-name{border:0;background:none;padding:0;text-align:left;color:var(--ink);font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;min-width:0}
+.tv-name .tnum{font-size:12px}.tv-row.done .tv-name{color:var(--muted)}.tv-name:hover{text-decoration:underline}
+.tv-pieces .tv-tree{margin-bottom:6px}
+.lt-line{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:13px;color:var(--muted);margin:0 0 12px}.lt-line b{color:var(--ink);font-weight:600}
+@media (max-width:760px){
+  .tv-lanes{--tv-card:min(78vw,240px)}
+  .tv-lhead{display:none}
+  .tv-lane{grid-template-columns:1fr;gap:6px;padding:0}
+  .tv-who{padding-top:0}
+  .tv-row,.tv-unlink .tv-row{grid-template-columns:16px 18px 16px minmax(0,1fr) 20px auto 74px;gap:6px;padding:0 4px}.tv-row .tv-steps{display:none}.tv-unlink .tv-row{grid-template-columns:16px 18px 16px minmax(0,1fr) 20px auto 74px 20px}
+  .tv-row.d1{padding-left:20px}.tv-row.d2{padding-left:36px}.tv-row.d3{padding-left:52px}
+  .tk-bar .tv-switch{flex:1 1 100%;display:flex}.tk-bar .tv-switch button{flex:1;padding:6px 0;font-size:13.5px}
+}
+/* L127 follow-up: step dots, the back arrow, the task page stepper, History and the pieces' unlink. */
+.tv-steps{display:inline-flex;gap:3px;align-items:center;flex:none}.tv-steps.none{width:0}
+.tv-steps i{width:6px;height:6px;border-radius:50%;background:color-mix(in srgb,var(--muted) 45%,transparent)}
+.tv-steps i.done{background:var(--good)}.tv-steps i.current{background:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent)}
+.tv-unlink .tv-row{grid-template-columns:18px 22px 16px minmax(0,1fr) 20px 64px 56px 90px 20px}
+.tv-x{opacity:0}.tv-row:hover .tv-x,.tv-x:focus-visible{opacity:1}
+.head-back{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;margin-right:6px;border:1px solid var(--line);border-radius:7px;background:none;color:var(--ink);cursor:pointer;flex:none}.head-back:hover{background:var(--raised)}
+.lt-field .lt-title-field{width:100%;box-sizing:border-box;resize:none;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit;font-size:13.5px;line-height:1.35}.lt-field .lt-title-field:focus{border-color:var(--accent);outline:0}
+.tv-history>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--muted);list-style:none;display:flex;align-items:center;gap:6px}
+.tv-history>summary::before{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(-45deg);transition:transform .15s}
+.tv-history[open]>summary::before{transform:rotate(45deg)}.tv-history>summary::-webkit-details-marker{display:none}
+.tv-history .tp-track{margin-top:10px}
+@media (max-width:760px){.head-back{display:none}.tv-unlink .tv-row{grid-template-columns:16px 18px 16px minmax(0,1fr) 20px auto 74px 20px}.tv-x{opacity:1}}
+@media (prefers-reduced-motion:reduce){.tv-history>summary::before{transition:none}}
+
+/* The Work view (L129): quiet rows like a settings list; the state sits in one column on the right, under the text on a phone. */
+.page.wv{display:block}
+.wv-group{margin:0 0 20px}.wv-group h3,.wv-lines>h3{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--muted)}.wv-group h3 span{font-weight:400;margin-left:4px}
+.wv-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--raised);overflow:hidden}
+.wv-list li+li{border-top:1px solid var(--line)}
+.wv-row{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,190px);gap:10px;align-items:start;width:100%;padding:9px 12px;border:0;background:none;color:var(--ink);text-align:left;font:inherit;cursor:pointer}
+.wv-row:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}.wv-row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.wv-face{display:inline-flex;padding-top:1px}
+.wv-text{display:flex;flex-direction:column;min-width:0;gap:1px}
+.wv-title{font-size:13.5px;font-weight:600;overflow-wrap:anywhere}
+.wv-meta{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.wv-line{font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wv-state{font-size:12.5px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.wv-state.working{color:var(--accent)}.wv-state.warn{color:var(--warn)}.wv-state.bad{color:var(--bad)}.wv-state.good{color:var(--good)}
+.wv-lines{margin-top:28px}.wv-lines>h3{margin-bottom:10px}
+.wv-empty{margin:40px 0}
+.wr-note{display:flex;gap:10px;align-items:center;margin:8px 0;padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-size:12.5px}
+.wr-note>i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--good)}.wr-note.bad>i{background:var(--bad)}.wr-note.warn>i{background:var(--warn)}
+.wr-text{flex:1;min-width:0;overflow-wrap:anywhere}.wr-head{color:var(--muted);margin-right:2px}.wr-line{display:block;color:var(--muted)}
+.wr-note time{flex:none;font-size:11.5px;color:var(--muted)}.wr-note .btn{flex:none}
+.wk-all{justify-content:center;color:var(--accent);font-size:12.5px}
+@media (max-width:760px){
+  .m-tabs{grid-template-columns:repeat(6,1fr)}
+  .wv-row{grid-template-columns:24px minmax(0,1fr);row-gap:3px}
+  .wv-state{grid-column:2;text-align:left}
+  .wr-note{flex-wrap:wrap}.wr-note .wr-text{flex-basis:calc(100% - 20px)}.wr-note time{margin-left:18px;margin-right:auto}
+}
+.isl-prog-all{align-self:flex-start;margin-top:6px}
