@@ -36,7 +36,7 @@ function setup({ context = () => 1000 } = {}) {
 const settled = (store, desk) => store.list('run').every(run => !desk.live.has(run.id) && run.state !== 'queued' && !(run.queued || []).length && run.autoHandoff !== 'writing');
 const heavyChat = (store, agent, { idleMinutes = 0 } = {}) => {
   const at = new Date(Date.now() - idleMinutes * 60000).toISOString();
-  store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: agent.id, provider: 'claude', state: 'finished', sessionId: OLD, contextUsed: 90000, createdAt: at, updatedAt: at, endedAt: at });
+  store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: agent.id, provider: 'claude', state: 'finished', sessionId: OLD, contextUsed: 130000, createdAt: at, updatedAt: at, endedAt: at });
   store.put('specialist', agent.id, { ...store.get('specialist', agent.id), runId: 'chat' });
 };
 // Turns of the new session that carried this text (a turn of the old session does not count: it was stopped or never existed).

@@ -684,7 +684,8 @@ export class Desk {
     this.store.event(runId, 'account-switched', { text: `${title} account hit its usage limit. Switched to ${next.account || next.label}${next.plan ? ` (${next.plan})` : ''} and continuing.` }, true);
     // Only Claude accounts share their conversation history; Codex keeps it per account, so the chat moves over as a handoff.
     // If a Claude session has accumulated heavy context, start fresh with a handoff to prevent burning hundreds of thousands of tokens.
-    const bloated = Number(run.contextUsed || 0) > 50000;
+    const handoffTokens = this.handoffLimit(run);
+    const bloated = Boolean(handoffTokens) && Number(run.contextUsed || 0) >= handoffTokens;
     if (provider !== 'claude' || bloated) { this.live.delete(runId); await this.freshStart(runId, { reason: `because the ${title} account hit its usage limit and the chat moved to another account`, notice: `${title} account hit its usage limit. Switched to ${next.account || next.label}${next.plan ? ` (${next.plan})` : ''} and continuing.` }); }
     // The ended turn's Telegram reply destination passes to the retry before the retry can start, and messages still waiting
     // in the queue (from the app or a Telegram chat) stay there for their own turns.
@@ -1645,26 +1646,32 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
   // Mid-turn (L58): a long working turn that passes the token limit by half again is cut at the step it just finished, so the
   // handoff and fresh start come now, not after more steps that each re-send the whole chat. Not during the handoff turn itself.
   // The limit for one chat: the person's setting, and for the manager chat at most 80k (it answers in many short steps, each re-sending the chat).
+  // One limit for every chat: the person's own "Start a fresh chat at" setting (handoffTokens). 0 (Off) means never.
+  // No hidden caps for the manager or main chat: a number the person picked is used exactly, as the setting promises.
   handoffLimit(run, config = this.store.config()) {
-    const tokens = config.handoffTokens ?? 120000;
-    return tokens && run?.role === 'coordinator' && run.main ? Math.min(tokens, 80000) : tokens;
+    return config.handoffTokens ?? 120000;
   }
   // A task handed to an agent starts in a fresh chat when its chat is already heavy and idle: the handoff keeps what matters.
   async freshForTask(agent) {
     const run = agent?.runId ? this.store.get('run', agent.runId) : null;
     if (!run || run.external || this.live.has(run.id) || !['finished', 'needs_evidence'].includes(run.state)) return;
-    if (Number(run.contextUsed || 0) > 50000 && this.store.config().autoHandoff !== false) await this.freshGuarded(run.id, { reason: 'because a new task was handed to it', notice: 'Started a fresh chat for the new task to save usage. It reads a short handoff of this chat first.' }).catch(() => {});
+    const tokens = this.handoffLimit(run);
+    if (tokens && Number(run.contextUsed || 0) >= tokens && this.store.config().autoHandoff !== false) await this.freshGuarded(run.id, { reason: 'because a new task was handed to it and the chat is already past your fresh-start setting', notice: 'Started a fresh chat for the new task to save usage. It reads a short handoff of this chat first.' }).catch(() => {});
   }
   handoffMidTurn(runId) {
-    const run = this.store.get('run', runId), config = this.store.config(), tokens = this.handoffLimit(run, config);
-    if (!run || !tokens || config.autoHandoff === false || run.external || run.autoHandoff === 'writing' || run.handoffMidTurn) return false;
-    if (Number(run.contextUsed || 0) < 1.25 * tokens) return false;
+    const run = this.store.get('run', runId), config = this.store.config();
+    if (!run || config.autoHandoff === false || run.external || run.autoHandoff === 'writing' || run.handoffMidTurn) return false;
+    // A handoff happens only between turns, after the agent has finished its reply, never in the middle of a turn: cutting a
+    // turn short loses the person's work. The one exception is a true overflow guard: the context is about to fill the model's
+    // own window, so the next step could be rejected outright. That fires on the real window, never on the person's setting.
+    const window = Number(run.contextWindow || 200000), used = Number(run.contextUsed || 0);
+    if (used < 0.92 * window) return false;
     const live = this.live.get(runId); if (!live?.runner) return false;
     // A helper still working (L117): the cut waits for it, so its work is not lost, unless the context is all but full.
     const helpers = live.runner.helpersRunning?.() || run.helpers || [];
-    if (helpers.length && Number(run.contextUsed || 0) < 0.95 * Number(run.contextWindow || 200000)) return false;
+    if (helpers.length && used < 0.95 * window) return false;
     this.patchRun(runId, { handoffMidTurn: true });
-    this.store.event(runId, 'phase', { text: `Context at ${kiloTokens(run.contextUsed)} tokens, far past ${kiloTokens(tokens)}: stopping after this step for a fresh session` }, true);
+    this.store.event(runId, 'phase', { text: `Context at ${kiloTokens(used)} tokens, almost the full window: stopping after this step for a fresh session` }, true);
     void Promise.resolve(live.runner.interrupt?.()).catch(() => {});
     return true;
   }
@@ -1743,9 +1750,10 @@ ${asked}` : STUCK_PROMPT;
       return true;
     }
     const used = Number(run.contextUsed || 0), share = used / Number(run.contextWindow || 200000), tokens = this.handoffLimit(run);
+    // Only the person's own setting triggers a handoff. Off (0) means never, whatever share of the model window is used.
     const byTokens = Boolean(tokens) && used >= tokens;
-    if (!(byTokens || share >= Number(limit)) || !['finished', 'needs_evidence'].includes(run.state)) { if (run.handoffMidTurn) this.patchRun(runId, { handoffMidTurn: undefined }); return false; }
-    const why = byTokens ? `reached ${kiloTokens(used)} tokens (the limit is ${kiloTokens(tokens)})` : `filled ${Math.round(100 * share)}% of the context`;
+    if (!byTokens || !['finished', 'needs_evidence'].includes(run.state)) { if (run.handoffMidTurn) this.patchRun(runId, { handoffMidTurn: undefined }); return false; }
+    const why = `reached ${kiloTokens(used)} tokens (the limit is ${kiloTokens(tokens)})`;
     if (run.roomAgent) { this.patchRun(runId, { handoffMidTurn: undefined }); await this.freshGuarded(runId, { reason: `automatically, because the conversation ${why}` }); return false; }
     this.patchRun(runId, { autoHandoff: 'writing', handoffShare: share, handoffWhy: why, handoffMidTurn: undefined });
     this.store.event(runId, 'phase', { text: byTokens ? `Context at ${kiloTokens(used)} tokens: writing a handoff for a fresh session` : `Context ${Math.round(100 * share)}% full: writing a handoff for a fresh session` }, true);
@@ -2536,8 +2544,9 @@ ${asked}` : STUCK_PROMPT;
     // It starts fresh instead and reads its short handoff: a wake-up costs about 25k tokens, not the whole chat. Not while it writes
     // its handoff. Like a chat from another computer, the message shows and is saved first and the fresh start runs after it.
     const idleMs = Date.now() - Date.parse(run.endedAt || run.updatedAt || 0);
+    const idleTokens = this.handoffLimit(run);
     const idle = provider === 'claude' && run.provider === 'claude' && run.sessionId && !run.autoHandoff && !run.external && this.store.config().autoHandoff !== false
-      && Number(run.contextUsed || 0) > 40000 && idleMs > idleLimit(run)
+      && Boolean(idleTokens) && Number(run.contextUsed || 0) >= idleTokens && idleMs > idleLimit(run)
       ? { reason: `automatically, because it sat idle for ${Math.round(idleMs / 60000)} minutes with ${kiloTokens(run.contextUsed)} tokens, and reopening that chat would cost far more than reading its handoff`,
         notice: `After ${Math.round(idleMs / 60000)} minutes away it carries on in a fresh session that reads a short handoff of this chat, which costs far less than reopening the whole chat.`, why: 'idle', minutes: Math.round(idleMs / 60000), keep: true } : null;
     if (run.specialistId && run.role === 'specialist') this.projectRules.guard(this.store.get('specialist', run.specialistId));

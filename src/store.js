@@ -485,9 +485,9 @@ export class Store extends EventEmitter {
     this.filesRoot = chosen;
   }
   // A connection saved at an address that moved (connectors.js currentBase) is read, and saved again, at the right one.
-  // A saved 200000 token limit from before the 120k default (every Save wrote the old default, chosen or not) reads as the new
-  // default; settings saved since then carry handoffTokensV2, so a 200000 picked on purpose stays.
-  config() { const saved = this.get('config', 'main') || {}; return { ...defaults, ...saved, ...(Number(saved.handoffTokens) === 200000 && !saved.handoffTokensV2 ? { handoffTokens: defaults.handoffTokens } : {}), ...(Array.isArray(saved.sources) ? { sources: saved.sources.map(source => source.baseUrl ? { ...source, baseUrl: currentBase(source.type, source.baseUrl) } : source) } : {}), control: { ...defaults.control, ...(saved.control || {}) } }; }
+  // The person's "Start a fresh chat at" setting is read back exactly as saved: a saved number stays that number after a restart,
+  // and is never quietly reset to a default.
+  config() { const saved = this.get('config', 'main') || {}; return { ...defaults, ...saved, ...(Array.isArray(saved.sources) ? { sources: saved.sources.map(source => source.baseUrl ? { ...source, baseUrl: currentBase(source.type, source.baseUrl) } : source) } : {}), control: { ...defaults.control, ...(saved.control || {}) } }; }
   publicConfig() {
     const config = this.config();
     return { ...config, sources: config.sources.map(source => ({ ...source, hasKey: Boolean(this.credential(source.id)) })), jev: { ...defaults.jev, ...config.jev, hasKey: Boolean(this.get('secret', 'openrouter')) }, testAccounts: (config.testAccounts || []).map(account => ({ ...account, hasPassword: Boolean(this.get('secret', `test-account:${account.id}`)) })) };
