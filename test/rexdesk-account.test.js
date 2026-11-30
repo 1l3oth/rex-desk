@@ -413,3 +413,17 @@ test('with no address passed in, the welcome answers go to the built-in account 
     assert.ok(sent.includes('POST https://api.rexdesk.dev/v1/survey'), sent.join(', '));
   } finally { await app.close(); }
 });
+
+test('an account service that never answers does not hold up the app while a welcome answer waits', async () => {
+  let release; const held = new Promise(resolve => { release = resolve; });
+  const app = await accountApp(temporary('survey-offline'), { cloudClientFactory: fakeTurso().clientFactory, accountFetcher: () => held });
+  try {
+    const person = browser(app);
+    await person('/api/auth/create', { method: 'POST', data: { email: 'person@example.com', passphrase } });
+    app.store.cloud.account.save({ token: 'key', user: { id: 'u1', email: 'person@example.com' } }, {});
+    const began = Date.now();
+    assert.equal((await person('/api/survey', { method: 'POST', data: { age: '25 to 34', heard: [], other: '' } })).status, 200);
+    assert.equal((await person('/api/state')).status, 200);
+    assert.ok(Date.now() - began < 5000, `answered in ${Date.now() - began} ms`);
+  } finally { release(new Response('{}', { status: 503 })); await new Promise(resolve => setTimeout(resolve, 100)); await app.close(); }
+});

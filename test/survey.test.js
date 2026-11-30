@@ -63,3 +63,13 @@ test('a service without the status route yet shows nothing', async () => {
   const { service, start } = desk(); service.token = 'key'; service.statusMissing = true;
   assert.deepEqual(await start().status(), { needed: false });
 });
+
+test('offline: the answer is kept, nothing is asked and nothing throws', async () => {
+  const { store, service, answer } = desk(); service.token = 'key';
+  const offline = createSurvey({ store: () => store, token: () => service.token, base: 'http://api.test', fetcher: async () => { throw new TypeError('fetch failed'); } });
+  assert.deepEqual(await offline.status(), { needed: false });
+  answer();
+  assert.equal(await offline.send(), false);
+  assert.equal(store.get('survey', 'main').sent, false);
+  assert.deepEqual(await offline.status(), { needed: false });
+});
