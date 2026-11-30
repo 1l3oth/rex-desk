@@ -21,17 +21,17 @@ test('a task page shows the one timeline: full step names, the current step and 
   const html = track(localTask({ step: 'build', stepRound: 1 }));
   assert.match(html, /tp-track/, 'the timeline section is on the page');
   assert.match(html, /Plan/); assert.match(html, /Build/); assert.match(html, /Your OK/);
-  assert.match(html, /pbt-step current" aria-current="step".*Build/s, 'Build is the current step');
-  assert.match(html, /tp-track-next.*the tests pass/s, "the current step's done-when guides what happens next");
+  assert.match(html, /tp-card current" aria-current="step".*Build/s, 'Build is the current step');
+  assert.match(html, /Done when: the tests pass/, "the current step's done-when shows on its card");
   assert.doesNotMatch(html, /\bbuild\b(?![ -])/, 'the raw step id is never shown');
 });
 
 test('a task sent back shows Round 2 on the current step', () => {
-  assert.match(track(localTask({ step: 'build', stepRound: 2 })), /pbt-round">Round 2</);
+  assert.match(track(localTask({ step: 'build', stepRound: 2 })), /pbp-chip-r">Round 2</);
 });
 
 test('a Your OK step marks the person as the owner', () => {
-  assert.match(track(localTask({ step: 'ok', stepRound: 1 })), /pbt-av you"[^>]*>Y</);
+  assert.match(track(localTask({ step: 'ok', stepRound: 1 })), /tp-card current".*pbp-card-owner">You</s);
 });
 
 test('a task not on a step shows a quiet line, never a false "Working" on the card', () => {
@@ -68,14 +68,14 @@ test('the island track marks one clear current step, checks the done ones, and d
 test('a task whose playbook is missing or stale still shows the Progress section with a quiet line, never nothing', () => {
   for (const playbook of [null, { slug: 'other', source: 'default', steps }, { slug: 'shop', source: 'default', steps: [] }]) {
     const html = track(localTask({ step: 'build' }), playbook);
-    assert.match(html, /tp-track/); assert.doesNotMatch(html, /pbt-step /, 'a stale track is never drawn');
+    assert.match(html, /tp-track/); assert.doesNotMatch(html, /tp-card/, 'a stale track is never drawn');
     assert.match(html, /No steps yet\. It fills in as agents work on this task\./);
   }
 });
 
 test('a project with no saved track shows the default track on its tasks', () => {
   const html = track(localTask({ step: '' }), { slug: 'shop', source: 'default', steps });
-  assert.equal((html.match(/pbt-step /g) || []).length, steps.length);
+  assert.equal((html.match(/pbp-card tp-card/g) || []).length, steps.length);
 });
 
 test('a team handoff linked to the task adds events, and an unlinked one does not', () => {
@@ -102,7 +102,7 @@ test('both task stages render the timeline, and the page loads and centers it', 
   const chat = read('chat.js');
   assert.match(chat, /ui\.taskPlaybook = await api\(`\/playbook\?project=/, 'the task page loads its project playbook');
   assert.match(chat, /ui\.view\.type === 'task' \|\|.*centerTrack/, 'the current step is centered on the task page too');
-  assert.match(read('playbook.css'), /\.tp-track \.pbt\{border:1px solid var\(--line\)/, 'the card timeline is boxed in the native style');
+  assert.match(read('playbook.css'), /\.tp-card\.current\{border-color:var\(--accent\)\}/, 'the current step card is outlined');
 });
 
 test('centering the current step scrolls only the step row, never the page, and the island edge fade applies at every width', () => {

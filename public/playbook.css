@@ -69,7 +69,12 @@
 @media (max-width:560px){.page.pbp{padding:14px 12px 28px}.pbe-row{align-items:flex-start}.pbe-fields{grid-template-columns:1fr}.pbe-ops{flex-direction:column}.pbe-op{width:40px;height:40px;font-size:15px}.pbe-fields input{min-height:40px}.pbp .btn,.pbe .btn,.pbp-hint-x{min-height:40px}.pbe-foot{flex-wrap:wrap}}
 
 /* ---------- the timeline on a task's own page (task card) ---------- */
-.tp-track .pbt{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:10px 14px}
+.tp-cards{margin-top:8px;gap:8px}
+.tp-card{padding:10px 14px}
+.tp-card.current{border-color:var(--accent)}
+.tp-card.current .pbt-dot{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent)}
+.tp-card.done .pbt-dot{background:var(--good);border-color:var(--good)}
+.tp-card.done .pbp-card-name{color:var(--muted)}
 /* A row wider than the card fades at both edges (centerTrack marks it), so a step is never cut mid-word; a row that fits stays crisp. */
 .tp-track .pbt-steps.clipped{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 18px,#000 calc(100% - 18px),transparent 100%)}
 .tp-track-next{margin:8px 0 0;font-size:12px;color:var(--muted);overflow-wrap:anywhere}

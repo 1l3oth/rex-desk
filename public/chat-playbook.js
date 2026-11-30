@@ -90,12 +90,16 @@ export function taskTrack(ctx, task) {
     const translate = book.source ? book.source === 'default' : true;
     const tr = value => translate ? stepText(value) : String(value || '');
     const steps = book.steps, done = task.status === 'done';
-    const current = !done && task.step ? steps.find(step => step.id === task.step) : null;
-    const state = current ? { stepId: current.id, round: task.stepRound } : { definition: true };
-    track = renderTrack(book, state, esc);
-    caption = current
-      ? (current.doneWhen ? `<p class="tp-track-next"><span>${t`Done when`}</span> ${esc(tr(current.doneWhen))}</p>` : '')
-      : `<p class="tp-track-next tp-track-quiet">${done ? t`This task is finished.` : t`Not on a step yet.`}</p>`;
+    const index = !done && task.step ? steps.findIndex(step => step.id === task.step) : -1;
+    // The same step cards as the Playbook page: name, owner, one "done when" line. The task's own step is marked as current and
+    // the steps behind it as done, so the page reads the same as the Playbook page with this task's place on it.
+    const card = (step, i) => {
+      const phase = done ? 'done' : index < 0 ? '' : i < index ? 'done' : i === index ? 'current' : '';
+      const round = i === index && Number(task.stepRound) > 1 ? `<span class="pbp-chip-r">${esc(t`Round ${Number(task.stepRound)}`)}</span>` : '';
+      return `<li class="pbp-card tp-card ${phase}"${phase === 'current' ? ' aria-current="step"' : ''}><div class="pbp-card-head"><span class="pbt-dot" aria-hidden="true"></span><span class="pbp-card-name">${esc(tr(step.name))}</span>${round}<span class="pbp-card-owner">${esc(ownerName(step.owner))}</span></div>${step.doneWhen ? `<p class="pbp-done">${esc(t`Done when`)}: ${esc(tr(step.doneWhen))}</p>` : ''}</li>`;
+    };
+    track = `<ol class="pbp-cards tp-cards">${steps.map(card).join('')}</ol>`;
+    if (index < 0) caption = `<p class="tp-track-next tp-track-quiet">${done ? t`This task is finished.` : t`Not on a step yet.`}</p>`;
   }
   const events = timelineEvents(task, ctx.ui.snap?.teamTasks).slice(-8);
   const log = events.length
