@@ -92,8 +92,10 @@ export function taskTrack(ctx, task, part = 'all') {
     const tr = value => translate ? stepText(value) : String(value || '');
     const steps = book.steps, done = task.status === 'done';
     const current = !done && task.step ? steps.find(step => step.id === task.step) : null;
-    const state = current ? { stepId: current.id, round: task.stepRound } : { definition: true };
+    const state = done ? { stepId: steps.at(-1).id } : current ? { stepId: current.id, round: task.stepRound } : { definition: true };
     track = renderTrack(book, state, esc);
+    // A finished task has every step checked and none current.
+    if (done) track = track.replace('pbt-step current" aria-current="step"', 'pbt-step done" data-done="1"');
     caption = current
       ? (current.doneWhen ? `<p class="tp-track-next"><span>${t`Done when`}</span> ${esc(tr(current.doneWhen))}</p>` : '')
       : `<p class="tp-track-next tp-track-quiet">${done ? t`This task is finished.` : t`Not on a step yet.`}</p>`;

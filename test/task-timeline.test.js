@@ -46,6 +46,7 @@ test('a finished task says so and highlights no step', () => {
   const html = track(localTask({ status: 'done', step: 'ok' }));
   assert.match(html, /This task is finished\./);
   assert.doesNotMatch(html, /aria-current/);
+  assert.equal((html.match(/pbt-step done" data-done="1"/g) || []).length, steps.length, 'every step is checked');
 });
 
 test('the island track marks one clear current step, checks the done ones, and draws no empty dots when the step is unknown', () => {
