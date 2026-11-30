@@ -544,7 +544,9 @@ export class McpSignIn {
         const secret = { broker: this.broker.base, service, accessToken: got.accessToken, refreshToken: typeof got.refreshToken === 'string' ? got.refreshToken : '', expiresAt: got.expiresIn ? Date.now() + Number(got.expiresIn) * 1000 : 0, revocationEndpoint: provider.revocationEndpoint };
         // Saved first, then the tab is told it worked: "Connected" shows only after the connection is really saved.
         if (this.waiting.get(url) === attempt) { this.save(url, name, secret, 'connected', email); this.waiting.delete(url); this.changed(url); }
-        finish(200, `Connected${email ? ` as ${email}` : ''}. You can close this tab and go back to Rex Desk.`);
+        // The address is shown on a page, so it is escaped even though it comes from Google.
+        const shown = email.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
+        finish(200, `Connected${shown ? ` as ${shown}` : ''}. You can close this tab and go back to Rex Desk.`);
       }).catch(error => {
         finish(200, 'Rex Desk could not finish connecting. Close this tab and try again from Rex Desk.');
         if (this.waiting.get(url) !== attempt) return;
