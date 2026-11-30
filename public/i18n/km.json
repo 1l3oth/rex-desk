@@ -3094,5 +3094,20 @@
  "This {0} account hit its usage limit. Switch accounts at the bottom left, or wait.": "គណនី {0} នេះបានដល់ដែនកំណត់ប្រើប្រាស់។ ប្ដូរគណនីនៅខាងក្រោមឆ្វេង ឬរង់ចាំ។",
  "{0} hit its usage limit.": "{0} បានដល់ដែនកំណត់ប្រើប្រាស់។",
  "Every signed-in {0} account has hit its usage limit.": "គណនី {0} ទាំងអស់ដែលបានចូល បានដល់ដែនកំណត់ប្រើប្រាស់។",
- "It tries again by itself at {0}, or send a message to try sooner.": "វានឹងព្យាយាមម្ដងទៀតដោយខ្លួនឯងនៅម៉ោង {0} ឬផ្ញើសារដើម្បីព្យាយាមលឿនជាងនេះ។"
+ "It tries again by itself at {0}, or send a message to try sooner.": "វានឹងព្យាយាមម្ដងទៀតដោយខ្លួនឯងនៅម៉ោង {0} ឬផ្ញើសារដើម្បីព្យាយាមលឿនជាងនេះ។",
+ "This chat is getting long. Start fresh with a handoff?": "ការជជែកនេះកាន់តែវែង។ ចាប់ផ្ដើមថ្មីជាមួយការប្រគល់បន្តឬទេ?",
+ "Start fresh": "ចាប់ផ្ដើមថ្មី",
+ "An agent": "ភ្នាក់ងារម្នាក់",
+ "by": "ដោយ",
+ "Handed to": "បានប្រគល់ទៅ",
+ "started": "បានចាប់ផ្ដើម",
+ "stopped on a usage limit": "ឈប់ដោយសារដែនកំណត់ប្រើប្រាស់",
+ "carried on after the limit": "បានបន្តបន្ទាប់ពីដែនកំណត់",
+ "reported done": "បានរាយការណ៍ថារួចរាល់",
+ "failed": "បរាជ័យ",
+ "was stopped": "ត្រូវបានបញ្ឈប់",
+ "stalled": "ជាប់គាំង",
+ "has a question": "មានសំណួរ",
+ "No steps yet. It fills in as agents work on this task.": "មិនទាន់មានជំហានទេ។ វាបំពេញនៅពេលភ្នាក់ងារធ្វើការលើកិច្ចការនេះ។",
+ "Playbook: the steps a task goes through": "ផែនការការងារ៖ ជំហានដែលកិច្ចការឆ្លងកាត់"
 }

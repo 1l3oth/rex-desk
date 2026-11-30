@@ -237,7 +237,8 @@ export function handoffHintNext(state, share) {
   if (!state && share >= HANDOFF_HINT_AT) return 'show';
   if (state === 'dismissed' && share >= HANDOFF_HINT_LATE_AT) return 'late';
   return state || '';
-}export const idleLimit = run => Number(run?.cacheTtlSeen || run?.lastTokens?.cacheTtl || 0) >= 3600 ? IDLE_CACHE_1H_MS : IDLE_CACHE_MS;
+}
+export const idleLimit = run => Number(run?.cacheTtlSeen || run?.lastTokens?.cacheTtl || 0) >= 3600 ? IDLE_CACHE_1H_MS : IDLE_CACHE_MS;
 // The cache a chat writes, kept across turns: a turn that only read the cache reports 300 seconds whatever it was, so only a turn
 // that wrote some decides it.
 const cacheSeen = (old, tokens = {}) => tokens.cacheTtl >= 3600 ? 3600 : tokens.cacheTtl && tokens.cacheWrite > 0 ? tokens.cacheTtl : old;
@@ -1191,7 +1192,7 @@ export class Desk {
           // Steps kept getting cancelled: the runner stopped its own processes; the end of the turn starts a fresh chat.
           // Claude Code compacted this session in place (idle compact): it stays the same session, smaller. One quiet line, and the
           // size is not known until its next reply reports it, so the ring shows empty until then.
-          if (kind === 'compacted') { this.patchRun(runId, { contextUsed: 0, compactedAt: now(), compactedFrom: Number(data.before) || undefined }); this.store.event(runId, 'compacted', { text: COMPACTED_LINE, before: Number(data.before) || 0 }, true); return; }
+          if (kind === 'compacted') { this.store.delete('blocksent', runId); this.patchRun(runId, { contextUsed: 0, compactedAt: now(), compactedFrom: Number(data.before) || undefined }); this.store.event(runId, 'compacted', { text: COMPACTED_LINE, before: Number(data.before) || 0 }, true); return; }
           if (kind === 'steps-stuck') { this.patchRun(runId, { stepsStuck: true, ...(data.helpers?.length ? { helpers: data.helpers } : {}) }); this.store.event(runId, kind, data); return; }
           // The helpers (sub-agents, background jobs) of this turn still running: a fresh start waits for them or lists them (L117).
           // Helpers that never reported back ended with the turn: one plain line, and the next handoff lists them (L117).
@@ -1257,19 +1258,22 @@ export class Desk {
       if (run.followUp) this.patchRun(runId, { followUp: '' });
       const chat = run.role === 'specialist' || run.role === 'web' || (run.role === 'coordinator' && (run.main || run.roomAgent)) || this.personalRun(run);
       const owner = run.roomAgent || run.specialistId || (run.role === 'coordinator' && run.main ? 'main' : '');
-      const person = owner ? this.memory.personBrief() : '', personKey = person ? createHash('sha256').update(person).digest('hex').slice(0, 16) : '';
-      const personUpdate = reopened && person && run.personSeen !== personKey ? `(Updated) ${person}` : '';
-      if (person && run.personSeen !== personKey) this.patchRun(runId, { personSeen: personKey });
-      const project = reopened ? this.projectOf(run) : '', workflow = project ? this.memory.workflowText(project) : '', workflowKey = workflow ? createHash('sha256').update(workflow).digest('hex').slice(0, 16) : '';
-      const workflowUpdate = workflow && run.workflowSeen !== workflowKey ? `${workflow.replace(':\n', ' (updated):\n')}` : '';
-      if (workflowKey && run.workflowSeen !== workflowKey) this.patchRun(runId, { workflowSeen: workflowKey });
-      const lessons = reopened && owner ? this.specialists.lessonsText(owner) : '', lessonsKey = lessons ? createHash('sha256').update(lessons).digest('hex').slice(0, 16) : '';
-      // The lessons and the stop note are already in the session's first prompt: a follow-up carries them only when they changed.
-      const lessonsUpdate = lessons && run.lessonsSeen !== lessonsKey ? lessons : '';
-      if (lessonsKey && run.lessonsSeen !== lessonsKey) this.patchRun(runId, { lessonsSeen: lessonsKey });
-      const notes = reopened && owner ? this.notes.contextText(owner) : '', notesKey = notes ? createHash('sha256').update(notes).digest('hex').slice(0, 16) : '';
-      const notesUpdate = notes && run.notesSeen !== notesKey ? `${notes.replace(/^Your soul/, 'Your soul (updated)')}` : '';
-      if (notesKey && run.notesSeen !== notesKey) this.patchRun(runId, { notesSeen: notesKey });
+      // What this session was already told: the person's brief, the project's work rules, the lessons and the soul and memory. They
+      // go out once at the start of a session (they are in its first prompt), again after a compact or a fresh start, and in
+      // between only when their content changed. The hashes live in a record of their own, so no other write to the run can
+      // bring back a block that was already sent.
+      const told = reopened ? (this.store.get('blocksent', runId) || {}) : {}, toldNow = {};
+      const once = (name, text, label = value => value) => {
+        const key = text ? createHash('sha256').update(text).digest('hex').slice(0, 16) : '';
+        if (key) toldNow[name] = key;
+        return reopened && key && told[name] !== key ? label(text) : '';
+      };
+      const project = owner ? this.projectOf(run) : '';
+      const personUpdate = once('person', owner ? this.memory.personBrief() : '', text => `(Updated) ${text}`);
+      const workflowUpdate = once('workflow', project ? this.memory.workflowText(project) : '', text => text.replace(':\n', ' (updated):\n'));
+      const lessonsUpdate = once('lessons', owner ? this.specialists.lessonsText(owner) : '');
+      const notesUpdate = once('notes', owner ? this.notes.contextText(owner) : '', text => text.replace(/^Your soul/, 'Your soul (updated)'));
+      if (JSON.stringify(toldNow) !== JSON.stringify(this.store.get('blocksent', runId) ? Object.fromEntries(Object.entries(this.store.get('blocksent', runId)).filter(([name]) => name !== 'id')) : null)) this.store.put('blocksent', runId, { id: runId, ...toldNow });
       const styleReminder = reopened && chat ? '(Reply like a teammate in a chat: short, plain, answer first; no code or long lists unless asked. When corrected, save the lesson with desk_learn.)' : '';
       // The memory check rides on the next real message (one line), not on a turn of its own that re-sent the whole chat.
       const memoryDue = reopened && chat && this.store.get('run', runId)?.memoryDue;
@@ -1786,7 +1790,8 @@ ${asked}` : STUCK_PROMPT;
     const run = this.store.get('run', runId); if (!run) throw new Error('No such chat.');
     this.patchRun(runId, { handoffHint: run.handoffHint === 'late' ? 'done' : 'dismissed' }); return { ok: true };
   }
-  async autoHandoff(runId) {    const run = this.store.get('run', runId), limit = this.store.config().autoHandoff ?? 0.85;
+  async autoHandoff(runId) {
+    const run = this.store.get('run', runId), limit = this.store.config().autoHandoff ?? 0.85;
     if (run?.autoHandoff && run.state === 'stopped') this.patchRun(runId, { autoHandoff: undefined });
     if (!run || run.external || limit === false || run.state === 'stopped') return false;
     if (run.autoHandoff === 'writing') {
