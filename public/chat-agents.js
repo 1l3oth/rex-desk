@@ -204,8 +204,10 @@ export async function agentAction(ctx, action, target = null) {
   // The agent is the one being viewed, or the one a button names (so the same actions work from a chat's Profile panel).
   const agent = (ui.snap.specialists || []).find(item => item.id === (target?.dataset?.agentId || ui.profileId || ui.view.id));
   if (action === 'spec-new') {
-    let projects = ui.memory?.projects || [];
-    if (!projects.length) { toast(t('Looking for your projects…')); await api('/memory/scan', { method: 'POST', data: {} }).catch(() => {}); await refresh(); projects = ui.memory?.projects || []; }
+    // Only the projects added in Settings are listed, Git or not: not every folder found on the computer.
+    const added = () => { const paths = new Set((ui.snap.config?.repositories || []).map(item => String(item.path || '').replace(/[\/]+$/, '').toLowerCase())); return (ui.memory?.projects || []).filter(project => paths.has(String(project.path || '').replace(/[\/]+$/, '').toLowerCase())); };
+    let projects = added();
+    if (!projects.length) { toast(t('Looking for your projects…')); await api('/memory/scan', { method: 'POST', data: {} }).catch(() => {}); await refresh(); projects = added(); }
     const current = ui.view.type === 'project' ? ui.view.id : '';
     // An agent does not need a code project: the first choice makes one for anything else (writing, research, study, planning).
     const choices = [{ slug: '', label: t('No project'), hint: t('An agent for anything: writing, research, study, planning'), selected: !current }, ...projects.map(project => ({ slug: project.slug, selected: project.slug === current }))];
