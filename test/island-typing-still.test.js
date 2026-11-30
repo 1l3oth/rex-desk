@@ -45,6 +45,9 @@ async function openChat(browser, base, { width = 393, height = 852, sat = 0, sta
   await page.waitForSelector('#draft', { timeout: 30000 });
   await page.waitForFunction(() => document.querySelector('#feed-inner')?.textContent.includes('Looking at it now.'), null, { timeout: 30000 });
   await page.waitForSelector('.isl-prog-pill', { timeout: 30000 });
+  // The page asks which AI is signed in, and on a busy computer the answer comes late: it redraws the side list once (the
+  // dot beside AI provider). That is not the island, so the test starts watching only after it has arrived.
+  await page.waitForFunction(() => window.__rexCtx?.ui.accounts, null, { timeout: 90000 });
   await page.evaluate(() => dispatchEvent(new Event('resize')));
   await settled(page);
   return page;
