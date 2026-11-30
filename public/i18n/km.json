@@ -2910,7 +2910,6 @@
  "Show agents": "បង្ហាញភ្នាក់ងារ",
  "No agents match.": "គ្មានភ្នាក់ងារត្រូវគ្នាទេ។",
  "So you can tell your computers apart, like Home or Work.": "ដើម្បីឱ្យអ្នកស្គាល់កុំព្យូទ័ររបស់អ្នកដាច់ពីគ្នា ដូចជា ផ្ទះ ឬ ការងារ។",
- "Antigravity keeps one Google account signed in on a computer. To use another one, sign out, then sign in with the other account.": "Antigravity រក្សាគណនី Google តែមួយដែលបានចូលនៅលើកុំព្យូទ័រមួយ។ ដើម្បីប្រើគណនីផ្សេង សូមចាកចេញ រួចចូលវិញដោយប្រើគណនីនោះ។",
  "Sign out of Antigravity? A window opens: type /logout there and press Enter.": "ចាកចេញពី Antigravity? បង្អួចមួយនឹងបើក៖ វាយ /logout នៅទីនោះ ហើយចុច Enter។",
  "Sign out of this account? Agents on it move to another signed-in account, or wait until you sign in again.": "ចាកចេញពីគណនីនេះ? ភ្នាក់ងារដែលប្រើវានឹងប្ដូរទៅគណនីផ្សេងដែលបានចូល ឬរង់ចាំរហូតដល់អ្នកចូលម្ដងទៀត។",
  "Type /logout in the window that opened, then press Check again.": "វាយ /logout នៅក្នុងបង្អួចដែលបានបើក រួចចុច ពិនិត្យម្ដងទៀត។",
