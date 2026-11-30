@@ -154,18 +154,24 @@ export function contextDetailHtml(ctx) {
   </div>`;
 }
 
-// The quiet handoff suggestion (L125): one line above the message box when the chat is about 65% full of its own model's window (the
-// server decides, run.handoffHint). It never hands off by itself; Start fresh is the same handoff as the Handoff button.
+// The quiet handoff suggestion (L125): one small muted line just above the message box when the chat is about 65% full of its
+// own model's window (the server decides, run.handoffHint). It is a hint in the middle of the person's work, so it is plain
+// text with two text actions, not a card. It never hands off by itself; Start fresh is the same handoff as the Handoff button.
 function handoffHintHtml(run, ctx) {
   if (!run || !['show', 'late'].includes(run.handoffHint)) return '';
-  return `<div class="handoff-hint" role="status"><span class="hh-text">${ctx.esc(t('This chat is getting long. Start fresh with a handoff?'))}</span><span class="hh-actions"><button type="button" class="hh-btn primary" data-hint="fresh">${ctx.esc(t('Start fresh'))}</button><button type="button" class="hh-btn" data-hint="later">${ctx.esc(t('Not now'))}</button></span></div>`;
+  return `<div class="handoff-hint" role="status"><span class="hh-text">${ctx.esc(t('This chat is getting long.'))}</span><button type="button" class="hh-btn" data-hint="fresh" title="${ctx.esc(t('Start a fresh chat with a handoff'))}">${ctx.esc(t('Start fresh'))}</button><button type="button" class="hh-btn quiet" data-hint="later">${ctx.esc(t('Not now'))}</button></div>`;
 }
 export function syncHandoffHint(ctx) {
   const slot = document.getElementById('handoff-hint'); if (!slot) return;
   const view = ctx.ui.view, run = view.type === 'main' ? ctx.mainRun() : view.type === 'run' ? ctx.runById(view.id) : null;
   const html = handoffHintHtml(run, ctx);
   slot.dataset.run = run?.id || '';
-  if (slot.dataset.html !== html) { slot.dataset.html = html; slot.innerHTML = html; }
+  if (slot.dataset.html !== html) {
+    // The line takes a little room from the chat: someone reading the newest message keeps seeing all of it.
+    const feed = document.getElementById('feed'), atEnd = feed && feed.scrollHeight - feed.scrollTop - feed.clientHeight < 40;
+    slot.dataset.html = html; slot.innerHTML = html;
+    if (atEnd) feed.scrollTop = feed.scrollHeight;
+  }
   if (!slot.dataset.wired) {
     slot.dataset.wired = '1';
     slot.addEventListener('click', async event => {
