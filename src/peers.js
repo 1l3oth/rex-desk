@@ -10,6 +10,7 @@ import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { HUMAN } from './rooms.js';
 import { keepLines } from './store.js';
+import { modesFor } from './choices.js';
 import { MERGED_FILES, mergeNotes, mergeForgotten, parseNotes, noteKey } from './notes-merge.js';
 // Whether a notes page holds a note that matches.
 const parseNotesHas = (text, match) => [...parseNotes(text).sections.values()].some(items => items.some(line => match(noteKey(line))));
@@ -328,7 +329,12 @@ export class Peers {
         // The command's id goes on the run in the same write that queues the message (L114). When this computer restarted after
         // that write but before the command was marked done, the id is already there: the command is only marked done now.
         if (run.sentIds?.includes(command.id)) result = run;
-        else result = ['starting', 'running', 'queued', 'waiting', 'verifying'].includes(run.state) ? await this.desk.say(run.id, text, { echoed, sendId: command.id }) : await this.desk.resume(run.id, { prompt: text, silent: echoed, sendId: command.id });
+        else {
+          // Only a mode this chat's AI has, picked for that AI: a mode picked for another AI never carries over, and never costs the message.
+          const ai = run.provider || this.store.config().provider || 'claude', { permissionMode, provider } = command.input || {};
+          const picked = (!provider || provider === ai) && modesFor(ai).some(item => item.id === permissionMode) ? { permissionMode } : {};
+          result = ['starting', 'running', 'queued', 'waiting', 'verifying'].includes(run.state) ? await this.desk.say(run.id, text, { ...picked, echoed, sendId: command.id }) : await this.desk.resume(run.id, { ...picked, prompt: text, silent: echoed, sendId: command.id });
+        }
       }
     } catch (failure) { error = failure.message; }
     // A message that could not be delivered must never just vanish: show it in the chat so the person sees it failed,
@@ -713,6 +719,9 @@ export class Peers {
     if (sendId && this.store.get('peercmd', `send-${sendId}`)) return { queued: true };
     if (action !== 'stop' && this.store.get('chatsplit', copy.agentId)?.open) throw new Error('This agent has two different chats on your computers. Pick the one to keep first.');
     const id = sendId ? `send-${sendId}` : randomUUID(), packed = action === 'stop' ? { text, files: [] } : this.packFiles(text, copy.node, copy.agentId);
+    // The mode picked under the message box goes with the message, with the AI it was picked for. Without it the agent's computer
+    // ran the turn on its own default, so a Codex agent set to Dangerous still asked at every step.
+    if (action !== 'stop' && input.permissionMode) Object.assign(packed, { permissionMode: String(input.permissionMode), provider: String(input.provider || '') });
     // The message shows in this computer's copy of the shared chat at once and reaches the others with its own id; the
     // computer running the agent passes it on without writing it again.
     if (action !== 'stop' && this.store.syncedChat(copy.id)) {

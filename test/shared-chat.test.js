@@ -70,6 +70,33 @@ test('an agent has one chat on both computers: the whole history arrives, and a 
   assert.equal(texts(b.store, runId).at(-1), 'a answers');
 });
 
+test('the mode picked on the other computer reaches the agent: a Codex chat set to Dangerous there runs without asking here', async () => {
+  const { a, b, records } = account();
+  const dara = a.desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
+  await a.desk.specialistTurn(dara.id, { prompt: 'Fix the refund bug' });
+  const runId = a.store.get('specialist', dara.id).runId;
+  await idle(a.desk, runId);
+  // As after switching a Claude chat in Auto to Codex: no mode kept, so the agent's computer falls back to its own default.
+  a.store.put('run', runId, { ...a.store.get('run', runId), provider: 'codex', permissionMode: '', sessionId: '' });
+  // The AI check before a turn reads the real Codex history; it is not what this test is about.
+  a.desk.codexThread = () => 'here';
+  const modes = [], make = a.desk.runnerFactory;
+  a.desk.runnerFactory = options => { modes.push(options.run.permissionMode); return make(options); };
+  const send = async input => {
+    a.desk.peers.copyChat(runId); records(b, a);
+    await b.desk.peers.chatAction(b.desk.peers.chatCopy(runId), 'say', input);
+    const before = modes.length;
+    records(a, b); await a.desk.peers.pullChats();
+    await waitFor(() => modes.length > before); await idle(a.desk, runId);
+    return modes.at(-1);
+  };
+  assert.equal(await send({ text: 'one' }), 'manual', 'nobody picked: Codex has no Auto, so it asks');
+  assert.equal(await send({ text: 'two', provider: 'codex', permissionMode: 'bypassPermissions' }), 'bypassPermissions');
+  assert.equal(await send({ text: 'three' }), 'bypassPermissions', 'the chat keeps the pick');
+  assert.equal(await send({ text: 'four', provider: 'codex', permissionMode: 'manual' }), 'manual', 'Workspace still asks');
+  assert.equal(await send({ text: 'five', provider: 'claude', permissionMode: 'bypassPermissions' }), 'manual', 'a mode picked for another AI is not applied');
+});
+
 test('a message that waited more than a day is not acted on late, and the chat says why', async () => {
   const { a, b, records } = account();
   const dara = a.desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
