@@ -96,3 +96,27 @@ test('hostile pages: other sites, redirects, background sending, popups, downloa
     assert.deepEqual(asked.filter(item => item.startsWith('click') || item.startsWith('press')).length, 4, 'every action was asked about, one at a time');
   } finally { await browsers.closeAll(); shop.close(); evil.close(); }
 });
+
+test('signed-in web tasks are off: a sign-in a site sets is gone in the next session, and the profile folder is deleted', async () => {
+  const { existsSync } = await import('node:fs');
+  const { SIGNED_IN_WEB } = await import('../src/web-browser.js');
+  assert.equal(SIGNED_IN_WEB, false, 'off until Rex decides');
+  const site = await serve((request, response) => {
+    response.setHeader('content-type', 'text/html');
+    if (request.url === '/login') { response.setHeader('set-cookie', 'session=abc; Max-Age=86400; Path=/'); return response.end('<title>Signed in</title>'); }
+    response.end(`<title>${/session=abc/.test(request.headers.cookie || '') ? 'Still signed in' : 'Signed out'}</title>`);
+  });
+  const directory = temporary('web-signin');
+  const make = () => new WebBrowsers({ directory, lookup: async () => [{ address: '93.184.216.34' }], dial: () => ['127.0.0.1', site.address().port], sitesOf: () => ['shop.test'] });
+  try {
+    const first = make();
+    await first.open('t', 'http://shop.test/login');
+    assert.match((await first.open('t', 'http://shop.test/')).title, /Still signed in/, 'within one task the site keeps its sign-in');
+    const { profile } = await first.session('t');
+    await first.closeAll();
+    assert.ok(!existsSync(profile), 'the profile is deleted when the browser closes');
+    const second = make();
+    assert.match((await second.open('t', 'http://shop.test/')).title, /Signed out/, 'a new browser, also for the same task, starts signed out');
+    await second.closeAll();
+  } finally { site.close(); }
+});

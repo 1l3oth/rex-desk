@@ -3171,5 +3171,7 @@
  "1 playbook": "Playbook 1",
  "{0} playbooks": "Playbook {0}",
  "Playbooks: the steps each kind of task goes through": "Playbook: ជំហានដែលកិច្ចការនីមួយៗឆ្លងកាត់",
- "Which playbook": "Playbook មួយណា"
+ "Which playbook": "Playbook មួយណា",
+ "Sites this task may use": "គេហទំព័រដែលកិច្ចការនេះអាចប្រើ",
+ "None yet. When the task needs a site, it asks you in Needs you.": "មិនទាន់មានទេ។ ពេលកិច្ចការត្រូវការគេហទំព័រ វានឹងសួរអ្នកក្នុង \"ត្រូវការអ្នក\"។"
 }

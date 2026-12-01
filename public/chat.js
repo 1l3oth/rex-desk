@@ -483,7 +483,12 @@ function stageModel() {
   // Only the newest page is loaded; when it is full there are older messages to fetch, so offer a quiet button at the top.
   const pageLimit = (ui.historyLimit?.[run.id]) || FIRST_PAGE;
   const earlierTop = ui.events.has(run.id) && shown.length >= pageLimit ? `<div class="load-earlier"><button type="button" class="btn small quiet" data-action="load-earlier">${t`Load earlier messages`}</button></div>` : '';
-  const feed = earlierTop + (items.length ? renderItems(items, run, live) : `<div class="empty"><h2>${esc(runTitle(run))}</h2><p>${ui.events.has(run.id) ? t('Nothing recorded yet.') : t('Loading the conversation…')}</p></div>`) + outboxHtml(run, shown)
+  // A web task: the sites the person allowed for it, each with Remove. Only the person adds one, by saying yes in Needs you.
+  const sites = run.role === 'web' ? (run.webSites || []) : null;
+  const sitesBar = sites ? `<div class="web-sites" role="group" aria-label="${t`Sites this task may use`}"><span class="web-sites-t">${t`Sites this task may use`}</span>${sites.length
+    ? sites.map(site => `<span class="web-site">${esc(site)}<button type="button" class="web-site-x" data-action="web-site-remove" data-run="${esc(run.id)}" data-site="${esc(site)}" aria-label="${esc(t`Remove ${site}`)}" title="${esc(t`Remove ${site}`)}">×</button></span>`).join('')
+    : `<span class="muted">${t`None yet. When the task needs a site, it asks you in Needs you.`}</span>`}</div>` : '';
+  const feed = sitesBar + earlierTop + (items.length ? renderItems(items, run, live) : `<div class="empty"><h2>${esc(runTitle(run))}</h2><p>${ui.events.has(run.id) ? t('Nothing recorded yet.') : t('Loading the conversation…')}</p></div>`) + outboxHtml(run, shown)
     + pending(run.id).map(item => `<div class="msg qfloat"><div class="avatar">${esc(initials(provider(run.provider)))}</div>${decisionCard(item)}</div>`).join('') + (live ? typing(provider(run.provider), run.state === 'starting' ? t('Preparing…') : '') : '')
     // At the end, beside the composer: at the top of a long chat it sat above a thousand messages and nobody saw it.
     + splitCard(run);
@@ -997,6 +1002,7 @@ document.addEventListener('click', async event => {
     else if (action === 'load-earlier') { const rid = ui.view.type === 'main' ? mainRun()?.id : ui.view.id; if (rid) { ui.historyLimit = { ...(ui.historyLimit || {}), [rid]: ((ui.historyLimit?.[rid]) || FIRST_PAGE) + 200 }; void refresh({ full: true }); } }
     else if (action === 'move-to-chat') { const run = runById(ui.view.id); if (run) moveRunDialog(ctx, run); }
     else if (action === 'handoff') await handoffAgent();
+    else if (action === 'web-site-remove') { await api('/web/sites', { method: 'DELETE', data: { runId: target.dataset.run, site: target.dataset.site } }); await refresh(); }
     else if (action === 'stuck-continue') { const run = ui.view.type === 'main' ? mainRun() : runById(ui.view.id); if (run) { await api(`/runs/${run.id}/continue`, { method: 'POST', data: {} }); await refresh(); } }
     else if (action === 'chat-to-room') { const run = ui.view.type === 'main' ? mainRun() : runById(ui.view.id), agent = personalAgent(run); if (agent) openRoomDialog(ctx, { id: agent.id, name: agent.name }); }
     else if (action === 'term-close') { ui.termOpen = false; renderAll(); }

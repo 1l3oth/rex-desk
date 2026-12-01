@@ -3501,3 +3501,10 @@ html[data-theme=dark] .wk-pop{background:#1b1e24;color:#e6e8eb}
   .wr-note{flex-wrap:wrap}.wr-note .wr-text{flex-basis:calc(100% - 20px)}.wr-note time{margin-left:18px;margin-right:auto}
 }
 .isl-prog-all{align-self:flex-start;margin-top:6px}
+
+/* A web task's allowed sites (L199): one quiet row above its chat, each site with a small Remove. */
+.web-sites{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 12px;margin:0 0 4px;border:1px solid var(--line);border-radius:10px;background:var(--raised);font-size:12.5px}
+.web-sites-t{color:var(--muted);margin-right:2px}
+.web-site{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.web-site-x{border:0;background:none;color:var(--muted);font-size:14px;line-height:1;padding:0 4px;cursor:pointer;border-radius:4px}
+.web-site-x:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 8%,transparent)}.web-site-x:focus-visible{outline:2px solid var(--accent);outline-offset:1px}

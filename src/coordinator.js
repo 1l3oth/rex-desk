@@ -304,10 +304,10 @@ export class Desk {
     // Only sites the person allowed for that web task open, and anything that may send, post, buy or pay waits for their OK.
     this.webBrowsers = new WebBrowsers({ directory: path.join(store.directory, 'web', 'browsers'),
       sitesOf: runId => this.store.get('run', runId)?.webSites || [],
-      askOk: async (runId, { host, what, url }) => (await this.ask(runId, { kind: 'approval', webAction: true, title: `OK to ${what}?`, message: `Site: ${host}. Page: ${url}. Only this one action goes ahead; nothing else is sent.`, request: { requestedSchema: { type: 'object', properties: {} } }, method: 'web' }))?.action === 'accept',
+      askOk: async (runId, { host, what, url }) => (await this.ask(runId, { kind: 'approval', webAction: true, title: `OK to ${what}?`, request: { input: `Site: ${host}\nPage: ${url}\nOnly this one action goes ahead. Payment details are never typed by the agent.` }, method: 'web' }))?.action === 'accept',
       askSite: (runId, site, why) => {
         if (!site || this.store.list('interaction').some(item => item.runId === runId && item.webSite === site && item.state === 'pending')) return;
-        this.beginAsk(runId, { kind: 'approval', webSite: site, title: `Allow ${site} for this web task?`, message: `The task wants ${why}. Allowing it lets this task open ${site} and its own pages, nothing else.`, request: { requestedSchema: { type: 'object', properties: {} } }, method: 'web' }, { parked: true });
+        this.beginAsk(runId, { kind: 'approval', webSite: site, title: `Allow ${site} for this web task?`, request: { input: `The task wants ${why}.\nAllowing it lets this task open ${site} and its own pages, nothing else. You can remove it again at the top of the task's chat.` }, method: 'web' }, { parked: true });
       } });
     this.handover = new Handover(this);
     this.net = new Net(this, { fetcher: netFetcher, judge: netJudge });

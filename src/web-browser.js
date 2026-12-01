@@ -114,6 +114,10 @@ const SNAPSHOT_SCRIPT = () => {
   return { title: document.title, text: (document.body?.innerText || '').replace(/\n{3,}/g, '\n\n').slice(0, 12000), items };
 };
 
+// Signed-in web tasks (a profile kept between tasks, where the person signs in to sites) stay off until Rex decides how its
+// profile is kept from agents: any agent with a shell on this Windows account could read a browser profile today. Until then
+// every task starts with an empty profile, which is deleted when its browser closes, so no sign-in can be kept or reused.
+export const SIGNED_IN_WEB = false;
 // One browser per web task: opened on first use, closed when the task ends or after 10 quiet minutes.
 export class WebBrowsers {
   // sitesOf(runId): the sites the person allowed for that web task (only the person adds them, see Desk.answer).
@@ -129,6 +133,7 @@ export class WebBrowsers {
         const filter = await startFilter({ lookup: this.lookup, dial: this.dial, allowed: host => siteAllowed(this.sitesOf(runId), host) }), blockedLog = [];
         filter.on('blocked', (url, why) => blockedLog.push({ url, why }));
         const profile = path.join(this.directory, String(runId).replace(/[^\w-]/g, ''));
+        if (SIGNED_IN_WEB) throw new Error("Signed-in web tasks are not on yet.");
         rmSync(profile, { recursive: true, force: true }); mkdirSync(profile, { recursive: true });
         const chromium = this.launcher || (await import('playwright')).chromium;
         // Its own empty profile, everything through the filter, also this computer's own addresses (<-loopback>), no downloads.
