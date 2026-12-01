@@ -122,7 +122,8 @@ test('Keep chat history deletes older messages here and in the cloud, on its own
   const result = desk.storage.setHistory(365);
   assert.equal(result.removed, 1); assert.equal(store.config().keepHistory, 365);
   assert.deepEqual(store.events('run-h', { visible: true }).map(event => event.text), ['old', 'new']);
-  assert.match(queued.at(-1)[0], /DELETE FROM rex_events WHERE workspace=\? AND created_at < \?/);
+  assert.match(queued.at(-2)[0], /DELETE FROM rex_events WHERE workspace=\? AND created_at < \?/);
+  assert.match(queued.at(-1)[0], /DELETE FROM rex_chat WHERE workspace=\? AND created_at < \?/, 'the shared agent chats in the cloud go too');
   // Later, by the timer: a shorter setting deletes more, at most once every 6 hours.
   store.saveConfig({ ...store.config(), keepHistory: 90 });
   assert.equal(desk.storage.historyTick(Date.now()).removed, 1);

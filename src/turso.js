@@ -49,6 +49,7 @@ export class TursoSync {
     this.account = new AccountLink(store, { ...(accountFetcher ? { fetcher: accountFetcher } : {}), ...(accountApi ? { base: accountApi } : {}) });
     this.connectionFile = path.join(store.directory, 'turso.connection');
     this.marker = path.join(store.directory, 'turso.migrated');
+    this.pendingRestore = path.join(store.directory, 'turso.restore-pending');
     const workspaceFile = path.join(store.directory, 'workspace.id');
     if (!existsSync(workspaceFile)) writeFileSync(workspaceFile, randomUUID(), { flag: 'wx', mode: 0o600 });
     this.workspace = readFileSync(workspaceFile, 'utf8').trim();
@@ -185,6 +186,8 @@ export class TursoSync {
       for (const kind of ['interaction', 'artifact']) for (const item of this.store.list(kind)) if (runIds.has(item.runId)) drop(kind, item.id);
       for (const run of runs) {
         drop('run', run.id); this.enqueue('DELETE FROM rex_events WHERE workspace=? AND run_id=?', [this.workspace, run.id]);
+        // The agent's shared chat (every computer's copy in the cloud) goes too; each computer keeps its own copy here.
+        this.enqueue('DELETE FROM rex_chat WHERE workspace=? AND run_id=?', [this.workspace, run.id]);
         this.enqueue('DELETE FROM rex_files WHERE workspace=? AND path LIKE ?', [this.workspace, `data/artifacts/${run.id}/%`]);
       }
       this.enqueue('DELETE FROM rex_files WHERE workspace=? AND path LIKE ?', [this.workspace, `memory/agents/home/${agentId}/%`]);
@@ -205,7 +208,7 @@ export class TursoSync {
   static PART_KINDS = { rooms: ['roommsg'], tasks: ['task', 'priority'], files: ['chatfile', 'artifact'], chats: [] };
   dropPart(part) {
     this.store.transaction(() => {
-      if (part === 'chats') this.enqueue('DELETE FROM rex_events WHERE workspace=?', [this.workspace]);
+      if (part === 'chats') { this.enqueue('DELETE FROM rex_events WHERE workspace=?', [this.workspace]); this.enqueue('DELETE FROM rex_chat WHERE workspace=?', [this.workspace]); }
       for (const kind of TursoSync.PART_KINDS[part]) {
         this.enqueue('DELETE FROM rex_records WHERE workspace=? AND kind=?', [this.workspace, kind]);
         if (SHARED.has(kind)) this.enqueue('DELETE FROM rex_shared WHERE (workspace=? OR workspace IS NULL) AND kind=?', [this.workspace, kind]);
@@ -310,7 +313,14 @@ export class TursoSync {
       // Another computer finds this workspace by name; only the passphrase unseals its key.
       if (this.store.auth?.kdf) await this.client.batch([{ sql: 'INSERT INTO rex_workspaces(workspace,name,kdf,sealed_key,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(workspace) DO UPDATE SET name=excluded.name,kdf=excluded.kdf,sealed_key=excluded.sealed_key,updated_at=excluded.updated_at',
         args: [this.workspace, this.store.auth.name, JSON.stringify(this.store.auth.kdf), this.store.auth.sealedKey, new Date().toISOString()] }], 'write');
-      if (this.store.fresh && !existsSync(this.marker)) await this.restoreIfAvailable();
+      // A restore that failed (network, timeout) is tried again on every start until it works: the mark stays until then, so
+      // the defaults of this new computer are never uploaded over the backup (seed below would do that).
+      const pending = existsSync(this.pendingRestore);
+      if ((this.store.fresh || pending) && !existsSync(this.marker)) {
+        if (!pending) writeFileSync(this.pendingRestore, new Date().toISOString(), { mode: 0o600 });
+        await this.restoreIfAvailable();
+        rmSync(this.pendingRestore, { force: true });
+      }
       const marker = existsSync(this.marker) ? JSON.parse(readFileSync(this.marker, 'utf8')) : null;
       if (marker?.url !== this.connection.url || marker?.workspace !== this.workspace) this.seed();
       this.ready = true; this.error = '';
@@ -371,10 +381,14 @@ export class TursoSync {
     const local = new Map(db.prepare('SELECT kind,id,value FROM records').all().map(row => [key(row.kind, row.id), row]));
     const remoteKeys = new Set(remote.map(row => key(row.kind, row.id)));
     const changed = remote.filter(row => !own(row) && local.get(key(row.kind, row.id))?.value !== row.value);
-    const gone = [...local.values()].filter(row => !own(row) && !remoteKeys.has(key(row.kind, row.id)) && !this.store.isPrivate(row.kind, JSON.parse(row.value)));
     this.store.transaction(() => {
       const put = db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value');
       for (const row of changed) put.run(row.kind, row.id, row.value);
+      // Only now, with the backup parts and the projects kept out of the cloud as the cloud has them (another computer may have
+      // just turned a part off), is a record missing from the cloud taken as removed there. Read before, a part turned off on
+      // another computer made this one delete its own tasks, messages and files.
+      this.store.privateAgents = null; this.store.clearListCache();
+      const gone = [...local.values()].filter(row => !own(row) && !remoteKeys.has(key(row.kind, row.id)) && !this.store.isPrivate(row.kind, JSON.parse(row.value)));
       const drop = db.prepare('DELETE FROM records WHERE kind=? AND id=?');
       for (const row of gone) drop.run(row.kind, row.id);
       this.store.privateAgents = null;
@@ -397,6 +411,8 @@ export class TursoSync {
     if (token) this.store.decrypt(JSON.parse(token.value));
     const events = { rows: await this.cloudEvents() };
     this.store.transaction(() => {
+      // What this computer queued before the backup came down (its new defaults) is stale: sending it would overwrite the backup.
+      this.store.db.prepare('DELETE FROM cloud_outbox WHERE destination=?').run(this.connection.url);
       const insert = this.store.db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value');
       for (const row of records.rows) insert.run(row.kind, row.id, row.value);
       const event = this.store.db.prepare('INSERT OR REPLACE INTO events(sequence,run_id,kind,visible,value,created_at) VALUES(?,?,?,?,?,?)');
