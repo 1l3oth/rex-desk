@@ -377,10 +377,10 @@ export class Memory {
     if (saved && Array.isArray(saved.steps) && saved.steps.length) {
       const taken = new Set(saved.steps.map(step => String(step?.id || '')).filter(Boolean));
       const steps = saved.steps.map(step => ({ id: step?.id ? String(step.id) : stepId(step?.name, taken), name: String(step?.name || ''), owner: String(step?.owner || 'agent'), doneWhen: String(step?.doneWhen || ''), signal: STEP_SIGNAL_SET.has(step?.signal) ? String(step.signal) : 'owner' }));
-      return { slug: name, kind, source: 'saved', track: kind === 'task' ? saved.track || this.playbookKind(name) : kind, updatedAt: saved.updatedAt || '', steps };
+      return { slug: name, kind, shadowClone: this.shadowOn(name, kind), source: 'saved', track: kind === 'task' ? saved.track || this.playbookKind(name) : kind, updatedAt: saved.updatedAt || '', steps };
     }
     const track = kind === 'task' ? this.playbookKind(name) : kind, taken = new Set();
-    return { slug: name, kind, source: 'default', track, steps: PLAYBOOK_TRACKS[track].map(step => ({ id: stepId(step.name, taken), ...step })) };
+    return { slug: name, kind, shadowClone: this.shadowOn(name, kind), source: 'default', track, steps: PLAYBOOK_TRACKS[track].map(step => ({ id: stepId(step.name, taken), ...step })) };
   }
   // Every playbook there is: for each project, its everyday one, and for a code project its bug fix and feature ones too.
   playbooks() {
@@ -389,7 +389,7 @@ export class Memory {
       const kinds = this.playbookKind(project.slug) === 'code' ? PLAYBOOK_KINDS : ['task'];
       for (const kind of kinds) {
         const book = this.playbook(project.slug, kind);
-        out.push({ slug: project.slug, kind, label: PLAYBOOK_KIND_LABELS[kind], source: book.source, track: book.track, steps: book.steps.map(step => step.name), updatedAt: book.updatedAt || '' });
+        out.push({ slug: project.slug, kind, label: PLAYBOOK_KIND_LABELS[kind], shadowClone: book.shadowClone, source: book.source, track: book.track, steps: book.steps.map(step => step.name), updatedAt: book.updatedAt || '' });
       }
     }
     return out;
@@ -415,6 +415,22 @@ export class Memory {
     const record = { track: kind === 'task' ? this.playbookKind(name) : kind, steps: finalSteps, updatedAt: now(), by: String(by).slice(0, 40) };
     atomic(this.playbookFile(name, kind), JSON.stringify(record, null, 2));
     return { saved: true, slug: name, kind, track: record.track, steps: finalSteps };
+  }
+  // Shadow Clone is part of a playbook, not of one agent (Rex, L199): when it is on in a project's playbook, every agent of that
+  // project working a task on that playbook can clone itself. Kept beside the steps, so turning it on never saves the steps.
+  shadowFile(name, kind) { return this.file('playbooks', kind === 'task' ? `${name}.clone.json` : `${name}--${kind}.clone.json`); }
+  shadowOn(slug, kind = 'task') {
+    const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, ''); if (!name) return false;
+    try { return JSON.parse(readFileSync(this.shadowFile(name, playbookKind(kind)), 'utf8')).on === true; } catch { return false; }
+  }
+  setShadow(slug, kind = 'task', on = true, { by = 'you' } = {}) {
+    const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
+    if (!name || !this.list().some(item => item.slug === name)) throw new Error(`No project "${slug}" in memory.`);
+    kind = playbookKind(kind);
+    if (this.playbookKind(name) !== 'code') throw new Error('Shadow Clone needs a code project.');
+    mkdirSync(this.file('playbooks'), { recursive: true });
+    atomic(this.shadowFile(name, kind), JSON.stringify({ on: Boolean(on), at: now(), by: String(by).slice(0, 40) }, null, 2));
+    return { slug: name, kind, shadowClone: Boolean(on) };
   }
   // Remove a project's saved steps, so it falls back to its default track.
   clearPlaybook(slug, kind = 'task') {

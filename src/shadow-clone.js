@@ -33,35 +33,60 @@ export function taskKind(task = {}) {
 
 export class ShadowClones {
   constructor(desk) {
-    this.desk = desk; this.store = desk.store; this.sweepTimer = null;
-    // A task that is finished, or a clone's turn that ended, is a moment to tidy up. Only when there are clones at all.
+    this.desk = desk; this.store = desk.store; this.sweepTimer = null; this.starting = null;
+    // A task that is added, moved, finished or unblocked, or a clone's turn that ended, is a moment to tidy up and to start
+    // clones for what can start now. Only when the feature is on and some agent uses it.
     this.store.on?.('change', event => {
-      if (!['task', 'run'].includes(event?.kind) || this.sweepTimer || !this.store.list('specialist').some(item => item.shadowOf)) return;
-      this.sweepTimer = setTimeout(() => { this.sweepTimer = null; void this.sweep().catch(() => {}); }, 1500); this.sweepTimer.unref?.();
+      if (!['task', 'run', 'specialist'].includes(event?.kind) || this.sweepTimer || !this.available() || !this.guideRead()) return;
+      this.sweepTimer = setTimeout(() => { this.sweepTimer = null; void this.tick(); }, 1500); this.sweepTimer.unref?.();
     });
+  }
+  // Tidy up first (a finished clone frees its task), then start clones by themselves.
+  async tick() { try { await this.sweep(); } catch { /* tried again on the next change */ } try { await this.autoStart(); } catch { /* same */ } }
+  // Clones start by themselves (Rex, L199): every task in an agent's line whose playbook has Shadow Clone on, that can start now, gets
+  // its own clone, all at the same time, with no cap of our own (10 ready tasks, 10 clones). A task waiting on another starts
+  // when that one is done (the change that finishes it runs this again). A task the agent itself is working on is left to it.
+  async autoStart() {
+    if (!this.available()) return { made: [], waiting: [] };
+    if (this.starting) return this.starting;
+    this.starting = (async () => {
+      const made = [], waiting = [], failed = [];
+      if (!this.guideRead()) return { made, waiting, failed };
+      for (const agent of this.store.list('specialist').filter(item => item.projectSlug && !item.shadowOf && item.kind !== 'main')) {
+        const taken = new Set(this.clonesOf(agent.id).map(item => item.shadowTask));
+        const busy = this.store.list('run').some(run => run.id === agent.runId && ['starting', 'running', 'waiting', 'verifying'].includes(run.state));
+        for (const task of this.desk.localTasks.laneList(agent.id)) {
+          if (taken.has(task.id) || task.handoff || !['todo', 'in_progress'].includes(task.status)) continue;
+          if (!this.desk.memory.shadowOn(agent.projectSlug, task.playbook || taskKind(task))) continue;
+          if (busy && task.chatWork?.agentId === agent.id) continue;
+          if (this.desk.localTasks.openBlockers(task).length) { waiting.push(task.taskNumber); continue; }
+          try { made.push(await this.clone(agent.id, task.id, { by: 'Shadow Clone' })); }
+          catch (error) { failed.push({ task: task.taskNumber, error: error.message }); if (agent.runId && this.store.get('run', agent.runId)) this.store.event(agent.runId, 'message', { message: `Shadow Clone could not start a clone for #${task.taskNumber}: ${error.message}` }, true); }
+        }
+      }
+      return { made, waiting, failed };
+    })();
+    try { return await this.starting; } finally { this.starting = null; }
   }
   available() { return process.env.REX_SHADOW_CLONE === '1' || this.store.config().shadowClone === true; }
   requireAvailable() { if (!this.available()) throw new Error('Shadow Clone is not turned on in Rex Desk yet.'); }
   clonesOf(agentId) { return this.store.list('specialist').filter(item => item.shadowOf === agentId); }
   isClone(agentId) { return Boolean(agentId && this.store.get('specialist', agentId)?.shadowOf); }
 
-  // The person turns it on for one agent, only after reading the guide (the screen sends guideRead once they pressed
-  // "I understand"). Only an agent whose project has the bug fix and feature playbooks (a code project) can have clones.
-  // There is no cap: 10 tasks that can start mean 10 clones at once (Rex, L199).
-  enable(agentId, { on = true, guideRead = false } = {}) {
+  // The person read the short guide once (the screen sends guideRead when they press "I understand"); until then nothing
+  // clones and no playbook can turn it on.
+  guideRead() { return Boolean(this.store.get('shadow', 'guide')?.at); }
+  // Shadow Clone goes into a playbook (Rex): with it on in a project's playbook, every agent of that project working a task on
+  // that playbook clones itself, one clone per task. There is no cap: 10 tasks that can start mean 10 clones at once.
+  enable(projectSlug, kind = 'bug', { on = true, guideRead = false, by = 'you' } = {}) {
     this.requireAvailable();
-    const agent = this.desk.specialists.get(agentId);
-    if (agent.shadowOf) throw new Error('A clone cannot have clones of its own.');
-    if (agent.kind === 'main') throw new Error('Rex Agent has no clones.');
-    const shadow = { ...(agent.shadow || {}) };
-    if (on) {
-      if (!agent.projectSlug || this.desk.memory.playbookKind(agent.projectSlug) !== 'code') throw new Error('Shadow Clone needs a code project with the bug fix and feature playbooks.');
-      if (!shadow.guideAt && !guideRead) throw new Error('Read the short Shadow Clone guide first, then turn it on.');
-      if (guideRead && !shadow.guideAt) shadow.guideAt = now();
+    if (on && !this.guideRead()) {
+      if (!guideRead) throw new Error('Read the short Shadow Clone guide first, then turn it on.');
+      this.store.put('shadow', 'guide', { id: 'guide', at: now() });
     }
-    shadow.on = Boolean(on);
-    const updated = { ...agent, shadow, updatedAt: now() };
-    this.store.put('specialist', agent.id, updated); return updated.shadow;
+    const result = this.desk.memory.setShadow(projectSlug, kind, on, { by });
+    if (on) setTimeout(() => void this.tick(), 0).unref?.();
+    return result;
   }
 
   // One clone for one task. The task is given to the clone, set to the playbook of its kind at the first step (or kept at the
@@ -69,22 +94,30 @@ export class ShadowClones {
   async clone(agentId, taskId, { kind = '', by = 'a manager' } = {}) {
     this.requireAvailable();
     const parent = this.desk.specialists.get(brainOf(this.store, agentId));
-    if (!parent.shadow?.on) throw new Error(`Shadow Clone is off for ${parent.name}. The person turns it on in the agent's Setup tab, after the short guide.`);
+    if (parent.kind === 'main' || !parent.projectSlug) throw new Error(`${parent.name} has no project playbook to clone on.`);
+    if (!this.guideRead()) throw new Error('Read the short Shadow Clone guide first.');
     const task = this.desk.localTasks.get(taskId);
+    const want = ['bug', 'feature', 'task'].includes(kind) ? kind : (task.playbook || taskKind(task));
+    if (!this.desk.memory.shadowOn(parent.projectSlug, want)) throw new Error(`Shadow Clone is not in the ${want === 'bug' ? 'Bug fix' : want === 'feature' ? 'Plan or feature' : 'Everyday task'} playbook of ${parent.projectSlug}. Add it on that playbook first.`);
     if (task.status === 'done') throw new Error('That task is done.');
     if (task.projectSlug && task.projectSlug !== parent.projectSlug) throw new Error(`That task is for ${task.projectSlug}, not ${parent.projectSlug}.`);
     const waiting = this.desk.localTasks.openBlockers(task);
     if (waiting.length) throw new Error(`#${task.taskNumber} waits for ${waiting.map(item => `#${item.taskNumber}`).join(', ')}. It gets a clone when that is done.`);
     const working = this.clonesOf(parent.id);
     if (working.some(item => item.shadowTask === task.id)) throw new Error(`A clone is already on #${task.taskNumber}.`);
-    const picked = ['bug', 'feature', 'task'].includes(kind) ? kind : (task.playbook || taskKind(task));
+    const picked = want;
     const steps = this.desk.memory.playbook(parent.projectSlug, picked).steps;
     const id = randomUUID();
-    const folder = await this.worktree(parent, task, id);
+    // Claimed before the first wait, so the automatic start and a manager never make two clones for one task.
+    this.claimed ||= new Set();
+    if (this.claimed.has(task.id)) throw new Error(`A clone is already on #${task.taskNumber}.`);
+    this.claimed.add(task.id);
+    let folder = '';
+    try { folder = await this.worktree(parent, task, id); } catch (error) { this.claimed.delete(task.id); throw error; }
     const clone = { id, name: parent.name, slug: `${parent.slug}-clone-${id.slice(0, 6)}`, shadowOf: parent.id, shadowTask: task.id, avatar: parent.avatar || '', cover: parent.cover || '',
       projectSlug: parent.projectSlug, projectPath: folder || parent.projectPath, shadowFolder: folder, repositoryId: parent.repositoryId || '', purpose: parent.purpose || '', rules: parent.rules || '',
       provider: parent.provider, model: parent.model || '', effort: parent.effort || '', profile: parent.profile || '', node: parent.node || '', noCloud: true, createdBy: String(by).slice(0, 40), createdAt: now(), lessons: [] };
-    this.store.put('specialist', id, clone);
+    this.store.put('specialist', id, clone); this.claimed.delete(task.id); // from here the clone record itself says the task is taken
     // The task keeps its step when it had one on this playbook: a clone picks up where the last one stopped.
     const onPlaybook = (task.playbook || 'task') === picked && steps.some(step => step.id === task.step);
     this.store.put('task', task.id, { ...this.desk.localTasks.get(task.id), playbook: picked, updatedAt: now() });
@@ -138,6 +171,7 @@ export class ShadowClones {
       ...lines,
       'At the start of each step, look for a skill for that step\'s job with desk_find (for example "debug root cause" for Find cause, "minimal clean fix" for Fix, "code review" for Review) and use the best match. When none fits, say so in one line and do the step yourself.',
       'Move the task on with desk_step when a step is done. A review that asks for changes sends it back to the fix step.',
+      'Before you hand your work to review, check it against every lesson you have, one by one, so the reviewer has nothing left to find. The lessons are there so the same comment never comes twice.',
       'When a review asks for changes, save what it teaches right away with desk_learn while you fix it: it is shared at once with the original and every other clone. What every agent of the project should know also goes in the project memory with desk_memory_note.',
       'Work only in your own folder. Commit your work; when the task is done you and your chat are removed, and only what you learned stays.',
       task.description ? `The task:\n${String(task.description).slice(0, 4000)}` : '',
