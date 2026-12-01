@@ -328,3 +328,46 @@ test('a clone works in the task\'s folder as its real working folder, a new chat
     assert.equal(chatOf(first.clone).cwd, folder); assert.equal(chatOf(first.clone).projectPath, folder);
   } finally { await done(desk); }
 });
+
+test('a hand-over to a new clone waits while the agent itself is in a turn on that task', async () => {
+  const { desk, agent, store } = setup();
+  try {
+    on(desk);
+    const task = await desk.localTasks.create({ title: 'Fix the refund bug', project: 'shop', assignee: agent.id });
+    const at = new Date().toISOString();
+    store.put('task', task.id, { ...store.get('task', task.id), status: 'in_progress', chatWork: { agentId: agent.id, at, pickedAt: at } });
+    store.put('run', 'builder-chat', { id: 'builder-chat', role: 'specialist', specialistId: agent.id, state: 'running', createdAt: at });
+    store.put('specialist', agent.id, { ...store.get('specialist', agent.id), runId: 'builder-chat' });
+    await assert.rejects(desk.shadow.handOver(task.id, agent.id, { newClone: true }), /still working/);
+    assert.equal(desk.shadow.clonesOf(agent.id).length, 0);
+  } finally { await done(desk); }
+});
+
+test('a hand-over to a new clone that cannot start leaves the task with the clone that had it', async () => {
+  const { desk, agent, store } = setup();
+  try {
+    on(desk);
+    const task = await desk.localTasks.create({ title: 'Fix the invoice bug', project: 'shop' });
+    const first = await desk.shadow.clone(agent.id, task.id);
+    await idle(desk);
+    desk.shadow.enable('shop', 'bug', { on: false }); // the new clone cannot start: Shadow Clone left the playbook
+    const stepBefore = store.get('task', task.id).step;
+    await assert.rejects(desk.shadow.handOver(task.id, agent.id, { newClone: true, step: 'review' }), /not in the Bug fix playbook/);
+    assert.equal(store.get('specialist', first.clone).shadowTask, task.id, 'the old clone still has the task');
+    assert.ok(store.get('specialist', first.clone).shadowFolder, 'and its folder');
+    assert.equal(store.get('task', task.id).step, stepBefore, 'the step did not move either');
+  } finally { await done(desk); }
+});
+
+test('cloning a whole line skips the task the agent itself holds and goes on with the rest', async () => {
+  const { desk, agent, store } = setup();
+  try {
+    on(desk);
+    const held = await desk.localTasks.create({ title: 'Fix the cart bug', project: 'shop', assignee: agent.id });
+    const at = new Date().toISOString();
+    store.put('task', held.id, { ...store.get('task', held.id), status: 'in_progress', chatWork: { agentId: agent.id, at, pickedAt: at } });
+    const other = await desk.localTasks.create({ title: 'Fix the menu bug', project: 'shop', assignee: agent.id });
+    const line = await desk.shadow.cloneLine(agent.id);
+    assert.deepEqual(line.made.map(item => item.task), [other.taskNumber]);
+  } finally { await done(desk); }
+});

@@ -137,7 +137,7 @@ export class ShadowClones {
     const worker = this.store.list('run').find(run => run.role === 'worker' && (run.taskId === task.id || (run.taskIds || []).includes(task.id)) && live(run));
     return worker ? 'a task run' : '';
   }
-  async clone(agentId, taskId, { kind = '', by = 'a manager', caller = null, handOver = false } = {}) {
+  async clone(agentId, taskId, { kind = '', by = 'a manager', caller = null, handOver = false, replacing = '' } = {}) {
     this.requireAvailable();
     const parent = this.desk.specialists.get(brainOf(this.store, agentId));
     if (parent.kind === 'main' || !parent.projectSlug) throw new Error(`${parent.name} has no project playbook to clone on.`);
@@ -151,7 +151,7 @@ export class ShadowClones {
     const waiting = this.desk.localTasks.openBlockers(task);
     if (waiting.length) throw new Error(`#${task.taskNumber} waits for ${waiting.map(item => `#${item.taskNumber}`).join(', ')}. It gets a clone when that is done.`);
     const working = this.clonesOf(parent.id);
-    if (working.some(item => item.shadowTask === task.id)) throw new Error(`A clone is already on #${task.taskNumber}.`);
+    if (working.some(item => item.shadowTask === task.id && item.id !== replacing)) throw new Error(`A clone is already on #${task.taskNumber}.`);
     if (!handOver && task.chatWork?.agentId === parent.id) throw new Error(`${parent.name} itself holds #${task.taskNumber}; it carries on with it. A clone takes it only when it is handed over.`);
     const busy = this.workingOn(task, handOver ? parent.id : '');
     if (busy) throw new Error(`${busy} is working on #${task.taskNumber} right now. Hand it over with desk_clone_handover instead.`);
@@ -187,7 +187,7 @@ export class ShadowClones {
     for (const task of this.desk.localTasks.laneList(parent.id)) {
       if (task.status === 'done' || taken.has(task.id)) continue;
       if (this.desk.localTasks.openBlockers(task).length) { waiting.push(task.taskNumber); continue; }
-      if (this.workingOn(task)) continue;
+      if (task.chatWork?.agentId === parent.id || this.workingOn(task)) continue;
       made.push(await this.clone(parent.id, task.id, { by, caller }));
     }
     return { made, waiting };
@@ -200,9 +200,20 @@ export class ShadowClones {
     this.notWhileWorking(taskId, toAgentId);
     if (newClone) {
       const parentId = brainOf(this.store, toAgentId), holder = this.store.list('specialist').find(item => item.shadowTask === taskId);
-      if (holder) this.store.put('specialist', holder.id, { ...holder, shadowTask: '', shadowFolder: '', updatedAt: now() });
-      if (step) { const task = this.desk.localTasks.get(taskId), steps = this.desk.memory.playbook(task.projectSlug, task.playbook || 'task').steps; if (!steps.some(item => item.id === step)) throw new Error(`No step "${step}" in this playbook.`); this.desk.localTasks.moveStep(taskId, step, { by, steps }); }
-      return this.clone(parentId, taskId, { by, caller, handOver: true });
+      const task = this.desk.localTasks.get(taskId), parent = this.desk.specialists.get(parentId);
+      // (1) The agent itself in a turn on this task: it would share the folder with the new clone.
+      const agentLive = task.chatWork?.agentId === parentId && this.store.list('run').some(run => run.specialistId === parentId && !run.roomOf && (ACTIVE.includes(run.state) || this.desk.live?.has?.(run.id)));
+      if (agentLive) throw new Error(`${parent.name} is still working on #${task.taskNumber}. Stop it first (Stop in its chat, or desk_stop_run), then hand the task over.`);
+      const steps = this.desk.memory.playbook(task.projectSlug, task.playbook || 'task').steps, before = task.step || '';
+      if (step && !steps.some(item => item.id === step)) throw new Error(`No step "${step}" in this playbook.`);
+      if (step) this.desk.localTasks.moveStep(taskId, step, { by, steps });
+      let made;
+      try { made = await this.clone(parentId, taskId, { by, caller, handOver: true, replacing: holder?.id || '' }); }
+      catch (error) { if (step && (this.desk.localTasks.get(taskId).step || '') !== before) this.desk.localTasks.moveStep(taskId, before, { by, steps }); throw error; }
+      // Only now, with the new clone started, does the old one let go (its cleanup then never touches the folder).
+      const still = holder && this.store.get('specialist', holder.id);
+      if (still && still.shadowTask === taskId) this.store.put('specialist', still.id, { ...still, shadowTask: '', shadowFolder: '', updatedAt: now() });
+      return made;
     }
     const task = this.desk.localTasks.get(taskId), target = this.desk.specialists.get(toAgentId);
     this.checkCaller(caller, target);
