@@ -956,6 +956,34 @@ export class Desk {
     const project = this.memory.list().find(item => path.resolve(item.path || '').toLowerCase() === found.path.toLowerCase());
     return { added, repository: { id: repository.id, name: repository.name, path: repository.path, baseBranch: repository.baseBranch, targetBranch: repository.targetBranch }, project: project?.slug || '', branches: found.branches.length, warnings: found.warnings };
   }
+  // L191: Rex Agent, or a manager agent, removes an agent when the person asks: the same as Remove on its card (the card, soul and
+  // memory go here and in the cloud, past runs stay). exportFirst saves its SOUL.md and MEMORY.md under exports in the data folder
+  // first. A manager removes only agents of its own project; nobody removes itself, Rex Agent, or an agent that is working.
+  removeAgent(by, key, { exportFirst = true, runId = '' } = {}) {
+    const caller = by === 'main' ? { id: 'main', kind: 'main', name: 'Rex Agent' } : (by ? this.store.get('specialist', by) : null);
+    if (!caller || (caller.kind !== 'main' && !caller.manager)) throw new Error('Only Rex Agent or a manager agent can remove an agent, and only when the person asks. The person can also press Remove on the agent\'s card.');
+    const wanted = String(key || '').replace(/^@/, '').trim().toLowerCase();
+    if (['main', 'rex agent', 'rex-agent', 'rexagent'].includes(wanted)) throw new Error('Rex Agent cannot be removed.');
+    const agent = this.specialists.list().find(item => [item.id, item.name, item.slug].some(value => String(value || '').toLowerCase() === wanted));
+    if (!agent) throw new Error(`No agent "${key}". Read desk_specialists.`);
+    if (agent.kind === 'main' || agent.id === 'main') throw new Error('Rex Agent cannot be removed.');
+    if (agent.id === caller.id) throw new Error('An agent cannot remove itself. Ask Rex Agent or the person.');
+    if (caller.kind !== 'main' && (!caller.projectSlug || agent.projectSlug !== caller.projectSlug)) throw new Error(`${agent.name} is not on ${caller.projectSlug || 'your project'}. A manager removes only agents of its own project; ask Rex Agent.`);
+    const busy = this.store.list('run').some(run => (run.specialistId === agent.id || run.roomAgent === agent.id) && (this.live.has(run.id) || ['starting', 'running', 'waiting', 'queued', 'verifying'].includes(run.state)));
+    if (busy) throw new Error(`${agent.name} is working right now. Stop it first (desk_stop_run, or Stop in its chat), then remove it.`);
+    let exported = '';
+    if (exportFirst) {
+      const notes = this.notes.exported(agent.id), stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      exported = path.join(this.store.directory, 'exports', 'agents', `${agent.slug || agent.id}-${stamp}`);
+      mkdirSync(exported, { recursive: true });
+      writeFileSync(path.join(exported, 'SOUL.md'), notes.soul || ''); writeFileSync(path.join(exported, 'MEMORY.md'), notes.memory || '');
+    }
+    this.specialists.remove(agent.id);
+    const line = `${caller.name} removed ${agent.name}${exported ? `; its soul and memory are saved in ${exported}` : ', with no export'}.`;
+    this.store.event('', 'agent-removed', { agentId: agent.id, name: agent.name, by: caller.name, exported }, true);
+    if (runId && this.store.get('run', runId)) this.message(runId, line);
+    return { removed: true, agent: agent.name, exported, note: line };
+  }
   // Puts repository folders into memory (the project list the New agent picker reads) when they are not there yet.
   // Only the memory's own roots and these folders are walked, so it never turns into a scan of the whole drive.
   rememberProjects(folders) {
