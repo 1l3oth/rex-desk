@@ -959,8 +959,16 @@ export class Desk {
   // L191: Rex Agent, or a manager agent, removes an agent when the person asks: the same as Remove on its card (the card, soul and
   // memory go here and in the cloud, past runs stay). exportFirst saves its SOUL.md and MEMORY.md under exports in the data folder
   // first. A manager removes only agents of its own project; nobody removes itself, Rex Agent, or an agent that is working.
-  removeAgent(by, key, { exportFirst = true, runId = '' } = {}) {
-    const caller = by === 'main' ? { id: 'main', kind: 'main', name: 'Rex Agent' } : (by ? this.store.get('specialist', by) : null);
+  // Who asks is read from the chat the call comes from, never from an id the caller names: only Rex Agent's own chat or one of its
+  // group chat sessions, or a manager's own chat or group chat session. A task run carries its agent's id but reads tracker text,
+  // which anyone can write, so it can never remove an agent. Only Rex Agent may skip the export.
+  removeAgent(runId, key, { exportFirst = true } = {}) {
+    const run = runId ? this.store.get('run', runId) : null;
+    if (run && (run.role === 'worker' || run.taskId)) throw new Error('A task run cannot remove agents: it works from tracker text, which anyone can write. Ask Rex Agent or the person.');
+    if (run?.teamOf) throw new Error('Agents are removed only from a personal chat or a group chat, when the person asks there; not from a team session.');
+    const mainChat = run && run.role === 'coordinator' && ((run.main && !run.roomAgent) || (run.roomAgent === 'main' && run.roomOf));
+    const own = run && run.role === 'specialist' && (run.roomOf ? run.roomAgent : !run.roomAgent && run.specialistId);
+    const caller = mainChat ? { id: 'main', kind: 'main', name: 'Rex Agent' } : (own ? this.store.get('specialist', own) : null);
     if (!caller || (caller.kind !== 'main' && !caller.manager)) throw new Error('Only Rex Agent or a manager agent can remove an agent, and only when the person asks. The person can also press Remove on the agent\'s card.');
     const wanted = String(key || '').replace(/^@/, '').trim().toLowerCase();
     if (['main', 'rex agent', 'rex-agent', 'rexagent'].includes(wanted)) throw new Error('Rex Agent cannot be removed.');
@@ -971,6 +979,7 @@ export class Desk {
     if (caller.kind !== 'main' && (!caller.projectSlug || agent.projectSlug !== caller.projectSlug)) throw new Error(`${agent.name} is not on ${caller.projectSlug || 'your project'}. A manager removes only agents of its own project; ask Rex Agent.`);
     const busy = this.store.list('run').some(run => (run.specialistId === agent.id || run.roomAgent === agent.id) && (this.live.has(run.id) || ['starting', 'running', 'waiting', 'queued', 'verifying'].includes(run.state)));
     if (busy) throw new Error(`${agent.name} is working right now. Stop it first (desk_stop_run, or Stop in its chat), then remove it.`);
+    if (!exportFirst && caller.kind !== 'main') throw new Error('Only Rex Agent can remove an agent without saving its soul and memory first. Leave exportFirst on.');
     let exported = '';
     if (exportFirst) {
       const notes = this.notes.exported(agent.id), stamp = new Date().toISOString().replace(/[:.]/g, '-');

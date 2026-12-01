@@ -61,11 +61,46 @@ test('a manager removes an agent of its own project; outside it, a plain agent, 
     await refused({ role: 'specialist', runId: bossChat }, { agent: 'Busy' }, /working right now\. Stop it first/);
     await refused({ role: 'worker', runId: '' }, { agent: 'QA' }, /Only Rex Agent or a manager agent/);
     assert.ok(desk.specialists.list().some(item => item.id === other.id) && desk.specialists.list().some(item => item.id === busy.id), 'nothing refused was removed');
-    const answer = await call(desk, { role: 'specialist', runId: bossChat }, { agent: '@' + qa.slug, exportFirst: false });
+    // A manager may not skip the export: the soul and memory are never deleted with no copy on a manager's word.
+    await refused({ role: 'specialist', runId: bossChat }, { agent: 'QA', exportFirst: false }, /Only Rex Agent can remove an agent without saving its soul and memory first/);
+    assert.ok(desk.specialists.list().some(item => item.id === qa.id), 'QA is still there');
+    const answer = await call(desk, { role: 'specialist', runId: bossChat }, { agent: '@' + qa.slug });
+    assert.notEqual(answer.isError, true, text(answer));
+    assert.ok(JSON.parse(text(answer)).exported, 'the export was saved');
+    assert.ok(!desk.specialists.list().some(item => item.id === qa.id), 'the manager removed QA');
+    assert.match(store.events(bossChat, { visible: true }).find(event => event.kind === 'message').text, /Boss removed QA; its soul and memory are saved in /);
+  } finally { await desk.shutdown?.(); store.close(); }
+});
+
+test('a manager\'s task run (it reads tracker text) can never remove an agent, with or without the export', async () => {
+  const { store, desk, make } = setup();
+  try {
+    const boss = make('Boss', 'shop', { manager: true }), qa = make('QA', 'shop');
+    // A real task run of the manager: stored with the manager's id, worker role and a task, as Rex Desk stores one.
+    store.put('task', 'task-1', { id: 'task-1', title: 'Tracker issue', active: true });
+    store.put('run', 'task-run', { id: 'task-run', role: 'worker', taskId: 'task-1', specialistId: boss.id, state: 'running', createdAt: now() });
+    for (const args of [{ agent: 'QA' }, { agent: 'QA', exportFirst: false }]) {
+      const answer = await call(desk, { role: 'worker', runId: 'task-run' }, args);
+      assert.equal(answer.isError, true, JSON.stringify(args)); assert.match(text(answer), /A task run cannot remove agents/);
+    }
+    // Its team session (reports from other agents land there) cannot either.
+    store.put('run', 'team', { id: 'team', role: 'specialist', specialistId: boss.id, roomAgent: boss.id, teamOf: boss.id, state: 'done', createdAt: now() });
+    assert.match(text(await call(desk, { role: 'specialist', runId: 'team' }, { agent: 'QA' })), /not from a team session/);
+    assert.ok(desk.specialists.list().some(item => item.id === qa.id), 'nothing was removed');
+    assert.equal(store.list('run').filter(run => run.specialistId === qa.id).length, 0);
+  } finally { await desk.shutdown?.(); store.close(); }
+});
+
+test('Rex Agent may remove an agent without the export when the person asks for that', async () => {
+  const { store, desk, make } = setup();
+  try {
+    const temp = make('Temp', 'shop');
+    store.put('run', 'main-chat', { id: 'main-chat', role: 'coordinator', main: true, state: 'done', createdAt: now() });
+    const answer = await call(desk, { role: 'coordinator', runId: 'main-chat' }, { agent: 'Temp', exportFirst: false });
     assert.notEqual(answer.isError, true, text(answer));
     assert.equal(JSON.parse(text(answer)).exported, '');
-    assert.ok(!desk.specialists.list().some(item => item.id === qa.id), 'the manager removed QA');
-    assert.match(store.events(bossChat, { visible: true }).find(event => event.kind === 'message').text, /Boss removed QA, with no export\./);
+    assert.ok(!desk.specialists.list().some(item => item.id === temp.id));
+    assert.match(store.events('main-chat', { visible: true }).find(event => event.kind === 'message').text, /Rex Agent removed Temp, with no export\./);
   } finally { await desk.shutdown?.(); store.close(); }
 });
 
