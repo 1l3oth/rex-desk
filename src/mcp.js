@@ -54,6 +54,7 @@ export const DEFERRED_TOOLS = new Set([
 
 // A question that asks the person to do something by hand that a tool may do: sign in, open a page, click, run a command.
 const MANUAL_STEP = /\b(sign[ -]?in|log[ -]?in|log on|open (the |a )?(browser|page|site|url|link)|click|press|run (this|the|a) (command|script)|by hand|manually|copy (and|&) paste|paste (it|the))\b/i;
+export const WEB_TOOLS = new Set(['desk_message', 'desk_ask', 'desk_question', 'desk_share_evidence']);
 export function createMcp(desk, scope) {
   const server = new McpServer({ name: 'rex-desk', version: '0.1.0' });
   // A task named by its id or its number (L37, #L37, 37, or a tracker's number like 49760): the id every tool works with.
@@ -69,6 +70,9 @@ export function createMcp(desk, scope) {
   const deferred = new Map();
   const keepAlive = extra => { const token = extra?._meta?.progressToken; let ticks = 0; return token === undefined ? null : setInterval(() => void extra.sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress: ++ticks, message: 'Waiting for the human in Rex Desk' } }).catch(() => {}), desk.keepAliveMs || 25000); };
   const tool = (name, description, schema, handler, readOnly = false) => {
+    // A web session (Jev's web task) reads untrusted web pages: it gets only these few tools, nothing that changes agents,
+    // publishes, runs other tools (desk_run) or controls the computer (L199 review).
+    if (scope?.role === 'web' && !WEB_TOOLS.has(name)) return;
     if (DEFERRED_TOOLS.has(name)) {
       let json = { type: 'object' };
       try { json = zodToJsonSchema(z.object(schema || {}), { $refStrategy: 'none' }); } catch { /* keep the plain shape */ }
@@ -343,7 +347,7 @@ export function createMcp(desk, scope) {
       }
       return computer.run(action, values);
     });
-  server.registerTool('desk_computer_screenshot', { description: 'See the whole screen as a picture. To click something in it, pass its position to desk_computer with fromScreenshot: true. Prefer screen_items and click_item for buttons and links: they are faster and exact.',
+  if (scope?.role !== 'web') server.registerTool('desk_computer_screenshot', { description: 'See the whole screen as a picture. To click something in it, pass its position to desk_computer with fromScreenshot: true. Prefer screen_items and click_item for buttons and links: they are faster and exact.',
     inputSchema: {}, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } }, async () => {
     try {
       const shot = await computerAllowed().screenshot();

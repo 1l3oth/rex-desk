@@ -841,7 +841,7 @@ export class Desk {
   }
   authorize(scope, runId, { coordinator = false } = {}) {
     if (!scope) throw new Error('Sign in first.');
-    const scoped = scope.role === 'worker';
+    const scoped = scope.role === 'worker' || scope.role === 'web';
     if (coordinator && (scoped || scope.role === 'specialist')) throw new Error('Only the main agent can do this.');
     if (runId && scoped && scope.runId !== runId) throw new Error('Worker token is restricted to its own run.');
   }
@@ -1007,19 +1007,14 @@ export class Desk {
     this.memory.scan({ roots: [...new Set([...(previous.roots || []), ...git])], folders: repositories.filter(item => item.plain).map(item => item.path) });
     return missing.length;
   }
-  // Jev hands a task that happens on websites (search and compare, fill a form, book) to Rex Agent, in its own chat: there is
-  // no separate web job agent (L199). Old web runs from before still open and finish as they were.
-  async startWebTask(task) {
-    const text = String(task || '').trim().slice(0, 2000); if (!text) throw new Error('Say what to do on the web.');
-    this.specialists.ensureMain();
-    return this.specialistTurn('main', { prompt: webTaskPrompt(text) });
-  }
-  // A one-off chat of its own with no project (the old web run). Jev no longer starts one (L199); the tests use it as a plain
-  // standalone chat, and web runs made before still open and finish.
+  // Jev hands a task that happens on websites (search and compare, fill a form, book) to a web session of Rex Agent's: a chat
+  // of its own, shown under Rex Agent (under: 'main'), never a turn in Rex Agent's main chat. Web pages are untrusted text, so
+  // the session has none of Rex Agent's powers (createMcp gives the 'web' role only a few tools) and its own history (L199).
+  async startWebTask(task) { return this.startWebRun(task); }
   async startWebRun(task) {
     const text = String(task || '').trim().slice(0, 2000); if (!text) throw new Error('Say what to do on the web.');
     const home = path.join(this.store.directory, 'web'); mkdirSync(home, { recursive: true });
-    const run = { id: id(), role: 'web', title: `Web · ${text.length > 60 ? `${text.slice(0, 60)}…` : text}`, provider: aiProvider(this.store.config().provider), state: 'queued', phase: 'queued', createdAt: now(), execution: 'headless', cwd: home, instructions: text, taskIds: [], ...runOptions({}, this.store) };
+    const run = { id: id(), role: 'web', under: 'main', title: `Web · ${text.length > 60 ? `${text.slice(0, 60)}…` : text}`, provider: aiProvider(this.store.config().provider), state: 'queued', phase: 'queued', createdAt: now(), execution: 'headless', cwd: home, instructions: text, taskIds: [], ...runOptions({}, this.store) };
     this.store.put('run', run.id, run); this.store.event(run.id, 'human-message', { text, via: 'jev' }, true);
     void this.drain(); return this.run(run.id);
   }

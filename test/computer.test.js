@@ -149,22 +149,22 @@ test('Jev anywhere starts with Windows through the per-user Run key, and keeps R
   await mac.set(false); assert.equal(existsSync(mac.macAgent), false);
 });
 
-test('Jev hands a task on websites to Rex Agent in its own chat (no separate job agent), told to stop before paying', async () => {
+test('Jev hands a task on websites to a web session of Rex Agent (its own chat, not the main one), told to stop before paying', async () => {
   const { computer } = fakeWindows(), started = [];
   const plan = async () => '{"steps":[{"action":"web_task","params":{"task":"Find the cheapest flight from Phnom Penh to Seoul on 20 December for one adult"}}],"say":"Looking for flights."}';
   const commander = new Commander(computer, { planner: plan, webTask: async task => { started.push(task); return { id: 'web-run-1' }; } });
   const result = await commander.perform('ស្វែងរកជើងហោះហើរពីភ្នំពេញទៅសេអ៊ូល ថ្ងៃទី២០ ធ្នូ');
   assert.deepEqual(started, ['Find the cheapest flight from Phnom Penh to Seoul on 20 December for one adult']);
-  assert.equal(result.done, true); assert.equal(result.results[0].result.url, '/#/main'); assert.match(result.results[0].result.text, /Rex Agent is on it/);
+  assert.equal(result.done, true); assert.equal(result.results[0].result.url, '/#/run/web-run-1'); assert.match(result.results[0].result.text, /web session of Rex Agent/);
   const { mkdtempSync } = await import('node:fs'), os = (await import('node:os')).default, path = (await import('node:path')).default;
   const { Store } = await import('../src/store.js'), { Desk } = await import('../src/coordinator.js');
   const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
   const desk = new Desk(new Store(temporary('web')), { root: temporary('root'), memoryDirectory: temporary('memory'), runnerFactory: () => ({ async start() {}, async interrupt() {} }) });
   const run = await desk.startWebTask('Book a hotel in Seoul for two nights');
-  assert.equal(run.role, 'coordinator', 'it goes to Rex Agent'); assert.equal(run.main, true);
-  assert.equal(desk.store.list('run').filter(item => item.role === 'web').length, 0, 'no web job agent is made');
-  assert.match(desk.store.events(run.id, { visible: true }).find(event => event.kind === 'human-message').text, /Book a hotel in Seoul for two nights/);
-  const prompt = desk.store.events(run.id, { visible: true }).find(event => event.kind === 'human-message').text;
+  assert.equal(run.role, 'web'); assert.equal(run.under, 'main', 'shown under Rex Agent');
+  assert.equal(desk.store.list('run').filter(item => item.role === 'coordinator').length, 0, 'nothing goes into Rex Agent\'s main chat');
+  const prompt = desk.prompt(desk.run(run.id));
+  assert.match(prompt, /Book a hotel in Seoul for two nights/);
   assert.match(prompt, /Stop and ask with desk_ask before anything that spends money/);
   assert.match(prompt, /Never type card numbers, passwords, or one-time codes yourself/);
 });
