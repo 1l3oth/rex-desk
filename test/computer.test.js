@@ -166,5 +166,5 @@ test('Jev hands a task on websites to a web session of Rex Agent (its own chat, 
   const prompt = desk.prompt(desk.run(run.id));
   assert.match(prompt, /Book a hotel in Seoul for two nights/);
   assert.match(prompt, /Stop and ask with desk_ask before anything that spends money/);
-  assert.match(prompt, /Never type card numbers, passwords, or one-time codes yourself/);
+  assert.match(prompt, /Never type card numbers, passwords or one-time codes, and never sign in anywhere/); assert.match(prompt, /desk_web_open/);
 });

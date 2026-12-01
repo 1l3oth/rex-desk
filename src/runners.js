@@ -129,14 +129,12 @@ export function trimTestCommand(name, input = {}) {
 // tools and the browser server's tools, nothing else. No shell, no file reading or writing, no web fetch, no sub-agents or
 // skills, none of the person's settings or other servers. A browser tool that hands a local file to a page (file upload) is
 // shut too, so nothing private can leave through the browser. A new tool is shut by default.
-export const WEB_BROWSER_SERVER = /playwright|browser|chrome/i;
 export const WEB_BLOCKED = ['AskUserQuestion', 'Bash', 'PowerShell', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Read', 'Glob', 'Grep', 'LS', 'WebFetch', 'WebSearch', 'Agent', 'Task', 'Skill', 'Workflow', 'TodoWrite', 'ToolSearch', 'BashOutput', 'KillShell', 'Monitor'];
-export function webServers(connections = {}) { return Object.fromEntries(Object.entries(connections).filter(([name]) => WEB_BROWSER_SERVER.test(name))); }
-export function webDenial(name = '', servers = []) {
+// Only Rex Desk's own web-session tools (its browser included, src/web-browser.js); no other server is started for a web run,
+// so none can be slipped in under a browser-like name.
+export function webDenial(name = '') {
   const tool = String(name || '');
   if (tool.startsWith('mcp__rex_desk__')) return '';
-  const server = servers.find(item => tool.startsWith(`mcp__${item}__`));
-  if (server && !/upload|file_chooser|install/i.test(tool.slice(`mcp__${server}__`.length))) return '';
   return `A web task can only use the browser and Rex Desk's web-session tools, not ${tool || 'that tool'}: web pages are untrusted.`;
 }
 export function lockedDenial(name, input = {}, cwd = '') {
@@ -220,7 +218,7 @@ export class ClaudeRunner {
     const withoutOff = (servers, off) => Object.fromEntries(Object.entries(servers).filter(([name]) => !(off || []).includes(name)));
     const connections = existingMcpConnections(this.sourcePath, env.CLAUDE_CONFIG_DIR), allowedTools = new Set();
     delete connections.rex_desk;
-    const web = this.run?.role === 'web', browsers = web ? webServers(withoutOff(connections, this.mcpOff)) : {};
+    const web = this.run?.role === 'web';
     // A web session never runs in the person's bypass mode: every tool goes through the allow list below.
     const mode = web ? 'default' : sdkMode(this.run.permissionMode), resume = sessionId(this.run.sessionId);
     if (resume) { try { carrySession(resume, this.cwd, env.CLAUDE_CONFIG_DIR || ''); } catch { /* the resume reports it if the conversation is really gone */ } }
@@ -244,7 +242,7 @@ export class ClaudeRunner {
       hooks: {
         // Every command and file edit is checked first: one that would take down Rex Desk itself is refused, with the reason.
         PreToolUse: [{ hooks: [async input => {
-          const reason = (web ? webDenial(input?.tool_name, Object.keys(browsers)) : '') || (this.run?.locked ? lockedDenial(input?.tool_name, input?.tool_input, this.cwd) : '') || guardTool(input?.tool_name, input?.tool_input, this.guard || {});
+          const reason = (web ? webDenial(input?.tool_name) : '') || (this.run?.locked ? lockedDenial(input?.tool_name, input?.tool_input, this.cwd) : '') || guardTool(input?.tool_name, input?.tool_input, this.guard || {});
           if (!reason) {
             const note = this.takeCancelNote(), trimmed = mode === 'bypassPermissions' ? trimTestCommand(input?.tool_name, input?.tool_input) : null;
             if (trimmed) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', updatedInput: trimmed, ...(note ? { additionalContext: note } : {}) } };
@@ -264,14 +262,14 @@ export class ClaudeRunner {
       ...(executable.command.includes('/') || executable.command.includes('\\') ? { pathToClaudeCodeExecutable: executable.command } : {}),
       ...(this.model ? { model: this.model } : {}), ...(resume ? { resume } : {}),
       strictMcpConfig: true,
-      mcpServers: this.run?.locked ? {} : web ? { ...browsers, rex_desk: { type: 'http', url: this.mcpUrl, headers: { Authorization: `Bearer ${this.token}` } } } : { ...(this.gateway ? {} : withoutOff(connections, this.mcpOff)), ...withoutOff(this.extraMcp || {}, this.mcpOff), rex_desk: { type: 'http', url: this.mcpUrl, headers: { Authorization: `Bearer ${this.token}` }, alwaysLoad: true } },
+      mcpServers: this.run?.locked ? {} : web ? { rex_desk: { type: 'http', url: this.mcpUrl, headers: { Authorization: `Bearer ${this.token}` } } } : { ...(this.gateway ? {} : withoutOff(connections, this.mcpOff)), ...withoutOff(this.extraMcp || {}, this.mcpOff), rex_desk: { type: 'http', url: this.mcpUrl, headers: { Authorization: `Bearer ${this.token}` }, alwaysLoad: true } },
       onElicitation: async request => {
         const answer = await this.ask({ kind: 'question', title: request.message, request, method: 'elicitation' });
         return { action: answer.action, ...(answer.action === 'accept' ? { content: answer.content || {} } : {}) };
       },
       // Only reached in modes that ask: each request becomes an approval card in the chat.
       canUseTool: async (name, input, context) => {
-        if (web) { const denied = webDenial(name, Object.keys(browsers)); return denied ? { behavior: 'deny', message: denied } : { behavior: 'allow', updatedInput: input }; }
+        if (web) { const denied = webDenial(name); return denied ? { behavior: 'deny', message: denied } : { behavior: 'allow', updatedInput: input }; }
         if (quietRexTool(name) || allowedTools.has(name) || mainLooks(this.run, name)) return { behavior: 'allow', updatedInput: input };
         const answer = await this.ask({ kind: 'approval', title: `Approve ${name}`, request: { tool: name, input, suggestions: context.suggestions, allowAlways: true }, method: 'claude-permission' });
         if (answer.action === 'accept' && answer.content?.always) allowedTools.add(name);

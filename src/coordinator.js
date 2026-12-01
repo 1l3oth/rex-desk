@@ -1,4 +1,5 @@
 import { aiProvider, AI_PROVIDERS, CodexRunner, codexModels, profileKey, providerTitle } from './codex.js';
+import { WebBrowsers } from './web-browser.js';
 import { safeRemoveWorktree, prepareForInstall } from './link-guard.js';
 import { ShadowClones } from './shadow-clone.js';
 import { openrouterModels } from './openrouter.js';
@@ -86,10 +87,10 @@ const helperPrompt = (task, helperFor) => [
 // What Rex Agent gets when the person asks Jev for something on the web (L199: no separate web "job" agent any more).
 const webTaskPrompt = task => [
   `Jev passed you this from the person, to do on the web: ${task}`,
-  'Use a real browser: the Playwright browser tools (browser_navigate, browser_snapshot, browser_click, browser_type, browser_fill_form) if you have them, otherwise the Claude in Chrome tools. Read each page from its snapshot; never guess what a page says.',
+  'Use Rex Desk\'s own browser through desk_web_open (an address), desk_web_read (the page as text with numbered links, buttons and fields), desk_web_click (a number), desk_web_type (a number and the text) and desk_web_back. It is a fresh browser with no sign-ins, and pages on this computer or a private network are blocked. Read each page from desk_web_read; never guess what a page says.',
   'Work step by step and post a one-line progress note with desk_message when you reach a page that matters (search results, a form, a checkout).',
   'Stop and ask with desk_ask before anything that spends money, books or buys, signs up for an account, submits a form to a company or person, sends a message, or shares personal data. Show exactly what will happen: site, price with currency, dates, names, and what can and cannot be undone.',
-  'Never type card numbers, passwords, or one-time codes yourself. When one is needed, ask the person to type it into the browser window, then wait for them to say they are done.',
+  'Never type card numbers, passwords or one-time codes, and never sign in anywhere: this browser has no sign-ins. When a step needs one, stop and tell the person what is left for them.',
   'Never make up prices, times, or availability: quote what the page shows and name the site. Compare at least two sites when the person asks for the best option.',
   'Finish with a short answer: what you found or did, the key numbers with their sites and links, and what is left for the person.',
 ].join('\n');
@@ -299,6 +300,8 @@ export class Desk {
     this.schedules = new Schedules(store, this);
     this.notes = new AgentNotes(this);
     this.shadow = new ShadowClones(this);
+    // The browser of Jev's web tasks: Rex Desk's own, behind a filter that refuses this computer and private networks.
+    this.webBrowsers = new WebBrowsers({ directory: path.join(store.directory, 'web', 'browsers') });
     this.handover = new Handover(this);
     this.net = new Net(this, { fetcher: netFetcher, judge: netJudge });
     this.notifier.webPush = new WebPush({ token: () => this.net.token(), base: () => this.net.base, fetcher: (...args) => this.net.fetcher(...args), seen: count => this.notifier.rememberWebPhones(count > 0) });
@@ -2158,7 +2161,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
       const home = agent.kind === 'main' ? path.join(this.store.directory, 'coordinator') : this.specialists.homeDirectory(agent); mkdirSync(home, { recursive: true });
       const model = this.specialists.cleanModel(agent.model, { provider: agent.provider });
       const created = { id: id(), role: agent.kind === 'main' ? 'coordinator' : 'specialist', ...(agent.kind === 'main' ? {} : { specialistId: agent.id }), ...(roomId ? { roomAgent: agent.id, roomOf: roomId } : {}),
-        title: roomId ? `${agent.name} · ${this.rooms.room(roomId)?.name || 'group chat'}` : agent.name, provider: aiProvider(agent.provider || this.store.config().provider), state: 'queued', phase: 'queued', createdAt: now(), execution: 'headless', cwd: home,
+        title: roomId ? `${agent.name} · ${this.rooms.room(roomId)?.name || 'group chat'}` : agent.name, provider: aiProvider(agent.provider || this.store.config().provider), state: 'queued', phase: 'queued', createdAt: now(), execution: 'headless', cwd: !roomId && agent.shadowOf && agent.shadowFolder && existsSync(agent.shadowFolder) ? agent.shadowFolder : home,
         projectPath: this.specialists.folder(agent), repositoryId: agent.repositoryId || '', instructions: prompt, taskIds: [], roomTurn: turn, ...(model ? { model } : {}), cardModel: model, ...(telegram ? { replyTo: telegram } : {}) };
       this.store.put('run', created.id, created); const fresh = this.specialists.get(agentId); this.store.put('specialist', agent.id, roomId ? { ...fresh, roomRuns: { ...(fresh.roomRuns || {}), [roomId]: created.id } } : { ...fresh, runId: created.id });
       if (!roomId && !quiet) this.store.event(created.id, 'human-message', { text: hideTelegramTag(String(prompt).trim()), via: 'rex', ...(greeting ? { greeting: true } : {}) }, true);
@@ -3150,5 +3153,5 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     try { mkdirSync(folder, { recursive: true }); } catch (error) { throw new Error(`Rex Desk could not make the agent's work folder ${folder} (${error.code || error.message}). Check that the drive is there and has space, or pick another Work folder in Settings, Projects.`); }
     return { TMP: folder, TEMP: folder, TMPDIR: folder };
   }
-  async shutdown() { this.closed = true; this.reports.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
+  async shutdown() { this.closed = true; this.reports.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.webBrowsers?.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
 }
