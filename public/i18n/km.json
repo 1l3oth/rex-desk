@@ -3160,5 +3160,6 @@
  "This computer was already signed out. Sign in again, then use Sign out everywhere.": "កុំព្យូទ័រនេះបានចាកចេញរួចហើយ។ ចូលម្តងទៀត បន្ទាប់មកប្រើ ចាកចេញពីគ្រប់កន្លែង។",
  "Your sign-ins ended everywhere, but Rex Desk could not confirm that the backup keys stopped. Sign in again and use Sign out everywhere once more.": "ការចូលរបស់អ្នកបានបញ្ចប់នៅគ្រប់កន្លែង ប៉ុន្តែ Rex Desk មិនអាចបញ្ជាក់ថាសោបម្រុងទុកបានឈប់ដំណើរការទេ។ ចូលម្តងទៀត ហើយប្រើ ចាកចេញពីគ្រប់កន្លែង ម្តងទៀត។",
  "Nothing was signed out. Rex Desk could not reach its account service. Try again.": "មិនមានអ្វីត្រូវបានចាកចេញទេ។ Rex Desk មិនអាចភ្ជាប់ទៅសេវាគណនីរបស់វាបានទេ។ សូមព្យាយាមម្តងទៀត។",
- "Every device": "ឧបករណ៍ទាំងអស់"
+ "Every device": "ឧបករណ៍ទាំងអស់",
+ "Press Enter to run this command.": "ចុច Enter ដើម្បីដំណើរការពាក្យបញ្ជានេះ។"
 }
