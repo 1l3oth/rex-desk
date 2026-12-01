@@ -1,4 +1,5 @@
 import { askConfirm } from './confirm.js';
+import { cloneTagHtml } from './chat-shadow.js';
 import { t, locale } from './i18n.js';
 import { aiId, aiName, aiChoices, confirmAiSwitch } from './ai-names.js';
 import { rexCore } from '/rex-core.js';
@@ -302,7 +303,8 @@ function taskRow(ctx, task) {
   const source = task.local ? { type: 'local', name: t('Rex Desk') } : (ui.snap.config?.sources || []).find(item => item.id === task.sourceId) || { type: task.source || '', name: task.sourceName || '' };
   const steps = task.checklist?.length ? `<span class="tk-check" title="${t`Checklist`}">${task.checklist.filter(item => item.done).length}/${task.checklist.length}</span>` : '';
   const tags = (task.tags || []).slice(0, 3).map(tag => `<span class="tk-tag">${esc(tag)}</span>`).join('');
-  const who = on?.agent ? `<span class="tk-who working" title="${t`${esc(on.agent.name)} is working on it`}"><span class="dot working"></span>${esc(on.agent.name)}</span>` : assignee ? `<span class="tk-who">${esc(assignee.name)}</span>` : '<span class="tk-who none"></span>';
+  const clone = cloneTagHtml(ctx, task);
+  const who = clone ? `<span class="tk-who clone">${clone}</span>` : on?.agent ? `<span class="tk-who working" title="${t`${esc(on.agent.name)} is working on it`}"><span class="dot working"></span>${esc(on.agent.name)}</span>` : assignee ? `<span class="tk-who">${esc(assignee.name)}</span>` : '<span class="tk-who none"></span>';
   const blocked = task.local && (task.blockedBy || []).length ? `<span class="tk-check" title="${t`Waits for other tasks`}">${t`waits for ${task.blockedBy.length}`}</span>` : '';
   const project = task.local ? task.projectSlug || '' : task.projectName || source.name || '';
   const due = task.dueDate ? `<span class="tk-due${task.dueDate < new Date().toISOString().slice(0, 10) && task.status !== 'done' ? ' late' : ''}">${esc(new Date(`${task.dueDate}T00:00`).toLocaleDateString(locale(), { month: 'short', day: 'numeric' }))}</span>` : '<span class="tk-due none"></span>';

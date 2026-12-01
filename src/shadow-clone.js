@@ -173,7 +173,7 @@ export class ShadowClones {
     this.store.put('task', task.id, { ...this.desk.localTasks.get(task.id), playbook: picked, ...(folder ? { cloneFolder: folder } : {}), updatedAt: now() });
     if (!onPlaybook) this.desk.localTasks.moveStep(task.id, steps[0]?.id || '', { by: `clone of ${parent.name}`, steps });
     this.give(task.id, id, by);
-    await this.desk.specialistTurn(id, { prompt: this.prompt(clone, this.desk.localTasks.get(task.id), steps) });
+    await this.desk.specialistTurn(id, { prompt: this.prompt(clone, this.desk.localTasks.get(task.id), steps), shown: this.shownLine(task, steps) });
     return { clone: id, agent: parent.name, task: task.taskNumber, kind: picked, step: this.desk.localTasks.get(task.id).step, folder };
   }
 
@@ -229,7 +229,7 @@ export class ShadowClones {
     if (target.shadowOf) this.store.put('specialist', target.id, { ...target, shadowTask: task.id, ...(folder ? { shadowFolder: folder, projectPath: folder } : {}), updatedAt: now() });
     if (target.shadowOf && folder) for (const run of this.store.list('run').filter(item => item.specialistId === target.id && !item.roomOf)) this.desk.patchRun(run.id, { cwd: folder, projectPath: folder });
     this.give(task.id, target.id, by);
-    await this.desk.specialistTurn(target.id, { prompt: this.prompt(target, this.desk.localTasks.get(task.id), steps, true) });
+    await this.desk.specialistTurn(target.id, { prompt: this.prompt(target, this.desk.localTasks.get(task.id), steps, true), shown: this.shownLine(task, steps, true) });
     return { task: task.taskNumber, to: target.id, step: this.desk.localTasks.get(task.id).step };
   }
 
@@ -246,6 +246,11 @@ export class ShadowClones {
   }
 
   // What the clone is told: its task, the steps of its playbook, the skill for each step, and that its lessons are shared.
+  // What the clone's chat shows as the first message: one plain line on its task. The clone itself gets the full instructions.
+  shownLine(task, steps, resumed = false) {
+    const fresh = this.desk.localTasks.get(task.id) || task, step = steps.find(item => item.id === fresh.step)?.name;
+    return `${resumed ? 'Carry on with' : 'Work on'} #${fresh.taskNumber} ${fresh.title}${step ? `, from the ${step} step` : ''}.`;
+  }
   prompt(agent, task, steps, resumed = false) {
     const at = Math.max(0, steps.findIndex(step => step.id === task.step));
     const lines = steps.map((step, index) => `${index + 1}. ${step.name}: done when ${step.doneWhen || 'it is done'}${index === at ? '  (you are here)' : ''}`);

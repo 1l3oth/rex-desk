@@ -3190,5 +3190,7 @@
  "When its task is done, the clone and its chat are gone for good. Only the agent stays, with everything learned.": "ពេលកិច្ចការរួចរាល់ ក្លូន និងការជជែករបស់វានឹងបាត់ជារៀងរហូត។ មានតែភ្នាក់ងារនៅដដែល ជាមួយអ្វីៗដែលបានរៀន។",
  "Work that was never pushed is kept: its folder stays, and the agent's chat says where.": "ការងារដែលមិនទាន់បាន push ត្រូវបានរក្សាទុក៖ ថតរបស់វានៅដដែល ហើយការជជែករបស់ភ្នាក់ងារប្រាប់ថានៅឯណា។",
  "I understand, turn it on": "ខ្ញុំយល់ហើយ បើកវា",
- "Handed back.": "បានប្រគល់ត្រឡប់វិញ។"
+ "Handed back.": "បានប្រគល់ត្រឡប់វិញ។",
+ "Clone": "ក្លូន",
+ "Clone · {0}": "ក្លូន · {0}"
 }

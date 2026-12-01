@@ -1,4 +1,5 @@
 import { t, locale } from './i18n.js';
+import { cloneTagHtml } from './chat-shadow.js';
 // The Lanes and Tree views of the Tasks page (L127), and the pieces list on a task page.
 // Lanes: each agent's line in the order agents read it (snap.lanes, from the server): Now, Next, Later. The person orders it like a
 // manager: Do now, Do next, drag inside a line, drag to another agent's line. Tree: every task with its pieces (subtasks) under it.
@@ -47,7 +48,7 @@ function laneCard(ctx, task, { all, agent, index, lane }) {
   return `<article class="tv-card${running ? ' live' : ''}${matches(ui, task) ? '' : ' dim'}${ui.tvFocus === task.id ? ' focus' : ''}" draggable="true" data-id="${esc(task.id)}" data-lane-task="${esc(task.id)}" data-lane="${esc(lane)}" data-pos="${index + 1}">
     <div class="tv-card-top"><button type="button" class="tv-title" data-open="task" data-id="${esc(task.id)}" title="#${esc(task.taskNumber)}">${esc(task.title)}</button>${task.dueDate ? `<span class="tv-due">${esc(new Date(`${task.dueDate}T00:00`).toLocaleDateString(locale(), { month: 'short', day: 'numeric' }))}</span>` : ''}</div>
     ${parent ? `<p class="tv-part">${t`part of ${esc(parent.title)}`}</p>` : ''}
-    <div class="tv-card-mid">${face(ctx, agent)}${stepDots(ctx, task)}${pieces.length ? `<span class="tv-count">${t`${doneCount(pieces)} of ${pieces.length}`}</span>` : ''}</div>
+    <div class="tv-card-mid">${cloneTagHtml(ctx, task) || face(ctx, agent)}${stepDots(ctx, task)}${pieces.length ? `<span class="tv-count">${t`${doneCount(pieces)} of ${pieces.length}`}</span>` : ''}</div>
     ${status(ctx, task)}
     ${pieces.length ? `<button type="button" class="tv-link" data-open="task" data-id="${esc(task.id)}">${pieces.length === 1 ? t('See the 1 piece') : t`See the ${pieces.length} pieces`}</button>` : ''}
     ${buttons}</article>`;

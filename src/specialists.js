@@ -100,6 +100,10 @@ export class Specialists {
     if (list.some(item => item.id === text)) return text;
     if (list.some(item => item.id === id)) return id;
     const byName = list.find(item => item.label.toLowerCase() === text.toLowerCase()); if (byName) return byName.id;
+    // A full model id (claude-haiku-5-5) where the signed-in Claude Code lists that model by its short name (haiku, "Haiku 5.5"):
+    // the same model, so it is kept instead of falling back to the default (L199: clones ran on the default model).
+    const full = /^claude-([a-z]+)-(\d+)-(\d+)$/.exec(text.toLowerCase());
+    const sameModel = full && list.find(item => item.label.toLowerCase() === `${full[1]} ${full[2]}.${full[3]}`); if (sameModel) return sameModel.id;
     // A short name like "sonnet" or "opus" picks the first listed model of that family, the same for every agent (L63).
     const word = text.toLowerCase(), family = /^[a-z]+$/.test(word) && list.find(item => item.id.toLowerCase().includes(word) || item.label.toLowerCase().includes(word));
     if (family) return family.id;
@@ -204,6 +208,12 @@ export class Specialists {
       ...(model !== undefined ? { model: this.cleanModel(model, { strict: true, provider: selectedProvider }) } : {}), ...(effort !== undefined ? { effort: this.cleanEffort(effort, selectedProvider) } : {}), ...(taskSources !== undefined ? { taskSources: this.cleanSources(taskSources) } : {}), ...(profile !== undefined ? { profile: String(profile || '').slice(0, 500) } : {}), ...(loop !== undefined ? { loop: { ...this.loopOf(item), ...cleanLoop(loop) } } : {}), ...(cover !== undefined ? { cover: this.cleanCover(cover) } : {}), ...(avatar !== undefined ? { avatar: this.cleanAvatar(avatar) || this.nextAvatar(id) } : {}), updatedAt: now() };
     this.store.put('specialist', id, updated); this.writeCard(updated);
     if ((updated.model || '') !== (item.model || '') || updated.provider !== item.provider) this.syncRuns(updated);
+    // Its Shadow Clones (L199) follow the agent's AI, model and effort from their next turn.
+    for (const clone of this.store.list('specialist').filter(other => other.shadowOf === id)) {
+      if (clone.provider === updated.provider && (clone.model || '') === (updated.model || '') && (clone.effort || '') === (updated.effort || '') && (clone.profile || '') === (updated.profile || '')) continue;
+      const next = { ...clone, provider: updated.provider, model: updated.model || '', effort: updated.effort || '', profile: updated.profile || '' };
+      this.store.put('specialist', clone.id, next); this.syncRuns(next);
+    }
     // Moved to another account or AI: its chats waiting on a usage limit try again now.
     if ((updated.profile || '') !== (item.profile || '') || updated.provider !== item.provider) void this.desk.accountChanged?.(updated.provider, id)?.catch?.(() => {});
     return updated;

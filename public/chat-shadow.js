@@ -7,6 +7,15 @@ export const clonesOf = (snap, agentId) => (snap?.specialists || []).filter(item
 const working = agent => ['busy', 'replying', 'waiting'].includes(agent?.status?.state);
 const taskOf = (snap, id) => (snap?.tasks || []).find(task => task.id === id) || null;
 
+// The clone that has a task, if any.
+export const cloneOnTask = (snap, taskId) => (snap?.specialists || []).find(item => item.shadowOf && item.shadowTask === taskId) || null;
+// On the Tasks page (list rows and lane cards): the clone's picture and "Clone · <step>"; a click opens its chat.
+export function cloneTagHtml(ctx, task) {
+  const clone = cloneOnTask(ctx.ui.snap, task.id); if (!clone) return '';
+  const step = ctx.ui.snap.taskSteps?.[task.id]?.[3] || '', label = step ? t`Clone · ${step}` : t('Clone');
+  return `<span class="tk-clone${working(clone) ? ' on' : ''}" role="link" tabindex="0" data-open="specialist" data-id="${ctx.esc(clone.id)}" title="${ctx.esc(t`${clone.name}, clone on #${task.taskNumber}`)}">${ctx.avatar({ name: clone.name, agent: clone, size: 'xs' })}<span>${ctx.esc(label)}</span></span>`;
+}
+
 // The sidebar row of an agent that has clones.
 export function cloneRowHtml(ctx, agent, clones) {
   const { esc, ui } = ctx, open = ui.view?.type === 'specialist' || ui.view?.type === 'run' ? ui.view.id : '';

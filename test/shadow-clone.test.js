@@ -321,7 +321,10 @@ test('a clone works in the task\'s folder as its real working folder, a new chat
     assert.equal(chatOf(first.clone).cwd, folder, 'a new clone chat starts in the task folder');
     const wait = async () => { for (let i = 0; i < 150 && store.list('run').some(run => desk.live.has(run.id)); i++) await new Promise(resolve => setTimeout(resolve, 20)); };
     await wait();
+    // A clone with no task is tidied away a moment later; on a slow, busy machine that came before the task went back to it.
+    const sweep = desk.shadow.sweep; desk.shadow.sweep = async () => {};
     await idle(desk); await desk.shadow.handOver(task.id, agent.id); await wait();
+    desk.shadow.sweep = sweep;
     // The clone keeps its chat; the task comes back to it, and its chat now works in the task folder.
     store.put('run', chatOf(first.clone).id, { ...chatOf(first.clone), cwd: 'D:/somewhere/else' });
     await idle(desk); await desk.shadow.handOver(task.id, first.clone);
@@ -369,5 +372,42 @@ test('cloning a whole line skips the task the agent itself holds and goes on wit
     const other = await desk.localTasks.create({ title: 'Fix the menu bug', project: 'shop', assignee: agent.id });
     const line = await desk.shadow.cloneLine(agent.id);
     assert.deepEqual(line.made.map(item => item.task), [other.taskNumber]);
+  } finally { await done(desk); }
+});
+
+test('a clone chat shows one plain line about its task, not the long instructions; the clone still gets them all; the Tasks page knows the step name', async () => {
+  const { desk, agent, store, turns } = setup();
+  try {
+    on(desk);
+    const task = await desk.localTasks.create({ title: 'Checkout total is wrong', project: 'shop', playbook: 'bug' });
+    const made = await desk.shadow.clone(agent.id, task.id); await idle(desk);
+    const clone = store.get('specialist', made.clone), said = store.events(clone.runId, { visible: true }).filter(event => event.kind === 'human-message');
+    assert.equal(said.length, 1);
+    assert.match(said[0].text, new RegExp(`^Work on #${task.taskNumber} Checkout total is wrong, from the .+ step\.$`));
+    assert.ok(said[0].text.length < 120, 'one short line');
+    assert.equal(store.get('run', clone.runId).instructions.length > 400, true, 'the clone itself gets the full instructions');
+    assert.ok(turns.some(turn => String(turn).includes('desk_learn')) || store.get('run', clone.runId).instructions.includes('desk_learn'));
+    const dots = desk.snapshot().taskSteps[task.id];
+    assert.equal(typeof dots[3], 'string'); assert.ok(dots[3].length > 0, 'the current step name rides along for "Clone · <step>"');
+  } finally { await done(desk); }
+});
+
+test('a clone follows the agent model, also when the signed-in Claude lists it by its short name, and when the agent changes model later', async () => {
+  const { desk, agent, store } = setup();
+  try {
+    on(desk);
+    // The list a real signed-in Claude Code reports: short names for the newest models.
+    store.put('models', 'list', { id: 'list', items: [{ id: 'default', label: 'Default (recommended)' }, { id: 'opus', label: 'Opus 5.5' }, { id: 'sonnet', label: 'Sonnet 5.5' }, { id: 'haiku', label: 'Haiku 5.5' }, { id: 'claude-opus-4-8', label: 'Opus 4.8' }] });
+    assert.equal(desk.specialists.cleanModel('claude-haiku-5-5'), 'haiku', 'a full id is the same model, not dropped');
+    assert.equal(desk.specialists.cleanModel('claude-opus-4-8'), 'claude-opus-4-8');
+    desk.specialists.update(agent.id, { model: 'claude-haiku-5-5' });
+    assert.equal(store.get('specialist', agent.id).model, 'haiku');
+    const task = await desk.localTasks.create({ title: 'Checkout total is wrong', project: 'shop', playbook: 'bug' });
+    const made = await desk.shadow.clone(agent.id, task.id); await idle(desk);
+    let clone = store.get('specialist', made.clone);
+    assert.equal(clone.model, 'haiku'); assert.equal(store.get('run', clone.runId).model, 'haiku', 'the clone chat runs on Haiku');
+    desk.specialists.update(agent.id, { model: 'sonnet', effort: 'low' });
+    clone = store.get('specialist', made.clone);
+    assert.equal(clone.model, 'sonnet'); assert.equal(clone.effort, 'low'); assert.equal(store.get('run', clone.runId).model, 'sonnet', 'from its next turn');
   } finally { await done(desk); }
 });

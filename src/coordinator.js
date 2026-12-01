@@ -415,7 +415,9 @@ export class Desk {
       const slug = `${task.projectSlug || ''}\u0000${task.playbook || 'task'}`;
       if (!books.has(slug)) books.set(slug, this.memory.playbook(task.projectSlug || '', task.playbook).steps || []);
       const steps = books.get(slug); if (!steps.length) continue;
-      out[task.id] = [steps.length, this.localTasks.taskStep(task, steps).index, task.status === 'done' ? 1 : 0];
+      const index = this.localTasks.taskStep(task, steps).index;
+      // The step's name too, for the "Clone · <step>" label of a task a clone has (L199).
+      out[task.id] = [steps.length, index, task.status === 'done' ? 1 : 0, String(steps[index]?.name || '')];
     }
     return out;
   }
@@ -2155,7 +2157,8 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     finally { this.namingBusy = false; }
   }
   // One turn in an agent's own session: a group chat message, or anything else that needs the agent. The session is made the first time and kept after that.
-  async specialistTurn(agentId, { prompt, roomId = '', messageId = '', quiet = false, greeting = false, telegram }) {
+  // shown: what the chat shows for this message instead of the prompt (a clone's long instructions show as one line, L199).
+  async specialistTurn(agentId, { prompt, roomId = '', messageId = '', quiet = false, greeting = false, telegram, shown = '' }) {
     const agent = this.specialists.get(agentId), turn = roomId ? { roomId, messageId } : null;
     this.projectRules.guard(agent);
     // Every agent has a personal chat with the person and its own session in each group chat. A group chat never sees what was said
@@ -2174,7 +2177,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
         title: roomId ? `${agent.name} · ${this.rooms.room(roomId)?.name || 'group chat'}` : agent.name, provider: aiProvider(agent.provider || this.store.config().provider), state: 'queued', phase: 'queued', createdAt: now(), execution: 'headless', cwd: !roomId && agent.shadowOf && agent.shadowFolder && existsSync(agent.shadowFolder) ? agent.shadowFolder : home,
         projectPath: this.specialists.folder(agent), repositoryId: agent.repositoryId || '', instructions: prompt, taskIds: [], roomTurn: turn, ...(model ? { model } : {}), cardModel: model, ...(telegram ? { replyTo: telegram } : {}) };
       this.store.put('run', created.id, created); const fresh = this.specialists.get(agentId); this.store.put('specialist', agent.id, roomId ? { ...fresh, roomRuns: { ...(fresh.roomRuns || {}), [roomId]: created.id } } : { ...fresh, runId: created.id });
-      if (!roomId && !quiet) this.store.event(created.id, 'human-message', { text: hideTelegramTag(String(prompt).trim()), via: 'rex', ...(greeting ? { greeting: true } : {}) }, true);
+      if (!roomId && !quiet) this.store.event(created.id, 'human-message', { text: hideTelegramTag(String(shown || prompt).trim()), via: 'rex', ...(greeting ? { greeting: true } : {}) }, true);
       void this.drain(); return created;
     }
     // A message handed over mid-turn starts a new room reply: what was already posted for the earlier message is not posted again for it.
@@ -2183,8 +2186,10 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (this.live.has(run.id)) {
       // Its reply target is noted beside the queue before the prompt joins it, so a hand-over never takes the prompt without it.
       if (turn) { const current = this.store.get('run', run.id); this.store.put('run', run.id, { ...current, queuedRooms: [...(current.queuedRooms || []), { entry: String(prompt).trim(), ...turn }] }); }
+      if (shown && !roomId && !quiet) { this.store.event(run.id, 'human-message', { text: String(shown).trim(), via: 'rex', queued: true }, true); await this.say(run.id, prompt, { echoed: true }, { raw: true }); return run; }
       await this.say(run.id, prompt, {}, { raw: true }); return run;
     }
+    if (shown && !roomId && !quiet) { this.store.event(run.id, 'human-message', { text: String(shown).trim(), via: 'rex' }, true); await this.resume(run.id, { provider: agent.provider, prompt, silent: true, greeting, telegram }); return this.run(run.id); }
     // The card's model reaches the chat at the turn start (Specialists.syncRuns), so a model picked in the chat itself stays.
     await this.resume(run.id, { provider: agent.provider, prompt, silent: Boolean(roomId) || quiet, roomTurn: turn, greeting, telegram }); return this.run(run.id);
   }

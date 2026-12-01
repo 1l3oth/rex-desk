@@ -92,9 +92,9 @@ test('the state carries each task\'s playbook step for the step dots, and Tree j
     const task = (await call('/api/local-tasks', { title: 'Dots', assignee: builder.id })).body;
     const steps = app.desk.memory.playbook('').steps;
     assert.ok(steps.length > 1, 'a task with no project uses the default track');
-    assert.deepEqual((await call('/api/state')).body.taskSteps[task.id], [steps.length, -1, 0], 'no step yet');
+    assert.deepEqual((await call('/api/state')).body.taskSteps[task.id].slice(0, 3), [steps.length, -1, 0], 'no step yet');
     app.desk.localTasks.moveStep(task.id, steps[1].id, { by: 'test', steps });
-    assert.deepEqual((await call('/api/state')).body.taskSteps[task.id], [steps.length, 1, 0], 'on the second step');
+    assert.deepEqual((await call('/api/state')).body.taskSteps[task.id], [steps.length, 1, 0, steps[1].name], 'on the second step');
     await app.desk.localTasks.update(task.id, { status: 'done' });
     assert.equal((await call('/api/state')).body.taskSteps[task.id][2], 1, 'a done task shows every dot done');
   } finally { await close(); }
