@@ -71,25 +71,24 @@ export const PLAYBOOK_TRACKS = {
 export const PLAYBOOK_TRACK_LABELS = { general: 'Solo', code: 'Team (code)', noncode: 'Not code', bug: 'Bug fix', feature: 'Plan or feature' };
 // A code project has one playbook for each kind of task (L199): the everyday one ("task"), one for a bug fix and one for a
 // plan or new feature. The bug fix track is Rex's drawing: find the real cause, fix with review side by side until it is OK,
-// share the lesson with every agent of the project, report, pull request, its review (changes go back to Fix), merge.
+// report, pull request, its review (changes go back to Fix), merge. Sharing a lesson is not a step: it happens inside a
+// review, only when the review asks for changes, while the agent fixes them (an approved review teaches nothing new).
 export const PLAYBOOK_KINDS = ['task', 'bug', 'feature'];
 export const PLAYBOOK_KIND_LABELS = { task: 'Everyday task', bug: 'Bug fix', feature: 'Plan or feature' };
 PLAYBOOK_TRACKS.bug = [
   { name: 'Find cause', owner: 'agent', doneWhen: 'the real cause is found and shown', signal: 'owner' },
   { name: 'Fix', owner: 'agent', doneWhen: 'the fix is in and the tests pass', signal: 'tests' },
-  { name: 'Review', owner: 'reviewer', doneWhen: 'the reviewer says OK; changes go back to Fix', signal: 'review' },
-  { name: 'Share lesson', owner: 'agent', doneWhen: 'what was learned is in the project memory for every agent', signal: 'owner' },
+  { name: 'Review', owner: 'reviewer', doneWhen: 'the reviewer says OK; changes go back to Fix and become a lesson', signal: 'review' },
   { name: 'Report', owner: 'agent', doneWhen: 'you have a short report of the cause and the fix', signal: 'owner' },
   { name: 'Pull request', owner: 'agent', doneWhen: 'the pull request is open', signal: 'publish' },
-  { name: 'PR review', owner: 'reviewer', doneWhen: 'the pull request is approved; changes go back to Fix', signal: 'review' },
+  { name: 'PR review', owner: 'reviewer', doneWhen: 'the pull request is approved; changes go back to Fix and become a lesson', signal: 'review' },
   { name: 'Merge', owner: 'you', doneWhen: 'it is merged', signal: 'answered' },
 ];
 PLAYBOOK_TRACKS.feature = [
   { name: 'Plan', owner: 'agent', doneWhen: 'the plan is written down', signal: 'owner' },
   { name: 'Your OK', owner: 'you', doneWhen: 'you approve the plan', signal: 'answered' },
   { name: 'Build', owner: 'agent', doneWhen: 'it is built and the tests pass', signal: 'tests' },
-  { name: 'Review', owner: 'reviewer', doneWhen: 'the reviewer says OK; changes go back to Build', signal: 'review' },
-  { name: 'Share lesson', owner: 'agent', doneWhen: 'what was learned is in the project memory for every agent', signal: 'owner' },
+  { name: 'Review', owner: 'reviewer', doneWhen: 'the reviewer says OK; changes go back to Build and become a lesson', signal: 'review' },
   { name: 'Report', owner: 'agent', doneWhen: 'you have a short report with screenshots', signal: 'owner' },
   { name: 'Pull request', owner: 'agent', doneWhen: 'the pull request is open and reviewed', signal: 'publish' },
   { name: 'Merge', owner: 'you', doneWhen: 'it is merged', signal: 'answered' },

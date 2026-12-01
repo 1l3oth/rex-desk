@@ -31,14 +31,13 @@ const defaultText = () => ({
   'the change is pushed or the pull request is open': t`the change is pushed or the pull request is open`,
   'the draft is ready': t`the draft is ready`, 'delivered to you': t`delivered to you`,
   // The bug fix and plan or feature tracks (L199).
-  'Fix': t`Fix`, 'Share lesson': t`Share lesson`, 'Report': t`Report`, 'Pull request': t`Pull request`, 'PR review': t`PR review`, 'Merge': t`Merge`,
+  'Fix': t`Fix`, 'Report': t`Report`, 'Pull request': t`Pull request`, 'PR review': t`PR review`, 'Merge': t`Merge`,
   'the real cause is found and shown': t`the real cause is found and shown`, 'the fix is in and the tests pass': t`the fix is in and the tests pass`,
-  'the reviewer says OK; changes go back to Fix': t`the reviewer says OK; changes go back to Fix`,
-  'what was learned is in the project memory for every agent': t`what was learned is in the project memory for every agent`,
+  'the reviewer says OK; changes go back to Fix and become a lesson': t`the reviewer says OK; changes go back to Fix and become a lesson`,
   'you have a short report of the cause and the fix': t`you have a short report of the cause and the fix`, 'the pull request is open': t`the pull request is open`,
-  'the pull request is approved; changes go back to Fix': t`the pull request is approved; changes go back to Fix`, 'it is merged': t`it is merged`,
+  'the pull request is approved; changes go back to Fix and become a lesson': t`the pull request is approved; changes go back to Fix and become a lesson`, 'it is merged': t`it is merged`,
   'the plan is written down': t`the plan is written down`, 'you approve the plan': t`you approve the plan`, 'it is built and the tests pass': t`it is built and the tests pass`,
-  'the reviewer says OK; changes go back to Build': t`the reviewer says OK; changes go back to Build`, 'you have a short report with screenshots': t`you have a short report with screenshots`,
+  'the reviewer says OK; changes go back to Build and become a lesson': t`the reviewer says OK; changes go back to Build and become a lesson`, 'you have a short report with screenshots': t`you have a short report with screenshots`,
   'the pull request is open and reviewed': t`the pull request is open and reviewed`,
 });
 export const stepText = text => { const value = String(text || ''); return Object.hasOwn(defaultText(), value) ? defaultText()[value] : value; };
