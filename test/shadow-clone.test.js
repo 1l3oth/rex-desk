@@ -249,8 +249,47 @@ test('handing over brings the code: the folder and branch go with the task, so t
     assert.ok(existsSync(path.join(folder, 'coupon.js')), 'the old clone going away did not remove the work');
     // The agent's turn ends (the stub runner returns at once): then it is free to hand on again.
     for (let i = 0; i < 150 && desk.shadow.workingOn(store.get('task', task.id)); i++) await new Promise(resolve => setTimeout(resolve, 20));
-    const next = await desk.shadow.clone(agent.id, task.id);
+    await assert.rejects(desk.shadow.clone(agent.id, task.id), /itself holds/, 'the agent holds it now');
+    const next = await desk.shadow.handOver(task.id, agent.id, { newClone: true });
     assert.equal(store.get('specialist', next.clone).shadowFolder, folder, 'the new clone starts in the same folder and branch');
     assert.match(gitIn(folder, 'log', '--oneline', '-1'), /half of the fix/);
+  } finally { await done(desk); }
+});
+
+test('a clone that cannot start is tried again less and less often, stops after 3 tries until the task changes, and says so once', async () => {
+  const { desk, agent, store } = setup();
+  try {
+    on(desk);
+    // A base branch that does not exist: every worktree fails.
+    store.saveConfig({ ...store.config(), repositories: store.config().repositories.map(item => ({ ...item, baseBranch: 'missing-branch' })) });
+    store.put('run', 'builder-chat', { id: 'builder-chat', role: 'specialist', specialistId: agent.id, state: 'finished', createdAt: new Date().toISOString() });
+    store.put('specialist', agent.id, { ...store.get('specialist', agent.id), runId: 'builder-chat' });
+    const task = await desk.localTasks.create({ title: 'Fix the price bug', project: 'shop', assignee: agent.id });
+    let clock = Date.now(); desk.shadow.clock = () => clock;
+    const tries = async () => (await desk.shadow.autoStart()).failed.length;
+    assert.equal(await tries(), 1, 'first try');
+    for (let i = 0; i < 5; i++) assert.equal(await tries(), 0, 'not again right away');
+    clock += 60_000; assert.equal(await tries(), 1, 'second try after a wait');
+    clock += 10 * 60_000; assert.equal(await tries(), 1, 'third try after a longer wait');
+    clock += 60 * 60_000; assert.equal(await tries(), 0, 'then it stops');
+    const lines = store.events('builder-chat', { visible: true }).filter(event => /could not start a clone/.test(event.message || ''));
+    assert.equal(lines.length, 1, 'the failure is said once');
+    desk.localTasks.update(task.id, { title: 'Fix the price bug (new notes)' });
+    assert.equal(await tries(), 1, 'a change to the task tries again');
+  } finally { await done(desk); }
+});
+
+test('a task the agent itself holds is never cloned, also when the agent is idle, unless it is handed over', async () => {
+  const { desk, agent, store } = setup();
+  try {
+    on(desk);
+    const task = await desk.localTasks.create({ title: 'Fix the login bug', project: 'shop', assignee: agent.id });
+    const at = new Date().toISOString();
+    store.put('task', task.id, { ...store.get('task', task.id), status: 'in_progress', chatWork: { agentId: agent.id, at, pickedAt: at } });
+    store.put('run', 'builder-chat', { id: 'builder-chat', role: 'specialist', specialistId: agent.id, state: 'finished', createdAt: at });
+    store.put('specialist', agent.id, { ...store.get('specialist', agent.id), runId: 'builder-chat' });
+    assert.equal((await desk.shadow.autoStart()).made.length, 0, 'the idle agent keeps its own task');
+    await assert.rejects(desk.shadow.clone(agent.id, task.id), /Builder itself holds #/);
+    assert.equal(desk.shadow.clonesOf(agent.id).length, 0);
   } finally { await done(desk); }
 });

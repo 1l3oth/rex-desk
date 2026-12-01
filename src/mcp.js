@@ -543,10 +543,10 @@ export function createMcp(desk, scope) {
       return input.task ? desk.shadow.clone(agent.id, findTask(input.task).id, { kind: input.kind, by: caller.name, caller }) : desk.shadow.cloneLine(agent.id, { by: caller.name, caller });
     });
   tool('desk_clone_handover', 'Shadow Clone: hand a task to another clone of the same agent (the original or another clone), from the step it reached or from a step you name. Nothing starts again from zero. Managers only.',
-    { task: z.string().min(1), to: z.string().min(1).describe('Agent name, handle or clone id.'), step: z.string().optional().describe('Step id to carry on from; leave out for the step it reached.') },
+    { task: z.string().min(1), to: z.string().min(1).describe('Agent name, handle or clone id.'), step: z.string().optional().describe('Step id to carry on from; leave out for the step it reached.'), newClone: z.boolean().optional().describe('Hand it to a new clone of that agent (to is the agent), also a task the agent itself holds; it works in the folder and branch of the task.') },
     async input => {
       const caller = cloneCaller(), target = desk.store.get('specialist', input.to) || findAgent(input.to);
-      return desk.shadow.handOver(findTask(input.task).id, target.id, { step: input.step || '', by: caller.name, caller });
+      return desk.shadow.handOver(findTask(input.task).id, target.id, { step: input.step || '', by: caller.name, caller, newClone: input.newClone === true });
     });
   tool('desk_lane', 'The task graph: one ordered line of tasks per agent (Now, Next, Later). read: see an agent\'s line (yours by default). next: put a task at the front of its line, just after the task its agent is on now. place: set a task at a position (1 = front). move: send a task to another agent\'s line (position optional). Only manager agents and Rex Agent change an order; a worker reads its own line and takes its first task (desk_take_task). Every move is kept on the task. A task cannot be placed before a task it waits on.',
     { action: z.enum(['read', 'next', 'place', 'move']).default('read'), agent: z.string().optional().describe('Whose line. For read it defaults to you; for move it is the agent to move the task to.'),

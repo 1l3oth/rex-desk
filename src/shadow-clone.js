@@ -59,16 +59,35 @@ export class ShadowClones {
         for (const task of this.desk.localTasks.laneList(agent.id)) {
           if (taken.has(task.id) || task.handoff || !['todo', 'in_progress'].includes(task.status)) continue;
           if (!this.desk.memory.shadowOn(agent.projectSlug, task.playbook || taskKind(task))) continue;
-          if (busy && task.chatWork?.agentId === agent.id) continue;
+          // A task the agent itself holds stays with it, busy or idle: its work is in the agent's folder, not a clone's.
+          if (task.chatWork?.agentId === agent.id) continue;
           if (this.workingOn(task)) continue;
           if (this.desk.localTasks.openBlockers(task).length) { waiting.push(task.taskNumber); continue; }
-          try { made.push(await this.clone(agent.id, task.id, { by: 'Shadow Clone' })); }
-          catch (error) { failed.push({ task: task.taskNumber, error: error.message }); if (agent.runId && this.store.get('run', agent.runId)) this.store.event(agent.runId, 'message', { message: `Shadow Clone could not start a clone for #${task.taskNumber}: ${error.message}` }, true); }
+          if (!this.mayTry(task, agent)) continue;
+          try { made.push(await this.clone(agent.id, task.id, { by: 'Shadow Clone' })); this.tries.delete(task.id); }
+          catch (error) { failed.push({ task: task.taskNumber, error: error.message }); this.failedTry(task, agent, error); }
         }
       }
       return { made, waiting, failed };
     })();
     try { return await this.starting; } finally { this.starting = null; }
+  }
+  // A clone that cannot start (a missing branch, a full drive) is not tried on every change: it waits a minute, then ten, then
+  // stops until the task or its playbook changes, and the agent's chat says it once. A usage limit is not counted here: the
+  // clone's own chat waits for the reset and carries on by itself, like every other chat.
+  get tries() { return (this.retry ||= new Map()); }
+  clock() { return Date.now(); }
+  tryKey(task, agent) { return `${task.updatedAt || ''}|${task.playbook || ''}|${this.desk.memory.shadowOn(agent.projectSlug, task.playbook || taskKind(task))}`; }
+  mayTry(task, agent) {
+    const seen = this.tries.get(task.id);
+    if (!seen || seen.key !== this.tryKey(task, agent)) { this.tries.delete(task.id); return true; }
+    return seen.count < 3 && this.clock() >= seen.nextAt;
+  }
+  failedTry(task, agent, error) {
+    if (/usage limit|rate limit|limit reached|out of usage/i.test(String(error?.message))) return;
+    const key = this.tryKey(task, agent), seen = this.tries.get(task.id), count = seen && seen.key === key ? seen.count + 1 : 1;
+    this.tries.set(task.id, { key, count, nextAt: this.clock() + (count === 1 ? 60_000 : 10 * 60_000) });
+    if (count === 1 && agent.runId && this.store.get('run', agent.runId)) this.store.event(agent.runId, 'message', { message: `Shadow Clone could not start a clone for #${task.taskNumber}: ${error.message} It tries twice more, a minute and then ten minutes later; after that only when the task or its playbook changes.` }, true);
   }
   available() { return process.env.REX_SHADOW_CLONE === '1' || this.store.config().shadowClone === true; }
   requireAvailable() { if (!this.available()) throw new Error('Shadow Clone is not turned on in Rex Desk yet.'); }
@@ -118,7 +137,7 @@ export class ShadowClones {
     const worker = this.store.list('run').find(run => run.role === 'worker' && (run.taskId === task.id || (run.taskIds || []).includes(task.id)) && live(run));
     return worker ? 'a task run' : '';
   }
-  async clone(agentId, taskId, { kind = '', by = 'a manager', caller = null } = {}) {
+  async clone(agentId, taskId, { kind = '', by = 'a manager', caller = null, handOver = false } = {}) {
     this.requireAvailable();
     const parent = this.desk.specialists.get(brainOf(this.store, agentId));
     if (parent.kind === 'main' || !parent.projectSlug) throw new Error(`${parent.name} has no project playbook to clone on.`);
@@ -133,7 +152,8 @@ export class ShadowClones {
     if (waiting.length) throw new Error(`#${task.taskNumber} waits for ${waiting.map(item => `#${item.taskNumber}`).join(', ')}. It gets a clone when that is done.`);
     const working = this.clonesOf(parent.id);
     if (working.some(item => item.shadowTask === task.id)) throw new Error(`A clone is already on #${task.taskNumber}.`);
-    const busy = this.workingOn(task);
+    if (!handOver && task.chatWork?.agentId === parent.id) throw new Error(`${parent.name} itself holds #${task.taskNumber}; it carries on with it. A clone takes it only when it is handed over.`);
+    const busy = this.workingOn(task, handOver ? parent.id : '');
     if (busy) throw new Error(`${busy} is working on #${task.taskNumber} right now. Hand it over with desk_clone_handover instead.`);
     const picked = want;
     const steps = this.desk.memory.playbook(parent.projectSlug, picked).steps;
@@ -174,8 +194,15 @@ export class ShadowClones {
   }
 
   // The original or any other clone takes the task from the step it reached, or from a step given here.
-  async handOver(taskId, toAgentId, { step = '', by = 'a manager', caller = null } = {}) {
+  // newClone: the task goes to a new clone of that agent (also a task the agent itself holds), in the task's folder and branch.
+  async handOver(taskId, toAgentId, { step = '', by = 'a manager', caller = null, newClone = false } = {}) {
     this.requireAvailable();
+    if (newClone) {
+      const parentId = brainOf(this.store, toAgentId), holder = this.store.list('specialist').find(item => item.shadowTask === taskId);
+      if (holder) this.store.put('specialist', holder.id, { ...holder, shadowTask: '', shadowFolder: '', updatedAt: now() });
+      if (step) { const task = this.desk.localTasks.get(taskId), steps = this.desk.memory.playbook(task.projectSlug, task.playbook || 'task').steps; if (!steps.some(item => item.id === step)) throw new Error(`No step "${step}" in this playbook.`); this.desk.localTasks.moveStep(taskId, step, { by, steps }); }
+      return this.clone(parentId, taskId, { by, caller, handOver: true });
+    }
     const task = this.desk.localTasks.get(taskId), target = this.desk.specialists.get(toAgentId);
     this.checkCaller(caller, target);
     if (target.shadowOf && target.shadowTask && target.shadowTask !== task.id) throw new Error(`That clone is on another task. Hand it to a free clone or to the agent.`);
