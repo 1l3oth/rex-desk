@@ -11,6 +11,12 @@ import path from 'node:path';
 // covered, and an address that changes between look-up and connect cannot slip through (the proxy connects to the checked IP).
 // There is no tool to run code in a page or to read or upload a local file.
 
+// Chromium downloads once in the background after the app starts (desktop ensure_browser). A web task started before that
+// finishes, or after the download failed or while offline, gets this plain message in English and Khmer, never Playwright's
+// raw "Executable doesn't exist / run playwright install" error.
+const BROWSER_SETTING_UP = "Rex Desk is still setting up its web browser, which downloads once in the background after the app starts. Please try this web task again in a few minutes. If it keeps failing, the download may be blocked or this computer may be offline; reopen Rex Desk to let it try again.\n\nRex Desk កំពុងរៀបចំកម្មវិធីរុករកបណ្ដាញរបស់វា ដែលទាញយកម្ដងនៅផ្ទៃខាងក្រោយបន្ទាប់ពីកម្មវិធីចាប់ផ្ដើម។ សូមព្យាយាមកិច្ចការបណ្ដាញនេះម្ដងទៀតក្នុងពេលប៉ុន្មាននាទីទៀត។ បើវានៅតែបរាជ័យ ការទាញយកប្រហែលត្រូវបានរារាំង ឬកុំព្យូទ័រនេះគ្មានអ៊ីនធឺណិត សូមបើក Rex Desk ឡើងវិញ ដើម្បីឱ្យវាព្យាយាមម្ដងទៀត។";
+const browserStillInstalling = error => /Executable doesn'?t exist|playwright install|Looks like Playwright|download new browsers/i.test(String(error && error.message));
+
 const blocked = new net.BlockList();
 for (const [address, prefix] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24],
   ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]]) blocked.addSubnet(address, prefix, 'ipv4');
@@ -117,11 +123,19 @@ export class WebBrowsers {
         const chromium = this.launcher || (await import('playwright')).chromium;
         // Its own empty profile, everything through the filter, also this computer's own addresses (<-loopback>), no downloads.
         // WebRTC may only use the proxy, so a page cannot reach the local network over UDP either.
-        const context = await chromium.launchPersistentContext(profile, { headless: true, acceptDownloads: false, proxy: { server: `http://127.0.0.1:${filter.address().port}`, bypass: '<-loopback>' }, args: ['--proxy-bypass-list=<-loopback>', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--webrtc-ip-handling-policy=disable_non_proxied_udp'] });
+        let context;
+        try {
+          context = await chromium.launchPersistentContext(profile, { headless: true, acceptDownloads: false, proxy: { server: `http://127.0.0.1:${filter.address().port}`, bypass: '<-loopback>' }, args: ['--proxy-bypass-list=<-loopback>', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--webrtc-ip-handling-policy=disable_non_proxied_udp'] });
+        } catch (error) {
+          filter.close();
+          throw browserStillInstalling(error) ? new Error(BROWSER_SETTING_UP) : error;
+        }
         const page = context.pages()[0] || await context.newPage();
         return { context, page, filter, profile, blockedLog };
       })();
       this.sessions.set(runId, session);
+      // A start that failed (browser still downloading, offline) is not kept, so the next try after setup finishes works.
+      session.catch(() => { if (this.sessions.get(runId) === session) this.sessions.delete(runId); });
     }
     const ready = await session; this.touch(runId); return ready;
   }
