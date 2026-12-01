@@ -5,7 +5,7 @@
 // A move copies first and switches only after the copy is complete; the old folder stays as a backup the person can delete.
 import { copyFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
-import { constants, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, statfsSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, statfsSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -163,23 +163,57 @@ export async function followMemoryMove({ env = process.env, home = os.homedir(),
   return memoryFolder(env, home);
 }
 
-// The files folder moves at once: copy each part, switch the setting, then remove the old copies.
+// The files folder moves at once: copy each part, switch the setting, then bring over anything written meanwhile and only then
+// remove the old copies. A file is never lost: an old folder is deleted only once every file in it is in the new place.
 export async function moveMedia(store, to) {
   to = settle(to, 'Rex Desk');
   const from = store.filesFolder(), target = path.resolve(String(to || ''));
   if (!to || !path.isAbsolute(String(to))) throw new Error('Pick a full folder path.');
   if (target.toLowerCase() === path.resolve(from).toLowerCase()) throw new Error('That is already where it is.');
   if (inside(target, store.directory) && target.toLowerCase() !== store.directory.toLowerCase()) throw new Error('Pick a folder outside Rex Desk\'s data folder.');
+  // A new place inside one of the folders being moved (like the old place's own uploads folder) would be deleted with it, and an old
+  // folder inside the new one would be copied into itself.
+  for (const folder of MEDIA_FOLDERS) {
+    const old = path.join(from, folder), next = path.join(target, folder);
+    if (inside(target, old)) throw new Error(`That folder is inside the ${folder} folder being moved, so it would be removed with it. Pick a folder outside ${from}. Nothing was moved.`);
+    if (inside(old, next)) throw new Error(`The files would be copied into themselves there. Pick a folder outside ${from}. Nothing was moved.`);
+  }
   for (const folder of MEDIA_FOLDERS) if (existsSync(path.join(target, folder)) && readdirSync(path.join(target, folder)).length) throw new Error(`That folder already has a ${folder} folder with files in it. Pick another one.`);
   mkdirSync(target, { recursive: true });
   for (const folder of MEDIA_FOLDERS) if (existsSync(path.join(from, folder))) await copyAll(path.join(from, folder), path.join(target, folder));
   store.setFilesFolder(target);
   for (const folder of MEDIA_FOLDERS) {
-    const old = path.join(from, folder);
-    // Leave the data folder's own (now unused) folders in place but empty them; remove them anywhere else.
-    try { if (existsSync(old)) { const aside = `${old}.moved-${Date.now()}`; renameSync(old, aside); rmSync(aside, { recursive: true, force: true }); } } catch { /* an open file keeps the old copy; it is harmless */ }
+    const old = path.join(from, folder), next = path.join(target, folder);
+    if (!existsSync(old)) continue;
+    // Set aside first, so nothing new lands in it; a file open elsewhere keeps the old folder where it is (its files still come over).
+    let aside = old; try { const moved = `${old}.moved-${Date.now()}`; renameSync(old, moved); aside = moved; } catch { /* kept in place */ }
+    try {
+      catchUp(aside, next);
+      if (aside !== old && sameFiles(aside, next)) rmSync(aside, { recursive: true, force: true });
+    } catch { /* the old copy stays: harmless, and nothing is lost */ }
+    // A file written to the old place after the switch (by work that started before it) is brought over too, and the old place stays.
+    if (aside !== old && existsSync(old)) { try { catchUp(old, next); } catch { /* stays where it is */ } }
   }
   return target;
+}
+// Copies every file of from that the new place lacks, or holds an older, different copy of. Nothing is deleted here.
+function catchUp(from, to) {
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const source = path.join(from, entry.name), target = path.join(to, entry.name);
+    if (entry.isDirectory()) { mkdirSync(target, { recursive: true }); catchUp(source, target); continue; }
+    if (!entry.isFile()) continue;
+    const here = statSync(source), there = (() => { try { return statSync(target); } catch { return null; } })();
+    if (!there || (there.size !== here.size && here.mtimeMs > there.mtimeMs)) copyFileSync(source, target);
+  }
+}
+// True when every file in from is in to with the same size.
+function sameFiles(from, to) {
+  return readdirSync(from, { withFileTypes: true }).every(entry => {
+    const source = path.join(from, entry.name), target = path.join(to, entry.name);
+    if (entry.isDirectory()) return existsSync(target) && sameFiles(source, target);
+    if (!entry.isFile()) return true;
+    try { return statSync(target).size === statSync(source).size; } catch { return false; }
+  });
 }
 
 // What Settings shows.
