@@ -929,8 +929,10 @@ export class Desk {
     void this.drain(); return this.run(run.id);
   }
   // The main agent adds a project folder the person named: it becomes a source repository in Settings and a project in memory, so it can get its own agent.
-  // by: who asked (the event log names them); change: false adds a new project only and never changes the branches of one that is already there.
-  async addProject(folder, { baseBranch = '', targetBranch = '', by = 'main agent', change = true } = {}) {
+  // by: who asked (the event log names them); change: false adds a new project only and never changes the branches of one that is already there,
+  // except for a manager agent or the project's own agent (agentId). A change that is refused, or names a branch the folder does not have,
+  // says why instead of answering with the old branches as if nothing was asked.
+  async addProject(folder, { baseBranch = '', targetBranch = '', by = 'main agent', change = true, agentId = '' } = {}) {
     const found = await inspectRepository(path.resolve(String(folder || '')));
     const config = this.store.config(), same = item => path.resolve(item.path).toLowerCase() === found.path.toLowerCase();
     let repository = config.repositories.find(same), added = false;
@@ -938,7 +940,12 @@ export class Desk {
       const base = found.git === false ? '' : baseBranch || found.preferredBranch || 'develop';
       repository = this.store.saveConfig({ ...this.store.publicConfig(), repositories: [...config.repositories, { name: found.name, path: found.path, baseBranch: base, targetBranch: targetBranch || base, ...(found.git === false ? { plain: true } : {}) }] }).repositories.find(same);
       this.store.event('', 'repository-added', { name: repository.name, path: repository.path, by }, true); added = true;
-    } else if (change && !repository.plain && ((baseBranch && baseBranch !== repository.baseBranch) || (targetBranch && targetBranch !== repository.targetBranch))) {
+    } else if (!repository.plain && ((baseBranch && baseBranch !== repository.baseBranch) || (targetBranch && targetBranch !== repository.targetBranch))) {
+      const agent = agentId ? this.store.get('specialist', agentId) : null;
+      const ownProject = agent?.projectSlug && this.memory.list().some(item => item.slug === agent.projectSlug && same(item));
+      if (!change && !agent?.manager && !ownProject) throw new Error(`Only the main agent, a manager agent or the agent of ${repository.name} can change its branches. Nothing was changed: it still starts from ${repository.baseBranch} and targets ${repository.targetBranch}.`);
+      const missing = [baseBranch, targetBranch].filter(name => name && !found.branches.some(branch => branch.name === name));
+      if (missing.length) throw new Error(`${repository.name} has no branch named ${[...new Set(missing)].join(' or ')} (here or on its remote). Nothing was changed: it still starts from ${repository.baseBranch} and targets ${repository.targetBranch}.`);
       // Calling it again with branches the person chose updates the repository that is already there.
       const next = { ...repository, baseBranch: baseBranch || repository.baseBranch, targetBranch: targetBranch || baseBranch || repository.targetBranch };
       repository = this.store.saveConfig({ ...this.store.publicConfig(), repositories: config.repositories.map(item => same(item) ? next : item) }).repositories.find(same);
