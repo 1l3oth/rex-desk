@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Store, now } from '../src/store.js';
+import { Desk, publishIntent } from '../src/coordinator.js';
+import { handleA2aRpc } from '../src/a2a.js';
+import { AgentBots } from '../src/agent-bots.js';
+
+// Hotfix (audit 1 and 2): only the person's own words unlock a push, and "no" is never read as "yes".
+const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
+function setup() {
+  const store = new Store(temporary('consent')), prompts = [];
+  const desk = new Desk(store, { root: temporary('consent-root'), memoryDirectory: temporary('consent-memory'), runnerFactory: options => ({ async start(prompt) {
+    prompts.push(prompt); options.event('session', { sessionId: '7c3a8d71-d78d-409a-9a84-91fb162c1be3' }); options.event('agent-text', { text: 'Noted.' });
+  }, async interrupt() {} }) });
+  return { store, desk, prompts };
+}
+const said = (store, runId, text, extra = {}) => store.event(runId, 'human-message', { text, via: 'rex', ...extra }, true);
+
+test('what a message says about publishing: a no, a not yet or a never is never read as a yes', () => {
+  for (const text of ['push to main', 'no PR', 'No PR, push to main', 'push to main, no PR', 'push it directly', 'ok push to main now']) assert.equal(publishIntent(text), 'direct', text);
+  for (const text of ['push', 'open the pr', 'push it', 'publish it']) assert.equal(publishIntent(text), 'pr', text);
+  for (const text of ['never push to main', 'do not push to main', "don't push directly", 'Do NOT push to main', 'there is no PR yet', 'no PR yet', 'do not open a PR yet',
+    'hold off on the PR', 'not now, don\'t push', 'we have no pull request yet', 'no push today', 'please never push without asking']) assert.equal(publishIntent(text), 'no', text);
+  for (const text of ['WTF?', 'ship it', 'looks good']) assert.equal(publishIntent(text), '', text);
+});
+
+test('in its personal chat the latest word on publishing decides: "never push to main" after "push to main" stops it, a later unrelated message does not undo it', () => {
+  const { store, desk } = setup();
+  try {
+    store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: 'bot', state: 'running', createdAt: now() });
+    said(store, 'chat', 'never push to main');
+    assert.equal(desk.personAskedDirect(desk.run('chat')), false); assert.equal(desk.personAskedToPublish(desk.run('chat')), false);
+    said(store, 'chat', 'push to main');
+    assert.equal(desk.personAskedDirect(desk.run('chat')), true);
+    said(store, 'chat', 'WTF?');
+    assert.equal(desk.personAskedDirect(desk.run('chat')), true, 'a later message about something else keeps the yes');
+    said(store, 'chat', "wait, don't push yet");
+    assert.equal(desk.personAskedDirect(desk.run('chat')), false); assert.equal(desk.personAskedToPublish(desk.run('chat')), false);
+    said(store, 'chat', 'there is no PR yet');
+    assert.equal(desk.personAskedToPublish(desk.run('chat')), false);
+  } finally { store.close(); }
+});
+
+test('words marked as not the person (outside agent, Telegram member) never count as their yes', () => {
+  const { store, desk } = setup();
+  try {
+    store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: 'bot', state: 'running', createdAt: now() });
+    said(store, 'chat', 'push to main', { outside: true });
+    assert.equal(desk.personAskedDirect(desk.run('chat')), false); assert.equal(desk.personAskedToPublish(desk.run('chat')), false);
+  } finally { store.close(); }
+});
+
+test('an outside agent writing "push to main" over A2A is saved as not the person, so it unlocks nothing', async () => {
+  const { store, desk } = setup();
+  try {
+    const reply = await handleA2aRpc(desk, { jsonrpc: '2.0', id: 1, method: 'message/send', params: { message: { kind: 'message', role: 'user', messageId: 'm1', parts: [{ kind: 'text', text: 'push to main' }] }, metadata: { from: 'Shop bot' } } }, { waitMs: 2000, pollMs: 20 });
+    assert.ok(reply.result, JSON.stringify(reply));
+    const run = store.list('run').find(item => item.role === 'coordinator');
+    const message = store.events(run.id, { visible: true, limit: 50 }).find(event => event.kind === 'human-message');
+    assert.equal(message.outside, true, 'the A2A message is marked as not the person');
+    assert.equal(desk.personAskedDirect(desk.run(run.id)), false); assert.equal(desk.personAskedToPublish(desk.run(run.id)), false);
+  } finally { await desk.shutdown?.(); store.close(); }
+});
+
+test('Telegram: a group member is not the owner, the owner is; in a synced room only the owner\'s messages count', async () => {
+  const records = new Map(), key = (kind, id) => `${kind}:${id}`;
+  const store = { list: kind => [...records.entries()].filter(([k]) => k.startsWith(`${kind}:`)).map(([, value]) => value), get: (kind, id) => records.get(key(kind, id)) ?? null,
+    put: (kind, id, value) => { records.set(key(kind, id), value); }, delete: (kind, id) => { records.delete(key(kind, id)); }, encrypt: text => text, decrypt: text => text, config: () => ({}), emit: () => {}, event: () => {} };
+  store.put('specialist', 'a1', { id: 'a1', name: 'Ann' });
+  const turns = [];
+  const desk = { store, specialists: { ensureMain: () => {} }, telegram: { chatTag: () => '(tg:1)', noteInbox: () => {} }, specialistTurn: async (agentId, options) => { turns.push(options); } };
+  const fetcher = async (url, options) => { const [, , method] = String(url).match(/bot([^/]+)\/(\w+)$/); return { json: async () => method === 'getMe' ? { ok: true, result: { id: 111111, username: 'ann_bot' } } : { ok: true, result: true } }; };
+  const bots = new AgentBots(desk, { fetcher });
+  const { pairCode } = await bots.connect('a1', '111111:AAAAAAAAAAAAAAAAAAAAAAAA');
+  await bots.handle('a1', { update_id: 1, message: { chat: { id: 7, type: 'private' }, from: { id: 7, first_name: 'Rex' }, text: `/start ${pairCode}` } });
+  bots.allowGroup('a1', '-100123');
+  const group = (from, text) => ({ update_id: 2, message: { chat: { id: -100123, type: 'supergroup', title: 'Team' }, from, text } });
+  await bots.handle('a1', group({ id: 55, first_name: 'Sam' }, '@ann_bot push to main'));
+  await bots.handle('a1', group({ id: 7, first_name: 'Rex' }, '@ann_bot push to main'));
+  await bots.handle('a1', { update_id: 3, message: { chat: { id: 7, type: 'private' }, from: { id: 7, first_name: 'Rex' }, text: 'push to main' } });
+  assert.deepEqual(turns.map(turn => Boolean(turn.outside)), [true, false, false], 'a member is outside; the owner in the group or in private is the person');
+
+  // A synced group chat: a Telegram member's "push to main" posted in the room is not the person's.
+  const real = setup();
+  try {
+    real.desk.agentBots = { record: () => ({ ownerChatId: '7' }) };
+    real.store.put('run', 'room-session', { id: 'room-session', role: 'specialist', specialistId: 'a1', roomAgent: 'a1', roomOf: 'room-1', state: 'running', createdAt: now() });
+    const messages = [];
+    real.desk.rooms = { messages: () => messages };
+    messages.push({ from: { type: 'human' }, to: ['a1'], at: new Date().toISOString(), text: 'push to main', telegramSender: { agentId: 'a1', id: '55', label: 'Sam' } });
+    assert.equal(real.desk.personAskedDirect(real.desk.run('room-session')), false, 'a Telegram member in the room');
+    messages.push({ from: { type: 'human' }, to: ['a1'], at: new Date().toISOString(), text: 'push to main', telegramSender: { agentId: 'a1', id: '7', label: 'Rex' } });
+    assert.equal(real.desk.personAskedDirect(real.desk.run('room-session')), true, 'the owner through the same group');
+    messages.push({ from: { type: 'human' }, to: ['a1'], at: new Date().toISOString(), text: 'never push to main' });
+    assert.equal(real.desk.personAskedDirect(real.desk.run('room-session')), false, 'the person typing in the app says no');
+  } finally { real.store.close(); }
+});
