@@ -273,8 +273,8 @@ export class Specialists {
     return { state: 'idle', label: 'Asleep', runId: personal?.id || sessions[0]?.id || '', warmUntil: warmUntil(personal || sessions[0]), warmTtl: warmFor((personal || sessions[0])?.lastTokens?.cacheTtl || 0) };
   }
   // Lessons the agent learned from the person's corrections. Kept on the agent (newest last, at most 30) and given to it with every turn.
-  // A lesson a Shadow Clone learns is its original's at once, so every twin has it on its next turn (one brain, L199). All
-  // writes go through this one process and are synchronous, so two twins saving at the same moment never overwrite each other.
+  // A lesson a Shadow Clone learns is its original's at once, so every clone has it on its next turn (one brain, L199). All
+  // writes go through this one process and are synchronous, so two clones saving at the same moment never overwrite each other.
   learn(agentId, text, by = 'agent') {
     agentId = brainOf(this.store, agentId);
     if (agentId === 'main') this.ensureMain();

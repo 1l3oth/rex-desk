@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { git, createWorktree, slug as slugOf } from './processes.js';
 import { workFolder } from './work-folder.js';
 
-// Shadow Clone (L199). An agent with many tasks makes one clone per task and they all work at the same time. A clone is a twin:
+// Shadow Clone (L199). An agent with many tasks makes one clone per task and they all work at the same time. A clone is the same agent:
 // the same picture, name, project, rules and memory; only its task differs. It follows the playbook of its task's kind (bug
 // fix, or plan or feature), step by step, in a worktree of its own. When its task is done the clone and its chat are removed;
 // what it learned stays, because a clone never had a memory of its own: every lesson and memory note of a clone is the
@@ -15,7 +15,6 @@ import { workFolder } from './work-folder.js';
 
 const now = () => new Date().toISOString();
 const ACTIVE = ['starting', 'running', 'waiting', 'queued', 'verifying'];
-export const SHADOW_MAX = 3;
 
 // The root agent whose memory a clone uses. An agent that is not a clone is its own.
 export function brainOf(store, agentId) {
@@ -48,7 +47,8 @@ export class ShadowClones {
 
   // The person turns it on for one agent, only after reading the guide (the screen sends guideRead once they pressed
   // "I understand"). Only an agent whose project has the bug fix and feature playbooks (a code project) can have clones.
-  enable(agentId, { on = true, guideRead = false, max } = {}) {
+  // There is no cap: 10 tasks that can start mean 10 clones at once (Rex, L199).
+  enable(agentId, { on = true, guideRead = false } = {}) {
     this.requireAvailable();
     const agent = this.desk.specialists.get(agentId);
     if (agent.shadowOf) throw new Error('A clone cannot have clones of its own.');
@@ -60,7 +60,6 @@ export class ShadowClones {
       if (guideRead && !shadow.guideAt) shadow.guideAt = now();
     }
     shadow.on = Boolean(on);
-    if (max !== undefined) shadow.max = Math.max(1, Math.min(10, Math.round(Number(max) || SHADOW_MAX)));
     const updated = { ...agent, shadow, updatedAt: now() };
     this.store.put('specialist', agent.id, updated); return updated.shadow;
   }
@@ -78,8 +77,6 @@ export class ShadowClones {
     if (waiting.length) throw new Error(`#${task.taskNumber} waits for ${waiting.map(item => `#${item.taskNumber}`).join(', ')}. It gets a clone when that is done.`);
     const working = this.clonesOf(parent.id);
     if (working.some(item => item.shadowTask === task.id)) throw new Error(`A clone is already on #${task.taskNumber}.`);
-    const max = parent.shadow.max || SHADOW_MAX;
-    if (working.length >= max) throw new Error(`${parent.name} already has ${working.length} clones working (most at once: ${max}).`);
     const picked = ['bug', 'feature', 'task'].includes(kind) ? kind : (task.playbook || taskKind(task));
     const steps = this.desk.memory.playbook(parent.projectSlug, picked).steps;
     const id = randomUUID();
@@ -97,7 +94,7 @@ export class ShadowClones {
     return { clone: id, agent: parent.name, task: task.taskNumber, kind: picked, step: this.desk.localTasks.get(task.id).step, folder };
   }
 
-  // Every task in the agent's line that can start now gets a clone, up to the most at once. A task that waits on another one
+  // Every task in the agent's line that can start now gets a clone, all at the same time. A task that waits on another one
   // gets none until that one is done (the sweep runs again when a task finishes).
   async cloneLine(agentId, { by = 'a manager' } = {}) {
     this.requireAvailable();
@@ -106,18 +103,17 @@ export class ShadowClones {
     for (const task of this.desk.localTasks.laneList(parent.id)) {
       if (task.status === 'done' || taken.has(task.id)) continue;
       if (this.desk.localTasks.openBlockers(task).length) { waiting.push(task.taskNumber); continue; }
-      if (this.clonesOf(parent.id).length >= (parent.shadow?.max || SHADOW_MAX)) break;
       made.push(await this.clone(parent.id, task.id, { by }));
     }
     return { made, waiting };
   }
 
-  // Any twin (the original or another clone) takes the task from the step it reached, or from a step given here.
+  // The original or any other clone takes the task from the step it reached, or from a step given here.
   async handOver(taskId, toAgentId, { step = '', by = 'a manager' } = {}) {
     this.requireAvailable();
     const task = this.desk.localTasks.get(taskId), target = this.desk.specialists.get(toAgentId);
     const holder = this.store.list('specialist').find(item => item.shadowTask === task.id);
-    if (holder && brainOf(this.store, holder.id) !== brainOf(this.store, target.id)) throw new Error('Only a twin of the same agent can take it over.');
+    if (holder && brainOf(this.store, holder.id) !== brainOf(this.store, target.id)) throw new Error('Only a clone of the same agent, or the agent itself, can take it over.');
     const steps = this.desk.memory.playbook(target.projectSlug, task.playbook || 'task').steps;
     if (step) { if (!steps.some(item => item.id === step)) throw new Error(`No step "${step}" in this playbook.`); this.desk.localTasks.moveStep(task.id, step, { by, steps }); }
     if (holder && holder.id !== target.id) this.store.put('specialist', holder.id, { ...holder, shadowTask: '', updatedAt: now() });

@@ -8,7 +8,7 @@ import { Store, defaults } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { brainOf, taskKind } from '../src/shadow-clone.js';
 
-// L199 Shadow Clone: twins of an agent, one per task, one shared memory, gone when their task is done. Stub runner only.
+// L199 Shadow Clone: clones of an agent, one per task, one shared memory, gone when their task is done. Stub runner only.
 const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const gitIn = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' });
 function setup({ on = true } = {}) {
@@ -48,7 +48,7 @@ test('Shadow Clone is off until it ships, and an agent needs the short guide rea
   } finally { await done(desk); }
 });
 
-test('a clone is a twin on its own task: same name and project, the bug fix playbook from its first step, its own worktree, told to look for a skill per step', async () => {
+test('a clone is the same agent on its own task: same name and project, the bug fix playbook from its first step, its own worktree, told to look for a skill per step', async () => {
   const { desk, agent, store, turns, root } = setup();
   try {
     desk.shadow.enable(agent.id, { guideRead: true });
@@ -83,10 +83,10 @@ test('one brain: a lesson or memory note one clone saves is there for the origin
   } finally { await done(desk); }
 });
 
-test('a task waiting on another gets no clone until that one is done, and there are never more clones than allowed', async () => {
+test('every task in the line that can start gets a clone at once, and a task waiting on another gets none until that one is done', async () => {
   const { desk, agent } = setup();
   try {
-    desk.shadow.enable(agent.id, { guideRead: true, max: 2 });
+    desk.shadow.enable(agent.id, { guideRead: true });
     const first = await desk.localTasks.create({ title: 'Fix the price rounding bug', project: 'shop', assignee: agent.id });
     const waits = await desk.localTasks.create({ title: 'Add a price history page', project: 'shop', assignee: agent.id, blockedBy: [first.id] });
     const third = await desk.localTasks.create({ title: 'Fix the empty cart crash', project: 'shop', assignee: agent.id });
@@ -94,12 +94,14 @@ test('a task waiting on another gets no clone until that one is done, and there 
     const line = await desk.shadow.cloneLine(agent.id);
     assert.deepEqual(line.made.map(item => item.task).sort(), [first.taskNumber, third.taskNumber].sort(), 'both tasks that can start run at the same time');
     assert.deepEqual(line.waiting, [waits.taskNumber]);
-    const fourth = await desk.localTasks.create({ title: 'Fix the search box', project: 'shop', assignee: agent.id });
-    await assert.rejects(desk.shadow.clone(agent.id, fourth.id), /already has 2 clones working/);
+    for (const title of ['Fix the search box', 'Fix the footer links', 'Fix the menu']) await desk.localTasks.create({ title, project: 'shop', assignee: agent.id });
+    const more = await desk.shadow.cloneLine(agent.id);
+    assert.equal(more.made.length, 3, 'no cap: every task that can start gets its own clone');
+    assert.equal(desk.shadow.clonesOf(agent.id).length, 5);
   } finally { await done(desk); }
 });
 
-test('any twin carries on from the step another reached, and a clone whose task is done goes away with its chat; only unsaved work keeps its folder', async () => {
+test('the agent or any clone carries on from the step another reached, and a clone whose task is done goes away with its chat; only unsaved work keeps its folder', async () => {
   const { desk, agent, store } = setup();
   try {
     desk.shadow.enable(agent.id, { guideRead: true });
@@ -160,5 +162,25 @@ test('only a manager in its own chat can make clones through desk_clone; a task 
     const made = await call('boss-chat', { agent: 'Builder', task: task.taskNumber });
     assert.notEqual(made.isError, true, JSON.stringify(made));
     assert.equal(desk.shadow.clonesOf(agent.id).length, 1);
+  } finally { await done(desk); }
+});
+
+test('a manager sets which playbook a task follows: it starts at that playbook\'s first step, and a change moves it to the new one\'s first step', async () => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js'), { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js'), { createMcp } = await import('../src/mcp.js');
+  const { desk, store } = setup();
+  try {
+    const boss = desk.specialists.create({ name: 'Boss', projectSlug: 'shop' }); desk.specialists.setManager(boss.id, true);
+    store.put('run', 'boss-chat', { id: 'boss-chat', role: 'specialist', specialistId: boss.id, state: 'running', createdAt: new Date().toISOString() });
+    const server = createMcp(desk, { role: 'specialist', runId: 'boss-chat' }), client = new Client({ name: 'test', version: '1' });
+    const [here, there] = InMemoryTransport.createLinkedPair(); await Promise.all([server.connect(there), client.connect(here)]);
+    try {
+      const made = await client.callTool({ name: 'desk_create_task', arguments: { title: 'Coupon total is wrong', playbook: 'bug', status: 'backlog' } });
+      assert.notEqual(made.isError, true, JSON.stringify(made));
+      const task = store.list('task').find(item => item.title === 'Coupon total is wrong');
+      assert.equal(task.playbook, 'bug'); assert.equal(task.step, 'find-cause');
+      const changed = await client.callTool({ name: 'desk_update_task', arguments: { taskId: task.taskNumber, playbook: 'feature' } });
+      assert.notEqual(changed.isError, true, JSON.stringify(changed));
+      assert.equal(store.get('task', task.id).playbook, 'feature'); assert.equal(store.get('task', task.id).step, 'plan');
+    } finally { await client.close(); }
   } finally { await done(desk); }
 });

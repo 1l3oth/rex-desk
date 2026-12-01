@@ -415,13 +415,14 @@ export function createMcp(desk, scope) {
       return desk.telegram.sendFromAgent(agentId, author(), input.text, { runId: scope.runId || '', tag: input.tag || '' });
     });
   tool('desk_create_task', 'Create a Rex Desk task (kept here, not in a tracker): for personal projects, work the person describes in chat, or a piece you split off your own task. Returns its number, like #L4. Only when the person wants the work tracked as a task: when they just ask you to do something, do it in the chat without a task. Ask the person before creating more than three at once.',
-    { title: z.string().min(1).max(200), description: z.string().max(20000).optional(), project: z.string().optional().describe('Project slug from desk_memory index. Defaults to your own project.'), status: z.enum(['backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done']).optional(), priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(), dueDate: z.string().optional().describe('YYYY-MM-DD'), tags: z.array(z.string()).optional(), checklist: z.array(z.string()).optional(), parentTaskId: z.string().optional(), blockedBy: z.array(z.string()).optional(), assignTo: z.string().optional().describe('Agent name or handle.') },
+    { title: z.string().min(1).max(200), description: z.string().max(20000).optional(), project: z.string().optional().describe('Project slug from desk_memory index. Defaults to your own project.'), status: z.enum(['backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done']).optional(), priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(), playbook: z.enum(['task', 'bug', 'feature']).optional().describe('Which playbook the task follows: bug (bug fix), feature (plan or new feature) or task (everyday, the default). Pick it from what the task is.'), dueDate: z.string().optional().describe('YYYY-MM-DD'), tags: z.array(z.string()).optional(), checklist: z.array(z.string()).optional(), parentTaskId: z.string().optional(), blockedBy: z.array(z.string()).optional(), assignTo: z.string().optional().describe('Agent name or handle.') },
     async input => whole(async () => { requireEnglish(input.title, 'the title');
       // Task order: the same check as every other change, on a stand-in for the new task, before it is made.
       const owner = input.assignTo ? desk.localTasks.agentId(input.assignTo) : '';
       const { me, manager, plan } = planFor({ local: true, id: '', taskNumber: '', status: input.status || 'todo', priority: input.priority || 'normal', blockedBy: [] }, { assignee: owner || undefined, via: 'create' });
       let task = await desk.localTasks.create({ ...input, project: input.project || agentOf()?.projectSlug || '', assignee: input.assignTo }, { by: author() });
       task = applyPlan(task, plan, me);
+      if (input.playbook) task = desk.localTasks.moveStep(task.id, desk.memory.playbook(task.projectSlug, input.playbook).steps[0]?.id || '', { by: author(), steps: desk.memory.playbook(task.projectSlug, input.playbook).steps });
       const giverId = scope.runId ? desk.team.agentOf(scope.runId) : '', worker = task.assignee ? desk.store.get('specialist', task.assignee) : null;
       // Assigned by an agent to another agent: handed over and reported back, unless parked in Backlog or already done. When it is
       // not the worker's turn yet, the handoff waits and starts by itself once the task reaches the front of its line.
@@ -431,11 +432,12 @@ export function createMcp(desk, scope) {
       await desk.assignTask({ specialistId: worker.id, taskId: task.id, giverRunId: scope.runId, wait: waits }).catch(error => desk.store.event(scope.runId, 'error', { message: `Handing #${task.taskNumber} over failed: ${error.message}` }));
       return waits ? { ...desk.store.get('task', task.id), queued: queuedNote(task, worker.id) } : desk.store.get('task', task.id); }));
   tool('desk_update_task', 'Change a Rex Desk task: status, title, description, priority, due date, tags, checklist (send the whole list with done flags), assignee, blockers, or add a comment. Done is refused while a blocker or subtask is open unless force is true. Tracker tasks change only through their tracker.',
-    { taskId: z.string().describe('Task id or number, like L4.'), title: z.string().max(200).optional(), description: z.string().max(20000).optional(), status: z.enum(['backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done']).optional(), priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(), dueDate: z.string().optional(), tags: z.array(z.string()).optional(), checklist: z.array(z.object({ text: z.string(), done: z.boolean() })).optional(), blockedBy: z.array(z.string()).optional(), assignTo: z.string().optional(), comment: z.string().max(4000).optional(), force: z.boolean().optional() },
+    { taskId: z.string().describe('Task id or number, like L4.'), title: z.string().max(200).optional(), description: z.string().max(20000).optional(), status: z.enum(['backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done']).optional(), priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(), playbook: z.enum(['task', 'bug', 'feature']).optional().describe('Which playbook the task follows: bug (bug fix), feature (plan or new feature) or task (everyday, the default). Pick it from what the task is.'), dueDate: z.string().optional(), tags: z.array(z.string()).optional(), checklist: z.array(z.object({ text: z.string(), done: z.boolean() })).optional(), blockedBy: z.array(z.string()).optional(), assignTo: z.string().optional(), comment: z.string().max(4000).optional(), force: z.boolean().optional() },
     input => { const { taskId, assignTo, force, ...rest } = input; const change = { ...rest, ...(assignTo !== undefined ? { assignee: assignTo } : {}) };
       // Checked first (owner, giver, start, new place), then saved; a refusal leaves the task as it was.
       const before = desk.localTasks.get(taskId), { me, plan } = planFor(before, change);
-      const updated = desk.localTasks.update(taskId, change, { by: author(), force });
+      let updated = desk.localTasks.update(taskId, change, { by: author(), force });
+      if (input.playbook && input.playbook !== (before.playbook || 'task')) { const steps = desk.memory.playbook(updated.projectSlug, updated.playbook).steps; updated = desk.localTasks.moveStep(updated.id, steps[0]?.id || '', { by: author(), steps }); }
       const done = applyPlan(updated, plan, me);
       kick(before.assignee, done.assignee);
       return done; });
@@ -529,20 +531,20 @@ export function createMcp(desk, scope) {
         ...(desk.localTasks.openBlockers(task).length ? { waitsOn: desk.localTasks.openBlockers(task).map(item => `#${item.taskNumber}`) } : {}) };
     }) };
   };
-  // Shadow Clone (L199): a manager makes one twin of an agent per task, and they work at the same time. Only a manager (or Rex
+  // Shadow Clone (L199): a manager makes one clone of an agent per task, and they work at the same time. Only a manager (or Rex
   // Agent) in its own chat or room session may: a task run reads tracker text and could be steered. Refused while it is off.
   const cloneCaller = () => {
     const run = callerRun(); if (!run || run.role === 'worker') return '';
     const id = orderCaller(); return orderManager(id) ? id : '';
   };
-  tool('desk_clone', 'Shadow Clone: make a twin of an agent for a task (or one for every task in its line that can start), so they work at the same time. The twin has the same memory and rules, follows the bug fix or plan or feature playbook of the task, and removes itself when the task is done. A task waiting on another gets no twin until that one is done. Managers only, and only for an agent the person turned Shadow Clone on for.',
+  tool('desk_clone', 'Shadow Clone: make a clone of an agent for a task (or one for every task in its line that can start), so they work at the same time. The clone has the same memory and rules, follows the bug fix or plan or feature playbook of the task, and removes itself when the task is done. A task waiting on another gets no clone until that one is done. Managers only, and only for an agent the person turned Shadow Clone on for.',
     { agent: z.string().min(1).describe('Agent name or handle.'), task: z.string().optional().describe('Task number (like L204). Leave out to clone for every task in its line that can start.'), kind: z.enum(['bug', 'feature', 'task']).optional().describe('bug, feature or task; leave out to tell from the task.') },
     async input => {
       if (!cloneCaller()) throw new Error('Only a manager agent or Rex Agent, in its own chat, can make clones.');
       const agent = findAgent(input.agent);
       return input.task ? desk.shadow.clone(agent.id, findTask(input.task).id, { kind: input.kind, by: desk.store.get('specialist', cloneCaller())?.name || 'Rex Agent' }) : desk.shadow.cloneLine(agent.id, { by: desk.store.get('specialist', cloneCaller())?.name || 'Rex Agent' });
     });
-  tool('desk_clone_handover', 'Shadow Clone: hand a task to another twin of the same agent (the original or another clone), from the step it reached or from a step you name. Nothing starts again from zero. Managers only.',
+  tool('desk_clone_handover', 'Shadow Clone: hand a task to another clone of the same agent (the original or another clone), from the step it reached or from a step you name. Nothing starts again from zero. Managers only.',
     { task: z.string().min(1), to: z.string().min(1).describe('Agent name, handle or clone id.'), step: z.string().optional().describe('Step id to carry on from; leave out for the step it reached.') },
     async input => {
       if (!cloneCaller()) throw new Error('Only a manager agent or Rex Agent, in its own chat, can hand clone work over.');

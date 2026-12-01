@@ -51,7 +51,8 @@ const hashOf = view => `#/${view.type}${view.id ? `/${encodeURIComponent(view.id
 // "Load earlier messages" and "Show in chat" of an old pin raise ui.historyLimit to ask for more.
 const FIRST_PAGE = 60;
 const historyQuery = runId => `?limit=${(ui?.historyLimit?.[runId]) || FIRST_PAGE}`;
-function viewFromHash() { const match = /^#\/([a-z]+)(?:\/(.+))?$/.exec(location.hash); return match && SCREENS.includes(match[1]) ? { type: match[1], id: match[2] ? decodeURIComponent(match[2]) : '' } : null; }
+// The Work page is gone (L199): an old #/work address opens Tasks.
+function viewFromHash() { const match = /^#\/([a-z]+)(?:\/(.+))?$/.exec(location.hash.replace(/^#\/work(?=$|\/)/, '#/tasks')); return match && SCREENS.includes(match[1]) ? { type: match[1], id: match[2] ? decodeURIComponent(match[2]) : '' } : null; }
 function savedView() { try { const view = JSON.parse(localStorage.getItem('rex-desk-view') || 'null'); return view && SCREENS.includes(view.type) ? { type: view.type, id: String(view.id || '') } : null; } catch { return null; } }
 // Task states that count as open on the Team tab. Defined before the first render (the top-level await refresh), which can draw it.
 const TEAM_OPEN = new Set(['queued', 'working', 'needs-manager']);
