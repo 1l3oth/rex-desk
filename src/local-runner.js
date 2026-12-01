@@ -9,7 +9,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 // The tools a local agent is given: knowing the agents, chats and tasks, the shared memory, acting for the person, and
 // handing real work on. Anything else (files, shells, browsers) is Claude Code's job.
 export const LIGHT_TOOLS = ['desk_specialists', 'desk_memory', 'desk_memory_note', 'desk_tasks', 'desk_task', 'desk_rooms_all', 'desk_room_history',
-  'desk_room_create', 'desk_room_say', 'desk_agent_say', 'desk_background', 'desk_learn_person'];
+  'desk_room_create', 'desk_room_say', 'desk_agent_say', 'desk_background', 'desk_learn_person', 'desk_report_to_orbit'];
 const ROUNDS = 6, CONTEXT = 12288;
 
 export class LocalRunner {
@@ -134,6 +134,7 @@ export function lightSystem({ name, about = '', person = '', voice = false, repo
     report ? 'Just before the newest message you get a report of what Rex Desk holds right now. Answer questions about agents, chats, tasks and what is waiting from that report, not from your earlier replies. Never guess or make up names: if something is not in it, look it up with a tool.' : 'You do not know which agents, group chats, tasks or notes exist until you look them up. For any question about them, call the tool first and answer only from what it returns. Never guess or make up names.',
     'Agents: desk_specialists. Group chats: desk_rooms_all and desk_room_history. Tasks: desk_tasks. Shared notes: desk_memory.',
     'To act for the person: desk_room_create makes a group chat, desk_room_say posts in one as them, desk_agent_say writes to an agent as them.',
+    'A Rex Desk bug or feature request from the person: file it with desk_report_to_orbit; if Orbit is not connected, guide them through the steps it gives, one at a time.',
     'For real work on code, files or the web, hand it on with desk_background and say you are on it; do not try it yourself.',
     voice ? 'The person hears you (Voice mode): one to three spoken sentences, no lists or code.' : '',
     person ? `About the person:\n${person}` : '',

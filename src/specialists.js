@@ -31,6 +31,8 @@ export function inHours(hours, date = new Date()) {
   return at >= start ? hours.days.includes(date.getDay()) : at < end && hours.days.includes((date.getDay() + 6) % 7);
 }
 const cleanLoop = loop => ({ ...(loop.hours !== undefined ? { hours: cleanHours(loop.hours) } : {}), ...(loop.on !== undefined ? { on: Boolean(loop.on) } : {}), ...(loop.every !== undefined ? { every: LOOP_EVERY.includes(Number(loop.every)) ? Number(loop.every) : 60 } : {}), ...(loop.prompt !== undefined ? { prompt: String(loop.prompt || '').slice(0, 2000) } : {}) });
+// L220: every agent knows how Rex Desk bugs and feature requests reach Orbit.
+export const REPORT_RULE = `When the person reports a problem with Rex Desk or asks for a Rex Desk feature, or you hit a Rex Desk bug yourself, file it in Orbit with desk_report_to_orbit, in the format of the rex-report-to-orbit skill (${skillFile('rex-report-to-orbit')}). If Orbit is not connected, it tells you the steps to guide the person through, one at a time.`;
 export const ELI5_RULE = `When you explain how something works, why something broke or what a choice means (anything longer than a few lines), use the rex-eli5 skill: read ${skillFile('rex-eli5')} and follow it.`;
 // After each code change the person gets a page of it to read and OK (Settings, Agents, "Show code changes after each change").
 // With a code reviewer on the team the page waits for the reviewer's approval; without one it goes to the person at once.
