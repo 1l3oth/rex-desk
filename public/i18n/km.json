@@ -3173,5 +3173,22 @@
  "Playbooks: the steps each kind of task goes through": "Playbook: ជំហានដែលកិច្ចការនីមួយៗឆ្លងកាត់",
  "Which playbook": "Playbook មួយណា",
  "Sites this task may use": "គេហទំព័រដែលកិច្ចការនេះអាចប្រើ",
- "None yet. When the task needs a site, it asks you in Needs you.": "មិនទាន់មានទេ។ ពេលកិច្ចការត្រូវការគេហទំព័រ វានឹងសួរអ្នកក្នុង \"ត្រូវការអ្នក\"។"
+ "None yet. When the task needs a site, it asks you in Needs you.": "មិនទាន់មានទេ។ ពេលកិច្ចការត្រូវការគេហទំព័រ វានឹងសួរអ្នកក្នុង \"ត្រូវការអ្នក\"។",
+ "{0}, clone on #{1}": "{0}, ក្លូនលើ #{1}",
+ "{0}, clone": "{0}, ក្លូន",
+ "{0} itself": "{0} ផ្ទាល់",
+ "Shadow Clone": "Shadow Clone",
+ "Every agent on this playbook clones itself, one clone per task that can start, all at the same time.": "ភ្នាក់ងារគ្រប់រូបលើ Playbook នេះក្លូនខ្លួនឯង មួយក្លូនក្នុងមួយកិច្ចការដែលអាចចាប់ផ្ដើមបាន ទាំងអស់ក្នុងពេលតែមួយ។",
+ "Needs a code project.": "ត្រូវការគម្រោងកូដ។",
+ "No task: it goes away soon.": "គ្មានកិច្ចការទេ៖ វានឹងបាត់ក្នុងពេលឆាប់ៗ។",
+ "Hand back to {0}": "ប្រគល់ត្រឡប់ទៅ {0}",
+ "Clone of {0}": "ក្លូនរបស់ {0}",
+ "Before you turn on Shadow Clone": "មុនពេលអ្នកបើក Shadow Clone",
+ "Every agent on this playbook clones itself, one clone per task that can start, all at the same time. Each clone works in its own folder.": "ភ្នាក់ងារគ្រប់រូបលើ Playbook នេះក្លូនខ្លួនឯង មួយក្លូនក្នុងមួយកិច្ចការដែលអាចចាប់ផ្ដើមបាន ទាំងអស់ក្នុងពេលតែមួយ។ ក្លូននីមួយៗធ្វើការក្នុងថតផ្ទាល់ខ្លួន។",
+ "Clones share the agent's own memory. A lesson one learns from a review reaches all of them at once.": "ក្លូនចែករំលែកការចងចាំរបស់ភ្នាក់ងារ។ មេរៀនដែលក្លូនមួយរៀនពីការពិនិត្យ នឹងទៅដល់ក្លូនទាំងអស់ភ្លាមៗ។",
+ "Each clone works the steps of this playbook, one at a time.": "ក្លូននីមួយៗធ្វើតាមជំហាននៃ Playbook នេះ ម្ដងមួយជំហាន។",
+ "When its task is done, the clone and its chat are gone for good. Only the agent stays, with everything learned.": "ពេលកិច្ចការរួចរាល់ ក្លូន និងការជជែករបស់វានឹងបាត់ជារៀងរហូត។ មានតែភ្នាក់ងារនៅដដែល ជាមួយអ្វីៗដែលបានរៀន។",
+ "Work that was never pushed is kept: its folder stays, and the agent's chat says where.": "ការងារដែលមិនទាន់បាន push ត្រូវបានរក្សាទុក៖ ថតរបស់វានៅដដែល ហើយការជជែករបស់ភ្នាក់ងារប្រាប់ថានៅឯណា។",
+ "I understand, turn it on": "ខ្ញុំយល់ហើយ បើកវា",
+ "Handed back.": "បានប្រគល់ត្រឡប់វិញ។"
 }

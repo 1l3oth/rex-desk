@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { shadowSwitchHtml } from './chat-shadow.js';
 
 // The playbook track: where a task stands in its project's playbook. Built once here and reused in the Playbook page, and
 // later in the island, the chat header and the task card, so the look is the same everywhere. It shows step names in full
@@ -193,6 +194,7 @@ export function playbookView(ctx, slug, playbook, rulesHtml = '') {
     <ol class="pbp-cards">${steps.map(card).join('')}</ol>
     ${steps.length && !anyTasks ? `<p class="pbp-none">${esc(t`No tasks are on this playbook yet.`)}</p>` : ''}
     ${example}
+    ${shadowSwitchHtml(ctx, slug, playbook)}
     <div class="pbp-foot"><button type="button" class="btn small" data-pb-act="edit">${t`Edit steps`}</button>${playbook && playbook.source === 'default' ? `<span class="pbp-src">${esc(t`Default track; no steps saved yet.`)}</span>` : ''}</div>
     ${rulesHtml ? `<details class="pbp-rules"><summary>${t`Work rules`}</summary><div class="md">${rulesHtml}</div></details>` : ''}
   </div>`;
