@@ -213,8 +213,8 @@ export class Reports {
   }
   stepOf(taskId, books) {
     const task = taskId && this.store.get('task', taskId); if (!task?.local) return null;
-    const slug = task.projectSlug || '';
-    if (!books.has(slug)) books.set(slug, this.desk.memory.playbook(slug).steps || []);
+    const slug = `${task.projectSlug || ''}\u0000${task.playbook || 'task'}`;
+    if (!books.has(slug)) books.set(slug, this.desk.memory.playbook(task.projectSlug || '', task.playbook).steps || []);
     const step = this.desk.localTasks.taskStep(task, books.get(slug));
     return step.found ? { name: step.name, index: step.index, total: step.total, done: task.status === 'done' } : null;
   }

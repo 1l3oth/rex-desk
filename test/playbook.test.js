@@ -98,3 +98,29 @@ test('adding a playbook leaves the workflow rules and other project data untouch
   assert.match(memory.readDoc('shop'), /Keep commits small/);
   assert.equal(memory.playbook('shop').steps.length, 3);
 });
+
+// L199: a code project has a playbook for each kind of task, and the Playbooks page lists every playbook of every project.
+test('a code project has an everyday, a bug fix and a plan or feature playbook; a non-code folder has only its everyday one', () => {
+  const root = temporary('pb-kinds'), home = temporary('pb-kinds-home'), memory = new Memory(home);
+  project(root, 'shop', { 'package.json': JSON.stringify({ name: 'shop', dependencies: { react: '1' } }) });
+  const docs = path.join(root, 'docs'); mkdirSync(docs, { recursive: true }); writeFileSync(path.join(docs, 'README.md'), 'A notes folder for the team, updated often.');
+  memory.scan({ roots: [root], folders: [docs] });
+  const bug = memory.playbook('shop', 'bug');
+  assert.equal(bug.kind, 'bug'); assert.equal(bug.source, 'default');
+  assert.deepEqual(bug.steps.map(step => step.name), ['Find cause', 'Fix', 'Review', 'Share lesson', 'Report', 'Pull request', 'PR review', 'Merge'], 'Rex\'s drawing, in order');
+  assert.equal(bug.steps.find(step => step.name === 'PR review').owner, 'reviewer');
+  assert.deepEqual(memory.playbook('shop', 'feature').steps.map(step => step.name).slice(0, 3), ['Plan', 'Your OK', 'Build']);
+  assert.equal(memory.playbook('shop').kind, 'task', 'the everyday one stays the default');
+  assert.equal(memory.playbook('docs', 'bug').kind, 'task', 'a folder that is not code has no bug fix playbook');
+  assert.throws(() => memory.setPlaybook('docs', PLAYBOOK_TRACKS.bug, { kind: 'bug' }), /Only a code project/);
+  // Each kind saves on its own: editing the bug fix one leaves the everyday one alone.
+  memory.setPlaybook('shop', [{ name: 'Find cause' }, { name: 'Fix' }, { name: 'Check' }], { kind: 'bug' });
+  assert.deepEqual(memory.playbook('shop', 'bug').steps.map(step => step.name), ['Find cause', 'Fix', 'Check']);
+  assert.equal(memory.playbook('shop').source, 'default');
+  assert.ok(existsSync(path.join(home, 'playbooks', 'shop--bug.json')) && !existsSync(path.join(home, 'playbooks', 'shop.json')));
+  const list = memory.playbooks();
+  assert.deepEqual(list.filter(item => item.slug === 'shop').map(item => [item.kind, item.source]), [['task', 'default'], ['bug', 'saved'], ['feature', 'default']]);
+  assert.deepEqual(list.filter(item => item.slug === 'docs').map(item => item.kind), ['task']);
+  memory.clearPlaybook('shop', 'bug');
+  assert.equal(memory.playbook('shop', 'bug').source, 'default');
+});

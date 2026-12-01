@@ -68,7 +68,33 @@ export const PLAYBOOK_TRACKS = {
     { name: 'Deliver', owner: 'agent', doneWhen: 'delivered to you', signal: 'owner' },
   ],
 };
-export const PLAYBOOK_TRACK_LABELS = { general: 'Solo', code: 'Team (code)', noncode: 'Not code' };
+export const PLAYBOOK_TRACK_LABELS = { general: 'Solo', code: 'Team (code)', noncode: 'Not code', bug: 'Bug fix', feature: 'Plan or feature' };
+// A code project has one playbook for each kind of task (L199): the everyday one ("task"), one for a bug fix and one for a
+// plan or new feature. The bug fix track is Rex's drawing: find the real cause, fix with review side by side until it is OK,
+// share the lesson with every agent of the project, report, pull request, its review (changes go back to Fix), merge.
+export const PLAYBOOK_KINDS = ['task', 'bug', 'feature'];
+export const PLAYBOOK_KIND_LABELS = { task: 'Everyday task', bug: 'Bug fix', feature: 'Plan or feature' };
+PLAYBOOK_TRACKS.bug = [
+  { name: 'Find cause', owner: 'agent', doneWhen: 'the real cause is found and shown', signal: 'owner' },
+  { name: 'Fix', owner: 'agent', doneWhen: 'the fix is in and the tests pass', signal: 'tests' },
+  { name: 'Review', owner: 'reviewer', doneWhen: 'the reviewer says OK; changes go back to Fix', signal: 'review' },
+  { name: 'Share lesson', owner: 'agent', doneWhen: 'what was learned is in the project memory for every agent', signal: 'owner' },
+  { name: 'Report', owner: 'agent', doneWhen: 'you have a short report of the cause and the fix', signal: 'owner' },
+  { name: 'Pull request', owner: 'agent', doneWhen: 'the pull request is open', signal: 'publish' },
+  { name: 'PR review', owner: 'reviewer', doneWhen: 'the pull request is approved; changes go back to Fix', signal: 'review' },
+  { name: 'Merge', owner: 'you', doneWhen: 'it is merged', signal: 'answered' },
+];
+PLAYBOOK_TRACKS.feature = [
+  { name: 'Plan', owner: 'agent', doneWhen: 'the plan is written down', signal: 'owner' },
+  { name: 'Your OK', owner: 'you', doneWhen: 'you approve the plan', signal: 'answered' },
+  { name: 'Build', owner: 'agent', doneWhen: 'it is built and the tests pass', signal: 'tests' },
+  { name: 'Review', owner: 'reviewer', doneWhen: 'the reviewer says OK; changes go back to Build', signal: 'review' },
+  { name: 'Share lesson', owner: 'agent', doneWhen: 'what was learned is in the project memory for every agent', signal: 'owner' },
+  { name: 'Report', owner: 'agent', doneWhen: 'you have a short report with screenshots', signal: 'owner' },
+  { name: 'Pull request', owner: 'agent', doneWhen: 'the pull request is open and reviewed', signal: 'publish' },
+  { name: 'Merge', owner: 'you', doneWhen: 'it is merged', signal: 'answered' },
+];
+const playbookKind = kind => PLAYBOOK_KINDS.includes(String(kind || '')) ? String(kind) : 'task';
 export const PLAYBOOK_LIMITS = { min: 3, max: 8 };
 // A short, stable id for a step, made from its name, kept unique within one playbook, so a rename never loses a task's place.
 const stepId = (name, taken) => {
@@ -341,23 +367,41 @@ export class Memory {
   }
   // A project's playbook steps: the saved ones, or the default track when none is saved. Nothing is written until the
   // person or a manager edits it, so an unseen project still shows a working track.
-  playbook(slug) {
+  // kind: which of the project's playbooks (PLAYBOOK_KINDS). Only a code project has the bug fix and feature ones; any
+  // other asks for one get the project's everyday playbook.
+  playbookFile(name, kind) { return this.file('playbooks', kind === 'task' ? `${name}.json` : `${name}--${kind}.json`); }
+  playbook(slug, kind = 'task') {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
+    kind = playbookKind(kind); if (kind !== 'task' && this.playbookKind(name) !== 'code') kind = 'task';
     let saved = null;
-    if (name) try { saved = JSON.parse(readFileSync(this.file('playbooks', `${name}.json`), 'utf8')); } catch { saved = null; }
+    if (name) try { saved = JSON.parse(readFileSync(this.playbookFile(name, kind), 'utf8')); } catch { saved = null; }
     if (saved && Array.isArray(saved.steps) && saved.steps.length) {
       const taken = new Set(saved.steps.map(step => String(step?.id || '')).filter(Boolean));
       const steps = saved.steps.map(step => ({ id: step?.id ? String(step.id) : stepId(step?.name, taken), name: String(step?.name || ''), owner: String(step?.owner || 'agent'), doneWhen: String(step?.doneWhen || ''), signal: STEP_SIGNAL_SET.has(step?.signal) ? String(step.signal) : 'owner' }));
-      return { slug: name, source: 'saved', track: saved.track || this.playbookKind(name), updatedAt: saved.updatedAt || '', steps };
+      return { slug: name, kind, source: 'saved', track: kind === 'task' ? saved.track || this.playbookKind(name) : kind, updatedAt: saved.updatedAt || '', steps };
     }
-    const kind = this.playbookKind(name), taken = new Set();
-    return { slug: name, source: 'default', track: kind, steps: PLAYBOOK_TRACKS[kind].map(step => ({ id: stepId(step.name, taken), ...step })) };
+    const track = kind === 'task' ? this.playbookKind(name) : kind, taken = new Set();
+    return { slug: name, kind, source: 'default', track, steps: PLAYBOOK_TRACKS[track].map(step => ({ id: stepId(step.name, taken), ...step })) };
+  }
+  // Every playbook there is: for each project, its everyday one, and for a code project its bug fix and feature ones too.
+  playbooks() {
+    const out = [];
+    for (const project of this.list()) {
+      const kinds = this.playbookKind(project.slug) === 'code' ? PLAYBOOK_KINDS : ['task'];
+      for (const kind of kinds) {
+        const book = this.playbook(project.slug, kind);
+        out.push({ slug: project.slug, kind, label: PLAYBOOK_KIND_LABELS[kind], source: book.source, track: book.track, steps: book.steps.map(step => step.name), updatedAt: book.updatedAt || '' });
+      }
+    }
+    return out;
   }
   // Set (or replace) a project's playbook steps. 3 to 8 steps, each with a name; an owner ("you" for the person) and a
   // "done when" line are optional. A step id is kept so a rename never loses a task's place.
-  setPlaybook(slug, steps, { by = 'agent' } = {}) {
+  setPlaybook(slug, steps, { by = 'agent', kind = 'task' } = {}) {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
     if (!name || !this.list().some(item => item.slug === name)) throw new Error(`No project "${slug}" in memory.`);
+    kind = playbookKind(kind);
+    if (kind !== 'task' && this.playbookKind(name) !== 'code') throw new Error(`Only a code project has a ${PLAYBOOK_KIND_LABELS[kind].toLowerCase()} playbook.`);
     if (!Array.isArray(steps)) throw new Error('Give the steps as a list.');
     const cleaned = steps.map(step => ({
       id: String(step?.id || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 32),
@@ -369,15 +413,16 @@ export class Memory {
     if (cleaned.length < PLAYBOOK_LIMITS.min || cleaned.length > PLAYBOOK_LIMITS.max) throw new Error(`A playbook has ${PLAYBOOK_LIMITS.min} to ${PLAYBOOK_LIMITS.max} steps.`);
     const taken = new Set();
     const finalSteps = cleaned.map(step => ({ ...step, id: step.id && !taken.has(step.id) ? (taken.add(step.id), step.id) : stepId(step.name, taken) }));
-    const record = { track: this.playbookKind(name), steps: finalSteps, updatedAt: now(), by: String(by).slice(0, 40) };
-    atomic(this.file('playbooks', `${name}.json`), JSON.stringify(record, null, 2));
-    return { saved: true, slug: name, track: record.track, steps: finalSteps };
+    const record = { track: kind === 'task' ? this.playbookKind(name) : kind, steps: finalSteps, updatedAt: now(), by: String(by).slice(0, 40) };
+    atomic(this.playbookFile(name, kind), JSON.stringify(record, null, 2));
+    return { saved: true, slug: name, kind, track: record.track, steps: finalSteps };
   }
   // Remove a project's saved steps, so it falls back to its default track.
-  clearPlaybook(slug) {
+  clearPlaybook(slug, kind = 'task') {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
-    rmSync(this.file('playbooks', `${name}.json`), { force: true });
-    return { cleared: true, slug: name };
+    kind = playbookKind(kind);
+    rmSync(this.playbookFile(name, kind), { force: true });
+    return { cleared: true, slug: name, kind };
   }
   setUser(text) {
     this.ensure();

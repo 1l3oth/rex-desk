@@ -377,7 +377,7 @@ export class Desk {
       }
       if (!live || seen.has(taskId)) continue;
       seen.add(taskId);
-      const steps = this.memory.playbook(task.projectSlug || '').steps, cur = this.localTasks.taskStep(task, steps);
+      const steps = this.memory.playbook(task.projectSlug || '', task.playbook).steps, cur = this.localTasks.taskStep(task, steps);
       let stepId = cur.found ? cur.id : '';
       if (!stepId && steps.length) { const owned = steps.find(step => this.stepOwnerIs(step, agentId)); stepId = (owned || steps[0]).id; }
       out.push({ runId: run.id, taskId, agentId, title: String(task.title || ''), number: task.taskNumber || '', projectSlug: task.projectSlug || '',
@@ -397,8 +397,8 @@ export class Desk {
     const books = new Map(), out = {};
     for (const task of this.store.list('task')) {
       if (!task.local) continue;
-      const slug = task.projectSlug || '';
-      if (!books.has(slug)) books.set(slug, this.memory.playbook(slug).steps || []);
+      const slug = `${task.projectSlug || ''}\u0000${task.playbook || 'task'}`;
+      if (!books.has(slug)) books.set(slug, this.memory.playbook(task.projectSlug || '', task.playbook).steps || []);
       const steps = books.get(slug); if (!steps.length) continue;
       out[task.id] = [steps.length, this.localTasks.taskStep(task, steps).index, task.status === 'done' ? 1 : 0];
     }
@@ -2390,7 +2390,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
   enterTrack(taskId, by = 'started') {
     const task = taskId && this.store.get('task', taskId);
     if (!task?.local || task.step) return;
-    const steps = this.memory.playbook(task.projectSlug || '').steps;
+    const steps = this.memory.playbook(task.projectSlug || '', task.playbook).steps;
     if (steps.length) this.localTasks.moveStep(taskId, steps[0].id, { by, steps });
   }
   // A "done when" signal fired (tests passed, the person's OK, a push, a handoff, or an owner's own word). It moves ONE task
@@ -2405,7 +2405,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (!id) return { moved: false, reason: 'no current task' };
     const task = this.store.get('task', id);
     if (!task?.local) return { moved: false, reason: 'not a Rex Desk task' };
-    const steps = this.memory.playbook(task.projectSlug || '').steps;
+    const steps = this.memory.playbook(task.projectSlug || '', task.playbook).steps;
     const current = this.localTasks.taskStep(task, steps);
     if (!current.found) return { moved: false, reason: 'no current step' };
     if (steps[current.index].signal !== signal) return { moved: false, reason: 'signal does not match the current step' };
@@ -2450,7 +2450,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (!id) throw new Error('You have no single task in hand here, so there is nothing to review.');
     const task = this.store.get('task', id);
     if (!task?.local) throw new Error('That is not a Rex Desk task, so it has no review step.');
-    const steps = this.memory.playbook(task.projectSlug || '').steps;
+    const steps = this.memory.playbook(task.projectSlug || '', task.playbook).steps;
     const current = this.localTasks.taskStep(task, steps);
     if (!current.found) throw new Error('This task is not on a playbook step yet.');
     const step = steps[current.index];
@@ -2490,7 +2490,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (!id) throw new Error('You have no single task in hand here, so there is no step to move. Take one task with desk_take_task first.');
     const task = this.store.get('task', id);
     if (!task?.local) throw new Error('That is not a Rex Desk task, so it has no playbook step.');
-    const steps = this.memory.playbook(task.projectSlug || '').steps;
+    const steps = this.memory.playbook(task.projectSlug || '', task.playbook).steps;
     const current = this.localTasks.taskStep(task, steps);
     if (!current.found) throw new Error('This task is not on a playbook step yet, so there is nothing to move.');
     const step = steps[current.index];
