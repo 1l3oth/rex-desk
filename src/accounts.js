@@ -1,12 +1,10 @@
 import path from 'node:path';
 import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, unlinkSync } from 'node:fs';
 import { randomBytes, randomUUID, scryptSync, createCipheriv, createDecipheriv } from 'node:crypto';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { now } from './store.js';
 import { createKeychain } from './keychain.js';
+import { createDpapi } from './native.js';
 
-const exec = promisify(execFile);
 // Each account's vault key (which encrypts its API keys and tokens) is sealed with a key derived from the person's
 // passphrase. Rex Desk keeps only the sealed copy, so a workspace opens only for someone who knows its passphrase.
 const kdfDefaults = { name: 'scrypt', N: 32768, r: 8, p: 1 };
@@ -37,19 +35,11 @@ export function cleanEmail(email) {
 }
 
 // "Stay signed in" keeps the vault key where only this person's computer account can read it, so a restart can reopen it:
-// Windows protects it for this Windows user (DPAPI); a Mac keeps it in the login Keychain (see keychain.js). Before the Mac
-// support, a Mac quietly kept nothing, so every restart of Rex Desk (an update, a slow wake from sleep) asked to sign in again.
-async function protectForUser(data, unprotect = false) {
-  if (process.platform !== 'win32') throw new Error('Staying signed in is available on Windows and macOS.');
-  const method = unprotect ? 'Unprotect' : 'Protect';
-  const script = `Add-Type -AssemblyName System.Security; [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::${method}([Convert]::FromBase64String($env:REX_DATA), $null, 'CurrentUser'))`;
-  const { stdout } = await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 20000, env: { ...process.env, REX_DATA: data.toString('base64') } });
-  return Buffer.from(stdout.trim(), 'base64');
-}
-
+// Windows protects it for this Windows user (DPAPI), through the app's own program, never PowerShell (see native.js); a Mac
+// keeps it in the login Keychain (see keychain.js). A run from a checkout on Windows has no program, so it cannot stay signed in.
 export class Accounts {
-  constructor(root, { platform = process.platform, keychain = createKeychain() } = {}) {
-    this.platform = platform; this.keychain = keychain;
+  constructor(root, { platform = process.platform, keychain = createKeychain(), dpapi = platform === 'win32' ? createDpapi() : null } = {}) {
+    this.platform = platform; this.keychain = keychain; this.dpapi = dpapi;
     this.root = path.resolve(root); this.file = path.join(this.root, 'accounts.json');
     mkdirSync(this.root, { recursive: true, mode: 0o700 });
     const saved = existsSync(this.file) ? JSON.parse(readFileSync(this.file, 'utf8')) : {};
@@ -106,12 +96,12 @@ export class Accounts {
   }
   touch(id) { const entry = this.find(id); entry.lastUsedAt = now(); this.save(); return entry; }
   // Whether this computer can keep a sign-in across restarts at all (Windows and macOS).
-  get canRemember() { return this.platform === 'win32' || this.platform === 'darwin'; }
+  get canRemember() { return (this.platform === 'win32' && Boolean(this.dpapi)) || this.platform === 'darwin'; }
   async remember(id, vaultKey) {
     const entry = this.find(id);
-    if (!this.canRemember) throw new Error('Staying signed in is available on Windows and macOS.');
+    if (!this.canRemember) throw new Error(this.platform === 'win32' ? 'Staying signed in needs the installed Rex Desk app.' : 'Staying signed in is available on Windows and macOS.');
     if (this.platform === 'darwin') { await this.keychain.set(id, vaultKey); entry.remembered = 'keychain'; }
-    else entry.remembered = (await protectForUser(vaultKey)).toString('base64');
+    else entry.remembered = (await this.dpapi.seal(vaultKey)).toString('base64');
     this.save();
   }
   forget(id) {
@@ -124,12 +114,15 @@ export class Accounts {
   async rememberedSession() {
     const entry = this.workspaces.filter(item => item.remembered).sort((left, right) => String(right.lastUsedAt || '').localeCompare(String(left.lastUsedAt || '')))[0];
     if (!entry) return null;
-    // Only Windows refusing the key (another Windows user, a reset profile) forgets it. A slow or failed PowerShell start
-    // (antivirus, a busy computer right after sign-in) tries once more and keeps "stay signed in" for the next start.
+    // A run without the app's program (a checkout) keeps the choice for the installed app and opens the sign-in.
+    if (entry.remembered !== 'keychain' && !this.dpapi) return null;
+    // Only Windows refusing the key (another Windows user, a reset profile) forgets it. A slow or failed start of the
+    // program (a busy computer right after sign-in) tries once more and keeps "stay signed in" for the next start.
+    // Keys sealed by older versions (through PowerShell) are the same DPAPI data and open here unchanged.
     // On a Mac only a Keychain that no longer holds the item forgets it; a locked Keychain (right after login) is tried again.
-    const refused = error => entry.remembered === 'keychain' ? error?.missing === true : /Cryptographic|key not valid|not valid for use/i.test(`${error?.stderr || ''} ${error?.message || ''}`);
+    const refused = error => entry.remembered === 'keychain' ? error?.missing === true : error?.refused === true;
     for (let attempt = 0; attempt < 2; attempt++) {
-      try { return { entry, vaultKey: entry.remembered === 'keychain' ? await this.keychain.get(entry.id) : await protectForUser(Buffer.from(entry.remembered, 'base64'), true) }; }
+      try { return { entry, vaultKey: entry.remembered === 'keychain' ? await this.keychain.get(entry.id) : await this.dpapi.unseal(Buffer.from(entry.remembered, 'base64')) }; }
       catch (error) { if (refused(error)) { this.forget(entry.id); return null; } }
     }
     return null;

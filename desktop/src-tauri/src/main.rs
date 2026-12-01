@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod link;
+#[cfg(windows)]
+mod native;
 mod payload_swap;
 
 use std::{
@@ -634,6 +636,11 @@ fn ensure_browser(runtime: &Runtime) {
 }
 
 fn main() {
+    // A job the server asks of this signed program (sealing the sign-in, keeping the computer awake): do it and exit, no window.
+    #[cfg(windows)]
+    if let Some(code) = native::run(&std::env::args().collect::<Vec<_>>()) {
+        std::process::exit(code);
+    }
     // Started at Windows sign-in: run the server without a window, then exit.
     if std::env::args().any(|arg| arg == "--background") {
         if let Ok(runtime) = runtime() {

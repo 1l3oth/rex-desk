@@ -180,7 +180,8 @@ test('a phone through the relay waits for its 6-digit code to be approved on the
 
 test('stay signed in opens only a window holding the window key, never any program that asks', async () => {
   const root = temporary('window-key');
-  const app = await accountApp(root, { requireAccount: false });
+  // Windows seals the key through the installed app's program (src/native.js); a test has none, so a stand-in seals it.
+  const app = await accountApp(root, { requireAccount: false, dpapi: { seal: async data => Buffer.from(data), unseal: async data => Buffer.from(data) } });
   const call = (route, { method = 'GET', data, cookie = '' } = {}) => fetch(app.address + route, { method, redirect: 'manual', headers: { 'x-rex-desk': '1', 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, ...(data ? { body: JSON.stringify(data) } : {}) });
   const cookies = response => (response.headers.getSetCookie?.() || []).map(item => item.split(';')[0]);
   try {

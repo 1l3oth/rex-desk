@@ -214,7 +214,7 @@ const settled = (promise, ms = SIGN_IN_POLL_MS) => Promise.race([promise, new Pr
 // finish there, and gets no sign-in link.
 const signInsFor = (desk, response) => desk.mcpSignIns().map(item => response.rexRemote ? { ...item, link: '', elsewhere: true } : item);
 
-export async function createApp({ dataDirectory, port = defaultPort(), runnerFactory, tailscale, fetcher, agentCommand, imageFetcher = fetch, jevFetcher, namingFetcher, cloudClientFactory, accountFetcher, accountApi, requireAccount = !process.env.NODE_TEST_CONTEXT && !devSkipSetup(), ownDatabase = process.env.REX_DESK_OWN_DATABASE === '1', updateOptions, catchUp = false, computerFactory, voiceFactory, anywhereFactory, awakeFactory, peerFetcher } = {}) {
+export async function createApp({ dataDirectory, port = defaultPort(), runnerFactory, tailscale, fetcher, agentCommand, imageFetcher = fetch, jevFetcher, namingFetcher, cloudClientFactory, accountFetcher, accountApi, requireAccount = !process.env.NODE_TEST_CONTEXT && !devSkipSetup(), ownDatabase = process.env.REX_DESK_OWN_DATABASE === '1', updateOptions, catchUp = false, computerFactory, voiceFactory, anywhereFactory, awakeFactory, peerFetcher, dpapi } = {}) {
   // Cloud backup comes with a Rex Desk account (a paid plan later): a database address and key typed by hand, or a Turso
   // account of the person's own, are turned off unless this copy is started with REX_DESK_OWN_DATABASE=1.
   const ACCOUNT_ONLY = 'Cloud backup comes with your Rex Desk account. Turn it on in Settings, Backup and updates.';
@@ -265,7 +265,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   }
   writeFileSync(lockPath, String(process.pid), { flag: 'wx', mode: 0o600 });
   // One workspace is open at a time. A plain data folder (tests, scripts) opens immediately; account mode waits for sign-in.
-  const accounts = dataDirectory ? null : new Accounts(dataRoot);
+  const accounts = dataDirectory ? null : new Accounts(dataRoot, dpapi === undefined ? {} : { dpapi });
   // A copy started with its own data folder (a test, a screenshot script) never updates itself. Agents run inside the
   // installed app and their shells carry its version and path, so every such copy took itself for the app and downloaded
   // the 31 MB installer into its temporary folder: hundreds of them filled drive C:.
@@ -315,7 +315,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     session = { id: entry?.id, email: entry?.email || '', store, desk, cookie: randomBytes(32).toString('base64url'), staySignedIn, cloud: null };
     if (accounts) {
       accounts.touch(entry.id);
-      // A start that just opened the remembered key does not save it again (another PowerShell start, seconds at each open).
+      // A start that just opened the remembered key does not save it again.
       if (staySignedIn && !remembered) await accounts.remember(entry.id, vaultKey).catch(error => { session.staySignedIn = false; console.error(`Stay signed in failed: ${error.message}`); });
       // Bring this computer up to date with the cloud: upload leftovers, then merge in what changed elsewhere. It runs after the
       // workspace opens, from what is on this computer, so Rex Desk shows at once instead of after minutes of network work
