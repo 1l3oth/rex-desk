@@ -64,12 +64,15 @@ export function webUrl(value) {
 
 // The filtering proxy: plain http requests are re-sent from here, https goes through CONNECT; both only to a checked public IP.
 // dial: where a checked address is really connected (tests point a fake public address at a local fake site).
-export function startFilter({ lookup, dial = (ip, port) => [ip, port] } = {}) {
+// allowed(host): true only for a site the person allowed for this task (see siteAllowed); everything else is refused here,
+// at the network layer, so a redirect, popup, frame, picture or background request to another site never gets out.
+export function startFilter({ lookup, dial = (ip, port) => [ip, port], allowed = () => true } = {}) {
+  const check = async host => { if (!allowed(String(host).toLowerCase())) throw new Error(`${host} is not one of the sites the person allowed for this task`); return publicAddress(host, { lookup }); };
   const server = http.createServer(async (request, response) => {
     try {
       const target = new URL(request.url);
       if (target.protocol !== 'http:') throw new Error('Only http through here.');
-      const ip = await publicAddress(target.hostname, { lookup });
+      const ip = await check(target.hostname);
       const [toHost, toPort] = dial(ip, Number(target.port || 80));
       const upstream = http.request({ host: toHost, port: toPort, method: request.method, path: `${target.pathname}${target.search}`, headers: { ...request.headers, host: target.host }, setHost: false }, answer => {
         response.writeHead(answer.statusCode || 502, answer.headers); answer.pipe(response);
@@ -81,7 +84,7 @@ export function startFilter({ lookup, dial = (ip, port) => [ip, port] } = {}) {
   server.on('connect', async (request, socket, head) => {
     const [host, port = '443'] = String(request.url).split(/:(?=\d+$)/);
     try {
-      const ip = await publicAddress(host, { lookup });
+      const ip = await check(host);
       const [toHost, toPort] = dial(ip, Number(port));
       const upstream = net.connect(toPort, toHost, () => { socket.write('HTTP/1.1 200 Connection Established\r\n\r\n'); if (head?.length) upstream.write(head); upstream.pipe(socket); socket.pipe(upstream); });
       upstream.on('error', () => socket.destroy()); socket.on('error', () => upstream.destroy());
@@ -90,6 +93,14 @@ export function startFilter({ lookup, dial = (ip, port) => [ip, port] } = {}) {
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
+// A site the person allowed covers itself and its own subdomains (allowing example.com allows www.example.com), never a
+// look-alike (badexample.com) or a parent (allowing shop.example.com does not allow example.com).
+export const siteOf = value => { const text = String(value || '').trim().toLowerCase(); let host = text; try { host = new URL(text.includes('://') ? text : `https://${text}`).hostname; } catch { return ''; } return host.replace(/^www\./, ''); };
+export const siteAllowed = (sites = [], host = '') => { const name = String(host).toLowerCase().replace(/\.$/, ''); return sites.some(site => name === site || name.endsWith(`.${site}`)); };
+// Fields only the person fills in: passwords, card and bank numbers, codes. The agent never types into them.
+const SECRET_FIELD = /password|passcode|card|cc-|cvc|cvv|csc|security.?code|expir|iban|account.?(no|num)|routing|sort.?code|\bpin\b|one-time|otp|2fa|verification.?code/i;
+// Words that mean a link does something (sends, deletes, buys, signs out): such a link is asked about like a button.
+const ACTION_WORDS = /delete|remove|logout|log-?out|sign-?out|unsubscribe|cancel|confirm|approve|accept|decline|send|post|submit|reply|comment|buy|order|checkout|pay|purchase|transfer|book|reserve|vote|like|follow|share|publish|archive|block|report|invite|subscribe|donate|apply|register|signup|sign-?up/i;
 const SNAPSHOT_SCRIPT = () => {
   // Numbers the links, buttons and fields a person can use, and returns the visible text: what the agent reads.
   const items = [], seen = new Set();
@@ -105,21 +116,52 @@ const SNAPSHOT_SCRIPT = () => {
 
 // One browser per web task: opened on first use, closed when the task ends or after 10 quiet minutes.
 export class WebBrowsers {
-  constructor({ directory, launcher, lookup, dial, idleMs = 10 * 60000 } = {}) { this.directory = directory; this.launcher = launcher; this.lookup = lookup; this.dial = dial; this.idleMs = idleMs; this.sessions = new Map(); }
+  // sitesOf(runId): the sites the person allowed for that web task (only the person adds them, see Desk.answer).
+  // askOk(runId, { host, what, url }): asks the person for one action and resolves true only on their OK.
+  // askSite(runId, host, why): asks the person to allow a site; returns at once.
+  constructor({ directory, launcher, lookup, dial, idleMs = 10 * 60000, sitesOf = () => [], askOk = async () => false, askSite = () => {} } = {}) {
+    Object.assign(this, { directory, launcher, lookup, dial, idleMs, sitesOf, askOk, askSite }); this.sessions = new Map();
+  }
   async session(runId) {
     let session = this.sessions.get(runId);
     if (!session) {
       session = (async () => {
-        const filter = await startFilter({ lookup: this.lookup, dial: this.dial }), blockedLog = [];
+        const filter = await startFilter({ lookup: this.lookup, dial: this.dial, allowed: host => siteAllowed(this.sitesOf(runId), host) }), blockedLog = [];
         filter.on('blocked', (url, why) => blockedLog.push({ url, why }));
         const profile = path.join(this.directory, String(runId).replace(/[^\w-]/g, ''));
         rmSync(profile, { recursive: true, force: true }); mkdirSync(profile, { recursive: true });
         const chromium = this.launcher || (await import('playwright')).chromium;
         // Its own empty profile, everything through the filter, also this computer's own addresses (<-loopback>), no downloads.
         // WebRTC may only use the proxy, so a page cannot reach the local network over UDP either.
-        const context = await chromium.launchPersistentContext(profile, { headless: true, acceptDownloads: false, proxy: { server: `http://127.0.0.1:${filter.address().port}`, bypass: '<-loopback>' }, args: ['--proxy-bypass-list=<-loopback>', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--webrtc-ip-handling-policy=disable_non_proxied_udp'] });
+        const context = await chromium.launchPersistentContext(profile, { headless: true, acceptDownloads: false, serviceWorkers: 'block', proxy: { server: `http://127.0.0.1:${filter.address().port}`, bypass: '<-loopback>' }, args: ['--proxy-bypass-list=<-loopback>', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--webrtc-ip-handling-policy=disable_non_proxied_udp'] });
         const page = context.pages()[0] || await context.newPage();
-        return { context, page, filter, profile, blockedLog };
+        const state = { context, page, filter, profile, blockedLog, okUntil: 0, navUntil: 0 };
+        // Sending needs the person's OK: a request that is not a plain read (GET, HEAD, OPTIONS) goes out only inside the short
+        // window of one action the person OK'd. Anything else a page tries to send by itself is stopped and listed.
+        await context.route('**/*', route => {
+          const request = route.request(), method = request.method();
+          // Only the task's own page may load anything: a popup or new window gets nothing, not even its first page, so
+          // nothing typed can leave in its address. A request whose page cannot be told counts as a popup.
+          let own = false; try { own = request.frame().page() === page; } catch { own = false; }
+          if (!own) { blockedLog.push({ url: request.url(), why: 'popups and new windows load nothing' }); return route.abort('blockedbyclient'); }
+          if (Date.now() < state.okUntil) return route.continue();
+          // A page that moves itself somewhere (a script, a form sent by script, a refresh) outside the agent's own open or link
+          // click could carry what was typed: it is stopped. Redirects of an allowed navigation go on (the filter still checks the site).
+          let topFrame = true; try { topFrame = request.frame() === page.mainFrame() || !request.frame().parentFrame(); } catch { /* a new window: counts as the top, so it is stopped */ }
+          if (request.isNavigationRequest() && topFrame && Date.now() >= state.navUntil && !request.redirectedFrom()) {
+            // Cancelled like a stopped load: the browser stays on the page it was on, nothing is fetched.
+            blockedLog.push({ url: request.url(), why: 'the page tried to move on by itself' }); return route.abort('aborted');
+          }
+          if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return route.continue();
+          blockedLog.push({ url: request.url(), why: `${method} sends something, and nothing is sent without the person's OK` });
+          return route.abort('blockedbyclient');
+        });
+        // WebSockets can send at any time without a request to check: they are closed.
+        await context.routeWebSocket?.(/.*/, socket => { blockedLog.push({ url: socket.url(), why: 'a live connection can send without an OK, so it is closed' }); socket.close(); });
+        // Popups and new windows are closed at once; the task works in one page only.
+        context.on('page', other => { if (other !== page) { blockedLog.push({ url: other.url() || 'a popup', why: 'popups are closed' }); void other.close().catch(() => {}); } });
+        page.on('download', download => { blockedLog.push({ url: download.url(), why: 'downloads are off' }); void download.cancel().catch(() => {}); });
+        return state;
       })();
       this.sessions.set(runId, session);
     }
@@ -134,33 +176,58 @@ export class WebBrowsers {
   async closeAll() { for (const runId of [...this.sessions.keys()]) await this.close(runId); }
   async view(runId) {
     const { page, blockedLog } = await this.session(runId);
-    const snap = await page.evaluate(SNAPSHOT_SCRIPT);
-    const refused = blockedLog.splice(0).map(item => `Blocked: ${item.url} (${item.why})`);
-    return { url: page.url(), title: snap.title, text: snap.text, items: snap.items, ...(refused.length ? { blocked: refused.slice(0, 10) } : {}) };
+    const snap = await page.evaluate(SNAPSHOT_SCRIPT).catch(async () => { await page.waitForLoadState('domcontentloaded', { timeout: 10000 }).catch(() => {}); return page.evaluate(SNAPSHOT_SCRIPT); });
+    const log = blockedLog.splice(0), refused = log.map(item => `Blocked: ${item.url} (${item.why})`);
+    const sites = this.sitesOf(runId), needs = [...new Set(log.map(item => { try { return new URL(/^[a-z]+:\/\//i.test(item.url) ? item.url : `https://${item.url}`).hostname; } catch { return ''; } }).filter(host => host && !siteAllowed(sites, host)))];
+    return { url: page.url(), title: snap.title, text: snap.text, items: snap.items, ...(refused.length ? { blocked: refused.slice(0, 10) } : {}), ...(needs.length ? { otherSites: needs.slice(0, 10), note: 'These sites are not allowed for this task. If the page needs one, ask the person with desk_web_ask_site.' } : {}) };
   }
   async open(runId, address) {
     const url = webUrl(address);
     await publicAddress(url.hostname, { lookup: this.lookup });
-    const { page } = await this.session(runId);
-    await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(error => { if (!/ERR_|net::|Timeout/.test(String(error.message))) throw error; });
+    if (!siteAllowed(this.sitesOf(runId), url.hostname)) { this.askSite(runId, siteOf(url.hostname), `to open ${url.href}`); return { opened: false, asked: `${siteOf(url.hostname)} is not allowed for this task yet. The person was asked in Needs you; open it again once they allow it.` }; }
+    const state = await this.session(runId), { page } = state;
+    state.navUntil = Date.now() + 30000;
+    try { await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(error => { if (!/ERR_|net::|Timeout/.test(String(error.message))) throw error; }); } finally { state.navUntil = 0; }
     return this.view(runId);
   }
+  // What an item is: a plain link that only reads, or anything else. When unsure, it counts as an action.
+  async describe(target) {
+    return target.first().evaluate(element => ({ tag: element.tagName.toLowerCase(), type: (element.getAttribute('type') || '').toLowerCase(), href: element.href || '', inForm: Boolean(element.closest('form')),
+      label: (element.getAttribute('aria-label') || element.innerText || element.value || element.getAttribute('placeholder') || element.getAttribute('name') || '').trim().replace(/\s+/g, ' ').slice(0, 80),
+      secret: [element.getAttribute('type'), element.getAttribute('autocomplete'), element.getAttribute('name'), element.id, element.getAttribute('aria-label'), element.getAttribute('placeholder')].join(' ') }), null, { timeout: 5000 })
+      .catch(() => { throw new Error('That item is gone from the page (it changed). Read the page again with desk_web_read.'); });
+  }
+  plainLink(item) { return item.tag === 'a' && /^https?:/i.test(item.href) && !item.inForm && !ACTION_WORDS.test(`${item.href} ${item.label}`); }
+  // One action the person OK'd: sending is let through for a few seconds, only around that action, then shut again.
+  async withOk(runId, state, request, act) {
+    const ok = await this.askOk(runId, request);
+    if (!ok) throw new Error(`The person did not OK this: ${request.what}. Do not try it another way.`);
+    state.okUntil = Date.now() + 15000; state.navUntil = state.okUntil;
+    try { await act(); await state.page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {}); } finally { state.okUntil = 0; state.navUntil = 0; }
+  }
   async click(runId, number) {
-    const { page } = await this.session(runId);
+    const state = await this.session(runId), { page } = state;
     const target = page.locator(`[data-rex-n="${Number(number)}"]`);
     if (!(await target.count())) throw new Error(`No item [${number}] on the page. Read the page again with desk_web_read.`);
-    await Promise.all([page.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {}), target.first().click({ timeout: 10000 })]);
+    const item = await this.describe(target), host = siteOf(page.url());
+    const press = () => Promise.all([page.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {}), target.first().click({ timeout: 10000 })]);
+    if (this.plainLink(item)) { state.navUntil = Date.now() + 15000; try { await press(); } finally { state.navUntil = 0; } }
+    else await this.withOk(runId, state, { host, url: page.url(), what: `click "${item.label || item.tag}" (${item.tag === 'a' ? 'a link that may do something' : 'a button or form'}) on ${host}` }, press);
     return this.view(runId);
   }
   async type(runId, number, text, { submit = false } = {}) {
     const { page } = await this.session(runId);
     const target = page.locator(`[data-rex-n="${Number(number)}"]`);
     if (!(await target.count())) throw new Error(`No item [${number}] on the page. Read the page again with desk_web_read.`);
-    const kind = await target.first().getAttribute('type');
-    if (kind === 'file') throw new Error('Files from this computer are never given to a web page.');
+    const item = await this.describe(target);
+    if (item.type === 'file') throw new Error('Files from this computer are never given to a web page.');
+    if (SECRET_FIELD.test(item.secret)) throw new Error('Passwords, card and bank numbers and codes are typed only by the person, never by an agent. Stop and tell the person what is left for them.');
     await target.first().fill(String(text || '').slice(0, 2000), { timeout: 10000 });
-    if (submit) await Promise.all([page.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {}), target.first().press('Enter')]);
+    if (submit) {
+      const state = await this.session(runId), host = siteOf(page.url());
+      await this.withOk(runId, state, { host, url: page.url(), what: `press Enter in "${item.label || 'a field'}" on ${host}, which may send the form` }, () => Promise.all([page.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {}), target.first().press('Enter')]));
+    }
     return this.view(runId);
   }
-  async back(runId) { const { page } = await this.session(runId); await page.goBack({ timeout: 15000 }).catch(() => {}); return this.view(runId); }
+  async back(runId) { const state = await this.session(runId); state.navUntil = Date.now() + 15000; try { await state.page.goBack({ timeout: 15000 }).catch(() => {}); } finally { state.navUntil = 0; } return this.view(runId); }
 }

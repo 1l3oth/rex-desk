@@ -301,7 +301,14 @@ export class Desk {
     this.notes = new AgentNotes(this);
     this.shadow = new ShadowClones(this);
     // The browser of Jev's web tasks: Rex Desk's own, behind a filter that refuses this computer and private networks.
-    this.webBrowsers = new WebBrowsers({ directory: path.join(store.directory, 'web', 'browsers') });
+    // Only sites the person allowed for that web task open, and anything that may send, post, buy or pay waits for their OK.
+    this.webBrowsers = new WebBrowsers({ directory: path.join(store.directory, 'web', 'browsers'),
+      sitesOf: runId => this.store.get('run', runId)?.webSites || [],
+      askOk: async (runId, { host, what, url }) => (await this.ask(runId, { kind: 'approval', webAction: true, title: `OK to ${what}?`, message: `Site: ${host}. Page: ${url}. Only this one action goes ahead; nothing else is sent.`, request: { requestedSchema: { type: 'object', properties: {} } }, method: 'web' }))?.action === 'accept',
+      askSite: (runId, site, why) => {
+        if (!site || this.store.list('interaction').some(item => item.runId === runId && item.webSite === site && item.state === 'pending')) return;
+        this.beginAsk(runId, { kind: 'approval', webSite: site, title: `Allow ${site} for this web task?`, message: `The task wants ${why}. Allowing it lets this task open ${site} and its own pages, nothing else.`, request: { requestedSchema: { type: 'object', properties: {} } }, method: 'web' }, { parked: true });
+      } });
     this.handover = new Handover(this);
     this.net = new Net(this, { fetcher: netFetcher, judge: netJudge });
     this.notifier.webPush = new WebPush({ token: () => this.net.token(), base: () => this.net.base, fetcher: (...args) => this.net.fetcher(...args), seen: count => this.notifier.rememberWebPhones(count > 0) });
@@ -1700,6 +1707,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (!waiter && !interaction.parked) throw new Error('Agent disconnected. Resume the run to ask again.');
     validateAnswer(interaction, answer);
     this.store.put('interaction', interactionId, { ...interaction, state: 'answered', answer, answeredAt: now() });
+    if (interaction.webSite && answer.action === 'accept') { const run = this.store.get('run', interaction.runId); if (run) this.patchRun(run.id, { webSites: [...new Set([...(run.webSites || []), interaction.webSite])] }); }
     // The person's OK on a Your OK step: an accept with no change on a review or approval card (never a plain question or a
     // Change) moves the task on, but only when the current step waits on the person's answer.
     const change = String(answer.content?.change || '').trim();
