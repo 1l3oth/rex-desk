@@ -37,3 +37,23 @@ test('a Jev web task runs in its own web session: not in Rex Agent\'s main chat,
     } finally { await client.close(); }
   } finally { await desk.shutdown?.(); store.close(); }
 });
+
+test('only the person adds a site to a web task: their yes to Rex Desk\'s own ask adds it; an agent\'s own question, or a no, does not', async () => {
+  const store = new Store(temporary('web-sites'));
+  const desk = new Desk(store, { root: temporary('web-sites-root'), memoryDirectory: temporary('web-sites-memory'), runnerFactory: () => ({ async start() {}, async interrupt() {} }) });
+  try {
+    const run = await desk.startWebTask('Compare prices');
+    // The agent writes its own approval that looks the same: answering it adds nothing.
+    const fake = desk.beginAsk(run.id, { kind: 'approval', title: 'Allow evil.test for this web task?', request: { requestedSchema: { type: 'object', properties: {} } }, method: 'desk' }, { parked: true });
+    desk.answer(fake.id, { action: 'accept', content: {} });
+    assert.deepEqual(store.get('run', run.id).webSites || [], []);
+    desk.webBrowsers.askSite(run.id, 'shop.test', 'to open https://shop.test/');
+    desk.webBrowsers.askSite(run.id, 'shop.test', 'again');
+    const asks = store.list('interaction').filter(item => item.runId === run.id && item.webSite === 'shop.test');
+    assert.equal(asks.length, 1, 'asked once');
+    desk.webBrowsers.askSite(run.id, 'evil.test', 'to open it');
+    desk.answer(store.list('interaction').find(item => item.webSite === 'evil.test').id, { action: 'decline', content: {} });
+    desk.answer(asks[0].id, { action: 'accept', content: {} });
+    assert.deepEqual(store.get('run', run.id).webSites, ['shop.test'], 'only the site the person said yes to');
+  } finally { await desk.shutdown?.(); store.close(); }
+});

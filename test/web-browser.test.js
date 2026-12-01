@@ -42,7 +42,7 @@ test('a real browser opens the fake public site, but its links, redirects, scrip
   // The fake public address 93.184.216.34 is shop.test; rebind.test answers with this computer.
   const lookup = async name => name === 'shop.test' ? [{ address: '93.184.216.34' }] : name === 'rebind.test' ? [{ address: '127.0.0.1' }] : (await import('node:dns/promises')).lookup(name, { all: true });
   const dial = (ip, to) => ip === '93.184.216.34' ? ['127.0.0.1', shop.address().port] : [ip, to];
-  const browsers = new WebBrowsers({ directory: temporary('web-browsers'), lookup, dial });
+  const browsers = new WebBrowsers({ directory: temporary('web-browsers'), lookup, dial, sitesOf: () => ['shop.test', 'rebind.test'] });
   try {
     const page = await browsers.open('run-1', 'http://shop.test/');
     assert.match(page.title, /Shop/); assert.match(page.text, /Cheap flights/);
@@ -55,7 +55,8 @@ test('a real browser opens the fake public site, but its links, redirects, scrip
     await browsers.open('run-1', 'http://shop.test/');
     assert.doesNotMatch((await browsers.click('run-1', number('More'))).text, /SECRET/, 'a name that points here is blocked after a redirect too');
     await browsers.open('run-1', 'http://shop.test/');
-    assert.doesNotMatch((await browsers.click('run-1', number('Notes'))).text, /\[fonts\]|for 16-bit/i, 'a file link never shows a local file');
+    await assert.rejects(browsers.click('run-1', number('Notes')), /did not OK/, 'a file link is not a plain web link: it is never just followed');
+    assert.doesNotMatch((await browsers.view('run-1')).text, /\[fonts\]|for 16-bit/i, 'and no local file is shown');
     await assert.rejects(browsers.open('run-1', `http://127.0.0.1:${port}/direct`), /this computer|private/);
     await assert.rejects(browsers.open('run-1', 'file:///C:/Windows/win.ini'), /Only web pages/);
     await new Promise(resolve => setTimeout(resolve, 500));

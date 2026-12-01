@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { siteOf } from './web-browser.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
@@ -54,7 +55,7 @@ export const DEFERRED_TOOLS = new Set([
 
 // A question that asks the person to do something by hand that a tool may do: sign in, open a page, click, run a command.
 const MANUAL_STEP = /\b(sign[ -]?in|log[ -]?in|log on|open (the |a )?(browser|page|site|url|link)|click|press|run (this|the|a) (command|script)|by hand|manually|copy (and|&) paste|paste (it|the))\b/i;
-export const WEB_TOOLS = new Set(['desk_message', 'desk_ask', 'desk_question', 'desk_share_evidence', 'desk_web_open', 'desk_web_read', 'desk_web_click', 'desk_web_type', 'desk_web_back']);
+export const WEB_TOOLS = new Set(['desk_message', 'desk_ask', 'desk_question', 'desk_share_evidence', 'desk_web_open', 'desk_web_read', 'desk_web_click', 'desk_web_type', 'desk_web_back', 'desk_web_ask_site']);
 export function createMcp(desk, scope) {
   const server = new McpServer({ name: 'rex-desk', version: '0.1.0' });
   // A task named by its id or its number (L37, #L37, 37, or a tracker's number like 49760): the id every tool works with.
@@ -544,6 +545,7 @@ export function createMcp(desk, scope) {
     tool('desk_web_click', 'Click a numbered link or button from the last read of the page, then read the page again.', { item: z.number().int().min(1) }, input => browser().click(scope.runId, input.item));
     tool('desk_web_type', 'Type into a numbered field from the last read of the page; submit presses Enter. Never a card number, password or code.', { item: z.number().int().min(1), text: z.string().max(2000), submit: z.boolean().optional() }, input => browser().type(scope.runId, input.item, input.text, { submit: input.submit === true }));
     tool('desk_web_back', 'Go back one page, then read it.', {}, () => browser().back(scope.runId));
+    tool('desk_web_ask_site', 'Ask the person to allow another site for this task (a site the page needs, or the next one to look at). Only the person can allow it; the answer comes to your chat.', { site: z.string().min(3).max(200), why: z.string().min(3).max(300) }, input => { const site = siteOf(input.site); if (!site) throw new Error('Give a site like example.com.'); browser().askSite(scope.runId, site, input.why); return { asked: true, site, note: 'Asked in Needs you. Only the person can allow it.' }; });
   }
   tool('desk_clone', 'Shadow Clone: make a clone of an agent for a task (or one for every task in its line that can start), so they work at the same time. The clone has the same memory and rules, follows the bug fix or plan or feature playbook of the task, and removes itself when the task is done. A task waiting on another gets no clone until that one is done. Managers only, and only on a playbook that has Shadow Clone in it (clones also start by themselves there).',
     { agent: z.string().min(1).describe('Agent name or handle.'), task: z.string().optional().describe('Task number (like L204). Leave out to clone for every task in its line that can start.'), kind: z.enum(['bug', 'feature', 'task']).optional().describe('bug, feature or task; leave out to tell from the task.') },
