@@ -61,7 +61,7 @@ test('a clone is the same agent on its own task: same name and project, the bug 
     assert.equal(after.playbook, 'bug'); assert.equal(after.step, 'find-cause'); assert.equal(after.chatWork.agentId, clone.id);
     assert.ok(clone.shadowFolder.startsWith(path.join(root, 'shop-work', 'clones')), 'its worktree is in the project work folder');
     assert.ok(existsSync(path.join(clone.shadowFolder, 'package.json')));
-    assert.match(turns.at(-1), /Shadow Clone of Builder/); assert.match(turns.at(-1), /desk_find/); assert.match(turns.at(-1), /1\. Find cause.*\(you are here\)/);
+    assert.match(turns.at(-1), /Shadow Clone of Builder/); assert.match(turns.at(-1), /desk_find/); assert.match(turns.at(-1), /desk_learn/); assert.match(turns.at(-1), /desk_memory_note/); assert.match(turns.at(-1), /1\. Find cause.*\(you are here\)/);
     assert.equal(desk.specialists.list().filter(item => item.name === 'Builder')[0].id, agent.id, 'a lookup by name finds the original first');
     await assert.rejects(desk.shadow.clone(agent.id, task.id), /already on/);
   } finally { await done(desk); }

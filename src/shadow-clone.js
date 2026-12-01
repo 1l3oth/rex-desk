@@ -138,7 +138,7 @@ export class ShadowClones {
       ...lines,
       'At the start of each step, look for a skill for that step\'s job with desk_find (for example "debug root cause" for Find cause, "minimal clean fix" for Fix, "code review" for Review) and use the best match. When none fits, say so in one line and do the step yourself.',
       'Move the task on with desk_step when a step is done. A review that asks for changes sends it back to the fix step.',
-      'Save every lesson right away with desk_learn, for example from review feedback: it is shared at once with the original and every other clone.',
+      'When a review asks for changes, save what it teaches right away with desk_learn while you fix it: it is shared at once with the original and every other clone. What every agent of the project should know also goes in the project memory with desk_memory_note.',
       'Work only in your own folder. Commit your work; when the task is done you and your chat are removed, and only what you learned stays.',
       task.description ? `The task:\n${String(task.description).slice(0, 4000)}` : '',
     ].filter(Boolean).join('\n');
