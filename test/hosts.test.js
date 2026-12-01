@@ -102,7 +102,9 @@ test('a question the agent was waiting on is asked again after a restart, and th
   const directory = path.join(temporary('host-ask'), 'data');
   let { store, desk } = open(directory);
   store.saveConfig({ ...store.publicConfig(), permissionMode: 'default' });
-  const run = await desk.startWebRun('please-ask-first');
+  // A plain agent chat: a web run (startWebRun) no longer asks, it runs on an allow list (L199).
+  const helper = desk.specialists.create({ name: 'Asker', purpose: 'Answers questions in tests' });
+  const run = await desk.specialistTurn(helper.id, { prompt: 'please-ask-first' });
   await waitFor(() => store.list('interaction').find(item => item.runId === run.id && item.state === 'pending'), 'the question');
   await desk.shutdown(); store.close();
   ({ store, desk } = open(directory)); desk.reattachHosts();

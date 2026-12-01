@@ -1015,7 +1015,7 @@ export class Desk {
   async startWebRun(task) {
     const text = String(task || '').trim().slice(0, 2000); if (!text) throw new Error('Say what to do on the web.');
     const home = path.join(this.store.directory, 'web'); mkdirSync(home, { recursive: true });
-    const run = { id: id(), role: 'web', under: 'main', title: `Web · ${text.length > 60 ? `${text.slice(0, 60)}…` : text}`, provider: aiProvider(this.store.config().provider), state: 'queued', phase: 'queued', createdAt: now(), execution: 'headless', cwd: home, instructions: text, taskIds: [], ...runOptions({}, this.store) };
+    const run = { id: id(), role: 'web', under: 'main', title: `Web · ${text.length > 60 ? `${text.slice(0, 60)}…` : text}`, provider: 'claude', state: 'queued', phase: 'queued', createdAt: now(), execution: 'headless', cwd: home, instructions: text, taskIds: [], ...runOptions({}, this.store) };
     this.store.put('run', run.id, run); this.store.event(run.id, 'human-message', { text, via: 'jev' }, true);
     void this.drain(); return this.run(run.id);
   }
@@ -1306,6 +1306,9 @@ export class Desk {
       // recent chat and the key Rex Desk tools (src/local-runner.js). Config localLight: false runs it through Claude Code
       // instead, with all of Claude Code's tools, which suits a strong computer.
       const localModel = (run.provider || 'claude') === 'claude' && isLocalModel(options.model) ? parseLocalModel(options.model) : null;
+      // A web task reads untrusted pages: only Claude Code can be held to its allow list (src/runners.js webDenial). Codex and
+      // Gemini can read any file the computer allows, and a local model runs Claude Code's or its own tools, so they are refused.
+      if (run.role === 'web' && ((run.provider || 'claude') !== 'claude' || localModel)) throw new Error('A web task runs only on Claude, which Rex Desk can lock to the browser. It cannot run on Codex, Gemini or a local model.');
       const light = Boolean(localModel) && !attach && !this.runnerFactory && this.store.config().localLight !== false;
       // Local AI through Claude Code: Claude Code keeps its tools but talks to a model on this computer (Ollama, or another local server through Rex Desk's bridge).
       if (localModel && !light) {
