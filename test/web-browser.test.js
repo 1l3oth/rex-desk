@@ -69,7 +69,8 @@ test('a web task started before Chromium finishes downloading shows a plain EN/K
   const launcher = { launchPersistentContext: async () => {
     calls += 1;
     if (calls === 1) throw new Error("browserType.launchPersistentContext: Executable doesn't exist at C:\\ms-playwright\\chromium\\chrome.exe\nLooks like Playwright was just installed or updated. Please run the following command to download new browsers:\n    npx playwright install");
-    return { pages: () => [{ url: () => 'about:blank', evaluate: async () => ({ title: 'Ready', text: 'ok', items: [] }) }], newPage: async () => {}, close: async () => {} };
+    const page = { url: () => 'about:blank', evaluate: async () => ({ title: 'Ready', text: 'ok', items: [] }), on: () => {} };
+    return { pages: () => [page], newPage: async () => page, route: async () => {}, routeWebSocket: async () => {}, on: () => {}, close: async () => {} };
   } };
   const browsers = new WebBrowsers({ directory: temporary('web-setup'), lookup: async () => [{ address: '93.184.216.34' }], launcher });
   await assert.rejects(browsers.view('run-x'), error => {
