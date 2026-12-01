@@ -3,6 +3,7 @@
 // every computer like agents and tasks do (loose files did not, L44). Rex Agent's stay on each computer (store.js isPrivate).
 // The agent sees and edits them as Markdown; the card can export them as SOUL.md and MEMORY.md.
 import { randomUUID } from 'node:crypto';
+import { brainOf } from './shadow-clone.js';
 
 export const NOTE_CAP = 8 * 1024;
 export const NOTE_KINDS = ['soul', 'memory'];
@@ -18,8 +19,9 @@ export const looksSecret = text => SECRET.some(pattern => pattern.test(String(te
 
 export class AgentNotes {
   constructor(desk) { this.desk = desk; this.store = desk.store; }
-  key(agentId, kind) { if (!NOTE_KINDS.includes(kind)) throw new Error('Pick soul or memory.'); return `${agentId}:${kind}`; }
-  agent(agentId) { if (agentId === 'main') { this.desk.specialists.ensureMain(); return this.store.get('specialist', 'main') || { id: 'main', name: 'Rex Agent' }; } return this.desk.specialists.get(agentId); }
+  // A Shadow Clone has no soul or memory of its own: it reads and writes its original's (one brain, L199).
+  key(agentId, kind) { if (!NOTE_KINDS.includes(kind)) throw new Error('Pick soul or memory.'); return `${brainOf(this.store, agentId)}:${kind}`; }
+  agent(agentId) { agentId = brainOf(this.store, agentId); if (agentId === 'main') { this.desk.specialists.ensureMain(); return this.store.get('specialist', 'main') || { id: 'main', name: 'Rex Agent' }; } return this.desk.specialists.get(agentId); }
   // The first soul is the agent's card as it is: what it is for, the person's rules, what it is still unsure about.
   seed(agent) {
     return [`# ${agent.name}`, agent.purpose ? `## What I am for\n${agent.purpose}` : '', agent.projectSlug ? `## My project\n${agent.projectSlug}` : '',
@@ -82,6 +84,7 @@ export class AgentNotes {
   }
   // An agent deleted: its soul, memory and their history go too, here and in the cloud.
   remove(agentId) {
+    if (this.store.get('specialist', agentId)?.shadowOf) return; // a clone going away never takes its original's memory with it
     for (const kind of NOTE_KINDS) { const id = this.key(agentId, kind); if (this.store.get('agentnote', id)) this.store.delete('agentnote', id); for (const item of this.history(agentId, kind)) this.store.delete('agentnotehist', item.id); }
   }
   exported(agentId) { return { soul: this.text(agentId, 'soul'), memory: this.text(agentId, 'memory') }; }
