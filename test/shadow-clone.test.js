@@ -28,6 +28,8 @@ function setup({ on = true } = {}) {
 }
 // Shadow Clone in the shop project's bug fix and plan or feature playbooks, after the guide.
 const on = desk => { desk.shadow.enable('shop', 'bug', { guideRead: true }); desk.shadow.enable('shop', 'feature'); };
+// Waits until no chat is in a turn (the stub runner ends a turn almost at once).
+const idle = async desk => { for (let i = 0; i < 200 && [...desk.live.keys()].length; i++) await new Promise(resolve => setTimeout(resolve, 20)); };
 const done = async desk => { await desk.shutdown?.(); desk.store.close(); delete process.env.REX_SHADOW_CLONE; };
 
 test('Shadow Clone is off until it ships; it goes into a playbook, only after the short guide was read, and then every agent of the project on that playbook can clone', async () => {
@@ -122,11 +124,11 @@ test('the agent or any clone carries on from the step another reached, and a clo
     const task = await desk.localTasks.create({ title: 'Fix the coupon bug', project: 'shop' });
     const one = await desk.shadow.clone(agent.id, task.id);
     desk.localTasks.moveStep(task.id, 'review', { steps: desk.memory.playbook('shop', 'bug').steps });
-    const handed = await desk.shadow.handOver(task.id, agent.id);
+    await idle(desk); const handed = await desk.shadow.handOver(task.id, agent.id);
     assert.equal(handed.step, 'review', 'nothing starts again from zero');
     assert.equal(store.get('task', task.id).chatWork.agentId, agent.id);
     // Back to the clone, at the step named.
-    await desk.shadow.handOver(task.id, one.clone, { step: 'fix' });
+    await idle(desk); await desk.shadow.handOver(task.id, one.clone, { step: 'fix' });
     assert.equal(store.get('task', task.id).step, 'fix');
     desk.specialists.learn(one.clone, 'Coupons are stored in cents.');
     const clone = store.get('specialist', one.clone), runs = store.list('run').filter(run => run.specialistId === one.clone);
@@ -243,14 +245,14 @@ test('handing over brings the code: the folder and branch go with the task, so t
     writeFileSync(path.join(folder, 'coupon.js'), 'export const round = value => Math.round(value);\n');
     gitIn(folder, 'add', '.'); gitIn(folder, 'commit', '-q', '-m', 'half of the fix');
     for (const run of store.list('run').filter(item => item.specialistId === first.clone)) store.put('run', run.id, { ...run, state: 'finished' });
-    await desk.shadow.handOver(task.id, agent.id);
+    await idle(desk); await desk.shadow.handOver(task.id, agent.id);
     assert.equal(store.get('specialist', first.clone).shadowFolder, '', 'the old clone let go of the folder');
     await desk.shadow.sweep();
     assert.ok(existsSync(path.join(folder, 'coupon.js')), 'the old clone going away did not remove the work');
     // The agent's turn ends (the stub runner returns at once): then it is free to hand on again.
     for (let i = 0; i < 150 && desk.shadow.workingOn(store.get('task', task.id)); i++) await new Promise(resolve => setTimeout(resolve, 20));
     await assert.rejects(desk.shadow.clone(agent.id, task.id), /itself holds/, 'the agent holds it now');
-    const next = await desk.shadow.handOver(task.id, agent.id, { newClone: true });
+    await idle(desk); const next = await desk.shadow.handOver(task.id, agent.id, { newClone: true });
     assert.equal(store.get('specialist', next.clone).shadowFolder, folder, 'the new clone starts in the same folder and branch');
     assert.match(gitIn(folder, 'log', '--oneline', '-1'), /half of the fix/);
   } finally { await done(desk); }
@@ -291,5 +293,38 @@ test('a task the agent itself holds is never cloned, also when the agent is idle
     assert.equal((await desk.shadow.autoStart()).made.length, 0, 'the idle agent keeps its own task');
     await assert.rejects(desk.shadow.clone(agent.id, task.id), /Builder itself holds #/);
     assert.equal(desk.shadow.clonesOf(agent.id).length, 0);
+  } finally { await done(desk); }
+});
+
+test('a task is not handed over while the clone that has it is still working, so two never work in one folder', async () => {
+  const { desk, agent, store } = setup();
+  try {
+    on(desk);
+    const task = await desk.localTasks.create({ title: 'Fix the cart total bug', project: 'shop' });
+    const first = await desk.shadow.clone(agent.id, task.id);
+    for (let i = 0; i < 150 && !store.list('run').some(run => run.specialistId === first.clone); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    const run = store.list('run').find(item => item.specialistId === first.clone);
+    store.put('run', run.id, { ...run, state: 'running' });
+    await assert.rejects(desk.shadow.handOver(task.id, agent.id), /still working/);
+    await assert.rejects(desk.shadow.handOver(task.id, agent.id, { newClone: true }), /still working/);
+  } finally { await done(desk); }
+});
+
+test('a clone works in the task\'s folder as its real working folder, a new chat and one it already had', async () => {
+  const { desk, agent, store } = setup();
+  try {
+    on(desk);
+    const task = await desk.localTasks.create({ title: 'Fix the shipping bug', project: 'shop' });
+    const first = await desk.shadow.clone(agent.id, task.id), folder = store.get('task', task.id).cloneFolder;
+    const chatOf = id => store.list('run').find(run => run.specialistId === id && !run.roomOf);
+    for (let i = 0; i < 150 && !chatOf(first.clone); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(chatOf(first.clone).cwd, folder, 'a new clone chat starts in the task folder');
+    const wait = async () => { for (let i = 0; i < 150 && store.list('run').some(run => desk.live.has(run.id)); i++) await new Promise(resolve => setTimeout(resolve, 20)); };
+    await wait();
+    await idle(desk); await desk.shadow.handOver(task.id, agent.id); await wait();
+    // The clone keeps its chat; the task comes back to it, and its chat now works in the task folder.
+    store.put('run', chatOf(first.clone).id, { ...chatOf(first.clone), cwd: 'D:/somewhere/else' });
+    await idle(desk); await desk.shadow.handOver(task.id, first.clone);
+    assert.equal(chatOf(first.clone).cwd, folder); assert.equal(chatOf(first.clone).projectPath, folder);
   } finally { await done(desk); }
 });

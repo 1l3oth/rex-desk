@@ -197,6 +197,7 @@ export class ShadowClones {
   // newClone: the task goes to a new clone of that agent (also a task the agent itself holds), in the task's folder and branch.
   async handOver(taskId, toAgentId, { step = '', by = 'a manager', caller = null, newClone = false } = {}) {
     this.requireAvailable();
+    this.notWhileWorking(taskId, toAgentId);
     if (newClone) {
       const parentId = brainOf(this.store, toAgentId), holder = this.store.list('specialist').find(item => item.shadowTask === taskId);
       if (holder) this.store.put('specialist', holder.id, { ...holder, shadowTask: '', shadowFolder: '', updatedAt: now() });
@@ -215,11 +216,19 @@ export class ShadowClones {
     const folder = task.cloneFolder && existsSync(task.cloneFolder) ? task.cloneFolder : '';
     if (holder && holder.id !== target.id) this.store.put('specialist', holder.id, { ...holder, shadowTask: '', shadowFolder: '', updatedAt: now() });
     if (target.shadowOf) this.store.put('specialist', target.id, { ...target, shadowTask: task.id, ...(folder ? { shadowFolder: folder, projectPath: folder } : {}), updatedAt: now() });
+    if (target.shadowOf && folder) for (const run of this.store.list('run').filter(item => item.specialistId === target.id && !item.roomOf)) this.desk.patchRun(run.id, { cwd: folder, projectPath: folder });
     this.give(task.id, target.id, by);
     await this.desk.specialistTurn(target.id, { prompt: this.prompt(target, this.desk.localTasks.get(task.id), steps, true) });
     return { task: task.taskNumber, to: target.id, step: this.desk.localTasks.get(task.id).step };
   }
 
+  // A task moves only once the clone that has it is between turns: two clones never work in one folder at once.
+  notWhileWorking(taskId, toAgentId) {
+    const holder = this.store.list('specialist').find(item => item.shadowTask === taskId);
+    if (!holder || holder.id === toAgentId) return;
+    const live = this.store.list('run').some(run => run.specialistId === holder.id && (ACTIVE.includes(run.state) || this.desk.live?.has?.(run.id)));
+    if (live) throw new Error('The clone on this task is still working. Stop it first (Stop in its chat, or desk_stop_run), then hand the task over.');
+  }
   give(taskId, agentId, by) {
     const task = this.desk.localTasks.get(taskId), at = now();
     this.store.put('task', task.id, { ...task, chatWork: { agentId, at, givenBy: String(by).slice(0, 40), pickedAt: at }, takenBy: [...new Set([...(task.takenBy || []), agentId])], status: task.status === 'backlog' || task.status === 'todo' ? 'in_progress' : task.status, startedAt: task.startedAt || at, updatedAt: at });
