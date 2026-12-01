@@ -1,4 +1,5 @@
-import { existsSync, lstatSync, mkdirSync, rmdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
+import { safeRemoveWorktree } from './link-guard.js';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { git, createWorktree, slug as slugOf } from './processes.js';
@@ -225,11 +226,8 @@ export class ShadowClones {
   async dropWorktree(clone, folder) {
     const repository = this.store.config().repositories.find(item => item.id === clone.repositoryId);
     if (!repository) return;
-    // A node_modules link would be followed by git worktree remove and empty the shared packages: the link goes first, alone.
-    const modules = path.join(folder, 'node_modules');
-    try { if (lstatSync(modules).isSymbolicLink()) rmdirSync(modules); } catch { /* none */ }
-    try { if (lstatSync(modules).isSymbolicLink()) return; } catch { /* gone: good */ }
-    try { await git(repository.path, ['worktree', 'remove', folder]); } catch { /* left for the worktree cleanup */ }
+    // Through the link guard, so a linked node_modules is never followed (it emptied the shared packages on 12-01).
+    try { await safeRemoveWorktree(repository.path, folder); } catch { /* left for the worktree cleanup */ }
   }
   dropChat(clone) {
     const runs = this.store.list('run').filter(run => run.specialistId === clone.id);

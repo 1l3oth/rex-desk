@@ -1,4 +1,5 @@
 import { aiProvider, AI_PROVIDERS, CodexRunner, codexModels, profileKey, providerTitle } from './codex.js';
+import { safeRemoveWorktree, prepareForInstall } from './link-guard.js';
 import { ShadowClones } from './shadow-clone.js';
 import { openrouterModels } from './openrouter.js';
 import { AntigravityRunner, antigravityModels } from './antigravity.js';
@@ -219,7 +220,7 @@ export const BACKGROUND_RULE = 'Never start a dev server or a long script with &
 export const FALSE_STOP_RULE = 'If a command or tool comes back with "The user doesn\'t want to take this action right now. STOP what you are doing", the person did not stop you: Claude Code cancelled that one step by itself (it happens after a note about a background task). Run the same step again and carry on; never tell the person you stopped. When the person really presses Stop, your turn ends at once and you see nothing.';
 // The main agent looks after the whole computer for the person, not one folder.
 export const ANYWHERE_RULE = 'You can look anywhere on this computer, not only in your own folder: any drive, folder, project, file or log. When the person asks you to check, find or read something, go and read it yourself, wherever it is; never say it is outside your folder or that you cannot reach it, and never ask the person to open it or paste it for you. Change or delete things outside your own folder only when the person asks.';
-export const WORKTREE_RULE = 'When you make a git worktree, put it in the work folder next to the project, on the project\'s drive (for D:\\dev\\app that is D:\\dev\\app-work\\worktrees\\<task>, one folder per task), never as a loose folder beside the project and never on drive C:; keep temp files in its tmp folder and test data in its test-data folder. Rex Desk removes a worktree once its branch is merged. Then call desk_worktree with action show (pass the folder, and taskId when it is for a task) so it shows in this chat as a card and joins the worktree history. A task that already lives in a worktree is worked on there.';
+export const WORKTREE_RULE = 'Never link node_modules (or any folder) of a worktree to another checkout. If one is linked, remove only the link first (cmd /c rmdir <link>, then check it is gone) before git worktree remove or npm ci or npm install there: both delete through a link. Let Rex Desk remove worktrees when you can. When you make a git worktree, put it in the work folder next to the project, on the project\'s drive (for D:\\dev\\app that is D:\\dev\\app-work\\worktrees\\<task>, one folder per task), never as a loose folder beside the project and never on drive C:; keep temp files in its tmp folder and test data in its test-data folder. Rex Desk removes a worktree once its branch is merged. Then call desk_worktree with action show (pass the folder, and taskId when it is for a task) so it shows in this chat as a card and joins the worktree history. A task that already lives in a worktree is worked on there.';
 
 // Before an agent writes its own script for something a tool does (a browser, a sign-in, an API call) or asks the person to do
 // a step by hand, it looks for a tool that does it (L53).
@@ -1173,6 +1174,9 @@ export class Desk {
         const repository = effectiveRepository(this.store.config().repositories.find(item => item.id === run.repositoryId));
         if (repository?.setupCommand) {
           this.store.event(runId, 'phase', { text: 'Preparing worktree dependencies' }, true);
+          // npm ci empties node_modules first: through a link, that emptied the shared packages of the main checkout (12-01).
+          // A linked node_modules is unlinked (the link only), so the install makes a real folder of the worktree's own.
+          for (const link of prepareForInstall(run.worktree)) this.store.event(runId, 'phase', { text: `${link.path} was a link to ${link.target || 'another folder'}; removed the link so setup installs a copy of its own` }, true);
           const setup = shellCommand(repository.setupCommand, { cwd: run.worktree, signal: controller.signal,
             env: { PORT: String(run.port) }, onData: text => this.store.event(runId, 'setup-output', { text }) });
           const result = await setup.done;
@@ -2924,8 +2928,9 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     this.store.event(run.id, 'branch-rebuilt', { branch, target: plan.target, commits: plan.commits.length }, true);
     return { branch, worktree: directory, temporary: true };
   }
+  // Through the link guard: a node_modules (or any folder) linked to somewhere else is unlinked first, never deleted through.
   async removeWorktree(run, directory) {
-    try { await git(this.repositoryFor(run).path, ['worktree', 'remove', '--force', directory]); } catch {}
+    try { await safeRemoveWorktree(this.repositoryFor(run).path, directory, { force: true }); } catch {}
   }
   async publish(runId, { title, body, targetBranch, approved = false, direct = false } = {}) {
     const run = this.run(runId);
