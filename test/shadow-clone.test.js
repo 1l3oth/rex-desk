@@ -172,7 +172,7 @@ test('only a manager in its own chat can make clones through desk_clone; a task 
       try { return await client.callTool({ name: 'desk_run', arguments: { use: 'desk_clone', input: args } }); } finally { await client.close(); }
     };
     const refused = await call('task-run', { agent: 'Builder', task: task.taskNumber });
-    assert.equal(refused.isError, true); assert.match(refused.content[0].text, /Only a manager/);
+    assert.equal(refused.isError, true); assert.match(refused.content[0].text, /task run cannot make or move clones/);
     const made = await call('boss-chat', { agent: 'Builder', task: task.taskNumber });
     assert.notEqual(made.isError, true, JSON.stringify(made));
     assert.equal(desk.shadow.clonesOf(agent.id).length, 1);
@@ -196,5 +196,61 @@ test('a manager sets which playbook a task follows: it starts at that playbook\'
       assert.notEqual(changed.isError, true, JSON.stringify(changed));
       assert.equal(store.get('task', task.id).playbook, 'feature'); assert.equal(store.get('task', task.id).step, 'plan');
     } finally { await client.close(); }
+  } finally { await done(desk); }
+});
+
+test('who may make or move clones: a task run or a team session never, a manager only for its own project, Rex Agent anywhere', async () => {
+  const { desk, agent, store } = setup();
+  try {
+    on(desk);
+    const at = new Date().toISOString(), boss = desk.specialists.create({ name: 'Boss', projectSlug: 'shop' }); desk.specialists.setManager(boss.id, true);
+    const plain = desk.specialists.create({ name: 'Plain', projectSlug: 'shop' });
+    const runs = { task: { role: 'worker', specialistId: boss.id, taskId: 'x' }, worker: { role: 'worker', specialistId: boss.id }, team: { role: 'specialist', specialistId: boss.id, teamOf: boss.id },
+      plain: { role: 'specialist', specialistId: plain.id }, boss: { role: 'specialist', specialistId: boss.id }, rex: { role: 'coordinator', main: true } };
+    for (const [id, run] of Object.entries(runs)) store.put('run', id, { id, state: 'running', createdAt: at, ...run });
+    assert.throws(() => desk.shadow.callerFrom('task'), /task run cannot/);
+    assert.throws(() => desk.shadow.callerFrom('worker'), /task run cannot/);
+    assert.throws(() => desk.shadow.callerFrom('team'), /not from a team session/);
+    assert.throws(() => desk.shadow.callerFrom('plain'), /Only a manager agent or Rex Agent/);
+    const outsider = { ...desk.shadow.callerFrom('boss'), projectSlug: 'billing' };
+    const task = await desk.localTasks.create({ title: 'Fix the coupon bug', project: 'shop' });
+    await assert.rejects(desk.shadow.clone(agent.id, task.id, { caller: outsider }), /not on billing/);
+    await assert.rejects(desk.shadow.handOver(task.id, agent.id, { caller: outsider }), /not on billing/);
+    assert.equal((await desk.shadow.clone(agent.id, task.id, { caller: desk.shadow.callerFrom('rex') })).kind, 'bug', 'Rex Agent may clone any agent');
+  } finally { await done(desk); }
+});
+
+test('a task someone is working on gets no clone unless it is handed over, and the automatic start leaves it alone', async () => {
+  const { desk, agent, store } = setup();
+  try {
+    on(desk);
+    const task = await desk.localTasks.create({ title: 'Fix the cart bug', project: 'shop', assignee: agent.id });
+    store.put('run', 'task-run', { id: 'task-run', role: 'worker', taskId: task.id, state: 'running', createdAt: new Date().toISOString() });
+    await assert.rejects(desk.shadow.clone(agent.id, task.id), /a task run is working on/);
+    assert.equal((await desk.shadow.autoStart()).made.length, 0);
+    assert.equal(desk.shadow.clonesOf(agent.id).length, 0);
+  } finally { await done(desk); }
+});
+
+test('handing over brings the code: the folder and branch go with the task, so the next one carries on with nothing lost', async () => {
+  const { desk, agent, store } = setup();
+  try {
+    on(desk);
+    const task = await desk.localTasks.create({ title: 'Fix the coupon rounding bug', project: 'shop' });
+    const first = await desk.shadow.clone(agent.id, task.id);
+    const folder = store.get('specialist', first.clone).shadowFolder;
+    assert.equal(store.get('task', task.id).cloneFolder, folder, 'the folder belongs to the task');
+    writeFileSync(path.join(folder, 'coupon.js'), 'export const round = value => Math.round(value);\n');
+    gitIn(folder, 'add', '.'); gitIn(folder, 'commit', '-q', '-m', 'half of the fix');
+    for (const run of store.list('run').filter(item => item.specialistId === first.clone)) store.put('run', run.id, { ...run, state: 'finished' });
+    await desk.shadow.handOver(task.id, agent.id);
+    assert.equal(store.get('specialist', first.clone).shadowFolder, '', 'the old clone let go of the folder');
+    await desk.shadow.sweep();
+    assert.ok(existsSync(path.join(folder, 'coupon.js')), 'the old clone going away did not remove the work');
+    // The agent's turn ends (the stub runner returns at once): then it is free to hand on again.
+    for (let i = 0; i < 150 && desk.shadow.workingOn(store.get('task', task.id)); i++) await new Promise(resolve => setTimeout(resolve, 20));
+    const next = await desk.shadow.clone(agent.id, task.id);
+    assert.equal(store.get('specialist', next.clone).shadowFolder, folder, 'the new clone starts in the same folder and branch');
+    assert.match(gitIn(folder, 'log', '--oneline', '-1'), /half of the fix/);
   } finally { await done(desk); }
 });

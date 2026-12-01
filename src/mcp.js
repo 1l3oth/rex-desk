@@ -533,23 +533,20 @@ export function createMcp(desk, scope) {
   };
   // Shadow Clone (L199): a manager makes one clone of an agent per task, and they work at the same time. Only a manager (or Rex
   // Agent) in its own chat or room session may: a task run reads tracker text and could be steered. Refused while it is off.
-  const cloneCaller = () => {
-    const run = callerRun(); if (!run || run.role === 'worker') return '';
-    const id = orderCaller(); return orderManager(id) ? id : '';
-  };
+  // Same rule as desk_remove_agent (L191): Rex Agent's or a manager's own chat or group chat session; never a task run or a
+  // team session. A manager only for agents of its own project (checked in src/shadow-clone.js).
+  const cloneCaller = () => desk.shadow.callerFrom(scope.runId || '');
   tool('desk_clone', 'Shadow Clone: make a clone of an agent for a task (or one for every task in its line that can start), so they work at the same time. The clone has the same memory and rules, follows the bug fix or plan or feature playbook of the task, and removes itself when the task is done. A task waiting on another gets no clone until that one is done. Managers only, and only on a playbook that has Shadow Clone in it (clones also start by themselves there).',
     { agent: z.string().min(1).describe('Agent name or handle.'), task: z.string().optional().describe('Task number (like L204). Leave out to clone for every task in its line that can start.'), kind: z.enum(['bug', 'feature', 'task']).optional().describe('bug, feature or task; leave out to tell from the task.') },
     async input => {
-      if (!cloneCaller()) throw new Error('Only a manager agent or Rex Agent, in its own chat, can make clones.');
-      const agent = findAgent(input.agent);
-      return input.task ? desk.shadow.clone(agent.id, findTask(input.task).id, { kind: input.kind, by: desk.store.get('specialist', cloneCaller())?.name || 'Rex Agent' }) : desk.shadow.cloneLine(agent.id, { by: desk.store.get('specialist', cloneCaller())?.name || 'Rex Agent' });
+      const caller = cloneCaller(), agent = findAgent(input.agent);
+      return input.task ? desk.shadow.clone(agent.id, findTask(input.task).id, { kind: input.kind, by: caller.name, caller }) : desk.shadow.cloneLine(agent.id, { by: caller.name, caller });
     });
   tool('desk_clone_handover', 'Shadow Clone: hand a task to another clone of the same agent (the original or another clone), from the step it reached or from a step you name. Nothing starts again from zero. Managers only.',
     { task: z.string().min(1), to: z.string().min(1).describe('Agent name, handle or clone id.'), step: z.string().optional().describe('Step id to carry on from; leave out for the step it reached.') },
     async input => {
-      if (!cloneCaller()) throw new Error('Only a manager agent or Rex Agent, in its own chat, can hand clone work over.');
-      const target = desk.store.get('specialist', input.to) || findAgent(input.to);
-      return desk.shadow.handOver(findTask(input.task).id, target.id, { step: input.step || '', by: desk.store.get('specialist', cloneCaller())?.name || 'Rex Agent' });
+      const caller = cloneCaller(), target = desk.store.get('specialist', input.to) || findAgent(input.to);
+      return desk.shadow.handOver(findTask(input.task).id, target.id, { step: input.step || '', by: caller.name, caller });
     });
   tool('desk_lane', 'The task graph: one ordered line of tasks per agent (Now, Next, Later). read: see an agent\'s line (yours by default). next: put a task at the front of its line, just after the task its agent is on now. place: set a task at a position (1 = front). move: send a task to another agent\'s line (position optional). Only manager agents and Rex Agent change an order; a worker reads its own line and takes its first task (desk_take_task). Every move is kept on the task. A task cannot be placed before a task it waits on.',
     { action: z.enum(['read', 'next', 'place', 'move']).default('read'), agent: z.string().optional().describe('Whose line. For read it defaults to you; for move it is the agent to move the task to.'),
