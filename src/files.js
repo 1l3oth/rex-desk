@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync, statSync, existsSync, openSync, readSync, 
 import { spawn, execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { dataKey } from './peer-files.js';
+import { openDefault } from './open-default.js';
 
 export const TEXT_MAX = 1.8 * 1024 * 1024;
 const EXT = {
@@ -160,8 +161,10 @@ export class Files {
   // Open in the program Windows uses for it, or show it in Explorer.
   reveal(input, how = 'app') {
     const file = this.check(input); if (!existsSync(file)) throw new Error(`${file} does not exist.`);
-    const [command, args] = process.platform === 'win32' ? (how === 'folder' ? ['explorer.exe', [`/select,${file}`]] : ['cmd.exe', ['/c', 'start', '""', file]])
-      : process.platform === 'darwin' ? ['open', how === 'folder' ? ['-R', file] : [file]] : ['xdg-open', [how === 'folder' ? path.dirname(file) : file]];
+    // Opening in its program never goes through cmd.exe: a & in the file name must stay part of the name (see open-default.js).
+    if (how !== 'folder') return openDefault(file);
+    const [command, args] = process.platform === 'win32' ? ['explorer.exe', [`/select,${file}`]]
+      : process.platform === 'darwin' ? ['open', ['-R', file]] : ['xdg-open', [path.dirname(file)]];
     spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
     return { opened: true };
   }
