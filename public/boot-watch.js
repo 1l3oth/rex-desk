@@ -81,6 +81,7 @@
     if (++misses < 2 || cover) return;
     cover = document.createElement('div'); cover.className = 'boot';
     cover.innerHTML = MARK + '<h2>' + L('Rex Desk server stopped', 'ម៉ាស៊ីនមេ Rex Desk បានឈប់') + '</h2><p>' + L('Reconnecting by itself when it is back. The desktop app restarts it for you.', 'នឹងតភ្ជាប់ឡើងវិញដោយខ្លួនឯងនៅពេលវាត្រឡប់មកវិញ។ កម្មវិធីលើកុំព្យូទ័រចាប់ផ្ដើមវាឡើងវិញឱ្យអ្នក។') + '</p><i class="boot-bar"></i>';
-    cover.style.zIndex = '9999'; document.body.append(cover);
+    // Over every window of the app, but under the strip that keeps an iPhone's clock readable (chat.css, 94).
+    cover.style.zIndex = '93'; document.body.append(cover);
   }, 4000);
 })();

@@ -11,6 +11,8 @@
 <style>
   :root { color-scheme: light dark; --bg: #f6f8fa; --panel: #fff; --ink: #1f2328; --muted: #59636e; --line: #d6dce2; --accent: #0969da; }
   @media (prefers-color-scheme: dark) { :root { --bg: #14161a; --panel: #1b1e24; --ink: #e6e8eb; --muted: #9aa3b1; --line: #2c313a; --accent: #5aa2ff; } }
+  /* An iPhone home screen app writes its clock in white over the page: a dark strip behind it in light mode. */
+  @media (prefers-color-scheme: light) { html::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: #16181d; pointer-events: none; } }
   body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: var(--bg); color: var(--ink); font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
   main { width: min(420px, calc(100vw - 32px)); text-align: center; }
   h1 { margin: 14px 0 6px; font-size: 19px; }
