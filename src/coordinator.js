@@ -1,4 +1,7 @@
 import { aiProvider, AI_PROVIDERS, CodexRunner, codexModels, profileKey, providerTitle } from './codex.js';
+import { WebBrowsers } from './web-browser.js';
+import { safeRemoveWorktree, prepareForInstall } from './link-guard.js';
+import { ShadowClones } from './shadow-clone.js';
 import { openrouterModels } from './openrouter.js';
 import { AntigravityRunner, antigravityModels } from './antigravity.js';
 import { LocalAi, isLocalModel, parseLocalModel } from './local-ai.js';
@@ -81,12 +84,13 @@ const helperPrompt = (task, helperFor) => [
   'End with your result as plain spoken words, one to three short sentences, no lists, code, paths or links: it is read out loud to the person as it is.',
 ].join('\n');
 // What a browser agent is told: use a real browser, keep the person informed, and stop before anything that costs money or cannot be undone.
-const webAgentPrompt = task => [
-  `You are Rex Desk's web agent. Do this for the person on the web: ${task}`,
-  'Use a real browser: the Playwright browser tools (browser_navigate, browser_snapshot, browser_click, browser_type, browser_fill_form) if you have them, otherwise the Claude in Chrome tools. Read each page from its snapshot; never guess what a page says.',
+// What Rex Agent gets when the person asks Jev for something on the web (L199: no separate web "job" agent any more).
+const webTaskPrompt = task => [
+  `Jev passed you this from the person, to do on the web: ${task}`,
+  'Use Rex Desk\'s own browser through desk_web_open (an address), desk_web_read (the page as text with numbered links, buttons and fields), desk_web_click (a number), desk_web_type (a number and the text) and desk_web_back. It is a fresh browser with no sign-ins, and pages on this computer or a private network are blocked. Read each page from desk_web_read; never guess what a page says.',
   'Work step by step and post a one-line progress note with desk_message when you reach a page that matters (search results, a form, a checkout).',
   'Stop and ask with desk_ask before anything that spends money, books or buys, signs up for an account, submits a form to a company or person, sends a message, or shares personal data. Show exactly what will happen: site, price with currency, dates, names, and what can and cannot be undone.',
-  'Never type card numbers, passwords, or one-time codes yourself. When one is needed, ask the person to type it into the browser window, then wait for them to say they are done.',
+  'Never type card numbers, passwords or one-time codes, and never sign in anywhere: this browser has no sign-ins. When a step needs one, stop and tell the person what is left for them.',
   'Never make up prices, times, or availability: quote what the page shows and name the site. Compare at least two sites when the person asks for the best option.',
   'Finish with a short answer: what you found or did, the key numbers with their sites and links, and what is left for the person.',
 ].join('\n');
@@ -217,7 +221,7 @@ export const BACKGROUND_RULE = 'Never start a dev server or a long script with &
 export const FALSE_STOP_RULE = 'If a command or tool comes back with "The user doesn\'t want to take this action right now. STOP what you are doing", the person did not stop you: Claude Code cancelled that one step by itself (it happens after a note about a background task). Run the same step again and carry on; never tell the person you stopped. When the person really presses Stop, your turn ends at once and you see nothing.';
 // The main agent looks after the whole computer for the person, not one folder.
 export const ANYWHERE_RULE = 'You can look anywhere on this computer, not only in your own folder: any drive, folder, project, file or log. When the person asks you to check, find or read something, go and read it yourself, wherever it is; never say it is outside your folder or that you cannot reach it, and never ask the person to open it or paste it for you. Change or delete things outside your own folder only when the person asks.';
-export const WORKTREE_RULE = 'When you make a git worktree, put it in the work folder next to the project, on the project\'s drive (for D:\\dev\\app that is D:\\dev\\app-work\\worktrees\\<task>, one folder per task), never as a loose folder beside the project and never on drive C:; keep temp files in its tmp folder and test data in its test-data folder. Rex Desk removes a worktree once its branch is merged. Then call desk_worktree with action show (pass the folder, and taskId when it is for a task) so it shows in this chat as a card and joins the worktree history. A task that already lives in a worktree is worked on there.';
+export const WORKTREE_RULE = 'Never link node_modules (or any folder) of a worktree to another checkout. If one is linked, remove only the link first (cmd /c rmdir <link>, then check it is gone) before git worktree remove or npm ci or npm install there: both delete through a link. Let Rex Desk remove worktrees when you can. When you make a git worktree, put it in the work folder next to the project, on the project\'s drive (for D:\\dev\\app that is D:\\dev\\app-work\\worktrees\\<task>, one folder per task), never as a loose folder beside the project and never on drive C:; keep temp files in its tmp folder and test data in its test-data folder. Rex Desk removes a worktree once its branch is merged. Then call desk_worktree with action show (pass the folder, and taskId when it is for a task) so it shows in this chat as a card and joins the worktree history. A task that already lives in a worktree is worked on there.';
 
 // Before an agent writes its own script for something a tool does (a browser, a sign-in, an API call) or asks the person to do
 // a step by hand, it looks for a tool that does it (L53).
@@ -311,6 +315,9 @@ export class Desk {
     this.reports = new Reports(this); this.notifier.reports = this.reports;
     this.schedules = new Schedules(store, this);
     this.notes = new AgentNotes(this);
+    this.shadow = new ShadowClones(this);
+    // The browser of Jev's web tasks: Rex Desk's own, behind a filter that refuses this computer and private networks.
+    this.webBrowsers = new WebBrowsers({ directory: path.join(store.directory, 'web', 'browsers') });
     this.handover = new Handover(this);
     this.net = new Net(this, { fetcher: netFetcher, judge: netJudge });
     this.notifier.webPush = new WebPush({ token: () => this.net.token(), base: () => this.net.base, fetcher: (...args) => this.net.fetcher(...args), seen: count => this.notifier.rememberWebPhones(count > 0) });
@@ -392,7 +399,7 @@ export class Desk {
       }
       if (!live || seen.has(taskId)) continue;
       seen.add(taskId);
-      const steps = this.memory.playbook(task.projectSlug || '').steps, cur = this.localTasks.taskStep(task, steps);
+      const steps = this.memory.playbook(task.projectSlug || '', task.playbook).steps, cur = this.localTasks.taskStep(task, steps);
       let stepId = cur.found ? cur.id : '';
       if (!stepId && steps.length) { const owned = steps.find(step => this.stepOwnerIs(step, agentId)); stepId = (owned || steps[0]).id; }
       out.push({ runId: run.id, taskId, agentId, title: String(task.title || ''), number: task.taskNumber || '', projectSlug: task.projectSlug || '',
@@ -412,8 +419,8 @@ export class Desk {
     const books = new Map(), out = {};
     for (const task of this.store.list('task')) {
       if (!task.local) continue;
-      const slug = task.projectSlug || '';
-      if (!books.has(slug)) books.set(slug, this.memory.playbook(slug).steps || []);
+      const slug = `${task.projectSlug || ''}\u0000${task.playbook || 'task'}`;
+      if (!books.has(slug)) books.set(slug, this.memory.playbook(task.projectSlug || '', task.playbook).steps || []);
       const steps = books.get(slug); if (!steps.length) continue;
       out[task.id] = [steps.length, this.localTasks.taskStep(task, steps).index, task.status === 'done' ? 1 : 0];
     }
@@ -854,7 +861,7 @@ export class Desk {
   }
   authorize(scope, runId, { coordinator = false } = {}) {
     if (!scope) throw new Error('Sign in first.');
-    const scoped = scope.role === 'worker';
+    const scoped = scope.role === 'worker' || scope.role === 'web';
     if (coordinator && (scoped || scope.role === 'specialist')) throw new Error('Only the main agent can do this.');
     if (runId && scoped && scope.runId !== runId) throw new Error('Worker token is restricted to its own run.');
   }
@@ -945,8 +952,10 @@ export class Desk {
     void this.drain(); return this.run(run.id);
   }
   // The main agent adds a project folder the person named: it becomes a source repository in Settings and a project in memory, so it can get its own agent.
-  // by: who asked (the event log names them); change: false adds a new project only and never changes the branches of one that is already there.
-  async addProject(folder, { baseBranch = '', targetBranch = '', by = 'main agent', change = true } = {}) {
+  // by: who asked (the event log names them); change: false adds a new project only and never changes the branches of one that is already there,
+  // except for a manager agent or the project's own agent (agentId). A change that is refused, or names a branch the folder does not have,
+  // says why instead of answering with the old branches as if nothing was asked.
+  async addProject(folder, { baseBranch = '', targetBranch = '', by = 'main agent', change = true, agentId = '' } = {}) {
     const found = await inspectRepository(path.resolve(String(folder || '')));
     const config = this.store.config(), same = item => path.resolve(item.path).toLowerCase() === found.path.toLowerCase();
     let repository = config.repositories.find(same), added = false;
@@ -954,7 +963,12 @@ export class Desk {
       const base = found.git === false ? '' : baseBranch || found.preferredBranch || 'develop';
       repository = this.store.saveConfig({ ...this.store.publicConfig(), repositories: [...config.repositories, { name: found.name, path: found.path, baseBranch: base, targetBranch: targetBranch || base, ...(found.git === false ? { plain: true } : {}) }] }).repositories.find(same);
       this.store.event('', 'repository-added', { name: repository.name, path: repository.path, by }, true); added = true;
-    } else if (change && !repository.plain && ((baseBranch && baseBranch !== repository.baseBranch) || (targetBranch && targetBranch !== repository.targetBranch))) {
+    } else if (!repository.plain && ((baseBranch && baseBranch !== repository.baseBranch) || (targetBranch && targetBranch !== repository.targetBranch))) {
+      const agent = agentId ? this.store.get('specialist', agentId) : null;
+      const ownProject = agent?.projectSlug && this.memory.list().some(item => item.slug === agent.projectSlug && same(item));
+      if (!change && !agent?.manager && !ownProject) throw new Error(`Only the main agent, a manager agent or the agent of ${repository.name} can change its branches. Nothing was changed: it still starts from ${repository.baseBranch} and targets ${repository.targetBranch}.`);
+      const missing = [baseBranch, targetBranch].filter(name => name && !found.branches.some(branch => branch.name === name));
+      if (missing.length) throw new Error(`${repository.name} has no branch named ${[...new Set(missing)].join(' or ')} (here or on its remote). Nothing was changed: it still starts from ${repository.baseBranch} and targets ${repository.targetBranch}.`);
       // Calling it again with branches the person chose updates the repository that is already there.
       const next = { ...repository, baseBranch: baseBranch || repository.baseBranch, targetBranch: targetBranch || baseBranch || repository.targetBranch };
       repository = this.store.saveConfig({ ...this.store.publicConfig(), repositories: config.repositories.map(item => same(item) ? next : item) }).repositories.find(same);
@@ -964,6 +978,43 @@ export class Desk {
     if (!known) this.rememberProjects([found.path]);
     const project = this.memory.list().find(item => path.resolve(item.path || '').toLowerCase() === found.path.toLowerCase());
     return { added, repository: { id: repository.id, name: repository.name, path: repository.path, baseBranch: repository.baseBranch, targetBranch: repository.targetBranch }, project: project?.slug || '', branches: found.branches.length, warnings: found.warnings };
+  }
+  // L191: Rex Agent, or a manager agent, removes an agent when the person asks: the same as Remove on its card (the card, soul and
+  // memory go here and in the cloud, past runs stay). exportFirst saves its SOUL.md and MEMORY.md under exports in the data folder
+  // first. A manager removes only agents of its own project; nobody removes itself, Rex Agent, or an agent that is working.
+  // Who asks is read from the chat the call comes from, never from an id the caller names: only Rex Agent's own chat or one of its
+  // group chat sessions, or a manager's own chat or group chat session. A task run carries its agent's id but reads tracker text,
+  // which anyone can write, so it can never remove an agent. Only Rex Agent may skip the export.
+  removeAgent(runId, key, { exportFirst = true } = {}) {
+    const run = runId ? this.store.get('run', runId) : null;
+    if (run && (run.role === 'worker' || run.taskId)) throw new Error('A task run cannot remove agents: it works from tracker text, which anyone can write. Ask Rex Agent or the person.');
+    if (run?.teamOf) throw new Error('Agents are removed only from a personal chat or a group chat, when the person asks there; not from a team session.');
+    const mainChat = run && run.role === 'coordinator' && ((run.main && !run.roomAgent) || (run.roomAgent === 'main' && run.roomOf));
+    const own = run && run.role === 'specialist' && (run.roomOf ? run.roomAgent : !run.roomAgent && run.specialistId);
+    const caller = mainChat ? { id: 'main', kind: 'main', name: 'Rex Agent' } : (own ? this.store.get('specialist', own) : null);
+    if (!caller || (caller.kind !== 'main' && !caller.manager)) throw new Error('Only Rex Agent or a manager agent can remove an agent, and only when the person asks. The person can also press Remove on the agent\'s card.');
+    const wanted = String(key || '').replace(/^@/, '').trim().toLowerCase();
+    if (['main', 'rex agent', 'rex-agent', 'rexagent'].includes(wanted)) throw new Error('Rex Agent cannot be removed.');
+    const agent = this.specialists.list().find(item => [item.id, item.name, item.slug].some(value => String(value || '').toLowerCase() === wanted));
+    if (!agent) throw new Error(`No agent "${key}". Read desk_specialists.`);
+    if (agent.kind === 'main' || agent.id === 'main') throw new Error('Rex Agent cannot be removed.');
+    if (agent.id === caller.id) throw new Error('An agent cannot remove itself. Ask Rex Agent or the person.');
+    if (caller.kind !== 'main' && (!caller.projectSlug || agent.projectSlug !== caller.projectSlug)) throw new Error(`${agent.name} is not on ${caller.projectSlug || 'your project'}. A manager removes only agents of its own project; ask Rex Agent.`);
+    const busy = this.store.list('run').some(run => (run.specialistId === agent.id || run.roomAgent === agent.id) && (this.live.has(run.id) || ['starting', 'running', 'waiting', 'queued', 'verifying'].includes(run.state)));
+    if (busy) throw new Error(`${agent.name} is working right now. Stop it first (desk_stop_run, or Stop in its chat), then remove it.`);
+    if (!exportFirst && caller.kind !== 'main') throw new Error('Only Rex Agent can remove an agent without saving its soul and memory first. Leave exportFirst on.');
+    let exported = '';
+    if (exportFirst) {
+      const notes = this.notes.exported(agent.id), stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      exported = path.join(this.store.directory, 'exports', 'agents', `${agent.slug || agent.id}-${stamp}`);
+      mkdirSync(exported, { recursive: true });
+      writeFileSync(path.join(exported, 'SOUL.md'), notes.soul || ''); writeFileSync(path.join(exported, 'MEMORY.md'), notes.memory || '');
+    }
+    this.specialists.remove(agent.id);
+    const line = `${caller.name} removed ${agent.name}${exported ? `; its soul and memory are saved in ${exported}` : ', with no export'}.`;
+    this.store.event('', 'agent-removed', { agentId: agent.id, name: agent.name, by: caller.name, exported }, true);
+    if (runId && this.store.get('run', runId)) this.message(runId, line);
+    return { removed: true, agent: agent.name, exported, note: line };
   }
   // Puts repository folders into memory (the project list the New agent picker reads) when they are not there yet.
   // Only the memory's own roots and these folders are walked, so it never turns into a scan of the whole drive.
@@ -976,11 +1027,14 @@ export class Desk {
     this.memory.scan({ roots: [...new Set([...(previous.roots || []), ...git])], folders: repositories.filter(item => item.plain).map(item => item.path) });
     return missing.length;
   }
-  // Jev hands a task that happens on websites (search and compare, fill a form, book) to a browser agent with its own chat.
-  async startWebTask(task) {
+  // Jev hands a task that happens on websites (search and compare, fill a form, book) to a web session of Rex Agent's: a chat
+  // of its own, shown under Rex Agent (under: 'main'), never a turn in Rex Agent's main chat. Web pages are untrusted text, so
+  // the session has none of Rex Agent's powers (createMcp gives the 'web' role only a few tools) and its own history (L199).
+  async startWebTask(task) { return this.startWebRun(task); }
+  async startWebRun(task) {
     const text = String(task || '').trim().slice(0, 2000); if (!text) throw new Error('Say what to do on the web.');
     const home = path.join(this.store.directory, 'web'); mkdirSync(home, { recursive: true });
-    const run = { id: id(), role: 'web', title: `Web · ${text.length > 60 ? `${text.slice(0, 60)}…` : text}`, provider: aiProvider(this.store.config().provider), state: 'queued', phase: 'queued', createdAt: now(), execution: 'headless', cwd: home, instructions: text, taskIds: [], ...runOptions({}, this.store) };
+    const run = { id: id(), role: 'web', under: 'main', title: `Web · ${text.length > 60 ? `${text.slice(0, 60)}…` : text}`, provider: 'claude', state: 'queued', phase: 'queued', createdAt: now(), execution: 'headless', cwd: home, instructions: text, taskIds: [], ...runOptions({}, this.store) };
     this.store.put('run', run.id, run); this.store.event(run.id, 'human-message', { text, via: 'jev' }, true);
     void this.drain(); return this.run(run.id);
   }
@@ -1139,6 +1193,9 @@ export class Desk {
         const repository = effectiveRepository(this.store.config().repositories.find(item => item.id === run.repositoryId));
         if (repository?.setupCommand) {
           this.store.event(runId, 'phase', { text: 'Preparing worktree dependencies' }, true);
+          // npm ci empties node_modules first: through a link, that emptied the shared packages of the main checkout (12-01).
+          // A linked node_modules is unlinked (the link only), so the install makes a real folder of the worktree's own.
+          for (const link of prepareForInstall(run.worktree)) this.store.event(runId, 'phase', { text: `${link.path} was a link to ${link.target || 'another folder'}; removed the link so setup installs a copy of its own` }, true);
           const setup = shellCommand(repository.setupCommand, { cwd: run.worktree, signal: controller.signal,
             env: { PORT: String(run.port) }, onData: text => this.store.event(runId, 'setup-output', { text }) });
           const result = await setup.done;
@@ -1268,6 +1325,9 @@ export class Desk {
       // recent chat and the key Rex Desk tools (src/local-runner.js). Config localLight: false runs it through Claude Code
       // instead, with all of Claude Code's tools, which suits a strong computer.
       const localModel = (run.provider || 'claude') === 'claude' && isLocalModel(options.model) ? parseLocalModel(options.model) : null;
+      // A web task reads untrusted pages: only Claude Code can be held to its allow list (src/runners.js webDenial). Codex and
+      // Gemini can read any file the computer allows, and a local model runs Claude Code's or its own tools, so they are refused.
+      if (run.role === 'web' && ((run.provider || 'claude') !== 'claude' || localModel)) throw new Error('A web task runs only on Claude, which Rex Desk can lock to the browser. It cannot run on Codex, Gemini or a local model.');
       const light = Boolean(localModel) && !attach && !this.runnerFactory && this.store.config().localLight !== false;
       // Local AI through Claude Code: Claude Code keeps its tools but talks to a model on this computer (Ollama, or another local server through Rex Desk's bridge).
       if (localModel && !light) {
@@ -1497,7 +1557,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
       ...(this.memory.secondBrain() ? [] : [`0. The person's second brain (notes vault) is not set up for the agents yet. Early on, ask the person with desk_ask whether they keep one, where it is${this.memory.secondBrainCandidates().length ? ` (found on this computer: ${this.memory.secondBrainCandidates().join(', ')})` : ''}, and how they want agents to use it; then call desk_second_brain.`]),
       '5. When every project has an agent, offer to look at the assigned issues with desk_tasks and desk_repositories. Never start a run except through desk_dispatch, which the person approves.',
       `The person's first message: ${run.prompt || '(none: start with step 1)'}`].join('\n');
-    if (run.role === 'web') return [common, webAgentPrompt(run.instructions)].join('\n\n');
+    if (run.role === 'web') return [common, webTaskPrompt(run.instructions)].join('\n\n');
     if (run.role === 'helper') return [common, helperPrompt(run.instructions, run.helperFor)].join('\n\n');
     if (run.role === 'coordinator' && !run.roomAgent) return `${common}\nYou are the main coordinator. Read desk_tasks and desk_task for the selected IDs ${JSON.stringify(run.taskIds)}. Classify issues by affected module, severity, likely dependency, and reproduction path. Do not guess fixes. Use desk_categorize to label tasks and desk_dispatch to start a run for an issue${repositories ? '' : ' (unavailable: no source repository is configured, so say which issues are waiting for one)'}. Respect dependencies: serialize related changes and parallelize independent tasks. Do not modify source code yourself. Each dispatched run gets its own branch, worktree, and port, and investigates one issue. Choose the repository for every issue yourself and pass it as repositoryId: read desk_repositories, and match the issue to the project whose code holds the reported behaviour, by its product, module, screen, platform and the file or class names in its description and comments. Do not fall back to the connection default because it is there, and never send an issue to a repository that cannot contain the cause. If more than one could fit, or the right one is not listed, ask the human once with desk_ask, naming the candidates you found and saying the repository may need adding in Settings. Use desk_runs to track runs; report what you dispatched through desk_message.${run.maxDispatch ? ` This is a scheduled run: start at most ${run.maxDispatch} runs, prioritize by severity, and end with one desk_message summary for the human: what started, what was skipped and why.` : ''} Never mark a source task complete without verified evidence. Base override: ${run.baseBranch || 'repository setting'}. PR target override: ${run.targetBranch || 'repository setting'}. User instruction: ${run.prompt || 'Analyze and dispatch these assigned issues.'}`;
     const teamNote = 'This is your team session. Reports and questions from the agents you gave tasks to (desk_team_task) come here, and you act on them here: answer them with desk_team_answer, give the next step, send work to review. The person does not read this session; they see each report under its task in the Team tab. Do not write the person a report of what the team did. Use desk_message (it goes to your personal chat) only when the person must decide something or must know something now, and desk_ask when you need their answer. Your personal chat with the person is a separate conversation; read it with desk_my_chat when you need it.';
@@ -2118,7 +2178,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
       const home = agent.kind === 'main' ? path.join(this.store.directory, 'coordinator') : this.specialists.homeDirectory(agent); mkdirSync(home, { recursive: true });
       const model = this.specialists.cleanModel(agent.model, { provider: agent.provider });
       const created = { id: id(), role: agent.kind === 'main' ? 'coordinator' : 'specialist', ...(agent.kind === 'main' ? {} : { specialistId: agent.id }), ...(roomId ? { roomAgent: agent.id, roomOf: roomId } : {}),
-        title: roomId ? `${agent.name} · ${this.rooms.room(roomId)?.name || 'group chat'}` : agent.name, provider: aiProvider(agent.provider || this.store.config().provider), state: 'queued', phase: 'queued', createdAt: now(), execution: 'headless', cwd: home,
+        title: roomId ? `${agent.name} · ${this.rooms.room(roomId)?.name || 'group chat'}` : agent.name, provider: aiProvider(agent.provider || this.store.config().provider), state: 'queued', phase: 'queued', createdAt: now(), execution: 'headless', cwd: !roomId && agent.shadowOf && agent.shadowFolder && existsSync(agent.shadowFolder) ? agent.shadowFolder : home,
         projectPath: this.specialists.folder(agent), repositoryId: agent.repositoryId || '', instructions: prompt, taskIds: [], roomTurn: turn, ...(model ? { model } : {}), cardModel: model, ...(telegram ? { replyTo: telegram } : {}) };
       this.store.put('run', created.id, created); const fresh = this.specialists.get(agentId); this.store.put('specialist', agent.id, roomId ? { ...fresh, roomRuns: { ...(fresh.roomRuns || {}), [roomId]: created.id } } : { ...fresh, runId: created.id });
       if (!roomId && !quiet) this.store.event(created.id, 'human-message', { text: hideTelegramTag(String(prompt).trim()), via: 'rex', ...(greeting ? { greeting: true } : {}), ...(outside ? { outside: true } : {}) }, true);
@@ -2354,7 +2414,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
   enterTrack(taskId, by = 'started') {
     const task = taskId && this.store.get('task', taskId);
     if (!task?.local || task.step) return;
-    const steps = this.memory.playbook(task.projectSlug || '').steps;
+    const steps = this.memory.playbook(task.projectSlug || '', task.playbook).steps;
     if (steps.length) this.localTasks.moveStep(taskId, steps[0].id, { by, steps });
   }
   // A "done when" signal fired (tests passed, the person's OK, a push, a handoff, or an owner's own word). It moves ONE task
@@ -2369,7 +2429,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (!id) return { moved: false, reason: 'no current task' };
     const task = this.store.get('task', id);
     if (!task?.local) return { moved: false, reason: 'not a Rex Desk task' };
-    const steps = this.memory.playbook(task.projectSlug || '').steps;
+    const steps = this.memory.playbook(task.projectSlug || '', task.playbook).steps;
     const current = this.localTasks.taskStep(task, steps);
     if (!current.found) return { moved: false, reason: 'no current step' };
     if (steps[current.index].signal !== signal) return { moved: false, reason: 'signal does not match the current step' };
@@ -2414,7 +2474,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (!id) throw new Error('You have no single task in hand here, so there is nothing to review.');
     const task = this.store.get('task', id);
     if (!task?.local) throw new Error('That is not a Rex Desk task, so it has no review step.');
-    const steps = this.memory.playbook(task.projectSlug || '').steps;
+    const steps = this.memory.playbook(task.projectSlug || '', task.playbook).steps;
     const current = this.localTasks.taskStep(task, steps);
     if (!current.found) throw new Error('This task is not on a playbook step yet.');
     const step = steps[current.index];
@@ -2454,7 +2514,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (!id) throw new Error('You have no single task in hand here, so there is no step to move. Take one task with desk_take_task first.');
     const task = this.store.get('task', id);
     if (!task?.local) throw new Error('That is not a Rex Desk task, so it has no playbook step.');
-    const steps = this.memory.playbook(task.projectSlug || '').steps;
+    const steps = this.memory.playbook(task.projectSlug || '', task.playbook).steps;
     const current = this.localTasks.taskStep(task, steps);
     if (!current.found) throw new Error('This task is not on a playbook step yet, so there is nothing to move.');
     const step = steps[current.index];
@@ -2891,8 +2951,9 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     this.store.event(run.id, 'branch-rebuilt', { branch, target: plan.target, commits: plan.commits.length }, true);
     return { branch, worktree: directory, temporary: true };
   }
+  // Through the link guard: a node_modules (or any folder) linked to somewhere else is unlinked first, never deleted through.
   async removeWorktree(run, directory) {
-    try { await git(this.repositoryFor(run).path, ['worktree', 'remove', '--force', directory]); } catch {}
+    try { await safeRemoveWorktree(this.repositoryFor(run).path, directory, { force: true }); } catch {}
   }
   async publish(runId, { title, body, targetBranch, approved = false, direct = false } = {}) {
     const run = this.run(runId);
@@ -3115,5 +3176,5 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     try { mkdirSync(folder, { recursive: true }); } catch (error) { throw new Error(`Rex Desk could not make the agent's work folder ${folder} (${error.code || error.message}). Check that the drive is there and has space, or pick another Work folder in Settings, Projects.`); }
     return { TMP: folder, TEMP: folder, TMPDIR: folder };
   }
-  async shutdown() { this.closed = true; this.reports.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
+  async shutdown() { this.closed = true; this.reports.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.webBrowsers?.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
 }

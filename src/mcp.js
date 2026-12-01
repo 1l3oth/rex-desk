@@ -47,12 +47,14 @@ export const DEFERRED_TOOLS = new Set([
   'desk_browser', 'desk_run_for_me',
   'desk_categorize',
   'desk_telegram', 'desk_text_person',
-  'desk_tell_run', 'desk_close_run', 'desk_stop_run', 'desk_move_to_chat',
+  'desk_tell_run', 'desk_close_run', 'desk_stop_run', 'desk_move_to_chat', 'desk_remove_agent',
   'desk_meeting_join', 'desk_meeting_leave',
+  'desk_clone', 'desk_clone_handover',
 ]);
 
 // A question that asks the person to do something by hand that a tool may do: sign in, open a page, click, run a command.
 const MANUAL_STEP = /\b(sign[ -]?in|log[ -]?in|log on|open (the |a )?(browser|page|site|url|link)|click|press|run (this|the|a) (command|script)|by hand|manually|copy (and|&) paste|paste (it|the))\b/i;
+export const WEB_TOOLS = new Set(['desk_message', 'desk_ask', 'desk_question', 'desk_share_evidence', 'desk_web_open', 'desk_web_read', 'desk_web_click', 'desk_web_type', 'desk_web_back']);
 export function createMcp(desk, scope) {
   const server = new McpServer({ name: 'rex-desk', version: '0.1.0' });
   // A task named by its id or its number (L37, #L37, 37, or a tracker's number like 49760): the id every tool works with.
@@ -68,6 +70,9 @@ export function createMcp(desk, scope) {
   const deferred = new Map();
   const keepAlive = extra => { const token = extra?._meta?.progressToken; let ticks = 0; return token === undefined ? null : setInterval(() => void extra.sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress: ++ticks, message: 'Waiting for the human in Rex Desk' } }).catch(() => {}), desk.keepAliveMs || 25000); };
   const tool = (name, description, schema, handler, readOnly = false) => {
+    // A web session (Jev's web task) reads untrusted web pages: it gets only these few tools, nothing that changes agents,
+    // publishes, runs other tools (desk_run) or controls the computer (L199 review).
+    if (scope?.role === 'web' && !WEB_TOOLS.has(name)) return;
     if (DEFERRED_TOOLS.has(name)) {
       let json = { type: 'object' };
       try { json = zodToJsonSchema(z.object(schema || {}), { $refStrategy: 'none' }); } catch { /* keep the plain shape */ }
@@ -342,7 +347,7 @@ export function createMcp(desk, scope) {
       }
       return computer.run(action, values);
     });
-  server.registerTool('desk_computer_screenshot', { description: 'See the whole screen as a picture. To click something in it, pass its position to desk_computer with fromScreenshot: true. Prefer screen_items and click_item for buttons and links: they are faster and exact.',
+  if (scope?.role !== 'web') server.registerTool('desk_computer_screenshot', { description: 'See the whole screen as a picture. To click something in it, pass its position to desk_computer with fromScreenshot: true. Prefer screen_items and click_item for buttons and links: they are faster and exact.',
     inputSchema: {}, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } }, async () => {
     try {
       const shot = await computerAllowed().screenshot();
@@ -370,6 +375,9 @@ export function createMcp(desk, scope) {
       const saved = desk.store.saveConfig({ ...desk.store.publicConfig(), handoffTokens: input.value });
       return { setting: input.setting, value: saved.handoffTokens, shown: saved.handoffTokens ? `${saved.handoffTokens / 1000}k` : 'Off' };
     });
+  tool('desk_remove_agent', 'Remove an agent, only when the person asks you to (never on your own idea): the same as Remove on its card. Its card, soul and memory are deleted here and in the cloud; past runs stay. exportFirst (on by default) saves its SOUL.md and MEMORY.md first and returns where. Rex Agent may remove any agent; a manager agent only agents of its own project, from its own chat. Only Rex Agent may turn the export off. A task run never can. Nobody removes itself, Rex Agent, or an agent that is working (stop it first).',
+    { agent: z.string().min(1).describe('Agent name, handle or id.'), exportFirst: z.boolean().default(true).describe('Save its SOUL.md and MEMORY.md first (default true).') },
+    input => desk.removeAgent(scope.runId || '', input.agent, { exportFirst: input.exportFirst !== false }));
   tool('desk_update_agent','Change an agent the way the person asks: rename it, change its rules, model, effort or AI, bring it to this computer (moveHere), or keep its project on the computer its agents work on (onlyOnItsComputer). Do it at once when they ask; tell them in one line what changed.',
     { agent: z.string().describe('Agent name, handle or id.'), name: z.string().min(1).max(40).optional().describe('New name.'), rules: z.string().max(4000).optional(), model: z.string().optional(), effort: z.enum(['', 'low', 'medium', 'high', 'xhigh', 'max']).optional().describe('Its own effort; empty lets each chat pick.'), provider: z.enum(['claude', 'codex', 'gemini']).optional(),
       moveHere: z.boolean().optional().describe('Move the agent to the computer you run on, with its chat (like "Move to this computer").'),
@@ -407,13 +415,14 @@ export function createMcp(desk, scope) {
       return desk.telegram.sendFromAgent(agentId, author(), input.text, { runId: scope.runId || '', tag: input.tag || '' });
     });
   tool('desk_create_task', 'Create a Rex Desk task (kept here, not in a tracker): for personal projects, work the person describes in chat, or a piece you split off your own task. Returns its number, like #L4. Only when the person wants the work tracked as a task: when they just ask you to do something, do it in the chat without a task. Ask the person before creating more than three at once.',
-    { title: z.string().min(1).max(200), description: z.string().max(20000).optional(), project: z.string().optional().describe('Project slug from desk_memory index. Defaults to your own project.'), status: z.enum(['backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done']).optional(), priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(), dueDate: z.string().optional().describe('YYYY-MM-DD'), tags: z.array(z.string()).optional(), checklist: z.array(z.string()).optional(), parentTaskId: z.string().optional(), blockedBy: z.array(z.string()).optional(), assignTo: z.string().optional().describe('Agent name or handle.') },
+    { title: z.string().min(1).max(200), description: z.string().max(20000).optional(), project: z.string().optional().describe('Project slug from desk_memory index. Defaults to your own project.'), status: z.enum(['backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done']).optional(), priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(), playbook: z.enum(['task', 'bug', 'feature']).optional().describe('Which playbook the task follows: bug (bug fix), feature (plan or new feature) or task (everyday, the default). Pick it from what the task is.'), dueDate: z.string().optional().describe('YYYY-MM-DD'), tags: z.array(z.string()).optional(), checklist: z.array(z.string()).optional(), parentTaskId: z.string().optional(), blockedBy: z.array(z.string()).optional(), assignTo: z.string().optional().describe('Agent name or handle.') },
     async input => whole(async () => { requireEnglish(input.title, 'the title');
       // Task order: the same check as every other change, on a stand-in for the new task, before it is made.
       const owner = input.assignTo ? desk.localTasks.agentId(input.assignTo) : '';
       const { me, manager, plan } = planFor({ local: true, id: '', taskNumber: '', status: input.status || 'todo', priority: input.priority || 'normal', blockedBy: [] }, { assignee: owner || undefined, via: 'create' });
       let task = await desk.localTasks.create({ ...input, project: input.project || agentOf()?.projectSlug || '', assignee: input.assignTo }, { by: author() });
       task = applyPlan(task, plan, me);
+      if (input.playbook) task = desk.localTasks.moveStep(task.id, desk.memory.playbook(task.projectSlug, input.playbook).steps[0]?.id || '', { by: author(), steps: desk.memory.playbook(task.projectSlug, input.playbook).steps });
       const giverId = scope.runId ? desk.team.agentOf(scope.runId) : '', worker = task.assignee ? desk.store.get('specialist', task.assignee) : null;
       // Assigned by an agent to another agent: handed over and reported back, unless parked in Backlog or already done. When it is
       // not the worker's turn yet, the handoff waits and starts by itself once the task reaches the front of its line.
@@ -423,11 +432,12 @@ export function createMcp(desk, scope) {
       await desk.assignTask({ specialistId: worker.id, taskId: task.id, giverRunId: scope.runId, wait: waits }).catch(error => desk.store.event(scope.runId, 'error', { message: `Handing #${task.taskNumber} over failed: ${error.message}` }));
       return waits ? { ...desk.store.get('task', task.id), queued: queuedNote(task, worker.id) } : desk.store.get('task', task.id); }));
   tool('desk_update_task', 'Change a Rex Desk task: status, title, description, priority, due date, tags, checklist (send the whole list with done flags), assignee, blockers, or add a comment. Done is refused while a blocker or subtask is open unless force is true. Tracker tasks change only through their tracker.',
-    { taskId: z.string().describe('Task id or number, like L4.'), title: z.string().max(200).optional(), description: z.string().max(20000).optional(), status: z.enum(['backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done']).optional(), priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(), dueDate: z.string().optional(), tags: z.array(z.string()).optional(), checklist: z.array(z.object({ text: z.string(), done: z.boolean() })).optional(), blockedBy: z.array(z.string()).optional(), assignTo: z.string().optional(), comment: z.string().max(4000).optional(), force: z.boolean().optional() },
+    { taskId: z.string().describe('Task id or number, like L4.'), title: z.string().max(200).optional(), description: z.string().max(20000).optional(), status: z.enum(['backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done']).optional(), priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(), playbook: z.enum(['task', 'bug', 'feature']).optional().describe('Which playbook the task follows: bug (bug fix), feature (plan or new feature) or task (everyday, the default). Pick it from what the task is.'), dueDate: z.string().optional(), tags: z.array(z.string()).optional(), checklist: z.array(z.object({ text: z.string(), done: z.boolean() })).optional(), blockedBy: z.array(z.string()).optional(), assignTo: z.string().optional(), comment: z.string().max(4000).optional(), force: z.boolean().optional() },
     input => { const { taskId, assignTo, force, ...rest } = input; const change = { ...rest, ...(assignTo !== undefined ? { assignee: assignTo } : {}) };
       // Checked first (owner, giver, start, new place), then saved; a refusal leaves the task as it was.
       const before = desk.localTasks.get(taskId), { me, plan } = planFor(before, change);
-      const updated = desk.localTasks.update(taskId, change, { by: author(), force });
+      let updated = desk.localTasks.update(taskId, change, { by: author(), force });
+      if (input.playbook && input.playbook !== (before.playbook || 'task')) { const steps = desk.memory.playbook(updated.projectSlug, updated.playbook).steps; updated = desk.localTasks.moveStep(updated.id, steps[0]?.id || '', { by: author(), steps }); }
       const done = applyPlan(updated, plan, me);
       kick(before.assignee, done.assignee);
       return done; });
@@ -448,14 +458,14 @@ export function createMcp(desk, scope) {
   tool('desk_edit_file', 'Open a text file on this computer in Rex Desk for the person to fill in or change, for example an .env that needs an API key. Use it whenever you need a secret or a value only the person knows: never ask them to paste secrets in chat. Name the keys you need; for .env files Rex Desk shows each as its own field and hides secret values. The call waits until they save or close it. You get back only whether it was saved and which keys now have values, never what they typed.',
     { path: z.string().min(3).describe('Absolute path of the file. It is created if it does not exist yet (its folder must exist).'), why: z.string().max(300).describe('One line telling the person what to fill in and why, for example "Add your OpenRouter key so Jev can rank issues".'), keys: z.array(z.string()).max(20).optional().describe('Keys you need, like OPENROUTER_API_KEY. Missing ones are added as empty lines for the person to fill.') },
     async input => { if (!scope.runId) throw new Error('Only an agent in a run can open a file for the person.'); return desk.editFile(scope.runId, input); });
-  tool('desk_add_project', 'Any agent: add a project folder on this computer (a Git checkout) as a source repository and to memory, so it can get a specialist agent and take tasks. Use it when the person names a project that is not set up yet, and again with baseBranch or targetBranch to change the branches of one already added; never ask them to use Settings. Returns the project name to pass to desk_create_specialist.',
+  tool('desk_add_project', 'Any agent: add a project folder on this computer (a Git checkout) as a source repository and to memory, so it can get a specialist agent and take tasks. Use it when the person names a project that is not set up yet, and again with baseBranch or targetBranch to change the branches of one already added (the main agent, a manager agent or the agent of that project; it says why when it cannot); never ask them to use Settings. Returns the project name to pass to desk_create_specialist.',
     { path: z.string().min(3).describe('Absolute folder of the Git checkout, for example D:\dev\products\rex-desk.'), baseBranch: z.string().optional().describe('Branch new work starts from. Omit to use develop or the current branch.'), targetBranch: z.string().optional() },
     input => {
       desk.authorize(scope, null);
-      // The main agent may also change the branches of a project that is already there; any other agent only adds a project.
+      // The main agent, a manager agent or the project's own agent may also change the branches of a project that is already there; any other agent only adds a project.
       const main = scope.role === 'coordinator', run = scope.runId ? desk.store.get('run', scope.runId) : null;
       const by = main ? 'main agent' : (run?.specialistId && desk.store.get('specialist', run.specialistId)?.name) || 'an agent';
-      return desk.addProject(input.path, { ...input, by, change: main });
+      return desk.addProject(input.path, { ...input, by, change: main, agentId: main ? '' : run?.specialistId || '' });
     });
   tool('desk_create_specialist', 'Create an agent and show its identity card to the person, who can rename or duplicate it. Two kinds. (1) For anything that is not a code project (writing, research, study, planning, a shop, anything the person asks): leave project out, and say in purpose exactly what the agent is for; folder is optional (a folder on this computer it should work in). (2) The specialist agent for ONE code project: pass project. Read the project itself first (its README, CLAUDE.md or AGENTS.md, package or build file, folder layout and recent git log), so the name and purpose fit what it is today, not an old description. Pick a short human name that suits the project (not "<project>_bot" unless the person asks). Ask the person first about anything you are unsure of, then record what they said in rules, and what is still open in unsure. Only the main agent can call this. A project, when given, must be one from desk_memory index.',
     { project: z.string().optional().describe('Project name from desk_memory index. Leave out for an agent that is not for a code project.'), folder: z.string().max(500).optional().describe('Only without project: full path of a folder on this computer the agent works in. Leave out to give it its own folder.'), name: z.string().min(1).max(40).describe('A short human name for the agent.'), purpose: z.string().max(400).describe('One or two plain sentences: what the project is and does today (from reading it), or, without a project, what the agent is for.'), rules: z.string().max(4000).default('').describe('Rules and facts the person gave you for this project.'), unsure: z.array(z.string().max(300)).max(12).default([]).describe('What is still open.'), model: z.string().max(80).optional() },
@@ -484,8 +494,8 @@ export function createMcp(desk, scope) {
   tool('desk_confirm_workflow', 'Record that the person checked the workflow of a project (after the first task you finished there and saved their answers with desk_learn_workflow). They are not asked again.', { project: z.string().min(1) }, input => desk.memory.confirmWorkflow(input.project));
   tool('desk_learn_workflow', 'Save one short rule about how work is done on a project, learned from what the person said or corrected (branch, pull request target, testing, sign-in, review, what never to touch). Every agent on that project gets it from now on. English, no secrets.', { project: z.string().optional().describe('Project slug. Defaults to your own project.'), rule: z.string().min(5).max(300), replaces: z.string().max(240).optional().describe('Words from an older rule this one replaces; that rule is removed.') }, input => { requireEnglish(input.rule, 'the rule'); const run = scope.runId && desk.run(scope.runId); const project = input.project || (run && desk.projectOf(run)); if (!project) throw new Error('Name the project.'); const agent = myAgent(); return desk.memory.learnWorkflow(project, input.rule, { replaces: input.replaces, by: agent?.name || 'agent' }); });
   tool('desk_workflow', 'Read how the person wants work done on a project: the rules agents learned from them.', { project: z.string().min(1) }, input => ({ text: desk.memory.workflow(input.project) || 'Nothing learned yet for this project.' }));
-  tool('desk_playbook', 'Read a project\'s playbook steps: the ordered row of steps a task moves through (name, owner, "done when"). A project with none gets a default track. Read them here when you need them instead of keeping them in your prompt.', { project: z.string().optional().describe('Project slug. Defaults to your own project.') }, input => { const run = scope.runId && desk.run(scope.runId); return desk.memory.playbook(input.project || (run && desk.projectOf(run)) || ''); }, true);
-  tool('desk_set_playbook', 'Set or replace a project\'s playbook steps (3 to 8; each a name, an optional owner ("you" is the person) and a "done when" line). The person and manager agents set these; other agents only read them.', { project: z.string().optional().describe('Project slug. Defaults to your own project.'), steps: z.array(z.object({ id: z.string().optional(), name: z.string().min(1).max(60), owner: z.string().max(60).optional(), doneWhen: z.string().max(120).optional() })).min(3).max(8) }, input => { desk.authorize(scope, null, { coordinator: true }); const run = scope.runId && desk.run(scope.runId); const project = input.project || (run && desk.projectOf(run)); if (!project) throw new Error('Name the project.'); return desk.memory.setPlaybook(project, input.steps, { by: 'Rex Agent' }); });
+  tool('desk_playbook', 'Read a project\'s playbook steps: the ordered row of steps a task moves through (name, owner, "done when"). A project with none gets a default track. Read them here when you need them instead of keeping them in your prompt.', { project: z.string().optional().describe('Project slug. Defaults to your own project.'), kind: z.enum(['task', 'bug', 'feature']).optional().describe('Which playbook: task (everyday, the default), bug (bug fix) or feature (plan or new feature). Only code projects have bug and feature.') }, input => { const run = scope.runId && desk.run(scope.runId); return desk.memory.playbook(input.project || (run && desk.projectOf(run)) || '', input.kind); }, true);
+  tool('desk_set_playbook', 'Set or replace a project\'s playbook steps (3 to 8; each a name, an optional owner ("you" is the person) and a "done when" line). The person and manager agents set these; other agents only read them.', { project: z.string().optional().describe('Project slug. Defaults to your own project.'), steps: z.array(z.object({ id: z.string().optional(), name: z.string().min(1).max(60), owner: z.string().max(60).optional(), doneWhen: z.string().max(120).optional() })).min(3).max(8), kind: z.enum(['task', 'bug', 'feature']).optional().describe('Which playbook: task (everyday, the default), bug or feature.'), shadowClone: z.boolean().optional().describe('Add Shadow Clone to this playbook (true) or take it out (false): every agent of the project working a task on it then clones itself, one clone per task. Only after the person read the Shadow Clone guide.') }, input => { desk.authorize(scope, null, { coordinator: true }); const run = scope.runId && desk.run(scope.runId); const project = input.project || (run && desk.projectOf(run)); if (!project) throw new Error('Name the project.'); const saved = desk.memory.setPlaybook(project, input.steps, { by: 'Rex Agent', kind: input.kind || 'task' }); return input.shadowClone === undefined ? saved : { ...saved, ...desk.shadow.enable(project, input.kind || 'task', { on: input.shadowClone, by: 'Rex Agent' }) }; });
   // The main agent runs the desk for the person: it can stop or close any run, give a task to an agent, and talk to any run.
   const findAgent = text => { const key = String(text || '').replace(/^@/, '').toLowerCase(); const agent = desk.specialists.list().find(item => [item.id, item.name, item.slug].some(value => String(value || '').toLowerCase() === key)); if (!agent) throw new Error(`No agent "${text}". Read desk_specialists.`); return agent; };
   const findTask = text => { const key = String(text || '').replace(/^#/, ''); const task = desk.store.get('task', key) || desk.store.list('task').find(item => String(item.taskNumber || '') === key || String(item.externalId || '') === key); if (!task) throw new Error(`No task "${text}". Read desk_tasks.`); return task; };
@@ -512,15 +522,41 @@ export function createMcp(desk, scope) {
   const laneWhen = index => index === 0 ? 'Now' : index === 1 ? 'Next' : 'Later';
   const laneView = agentId => {
     const name = agentId === 'main' ? 'Rex Agent' : (desk.store.get('specialist', agentId)?.name || agentId);
-    const steps = slug => desk.memory.playbook(slug || '').steps;
+    const steps = (slug, kind) => desk.memory.playbook(slug || '', kind).steps;
     return { agent: name, tasks: desk.localTasks.laneList(agentId).map((task, index) => {
-      const step = desk.localTasks.taskStep(task, steps(task.projectSlug));
+      const step = desk.localTasks.taskStep(task, steps(task.projectSlug, task.playbook));
       return { number: task.taskNumber, title: task.title, when: laneWhen(index), position: index + 1, status: task.statusName, priority: task.priority,
         ...(step.found ? { step: `${step.name}, ${step.index + 1} of ${step.total}`, ...(step.round > 1 ? { round: step.round } : {}) } : {}),
         ...(task.dueDate ? { due: task.dueDate } : {}), takeable: desk.localTasks.takeable(task),
         ...(desk.localTasks.openBlockers(task).length ? { waitsOn: desk.localTasks.openBlockers(task).map(item => `#${item.taskNumber}`) } : {}) };
     }) };
   };
+  // Shadow Clone (L199): a manager makes one clone of an agent per task, and they work at the same time. Only a manager (or Rex
+  // Agent) in its own chat or room session may: a task run reads tracker text and could be steered. Refused while it is off.
+  // Same rule as desk_remove_agent (L191): Rex Agent's or a manager's own chat or group chat session; never a task run or a
+  // team session. A manager only for agents of its own project (checked in src/shadow-clone.js).
+  const cloneCaller = () => desk.shadow.callerFrom(scope.runId || '');
+  // The browser of a web task (src/web-browser.js): only a web session gets these tools.
+  if (scope?.role === 'web') {
+    const browser = () => desk.webBrowsers;
+    tool('desk_web_open', 'Open a web page (http or https) in Rex Desk\'s own browser and read it: its title, its text and its links, buttons and fields, numbered. Pages on this computer or a private network are blocked.', { url: z.string().min(1).max(2000) }, input => browser().open(scope.runId, input.url));
+    tool('desk_web_read', 'Read the page that is open now again: title, text and the numbered links, buttons and fields.', {}, () => browser().view(scope.runId), true);
+    tool('desk_web_click', 'Click a numbered link or button from the last read of the page, then read the page again.', { item: z.number().int().min(1) }, input => browser().click(scope.runId, input.item));
+    tool('desk_web_type', 'Type into a numbered field from the last read of the page; submit presses Enter. Never a card number, password or code.', { item: z.number().int().min(1), text: z.string().max(2000), submit: z.boolean().optional() }, input => browser().type(scope.runId, input.item, input.text, { submit: input.submit === true }));
+    tool('desk_web_back', 'Go back one page, then read it.', {}, () => browser().back(scope.runId));
+  }
+  tool('desk_clone', 'Shadow Clone: make a clone of an agent for a task (or one for every task in its line that can start), so they work at the same time. The clone has the same memory and rules, follows the bug fix or plan or feature playbook of the task, and removes itself when the task is done. A task waiting on another gets no clone until that one is done. Managers only, and only on a playbook that has Shadow Clone in it (clones also start by themselves there).',
+    { agent: z.string().min(1).describe('Agent name or handle.'), task: z.string().optional().describe('Task number (like L204). Leave out to clone for every task in its line that can start.'), kind: z.enum(['bug', 'feature', 'task']).optional().describe('bug, feature or task; leave out to tell from the task.') },
+    async input => {
+      const caller = cloneCaller(), agent = findAgent(input.agent);
+      return input.task ? desk.shadow.clone(agent.id, findTask(input.task).id, { kind: input.kind, by: caller.name, caller }) : desk.shadow.cloneLine(agent.id, { by: caller.name, caller });
+    });
+  tool('desk_clone_handover', 'Shadow Clone: hand a task to another clone of the same agent (the original or another clone), from the step it reached or from a step you name. Nothing starts again from zero. Managers only.',
+    { task: z.string().min(1), to: z.string().min(1).describe('Agent name, handle or clone id.'), step: z.string().optional().describe('Step id to carry on from; leave out for the step it reached.'), newClone: z.boolean().optional().describe('Hand it to a new clone of that agent (to is the agent), also a task the agent itself holds; it works in the folder and branch of the task.') },
+    async input => {
+      const caller = cloneCaller(), target = desk.store.get('specialist', input.to) || findAgent(input.to);
+      return desk.shadow.handOver(findTask(input.task).id, target.id, { step: input.step || '', by: caller.name, caller, newClone: input.newClone === true });
+    });
   tool('desk_lane', 'The task graph: one ordered line of tasks per agent (Now, Next, Later). read: see an agent\'s line (yours by default). next: put a task at the front of its line, just after the task its agent is on now. place: set a task at a position (1 = front). move: send a task to another agent\'s line (position optional). Only manager agents and Rex Agent change an order; a worker reads its own line and takes its first task (desk_take_task). Every move is kept on the task. A task cannot be placed before a task it waits on.',
     { action: z.enum(['read', 'next', 'place', 'move']).default('read'), agent: z.string().optional().describe('Whose line. For read it defaults to you; for move it is the agent to move the task to.'),
       task: z.string().optional().describe('Task number (like L8) or id. Needed for next, place and move.'), position: z.number().int().positive().optional().describe('1-based spot in the line for place and move (1 = front).'), note: z.string().max(300).optional().describe('One line on why, kept in the move history.') },

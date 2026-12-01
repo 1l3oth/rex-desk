@@ -34,7 +34,7 @@ test('the toast script and the installer carry the link', () => {
   assert.match(read('src/server.js'), /'REX_DESK_LINKS'/, 'a server that restarts itself keeps it');
 });
 
-test('one report opens its task, a grouped note opens Work and a question opens Needs you, on the real page', async () => {
+test('one report opens its task, a grouped note opens Tasks (the Work page is gone) and a question opens Needs you, on the real page', async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'rex-toast-link-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory'); mkdirSync(process.env.REX_DESK_MEMORY);
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: () => ({ async start() {}, async interrupt() {}, close() {} }) });
@@ -66,7 +66,7 @@ test('one report opens its task, a grouped note opens Work and a question opens 
     await page.waitForSelector('.page.lt', { timeout: 10000 });
     assert.equal(await page.evaluate(() => decodeURIComponent(location.hash)), `#/task/${task.id}`);
     await click(links[1]);
-    await page.waitForSelector('.page.wv', { timeout: 10000 });
+    await page.waitForSelector('.page.tk', { timeout: 10000 });
     // Settings in front of the screen are closed by the click.
     await page.evaluate(() => { const back = document.createElement('div'); back.className = 'dialog-back settings'; document.body.append(back); });
     await click(links[2]);
@@ -78,7 +78,7 @@ test('one report opens its task, a grouped note opens Work and a question opens 
     await page.context().close();
     const fresh = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
     await fresh.goto(`http://127.0.0.1:${app.server.address().port}/#/work`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await fresh.waitForSelector('.page.wv', { timeout: 20000 });
+    await fresh.waitForSelector('.page.tk', { timeout: 20000 });
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close(); await app.close?.();

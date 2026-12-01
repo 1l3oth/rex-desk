@@ -113,13 +113,28 @@ test('the main agent adds a project folder itself: it becomes a repository and a
   writeFileSync(path.join(folder, 'package.json'), JSON.stringify({ name: 'billing', description: 'Invoices for Acme' }));
   const { execFileSync } = await import('node:child_process');
   execFileSync('git', ['init', '-q', '-b', 'develop'], { cwd: folder });
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'start'], { cwd: folder });
+  execFileSync('git', ['branch', 'master'], { cwd: folder }); execFileSync('git', ['branch', 'dev'], { cwd: folder });
   const result = await desk.addProject(folder);
   assert.equal(result.added, true); assert.equal(result.project, 'billing');
   assert.equal(store.config().repositories.length, 1); assert.equal(result.repository.baseBranch, 'develop');
   assert.deepEqual(desk.memory.list().map(item => item.slug).sort(), ['billing', 'shop']);
   assert.equal((await desk.addProject(folder)).added, false, 'adding it again changes nothing');
   assert.equal((await desk.addProject(folder, { baseBranch: 'master' })).repository.targetBranch, 'master', 'new branches update the repository');
-  assert.equal(desk.specialists.create({ name: 'Biller', projectSlug: 'billing' }).purpose, 'Invoices for Acme');
+  // Changing branches from another agent: refused or impossible changes say why and change nothing; a manager or the project's own agent may.
+  const branches = () => { const { baseBranch, targetBranch } = store.config().repositories[0]; return [baseBranch, targetBranch]; };
+  await assert.rejects(desk.addProject(folder, { baseBranch: 'dev', targetBranch: 'dev', change: false }), /Only the main agent, a manager agent or the agent of billing.*Nothing was changed: it still starts from master/);
+  await assert.rejects(desk.addProject(folder, { baseBranch: 'release/0.0.113' }), /billing has no branch named release\/0\.0\.113.*Nothing was changed/);
+  assert.deepEqual(branches(), ['master', 'master']);
+  const manager = desk.specialists.create({ name: 'Boss', projectSlug: 'shop' }); desk.specialists.setManager(manager.id, true);
+  const changed = await desk.addProject(folder, { baseBranch: 'dev', targetBranch: 'dev', change: false, agentId: manager.id });
+  assert.deepEqual([changed.added, changed.repository.baseBranch, changed.repository.targetBranch], [false, 'dev', 'dev'], 'a manager agent changes them and gets the new values back');
+  const own = desk.specialists.create({ name: 'Biller', projectSlug: 'billing' });
+  assert.equal((await desk.addProject(folder, { baseBranch: 'master', change: false, agentId: own.id })).repository.baseBranch, 'master', "the project's own agent may change them");
+  const other = desk.specialists.create({ name: 'Shopper', projectSlug: 'shop' });
+  await assert.rejects(desk.addProject(folder, { baseBranch: 'dev', change: false, agentId: other.id }), /Only the main agent/, "another project's agent may not");
+  assert.equal((await desk.addProject(folder, { change: false, agentId: other.id })).added, false, 'any agent may still call it without branches');
+  assert.equal(own.purpose, 'Invoices for Acme');
 });
 
 test('a profile photo is kept only when it is a real picture, and the About you profile lists notes and projects', () => {

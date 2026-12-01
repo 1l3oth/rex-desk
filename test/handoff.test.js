@@ -124,7 +124,7 @@ test('the cache a chat writes is kept: a turn that only read the cache does not 
   let turn = 0;
   const desk = new Desk(store, { root: temporary('handoff-ttl-seen-root'), runnerFactory: options => ({ async start() { options.event('agent-result', { result: 'ok', subtype: 'success', tokens: tokens[turn++], steps: 1 }); }, async interrupt() {} }) });
   try {
-    const run = await desk.startWebTask('fix the login page');
+    const run = await desk.startWebRun('fix the login page');
     const seen = [];
     for (let index = 0; index < 3; index++) {
       if (index) await desk.resume(run.id, { prompt: `turn ${index}`, silent: true });

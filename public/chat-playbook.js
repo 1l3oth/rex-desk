@@ -30,6 +30,15 @@ const defaultText = () => ({
   'the tests pass': t`the tests pass`, 'the reviewer approves': t`the reviewer approves`,
   'the change is pushed or the pull request is open': t`the change is pushed or the pull request is open`,
   'the draft is ready': t`the draft is ready`, 'delivered to you': t`delivered to you`,
+  // The bug fix and plan or feature tracks (L199).
+  'Fix': t`Fix`, 'Report': t`Report`, 'Pull request': t`Pull request`, 'PR review': t`PR review`, 'Merge': t`Merge`,
+  'the real cause is found and shown': t`the real cause is found and shown`, 'the fix is in and the tests pass': t`the fix is in and the tests pass`,
+  'the reviewer says OK; changes go back to Fix and become a lesson': t`the reviewer says OK; changes go back to Fix and become a lesson`,
+  'you have a short report of the cause and the fix': t`you have a short report of the cause and the fix`, 'the pull request is open': t`the pull request is open`,
+  'the pull request is approved; changes go back to Fix and become a lesson': t`the pull request is approved; changes go back to Fix and become a lesson`, 'it is merged': t`it is merged`,
+  'the plan is written down': t`the plan is written down`, 'you approve the plan': t`you approve the plan`, 'it is built and the tests pass': t`it is built and the tests pass`,
+  'the reviewer says OK; changes go back to Build and become a lesson': t`the reviewer says OK; changes go back to Build and become a lesson`, 'you have a short report with screenshots': t`you have a short report with screenshots`,
+  'the pull request is open and reviewed': t`the pull request is open and reviewed`,
 });
 export const stepText = text => { const value = String(text || ''); return Object.hasOwn(defaultText(), value) ? defaultText()[value] : value; };
 // A quiet monochrome initial, not a decorative avatar: the person is marked apart from an agent or role.
@@ -131,12 +140,30 @@ const seenHint = () => { try { return localStorage.getItem(KEY) === '1'; } catch
 const USE_PROMPT = t`Set up an AI team and its first playbook for one of my projects, like the example team on the Playbook page. Ask me which project, then use the rex-setup-orchestration and rex-setup-playbook skills to plan the team and its workflow, show me the plan, and create the agents and rules once I say yes.`;
 const EXAMPLE_ROLES = () => [t`Manager`, t`QA`, t`Developer`, t`Web developer`, t`Code reviewer`];
 
+// Only the tasks that follow this playbook: a task given as a bug fix or a feature (task.playbook) is on that one, any other on the everyday one.
 const tasksOnStep = (ctx, slug, stepId) => (ctx.ui.snap.tasks || [])
-  .filter(task => task.projectSlug === slug && task.status !== 'done' && task.step === stepId)
+  .filter(task => task.projectSlug === slug && task.status !== 'done' && task.step === stepId && (task.playbook || 'task') === (ctx.ui.playbook?.kind || 'task'))
   .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
 
 // The Playbook page for one project: the track as a row of step cards (name, owner, one "done when" line), the live tasks on
 // each step as chips, the rules folded below, and a plain inline editor. No UI clutter: compact cards, no gradients or badges.
+// The names of a project's playbooks (L199): the everyday one, and for a code project a bug fix one and a plan or feature one.
+export const kindLabel = kind => kind === 'bug' ? t('Bug fix') : kind === 'feature' ? t('Plan or feature') : t('Everyday task');
+// The Playbooks page: every playbook of every project, in one quiet list. A row opens that playbook to read or edit.
+export function playbooksStage(ctx) {
+  const esc = ctx.esc, list = ctx.ui.playbooksList;
+  if (!list) return { title: t('Playbooks'), top: true, feed: `<div class="page"><p class="muted">${t('Loading…')}</p></div>` };
+  const projects = [...new Set(list.map(item => item.slug))];
+  const row = item => `<li><button type="button" class="pbl-row" data-open="project" data-id="${esc(item.slug)}" data-project-tab-open="playbook" data-playbook-kind="${esc(item.kind)}">
+    <span class="pbl-name">${esc(kindLabel(item.kind))}</span>
+    <span class="pbl-steps">${item.steps.map(name => esc(item.source === 'default' ? stepText(name) : name)).join(' <span aria-hidden="true">›</span> ')}</span>
+    <span class="pbl-src">${item.source === 'default' ? esc(t('Default')) : esc(t('Edited'))}</span></button></li>`;
+  const groups = projects.map(slug => `<section class="pbl-group"><h3>${esc(slug)}</h3><ul class="pbl-list">${list.filter(item => item.slug === slug).map(row).join('')}</ul></section>`).join('');
+  const empty = `<div class="empty"><h2>${t`No playbooks yet`}</h2><p>${t`Add a project and its playbooks show here.`}</p></div>`;
+  const count = list.length === 1 ? t('1 playbook') : t`${list.length} playbooks`;
+  return { title: t('Playbooks'), meta: count, top: true, feed: `<div class="page pbl">${groups || empty}</div>` };
+}
+
 export function playbookView(ctx, slug, playbook, rulesHtml = '') {
   const esc = ctx.esc, ui = ctx.ui, editing = ui.pbEdit === slug;
   const steps = (playbook && playbook.steps) || [];
@@ -217,6 +244,14 @@ export function wirePlaybook(ctx) {
   document.addEventListener('click', event => {
     const tab = event.target.closest?.('[data-project-tab]');
     if (tab) { event.preventDefault(); const next = tab.dataset.projectTab === 'memory' ? 'memory' : 'playbook'; if (ctx.ui.projectTab !== next) { ctx.ui.projectTab = next; ctx.render(); } return; }
+    // One of the project's playbooks (everyday, bug fix, plan or feature): load it in place.
+    const pick = event.target.closest?.('[data-playbook-kind-pick]');
+    if (pick) {
+      event.preventDefault(); const ui = ctx.ui, kind = pick.dataset.playbookKindPick, slug = ui.view?.id || '';
+      ui.playbookKind = kind; ui.pbEdit = ''; ui.pbDraft = null;
+      ctx.api(`/playbook?project=${encodeURIComponent(slug)}&kind=${encodeURIComponent(kind)}`).then(book => { ui.playbook = book; ctx.render(); }, error => ctx.toast(error.message, true));
+      return;
+    }
     const act = event.target.closest?.('[data-pb-act]'); if (!act) return;
     const kind = act.dataset.pbAct, ui = ctx.ui, slug = ui.view?.id || '';
     if (kind === 'hint-ok') { try { localStorage.setItem(KEY, '1'); } catch { /* storage blocked */ } ctx.render(); return; }
@@ -237,7 +272,7 @@ export function wirePlaybook(ctx) {
     event.preventDefault();
     const slug = form.dataset.slug, steps = readDraft(ctx).filter(step => step.name.trim());
     try {
-      const saved = await ctx.api('/playbook', { method: 'PUT', data: { project: slug, steps } });
+      const saved = await ctx.api('/playbook', { method: 'PUT', data: { project: slug, steps, kind: ctx.ui.playbook?.kind || 'task' } });
       ctx.ui.playbook = saved; ctx.ui.pbEdit = ''; ctx.ui.pbDraft = null; ctx.render();
       ctx.toast(t`Playbook saved.`);
     } catch (error) { ctx.toast(error.message, true); }

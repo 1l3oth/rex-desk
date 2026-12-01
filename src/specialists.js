@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { modelName, thisComputer } from './store.js';
 import { modelList, effortsFor } from './choices.js';
 import { redactText } from './memory.js';
+import { brainOf } from './shadow-clone.js';
 import { mkdirSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -74,7 +75,7 @@ export class Specialists {
     return repositories.find(same) || (byId && folder ? { ...byId, path: folder } : null);
   }
 
-  list() { return this.store.list('specialist').filter(item => item.kind !== 'main').sort((left, right) => left.name.localeCompare(right.name)); }
+  list() { return this.store.list('specialist').filter(item => item.kind !== 'main').sort((left, right) => left.name.localeCompare(right.name) || Number(Boolean(left.shadowOf)) - Number(Boolean(right.shadowOf))); }
   // The main agent as a room member. Its session is the main agent's run, so it answers in rooms with everything it knows.
   ensureMain() {
     const existing = this.store.get('specialist', 'main');
@@ -272,7 +273,10 @@ export class Specialists {
     return { state: 'idle', label: 'Asleep', runId: personal?.id || sessions[0]?.id || '', warmUntil: warmUntil(personal || sessions[0]), warmTtl: warmFor((personal || sessions[0])?.lastTokens?.cacheTtl || 0) };
   }
   // Lessons the agent learned from the person's corrections. Kept on the agent (newest last, at most 30) and given to it with every turn.
+  // A lesson a Shadow Clone learns is its original's at once, so every clone has it on its next turn (one brain, L199). All
+  // writes go through this one process and are synchronous, so two clones saving at the same moment never overwrite each other.
   learn(agentId, text, by = 'agent') {
+    agentId = brainOf(this.store, agentId);
     if (agentId === 'main') this.ensureMain();
     const agent = this.get(agentId), lesson = redactText(String(text || '').replace(/\s+/g, ' ').trim()).slice(0, 300);
     if (!lesson) throw new Error('Write the lesson first.');
@@ -281,13 +285,14 @@ export class Specialists {
     this.store.put('specialist', agentId, updated); if (agent.kind !== 'main') this.writeCard(updated); return { saved: true, lessons: updated.lessons.length };
   }
   forget(agentId, index) {
+    agentId = brainOf(this.store, agentId);
     const agent = this.get(agentId), lessons = [...(agent.lessons || [])];
     if (!lessons[index]) throw new Error('That lesson is gone.');
     lessons.splice(index, 1); const updated = { ...agent, lessons, updatedAt: now() };
     this.store.put('specialist', agentId, updated); if (agent.kind !== 'main') this.writeCard(updated); return updated;
   }
   lessonsText(agentId) {
-    const agent = agentId && this.store.get('specialist', agentId), lessons = agent?.lessons || [];
+    const agent = agentId && this.store.get('specialist', brainOf(this.store, agentId)), lessons = agent?.lessons || [];
     return lessons.length ? `Lessons you learned from the person (follow them):\n${lessons.map(item => `- ${item.text}`).join('\n')}` : '';
   }
   // The agent's own folder. It is named by id, so renaming the agent never loses its session.

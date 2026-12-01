@@ -82,7 +82,9 @@ test('toolbox on or off: no launch file, run file or agent environment holds a p
       const mode = `toolbox ${toolGateway ? 'on' : 'off'}`, config = store.config.bind(store);
       store.config = () => ({ ...config(), toolGateway });
       const count = specs.length;
-      await desk.startWebTask(`look something up, ${mode}`);
+      // A plain agent chat: a web run gets only the browser server and Rex Desk now (L199), not the person's servers.
+      const helper = desk.specialists.create({ name: `Looker ${toolGateway ? 1 : 2}`, purpose: 'Looks things up in tests' });
+      await desk.specialistTurn(helper.id, { prompt: `look something up, ${mode}` });
       const spec = JSON.parse((await waitFor(() => specs[count], `the launch file, ${mode}`)).text);
       noToken(specs[count].text, `the launch file, ${mode}`);
       const names = Object.keys(spec.options.extraMcp).sort();

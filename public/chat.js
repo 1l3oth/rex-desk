@@ -1,4 +1,4 @@
-import { workStage, liveWork, reportHtml } from '/chat-work.js';
+import { reportHtml } from '/chat-work.js';
 import { askConfirm } from './confirm.js';
 import './layers.js';
 import { t, locale } from './i18n.js';
@@ -22,7 +22,7 @@ import { marketStage, marketAction, loadMarket, initMarket, MARKET_ICON } from '
 import { monitorStage, monitorAction } from '/chat-monitor.js';
 import { netStage, loadNet, wireNet } from '/chat-net.js';
 import { expStage, EXP_ICON } from '/chat-exp.js';
-import { playbookView, centerTrack, wirePlaybook } from '/chat-playbook.js';
+import { playbookView, playbooksStage, kindLabel, centerTrack, wirePlaybook } from '/chat-playbook.js';
 import { worktreesStage, fillWorktreeEmbeds, wireWorktrees, wireChatSwitch, WORKTREE_ICON, chatWorktrees, worktreeSideHtml } from '/chat-worktrees.js';
 import { noticesAction, noticeKey, unreadFor, watchNotices } from '/chat-notices.js';
 import { signOutPhone } from '/chat-webpush.js';
@@ -45,13 +45,14 @@ import { composerHtml, syncHandoffHint, initComposer, pickedOptions, attachmentT
 // Rex Desk, chat first. One conversation at a time: the main agent, an agent run, a room of agents, or what needs you.
 const app = document.getElementById('app');
 // Which screen is open lives in the address (#/room/ID) and is also saved, so a refresh or a restart comes back to the same place.
-const SCREENS = ['main', 'inbox', 'room', 'run', 'specialist', 'task', 'tasks', 'work', 'project', 'person', 'devices', 'market', 'jev', 'monitor', 'worktrees', 'net', 'exp', 'split'];
+const SCREENS = ['main', 'inbox', 'room', 'run', 'specialist', 'task', 'tasks', 'playbooks', 'project', 'person', 'devices', 'market', 'jev', 'monitor', 'worktrees', 'net', 'exp', 'split'];
 const hashOf = view => `#/${view.type}${view.id ? `/${encodeURIComponent(view.id)}` : ''}`;
 // A chat loads only its newest page (FIRST_PAGE), so tapping it on a slow phone is not held up by thousands of old messages;
 // "Load earlier messages" and "Show in chat" of an old pin raise ui.historyLimit to ask for more.
 const FIRST_PAGE = 60;
 const historyQuery = runId => `?limit=${(ui?.historyLimit?.[runId]) || FIRST_PAGE}`;
-function viewFromHash() { const match = /^#\/([a-z]+)(?:\/(.+))?$/.exec(location.hash); return match && SCREENS.includes(match[1]) ? { type: match[1], id: match[2] ? decodeURIComponent(match[2]) : '' } : null; }
+// The Work page is gone (L199): an old #/work address opens Tasks.
+function viewFromHash() { const match = /^#\/([a-z]+)(?:\/(.+))?$/.exec(location.hash.replace(/^#\/work(?=$|\/)/, '#/tasks')); return match && SCREENS.includes(match[1]) ? { type: match[1], id: match[2] ? decodeURIComponent(match[2]) : '' } : null; }
 function savedView() { try { const view = JSON.parse(localStorage.getItem('rex-desk-view') || 'null'); return view && SCREENS.includes(view.type) ? { type: view.type, id: String(view.id || '') } : null; } catch { return null; } }
 // Task states that count as open on the Team tab. Defined before the first render (the top-level await refresh), which can draw it.
 const TEAM_OPEN = new Set(['queued', 'working', 'needs-manager']);
@@ -214,8 +215,6 @@ const SVG = {
   worktrees: WORKTREE_ICON,
   run: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 3 14 9-14 9z"/></svg>',
 };
-// The project the Playbook entry opens: the task on screen, else the newest task with a project, else the first agent's project.
-const playbookSlug = () => { const tasks = ui.snap?.tasks || [], on = ui.view?.type === 'task' ? tasks.find(item => item.id === ui.view.id) : null; return on?.projectSlug || [...tasks].filter(item => item.projectSlug).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0]?.projectSlug || (ui.snap?.specialists || []).find(agent => agent.projectSlug)?.projectSlug || ''; };
 const iconAv = (name, tone = '') => `<span class="av sm icon ${tone}">${SVG[name]}</span>`;
 const withDot = (avatar, dot) => `<span class="avwrap">${avatar}${dot ? `<span class="sdot ${dot}"></span>` : ''}</span>`;
 const collapsed = (() => { try { return new Set(JSON.parse(localStorage.getItem('rex-desk-collapsed') || '[]')); } catch { return new Set(); } })();
@@ -251,7 +250,6 @@ function renderRail() {
       ${railItem('main', '', { avatar: withDot(rexCore('sm', (ui.snap?.specialists || []).filter(agent => agent.kind !== 'main').length), main ? stateTone(main) : ''), name: t('Rex Agent'), sub: guardStopped(main) ? t('Stopped') : mainLive().state === 'idle' ? t('Asleep') : main ? stateLabel(main) : t('Not started'), badge: unreadFor(ui, 'main:'), live: mainLive(), stopped: guardStopped(main) })}
       <nav class="places" aria-label="${t`Places`}">${[
         place('inbox', 'inbox', t('Needs you'), asks + tgUnread, true, t('Replies and approvals waiting for you'), t('Replies and approvals')),
-        place('work', 'work', t('Work'), liveWork(snap), false, t('Who is working on what right now'), liveWork(snap) ? t`${liveWork(snap)} in progress` : ''),
         place('tasks', 'tasks', t('Tasks'), busy || openTasks, false, busy ? t`${busy} being worked on` : '', taskSummary(snap.taskCounts)),
         place('person', 'person', t('Knowledge'), 0),
         place('split', 'split', t('Split view'), 0),
@@ -259,7 +257,7 @@ function renderRail() {
     </div>
     ${section('rooms', t('Meeting rooms'), snap.rooms.length, plus('new-room', t('New meeting room')), snap.rooms.length ? roomListHtml(ctx, snap.rooms, room => railItem('room', room.id, { avatar: withDot(avatarHtml(ctx, { name: room.name, image: room.image, id: room.id, members: (room.members || []).map(member => member.id || member), at: room.imageAt || '', size: 'sm' }), room.members.some(member => member.state === 'replying' || member.state === 'busy') ? 'working' : ''), name: room.name, sub: room.endedAt ? t('Ended') : room.members.length === 1 ? t`${room.members.length} agent` : t`${room.members.length} agents`, badge: unreadFor(ui, `room:${room.id}`) })) : `<p class="rail-empty">${t`No meeting rooms yet.`}</p>`)}
     ${section('agents', t('Agents'), agents.length, agentToolsHtml(ctx, agents) + plus('spec-new', t('New agent')), agents.length ? agentListHtml(ctx, agents, agent => railItem('specialist', agent.id, { avatar: withDot(avatarHtml(ctx, { name: agent.name, agent, size: 'sm' }), agentDot(agent.status?.state, agent)), name: agent.name, sub: agentWhere(agent), live: agent.device && agent.status?.state === 'offline' ? null : agent.status, title: [agent.device && t`Works on ${agent.device}`, agent.projectPath && `Folder: ${agent.projectPath}`].filter(Boolean).join(' · '), badge: agent.runId ? unreadFor(ui, `run:${agent.runId}`) : 0, stopped: agentStopped(agent) }), agentState) : `<p class="rail-empty">${t`No agents yet.`}</p>`)}
-  </div>${phoneTabs(asks + tgUnread)}<div class="rail-tools" role="toolbar" aria-label="${t`Tools`}"><button type="button" class="tool" data-open="jev" title="${t`Jev: control this computer and websites`}" aria-label="${t`Jev`}">${iconAv('mic', 'accent')}</button><button type="button" class="tool" data-open="project" data-id="${esc(playbookSlug())}" data-project-tab-open="playbook" title="${t`Playbook: the steps a task goes through`}" aria-label="${t`Playbook`}">${iconAv('tasks')}</button><button type="button" class="tool" data-open="monitor" title="${esc(ui.monitor ? t`Memory: ${ui.monitor.freeMb >= 1024 ? `${(ui.monitor.freeMb / 1024).toFixed(1)} GB` : `${ui.monitor.freeMb} MB`} free` : t('Memory and what uses it'))}" aria-label="${t`Memory`}">${iconAv('monitor')}</button><button type="button" class="tool${snap.devices?.self?.named === false ? ' needs-name' : ''}" data-open="devices" title="${snap.devices?.self?.named === false ? t`Name this computer` : t`Devices: your other computers and phone`}" aria-label="${t`Devices`}">${iconAv('devices')}</button><button type="button" class="tool" data-open="market" data-id="" title="${t`Market: skills, commands and MCP servers`}" aria-label="${t`Market`}">${iconAv('market')}</button><button type="button" class="tool" data-open="exp" data-id="" title="${t`Experimental`}" aria-label="${t`Experimental`}"><span class="av sm icon">${EXP_ICON}</span></button></div><div class="rail-foot">${profileFoot()}</div></div>`;
+  </div>${phoneTabs(asks + tgUnread)}<div class="rail-tools" role="toolbar" aria-label="${t`Tools`}"><button type="button" class="tool" data-open="jev" title="${t`Jev: control this computer and websites`}" aria-label="${t`Jev`}">${iconAv('mic', 'accent')}</button><button type="button" class="tool" data-open="playbooks" data-id="" title="${t`Playbooks: the steps each kind of task goes through`}" aria-label="${t`Playbooks`}">${iconAv('tasks')}</button><button type="button" class="tool" data-open="monitor" title="${esc(ui.monitor ? t`Memory: ${ui.monitor.freeMb >= 1024 ? `${(ui.monitor.freeMb / 1024).toFixed(1)} GB` : `${ui.monitor.freeMb} MB`} free` : t('Memory and what uses it'))}" aria-label="${t`Memory`}">${iconAv('monitor')}</button><button type="button" class="tool${snap.devices?.self?.named === false ? ' needs-name' : ''}" data-open="devices" title="${snap.devices?.self?.named === false ? t`Name this computer` : t`Devices: your other computers and phone`}" aria-label="${t`Devices`}">${iconAv('devices')}</button><button type="button" class="tool" data-open="market" data-id="" title="${t`Market: skills, commands and MCP servers`}" aria-label="${t`Market`}">${iconAv('market')}</button><button type="button" class="tool" data-open="exp" data-id="" title="${t`Experimental`}" aria-label="${t`Experimental`}"><span class="av sm icon">${EXP_ICON}</span></button></div><div class="rail-foot">${profileFoot()}</div></div>`;
 }
 
 // ---------- run conversation ----------
@@ -446,7 +444,6 @@ function stageModel() {
   const { type, id } = ui.view, snap = ui.snap;
   if (type === 'room') return roomStage(ctx);
   if (type === 'tasks') return tasksStage(ctx);
-  if (type === 'work') return workStage(ctx);
   if (type === 'task') return taskStage(ctx);
   if (type === 'inbox') return inboxStage(ctx, { decisionCard, personalAgent, runTitle });
   if (type === 'specialist') return agentStage(ctx);
@@ -458,6 +455,7 @@ function stageModel() {
   if (type === 'exp') return expStage(ctx);
   if (type === 'jev') return jevStage();
   if (type === 'split') return splitStage();
+  if (type === 'playbooks') return playbooksStage(ctx);
   if (type === 'person') { const graph = knowledgeView() === 'graph'; return { title: t('Knowledge'), meta: graph ? t('You, your agents and your second brain') : t('Your profile, from what the agents learned'), top: true,
     actions: `<div class="kg-switch" role="tablist" aria-label="${t`How to look at your knowledge`}"><button type="button" role="tab" aria-selected="${graph}" class="${graph ? 'on' : ''}" data-action="kg-view" data-view="graph">${t`Graph`}</button><button type="button" role="tab" aria-selected="${!graph}" class="${graph ? '' : 'on'}" data-action="kg-view" data-view="list">${t`List`}</button></div>`,
     feed: graph ? '<div class="kg" id="kg" data-keep="kg"></div>' : personPage() }; }
@@ -467,7 +465,10 @@ function stageModel() {
     const feed = tab === 'playbook'
       ? (ui.playbook && ui.playbook.slug === id ? playbookView(ctx, id, ui.playbook, ui.playbookRules ? markdown(ui.playbookRules) : '') : `<div class="page"><div class="card"><div class="md">${t('Loading…')}</div></div></div>`)
       : `<div class="page"><div class="row"><button class="btn primary small" data-action="spec-new">${t`Create agent for this project`}</button></div><div class="card"><div class="md">${markdown(ui.page || t('Loading…'))}</div></div></div>`;
-    return { title: id, meta: tab === 'playbook' ? t('Playbook') : t('Project memory'), top: true, actions: tabs, feed };
+    const kinds = tab === 'playbook' ? (ui.playbooksList || []).filter(item => item.slug === id).map(item => item.kind) : [];
+    const current = ui.playbook?.kind || 'task';
+    const kindSwitch = kinds.length > 1 ? `<div class="kg-switch" role="tablist" aria-label="${t`Which playbook`}">${kinds.map(kind => `<button type="button" role="tab" aria-selected="${kind === current}" class="${kind === current ? 'on' : ''}" data-playbook-kind-pick="${esc(kind)}">${esc(kindLabel(kind))}</button>`).join('')}</div>` : '';
+    return { title: id, meta: tab === 'playbook' ? (kinds.length > 1 ? kindLabel(current) : t('Playbook')) : t('Project memory'), top: true, actions: kindSwitch + tabs, feed };
   }
   const run = type === 'main' ? mainRun() : runById(id);
   if (!run && type === 'main') return welcomeStage();
@@ -742,16 +743,18 @@ async function loadView(early = null) {
       // The task's own playbook, so its page can show the one timeline the island and Playbook page use. Kept keyed by project
       // slug; a task with no saved track gets the default track from the server, and a task with no project the short general one.
       const task = (ui.snap.tasks || []).find(item => item.id === id), slug = task?.projectSlug || '';
-      ui.taskPlaybook = await api(`/playbook?project=${encodeURIComponent(slug)}`).catch(() => null);
+      ui.taskPlaybook = await api(`/playbook?project=${encodeURIComponent(slug)}&kind=${encodeURIComponent(task?.playbook || 'task')}`).catch(() => null);
     } else if (type === 'net') { await loadNet(ctx);
     } else if (type === 'exp') { await loadNet(ctx);
     } else if (type === 'market') { await loadMarket(ctx);
     } else if (type === 'worktrees') { await api('/worktrees');
     } else if (type === 'monitor') { ui.monitor = await api('/monitor'); 
-    } else if (type === 'person') { ui.page = (await api('/memory/page?name=user')).text; }
+    } else if (type === 'person') { ui.page = (await api('/memory/page?name=user')).text;
+    } else if (type === 'playbooks') { ui.playbooksList = (await api('/playbooks')).playbooks || []; }
     else if (type === 'project') {
       ui.page = (await api(`/memory/page?name=${encodeURIComponent(id)}`)).text;
-      ui.playbook = await api(`/playbook?project=${encodeURIComponent(id)}`).catch(() => null);
+      ui.playbook = await api(`/playbook?project=${encodeURIComponent(id)}&kind=${encodeURIComponent(ui.playbookKind || 'task')}`).catch(() => null);
+      ui.playbooksList = (await api('/playbooks').catch(() => null))?.playbooks || ui.playbooksList || [];
       ui.playbookRules = (await api(`/workflow?project=${encodeURIComponent(id)}`).catch(() => null))?.text || '';
     }
   } catch (error) { if (type === 'project') ui.page = error.message; }
@@ -813,6 +816,8 @@ const rememberChat = view => { if (['main', 'run', 'room'].includes(view?.type) 
 rememberChat(ui.view);
 window.addEventListener('hashchange', () => rememberChat(viewFromHash()));
 function open(type, id = '') {
+  // The Work page is gone (L199): a notification or an old link that still points at it opens Tasks.
+  if (type === 'work') { type = 'tasks'; id = ''; }
   ui.view = { type, id }; ui.page = ''; window.rexView = noticeKey(ui.view); window.rexPresence?.();
   if (!document.documentElement.classList.contains('embed')) try { localStorage.setItem('rex-desk-view', JSON.stringify(ui.view));} catch { /* private window */ }
   rememberChat(ui.view);
@@ -958,6 +963,7 @@ document.addEventListener('click', async event => {
     // On a wide screen the full profile is a popup over the chat; the chat stays as it was.
     if (target.dataset.open === 'specialist' && target.dataset.profile && !phone() && ui.view.type !== 'specialist' && (ui.snap.specialists || []).some(item => item.id === target.dataset.id)) return showProfile(target.dataset.id);
     if (target.dataset.open === 'project' && target.dataset.projectTabOpen) ui.projectTab = target.dataset.projectTabOpen === 'memory' ? 'memory' : 'playbook';
+    if (target.dataset.open === 'project') ui.playbookKind = target.dataset.playbookKind || 'task';
     return open(target.dataset.open, target.dataset.id);
   }
   const action = target.dataset.action;
@@ -2016,7 +2022,6 @@ function phoneTabs(asks) {
   return `<nav class="m-tabs" aria-label="${t`Sections`}">
     ${tab('data-action="m-top"', t('Chats'), ic('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'), true)}
     ${tab('data-open="inbox" data-id=""', t('Needs you'), ic('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>'), false, asks)}
-    ${tab('data-open="work" data-id=""', t('Work'), ic('<path d="M3 12h4l3-8 4 16 3-8h4"/>'), false, liveWork(ui.snap))}
     ${tab('data-open="tasks" data-id=""', t('Tasks'), ic('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>'))}
     ${tab('data-open="jev" data-id=""', t('Jev'), ic('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'))}
     ${tab('data-action="settings-open"', t('Settings'), ic(SETTINGS_GEAR))}
@@ -2165,7 +2170,7 @@ document.addEventListener('click', event => {
     ${item('data-action="group-new"', `<span class="av sm icon">${FOLDER}</span>`, t('New group'))}
     ${item('data-action="accounts"', iconAv('usage'), t('AI usage'))}
     ${item('data-open="devices" data-id=""', iconAv('devices'), t('Devices'))}
-    ${item(`data-open="project" data-id="${esc(playbookSlug())}" data-project-tab-open="playbook"`, iconAv('tasks'), t('Playbook'))}
+    ${item('data-open="playbooks" data-id=""', iconAv('tasks'), t('Playbooks'))}
     ${item('data-open="monitor" data-id=""', iconAv('monitor'), t('Memory'))}
     ${item('data-open="exp" data-id=""', `<span class="av sm icon">${EXP_ICON}</span>`, t('Experimental'))}
     ${item('data-action="sync"', iconAv('tasks'), t('Sync tasks now'))}

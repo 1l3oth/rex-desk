@@ -90,9 +90,9 @@ test('a team handoff linked to the task adds events, and an unlinked one does no
   assert.match(html, /data-open="project" data-id="shop"[^>]*>Edit steps</, 'Edit steps opens the project Playbook page');
 });
 
-test('the Playbook page has its own entry in the rail and the phone More sheet, and Edit steps opens its Playbook tab', () => {
+test('the Playbooks page (every playbook) has its own entry in the rail and the phone More sheet, and Edit steps opens its Playbook tab', () => {
   const chat = read('chat.js');
-  assert.equal((chat.match(/data-project-tab-open="playbook"/g) || []).length, 2, 'rail tool and More sheet');
+  assert.equal((chat.match(/data-open="playbooks" data-id=""/g) || []).length, 2, 'rail tool and More sheet open the list of every playbook (L199)');
   assert.match(chat, /target\.dataset\.projectTabOpen/);
 });
 

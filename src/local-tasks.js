@@ -284,6 +284,8 @@ export class LocalTasks {
       checklist: pick('checklist', value => [].concat(value || []).map(item => typeof item === 'string' ? { text: text(item, 300), done: false } : { text: text(item.text, 300), done: Boolean(item.done) }).filter(item => item.text).slice(0, 50)) ?? [],
       parentTaskId: pick('parentTaskId', value => value ? this.get(value).id : '') ?? '', blockedBy: pick('blockedBy', value => [].concat(value || []).filter(Boolean).map(id => this.get(id).id)) ?? [],
       assignee: pick('assignee', value => this.agentId(value)) ?? '',
+      // Which of the project's playbooks the task follows (L199): bug (bug fix), feature (plan or new feature), or task (everyday).
+      playbook: pick('playbook', value => ['bug', 'feature', 'task'].includes(String(value)) ? String(value) : '') ?? '',
     };
   }
   // The number comes from the account's cloud database when it is on, so two computers adding a task at the same moment get

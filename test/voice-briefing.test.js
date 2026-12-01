@@ -35,7 +35,7 @@ test('turning Voice mode on gives the agent the report at once and asks only for
   const store = new Store(temporary('voice')), prompts = [];
   const desk = new Desk(store, { root: temporary('voice-root'), runnerFactory: options => ({ async start(prompt) { prompts.push(prompt); options.event('session', { sessionId: '7c3a8d71-d78d-409a-9a84-91fb162c1be3' }); options.event('agent-text', { text: 'Hey, welcome back!' }); }, async interrupt() {} }) });
   try {
-    const run = await desk.startWebTask('hello');
+    const run = await desk.startWebRun('hello');
     await waitFor(() => store.get('run', run.id).state === 'finished', 'the first turn');
     const spoken = []; store.on('partial', data => { if (data.text) spoken.push(data.text); });
     const result = desk.voiceMode(run.id, true);
@@ -61,7 +61,7 @@ test('in Voice mode, what the agent sends with desk_message or asks with a quest
   const store = new Store(temporary('voice-said'));
   const desk = new Desk(store, { root: temporary('voice-said-root'), runnerFactory: options => ({ async start() { options.event('session', { sessionId: '7c3a8d71-d78d-409a-9a84-91fb162c1be3' }); }, async interrupt() {} }) });
   try {
-    const run = await desk.startWebTask('hello');
+    const run = await desk.startWebRun('hello');
     await waitFor(() => store.get('run', run.id).state === 'finished', 'the first turn');
     const heard = []; store.on('partial', data => heard.push(data));
     desk.message(run.id, 'Not in voice mode yet.');
@@ -84,7 +84,7 @@ test('a background job does the task on its own (Haiku), so the agent answers at
     else options.event('agent-text', { text: 'Sure, I am on it.' });
   }, async interrupt() {} }) });
   try {
-    const rex = await desk.startWebTask('hello');
+    const rex = await desk.startWebRun('hello');
     await waitFor(() => store.get('run', rex.id).state === 'finished', 'the first turn');
     store.put('run', rex.id, { ...store.get('run', rex.id), voice: { at: '', briefing: 'B', sent: true } });
     // What the open window would say: only Rex's own chat is spoken (the job's chat is never open in Voice mode).
@@ -108,7 +108,7 @@ test('a background job does the task on its own (Haiku), so the agent answers at
 test('a background job runs on Sonnet when the agent asks for it, and on Haiku by default', async () => {
   const store = new Store(temporary('jobs-model')), desk = new Desk(store, { root: temporary('jobs-model-root'), runnerFactory: options => ({ async start() { options.event('agent-text', { text: 'ok' }); }, async interrupt() {} }) });
   try {
-    const rex = await desk.startWebTask('hello');
+    const rex = await desk.startWebRun('hello');
     await waitFor(() => store.get('run', rex.id).state === 'finished', 'the first turn');
     assert.equal(store.get('run', desk.startHelper(rex.id, { task: 'Read the cart code and say what it does' }).jobId).model, 'haiku');
     assert.equal(store.get('run', desk.startHelper(rex.id, { task: 'Read the cart code and say what it does', model: 'sonnet' }).jobId).model, 'sonnet');

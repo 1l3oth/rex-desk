@@ -135,7 +135,7 @@ export class Commander {
     for (const step of steps.slice(0, 8)) {
       const action = this.actionOf(step.action);
       if (step.action === webAction.id) {
-        try { const run = await this.webTask(step.params.task); results.push({ action: step.action, title: action.title, ok: true, result: { text: 'A browser agent is on it. Follow it in Rex Desk; it asks you before paying or sending anything.', runId: run.id, url: `/#/run/${run.id}` } }); }
+        try { const run = await this.webTask(step.params.task); results.push({ action: step.action, title: action.title, ok: true, result: { text: 'A web session of Rex Agent is on it. Follow it in Rex Desk; it asks you before paying or sending anything.', runId: run.id, url: `/#/run/${run.id}` } }); }
         catch (error) { results.push({ action: step.action, title: action.title, ok: false, error: error.message }); }
         break;
       }

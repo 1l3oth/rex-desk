@@ -1,7 +1,8 @@
 // Worktrees are removed once their branch is merged and nothing in them is unsaved. Used by the desk on a timer (only the
 // work folder's own worktrees) and by scripts/tidy-worktrees.mjs (the loose sibling folders made before the work folder).
 import { execFile } from 'node:child_process';
-import { lstatSync, readdirSync, rmdirSync, unlinkSync, existsSync, statSync, rmSync, openSync, closeSync, realpathSync } from 'node:fs';
+import { safeRemoveWorktree } from './link-guard.js';
+import { existsSync, statSync, rmSync, openSync, closeSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
@@ -36,16 +37,10 @@ export async function canRemove(directory, base) {
   const merged = await git(directory, ['merge-base', '--is-ancestor', head, base]).then(() => true, () => false);
   return merged ? { ok: true } : { ok: false, reason: `branch not merged into ${base}` };
 }
-// git worktree remove follows a node_modules junction and deletes the packages it points to: unlink links first.
-function unlinkLinks(directory) {
-  for (const name of readdirSync(directory)) {
-    const item = path.join(directory, name);
-    try { if (lstatSync(item).isSymbolicLink()) { try { unlinkSync(item); } catch { rmdirSync(item); } } } catch { /* gone */ }
-  }
-}
+// git worktree remove follows a node_modules junction and deletes the packages it points to: the link guard takes every link
+// that leaves the worktree out first, anywhere in it, and refuses when one is still there.
 export async function removeWorktree(repository, directory) {
-  unlinkLinks(directory);
-  await git(repository, ['worktree', 'remove', directory]);
+  await safeRemoveWorktree(repository, directory);
 }
 // Removes the merged, clean worktrees among `candidates` (worktreeList items); returns what went and what stayed, with why.
 // `keep` is asked before the Git checks and again under the lock right before removal, so it must read the live state each time.
