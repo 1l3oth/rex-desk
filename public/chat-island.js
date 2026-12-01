@@ -261,7 +261,7 @@ function closeWorking() { document.getElementById('wk-pop')?.remove(); document.
 function openWorking(button) {
   closeWorking();
   const pop = document.createElement('div'); pop.id = 'wk-pop'; pop.className = 'wk-pop'; pop.setAttribute('role', 'menu'); pop.setAttribute('aria-label', t('Agents working right now'));
-  pop.innerHTML = `<div class="wk-title">${t`Working now`}</div>${workingList(ctxRef)}<button type="button" class="wk-row wk-all" role="menuitem" data-open="work" data-id="">${t`See all work`}</button>`;
+  pop.innerHTML = `<div class="wk-title">${t`Working now`}</div>${workingList(ctxRef)}<button type="button" class="wk-row wk-all" role="menuitem" data-open="tasks" data-id="">${t`See all tasks`}</button>`;
   document.body.append(pop);
   const box = button.getBoundingClientRect(), width = pop.offsetWidth;
   pop.style.top = `${Math.round(box.bottom + 6)}px`; pop.style.left = `${Math.round(Math.max(8, Math.min(innerWidth - width - 8, box.left + box.width / 2 - width / 2)))}px`;
@@ -332,7 +332,7 @@ export function wireIsland(ctx) {
     if (stepBy) { state.index = Math.max(0, state.index + Number(stepBy.dataset.islandStep)); state.change = ''; state.hover = false; state.sig = ''; syncIsland(); return; }
     if (event.target.closest('[data-island-change-open]')) { state.change = asks(ctx)[state.index]?.id || ''; state.hover = false; state.sig = ''; syncIsland(); island.querySelector('textarea')?.focus(); return; }
     if (event.target.closest('[data-island-cancel]')) { delete state.drafts[state.change]; state.change = ''; state.sig = ''; syncIsland(); return; }
-    if (event.target.closest('[data-island-work]')) { fold(); ctx.open('work'); return; }
+    if (event.target.closest('[data-island-work]')) { fold(); ctx.open('tasks'); return; }
     const go = event.target.closest('[data-island-open]');
     if (go) { openInNeedsYou(ctx, go.dataset.islandOpen); return; }
     // Open chat on a progress row: go to that agent's own chat for the task (not the raw work run) and fold the island.

@@ -78,7 +78,7 @@ function open(directory) {
 test('an agent in its own process keeps working through a Rex Desk restart, and its reply still arrives', async () => {
   const directory = path.join(temporary('host'), 'data'), release = path.join(path.dirname(directory), 'release');
   let { store, desk } = open(directory);
-  const run = await desk.startWebTask(`compare prices release=${release}`);
+  const run = await desk.startWebRun(`compare prices release=${release}`);
   await waitFor(() => said(store, run.id).includes('step one'), 'the first step');
   const pid = store.get('run', run.id).host.pid;
   assert.ok(hostAlive(pid), 'the agent runs in a process of its own');
@@ -102,7 +102,7 @@ test('a question the agent was waiting on is asked again after a restart, and th
   const directory = path.join(temporary('host-ask'), 'data');
   let { store, desk } = open(directory);
   store.saveConfig({ ...store.publicConfig(), permissionMode: 'default' });
-  const run = await desk.startWebTask('please-ask-first');
+  const run = await desk.startWebRun('please-ask-first');
   await waitFor(() => store.list('interaction').find(item => item.runId === run.id && item.state === 'pending'), 'the question');
   await desk.shutdown(); store.close();
   ({ store, desk } = open(directory)); desk.reattachHosts();
@@ -116,7 +116,7 @@ test('a question the agent was waiting on is asked again after a restart, and th
 test('Stop ends an agent that runs in its own process', async () => {
   const directory = path.join(temporary('host-stop'), 'data'), release = path.join(path.dirname(directory), 'never');
   const { store, desk } = open(directory);
-  const run = await desk.startWebTask(`wait release=${release}`);
+  const run = await desk.startWebRun(`wait release=${release}`);
   await waitFor(() => said(store, run.id).includes('step one'), 'the first step');
   const pid = store.get('run', run.id).host.pid;
   await desk.stop(run.id);
@@ -128,7 +128,7 @@ test('Stop ends an agent that runs in its own process', async () => {
 test('a message that arrives as the reply ends is not lost: it starts the next turn', async () => {
   const directory = path.join(temporary('host-late'), 'data'), release = path.join(path.dirname(directory), 'release');
   const { store, desk } = open(directory);
-  const run = await desk.startWebTask(`compare prices release=${release}`);
+  const run = await desk.startWebRun(`compare prices release=${release}`);
   await waitFor(() => said(store, run.id).includes('step one'), 'the first step');
   // The agent takes no more steps that read messages, so this one waits in its process until the reply is over.
   await desk.say(run.id, 'one more thing');

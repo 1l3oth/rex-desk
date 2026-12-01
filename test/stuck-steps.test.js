@@ -54,7 +54,7 @@ test('a stuck turn carries on in the same chat, once, with one quiet line and no
     options.event('agent-text', { text: `reply ${prompts.length}` });
   }, async interrupt() {} }) });
   try {
-    const run = await desk.startWebTask('take the screenshots');
+    const run = await desk.startWebRun('take the screenshots');
     await waitFor(() => prompts.length === 2, 'the chat carrying on');
     assert.match(prompts[1], /stopped that turn's own processes/);
     await waitFor(() => store.get('run', run.id).state === 'finished', 'the carried-on turn');
@@ -77,7 +77,7 @@ test('a stuck turn in a room keeps the room reply open, so the resumed answer re
   const turnFinished = desk.rooms.turnFinished.bind(desk.rooms);
   desk.rooms.turnFinished = async runId => { finished.push(prompts.length); return turnFinished(runId); };
   try {
-    const run = await desk.startWebTask('reply in the room');
+    const run = await desk.startWebRun('reply in the room');
     await waitFor(() => prompts.length === 2 && store.get('run', run.id).state === 'finished', 'the carried-on turn');
     await new Promise(resolve => setTimeout(resolve, 100));
     assert.deepEqual(finished, [2], 'the room turn is finished once, after the resumed answer, not when the stuck turn ended');
@@ -134,7 +134,7 @@ test('loop guard: a real stuck carries on once; stuck again soon after stops the
     options.event('agent-text', { text: 'carried on' });
   }, async interrupt() {} }) });
   try {
-    const run = await desk.startWebTask('write the team handbook');
+    const run = await desk.startWebRun('write the team handbook');
     const stopped = await waitFor(() => store.events(run.id, { visible: true }).find(event => event.kind === 'stuck-stopped'), 'the loop guard stop');
     await waitFor(() => store.get('run', run.id).state === 'finished', 'the stopped turn');
     await new Promise(resolve => setTimeout(resolve, 150));
@@ -155,7 +155,7 @@ test('a stuck again after the person wrote is a new problem: it carries on once 
   const store = new Store(temporary('stuck-spoke'));
   const desk = new Desk(store, { root: temporary('stuck-spoke-root'), runnerFactory: () => ({ async start() {}, async interrupt() {} }) });
   try {
-    const run = await desk.startWebTask('look');
+    const run = await desk.startWebRun('look');
     await waitFor(() => store.get('run', run.id).state === 'finished', 'the turn');
     const at = Date.now() + 5000;
     store.put('run', run.id, { ...store.get('run', run.id), stuckFreshAt: new Date(at - 60000).toISOString(), autoContinues: 3 });
@@ -174,7 +174,7 @@ test('carrying on names the helpers that were cut off and where their output is,
     options.event('agent-text', { text: 'ok' });
   }, async interrupt() {} }) });
   try {
-    const run = await desk.startWebTask('take the screenshots');
+    const run = await desk.startWebRun('take the screenshots');
     await waitFor(() => prompts.length === 2, 'the next turn');
     assert.match(prompts[1], /background command: npm run dev \(its output so far: D:\\work\\dev\.log\)/);
     assert.match(prompts[1], /do not start them again without telling the person/);
@@ -193,7 +193,7 @@ test('a dev server with repeated cancels carries on once, then the stop with Con
     return runner;
   } });
   try {
-    const run = await desk.startWebTask('take the screenshots');
+    const run = await desk.startWebRun('take the screenshots');
     await waitFor(() => store.events(run.id, { visible: true }).some(event => event.kind === 'stuck-stopped'), 'the loop guard stop');
     await new Promise(resolve => setTimeout(resolve, 150));
     assert.equal(store.events(run.id, { visible: true }).filter(event => event.kind === 'chat-cleared').length, 0, 'no fresh start');
@@ -241,7 +241,7 @@ test('the chat says in one line that helpers were stopped, and the next handoff 
     if (prompts.length === 1) options.event('helpers-stopped', { helpers: [{ id: 't1', type: 'local_agent', description: 'audit the docs', outputFile: 'D:\\work\\audit.jsonl' }] });
   }, async interrupt() {} }) });
   try {
-    const run = await desk.startWebTask('audit');
+    const run = await desk.startWebRun('audit');
     await waitFor(() => store.get('run', run.id).state === 'finished', 'the turn');
     const line = store.events(run.id, { visible: true }).find(event => event.kind === 'helpers-stopped');
     assert.match(line.text, /did not report back for 30 minutes, so I stopped them/);
@@ -255,7 +255,7 @@ test('Continue works only on a chat the loop guard stopped (L117 review)', async
   const store = new Store(temporary('continue-guard')), prompts = [];
   const desk = new Desk(store, { root: temporary('continue-guard-root'), runnerFactory: () => ({ async start(prompt) { prompts.push(prompt); }, async interrupt() {} }) });
   try {
-    const run = await desk.startWebTask('look');
+    const run = await desk.startWebRun('look');
     await waitFor(() => store.get('run', run.id).state === 'finished', 'the turn');
     await assert.rejects(desk.continueStuck(run.id), /not stopped by Rex Desk/);
     assert.equal(prompts.length, 1);
@@ -285,7 +285,7 @@ test('a new message clears the guard stop, so the chat no longer shows Stopped (
   const store = new Store(temporary('stuck-clear')), prompts = [];
   const desk = new Desk(store, { root: temporary('stuck-clear-root'), runnerFactory: () => ({ async start(prompt) { prompts.push(prompt); }, async interrupt() {} }) });
   try {
-    const run = await desk.startWebTask('look');
+    const run = await desk.startWebRun('look');
     await waitFor(() => store.get('run', run.id).state === 'finished', 'the turn');
     store.put('run', run.id, { ...store.get('run', run.id), stuckStopped: new Date().toISOString() });
     await desk.say(run.id, 'try again');
@@ -328,7 +328,7 @@ test('after a stuck turn the next turn runs in the same chat, and the chat says 
     options.event('agent-text', { text: 'Sent.' });
   }, async interrupt() {} }) });
   try {
-    const run = await desk.startWebTask('I connected a bot, can you send me a message via that bot?');
+    const run = await desk.startWebRun('I connected a bot, can you send me a message via that bot?');
     await waitFor(() => prompts.length === 2, 'the next turn');
     assert.ok(store.events(run.id, { visible: true }).some(event => event.kind === 'phase' && /carried on/.test(event.text)));
     await waitFor(() => store.events(run.id).find(event => event.kind === 'stuck-resume'), 'the resume log');
@@ -344,7 +344,7 @@ test('a stuck restart that does not carry on says so in one line with Continue, 
     options.event('agent-text', { text: 'ok' });
   }, async interrupt() {} }) });
   try {
-    const run = await desk.startWebTask('first');
+    const run = await desk.startWebRun('first');
     await waitFor(() => store.get('run', run.id).state === 'finished' && !desk.live.has(run.id), 'the first turn'); await new Promise(resolve => setTimeout(resolve, 100));
     desk.patchRun(run.id, { autoContinues: 3 });
     const got = await desk.recoverStuck(run.id);
@@ -359,7 +359,7 @@ test('a message sent to an idle chat resets the carried-on count, so later stuck
   const store = new Store(temporary('stuck-reset')), prompts = [];
   const desk = new Desk(store, { root: temporary('stuck-reset-root'), runnerFactory: options => ({ async start(prompt) { prompts.push(prompt); options.event('agent-text', { text: 'ok' }); }, async interrupt() {} }) });
   try {
-    const run = await desk.startWebTask('first');
+    const run = await desk.startWebRun('first');
     await waitFor(() => store.get('run', run.id).state === 'finished' && !desk.live.has(run.id), 'the first turn'); await new Promise(resolve => setTimeout(resolve, 100));
     desk.patchRun(run.id, { autoContinues: 3 });
     await desk.resume(run.id, { prompt: 'hello again' });
@@ -372,7 +372,7 @@ test('a stuck turn after 250 messages carries on once, and a greeting never coun
   const store = new Store(temporary('stuck-old')), prompts = [];
   const desk = new Desk(store, { root: temporary('stuck-old-root'), runnerFactory: options => ({ async start(prompt) { prompts.push(prompt); options.event('agent-text', { text: 'ok' }); }, async interrupt() {} }) });
   try {
-    const run = await desk.startWebTask('Please rename the Settings tab to Preferences');
+    const run = await desk.startWebRun('Please rename the Settings tab to Preferences');
     await waitFor(() => store.get('run', run.id).state === 'finished' && !desk.live.has(run.id), 'the first turn'); await new Promise(resolve => setTimeout(resolve, 100));
     for (let i = 0; i < 250; i++) store.event(run.id, 'agent-text', { text: `step ${i}` }, true);
     store.event(run.id, 'human-message', { text: 'Hi! Introduce yourself.', greeting: true }, true);
@@ -392,7 +392,7 @@ test('a greeting newer than the person\'s request does not count as the person w
   const store = new Store(temporary('stuck-greet'));
   const desk = new Desk(store, { root: temporary('stuck-greet-root'), runnerFactory: () => ({ async start() {}, async interrupt() {} }) });
   try {
-    const run = await desk.startWebTask('look');
+    const run = await desk.startWebRun('look');
     await waitFor(() => store.get('run', run.id).state === 'finished', 'the turn');
     // The fresh start came after the request; only the greeting is newer than it.
     await new Promise(resolve => setTimeout(resolve, 30));

@@ -1,4 +1,4 @@
-import { workStage, liveWork, reportHtml } from '/chat-work.js';
+import { reportHtml } from '/chat-work.js';
 import { askConfirm } from './confirm.js';
 import './layers.js';
 import { t, locale } from './i18n.js';
@@ -45,7 +45,7 @@ import { composerHtml, syncHandoffHint, initComposer, pickedOptions, attachmentT
 // Rex Desk, chat first. One conversation at a time: the main agent, an agent run, a room of agents, or what needs you.
 const app = document.getElementById('app');
 // Which screen is open lives in the address (#/room/ID) and is also saved, so a refresh or a restart comes back to the same place.
-const SCREENS = ['main', 'inbox', 'room', 'run', 'specialist', 'task', 'tasks', 'work', 'project', 'person', 'devices', 'market', 'jev', 'monitor', 'worktrees', 'net', 'exp', 'split'];
+const SCREENS = ['main', 'inbox', 'room', 'run', 'specialist', 'task', 'tasks', 'playbooks', 'project', 'person', 'devices', 'market', 'jev', 'monitor', 'worktrees', 'net', 'exp', 'split'];
 const hashOf = view => `#/${view.type}${view.id ? `/${encodeURIComponent(view.id)}` : ''}`;
 // A chat loads only its newest page (FIRST_PAGE), so tapping it on a slow phone is not held up by thousands of old messages;
 // "Load earlier messages" and "Show in chat" of an old pin raise ui.historyLimit to ask for more.
@@ -251,7 +251,6 @@ function renderRail() {
       ${railItem('main', '', { avatar: withDot(rexCore('sm', (ui.snap?.specialists || []).filter(agent => agent.kind !== 'main').length), main ? stateTone(main) : ''), name: t('Rex Agent'), sub: guardStopped(main) ? t('Stopped') : mainLive().state === 'idle' ? t('Asleep') : main ? stateLabel(main) : t('Not started'), badge: unreadFor(ui, 'main:'), live: mainLive(), stopped: guardStopped(main) })}
       <nav class="places" aria-label="${t`Places`}">${[
         place('inbox', 'inbox', t('Needs you'), asks + tgUnread, true, t('Replies and approvals waiting for you'), t('Replies and approvals')),
-        place('work', 'work', t('Work'), liveWork(snap), false, t('Who is working on what right now'), liveWork(snap) ? t`${liveWork(snap)} in progress` : ''),
         place('tasks', 'tasks', t('Tasks'), busy || openTasks, false, busy ? t`${busy} being worked on` : '', taskSummary(snap.taskCounts)),
         place('person', 'person', t('Knowledge'), 0),
         place('split', 'split', t('Split view'), 0),
@@ -446,7 +445,6 @@ function stageModel() {
   const { type, id } = ui.view, snap = ui.snap;
   if (type === 'room') return roomStage(ctx);
   if (type === 'tasks') return tasksStage(ctx);
-  if (type === 'work') return workStage(ctx);
   if (type === 'task') return taskStage(ctx);
   if (type === 'inbox') return inboxStage(ctx, { decisionCard, personalAgent, runTitle });
   if (type === 'specialist') return agentStage(ctx);
@@ -813,6 +811,8 @@ const rememberChat = view => { if (['main', 'run', 'room'].includes(view?.type) 
 rememberChat(ui.view);
 window.addEventListener('hashchange', () => rememberChat(viewFromHash()));
 function open(type, id = '') {
+  // The Work page is gone (L199): a notification or an old link that still points at it opens Tasks.
+  if (type === 'work') { type = 'tasks'; id = ''; }
   ui.view = { type, id }; ui.page = ''; window.rexView = noticeKey(ui.view); window.rexPresence?.();
   if (!document.documentElement.classList.contains('embed')) try { localStorage.setItem('rex-desk-view', JSON.stringify(ui.view));} catch { /* private window */ }
   rememberChat(ui.view);
@@ -2016,7 +2016,6 @@ function phoneTabs(asks) {
   return `<nav class="m-tabs" aria-label="${t`Sections`}">
     ${tab('data-action="m-top"', t('Chats'), ic('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'), true)}
     ${tab('data-open="inbox" data-id=""', t('Needs you'), ic('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>'), false, asks)}
-    ${tab('data-open="work" data-id=""', t('Work'), ic('<path d="M3 12h4l3-8 4 16 3-8h4"/>'), false, liveWork(ui.snap))}
     ${tab('data-open="tasks" data-id=""', t('Tasks'), ic('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>'))}
     ${tab('data-open="jev" data-id=""', t('Jev'), ic('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'))}
     ${tab('data-action="settings-open"', t('Settings'), ic(SETTINGS_GEAR))}

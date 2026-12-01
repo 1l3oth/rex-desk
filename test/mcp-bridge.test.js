@@ -82,7 +82,7 @@ test('toolbox on or off: no launch file, run file or agent environment holds a p
       const mode = `toolbox ${toolGateway ? 'on' : 'off'}`, config = store.config.bind(store);
       store.config = () => ({ ...config(), toolGateway });
       const count = specs.length;
-      await desk.startWebTask(`look something up, ${mode}`);
+      await desk.startWebRun(`look something up, ${mode}`);
       const spec = JSON.parse((await waitFor(() => specs[count], `the launch file, ${mode}`)).text);
       noToken(specs[count].text, `the launch file, ${mode}`);
       const names = Object.keys(spec.options.extraMcp).sort();
