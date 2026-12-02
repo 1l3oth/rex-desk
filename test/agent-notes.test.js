@@ -1,14 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Store, shared } from '../src/store.js';
 import { Desk, HANDOFF_HEADINGS } from '../src/coordinator.js';
 import { execFileSync } from 'node:child_process';
 import { looksSecret } from '../src/agent-notes.js';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 function setup() {
   const projects = temporary('projects'), directory = path.join(projects, 'shop');
   mkdirSync(path.join(directory, '.git'), { recursive: true });

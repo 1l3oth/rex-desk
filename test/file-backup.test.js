@@ -1,14 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import os from 'node:os';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { AccountLink } from '../src/rexdesk-account.js';
 import { FileBackup } from '../src/file-backup.js';
+import { temporary } from './helpers.js';
 
 const API = 'https://accounts.example.invalid', URL_DB = 'libsql://rd-home.example.invalid';
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const reply = (status, data) => ({ status, ok: status >= 200 && status < 300, json: async () => data });
 
 // The account service: the database lookup and the private file folder. getError makes every download answer with that error.

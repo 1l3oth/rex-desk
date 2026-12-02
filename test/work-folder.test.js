@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { workFolder, runtimeFolder } from '../src/work-folder.js';
 import { WORKTREE_RULE } from '../src/coordinator.js';
+import { temporary } from './helpers.js';
 
 test('an agent\'s work folder sits next to its project on the same drive; without a project it is in the data folder', () => {
   const project = path.join(os.tmpdir(), 'dev', 'products', 'rex-desk'), data = path.join(os.tmpdir(), 'data');
@@ -23,11 +24,10 @@ test('the runtime copy goes on the drive with the most free space among the data
 });
 
 test('the old runtime copy in the data folder stays while an agent runs from a copy, and goes once none does', async () => {
-  const { mkdtempSync, mkdirSync, existsSync, writeFileSync } = await import('node:fs');
+  const { mkdirSync, existsSync, writeFileSync } = await import('node:fs');
   const { Store } = await import('../src/store.js');
   const { Desk } = await import('../src/coordinator.js');
-  const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
-  const store = new Store(temporary('old-runtime')), desk = new Desk(store, { root: temporary('root'), runnerFactory: () => ({}), memoryDirectory: temporary('memory') });
+    const store = new Store(temporary('old-runtime')), desk = new Desk(store, { root: temporary('root'), runnerFactory: () => ({}), memoryDirectory: temporary('memory') });
   const old = path.join(store.directory, 'runtime', '1.0.0'); mkdirSync(old, { recursive: true }); writeFileSync(path.join(old, 'ready'), 'x');
   desk.runtimeAt = path.join(temporary('project-work'), 'runtime'); desk.runtime = { node: 'n', script: 's', cwd: 'c' };
   store.put('run', 'live', { id: 'live', state: 'running', host: { pid: process.pid, outside: true } });

@@ -1,12 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync } from 'node:fs';
-import os from 'node:os';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
-
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
+import { temporary } from './helpers.js';
 
 test('a desk an agent starts (a test, a script) never copies the installed runtime, even with the app\'s settings inherited', async () => {
   process.env.REX_DESK_VERSION = '9.9.9';

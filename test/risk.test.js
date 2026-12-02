@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
-import os from 'node:os';
+import { writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { assessRisk, automaticPrAllowed } from '../src/risk.js';
 import { git } from '../src/processes.js';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 async function repository(files) {
   const directory = temporary('risk');
   await git(directory, ['init', '-b', 'develop']);

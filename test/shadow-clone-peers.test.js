@@ -1,14 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
+import { temporary } from './helpers.js';
 
 // A clone's chat shows on the person's other computers like any agent's chat, live, and it can be seen, killed and stopped
 // from there; when it ends its chat is gone everywhere (0.0.158). Two desks on a fake network, like test/peers.test.js.
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const SESSION = '7c3a8d71-d78d-409a-9a84-91fb162c1be3';
 const waitFor = async (predicate, label = 'timed out') => { for (let attempt = 0; attempt < 240; attempt++) { if (predicate()) return; await new Promise(resolve => setTimeout(resolve, 25)); } throw new Error(label); };
 

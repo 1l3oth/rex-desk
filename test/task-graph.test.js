@@ -1,15 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { createMcp } from '../src/mcp.js';
-
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
+import { temporary } from './helpers.js';
 
 function setup() {
   const projects = temporary('projects'), directory = path.join(projects, 'shop');

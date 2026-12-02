@@ -1,14 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { createECDH } from 'node:crypto';
 import { createApp } from '../src/server.js';
 import { WebPush } from '../src/webpush.js';
 import { webPushState, webPushList, checkWebPush, turnOnWebPush, loadPhones, removePhone, signOutPhone, phonesHtml, webPushHtml } from '../public/chat-webpush.js';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const esc = text => String(text).replace(/[&<>"]/g, ch => `&#${ch.charCodeAt(0)};`);
 const key = Buffer.alloc(65, 4).toString('base64url');
 const PHONE = 'rex-webpush-phone';

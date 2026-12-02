@@ -1,14 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
-import os from 'node:os';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Store, now } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { WRAP_UP_HOPS, ackOnly, withoutStudyTip } from '../src/rooms.js';
 import { mainLooks } from '../src/runners.js';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const SESSION = '7c3a8d71-d78d-409a-9a84-91fb162c1be3';
 const waitFor = async predicate => { for (let attempt = 0; attempt < 240; attempt++) { if (predicate()) return; await new Promise(resolve => setTimeout(resolve, 25)); } throw new Error('timed out'); };
 

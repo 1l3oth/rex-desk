@@ -1,12 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
-
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
+import { temporary } from './helpers.js';
 
 test('an agent asks the person to sign a command-line tool in; only a single sign-in command is allowed', async () => {
   const store = new Store(temporary('signin')), desk = new Desk(store, { root: temporary('root'), memoryDirectory: temporary('memory') });

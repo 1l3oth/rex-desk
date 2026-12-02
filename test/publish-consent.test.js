@@ -1,15 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { Store, now } from '../src/store.js';
 import { Desk, publishIntent } from '../src/coordinator.js';
 import { handleA2aRpc } from '../src/a2a.js';
 import { AgentBots } from '../src/agent-bots.js';
+import { temporary } from './helpers.js';
 
 // Hotfix (audit 1 and 2): only the person's own words unlock a push, and "no" is never read as "yes".
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 function setup() {
   const store = new Store(temporary('consent')), prompts = [];
   const desk = new Desk(store, { root: temporary('consent-root'), memoryDirectory: temporary('consent-memory'), runnerFactory: options => ({ async start(prompt) {

@@ -1,13 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { filledKeys, writeEditable, checkEditable } from '../src/file-edit.js';
-
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
+import { temporary } from './helpers.js';
 
 test('a file keeps its line endings, and only the names of filled keys are reported', () => {
   const folder = temporary('edit'), file = path.join(folder, '.env');

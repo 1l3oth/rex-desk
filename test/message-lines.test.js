@@ -1,12 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { Store, keepLines } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
-
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
+import { temporary } from './helpers.js';
 
 test('the person\'s message keeps its line breaks, so Markdown and the Attached files block survive (L50)', async () => {
   assert.equal(keepLines('what is this?\r\n\r\n- one\n  - nested   \n\n\n\n\nAttached files (read them from these paths):\n- F:/up/image.png'),

@@ -1,17 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
-import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/server.js';
 import { Store } from '../src/store.js';
 import { TursoSync } from '../src/turso.js';
 import { accountSignIn, AccountLink } from '../src/rexdesk-account.js';
 import { existsSync } from 'node:fs';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const passphrase = 'correct horse battery';
 const API = 'https://accounts.test';
 

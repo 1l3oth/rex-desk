@@ -1,12 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { Store, shared } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
-
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
+import { temporary } from './helpers.js';
 
 test('a file, picture or link is pinned in a personal or group chat, shows once, newest first, and is unpinned', () => {
   const store = new Store(temporary('pins')), desk = new Desk(store, { root: temporary('root'), memoryDirectory: temporary('memory') });

@@ -1,13 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { ClaudeRunner } from '../src/runners.js';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const SESSION = '7c3a8d71-d78d-409a-9a84-91fb162c1be3';
 const fakeSdk = (messages, seen) => ({ query: ({ prompt, options }) => { seen.push({ prompt, options }); return (async function* () { for (const message of messages) yield message; })(); } });
 const turn = [{ type: 'system', subtype: 'init', session_id: SESSION },

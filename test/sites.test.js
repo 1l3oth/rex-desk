@@ -1,14 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import os from 'node:os';
 import path from 'node:path';
 import { Store, defaults, now } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { siteEnvironment, releasedToProduction, accountForSite } from '../src/sites.js';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const idle = () => ({ start: async () => ({ status: 'completed' }), interrupt: async () => {}, close() {} });
 const settle = () => new Promise(resolve => setTimeout(resolve, 60));
 // Runs need a repository to work in, so the fixture is a real checkout with one commit.

@@ -1,15 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import os from 'node:os';
 import path from 'node:path';
 import { Store, defaults } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { brainOf, taskKind } from '../src/shadow-clone.js';
+import { temporary } from './helpers.js';
 
 // L199 Shadow Clone: clones of an agent, one per task, one shared memory, gone when their task is done. Stub runner only.
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const gitIn = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' });
 function setup({ on = true } = {}) {
   const root = temporary('shadow'), projects = path.join(root, 'projects'), repo = path.join(projects, 'shop');

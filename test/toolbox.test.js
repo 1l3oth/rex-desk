@@ -8,8 +8,8 @@ import { Toolbox, rank, listSkills as listSkillsFrom } from '../src/toolbox.js';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { createMcp } from '../src/mcp.js';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const sdk = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', '@modelcontextprotocol', 'sdk', 'dist', 'esm');
 // A real MCP server, started as its own process the way Claude Code would start one from ~/.claude.json.
 function fakeServer(folder) {

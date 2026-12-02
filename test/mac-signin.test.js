@@ -1,16 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import os from 'node:os';
-import path from 'node:path';
 import { Accounts } from '../src/accounts.js';
 import { createKeychain } from '../src/keychain.js';
+import { temporary } from './helpers.js';
 
 // Mac sign-in problems: after any restart of Rex Desk the person was asked to sign in again (a Mac kept no "stay signed in"),
 // and the wait for the browser sign-in was one request of up to 4.5 minutes, which a Mac's webview cuts at about a minute,
 // so the window showed an error and started the browser again, round and round. These tests stand in for the Mac.
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 
 // Apple's `security` tool, as far as Rex Desk uses it: add (-U updates), find (-w prints the password), delete; exit code 44 when
 // the item is not there, and a different failure when the Keychain is locked.

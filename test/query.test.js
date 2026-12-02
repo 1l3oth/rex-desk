@@ -1,13 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { Store, defaults } from '../src/store.js';
 import { parseIntent, matchesIntent, TrackerQuery } from '../src/query.js';
 import { weeklyReport, thisWeek } from '../src/report.js';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const context = { sources: ['morningmate'], projects: [{ sourceId: 's', id: '257572', name: '[QA] Morningmate', followed: true }], fields: { Region: ['KR', 'JP'] }, statuses: ['Request', 'In Development'], people: [{ id: 'kim@flow.team', name: 'Kim' }] };
 const blank = { sources: [], projects: [], assignee: 'anyone', status: 'any', statusNames: [], fields: {}, keyword: '', numberFrom: 0, numberTo: 0, createdFrom: '', createdTo: '', updatedFrom: '', updatedTo: '', dropped: [] };
 

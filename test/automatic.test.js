@@ -1,15 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Store, defaults, now, modelName, redact } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { issueBranch, provisionalTitle, defaultBranchPattern } from '../src/branches.js';
 import { detectProject, effectiveRepository, findJava8 } from '../src/project-detect.js';
 import { git, createWorktree } from '../src/processes.js';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const idle = () => ({ start: async () => ({ status: 'completed' }), interrupt: async () => {}, close() {} });
 async function repository() {
   const directory = temporary('auto'), original = path.join(directory, 'repo'), trees = path.join(directory, 'trees');

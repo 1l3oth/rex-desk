@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, utimesSync, existsSync } from 'node:fs';
-import os from 'node:os';
+import { mkdirSync, writeFileSync, utimesSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const DAY = 86400000, old = days => new Date(Date.now() - days * DAY);
 const write = (file, bytes, age = 0) => { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, Buffer.alloc(bytes, path.basename(file).length)); if (age) utimesSync(file, old(age), old(age)); return file; };
 

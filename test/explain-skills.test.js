@@ -1,16 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import os from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { SKILLS, ELI5_RULE, EXPLAIN_RENDER, explainRule } from '../src/specialists.js';
 import { listSkills, rank } from '../src/toolbox.js';
 import { render as renderSimply, cleanSvg } from '../skills/rex-eli5/scripts/render.mjs';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const selfContained = html => { assert.doesNotMatch(html, /https?:\/\//i, 'no link to the internet'); assert.doesNotMatch(html, /<script|<link|<img|@import/i, 'nothing loaded from outside'); };
 
 test('the built-in skills ship with Rex Desk and are found by their plain names', () => {

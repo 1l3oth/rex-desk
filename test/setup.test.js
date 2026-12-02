@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Store, defaults } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
@@ -10,8 +9,8 @@ import { normalizeTask, subtaskRecord, taskComments, uniqueImages, Sources } fro
 import { cachedTaskImage } from '../src/images.js';
 import { setupPrompt } from '../src/setup-prompt.js';
 import { discoverRepositories } from '../src/repositories.js';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const signedIn = folder => async (command, args, env) => ({ code: 0, stderr: '',
   stdout: JSON.stringify({ loggedIn: env.CLAUDE_CONFIG_DIR === folder, authMethod: 'claude.ai', email: 'rex@example.invalid', subscriptionType: 'max' }) });
 

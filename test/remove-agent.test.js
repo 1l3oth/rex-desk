@@ -1,16 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
-import os from 'node:os';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Store, now } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { createMcp, DEFERRED_TOOLS } from '../src/mcp.js';
+import { temporary } from './helpers.js';
 
 // L191: Rex Agent, or a manager agent, removes an agent when the person asks, the same way as Remove on its card.
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 function setup() {
   const store = new Store(temporary('remove')), desk = new Desk(store, { root: temporary('remove-root'), memoryDirectory: temporary('remove-memory') });
   const make = (name, projectSlug, extra = {}) => { const agent = desk.specialists.create({ name, purpose: `${name} test agent` }); store.put('specialist', agent.id, { ...store.get('specialist', agent.id), projectSlug, ...extra }); return store.get('specialist', agent.id); };

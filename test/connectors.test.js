@@ -1,14 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { Store } from '../src/store.js';
 import { CONNECTORS, CONNECTOR_TYPES, catalog, connectionOf, sourceOf, connections, promptHints, connectorModule, defaultBase } from '../src/connectors.js';
 import { ORBIT_URL } from '../src/orbit.js';
 import { createApp } from '../src/server.js';
-
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
+import { temporary } from './helpers.js';
 
 test('every connector has the same shape, a known type, and a logo file or a letter tile', async () => {
   const { existsSync } = await import('node:fs');

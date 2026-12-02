@@ -1,15 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Store, defaults } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { git } from '../src/processes.js';
 import { parseWorktreeList, worktreeId } from '../src/worktrees.js';
 import { markdown } from '../public/chat-markdown.js';
-
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
+import { temporary } from './helpers.js';
 
 test('reads git worktree list output, main checkout first', () => {
   const list = parseWorktreeList('worktree C:/repo\nHEAD abc\nbranch refs/heads/master\n\nworktree C:/repo-wt/one\nHEAD def\nbranch refs/heads/temp/rex/one\n\nworktree C:/gone\nHEAD 123\ndetached\nprunable gitdir file points to non-existent location\n');

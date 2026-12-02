@@ -1,14 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtempSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { createApp } from '../src/server.js';
 import { now, thisComputer } from '../src/store.js';
 import { LocalRunner, LIGHT_TOOLS, withoutRepeats } from '../src/local-runner.js';
-
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
+import { temporary } from './helpers.js';
 
 test('Local AI light mode: a short instruction, the key Rex Desk tools, a real tool call and a streamed reply', async () => {
   // A pretend Ollama: the first call asks for desk_specialists, the second answers from what it returned.

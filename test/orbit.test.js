@@ -1,12 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 function orbitServer() {
   const calls = [], tasks = [
     { id: 'aaaaaaaa-1111', goal_id: 'g1', title: 'Write the launch post', description: 'Draft and review', status: 'todo', completed: false, tags: ['writing'], end_date: '2026-11-20T10:00:00Z', checklist: [{ text: 'Draft', done: true }] },

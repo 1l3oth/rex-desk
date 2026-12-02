@@ -1,15 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, symlinkSync, readdirSync, lstatSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, symlinkSync, readdirSync, lstatSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import os from 'node:os';
 import path from 'node:path';
 import { safeRemoveWorktree, prepareForInstall, outsideLinks } from '../src/link-guard.js';
 import { removeWorktree } from '../src/worktree-cleanup.js';
+import { temporary } from './helpers.js';
 
 // 12-01: the main checkout's shared packages were emptied twice, once by npm ci in a worktree whose node_modules linked to them,
 // once by git worktree remove --force on such a worktree. Only a throwaway repo and a throwaway packages folder are used here.
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const gitIn = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' });
 function setup() {
   const root = temporary('link-guard'), repo = path.join(root, 'repo'), shared = path.join(root, 'shared', 'node_modules');

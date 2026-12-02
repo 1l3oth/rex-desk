@@ -1,12 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import vm from 'node:vm';
 import { createApp } from '../src/server.js';
-
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
+import { temporary } from './helpers.js';
 
 // L88: the phone keeps the app's own files saved, so only data crosses the relay. The worker carries the running build in
 // its cache name, and never saves pages or the data API, so a new release refreshes and a signed-out phone sees no data.

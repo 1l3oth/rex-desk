@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { ProjectRules } from '../src/project-rules.js';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 // A desk with one project folder on "this computer" and a cloud that only records what it is asked to write.
 function setup() {
   const store = new Store(temporary('rules')), project = temporary('rules-project');

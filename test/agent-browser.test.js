@@ -2,12 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
-import os from 'node:os';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { AgentBrowser, browserChoice, privateHost, NO_BROWSER, OBSCURA_TOOLS } from '../src/agent-browser.js';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const exe = process.platform === 'win32' ? 'obscura.exe' : 'obscura';
 
 // A pinned build made here: a tar.gz holding the program in a folder, with its real size and sha256.

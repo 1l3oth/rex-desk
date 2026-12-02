@@ -1,14 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
-import os from 'node:os';
+import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { git } from '../src/processes.js';
 import { saveWork, pickUp } from '../src/handover.js';
+import { temporary } from './helpers.js';
 
 const sha = text => createHash('sha256').update(text).digest('hex');
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 // A shared repository, the clone on the computer the agent leaves (with the agent's own worktree), and the clone it moves to.
 async function setup() {
   const origin = temporary('ho-origin'), seed = temporary('ho-seed');

@@ -1,12 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { Store, now } from '../src/store.js';
 import { Desk, answerText } from '../src/coordinator.js';
-
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
+import { temporary } from './helpers.js';
 
 test('an agent asks, keeps working, and gets the answer later in its chat', async () => {
   const dir = temporary('parked'); let store = new Store(dir); let desk = new Desk(store, { root: temporary('root') });

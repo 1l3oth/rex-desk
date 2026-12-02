@@ -1,14 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { agentCard, handleA2aRpc, handleA2aHttp, setA2a, a2aSettings, A2aRelay } from '../src/a2a.js';
 import crypto from 'node:crypto';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 function setup() {
   const store = new Store(temporary('a2a')), prompts = [];
   const desk = new Desk(store, { root: temporary('a2a-root'), memoryDirectory: temporary('a2a-memory'), runnerFactory: options => ({ async start(prompt) {

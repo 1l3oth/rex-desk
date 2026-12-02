@@ -2,12 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
-import os from 'node:os';
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { AgentReach, REACH_TOOLS, reachOn } from '../src/agent-reach.js';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const pin = bytes => ({ url: 'https://example.invalid/file', size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
 
 // A pinned uv archive made here, and a stand-in wheel.

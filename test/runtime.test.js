@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { applyProfileOverrides, seedFlowWorktree, seedProduct, validateFlowRuntime, runtimeProfile } from '../src/flow-runtime.js';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const config = `<?xml version="1.0" encoding="UTF-8"?>
 <jex>
   <!-- <globalConfig><default_region>ap-northeast-2</default_region></globalConfig> -->

@@ -7,8 +7,8 @@ import path from 'node:path';
 import { Store } from '../src/store.js';
 import { TursoSync } from '../src/turso.js';
 import { Peers } from '../src/peers.js';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const until = async (check, message) => {
   for (let attempt = 0; attempt < 200; attempt++) { if (await check()) return; await new Promise(resolve => setTimeout(resolve, 25)); }
   throw new Error(message);

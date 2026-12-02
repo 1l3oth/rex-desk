@@ -1,14 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Store, now } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { createApp } from '../src/server.js';
 import { runOptions } from '../src/choices.js';
-
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
+import { temporary } from './helpers.js';
 
 test('only listed models, efforts and permission modes are accepted', () => {
   assert.deepEqual(runOptions({ model: 'claude-sonnet-5-5', effort: 'high', permissionMode: 'auto' }), { model: 'claude-sonnet-5-5', effort: 'high', permissionMode: 'auto' });

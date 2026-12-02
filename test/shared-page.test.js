@@ -1,14 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, existsSync } from 'node:fs';
-import os from 'node:os';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { evidenceId } from '../src/peers.js';
-
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
+import { temporary } from './helpers.js';
 
 test('a page an agent shared on another computer opens here from the shared copy of the chat', () => {
   const store = new Store(temporary('shared-page')), desk = new Desk(store, { root: temporary('root'), memoryDirectory: temporary('memory') });

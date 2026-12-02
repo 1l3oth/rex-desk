@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
@@ -9,10 +8,10 @@ import { inHours, cleanHours } from '../src/specialists.js';
 import { nextRun } from '../src/schedules.js';
 import { ClaudeRunner } from '../src/runners.js';
 import { CodexRunner } from '../src/codex.js';
+import { temporary } from './helpers.js';
 
 // A stand-in for an agent that really took the prompt: its waiting tickets are marked taken.
 const accept = (desk, prompt) => { for (const item of desk.store.list('delivery').filter(entry => entry.state === 'waiting' && String(prompt).includes(entry.text))) desk.setDelivery(item.id, { state: 'taken' }); };
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 function setup() {
   const projects = temporary('projects'), directory = path.join(projects, 'shop');
   mkdirSync(path.join(directory, '.git'), { recursive: true });

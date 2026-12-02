@@ -6,8 +6,8 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { Updates, newer, verifyInstaller } from '../src/updates.js';
+import { temporary } from './helpers.js';
 
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const keys = generateKeyPairSync('ed25519');
 const installer = Buffer.from('fake installer bytes');
 const update = (bytes = installer, privateKey = keys.privateKey) => ({ url: 'https://example.invalid/setup.exe',

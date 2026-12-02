@@ -1,14 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
-import os from 'node:os';
+import { writeFileSync, existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { hostAlive } from '../src/hosts.js';
-
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
+import { temporary } from './helpers.js';
 
 test('on Windows, agents run from a private copy of the app, so an update installs while they work', async () => {
   const { prepareRuntime, HostRunner } = await import('../src/hosts.js');

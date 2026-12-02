@@ -1,13 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { ClaudeRunner, trimTestCommand } from '../src/runners.js';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
-
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
+import { temporary } from './helpers.js';
 
 test('L64: an agent starts with no background spend, sub-agents on Sonnet at medium, and long test output trimmed', async () => {
   let seen = null;

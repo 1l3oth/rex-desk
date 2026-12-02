@@ -1,16 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, copyFileSync, writeFileSync, readFileSync } from 'node:fs';
+import { copyFileSync, writeFileSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import os from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { TursoSync } from '../src/turso.js';
 import { Memory, USER_STARTER } from '../src/memory.js';
+import { temporary } from './helpers.js';
 
 // Hotfix (audit 8): cloud backup and sync never delete or overwrite the person's data. A local in-memory stand-in for the
 // cloud database only: no real account or cloud data is touched.
-const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const URL_ = 'libsql://rex-test.example.invalid';
 function fakeTurso() {
   const remote = new DatabaseSync(':memory:'), network = { online: true, failRestore: false };
