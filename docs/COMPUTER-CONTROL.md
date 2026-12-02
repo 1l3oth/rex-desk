@@ -1,8 +1,6 @@
-# Computer control: everything Jev can do
+# Computer control: everything agents can do on this computer
 
-Rex Desk can control the computer it runs on. You ask in Khmer, English, or Korean, by voice or by typing, on the **Computer control** page (the microphone in the left bar, or **Alt+J** anywhere).
-Jev chooses the action, a small model fills in values such as an app name or a volume level, and Rex Desk does it on this computer.
-Agents can use the same actions through the `desk_computer_actions`, `desk_computer`, and `desk_computer_screenshot` tools once you allow it in **Settings → Computer control**.
+Agents can control the computer Rex Desk runs on through the `desk_computer_actions`, `desk_computer`, and `desk_computer_screenshot` tools once you allow it in **Settings → Voice and control → Controlling this computer**.
 
 **Asks first** actions wait for your yes, unless you turn that off in Settings.
 
@@ -100,26 +98,17 @@ Generated from `src/computer.js`. ✅ = works, — = not on that system.
 
 ## Voice
 
-Speech turns into text on this computer, for free and offline, with [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) running in llama.cpp `llama-server` (release b12189):
+Speech turns into text on this computer (the microphone in chats and Voice mode), for free and offline, with [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) running in llama.cpp `llama-server` (release b12189):
 
 | Language | Model | Notes |
 |---|---|---|
 | Khmer | [seanghay/Qwen3-ASR-0.6B-Khmer](https://huggingface.co/seanghay/Qwen3-ASR-0.6B-Khmer) (GGUF Q8_0 by mradermacher) | About 2% character errors on its test set, 7.9% on other speech. Apache-2.0. |
 | English, Korean | [ggml-org/Qwen3-ASR-0.6B-GGUF](https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF) Q8_0 | Apache-2.0. |
 
-The first install downloads about 1.9 GB into the voice folder (`.local/voice`, or `REX_VOICE_DIR`). Each model starts on the first command, which takes a few seconds, answers in about a second after that, and stops after five quiet minutes so it does not hold memory.
-
-## Jev anywhere: without opening Rex Desk
-
-- **Windows:** turn on **Jev anywhere** at the top of the Computer control page. A small tray helper (`scripts/jev-anywhere.ps1`) starts now and with Windows (the per-user Run key, no admin). Press **Ctrl+Alt+J** in any app: the Jev bar opens at the top of the screen, listens, does the command, and closes itself. Press the keys again or Esc to close it. Clicking the tray icon opens it too. The helper starts the Rex Desk server when it is not running.
-- **macOS:** turning it on adds a LaunchAgent that keeps the Rex Desk server running from login. For a key, make a Shortcuts shortcut that opens `http://127.0.0.1:4317/jev?listen=1&auto=1` and give it a keyboard shortcut.
-- **Any terminal or script:** `npm run jev -- turn the volume down` (or `node bin/jev.js ...`). Add `--yes` for actions that ask first and `--json` for the full answer.
-
-Jev uses the account that chose **Stay signed in** on this computer, so sign in that way once.
+The first install downloads about 1.9 GB into the voice folder (`.local/voice`, or `REX_VOICE_DIR`). Each model starts on first use, which takes a few seconds, answers in about a second after that, and stops after five quiet minutes so it does not hold memory.
 
 ## Safety
 
-- Only the person signed in to Rex Desk on this computer can use it; requests come from the dashboard on 127.0.0.1 only.
 - Agents get the computer tools only after you allow them in Settings, and their "asks first" actions appear in **Needs you**.
 - Rex Desk never stops its own server, Windows or macOS system processes.
 - macOS asks for your password in its own dialog for Low Power Mode and scheduled wake; Rex Desk never sees it.

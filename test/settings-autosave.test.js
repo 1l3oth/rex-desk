@@ -241,8 +241,8 @@ test('the Market page opens from the sidebar, lists what agents can use, and Set
   } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ } }
 });
 
-// Jev and voice: a switch change keeps the "Done without asking" list, and a slow background answer cannot redraw the tab before the save reads it.
-test('a Jev and voice switch change keeps the allowed actions and survives a slow background redraw', async () => {
+// Voice and control: a switch change keeps the "Done without asking" list, and a slow background answer cannot redraw the tab before the save reads it.
+test('a Voice and control switch change keeps the allowed actions and survives a slow background redraw', async () => {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-st-'));
   const app = await createApp({ dataDirectory: dir, port: 0, requireAccount: false, runnerFactory: () => ({ async start() {}, async interrupt() {} }) });
   const base = `http://127.0.0.1:${app.server.address().port}`;
@@ -259,7 +259,7 @@ test('a Jev and voice switch change keeps the allowed actions and survives a slo
     const gate = new Promise(done => { release = done; });
     await page.route('**/api/speak/voices', async route => { await gate; await route.continue(); });
     await page.evaluate(() => { document.querySelector('[data-action="profile-toggle"]')?.click(); document.querySelector('[data-action="settings-open"]')?.click(); }); await page.waitForTimeout(600);
-    await page.evaluate(() => document.querySelector('[data-st-section="jev"]').click()); await page.waitForTimeout(800);
+    await page.evaluate(() => document.querySelector('[data-st-section="voice"]').click()); await page.waitForTimeout(800);
     await page.locator('.settings-pop [name="control.agents"]').evaluate(box => box.click());
     release(); await page.waitForTimeout(1500);
     const saved = (await config()).control;
@@ -269,11 +269,11 @@ test('a Jev and voice switch change keeps the allowed actions and survives a slo
   } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ } }
 });
 
-// Opens Settings on the Jev and voice tab and waits for its voice engine picker.
-async function openJev(page) {
+// Opens Settings on the Voice and control tab and waits for its voice engine picker.
+async function openVoice(page) {
   await page.evaluate(() => { document.querySelector('[data-action="profile-toggle"]')?.click(); document.querySelector('[data-action="settings-open"]')?.click(); });
   await page.locator('.settings-pop').waitFor({ timeout: 30000 });
-  await page.evaluate(() => document.querySelector('.settings-pop [data-st-section="jev"]').click());
+  await page.evaluate(() => document.querySelector('.settings-pop [data-st-section="voice"]').click());
   await page.locator('.settings-pop [data-st-tts="engine"]').waitFor({ state: 'attached', timeout: 30000 });
 }
 // The engine is picked on the select that is on screen at that very moment, found and changed in one step in the page. A
@@ -284,8 +284,8 @@ const pickEngine = (page, value) => page.waitForFunction(next => {
   select.value = next; select.dispatchEvent(new Event('change', { bubbles: true })); return true;
 }, value, { timeout: 30000 });
 
-// A voice-engine save that answers while a Jev switch change waits to save must not redraw the tab and undo that switch.
-test('a voice save answering during a pending Jev switch change keeps the switch', async () => {
+// A voice-engine save that answers while a switch change waits to save must not redraw the tab and undo that switch.
+test('a voice save answering during a pending switch change keeps the switch', async () => {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-st-'));
   const app = await createApp({ dataDirectory: dir, port: 0, requireAccount: false, runnerFactory: () => ({ async start() {}, async interrupt() {} }) });
   const base = `http://127.0.0.1:${app.server.address().port}`;
@@ -295,7 +295,7 @@ test('a voice save answering during a pending Jev switch change keeps the switch
     const page = await (await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 900 } })).newPage();
     await page.goto(`${base}/`); await page.locator('.pf-trigger').waitFor({ timeout: 60000 });
     await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
-    await openJev(page); await page.waitForTimeout(1500);
+    await openVoice(page); await page.waitForTimeout(1500);
     let release = () => {}, held = false;
     const gate = new Promise(done => { release = done; });
     await page.route('**/api/speak/engine', async route => { if (route.request().method() !== 'POST') return route.continue(); const reply = await route.fetch(); held = true; await gate; await route.fulfill({ response: reply }); });
@@ -321,13 +321,13 @@ test('a slow voice engine load cannot overwrite a newer voice save in the cache'
     await page.goto(`${base}/`); await page.locator('.pf-trigger').waitFor({ timeout: 60000 });
     await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
     // Open once so the cache holds the voice lists, then hold back the next load with its old answer.
-    await openJev(page); await page.waitForTimeout(1500);
+    await openVoice(page); await page.waitForTimeout(1500);
     await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
     let release = () => {}, held = false, answered = null;
     const gate = new Promise(done => { release = done; });
     const oldAnswer = new Promise(done => { answered = done; });
     await page.route('**/api/speak/engine', async route => { if (route.request().method() !== 'GET') return route.continue(); const reply = await route.fetch(); held = true; await gate; await route.fulfill({ response: reply }); answered(); });
-    await openJev(page);
+    await openVoice(page);
     for (let i = 0; i < 100 && !held; i++) await page.waitForTimeout(50);
     assert.ok(held, 'test setup: the first load holds an old answer');
     // Waits on what really happens, not on fixed times: a slow CI runner once took longer than the old 5 s and 1 s sleeps,
@@ -347,7 +347,7 @@ test('a slow voice engine load cannot overwrite a newer voice save in the cache'
     await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
     await page.unroute('**/api/speak/engine');
     await page.route('**/api/speak/engine', route => route.abort());
-    await openJev(page);
+    await openVoice(page);
     assert.equal(await page.locator('.settings-pop [data-st-tts="engine"]').inputValue(), 'fish', 'the tab shows the saved engine');
   } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ } }
 });
@@ -369,11 +369,11 @@ test('a slow voice engine load from a closed Settings window cannot overwrite a 
       if (route.request().method() !== 'GET' || held) return route.continue();
       held = true; const reply = await route.fetch(); await gate; await route.fulfill({ response: reply });
     });
-    await openJev(page);
+    await openVoice(page);
     for (let i = 0; i < 100 && !held; i++) await page.waitForTimeout(50);
     assert.ok(held, 'test setup: the first window holds an old answer');
     await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
-    await openJev(page); await page.waitForTimeout(1000);
+    await openVoice(page); await page.waitForTimeout(1000);
     await pickEngine(page, 'fish');
     const cachedEngine = () => page.evaluate(() => JSON.parse(localStorage.getItem('rex-desk-speak-cache') || '{}').tts?.engine);
     for (let i = 0; i < 50 && await cachedEngine() !== 'fish'; i++) await page.waitForTimeout(100);
@@ -383,7 +383,7 @@ test('a slow voice engine load from a closed Settings window cannot overwrite a 
     await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
     await page.unroute('**/api/speak/engine');
     await page.route('**/api/speak/engine', route => route.abort());
-    await openJev(page);
+    await openVoice(page);
     assert.equal(await page.locator('.settings-pop [data-st-tts="engine"]').inputValue(), 'fish', 'the tab shows the saved engine');
   } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ } }
 });
@@ -405,10 +405,10 @@ test('a late voice list answer from a closed Settings window cannot bring back t
       if (held) return route.continue();
       held = true; const reply = await route.fetch(); await gate; await route.fulfill({ response: reply });
     });
-    await openJev(page); await page.waitForTimeout(1000);
+    await openVoice(page); await page.waitForTimeout(1000);
     assert.ok(held, 'test setup: the first window holds its voice list');
     await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
-    await openJev(page); await page.waitForTimeout(1000);
+    await openVoice(page); await page.waitForTimeout(1000);
     await pickEngine(page, 'fish');
     const cachedEngine = () => page.evaluate(() => JSON.parse(localStorage.getItem('rex-desk-speak-cache') || '{}').tts?.engine);
     for (let i = 0; i < 50 && await cachedEngine() !== 'fish'; i++) await page.waitForTimeout(100);
@@ -417,7 +417,7 @@ test('a late voice list answer from a closed Settings window cannot bring back t
     // The next load fails: the saved engine still shows.
     await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
     await page.route('**/api/speak/engine', route => route.abort());
-    await openJev(page);
+    await openVoice(page);
     assert.equal(await page.locator('.settings-pop [data-st-tts="engine"]').inputValue(), 'fish', 'the tab shows the saved engine');
   } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ } }
 });
@@ -432,7 +432,7 @@ test('a voice save still out when Settings is reopened wins over the reopened wi
     const page = await (await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 900 } })).newPage();
     await page.goto(`${base}/`); await page.locator('.pf-trigger').waitFor({ timeout: 60000 });
     await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
-    await openJev(page); await page.waitForTimeout(1500);
+    await openVoice(page); await page.waitForTimeout(1500);
     // The save is held before it reaches the server, so the reopened window loads the old engine.
     let release = () => {}, held = false;
     const gate = new Promise(done => { release = done; });
@@ -441,7 +441,7 @@ test('a voice save still out when Settings is reopened wins over the reopened wi
     for (let i = 0; i < 100 && !held; i++) await page.waitForTimeout(50);
     assert.ok(held, 'test setup: the voice save is out');
     await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
-    await openJev(page); await page.waitForTimeout(1500);
+    await openVoice(page); await page.waitForTimeout(1500);
     release();
     const cachedEngine = () => page.evaluate(() => JSON.parse(localStorage.getItem('rex-desk-speak-cache') || '{}').tts?.engine);
     for (let i = 0; i < 50 && await cachedEngine() !== 'fish'; i++) await page.waitForTimeout(100);
@@ -461,7 +461,7 @@ test('voice lists cached by an earlier build are kept after an engine refresh', 
     const page = await (await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 900 } })).newPage();
     await page.goto(`${base}/`); await page.locator('.pf-trigger').waitFor({ timeout: 60000 });
     await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
-    await openJev(page); await page.waitForTimeout(1500);
+    await openVoice(page); await page.waitForTimeout(1500);
     await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
     // Put the cache back in the earlier shape: lists inside the engine cache, no list cache of its own.
     await page.evaluate(() => {
@@ -471,9 +471,9 @@ test('voice lists cached by an earlier build are kept after an engine refresh', 
     });
     // The lists never answer from now on; the engine does, and rewrites its cache.
     await page.route('**/api/speak/voices', route => route.abort());
-    await openJev(page); await page.waitForTimeout(1500);
+    await openVoice(page); await page.waitForTimeout(1500);
     await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
-    await openJev(page);
+    await openVoice(page);
     assert.equal(await page.locator('.settings-pop [data-st-voice="en"] option[value="old-build-voice"]').count(), 1, 'the old cached voice list still shows');
   } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ } }
 });
@@ -547,7 +547,7 @@ test('a voice engine load started during a save cannot bring the old engine back
     const page = await (await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 900 } })).newPage();
     await page.goto(`${base}/`, { timeout: 120000 }); await page.locator('.pf-trigger').waitFor({ timeout: 120000 });
     await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
-    await openJev(page); await page.waitForTimeout(1500);
+    await openVoice(page); await page.waitForTimeout(1500);
     let releaseSave = () => {}, releaseLoad = () => {}, saveHeld = false, loadHeld = false, saved = false;
     const saveGate = new Promise(done => { releaseSave = done; }), loadGate = new Promise(done => { releaseLoad = done; });
     await page.route('**/api/speak/engine', async route => {
@@ -559,7 +559,7 @@ test('a voice engine load started during a save cannot bring the old engine back
     for (let i = 0; i < 100 && !saveHeld; i++) await page.waitForTimeout(50);
     assert.ok(saveHeld, 'test setup: the save is on its way');
     await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
-    await openJev(page);
+    await openVoice(page);
     for (let i = 0; i < 100 && !loadHeld; i++) await page.waitForTimeout(50);
     assert.ok(loadHeld, 'test setup: a load started during the save holds the old engine');
     releaseSave();
@@ -582,7 +582,7 @@ test('a failed newer voice save does not hide an earlier save that worked', asyn
     const page = await (await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 900 } })).newPage();
     await page.goto(`${base}/`, { timeout: 120000 }); await page.locator('.pf-trigger').waitFor({ timeout: 120000 });
     await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
-    await openJev(page); await page.waitForTimeout(1500);
+    await openVoice(page); await page.waitForTimeout(1500);
     let release = () => {}, held = false, posts = 0;
     const gate = new Promise(done => { release = done; });
     await page.route('**/api/speak/engine', async route => {
@@ -600,67 +600,5 @@ test('a failed newer voice save does not hide an earlier save that worked', asyn
     const cachedEngine = await page.evaluate(() => JSON.parse(localStorage.getItem('rex-desk-speak-cache') || '{}').tts?.engine);
     assert.equal(cachedEngine, 'fish', 'the save that worked is kept in the cache');
     assert.equal(await page.locator('.settings-pop [data-st-tts="engine"]').inputValue(), 'fish', 'and shown');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ } }
-});
-
-// An OpenRouter key typed again while the first key's save is still on its way must not be wiped by the redraw that brings the Rank button.
-test('a replacement OpenRouter key typed during the first save is kept and saved', async () => {
-  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-st-'));
-  const app = await createApp({ dataDirectory: dir, port: 0, requireAccount: false });
-  const browser = await chromium.launch();
-  try {
-    const page = await (await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 900 } })).newPage();
-    const sent = []; let first = true, release = () => {};
-    await page.route('**/api/config', async route => {
-      if (route.request().method() !== 'PUT') return route.continue();
-      sent.push(JSON.parse(route.request().postData() || '{}').jev?.apiKey || '');
-      if (first) { first = false; await new Promise(resolve => { release = resolve; }); }
-      return route.continue();
-    });
-    await page.goto(`http://127.0.0.1:${app.server.address().port}/`); await page.locator('.pf-trigger').waitFor({ timeout: 60000 });
-    await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
-    await page.evaluate(() => { document.querySelector('[data-action="profile-toggle"]')?.click(); document.querySelector('[data-action="settings-open"]')?.click(); });
-    await page.locator('.settings-pop').waitFor({ timeout: 30000 });
-    for (let i = 0; i < 5; i++) {
-      await page.evaluate(() => document.querySelector('.settings-pop [data-st-section="jev"]')?.click());
-      try { await page.locator('.settings-pop [name="jev.apiKey"]').waitFor({ timeout: 10000 }); break; } catch { /* clicked during a redraw */ }
-    }
-    // The key sits in a folded group: type into it the way an input event does.
-    const type = value => page.evaluate(text => { const box = document.querySelector('.settings-pop [name="jev.apiKey"]'); box.value = text; box.dispatchEvent(new Event('input', { bubbles: true })); }, value);
-    await type('sk-or-first');
-    for (let i = 0; i < 50 && !sent.length; i++) await page.waitForTimeout(100);
-    assert.equal(sent[0], 'sk-or-first', 'the first key goes out');
-    // The first save lands right after the second key is typed, so that key's own autosave is still waiting when the Rank redraw comes.
-    await type('sk-or-second'); release();
-    await page.waitForTimeout(3000);
-    assert.equal(sent.at(-1), 'sk-or-second', 'the newer key is saved, not wiped by the redraw of the first save');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ } }
-});
-
-// A key whose own wait is cut short by another Jev setting is saved by that setting's save: the page must still redraw to the saved key.
-test('a new OpenRouter key saved by another Jev setting change still brings the saved-key controls', async () => {
-  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-st-'));
-  const app = await createApp({ dataDirectory: dir, port: 0, requireAccount: false });
-  const browser = await chromium.launch();
-  try {
-    const page = await (await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 900 } })).newPage();
-    const sent = [];
-    await page.route('**/api/config', route => { if (route.request().method() === 'PUT') sent.push(JSON.parse(route.request().postData() || '{}').jev?.apiKey || ''); return route.continue(); });
-    await page.goto(`http://127.0.0.1:${app.server.address().port}/`); await page.locator('.pf-trigger').waitFor({ timeout: 60000 });
-    await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
-    await page.evaluate(() => { document.querySelector('[data-action="profile-toggle"]')?.click(); document.querySelector('[data-action="settings-open"]')?.click(); });
-    await page.locator('.settings-pop').waitFor({ timeout: 30000 });
-    for (let i = 0; i < 5; i++) {
-      await page.evaluate(() => document.querySelector('.settings-pop [data-st-section="jev"]')?.click());
-      try { await page.locator('.settings-pop [name="jev.apiKey"]').waitFor({ timeout: 10000 }); break; } catch { /* clicked during a redraw */ }
-    }
-    assert.equal(await page.locator('.settings-pop [name="jev.clearKey"]').count(), 0, 'no saved key yet');
-    // Type the key, then flip another Jev setting before the key's own wait ends: only the switch's save goes out, carrying the key.
-    await page.evaluate(() => {
-      const box = document.querySelector('.settings-pop [name="jev.apiKey"]'); box.value = 'sk-or-only'; box.dispatchEvent(new Event('input', { bubbles: true }));
-      const other = document.querySelector('.settings-pop [name="control.confirm"]'); other.checked = !other.checked; other.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    await page.locator('.settings-pop [name="jev.clearKey"]').waitFor({ state: 'attached', timeout: 5000 });
-    assert.deepEqual(sent, ['sk-or-only'], 'one save carried the key');
   } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ } }
 });

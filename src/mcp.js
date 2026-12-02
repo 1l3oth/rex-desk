@@ -1,5 +1,4 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { siteOf } from './web-browser.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
@@ -55,7 +54,6 @@ export const DEFERRED_TOOLS = new Set([
 
 // A question that asks the person to do something by hand that a tool may do: sign in, open a page, click, run a command.
 const MANUAL_STEP = /\b(sign[ -]?in|log[ -]?in|log on|open (the |a )?(browser|page|site|url|link)|click|press|run (this|the|a) (command|script)|by hand|manually|copy (and|&) paste|paste (it|the))\b/i;
-export const WEB_TOOLS = new Set(['desk_message', 'desk_ask', 'desk_question', 'desk_share_evidence', 'desk_web_open', 'desk_web_read', 'desk_web_click', 'desk_web_type', 'desk_web_back', 'desk_web_ask_site']);
 export function createMcp(desk, scope) {
   const server = new McpServer({ name: 'rex-desk', version: '0.1.0' });
   // A task named by its id or its number (L37, #L37, 37, or a tracker's number like 49760): the id every tool works with.
@@ -71,9 +69,6 @@ export function createMcp(desk, scope) {
   const deferred = new Map();
   const keepAlive = extra => { const token = extra?._meta?.progressToken; let ticks = 0; return token === undefined ? null : setInterval(() => void extra.sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress: ++ticks, message: 'Waiting for the human in Rex Desk' } }).catch(() => {}), desk.keepAliveMs || 25000); };
   const tool = (name, description, schema, handler, readOnly = false) => {
-    // A web session (Jev's web task) reads untrusted web pages: it gets only these few tools, nothing that changes agents,
-    // publishes, runs other tools (desk_run) or controls the computer (L199 review).
-    if (scope?.role === 'web' && !WEB_TOOLS.has(name)) return;
     if (DEFERRED_TOOLS.has(name)) {
       let json = { type: 'object' };
       try { json = zodToJsonSchema(z.object(schema || {}), { $refStrategy: 'none' }); } catch { /* keep the plain shape */ }
@@ -330,7 +325,7 @@ export function createMcp(desk, scope) {
   const computerAllowed = () => {
     if (!desk.computer) throw new Error('Computer control is not available on this Rex Desk.');
     const control = desk.store.config().control || {};
-    if (control.enabled === false || control.agents !== true) throw new Error('The person has not let agents control this computer. They can allow it in Settings → Jev and voice → Controlling this computer.');
+    if (control.enabled === false || control.agents !== true) throw new Error('The person has not let agents control this computer. They can allow it in Settings → Voice and control → Controlling this computer.');
     return desk.computer;
   };
   tool('desk_computer_actions', 'List everything this computer can do for you: open apps and settings, volume, brightness, Wi-Fi, Bluetooth, camera, battery saver, sleep and wake, shutdown, mouse, keyboard, reading and clicking what is on screen. Each entry names its values.',
@@ -348,7 +343,7 @@ export function createMcp(desk, scope) {
       }
       return computer.run(action, values);
     });
-  if (scope?.role !== 'web') server.registerTool('desk_computer_screenshot', { description: 'See the whole screen as a picture. To click something in it, pass its position to desk_computer with fromScreenshot: true. Prefer screen_items and click_item for buttons and links: they are faster and exact.',
+  server.registerTool('desk_computer_screenshot', { description: 'See the whole screen as a picture. To click something in it, pass its position to desk_computer with fromScreenshot: true. Prefer screen_items and click_item for buttons and links: they are faster and exact.',
     inputSchema: {}, annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } }, async () => {
     try {
       const shot = await computerAllowed().screenshot();
@@ -457,7 +452,7 @@ export function createMcp(desk, scope) {
     { command: z.string().min(1).max(500).describe('One command, like "node F:/mm-browser/save-signin.mjs prod". No ;, &, | or new lines.'), why: z.string().max(300).describe('One line: what it does and what the person should do in the window, like "Opens Chrome: sign in with your QA account, then close it".'), cwd: z.string().optional().describe('Folder to run it in, if it matters.') },
     async input => { if (!scope.runId) throw new Error('Only an agent in a run can ask the person to run something.'); return desk.runForPerson(scope.runId, input); });
   tool('desk_edit_file', 'Open a text file on this computer in Rex Desk for the person to fill in or change, for example an .env that needs an API key. Use it whenever you need a secret or a value only the person knows: never ask them to paste secrets in chat. Name the keys you need; for .env files Rex Desk shows each as its own field and hides secret values. The call waits until they save or close it. You get back only whether it was saved and which keys now have values, never what they typed.',
-    { path: z.string().min(3).describe('Absolute path of the file. It is created if it does not exist yet (its folder must exist).'), why: z.string().max(300).describe('One line telling the person what to fill in and why, for example "Add your OpenRouter key so Jev can rank issues".'), keys: z.array(z.string()).max(20).optional().describe('Keys you need, like OPENROUTER_API_KEY. Missing ones are added as empty lines for the person to fill.') },
+    { path: z.string().min(3).describe('Absolute path of the file. It is created if it does not exist yet (its folder must exist).'), why: z.string().max(300).describe('One line telling the person what to fill in and why, for example "Add your OpenRouter key so agents can use it".'), keys: z.array(z.string()).max(20).optional().describe('Keys you need, like OPENROUTER_API_KEY. Missing ones are added as empty lines for the person to fill.') },
     async input => { if (!scope.runId) throw new Error('Only an agent in a run can open a file for the person.'); return desk.editFile(scope.runId, input); });
   tool('desk_add_project', 'Any agent: add a project folder on this computer (a Git checkout) as a source repository and to memory, so it can get a specialist agent and take tasks. Use it when the person names a project that is not set up yet, and again with baseBranch or targetBranch to change the branches of one already added (the main agent, a manager agent or the agent of that project; it says why when it cannot); never ask them to use Settings. Returns the project name to pass to desk_create_specialist.',
     { path: z.string().min(3).describe('Absolute folder of the Git checkout, for example D:\dev\products\rex-desk.'), baseBranch: z.string().optional().describe('Branch new work starts from. Omit to use develop or the current branch.'), targetBranch: z.string().optional() },
@@ -548,16 +543,6 @@ export function createMcp(desk, scope) {
   // Same rule as desk_remove_agent (L191): Rex Agent's or a manager's own chat or group chat session; never a task run or a
   // team session. A manager only for agents of its own project (checked in src/shadow-clone.js).
   const cloneCaller = () => desk.shadow.callerFrom(scope.runId || '');
-  // The browser of a web task (src/web-browser.js): only a web session gets these tools.
-  if (scope?.role === 'web') {
-    const browser = () => desk.webBrowsers;
-    tool('desk_web_open', 'Open a web page (http or https) in Rex Desk\'s own browser and read it: its title, its text and its links, buttons and fields, numbered. Pages on this computer or a private network are blocked.', { url: z.string().min(1).max(2000) }, input => browser().open(scope.runId, input.url));
-    tool('desk_web_read', 'Read the page that is open now again: title, text and the numbered links, buttons and fields.', {}, () => browser().view(scope.runId), true);
-    tool('desk_web_click', 'Click a numbered link or button from the last read of the page, then read the page again.', { item: z.number().int().min(1) }, input => browser().click(scope.runId, input.item));
-    tool('desk_web_type', 'Type into a numbered field from the last read of the page; submit presses Enter. Never a card number, password or code.', { item: z.number().int().min(1), text: z.string().max(2000), submit: z.boolean().optional() }, input => browser().type(scope.runId, input.item, input.text, { submit: input.submit === true }));
-    tool('desk_web_back', 'Go back one page, then read it.', {}, () => browser().back(scope.runId));
-    tool('desk_web_ask_site', 'Ask the person to allow another site for this task (a site the page needs, or the next one to look at). Only the person can allow it; the answer comes to your chat.', { site: z.string().min(3).max(200), why: z.string().min(3).max(300) }, input => { const site = siteOf(input.site); if (!site) throw new Error('Give a site like example.com.'); browser().askSite(scope.runId, site, input.why); return { asked: true, site, note: 'Asked in Needs you. Only the person can allow it.' }; });
-  }
   tool('desk_clone', 'Shadow Clone, manager agents and Rex Agent only: propose cloning an agent so its tasks are worked at the same time, one clone per task. It never starts anything by itself: the proposal goes to the person in Needs you with the cost, and clones start only after they say OK (a No starts nothing). At most 3 clones per agent and 5 on the computer. Propose only when the tasks are independent and the person would want them done at once. Worker agents cannot clone; the person can also type /clone in an agent\'s chat.',
     { agent: z.string().min(1).describe('Agent name or handle.'), tasks: z.array(z.string().min(1)).min(1).max(10).describe('Task numbers (like L204), one clone each.'), why: z.string().min(3).max(500).describe('Why cloning helps here, in plain words for the person.') },
     async input => { const agent = findAgent(input.agent); return desk.shadow.propose(scope.runId || '', agent.id, input.tasks.map(item => findTask(item).id), { why: input.why }); });

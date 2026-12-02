@@ -15,9 +15,7 @@
     "test": "node --import ./test/setup-tmp.js --test --test-timeout=600000 --test-force-exit \"test/*.test.js\"",
     "mcp": "node src/stdio.js",
     "verify": "node scripts/verify.js",
-    "test:browser": "node scripts/browser-test.js",
-    "jev": "node bin/jev.js",
-    "jev:anywhere": "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File scripts/jev-anywhere.ps1"
+    "test:browser": "node scripts/browser-test.js"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.2.0",
@@ -33,9 +31,6 @@
     "three": "0.186.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.0.0"
-  },
-  "bin": {
-    "jev": "bin/jev.js"
   },
   "devDependencies": {
     "acorn": "^8.19.0"

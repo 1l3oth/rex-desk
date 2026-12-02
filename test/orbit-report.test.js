@@ -109,5 +109,5 @@ test('every agent knows: the rule names the tool and the shipped skill, local ag
   assert.ok(existsSync(skill)); const body = readFileSync(skill, 'utf8');
   for (const head of ['## Summary', '## Frequency', '## Severity', '## User story', '## Acceptance criteria', 'One problem per task', '38458253-3ce7-4791-8e97-83feb210b96b', FEEDBACK_GOAL]) assert.ok(body.includes(head), head);
   const coordinator = readFileSync(path.join(import.meta.dirname, '..', 'src', 'coordinator.js'), 'utf8');
-  assert.match(coordinator, /\$\{ELI5_RULE\}\\n\$\{run\.role === 'web' \? '' : `\$\{REPORT_RULE\}/);
+  assert.match(coordinator, /\$\{ELI5_RULE\}\\n\$\{REPORT_RULE\}\\n/);
 });

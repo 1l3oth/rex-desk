@@ -46,7 +46,7 @@ import { composerHtml, syncHandoffHint, initComposer, pickedOptions, attachmentT
 // Rex Desk, chat first. One conversation at a time: the main agent, an agent run, a room of agents, or what needs you.
 const app = document.getElementById('app');
 // Which screen is open lives in the address (#/room/ID) and is also saved, so a refresh or a restart comes back to the same place.
-const SCREENS = ['main', 'inbox', 'room', 'run', 'specialist', 'task', 'tasks', 'playbooks', 'project', 'person', 'devices', 'market', 'jev', 'monitor', 'worktrees', 'net', 'exp', 'split'];
+const SCREENS = ['main', 'inbox', 'room', 'run', 'specialist', 'task', 'tasks', 'playbooks', 'project', 'person', 'devices', 'market', 'monitor', 'worktrees', 'net', 'exp', 'split'];
 const hashOf = view => `#/${view.type}${view.id ? `/${encodeURIComponent(view.id)}` : ''}`;
 // A chat loads only its newest page (FIRST_PAGE), so tapping it on a slow phone is not held up by thousands of old messages;
 // "Load earlier messages" and "Show in chat" of an old pin raise ui.historyLimit to ask for more.
@@ -166,7 +166,7 @@ const runTitle = run => { const task = run?.taskId ? ui.snap?.tasks?.find(item =
 const roomById = id => ui.snap.rooms.find(room => room.id === id);
 
 // ---------- rail ----------
-const TILE_NAMES = { notices: t('Alerts'), inbox: t('Needs'), tasks: t('Tasks'), jev: t('Jev'), person: t('You'), monitor: 'RAM', devices: 'PCs', worktrees: t('Trees') };
+const TILE_NAMES = { notices: t('Alerts'), inbox: t('Needs'), tasks: t('Tasks'), person: t('You'), monitor: 'RAM', devices: 'PCs', worktrees: t('Trees') };
 // A small square button for a place (Notifications, Tasks, Monitor…), with its name and state in the tooltip and a badge when something waits.
 // A place in the rail: an icon, a name, and a count on the right (amber when it needs you).
 function place(type, icon, name, count = 0, warn = false, hint = '', sub = '') {
@@ -258,7 +258,7 @@ function renderRail() {
     </div>
     ${section('rooms', t('Meeting rooms'), snap.rooms.length, plus('new-room', t('New meeting room')), snap.rooms.length ? roomListHtml(ctx, snap.rooms, room => railItem('room', room.id, { avatar: withDot(avatarHtml(ctx, { name: room.name, image: room.image, id: room.id, members: (room.members || []).map(member => member.id || member), at: room.imageAt || '', size: 'sm' }), room.members.some(member => member.state === 'replying' || member.state === 'busy') ? 'working' : ''), name: room.name, sub: room.endedAt ? t('Ended') : room.members.length === 1 ? t`${room.members.length} agent` : t`${room.members.length} agents`, badge: unreadFor(ui, `room:${room.id}`) })) : `<p class="rail-empty">${t`No meeting rooms yet.`}</p>`)}
     ${section('agents', t('Agents'), agents.length, agentToolsHtml(ctx, agents) + plus('spec-new', t('New agent')) + cloneStopAllHtml(ctx), agents.length ? agentListHtml(ctx, agents, agent => cloneTreeHtml(ctx, clonesOf(snap, agent.id), railItem('specialist', agent.id, { avatar: withDot(avatarHtml(ctx, { name: agent.name, agent, size: 'sm' }), agentDot(agent.status?.state, agent)), name: agent.name, sub: agentWhere(agent), live: agent.device && agent.status?.state === 'offline' ? null : agent.status, title: [agent.device && t`Works on ${agent.device}`, agent.projectPath && `Folder: ${agent.projectPath}`].filter(Boolean).join(' · '), badge: agent.runId ? unreadFor(ui, `run:${agent.runId}`) : 0, stopped: agentStopped(agent) })), agentState) : `<p class="rail-empty">${t`No agents yet.`}</p>`)}
-  </div>${phoneTabs(asks + tgUnread)}<div class="rail-tools" role="toolbar" aria-label="${t`Tools`}"><button type="button" class="tool" data-open="jev" title="${t`Jev: control this computer and websites`}" aria-label="${t`Jev`}">${iconAv('mic', 'accent')}</button><button type="button" class="tool" data-open="playbooks" data-id="" title="${t`Playbooks: the steps each kind of task goes through`}" aria-label="${t`Playbooks`}">${iconAv('tasks')}</button><button type="button" class="tool" data-open="monitor" title="${esc(ui.monitor ? t`Memory: ${ui.monitor.freeMb >= 1024 ? `${(ui.monitor.freeMb / 1024).toFixed(1)} GB` : `${ui.monitor.freeMb} MB`} free` : t('Memory and what uses it'))}" aria-label="${t`Memory`}">${iconAv('monitor')}</button><button type="button" class="tool${snap.devices?.self?.named === false ? ' needs-name' : ''}" data-open="devices" title="${snap.devices?.self?.named === false ? t`Name this computer` : t`Devices: your other computers and phone`}" aria-label="${t`Devices`}">${iconAv('devices')}</button><button type="button" class="tool" data-open="market" data-id="" title="${t`Market: skills, commands and MCP servers`}" aria-label="${t`Market`}">${iconAv('market')}</button><button type="button" class="tool" data-open="exp" data-id="" title="${t`Experimental`}" aria-label="${t`Experimental`}"><span class="av sm icon">${EXP_ICON}</span></button></div><div class="rail-foot">${profileFoot()}</div></div>`;
+  </div>${phoneTabs(asks + tgUnread)}<div class="rail-tools" role="toolbar" aria-label="${t`Tools`}"><button type="button" class="tool" data-open="playbooks" data-id="" title="${t`Playbooks: the steps each kind of task goes through`}" aria-label="${t`Playbooks`}">${iconAv('tasks')}</button><button type="button" class="tool" data-open="monitor" title="${esc(ui.monitor ? t`Memory: ${ui.monitor.freeMb >= 1024 ? `${(ui.monitor.freeMb / 1024).toFixed(1)} GB` : `${ui.monitor.freeMb} MB`} free` : t('Memory and what uses it'))}" aria-label="${t`Memory`}">${iconAv('monitor')}</button><button type="button" class="tool${snap.devices?.self?.named === false ? ' needs-name' : ''}" data-open="devices" title="${snap.devices?.self?.named === false ? t`Name this computer` : t`Devices: your other computers and phone`}" aria-label="${t`Devices`}">${iconAv('devices')}</button><button type="button" class="tool" data-open="market" data-id="" title="${t`Market: skills, commands and MCP servers`}" aria-label="${t`Market`}">${iconAv('market')}</button><button type="button" class="tool" data-open="exp" data-id="" title="${t`Experimental`}" aria-label="${t`Experimental`}"><span class="av sm icon">${EXP_ICON}</span></button></div><div class="rail-foot">${profileFoot()}</div></div>`;
 }
 
 // ---------- run conversation ----------
@@ -454,7 +454,6 @@ function stageModel() {
   if (type === 'worktrees') return worktreesStage(ctx);
   if (type === 'net') return netStage(ctx);
   if (type === 'exp') return expStage(ctx);
-  if (type === 'jev') return jevStage();
   if (type === 'split') return splitStage();
   if (type === 'playbooks') return playbooksStage(ctx);
   if (type === 'person') { const graph = knowledgeView() === 'graph'; return { title: t('Knowledge'), meta: graph ? t('You, your agents and your second brain') : t('Your profile, from what the agents learned'), top: true,
@@ -484,12 +483,7 @@ function stageModel() {
   // Only the newest page is loaded; when it is full there are older messages to fetch, so offer a quiet button at the top.
   const pageLimit = (ui.historyLimit?.[run.id]) || FIRST_PAGE;
   const earlierTop = ui.events.has(run.id) && shown.length >= pageLimit ? `<div class="load-earlier"><button type="button" class="btn small quiet" data-action="load-earlier">${t`Load earlier messages`}</button></div>` : '';
-  // A web task: the sites the person allowed for it, each with Remove. Only the person adds one, by saying yes in Needs you.
-  const sites = run.role === 'web' ? (run.webSites || []) : null;
-  const sitesBar = sites ? `<div class="web-sites" role="group" aria-label="${t`Sites this task may use`}"><span class="web-sites-t">${t`Sites this task may use`}</span>${sites.length
-    ? sites.map(site => `<span class="web-site">${esc(site)}<button type="button" class="web-site-x" data-action="web-site-remove" data-run="${esc(run.id)}" data-site="${esc(site)}" aria-label="${esc(t`Remove ${site}`)}" title="${esc(t`Remove ${site}`)}">×</button></span>`).join('')
-    : `<span class="muted">${t`None yet. When the task needs a site, it asks you in Needs you.`}</span>`}</div>` : '';
-  const feed = sitesBar + cloneStripHtml(ctx, run) + earlierTop + (items.length ? renderItems(items, run, live) : `<div class="empty"><h2>${esc(runTitle(run))}</h2><p>${ui.events.has(run.id) ? t('Nothing recorded yet.') : t('Loading the conversation…')}</p></div>`) + outboxHtml(run, shown)
+  const feed = cloneStripHtml(ctx, run) + earlierTop + (items.length ? renderItems(items, run, live) : `<div class="empty"><h2>${esc(runTitle(run))}</h2><p>${ui.events.has(run.id) ? t('Nothing recorded yet.') : t('Loading the conversation…')}</p></div>`) + outboxHtml(run, shown)
     + pending(run.id).map(item => `<div class="msg qfloat"><div class="avatar">${esc(initials(provider(run.provider)))}</div>${decisionCard(item)}</div>`).join('') + (live ? typing(provider(run.provider), run.state === 'starting' ? t('Preparing…') : '') : '')
     // At the end, beside the composer: at the top of a long chat it sat above a thousand messages and nobody saw it.
     + splitCard(run);
@@ -852,8 +846,7 @@ async function send() {
   endDictation();
   const { type, id } = ui.view; box.disabled = true; ui.voiceDrafts?.delete(draftKey());
   try {
-    if (type === 'jev') { box.value = ''; ui.drafts.set(draftKey(), ''); void jevDo(typed); }
-    else if (type === 'room' && /^\/assign\b/i.test(typed)) await assignFromRoom(id, typed);
+    if (type === 'room' && /^\/assign\b/i.test(typed)) await assignFromRoom(id, typed);
     else if (type === 'room') { const replyTo = ui.reply?.roomId === id ? ui.reply.id : ''; await api(`/rooms/${id}/messages`, { method: 'POST', data: { text, ...(replyTo ? { replyTo } : {}) } }); ui.reply = null; drawReplyBar(); }
     else if (type === 'main' && !mainRun()) await api('/main', { method: 'POST', data: { prompt: text, ...picked } });
     else {
@@ -1003,7 +996,6 @@ document.addEventListener('click', async event => {
     else if (action === 'load-earlier') { const rid = ui.view.type === 'main' ? mainRun()?.id : ui.view.id; if (rid) { ui.historyLimit = { ...(ui.historyLimit || {}), [rid]: ((ui.historyLimit?.[rid]) || FIRST_PAGE) + 200 }; void refresh({ full: true }); } }
     else if (action === 'move-to-chat') { const run = runById(ui.view.id); if (run) moveRunDialog(ctx, run); }
     else if (action === 'handoff') await handoffAgent();
-    else if (action === 'web-site-remove') { await api('/web/sites', { method: 'DELETE', data: { runId: target.dataset.run, site: target.dataset.site } }); await refresh(); }
     else if (action === 'stuck-continue') { const run = ui.view.type === 'main' ? mainRun() : runById(ui.view.id); if (run) { await api(`/runs/${run.id}/continue`, { method: 'POST', data: {} }); await refresh(); } }
     else if (action === 'chat-to-room') { const run = ui.view.type === 'main' ? mainRun() : runById(ui.view.id), agent = personalAgent(run); if (agent) openRoomDialog(ctx, { id: agent.id, name: agent.name }); }
     else if (action === 'term-close') { ui.termOpen = false; renderAll(); }
@@ -1807,7 +1799,7 @@ async function accountsDialog() {
         <div class="or-row or-field"><input type="password" data-acct-orkey autocomplete="off" spellcheck="false" placeholder="${key.hasKey ? t('Paste a new key') : 'sk-or-v1-…'}" aria-label="${t`OpenRouter API key`}"></div>
         ${key.hasKey ? `<div class="or-row"><button type="button" class="or-link bad" data-acct-ordel>${t`Remove key`}</button></div>` : ''}
       </div>
-      <p class="or-note">${t`The key stays encrypted on this computer and is never shown in a chat. Jev uses the same key.`} <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener">${t`Get a key`}</a></p>
+      <p class="or-note">${t`The key stays encrypted on this computer and is never shown in a chat.`} <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener">${t`Get a key`}</a></p>
       ${key.loggedIn ? `<h3 class="or-title">${t`Agents`}</h3><div class="or-group"><label class="or-row"><span>${t`Model`}</span><select data-acct-ormodel>${[['', t('Claude Sonnet, latest')], ...models.map(model => [model.id, model.label])].map(([id, label]) => `<option value="${esc(id)}" ${id === chosen ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label></div>
       <p class="or-note">${t`Claude models work best. Other models may not handle every tool.`}</p>` : ''}`;
     };
@@ -1838,7 +1830,7 @@ async function accountsDialog() {
       await loadAccounts(true); await refresh(); draw(); return;
     }
     if (event.target.closest('[data-acct-ordel]')) {
-      if (!await askConfirm(t`Remove the OpenRouter key? Agents on OpenRouter and Jev stop working until a new one is added.`)) return;
+      if (!await askConfirm(t`Remove the OpenRouter key? Agents on OpenRouter stop working until a new one is added.`)) return;
       try { await api('/agents/openrouter-key', { method: 'DELETE' }); } catch (error) { toast(error.message, true); }
       await loadAccounts(true); draw(); return;
     }
@@ -1913,60 +1905,6 @@ async function accountsDialog() {
 document.addEventListener('click', event => { if (!event.target.closest?.('[data-action="accounts"]')) return; event.stopPropagation(); void accountsDialog(); }, true);
 void loadAccounts().then(() => { if (ui.snap) renderAll(); });
 
-// ---------- Jev: say or type what this computer (or a website) should do ----------
-function jevStage() {
-  const log = ui.jevLog || [];
-  const examples = [t('Turn the volume down to 30'), t('Open Bluetooth settings'), t('Turn on dark mode'), t('Find the cheapest flight from Phnom Penh to Seoul next Friday'), t('Take a screenshot'), t('What is using my memory?')];
-  const entry = item => `<li class="jv-item"><div class="jv-said"><b>${esc(item.text)}</b><small>${esc(item.at)}</small></div>${item.busy ? `<p class="muted">${t`Working…`}</p>` : ''}${item.error ? `<p class="bad">${esc(item.error)}</p>` : ''}${item.say ? `<p>${esc(item.say)}</p>` : ''}${(item.results || []).map(step => `<p class="jv-step ${step.ok ? 'ok' : 'bad'}">${step.ok ? '✓' : '✗'} ${esc(step.title)}${step.ok ? (step.result?.url ? ` · <a href="${esc(step.result.url)}">${t`open its chat`}</a>` : step.result?.text ? ` · ${esc(String(step.result.text).slice(0, 160))}` : '') + jevDetail(step.result) : ` · ${esc(step.error)}`}</p>`).join('')}${item.confirm ? `<div class="jv-confirm"><span>${t`Do this?`} <b>${esc(item.confirm.join(', '))}</b></span><button class="btn small primary" data-jev-yes="${item.id}">${t`Yes`}</button><button class="btn small" data-jev-yes="${item.id}" data-always="1" title="${t`Do it now, and never ask again for ${esc(item.confirm.join(', '))}`}">${t`Yes, always`}</button><button class="btn small quiet" data-jev-no="${item.id}">${t`Cancel`}</button></div>` : ''}</li>`;
-  return { title: t('Jev'), meta: t('Control this computer and websites'), top: true,
-    feed: `<div class="page jv"><section class="jv-hero"><h2>${t`What should Jev do?`}</h2><p class="muted">${t`On this computer: apps, settings, sound, screen, Wi-Fi and Bluetooth, files, typing and clicking. On the web: search, compare and book with a browser agent that asks before paying. Khmer, English or Korean. Hold Space in the box below to talk. From any app, press ${'<kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>J</kbd>'}.`}</p>
-      <div class="jv-examples">${examples.map(text => `<button class="chip-btn" data-jev-try="${esc(text)}">${esc(text)}</button>`).join('')}</div></section>
-      ${log.length ? `<ol class="jv-log">${log.slice().reverse().map(entry).join('')}</ol>` : ''}</div>`,
-    composer: { placeholder: t('Tell Jev what to do… (hold Space to talk)'), mentions: [], noPickers: true } };
-}
-async function jevDo(text) {
-  const item = { id: String(Date.now()), text, at: new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }), busy: true };
-  ui.jevLog = [...(ui.jevLog || []), item].slice(-30); renderAll();
-  try {
-    const answer = await api('/computer/do', { method: 'POST', data: { text } });
-    Object.assign(item, { busy: false, say: answer.say, results: answer.results || [], steps: answer.steps, confirm: answer.needsConfirm?.length ? answer.needsConfirm : null, confirmActions: answer.confirmActions || [], error: !answer.steps?.length ? (answer.say || t('Jev did not find something to do for that. Try other words.')) : '' });
-    if (item.error === item.say) item.say = '';
-  } catch (error) { Object.assign(item, { busy: false, error: error.message }); }
-  renderAll();
-}
-document.addEventListener('click', async event => {
-  const tryIt = event.target.closest?.('[data-jev-try]'); if (tryIt) { event.stopPropagation(); return jevDo(tryIt.dataset.jevTry); }
-  const yes = event.target.closest?.('[data-jev-yes]'), no = event.target.closest?.('[data-jev-no]'); if (!yes && !no) return;
-  event.stopPropagation(); const item = (ui.jevLog || []).find(entry => entry.id === (yes || no).dataset[yes ? 'jevYes' : 'jevNo']); if (!item) return;
-  item.confirm = null;
-  if (no) { item.say = t('Cancelled.'); return renderAll(); }
-  // "Yes, always": these actions stop asking from now on (Settings, Jev and voice, lists them).
-  if (yes.dataset.always && item.confirmActions?.length) await api('/computer/allow', { method: 'POST', data: { actions: item.confirmActions } }).then(() => toast(t('Jev will do that without asking from now on.'))).catch(error => toast(error.message, true));
-  item.busy = true; renderAll();
-  try { const answer = await api('/computer/run', { method: 'POST', data: { steps: item.steps } }); Object.assign(item, { busy: false, results: answer.results || [] }); } catch (error) { Object.assign(item, { busy: false, error: error.message }); }
-  renderAll();
-}, true);
-
-// What an action returned, in a few readable lines: a list of programs or windows, a level, a battery reading.
-function jevDetail(result) {
-  if (!result || typeof result !== 'object') return '';
-  const list = Array.isArray(result) ? result : result.processes || result.programs || result.windows || result.apps || result.items || null;
-  if (Array.isArray(list) && list.length) {
-    const row = item => {
-      if (typeof item !== 'object') return '<li>' + esc(item) + '</li>';
-      const name = item.name || item.title || item.process || '';
-      const mb = item.memoryMB ?? item.mb, other = item.cpu ?? item.percent ?? item.memory;
-      const extra = mb !== undefined ? Math.round(mb) + ' MB' : other !== undefined ? String(other) : '';
-      return '<li><b>' + esc(name) + '</b>' + (extra ? ' <span class="muted">' + esc(extra) + '</span>' : '') + '</li>';
-    };
-    return '<ul class="jv-list">' + list.slice(0, 8).map(row).join('') + '</ul>';
-  }
-  const parts = [];
-  if (result.level !== undefined) parts.push(result.level + '%' + (result.muted ? ', muted' : ''));
-  if (result.percent !== undefined) parts.push(result.percent + '%' + (result.charging ? ', charging' : ''));
-  return parts.length ? ' · ' + esc(parts.join(' · ')) : '';
-}
-
 // The account picked in an agent's profile panel is saved for that agent at once.
 document.addEventListener('change', async event => {
   if (event.target.id !== 'pp-profile') return;
@@ -2030,7 +1968,6 @@ function phoneTabs(asks) {
     ${tab('data-action="m-top"', t('Chats'), ic('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'), true)}
     ${tab('data-open="inbox" data-id=""', t('Needs you'), ic('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>'), false, asks)}
     ${tab('data-open="tasks" data-id=""', t('Tasks'), ic('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>'))}
-    ${tab('data-open="jev" data-id=""', t('Jev'), ic('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'))}
     ${tab('data-action="settings-open"', t('Settings'), ic(SETTINGS_GEAR))}
   </nav>`;
 }

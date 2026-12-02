@@ -77,7 +77,7 @@ What happened is written to `install-update.log` in the updates folder.
 - **Voice.** Hold Space to dictate in English, Korean or Khmer with a speech model that runs on your computer, and have replies read aloud while they are written. Voice mode lets you talk hands-free with an agent: a badge says when it is listening, thinking or speaking.
 - **Local AI.** Agents can run on a model on your own computer, through Ollama (with downloads from its library and Hugging Face) or any OpenAI-compatible server.
 - **Looks.** Settings → General → Look has themes that are their own worlds (Midnight, Cyberpunk, Gojo, Crayon, Sakura, Forest, Sunset), each in light and dark.
-- **Computer control (Jev).** You can tell your computer what to do by voice or text: open apps, change the volume or Wi-Fi, lock it, and so on. See [docs/COMPUTER-CONTROL.md](docs/COMPUTER-CONTROL.md).
+- **Computer control.** Once you allow it, agents can do things on your computer: open apps, change the volume or Wi-Fi, lock it, and so on. See [docs/COMPUTER-CONTROL.md](docs/COMPUTER-CONTROL.md).
 - **Phone and other computers.** Over [Tailscale](https://tailscale.com/), you can open Rex Desk from your phone with a QR code (Settings → Devices and phone).
 - **Long chats.** When a chat's context gets nearly full, the agent writes itself a handoff note and continues in a fresh session.
 

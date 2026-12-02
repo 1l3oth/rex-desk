@@ -1,7 +1,7 @@
 import { codexText } from './codex.js';
 import { antigravityText } from './antigravity.js';
 // A readable English branch name from the QA issue, written when a run starts so even Korean or Japanese titles get one.
-// Uses the person's OpenRouter key (the one Jev uses) and a small model, or else the signed-in Claude Code; any failure falls back to the tracker number.
+// Uses the person's OpenRouter key (Settings, AI) and a small model, or else the signed-in Claude Code; any failure falls back to the tracker number.
 import { execFile } from 'node:child_process';
 import { resolveCommand } from './processes.js';
 

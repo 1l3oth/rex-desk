@@ -124,7 +124,7 @@ test('the cache a chat writes is kept: a turn that only read the cache does not 
   let turn = 0;
   const desk = new Desk(store, { root: temporary('handoff-ttl-seen-root'), runnerFactory: options => ({ async start() { options.event('agent-result', { result: 'ok', subtype: 'success', tokens: tokens[turn++], steps: 1 }); }, async interrupt() {} }) });
   try {
-    const run = await desk.startWebRun('fix the login page');
+    const run = await desk.startMain({ prompt: 'fix the login page' });
     const seen = [];
     for (let index = 0; index < 3; index++) {
       if (index) await desk.resume(run.id, { prompt: `turn ${index}`, silent: true });
@@ -207,7 +207,7 @@ test('a long worker brief survives a resume unchanged; only the manager chat is 
   try {
     const brief = `Start of the brief. ${'Step detail. '.repeat(400)}THE MIDDLE RULE. ${'More detail. '.repeat(400)}End of the brief.`;
     const at = new Date().toISOString();
-    for (const role of ['worker', 'web', 'helper']) {
+    for (const role of ['worker', 'helper']) {
       store.put('run', role, { id: role, role, provider: 'claude', state: 'finished', sessionId: 's1', instructions: brief, createdAt: at, updatedAt: at, endedAt: at });
       await desk.resume(role, { prompt: 'Carry on.' });
       const saved = store.get('run', role).instructions;

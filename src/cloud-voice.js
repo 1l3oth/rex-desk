@@ -1,5 +1,5 @@
 // Online speech-to-text, for when the on-computer model does not understand a language well enough (Khmer above all).
-// Two engines: Gemini through the person's OpenRouter key (already used by Jev), and ElevenLabs Scribe with its own key.
+// Two engines: Gemini through the person's OpenRouter key (Settings, AI), and ElevenLabs Scribe with its own key.
 // The recording leaves the computer only when the person picks one of these engines, or presses Compare.
 const NAMES = { km: 'Khmer', en: 'English', ko: 'Korean' };
 const ISO3 = { km: 'khm', en: 'eng', ko: 'kor' };
@@ -20,7 +20,7 @@ async function geminiModel(fetcher) {
 }
 
 export async function transcribeGemini(wav, language, key, { fetcher = fetch } = {}) {
-  if (!key) throw new Error('Gemini needs your OpenRouter key. Add it in Settings → Jev and voice.');
+  if (!key) throw new Error('Gemini needs your OpenRouter key. Add it in Settings → AI.');
   const model = await geminiModel(fetcher);
   const response = await fetcher('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST', signal: AbortSignal.timeout(60000),

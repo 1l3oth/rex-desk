@@ -1,7 +1,7 @@
 // The bug-report group bot. A SEPARATE Telegram bot from the personal link in telegram.js: it is added to customer groups,
 // it only files bug reports, and it never routes a message to an agent or runs anything. The person (Rex or the manager)
 // allows the groups it may work in; it leaves any other group. In an allowed group, a customer @mentions the bot (or replies
-// to its "Got it, #N" message, or writes "#N") to file or add to a report. Jev sorts each message into bug, feature request
+// to its "Got it, #N" message, or writes "#N") to file or add to a report. the AI sorts each message into bug, feature request
 // or chat: chat is dropped, a feature request gets a polite reply and never reaches an agent, a bug goes to a hidden queue
 // until the person approves it. Safety: only pictures and short videos (files up to 20 MB) are kept, other files are deleted
 // with a warning, links from non-admins are deleted, and emails / phone numbers / key-like text are hidden in the saved
@@ -9,7 +9,7 @@
 //
 // The bot token stays server-side (encrypted in the connector secret); agents never see it and it never appears in logs.
 import { createHash, randomBytes } from 'node:crypto';
-import { askJev, jevQuestions, severityLabels } from './jev.js';
+import { askTypesafe, severityQuestion, severityLabels } from './typesafe.js';
 import { SKIPPED, assertBotFree, botIdOf, botReader, endBotRead, noteBotAnswer, readBot } from './bot-use.js';
 
 const API = 'https://api.telegram.org';
@@ -95,16 +95,16 @@ export function redact(text) {
     .replace(/(?:\+?\d[\d\s().-]{7,}\d)/g, match => (match.replace(/\D/g, '').length >= 8 ? '[hidden number]' : match));
 }
 
-// ---- Jev sorting ----
-// Jev sorts a group message into a kind and a severity, using typed questions only (no generated text is parsed).
+// ---- AI sorting ----
+// The AI (src/typesafe.js) sorts a group message into a kind and a severity, using typed questions only (no generated text is parsed).
 export const bugBotQuestions = {
   kind: { type: 'choice', instructions: 'A customer wrote this in a product support group. What is it?', criteria: {
     bug: 'Something in the product is broken, wrong, or not working as it should',
     feature: 'A request for something new, or a change to how the product works',
     chat: 'Small talk, thanks, a question already answered, or nothing actionable about the product' } },
-  severity: jevQuestions.severity,
+  severity: severityQuestion,
 };
-// Read Jev's answers into a plain result. Defaults keep an unclear message out of the agents' way (treated as chat).
+// Read the AI's answers into a plain result. Defaults keep an unclear message out of the agents' way (treated as chat).
 export function sortReport(answers = {}) {
   const kind = answers.kind?.choice || 'chat';
   const score = answers.severity?.score;
@@ -337,7 +337,7 @@ export class BugBot {
     await this.fileOrAdd(found, message, { chat, body, replyToAck, isMention, ref });
   }
 
-  // File a new report or add to an existing one, after Jev sorts the message.
+  // File a new report or add to an existing one, after the AI sorts the message.
   async fileOrAdd(found, message, { chat, body, replyToAck, isMention, ref }) {
     const reporterId = message.from?.id;
     const reporterName = [message.from?.first_name, message.from?.last_name].filter(Boolean).join(' ') || (message.from?.username ? `@${message.from.username}` : String(reporterId));
@@ -361,7 +361,7 @@ export class BugBot {
     const dup = findDuplicate(this.reports(), { groupId: chat.id, reporterId, text: body });
     if (dup) return this.appendToReport(found, dup, { text: body, media: mediaRef, message, duplicate: true });
 
-    // Sort it with Jev. Only the redacted text leaves this computer. No key or a Jev failure files it as an unsorted bug so nothing is lost.
+    // Sort it with the AI. Only the redacted text leaves this computer. No key or an AI failure files it as an unsorted bug so nothing is lost.
     const sort = await this.sort(body).catch(() => ({ kind: 'bug', severity: null, severityLabel: '' }));
     // Small talk files nothing. When the bot was @mentioned it still answers in one line, so the person is not left thinking
     // it is broken; small talk without a mention stays silent.
@@ -412,13 +412,12 @@ export class BugBot {
     else this.store.delete('bugpick', pickId);
   }
 
-  // Jev sort. Returns { kind, severity, severityLabel }.
+  // AI sort. Returns { kind, severity, severityLabel }.
   async sort(body) {
-    const apiKey = this.desk.jev?.apiKey?.() || '';
+    const apiKey = this.desk.openRouterKey?.() || '';
     if (!apiKey || !body) return { kind: 'bug', severity: null, severityLabel: '' };
-    const model = this.store.config().jev?.model || undefined;
     const state = { text: clip(redact(body), 4000) }; // redacted before it is sent to OpenRouter
-    const result = await askJev({ apiKey, model, state, questions: bugBotQuestions, fetcher: this.desk.jev.fetcher });
+    const result = await askTypesafe({ apiKey, state, questions: bugBotQuestions, fetcher: this.desk.typesafeFetcher });
     return sortReport(result.answers);
   }
 

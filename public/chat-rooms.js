@@ -385,7 +385,6 @@ export function taskStage(ctx) {
         <label>${t('Tell this room')}${pickerHtml(ctx, { id: 'assign-room', remember: false, label: t('Tell this room'), value: kept.room && rooms.some(room => room.id === kept.room) ? kept.room : '', items: [{ value: '', label: t('No room') }, ...rooms.map(room => ({ value: room.id, label: room.name, hint: t`${room.members.length} agents` }))] })}</label>
         <button class="btn primary" data-action="task-assign" data-id="${esc(task.id)}" data-assign-task="${esc(task.id)}">${t`Assign`}</button></div>` : `<p class="muted">${t`Create an agent first (the + next to Agents), then assign this task to it.`}</p>`;
   const source = (ui.snap.config?.sources || []).find(item => item.id === task.sourceId) || { type: task.source || '', name: task.sourceName || '' };
-  const rank = (ui.snap.priorities || []).findIndex(item => item.taskId === task.id || item.id === task.id), jev = task.jev || task.priority?.jev || null;
   const when = value => value ? new Date(value).toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: 'numeric' }) : '';
   const fact = (label, value) => value ? `<div class="tp-fact"><span>${label}</span><b>${value}</b></div>` : '';
   const comments = (task.comments || []).filter(item => item && (item.text || item.content || item.body));
@@ -399,11 +398,9 @@ export function taskStage(ctx) {
       ${fact(t('Assignees'), esc((task.assignees || []).join(', ')))}
       ${fact(t('Due'), esc(when(task.dueDate)))}
       ${fact(t('Created'), esc(when(task.createdAt)))}
-      ${rank >= 0 ? fact(t('Jev rank'), `#${rank + 1} in the queue`) : ''}
       ${task.url ? `<a class="btn small tp-open" href="${esc(task.url)}" target="_blank" rel="noopener noreferrer">${t`Open in ${esc(source.name || 'the task app')}`}</a>` : ''}
     </section></aside>`;
   const main = `<div class="tp-main"><div class="tp-head"><span class="tnum">#${esc(taskNumber(task))}</span><h1>${esc(taskName(task))}</h1>${task.titleEn && task.titleEn !== task.title ? `<p class="orig">${esc(task.title)}</p>` : ''}</div>
-    ${jev?.summary || jev?.reason ? `<p class="tp-jev">${esc(jev.summary || jev.reason)}</p>` : ''}
     ${taskTrack(ctx, task)}
     <section class="tp-sec"><h3>${t`Description`}</h3><div class="md tp-desc">${markdown(String(task.description || t('No description.')).slice(0, 12000))}</div></section>
     ${evidenceHtml(ctx, task)}

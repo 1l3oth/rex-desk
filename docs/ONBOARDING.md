@@ -18,7 +18,7 @@ Pick the path that fits you:
 | [GitHub CLI](https://cli.github.com) (`gh`), signed in | Cloning, forking, and draft pull requests. |
 | A Flow or Morningmate user API key | To bring in your assigned issues. |
 
-Optional: an [OpenRouter](https://openrouter.ai) key, so Jev ranks your issues; Orca, to watch agents in a terminal; JDK 8 and Tomcat 9, for a Flow/Morningmate (flow-was) preview.
+Optional: an [OpenRouter](https://openrouter.ai) key, for the Gemini voice engine and AI picks of repository and branch; Orca, to watch agents in a terminal; JDK 8 and Tomcat 9, for a Flow/Morningmate (flow-was) preview.
 
 The repository is private. Ask the owner for access before cloning or forking.
 
@@ -51,16 +51,15 @@ The repository is private. Ask the owner for access before cloning or forking.
    2. Paste your Flow or Morningmate API key. It is encrypted on this computer.
    3. Pick your projects and yourself as the assignee.
    4. Choose the folder of the project you fix, such as `flow-was`. Branches and commands are detected from the project itself.
-   5. Optional: add your OpenRouter key under **Settings → Jev priority**, and a test account under **Settings → QA verification** for agents to sign in with.
+   5. Optional: add your OpenRouter key under **Settings → AI**, and a test account under **Settings → QA verification** for agents to sign in with.
 
 ### A normal day
 
 1. **Sync tasks** brings in your assigned issues.
-2. **Prioritize** has Jev rank them. The list follows the ranking, and **Next up** shows what to run first.
-3. **Fix with agent** or **Verify fix** starts an agent on that one issue. Nothing runs on an issue you did not choose.
-4. **Needs you** collects the agent's questions and approvals.
-5. **Evidence** holds the recorded browser test, screenshots, and test output. Open any of them in the viewer.
-6. **Create draft PR** pushes the branch and opens a draft pull request, only when you click it.
+2. **Fix with agent** or **Verify fix** starts an agent on that one issue. Nothing runs on an issue you did not choose.
+3. **Needs you** collects the agent's questions and approvals.
+4. **Evidence** holds the recorded browser test, screenshots, and test output. Open any of them in the viewer.
+5. **Create draft PR** pushes the branch and opens a draft pull request, only when you click it.
 
 Your data stays in the `.local/` folder of your copy: the database, encrypted keys, and evidence. It is never committed. **Settings → Cloud backup** can keep an encrypted copy in your own Turso database.
 
@@ -102,7 +101,7 @@ npm run dev
 | `src/mcp.js` | Tools agents use (`desk_task`, `desk_browser`, `desk_verify`, …) |
 | `src/runners.js`, `src/orca.js` | Starting Claude Code and Orca terminals |
 | `src/providers.js` | Flow and Morningmate sync |
-| `src/jev.js` | Jev priority ranking |
+| `src/typesafe.js` | Typed AI questions for bug sorting and repository picking |
 | `src/project-detect.js` | Reading install, preview, and test commands from a project |
 | `src/browser.js` | The recorded browser that produces evidence |
 | `src/store.js` | SQLite storage and encryption |

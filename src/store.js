@@ -48,7 +48,7 @@ export const defaults = {
   name: 'Rex', notify: true, provider: 'claude', concurrency: 2, branchPrefix: 'rex-desk',
   syncMinutes: 5, reportToOrbit: false, autoPrLowRisk: false, sources: [], repositories: [],
   models: { claude: '' }, agentProfiles: { claude: null }, tourDismissed: false, execution: 'headless', defaultMode: 'auto', handoffTokens: 120000,
-  schedule: { enabled: false, time: '09:00', days: [1, 2, 3, 4, 5], fix: true, maxRuns: 6 }, jev: { model: '', auto: true, versions: '' }, testAccounts: [],
+  schedule: { enabled: false, time: '09:00', days: [1, 2, 3, 4, 5], fix: true, maxRuns: 6 }, testAccounts: [],
   // Computer control: on for the person here, with a yes asked before shutdown-like actions; agents only when allowed.
   // allow: actions that run without asking even though they normally ask (the person chose "Yes, always"). Closing an app is simple and asks no more.
   control: { enabled: true, confirm: true, agents: false, language: 'en', allow: ['quit_app'] },
@@ -490,7 +490,7 @@ export class Store extends EventEmitter {
   config() { const saved = this.get('config', 'main') || {}; return { ...defaults, ...saved, ...(Array.isArray(saved.sources) ? { sources: saved.sources.map(source => source.baseUrl ? { ...source, baseUrl: currentBase(source.type, source.baseUrl) } : source) } : {}), control: { ...defaults.control, ...(saved.control || {}) } }; }
   publicConfig() {
     const config = this.config();
-    return { ...config, sources: config.sources.map(source => ({ ...source, hasKey: Boolean(this.credential(source.id)) })), jev: { ...defaults.jev, ...config.jev, hasKey: Boolean(this.get('secret', 'openrouter')) }, testAccounts: (config.testAccounts || []).map(account => ({ ...account, hasPassword: Boolean(this.get('secret', `test-account:${account.id}`)) })) };
+    return { ...config, sources: config.sources.map(source => ({ ...source, hasKey: Boolean(this.credential(source.id)) })), testAccounts: (config.testAccounts || []).map(account => ({ ...account, hasPassword: Boolean(this.get('secret', `test-account:${account.id}`)) })) };
   }
   saveConnection(source) {
     const config = this.publicConfig();
@@ -560,7 +560,7 @@ export class Store extends EventEmitter {
       handoffTokens: handoffTokens(input.handoffTokens), handoffTokensV2: true,
       // After such a handoff the fresh session carries on by itself (false: it waits for the person's next message).
       autoContinue: input.autoContinue !== false,
-      schedule: scheduleSettings(input.schedule), jev: { model: String(input.jev?.model || '').trim().slice(0, 120), auto: input.jev?.auto !== false, versions: String(input.jev?.versions || '').trim().slice(0, 300) },
+      schedule: scheduleSettings(input.schedule),
       control: { enabled: input.control?.enabled !== false, confirm: input.control?.confirm !== false, agents: input.control?.agents === true, language: ['km', 'en', 'ko'].includes(input.control?.language) ? input.control.language : 'en', allow: Array.isArray(input.control?.allow) ? [...new Set(input.control.allow.map(String).filter(item => /^[a-z_]{2,40}$/.test(item)))].slice(0, 60) : defaults.control.allow } };
     for (const account of accounts) {
       const password = String((input.testAccounts || []).find(item => item.id === account.id)?.password || '');
@@ -569,9 +569,6 @@ export class Store extends EventEmitter {
     // A sign-in removed in Settings takes its password with it; secrets are stored as plain strings, so ids come from the table.
     for (const row of this.db.prepare("SELECT id FROM records WHERE kind='secret' AND id LIKE 'test-account:%'").all())
       if (!accounts.some(account => `test-account:${account.id}` === row.id)) this.delete('secret', row.id);
-    // The OpenRouter key for Jev is write-only from the dashboard: a new value replaces it, clearKey removes it.
-    if (String(input.jev?.apiKey || '').trim()) this.put('secret', 'openrouter', this.encrypt(String(input.jev.apiKey).trim()));
-    else if (input.jev?.clearKey) this.delete('secret', 'openrouter');
     for (const update of secretUpdates) {
       if (update.remove) this.delete('secret', `source:${update.id}`);
       else this.put('secret', `source:${update.id}`, update.value);

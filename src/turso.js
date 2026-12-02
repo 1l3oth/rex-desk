@@ -205,7 +205,7 @@ export class TursoSync {
     if (this.enabled) for (const part of Object.keys(BACKUP_PARTS)) if (before[part] !== after[part]) (after[part] ? this.sendPart(part) : this.dropPart(part));
     this.schedule(); return after;
   }
-  static PART_KINDS = { rooms: ['roommsg'], tasks: ['task', 'priority'], files: ['chatfile', 'artifact'], chats: [] };
+  static PART_KINDS = { rooms: ['roommsg'], tasks: ['task'], files: ['chatfile', 'artifact'], chats: [] };
   dropPart(part) {
     this.store.transaction(() => {
       if (part === 'chats') { this.enqueue('DELETE FROM rex_events WHERE workspace=?', [this.workspace]); this.enqueue('DELETE FROM rex_chat WHERE workspace=?', [this.workspace]); }

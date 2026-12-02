@@ -782,11 +782,10 @@ button.cn-main{cursor:pointer}
 .warn-text{color:var(--warn,#c77d1a)}
 
 /* ---- a tracker task: the issue left, facts and work right ---- */
-.feed-inner:has(> .page.tp),.feed-inner:has(> .page.jv){max-width:none;padding-left:0;padding-right:0}
+.feed-inner:has(> .page.tp){max-width:none;padding-left:0;padding-right:0}
 .page.tp{max-width:none;margin:0;padding:22px clamp(16px,2.5vw,36px) 36px;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:28px;align-items:start}
 .tp-main{display:flex;flex-direction:column;gap:18px;min-width:0}
 .tp-head h1{margin:2px 0 0;font-size:22px;line-height:1.3;letter-spacing:-.01em}.tp-head .orig{margin:6px 0 0;color:var(--muted);font-size:13.5px}
-.tp-jev{margin:0;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--accent) 9%,var(--panel));font-size:13.5px}
 .tp-sec{display:flex;flex-direction:column;gap:8px}.tp-sec h3{margin:0;font-size:13px;font-weight:600}.tp-sec h3 span{color:var(--muted);font-weight:400}
 .tp-desc{padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel);line-height:1.65;max-width:90ch}
 .tp-side{position:sticky;top:12px;display:flex;flex-direction:column;gap:14px}
@@ -796,18 +795,7 @@ button.cn-main{cursor:pointer}
 .tp-open{align-self:flex-start;margin-top:2px}
 @media (max-width:900px){.page.tp{grid-template-columns:1fr}.tp-side{position:static}}
 
-/* ---- Jev ---- */
-.page.jv{max-width:none;margin:0;padding:24px clamp(16px,2.5vw,36px) 36px;display:flex;flex-direction:column;gap:18px}
-.jv-hero{padding:20px 22px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.jv-hero h2{margin:0 0 6px;font-size:19px}.jv-hero p{margin:0;max-width:90ch;line-height:1.55}
-.jv-hero kbd{font:600 11px var(--mono);padding:1px 6px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;background:var(--raised)}
-.jv-examples{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-.jv-log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;max-width:900px}
-.jv-item{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}.jv-item p{margin:0;font-size:13.5px}
-.jv-said{display:flex;gap:10px;align-items:baseline}.jv-said small{color:var(--muted);font-size:11.5px;margin-left:auto}
-.jv-step.ok{color:var(--good)}.jv-step.bad,.jv-item .bad{color:var(--bad)}
-.jv-confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--warn) 12%,var(--panel))}.jv-confirm span{flex:1}
 .tp-box .assign{display:flex!important;flex-direction:column;grid-template-columns:none!important;align-items:stretch;gap:10px}.tp-box .assign>label{display:flex!important;flex-direction:column;width:100%;margin:0}
-.jv-list{margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--ink);display:flex;flex-direction:column;gap:2px}
 
 .acct-list label{align-items:center}.acct-signin{margin-left:auto;flex:none}
 .acct-add{display:flex;gap:8px;align-items:center}.acct-add input{flex:1}
@@ -871,7 +859,7 @@ button.cn-main{cursor:pointer}
   .side.on .side-head{padding-top:calc(10px + var(--sat))}
   .composer{padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
   .composer .foot .hint{display:none}
-  .page,.page.tk,.page.tp,.page.ag,.page.pf,.page.lt,.page.jv{padding-left:12px!important;padding-right:12px!important}
+  .page,.page.tk,.page.tp,.page.ag,.page.pf,.page.lt{padding-left:12px!important;padding-right:12px!important}
   .feed-inner{padding-left:10px;padding-right:10px}
 }
 
@@ -992,7 +980,7 @@ button.cn-main{cursor:pointer}
   .item.active{background:none;box-shadow:none}
   .item:active{background:var(--raised)}
   .rail-foot{display:none}
-  .m-tabs{display:grid;grid-template-columns:repeat(5,1fr);flex:none;border-top:1px solid var(--line);background:color-mix(in srgb,var(--panel) 86%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);padding:6px 2px calc(4px + env(safe-area-inset-bottom))}
+  .m-tabs{display:grid;grid-template-columns:repeat(4,1fr);flex:none;border-top:1px solid var(--line);background:color-mix(in srgb,var(--panel) 86%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);padding:6px 2px calc(4px + env(safe-area-inset-bottom))}
   .m-tabs button{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;color:var(--muted);font-size:10.5px;font-weight:550;padding:3px 0 2px}
   .m-tabs button.on{color:var(--accent)}
   .tb-badge{position:absolute;top:0;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;line-height:18px;font-weight:650}
@@ -1634,7 +1622,7 @@ button.wt-task-open:hover .wt-task-name{color:var(--accent)}
 .st-nl{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
 .st-ic{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex:none;color:#fff;background:#6b7280}
 .st-ic.st-ic-general{background:#6b7280}.st-ic.st-ic-notify{background:#ef4444}.st-ic.st-ic-agents{background:#8b5cf6}.st-ic.st-ic-accounts{background:#f59e0b}.st-ic.st-ic-projects{background:#3b82f6}.st-ic.st-ic-sources{background:#10b981}
-.st-ic.st-ic-jev{background:#6366f1}.st-ic.st-ic-schedule{background:#f97316}.st-ic.st-ic-signins{background:#64748b}.st-ic.st-ic-devices{background:#0ea5e9}.st-ic.st-ic-backup{background:#14b8a6}.st-ic.st-ic-connect{background:#ec4899}
+.st-ic.st-ic-voice{background:#6366f1}.st-ic.st-ic-schedule{background:#f97316}.st-ic.st-ic-signins{background:#64748b}.st-ic.st-ic-devices{background:#0ea5e9}.st-ic.st-ic-backup{background:#14b8a6}.st-ic.st-ic-connect{background:#ec4899}
 @media (max-width:760px){
   .settings-pop{display:block!important;position:relative;overflow:hidden;background:var(--bg)}
   .settings-pop .st-x{display:none}
@@ -3126,7 +3114,7 @@ html:has(.iv[open]){overflow:hidden}
 .page.mk{width:100%}.mk-search{height:32px}
 /* Needs you: a phone asking to come in shows a plain phone, not an agent's picture. */
 .av.ny-device{background:var(--raised);color:var(--muted)}.av.sm.ny-device svg{width:18px;height:18px}
-/* Jev and voice: Advanced is its own quiet row under the main groups, and the groups inside it read like the rest of the page. */
+/* Voice and control: Advanced is its own quiet row under the main groups, and the groups inside it read like the rest of the page. */
 .settings-pop .st-panel>.st-adv-top{margin-top:14px}
 .settings-pop .st-panel>.st-adv-top>summary{padding:2px 4px}
 .settings-pop .st-adv-body{display:flex;flex-direction:column;gap:10px}
@@ -3497,17 +3485,10 @@ html[data-theme=dark] .wk-pop{background:#1b1e24;color:#e6e8eb}
 .wr-note time{flex:none;font-size:11.5px;color:var(--muted)}.wr-note .btn{flex:none}
 .wk-all{justify-content:center;color:var(--accent);font-size:12.5px}
 @media (max-width:760px){
-  .m-tabs{grid-template-columns:repeat(6,1fr)}
   .wr-note{flex-wrap:wrap}.wr-note .wr-text{flex-basis:calc(100% - 20px)}.wr-note time{margin-left:18px;margin-right:auto}
 }
 .isl-prog-all{align-self:flex-start;margin-top:6px}
 
-/* A web task's allowed sites (L199): one quiet row above its chat, each site with a small Remove. */
-.web-sites{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 12px;margin:0 0 4px;border:1px solid var(--line);border-radius:10px;background:var(--raised);font-size:12.5px}
-.web-sites-t{color:var(--muted);margin-right:2px}
-.web-site{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
-.web-site-x{border:0;background:none;color:var(--muted);font-size:14px;line-height:1;padding:0 4px;cursor:pointer;border-radius:4px}
-.web-site-x:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 8%,transparent)}.web-site-x:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
 /* Shadow Clone (L199): the agent's own row as always, and under it, joined to its picture by a tree line, one row of small
    pictures, one per clone, each turning while it works; the switch on a playbook; the guide sheet; the strip on a clone's chat. */

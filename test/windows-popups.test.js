@@ -8,7 +8,6 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from
 import os from 'node:os';
 import path from 'node:path';
 import { parse } from 'acorn';
-import { Anywhere } from '../src/anywhere.js';
 import { repairAutostart, setAutostart } from '../src/autostart.js';
 import { headless } from '../src/headless.js';
 
@@ -47,7 +46,6 @@ const DETACHED = [
   ['coordinator.js', "'Rex Desk sign-in'", 'opens a terminal on purpose'],
   ['coordinator.js', "spawn('osascript'", 'macOS only'],
   ['coordinator.js', "spawn('x-terminal-emulator'", 'Linux only'],
-  ['anywhere.js', "headless('powershell.exe'", 'cmd only runs "start", which gives the helper a hidden console'],
   ['local-ai.js', 'spawn(command, args, { cwd: os.homedir()', 'on Windows cmd only runs "start", which gives Ollama a hidden console'],
   ['computer.js', "spawn('say'", 'macOS only'],
   ['files.js', 'spawn(command, args', 'Explorer showing the file the person picked in its folder'],
@@ -153,20 +151,6 @@ test('the server that takes over after a restart is created with a hidden window
     assert.match(text, /Win32_ProcessStartup -ClientOnly -Property @\{ ShowWindow = \[uint16\]0 \}/);
     assert.match(text, /MethodName Create[^\n]*ProcessStartupInformation/);
   }
-});
-
-test('Jev anywhere starts hidden at sign-in, and an older entry that showed a window is rewritten', async () => {
-  const script = path.join('D:/rex', 'scripts', 'jev-anywhere.ps1');
-  const entry = value => ({ ok: true, stdout: `    Rex Desk Jev    REG_SZ    ${value}\r\n` });
-  const make = saved => { const calls = []; return { calls, jev: new Anywhere({ root: 'D:/rex', dataRoot: 'Z:/nowhere', platform: 'win32', runner: async (command, args) => { calls.push(args); return args[0] === 'query' ? entry(saved) : { ok: true, stdout: '' }; } }) }; };
-  const old = make(`powershell.exe -WindowStyle Hidden -File "${script}"`);
-  assert.match(old.jev.windowsCommand(), /^conhost\.exe --headless powershell\.exe /);
-  assert.equal(await old.jev.repair({ installed: false }), true);
-  assert.match(old.calls[1][old.calls[1].indexOf('/d') + 1], /^conhost\.exe --headless/);
-  const other = make('powershell.exe -WindowStyle Hidden -File "E:/other/scripts/jev-anywhere.ps1"');
-  assert.equal(await other.jev.repair({ installed: false }), false, 'a checkout leaves another folder alone');
-  assert.equal(await other.jev.repair({ installed: true }), true, 'the installed app takes it over');
-  assert.equal(await make(old.jev.windowsCommand()).jev.repair({ installed: true }), false);
 });
 
 test('the sign-in shortcut is left alone by a copy that did not make it, and an old one is rewritten hidden', async () => {

@@ -49,7 +49,7 @@ export function parseIntent(text, context) {
     createdFrom: day(value.createdFrom), createdTo: day(value.createdTo), updatedFrom: day(value.updatedFrom), updatedTo: day(value.updatedTo), dropped };
 }
 
-// One short model turn: the OpenRouter key Jev uses with a small model, or else the signed-in Claude Code's haiku.
+// One short model turn: the OpenRouter key (Settings, AI) with a small model, or else the signed-in Claude Code's haiku.
 export async function askSmallModel(prompt, input, { apiKey, fetcher = fetch, env = process.env, cwd, run = execFile } = {}) {
   if (apiKey) {
     const response = await fetcher('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', signal: AbortSignal.timeout(30000),
@@ -62,7 +62,7 @@ export async function askSmallModel(prompt, input, { apiKey, fetcher = fetch, en
   if (env.REX_AI_PROVIDER === 'gemini') return antigravityText(`${prompt}\n\n${input}`, { env, cwd });
   const executable = resolveCommand('claude'), clean = { ...env }; delete clean.CLAUDECODE;
   return new Promise((resolve, reject) => run(executable.command, [...executable.args, '-p', '--model', 'haiku', '--max-turns', '1', `${prompt}\n\n${input}`],
-    { env: clean, cwd, timeout: 90000, windowsHide: true, maxBuffer: 1 << 20 }, (error, stdout) => error ? reject(new Error('Claude Code could not read the request. Add an OpenRouter key in Settings → Jev, or sign in Claude Code.')) : resolve(stdout)));
+    { env: clean, cwd, timeout: 90000, windowsHide: true, maxBuffer: 1 << 20 }, (error, stdout) => error ? reject(new Error('Claude Code could not read the request. Add an OpenRouter key in Settings → AI, or sign in Claude Code.')) : resolve(stdout)));
 }
 
 export function matchesIntent(task, intent, { me, today = new Date() } = {}) {

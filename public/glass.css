@@ -500,7 +500,7 @@ html[data-theme=dark]{--panel:color-mix(in srgb,#151922 calc(var(--solid-mix) + 
 /* The window never scrolls as a whole: only the panels inside it do. */
 html,body{height:100%;overflow:hidden}
 .chat-shell{height:100dvh;max-height:100dvh;overflow:hidden}
-/* Phones have their own tab bar (Jev and Settings live there), so the desktop footer icons stay hidden. */
+/* Phones have their own tab bar (Settings lives there), so the desktop footer icons stay hidden. */
 @media (max-width:760px){.rail-tools{display:none!important}}
 /* The add-agents button now carries its own icon: the phone layout must not draw a second one over it. */
 .head-actions [data-action="chat-to-room"].head-add::before{content:none}

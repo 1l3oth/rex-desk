@@ -23,7 +23,7 @@ For restart and updates, see the short notes under About below; you never restar
 
 - **General** (`general`): your name, language, the look and theme (light or dark), text size, see-through window, and "Start Rex Desk when I sign in to Windows". The setup tour starts here.
 - **Notifications** (`notify`): pop-ups, sound, phone alerts, and quiet hours. During quiet hours an agent that needs you waits in Needs you.
-- **Jev and voice** (`jev`): turn Jev and voice on; let Jev or agents control this computer (with "ask me before shutting down"); the OpenRouter key for issue ranking and the Gemini voice; issue ranking settings; and the speech and reading-voice engines.
+- **Voice and control** (`voice`): turn voice typing, spoken replies and computer control on or off; let agents control this computer (with "ask me before shutting down"); the voice language and the voice on this computer; and the speech and reading-voice engines.
 
 ## Settings, group "Agents"
 

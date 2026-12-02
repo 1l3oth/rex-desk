@@ -163,7 +163,7 @@ export class Net {
     if (this.judgeWith) return parseVerdict(await this.judgeWith(JUDGE_PROMPT, String(text || '').slice(0, 6000)));
     const { askSmallModel } = await import('./query.js');
     const desk = this.desk;
-    return parseVerdict(await askSmallModel(JUDGE_PROMPT, `The message:\n<<<\n${String(text || '').slice(0, 6000)}\n>>>`, { apiKey: desk.jev?.apiKey?.(), env: desk.agents?.environment?.(desk.store.config().provider), cwd: path.join(desk.store.directory, 'coordinator') }));
+    return parseVerdict(await askSmallModel(JUDGE_PROMPT, `The message:\n<<<\n${String(text || '').slice(0, 6000)}\n>>>`, { apiKey: desk.openRouterKey?.(), env: desk.agents?.environment?.(desk.store.config().provider), cwd: path.join(desk.store.directory, 'coordinator') }));
   }
 
   // ---------- the agent's answer, from the locked room ----------

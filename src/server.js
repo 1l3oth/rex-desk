@@ -82,8 +82,7 @@ import { AgentBots } from './agent-bots.js';
 import { addressOf } from './mcp-signin.js';
 import { BRIDGE_PATH, handleBridge } from './mcp-bridge.js';
 import { BugBot } from './bug-bot.js';
-import { Anywhere } from './anywhere.js';
-import { Commander } from './command.js';
+import { removeJevAnywhere } from './anywhere.js';
 import { Awake, keepInMemory } from './awake.js';
 import { scanRoots } from './placement.js';
 import { tursoSignIn, provisionDatabase } from './turso-setup.js';
@@ -215,7 +214,7 @@ const settled = (promise, ms = SIGN_IN_POLL_MS) => Promise.race([promise, new Pr
 // finish there, and gets no sign-in link.
 const signInsFor = (desk, response) => desk.mcpSignIns().map(item => response.rexRemote ? { ...item, link: '', elsewhere: true } : item);
 
-export async function createApp({ dataDirectory, port = defaultPort(), runnerFactory, tailscale, fetcher, agentCommand, imageFetcher = fetch, jevFetcher, namingFetcher, cloudClientFactory, accountFetcher, accountApi, requireAccount = !process.env.NODE_TEST_CONTEXT && !devSkipSetup(), ownDatabase = process.env.REX_DESK_OWN_DATABASE === '1', updateOptions, catchUp = false, computerFactory, voiceFactory, anywhereFactory, awakeFactory, peerFetcher, dpapi } = {}) {
+export async function createApp({ dataDirectory, port = defaultPort(), runnerFactory, tailscale, fetcher, agentCommand, imageFetcher = fetch, typesafeFetcher, namingFetcher, cloudClientFactory, accountFetcher, accountApi, requireAccount = !process.env.NODE_TEST_CONTEXT && !devSkipSetup(), ownDatabase = process.env.REX_DESK_OWN_DATABASE === '1', updateOptions, catchUp = false, computerFactory, voiceFactory, awakeFactory, peerFetcher, dpapi } = {}) {
   // Cloud backup comes with a Rex Desk account (a paid plan later): a database address and key typed by hand, or a Turso
   // account of the person's own, are turned off unless this copy is started with REX_DESK_OWN_DATABASE=1.
   const ACCOUNT_ONLY = 'Cloud backup comes with your Rex Desk account. Turn it on in Settings, Backup and updates.';
@@ -277,7 +276,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   // A plain data folder (tests, scripts) never holds the computer awake.
   const awake = awakeFactory ? awakeFactory() : new Awake(dataDirectory ? { platform: 'none' } : {});
   const voice = voiceFactory ? voiceFactory() : new Voice(process.env.REX_VOICE_DIR || path.join(dataRoot, 'voice'));
-  const anywhere = anywhereFactory ? anywhereFactory() : new Anywhere({ root, dataRoot });
   const clients = new Set();
   const notify = () => { for (const client of clients) client.write('event: change\ndata: {}\n\n'); };
   // An update downloading tells the page how far it is, at most twice a second.
@@ -294,12 +292,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   async function openSession(entry, vaultKey, { staySignedIn = false, remembered = false } = {}) {
     if (bootStage) bootStage = 'Opening your chats and agents';
     const store = accounts ? new Store(accounts.directory(entry), { key: vaultKey, auth: { name: entry.email, kdf: entry.kdf, sealedKey: entry.sealedKey }, cloud }) : new Store(dataRoot, { cloud });
-    const desk = new Desk(store, { root, runnerFactory, tailscale, fetcher, agentCommand, jevFetcher, namingFetcher, imageFetcher, ownRuntime: installedServer(root, dataDirectory), diskWatch: installedServer(root, dataDirectory) });
+    const desk = new Desk(store, { root, runnerFactory, tailscale, fetcher, agentCommand, typesafeFetcher, namingFetcher, imageFetcher, ownRuntime: installedServer(root, dataDirectory), diskWatch: installedServer(root, dataDirectory) });
     if (address) startDesk(desk, store);
     desk.computer = computer;
-    desk.commander = new Commander(computer, { apiKey: () => desk.jev.apiKey(), model: () => store.config().jev?.model, settings: () => store.config().control || {},
-      env: () => desk.agents.environment(store.config().provider), cwd: path.join(store.directory, 'coordinator'), webTask: text => desk.startWebTask(text) });
-    // The real app (not tests) scans this computer's checkouts for Jev and catches up with tracker moves made while it was off.
+    // The real app (not tests) scans this computer's checkouts and catches up with tracker moves made while it was off.
     if (catchUp) {
       // The freeze log: when the server is stuck, server-error.log says for how long and what it was doing.
       watchStalls({ logFile: path.join(dataRoot, 'server-error.log') });
@@ -363,8 +359,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         execFileSync(ffmpeg, ['-y', '-i', inFile, '-ar', '16000', '-ac', '1', '-f', 'wav', wavFile], { stdio: 'ignore', windowsHide: true });
         const wav = readFileSync(wavFile);
         if (voice.status().installed) return await voice.transcribe(wav, language);
-        if (desk.jev.apiKey()) return await transcribeGemini(wav, language, desk.jev.apiKey());
-        return { error: 'no voice engine is ready; install the voice model on this computer, or add an OpenRouter key in Settings, Jev and voice' };
+        if (desk.openRouterKey()) return await transcribeGemini(wav, language, desk.openRouterKey());
+        return { error: 'no voice engine is ready; install the voice model on this computer, or add an OpenRouter key in Settings, AI' };
       } catch (error) { return { error: `transcription failed: ${error.message}` }; }
       finally { for (const file of [inFile, wavFile]) try { unlinkSync(file); } catch { /* ignore */ } }
     };
@@ -876,20 +872,20 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         return json(response, 200, { repositories: discoverRepositories([...configured.map(item => path.dirname(item)), path.dirname(root)], configured) });
       }
       if (url.pathname === '/api/report' && request.method === 'GET') return json(response, 200, await weeklyReport(store, { from: url.searchParams.get('from'), to: url.searchParams.get('to'), detail: taskId => desk.sources.taskDetail(taskId, { refresh: true }) }));
-      // Speech to text, for the chat and the Jev bar. It works whether or not computer control is on.
+      // Speech to text, for the chat. It works whether or not computer control is on.
       // The engine is the on-computer model, or (when the person chose one) Gemini through their OpenRouter key, or ElevenLabs Scribe.
       if (url.pathname.startsWith('/api/voice/')) {
         const control = store.config().control || {}, language = url.searchParams.get('language') || control.language || 'en';
         const elevenKey = () => { const saved = store.get('secret', 'elevenlabs'); return saved ? store.decrypt(saved) : ''; };
-        const engines = () => ({ local: voice.status().installed, gemini: Boolean(desk.jev.apiKey()), elevenlabs: Boolean(elevenKey()) });
+        const engines = () => ({ local: voice.status().installed, gemini: Boolean(desk.openRouterKey()), elevenlabs: Boolean(elevenKey()) });
         // Recordings stay on this computer unless the person picked an online engine themselves: a saved key alone never sends audio.
         const chosen = () => store.get('voice', 'engine')?.engine || 'local';
-        const run = (engine, audio) => engine === 'gemini' ? transcribeGemini(audio, language, desk.jev.apiKey()) : engine === 'elevenlabs' ? transcribeElevenLabs(audio, language, elevenKey()) : voice.transcribe(audio, language);
+        const run = (engine, audio) => engine === 'gemini' ? transcribeGemini(audio, language, desk.openRouterKey()) : engine === 'elevenlabs' ? transcribeElevenLabs(audio, language, elevenKey()) : voice.transcribe(audio, language);
         if (url.pathname === '/api/voice/engines' && request.method === 'GET') return json(response, 200, { engine: chosen(), available: engines(), local: voice.status() });
         if (url.pathname === '/api/voice/engine' && request.method === 'POST') {
           const engine = String((await body(request)).engine || '');
           if (!['local', 'gemini', 'elevenlabs'].includes(engine)) return json(response, 400, { error: 'Choose local, gemini or elevenlabs.' });
-          if (!engines()[engine]) return json(response, 400, { error: engine === 'local' ? 'Install the voice model first.' : engine === 'gemini' ? 'Add your OpenRouter key first (Settings → Jev and voice).' : 'Add your ElevenLabs key first.' });
+          if (!engines()[engine]) return json(response, 400, { error: engine === 'local' ? 'Install the voice model first.' : engine === 'gemini' ? 'Add your OpenRouter key first (Settings → AI).' : 'Add your ElevenLabs key first.' });
           store.put('voice', 'engine', { id: 'engine', engine }); return json(response, 200, { engine });
         }
         // A single-use token for the browser's realtime (live) speech stream. The account key stays here; only this short,
@@ -934,20 +930,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       }
       if (url.pathname.startsWith('/api/computer') || url.pathname.startsWith('/api/voice')) {
         const control = store.config().control || {};
-        if (url.pathname === '/api/computer' && request.method === 'GET') return json(response, 200, { platform: computer.key, catalog: computer.catalog(), control, voice: { ...voice.status(), sizeMB: voice.size() }, anywhere: await anywhere.status() });
-        if (control.enabled === false) return json(response, 403, { error: 'Jev and voice is off. Turn on the Jev and voice switch at the top of Settings → Jev and voice.' });
-        if (url.pathname === '/api/computer/anywhere' && request.method === 'POST') return json(response, 200, await anywhere.set((await body(request)).on === true));
-        if (url.pathname === '/api/computer/do' && request.method === 'POST') return json(response, 200, await desk.commander.perform((await body(request)).text));
-        // "Yes, always": these actions stop asking. Only actions that normally ask can be added.
-        if (url.pathname === '/api/computer/allow' && request.method === 'POST') {
-          const input = await body(request), config = store.config(), allow = new Set(config.control?.allow || []);
-          for (const action of [].concat(input.actions || [])) { if (!desk.commander.actionOf(action)?.confirm) continue; if (input.on === false) allow.delete(action); else allow.add(action); }
-          store.saveConfig({ ...config, control: { ...config.control, allow: [...allow] } }); return json(response, 200, { allow: [...allow] });
-        }
-        if (url.pathname === '/api/computer/run' && request.method === 'POST') {
-          const input = await body(request), steps = (Array.isArray(input.steps) ? input.steps : []).slice(0, 8).map(step => ({ action: String(step.action), params: step.params || {} }));
-          return json(response, 200, await desk.commander.runSteps(steps));
-        }
+        if (url.pathname === '/api/computer' && request.method === 'GET') return json(response, 200, { platform: computer.key, catalog: computer.catalog(), control, voice: { ...voice.status(), sizeMB: voice.size() } });
+        if (control.enabled === false) return json(response, 403, { error: 'Voice and control is off. Turn it on at the top of Settings → Voice and control.' });
         if (url.pathname === '/api/voice/install' && request.method === 'POST') { void voice.install().then(notify, notify); return json(response, 202, voice.status()); }
         if (url.pathname === '/api/voice/prepare' && request.method === 'POST') return json(response, 200, { ready: await voice.prepare(url.searchParams.get('language') || control.language || 'en') });
         if (url.pathname === '/api/voice/transcribe' && request.method === 'POST') { try { return json(response, 200, await voice.transcribe(await rawBody(request), url.searchParams.get('language') || control.language || 'en', { waitMs: LOCAL_VOICE_WAIT_MS })); } catch (error) { if (!error.starting) throw error; return json(response, 503, { error: error.message, starting: true }); } }
@@ -1062,7 +1046,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       // The code the sign-in page shows goes to the hidden first-run sign-in (never kept or logged); Cancel stops that sign-in.
       if (url.pathname === '/api/agents/login/code' && request.method === 'POST') { const input = await body(request); try { return json(response, 200, desk.agents.sendLoginCode(aiProvider(input.provider || 'claude'), input.code)); } catch (error) { return json(response, 400, { error: error.message }); } }
       if (url.pathname === '/api/agents/login/cancel' && request.method === 'POST') { const input = await body(request); return json(response, 200, desk.agents.cancelLogin(aiProvider(input.provider || 'claude'))); }
-      // OpenRouter key for agents (and Jev): checked with OpenRouter first, saved encrypted only when it works. Never echoed back.
+      // OpenRouter key for agents: checked with OpenRouter first, saved encrypted only when it works. Never echoed back.
       if (url.pathname === '/api/agents/openrouter-key' && request.method === 'POST') {
         const key = String((await body(request)).key || '').trim();
         const checked = await desk.agents.checkKey(key);
@@ -1303,7 +1287,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         return json(response, 200, { source, run: await desk.startConnectionAgent({ sourceId: source.id, provider: input.provider }) });
       }
       if (url.pathname === '/api/sync' && request.method === 'POST') { const input = await body(request).catch(() => ({})); return json(response, 200, await desk.sources.sync({ only: String(input.sourceId || '') })); }
-      if (url.pathname === '/api/jev/prioritize' && request.method === 'POST') return json(response, 200, await (async () => { const input = await body(request); return desk.jev.prioritize({ force: Boolean(input.force), taskId: String(input.taskId || '') }); })());
       if (url.pathname === '/api/runs' && request.method === 'POST') return json(response, 200, await desk.startTask(await body(request)));
       if (url.pathname === '/api/demo' && request.method === 'POST') return json(response, 200, desk.demo());
       if (url.pathname === '/api/demo' && request.method === 'DELETE') { for (const task of store.list('task')) if (task.demo) store.delete('task', task.id); return json(response, 200, { removed: true }); }
@@ -1460,7 +1443,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       // Opens one of Rex Desk's own pages in the normal browser, for when the app cannot open a window itself.
       if (url.pathname === '/api/open-page' && request.method === 'POST') {
         const target = String((await body(request)).path || '');
-        if (!/^\/(files|jev)(?:[#?].*)?$/.test(target)) return json(response, 400, { error: 'Only Rex Desk pages open this way.' });
+        if (!/^\/files(?:[#?].*)?$/.test(target)) return json(response, 400, { error: 'Only Rex Desk pages open this way.' });
         const address = `http://127.0.0.1:${request.socket.localPort}${target}`;
         // Never through cmd.exe: a | or & in the address would run as a command (see open-default.js).
         return json(response, 200, openDefault(address, { url: true }));
@@ -1627,8 +1610,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/shadow/kill' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.shadow.kill(String(input.clone || ''), { by: 'you' })); }
       if (url.pathname === '/api/shadow/stop-all' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.shadow.stopAll({ agentId: String(input.agent || ''), by: 'you' })); }
       if (url.pathname === '/api/shadow/handover' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.shadow.handOver(String(input.taskId || ''), String(input.to || ''), { by: store.config().name || 'you', newClone: input.newClone === true, step: String(input.step || '') })); }
-      if (url.pathname === '/api/web/sites' && request.method === 'GET') return json(response, 200, { tasks: store.list('run').filter(run => run.role === 'web').sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 30).map(run => ({ runId: run.id, title: run.title, state: run.state, sites: run.webSites || [] })) });
-      if (url.pathname === '/api/web/sites' && request.method === 'DELETE') { const input = await body(request); const run = store.get('run', String(input.runId || '')); if (!run || run.role !== 'web') return json(response, 404, { error: 'No such web task.' }); desk.patchRun(run.id, { webSites: (run.webSites || []).filter(site => site !== String(input.site || '')) }); return json(response, 200, { removed: true }); }
       if (url.pathname === '/api/playbooks' && request.method === 'GET') return json(response, 200, { playbooks: desk.memory.playbooks() });
       if (url.pathname === '/api/playbook' && request.method === 'GET') return json(response, 200, desk.memory.playbook(url.searchParams.get('project') || '', url.searchParams.get('kind') || 'task'));
       if (url.pathname === '/api/playbook' && request.method === 'PUT') { const input = await body(request); return json(response, 200, desk.memory.setPlaybook(input.project, input.steps, { by: store.config().name || 'you', kind: input.kind || 'task' })); }
@@ -1719,7 +1700,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         return serveFile(request, response, location, { sandbox: artifact.type === 'text/html' ? (artifact.page ? 'scripts' : true) : false, download: url.searchParams.has('download') });
       }
       if (url.pathname.startsWith('/api/')) return json(response, 404, { error: 'API route not found.' });
-      const publicFiles = { '/': 'chat.html', '/chat.js': 'chat.js', '/chat-agents.js': 'chat-agents.js', '/chat-composer.js': 'chat-composer.js', '/chat-work.js': 'chat-work.js', '/chat-webpush.js': 'chat-webpush.js', '/chat-update.js': 'chat-update.js', '/chat-activity.js': 'chat-activity.js', '/chat-markdown.js': 'chat-markdown.js', '/chat-rooms.js': 'chat-rooms.js', '/chat-pick.js': 'chat-pick.js', '/chat-settings.js': 'chat-settings.js', '/chat-devices.js': 'chat-devices.js', '/chat-monitor.js': 'chat-monitor.js', '/chat-worktrees.js': 'chat-worktrees.js', '/chat-viewer.js': 'chat-viewer.js', '/chat-notices.js': 'chat-notices.js', '/chat-files.js': 'chat-files.js', '/chat-card.js': 'chat-card.js', '/chat-speak.js': 'chat-speak.js', '/files': 'files.html', '/files-window.js': 'files-window.js', '/chat-media.js': 'chat-media.js', '/presence.js': 'presence.js', '/chat.css': 'chat.css', '/glass.css': 'glass.css', '/install-guide.js': 'install-guide.js', '/install-guide.css': 'install-guide.css', '/rex-core.js': 'rex-core.js', '/chat-palette.js': 'chat-palette.js', '/chat-split.js': 'chat-split.js', '/themes.css': 'themes.css', '/chat-glass.js': 'chat-glass.js', '/ai-logos.js': 'ai-logos.js', '/chat-tour-ai.js': 'chat-tour-ai.js', '/chat-local-ai.js': 'chat-local-ai.js', '/win-bar.js': 'win-bar.js', '/chat-graph.js': 'chat-graph.js', '/graph-worker.js': 'graph-worker.js', '/chat-playbook.js': 'chat-playbook.js', '/chat-shadow.js': 'chat-shadow.js', '/playbook.css': 'playbook.css', '/signin': 'signin.html', '/chat-signin.js': 'chat-signin.js', '/theme.js': 'theme.js', '/style.css': 'style.css', '/login-scene.js': 'login-scene.js', '/favicon.svg': 'favicon.svg', '/favicon.ico': 'favicon.ico', '/jev': 'jev.html', '/jev.js': 'jev.js', '/jev.css': 'jev.css', '/recorder.js': 'recorder.js', '/pwa.js': 'pwa.js', '/sw.js': 'sw.js', '/offline.html': 'offline.html', '/manifest.webmanifest': 'manifest.webmanifest', '/icon-180.png': 'icon-180.png', '/icon-192.png': 'icon-192.png', '/icon-512.png': 'icon-512.png' };
+      const publicFiles = { '/': 'chat.html', '/chat.js': 'chat.js', '/chat-agents.js': 'chat-agents.js', '/chat-composer.js': 'chat-composer.js', '/chat-work.js': 'chat-work.js', '/chat-webpush.js': 'chat-webpush.js', '/chat-update.js': 'chat-update.js', '/chat-activity.js': 'chat-activity.js', '/chat-markdown.js': 'chat-markdown.js', '/chat-rooms.js': 'chat-rooms.js', '/chat-pick.js': 'chat-pick.js', '/chat-settings.js': 'chat-settings.js', '/chat-devices.js': 'chat-devices.js', '/chat-monitor.js': 'chat-monitor.js', '/chat-worktrees.js': 'chat-worktrees.js', '/chat-viewer.js': 'chat-viewer.js', '/chat-notices.js': 'chat-notices.js', '/chat-files.js': 'chat-files.js', '/chat-card.js': 'chat-card.js', '/chat-speak.js': 'chat-speak.js', '/files': 'files.html', '/files-window.js': 'files-window.js', '/chat-media.js': 'chat-media.js', '/presence.js': 'presence.js', '/chat.css': 'chat.css', '/glass.css': 'glass.css', '/install-guide.js': 'install-guide.js', '/install-guide.css': 'install-guide.css', '/rex-core.js': 'rex-core.js', '/chat-palette.js': 'chat-palette.js', '/chat-split.js': 'chat-split.js', '/themes.css': 'themes.css', '/chat-glass.js': 'chat-glass.js', '/ai-logos.js': 'ai-logos.js', '/chat-tour-ai.js': 'chat-tour-ai.js', '/chat-local-ai.js': 'chat-local-ai.js', '/win-bar.js': 'win-bar.js', '/chat-graph.js': 'chat-graph.js', '/graph-worker.js': 'graph-worker.js', '/chat-playbook.js': 'chat-playbook.js', '/chat-shadow.js': 'chat-shadow.js', '/playbook.css': 'playbook.css', '/signin': 'signin.html', '/chat-signin.js': 'chat-signin.js', '/theme.js': 'theme.js', '/style.css': 'style.css', '/login-scene.js': 'login-scene.js', '/favicon.svg': 'favicon.svg', '/favicon.ico': 'favicon.ico', '/recorder.js': 'recorder.js', '/pwa.js': 'pwa.js', '/sw.js': 'sw.js', '/offline.html': 'offline.html', '/manifest.webmanifest': 'manifest.webmanifest', '/icon-180.png': 'icon-180.png', '/icon-192.png': 'icon-192.png', '/icon-512.png': 'icon-512.png' };
       // three.js ships from the installed package; the page loads no remote scripts.
       const vendorFiles = { '/vendor/three/three.module.js': 'three/build/three.module.js', '/vendor/three/three.core.js': 'three/build/three.core.js', '/vendor/driver/driver.js.mjs': 'driver.js/dist/driver.js.mjs', '/vendor/driver/driver.css': 'driver.js/dist/driver.css' };
       if (vendorFiles[url.pathname]) return serveFile(request, response, path.join(root, 'node_modules', vendorFiles[url.pathname]), { cache: 'public, max-age=604800' });
@@ -1856,9 +1837,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   process.on('unhandledRejection', error => console.error(`Unhandled: ${error?.stack || error}`));
   const app = await createApp({ catchUp: true });
   console.log(`Rex Desk: ${app.address}\nMCP: ${app.address}/mcp\n${app.store ? `Keys and history stay in ${app.store.directory}` : 'Locked: sign in from the dashboard.'}`);
-  // The person's own Rex Desk (its fixed address) rewrites sign-in entries that an older version saved with a visible window.
+  // The person's own Rex Desk (its fixed address) drops the old Jev helper's sign-in entry and repairs its own start entry.
   if (new URL(app.address).port === '4317') {
-    void new Anywhere({ root, dataRoot: root }).repair().catch(() => {});
+    void removeJevAnywhere({ dataRoot: root }).catch(() => {});
     void repairAutostart(root).catch(() => {});
   }
   let closing = false;

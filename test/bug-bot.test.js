@@ -6,8 +6,8 @@ import {
 } from '../src/bug-bot.js';
 
 // A tiny in-memory store + coordinator, like test/telegram.test.js. encrypt/decrypt are identity so the connector secret
-// round-trips as JSON. A routing fetcher answers Telegram and Jev calls and records every Telegram method it saw.
-function makeDesk({ jevAnswers = null, groups = [] } = {}) {
+// round-trips as JSON. A routing fetcher answers Telegram and AI calls and records every Telegram method it saw.
+function makeDesk({ aiAnswers = null, groups = [] } = {}) {
   const records = new Map(), key = (kind, id) => `${kind}:${id}`;
   const store = {
     directory: null,
@@ -16,7 +16,7 @@ function makeDesk({ jevAnswers = null, groups = [] } = {}) {
     put: (kind, id, value) => { records.set(key(kind, id), value); },
     delete: (kind, id) => { records.delete(key(kind, id)); },
     encrypt: text => text, decrypt: text => text,
-    config: () => ({ control: { language: 'en' }, jev: {}, version: '0.0.115' }),
+    config: () => ({ control: { language: 'en' }, version: '0.0.115' }),
     emit: () => {}, event: () => {},
   };
   // Save the bug-bot connector with a token, a username, and the allowed groups.
@@ -34,11 +34,11 @@ function makeDesk({ jevAnswers = null, groups = [] } = {}) {
   };
   const reply = data => ({ ok: true, json: async () => data });
 
-  const jevFetcher = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ model: 'jev', answers: jevAnswers || { kind: { choice: 'bug' }, severity: { score: 3 } } }) });
+  const aiFetcher = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ model: 'typesafe', answers: aiAnswers || { kind: { choice: 'bug' }, severity: { score: 3 } } }) });
   const createdTasks = [];
   const desk = {
     store,
-    jev: { apiKey: () => (jevAnswers === 'nokey' ? '' : 'KEY'), fetcher: jevFetcher },
+    openRouterKey: () => (aiAnswers === 'nokey' ? '' : 'KEY'), typesafeFetcher: aiFetcher,
     localTasks: { create: async input => { const made = { id: `local:${createdTasks.length + 1}`, ...input }; createdTasks.push(made); return made; } },
     telegram: { sendFromAgent: async () => {} },
     specialists: {},
@@ -96,7 +96,7 @@ test('redact: hides emails, phone numbers and key-like text', () => {
   assert.ok(!out.includes('dara@example.com'));
 });
 
-test('sortReport: reads Jev answers into kind + severity', () => {
+test('sortReport: reads the AI answers into kind + severity', () => {
   assert.deepEqual(sortReport({ kind: { choice: 'feature' }, severity: { score: 1 } }), { kind: 'feature', severity: 1, severityLabel: 'Minor' });
   assert.equal(sortReport({ kind: { choice: 'chat' } }).kind, 'chat');
   assert.equal(sortReport({}).kind, 'chat');
@@ -171,7 +171,7 @@ test('allowed-groups: leaves a group it was not allowed into, files nothing', as
 
 test('sorting: a bug is queued hidden with an ack, a feature gets a polite reply, chat is ignored', async () => {
   // bug
-  let ctx = makeDesk({ groups: [{ id: '-100' }], jevAnswers: { kind: { choice: 'bug' }, severity: { score: 4 } } });
+  let ctx = makeDesk({ groups: [{ id: '-100' }], aiAnswers: { kind: { choice: 'bug' }, severity: { score: 4 } } });
   let bot = new BugBot(ctx.desk, { fetcher: await mkFetcher(ctx.calls) });
   await bot.handleUpdate(groupMsg({ text: '@rexbugbot the export crashes', entities: [{ type: 'mention', offset: 0, length: 10 }] }), bugBotLink(ctx.store));
   let reports = ctx.store.list('bugreport');
@@ -181,7 +181,7 @@ test('sorting: a bug is queued hidden with an ack, a feature gets a polite reply
   assert.ok(ctx.calls.find(c => c.method === 'sendMessage' && /Got it, #\d/.test(c.body.text)));
 
   // feature
-  ctx = makeDesk({ groups: [{ id: '-100' }], jevAnswers: { kind: { choice: 'feature' }, severity: { score: 1 } } });
+  ctx = makeDesk({ groups: [{ id: '-100' }], aiAnswers: { kind: { choice: 'feature' }, severity: { score: 1 } } });
   bot = new BugBot(ctx.desk, { fetcher: await mkFetcher(ctx.calls) });
   await bot.handleUpdate(groupMsg({ text: '@rexbugbot please add dark mode', entities: [{ type: 'mention', offset: 0, length: 10 }] }), bugBotLink(ctx.store));
   reports = ctx.store.list('bugreport');
@@ -189,7 +189,7 @@ test('sorting: a bug is queued hidden with an ack, a feature gets a polite reply
   assert.ok(ctx.calls.find(c => c.method === 'sendMessage' && /request #\d/i.test(c.body.text)));
 
   // chat
-  ctx = makeDesk({ groups: [{ id: '-100' }], jevAnswers: { kind: { choice: 'chat' }, severity: { score: 0 } } });
+  ctx = makeDesk({ groups: [{ id: '-100' }], aiAnswers: { kind: { choice: 'chat' }, severity: { score: 0 } } });
   bot = new BugBot(ctx.desk, { fetcher: await mkFetcher(ctx.calls) });
   await bot.handleUpdate(groupMsg({ text: '@rexbugbot thanks team!', entities: [{ type: 'mention', offset: 0, length: 10 }] }), bugBotLink(ctx.store));
   assert.equal(ctx.store.list('bugreport').length, 0);
@@ -200,7 +200,7 @@ test('sorting: a bug is queued hidden with an ack, a feature gets a polite reply
 });
 
 test('sorting: small talk with a #N but no @mention files nothing and stays silent', async () => {
-  const ctx = makeDesk({ groups: [{ id: '-100' }], jevAnswers: { kind: { choice: 'chat' }, severity: { score: 0 } } });
+  const ctx = makeDesk({ groups: [{ id: '-100' }], aiAnswers: { kind: { choice: 'chat' }, severity: { score: 0 } } });
   const bot = new BugBot(ctx.desk, { fetcher: await mkFetcher(ctx.calls) });
   await bot.handleUpdate(groupMsg({ text: 'haha #5 was fun' }), bugBotLink(ctx.store));
   assert.equal(ctx.store.list('bugreport').length, 0);
@@ -220,7 +220,7 @@ test('reply linking: a reply to the "Got it, #N" ack adds to that report', async
   assert.ok(calls.find(c => c.method === 'sendMessage' && /Added to #5/.test(c.body.text)));
 });
 
-test('reply linking: a bare follow-up attaches to the sender one open report (no Jev call)', async () => {
+test('reply linking: a bare follow-up attaches to the sender one open report (no AI call)', async () => {
   const { desk, store, calls } = makeDesk({ groups: [{ id: '-100' }] });
   const bot = new BugBot(desk, { fetcher: await mkFetcher(calls) });
   store.put('bugreport', 'bug-9', { id: 'bug-9', num: 9, groupId: '-100', reporterId: '42', status: 'queued', text: 'the thing', media: [], createdAt: '2026-01-02' });
@@ -338,14 +338,14 @@ test('polling: a replaced bot token starts from offset 0 and a batch from the ol
   assert.equal(store.get('bugbot', 'state'), null);
 });
 
-test('sorting: Jev only ever sees the redacted text, never the raw email, number or key', async () => {
+test('sorting: the AI only ever sees the redacted text, never the raw email, number or key', async () => {
   const { desk, store, calls } = makeDesk({ groups: [{ id: '-100' }] });
   const sent = [];
-  const jevFetcher = desk.jev.fetcher;
-  desk.jev.fetcher = async (url, options) => { sent.push(String(options?.body || '')); return jevFetcher(url, options); };
+  const aiFetcher = desk.typesafeFetcher;
+  desk.typesafeFetcher = async (url, options) => { sent.push(String(options?.body || '')); return aiFetcher(url, options); };
   const bot = new BugBot(desk, { fetcher: await mkFetcher(calls) });
   await bot.handleUpdate(groupMsg({ text: '@rexbugbot login fails for dara@example.com +855 12 345 678 key fakekey_abcdefghijklmnopqrstuvwxyz', entities: [{ type: 'mention', offset: 0, length: 10 }] }), bugBotLink(store));
-  assert.ok(sent.length > 0, 'Jev was asked');
+  assert.ok(sent.length > 0, 'the AI was asked');
   for (const body of sent) {
     assert.doesNotMatch(body, /dara@example\.com|345 678|fakekey_abcdefghij/);
     assert.match(body, /hidden email/);

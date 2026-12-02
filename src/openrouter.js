@@ -3,7 +3,7 @@ import path from 'node:path';
 // OpenRouter as an AI for agents. Following OpenRouter's own Claude Code guide
 // (openrouter.ai/docs/guides/guides/claude-code-integration), Claude Code talks to OpenRouter's Anthropic-compatible API:
 // ANTHROPIC_BASE_URL is https://openrouter.ai/api, the OpenRouter key goes in ANTHROPIC_AUTH_TOKEN, and ANTHROPIC_API_KEY must
-// be empty. The key is the one Rex Desk already keeps encrypted for Jev (secret "openrouter"); it is never logged or shown.
+// be empty. The key is the one Rex Desk keeps encrypted (secret "openrouter"); it is never logged or shown.
 export const OPENROUTER_API = 'https://openrouter.ai/api';
 // Claude Code's own background helpers ask for its Haiku and Sonnet roles; on OpenRouter they map to these rolling aliases.
 const ROLE_MODELS = {

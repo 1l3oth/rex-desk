@@ -70,17 +70,6 @@ const webm = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01, 
 const imageFetcher = async value => String(value) === image ? new Response(png) : String(value) === clip ? new Response(webm) : new Response('', { status: 404 });
 const agentCommand = async () => ({ code: 0, stderr: '', stdout: JSON.stringify({ loggedIn: true, authMethod: 'synthetic', email: 'agent@example.invalid' }) });
 
-const jevRequests = [];
-const jevFetcher = async (url, options) => {
-  const request = JSON.parse(options.body); jevRequests.push({ url, authorization: options.headers.Authorization, title: request.state.title });
-  const top = /File preview/.test(request.state.title), waiting = /Duplicate notifications/.test(request.state.title);
-  const phone = /Assignee filter/.test(request.state.title), stale = /Duplicate notifications/.test(request.state.title);
-  const score = value => ({ type: 'score', score: value, probabilities: {}, confidence: 0.8 });
-  return new Response(JSON.stringify({ model: 'typesafe/jev-1.13', answers: { severity: score(top ? 4 : 1), effort: score(top ? 0 : 1), web: { type: 'noul', noul: 0.95 },
-    platform: { type: 'choice', choice: phone ? 'mobile' : 'web', probabilities: {}, confidence: 0.8 },
-    outdated: { type: 'noul', noul: stale ? 0.86 : 0.04 },
-    action: { type: 'choice', choice: waiting ? 'wait' : 'fix', probabilities: {}, confidence: 0.8 } } }), { headers: { 'Content-Type': 'application/json' } });
-};
 let app;
 const failures = [];
 const runnerFactory = options => ({
@@ -124,7 +113,7 @@ const runnerFactory = options => ({
 
 let browser, context;
 try {
-  app = await createApp({ dataDirectory: path.join(workspace, 'data'), port: 0, fetcher, runnerFactory, agentCommand, imageFetcher, jevFetcher });
+  app = await createApp({ dataDirectory: path.join(workspace, 'data'), port: 0, fetcher, runnerFactory, agentCommand, imageFetcher });
   browser = await chromium.launch({ headless: true });
   context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   const page = await context.newPage();
@@ -217,7 +206,7 @@ try {
   assert.equal(app.store.credential(source.id), 'synthetic-key-for-test-only');
   assert.equal(source.repositoryId, app.store.config().repositories[0].id, 'A single project becomes the connection default');
 
-  // Test sign-ins and the Jev key save, and secrets never come back to the page.
+  // Test sign-ins are saved, and secrets never come back to the page.
   await openSection('signins');
   await settings.locator('summary', { hasText: 'Test sign-ins' }).click();
   await settings.getByRole('button', { name: '+ Add a sign-in' }).click();
@@ -228,21 +217,12 @@ try {
   assert.equal(await settings.locator('input[name="ta.0.password"]').inputValue(), 'synthetic-test-password', 'Adding a second sign-in keeps the first password typed');
   await save();
   assert.equal(app.store.testAccounts().length, 1, 'An empty sign-in row is not saved');
-  await openSection('jev');
-  await settings.locator('summary', { hasText: 'Advanced' }).click();
-  await settings.locator('input[name="jev.apiKey"]').fill('synthetic-openrouter-key');
-  await save();
-  assert.ok(!/synthetic-key-|synthetic-openrouter-key|synthetic-test-password/.test(await page.content()), 'Saved secrets never return to the page');
+  assert.ok(!/synthetic-key-|synthetic-test-password/.test(await page.content()), 'Saved secrets never return to the page');
   assert.equal(app.store.testAccounts()[0].password, 'synthetic-test-password');
 
-  // Rank my issues now and Run it now live in Settings.
+  // Run it now lives in Settings.
   await app.desk.sources.sync();
   assert.equal(app.store.list('task').filter(task => task.active && !task.local).length, 3, 'Feedback tasks stay out of the default Request and In progress sync');
-  // Saving redraws the page, which folds Advanced again.
-  if (await settings.locator('details.st-adv-top[open]').count() === 0) await settings.locator('details.st-adv-top > summary').click();
-  await settings.getByRole('button', { name: 'Rank my issues now', exact: true }).click();
-  await page.getByText(/Jev rated|already rated/).last().waitFor({ timeout: 15000 });
-  assert.ok(jevRequests.length >= 3 && jevRequests.every(item => item.url === 'https://openrouter.ai/api/v1/systemone' && item.authorization === 'Bearer synthetic-openrouter-key'));
   await openSection('schedule');
   await settings.getByRole('button', { name: 'Run it now', exact: true }).waitFor();
   // App updates live in About now; a copy run from source says it updates with Git.

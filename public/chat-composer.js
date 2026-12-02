@@ -258,7 +258,7 @@ function menuItems(ctx, box) {
 }
 
 // ---------- voice ----------
-// Dictation uses Rex Desk's own speech model on this computer (the same one as Jev), not the browser's online service,
+// Dictation uses Rex Desk's own speech model on this computer (Settings, Voice and control), not the browser's online service,
 // which does not work inside the desktop app. Recording stops by itself when you stop talking; press the mic again to stop sooner.
 let listening = null, transcribing = false;
 // Counts Sends: a mic that was still opening when Send ended the dictation stops as soon as it opens, and never starts.
@@ -489,7 +489,7 @@ async function offerInstallVoice(ctx) {
 
 It is free and works offline, Khmer included, with nothing sent online. One download of about ${info?.local?.downloadMB || 1900} MB, once. You can keep working while it downloads.
 
-Or use an online voice instead: add an OpenRouter key in Settings → Jev and voice → Advanced.`,
+Or use an online voice instead: add an OpenRouter key in Settings → AI.`,
       { ok: t('Set up voice') });
     if (!yes) return false;
     try { await ctx.api('/voice/install', { method: 'POST' }); } catch (error) { ctx.toast(t`Could not start the voice setup: ${error.message}`, true); return true; }
@@ -749,7 +749,7 @@ export async function voiceTurn(ctx, { onState = () => {} } = {}) {
       // here, as the mic does, instead of a path to look for.
       const missing = /no voice engine|not installed|install/i.test(error.message);
       if (missing && await offerInstallVoice(ctx)) return;
-      ctx.toast(missing ? t('Voice mode needs a way to turn speech into words here. Install voice on this computer in Settings → Jev and voice, or add an OpenRouter key there under Advanced.') : t`Voice mode: ${error.message}`, true);
+      ctx.toast(missing ? t('Voice mode needs a way to turn speech into words here. Install voice on this computer in Settings → Voice and control, or add an OpenRouter key in Settings → AI.') : t`Voice mode: ${error.message}`, true);
     }
     finally { transcribing = false; onState('idle'); }
   }
@@ -981,7 +981,7 @@ async function voiceDialog(ctx) {
     back.innerHTML = `<form class="dialog vdialog"><h2>${t`Voice`}</h2>
       <div class="vlang"><span>${t`I speak`}</span>${pickerHtml(ctx, { id: 'v-language', label: t('I speak'), compact: true, value: language, items: LANG.map(([value, label]) => ({ value, label })) })}</div>
       <details class="vguide"><summary>${t`How to set up voice`}</summary><ol>${(VOICE_GUIDE[language] || VOICE_GUIDE.en).map(step => `<li>${esc(step)}</li>`).join('')}</ol></details>
-      <fieldset class="vengines"><legend>${t`Turn speech into text with`}</legend>${Object.entries(ENGINE).map(([key, [label, hint]]) => `<label class="${info.available[key] ? '' : 'off'}"><input type="radio" name="engine" value="${key}" ${info.engine === key ? 'checked' : ''} ${info.available[key] ? '' : 'disabled'}><span><b>${label}</b><small>${info.available[key] && !(key === 'local' && info.local?.starting?.length) ? hint : key === 'local' ? localHint() : key === 'gemini' ? t('Needs your OpenRouter key: Settings → Jev and voice.') : t('Paste a key below to use it.')}</small></span></label>`).join('')}</fieldset>
+      <fieldset class="vengines"><legend>${t`Turn speech into text with`}</legend>${Object.entries(ENGINE).map(([key, [label, hint]]) => `<label class="${info.available[key] ? '' : 'off'}"><input type="radio" name="engine" value="${key}" ${info.engine === key ? 'checked' : ''} ${info.available[key] ? '' : 'disabled'}><span><b>${label}</b><small>${info.available[key] && !(key === 'local' && info.local?.starting?.length) ? hint : key === 'local' ? localHint() : key === 'gemini' ? t('Needs your OpenRouter key: Settings → AI.') : t('Paste a key below to use it.')}</small></span></label>`).join('')}</fieldset>
       ${browserSpeech !== 'no' ? `<p class="muted small">${t`In a phone or web browser, dictation first uses the browser's own speech recognition, which sends your voice to the browser maker (for example Google in Chrome). The engine you pick above is used in the Rex Desk app, or when the browser has none.`}</p>` : ''}
       <label>${t`ElevenLabs API key`}<span class="vkey"><input type="password" data-v-key autocomplete="off" spellcheck="false" placeholder="${info.available.elevenlabs ? t('Saved. Paste a new key to replace it.') : t('From elevenlabs.io → Profile → API keys')}"><button type="button" class="btn small" data-v-savekey>${t`Save key`}</button>${info.available.elevenlabs ? `<button type="button" class="btn small quiet danger" data-v-dropkey>${t`Remove`}</button>` : ''}</span></label>
       <section class="vcompare"><h3>${t`Which one understands you?`}</h3><p class="muted small">${t`Press Record, say one sentence, then Stop. It goes through every engine that is ready, so you can pick the best. Online engines receive this recording.`}</p>

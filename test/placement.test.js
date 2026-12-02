@@ -20,7 +20,7 @@ async function checkout(parent, name, branches) {
   return directory;
 }
 // Answers each placement question with the option whose description mentions the wanted word.
-const jevPicking = (repositoryWord, branchWord, asked = []) => async (url, options) => {
+const aiPicking = (repositoryWord, branchWord, asked = []) => async (url, options) => {
   const { questions } = JSON.parse(options.body); asked.push(questions);
   const [name, question] = Object.entries(questions)[0], word = name === 'repository' ? repositoryWord : branchWord;
   const choice = Object.entries(question.criteria).find(([, text]) => text.startsWith(word) || text.includes(` ${word}`))?.[0];
@@ -49,13 +49,13 @@ test('the scan stores every checkout with its branches and the projects already 
   store.close();
 });
 
-test('Jev chooses the repository and base branch; without a key, the repository that ran the same project wins', async () => {
+test('the AI chooses the repository and base branch; without a key, the repository that ran the same project wins', async () => {
   const repositories = [
     { id: 'a', name: 'flow-web', path: 'C:/a', branches: [{ name: 'develop' }, { name: 'global/develop' }], baseBranch: 'develop', history: { runs: 2, projects: { 'Web QA': 2 }, bases: {}, recent: [] } },
     { id: 'b', name: 'flow-desktop', path: 'C:/b', branches: [{ name: 'master' }, { name: 'release/2.0' }], baseBranch: '', history: { runs: 1, projects: { 'Desktop QA': 1 }, bases: { master: 1 }, recent: [] } }];
   const task = { title: 'Tray icon disappears after update', projectName: 'Web QA' }, asked = [];
-  const placed = await placeTask(task, { repositories, apiKey: 'or-key', fetcher: jevPicking('flow-desktop', 'release/2.0', asked) });
-  assert.equal(placed.repository.name, 'flow-desktop'); assert.equal(placed.baseBranch, 'release/2.0'); assert.equal(placed.by, 'jev');
+  const placed = await placeTask(task, { repositories, apiKey: 'or-key', fetcher: aiPicking('flow-desktop', 'release/2.0', asked) });
+  assert.equal(placed.repository.name, 'flow-desktop'); assert.equal(placed.baseBranch, 'release/2.0'); assert.equal(placed.by, 'ai');
   assert.equal(asked.length, 2); assert.equal(asked[0].repository.type, 'choice');
   const human = await placeTask(task, { repositories, chosenRepository: { path: 'C:/a' }, chosenBase: 'develop', apiKey: 'or-key', fetcher: () => assert.fail('nothing left to ask') });
   assert.deepEqual([human.repository.name, human.baseBranch, human.by], ['flow-web', 'develop', 'human']);
@@ -64,12 +64,12 @@ test('Jev chooses the repository and base branch; without a key, the repository 
   assert.equal(await placeTask({ title: 'x', projectName: 'Unknown' }, { repositories }), null);
 });
 
-test('a fired issue with no repository picked is placed by Jev, and a checkout not in Settings is added', async () => {
+test('a fired issue with no repository picked is placed by the AI, and a checkout not in Settings is added', async () => {
   const parent = temporary('place'), web = await checkout(parent, 'flow-web', ['develop']), desktop = await checkout(parent, 'flow-desktop', ['master', 'release/2.0']);
   const store = new Store(path.join(temporary('place-store'), 'data'));
-  store.saveConfig({ ...defaults, repositories: [{ id: 'web', name: 'flow-web', path: web, baseBranch: 'develop', targetBranch: 'develop' }], jev: { apiKey: 'or-key' } });
+  store.saveConfig({ ...defaults, repositories: [{ id: 'web', name: 'flow-web', path: web, baseBranch: 'develop', targetBranch: 'develop' }] }); store.put('secret', 'openrouter', store.encrypt('or-key'));
   store.put('task', 'task-1', { id: 'task-1', title: 'Desktop tray icon disappears', taskNumber: '501', externalId: '501', source: 'morningmate', projectName: 'Desktop QA', repositoryId: 'web', active: true, createdAt: now() });
-  const desk = new Desk(store, { root: temporary('place-root'), runnerFactory: idle, jevFetcher: jevPicking('flow-desktop', 'release/2.0'), namingFetcher: async () => reply({ choices: [{ message: { content: '{"type":"fix","name":"tray icon disappears after update"}' } }] }) });
+  const desk = new Desk(store, { root: temporary('place-root'), runnerFactory: idle, typesafeFetcher: aiPicking('flow-desktop', 'release/2.0'), namingFetcher: async () => reply({ choices: [{ message: { content: '{"type":"fix","name":"tray icon disappears after update"}' } }] }) });
   await scanRepositories(store, [parent]);
   const run = await desk.startTask({ taskId: 'task-1' });
   assert.equal(run.placement.state, 'pending');
@@ -77,7 +77,7 @@ test('a fired issue with no repository picked is placed by Jev, and a checkout n
   const placed = store.get('run', run.id), added = store.config().repositories.find(item => item.name === 'flow-desktop');
   assert.ok(added, 'the chosen checkout joined Settings');
   assert.equal(placed.repositoryId, added.id); assert.equal(placed.baseBranch, 'release/2.0'); assert.equal(placed.targetBranch, 'release/2.0');
-  assert.equal(placed.placement.by, 'jev');
+  assert.equal(placed.placement.by, 'ai');
   assert.ok(placed.worktree, 'the worktree was created from the chosen checkout');
   await new Promise(resolve => setTimeout(resolve, 100)); store.close();
 });

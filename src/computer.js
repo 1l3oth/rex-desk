@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
 
-// Computer control: everything Jev, an agent, or the person can ask this computer to do, on Windows and macOS.
-// Each action names what it does in plain words (Jev chooses among those words), the values it needs, and whether a
+// Computer control: everything an agent or the person can ask this computer to do, on Windows and macOS.
+// Each action names what it does in plain words (an agent chooses among those words), the values it needs, and whether a
 // person confirms it first. Windows work goes to one long-lived PowerShell worker; macOS uses osascript and built-in tools.
 
 const workerPath = fileURLToPath(new URL('../scripts/computer-windows.ps1', import.meta.url));
@@ -277,7 +277,7 @@ const folderOf = value => {
 // Rex Desk's own processes and the ones Windows or macOS needs to keep running.
 const protectedProcesses = new Set(['system', 'idle', 'csrss', 'wininit', 'winlogon', 'services', 'lsass', 'smss', 'svchost', 'dwm', 'fontdrvhost', 'registry', 'memcompression', 'kernel_task', 'launchd', 'windowserver', 'loginwindow', 'node', 'powershell', 'rex desk', 'rex-desk']);
 
-// The catalog. `does` is what Jev reads when it picks an action, so it says plainly what the action is for.
+// The catalog. `does` is what an agent reads when it picks an action, so it says plainly what the action is for.
 // `confirm` actions wait for the person to approve unless they turned confirmations off.
 export const actions = [
   // Apps, windows, files, and the web
@@ -473,7 +473,7 @@ export class Computer {
     this.items = []; this.shot = null; this.appList = null;
   }
   supported(action) { return Boolean(action[this.key]); }
-  // What this computer can do, for the dashboard, Jev, and agents.
+  // What this computer can do, for the dashboard and agents.
   catalog() {
     return actions.map(({ id, group, title, does, params, confirm, read, macNote }) => ({ id, group, title, does, params: params || {}, confirm: Boolean(confirm), read: Boolean(read),
       available: this.supported(byId.get(id)), note: this.key === 'mac' ? macNote || '' : '' }));

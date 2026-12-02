@@ -35,10 +35,6 @@ export const TOURS = {
     { km: 'Connectors៖ app ដែលក្រុមអ្នកប្រើរួចហើយ។', en: 'Connectors: the apps your team already uses.' },
     { target: '[data-cn-add]', km: 'Rex Desk មាន task ស្រាប់។ បន្ថែម app តែបើក្រុមអ្នកប្រើវា។', en: 'Rex Desk tasks are built in. Add an app only if your team uses it.' },
   ],
-  jev: [
-    { km: 'Jev៖ បញ្ជាកុំព្យូទ័រនេះ ដោយការនិយាយ។', en: 'Jev: control this computer by talking.' },
-    { target: '[name="control.confirm"]', km: 'ទុកមួយនេះឲ្យបើក កុំឲ្យបិទកុំព្យូទ័រដោយច្រឡំ។', en: 'Keep this on, so nothing big like a shutdown happens by mistake.' },
-  ],
   notify: [
     { km: 'Notifications៖ ទុក pop-up សម្រាប់តែសំណួរ។ កំណត់ម៉ោងស្ងាត់ពេលយប់។', say: 'Notifications៖ ទុក pop up សម្រាប់តែសំណួរ។ កំណត់ម៉ោងស្ងាត់ពេលយប់។', en: 'Notifications: keep pop-ups for questions, and set quiet hours for the night.' },
   ],
@@ -55,5 +51,5 @@ export const TOURS = {
 };
 // Every step gets an id (section-number), which names its voice file.
 for (const [section, steps] of Object.entries(TOURS)) steps.forEach((step, index) => { step.id = `${section}-${index + 1}`; });
-export const ORDER = ['general', 'agents', 'accounts', 'schedule', 'signins', 'projects', 'sources', 'jev', 'notify', 'folders', 'backup', 'devices'];
+export const ORDER = ['general', 'agents', 'accounts', 'schedule', 'signins', 'projects', 'sources', 'notify', 'folders', 'backup', 'devices'];
 export const ALL_STEPS = [INTRO, ...ORDER.flatMap(section => TOURS[section]), OUTRO];

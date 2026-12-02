@@ -14,7 +14,7 @@ test('Windows: a file with &, spaces or Khmer opens through Explorer as one quot
 });
 
 test('Windows: a Rex Desk page opens through the link handler, encoded, and only http or https', () => {
-  const [command, args] = openCommand('http://127.0.0.1:4317/jev?x=1&y=a|b "c"', { platform: 'win32', url: true });
+  const [command, args] = openCommand('http://127.0.0.1:4317/files?x=1&y=a|b "c"', { platform: 'win32', url: true });
   assert.equal(command, 'rundll32.exe'); assert.equal(args[0], 'url.dll,FileProtocolHandler'); assert.ok(!args[1].includes('"') && !args[1].includes(' '));
   assert.throws(() => openCommand('file:///C:/Windows/System32/calc.exe', { platform: 'win32', url: true }), /Only web addresses/);
   assert.deepEqual(openCommand('/tmp/a&b.txt', { platform: 'darwin' }).slice(0, 2), ['open', ['/tmp/a&b.txt']]);

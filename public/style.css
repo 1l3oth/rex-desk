@@ -401,12 +401,6 @@ body.dragging-tab,body.dragging-tab *{cursor:grabbing!important;user-select:none
 .project-options{display:grid;gap:1px;max-height:220px;overflow:auto}
 .project-choice{display:flex;align-items:flex-start;gap:8px;padding:4px;border-radius:4px;cursor:pointer}.project-choice:hover{background:var(--hover)}
 .project-choice input{margin-top:2px;accent-color:var(--accent)}.project-choice span{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}.project-choice small{font:10.5px var(--mono);color:var(--faint)}
-.jev-badge{display:inline-flex;align-items:center;flex:none;padding:1px 6px;border-radius:999px;border:1px solid var(--line-soft);font-size:10px;line-height:16px;color:var(--muted);white-space:nowrap}
-.jev-badge.platform-mobile{border-color:var(--amber);color:var(--amber)}
-.jev-badge.platform-desktop,.jev-badge.platform-web{color:var(--muted)}
-.jev-badge.effort-easy{color:var(--green)}.jev-badge.effort-hard{color:var(--red)}
-.jev-badge.outdated{border-style:dashed}
-.jev-badges{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 6px}
 .desk-status{display:inline-flex;align-items:center;flex:none;padding:1px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:10px;line-height:16px;font-weight:500;white-space:nowrap}
 .desk-status.done{background:var(--green-soft);color:var(--green)}.desk-status.parked,.desk-status.waiting{background:var(--amber-soft);color:var(--amber)}
 .desk-status-picker{display:inline-flex;margin-left:auto}
@@ -604,19 +598,6 @@ dialog .actions{justify-content:flex-end;margin-top:14px}
 .repository-automatic code{overflow-wrap:anywhere}.repository-automatic small{display:block;margin-top:1px;font-size:10.5px;color:var(--faint)}
 .command-overrides{margin-bottom:12px}.command-overrides>summary{padding:4px 0;font-size:12px;font-weight:600}.command-overrides>p{margin:4px 0 10px;font-size:11.5px}
 
-/* Jev priority: rank chips, the Next up card, and the order control */
-.rank-chip{flex-shrink:0;display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;margin-left:8px;border-radius:9px;background:var(--raised);color:var(--muted);font:600 10.5px/1 var(--sans);box-shadow:inset 0 0 0 1px var(--line)}
-.rank-chip.none{visibility:hidden}.rank-chip.later{color:var(--faint)}
-.rank-chip.sev-3,.rank-chip.sev-4{background:var(--red-soft);color:var(--red);box-shadow:inset 0 0 0 1px var(--red)}
-.rank-chip.sev-2{background:var(--amber-soft);color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber-line)}
-.task-row.later .task-title{color:var(--muted)}
-.next-up{margin:8px 12px 0;padding:9px 10px;border:1px solid var(--line);border-radius:7px;background:var(--raised);display:grid;gap:5px;flex-shrink:0}
-.next-up.empty{display:flex;align-items:center;gap:8px;color:var(--muted)}.next-up.empty>span{flex:1;min-width:0}.next-up.empty .icon{color:var(--accent)}
-.next-up-head{display:flex;align-items:center;justify-content:space-between;font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}.next-up-head .rank-chip{margin:0}
-.next-up-title{display:flex;align-items:flex-start;gap:6px;padding:0;border:0;background:none;color:var(--ink);font-weight:600;text-align:left}.next-up-title span:last-child{overflow-wrap:anywhere}
-.next-up p{font-size:11px;color:var(--muted)}.next-up .button{justify-self:start}
-.sort-control{display:inline-flex;align-items:center;gap:6px}.sort-control>span{color:var(--faint)}
-.jev-priority p{font-size:12px}.jev-priority p strong{font-weight:600}
 /* Inside a run pane the terminal sits on the pane's gutter and leaves most of the height to the conversation. */
 .pane-conversation>.orca-terminal{margin:8px 12px 0}
 .pane-conversation .orca-screen{max-height:30vh}
@@ -692,44 +673,5 @@ dialog.viewer .viewer-head .actions{margin:0 0 0 auto;flex-wrap:nowrap;justify-c
 .report-commits{margin:6px 0 0;padding-left:18px;font-size:13px}
 .report-commits code{color:var(--muted)}
 .query-table td:nth-child(5),.query-table td:last-child,.query-table td:first-child{white-space:nowrap}
-
-/* Computer control: the command bar, what happened, and everything Jev can do here */
-.computer-page{padding:0 24px 24px;display:grid;gap:14px;align-content:start;max-width:1200px}
-.command-form{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
-.command-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.command-row input{flex:1;min-width:220px;height:32px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--sunken);font-size:13px}
-.command-row select{height:32px}
-.command-row .button.primary{height:32px}
-.mic{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--line);border-radius:16px;background:var(--raised);color:var(--ink);font:600 12px var(--sans)}
-.mic .icon{width:15px;height:15px}.mic:hover:not(:disabled){border-color:var(--accent)}.mic:disabled{opacity:.5}
-.mic.recording{border-color:var(--red);background:var(--red-soft);color:var(--red);animation:mic-pulse 1.2s ease-in-out infinite}
-@keyframes mic-pulse{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 0 4px var(--red-soft)}}
-@media(prefers-reduced-motion:reduce){.mic.recording{animation:none}}
-.command-voice-note{margin:0;font-size:11.5px}.command-voice-note .button{margin-left:6px}
-.command-log{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.command-entry{padding:10px 12px;border:1px solid var(--line-soft);border-radius:8px;background:var(--panel);display:grid;gap:6px}
-.command-said{display:flex;align-items:center;gap:8px;font-weight:600}.command-said .icon{width:14px;height:14px;color:var(--accent);flex-shrink:0}.command-said small{margin-left:auto;font-weight:400}
-.command-say{margin:0;color:var(--ink)}
-.command-steps{margin:0;padding-left:20px;font-size:12px}
-.command-results{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:12px}
-.command-results li{display:flex;gap:6px;align-items:flex-start}.command-results .icon{width:13px;height:13px;margin-top:2px;flex-shrink:0}
-.command-results li.ok .icon{color:var(--green)}.command-results li.failed .icon{color:var(--red)}.command-results small{overflow-wrap:anywhere}
-.command-confirm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 10px;border:1px solid var(--amber-line);border-radius:6px;background:var(--amber-soft)}.command-confirm .icon{color:var(--amber);width:14px;height:14px}
-.computer-catalog h2{font-size:13px;margin:4px 0 8px}.computer-catalog h2 small{font-weight:400;margin-left:6px}
-.computer-groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}
-.computer-group{border:1px solid var(--line-soft);border-radius:8px;padding:8px 10px;background:var(--panel)}
-.computer-group h3{margin:0 0 6px;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-.computer-group ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
-.computer-group li{display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--line-soft)}.computer-group li:first-child{border-top:0}
-.computer-group li>span{flex:1;min-width:0}.computer-group li strong{font-weight:600;font-size:12px}.computer-group li small{display:block;font-size:11px}
-.computer-group li.unavailable{opacity:.55}
-.computer-group .tag{display:inline-block;margin-left:4px;padding:0 5px;border-radius:8px;background:var(--amber-soft);color:var(--amber);font-size:10px;font-weight:600}
-@media(max-width:700px){.computer-page{padding:0 16px 16px}.computer-groups{grid-template-columns:1fr}}
-
-/* Jev anywhere card on the computer control page */
-.anywhere-card{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel);margin-bottom:12px}
-.anywhere-card h2{display:flex;align-items:center;gap:6px;font-size:13px}
-.anywhere-card p{margin-top:2px;max-width:70ch}
-.anywhere-card kbd{font:600 11px var(--mono);padding:1px 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;background:var(--raised)}
 
 a.activity-button{display:grid;place-items:center;text-decoration:none;color:inherit}.chat-back .count{display:none}

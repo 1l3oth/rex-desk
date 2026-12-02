@@ -100,27 +100,27 @@ test('a new reply from another agent\'s chat is read with its name, one at a tim
 
   // The first reply's text comes last (it is fetched): the queue still keeps the order they came in.
   readOtherReply({ name: 'Maya', text: new Promise(resolve => setTimeout(() => resolve('**Done.** See [the page](https://x.dev) and `npm test`.'), 30)) });
-  readOtherReply({ name: 'Jev', text: 'Second reply.' });
+  readOtherReply({ name: 'Sora', text: 'Second reply.' });
   readOtherReply({ name: 'Maya', text: 'សួស្តី ខ្ញុំបានធ្វើរួចហើយ។' });
   await new Promise(resolve => setTimeout(resolve, 150));
-  assert.deepEqual(words(), ['Maya says: Done. See the page and npm test.', 'Jev says: Second reply.', 'Maya និយាយថា៖ សួស្តី ខ្ញុំបានធ្វើរួចហើយ។'], 'the name first, markdown and links cleaned like the open chat, in order');
+  assert.deepEqual(words(), ['Maya says: Done. See the page and npm test.', 'Sora says: Second reply.', 'Maya និយាយថា៖ សួស្តី ខ្ញុំបានធ្វើរួចហើយ។'], 'the name first, markdown and links cleaned like the open chat, in order');
   assert.deepEqual(spoken.map(([, lang]) => lang), ['en', 'en', 'km'], 'the name is said in the reply\'s own language');
 
   // Stop in the middle: what waits is dropped, and a later reply is still read.
   spoken.length = 0; hang = true;
-  readOtherReply({ name: 'Maya', text: 'A long reply.' }); readOtherReply({ name: 'Jev', text: 'Waiting behind it.' });
+  readOtherReply({ name: 'Maya', text: 'A long reply.' }); readOtherReply({ name: 'Sora', text: 'Waiting behind it.' });
   await settle(); assert.deepEqual(words(), ['Maya says: A long reply.'], 'one voice at a time: the next waits, it never cuts in');
   stopSpeaking(); hang = false; await settle();
   assert.deepEqual(words(), ['Maya says: A long reply.'], 'Stop empties the queue');
-  readOtherReply({ name: 'Jev', text: 'After the stop.' }); await settle();
-  assert.deepEqual(words(), ['Maya says: A long reply.', 'Jev says: After the stop.'], 'later replies are still read');
+  readOtherReply({ name: 'Sora', text: 'After the stop.' }); await settle();
+  assert.deepEqual(words(), ['Maya says: A long reply.', 'Sora says: After the stop.'], 'later replies are still read');
 
   // Microphone in use, then the switch off: nothing is said.
   spoken.length = 0;
   readOtherReply({ name: 'Maya', text: 'Not over the mic.', quiet: () => true }); await settle();
   const late = new Promise(resolve => setTimeout(() => resolve('Came after it was turned off.'), 20));
   readOtherReply({ name: 'Maya', text: late }); toggleReadAloud('run:x');
-  readOtherReply({ name: 'Jev', text: 'Off.' }); await new Promise(resolve => setTimeout(resolve, 60));
+  readOtherReply({ name: 'Sora', text: 'Off.' }); await new Promise(resolve => setTimeout(resolve, 60));
   assert.deepEqual(words(), [], 'quiet while the mic is in use; off is silent, also for a reply waiting in the queue');
 });
 

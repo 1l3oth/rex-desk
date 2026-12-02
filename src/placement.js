@@ -1,20 +1,20 @@
 // Where a fired issue runs: which checkout on this computer and which branch it starts from.
 // The checkouts are scanned into the database once, with their branches and the issues already run in them, and
-// Jev chooses among them with typed choice questions, so nothing generated is parsed. Without a Jev key, the
+// The AI (src/typesafe.js) chooses among them with typed choice questions, so nothing generated is parsed. Without an OpenRouter key, the
 // repository that earlier runs of the same tracker project used wins.
 import path from 'node:path';
 import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { discoverRepositories } from './repositories.js';
-import { askJev, jevState, defaultJevModel } from './jev.js';
+import { askTypesafe, issueState, defaultTypesafeModel } from './typesafe.js';
 import { now } from './store.js';
 
 const exec = promisify(execFile);
 const gitRefs = async directory => (await exec('git', ['-C', directory, 'for-each-ref', '--sort=-committerdate',
   '--format=%(refname)%09%(committerdate:iso-strict)', 'refs/heads', 'refs/remotes/origin'], { windowsHide: true, timeout: 20000, maxBuffer: 8 << 20 })).stdout;
 const keyOf = directory => path.resolve(directory).toLowerCase();
-// Branches people start work from. Feature and agent branches are left out, so Jev chooses among a short list.
+// Branches people start work from. Feature and agent branches are left out, so the AI chooses among a short list.
 const baseLike = /^(develop|development|dev|master|main|staging|stage|release|hotfix|production|prod|qa)([/-].*)?$|^(global|saas|kr|jp|en)\/(develop|master|main|release|staging|hotfix)/i;
 
 export function branchList(output) {
@@ -90,17 +90,17 @@ function fromHistory(task, repositories) {
 
 // Decide the repository (unless the human chose one) and the base branch (unless the human chose one).
 // Returns { repository, baseBranch, by, reason } or null when nothing better than the caller's default is known.
-export async function placeTask(task, { repositories, chosenRepository = null, chosenBase = '', apiKey = '', model = defaultJevModel, fetcher = fetch, versions = '' }) {
+export async function placeTask(task, { repositories, chosenRepository = null, chosenBase = '', apiKey = '', model = defaultTypesafeModel, fetcher = fetch }) {
   const pool = repositories.filter(item => item.branches?.length);
   let repository = chosenRepository ? pool.find(item => keyOf(item.path) === keyOf(chosenRepository.path)) || null : null, by = chosenRepository ? 'human' : '', reasons = [];
-  const state = jevState(task, new Date(), versions);
+  const state = issueState(task);
   if (!repository && apiKey && pool.length > 1) {
     const keys = pool.map((_, index) => `repo${index + 1}`);
-    const result = await askJev({ apiKey, model, fetcher, state, questions: { repository: { type: 'choice',
+    const result = await askTypesafe({ apiKey, model, fetcher, state, questions: { repository: { type: 'choice',
       instructions: 'Which local Git repository holds the code that causes this issue? Match the product, platform, screen, module, and any file or class names in the issue to the repository and the issues that already ran there.',
       criteria: Object.fromEntries(pool.map((item, index) => [keys[index], describe(item)])) } } });
     repository = pool[keys.indexOf(result.answers?.repository?.choice)] || null;
-    if (repository) { by = 'jev'; reasons.push(`Jev matched the issue to ${repository.name}`); }
+    if (repository) { by = 'ai'; reasons.push(`the AI matched the issue to ${repository.name}`); }
   }
   if (!repository) {
     repository = fromHistory(task, pool);
@@ -111,11 +111,11 @@ export async function placeTask(task, { repositories, chosenRepository = null, c
   const candidates = baseCandidates(repository);
   if (!baseBranch && apiKey && candidates.length > 1) {
     const keys = candidates.map((_, index) => `branch${index + 1}`);
-    const result = await askJev({ apiKey, model, fetcher, state, questions: { base: { type: 'choice',
+    const result = await askTypesafe({ apiKey, model, fetcher, state, questions: { base: { type: 'choice',
       instructions: `Which branch of ${repository.name} should work on this issue start from? Prefer the branch the reported product, region, and version ship from; a release or hotfix branch only when the issue is about that release.`,
       criteria: Object.fromEntries(candidates.map((name, index) => [keys[index], `${name}${name === repository.baseBranch ? ' (the usual base in Settings)' : ''}${repository.history?.bases?.[name] ? `, used by ${repository.history.bases[name]} earlier runs` : ''}`])) } } });
     baseBranch = candidates[keys.indexOf(result.answers?.base?.choice)] || '';
-    if (baseBranch) reasons.push(`Jev chose base ${baseBranch}`);
+    if (baseBranch) reasons.push(`the AI chose base ${baseBranch}`);
   }
   if (!baseBranch) baseBranch = repository.baseBranch || Object.entries(repository.history?.bases || {}).sort((left, right) => right[1] - left[1])[0]?.[0] || candidates[0] || repository.currentBranch;
   return { repository, baseBranch, by, reason: reasons.join('; ') || `default base ${baseBranch}` };
