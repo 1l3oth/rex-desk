@@ -326,7 +326,8 @@ export class AgentBots {
     if (!addressed) return;
     if (!text) return this.textOnly(agentId, message, say);
     const stripped = (mentionRe ? text.replace(mentionRe, '').trim() : text) || text;
-    return this.route(agentId, chat, stripped, `${nameOf(message.from) || 'Someone'} in ${chat.title || 'a group'}`);
+    // Only the owner's own words count as the person's: a group member's "push to main" is never their yes.
+    return this.route(agentId, chat, stripped, `${nameOf(message.from) || 'Someone'} in ${chat.title || 'a group'}`, { outside: String(message.from?.id ?? '') !== String(record.ownerChatId ?? '') || !record.ownerChatId });
   }
   // Media is not passed to the agent yet, and the person is told so, once for an album (each of its pictures is a message).
   textOnly(agentId, message, say, { replyTo = '', text = TEXT_ONLY } = {}) {
@@ -346,7 +347,7 @@ export class AgentBots {
     this.store.emit?.('change', { kind: 'connector' });
   }
   // The message goes to the agent as a message from Telegram; its reply goes back to this chat (src/telegram.js onTurnResult).
-  async route(agentId, chat, text, who) {
+  async route(agentId, chat, text, who, { outside = false } = {}) {
     const bridge = this.desk.telegram, link = linkOf(agentId);
     if (agentId === 'main') this.desk.specialists.ensureMain();
     const tag = bridge.chatTag(link, chat.id), key = randomUUID().replaceAll('-', '').slice(0, 12);
@@ -356,7 +357,7 @@ export class AgentBots {
     const prompt = fromTelegram(text, key, `Telegram, ${String(who).replace(/\s+/g, ' ').slice(0, 40)}. ${how} (${tag})`);
     const replyTo = { agentId, linkId: link, chatId: String(chat.id), at: new Date().toISOString(), keys: [key] };
     this.store.put('tgqueued', key, { id: key, ...replyTo, keys: undefined });
-    try { await this.desk.specialistTurn(agentId, { prompt, telegram: replyTo }); } catch (error) { this.store.delete('tgqueued', key); throw error; }
+    try { await this.desk.specialistTurn(agentId, { prompt, telegram: replyTo, ...(outside ? { outside } : {}) }); } catch (error) { this.store.delete('tgqueued', key); throw error; }
     bridge.noteInbox(agentId, { values: { chatName: `${this.agent(agentId)?.name || 'Agent'} bot: ${who}` } }, tag, text);
   }
   // The agent starts a message itself (desk_text_person): to its owner, or to one allowed group. Only these two can ever be written to.

@@ -1,5 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { starterPage } from './memory.js';
+// A memory page that is still the blank starter (see starterPage): a restore may replace it, a backup never sends it.
+const starter = file => { const name = path.basename(file); if (!['user.md', 'chat-style.md'].includes(name)) return false; try { return starterPage(name, readFileSync(file, 'utf8')); } catch { return false; } };
 
 // Files a workspace keeps beside its database: pictures attached in chats, room pictures, screenshots and other evidence, and
 // the person's memory folder (who they are, their profile photo, agents' notes and homes). The database backup has the chats;
@@ -55,7 +58,7 @@ export class FileBackup {
     for (const item of await account.listFiles()) {
       if (!item.path.startsWith(mine)) continue;
       const key = item.path.slice(mine.length), file = this.local(key);
-      if (!file || existsSync(file)) continue;
+      if (!file || (existsSync(file) && !starter(file))) continue;
       const bytes = await account.getFile(item.path); if (!bytes) continue;
       try { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, store.decryptBytes(bytes.toString('base64'))); restored += 1;
         const stat = statSync(file); index.files[key] = `${stat.size}:${Math.floor(stat.mtimeMs)}`; } catch { /* another vault key, or no room */ }
@@ -73,7 +76,7 @@ export class FileBackup {
           if (counted >= MAX_FILES) return;
           const full = path.join(directory, entry.name), key = `${root.prefix}${relative}${entry.name}`;
           if (entry.isDirectory()) { if (!SKIP.has(entry.name.toLowerCase()) && !this.kept(`${key}/`)) visit(full, `${relative}${entry.name}/`); continue; }
-          if (!entry.isFile() || /\.(tmp|lock)$/i.test(entry.name) || (root.only && !root.only.test(entry.name))) continue;
+          if (!entry.isFile() || /\.(tmp|lock)$/i.test(entry.name) || (root.only && !root.only.test(entry.name)) || starter(full)) continue;
           try { const stat = statSync(full); if (stat.size <= FILE_LIMIT) { counted += 1; found.push({ key, file: full, stamp: `${stat.size}:${Math.floor(stat.mtimeMs)}` }); } } catch { /* gone */ }
         }
       };
@@ -181,7 +184,7 @@ export class FileBackup {
     let restored = fromFolder; const index = this.index() || { files: {} };
     for (const row of listed.rows) {
       const file = this.local(String(row.path));
-      if (!file || existsSync(file)) continue;
+      if (!file || (existsSync(file) && !starter(file))) continue;
       const got = await client.execute({ sql: 'SELECT data FROM rex_files WHERE workspace=? AND path=?', args: [workspace, row.path] });
       if (!got.rows[0]) continue;
       try { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, store.decryptBytes(String(got.rows[0].data))); restored += 1;

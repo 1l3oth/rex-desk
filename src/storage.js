@@ -219,6 +219,8 @@ export class Storage {
       const kinds = CHAT_KINDS.map(() => '?').join(',');
       removed = Number(this.store.db.prepare(`DELETE FROM events WHERE created_at < ? AND kind IN (${kinds})`).run(before, ...CHAT_KINDS).changes) || 0;
       if (cloud?.enabled) cloud.enqueue(`DELETE FROM rex_events WHERE workspace=? AND created_at < ? AND kind IN (${kinds})`, [cloud.workspace, before, ...CHAT_KINDS]);
+      // The agents' shared chats in the cloud keep no more history than that either.
+      if (cloud?.enabled) cloud.enqueue(`DELETE FROM rex_chat WHERE workspace=? AND created_at < ? AND kind IN (${kinds})`, [cloud.workspace, before, ...CHAT_KINDS]);
     });
     if (removed) { cloud?.schedule?.(); this.forget(); }
     return { removed, before };

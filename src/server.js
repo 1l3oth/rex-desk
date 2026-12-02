@@ -1,4 +1,5 @@
 import { watchStalls, doing } from './stall-watch.js';
+import { openDefault } from './open-default.js';
 import { aiProvider } from './codex.js';
 import { agyCommand } from './antigravity.js';
 import http from 'node:http';
@@ -1457,9 +1458,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const target = String((await body(request)).path || '');
         if (!/^\/(files|jev)(?:[#?].*)?$/.test(target)) return json(response, 400, { error: 'Only Rex Desk pages open this way.' });
         const address = `http://127.0.0.1:${request.socket.localPort}${target}`;
-        const [command, args] = process.platform === 'win32' ? ['cmd.exe', ['/c', 'start', '""', address.replace(/&/g, '^&')]] : process.platform === 'darwin' ? ['open', [address]] : ['xdg-open', [address]];
-        spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-        return json(response, 200, { opened: true });
+        // Never through cmd.exe: a | or & in the address would run as a command (see open-default.js).
+        return json(response, 200, openDefault(address, { url: true }));
       }
       if (url.pathname === '/api/files/open' && request.method === 'GET') return json(response, 200, await desk.files.openFetched(url.searchParams.get('path'), url.searchParams.get('run') || '', url.searchParams.get('room') || ''));
       if (url.pathname === '/api/files/raw' && request.method === 'GET') {

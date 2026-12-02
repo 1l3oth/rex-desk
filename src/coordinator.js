@@ -267,6 +267,22 @@ const LOOP_REST = 10 * 60000;
 // The greeting a new agent chat starts with (public/chat-agents.js sends it with greeting: true). Replayed in a handoff it made
 // the new session introduce itself again instead of answering, so handoffs leave it out. The flag, not the words, marks it.
 const isGreeting = event => event.kind === 'human-message' && event.greeting === true;
+// What one message of the person says about publishing: 'direct' (push straight, no pull request), 'pr', 'no' (they said not to,
+// or not yet), or '' when it says nothing about it. A "no" anywhere wins, so "don't push to main" is never read as "push to main".
+const publishWords = /\b(pr|prs|pull request|push|publish)\b/i;
+const publishNo = [
+  /\b(don'?t|do not|dont|never|not|no need to|needn'?t|stop|hold off( on)?|wait (to|before|with)|cancel|shouldn'?t|should not|must not|mustn'?t|won'?t|will not|can'?t|cannot|avoid|refrain from)\b[^.!?\n]{0,30}\b(push|publish|pr|prs|pull request|merge)/i,
+  /\b(no|not a|without a?)\s*(pr|pull request|push)\b[^.!?\n]{0,15}\b(yet|for now|now|today)\b/i,
+  /\bthere('?s| is| are) no (pr|pull request)/i,
+  /\b(no|nope|not)\s+(push|pushing|publish|publishing)\b/i,
+];
+const publishDirect = /\b(no (need (for |of )?)?(a )?pr|without (a )?(pr|pull request)|no pull request|push (it )?(straight|directly|direct)|direct push|push (it )?(in)?to (main|master|develop|release|global\/\S+))\b/i;
+export function publishIntent(text) {
+  const said = String(text || '');
+  if (!publishWords.test(said)) return '';
+  if (publishNo.some(pattern => pattern.test(said))) return 'no';
+  return publishDirect.test(said) ? 'direct' : 'pr';
+}
 export class Desk {
   constructor(store, { root, runnerFactory, fetcher, agentCommand, jevFetcher, namingFetcher, namingCommand, queryModel, imageFetcher = fetch, memoryDirectory, peerTransport, tailscale, netFetcher, netJudge, toolbox, ownRuntime = false, diskWatch = false, threadHere, webAccount } = {}) {
     this.threadHere = threadHere; this.store = store; this.root = root; this.runnerFactory = runnerFactory; this.namingFetcher = namingFetcher; this.namingCommand = namingCommand; this.imageFetcher = imageFetcher;
@@ -827,15 +843,15 @@ export class Desk {
     // One that comes while the run waits to start queues behind it, so the first is not replaced.
     const busy = this.live.has(runId) || Boolean(picked.echoed && run.state === 'queued');
     if (spoken) {
-      if (busy) { const current = this.store.get('run', runId); this.store.put('run', runId, { ...current, ...runOptions({ provider: current.provider, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode }, this.store), ...(picked.model ? { modelPicked: true } : {}), queued: [...(current.queued || []), spoken], ...this.sentMark(runId, picked.sendId), updatedAt: now() }); if (!picked.echoed) this.store.event(runId, 'human-message', { text: line, via: 'voice', queued: true }, true); return { queued: true }; }
-      if (!picked.echoed) this.store.event(runId, 'human-message', { text: line, via: 'voice' }, true);
+      if (busy) { const current = this.store.get('run', runId); this.store.put('run', runId, { ...current, ...runOptions({ provider: current.provider, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode }, this.store), ...(picked.model ? { modelPicked: true } : {}), queued: [...(current.queued || []), spoken], ...this.sentMark(runId, picked.sendId), updatedAt: now() }); if (!picked.echoed) this.store.event(runId, 'human-message', { text: line, via: 'voice', queued: true, ...(picked.outside ? { outside: true } : {}) }, true); return { queued: true }; }
+      if (!picked.echoed) this.store.event(runId, 'human-message', { text: line, via: 'voice', ...(picked.outside ? { outside: true } : {}) }, true);
       await this.resume(runId, { provider: picked.provider || run.provider, prompt: spoken, silent: true, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode, sendId: picked.sendId });
       return { sent: true };
     }
     if (busy) {
       this.store.put('run', runId, { ...run, ...runOptions({ provider: run.provider, model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode }, this.store), ...(picked.model ? { modelPicked: true } : {}), queued: [...(run.queued || []), skillCall(line, line.startsWith('/') ? this.slashTools(run) : null)], ...this.sentMark(runId, picked.sendId), updatedAt: now() });
       // A message typed on another computer is already in the shared chat: the agent gets it, the chat does not show it twice.
-      if (!picked.echoed) this.store.event(runId, 'human-message', { text: hideTelegramTag(line), via: 'rex', queued: true }, true);
+      if (!picked.echoed) this.store.event(runId, 'human-message', { text: hideTelegramTag(line), via: 'rex', queued: true, ...(picked.outside ? { outside: true } : {}) }, true);
       return { queued: true };
     }
     await this.resume(runId, { provider: picked.provider || run.provider, prompt: text, silent: Boolean(picked.echoed), model: picked.model, effort: picked.effort, permissionMode: picked.permissionMode, sendId: picked.sendId });
@@ -952,7 +968,7 @@ export class Desk {
     if (this.store.list('run').some(run => run.role === 'coordinator' && (!run.main || run.computer === thisComputer()) && !terminalStates.has(run.state))) throw new Error('The main agent is already running. Talk to it in its chat.');
     const run = { id: id(), role: 'coordinator', main: true, computer: thisComputer(), title: 'Rex Agent', provider: aiProvider(picked.provider || this.store.get('specialist', 'main')?.provider || this.store.config().provider), state: 'queued', phase: 'queued', createdAt: now(), taskIds: [], prompt: String(prompt).trim().slice(0, 4000), execution: 'headless', ...(telegram ? { replyTo: telegram } : {}), ...runOptions({ ...picked, provider: picked.provider || this.store.get('specialist', 'main')?.provider || this.store.config().provider }, this.store) };
     this.store.put('run', run.id, run);
-    if (run.prompt) this.store.event(run.id, 'human-message', { text: hideTelegramTag(run.prompt), via: 'rex' }, true);
+    if (run.prompt) this.store.event(run.id, 'human-message', { text: hideTelegramTag(run.prompt), via: 'rex', ...(picked.outside ? { outside: true } : {}) }, true);
     void this.drain(); return this.run(run.id);
   }
   // The main agent adds a project folder the person named: it becomes a source repository in Settings and a project in memory, so it can get its own agent.
@@ -2167,16 +2183,17 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
   }
   // One turn in an agent's own session: a group chat message, or anything else that needs the agent. The session is made the first time and kept after that.
   // shown: what the chat shows for this message instead of the prompt (a clone's long instructions show as one line, L199).
-  async specialistTurn(agentId, { prompt, roomId = '', messageId = '', quiet = false, greeting = false, telegram, shown = '' }) {
+  // outside: the words are not the person's own (an outside A2A agent, or someone other than the owner on Telegram), so they never count as their yes.
+  async specialistTurn(agentId, { prompt, roomId = '', messageId = '', quiet = false, greeting = false, telegram, outside = false, shown = '' }) {
     const agent = this.specialists.get(agentId), turn = roomId ? { roomId, messageId } : null;
     this.projectRules.guard(agent);
     // Every agent has a personal chat with the person and its own session in each group chat. A group chat never sees what was said
     // in another one: one shared session made agents carry one room's talk into the next, and a reply could land in the wrong room.
     if (!roomId && agent.kind === 'main') {
       const main = latestLocalMain(this.store.list('run'));
-      if (!main) return this.startMain({ prompt, telegram });
-      if (this.live.has(main.id)) { await this.say(main.id, prompt, {}, { raw: true }); return main; }
-      await this.resume(main.id, { prompt, silent: true, telegram }); return this.run(main.id);
+      if (!main) return this.startMain({ prompt, telegram, ...(outside ? { outside } : {}) });
+      if (this.live.has(main.id)) { await this.say(main.id, prompt, outside ? { outside } : {}, { raw: true }); return main; }
+      await this.resume(main.id, { prompt, silent: true, telegram, ...(outside ? { outside } : {}) }); return this.run(main.id);
     }
     const runId = roomId ? agent.roomRuns?.[roomId] : agent.runId, run = runId ? this.store.get('run', runId) : null;
     if (!run) {
@@ -2186,7 +2203,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
         title: roomId ? `${agent.name} · ${this.rooms.room(roomId)?.name || 'group chat'}` : agent.name, provider: aiProvider(agent.provider || this.store.config().provider), state: 'queued', phase: 'queued', createdAt: now(), execution: 'headless', cwd: !roomId && agent.shadowOf && agent.shadowFolder && existsSync(agent.shadowFolder) ? agent.shadowFolder : home,
         projectPath: this.specialists.folder(agent), repositoryId: agent.repositoryId || '', instructions: prompt, taskIds: [], roomTurn: turn, ...(model ? { model } : {}), cardModel: model, ...(telegram ? { replyTo: telegram } : {}) };
       this.store.put('run', created.id, created); const fresh = this.specialists.get(agentId); this.store.put('specialist', agent.id, roomId ? { ...fresh, roomRuns: { ...(fresh.roomRuns || {}), [roomId]: created.id } } : { ...fresh, runId: created.id });
-      if (!roomId && !quiet) this.store.event(created.id, 'human-message', { text: hideTelegramTag(String(shown || prompt).trim()), via: 'rex', ...(greeting ? { greeting: true } : {}) }, true);
+      if (!roomId && !quiet) this.store.event(created.id, 'human-message', { text: hideTelegramTag(String(shown || prompt).trim()), via: 'rex', ...(greeting ? { greeting: true } : {}), ...(outside ? { outside: true } : {}) }, true);
       void this.drain(); return created;
     }
     // A message handed over mid-turn starts a new room reply: what was already posted for the earlier message is not posted again for it.
@@ -2195,12 +2212,12 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (this.live.has(run.id)) {
       // Its reply target is noted beside the queue before the prompt joins it, so a hand-over never takes the prompt without it.
       if (turn) { const current = this.store.get('run', run.id); this.store.put('run', run.id, { ...current, queuedRooms: [...(current.queuedRooms || []), { entry: String(prompt).trim(), ...turn }] }); }
-      if (shown && !roomId && !quiet) { this.store.event(run.id, 'human-message', { text: String(shown).trim(), via: 'rex', queued: true }, true); await this.say(run.id, prompt, { echoed: true }, { raw: true }); return run; }
-      await this.say(run.id, prompt, {}, { raw: true }); return run;
+      if (shown && !roomId && !quiet) { this.store.event(run.id, 'human-message', { text: String(shown).trim(), via: 'rex', queued: true }, true); await this.say(run.id, prompt, { echoed: true, ...(outside ? { outside } : {}) }, { raw: true }); return run; }
+      await this.say(run.id, prompt, outside ? { outside } : {}, { raw: true }); return run;
     }
     if (shown && !roomId && !quiet) { this.store.event(run.id, 'human-message', { text: String(shown).trim(), via: 'rex' }, true); await this.resume(run.id, { provider: agent.provider, prompt, silent: true, greeting, telegram }); return this.run(run.id); }
     // The card's model reaches the chat at the turn start (Specialists.syncRuns), so a model picked in the chat itself stays.
-    await this.resume(run.id, { provider: agent.provider, prompt, silent: Boolean(roomId) || quiet, roomTurn: turn, greeting, telegram }); return this.run(run.id);
+    await this.resume(run.id, { provider: agent.provider, prompt, silent: Boolean(roomId) || quiet, roomTurn: turn, greeting, telegram, ...(outside ? { outside } : {}) }); return this.run(run.id);
   }
   // A manager's team session: where reports and questions from the agents it gave tasks to land, and it acts on them. It is a
   // session of its own (like a room session, with no room), so the person's chat with the manager stays free and quiet.
@@ -2708,13 +2725,13 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     // A fresh start that failed kept its messages (first one first): the next send, or Resume, takes them all in one turn.
     // They move from the queue to the saved batch in one write, so a Rex Desk that closes during the retry still has them.
     if (run.freshRetry && !starting) {
-      if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex' }, true);
+      if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(picked.outside ? { outside: true } : {}) }, true);
       prompt = [...(run.queued || []), String(prompt).trim()].filter(Boolean).join('\n'); silent = true;
       this.patchRun(runId, { queued: [], freshRetry: undefined, threadUnchecked: undefined, freshBatch: [prompt], ...this.sentMark(runId, sendId) }); run = this.run(runId);
     }
     const away = starting ? null : idle || this.sessionAway(run, provider);
     if (starting || away) {
-      if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(starting ? { queued: true } : {}) }, true);
+      if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(starting ? { queued: true } : {}), ...(picked.outside ? { outside: true } : {}) }, true);
       // A room message keeps its reply target beside its queue entry (roomTargets), so the reply still goes to that room; a Telegram
       // one keeps its [Telegram #id] mark, which carries its chat (telegram.batchReplyTo).
       if (starting) { const entry = String(prompt).trim(), waiting = this.run(runId); if (entry) this.patchRun(runId, { queued: [...(waiting.queued || []), entry], ...(roomTurn?.roomId ? { queuedRooms: [...(waiting.queuedRooms || []), { entry, roomId: roomTurn.roomId, messageId: roomTurn.messageId }] } : {}), ...this.sentMark(runId, sendId) }); return this.run(runId); }
@@ -2739,7 +2756,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     const carriedTokens = carried ? Math.round(carried.length / 4) : 0;
     if (!sameProvider) this.store.event(runId, 'provider-switch', { text: `Switched from ${providerLabel(run.provider)} to ${providerLabel(provider)}. The earlier conversation was handed over.`, from: run.provider, to: provider, ...(carriedTokens ? { usage: { input: carriedTokens } } : {}) }, true);
     // The follow-up is part of the conversation: it shows in the chat the moment it is sent.
-    if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(greeting ? { greeting: true } : {}) }, true);
+    if (String(prompt).trim() && !silent) this.store.event(runId, 'human-message', { text: hideTelegramTag(keepLines(prompt)), via: 'rex', ...(greeting ? { greeting: true } : {}), ...(picked.outside ? { outside: true } : {}) }, true);
     // After /clear the next message starts a fresh session that reads the handoff; the message itself goes in as it is.
     // The saved fresh-start batch is this prompt: it leaves the run in the same write that queues the agent with it.
     const batchDone = { ...(run.freshBatch ? { freshBatch: undefined } : {}), ...this.sentMark(runId, sendId) };
@@ -3002,13 +3019,19 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (roomId) {
       const agentId = run.roomAgent || run.specialistId || ''; const agent = agentId && agentId !== 'main' ? this.store.get('specialist', agentId) : null;
       const toAgent = item => item.to.includes(agentId) || (agent && item.to.includes(agent.slug)) || (agent && new RegExp(`@${agent.slug}\\b`, 'i').test(item.text));
-      return this.rooms.messages(roomId).filter(item => item.from.type === 'human' && Date.parse(item.at) >= since && toAgent(item)).map(item => item.text);
+      // A Telegram member's words in a synced group are not the person's, unless that member is the bot's owner.
+      const owner = item => !item.telegramSender || (String(item.telegramSender.id || '') !== '' && String(item.telegramSender.id) === String(this.agentBots?.record?.(item.telegramSender.agentId)?.ownerChatId ?? ''));
+      return this.rooms.messages(roomId).filter(item => item.from.type === 'human' && owner(item) && Date.parse(item.at) >= since && toAgent(item)).map(item => item.text);
     }
-    return this.store.events(run.id, { visible: true, limit: 200 }).filter(event => event.kind === 'human-message' && Date.parse(event.createdAt) >= since).map(event => String(event.text || ''));
+    // outside: written by an outside A2A agent or a Telegram member who is not the owner, so it is never the person's yes.
+    return this.store.events(run.id, { visible: true, limit: 200 }).filter(event => event.kind === 'human-message' && !event.outside && Date.parse(event.createdAt) >= since).map(event => String(event.text || ''));
   }
-  personAskedToPublish(run) { return this.recentAsks(run).some(text => /\b(pr|pull request|push|publish)\b/i.test(text)); }
+  // The person's latest word on publishing in the last half hour decides; a later message about something else ("WTF?") does not undo it.
+  // "No", "not yet", "never push to main" or "there is no PR" is never read as a yes: then the agent asks.
+  publishAsk(run) { const said = this.recentAsks(run).filter(text => publishWords.test(text)).at(-1); return said ? publishIntent(said) : ''; }
+  personAskedToPublish(run) { return ['pr', 'direct'].includes(this.publishAsk(run)); }
   // "No PR", "push to main", "push it directly": the person wants the commits on the branch itself, without a pull request.
-  personAskedDirect(run) { return this.recentAsks(run).some(text => /\b(no (need (for |of )?)?(a )?pr|without (a )?(pr|pull request)|no pull request|push (it )?(straight|directly|direct)|direct push|push (it )?(in)?to (main|master|develop|release|global\/\S+))\b/i.test(text)); }
+  personAskedDirect(run) { return this.publishAsk(run) === 'direct'; }
   // Work done in a group chat lives in a worktree the agent made, not in a Rex Desk run. To publish it, Rex Desk makes a run for that
   // worktree and branch (marked as work from the room), so the push and the pull request go through the same route as every other run.
   async adoptRoomWork(runId, { worktree, taskId = '', targetBranch = '' } = {}) {

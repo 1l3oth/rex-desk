@@ -120,7 +120,8 @@ async function start() {
     languageSelect.value = recall('jev-language') || computer.control?.language || 'en';
     state.voice = Boolean(computer.voice?.installed); state.ready = true;
     status(state.voice ? t('Press the microphone or type a command.') : t('Type a command. Voice can be installed in Rex Desk → Settings → Jev and voice.'));
-    if (params.has('text')) { input.value = params.get('text'); void perform(input.value); }
+    // A link only fills the box: any web page can open /jev?text=..., so the command runs only when the person presses Enter.
+    if (params.has('text')) { input.value = params.get('text'); input.focus(); status(t('Press Enter to run this command.')); }
     else if (params.has('listen') && state.voice) void listen();
     else input.focus();
   } catch (error) {

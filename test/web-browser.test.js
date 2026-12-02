@@ -63,3 +63,24 @@ test('a real browser opens the fake public site, but its links, redirects, scrip
     assert.deepEqual(hits, [], 'nothing the page did reached this computer');
   } finally { await browsers.closeAll(); secret.close(); shop.close(); }
 });
+
+test('a web task started before Chromium finishes downloading shows a plain EN/KM message, and a later try still works', async () => {
+  let calls = 0;
+  const launcher = { launchPersistentContext: async () => {
+    calls += 1;
+    if (calls === 1) throw new Error("browserType.launchPersistentContext: Executable doesn't exist at C:\\ms-playwright\\chromium\\chrome.exe\nLooks like Playwright was just installed or updated. Please run the following command to download new browsers:\n    npx playwright install");
+    const page = { url: () => 'about:blank', evaluate: async () => ({ title: 'Ready', text: 'ok', items: [] }), on: () => {} };
+    return { pages: () => [page], newPage: async () => page, route: async () => {}, routeWebSocket: async () => {}, on: () => {}, close: async () => {} };
+  } };
+  const browsers = new WebBrowsers({ directory: temporary('web-setup'), lookup: async () => [{ address: '93.184.216.34' }], launcher });
+  await assert.rejects(browsers.view('run-x'), error => {
+    assert.match(error.message, /still setting up its web browser/, 'plain English, not the raw Playwright error');
+    assert.doesNotMatch(error.message, /playwright install|Executable doesn't exist/i, 'the raw install error is hidden');
+    assert.match(error.message, /Rex Desk កំពុងរៀបចំ/, 'Khmer message included');
+    return true;
+  });
+  // The failed start was not cached: once the download is done, the next try opens the page.
+  const ready = await browsers.view('run-x');
+  assert.equal(ready.title, 'Ready');
+  assert.equal(calls, 2);
+});
