@@ -35,14 +35,14 @@ test('stay signed in on Windows seals through the app program, and a key sealed 
     return data.subarray(7);
   };
   const root = mkdtempSync(path.join(os.tmpdir(), 'rex-desk-dpapi-'));
-  const dpapi = createDpapi({ program: 'C:\Rex Desk\rex-desk.exe', run });
+  const dpapi = createDpapi({ program: 'C:\\Rex Desk\\rex-desk.exe', run });
   const first = new Accounts(root, { platform: 'win32', dpapi });
   assert.equal(first.canRemember, true);
   const { entry, vaultKey } = first.create('win@example.com', 'correct horse battery');
   await first.remember(entry.id, vaultKey);
   const back = await new Accounts(root, { platform: 'win32', dpapi }).rememberedSession();
   assert.ok(back.vaultKey.equals(vaultKey), 'a restart opens the same key');
-  assert.ok(calls.every(([program]) => program === 'C:\Rex Desk\rex-desk.exe'), 'never powershell.exe');
+  assert.ok(calls.every(([program]) => program === 'C:\\Rex Desk\\rex-desk.exe'), 'never powershell.exe');
   // A run from a checkout has no program: it keeps the choice (does not forget it) and starts at the sign-in.
   const checkout = new Accounts(root, { platform: 'win32', dpapi: null });
   assert.equal(checkout.canRemember, false);

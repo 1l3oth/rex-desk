@@ -65,7 +65,8 @@ test('the AI chooses the repository and base branch; without a key, the reposito
 });
 
 test('a fired issue with no repository picked is placed by the AI, and a checkout not in Settings is added', async () => {
-  const parent = temporary('place'), web = await checkout(parent, 'flow-web', ['develop']), desktop = await checkout(parent, 'flow-desktop', ['master', 'release/2.0']);
+  const parent = temporary('place'), web = await checkout(parent, 'flow-web', ['develop']);
+  await checkout(parent, 'flow-desktop', ['master', 'release/2.0']);
   const store = new Store(path.join(temporary('place-store'), 'data'));
   store.saveConfig({ ...defaults, repositories: [{ id: 'web', name: 'flow-web', path: web, baseBranch: 'develop', targetBranch: 'develop' }] }); store.put('secret', 'openrouter', store.encrypt('or-key'));
   store.put('task', 'task-1', { id: 'task-1', title: 'Desktop tray icon disappears', taskNumber: '501', externalId: '501', source: 'morningmate', projectName: 'Desktop QA', repositoryId: 'web', active: true, createdAt: now() });

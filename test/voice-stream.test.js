@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { scribeWsUrl, toPcm16, base64Of, audioChunkMessage, commitMessage, parseScribeMessage, VoiceStream } from '../public/voice-stream.js';
+import { scribeWsUrl, toPcm16, audioChunkMessage, commitMessage, parseScribeMessage, VoiceStream } from '../public/voice-stream.js';
 import { mintScribeToken } from '../src/cloud-voice-stream.js';
 
 test('the realtime URL carries the token, pcm_16000, manual commit, and the Khmer language code', () => {

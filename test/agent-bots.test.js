@@ -182,7 +182,7 @@ test('room sync: a message that came from Telegram is not sent back, a room repl
   await agentBots.mirrorRoomMessage({ id: 'm1', roomId: 'r1', from: { type: 'telegram', label: 'Sam' }, text: 'hi', telegram: { groupId: '-100123' } });
   await agentBots.mirrorRoomMessage({ id: 'm2', roomId: 'r1', from: { type: 'system' }, text: 'Ann joined' });
   assert.equal(sent.length, before);
-  await agentBots.mirrorRoomMessage({ id: 'm3', roomId: 'r1', from: { type: 'agent', id: 'a1', label: 'Ann' }, text: 'Build is green.\nAttached files (read them from these paths):\n- D:\secret\notes.txt' });
+  await agentBots.mirrorRoomMessage({ id: 'm3', roomId: 'r1', from: { type: 'agent', id: 'a1', label: 'Ann' }, text: 'Build is green.\nAttached files (read them from these paths):\n- D:\\secret\\notes.txt' });
   assert.equal(sent.length, before + 1); assert.equal(sent.at(-1).chat_id, '-100123');
   assert.match(sent.at(-1).text, /^Ann:\nBuild is green\./); assert.doesNotMatch(sent.at(-1).text, /secret/);
   const events = []; store.event = (...args) => events.push(args);

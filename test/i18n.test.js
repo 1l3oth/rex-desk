@@ -55,8 +55,8 @@ for (const { code } of LANGUAGES.filter(language => language.code !== 'en')) {
       if (typeof translated !== 'string' || !translated.trim()) problems.push(`${english}: empty`);
       else {
         if (holes(english) !== holes(translated)) problems.push(`${english}: values ${holes(english) || '-'} become ${holes(translated) || '-'}`);
-        if (/[\u200B\u200C\u200D\u2060]/.test(translated)) problems.push(`${english}: has a zero-width space (the browser breaks lines by itself)`);
-        if (translated !== translated.trim() || /  /.test(translated)) problems.push(`${english}: extra spaces`);
+        if (/\u200B|\u200C|\u200D|\u2060/.test(translated)) problems.push(`${english}: has a zero-width space (the browser breaks lines by itself)`);
+        if (translated !== translated.trim() || / {2}/.test(translated)) problems.push(`${english}: extra spaces`);
         if (english !== english.replace(/\s+/g, ' ').trim()) problems.push(`${english}: the English key has extra spaces`);
       }
     }

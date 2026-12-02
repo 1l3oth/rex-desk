@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Store, defaults, now } from '../src/store.js';
 import { Sources, normalizeTask, taskAssignees, postContent, matchesTaskStatus, accountList } from '../src/providers.js';
-import { Desk, validateAnswer } from '../src/coordinator.js';
+import { Desk } from '../src/coordinator.js';
 import { git, createWorktree, slug, fingerprint } from '../src/processes.js';
 import { createApp } from '../src/server.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -13,7 +13,6 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
-const settle = () => new Promise(resolve => setTimeout(resolve, 80));
 const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 const source = { id: 'source-1', name: 'Morningmate', type: 'morningmate', baseUrl: 'https://api.morningmate.com', projectIds: ['317938'], repositoryId: 'repository-1', userId: 'rex@example.com', statusMap: {} };
 const jsonResponse = data => new Response(JSON.stringify({ success: true, data }), { headers: { 'Content-Type': 'application/json' } });

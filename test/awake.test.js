@@ -8,7 +8,7 @@ const fakeSpawner = () => {
   const spawner = (file, args) => { const child = new EventEmitter(); child.killed = false; child.kill = () => { child.killed = true; child.emit('exit', 0); }; started.push({ file, args, child }); return child; };
   return { started, spawner };
 };
-const program = 'C:\Program Files\Rex Desk\rex-desk.exe';
+const program = 'C:\\Program Files\\Rex Desk\\rex-desk.exe';
 
 test('holds the computer awake once through the app program, never PowerShell, and lets go when told', () => {
   const { started, spawner } = fakeSpawner(), awake = new Awake({ platform: 'win32', spawner, ownerPid: 4242, program });

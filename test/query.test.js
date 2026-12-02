@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Store, defaults, now } from '../src/store.js';
+import { Store, defaults } from '../src/store.js';
 import { parseIntent, matchesIntent, TrackerQuery } from '../src/query.js';
 import { weeklyReport, thisWeek } from '../src/report.js';
 

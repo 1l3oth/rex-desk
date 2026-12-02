@@ -24,15 +24,6 @@ function makeDesk({ aiAnswers = null, groups = [] } = {}) {
   records.set('secret:connector:bugs', JSON.stringify({ botToken: 'TKN', botUsername: 'rexbugbot', botId: 999, groups, reportAt: '09:00' }));
 
   const calls = [];
-  const fetcher = async (url, options) => {
-    const body = options?.body ? JSON.parse(options.body) : {};
-    const method = String(url).split('/').pop();
-    calls.push({ method, body });
-    if (method === 'getChatMember') return reply({ ok: true, result: { status: 'member' } });
-    if (method === 'sendMessage') return reply({ ok: true, result: { message_id: 7000 + calls.length } });
-    return reply({ ok: true, result: {} });
-  };
-  const reply = data => ({ ok: true, json: async () => data });
 
   const aiFetcher = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ model: 'typesafe', answers: aiAnswers || { kind: { choice: 'bug' }, severity: { score: 3 } } }) });
   const createdTasks = [];
@@ -243,7 +234,7 @@ test('approve: a queued bug becomes a task for the App Agent and leaves the hidd
 });
 
 test('the bug bot stays with its agent by id: renaming that agent changes nothing', async () => {
-  const { desk, store, calls } = makeDesk({ groups: [{ id: '-100' }] });
+  const { desk, store } = makeDesk({ groups: [{ id: '-100' }] });
   store.put('specialist', 'app', { id: 'app', name: 'RexDesk_App_Agent' });
   const bot = new BugBot(desk, { fetcher: async () => ({ json: async () => ({ ok: true, result: { id: 5, username: 'bugs_bot' } }) }) });
   await bot.connect('111111:AAAAAAAAAAAAAAAAAAAAAAAA');

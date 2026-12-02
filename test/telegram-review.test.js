@@ -59,7 +59,7 @@ test('a bot has one use: every setup refuses a bot another one holds, even with 
 });
 
 test('a bot has one use: the same use can set its own bot again, and two setups at once cannot both get one bot', async () => {
-  const { app, setUp, close } = await desk('again');
+  const { setUp, close } = await desk('again');
   try {
     for (const [use, id] of [['personal', 600001], ['bugs', 600002], ['agent', 600003]]) for (const letter of ['A', 'B']) assert.equal((await setUp[use](token(id, letter))).status, 200, `${use} again`);
     assert.equal((await setUp.agent(token(600003), 'dev')).status, 400, 'another agent');

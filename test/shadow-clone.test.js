@@ -452,7 +452,7 @@ test('a clone chat shows one plain line about its task, not the long instruction
     const made = await desk.shadow.clone(agent.id, task.id); await idle(desk);
     const clone = store.get('specialist', made.clone), said = store.events(clone.runId, { visible: true }).filter(event => event.kind === 'human-message');
     assert.equal(said.length, 1);
-    assert.match(said[0].text, new RegExp(`^Work on #${task.taskNumber} Checkout total is wrong, from the .+ step\.$`));
+    assert.match(said[0].text, new RegExp(`^Work on #${task.taskNumber} Checkout total is wrong, from the .+ step\\.$`));
     assert.ok(said[0].text.length < 120, 'one short line');
     assert.equal(store.get('run', clone.runId).instructions.length > 400, true, 'the clone itself gets the full instructions');
     assert.ok(turns.some(turn => String(turn).includes('desk_learn')) || store.get('run', clone.runId).instructions.includes('desk_learn'));

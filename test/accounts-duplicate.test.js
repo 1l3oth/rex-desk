@@ -42,7 +42,7 @@ test('an added account that was never signed in shows, with Sign in, and is not 
 });
 
 test('an added folder signed in to the same account as the main one still shows, says which row it matches, and can be removed', async () => {
-  const { agents, home, folder } = setup({ main: 'me@example.com', 'info-vbuildcc-gmail-com': 'me@example.com' });
+  const { agents, folder } = setup({ main: 'me@example.com', 'info-vbuildcc-gmail-com': 'me@example.com' });
   const list = await rows(agents), row = find(list, folder('info-vbuildcc-gmail-com'));
   assert.ok(row, 'not hidden any more');
   assert.deepEqual([row.sameAs.profile, row.sameAs.account], ['', 'me@example.com'], 'the same account as the main one');
@@ -105,7 +105,7 @@ test('an Orca copy in use stays a normal row, keeps Remove when it has it, and t
 });
 
 test('the launch account in use is never the duplicate of an added folder listed before it', async () => {
-  const { agents, home, folder } = setup({ main: 'other@example.com', work: 'me@example.com', launch: 'me@example.com' });
+  const { agents, folder } = setup({ main: 'other@example.com', work: 'me@example.com', launch: 'me@example.com' });
   const launch = folder('launch'), old = process.env.CLAUDE_CONFIG_DIR; process.env.CLAUDE_CONFIG_DIR = launch;
   try {
     const list = await rows(agents), row = find(list, launch);

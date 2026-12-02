@@ -9,7 +9,6 @@ function fakeWindows(answer = () => ({})) {
   const computer = new Computer({ platform: 'win32', runner: { call: async (script, args) => { calls.push({ script, args }); return answer(script, args, calls.length); }, stop() {} } });
   return { computer, calls };
 }
-const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
 
 test('every action works on Windows, names what it does, and has a unique id', () => {
   assert.equal(new Set(actions.map(action => action.id)).size, actions.length);

@@ -49,7 +49,7 @@ test('worktree history: found from git, tasks live in one worktree, shown in cha
     const shown = await desk.worktreeAction('run-1', { worktree: 'temp/rex/one', note: 'Made for the login fix.' });
     assert.equal(shown.where, 'chat');
     const said = store.events('run-1', { visible: true }).find(event => event.kind === 'message');
-    assert.match(said.text, new RegExp(`\[\[worktree:${one}\]\]`));
+    assert.match(said.text, new RegExp(`\\[\\[worktree:${one}\\]\\]`));
     await assert.rejects(desk.worktreeAction('run-1', { worktree: path.join(directory, 'nowhere') }), /No worktree/);
 
     // The side panel's source control list: changed and new files with their lines; the chat it was shown in lists it.

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { webkit } from 'playwright';
 import { createApp } from '../src/server.js';
-import { webkitTurn, still } from './webkit-turn.js';
+import { webkitTurn } from './webkit-turn.js';
 
 // The small circle of the phone island may look tiny, but a finger needs at least 44 by 44 px: invisible padding around it adds
 // that without changing its size, its place or the page. And a desktop pinch zoom must not move the island, while a phone

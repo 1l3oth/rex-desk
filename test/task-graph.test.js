@@ -72,7 +72,7 @@ test('a blocked task cannot start and is skipped as the line\'s first task', asy
 test('place and next reorder the line and record every move on the task', async () => {
   const { desk } = setup();
   const worker = desk.specialists.create({ name: 'Builder', projectSlug: 'shop' });
-  const a = await desk.localTasks.create({ title: 'A', project: 'shop', assignee: 'builder', priority: 'normal' });
+  await desk.localTasks.create({ title: 'A', project: 'shop', assignee: 'builder', priority: 'normal' });
   const b = await desk.localTasks.create({ title: 'B', project: 'shop', assignee: 'builder', priority: 'normal' });
   const c = await desk.localTasks.create({ title: 'C', project: 'shop', assignee: 'builder', priority: 'normal' });
   // Put C at the front.

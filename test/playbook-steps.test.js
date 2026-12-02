@@ -21,7 +21,7 @@ test('a task moves forward through steps, keeping its place, round and a history
   const steps = desk.memory.playbook('shop').steps; // code track: Plan, Find cause, Build, Review, Your OK, Ship
   const task = await desk.localTasks.create({ title: 'Fix the login', project: 'shop' });
   assert.deepEqual(desk.localTasks.taskStep(task, steps), { id: '', name: '', index: -1, total: steps.length, round: 0, found: false });
-  const plan = steps[0].id, build = steps[2].id, review = steps[3].id;
+  const plan = steps[0].id, build = steps[2].id;
   desk.localTasks.moveStep(task.id, plan, { by: 'you', steps });
   const onBuild = desk.localTasks.moveStep(task.id, build, { by: 'agent run', steps });
   assert.equal(onBuild.step, build);

@@ -148,7 +148,7 @@ test('a chat that went two ways on two computers is flagged, and the person pick
 
 test('Rex Agent chats stay on their computer', async () => {
   const { a } = account();
-  let backedUp = 0; a.store.cloud.event = () => { backedUp++; };
+  a.store.cloud.event = () => {};
   a.store.put('run', 'main-run', { id: 'main-run', role: 'coordinator', main: true });
   a.store.event('main-run', 'human-message', { text: 'private' }, true);
   assert.equal(a.store.syncedChat('main-run'), false);

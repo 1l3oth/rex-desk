@@ -23,7 +23,7 @@ test('each task gets one worktree folder inside the project\'s work folder, and 
   const merged = await createWorktree(repository, trees, 'fix/merged', { name: '101' });
   const dirty = await createWorktree(repository, trees, 'fix/dirty', { name: '102' });
   const open = await createWorktree(repository, trees, 'fix/open', { name: '103' });
-  const fresh = await createWorktree(repository, trees, 'fix/fresh', { name: '104' });
+  await createWorktree(repository, trees, 'fix/fresh', { name: '104' });
   const again = await createWorktree(repository, trees, 'fix/again', { name: '101' });
   assert.equal(merged.directory, path.join(trees, '101')); assert.equal(again.directory, path.join(trees, '101-2'), 'a second run of a task gets its own folder');
   for (const tree of [merged.directory, dirty.directory, open.directory]) { writeFileSync(path.join(tree, `${path.basename(tree)}.txt`), 'x'); git(tree, 'add', '.'); git(tree, 'commit', '-qm', 'work'); }
@@ -208,7 +208,7 @@ test('a project\'s work folder is saved from Settings, Projects, and the agents\
   assert.equal(store.config().repositories[0].workFolder, own);
   const desk = new Desk(store, { root: temporary('work-root'), runnerFactory: () => ({}), memoryDirectory: temporary('work-memory') });
   assert.equal(desk.worktreeRootFor(store.config().repositories[0]), path.join(own, 'worktrees'));
-  assert.throws(() => save({ workFolder: 'relative\work' }), /full path of the work folder/);
+  assert.throws(() => save({ workFolder: 'relative\\work' }), /full path of the work folder/);
   if (process.platform === 'win32') {
     const other = /^c:/i.test(project) ? 'D:\\site-work' : 'C:\\site-work';
     assert.throws(() => save({ workFolder: other }), /same drive as the project/);

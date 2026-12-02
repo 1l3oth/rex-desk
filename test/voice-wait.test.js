@@ -224,7 +224,7 @@ test('Send ends a dictation, so its later words never bring the sent message bac
   // A Voice mode turn is not a dictation: Send leaves it listening. A mic still opening when Send came never starts.
   const composer = readFileSync(new URL('../public/chat-composer.js', import.meta.url), 'utf8');
   assert.match(composer, /const turn = \{ voiceTurn: true, stop:/, 'browser Voice mode is marked like the desktop one');
-  assert.match(composer, /export function endDictation\(\) \{\n  micStarts\+\+;/);
+  assert.match(composer, /export function endDictation\(\) \{\n {2}micStarts\+\+;/);
   assert.equal(composer.match(/if \(start !== micStarts\)/g)?.length, 6, 'every mic start (browser dictation, mic button, held Space twice, and the live stream for the mic button and held Space) checks for a Send while it opened');
   assert.match(composer, /if \(start !== micStarts\) \{ hold\.active = hold\.releasedEarly = false; return; \}/, 'a held Space let go while the mic opened does not stop the next one');
   assert.match(composer, /if \(start !== micStarts\) \{ hold\.active = hold\.pending = hold\.releasedEarly = false;/);
