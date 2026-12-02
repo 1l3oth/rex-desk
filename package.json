@@ -15,7 +15,9 @@
     "test": "node --import ./test/setup-tmp.js --test --test-timeout=600000 --test-force-exit \"test/*.test.js\"",
     "mcp": "node src/stdio.js",
     "verify": "node scripts/verify.js",
-    "test:browser": "node scripts/browser-test.js"
+    "test:browser": "node scripts/browser-test.js",
+    "lint": "eslint .",
+    "dupes": "jscpd"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.2.0",
@@ -33,6 +35,10 @@
     "zod": "^4.0.0"
   },
   "devDependencies": {
-    "acorn": "^8.19.0"
+    "acorn": "^8.19.0",
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
+    "jscpd": "^5.4.3"
   }
 }
