@@ -6,7 +6,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { SKIPPED, botIdOf, botReader, endBotRead, noteBotAnswer, readBot } from './bot-use.js';
+import { SKIPPED, botIdOf, botReader, endBotRead, noteBotAnswer, readBot, savedBot } from './bot-use.js';
 
 const API = 'https://api.telegram.org';
 // One-time pairing code: only the chat that sends it to the bot can be linked, so a stranger who happens to press Start on the
@@ -65,16 +65,7 @@ const OPEN_TEAM_STATES = new Set(['queued', 'working', 'needs-manager']);
 const safeName = name => path.basename(String(name || 'file')).replace(/[^\p{L}\p{N}._ -]+/gu, '_').slice(0, 120) || 'file';
 
 // The newest saved Telegram connector and its decrypted values ({ botToken, chatId?, chatName? }), or null when none is saved.
-export function telegramLink(store) {
-  const links = store.list('connector').filter(item => item.connectorId === 'telegram').sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
-  for (const link of links) {
-    const secret = store.get('secret', `connector:${link.id}`);
-    if (!secret) continue;
-    let values; try { values = JSON.parse(store.decrypt(secret)); } catch { continue; }
-    if (values?.botToken) return { link, values };
-  }
-  return null;
-}
+export const telegramLink = store => savedBot(store, 'telegram');
 
 // Merge new values (e.g. the linked chat id) into a connector's encrypted secret, without ever logging them.
 function saveValues(store, linkId, values) {

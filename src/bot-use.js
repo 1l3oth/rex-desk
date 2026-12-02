@@ -39,15 +39,9 @@ const tokenHash = token => createHash('sha256').update(String(token || '')).dige
 const useKey = mine => mine.agentId ? `agent:${mine.agentId}` : String(mine.connectorId || '');
 const failed = (store, use, token) => store.get('botfail', useKey(use))?.token === tokenHash(token);
 const linkUse = (store, connectorId) => {
-  const links = store.list('connector').filter(item => item.connectorId === connectorId).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
-  for (const link of links) {
-    const secret = store.get('secret', `connector:${link.id}`); if (!secret) continue;
-    let values; try { values = JSON.parse(store.decrypt(secret)); } catch { continue; }
-    if (!values?.botToken) continue;
-    const use = { connectorId };
-    return { use, botId: String(values.botId || botIdOf(values.botToken)), paired: connectorId !== 'telegram' || Boolean(values.chatId), failed: failed(store, use, values.botToken), reader: { kind: connectorId === 'telegram' ? 'personal' : 'bugs', name: '' } };
-  }
-  return null;
+  const saved = savedBot(store, connectorId); if (!saved) return null;
+  const { values } = saved, use = { connectorId };
+  return { use, botId: String(values.botId || botIdOf(values.botToken)), paired: connectorId !== 'telegram' || Boolean(values.chatId), failed: failed(store, use, values.botToken), reader: { kind: connectorId === 'telegram' ? 'personal' : 'bugs', name: '' } };
 };
 export function botUses(store) {
   const uses = ORDER.map(connectorId => linkUse(store, connectorId)).filter(Boolean);
@@ -117,4 +111,17 @@ export async function readBot(store, botId, mine, abort, read, still = () => tru
 export async function endBotRead(store, mine) {
   const reads = inFlight.get(store); if (!reads) return;
   for (const now of [...reads.values()]) if (same(now.use, mine)) { now.abort.abort(); await now.done; }
+}
+
+// The newest saved connection of a bot (connectorId telegram or telegram-bugs) that holds a bot token, with its decrypted
+// values, or null when none is saved.
+export function savedBot(store, connectorId) {
+  const links = store.list('connector').filter(item => item.connectorId === connectorId).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  for (const link of links) {
+    const secret = store.get('secret', `connector:${link.id}`);
+    if (!secret) continue;
+    let values; try { values = JSON.parse(store.decrypt(secret)); } catch { continue; }
+    if (values?.botToken) return { link, values };
+  }
+  return null;
 }

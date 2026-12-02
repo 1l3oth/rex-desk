@@ -10,7 +10,7 @@
 // The bot token stays server-side (encrypted in the connector secret); agents never see it and it never appears in logs.
 import { createHash, randomBytes } from 'node:crypto';
 import { askTypesafe, severityQuestion, severityLabels } from './typesafe.js';
-import { SKIPPED, assertBotFree, botIdOf, botReader, endBotRead, noteBotAnswer, readBot } from './bot-use.js';
+import { SKIPPED, assertBotFree, botIdOf, botReader, endBotRead, noteBotAnswer, readBot, savedBot } from './bot-use.js';
 
 const API = 'https://api.telegram.org';
 const CONNECTOR = 'telegram-bugs';
@@ -21,16 +21,7 @@ const norm = text => String(text || '').toLowerCase().replace(/\s+/g, ' ').trim(
 
 // ---- connector / token (its own saved connection, separate from the personal telegram link) ----
 // The newest saved telegram-bugs connector and its decrypted values ({ botToken, botUsername?, groups?, reportAt? }), or null.
-export function bugBotLink(store) {
-  const links = store.list('connector').filter(item => item.connectorId === CONNECTOR).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
-  for (const link of links) {
-    const secret = store.get('secret', `connector:${link.id}`);
-    if (!secret) continue;
-    let values; try { values = JSON.parse(store.decrypt(secret)); } catch { continue; }
-    if (values?.botToken) return { link, values };
-  }
-  return null;
-}
+export const bugBotLink = store => savedBot(store, CONNECTOR);
 
 // ---- allowed groups ----
 export const isAllowedGroup = (groups, chatId) => (groups || []).some(group => String(group.id) === String(chatId));
