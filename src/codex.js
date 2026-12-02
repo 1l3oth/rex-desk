@@ -1,9 +1,9 @@
 ﻿import { spawn } from 'node:child_process';
-import { createInterface } from 'node:readline';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveCommand, stopTree } from './processes.js';
+import { resolveCommand } from './processes.js';
+import { LineRpcClient } from './line-rpc.js';
 
 // This Rex Desk, for the stdio proxy Codex runs to reach the desk tools.
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -79,56 +79,21 @@ export function codexMcpServers({ serverName, server }, extraMcp = {}, env = {})
 }
 
 // One app-server per caller keeps account, MCP credentials, and pending approvals isolated.
-export class CodexClient {
+export class CodexClient extends LineRpcClient {
   constructor({ env = process.env, cwd, spawnProcess = spawn, onNotification = () => {}, onRequest, onError = () => {}, timeoutMs = 30000 } = {}) {
-    Object.assign(this, { env, cwd, spawnProcess, onNotification, onRequest, onError, timeoutMs });
-    this.pending = new Map(); this.nextId = 0; this.closed = false;
+    super({ label: 'Codex', strict: true, interactiveOnly: 'This Codex operation needs an interactive Rex Desk run.', env, cwd, onNotification, onRequest, onError, timeoutMs });
+    this.spawnProcess = spawnProcess;
   }
   async open() {
     const executable = resolveCommand('codex');
-    this.child = this.spawnProcess(executable.command, [...executable.args, 'app-server', '--listen', 'stdio://', '-c', 'forced_login_method="chatgpt"'],
+    const child = this.spawnProcess(executable.command, [...executable.args, 'app-server', '--listen', 'stdio://', '-c', 'forced_login_method="chatgpt"'],
       { env: appServerEnvironment(this.env), cwd: this.cwd, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
-    this.child.once('error', error => this.fail(error));
-    this.child.once('exit', code => { if (!this.closed) this.fail(new Error(`Codex app-server exited (${code}).`)); });
-    this.child.stdin.on('error', error => { if (!this.closed) this.fail(error); });
-    // stderr may contain account or MCP details; errors shown to the person come from protocol responses.
-    this.child.stderr.resume();
-    this.lines = createInterface({ input: this.child.stdout });
-    this.lines.on('line', line => {
-      let message;
-      try { message = JSON.parse(line); } catch { return this.fail(new Error('Codex returned an invalid protocol message.')); }
-      if (message.method && message.id !== undefined) {
-        Promise.resolve().then(() => {
-          if (!this.onRequest) throw new Error('This Codex operation needs an interactive Rex Desk run.');
-          return this.onRequest(message.method, message.params || {});
-        }).then(result => this.send({ id: message.id, result }), error => this.send({ id: message.id, error: { code: -32603, message: error.message } })).catch(() => {});
-      } else if (message.method) {
-        try { this.onNotification(message.method, message.params || {}); } catch (error) { this.fail(error); }
-      } else {
-        const pending = this.pending.get(message.id); if (!pending) return;
-        this.pending.delete(message.id); clearTimeout(pending.timer);
-        if (message.error) pending.reject(new Error(message.error.message || 'Codex request failed.')); else pending.resolve(message.result);
-      }
-    });
+    child.once('error', error => this.fail(error));
+    child.once('exit', code => { if (!this.closed) this.fail(new Error(`Codex app-server exited (${code}).`)); });
+    this.listen(child);
     await this.request('initialize', { clientInfo: { name: 'rex_desk', title: 'Rex Desk', version: '0.1.0' }, capabilities: { experimentalApi: true } });
     this.send({ method: 'initialized' });
     return this;
-  }
-  send(message) { if (this.closed) throw new Error('Codex connection closed.'); this.child.stdin.write(`${JSON.stringify(message)}\n`); }
-  request(method, params = {}) {
-    return new Promise((resolve, reject) => {
-      const id = ++this.nextId;
-      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`Codex ${method} timed out.`)); }, this.timeoutMs);
-      this.pending.set(id, { resolve, reject, timer });
-      try { this.send({ id, method, params }); } catch (error) { clearTimeout(timer); this.pending.delete(id); reject(error); }
-    });
-  }
-  fail(error) { if (this.closed) return; this.onError(error); this.close(error); }
-  close(error = new Error('Codex connection closed.')) {
-    if (this.closed) return;
-    this.closed = true;
-    for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.reject(error); }
-    this.pending.clear(); this.lines?.close(); this.child?.stdin.end(); stopTree(this.child);
   }
 }
 

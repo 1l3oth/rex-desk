@@ -1,9 +1,8 @@
 import { spawn } from 'node:child_process';
-import { createInterface } from 'node:readline';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { stopTree } from './processes.js';
+import { LineRpcClient } from './line-rpc.js';
 
 // Gemini through Google's own Antigravity CLI (agy), signed in with the person's Google account. Rex Desk talks to it over the
 // Agent Client Protocol (agy acp: JSON-RPC on stdio) and never reads, copies or stores the Google sign-in.
@@ -38,55 +37,19 @@ export function parseAgyModels(output = '') {
     .map(([id, label]) => ({ id: id.trim(), label: label.trim(), hint: '' }));
 }
 
-export class AcpClient {
+export class AcpClient extends LineRpcClient {
   constructor({ env = process.env, cwd, args = [], spawnProcess = spawn, onNotification = () => {}, onRequest, onError = () => {}, timeoutMs = 60000 } = {}) {
-    Object.assign(this, { env, cwd, args, spawnProcess, onNotification, onRequest, onError, timeoutMs });
-    this.pending = new Map(); this.nextId = 0; this.closed = false;
+    super({ label: 'Antigravity', jsonrpc: true, interactiveOnly: 'This Antigravity request needs an interactive Rex Desk run.', env, cwd, onNotification, onRequest, onError, timeoutMs });
+    Object.assign(this, { args, spawnProcess });
   }
   async open() {
     if (this.cwd && !existsSync(this.cwd)) throw new Error(`The agent's folder does not exist: ${this.cwd}`);
-    this.child = this.spawnProcess(agyCommand(this.env), ['acp', ...this.args],{ env: this.env, cwd: this.cwd, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
-    this.child.once('error', error => this.fail(error.code === 'ENOENT' ? new Error(`The Antigravity CLI (agy) is not installed. Install it with: ${process.platform === 'win32' ? 'irm https://antigravity.google/cli/install.ps1 | iex (in PowerShell)' : 'curl -fsSL https://antigravity.google/cli/install.sh | bash'}`) : error));
-    this.child.once('exit', code => { if (!this.closed) this.fail(new Error(`Antigravity CLI exited (${code}).`)); });
-    this.child.stdin.on('error', error => { if (!this.closed) this.fail(error); });
-    this.child.stderr.resume();
-    this.lines = createInterface({ input: this.child.stdout });
-    this.lines.on('line', line => {
-      let message;
-      try { message = JSON.parse(line); } catch { return; }
-      if (message.method && message.id !== undefined) {
-        Promise.resolve().then(() => {
-          if (!this.onRequest) throw new Error('This Antigravity request needs an interactive Rex Desk run.');
-          return this.onRequest(message.method, message.params || {});
-        }).then(result => this.send({ jsonrpc: '2.0', id: message.id, result }), error => this.send({ jsonrpc: '2.0', id: message.id, error: { code: -32603, message: error.message } })).catch(() => {});
-      } else if (message.method) {
-        try { this.onNotification(message.method, message.params || {}); } catch (error) { this.fail(error); }
-      } else {
-        const pending = this.pending.get(message.id); if (!pending) return;
-        this.pending.delete(message.id); clearTimeout(pending.timer);
-        if (message.error) pending.reject(new Error(message.error.message || 'Antigravity request failed.')); else pending.resolve(message.result);
-      }
-    });
+    const child = this.spawnProcess(agyCommand(this.env), ['acp', ...this.args],{ env: this.env, cwd: this.cwd, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
+    child.once('error', error => this.fail(error.code === 'ENOENT' ? new Error(`The Antigravity CLI (agy) is not installed. Install it with: ${process.platform === 'win32' ? 'irm https://antigravity.google/cli/install.ps1 | iex (in PowerShell)' : 'curl -fsSL https://antigravity.google/cli/install.sh | bash'}`) : error));
+    child.once('exit', code => { if (!this.closed) this.fail(new Error(`Antigravity CLI exited (${code}).`)); });
+    this.listen(child);
     this.info = await this.request('initialize', { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false }, clientInfo: { name: 'rex_desk', title: 'Rex Desk', version: '0.1.0' } });
     return this;
-  }
-  send(message) { if (this.closed) throw new Error('Antigravity connection closed.'); this.child.stdin.write(`${JSON.stringify(message)}\n`); }
-  notify(method, params = {}) { try { this.send({ jsonrpc: '2.0', method, params }); } catch {} }
-  // A prompt turn can run for as long as the agent works, so it has no time limit.
-  request(method, params = {}, timeoutMs = this.timeoutMs) {
-    return new Promise((resolve, reject) => {
-      const id = ++this.nextId;
-      const timer = timeoutMs ? setTimeout(() => { this.pending.delete(id); reject(new Error(`Antigravity ${method} timed out.`)); }, timeoutMs) : null;
-      this.pending.set(id, { resolve, reject, timer });
-      try { this.send({ jsonrpc: '2.0', id, method, params }); } catch (error) { clearTimeout(timer); this.pending.delete(id); reject(error); }
-    });
-  }
-  fail(error) { if (this.closed) return; this.onError(error); this.close(error); }
-  close(error = new Error('Antigravity connection closed.')) {
-    if (this.closed) return;
-    this.closed = true;
-    for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.reject(error); }
-    this.pending.clear(); this.lines?.close(); this.child?.stdin.end(); stopTree(this.child);
   }
 }
 
