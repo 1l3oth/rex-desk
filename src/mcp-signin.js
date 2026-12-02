@@ -309,6 +309,16 @@ export function discoveryFetch({ fetcher = pinnedTransport, loopback = false, ms
   return checkedFetch(fetcher, check, ms);
 }
 
+// A promise with its two ends, handled from the start: a failure before anyone waits on it is never left unhandled.
+const waitable = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); promise.catch(() => {}); return { promise, resolve, reject }; };
+// Answers the browser's sign-in tab with a small page, once.
+const sayTo = (response, status, text) => { if (response && !response.writableEnded) response.writeHead(status, { 'content-type': 'text/html; charset=utf-8', connection: 'close' }).end(page(text)); };
+// The callback's address, or nothing after answering a request that is not the callback (the sign-in keeps waiting).
+const callbackAddress = (request, say) => {
+  let asked; try { asked = new URL(request.url, 'http://127.0.0.1'); } catch { say(400, 'This is not the sign-in Rex Desk is waiting for. Start it again from Rex Desk.'); return null; }
+  if (asked.pathname !== '/callback') { say(404, 'Nothing here.'); return null; }
+  return asked;
+};
 const page = text => `<!doctype html><meta charset="utf-8"><title>Rex Desk</title><body style="font:18px system-ui;padding:40px">${text}</body>`;
 
 export class McpSignIn {
@@ -433,19 +443,15 @@ export class McpSignIn {
       this.cancel(url); found = await this.discover(url, options, name);
     } catch (error) { throw couldNot(error); }
     const state = randomBytes(24).toString('base64url');
-    let answer, fail; const code = new Promise((resolve, reject) => { answer = resolve; fail = reject; });
-    // Handled from the start: a failure before anyone waits on it is never left unhandled.
-    code.catch(() => {});
+    const { promise: code, resolve: answer, reject: fail } = waitable();
     // The browser's callback response is held open and answered only once the token exchange and save finish, so the tab
     // says "Signed in" only when the sign-in really is saved, and a plain failure page when it is not.
     let reply = null;
-    const sayTo = (response, status, text) => { if (response && !response.writableEnded) response.writeHead(status, { 'content-type': 'text/html; charset=utf-8', connection: 'close' }).end(page(text)); };
     const finish = (status, text) => sayTo(reply, status, text);
     const listener = http.createServer((request, response) => {
       const say = (status, text) => sayTo(response, status, text);
       // A request whose address cannot be read is answered and ignored; the sign-in keeps waiting for the real one.
-      let asked; try { asked = new URL(request.url, 'http://127.0.0.1'); } catch { return say(400, 'This is not the sign-in Rex Desk is waiting for. Start it again from Rex Desk.'); }
-      if (asked.pathname !== '/callback') return say(404, 'Nothing here.');
+      const asked = callbackAddress(request, say); if (!asked) return;
       const issuer = asked.searchParams.get('iss');
       if (asked.searchParams.get('state') !== state || (issuer && issuer !== found.metadata.issuer)) return say(400, 'This is not the sign-in Rex Desk is waiting for. Start it again from Rex Desk.');
       if (!asked.searchParams.get('code')) { say(400, 'The sign-in did not finish. You can close this tab and try again from Rex Desk.'); fail(Object.assign(new Error('refused'), { errorCode: asked.searchParams.get('error') || '' })); return; }
@@ -511,15 +517,12 @@ export class McpSignIn {
     if (!service) throw new Error('Rex Desk could not start the sign-in. This server is not a Google service Rex Desk connects.');
     this.cancel(url);
     const state = randomBytes(24).toString('base64url'), verifier = randomBytes(48).toString('base64url'), challenge = createHash('sha256').update(verifier).digest('base64url');
-    let answer, fail; const code = new Promise((resolve, reject) => { answer = resolve; fail = reject; });
-    code.catch(() => {});
+    const { promise: code, resolve: answer, reject: fail } = waitable();
     let reply = null;
-    const sayTo = (response, status, text) => { if (response && !response.writableEnded) response.writeHead(status, { 'content-type': 'text/html; charset=utf-8', connection: 'close' }).end(page(text)); };
     const finish = (status, text) => sayTo(reply, status, text);
     const listener = http.createServer((request, response) => {
       const say = (status, text) => sayTo(response, status, text);
-      let asked; try { asked = new URL(request.url, 'http://127.0.0.1'); } catch { return say(400, 'This is not the sign-in Rex Desk is waiting for. Start it again from Rex Desk.'); }
-      if (asked.pathname !== '/callback') return say(404, 'Nothing here.');
+      const asked = callbackAddress(request, say); if (!asked) return;
       if (asked.searchParams.get('state') !== state) return say(400, 'This is not the sign-in Rex Desk is waiting for. Start it again from Rex Desk.');
       const given = asked.searchParams.get('code');
       if (!given || !/^[A-Za-z0-9_-]{43}$/.test(given)) { say(200, 'The connection did not finish. You can close this tab and try again from Rex Desk.'); fail(Object.assign(new Error('refused'), { errorCode: asked.searchParams.get('error') || '' })); return; }
