@@ -28,12 +28,12 @@ function setup({ on = true } = {}) {
   return { root, repo, store, desk, agent, turns };
 }
 // Shadow Clone in the shop project's bug fix and plan or feature playbooks, after the guide.
-const on = () => {}; // nothing to turn on any more: clones start only when asked (0.0.157)
+const on = () => {}; // nothing to turn on any more: clones start only when asked (0.0.158)
 // Waits until no chat is in a turn (the stub runner ends a turn almost at once).
 const idle = async desk => { for (let i = 0; i < 200 && [...desk.live.keys()].length; i++) await new Promise(resolve => setTimeout(resolve, 20)); };
 const done = async desk => { await desk.shutdown?.(); desk.store.close(); delete process.env.REX_SHADOW_CLONE; };
 
-test('nothing ever clones by itself: 10 tasks in a line, every change and every sweep start no clone, and no playbook has it on (0.0.157 hotfix)', async () => {
+test('nothing ever clones by itself: 10 tasks in a line, every change and every sweep start no clone, and no playbook has it on (0.0.158 hotfix)', async () => {
   const off = setup({ on: false });
   try {
     const task = await off.desk.localTasks.create({ title: 'Checkout total is wrong', project: 'shop' });
@@ -54,7 +54,7 @@ test('clones left by 0.0.156 are stopped and removed once on the first start of 
   const { desk, agent, store } = setup();
   try {
     const task = await desk.localTasks.create({ title: 'Fix the coupon bug', project: 'shop', assignee: agent.id });
-    store.delete('shadow', 'manual-0157');
+    store.delete('shadow', 'manual-clones');
     store.put('specialist', 'old-clone', { id: 'old-clone', name: 'Builder', shadowOf: agent.id, shadowTask: task.id, projectSlug: 'shop', createdAt: '2026-12-02T05:03:00.000Z' });
     store.put('run', 'old-clone-chat', { id: 'old-clone-chat', role: 'specialist', specialistId: 'old-clone', state: 'finished', createdAt: '2026-12-02T05:03:00.000Z' });
     const result = await desk.shadow.migrate();

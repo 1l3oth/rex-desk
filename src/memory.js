@@ -426,7 +426,7 @@ export class Memory {
   shadowFile(name, kind) { return this.file('playbooks', kind === 'task' ? `${name}.clone.json` : `${name}--${kind}.clone.json`); }
   shadowOn(slug, kind = 'task') {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, ''); if (!name) return false;
-    // No longer used to start clones (0.0.157: clones start only by the person or with their OK); kept off for old readers.
+    // No longer used to start clones (0.0.158: clones start only by the person or with their OK); kept off for old readers.
     return false;
   }
   setShadow(slug, kind = 'task', on = true, { by = 'you' } = {}) {

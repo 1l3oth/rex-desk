@@ -26,7 +26,7 @@ export function cloneTreeHtml(ctx, clones, agentRow) {
   return `<div class="cl-tree">${agentRow}<div class="cl-branch" role="group" aria-label="${esc(t`Clones`)}">${clones.map(mini).join('')}</div></div>`;
 }
 
-// Shadow Clone is no longer a playbook switch (0.0.157): clones start only from /clone or the person's OK.
+// Shadow Clone is no longer a playbook switch (0.0.158): clones start only from /clone or the person's OK.
 export function shadowSwitchHtml() { return ''; }
 
 // "Stop all clones", on top of the agent list whenever a clone exists.
@@ -49,9 +49,9 @@ function clonePanelHtml(ctx, agent) {
   const row = clone => {
     const live = byId.get(clone.id) || {}, task = taskOf(ctx.ui.snap, clone.shadowTask);
     const step = live.step ? `${live.step}${live.stepOf ? ` (${live.stepOf})` : ''}` : '';
-    const files = (live.changedFiles || []).length ? t`${live.changedFiles.length} files changed` : '';
+    const files = (live.changedFiles || []).length ? t`${live.changedFiles.length} files changed` : '', where = live.on ? t`on ${live.on}` : '';
     return `<li class="sc-row"><span class="sc-av${working(clone) ? ' on' : ''}">${ctx.avatar({ name: clone.name, agent: clone, size: 'xs' })}</span>
-      <span class="sc-main"><b>${task ? `#${esc(task.taskNumber)} ${esc(task.title)}` : esc(t('No task'))}</b><small>${[step, working(clone) ? t('Working') : t('Idle'), files].filter(Boolean).map(esc).join(' · ')}</small>${live.lastAction ? `<small class="sc-last">${esc(live.lastAction)}</small>` : ''}</span>
+      <span class="sc-main"><b>${task ? `#${esc(task.taskNumber)} ${esc(task.title)}` : esc(t('No task'))}</b><small>${[step, working(clone) ? t('Working') : t('Idle'), files, where].filter(Boolean).map(esc).join(' · ')}</small>${live.lastAction ? `<small class="sc-last">${esc(live.lastAction)}</small>` : ''}</span>
       <span class="sc-acts"><button type="button" class="btn small" data-open="specialist" data-id="${esc(clone.id)}">${t`Open`}</button><button type="button" class="btn small danger" data-shadow-kill="${esc(clone.id)}" title="${esc(t`Stop this clone; ${agent.name} takes the task over from here`)}">${t`Kill`}</button></span></li>`;
   };
   return `<div class="sc-panel"><div class="sc-panel-h"><b>${esc(t`Clones of ${agent.name}`)}</b><button type="button" class="btn small danger" data-shadow-stopall="${esc(agent.id)}">${t`Stop all clones`}</button></div><ul>${mine.map(row).join('')}</ul></div>`;
@@ -70,7 +70,7 @@ export function cloneStripHtml(ctx, run) {
   return `<div class="sc-strip"><span class="sc-who">${esc(t`Clone of ${parent?.name || me.name}`)}</span><span class="sc-what">${what}</span>${back}${kill}</div>`;
 }
 
-// The guide no longer shows by itself (0.0.157): nothing clones without the person.
+// The guide no longer shows by itself (0.0.158): nothing clones without the person.
 export function shadowGuideCheck() {}
 
 // The one-time guide, as a sheet over the page.
@@ -110,14 +110,14 @@ export function wireShadow(ctx) {
     const kill = event.target.closest?.('[data-shadow-kill]');
     if (kill) {
       event.preventDefault(); kill.disabled = true;
-      try { const done = await ctx.api('/shadow/kill', { method: 'POST', data: { clone: kill.dataset.shadowKill } }); ctx.toast(done.agent ? t`Clone stopped. ${done.agent} takes #${done.task} over.` : t`Clone stopped.`); views.clear(); await ctx.refresh?.(); }
+      try { const done = await ctx.api('/shadow/kill', { method: 'POST', data: { clone: kill.dataset.shadowKill } }); ctx.toast(done.queued ? done.message : done.agent ? t`Clone stopped. ${done.agent} takes #${done.task} over.` : t`Clone stopped.`); views.clear(); await ctx.refresh?.(); }
       catch (error) { kill.disabled = false; ctx.toast(error.message, true); }
       return;
     }
     const stopAll = event.target.closest?.('[data-shadow-stopall]');
     if (stopAll) {
       event.preventDefault(); stopAll.disabled = true;
-      try { const done = await ctx.api('/shadow/stop-all', { method: 'POST', data: { agent: stopAll.dataset.shadowStopall || '' } }); ctx.toast(done.removed.length === 1 ? t`Stopped 1 clone.` : t`Stopped ${done.removed.length} clones.`); views.clear(); await ctx.refresh?.(); }
+      try { const done = await ctx.api('/shadow/stop-all', { method: 'POST', data: { agent: stopAll.dataset.shadowStopall || '' } }); ctx.toast(done.asked && !done.removed.length ? t`Asked the other computer to stop its clones.` : done.removed.length === 1 ? t`Stopped 1 clone.` : t`Stopped ${done.removed.length} clones.`); views.clear(); await ctx.refresh?.(); }
       catch (error) { stopAll.disabled = false; ctx.toast(error.message, true); }
       return;
     }

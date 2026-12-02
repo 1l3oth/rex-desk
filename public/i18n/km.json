@@ -3233,5 +3233,7 @@
  "Clone stopped. {0} takes #{1} over.": "ក្លូនបានឈប់។ {0} បន្តកិច្ចការ #{1}។",
  "Clone stopped.": "ក្លូនបានឈប់។",
  "Stopped 1 clone.": "បានបញ្ឈប់ក្លូន 1។",
- "Stopped {0} clones.": "បានបញ្ឈប់ក្លូន {0}។"
+ "Stopped {0} clones.": "បានបញ្ឈប់ក្លូន {0}។",
+ "on {0}": "នៅលើ {0}",
+ "Asked the other computer to stop its clones.": "បានស្នើកុំព្យូទ័រផ្សេងទៀតឱ្យបញ្ឈប់ក្លូនរបស់វា។"
 }

@@ -310,7 +310,9 @@ export class Peers {
     try {
       if (command.action === 'say') result = await this.desk.specialistTurn(command.agentId, { prompt: (await this.unpackFiles(command.input)).slice(0, 8000) });
       else if (command.action === 'assign') result = await this.desk.assignTask({ specialistId: command.agentId, ...this.localTask(command.input) });
-      else if (command.action === 'chat-stop') result = await this.desk.stop(command.runId);
+      else if (command.action === 'chat-stop') { result = await this.desk.stop(command.runId); const agentId = this.store.get('run', command.runId)?.specialistId; if (agentId && !this.desk.shadow.isClone(agentId) && this.desk.shadow.clonesOf(agentId).length) await this.desk.shadow.stopAll({ agentId, by: 'you on another computer' }); }
+      // Shadow Clone from the person's other computer: kill a clone, stop clones, or start them here where the agent lives.
+      else if (command.action === 'shadow') result = await this.desk.shadow.fromPeer(command.input || {});
       // The other computer is taking this agent over: save its work here first (L57).
       else if (command.action === 'handover-save') result = await this.desk.handover.serve(command);
       // A team task, its result, an answer or a cancel, from an agent that manages work on the other computer.
@@ -323,6 +325,12 @@ export class Peers {
         if (Date.now() - Date.parse(command.at || 0) > STALE_CHAT_MS) throw new Error('it waited more than a day while this computer was off, so it was not passed to the agent. Send it again if it still matters.');
         const run = this.store.get('run', command.runId), text = await this.unpackFiles(command.input);
         if (!run) throw new Error('That chat is no longer on this computer.');
+        // /clone typed by the person in this chat on another computer: their own command, run here, never text for the agent.
+        if (/^\/clone(\s|$)/i.test(String(text).trim())) {
+          let said; try { said = (await this.desk.shadow.command(run.id, String(text).trim())).said; } catch (failure) { said = failure.message; }
+          if (command.input?.echo?.uid) this.store.applyChatEvents([{ ...command.input.echo, run_id: run.id, deleted: 0 }]);
+          this.store.event(run.id, 'message', { message: said }, true); result = run;
+        } else {
         // The message is already in the shared chat (written on the computer it was typed on): only the agent gets it.
         const echoed = Boolean(command.input?.uid);
         if (command.input?.echo?.uid) this.store.applyChatEvents([{ ...command.input.echo, run_id: run.id, deleted: 0 }]);
@@ -334,6 +342,7 @@ export class Peers {
           const ai = run.provider || this.store.config().provider || 'claude', { permissionMode, provider } = command.input || {};
           const picked = (!provider || provider === ai) && modesFor(ai).some(item => item.id === permissionMode) ? { permissionMode } : {};
           result = ['starting', 'running', 'queued', 'waiting', 'verifying'].includes(run.state) ? await this.desk.say(run.id, text, { ...picked, echoed, sendId: command.id }) : await this.desk.resume(run.id, { ...picked, prompt: text, silent: echoed, sendId: command.id });
+        }
         }
       }
     } catch (failure) { error = failure.message; }

@@ -13,7 +13,7 @@ import { rank } from './toolbox.js';
 // what it learned stays, because a clone never had a memory of its own: every lesson and memory note of a clone is the
 // original's (brainOf), so a lesson one clone learns is there for the original and every other clone on their next turn.
 //
-// Never automatic (Rex, 0.0.157 hotfix, after 0.0.156 cloned every agent onto every task in its line): nothing clones by itself
+// Never automatic (Rex, 0.0.158 hotfix, after 0.0.156 cloned every agent onto every task in its line): nothing clones by itself
 // and no task line starts a clone. Clones start only when the person asks (the /clone command in an agent's chat, or the
 // screen), or when a manager or Rex Agent proposes it in Needs you and the person says OK. A worker agent cannot clone.
 // Hard limits even after an OK: 3 clones per agent, 5 on the computer, none while free memory is low.
@@ -56,12 +56,12 @@ export class ShadowClones {
     });
     // 0.0.156 started clones by itself. Once, on the first start of this version, every clone left from it is stopped and
     // removed, and its task goes back to its agent (its folder kept, nothing lost). Nothing starts again.
-    if (!this.store.get('shadow', 'manual-0157')) { const timer = setTimeout(() => void this.migrate().catch(() => {}), 0); timer.unref?.(); }
+    if (!this.store.get('shadow', 'manual-clones')) { const timer = setTimeout(() => void this.migrate().catch(() => {}), 0); timer.unref?.(); }
   }
   async tick() { try { await this.sweep(); } catch { /* tried again on the next change */ } }
   async migrate() {
-    if (this.store.get('shadow', 'manual-0157')) return { removed: [] };
-    this.store.put('shadow', 'manual-0157', { id: 'manual-0157', at: now() });
+    if (this.store.get('shadow', 'manual-clones')) return { removed: [] };
+    this.store.put('shadow', 'manual-clones', { id: 'manual-clones', at: now() });
     return this.stopAll({ by: 'the Rex Desk update', before: STARTED });
   }
   available() { return process.env.REX_SHADOW_CLONE !== '0' && this.store.config().shadowClone !== false; }
@@ -69,6 +69,27 @@ export class ShadowClones {
   clonesOf(agentId) { return this.store.list('specialist').filter(item => item.shadowOf === agentId); }
   isClone(agentId) { return Boolean(agentId && this.store.get('specialist', agentId)?.shadowOf); }
   freeMemory() { return os.freemem(); }
+  // A clone runs on the computer that made it (its node). Its card and chat are shared with the person's other computers like
+  // any agent's, so they see it live; stopping it, killing it or starting clones is done by that computer, asked through the
+  // shared commands (src/peers.js, action "shadow"), never by a copy here.
+  here(agent) { return !agent?.node || agent.node === this.store.nodeId; }
+  elsewhere(node, input) {
+    const peers = this.desk.peers, id = randomUUID();
+    this.store.put('peercmd', id, { id, target: node, action: 'shadow', agentId: input.agentId || '', input, at: now(), done: false });
+    const where = peers?.deviceName?.(node) || 'the other computer';
+    return { queued: true, made: [], waiting: [], removed: [], message: peers?.online?.(node) ? `Sent to ${where}. It happens there in a few seconds.` : `${where} is off. It happens when it is back on.` };
+  }
+  // A command from another computer of the person (src/peers.js runCommand).
+  async fromPeer(input = {}) {
+    const by = String(input.by || 'you on another computer').slice(0, 60);
+    if (input.op === 'kill') return this.kill(String(input.clone || ''), { by });
+    if (input.op === 'stopAll') return this.stopAll({ agentId: String(input.agentId || ''), by });
+    if (input.op === 'start') {
+      const ids = [].concat(input.tasks || []).map(key => this.store.list('task').find(item => item.id === key || String(item.taskNumber || '') === String(key))?.id).filter(Boolean);
+      return this.startMany(String(input.agentId || ''), ids, { by });
+    }
+    throw new Error('Unknown Shadow Clone command.');
+  }
   // The hard limits, checked before every clone, also after the person's OK. replacing: a clone about to let go of its task.
   room(parentId, replacing = '') {
     const all = this.store.list('specialist').filter(item => item.shadowOf && item.id !== replacing);
@@ -139,6 +160,9 @@ export class ShadowClones {
   // Clones for the given tasks, one each, until a limit is reached; the rest wait. Only the person (or their OK) gets here.
   async startMany(agentId, taskIds, { by = 'you' } = {}) {
     this.requireAvailable();
+    // An agent that lives on another computer is cloned there, where its project and folders are.
+    const home = this.store.get('specialist', brainOf(this.store, agentId));
+    if (home && !this.here(home)) return this.elsewhere(home.node, { op: 'start', agentId: home.id, tasks: taskIds.map(id => this.store.get('task', id)?.taskNumber || id), by });
     const made = [], waiting = [];
     for (const id of taskIds) {
       const task = this.store.get('task', id); if (!task) continue;
@@ -189,9 +213,11 @@ export class ShadowClones {
     for (const clone of this.clonesOf(parent.id)) {
       const task = clone.shadowTask ? this.store.get('task', clone.shadowTask) : null;
       const steps = task ? this.desk.memory.playbook(task.projectSlug || parent.projectSlug, task.playbook || 'task').steps : [];
-      const run = (clone.runId && this.store.get('run', clone.runId)) || this.store.list('run').find(item => item.specialistId === clone.id && !item.roomOf);
-      const live = Boolean(run && (ACTIVE.includes(run.state) || this.desk.live?.has?.(run.id)));
-      const events = run ? this.store.events(run.id, { limit: 200 }) : [];
+      const local = (clone.runId && this.store.get('run', clone.runId)) || this.store.list('run').find(item => item.specialistId === clone.id && !item.roomOf);
+      // A clone on another computer: what it does comes from its shared chat copy.
+      const copy = !local && clone.runId ? this.store.get('chatcopy', clone.runId) : null, run = local || copy?.run || null;
+      const live = Boolean(run && (ACTIVE.includes(run.state) || this.desk.live?.has?.(run.id) || ['busy', 'replying'].includes(this.desk.specialists?.status?.(clone)?.state)));
+      const events = local ? this.store.events(local.id, { limit: 200 }) : copy?.events || [];
       const said = event => event.message || event.text || (event.tool || event.name ? `${event.tool || event.name}${event.input ? ` ${JSON.stringify(event.input).slice(0, 120)}` : ''}` : '') || event.title || '';
       const recent = events.filter(event => event.kind !== 'human-message').map(said).filter(Boolean).slice(-8).map(text => String(text).replace(/\s+/g, ' ').slice(0, 200));
       let files = [];
@@ -199,7 +225,7 @@ export class ShadowClones {
       if (folder && existsSync(folder)) { try { files = (await git(folder, ['status', '--porcelain'])).split(/\r?\n/).filter(Boolean).slice(0, 30).map(line => line.slice(3)); } catch { files = []; } }
       const at = steps.findIndex(item => item.id === task?.step);
       clones.push({ clone: clone.id, runId: run?.id || '', task: task?.taskNumber || '', title: task?.title || '', step: steps[at]?.name || '', stepOf: steps.length && at >= 0 ? `${at + 1} of ${steps.length}` : '',
-        state: live ? 'working' : (run?.state || 'idle'), lastAction: recent.at(-1) || '', recent, folder, changedFiles: files });
+        state: live ? 'working' : (run?.state || 'idle'), lastAction: recent.at(-1) || '', recent, folder, changedFiles: files, ...(this.here(clone) ? {} : { on: this.desk.peers?.deviceName?.(clone.node) || '' }) });
     }
     return { agent: parent.name, clones, limits: { perAgent: PER_AGENT, onComputer: ON_COMPUTER } };
   }
@@ -210,6 +236,7 @@ export class ShadowClones {
     if (!clone?.shadowOf) throw new Error('That is not a clone.');
     const parent = this.store.get('specialist', clone.shadowOf);
     if (caller && parent) this.checkCaller(caller, parent);
+    if (!this.here(clone)) return { ...this.elsewhere(clone.node, { op: 'kill', clone: clone.id, by }), killed: '', agent: parent?.name || '', task: this.store.get('task', clone.shadowTask)?.taskNumber || '' };
     for (const run of this.store.list('run').filter(item => item.specialistId === clone.id)) {
       if (ACTIVE.includes(run.state) || this.desk.live?.has?.(run.id)) await this.desk.stop(run.id).catch(() => {});
     }
@@ -237,11 +264,12 @@ export class ShadowClones {
   // Stop all clones (the person's button, /clone stop, or the agent being stopped): each stops and is removed; its task goes
   // back to its agent with its folder kept, and nothing new starts.
   async stopAll({ agentId = '', by = 'you', before = '' } = {}) {
-    const removed = [], root = agentId ? brainOf(this.store, agentId) : '';
+    const removed = [], root = agentId ? brainOf(this.store, agentId) : '', asked = new Set();
     for (const clone of this.store.list('specialist').filter(item => item.shadowOf && (!root || item.shadowOf === root) && (!before || String(item.createdAt || '') < before))) {
+      if (!this.here(clone) && !(before && this.store.list('run').some(run => run.specialistId === clone.id))) { if (!before && !asked.has(clone.node)) { asked.add(clone.node); this.elsewhere(clone.node, { op: 'stopAll', agentId: root, by }); } continue; }
       try { await this.kill(clone.id, { by, takeOver: false }); removed.push(clone.id); } catch { /* the next one still stops */ }
     }
-    return { removed };
+    return { removed, ...(asked.size ? { asked: asked.size } : {}) };
   }
 
   // Who is working on a task right now, other than through a clone of this agent: its agent's chat or a task run that is live.
@@ -280,7 +308,7 @@ export class ShadowClones {
     try { folder = task.cloneFolder && existsSync(task.cloneFolder) ? task.cloneFolder : await this.worktree(parent, task, id); } catch (error) { this.claimed.delete(task.id); throw error; }
     const clone = { id, name: parent.name, slug: `${parent.slug}-clone-${id.slice(0, 6)}`, shadowOf: parent.id, shadowTask: task.id, avatar: parent.avatar || '', cover: parent.cover || '',
       projectSlug: parent.projectSlug, projectPath: folder || parent.projectPath, shadowFolder: folder, repositoryId: parent.repositoryId || '', purpose: parent.purpose || '', rules: parent.rules || '',
-      provider: parent.provider, model: parent.model || '', effort: parent.effort || '', profile: parent.profile || '', node: parent.node || '', noCloud: true, createdBy: String(by).slice(0, 40), createdAt: now(), lessons: [] };
+      provider: parent.provider, model: parent.model || '', effort: parent.effort || '', profile: parent.profile || '', node: this.store.nodeId, noCloud: Boolean(parent.noCloud), createdBy: String(by).slice(0, 40), createdAt: now(), lessons: [] };
     this.store.put('specialist', id, clone); this.claimed.delete(task.id); // from here the clone record itself says the task is taken
     // The task keeps its step when it had one on this playbook: a clone picks up where the last one stopped.
     const onPlaybook = (task.playbook || 'task') === picked && steps.some(step => step.id === task.step);
@@ -398,7 +426,7 @@ export class ShadowClones {
   // never thrown away: its folder stays, and the original's chat says where.
   async sweep() {
     const removed = [], kept = [];
-    for (const clone of this.store.list('specialist').filter(item => item.shadowOf)) {
+    for (const clone of this.store.list('specialist').filter(item => item.shadowOf && this.here(item))) {
       const task = clone.shadowTask ? this.store.get('task', clone.shadowTask) : null;
       if (task && task.status !== 'done') continue;
       if (this.store.list('run').some(run => run.specialistId === clone.id && ACTIVE.includes(run.state))) continue;
@@ -435,10 +463,13 @@ export class ShadowClones {
     // Through the link guard, so a linked node_modules is never followed (it emptied the shared packages on 12-01).
     try { await safeRemoveWorktree(repository.path, folder); } catch { /* left for the worktree cleanup */ }
   }
+  // Its chat goes everywhere: here, in the cloud, and the shared copy the person's other computers and phone read (removing
+  // that copy and the run takes it off their screens too). Its lessons were always the agent's own, so they stay.
   dropChat(clone) {
     const runs = this.store.list('run').filter(run => run.specialistId === clone.id);
+    if (!clone.noCloud) { try { this.store.cloud?.forget?.(clone.id); } catch { /* the cloud copy goes with the next upload */ } }
     this.store.transaction(() => {
-      for (const run of runs) { this.store.db.prepare('DELETE FROM events WHERE run_id=?').run(run.id); this.store.delete('run', run.id); }
+      for (const run of runs) { this.store.db.prepare('DELETE FROM events WHERE run_id=?').run(run.id); this.store.delete('run', run.id); if (this.store.get('chatcopy', run.id)) this.store.delete('chatcopy', run.id); }
     });
   }
 }
