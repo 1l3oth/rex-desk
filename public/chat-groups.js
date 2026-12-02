@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { pickAgentsDialog } from './chat-pick-agents.js';
 import { askConfirm } from './confirm.js';
 // Groups: the person's own folders in the agent list ("Marketing", "Shop", "Study"). Any agent, of any project or none, sits in
 // at most one group; a deleted group's agents go back to the list. Saved with the sidebar's order and pins (/sidebar/groups),
@@ -43,36 +44,18 @@ export function moveToGroup(ctx, agentId, groupId) {
 // New group, and Edit group: a name and the agents in it. An agent picked here leaves the group it was in.
 export function groupDialog(ctx, group = null, { withAgent = '' } = {}) {
   const { ui, avatar, toast } = ctx, agents = (ui.snap.specialists || []).filter(agent => agent.kind !== 'main');
-  const picked = new Set(group ? group.agents || [] : withAgent ? [withAgent] : []);
-  const back = document.createElement('div'); back.className = 'dialog-back';
-  const card = agent => { const inGroup = groupOfAgent(ui, agent.id), elsewhere = inGroup && inGroup.id !== group?.id ? t`In ${inGroup.name}` : '';
-    return `<button type="button" class="ra-card" data-pick="${esc(agent.id)}" aria-pressed="false" data-find="${esc(`${agent.name} ${agent.projectSlug || ''}`.toLowerCase())}">${avatar({ name: agent.name, agent, size: 'sm' })}<span class="ra-text"><b>${esc(agent.name)}</b><small>${esc([agent.projectSlug, elsewhere].filter(Boolean).join(' · '))}</small></span><span class="ra-tick" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>`; };
-  back.innerHTML = `<form class="dialog ra-dialog group-dialog" aria-labelledby="gd-title">
-    <header class="ra-head"><div><h2 id="gd-title">${group ? t('Edit group') : t('New group')}</h2><p>${WHAT()}</p></div><button type="button" class="ra-x" data-close aria-label="${t`Close`}">×</button></header>
-    <label class="ra-field"><span>${t`Name`}</span><input type="text" name="name" placeholder="${t`Marketing`}" required maxlength="60" value="${esc(group?.name || '')}"></label>
-    <div class="ra-search"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="${t`Find an agent or a project`}" aria-label="${t`Find an agent or a project`}" data-gd-find></div>
-    <div class="ra-grid" role="group" aria-label="${t`Agents`}">${agents.length ? agents.map(card).join('') : `<p class="muted">${t`No agents yet. Create one with the + next to Agents.`}</p>`}</div>
-    <footer class="ra-foot"><span class="ra-count" data-gd-count></span><button class="btn" type="button" data-close>${t`Cancel`}</button><button class="btn primary" data-gd-go>${group ? t('Save') : t('Create group')}</button></footer></form>`;
-  document.body.append(back);
-  const form = back.querySelector('form'), count = back.querySelector('[data-gd-count]');
-  const draw = () => { count.textContent = picked.size === 1 ? t('1 agent') : t`${picked.size} agents`; for (const button of back.querySelectorAll('.ra-card')) { const on = picked.has(button.dataset.pick); button.classList.toggle('on', on); button.setAttribute('aria-pressed', String(on)); } };
-  back.querySelector('[data-gd-find]').addEventListener('input', event => { const words = event.target.value.trim().toLowerCase(); for (const button of back.querySelectorAll('.ra-card')) button.hidden = Boolean(words) && !button.dataset.find.includes(words); });
-  back.addEventListener('click', event => {
-    if (event.target === back || event.target.closest('[data-close]')) { back.remove(); return; }
-    const pick = event.target.closest('[data-pick]'); if (!pick) return;
-    if (picked.has(pick.dataset.pick)) picked.delete(pick.dataset.pick); else picked.add(pick.dataset.pick);
-    draw();
-  });
-  back.addEventListener('keydown', event => { if (event.key === 'Escape') back.remove(); });
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
-    const name = String(new FormData(form).get('name') || '').trim(); if (!name) return;
-    const members = [...picked], id = group?.id || newId();
-    const rest = groupsOf(ui).filter(item => item.id !== id).map(item => ({ ...item, agents: (item.agents || []).filter(agent => !picked.has(agent)) }));
-    const next = group ? groupsOf(ui).map(item => item.id === id ? { id, name, agents: members } : rest.find(other => other.id === item.id)) : [...rest, { id, name, agents: members }];
-    if (await save(ctx, next)) { back.remove(); toast(group ? t('Group saved.') : t`Made the group ${name}.`); }
-  });
-  draw(); form.querySelector('input[name="name"]').focus();
+  pickAgentsDialog({ key: 'gd', className: 'group-dialog', esc, people: agents, picked: group ? group.agents || [] : withAgent ? [withAgent] : [],
+    title: group ? t('Edit group') : t('New group'), intro: WHAT(), name: { value: group?.name || '', placeholder: t`Marketing`, maxlength: 60 },
+    avatar: agent => avatar({ name: agent.name, agent, size: 'sm' }),
+    sub: agent => { const inGroup = groupOfAgent(ui, agent.id), elsewhere = inGroup && inGroup.id !== group?.id ? t`In ${inGroup.name}` : ''; return [agent.projectSlug, elsewhere].filter(Boolean).join(' · '); },
+    countText: size => size === 1 ? t('1 agent') : t`${size} agents`, goText: group ? t('Save') : t('Create group'),
+    submit: async ({ name: typed, members, picked, close }) => {
+      const name = typed.trim(); if (!name) return;
+      const id = group?.id || newId();
+      const rest = groupsOf(ui).filter(item => item.id !== id).map(item => ({ ...item, agents: (item.agents || []).filter(agent => !picked.has(agent)) }));
+      const next = group ? groupsOf(ui).map(item => item.id === id ? { id, name, agents: members } : rest.find(other => other.id === item.id)) : [...rest, { id, name, agents: members }];
+      if (await save(ctx, next)) { close(); toast(group ? t('Group saved.') : t`Made the group ${name}.`); }
+    } });
 }
 
 // A small menu: a sheet from the bottom on a phone, a pop-up beside the pointer on a computer (same look as the chat's More).

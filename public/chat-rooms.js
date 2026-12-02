@@ -1,6 +1,7 @@
 import { askConfirm } from './confirm.js';
 import { cloneTagHtml } from './chat-shadow.js';
 import { t, locale } from './i18n.js';
+import { pickAgentsDialog } from './chat-pick-agents.js';
 import { aiId, aiName, aiChoices, confirmAiSwitch } from './ai-names.js';
 import { rexCore } from '/rex-core.js';
 import { chatWorktrees, worktreeSideHtml } from '/chat-worktrees.js';
@@ -246,40 +247,15 @@ export function newRoomDialog(ctx, from = null) {
   const { ui, esc, toast, api, refresh, open } = ctx;
   // Everyone who can join: Rex Agent first, then the agents, the one this chat is with left out (it comes along).
   const people = [...(from?.id === 'main' ? [] : [{ id: 'main', name: t('Rex Agent'), projectSlug: 'every project', main: true }]), ...(ui.snap.specialists || []).filter(agent => agent.kind !== 'main' && agent.id !== from?.id)];
-  const picked = new Set();
-  const back = document.createElement('div'); back.className = 'dialog-back';
-  const card = person => `<button type="button" class="ra-card" data-pick="${esc(person.id)}" aria-pressed="false" data-find="${esc(`${person.name} ${person.projectSlug || ''}`.toLowerCase())}">
-    ${avatarHtml(ctx, { name: person.name, agent: person.main ? null : person, size: 'sm' })}<span class="ra-text"><b>${esc(person.name)}</b><small>${esc(person.projectSlug || '')}</small></span>
-    <span class="ra-tick" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>`;
-  back.innerHTML = `<form class="dialog ra-dialog" aria-labelledby="ra-title">
-    <header class="ra-head"><div><h2 id="ra-title">${from ? t('Add agents') : t('New meeting room')}</h2><p>${from ? t`${esc(from.name)} comes along with the last 20 messages, so everyone carries on with the same topic.` : t('Pick who joins. You can add more later.')}</p></div><button type="button" class="ra-x" data-close aria-label="${t`Close`}">×</button></header>
-    <label class="ra-field"><span>${t`Name`}</span><input type="text" name="name" placeholder="${t`Checkout bug`}" required maxlength="80" value="${from ? esc(t`${from.name} and team`) : ''}"></label>
-    <div class="ra-search"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="${t`Find an agent or a project`}" aria-label="${t`Find an agent or a project`}" data-ra-find></div>
-    <div class="ra-chosen" data-ra-chosen>${from ? `<span class="ra-chip fixed">${esc(from.name)}</span>` : ''}<span class="ra-none">${t`Nobody picked yet`}</span></div>
-    <div class="ra-grid" role="group" aria-label="${t`Agents`}">${people.length ? people.map(card).join('') : `<p class="muted">${t`No agents yet. Create one with the + next to Agents.`}</p>`}</div>
-    <footer class="ra-foot"><span class="ra-count" data-ra-count>${t`0 picked`}</span><button class="btn" type="button" data-close>${t`Cancel`}</button><button class="btn primary" data-ra-go disabled>${from ? t('Start meeting') : t('Create')}</button></footer></form>`;
-  document.body.append(back);
-  const form = back.querySelector('form'), chosen = back.querySelector('[data-ra-chosen]'), count = back.querySelector('[data-ra-count]'), go = back.querySelector('[data-ra-go]');
-  const draw = () => {
-    const names = people.filter(person => picked.has(person.id));
-    chosen.innerHTML = `${from ? `<span class="ra-chip fixed">${esc(from.name)}</span>` : ''}${names.map(person => `<button type="button" class="ra-chip" data-pick="${esc(person.id)}" title="${t`Remove`}">${esc(person.name)} <span aria-hidden="true">×</span></button>`).join('') || `<span class="ra-none">${t`Nobody picked yet`}</span>`}`;
-    count.textContent = t`${picked.size} picked`; go.disabled = !picked.size && !from;
-    for (const button of back.querySelectorAll('.ra-card')) { const on = picked.has(button.dataset.pick); button.classList.toggle('on', on); button.setAttribute('aria-pressed', String(on)); }
-  };
-  back.querySelector('[data-ra-find]').addEventListener('input', event => { const words = event.target.value.trim().toLowerCase(); for (const button of back.querySelectorAll('.ra-card')) button.hidden = Boolean(words) && !button.dataset.find.includes(words); });
-  back.addEventListener('click', event => {
-    if (event.target === back || event.target.closest('[data-close]')) { back.remove(); return; }
-    const pick = event.target.closest('[data-pick]'); if (!pick) return;
-    if (picked.has(pick.dataset.pick)) picked.delete(pick.dataset.pick); else picked.add(pick.dataset.pick);
-    draw();
-  });
-  back.addEventListener('keydown', event => { if (event.key === 'Escape') back.remove(); });
-  form.addEventListener('submit', async event => {
-    event.preventDefault(); const name = new FormData(form).get('name'), members = [...picked];
-    try { const room = from ? await api('/rooms/from-chat', { method: 'POST', data: { agentId: from.id, name, members } }) : await api('/rooms', { method: 'POST', data: { name, members } }); back.remove(); await refresh(); open('room', room.id); }
-    catch (error) { toast(error.message, true); }
-  });
-  back.querySelector('[data-ra-find]').focus();
+  pickAgentsDialog({ key: 'ra', esc, people, focus: 'find', chips: { fixed: from?.name || '' }, goNeedsPick: !from,
+    title: from ? t('Add agents') : t('New meeting room'), intro: from ? t`${esc(from.name)} comes along with the last 20 messages, so everyone carries on with the same topic.` : t('Pick who joins. You can add more later.'),
+    name: { value: from ? t`${from.name} and team` : '', placeholder: t`Checkout bug`, maxlength: 80 },
+    avatar: person => avatarHtml(ctx, { name: person.name, agent: person.main ? null : person, size: 'sm' }), sub: person => person.projectSlug || '',
+    countText: size => t`${size} picked`, goText: from ? t('Start meeting') : t('Create'),
+    submit: async ({ name, members, close }) => {
+      try { const room = from ? await api('/rooms/from-chat', { method: 'POST', data: { agentId: from.id, name, members } }) : await api('/rooms', { method: 'POST', data: { name, members } }); close(); await refresh(); open('room', room.id); }
+      catch (error) { toast(error.message, true); }
+    } });
 }
 
 // ---------- tasks ----------
