@@ -10,7 +10,8 @@ export const ACCOUNT_API = (process.env.REX_DESK_API || 'https://api.rexdesk.dev
 const DONE_PAGE = '<!doctype html><meta charset="utf-8"><title>Rex Desk</title><body style="font:18px system-ui;padding:40px;background:#16181d;color:#e6e8eb">Signed in. You can close this tab and go back to Rex Desk.</body>';
 const BAD_PAGE = '<!doctype html><meta charset="utf-8"><body style="font:18px system-ui;padding:40px">This sign-in is not the one Rex Desk is waiting for. Start it again from Rex Desk.</body>';
 
-async function call(fetcher, base, method, pathname, { token, body } = {}) {
+// One call to the Rex Desk account service: JSON in and out, a 20 s limit, plain errors (status and code kept).
+export async function callAccountApi(fetcher, base, method, pathname, { token, body } = {}) {
   let response;
   try {
     response = await fetcher(`${base}${pathname}`, { method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
@@ -31,7 +32,7 @@ export function accountSignIn({ timeoutMs = 270000, base = ACCOUNT_API, fetcher 
     const query = new URL(request.url, 'http://127.0.0.1').searchParams;
     if (query.get('state') !== state || !query.get('code')) { response.writeHead(400, { 'content-type': 'text/html; charset=utf-8' }).end(BAD_PAGE); return; }
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(DONE_PAGE);
-    call(fetcher, base, 'POST', '/desktop/exchange', { body: { code: query.get('code'), verifier } }).then(finish, fail);
+    callAccountApi(fetcher, base, 'POST', '/desktop/exchange', { body: { code: query.get('code'), verifier } }).then(finish, fail);
   });
   const timer = setTimeout(() => fail(new Error('The Rex Desk sign-in took too long. Try again.')), timeoutMs);
   const close = () => { clearTimeout(timer); server.close(); };
@@ -47,23 +48,23 @@ export function accountSignIn({ timeoutMs = 270000, base = ACCOUNT_API, fetcher 
 }
 
 // The person's own cloud database: made the first time, and a fresh key every time. { url, authToken, expiresAt, database, created }
-export const accountDatabase = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => call(fetcher, base, 'POST', '/v1/sync/database', { token });
+export const accountDatabase = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/sync/database', { token });
 // Who signed in, and whether their cloud database exists yet: { user, plan, sync: { on, since } }. Makes nothing.
 // Buying cloud backup from inside the app, with the account's own sign-in: what comes back is an address to open (Stripe's
 // payment page or its page to change the card or cancel), or, for a pack, the new space right away.
-export const billingCheckout = (token, offer, { base = ACCOUNT_API, fetcher = fetch } = {}) => call(fetcher, base, 'POST', '/v1/billing/checkout', { token, body: { offer } });
-export const billingPortal = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => call(fetcher, base, 'POST', '/v1/billing/portal', { token, body: {} });
-export const billingDetails = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => call(fetcher, base, 'GET', '/v1/billing/details', { token });
-export const billingPack = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => call(fetcher, base, 'POST', '/v1/billing/pack', { token, body: {} });
-export const accountMe = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => call(fetcher, base, 'GET', '/v1/me', { token });
+export const billingCheckout = (token, offer, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/checkout', { token, body: { offer } });
+export const billingPortal = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/portal', { token, body: {} });
+export const billingDetails = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/billing/details', { token });
+export const billingPack = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/pack', { token, body: {} });
+export const accountMe = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/me', { token });
 // False only when the account service cannot be reached at all (no internet, or the service is down).
 export async function accountReachable({ base = ACCOUNT_API, fetcher = fetch } = {}) {
   try { await fetcher(`${base}/health`, { signal: AbortSignal.timeout(8000) }); return true; } catch { return false; }
 }
-export const accountSignOut =(token, { base = ACCOUNT_API, fetcher = fetch } = {}) => call(fetcher, base, 'DELETE', '/v1/session', { token });
+export const accountSignOut = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'DELETE', '/v1/session', { token });
 // Every sign-in of the account ends (phones, browsers, every computer, this one too), its cloud database keys stop and its
 // phones are forgotten for notifications.
-export const accountRevokeAll = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => call(fetcher, base, 'POST', '/v1/sessions/revoke-all', { token, body: {} });
+export const accountRevokeAll = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/sessions/revoke-all', { token, body: {} });
 
 const SOON = 7 * 86400000, WAIT = 10 * 60000;
 

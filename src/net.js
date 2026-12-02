@@ -10,7 +10,7 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { mkdirSync } from 'node:fs';
-import { ACCOUNT_API } from './rexdesk-account.js';
+import { ACCOUNT_API, callAccountApi } from './rexdesk-account.js';
 import { BackoffPoll } from './poll-backoff.js';
 
 const now = () => new Date().toISOString();
@@ -49,12 +49,7 @@ export class Net {
   // ---------- the account service ----------
   async api(method, pathname, body) {
     const token = this.token(); if (!token) throw new Error('Sign in to your Rex Desk account first: press Sign in on Agents online.');
-    let response;
-    try { response = await this.fetcher(`${this.base}${pathname}`, { method, headers: { authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(20000) }); }
-    catch { throw new Error('Rex Desk could not reach its account service. Check the internet connection and try again.'); }
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw Object.assign(new Error(data.error?.message || `The Rex Desk account service answered ${response.status}.`), { status: response.status, code: data.error?.code || '' });
-    return data;
+    return callAccountApi(this.fetcher, this.base, method, pathname, { token, body });
   }
 
   // ---------- an agent's settings ----------
