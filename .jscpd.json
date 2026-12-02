@@ -1,10 +1,27 @@
 {
-  "path": ["src", "public", "scripts", "test"],
-  "format": ["javascript", "css", "markup"],
+  "path": [
+    "src",
+    "public",
+    "scripts",
+    "test"
+  ],
+  "format": [
+    "javascript",
+    "css",
+    "markup"
+  ],
   "minLines": 8,
   "minTokens": 70,
-  "ignore": ["**/node_modules/**", "**/i18n/**", "**/fonts/**", "**/guides/voice/**"],
-  "reporters": ["console"],
+  "ignore": [
+    "**/node_modules/**",
+    "**/i18n/**",
+    "**/fonts/**",
+    "**/guides/voice/**"
+  ],
+  "reporters": [
+    "console"
+  ],
   "absolute": false,
-  "gitignore": true
+  "gitignore": true,
+  "threshold": 0.6
 }
