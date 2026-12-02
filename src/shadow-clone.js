@@ -157,7 +157,8 @@ export class ShadowClones {
     if (run) this.store.event(run.id, 'message', { message: `Shadow Clone: ${this.summary(result, 'start')}` }, true);
     return result;
   }
-  // Clones for the given tasks, one each, until a limit is reached; the rest wait. Only the person (or their OK) gets here.
+  // Clones for the given tasks, one each, until a limit is reached; the rest wait. Only the person (or their OK) gets here, so
+  // a task the agent itself holds goes to its clone too (takeOwn), unless the agent's chat is working on that very task now.
   async startMany(agentId, taskIds, { by = 'you' } = {}) {
     this.requireAvailable();
     // An agent that lives on another computer is cloned there, where its project and folders are.
@@ -166,10 +167,16 @@ export class ShadowClones {
     const made = [], waiting = [];
     for (const id of taskIds) {
       const task = this.store.get('task', id); if (!task) continue;
-      try { made.push(await this.clone(agentId, id, { by })); }
+      try { made.push(await this.clone(agentId, id, { by, takeOwn: true })); }
       catch (error) { waiting.push({ task: task.taskNumber, why: error.message }); }
     }
+    if (!made.length && waiting.length) this.nothingStarted(home, waiting);
     return { made, waiting };
+  }
+  // An OK that started no clone says why where the person looks, not only in the chat that proposed it.
+  nothingStarted(parent, waiting) {
+    const body = waiting.map(item => `#${item.task}: ${item.why}`).join('\n').slice(0, 900);
+    this.desk.notifier?.notify?.({ kind: 'failed', title: `No clone of ${parent?.name || 'the agent'} started`, body, target: parent?.runId ? { type: 'run', id: parent.runId } : { type: 'notices', id: '' } });
   }
   // The /clone command, typed by the person in an agent's chat. "/clone L12 L13" clones the agent for those tasks, "/clone"
   // for the first tasks of its line (up to the limits), "/clone list" shows them, "/clone stop" stops all its clones,
@@ -273,6 +280,14 @@ export class ShadowClones {
   }
 
   // Who is working on a task right now, other than through a clone of this agent: its agent's chat or a task run that is live.
+  // Is the agent's own chat in a turn on this task now? The same task its working line shows: a handoff it is working on
+  // wins, else the task its chat is current on.
+  agentOnTask(parent, task) {
+    const run = parent.runId && this.store.get('run', parent.runId);
+    if (!run || !(ACTIVE.includes(run.state) || this.desk.live?.has?.(run.id))) return false;
+    const team = this.desk.activeTeamTask?.(run.id, parent.id);
+    return (team ? (team.deskTaskId || team.boardTaskId || '') : this.desk.sessionTask?.(run.id)) === task.id;
+  }
   workingOn(task, except = '') {
     const live = run => ACTIVE.includes(run.state) || this.desk.live?.has?.(run.id);
     const holder = task.chatWork?.agentId && task.chatWork.agentId !== except ? this.store.get('specialist', task.chatWork.agentId) : null;
@@ -280,7 +295,7 @@ export class ShadowClones {
     const worker = this.store.list('run').find(run => run.role === 'worker' && (run.taskId === task.id || (run.taskIds || []).includes(task.id)) && live(run));
     return worker ? 'a task run' : '';
   }
-  async clone(agentId, taskId, { kind = '', by = 'a manager', caller = null, handOver = false, replacing = '' } = {}) {
+  async clone(agentId, taskId, { kind = '', by = 'a manager', caller = null, handOver = false, replacing = '', takeOwn = false } = {}) {
     this.requireAvailable();
     const parent = this.desk.specialists.get(brainOf(this.store, agentId));
     if (parent.kind === 'main' || !parent.projectSlug) throw new Error(`${parent.name} has no project playbook to clone on.`);
@@ -294,8 +309,11 @@ export class ShadowClones {
     const working = this.clonesOf(parent.id);
     if (working.some(item => item.shadowTask === task.id && item.id !== replacing)) throw new Error(`A clone is already on #${task.taskNumber}.`);
     const full = this.room(parent.id, replacing); if (full) throw new Error(full);
-    if (!handOver && task.chatWork?.agentId === parent.id) throw new Error(`${parent.name} itself holds #${task.taskNumber}; it carries on with it. A clone takes it only when it is handed over.`);
-    const busy = this.workingOn(task, handOver ? parent.id : '');
+    const own = !handOver && task.chatWork?.agentId === parent.id;
+    if (own && !takeOwn) throw new Error(`${parent.name} itself holds #${task.taskNumber}; it carries on with it. A clone takes it only when it is handed over.`);
+    // The agent busy on another task is the reason to clone; busy on this very task, it keeps it.
+    if (own && this.agentOnTask(parent, task)) throw new Error(`${parent.name} is working on #${task.taskNumber} right now and carries on with it.`);
+    const busy = this.workingOn(task, handOver || own ? parent.id : '');
     if (busy) throw new Error(`${busy} is working on #${task.taskNumber} right now. Hand it over with desk_clone_handover instead.`);
     const picked = want;
     const steps = this.desk.memory.playbook(parent.projectSlug, picked).steps;
