@@ -34,7 +34,7 @@ import { readyLines } from '../public/voice-phrases.js';
 import { setupPrompt } from './setup-prompt.js';
 import { handleA2aHttp, a2aSettings, setA2a, A2aRelay } from './a2a.js';
 import { PhoneRelay, waitingPage } from './phone-relay.js';
-import { PeerFiles, dataFile, dataKey, servableFile, openedInside } from './peer-files.js';
+import { PeerFiles, dataKey, servableFile, openedInside } from './peer-files.js';
 import { handoffPrompt } from './handoff.js';
 import { cachedTaskImage, cachedTaskMedia } from './images.js';
 import { weeklyReport } from './report.js';
@@ -76,7 +76,7 @@ function ffmpegPath() {
 }
 import { ORBIT_URL, orbitDeviceStart, orbitDevicePoll } from './orbit.js';
 import { catalog as connectorCatalog, connections as connectionList, connector as connectorOf } from './connectors.js';
-import { loadCatalog, readyCatalog, catalogItem, catalogItemByUrl, probe as probeConnector, saveConnector, catalogConnections, removeCatalogConnection } from './connector-catalog.js';
+import { readyCatalog, catalogItem, catalogItemByUrl, probe as probeConnector, saveConnector, catalogConnections, removeCatalogConnection } from './connector-catalog.js';
 import { TelegramBridge } from './telegram.js';
 import { AgentBots } from './agent-bots.js';
 import { addressOf } from './mcp-signin.js';

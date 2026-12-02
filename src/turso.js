@@ -4,7 +4,7 @@ import { backup } from 'node:sqlite';
 import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { randomUUID, createHash } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { SHARED, BACKUP_PARTS, shared as isShared } from './store.js';
 import { FileBackup } from './file-backup.js';
 import { AccountLink, accountMe } from './rexdesk-account.js';

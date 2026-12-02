@@ -1,5 +1,5 @@
 import { reportHtml } from '/chat-work.js';
-import { clonesOf, cloneTreeHtml, cloneStopAllHtml, cloneStripHtml, shadowSwitchHtml, wireShadow } from '/chat-shadow.js';
+import { clonesOf, cloneTreeHtml, cloneStopAllHtml, cloneStripHtml, wireShadow } from '/chat-shadow.js';
 import { askConfirm } from './confirm.js';
 import './layers.js';
 import { t, locale } from './i18n.js';
@@ -7,8 +7,8 @@ import { splitStage } from '/chat-split.js';
 import { rexCore } from '/rex-core.js';
 import { initGroups, FOLDER, sortIntoGroups, groupHeadHtml, groupEmptyHtml, newGroupHtml } from '/chat-groups.js';
 import { agentListHtml, agentToolsHtml, roomListHtml, initSidebarDrag, togglePin, applyFilter, stateChipsHtml, filtering as agentFiltering } from '/chat-sidebar.js';
-import { agentStage, agentAction, agentGroups, chatTakers, moveRunDialog, initAgentCard, openAgentChat, savedChatGone, toggleGroup, wireLoop } from '/chat-agents.js';
-import { subagentHtml as subagentCard, subagentsFromEvents, subagentsPanel } from '/chat-subagents.js';
+import { agentStage, agentAction, chatTakers, moveRunDialog, initAgentCard, openAgentChat, savedChatGone, toggleGroup, wireLoop } from '/chat-agents.js';
+import { subagentHtml as subagentCard, subagentsPanel } from '/chat-subagents.js';
 import { sideTabsHtml, crewHtml, savedSideTab, saveSideTab } from '/chat-sidetabs.js';
 import { stepsHtml, terminalItems, terminalHtml } from '/chat-activity.js';
 import { markdown } from '/chat-markdown.js';
@@ -163,7 +163,6 @@ const runById = id => ui.snap.runs.find(run => run.id === id);
 const mainRun = () => ui.snap.runs.find(run => run.role === 'coordinator' && run.main && !run.roomAgent && run.computer === ui.snap.computer);
 // A run on a task is named by the task's English name, whatever language the tracker used.
 const runTitle = run => { const task = run?.taskId ? ui.snap?.tasks?.find(item => item.id === run.taskId) : null; return task?.titleEn || run?.title || run?.branch || t`Run ${String(run?.id || '').slice(0, 8)}`; };
-const roomById = id => ui.snap.rooms.find(room => room.id === id);
 
 // ---------- rail ----------
 const TILE_NAMES = { notices: t('Alerts'), inbox: t('Needs'), tasks: t('Tasks'), person: t('You'), monitor: 'RAM', devices: 'PCs', worktrees: t('Trees') };
@@ -176,13 +175,6 @@ function place(type, icon, name, count = 0, warn = false, hint = '', sub = '') {
   const label = [name, sub || hint].filter(Boolean).join(' · ');
   return `<button type="button" class="place${bell ? ' tile' : ''}${active ? ' active' : ''}" ${bell ? 'data-action="nt-panel"' : `data-open="${type}" data-id=""`} ${active ? 'aria-current="page"' : ''} title="${esc(label)}" aria-label="${esc(count ? `${label}, ${count}` : label)}">${iconAv(icon, warn && count ? 'warn' : '')}${count ? `<b class="${warn ? 'warn' : ''}">${count > 99 ? '99+' : count}</b>` : ''}</button>`;
 }
-function tile(type, avatar, name, sub, badge = 0, warn = false) {
-  // The bell opens a dropdown list instead of a screen.
-  const active = type === 'notices' ? Boolean(document.querySelector('.nt-pane')) : ui.view.type === type, how = type === 'notices' ? 'data-action="nt-panel"' : `data-open="${type}" data-id=""`;
-  return `<button class="tile ${active ? 'active' : ''}" ${how} title="${esc(`${name} · ${sub}`)}" aria-label="${esc(`${name}, ${sub}`)}">${avatar}${badge ? `<span class="tbadge ${warn ? 'warn' : ''}">${badge > 99 ? '99+' : badge}</span>` : ''}<span class="tname">${esc(TILE_NAMES[type] || name)}</span></button>`;
-}
-// The computer an agent works on, after its state, unless the state already names it ("Offline · Work is off").
-const withDevice = (text, device) => !device || String(text).includes(device) ? text : `${text} · ${device}`;
 // Rex Agent's own state, the same shape as an agent's.
 const mainLive = () => {
   const listed = (ui.snap?.specialists || []).find(agent => agent.kind === 'main')?.status; if (listed) return listed;
@@ -442,7 +434,7 @@ function decisionCard(item) {
 
 // ---------- stage ----------
 function stageModel() {
-  const { type, id } = ui.view, snap = ui.snap;
+  const { type, id } = ui.view;
   if (type === 'room') return roomStage(ctx);
   if (type === 'tasks') return tasksStage(ctx);
   if (type === 'task') return taskStage(ctx);
@@ -504,7 +496,6 @@ function stageModel() {
 }
 // Until the second brain is set up, the main agent's screen and About you offer to do it.
 const brainBanner = () => ui.snap?.memory?.secondBrain === false ? `<div class="card brainbar"><div><b>${t`Your agents don't know your second brain yet.`}</b><span class="muted small">${t`${ui.snap.memory.brainCandidates?.length ? t` Found ${esc(ui.snap.memory.brainCandidates[0])}.` : ''} Rex Agent can set it up for all of them.`}</span></div><button class="btn primary small" data-action="brain-setup">${t`Set it up`}</button></div>` : '';
-const quick = (label, text) => `<button class="chip-btn" data-action="quick" data-text="${esc(text)}">${esc(label)}</button>`;
 // Three ways to start, one per kind of work. Each sends Rex Agent a first message that has it set up the projects or agents
 // itself, in the chat, so nobody needs Settings. The messages stay in English: they are prompts for the agent.
 const STARTERS = [
@@ -1595,7 +1586,6 @@ function personalSide(run, agent, items, shells) {
   if (tab === 'team') return tabs + crewHtml({ taskBody: teamPanel(agent, team), taskCount: team.tasks.length, subBody: subagentsPanel(subs.map(item => ({ ...item, runId: run.id })), ctx, { live: () => stateTone(run) === 'working', jump: true }), subCount: subs.length, labels: { tasks: t('Team tasks'), subs: t('Sub-agents') },
     empty: `<div class="side-body"><div class="side-empty">${'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.8-3 3-4.6 5.5-4.6s4.7 1.6 5.5 4.6"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.8c1.5.6 2.6 1.9 3 4.2"/></svg>'}<p>${t`No team work yet. When ${esc(agent.name)} hands work to another agent or runs a sub-agent, it shows here.`}</p></div></div>` });
   if (tab === 'terminal') return tabs + terminalHtml(shells, { esc, hhmm }).replace(/^<div class="side-head">[\s\S]*?<\/div>(?=<div class="tl-bar)/, '');
-  const sharedBox = `<h3>${t`Media, files and links`}</h3><div class="pshared"><div class="pseg">${sharedTabButtons(shared, part, 'chat-shared', chatPins(ui, `agent:${agent.id}`).length)}</div><div class="shared">${sharedTabsHtml(ctx, shared, part, `agent:${agent.id}`)}</div></div>`;
   const sources = (agent.taskSources || []).map(id => id === 'local' ? t('Rex Desk tasks') : (ui.snap.config?.sources || []).find(source => source.id === id)?.name).filter(Boolean);
   const rooms = (ui.snap.rooms || []).filter(room => room.members.some(member => member.id === agent.id));
   // The Profile tab: who this is and what it is doing, what was shared, and the few things worth changing from a chat.

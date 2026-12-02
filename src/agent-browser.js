@@ -3,7 +3,7 @@
 // The chosen one is downloaded the first time an agent needs it, only after the person says yes in Needs you: a pinned
 // version, checked against its sha256, kept in the data folder (tools, which follows the storage folder setting).
 import { createHash } from 'node:crypto';
-import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, chmodSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';

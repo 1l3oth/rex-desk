@@ -6,7 +6,6 @@ import { redactText } from './memory.js';
 import { brainOf } from './shadow-clone.js';
 import { mkdirSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
 import { findProjectLogo } from './project-logo.js';
 import { fileURLToPath } from 'node:url';
 // The skills that ship with Rex Desk (skills/ next to src/, also in the desktop app): every agent of every person has them.

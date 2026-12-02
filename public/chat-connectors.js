@@ -67,7 +67,7 @@ function connectionRow({ ui, esc }, state, item, kind, tag) {
 
 // The page. trackers: the Flow and Morningmate cards (chat-trackers.js), which keep their own editor for now.
 export function connectorsHtml(ctx, state, cfg, { trackers = '', syncField = '' } = {}) {
-  const { ui, esc } = ctx, data = state.extra.connectors;
+  const { esc } = ctx, data = state.extra.connectors;
   if (!data) return `<h2>${t`Connectors`}</h2>`;
   const byId = new Map(data.connectors.map(item => [item.id, item]));
   const pick = state.extra.connectorPick;

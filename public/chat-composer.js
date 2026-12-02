@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { aiId, aiName, aiChoices, confirmAiSwitch } from './ai-names.js';
+import { aiName, confirmAiSwitch } from './ai-names.js';
 // The chat input: a rounded box with a + menu, slash commands, @ mentions, voice, attachments, and the model, effort and mode pickers underneath.
 const ICON = {
   plus: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',

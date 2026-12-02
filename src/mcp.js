@@ -471,10 +471,6 @@ export function createMcp(desk, scope) {
   tool('desk_memory_note', 'Add one short lasting lesson to the memory page of a project (how to run it, a trap, what it is for). A worker may note only the project of its own repository. No passwords, keys or tokens. English only.',
     { project: z.string(), note: z.string().min(1).max(500) }, input => {
       requireEnglish(input.note, 'this note');
-      if (scope.role === 'worker') {
-        const run = desk.run(scope.runId), repository = desk.store.config().repositories.find(item => item.id === run.repositoryId);
-        const own = desk.memory.list().find(item => item.slug === String(input.project).toLowerCase());
-      }
       return desk.memory.note(input.project, input.note, scope.runId ? desk.run(scope.runId).title || 'agent' : 'agent');
     });
   // The group chats an agent is in. Messages reach it when it is mentioned; these two let it read any of its rooms whenever it wants.

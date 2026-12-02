@@ -15,7 +15,6 @@ import { AVATARS } from '/avatars.js';
 import { taskTrack } from '/chat-playbook.js';
 import { tasksView, viewSwitch, chipsHtml, lanesHtml, treeHtml, piecesHtml, lineBoxHtml, laneMove } from '/chat-lanes.js';
 // Rooms (group chats with agents) and Tasks. Both are their own screens, apart from the main agent.
-const WORKING = ['starting', 'running', 'queued', 'verifying'];
 // A round picture: the room's own image, or its initials on a colour taken from its name.
 const hashOf = text => [...String(text)].reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 7) % 8;
 // An agent's picture: the one it was given ("a:<number>" from public/avatars.js) or one the person uploaded. An agent with none
@@ -140,7 +139,7 @@ function roomSubagents(ctx, room) {
 const HIDDEN_STEPS = ['desk_ask', 'desk_message', 'desk_elicit', 'desk_room_post'];
 // What everyone in the room is doing, newest at the bottom: their steps, the commands they ran (with output), and when they replied.
 function activityHtml(ctx, room) {
-  const { ui, esc, hhmm } = ctx, names = new Map(room.members.map(member => [member.id, member.name])), owner = new Map();
+  const { ui, esc, hhmm } = ctx, owner = new Map();
   for (const member of room.members) for (const id of roomRunIds(ui, { id: room.id, members: [member] })) owner.set(id, member.name);
   const rows = [];
   for (const [runId, who] of owner) {
@@ -302,7 +301,6 @@ function taskRow(ctx, task) {
   const { ui, esc } = ctx, on = agentOnTask(ui, task), assignee = task.assignee && (ui.snap.specialists || []).find(agent => agent.id === task.assignee);
   const source = task.local ? { type: 'local', name: t('Rex Desk') } : (ui.snap.config?.sources || []).find(item => item.id === task.sourceId) || { type: task.source || '', name: task.sourceName || '' };
   const steps = task.checklist?.length ? `<span class="tk-check" title="${t`Checklist`}">${task.checklist.filter(item => item.done).length}/${task.checklist.length}</span>` : '';
-  const tags = (task.tags || []).slice(0, 3).map(tag => `<span class="tk-tag">${esc(tag)}</span>`).join('');
   const clone = cloneTagHtml(ctx, task);
   const who = clone ? `<span class="tk-who clone">${clone}</span>` : on?.agent ? `<span class="tk-who working" title="${t`${esc(on.agent.name)} is working on it`}"><span class="dot working"></span>${esc(on.agent.name)}</span>` : assignee ? `<span class="tk-who">${esc(assignee.name)}</span>` : '<span class="tk-who none"></span>';
   const blocked = task.local && (task.blockedBy || []).length ? `<span class="tk-check" title="${t`Waits for other tasks`}">${t`waits for ${task.blockedBy.length}`}</span>` : '';
@@ -604,22 +602,6 @@ document.addEventListener('click', event => { const button = event.target.closes
 export function sharedTabButtons(shared, tab, action = 'side-tab', pinned = 0) {
   const count = { ...sharedCount(shared), pinned };
   return [['media', t('Media')], ['files', t('Files')], ['links', t('Links')], ['pinned', t('Pinned')]].map(([key, label]) => `<button type="button" class="tab ${tab === key ? 'on' : ''}" data-action="${action}" data-tab="${key}">${label}${count[key] ? `<span class="tcount quiet">${count[key]}</span>` : ''}</button>`).join('');
-}
-
-// The task connectors, as cards at the top of Tasks: Rex Desk (built in), Flow, Morningmate and Orbit.
-// A connected one shows how many tasks it brought in and filters the list when clicked; the others offer to connect.
-function connectorsHtml(ctx, tasks) {
-  const { ui, esc } = ctx, sources = ui.snap.config?.sources || [], syncs = new Map((ui.snap.sync || []).map(item => [item.sourceId, item])), pick = ui.taskSource || 'all';
-  const count = id => tasks.filter(task => id === 'local' ? task.local : task.sourceId === id).length, many = id => count(id) === 1 ? t`${count(id)} task` : t`${count(id)} tasks`;
-  const card = ({ id, mark, name, kind, detail, bad = false, action }) => `<div class="cn-card${pick === id ? ' on' : ''}${id ? '' : ' off'}">${id ? `<button type="button" class="cn-main" data-action="task-source" data-source="${esc(id)}" aria-pressed="${pick === id}">` : '<div class="cn-main">'}<span class="src-mark ${esc(mark)}" aria-hidden="true">${esc(kind[0])}</span><span class="cn-text"><b>${esc(name)}</b><small class="${bad ? 'bad' : ''}">${esc(detail)}</small></span>${id ? '</button>' : '</div>'}${action || ''}</div>`;
-  const cards = [card({ id: 'local', mark: 'local', name: t('Rex Desk tasks'), kind: t('Rex'), detail: t`Built in · ${many('local')}` })];
-  for (const source of sources) {
-    const sync = syncs.get(source.id);
-    cards.push(card({ id: source.id, mark: source.type, name: source.name, kind: SERVICE[source.type] || source.type,
-      detail: sync?.error ? t(sync.error) : `${SERVICE[source.type] || source.type} · ${many(source.id)}${sync?.at ? '' : ' · not synced yet'}`, bad: Boolean(sync?.error),
-      action: `<button type="button" class="btn small quiet" data-action="task-connect">${t`Manage`}</button>` }));
-  }
-  return `<section class="cn"><div class="cn-head"><h2>${t`Connectors`}</h2><button type="button" class="btn small" data-action="task-connect">${sources.length ? t('Manage connectors') : t('Add connector')}</button></div><div class="cn-grid">${cards.join('')}</div></section>`;
 }
 
 // ---------- away mode: the agents keep going while you are away ----------

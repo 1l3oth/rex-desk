@@ -1,4 +1,4 @@
-import { aiProvider, AI_PROVIDERS, CodexRunner, codexModels, profileKey, providerTitle } from './codex.js';
+import { aiProvider, AI_PROVIDERS, CodexRunner, codexModels, providerTitle } from './codex.js';
 import { safeRemoveWorktree, prepareForInstall } from './link-guard.js';
 import { ShadowClones } from './shadow-clone.js';
 import { openrouterModels } from './openrouter.js';
@@ -26,7 +26,7 @@ import { ClaudeRunner, existingMcpConnections } from './runners.js';
 import { Notifier } from './notify.js';
 import { WebPush } from './webpush.js';
 import { Reports } from './reports.js';
-import { EFFORTS, MODES, modesFor, effortsFor, defaultModeFor, runOptions, modelList, pickerModels } from './choices.js';
+import { modesFor, effortsFor, defaultModeFor, runOptions, modelList, pickerModels } from './choices.js';
 import { fetchModels } from './models.js';
 import path from 'node:path';
 import os from 'node:os';
@@ -111,7 +111,6 @@ const MODEL_MISSING = /issue with the selected model|may not have access to it|m
 // the branch, worktree and screenshot harness. Rex Desk adds the git facts and open tasks itself (handoffFacts).
 export const HANDOFF_HEADINGS = ['Done', 'Waiting on', 'In progress', 'Rules from the person', 'Next step'];
 const MEMORY_REMINDER = '(Memory: if your last work had a decision, a correction from the person, a finding or a finished task worth keeping, note it with desk_soul_memory, short, while you answer.)';
-const kiloTokens = value => { const n = Number(value || 0); return n >= 1000000 ? `${(n / 1000000).toFixed(1)}M` : `${Math.round(n / 1000)}k`; };
 const terminalStates = new Set(['ready_for_review', 'published', 'failed', 'stopped', 'interrupted', 'finished', 'qa_passed', 'qa_failed', 'qa_blocked']);
 
 // The quiet "what the agent is doing right now" line, level 2 of the playbook design. It is read from the tool each AI is
@@ -2056,7 +2055,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     const directory = this.evidence.directory(runId), name = `${Date.now()}-${path.basename(source).replace(/[^\w.-]+/g, '-').slice(-80)}`;
     copyFileSync(source, path.join(directory, name));
     const label = String(title || '').trim() || path.basename(source), mark = { passed: 'Passed', failed: 'Failed' }[result] || '';
-    const artifact = this.evidence.attach(runId, name, label, type, { ...(owned ? { taskId: owned } : {}), result, note: String(note || '').slice(0, 2000), shared: true, ...(page ? { page: true } : {}), from: agentId ? this.specialists.get(agentId)?.name || '' : '' });
+    this.evidence.attach(runId, name, label, type, { ...(owned ? { taskId: owned } : {}), result, note: String(note || '').slice(0, 2000), shared: true, ...(page ? { page: true } : {}), from: agentId ? this.specialists.get(agentId)?.name || '' : '' });
     const url = `/artifacts/${runId}/${encodeURIComponent(name)}`, task = owned ? this.store.get('task', owned) : null;
     const media = /^(image|video)\//.test(type) ? `![${label.replace(/[[\]]/g, '')}](${url})` : `[Open ${label.replace(/[[\]]/g, '')}](${url})`;
     const text = page ? [`**Explanation${task ? ` of #${task.taskNumber || task.externalId}` : ''}: ${label}**`, String(note || '').trim(), `[Open the explanation](${url})`].filter(Boolean).join('\n') : [`**Test evidence${task ? ` for #${task.taskNumber || task.externalId}` : ''}: ${label}**${mark ? ` (${mark})` : ''}`, String(note || '').trim(), media].filter(Boolean).join('\n');

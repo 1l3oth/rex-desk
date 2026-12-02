@@ -254,7 +254,7 @@ export class TelegramBridge {
   // Buttons from the schema: enum/options values become one button each; a plain approval gets Approve / No.
   askButtons(interactionId, kind, schema) {
     const props = schema.properties || {};
-    for (const [field, property] of Object.entries(props)) {
+    for (const property of Object.values(props)) {
       const choices = property.enum ? property.enum.map(value => ({ value, label: value })) : (property.options || []).map(option => ({ value: option.label, label: option.label }));
       if (choices.length) return choices.slice(0, 8).map((choice, index) => [{ text: clip(choice.label, 60), callback_data: `${interactionId}:o:${index}` }]);
     }

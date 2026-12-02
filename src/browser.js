@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { mkdirSync, writeFileSync, existsSync, statSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { shellCommand, stopTree, fingerprint } from './processes.js';
 import { now } from './store.js';
@@ -7,7 +7,7 @@ import { flowPreview } from './flow-runtime.js';
 import { electronLaunch } from './electron-runtime.js';
 import { effectiveRepository } from './project-detect.js';
 import { privateHost } from './agent-browser.js';
-import { siteEnvironment, releasedToProduction, testSites, accountForSite } from './sites.js';
+import { siteEnvironment, testSites, accountForSite } from './sites.js';
 
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
@@ -102,7 +102,7 @@ export class Evidence {
   }
   async action(runId, { action, selector, value, url, expected }) {
     if (action === 'close') return this.close(runId);
-    const opening = !this.sessions.has(runId), session = await this.start(runId, { url: action === 'open' ? url : undefined });
+    const session = await this.start(runId, { url: action === 'open' ? url : undefined });
     const { page } = session;
     this.emit(runId, 'browser-action', { action, selector, url, value: action === 'fill' ? '[input hidden from journal]' : value });
     switch (action) {
