@@ -26,7 +26,6 @@ export function accountForSite(accounts, address) {
   return (accounts || []).find(account => matches(account.site))
     || (accounts || []).find(account => !String(account.site || '').trim()) || null;
 }
-export const isProductionSite = address => siteEnvironment(address).environment === 'production';
 // Only a status that says the fix shipped puts it on production; "Development Completed" means it is on a test server.
 export const releasedToProduction = status => /releas|deploy|shipped|live|production|배포|출시|운영/i.test(String(status || ''));
 // The servers each product runs on, in the order a QA check should try them. The development server comes first
@@ -38,5 +37,3 @@ const environments = {
     ['release', 'https://release.morningmate.com'], ['hotfix', 'https://hotfix.morningmate.com'], ['production', 'https://morningmate.com']],
 };
 export const testSites = product => (environments[product] || environments.Morningmate).filter(([name]) => name !== 'production').map(([, url]) => url);
-export const environmentMap = Object.entries(environments)
-  .map(([product, list]) => `${product} runs at ${list.map(([name, url]) => `${name} ${url}`).join(', ')}`).join('. ') + '.';

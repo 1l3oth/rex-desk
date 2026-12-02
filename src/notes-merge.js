@@ -18,11 +18,6 @@ export function parseNotes(text) {
   while (head.length && !head.at(-1).trim()) head.pop();
   return { head, sections };
 }
-export function writeNotes({ head, sections }) {
-  const out = [...head, ''];
-  for (const [name, items] of sections) { if (!items.length) continue; if (name) out.push(`## ${name}`, ''); out.push(...items, ''); }
-  return out.join('\n');
-}
 
 // Both pages joined: this computer's page stays as it is, byte for byte (text under headings, spacing, line ends), less its
 // forgotten note lines; the other's notes it does not have yet go in after the last note of the same section (a section it

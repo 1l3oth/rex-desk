@@ -5,7 +5,6 @@ import path from 'node:path';
 import { freeBytes } from './disk.js';
 
 // Inside it: worktrees<task>, runtime, runs, tmp and test-data. A project may name its own work folder (Settings, Projects).
-export const WORK_PARTS = ['worktrees', 'runtime', 'runs', 'tmp', 'test-data'];
 const same = (a, b) => process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
 export function workFolder(project, dataDirectory, repositories = []) {
   const chosen = project && repositories.find(item => item?.workFolder && item.path && same(path.resolve(item.path), path.resolve(project)));

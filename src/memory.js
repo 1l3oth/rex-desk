@@ -68,7 +68,6 @@ export const PLAYBOOK_TRACKS = {
     { name: 'Deliver', owner: 'agent', doneWhen: 'delivered to you', signal: 'owner' },
   ],
 };
-export const PLAYBOOK_TRACK_LABELS = { general: 'Solo', code: 'Team (code)', noncode: 'Not code', bug: 'Bug fix', feature: 'Plan or feature' };
 // A code project has one playbook for each kind of task (L199): the everyday one ("task"), one for a bug fix and one for a
 // plan or new feature. The bug fix track is Rex's drawing: find the real cause, fix with review side by side until it is OK,
 // report, pull request, its review (changes go back to Fix), merge. Sharing a lesson is not a step: it happens inside a

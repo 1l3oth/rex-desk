@@ -26,8 +26,6 @@ export function cloneTreeHtml(ctx, clones, agentRow) {
   return `<div class="cl-tree">${agentRow}<div class="cl-branch" role="group" aria-label="${esc(t`Clones`)}">${clones.map(mini).join('')}</div></div>`;
 }
 
-// Shadow Clone is no longer a playbook switch (0.0.158): clones start only from /clone or the person's OK.
-export function shadowSwitchHtml() { return ''; }
 
 // "Stop all clones", on top of the agent list whenever a clone exists.
 export function cloneStopAllHtml(ctx) {
@@ -69,9 +67,6 @@ export function cloneStripHtml(ctx, run) {
   const kill = `<button type="button" class="btn small danger" data-shadow-kill="${esc(me.id)}">${t`Kill clone`}</button>`;
   return `<div class="sc-strip"><span class="sc-who">${esc(t`Clone of ${parent?.name || me.name}`)}</span><span class="sc-what">${what}</span>${back}${kill}</div>`;
 }
-
-// The guide no longer shows by itself (0.0.158): nothing clones without the person.
-export function shadowGuideCheck() {}
 
 // The one-time guide, as a sheet over the page.
 function openGuide(ctx, yes, { first = false } = {}) {

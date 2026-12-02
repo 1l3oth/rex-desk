@@ -39,8 +39,6 @@ export const OWN_BOT = "Nothing was sent: this is a chat of an agent's own Teleg
 export const ANSWER_FAILED = 'I could not use that answer. Please answer it in Rex Desk.';
 // What Telegram gets when a turn fails. The error itself stays in the app: it can hold account, request or file details.
 export const TURN_FAILED = "I couldn't answer just now. Please send your message again in a little while.";
-// What a message from Telegram looks like in the agent's chat: marked, so the agent knows its final reply goes back there.
-export const TELEGRAM_MARK = '[Telegram]';
 // The mark's line also says where it came from and the chat's own tag (tg:N), which the agent can pass to desk_telegram to
 // text exactly that chat. The app chat never shows that line (hideTelegramTag): it shows the message as before.
 export const fromTelegram = (text, key, source = '') => source ? `[Telegram #${key}] ${source}\n${text}` : `[Telegram #${key}] ${text}`;

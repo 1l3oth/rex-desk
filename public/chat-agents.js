@@ -13,17 +13,6 @@ const providerName = name => name === 'gemini' ? t('Gemini (Antigravity)') : aiN
 const FOLDED = 'rex-agent-groups-folded';
 const folded = () => { try { return new Set(JSON.parse(localStorage.getItem(FOLDED) || '[]')); } catch { return new Set(); } };
 export function toggleGroup(project) { const set = folded(); if (set.has(project)) set.delete(project); else set.add(project); try { localStorage.setItem(FOLDED, JSON.stringify([...set])); } catch {} }
-// The sidebar list: one group per project, with that project's agents under it. item(agent, grouped) draws one row.
-export function agentGroups(ctx, agents, item) {
-  const { ui, esc } = ctx, groups = new Map();
-  for (const agent of agents) { const key = agent.projectSlug || t('For anything'); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(agent); }
-  const shut = folded(), active = ui.view.type === 'specialist' ? agents.find(agent => agent.id === ui.view.id)?.projectSlug : '';
-  if (groups.size === 1 && agents.length === 1) return item(agents[0], false);
-  return [...groups].sort(([left], [right]) => left.localeCompare(right)).map(([project, list]) => {
-    const open = !shut.has(project) || project === active, busy = list.filter(agent => ['busy', 'replying'].includes(agent.status?.state)).length, waiting = list.filter(agent => agent.status?.state === 'waiting').length;
-    return `<div class="agroup${open ? ' open' : ''}"><button class="agroup-head" data-action="agent-group" data-project="${esc(project)}" aria-expanded="${open}"><svg class="chev" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="agroup-name">${esc(project)}</span>${waiting ? `<span class="dot warn" title="${t`${waiting} waiting for you`}"></span>` : busy ? `<span class="dot working" title="${t`${busy} working`}"></span>` : ''}<span class="agroup-count">${list.length}</span></button>${open ? `<div class="agroup-list">${list.map(agent => item(agent, true)).join('')}</div>` : ''}</div>`;
-  }).join('');
-}
 
 export function agentStage(ctx, id = (ctx.ui.profileId || ctx.ui.view.id)) {
   const { ui, esc } = ctx, agent = (ui.snap.specialists || []).find(item => item.id === id);

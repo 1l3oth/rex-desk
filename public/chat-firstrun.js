@@ -27,7 +27,6 @@ export function localReady(state) {
 }
 const ready = (ui, state, ai) => ai.local ? localReady(state) : aiReady(ui, ai.id);
 const setupJob = state => (state.ai?.local?.pulls || []).find(item => item.setup) || null;
-export const anyAiReady = (ui, state = {}) => AIS.some(ai => ready(ui, state, ai));
 
 // The looping pictures, one per step. Plain shapes in the accent colour; they move only when the person allows motion.
 function clip(step, ai) {
