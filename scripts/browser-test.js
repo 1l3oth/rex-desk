@@ -217,6 +217,8 @@ try {
   assert.equal(await settings.locator('input[name="ta.0.password"]').inputValue(), 'synthetic-test-password', 'Adding a second sign-in keeps the first password typed');
   await save();
   assert.equal(app.store.testAccounts().length, 1, 'An empty sign-in row is not saved');
+  // Leaving the section drops what was typed; the saved secrets must not come back with the next page.
+  await openSection('voice');
   assert.ok(!/synthetic-key-|synthetic-test-password/.test(await page.content()), 'Saved secrets never return to the page');
   assert.equal(app.store.testAccounts()[0].password, 'synthetic-test-password');
 
