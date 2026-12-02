@@ -33,7 +33,7 @@ export function reportBody(kind, input) {
     section('Attachments', files, 'None.'), section('Notes', input.notes, 'None.')].join('\n\n');
 }
 function attachmentsText(paths = [], uploaded = {}) {
-  return (paths || []).map(file => uploaded[file] ? `${path.basename(file)}: attached in Orbit` : `Screenshot: ${file}`).join('\n');
+  return (paths || []).map(file => uploaded[file] ? String(uploaded[file]) :`Screenshot: ${file}`).join('\n');
 }
 
 // Keys, tokens and passwords never go into Orbit. A report that seems to hold one is refused, so the agent removes it.
@@ -92,24 +92,25 @@ export class OrbitReporter {
           .filter(item => item.id && likeness(item.title, fullTitle) >= 0.5).slice(0, 5);
         if (rows.length) return { filed: false, similar: rows, next: 'These tasks may be the same problem. If one is, call desk_report_to_orbit again with commentOn set to its id (your details become a comment there). If none is, call again with confirmedNew: true.' };
       }
-      // Files go up first when Orbit has an upload tool (Orbit task e77e4262); until then the report names the local path.
-      const uploaded = {}, upload = tools.find(name => /upload|attach/i.test(name));
+      // Files go up first: Orbit's upload_file answers a markdown line that goes under Attachments. A file over 10 MB, one
+      // Orbit refuses, or an Orbit without the tool stays named by its local path.
+      const uploaded = {};
+      if (tools.includes('upload_file')) for (const file of files) {
+        if (statSync(file).size > 10 * 1024 * 1024) continue;
+        try { const line = textOf(await call('upload_file', { file_name: path.basename(file), content_base64: readFileSync(file).toString('base64') })).trim(); if (line) uploaded[file] = line; } catch { /* stays a local path */ }
+      }
+      const body = reportBody(kind, { ...input, attachments: files, uploaded });
       const target = input.commentOn ? String(input.commentOn) : '';
       let taskId = target;
-      if (!taskId) {
-        const made = await call('create_task', { goal_id: FEEDBACK_GOAL, title: fullTitle, description: draft, tags: [kind, ...(input.tags || [])].map(String).slice(0, 8), status: 'todo' });
+      if (target) await call('create_comment', { task_id: target, body: `${fullTitle}\n\n${body}`.slice(0, 20000) });
+      else {
+        const made = await call('create_task', { goal_id: FEEDBACK_GOAL, title: fullTitle, description: body, tags: [kind, ...(input.tags || [])].map(String).slice(0, 8), status: 'todo' });
         const data = parsed(made) || {};
         taskId = String(data.id || data.task?.id || data.task_id || textOf(made).match(UUID)?.[0] || '');
       }
-      if (upload && taskId) for (const file of files) {
-        try { await call(upload, { task_id: taskId, file_name: path.basename(file), content_base64: readFileSync(file).toString('base64') }); uploaded[file] = true; } catch { /* stays a local path */ }
-      }
-      const body = reportBody(kind, { ...input, attachments: files, uploaded });
-      if (target) await call('create_comment', { task_id: target, body: `${fullTitle}\n\n${body}`.slice(0, 20000) });
-      else if (Object.keys(uploaded).length && taskId && tools.includes('update_task')) await call('update_task', { task_id: taskId, description: body }).catch(() => {});
       const local = files.filter(file => !uploaded[file]);
       return { filed: true, taskId, title: fullTitle, goal: 'RexDesk QA/VOC', ...(target ? { commented: true } : {}),
-        ...(local.length ? { screenshots: `Orbit cannot take files from agents yet, so the report names ${local.length === 1 ? 'the local path' : 'the local paths'}. Say so to the person.` } : {}),
+        ...(local.length ? { screenshots: `Orbit did not take ${local.length === 1 ? 'one file' : 'some files'} (over 10 MB, or no upload in this Orbit), so the report names ${local.length === 1 ? 'its local path' : 'their local paths'}. Say so to the person.` } : {}),
         tellThePerson: `One line: "${fullTitle}" is in RexDesk QA/VOC in Orbit. Do not close it yourself.` };
     } finally { await client.close?.().catch(() => {}); }
   }

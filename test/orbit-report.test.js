@@ -81,13 +81,15 @@ test('the same problem becomes a comment on the existing task', async () => {
   assert.equal(calls.find(call => call.name === 'create_comment').args.task_id, '11111111-2222-3333-4444-555555555555');
 });
 
-test('once Orbit has an upload tool the screenshot goes up with the task', async () => {
-  const { reporter, calls } = fakeOrbit({ tools: ['upload_attachment'] });
+test('with Orbit upload_file the screenshot goes up first and its markdown line sits under Attachments', async () => {
+  const { reporter, calls } = fakeOrbit({ tools: ['upload_file'] });
   const result = await reporter.report({ ...bug, confirmedNew: true });
-  const up = calls.find(call => call.name === 'upload_attachment');
-  assert.equal(up.args.task_id, result.taskId); assert.equal(up.args.file_name, 'send-button-phone.png');
+  assert.deepEqual(calls.map(call => call.name), ['orbit_whoami', 'upload_file', 'create_task']);
+  const up = calls[1].args;
+  assert.equal(up.file_name, 'send-button-phone.png'); assert.equal(Buffer.from(up.content_base64, 'base64').toString(), 'png'); assert.equal(up.task_id, undefined);
   assert.equal(result.screenshots, undefined);
-  assert.match(calls.find(call => call.name === 'update_task').args.description, /send-button-phone\.png: attached in Orbit/);
+  const made = calls[2].args.description;
+  assert.match(made, /## Attachments\nok\n/); assert.doesNotMatch(made, /Screenshot: /);
 });
 
 test('keys and other files never go to Orbit', async () => {

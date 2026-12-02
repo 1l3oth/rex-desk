@@ -101,7 +101,8 @@ If you cannot reach `desk_report_to_orbit` but you do have the Orbit MCP `create
 ## Attach files (screenshots, videos, logs)
 - Take the screenshot or recording of the problem (desktop and phone if it happens on both). Crop out anything private first.
 - Pass each file's full local path in `attachments` (png, jpg, gif, webp, mp4, webm, mov, txt, log; up to 25 MB each).
-- When Orbit can take files from agents, Rex Desk uploads them to the task. Until then the report says "Screenshot: <full local path>" under Attachments, and the tool tells you so: say so when you report back.
+- Rex Desk uploads each file to Orbit (up to 10 MB) and puts it under Attachments, so it shows in the task. A file Orbit does not take stays as "Screenshot: <full local path>", and the tool tells you so: say so when you report back.
+- Using the Orbit MCP directly instead: call `upload_file` (`file_name`, `content_base64`) first and put the line it answers under `## Attachments` in the description.
 - Name files plainly, e.g. `send-button-phone.png`.
 
 ## After filing
