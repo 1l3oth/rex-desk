@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, readdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { WebAccount, SignedInBrowsers, setupScript, removeScript, elevatedCommand, webAccountPaths, webStamp, browserParts, WEB_TASK } from '../src/web-account.js';
@@ -25,13 +25,17 @@ test('the admin script: a hidden plain account, its password only for Windows, t
   const paths = fakePaths();
   assert.deepEqual(paths.parts, ['chromium-1248', 'chromium_headless_shell-1248', 'winldd-1007'], 'only the newest browser parts, no video tools');
   const script = setupScript({ owner: OWNER, paths, stamp: 'abc' });
-  assert.match(script, /New-LocalUser -Name \$user/); assert.match(script, /Winlogon\\SpecialAccounts\\UserList/, 'hidden from the sign-in screen');
+  assert.match(script, /New-LocalUser -Name \$user/);
+  for (const [, text] of script.matchAll(/-(?:Description|FullName) '([^']*)'/g)) assert.ok(text.length <= 48, `Windows takes at most 48 characters: ${text}`); assert.match(script, /Winlogon\\SpecialAccounts\\UserList/, 'hidden from the sign-in screen');
   assert.match(script, /Remove-LocalGroupMember -SID 'S-1-5-32-544'/, 'never an admin'); assert.doesNotMatch(script, /Add-LocalGroupMember/);
   assert.match(script, /RandomNumberGenerator/); assert.doesNotMatch(script, /Set-Content[^\n]*\$plain|Out-File|Write-Output \$plain|\$plain\s*\|/, 'the password is never written anywhere');
   assert.ok(script.includes('RegisterTaskDefinition($task, $definition, 6, "$env:COMPUTERNAME\\$user", $plain, 1, $sddl)'), 'given only to the scheduled task');
   assert.match(script, /\(A;;GRGX;;;\$owner\)/, 'the person may read and start the task, not change it'); assert.match(script, /\$owner = 'S-1-5-21-1111111111/);
   assert.match(script, /icacls \$rt \/inheritance:r \/grant:r '\*S-1-5-18:\(OI\)\(CI\)F' '\*S-1-5-32-544:\(OI\)\(CI\)F' \("\*\$userSid" \+ ':\(OI\)\(CI\)RX'\) \("\*\$owner" \+ ':\(OI\)\(CI\)RX'\)/, 'the copy: admins change it, the account and the person only read it');
   assert.match(script, /\/setowner '\*S-1-5-32-544'/);
+  assert.match(script, /'SeBatchLogonRight = \*' \+ \$userSid/, 'the one right Windows needs to start the task as that account');
+  assert.match(script, /\$inf = "\$rt\\rights\.inf"/, 'its policy file sits in the admin-only folder');
+  assert.doesNotMatch(script, /Se(?:Debug|TakeOwnership|Backup|Restore|Interactive)\w*Right/, 'no other right');
   for (const part of paths.parts) assert.ok(script.includes(`robocopy '${path.join(paths.browsers, part)}' '${path.join(paths.helperBrowsers, part)}'`), part);
   assert.ok(!script.includes('ffmpeg') && !script.includes('chromium-1200'));
   assert.ok(script.includes(`$action.Path = 'C:\\Program Files\\Rex Desk Web\\node\\node.exe'`), 'the task runs the copy, never a file the person can edit');
@@ -41,17 +45,30 @@ test('the admin script: a hidden plain account, its password only for Windows, t
   assert.match(removeScript(), /Remove-LocalUser/); assert.match(removeScript(), /schtasks \/delete \/tn 'RexDeskWebBrowser'/);
 });
 
-test('the admin prompt gets the script inline, never through a file an agent could swap first', () => {
-  const script = setupScript({ owner: OWNER, paths: fakePaths(), stamp: 'abc' }), command = elevatedCommand(script);
-  assert.match(command, /-Verb RunAs/); assert.doesNotMatch(command, /-File\s/);
+test('the admin step runs only the exact script Rex Desk made: a file swapped on disk is refused (the starter run for real, not as admin)', { skip: process.platform !== 'win32' }, async () => {
+  const { execFileSync } = await import('node:child_process');
+  const folder = temporary('elevated'), scriptFile = path.join(folder, 'setup.ps1'), marker = path.join(folder, 'ran.txt'), errorFile = path.join(folder, 'error.txt');
+  const { body, command } = elevatedCommand(`Set-Content -LiteralPath '${marker}' -Value 'ran'`, { scriptFile, errorFile });
+  assert.match(command, /-Verb RunAs/);
   const encoded = command.match(/-EncodedCommand (\S+?)'/)[1];
-  assert.equal(Buffer.from(encoded, 'base64').toString('utf16le'), script);
-  assert.ok(command.length < 30000, 'fits a Windows command line');
+  assert.ok(encoded.length < 1800, `short enough for Windows' admin prompt (${encoded.length})`);
+  // The starter, run directly instead of through the admin prompt.
+  const start = () => { try { execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], { windowsHide: true }); return 0; } catch (error) { return error.status; } };
+  writeFileSync(scriptFile, `${body}\n# one more line`, 'utf8');
+  assert.equal(start(), 3, 'a changed script is refused'); assert.ok(!existsSync(marker));
+  writeFileSync(scriptFile, body, 'utf8');
+  assert.equal(start(), 0); assert.equal(readFileSync(marker, 'utf8').trim(), 'ran', 'the exact script runs');
+  // A failing step leaves its reason for the person.
+  const failing = elevatedCommand("throw 'disk full'", { scriptFile, errorFile }); writeFileSync(scriptFile, failing.body, 'utf8');
+  try { execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-EncodedCommand', failing.command.match(/-EncodedCommand (\S+?)'/)[1]], { windowsHide: true }); } catch { /* exit 1 */ }
+  assert.match(readFileSync(errorFile, 'utf8'), /disk full/);
 });
 
 test('status: not set up, ready, or out of date after Rex Desk changed (one more admin prompt)', async () => {
   const paths = fakePaths(); let task = false; const calls = [];
-  const account = new WebAccount({ paths, platform: 'win32', run: async (file, args) => { calls.push([file, ...args].join(' ')); if (file === 'whoami') return { ok: true, stdout: `"pc\\rex","${OWNER}"` }; return { ok: file === 'schtasks' ? task : true, stdout: '', stderr: '' }; } });
+  let script = '';
+  const account = new WebAccount({ paths, platform: 'win32', run: async (file, args) => { calls.push([file, ...args].join(' '));
+    if (file === 'powershell') { const folder = path.dirname(paths.handoff); script = readdirSync(folder).filter(name => name.startsWith('setup-')).map(name => readFileSync(path.join(folder, name), 'utf8')).join(''); } if (/whoami\.exe$/i.test(file)) return { ok: true, stdout: `"pc\\rex","${OWNER}"` }; return { ok: file === 'schtasks' ? task : true, stdout: '', stderr: '' }; } });
   assert.equal((await account.status({ fresh: true })).state, 'none');
   task = true;
   const stampAt = path.join(temporary('rt'), 'stamp.txt'); account.paths = { ...paths, stampFile: stampAt };
@@ -60,8 +77,7 @@ test('status: not set up, ready, or out of date after Rex Desk changed (one more
   writeFileSync(stampAt, 'older');
   assert.equal((await account.status({ fresh: true })).state, 'outdated');
   await account.setup();
-  const admin = calls.find(line => line.startsWith('powershell'));
-  const script = Buffer.from(admin.match(/-EncodedCommand (\S+?)'/)[1], 'base64').toString('utf16le');
+  assert.ok(!readdirSync(path.dirname(paths.handoff)).some(name => name.startsWith('setup-')), 'the script file is gone after the step');
   assert.ok(script.includes(`$owner = '${OWNER}'`), 'the person\'s own account id, from whoami');
   assert.equal((await new WebAccount({ paths, platform: 'linux' }).status()).state, 'unsupported');
   assert.ok(calls.some(line => line === `schtasks /query /tn ${WEB_TASK}`));

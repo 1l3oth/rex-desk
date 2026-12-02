@@ -2,7 +2,7 @@
 // separate hidden Windows account, so agents that run commands on the person's own account cannot read its saved sign-ins.
 //
 // Setup (once, only when the person presses Set up and says yes to Windows' admin prompt) runs one PowerShell script as admin,
-// passed inline (never through a file an agent could swap before it runs):
+// checked against the fingerprint Rex Desk made before it runs, so a script an agent swapped on disk is refused:
 //  - makes the local account RexDeskWeb, a plain user (not an admin), hidden from the sign-in screen, with a long random
 //    password made inside the script and handed only to Windows' Task Scheduler, never shown, saved or sent to Rex Desk;
 //  - copies what the helper runs (Node, src/web-broker.js and src/web-browser.js, Playwright and its browser) into
@@ -67,13 +67,13 @@ $bytes = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Cr
 $plain = [Convert]::ToBase64String($bytes) + 'a1!'
 $secure = ConvertTo-SecureString $plain -AsPlainText -Force
 if (Get-LocalUser -Name $user -ErrorAction SilentlyContinue) { Set-LocalUser -Name $user -Password $secure -PasswordNeverExpires $true }
-else { New-LocalUser -Name $user -Password $secure -PasswordNeverExpires -UserMayNotChangePassword -AccountNeverExpires -FullName 'Rex Desk web browser' -Description 'Keeps Rex Desk signed-in websites away from agents' | Out-Null }
+else { New-LocalUser -Name $user -Password $secure -PasswordNeverExpires -UserMayNotChangePassword -AccountNeverExpires -FullName 'Rex Desk web browser' -Description 'Rex Desk signed-in websites' | Out-Null }
 $userSid = (Get-LocalUser -Name $user).SID.Value
 # A plain user: never an admin.
 try { Remove-LocalGroupMember -SID 'S-1-5-32-544' -Member $user -ErrorAction Stop } catch { }
 # Hidden from the sign-in screen.
 $hide = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon\\SpecialAccounts\\UserList'
-New-Item -Path $hide -Force | Out-Null; New-ItemProperty -Path $hide -Name $user -Value 0 -PropertyType DWord -Force | Out-Null
+if (-not (Test-Path $hide)) { New-Item -Path $hide -Force | Out-Null }; New-ItemProperty -Path $hide -Name $user -Value 0 -PropertyType DWord -Force | Out-Null
 # A fresh copy of what the helper runs, in a folder only admins can change. The web account and the person may read it.
 if (Test-Path -LiteralPath $rt) { Remove-Item -LiteralPath $rt -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $rt, "$rt\\node", "$rt\\app\\src", "$rt\\app\\node_modules", "$rt\\browsers" | Out-Null
@@ -85,6 +85,16 @@ Set-Content -LiteralPath "$rt\\app\\package.json" -Value '{"type":"module"}' -En
 ${['playwright', 'playwright-core'].map(name => copy(path.join(paths.appRoot, 'node_modules', name), path.join(paths.runtime, 'app', 'node_modules', name))).join('\n')}
 ${paths.parts.map(name => copy(path.join(paths.browsers, name), path.join(paths.helperBrowsers, name))).join('\n')}
 Set-Content -LiteralPath "$rt\\stamp.txt" -Value ${ps(stamp)} -Encoding ascii
+# Windows starts a scheduled task as a plain account only with the "log on as a batch job" right: given to this account
+# alone. The policy file is written in the admin-only folder, so nothing else can be slipped into it.
+$inf = "$rt\\rights.inf"; $sdb = "$rt\\rights.sdb"
+secedit /export /cfg $inf /areas USER_RIGHTS | Out-Null
+$lines = @(Get-Content -LiteralPath $inf)
+if ($lines -match '^SeBatchLogonRight\\s*=') { $lines = $lines | ForEach-Object { if ($_ -match '^SeBatchLogonRight\\s*=' -and $_ -notmatch [regex]::Escape("*$userSid")) { $_ + ',*' + $userSid } else { $_ } } }
+else { $lines = $lines | ForEach-Object { $_; if ($_ -eq '[Privilege Rights]') { 'SeBatchLogonRight = *' + $userSid } } }
+Set-Content -LiteralPath $inf -Value $lines -Encoding Unicode
+secedit /configure /db $sdb /cfg $inf /areas USER_RIGHTS /quiet | Out-Null
+Remove-Item -LiteralPath $inf, $sdb -Force -ErrorAction SilentlyContinue
 # The hand-off folder: the web account may read the one-time key Rex Desk leaves there, nothing else.
 New-Item -ItemType Directory -Force -Path ${ps(paths.handoff)} | Out-Null
 icacls ${ps(paths.handoff)} /grant ("*$userSid" + ':(OI)(CI)R') /C /Q | Out-Null
@@ -116,10 +126,16 @@ if (Test-Path -LiteralPath ${ps(runtime)}) { Remove-Item -LiteralPath ${ps(runti
 `;
 }
 
-// The admin prompt: the script goes inline (EncodedCommand), so no file sits on disk where an agent could change it first.
-export function elevatedCommand(script) {
-  const encoded = Buffer.from(script, 'utf16le').toString('base64');
-  return `$p = Start-Process -FilePath powershell -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ${encoded}'; exit $p.ExitCode`;
+// The admin prompt. Windows cuts long command lines given to it, so the script itself sits in a file (scriptFile), and the
+// short starter that runs as admin reads that file once, checks it is byte for byte the script Rex Desk made (its SHA-256),
+// and runs that text from memory. A file an agent changed is refused, and nothing is read twice.
+// errorFile: where the elevated script writes why it stopped (its window is hidden), so the person gets the real reason.
+export function elevatedCommand(script, { scriptFile, errorFile = '' }) {
+  const body = `${errorFile ? `trap { ($_ | Out-String) + ($_.ScriptStackTrace) | Set-Content -LiteralPath ${ps(errorFile)} -Encoding utf8; exit 1 }\n` : ''}${script}`;
+  const hash = createHash('sha256').update(Buffer.from(body, 'utf8')).digest('hex').toUpperCase();
+  const starter = `$b = [IO.File]::ReadAllBytes(${ps(scriptFile)}); $h = -join ([Security.Cryptography.SHA256]::Create().ComputeHash($b) | ForEach-Object { $_.ToString('X2') }); if ($h -ne '${hash}') { exit 3 }; & ([scriptblock]::Create([Text.Encoding]::UTF8.GetString($b)))`;
+  const encoded = Buffer.from(starter, 'utf16le').toString('base64');
+  return { body, command: `$p = Start-Process -FilePath powershell -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ${encoded}'; exit $p.ExitCode` };
 }
 
 const exec = (file, args, options = {}) => new Promise(resolve => execFile(file, args, { windowsHide: true, timeout: 120000, ...options }, (error, stdout = '', stderr = '') => resolve({ ok: !error, stdout: String(stdout), stderr: String(stderr), error })));
@@ -144,15 +160,25 @@ export class WebAccount {
   }
   async admin(script) {
     // One Windows admin prompt; the script runs elevated, inline, and its window stays hidden.
-    const launched = await this.run('powershell', ['-NoProfile', '-NonInteractive', '-Command', elevatedCommand(script)], { timeout: 15 * 60000 });
-    if (!launched.ok) throw new Error(/canceled|cancelled|1223/i.test(`${launched.stderr}${launched.error?.message}`) ? 'Windows asked for admin permission and it was not given, so nothing changed.' : `Windows could not finish: ${(launched.stderr || launched.error?.message || '').trim().slice(0, 300)}`);
+    const folder = path.dirname(this.paths.handoff); mkdirSync(folder, { recursive: true });
+    const errorFile = path.join(folder, 'setup-error.txt'), scriptFile = path.join(folder, `setup-${randomBytes(6).toString('hex')}.ps1`);
+    rmSync(errorFile, { force: true });
+    const { body, command } = elevatedCommand(script, { scriptFile, errorFile });
+    writeFileSync(scriptFile, body, 'utf8');
+    let launched;
+    try { launched = await this.run('powershell', ['-NoProfile', '-NonInteractive', '-Command', command], { timeout: 15 * 60000 }); } finally { rmSync(scriptFile, { force: true }); }
+    let reason = ''; try { reason = readFileSync(errorFile, 'utf8').trim(); } catch { /* none */ }
+    if (launched.ok) return;
+    if (/canceled|cancelled|1223/i.test(`${launched.stderr}${launched.error?.message}`)) throw new Error('Windows asked for admin permission and it was not given, so nothing changed.');
+    if (launched.error?.code === 3) throw new Error('The setup steps were changed on disk before they ran, so nothing was done. Try again.');
+    throw new Error(`Windows could not finish: ${(reason || launched.stderr || `stopped with code ${launched.error?.code}`).trim().slice(0, 600)}`);
   }
   async setup() {
     if (this.platform !== 'win32') throw new Error('Signed-in websites need Windows for now.');
     if (this.busy) throw new Error('Already setting it up.');
     this.busy = true;
     try {
-      const who = await this.run('whoami', ['/user', '/fo', 'csv', '/nh']);
+      const who = await this.run(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'whoami.exe'), ['/user', '/fo', 'csv', '/nh']);
       const owner = (who.stdout.match(/S-1-5-21-[\d-]+/) || [''])[0];
       this.paths = { ...this.paths, parts: browserParts(this.paths.browsers) };
       await this.stopHelper();
