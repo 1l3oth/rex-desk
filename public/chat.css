@@ -3535,3 +3535,11 @@ html[data-theme=dark] .wk-pop{background:#1b1e24;color:#e6e8eb}
 .tk-clone:hover>span:last-child{color:var(--ink);text-decoration:underline}
 .tk-clone:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (max-width:760px){.tk-row .tk-who.clone{display:inline-flex!important;order:6;font-size:12.5px}}
+/* Signed-in websites (Settings, Jev and voice): plain list, ready line, and the person's sign-in view of that browser. */
+.st-plain{margin:4px 0 10px;padding:0;list-style:none;color:var(--muted);font-size:13px;line-height:1.5}
+.st-ok{color:var(--ink);font-weight:600;margin:4px 0}
+.st-websign{display:grid;gap:8px}
+.st-websign-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.st-websign-bar input{flex:1 1 220px;min-width:0}
+.st-websign-shot{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;cursor:pointer;display:block}
+.st-plain li{position:relative;padding-left:14px}.st-plain li::before{content:"";position:absolute;left:2px;top:.62em;width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.6}

@@ -1,5 +1,6 @@
 import { aiProvider, AI_PROVIDERS, CodexRunner, codexModels, profileKey, providerTitle } from './codex.js';
-import { WebBrowsers } from './web-browser.js';
+import { WebBrowsers, SIGNED_IN_WEB } from './web-browser.js';
+import { WebAccount, SignedInBrowsers } from './web-account.js';
 import { safeRemoveWorktree, prepareForInstall } from './link-guard.js';
 import { ShadowClones } from './shadow-clone.js';
 import { openrouterModels } from './openrouter.js';
@@ -267,7 +268,7 @@ const LOOP_REST = 10 * 60000;
 // the new session introduce itself again instead of answering, so handoffs leave it out. The flag, not the words, marks it.
 const isGreeting = event => event.kind === 'human-message' && event.greeting === true;
 export class Desk {
-  constructor(store, { root, runnerFactory, fetcher, agentCommand, jevFetcher, namingFetcher, namingCommand, queryModel, imageFetcher = fetch, memoryDirectory, peerTransport, tailscale, netFetcher, netJudge, toolbox, ownRuntime = false, diskWatch = false, threadHere } = {}) {
+  constructor(store, { root, runnerFactory, fetcher, agentCommand, jevFetcher, namingFetcher, namingCommand, queryModel, imageFetcher = fetch, memoryDirectory, peerTransport, tailscale, netFetcher, netJudge, toolbox, ownRuntime = false, diskWatch = false, threadHere, webAccount } = {}) {
     this.threadHere = threadHere; this.store = store; this.root = root; this.runnerFactory = runnerFactory; this.namingFetcher = namingFetcher; this.namingCommand = namingCommand; this.imageFetcher = imageFetcher;
     this.agents = new AgentProfiles(store, agentCommand ? { run: agentCommand } : {});
     this.localAi = new LocalAi(store);
@@ -304,13 +305,21 @@ export class Desk {
     this.orbitReporter = new OrbitReporter({ account: () => this.orbitAccount() });
     // The browser of Jev's web tasks: Rex Desk's own, behind a filter that refuses this computer and private networks.
     // Only sites the person allowed for that web task open, and anything that may send, post, buy or pay waits for their OK.
-    this.webBrowsers = new WebBrowsers({ directory: path.join(store.directory, 'web', 'browsers'),
+    const webRules = {
       sitesOf: runId => this.store.get('run', runId)?.webSites || [],
       askOk: async (runId, { host, what, url }) => (await this.ask(runId, { kind: 'approval', webAction: true, title: `OK to ${what}?`, request: { input: `Site: ${host}\nPage: ${url}\nOnly this one action goes ahead. Payment details are never typed by the agent.` }, method: 'web' }))?.action === 'accept',
       askSite: (runId, site, why) => {
         if (!site || this.store.list('interaction').some(item => item.runId === runId && item.webSite === site && item.state === 'pending')) return;
         this.beginAsk(runId, { kind: 'approval', webSite: site, title: `Allow ${site} for this web task?`, request: { input: `The task wants ${why}.\nAllowing it lets this task open ${site} and its own pages, nothing else. You can remove it again at the top of the task's chat.` }, method: 'web' }, { parked: true });
-      } });
+      } };
+    this.webBrowsers = new WebBrowsers({ directory: path.join(store.directory, 'web', 'browsers'), ...webRules });
+    // Signed-in websites (off unless REX_SIGNED_IN_WEB=1): once the person set up the separate Windows account, web tasks use
+    // the signed-in browser there, with the same allowed sites and the same OK before anything is sent.
+    if (SIGNED_IN_WEB) {
+      this.webAccount = webAccount || new WebAccount({ directory: store.directory });
+      this.webBrowsers = new SignedInBrowsers({ account: this.webAccount, local: this.webBrowsers, ...webRules });
+      void this.webAccount.status().catch(() => {});
+    }
     this.handover = new Handover(this);
     this.net = new Net(this, { fetcher: netFetcher, judge: netJudge });
     this.notifier.webPush = new WebPush({ token: () => this.net.token(), base: () => this.net.base, fetcher: (...args) => this.net.fetcher(...args), seen: count => this.notifier.rememberWebPhones(count > 0) });
@@ -423,7 +432,7 @@ export class Desk {
   }
   snapshot() {
     // sidebar: the person's own order and pins for agents and group chats (dragged in the sidebar), on every computer.
-    return { computer: thisComputer(), sidebar: this.store.get('sidebar', 'main') || {}, config: this.store.publicConfig(), detection: this.detection(), jev: this.jev.status(), priorities: this.jev.ranking(), tasks: this.store.list('task').filter(task => task.active), lanes: this.laneOrders(), taskSteps: this.taskStepDots(), taskCounts: this.taskCounts(), progress: this.progress(),
+    return { computer: thisComputer(), sidebar: this.store.get('sidebar', 'main') || {}, config: this.store.publicConfig(), detection: this.detection(), jev: this.jev.status(), webAccount: this.webAccount ? { state: this.webAccount.state.state, busy: Boolean(this.webAccount.busy) } : null, priorities: this.jev.ranking(), tasks: this.store.list('task').filter(task => task.active), lanes: this.laneOrders(), taskSteps: this.taskStepDots(), taskCounts: this.taskCounts(), progress: this.progress(),
       notices: this.notifier.summary(), usage: this.store.list('usage'), schedules: this.schedules.list(), shownFile: this.shownFile, fileWindow: this.fileWindow || null, worktrees: this.worktrees.all(),
       // A local run for a chat whose agent now lives on another computer is hidden: that computer's live copy (in cloudRuns) shows instead, so the chat is not stuck on a stale local version.
       runs: [...this.store.list('run').filter(run => !this.peers.copyWins(this.store.get('chatcopy', run.id))), ...this.peers.remoteRuns(), ...this.peers.cloudRuns()].sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))),

@@ -233,6 +233,48 @@ export function openSettings(ctx, section = 'general', extra = {}) {
     if (!ui.accounts) return t('Checking what Jev needs…');
     return t('To start, Jev needs Claude signed in (Settings, AI) or an OpenRouter key under Advanced.');
   };
+  // Signed-in websites (only when Rex Desk runs with them on): a separate hidden Windows account keeps the sign-ins, the
+  // person sets it up (one Windows admin prompt) and signs in to sites through a picture of that browser.
+  const webAccountHtml = () => {
+    const account = ui.snap.webAccount; if (!account) return '';
+    const view = state.extra.webSignin, busy = account.busy || state.extra.webBusy;
+    const head = `<h3>${t`Signed-in websites`}</h3>`;
+    if (view) return `${head}<div class="st-websign"><div class="st-websign-bar"><input data-websign="url" value="${esc(view.urlTyped ?? view.url ?? '')}" placeholder="${t`Site to sign in to, like mail.google.com`}" spellcheck="false" autocomplete="off"><button type="button" class="btn small" data-st-websign="open">${t`Open`}</button><button type="button" class="btn small" data-st-websign="back">${t`Back`}</button><button type="button" class="btn small primary" data-st-websign="close">${t`Done`}</button></div>
+      ${view.picture ? `<img class="st-websign-shot" data-st-websign-shot src="data:image/jpeg;base64,${view.picture}" alt="${esc(view.title || t('The signed-in browser'))}" width="1100" height="760">` : `<p class="muted">${t`Type a site and press Open. Then click on the picture and type, as in a normal browser.`}</p>`}
+      ${view.picture ? `<div class="st-websign-bar"><input data-websign="text" value="${esc(view.textTyped || '')}" placeholder="${t`Text to type where you clicked`}" spellcheck="false" autocomplete="off"><button type="button" class="btn small" data-st-websign="type">${t`Type`}</button>${['Enter', 'Tab', 'Backspace'].map(key => `<button type="button" class="btn small quiet" data-st-websign="key" data-key="${key}">${key}</button>`).join('')}</div><small class="muted">${t`Your password goes straight to that browser. Agents never see this view or what you type.`}</small>` : ''}
+      ${view.error ? `<p class="error-text" role="alert">${esc(view.error)}</p>` : ''}</div>`;
+    if (account.state === 'unsupported') return `${head}<p class="muted">${t`Signed-in websites need Windows for now.`}</p>`;
+    if (account.state === 'ready') return `${head}<p class="st-ok">${t`Ready. Web tasks can use the sites you signed in to here.`}</p>
+      <ul class="st-plain"><li>${t`Each task still opens only the sites you allow for it.`}</li><li>${t`It asks you before it sends, posts, buys or pays anything.`}</li><li>${t`Your sign-ins stay in a separate Windows account that agents cannot read.`}</li></ul>
+      <div class="st-actions"><button type="button" class="btn primary" data-st-websign="start">${t`Sign in to a site`}</button></div>
+      <details class="st-adv"><summary>${t`Remove`}</summary><div class="st-adv-body"><p class="muted">${t`Removes the separate account and every site you signed in to there. Windows asks for admin permission once.`}</p><button type="button" class="btn" data-st-webaccount="remove" ${busy ? 'disabled' : ''}>${t`Remove signed-in websites`}</button></div></details>`;
+    const outdated = account.state === 'outdated';
+    return `${head}<p class="muted">${outdated ? t`Rex Desk was updated. Update the signed-in browser so web tasks can use it again. Your sign-ins stay.` : t`Let web tasks use sites you are signed in to, like your email or a shop. Rex Desk keeps those sign-ins in a separate, hidden Windows account, so other agents cannot read them.`}</p>
+      ${outdated ? '' : `<ul class="st-plain"><li>${t`Windows asks once for admin permission.`}</li><li>${t`A hidden account named RexDeskWeb appears in Windows Settings, Accounts, Other users. It is not on the sign-in screen and nobody signs in to it.`}</li><li>${t`About 600 MB is copied to Program Files for its browser.`}</li></ul>`}
+      <div class="st-actions"><button type="button" class="btn primary" data-st-webaccount="setup" ${busy ? 'disabled' : ''}>${busy ? t('Waiting for Windows…') : outdated ? t('Update') : t('Set up')}</button></div>`;
+  };
+  const webAccountClick = async (target, event) => {
+    const setup = target.closest('[data-st-webaccount]');
+    if (setup) {
+      const remove = setup.dataset.stWebaccount === 'remove';
+      state.extra.webBusy = true; draw();
+      try { const status = await api('/web/account', { method: remove ? 'DELETE' : 'POST' }); ui.snap.webAccount = { state: status.state, busy: false }; toast(remove ? t('Signed-in websites removed.') : status.state === 'ready' ? t('Signed-in websites are ready.') : t('It is not ready yet. Try again.'), status.state !== (remove ? 'none' : 'ready')); }
+      catch (error) { toast(error.message, true); }
+      finally { state.extra.webBusy = false; draw(); } return true;
+    }
+    const shot = target.closest('[data-st-websign-shot]');
+    const step = target.closest('[data-st-websign]')?.dataset.stWebsign || (shot ? 'click' : '');
+    if (!step) return false;
+    if (step === 'start') { state.extra.webSignin = {}; draw(); return true; }
+    const value = name => back.querySelector(`[data-websign="${name}"]`)?.value || '';
+    const data = step === 'open' ? { url: value('url') } : step === 'type' ? { text: value('text') } : step === 'key' ? { key: target.closest('[data-key]').dataset.key, call: 'type' } : {};
+    if (shot) { const box = shot.getBoundingClientRect(); Object.assign(data, { x: Math.round((event.clientX - box.left) * 1100 / box.width), y: Math.round((event.clientY - box.top) * 760 / box.height) }); }
+    try {
+      const result = await api('/web/account/signin', { method: 'POST', data: { call: data.call || step, ...data } });
+      state.extra.webSignin = step === 'close' ? null : { ...result };
+    } catch (error) { if (step === 'close') state.extra.webSignin = null; else state.extra.webSignin = { ...(state.extra.webSignin || {}), error: error.message }; }
+    draw(); return true;
+  };
   const check = (name, on, label, help = '') => `<label class="st-check"><input type="checkbox" name="${name}" ${on ? 'checked' : ''}><span><b>${label}</b>${help ? `<small>${help}</small>` : ''}</span></label>`;
   const input = (name, value, attrs = '') => `<input name="${name}" value="${esc(value ?? '')}" ${attrs}>`;
   // Flow, Morningmate and Orbit only matter once one is connected; until then their settings stay out of the way.
@@ -355,6 +397,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       <h3>${t`Controlling this computer`}</h3>
       ${check('control.confirm', config().control?.confirm !== false, t('Ask me before shutting down, restarting, signing out, closing apps or emptying the Recycle Bin'))}
       ${check('control.agents', config().control?.agents, t('Let agents control this computer too'))}
+      ${webAccountHtml()}
       ${(config().control?.allow || []).length ? `<div class="st-field"><span>${t`Done without asking`}</span><div class="st-chips">${config().control.allow.map(action => `<span class="st-chip">${esc(ASKS[action] || action.replaceAll('_', ' '))}<button type="button" class="ag-x" data-st-allow-off="${esc(action)}" aria-label="${t`Ask again before this`}">×</button></span>`).join('')}</div><small>${t`Press × to have Jev ask you again first. "Yes, always" on a Jev question adds one here.`}</small></div>` : ''}
       ${field(t('Voice language'), `<select name="control.language">${LANGS.map(([value, label]) => `<option value="${value}" ${(config().control?.language || 'en') === value ? 'selected' : ''}>${label}</option>`).join('')}</select>`)}
       ${voiceRow()}
@@ -512,6 +555,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       if (target.closest('[data-st-show-all]')) { await runSettingsTour(goSection, { all: true }); return; }
       if (target.closest('[data-st-tour]')) { flushSave(); back.remove(); startTour(ctx); return; }
       if (await githubClick(target)) return;
+      if (await webAccountClick(target, event)) return;
       if (target.closest('[data-st-rank]')) {
         state.extra.ranking = true; draw();
         try { const result = await api('/jev/prioritize', { method: 'POST', data: { force: event.shiftKey } }); await refresh(); toast(result.failed ? t`Jev rated ${result.done - result.failed} of ${result.total}; ${result.failed} failed: ${result.error}` : result.total ? (result.total === 1 ? t`Jev rated ${result.total} issue.` : t`Jev rated ${result.total} issues.`) : t('Every issue is already rated. Shift-click to check them all again.'), Boolean(result.failed)); }
@@ -646,8 +690,9 @@ export function openSettings(ctx, section = 'general', extra = {}) {
     if (pendingSave || !has('jev') || !document.body.contains(back)) return;
     if (Boolean(back.querySelector('[name="jev.clearKey"]')) !== Boolean(config().jev?.hasKey)) draw();
   };
-  back.addEventListener('input', event => { if (event.target.matches?.('input:not([type=checkbox],[type=radio],[type=range]),textarea')) autoSave(event); });
-  back.addEventListener('change', autoSave);
+  // The sign-in view's address and text boxes are not settings: kept as typed, never saved, no redraw.
+  back.addEventListener('input', event => { const box = event.target.dataset?.websign; if (box) { if (state.extra.webSignin) state.extra.webSignin[`${box}Typed`] = event.target.value; return; } if (event.target.matches?.('input:not([type=checkbox],[type=radio],[type=range]),textarea')) autoSave(event); });
+  back.addEventListener('change', event => { if (!event.target.dataset?.websign) autoSave(event); });
   back.addEventListener('keydown', event => { if (event.key === 'Escape' && !document.body.classList.contains('driver-active')) { flushSave(); back.remove(); } });
   back.addEventListener('input', event => {
     // Tools and skills: the search box narrows the skill list as you type, with no redraw.
