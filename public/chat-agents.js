@@ -207,7 +207,7 @@ export async function agentAction(ctx, action, target = null) {
   const agent = (ui.snap.specialists || []).find(item => item.id === (target?.dataset?.agentId || ui.profileId || ui.view.id));
   if (action === 'spec-new') {
     // Only the projects added in Settings are listed, Git or not: not every folder found on the computer.
-    const added = () => { const paths = new Set((ui.snap.config?.repositories || []).map(item => String(item.path || '').replace(/[\/]+$/, '').toLowerCase())); return (ui.memory?.projects || []).filter(project => paths.has(String(project.path || '').replace(/[\/]+$/, '').toLowerCase())); };
+    const added = () => { const paths = new Set((ui.snap.config?.repositories || []).map(item => String(item.path || '').replace(/\/+$/, '').toLowerCase())); return (ui.memory?.projects || []).filter(project => paths.has(String(project.path || '').replace(/\/+$/, '').toLowerCase())); };
     let projects = added();
     if (!projects.length) { toast(t('Looking for your projects…')); await api('/memory/scan', { method: 'POST', data: {} }).catch(() => {}); await refresh(); projects = added(); }
     const current = ui.view.type === 'project' ? ui.view.id : '';

@@ -7,7 +7,7 @@ export default [
   { ignores: ['node_modules/**', 'worktrees/**', '.local/**', '.local-dev/**', 'coverage/**', 'desktop/src-tauri/**'] },
   js.configs.recommended,
   {
-    files: ['**/*.js', '**/*.mjs'],
+    files: ['**/*.js', '**/*.mjs', '**/*.cjs'],
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: { ...globals.node } },
     rules: {
       'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none', ignoreRestSiblings: true }],

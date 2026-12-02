@@ -165,7 +165,6 @@ const mainRun = () => ui.snap.runs.find(run => run.role === 'coordinator' && run
 const runTitle = run => { const task = run?.taskId ? ui.snap?.tasks?.find(item => item.id === run.taskId) : null; return task?.titleEn || run?.title || run?.branch || t`Run ${String(run?.id || '').slice(0, 8)}`; };
 
 // ---------- rail ----------
-const TILE_NAMES = { notices: t('Alerts'), inbox: t('Needs'), tasks: t('Tasks'), person: t('You'), monitor: 'RAM', devices: 'PCs', worktrees: t('Trees') };
 // A small square button for a place (Notifications, Tasks, Monitor…), with its name and state in the tooltip and a badge when something waits.
 // A place in the rail: an icon, a name, and a count on the right (amber when it needs you).
 function place(type, icon, name, count = 0, warn = false, hint = '', sub = '') {

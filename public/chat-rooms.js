@@ -595,7 +595,6 @@ export function initLocalTasks(ctx) {
 }
 
 // ---------- where tasks come from: Rex Desk (built in), and the connected apps (Settings, Connectors) ----------
-const SERVICE = { orbit: 'Orbit', flow: 'Flow', morningmate: 'Morningmate' };
 document.addEventListener('click', event => { const button = event.target.closest?.('[data-action="task-connect"]'); if (!button) return; event.stopPropagation(); const ctx = window.__rexCtx; if (ctx) ctx.openSettings('connectors'); }, true);
 
 // Media, Files and Links tabs, each with how many there are.

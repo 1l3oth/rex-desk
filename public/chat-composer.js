@@ -907,6 +907,8 @@ export function initComposer(ctx) {
     const box = event.target; ctx.ui.drafts.set(ctx.draftKey(), box.value); box.style.height = 'auto'; box.style.height = `${Math.min(200, box.scrollHeight)}px`;
     ctx.ui.menu = menuItems(ctx, box); drawMenu(ctx);
   });
+  // A text box other than the message box keeps its own paste; anything else pasted in a chat is attached.
+  const field = target => target?.closest?.('input:not([type]),input[type="text"],input[type="url"],input[type="search"],textarea');
   document.addEventListener('paste', event => {
     if (!document.getElementById('draft')) return;
     if (event.target.id !== 'draft' && field(event.target)) return;

@@ -310,7 +310,7 @@ export class Toolbox {
   addSkillFile({ name, text }) {
     const id = String(name || '').trim().toLowerCase().replace(/\s+/g, '-');
     if (!/^[a-z0-9][a-z0-9_-]{0,59}$/.test(id)) throw new Error('A skill name is letters, numbers, - or _.');
-    let body = String(text || '').replace(/^﻿/, '').trim(); if (!body) throw new Error('Paste the SKILL.md text or upload the file.');
+    let body = String(text || '').replace(/^\uFEFF/, '').trim(); if (!body) throw new Error('Paste the SKILL.md text or upload the file.');
     if (body.length > 200000) throw new Error('That file is too big for a skill.');
     const folder = path.join(this.skillsHome, id); if (existsSync(folder)) throw new Error(`A skill folder named ${id} is already there.`);
     if (!/^---\r?\n[\s\S]*?\r?\n---/.test(body)) {

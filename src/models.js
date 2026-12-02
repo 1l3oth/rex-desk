@@ -5,6 +5,8 @@ import { resolveCommand } from './processes.js';
 export async function fetchModels({ env = process.env, sdk, timeoutMs = 30000 } = {}) {
   const { query } = sdk || await import('@anthropic-ai/claude-agent-sdk');
   const controller = new AbortController();
+  // An open prompt stream that never sends anything: it only ends when the session is aborted.
+  // eslint-disable-next-line require-yield
   const idle = (async function* () { await new Promise(resolve => controller.signal.addEventListener('abort', resolve, { once: true })); })();
   const executable = resolveCommand('claude');
   const session = query({ prompt: idle, options: { env, abortController: controller, ...(executable.command.includes('/') || executable.command.includes('\\') ? { pathToClaudeCodeExecutable: executable.command } : {}) } });

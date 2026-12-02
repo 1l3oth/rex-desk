@@ -17,7 +17,7 @@ export function issueBranch(pattern, { prefix = 'rex-desk', type = 'fix', title 
     if (!(key in values)) throw new Error(`Unknown branch placeholder: {${key}}.`);
     return values[key];
   });
-  if (!branch || branch.length > 220 || /[\s~^:?*\[\\{}\x00-\x1f\x7f]/.test(branch) || branch.includes('..') || branch.includes('@{') || branch === '@'
+  if (!branch || branch.length > 220 || /[\s~^:?*[\\{}\x00-\x1f\x7f]/.test(branch) || branch.includes('..') || branch.includes('@{') || branch === '@'
     || branch.split('/').some(part => !part || part.startsWith('.') || part.endsWith('.') || part.endsWith('.lock')) || branch.startsWith('-')) {
     throw new Error('Branch pattern produces an invalid Git branch. Use letters, numbers, hyphens, underscores, and folder slashes.');
   }

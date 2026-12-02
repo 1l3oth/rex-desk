@@ -12,7 +12,7 @@ const fishSpeaks = lang => lang === 'en' && engine.engine === 'fish' && engine.h
 const viaServer = (lang, chosen) => fishSpeaks(lang) || !chosen || /Neural$/.test(chosen);
 const SPEAKER = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 6h2l3-2.5v9L5 10H3z" fill="currentColor"/><path d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12 3.8a6 6 0 0 1 0 8.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
 const STOP = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/></svg>';
-export const speakButton = (extraClass = '') => (true ? `<button type="button" class="speak ${extraClass}" data-speak title="${t`Listen`}" aria-label="${t`Listen to this message`}">${SPEAKER}</button>` : '');
+export const speakButton = (extraClass = '') => (`<button type="button" class="speak ${extraClass}" data-speak title="${t`Listen`}" aria-label="${t`Listen to this message`}">${SPEAKER}</button>`);
 
 // What a person would hear: the words, without code, link addresses, the token line or the "to …" line.
 function spokenText(message) {
