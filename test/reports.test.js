@@ -113,7 +113,7 @@ test('a burst becomes one note, and a failure shows as failed with its reason', 
 test('each channel has its own switch, desktop on by default; quiet hours keep every channel silent', async () => {
   const { desk, shown, pushed, told, close } = await setup();
   try {
-    const send = () => desk.notifier.report({ title: 'Done · Dev', body: 'Coupon: fixed', agentId: 'main', agentName: 'Rex Agent', target: { type: 'work', id: '' }, source: 'x' });
+    const send = () => desk.notifier.report({ title: 'Done · Dev', body: 'Coupon: fixed', agentId: 'main', agentName: 'Rex Agent', target: { type: 'tasks', id: '' }, source: 'x' });
     assert.deepEqual(desk.notifier.prefs().report, { desktop: true, phone: false, telegram: false });
     send(); await sleep(20);
     assert.deepEqual([shown.length, pushed.length, told.length], [1, 0, 0]);

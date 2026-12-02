@@ -421,7 +421,8 @@ export class Memory {
   shadowFile(name, kind) { return this.file('playbooks', kind === 'task' ? `${name}.clone.json` : `${name}--${kind}.clone.json`); }
   shadowOn(slug, kind = 'task') {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, ''); if (!name) return false;
-    try { return JSON.parse(readFileSync(this.shadowFile(name, playbookKind(kind)), 'utf8')).on === true; } catch { return false; }
+    // On by default for a code project's playbooks (Rex, L199): only a playbook the person turned off stays off.
+    try { return JSON.parse(readFileSync(this.shadowFile(name, playbookKind(kind)), 'utf8')).on === true; } catch { return this.playbookKind(name) === 'code'; }
   }
   setShadow(slug, kind = 'task', on = true, { by = 'you' } = {}) {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');

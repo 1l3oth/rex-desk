@@ -15,12 +15,12 @@ const waitFor = async (check, what) => { for (let attempt = 0; attempt < 400; at
 
 test('a notification names the screen it opens, and only a safe link', () => {
   assert.equal(toastLink({ type: 'task', id: "local:ab'c(1)" }, 'rexdesk'), 'rexdesk://open/task/local%3Aab%27c%281%29');
-  assert.equal(toastLink({ type: 'work', id: '' }, 'rexdesk'), 'rexdesk://open/work');
+  assert.equal(toastLink({ type: 'tasks', id: '' }, 'rexdesk'), 'rexdesk://open/tasks');
   assert.equal(toastLink({ type: 'inbox', id: '' }, 'rexdesk'), 'rexdesk://open/inbox');
   assert.equal(toastLink(null, 'rexdesk'), 'rexdesk://open', 'a click always at least brings the window forward');
   assert.equal(toastLink({ type: 'settings', id: 'x' }, 'rexdesk'), 'rexdesk://open');
-  assert.equal(toastLink({ type: 'work' }, ''), '', 'no link where no app can take it');
-  assert.equal(toastLink({ type: 'work' }, 'bad scheme"'), '');
+  assert.equal(toastLink({ type: 'tasks' }, ''), '', 'no link where no app can take it');
+  assert.equal(toastLink({ type: 'tasks' }, 'bad scheme"'), '');
 });
 
 test('the toast script and the installer carry the link', () => {
@@ -51,9 +51,9 @@ test('one report opens its task, a grouped note opens Tasks (the Work page is go
     desk.reports.add(note('two', task.id)); desk.reports.add(note('three', task.id)); desk.reports.flush();
     desk.store.put('interaction', 'ask-1', { id: 'ask-1', runId: '', kind: 'question', parked: true, state: 'pending', title: 'Before or after tax?', createdAt: new Date().toISOString(), request: { requestedSchema: { properties: {} } } });
     await waitFor(() => shown.length === 3, 'three notifications');
-    assert.deepEqual(shown.map(item => item.target), [{ type: 'task', id: task.id }, { type: 'work', id: '' }, { type: 'inbox', id: '' }]);
+    assert.deepEqual(shown.map(item => item.target), [{ type: 'task', id: task.id }, { type: 'tasks', id: '' }, { type: 'inbox', id: '' }]);
     const links = shown.map(item => toastLink(item.target, 'rexdesk'));
-    assert.deepEqual(links, [`rexdesk://open/task/${encodeURIComponent(task.id)}`, 'rexdesk://open/work', 'rexdesk://open/inbox']);
+    assert.deepEqual(links, [`rexdesk://open/task/${encodeURIComponent(task.id)}`, 'rexdesk://open/tasks', 'rexdesk://open/inbox']);
 
     browser = await chromium.launch();
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' })).newPage();

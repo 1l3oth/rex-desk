@@ -3176,7 +3176,6 @@
  "None yet. When the task needs a site, it asks you in Needs you.": "មិនទាន់មានទេ។ ពេលកិច្ចការត្រូវការគេហទំព័រ វានឹងសួរអ្នកក្នុង \"ត្រូវការអ្នក\"។",
  "{0}, clone on #{1}": "{0}, ក្លូនលើ #{1}",
  "{0}, clone": "{0}, ក្លូន",
- "{0} itself": "{0} ផ្ទាល់",
  "Shadow Clone": "Shadow Clone",
  "Every agent on this playbook clones itself, one clone per task that can start, all at the same time.": "ភ្នាក់ងារគ្រប់រូបលើ Playbook នេះក្លូនខ្លួនឯង មួយក្លូនក្នុងមួយកិច្ចការដែលអាចចាប់ផ្ដើមបាន ទាំងអស់ក្នុងពេលតែមួយ។",
  "Needs a code project.": "ត្រូវការគម្រោងកូដ។",
@@ -3216,5 +3215,11 @@
  "Waiting for Windows…": "កំពុងរង់ចាំ Windows…",
  "Signed-in websites removed.": "បានដកគេហទំព័រដែលបានចូលគណនីចេញ។",
  "Signed-in websites are ready.": "គេហទំព័រដែលបានចូលគណនីរួចរាល់ហើយ។",
- "It is not ready yet. Try again.": "វាមិនទាន់រួចរាល់ទេ។ សូមព្យាយាមម្តងទៀត។"
+ "It is not ready yet. Try again.": "វាមិនទាន់រួចរាល់ទេ។ សូមព្យាយាមម្តងទៀត។",
+ "Clones": "ក្លូន",
+ "Your agents can now clone themselves": "ភ្នាក់ងាររបស់អ្នកអាចក្លូនខ្លួនឯងបានហើយ",
+ "An agent with several tasks makes a clone for each one, and they all work at the same time. Each clone works in its own folder.": "ភ្នាក់ងារដែលមានការងារច្រើន បង្កើតក្លូនមួយសម្រាប់ការងារនីមួយៗ ហើយពួកវាធ្វើការព្រមគ្នា។ ក្លូននីមួយៗធ្វើការក្នុងថតផ្ទាល់ខ្លួន។",
+ "Each clone follows the playbook of its task (bug fix, or plan or feature), one step at a time.": "ក្លូននីមួយៗធ្វើតាម Playbook នៃការងាររបស់វា (ជួសជុលកំហុស ឬផែនការ ឬមុខងារ) ម្តងមួយជំហាន។",
+ "You can turn it off for any playbook on the Playbooks page.": "អ្នកអាចបិទវាសម្រាប់ Playbook ណាមួយ នៅលើទំព័រ Playbook ទាំងអស់។",
+ "I understand": "ខ្ញុំយល់ហើយ"
 }

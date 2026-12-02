@@ -3509,11 +3509,12 @@ html[data-theme=dark] .wk-pop{background:#1b1e24;color:#e6e8eb}
 .web-site-x{border:0;background:none;color:var(--muted);font-size:14px;line-height:1;padding:0 4px;cursor:pointer;border-radius:4px}
 .web-site-x:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 8%,transparent)}.web-site-x:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
-/* Shadow Clone (L199, mockup v4): the agent's name with one row of small pictures (the agent, then its clones), a ring while
-   one works; the switch on a playbook; the guide sheet; the strip on top of a clone's chat. A design pass comes later. */
-.cl-host{display:block;padding:6px 10px 7px;border-radius:8px}
-.cl-name{display:block;font-size:13.5px;margin-bottom:5px}
-.crow{display:flex;flex-wrap:wrap;gap:7px}
+/* Shadow Clone (L199): the agent's own row as always, and under it, joined to its picture by a tree line, one row of small
+   pictures, one per clone, each turning while it works; the switch on a playbook; the guide sheet; the strip on a clone's chat. */
+.cl-tree{position:relative;--cl-x:23px}
+.cl-branch{position:relative;display:flex;flex-wrap:wrap;gap:6px;padding:0 8px 6px calc(var(--cl-x) + 16px);margin-top:-2px}
+.cl-branch::before{content:"";position:absolute;left:var(--cl-x);top:-8px;width:12px;height:21px;border-left:1.5px solid var(--line);border-bottom:1.5px solid var(--line);border-bottom-left-radius:8px;pointer-events:none}
+@media (max-width:760px){.cl-tree{--cl-x:40px}}
 .mini{position:relative;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:none;display:grid;place-items:center;cursor:pointer}
 .mini .av{width:22px;height:22px;font-size:9px}
 .mini.on::before{content:"";position:absolute;inset:-1px;border-radius:50%;border:2px solid var(--accent);border-right-color:transparent;animation:mini-ring 1s linear infinite}

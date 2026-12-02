@@ -21,7 +21,7 @@ function setup({ on = true } = {}) {
   store.saveConfig({ ...defaults, repositories: [{ id: 'repo-shop', name: 'shop', path: repo, baseBranch: 'main', targetBranch: 'main', workFolder: path.join(root, 'shop-work') }] });
   const desk = new Desk(store, { root: path.join(root, 'app'), memoryDirectory: path.join(root, 'memory'), runnerFactory: () => ({ async start(prompt) { turns.push(prompt); }, async interrupt() {} }) });
   desk.memory.scan({ roots: [projects] });
-  if (on) process.env.REX_SHADOW_CLONE = '1'; else delete process.env.REX_SHADOW_CLONE;
+  if (on) delete process.env.REX_SHADOW_CLONE; else process.env.REX_SHADOW_CLONE = '0';
   const agent = desk.specialists.create({ name: 'Builder', projectSlug: 'shop' });
   store.put('specialist', agent.id, { ...store.get('specialist', agent.id), repositoryId: 'repo-shop' });
   return { root, repo, store, desk, agent, turns };
@@ -32,25 +32,32 @@ const on = desk => { desk.shadow.enable('shop', 'bug', { guideRead: true }); des
 const idle = async desk => { for (let i = 0; i < 200 && [...desk.live.keys()].length; i++) await new Promise(resolve => setTimeout(resolve, 20)); };
 const done = async desk => { await desk.shutdown?.(); desk.store.close(); delete process.env.REX_SHADOW_CLONE; };
 
-test('Shadow Clone is off until it ships; it goes into a playbook, only after the short guide was read, and then every agent of the project on that playbook can clone', async () => {
+test('Shadow Clone is on by default for every code project playbook; nothing clones before the guide was read once; a playbook (or all of Rex Desk) can be turned off', async () => {
   const off = setup({ on: false });
   try {
     const task = await off.desk.localTasks.create({ title: 'Checkout total is wrong', project: 'shop' });
-    await assert.rejects(off.desk.shadow.clone(off.agent.id, task.id), /not turned on in Rex Desk yet/);
+    await assert.rejects(off.desk.shadow.clone(off.agent.id, task.id), /not turned on in Rex Desk yet/, 'REX_SHADOW_CLONE=0 turns it off');
     assert.throws(() => off.desk.shadow.enable('shop', 'bug', { guideRead: true }), /not turned on/);
   } finally { await done(off.desk); }
   const { desk, agent } = setup();
   try {
-    const task = await desk.localTasks.create({ title: 'Checkout total is wrong', project: 'shop' });
+    assert.equal(desk.shadow.available(), true, 'on with no setting at all');
+    for (const kind of ['bug', 'feature', 'task']) assert.equal(desk.memory.playbook('shop', kind).shadowClone, true, `${kind} playbook on by default`);
+    const task = await desk.localTasks.create({ title: 'Checkout total is wrong', project: 'shop', assignee: agent.id });
+    assert.equal(desk.snapshot().shadow.wouldClone, 1, 'the screen shows the guide by itself: one task would clone');
     await assert.rejects(desk.shadow.clone(agent.id, task.id), /Read the short Shadow Clone guide first/);
-    assert.throws(() => desk.shadow.enable('shop', 'bug'), /Read the short Shadow Clone guide first/);
-    assert.deepEqual(desk.shadow.enable('shop', 'bug', { guideRead: true }), { slug: 'shop', kind: 'bug', shadowClone: true });
-    assert.equal(desk.memory.playbook('shop', 'bug').shadowClone, true); assert.equal(desk.memory.playbook('shop', 'feature').shadowClone, false, 'each playbook on its own');
-    assert.equal(desk.memory.playbooks().find(item => item.slug === 'shop' && item.kind === 'bug').shadowClone, true, 'the Playbooks page can show it');
+    assert.equal((await desk.shadow.autoStart()).made.length, 0, 'nothing clones before the guide');
+    desk.shadow.readGuide();
+    assert.equal(desk.snapshot().shadow.guideRead, true); assert.equal(desk.snapshot().shadow.wouldClone, 0);
+    assert.equal((await desk.shadow.autoStart()).made.length, 1, 'after the guide the task gets its clone by itself');
+    // A playbook the person turned off stays off; each playbook on its own.
+    desk.shadow.enable('shop', 'feature', { on: false });
+    assert.equal(desk.memory.playbook('shop', 'feature').shadowClone, false); assert.equal(desk.memory.playbook('shop', 'bug').shadowClone, true);
+    assert.equal(desk.memory.playbooks().find(item => item.slug === 'shop' && item.kind === 'feature').shadowClone, false, 'the Playbooks page shows it');
     const other = desk.specialists.create({ name: 'Helper', projectSlug: 'shop' });
     const feature = await desk.localTasks.create({ title: 'Add saved searches', project: 'shop' });
     await assert.rejects(desk.shadow.clone(other.id, feature.id), /not in the Plan or feature playbook of shop/);
-    desk.shadow.enable('shop', 'feature'); assert.equal(desk.memory.playbook('shop', 'feature').shadowClone, true, 'once read, no guide again');
+    desk.shadow.enable('shop', 'feature'); assert.equal(desk.memory.playbook('shop', 'feature').shadowClone, true, 'on again, no guide again');
     assert.throws(() => desk.shadow.enable('nope', 'bug'), /No project/);
   } finally { await done(desk); }
 });
@@ -157,6 +164,8 @@ test('the kind of a task is told from its words when the manager does not say', 
   assert.equal(taskKind({ title: 'Login page crashes on submit' }), 'bug');
   assert.equal(taskKind({ title: 'Add export to CSV' }), 'feature');
   assert.equal(taskKind({ title: 'Update the README' }), 'task');
+  assert.equal(taskKind({ title: 'Update the README wording', description: 'Edit it, then git add and git commit.' }), 'task', 'the title decides, not "git add" in the steps');
+  assert.equal(taskKind({ title: 'Checkout', description: 'The total is wrong after a coupon.' }), 'bug', 'the description only when the title says nothing');
 });
 
 test('only a manager in its own chat can make clones through desk_clone; a task run (it reads tracker text) cannot', async () => {
@@ -213,7 +222,10 @@ test('who may make or move clones: a task run or a team session never, a manager
     assert.throws(() => desk.shadow.callerFrom('task'), /task run cannot/);
     assert.throws(() => desk.shadow.callerFrom('worker'), /task run cannot/);
     assert.throws(() => desk.shadow.callerFrom('team'), /not from a team session/);
-    assert.throws(() => desk.shadow.callerFrom('plain'), /Only a manager agent or Rex Agent/);
+    // Any agent may clone itself from its own chat, never another agent.
+    const self = desk.shadow.callerFrom('plain'), mine = await desk.localTasks.create({ title: 'Fix the login bug', project: 'shop' });
+    await assert.rejects(desk.shadow.clone(agent.id, mine.id, { caller: self }), /can clone only itself/);
+    assert.equal((await desk.shadow.clone(plain.id, mine.id, { caller: self })).agent, 'Plain', 'an agent clones itself');
     const outsider = { ...desk.shadow.callerFrom('boss'), projectSlug: 'billing' };
     const task = await desk.localTasks.create({ title: 'Fix the coupon bug', project: 'shop' });
     await assert.rejects(desk.shadow.clone(agent.id, task.id, { caller: outsider }), /not on billing/);
@@ -409,5 +421,28 @@ test('a clone follows the agent model, also when the signed-in Claude lists it b
     desk.specialists.update(agent.id, { model: 'sonnet', effort: 'low' });
     clone = store.get('specialist', made.clone);
     assert.equal(clone.model, 'sonnet'); assert.equal(clone.effort, 'low'); assert.equal(store.get('run', clone.runId).model, 'sonnet', 'from its next turn');
+  } finally { await done(desk); }
+});
+
+test('each step of the playbook gets a skill when the clone starts: the best match on this computer, none for the person\'s own steps', async () => {
+  const { desk, agent, turns } = setup();
+  try {
+    on(desk);
+    desk.toolbox.skills = () => [
+      { name: 'systematic-debugging', description: 'Find the root cause of a bug before fixing it; debugging step by step.' },
+      { name: 'test-driven-development', description: 'Implement a fix or feature test first.' },
+      { name: 'requesting-code-review', description: 'Code review of a change before it is merged; handle review feedback.' },
+      { name: 'writing-plans', description: 'Writing plans for a feature before building it.' },
+    ];
+    const bug = await desk.localTasks.create({ title: 'Checkout total is wrong after a coupon', project: 'shop' });
+    await desk.shadow.clone(agent.id, bug.id);
+    const told = turns.at(-1);
+    assert.match(told, /1\. Find cause:[^\n]*skill: systematic-debugging/);
+    assert.match(told, /2\. Fix:[^\n]*skill: test-driven-development/);
+    assert.match(told, /3\. Review:[^\n]*skill: requesting-code-review/);
+    assert.doesNotMatch(told, /Merge:[^\n]*skill:/, 'a step of the person has no skill');
+    const feature = await desk.localTasks.create({ title: 'Add saved searches', project: 'shop' });
+    await desk.shadow.clone(agent.id, feature.id);
+    assert.match(turns.at(-1), /1\. Plan:[^\n]*skill: writing-plans/, 'the feature playbook, its own skills');
   } finally { await done(desk); }
 });

@@ -174,10 +174,10 @@ export class Reports {
     for (const note of notes) this.chatLine(note.managerId, { state: note.state, title: note.title, agent: note.agent, line: note.line, taskId: note.taskId, until: note.until || '', running: left(note) });
     if (notes.length === 1) {
       const note = notes[0], still = left(note);
-      this.send({ kind: note.state === 'done' ? 'work' : 'failed', title: `${WORD[note.state]} · ${note.agent}`, body: `${note.title}: ${note.line}${still ? ` (${still} still running)` : ''}`, target: note.taskId ? { type: 'task', id: note.taskId } : { type: 'work', id: '' }, agentId: note.agentId, source: `report:${note.teamId || note.taskId}:${note.state}` });
+      this.send({ kind: note.state === 'done' ? 'work' : 'failed', title: `${WORD[note.state]} · ${note.agent}`, body: `${note.title}: ${note.line}${still ? ` (${still} still running)` : ''}`, target: note.taskId ? { type: 'task', id: note.taskId } : { type: 'tasks', id: '' }, agentId: note.agentId, source: `report:${note.teamId || note.taskId}:${note.state}` });
     } else if (notes.length) {
       const still = this.running([...new Set(notes.flatMap(note => note.managerId ? this.batch(note.managerId) : []))]).length;
-      this.send({ kind: notes.every(note => note.state === 'done') ? 'work' : 'failed', title: `${notes.length} updates from your agents${still ? ` · ${still} still running` : ''}`, body: notes.map(note => `${WORD[note.state]}: ${note.title} (${note.agent})`).join(' · '), target: { type: 'work', id: '' }, agentId: notes[0].agentId, source: `report:group:${notes.map(note => `${note.teamId || note.taskId}:${note.state}`).join(',')}` });
+      this.send({ kind: notes.every(note => note.state === 'done') ? 'work' : 'failed', title: `${notes.length} updates from your agents${still ? ` · ${still} still running` : ''}`, body: notes.map(note => `${WORD[note.state]}: ${note.title} (${note.agent})`).join(' · '), target: { type: 'tasks', id: '' }, agentId: notes[0].agentId, source: `report:group:${notes.map(note => `${note.teamId || note.taskId}:${note.state}`).join(',')}` });
     }
     this.endBatches();
   }
@@ -191,7 +191,7 @@ export class Reports {
       const failed = tasks.filter(item => FAILED.has(item.state)), titles = tasks.map(item => item.title).join(', ');
       const title = failed.length ? `All finished: ${tasks.length - failed.length} done, ${failed.length} failed` : 'All done';
       this.chatLine(record.id, { state: 'batch', title, line: titles, failed: failed.length, done: tasks.length - failed.length, taskId: '' });
-      this.send({ kind: failed.length ? 'failed' : 'work', title: `${title} · ${this.desk.team.nameOf(record.id)}'s team`, body: titles, target: { type: 'work', id: '' }, agentId: record.id, source: `report:batch:${record.ids.join(',')}` });
+      this.send({ kind: failed.length ? 'failed' : 'work', title: `${title} · ${this.desk.team.nameOf(record.id)}'s team`, body: titles, target: { type: 'tasks', id: '' }, agentId: record.id, source: `report:batch:${record.ids.join(',')}` });
     }
   }
   send(note) { this.desk.notifier.report({ ...note, agentName: this.desk.team.nameOf(note.agentId) }); }

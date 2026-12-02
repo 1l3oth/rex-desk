@@ -166,7 +166,7 @@ async function goTo(ctx, type, id = '') {
   closeNoticePane(); ctx.open(type, id);
 }
 export async function openFromLink(ctx, type, encoded = '') {
-  if (!ctx || !/^(task|work|inbox|main|run|room|notices)$/.test(type)) return;
+  if (!ctx || !/^(task|tasks|work|inbox|main|run|room|notices)$/.test(type)) return;
   let id = ''; try { id = decodeURIComponent(encoded); } catch { return; }
   // Settings or the list would cover the screen asked for.
   document.querySelector('.dialog-back.settings')?.remove(); document.querySelector('.nt-stack')?.replaceChildren();

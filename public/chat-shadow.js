@@ -16,12 +16,14 @@ export function cloneTagHtml(ctx, task) {
   return `<span class="tk-clone${working(clone) ? ' on' : ''}" role="link" tabindex="0" data-open="specialist" data-id="${ctx.esc(clone.id)}" title="${ctx.esc(t`${clone.name}, clone on #${task.taskNumber}`)}">${ctx.avatar({ name: clone.name, agent: clone, size: 'xs' })}<span>${ctx.esc(label)}</span></span>`;
 }
 
-// The sidebar row of an agent that has clones.
-export function cloneRowHtml(ctx, agent, clones) {
+// The sidebar: the agent's own row as always (its picture turns while it works), and under it, joined to its picture by a
+// line like a tree, one row of small pictures, one per clone, each turning while that clone works; a click opens its chat.
+export function cloneTreeHtml(ctx, clones, agentRow) {
+  if (!clones.length) return agentRow;
   const { esc, ui } = ctx, open = ui.view?.type === 'specialist' || ui.view?.type === 'run' ? ui.view.id : '';
-  const mini = (item, label) => `<button type="button" class="mini${working(item) ? ' on' : ''}${open && (open === item.id || open === item.runId) ? ' sel' : ''}" data-open="specialist" data-id="${esc(item.id)}" title="${esc(label)}" aria-label="${esc(label)}">${ctx.avatar({ name: item.name, agent: item, size: 'xs' })}</button>`;
-  const cloneLabel = item => { const task = taskOf(ui.snap, item.shadowTask); return task ? t`${item.name}, clone on #${task.taskNumber}` : t`${item.name}, clone`; };
-  return `<div class="cl-host"><span class="cl-name">${esc(agent.name)}</span><div class="crow">${mini(agent, t`${agent.name} itself`)}${clones.map(item => mini(item, cloneLabel(item))).join('')}</div></div>`;
+  const label = item => { const task = taskOf(ui.snap, item.shadowTask); return task ? t`${item.name}, clone on #${task.taskNumber}` : t`${item.name}, clone`; };
+  const mini = item => `<button type="button" class="mini${working(item) ? ' on' : ''}${open && (open === item.id || open === item.runId) ? ' sel' : ''}" data-open="specialist" data-id="${esc(item.id)}" title="${esc(label(item))}" aria-label="${esc(label(item))}">${ctx.avatar({ name: item.name, agent: item, size: 'xs' })}</button>`;
+  return `<div class="cl-tree">${agentRow}<div class="cl-branch" role="group" aria-label="${esc(t`Clones`)}">${clones.map(mini).join('')}</div></div>`;
 }
 
 // The Shadow Clone switch on a project's playbook. Only a code project's bug fix or plan or feature playbook can have it.
@@ -45,17 +47,28 @@ export function cloneStripHtml(ctx, run) {
   return `<div class="sc-strip"><span class="sc-who">${esc(t`Clone of ${parent?.name || me.name}`)}</span><span class="sc-what">${what}</span>${back}</div>`;
 }
 
-// The one-time guide, as a sheet over the page. Turning Shadow Clone on is only possible through it the first time.
-function openGuide(ctx, yes) {
+// The guide shows by itself, once, the first time an agent has tasks that would clone (Shadow Clone is on by default). Until
+// the person presses "I understand" nothing clones; "Not now" asks again next time Rex Desk opens.
+let guideAsked = false;
+export function shadowGuideCheck(ctx) {
+  const shadow = ctx.ui.snap?.shadow;
+  if (guideAsked || !shadow?.available || shadow.guideRead || !(shadow.wouldClone > 0) || document.querySelector('.sc-guide-back, .dialog-back')) return;
+  guideAsked = true;
+  openGuide(ctx, async () => { try { await ctx.api('/shadow/guide', { method: 'POST', data: {} }); await ctx.refresh?.(); ctx.render(); } catch (error) { ctx.toast(error.message, true); } }, { first: true });
+}
+
+// The one-time guide, as a sheet over the page.
+function openGuide(ctx, yes, { first = false } = {}) {
   document.querySelector('.sc-guide-back')?.remove();
   const back = document.createElement('div'); back.className = 'dialog-back sc-guide-back';
-  back.innerHTML = `<div class="dialog sc-guide" role="dialog" aria-modal="true" aria-label="${t`Before you turn on Shadow Clone`}"><b class="sc-guide-h">${t`Before you turn on Shadow Clone`}</b><ol>
-    <li>${t`Every agent on this playbook clones itself, one clone per task that can start, all at the same time. Each clone works in its own folder.`}</li>
+  const head = first ? t('Your agents can now clone themselves') : t('Before you turn on Shadow Clone');
+  back.innerHTML = `<div class="dialog sc-guide" role="dialog" aria-modal="true" aria-label="${head}"><b class="sc-guide-h">${head}</b><ol>
+    <li>${first ? t`An agent with several tasks makes a clone for each one, and they all work at the same time. Each clone works in its own folder.` : t`Every agent on this playbook clones itself, one clone per task that can start, all at the same time. Each clone works in its own folder.`}</li>
     <li>${t`Clones share the agent's own memory. A lesson one learns from a review reaches all of them at once.`}</li>
-    <li>${t`Each clone works the steps of this playbook, one at a time.`}</li>
+    <li>${first ? t`Each clone follows the playbook of its task (bug fix, or plan or feature), one step at a time.` : t`Each clone works the steps of this playbook, one at a time.`}</li>
     <li>${t`When its task is done, the clone and its chat are gone for good. Only the agent stays, with everything learned.`}</li>
-    <li>${t`Work that was never pushed is kept: its folder stays, and the agent's chat says where.`}</li></ol>
-    <div class="row sc-guide-foot"><button type="button" class="btn" data-guide="no">${t`Not now`}</button><button type="button" class="btn primary" data-guide="yes">${t`I understand, turn it on`}</button></div></div>`;
+    <li>${t`Work that was never pushed is kept: its folder stays, and the agent's chat says where.`}</li>${first ? `<li>${t`You can turn it off for any playbook on the Playbooks page.`}</li>` : ''}</ol>
+    <div class="row sc-guide-foot"><button type="button" class="btn" data-guide="no">${t`Not now`}</button><button type="button" class="btn primary" data-guide="yes">${first ? t`I understand` : t`I understand, turn it on`}</button></div></div>`;
   back.addEventListener('click', event => {
     const pick = event.target.closest('[data-guide]'); if (!pick && event.target !== back) return;
     back.remove(); if (pick?.dataset.guide === 'yes') yes();

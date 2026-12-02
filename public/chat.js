@@ -1,5 +1,5 @@
 import { reportHtml } from '/chat-work.js';
-import { clonesOf, cloneRowHtml, cloneStripHtml, shadowSwitchHtml, wireShadow } from '/chat-shadow.js';
+import { clonesOf, cloneTreeHtml, shadowGuideCheck, cloneStripHtml, shadowSwitchHtml, wireShadow } from '/chat-shadow.js';
 import { askConfirm } from './confirm.js';
 import './layers.js';
 import { t, locale } from './i18n.js';
@@ -257,7 +257,7 @@ function renderRail() {
       ].join('')}</nav>
     </div>
     ${section('rooms', t('Meeting rooms'), snap.rooms.length, plus('new-room', t('New meeting room')), snap.rooms.length ? roomListHtml(ctx, snap.rooms, room => railItem('room', room.id, { avatar: withDot(avatarHtml(ctx, { name: room.name, image: room.image, id: room.id, members: (room.members || []).map(member => member.id || member), at: room.imageAt || '', size: 'sm' }), room.members.some(member => member.state === 'replying' || member.state === 'busy') ? 'working' : ''), name: room.name, sub: room.endedAt ? t('Ended') : room.members.length === 1 ? t`${room.members.length} agent` : t`${room.members.length} agents`, badge: unreadFor(ui, `room:${room.id}`) })) : `<p class="rail-empty">${t`No meeting rooms yet.`}</p>`)}
-    ${section('agents', t('Agents'), agents.length, agentToolsHtml(ctx, agents) + plus('spec-new', t('New agent')), agents.length ? agentListHtml(ctx, agents, agent => clonesOf(snap, agent.id).length ? cloneRowHtml(ctx, agent, clonesOf(snap, agent.id)) : railItem('specialist', agent.id, { avatar: withDot(avatarHtml(ctx, { name: agent.name, agent, size: 'sm' }), agentDot(agent.status?.state, agent)), name: agent.name, sub: agentWhere(agent), live: agent.device && agent.status?.state === 'offline' ? null : agent.status, title: [agent.device && t`Works on ${agent.device}`, agent.projectPath && `Folder: ${agent.projectPath}`].filter(Boolean).join(' · '), badge: agent.runId ? unreadFor(ui, `run:${agent.runId}`) : 0, stopped: agentStopped(agent) }), agentState) : `<p class="rail-empty">${t`No agents yet.`}</p>`)}
+    ${section('agents', t('Agents'), agents.length, agentToolsHtml(ctx, agents) + plus('spec-new', t('New agent')), agents.length ? agentListHtml(ctx, agents, agent => cloneTreeHtml(ctx, clonesOf(snap, agent.id), railItem('specialist', agent.id, { avatar: withDot(avatarHtml(ctx, { name: agent.name, agent, size: 'sm' }), agentDot(agent.status?.state, agent)), name: agent.name, sub: agentWhere(agent), live: agent.device && agent.status?.state === 'offline' ? null : agent.status, title: [agent.device && t`Works on ${agent.device}`, agent.projectPath && `Folder: ${agent.projectPath}`].filter(Boolean).join(' · '), badge: agent.runId ? unreadFor(ui, `run:${agent.runId}`) : 0, stopped: agentStopped(agent) })), agentState) : `<p class="rail-empty">${t`No agents yet.`}</p>`)}
   </div>${phoneTabs(asks + tgUnread)}<div class="rail-tools" role="toolbar" aria-label="${t`Tools`}"><button type="button" class="tool" data-open="jev" title="${t`Jev: control this computer and websites`}" aria-label="${t`Jev`}">${iconAv('mic', 'accent')}</button><button type="button" class="tool" data-open="playbooks" data-id="" title="${t`Playbooks: the steps each kind of task goes through`}" aria-label="${t`Playbooks`}">${iconAv('tasks')}</button><button type="button" class="tool" data-open="monitor" title="${esc(ui.monitor ? t`Memory: ${ui.monitor.freeMb >= 1024 ? `${(ui.monitor.freeMb / 1024).toFixed(1)} GB` : `${ui.monitor.freeMb} MB`} free` : t('Memory and what uses it'))}" aria-label="${t`Memory`}">${iconAv('monitor')}</button><button type="button" class="tool${snap.devices?.self?.named === false ? ' needs-name' : ''}" data-open="devices" title="${snap.devices?.self?.named === false ? t`Name this computer` : t`Devices: your other computers and phone`}" aria-label="${t`Devices`}">${iconAv('devices')}</button><button type="button" class="tool" data-open="market" data-id="" title="${t`Market: skills, commands and MCP servers`}" aria-label="${t`Market`}">${iconAv('market')}</button><button type="button" class="tool" data-open="exp" data-id="" title="${t`Experimental`}" aria-label="${t`Experimental`}"><span class="av sm icon">${EXP_ICON}</span></button></div><div class="rail-foot">${profileFoot()}</div></div>`;
 }
 
@@ -709,6 +709,7 @@ function renderAll(full = false) {
   queueMicrotask(drawReplyBar);
   queueMicrotask(() => readNewReplies(draftKey(), ui.loadedKey === draftKey()));
   queueMicrotask(() => syncIsland(ctx));
+  queueMicrotask(() => shadowGuideCheck(ctx));
   if (!ui.snap) return;
   // On a phone Rex Desk opens on the list, like a messaging app; a chat slides in over it and the back arrow returns.
   if (!document.getElementById('rail')) ui.railHtml = '', app.innerHTML = `<div class="chat-shell${phone() && !location.hash ? ' show-rail' : ''}"><aside class="rail" id="rail"></aside><main class="stage" id="stage"></main></div>`;
@@ -2114,10 +2115,12 @@ function phoneChats() {
       working ? t('Someone is typing…') : said ? `${who}: ${String(said.text || '').replace(/\s+/g, ' ').slice(0, 90)}` : `${room.members.length} ${room.members.length === 1 ? 'agent' : 'agents'}`, said?.at || '', unreadFor(ui, `room:${room.id}`)) });
   }
   // The person's groups fold above the list on a phone too (same saved fold as the computer's sidebar keys, kept on this device).
-  const { groups, rest: ungrouped } = sortIntoGroups(ui, snap.specialists || []), agentRow = agent => {
+  // Clones are not chats of their own in the list: they hang under their agent as small pictures (Shadow Clone).
+  const { groups, rest: ungrouped } = sortIntoGroups(ui, (snap.specialists || []).filter(agent => !agent.shadowOf)), agentRow = agent => {
     const run = runById(agent.runId), state = agent.status?.state;
-    return { at: run?.updatedAt || agent.updatedAt || agent.createdAt || '', html: phoneRow('specialist', agent.id, avatarHtml(ctx, { name: agent.name, agent, size: 'sm' }), agentDot(state, agent), agent.name,
+    const row = { at: run?.updatedAt || agent.updatedAt || agent.createdAt || '', html: phoneRow('specialist', agent.id, avatarHtml(ctx, { name: agent.name, agent, size: 'sm' }), agentDot(state, agent), agent.name,
       [agentStopped(agent) ? t('Stopped') : agent.status?.label || t('Idle'), agent.projectSlug].filter(Boolean).join(' · '), run?.updatedAt || '', agent.runId ? unreadFor(ui, `run:${agent.runId}`) : 0, agentState(agent)) };
+    row.html = cloneTreeHtml(ctx, clonesOf(snap, agent.id), row.html); return row;
   };
   for (const agent of ungrouped) rows.push(agentRow(agent));
   rows.sort((left, right) => String(right.at).localeCompare(String(left.at)));

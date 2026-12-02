@@ -4,6 +4,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { git, createWorktree, slug as slugOf } from './processes.js';
 import { workFolder } from './work-folder.js';
+import { rank } from './toolbox.js';
 
 // Shadow Clone (L199). An agent with many tasks makes one clone per task and they all work at the same time. A clone is the same agent:
 // the same picture, name, project, rules and memory; only its task differs. It follows the playbook of its task's kind (bug
@@ -11,8 +12,9 @@ import { workFolder } from './work-folder.js';
 // what it learned stays, because a clone never had a memory of its own: every lesson and memory note of a clone is the
 // original's (brainOf), so a lesson one clone learns is there for the original and every other clone on their next turn.
 //
-// Off for everyone until it ships: on only when the person turns it on in config (shadowClone: true) or REX_SHADOW_CLONE=1,
-// and then only for an agent whose person read the short guide first (enable).
+// On by default (Rex, L199 finish): every code project's playbooks have it unless the person turns it off on a playbook
+// (or for all of Rex Desk with REX_SHADOW_CLONE=0). Nothing clones before the person has read
+// the short guide once; the screen shows it by itself the first time an agent has tasks that would clone (wouldClone).
 
 const now = () => new Date().toISOString();
 const ACTIVE = ['starting', 'running', 'waiting', 'queued', 'verifying'];
@@ -25,11 +27,17 @@ export function brainOf(store, agentId) {
 }
 
 // The kind of a task from its words, when the manager does not say: a bug, or a plan or new feature, or an everyday task.
+// The title decides first; the description only when the title says nothing (a description full of steps like "git add"
+// is not a feature). An everyday title (update, rename, wording, docs) stays an everyday task.
 export function taskKind(task = {}) {
-  const words = `${task.title || ''} ${String(task.description || '').slice(0, 600)}`.toLowerCase();
-  if (/\b(bug|fix|fails?|failing|broken|crash(es)?|error|wrong|regression|not working|doesn'?t work|can'?t|cannot|stuck)\b/.test(words)) return 'bug';
-  if (/\b(plan|feature|add|new|build|design|support|allow|let users?|page|screen)\b/.test(words)) return 'feature';
-  return 'task';
+  const read = text => {
+    const words = String(text || '').toLowerCase().replace(/\bgit (add|commit|push)\b/g, ' ');
+    if (/\b(bug|fix|fails?|failing|broken|crash(es)?|error|wrong|regression|not working|doesn'?t work|can'?t|cannot|stuck)\b/.test(words)) return 'bug';
+    if (/\b(update|rename|wording|reword|docs?|readme|typo|tidy|clean ?up|bump|chore)\b/.test(words)) return 'task';
+    if (/\b(plan|feature|add|new|build|design|support|allow|let users?|page|screen)\b/.test(words)) return 'feature';
+    return '';
+  };
+  return read(task.title) || read(String(task.description || '').slice(0, 600)) || 'task';
 }
 
 export class ShadowClones {
@@ -89,7 +97,20 @@ export class ShadowClones {
     this.tries.set(task.id, { key, count, nextAt: this.clock() + (count === 1 ? 60_000 : 10 * 60_000) });
     if (count === 1 && agent.runId && this.store.get('run', agent.runId)) this.store.event(agent.runId, 'message', { message: `Shadow Clone could not start a clone for #${task.taskNumber}: ${error.message} It tries twice more, a minute and then ten minutes later; after that only when the task or its playbook changes.` }, true);
   }
-  available() { return process.env.REX_SHADOW_CLONE === '1' || this.store.config().shadowClone === true; }
+  available() { return process.env.REX_SHADOW_CLONE !== '0' && this.store.config().shadowClone !== false; }
+  // How many tasks would get a clone now if the guide were read: the screen shows the guide by itself when this is above 0.
+  wouldClone() {
+    if (!this.available()) return 0;
+    let count = 0;
+    for (const agent of this.store.list('specialist').filter(item => item.projectSlug && !item.shadowOf && item.kind !== 'main')) {
+      for (const task of this.desk.localTasks.laneList(agent.id)) {
+        if (task.handoff || !['todo', 'in_progress'].includes(task.status) || task.chatWork?.agentId === agent.id) continue;
+        if (this.desk.memory.shadowOn(agent.projectSlug, task.playbook || taskKind(task))) count++;
+      }
+    }
+    return count;
+  }
+  readGuide() { if (!this.guideRead()) this.store.put('shadow', 'guide', { id: 'guide', at: now() }); setTimeout(() => void this.tick(), 0).unref?.(); return { guideRead: true }; }
   requireAvailable() { if (!this.available()) throw new Error('Shadow Clone is not turned on in Rex Desk yet.'); }
   clonesOf(agentId) { return this.store.list('specialist').filter(item => item.shadowOf === agentId); }
   isClone(agentId) { return Boolean(agentId && this.store.get('specialist', agentId)?.shadowOf); }
@@ -122,11 +143,13 @@ export class ShadowClones {
     const mainChat = run.role === 'coordinator' && ((run.main && !run.roomAgent) || (run.roomAgent === 'main' && run.roomOf));
     const own = run.role === 'specialist' && (run.roomOf ? run.roomAgent : !run.roomAgent && run.specialistId);
     const caller = mainChat ? { id: 'main', kind: 'main', name: 'Rex Agent' } : (own ? this.store.get('specialist', own) : null);
-    if (!caller || (caller.kind !== 'main' && !caller.manager)) throw new Error('Only a manager agent or Rex Agent, in its own chat, can make or move clones.');
-    return caller;
+    if (!caller) throw new Error('Only an agent in its own chat, a manager agent or Rex Agent can make or move clones.');
+    // Any agent may clone itself (and a clone its own agent) from its own chat; only a manager or Rex Agent clones others.
+    return caller.kind === 'main' || caller.manager ? caller : { ...caller, selfOnly: brainOf(this.store, caller.id) };
   }
   // A manager works only on agents of its own project; Rex Agent on any.
   checkCaller(caller, agent) {
+    if (caller?.selfOnly) { if (brainOf(this.store, agent.id) !== caller.selfOnly) throw new Error('An agent can clone only itself. Ask a manager or Rex Agent to clone another agent.'); return; }
     if (caller && caller.kind !== 'main' && (!caller.projectSlug || agent.projectSlug !== caller.projectSlug)) throw new Error(`${agent.name} is not on ${caller.projectSlug || 'your project'}. A manager makes clones only of agents of its own project.`);
   }
   // Who is working on a task right now, other than through a clone of this agent: its agent's chat or a task run that is live.
@@ -251,14 +274,31 @@ export class ShadowClones {
     const fresh = this.desk.localTasks.get(task.id) || task, step = steps.find(item => item.id === fresh.step)?.name;
     return `${resumed ? 'Carry on with' : 'Work on'} #${fresh.taskNumber} ${fresh.title}${step ? `, from the ${step} step` : ''}.`;
   }
+  // The skill for each step, looked up once when the clone starts: the best match among the skills on this computer for that
+  // step's job (Rex, L199: each step of the playbook gets a skill). A step with no match gets none; the clone does it itself.
+  stepSkills(projectSlug, steps) {
+    let skills = []; try { skills = this.desk.toolbox?.skills?.(this.desk.memory.list?.().find(item => item.slug === projectSlug)?.path || '') || []; } catch { skills = []; }
+    if (!skills.length) return {};
+    const HINT = [[/cause|debug|investigat/i, 'debugging root cause'], [/^fix|build|implement/i, 'implement fix test driven development'], [/review/i, 'code review feedback'],
+      [/plan/i, 'writing plans brainstorming design'], [/report/i, 'report summary explain'], [/pull request|ship/i, 'pull request finishing branch'], [/check|verify|test/i, 'verification before completion']];
+    const out = {};
+    for (const step of steps) {
+      if (step.owner === 'you') continue;
+      const hint = HINT.find(([pattern]) => pattern.test(step.name))?.[1] || step.name;
+      const best = rank(skills, hint, 1)[0];
+      if (best) out[step.id] = best.name;
+    }
+    return out;
+  }
   prompt(agent, task, steps, resumed = false) {
     const at = Math.max(0, steps.findIndex(step => step.id === task.step));
-    const lines = steps.map((step, index) => `${index + 1}. ${step.name}: done when ${step.doneWhen || 'it is done'}${index === at ? '  (you are here)' : ''}`);
+    const skills = this.stepSkills(agent.projectSlug, steps);
+    const lines = steps.map((step, index) => `${index + 1}. ${step.name}: done when ${step.doneWhen || 'it is done'}${skills[step.id] ? ` (skill: ${skills[step.id]}, open it with desk_run "skill:${skills[step.id]}")` : ''}${index === at ? '  (you are here)' : ''}`);
     return [
       `${resumed ? 'Carry on' : 'Work on'} task #${task.taskNumber} ${task.title}. You are a Shadow Clone of ${agent.name}: the same agent, with the same memory and rules, on this one task.`,
       `Follow the ${task.playbook === 'bug' ? 'bug fix' : task.playbook === 'feature' ? 'plan or feature' : 'everyday'} playbook, one step at a time, from step ${at + 1}:`,
       ...lines,
-      'At the start of each step, look for a skill for that step\'s job with desk_find (for example "debug root cause" for Find cause, "minimal clean fix" for Fix, "code review" for Review) and use the best match. When none fits, say so in one line and do the step yourself.',
+      'At the start of each step, use the skill named for it above. For a step with none, look for a skill for that step\'s job with desk_find (for example "debug root cause" for Find cause, "minimal clean fix" for Fix, "code review" for Review) and use the best match. When none fits, say so in one line and do the step yourself.',
       'Move the task on with desk_step when a step is done. A review that asks for changes sends it back to the fix step.',
       'Before you hand your work to review, check it against every lesson you have, one by one, so the reviewer has nothing left to find. The lessons are there so the same comment never comes twice.',
       'When a review asks for changes, save what it teaches right away with desk_learn while you fix it: it is shared at once with the original and every other clone. What every agent of the project should know also goes in the project memory with desk_memory_note.',

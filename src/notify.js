@@ -31,7 +31,7 @@ export const TOAST_APP = 'com.rexdesk.desktop';
 // checkout, an older app) the toast carries no link, because Windows would have nothing to open it with.
 export function toastLink(target, scheme = process.env.REX_DESK_LINKS || '') {
   if (!/^[a-z][a-z0-9.-]{1,30}$/.test(scheme)) return '';
-  const type = /^(task|work|inbox|main|run|room|notices)$/.test(target?.type || '') ? target.type : '';
+  const type = /^(task|tasks|inbox|main|run|room|notices)$/.test(target?.type || '') ? target.type : '';
   const id = ['task', 'run', 'room'].includes(type) && target.id ? encodeURIComponent(target.id).replace(/[!'()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`) : '';
   // With no screen to name, the click still brings the window to the front.
   return `${scheme}://open${type ? `/${type}` : ''}${id ? `/${id}` : ''}`;
@@ -173,7 +173,7 @@ export class Notifier {
   // A work report (reports.js): kept in the list like any notification, and sent on the channels the person switched on in
   // Settings, Notifications. Quiet hours, Do not disturb and a muted chat keep it silent. Reports are grouped before they get
   // here, so the pop-up gap does not apply: a second one is never dropped.
-  report({ kind = 'work', title, body, target = { type: 'work', id: '' }, agentId = '', agentName = '', source = '' }) {
+  report({ kind = 'work', title, body, target = { type: 'tasks', id: '' }, agentId = '', agentName = '', source = '' }) {
     const prefs = this.prefs(), key = this.keyOf(target), focused = this.focused(), looking = focused && this.viewing() === key, quiet = this.quietNow(), muted = this.muted(key);
     const alert = !muted && !quiet && !looking, text = prefs.preview ? body : 'Open Rex Desk to read it.';
     // label: what happened ("Done", "Failed", "All done"), the first part of the title, shown on the in-app pop-up.

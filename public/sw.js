@@ -52,9 +52,9 @@ self.addEventListener('fetch', event => {
 // The computer locks each notice for this phone; the browser unlocks it and hands it here. Every push shows a notice (a
 // phone that gets a push and shows nothing is cut off by Apple and Google), tagged by message so a repeat or the same
 // message from another computer replaces the old one. If that chat is already open and in front, the notice is quiet.
-const SCREENS = new Set(['main', 'inbox', 'room', 'run', 'task', 'work']);
+const SCREENS = new Set(['main', 'inbox', 'room', 'run', 'task', 'tasks']);
 function hashOf(target) {
-  const type = SCREENS.has(target?.type) ? target.type : 'main', id = type === 'main' || type === 'inbox' || type === 'work' ? '' : String(target?.id || '');
+  const type = SCREENS.has(target?.type) ? target.type : 'main', id = type === 'main' || type === 'inbox' || type === 'tasks' ? '' : String(target?.id || '');
   return `#/${type}${id ? `/${encodeURIComponent(id)}` : ''}`;
 }
 function readPush(data) {
