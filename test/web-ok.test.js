@@ -97,10 +97,8 @@ test('hostile pages: other sites, redirects, background sending, popups, downloa
   } finally { await browsers.closeAll(); shop.close(); evil.close(); }
 });
 
-test('signed-in web tasks are off: a sign-in a site sets is gone in the next session, and the profile folder is deleted', async () => {
+test('no sign-in is kept: a sign-in a site sets is gone in the next session, and the profile folder is deleted', async () => {
   const { existsSync } = await import('node:fs');
-  const { SIGNED_IN_WEB } = await import('../src/web-browser.js');
-  assert.equal(SIGNED_IN_WEB, false, 'off until Rex decides');
   const site = await serve((request, response) => {
     response.setHeader('content-type', 'text/html');
     if (request.url === '/login') { response.setHeader('set-cookie', 'session=abc; Max-Age=86400; Path=/'); return response.end('<title>Signed in</title>'); }

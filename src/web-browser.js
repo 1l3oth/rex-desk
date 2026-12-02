@@ -120,31 +120,23 @@ const SNAPSHOT_SCRIPT = () => {
   return { title: document.title, text: (document.body?.innerText || '').replace(/\n{3,}/g, '\n\n').slice(0, 12000), items };
 };
 
-// Signed-in web tasks (a profile kept between tasks, where the person signs in to sites) stay off unless REX_SIGNED_IN_WEB=1.
-// When on, the kept profile lives only in a separate hidden Windows account (src/web-account.js): any agent with a shell on
-// the person's own account could read a profile kept there. Rex Desk's own browser here always gives each task an empty
-// profile, deleted when its browser closes, so no sign-in is ever kept on the person's own account.
-export const SIGNED_IN_WEB = process.env.REX_SIGNED_IN_WEB === '1';
+// Every web task starts with an empty profile, deleted when its browser closes, so no sign-in is ever kept or reused.
 // One browser per web task: opened on first use, closed when the task ends or after 10 quiet minutes.
 export class WebBrowsers {
   // sitesOf(runId): the sites the person allowed for that web task (only the person adds them, see Desk.answer).
   // askOk(runId, { host, what, url }): asks the person for one action and resolves true only on their OK.
   // askSite(runId, host, why): asks the person to allow a site; returns at once.
-  // keptProfile: only inside the web account's helper (src/web-broker.js): one profile kept between tasks, where the person
-  // signed in, used by one task at a time. Without it every task gets its own empty profile, deleted on close.
-  constructor({ directory, launcher, lookup, dial, idleMs = 10 * 60000, sitesOf = () => [], askOk = async () => false, askSite = () => {}, keptProfile = '' } = {}) {
-    Object.assign(this, { directory, launcher, lookup, dial, idleMs, sitesOf, askOk, askSite, keptProfile }); this.sessions = new Map();
+  constructor({ directory, launcher, lookup, dial, idleMs = 10 * 60000, sitesOf = () => [], askOk = async () => false, askSite = () => {} } = {}) {
+    Object.assign(this, { directory, launcher, lookup, dial, idleMs, sitesOf, askOk, askSite }); this.sessions = new Map();
   }
   async session(runId) {
     let session = this.sessions.get(runId);
     if (!session) {
-      if (this.keptProfile && this.sessions.size) throw new Error('The signed-in browser is busy with another web task. Try again when that task is done.');
       session = (async () => {
         const filter = await startFilter({ lookup: this.lookup, dial: this.dial, allowed: host => siteAllowed(this.sitesOf(runId), host) }), blockedLog = [];
         filter.on('blocked', (url, why) => blockedLog.push({ url, why }));
-        const profile = this.keptProfile || path.join(this.directory, String(runId).replace(/[^\w-]/g, ''));
-        if (!this.keptProfile) rmSync(profile, { recursive: true, force: true });
-        mkdirSync(profile, { recursive: true });
+        const profile = path.join(this.directory, String(runId).replace(/[^\w-]/g, ''));
+        rmSync(profile, { recursive: true, force: true }); mkdirSync(profile, { recursive: true });
         const chromium = this.launcher || (await import('playwright')).chromium;
         // Its own empty profile, everything through the filter, also this computer's own addresses (<-loopback>), no downloads.
         // WebRTC may only use the proxy, so a page cannot reach the local network over UDP either.
@@ -194,7 +186,7 @@ export class WebBrowsers {
   async close(runId) {
     const session = this.sessions.get(runId); if (!session) return;
     this.sessions.delete(runId);
-    try { const { context, filter, profile } = await session; await context.close().catch(() => {}); filter.close(); if (profile !== this.keptProfile) rmSync(profile, { recursive: true, force: true }); } catch { /* already gone */ }
+    try { const { context, filter, profile } = await session; await context.close().catch(() => {}); filter.close(); rmSync(profile, { recursive: true, force: true }); } catch { /* already gone */ }
   }
   async closeAll() { for (const runId of [...this.sessions.keys()]) await this.close(runId); }
   async view(runId) {
