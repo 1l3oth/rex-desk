@@ -43,6 +43,7 @@ import { watchForStar } from '/chat-star.js';
 import { setupHtml, setupClick, showSetup } from '/chat-setup.js';
 import { showUpdateCard, updateLater, updateShow, installUpdate, revealInstaller, updateWhenIdle, watchForUpdates, showSyncNote } from '/chat-update.js';
 import { composerHtml, syncHandoffHint, initComposer, pickedOptions, attachmentText, redrawAttachments, voiceTurn, voiceBusy, cancelVoiceTurn, voiceListening, endDictation } from '/chat-composer.js';
+import { esc } from './html.js';
 // Rex Desk, chat first. One conversation at a time: the main agent, an agent run, a room of agents, or what needs you.
 const app = document.getElementById('app');
 // Which screen is open lives in the address (#/room/ID) and is also saved, so a refresh or a restart comes back to the same place.
@@ -80,7 +81,6 @@ const kilo = number => number >= 1000000 ? `${(number / 1000000).toFixed(1)}M` :
 // The agent's last reply of this turn: the newest agent message since the person last wrote.
 const lastReply = items => { for (let index = items.length - 1; index >= 0; index -= 1) { if (items[index].role === 'human') return null; if (items[index].role === 'agent') return items[index]; } return null; };
 export const tokenText = tokens => tokens ? [`${kilo((tokens.input || 0) + (tokens.cacheWrite || 0))} in`, t`${kilo(tokens.output || 0)} out`, tokens.cacheRead ? t`${kilo(tokens.cacheRead)} from cache` : ''].filter(Boolean).join(' · ') + ' ' + t('tokens') : '';
-const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const hhmm = value => { const date = new Date(value); return Number.isNaN(+date) ? '' : date.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }); };
 const ago = value => { const minutes = Math.max(0, Math.round((Date.now() - new Date(value)) / 60000)); return minutes < 1 ? t('now') : minutes < 60 ? t`${minutes}m` : minutes < 1440 ? t`${Math.round(minutes / 60)}h` : t`${Math.round(minutes / 1440)}d`; };
 const provider = name => name === 'codex' ? t('Codex') : name === 'gemini' ? t('Gemini') : name === 'openrouter' ? t('OpenRouter') : name === 'claude' ? t('Claude Code') : t('Agent');

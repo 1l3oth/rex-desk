@@ -1,8 +1,8 @@
 import { t } from './i18n.js';
 import { aiId, aiName, aiChoices, confirmAiSwitch } from './ai-names.js';
+import { esc } from './html.js';
 // A small profile card for an agent, opened by clicking its picture or name in a chat: who it is, what it is doing,
 // and the settings people change most (AI, model, account, its own loop, its name), saved as soon as they change.
-const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 let card = null, current = '';
 
 function close() { card?.remove(); card = null; current = ''; }

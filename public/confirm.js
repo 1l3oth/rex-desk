@@ -1,8 +1,8 @@
 import { t } from './i18n.js';
+import { esc } from './html.js';
 // The app's own "Are you sure?" box. The browser's confirm() returns false at once in the macOS app (Tauri's WKWebView), so
 // nothing that asked first could ever happen there. This one looks like a settings sheet: the question, then Cancel and the
 // action, Enter presses the focused button (the action at first) and Esc cancels. A question that deletes or stops something gets a red action button.
-const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const RISKY = /^(?:delete|remove|clear|end|unsend|throw away|stop|sign (?:this computer )?out|keep .* out of)\b/i;
 
 export function askConfirm(message, { ok = '', danger = RISKY.test(String(message).trim()) } = {}) {

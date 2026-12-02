@@ -1,8 +1,8 @@
 import { t } from './i18n.js';
+import { esc } from './html.js';
 // The file window in a window of its own: the files it was given arrive in the address (#{"paths":[…],"active":…}).
 import { standaloneFiles } from '/chat-files.js';
 
-const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 async function api(path, { method = 'GET', data } = {}) {
   const response = await fetch(`/api${path}`, { method, headers: { 'Content-Type': 'application/json', 'x-rex-desk': '1' }, ...(data !== undefined ? { body: JSON.stringify(data) } : {}) });
   const body = await response.json().catch(() => ({}));

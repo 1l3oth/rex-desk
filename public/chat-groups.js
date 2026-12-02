@@ -1,10 +1,10 @@
 import { t } from './i18n.js';
 import { pickAgentsDialog } from './chat-pick-agents.js';
 import { askConfirm } from './confirm.js';
+import { esc } from './html.js';
 // Groups: the person's own folders in the agent list ("Marketing", "Shop", "Study"). Any agent, of any project or none, sits in
 // at most one group; a deleted group's agents go back to the list. Saved with the sidebar's order and pins (/sidebar/groups),
 // so they follow the same sync. A group is not a chat: its menu can start a meeting room with its agents.
-const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 export const FOLDER = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
 const MORE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
 export const WHAT = () => t('A group is a folder in your agent list. Put any agents in it; it is not a chat.');

@@ -1,5 +1,5 @@
+import { esc } from './html.js';
 // Markdown for chat messages. The text is escaped first, so nothing in a message can become markup; only what is built here is.
-const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const LINK = 'target="_blank" rel="noopener noreferrer"';
 const CODE = '\u0000';
 // A path to a file (`src/server.js:42`, `F:\x\notes.md`) in a chat opens in the file window when clicked.

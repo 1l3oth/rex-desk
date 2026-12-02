@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
+import { esc } from './html.js';
 // Jump to anything: Ctrl+K (⌘K on a Mac), or the search in the window bar, opens one box that finds chats, agents, rooms,
 // tasks, places and settings as you type. Arrow keys move, Enter opens, Escape closes. Works in the app and in a browser.
-const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const ICON = {
   chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z"/>',
   agent: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',

@@ -1,8 +1,8 @@
 import { t } from './i18n.js';
+import { esc } from './html.js';
 // A picture in a chat opens here, full screen inside Rex Desk: the desktop app has no browser tab to open it in.
 // Arrows step through the other pictures of the same chat; Esc or a click beside the picture closes it.
 const state = { list: [], index: 0, actual: false, view: { k: 1, x: 0, y: 0 }, pointers: new Map(), moved: false };
-const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const ICON = {
   close: '<path d="M6 6l12 12M18 6 6 18"/>', prev: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="M9 5l7 7-7 7"/>',
   zoom: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5M11 8v6M8 11h6"/>', fit: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5M8 11h6"/>',

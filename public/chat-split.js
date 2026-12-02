@@ -1,8 +1,8 @@
 import { t } from './i18n.js';
+import { esc } from './html.js';
 // Split view: up to four chats side by side (agents from any project, Rex Agent, group chats). Each pane is a full chat of
 // its own, with its own message box. Drag a pane by its bar onto another to swap them; the layout is remembered.
 import { avatarHtml } from '/chat-rooms.js';
-const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const KEY = 'rex-split';
 const read = () => { try { const saved = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(saved) ? saved.slice(0, 4) : []; } catch { return []; } };
 const save = panes => { try { localStorage.setItem(KEY, JSON.stringify(panes.slice(0, 4))); } catch {} };

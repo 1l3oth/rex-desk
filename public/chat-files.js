@@ -1,12 +1,12 @@
 import { askConfirm } from './confirm.js';
 import { t } from './i18n.js';
+import { esc } from './html.js';
 // The file window: any file opens here in a tab, from a path in a chat, a file an agent shows, or the Files list.
 // Code and text open in an editor (CodeMirror 5, served from the installed package) with save and Prettier; Markdown, HTML
 // and CSV also have a preview; pictures, videos, sound, PDFs, Excel and Word files have a viewer. The window can shrink to
 // a small button and come back with its tabs as they were.
 import { markdown } from '/chat-markdown.js';
 
-const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 // second: the tab in the other pane when the window is split (-1: one pane); focusRight: the active tab is in the right pane.
 // dodged: where the window was before it moved out of the way of the chat; lastOrder: the last desk_file_window order carried out.
 const state = { tabs: [], active: -1, second: -1, focusRight: false, shown: false, big: false, ctx: null, lastShown: null, standalone: false, dodged: null, lastOrder: undefined };

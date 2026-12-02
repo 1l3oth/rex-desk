@@ -1,11 +1,11 @@
 import { t, languagePicker } from './i18n.js';
+import { esc } from './html.js';
 // Sign in to Rex Desk. With the account service on (the real app): the Rex Desk account signs in first in the browser
 // (Google, GitHub, or a 6-digit email code; a new person gets an account on the way), then the workspace passphrase opens,
 // sets up or restores this person's workspace. Without it (tests, scripts): email and passphrase, as before.
 import { windowBar } from '/win-bar.js';
 // In the desktop app the sign-in page has the window bar too, so the window can be moved, minimized and closed.
 windowBar();
-const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const root = document.getElementById('signin');
 const TABS = [['signin', t('Sign in')], ['create', t('New account')], ['cloud', t('Bring back from backup')]];
 const state = { auth: null, tab: '', error: '', email: '', scene: undefined, account: '', offline: false, switching: false, provider: '', authUrl: '' };

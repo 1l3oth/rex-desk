@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
+import { esc } from './html.js';
 // The Knowledge graph: you, what the agents learned about you, your agents and projects, and your second brain, as one
 // living map. Drawn on a canvas (one picture a frame, not thousands of page elements); the physics runs in graph-worker.js.
-const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 // Each kind of knowledge has its own light. [hue, size, mass]
 const KINDS = { you: [212, 24, 7], agent: [268, 15, 3.6], project: [158, 9.5, 2.6], brain: [38, 13, 5], branch: [200, 8.5, 2.2], fact: [200, 4, 1], lesson: [268, 4, 1], note: [226, 2.3, 0.8] };
 const NAMED = new Set(['you', 'agent', 'project', 'brain', 'branch']);
