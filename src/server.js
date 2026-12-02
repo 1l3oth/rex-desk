@@ -1418,7 +1418,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           // A message is saved first and waits for the move (L114).
           if (homeAgent && desk.peers.isRemote(homeAgent) && ['say', 'resume'].includes(action)) return json(response, 200, desk.projectRules.sendHere(runId, homeAgent, action, input));
           if (homeAgent && desk.peers.isRemote(homeAgent) && action !== 'stop') await desk.projectRules.move(homeAgent.id).catch(() => {});
-          if (action === 'stop') return json(response, 200, await desk.stop(runId));
+          // The person stopping an agent stops its clones too.
+          if (action === 'stop') { const stopped = await desk.stop(runId); const agentId = store.get('run', runId)?.specialistId; if (agentId && !desk.shadow.isClone(agentId) && desk.shadow.clonesOf(agentId).length) await desk.shadow.stopAll({ agentId, by: 'you' }); return json(response, 200, stopped); }
+          // /clone typed by the person in an agent's chat is their own command: it runs here, never as text for the agent.
+          const typed = String(action === 'say' ? input.text || '' : action === 'resume' ? input.prompt || '' : '').trim();
+          if (/^\/clone(\s|$)/i.test(typed)) { store.event(runId, 'human-message', { text: typed, via: 'rex' }, true); let said; try { said = (await desk.shadow.command(runId, typed)).said; } catch (error) { said = error.message; } store.event(runId, 'message', { message: said }, true); return json(response, 200, { command: true, said }); }
           // Continue in Claude app (on), or bring the chat back to Rex Desk only (on: false).
           if (action === 'app') return json(response, 200, await desk.continueInApp(runId, input.on !== false));
           // Voice mode on (the briefing is made now) or off.
@@ -1616,8 +1620,12 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/workflow' && request.method === 'GET') return json(response, 200, { text: desk.memory.workflow(url.searchParams.get('project') || '') });
       // Web tasks: the sites the person allowed for each, and Remove. Only the person's dashboard reaches this; no agent tool does.
       // Shadow Clone (L199): the person adds it to a playbook (after the guide) and hands a clone's task over. Dashboard only.
-      if (url.pathname === '/api/shadow/guide' && request.method === 'POST') return json(response, 200, desk.shadow.readGuide());
-      if (url.pathname === '/api/shadow/playbook' && request.method === 'POST') { const input = await body(request); return json(response, 200, desk.shadow.enable(String(input.project || ''), String(input.kind || 'bug'), { on: input.on !== false, guideRead: input.guideRead === true, by: store.config().name || 'you' })); }
+      // Shadow Clone, by the person only (agents go through desk_clone and the person's OK): start clones for tasks, see an
+      // agent's clones live, kill one (the agent takes its task over), or stop them all.
+      if (url.pathname === '/api/shadow/clone' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.shadow.startMany(String(input.agent || ''), [].concat(input.tasks || []).map(String).slice(0, 10), { by: 'you' })); }
+      if (url.pathname === '/api/shadow/view' && request.method === 'GET') return json(response, 200, await desk.shadow.view(String(url.searchParams.get('agent') || '')));
+      if (url.pathname === '/api/shadow/kill' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.shadow.kill(String(input.clone || ''), { by: 'you' })); }
+      if (url.pathname === '/api/shadow/stop-all' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.shadow.stopAll({ agentId: String(input.agent || ''), by: 'you' })); }
       if (url.pathname === '/api/shadow/handover' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.shadow.handOver(String(input.taskId || ''), String(input.to || ''), { by: store.config().name || 'you', newClone: input.newClone === true, step: String(input.step || '') })); }
       if (url.pathname === '/api/web/sites' && request.method === 'GET') return json(response, 200, { tasks: store.list('run').filter(run => run.role === 'web').sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 30).map(run => ({ runId: run.id, title: run.title, state: run.state, sites: run.webSites || [] })) });
       if (url.pathname === '/api/web/sites' && request.method === 'DELETE') { const input = await body(request); const run = store.get('run', String(input.runId || '')); if (!run || run.role !== 'web') return json(response, 404, { error: 'No such web task.' }); desk.patchRun(run.id, { webSites: (run.webSites || []).filter(site => site !== String(input.site || '')) }); return json(response, 200, { removed: true }); }

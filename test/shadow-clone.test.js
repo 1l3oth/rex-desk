@@ -24,41 +24,185 @@ function setup({ on = true } = {}) {
   if (on) delete process.env.REX_SHADOW_CLONE; else process.env.REX_SHADOW_CLONE = '0';
   const agent = desk.specialists.create({ name: 'Builder', projectSlug: 'shop' });
   store.put('specialist', agent.id, { ...store.get('specialist', agent.id), repositoryId: 'repo-shop' });
+  desk.shadow.freeMemory = () => 8 * 1024 ** 3; // the low-memory rule is tested on its own
   return { root, repo, store, desk, agent, turns };
 }
 // Shadow Clone in the shop project's bug fix and plan or feature playbooks, after the guide.
-const on = desk => { desk.shadow.enable('shop', 'bug', { guideRead: true }); desk.shadow.enable('shop', 'feature'); };
+const on = () => {}; // nothing to turn on any more: clones start only when asked (0.0.157)
 // Waits until no chat is in a turn (the stub runner ends a turn almost at once).
 const idle = async desk => { for (let i = 0; i < 200 && [...desk.live.keys()].length; i++) await new Promise(resolve => setTimeout(resolve, 20)); };
 const done = async desk => { await desk.shutdown?.(); desk.store.close(); delete process.env.REX_SHADOW_CLONE; };
 
-test('Shadow Clone is on by default for every code project playbook; nothing clones before the guide was read once; a playbook (or all of Rex Desk) can be turned off', async () => {
+test('nothing ever clones by itself: 10 tasks in a line, every change and every sweep start no clone, and no playbook has it on (0.0.157 hotfix)', async () => {
   const off = setup({ on: false });
   try {
     const task = await off.desk.localTasks.create({ title: 'Checkout total is wrong', project: 'shop' });
-    await assert.rejects(off.desk.shadow.clone(off.agent.id, task.id), /not turned on in Rex Desk yet/, 'REX_SHADOW_CLONE=0 turns it off');
-    assert.throws(() => off.desk.shadow.enable('shop', 'bug', { guideRead: true }), /not turned on/);
+    await assert.rejects(off.desk.shadow.clone(off.agent.id, task.id), /turned off in Rex Desk/, 'REX_SHADOW_CLONE=0 turns it off');
   } finally { await done(off.desk); }
+  const { desk, agent, store } = setup();
+  try {
+    for (let index = 1; index <= 10; index++) await desk.localTasks.create({ title: `Fix bug number ${index}`, project: 'shop', assignee: agent.id });
+    assert.equal(desk.shadow.autoStart, undefined, 'there is no automatic start any more');
+    for (const kind of ['bug', 'feature', 'task']) assert.equal(desk.memory.playbook('shop', kind).shadowClone, false, `${kind} playbook has no Shadow Clone switch on`);
+    assert.deepEqual(Object.keys(desk.snapshot().shadow).sort(), ['available', 'onComputer', 'perAgent'], 'no guide that pops up and no "would clone" count');
+    await desk.shadow.tick(); await new Promise(resolve => setTimeout(resolve, 1700)); await desk.shadow.tick();
+    assert.equal(store.list('specialist').filter(item => item.shadowOf).length, 0, 'not one clone');
+  } finally { await done(desk); }
+});
+
+test('clones left by 0.0.156 are stopped and removed once on the first start of this version; their tasks go back to the agent and nothing starts again', async () => {
+  const { desk, agent, store } = setup();
+  try {
+    const task = await desk.localTasks.create({ title: 'Fix the coupon bug', project: 'shop', assignee: agent.id });
+    store.delete('shadow', 'manual-0157');
+    store.put('specialist', 'old-clone', { id: 'old-clone', name: 'Builder', shadowOf: agent.id, shadowTask: task.id, projectSlug: 'shop', createdAt: '2026-12-02T05:03:00.000Z' });
+    store.put('run', 'old-clone-chat', { id: 'old-clone-chat', role: 'specialist', specialistId: 'old-clone', state: 'finished', createdAt: '2026-12-02T05:03:00.000Z' });
+    const result = await desk.shadow.migrate();
+    assert.deepEqual(result.removed, ['old-clone']);
+    assert.ok(!store.get('specialist', 'old-clone')); assert.ok(!store.get('run', 'old-clone-chat'), 'its chat is gone');
+    assert.equal(store.get('task', task.id).chatWork.agentId, agent.id, 'the task is back with the agent');
+    assert.deepEqual((await desk.shadow.migrate()).removed, [], 'only once');
+  } finally { await done(desk); }
+});
+
+test('the hard limits hold even with an OK: at most 3 clones per agent, 5 on the computer, none while free memory is low; the rest wait', async () => {
   const { desk, agent } = setup();
   try {
-    assert.equal(desk.shadow.available(), true, 'on with no setting at all');
-    for (const kind of ['bug', 'feature', 'task']) assert.equal(desk.memory.playbook('shop', kind).shadowClone, true, `${kind} playbook on by default`);
-    const task = await desk.localTasks.create({ title: 'Checkout total is wrong', project: 'shop', assignee: agent.id });
-    assert.equal(desk.snapshot().shadow.wouldClone, 1, 'the screen shows the guide by itself: one task would clone');
-    await assert.rejects(desk.shadow.clone(agent.id, task.id), /Read the short Shadow Clone guide first/);
-    assert.equal((await desk.shadow.autoStart()).made.length, 0, 'nothing clones before the guide');
-    desk.shadow.readGuide();
-    assert.equal(desk.snapshot().shadow.guideRead, true); assert.equal(desk.snapshot().shadow.wouldClone, 0);
-    assert.equal((await desk.shadow.autoStart()).made.length, 1, 'after the guide the task gets its clone by itself');
-    // A playbook the person turned off stays off; each playbook on its own.
-    desk.shadow.enable('shop', 'feature', { on: false });
-    assert.equal(desk.memory.playbook('shop', 'feature').shadowClone, false); assert.equal(desk.memory.playbook('shop', 'bug').shadowClone, true);
-    assert.equal(desk.memory.playbooks().find(item => item.slug === 'shop' && item.kind === 'feature').shadowClone, false, 'the Playbooks page shows it');
-    const other = desk.specialists.create({ name: 'Helper', projectSlug: 'shop' });
-    const feature = await desk.localTasks.create({ title: 'Add saved searches', project: 'shop' });
-    await assert.rejects(desk.shadow.clone(other.id, feature.id), /not in the Plan or feature playbook of shop/);
-    desk.shadow.enable('shop', 'feature'); assert.equal(desk.memory.playbook('shop', 'feature').shadowClone, true, 'on again, no guide again');
-    assert.throws(() => desk.shadow.enable('nope', 'bug'), /No project/);
+    const tasks = [];
+    for (let index = 1; index <= 5; index++) tasks.push(await desk.localTasks.create({ title: `Fix bug number ${index}`, project: 'shop', assignee: agent.id }));
+    const first = await desk.shadow.startMany(agent.id, tasks.map(task => task.id));
+    assert.equal(first.made.length, 3, '3 per agent'); assert.equal(first.waiting.length, 2);
+    assert.match(first.waiting[0].why, /already has 3 clones/);
+    const other = desk.specialists.create({ name: 'Second', projectSlug: 'shop' });
+    const more = [];
+    for (let index = 1; index <= 3; index++) more.push(await desk.localTasks.create({ title: `Fix the second bug ${index}`, project: 'shop', assignee: other.id }));
+    const second = await desk.shadow.startMany(other.id, more.map(task => task.id));
+    assert.equal(second.made.length, 2, '5 on the computer'); assert.match(second.waiting[0].why, /5 clones are already working/);
+    assert.equal(desk.store.list('specialist').filter(item => item.shadowOf).length, 5);
+    await desk.shadow.stopAll();
+    desk.shadow.freeMemory = () => 200 * 1024 ** 2;
+    await assert.rejects(desk.shadow.clone(agent.id, tasks[0].id), /low on free memory/);
+  } finally { await done(desk); }
+});
+
+test('a manager proposes clones in Needs you with the cost; only the person\'s OK starts them (at most 3), a No starts none, and a worker agent cannot clone', async () => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js'), { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js'), { createMcp } = await import('../src/mcp.js');
+  const { desk, agent, store } = setup();
+  try {
+    const boss = desk.specialists.create({ name: 'Boss', projectSlug: 'shop' }); desk.specialists.setManager(boss.id, true);
+    const at = new Date().toISOString();
+    store.put('run', 'boss-chat', { id: 'boss-chat', role: 'specialist', specialistId: boss.id, state: 'finished', createdAt: at });
+    store.put('run', 'builder-chat', { id: 'builder-chat', role: 'specialist', specialistId: agent.id, state: 'finished', createdAt: at });
+    store.put('run', 'task-run', { id: 'task-run', role: 'worker', specialistId: boss.id, state: 'running', createdAt: at });
+    const tasks = [];
+    for (let index = 1; index <= 10; index++) tasks.push(await desk.localTasks.create({ title: `Fix bug number ${index}`, project: 'shop', assignee: agent.id }));
+    const call = async (runId, name, args) => {
+      const server = createMcp(desk, { role: 'specialist', runId }), client = new Client({ name: 'test', version: '1' });
+      const [here, there] = InMemoryTransport.createLinkedPair(); await Promise.all([server.connect(there), client.connect(here)]);
+      try { return await client.callTool({ name: 'desk_run', arguments: { use: name, input: args } }); } finally { await client.close(); }
+    };
+    const ask = { agent: 'Builder', tasks: tasks.slice(0, 5).map(task => task.taskNumber), why: 'Five small bugs that do not touch each other.' };
+    const worker = await call('builder-chat', 'desk_clone', ask);
+    assert.equal(worker.isError, true); assert.match(worker.content[0].text, /Only a manager agent or Rex Agent can propose clones/);
+    const run = await call('task-run', 'desk_clone', ask);
+    assert.equal(run.isError, true); assert.match(run.content[0].text, /task run cannot/);
+    const proposed = await call('boss-chat', 'desk_clone', ask);
+    assert.notEqual(proposed.isError, true, JSON.stringify(proposed));
+    assert.equal(desk.shadow.clonesOf(agent.id).length, 0, 'a proposal starts nothing');
+    const card = store.list('interaction').find(item => item.cloneOk && item.state === 'pending');
+    assert.ok(card, 'it is in Needs you'); assert.equal(card.kind, 'approval');
+    assert.match(card.title, /Clone Builder 3 times/); assert.match(card.title, /about 4 times the tokens and memory/);
+    assert.match(card.request.input, /Five small bugs/); assert.match(card.request.input, /Only 3 can start now/);
+    // No: nothing starts.
+    desk.answer(card.id, { action: 'decline' }); await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(desk.shadow.clonesOf(agent.id).length, 0, 'a refusal means no clones');
+    // Again, and this time OK.
+    await call('boss-chat', 'desk_clone', ask);
+    const again = store.list('interaction').find(item => item.cloneOk && item.state === 'pending');
+    desk.answer(again.id, { action: 'accept' });
+    for (let i = 0; i < 200 && desk.shadow.clonesOf(agent.id).length < 3; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(desk.shadow.clonesOf(agent.id).length, 3, 'at most 3 start after the OK');
+    assert.ok(store.events('boss-chat', { limit: 50 }).some(event => /Shadow Clone: Started 3 clones/.test(event.message || '')), 'the manager is told');
+  } finally { await done(desk); }
+});
+
+test('the person\'s /clone command in an agent\'s chat: start for tasks, list, kill one (the agent takes over), stop all', async () => {
+  const { desk, agent, store, turns } = setup();
+  try {
+    store.put('run', 'builder-chat', { id: 'builder-chat', role: 'specialist', provider: 'claude', specialistId: agent.id, state: 'finished', createdAt: new Date().toISOString() });
+    store.put('specialist', agent.id, { ...store.get('specialist', agent.id), runId: 'builder-chat' });
+    const a = await desk.localTasks.create({ title: 'Fix the cart bug', project: 'shop', assignee: agent.id });
+    const b = await desk.localTasks.create({ title: 'Fix the menu bug', project: 'shop', assignee: agent.id });
+    assert.match((await desk.shadow.command('builder-chat', `/clone ${a.taskNumber} ${b.taskNumber}`)).said, /Started 2 clones/);
+    assert.equal(desk.shadow.clonesOf(agent.id).length, 2);
+    await idle(desk);
+    assert.match((await desk.shadow.command('builder-chat', '/clone list')).said, new RegExp(`#${a.taskNumber} at Find cause`));
+    assert.match((await desk.shadow.command('builder-chat', `/clone kill ${a.taskNumber}`)).said, /takes it over from the Find cause step/);
+    await idle(desk);
+    assert.ok(turns.some(turn => turn.includes('You take this task over now, from the Find cause step')), 'the agent takes it over');
+    assert.equal(desk.shadow.clonesOf(agent.id).length, 1);
+    assert.match((await desk.shadow.command('builder-chat', '/clone stop')).said, /Stopped 1 clone/);
+    assert.equal(desk.shadow.clonesOf(agent.id).length, 0);
+    await assert.rejects(desk.shadow.command('builder-chat', '/clone L999'), /No task L999/);
+  } finally { await done(desk); }
+});
+
+test('an agent sees its clones live (task, step, last action, changed files) and kills one: it stops at once, vanishes with its chat, its lesson stays, and the agent carries on from the same step and folder', async () => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js'), { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js'), { createMcp } = await import('../src/mcp.js');
+  const { desk, agent, store, turns } = setup();
+  try {
+    store.put('run', 'builder-chat', { id: 'builder-chat', role: 'specialist', provider: 'claude', specialistId: agent.id, state: 'finished', createdAt: new Date().toISOString() });
+    store.put('specialist', agent.id, { ...store.get('specialist', agent.id), runId: 'builder-chat' });
+    const task = await desk.localTasks.create({ title: 'Fix the coupon bug', project: 'shop', assignee: agent.id });
+    const made = await desk.shadow.clone(agent.id, task.id, { by: 'you' });
+    await idle(desk);
+    desk.localTasks.moveStep(task.id, 'fix', { steps: desk.memory.playbook('shop', 'bug').steps });
+    const folder = store.get('specialist', made.clone).shadowFolder;
+    writeFileSync(path.join(folder, 'coupon.js'), 'export const coupon = 1;\n');
+    const cloneRun = store.list('run').find(run => run.specialistId === made.clone);
+    store.event(cloneRun.id, 'message', { message: 'Found it: the coupon is applied twice.' }, true);
+    desk.specialists.learn(made.clone, 'Coupons are applied once, in cart.js.');
+    const call = async (runId, name, args) => {
+      const server = createMcp(desk, { role: 'specialist', runId }), client = new Client({ name: 'test', version: '1' });
+      const [here, there] = InMemoryTransport.createLinkedPair(); await Promise.all([server.connect(there), client.connect(here)]);
+      try { return await client.callTool({ name: 'desk_run', arguments: { use: name, input: args } }); } finally { await client.close(); }
+    };
+    const seen = await call('builder-chat', 'desk_clones', {});
+    assert.notEqual(seen.isError, true, JSON.stringify(seen));
+    const view = JSON.parse(seen.content[0].text);
+    assert.equal(view.clones.length, 1); assert.equal(view.clones[0].step, 'Fix'); assert.equal(view.clones[0].task, task.taskNumber);
+    assert.match(view.clones[0].lastAction, /applied twice/); assert.deepEqual(view.clones[0].changedFiles, ['coupon.js']);
+    const other = desk.specialists.create({ name: 'Other', projectSlug: 'shop' });
+    store.put('run', 'other-chat', { id: 'other-chat', role: 'specialist', specialistId: other.id, state: 'finished', createdAt: new Date().toISOString() });
+    const stranger = await call('other-chat', 'desk_clone_kill', { task: task.taskNumber });
+    assert.equal(stranger.isError, true); assert.match(stranger.content[0].text, /only see or stop its own clones/);
+    store.put('run', cloneRun.id, { ...store.get('run', cloneRun.id), state: 'running' });
+    const killed = await call('builder-chat', 'desk_clone_kill', { task: task.taskNumber });
+    assert.notEqual(killed.isError, true, JSON.stringify(killed));
+    assert.ok(!store.get('specialist', made.clone), 'the clone is gone from the list');
+    assert.equal(store.list('run').filter(run => run.specialistId === made.clone).length, 0, 'its chat is cleaned up');
+    assert.match(desk.specialists.lessonsText(agent.id), /applied once/, 'its lesson stays');
+    const after = store.get('task', task.id);
+    assert.equal(after.step, 'fix', 'same step'); assert.equal(after.chatWork.agentId, agent.id, 'the agent holds it now'); assert.equal(after.cloneFolder, folder, 'same folder');
+    assert.ok(existsSync(path.join(folder, 'coupon.js')), 'nothing lost');
+    await idle(desk);
+    const takeover = turns.find(turn => turn.includes('from the Fix step: do not start again')); assert.ok(takeover, 'the agent is told to carry on'); assert.ok(takeover.includes(folder), 'in the same folder');
+  } finally { await done(desk); }
+});
+
+test('stopping an agent stops its clones (Stop all for that agent); Stop all clones stops every clone and starts nothing', async () => {
+  const { desk, agent, store } = setup();
+  try {
+    const a = await desk.localTasks.create({ title: 'Fix the cart bug', project: 'shop', assignee: agent.id });
+    const other = desk.specialists.create({ name: 'Second', projectSlug: 'shop' });
+    const b = await desk.localTasks.create({ title: 'Fix the menu bug', project: 'shop', assignee: other.id });
+    await desk.shadow.clone(agent.id, a.id); await desk.shadow.clone(other.id, b.id); await idle(desk);
+    assert.deepEqual((await desk.shadow.stopAll({ agentId: agent.id })).removed.length, 1);
+    assert.equal(desk.shadow.clonesOf(agent.id).length, 0); assert.equal(desk.shadow.clonesOf(other.id).length, 1, 'only that agent\'s');
+    assert.equal((await desk.shadow.stopAll()).removed.length, 1);
+    assert.equal(store.list('specialist').filter(item => item.shadowOf).length, 0);
+    assert.equal(store.get('task', b.id).chatWork.agentId, other.id, 'the task is back with its agent');
   } finally { await done(desk); }
 });
 
@@ -94,33 +238,6 @@ test('one brain: a lesson or memory note one clone saves is there for the origin
     desk.notes.writeMemory(two.clone, { action: 'add', text: 'The cart lives in src/cart.js.' }, 'clone');
     assert.match(desk.notes.text(agent.id, 'memory'), /src\/cart\.js/);
     assert.equal(brainOf(store, two.clone), agent.id);
-  } finally { await done(desk); }
-});
-
-test('clones start by themselves: 10 ready tasks in the line get 10 clones at once, and the waiting one starts when the task it needs is done', async () => {
-  const { desk, agent, store, turns } = setup();
-  try {
-    const ready = [];
-    for (let index = 1; index <= 10; index++) ready.push(await desk.localTasks.create({ title: `Fix bug number ${index}`, project: 'shop', assignee: agent.id }));
-    const waits = await desk.localTasks.create({ title: 'Add a price history page', project: 'shop', assignee: agent.id, blockedBy: [ready[0].id] });
-    assert.equal((await desk.shadow.autoStart()).made.length, 0, 'nothing starts before the person turns it on');
-    on(desk);
-    await desk.shadow.autoStart();
-    const clones = () => desk.shadow.clonesOf(agent.id);
-    assert.equal(clones().length, 10, 'one clone per ready task, all at the same time, no cap');
-    assert.deepEqual(clones().map(item => item.shadowTask).sort(), ready.map(task => task.id).sort());
-    assert.ok(!clones().some(item => item.shadowTask === waits.id), 'the waiting task has no clone yet');
-    assert.equal(new Set(store.list('run').filter(run => clones().some(item => item.id === run.specialistId)).map(run => run.specialistId)).size, 10, 'each clone has its own chat started');
-    assert.ok(turns.length >= 10, 'every clone got its turn, none queued behind a limit');
-    await assert.rejects(desk.shadow.clone(agent.id, waits.id), new RegExp(`waits for #${ready[0].taskNumber}`));
-    // The task it needs is done: its clone goes, and the waiting one gets a clone.
-    const first = clones().find(item => item.shadowTask === ready[0].id);
-    for (const run of store.list('run').filter(item => item.specialistId === first.id)) store.put('run', run.id, { ...run, state: 'finished' });
-    store.put('task', ready[0].id, { ...store.get('task', ready[0].id), status: 'done' });
-    await desk.shadow.tick();
-    assert.ok(!store.get('specialist', first.id), 'the finished clone removed itself');
-    assert.ok(clones().some(item => item.shadowTask === waits.id), 'the waiting task started by itself');
-    assert.equal(clones().length, 10);
   } finally { await done(desk); }
 });
 
@@ -168,28 +285,6 @@ test('the kind of a task is told from its words when the manager does not say', 
   assert.equal(taskKind({ title: 'Checkout', description: 'The total is wrong after a coupon.' }), 'bug', 'the description only when the title says nothing');
 });
 
-test('only a manager in its own chat can make clones through desk_clone; a task run (it reads tracker text) cannot', async () => {
-  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js'), { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js'), { createMcp } = await import('../src/mcp.js');
-  const { desk, agent, store } = setup();
-  try {
-    on(desk);
-    const boss = desk.specialists.create({ name: 'Boss', projectSlug: 'shop' }); desk.specialists.setManager(boss.id, true);
-    store.put('run', 'boss-chat', { id: 'boss-chat', role: 'specialist', specialistId: boss.id, state: 'running', createdAt: new Date().toISOString() });
-    store.put('run', 'task-run', { id: 'task-run', role: 'worker', specialistId: boss.id, state: 'running', createdAt: new Date().toISOString() });
-    const task = await desk.localTasks.create({ title: 'Fix the coupon bug', project: 'shop' });
-    const call = async (runId, args) => {
-      const server = createMcp(desk, { role: 'specialist', runId }), client = new Client({ name: 'test', version: '1' });
-      const [here, there] = InMemoryTransport.createLinkedPair(); await Promise.all([server.connect(there), client.connect(here)]);
-      try { return await client.callTool({ name: 'desk_run', arguments: { use: 'desk_clone', input: args } }); } finally { await client.close(); }
-    };
-    const refused = await call('task-run', { agent: 'Builder', task: task.taskNumber });
-    assert.equal(refused.isError, true); assert.match(refused.content[0].text, /task run cannot make or move clones/);
-    const made = await call('boss-chat', { agent: 'Builder', task: task.taskNumber });
-    assert.notEqual(made.isError, true, JSON.stringify(made));
-    assert.equal(desk.shadow.clonesOf(agent.id).length, 1);
-  } finally { await done(desk); }
-});
-
 test('a manager sets which playbook a task follows: it starts at that playbook\'s first step, and a change moves it to the new one\'s first step', async () => {
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js'), { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js'), { createMcp } = await import('../src/mcp.js');
   const { desk, store } = setup();
@@ -222,10 +317,10 @@ test('who may make or move clones: a task run or a team session never, a manager
     assert.throws(() => desk.shadow.callerFrom('task'), /task run cannot/);
     assert.throws(() => desk.shadow.callerFrom('worker'), /task run cannot/);
     assert.throws(() => desk.shadow.callerFrom('team'), /not from a team session/);
-    // Any agent may clone itself from its own chat, never another agent.
-    const self = desk.shadow.callerFrom('plain'), mine = await desk.localTasks.create({ title: 'Fix the login bug', project: 'shop' });
-    await assert.rejects(desk.shadow.clone(agent.id, mine.id, { caller: self }), /can clone only itself/);
-    assert.equal((await desk.shadow.clone(plain.id, mine.id, { caller: self })).agent, 'Plain', 'an agent clones itself');
+    // A worker agent never clones, not even itself; it may only see and stop its own clones.
+    assert.throws(() => desk.shadow.callerFrom('plain'), /Only a manager agent or Rex Agent/);
+    assert.throws(() => desk.shadow.checkCaller(desk.shadow.chatCaller('plain'), agent), /only see or stop its own clones/);
+    desk.shadow.checkCaller(desk.shadow.chatCaller('plain'), plain);
     const outsider = { ...desk.shadow.callerFrom('boss'), projectSlug: 'billing' };
     const task = await desk.localTasks.create({ title: 'Fix the coupon bug', project: 'shop' });
     await assert.rejects(desk.shadow.clone(agent.id, task.id, { caller: outsider }), /not on billing/);
@@ -234,14 +329,13 @@ test('who may make or move clones: a task run or a team session never, a manager
   } finally { await done(desk); }
 });
 
-test('a task someone is working on gets no clone unless it is handed over, and the automatic start leaves it alone', async () => {
+test('a task someone is working on gets no clone unless it is handed over', async () => {
   const { desk, agent, store } = setup();
   try {
     on(desk);
     const task = await desk.localTasks.create({ title: 'Fix the cart bug', project: 'shop', assignee: agent.id });
     store.put('run', 'task-run', { id: 'task-run', role: 'worker', taskId: task.id, state: 'running', createdAt: new Date().toISOString() });
     await assert.rejects(desk.shadow.clone(agent.id, task.id), /a task run is working on/);
-    assert.equal((await desk.shadow.autoStart()).made.length, 0);
     assert.equal(desk.shadow.clonesOf(agent.id).length, 0);
   } finally { await done(desk); }
 });
@@ -270,29 +364,6 @@ test('handing over brings the code: the folder and branch go with the task, so t
   } finally { await done(desk); }
 });
 
-test('a clone that cannot start is tried again less and less often, stops after 3 tries until the task changes, and says so once', async () => {
-  const { desk, agent, store } = setup();
-  try {
-    on(desk);
-    // A base branch that does not exist: every worktree fails.
-    store.saveConfig({ ...store.config(), repositories: store.config().repositories.map(item => ({ ...item, baseBranch: 'missing-branch' })) });
-    store.put('run', 'builder-chat', { id: 'builder-chat', role: 'specialist', specialistId: agent.id, state: 'finished', createdAt: new Date().toISOString() });
-    store.put('specialist', agent.id, { ...store.get('specialist', agent.id), runId: 'builder-chat' });
-    const task = await desk.localTasks.create({ title: 'Fix the price bug', project: 'shop', assignee: agent.id });
-    let clock = Date.now(); desk.shadow.clock = () => clock;
-    const tries = async () => (await desk.shadow.autoStart()).failed.length;
-    assert.equal(await tries(), 1, 'first try');
-    for (let i = 0; i < 5; i++) assert.equal(await tries(), 0, 'not again right away');
-    clock += 60_000; assert.equal(await tries(), 1, 'second try after a wait');
-    clock += 10 * 60_000; assert.equal(await tries(), 1, 'third try after a longer wait');
-    clock += 60 * 60_000; assert.equal(await tries(), 0, 'then it stops');
-    const lines = store.events('builder-chat', { visible: true }).filter(event => /could not start a clone/.test(event.message || ''));
-    assert.equal(lines.length, 1, 'the failure is said once');
-    desk.localTasks.update(task.id, { title: 'Fix the price bug (new notes)' });
-    assert.equal(await tries(), 1, 'a change to the task tries again');
-  } finally { await done(desk); }
-});
-
 test('a task the agent itself holds is never cloned, also when the agent is idle, unless it is handed over', async () => {
   const { desk, agent, store } = setup();
   try {
@@ -302,7 +373,6 @@ test('a task the agent itself holds is never cloned, also when the agent is idle
     store.put('task', task.id, { ...store.get('task', task.id), status: 'in_progress', chatWork: { agentId: agent.id, at, pickedAt: at } });
     store.put('run', 'builder-chat', { id: 'builder-chat', role: 'specialist', specialistId: agent.id, state: 'finished', createdAt: at });
     store.put('specialist', agent.id, { ...store.get('specialist', agent.id), runId: 'builder-chat' });
-    assert.equal((await desk.shadow.autoStart()).made.length, 0, 'the idle agent keeps its own task');
     await assert.rejects(desk.shadow.clone(agent.id, task.id), /Builder itself holds #/);
     assert.equal(desk.shadow.clonesOf(agent.id).length, 0);
   } finally { await done(desk); }
@@ -365,25 +435,12 @@ test('a hand-over to a new clone that cannot start leaves the task with the clon
     const task = await desk.localTasks.create({ title: 'Fix the invoice bug', project: 'shop' });
     const first = await desk.shadow.clone(agent.id, task.id);
     await idle(desk);
-    desk.shadow.enable('shop', 'bug', { on: false }); // the new clone cannot start: Shadow Clone left the playbook
+    desk.shadow.freeMemory = () => 0; // the new clone cannot start: no free memory
     const stepBefore = store.get('task', task.id).step;
-    await assert.rejects(desk.shadow.handOver(task.id, agent.id, { newClone: true, step: 'review' }), /not in the Bug fix playbook/);
+    await assert.rejects(desk.shadow.handOver(task.id, agent.id, { newClone: true, step: 'review' }), /low on free memory/);
     assert.equal(store.get('specialist', first.clone).shadowTask, task.id, 'the old clone still has the task');
     assert.ok(store.get('specialist', first.clone).shadowFolder, 'and its folder');
     assert.equal(store.get('task', task.id).step, stepBefore, 'the step did not move either');
-  } finally { await done(desk); }
-});
-
-test('cloning a whole line skips the task the agent itself holds and goes on with the rest', async () => {
-  const { desk, agent, store } = setup();
-  try {
-    on(desk);
-    const held = await desk.localTasks.create({ title: 'Fix the cart bug', project: 'shop', assignee: agent.id });
-    const at = new Date().toISOString();
-    store.put('task', held.id, { ...store.get('task', held.id), status: 'in_progress', chatWork: { agentId: agent.id, at, pickedAt: at } });
-    const other = await desk.localTasks.create({ title: 'Fix the menu bug', project: 'shop', assignee: agent.id });
-    const line = await desk.shadow.cloneLine(agent.id);
-    assert.deepEqual(line.made.map(item => item.task), [other.taskNumber]);
   } finally { await done(desk); }
 });
 
