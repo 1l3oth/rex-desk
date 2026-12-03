@@ -11,3 +11,5 @@ input{font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:
 button{font:inherit;font-weight:600;padding:12px;border:0;border-radius:10px;background:var(--accent);color:#fff;cursor:pointer}
 .wrong{display:none;color:#c0392b}
 .wrong.show{display:block}
+/* A quiet second choice under a page's main button (the phone-off page's Try again). */
+a.quiet{color:var(--muted);text-align:center;font-weight:600;text-decoration:none;padding:6px}
