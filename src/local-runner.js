@@ -127,7 +127,7 @@ const safeJson = text => { try { return typeof text === 'string' ? JSON.parse(te
 // What a local agent is told: short, so a small model reads it in a moment and keeps it in mind.
 // report: true when the turn carries a code-made report of what Rex Desk holds right now (the runner puts it next to the
 // newest message): a small model answers from facts it is given far more reliably than it decides to look them up.
-export function lightSystem({ name, about = '', person = '', voice = false, report = '' }) {
+export function lightSystem({ name, about = '', person = '', voice = false, report = '', lean = '' }) {
   return [
     `You are ${name}, an assistant inside Rex Desk, running on a model on the person's own computer.${about ? ` ${about}` : ''}`,
     'Answer the person directly, in short plain sentences.',
@@ -136,6 +136,7 @@ export function lightSystem({ name, about = '', person = '', voice = false, repo
     'To act for the person: desk_room_create makes a group chat, desk_room_say posts in one as them, desk_agent_say writes to an agent as them.',
     'A Rex Desk bug or feature request from the person: file it with desk_report_to_orbit; if Orbit is not connected, guide them through the steps it gives, one at a time.',
     'For real work on code, files or the web, hand it on with desk_background and say you are on it; do not try it yourself.',
+    lean,
     voice ? 'The person hears you (Voice mode): one to three spoken sentences, no lists or code.' : '',
     person ? `About the person:\n${person}` : '',
     `Today is ${new Date().toDateString()}.`,

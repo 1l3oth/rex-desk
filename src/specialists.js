@@ -31,6 +31,10 @@ export function inHours(hours, date = new Date()) {
 }
 const cleanLoop = loop => ({ ...(loop.hours !== undefined ? { hours: cleanHours(loop.hours) } : {}), ...(loop.on !== undefined ? { on: Boolean(loop.on) } : {}), ...(loop.every !== undefined ? { every: LOOP_EVERY.includes(Number(loop.every)) ? Number(loop.every) : 60 } : {}), ...(loop.prompt !== undefined ? { prompt: String(loop.prompt || '').slice(0, 2000) } : {}) });
 // L220: every agent knows how Rex Desk bugs and feature requests reach Orbit.
+// Every agent, every provider: tight work and short reports cost fewer tokens and finish sooner. Kept short: it rides on every new chat.
+export const LEAN_RULE = 'Work lean: do only what was asked, no extra features. Prove a fix with a programmatic test and run only the tests it affects; no long manual click-through (one visual check at the end, only for a UI change). Keep the task status and step up to date. Report in 2 or 3 plain lines.';
+// What a manager puts in every handoff, so the agent taking it needs no back-and-forth.
+export const HANDOFF_RULE = 'Every task you hand to another agent states: the one goal, what done looks like (the test that proves it), what is out of scope, and a report back in 2 or 3 plain lines.';
 export const REPORT_RULE = `When the person reports a problem with Rex Desk or asks for a Rex Desk feature, or you hit a Rex Desk bug yourself, file it in Orbit with desk_report_to_orbit, in the format of the rex-report-to-orbit skill (${skillFile('rex-report-to-orbit')}). If Orbit is not connected, it tells you the steps to guide the person through, one at a time.`;
 export const ELI5_RULE = `When you explain how something works, why something broke or what a choice means (anything longer than a few lines), use the rex-eli5 skill: read ${skillFile('rex-eli5')} and follow it.`;
 // After each code change the person gets a page of it to read and OK (Settings, Agents, "Show code changes after each change").
