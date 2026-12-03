@@ -252,6 +252,14 @@ export class PhoneRelay {
   fail(streamId) { const stream = this.streams.get(streamId); if (!stream) return; this.streams.delete(streamId); stream.request?.destroy(); this.send(RELAY_OP.ABORT, streamId); }
 }
 
+// What a phone sees when it reached this computer while its phone switch is off (the line stays up for backup sync). It names
+// the computer and offers the account's picker (/__app/leave clears the pick there) to open another one; Try again reloads,
+// which on a host with no picker moves the phone to a computer that takes phones.
+export function phoneOffPage(name) {
+  const computer = String(name || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]).slice(0, 120) || 'This computer';
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Phone link is off</title><link rel="stylesheet" href="/login.css"></head><body><form method="get" action="/__app/leave"><h1>Phone link is off on ${computer}</h1><p>Open another computer, or turn the phone link on there in Settings, Devices.</p><button type="submit">Pick another computer</button><p><a href="/">Try again</a></p></form></body></html>`;
+}
+
 // What a phone the desk does not know yet sees: the code to check against the one on the desk. It asks again every few seconds.
 export function waitingPage(code) {
   const digits = String(code).replace(/\D/g, '').slice(0, 6);

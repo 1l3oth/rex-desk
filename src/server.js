@@ -33,7 +33,7 @@ import { Speaker } from './tts.js';
 import { readyLines } from '../public/voice-phrases.js';
 import { setupPrompt } from './setup-prompt.js';
 import { handleA2aHttp, a2aSettings, setA2a, A2aRelay } from './a2a.js';
-import { PhoneRelay, waitingPage } from './phone-relay.js';
+import { PhoneRelay, waitingPage, phoneOffPage } from './phone-relay.js';
 import { PeerFiles, dataKey, servableFile, openedInside } from './peer-files.js';
 import { handoffPrompt } from './handoff.js';
 import { cachedTaskImage, cachedTaskMedia } from './images.js';
@@ -650,7 +650,12 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           return serveFile(request, response, found.file, { cache: 'private, max-age=3600', max: desk.peerFiles.max, verify: fd => openedInside(desk.store, key, fd) });
         }
         // The line also stays up to sync this account's other computers (L88): with the phone switch off, phones are refused.
-        if (relayed && !desk.phoneRelay.phonesOn()) return json(response, 503, { error: 'The phone link is off on this computer. Turn it on in Settings, Devices.' });
+        // A page load gets a page that names this computer and leads back to the account's picker; API calls keep the short error.
+        if (relayed && !desk.phoneRelay.phonesOn()) {
+          const name = desk.peers?.self?.name || '';
+          if (request.method === 'GET' && !url.pathname.startsWith('/api/')) { response.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return response.end(phoneOffPage(name)); }
+          return json(response, 503, { error: `The phone link is off on ${name || 'this computer'}. Pick another computer, or turn it on there in Settings, Devices.`, phoneOff: true });
+        }
         if (relayed) {
           const entry = desk.phoneRelay.admit(request);
           if (entry.missing) return json(response, 400, { error: 'The relay did not say which phone or account this is.' });

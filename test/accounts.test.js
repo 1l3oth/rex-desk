@@ -155,6 +155,11 @@ test('a phone through the relay waits for its 6-digit code to be approved on the
     await owner('/api/auth/create', { method: 'POST', data: { email: 'owner@example.com', passphrase } });
     // The line also stays up to sync the account's other computers (L88): with the phone switch off, no phone comes in.
     assert.equal((await ask('/api/state')).status, 503, 'the phone link is off');
+    // A page load names this computer and leads back to the account's picker instead of a dead message.
+    const off = await ask('/');
+    assert.equal(off.status, 503);
+    assert.match(off.text, /Phone link is off on /);
+    assert.match(off.text, /action="\/__app\/leave"/, 'a button opens the picker to choose another computer');
     app.desk.phoneRelay.save({ enabled: true });
     const waiting = await ask('/');
     const code = /(\d{3}) (\d{3})/.exec(waiting.text)?.slice(1).join('');
