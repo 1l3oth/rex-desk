@@ -358,7 +358,7 @@ export class Specialists {
     const lines = [`# ${item.name}`, '', item.projectSlug ? `- Project: ${item.projectSlug} (\`${item.projectPath}\`)` : `- For: anything the person asks (no code project)${item.projectPath ? ` in \`${item.projectPath}\`` : ''}`, `- Agent: Claude Code${item.model ? ` · ${item.model}` : ''}`,
       `- Created by: ${item.createdBy}${item.cloneOf ? ` · duplicate of ${this.store.get('specialist', item.cloneOf)?.name || 'another agent'}` : ''}`, `- Updated: ${item.updatedAt}`, '',
       item.projectSlug ? '## What this project is for' : '## What this agent is for', '', item.purpose || 'Not recorded yet.', '', '## Rules from the person', '', item.rules || 'None yet.', '',
-      '## Still not sure about', '', item.unsure.length ? item.unsure.map(text => `- ${text}`).join('\n') : 'Nothing open.', '', '## Tasks come from', '', this.sourceNames(item).join(', ') || 'Not set yet.', '',
+      '## Still not sure about', '', (item.unsure || []).length ? item.unsure.map(text => `- ${text}`).join('\n') : 'Nothing open.', '', '## Tasks come from', '', this.sourceNames(item).join(', ') || 'Not set yet.', '',
       '## Lessons learned', '', (item.lessons || []).length ? item.lessons.map(lesson => `- ${lesson.text}`).join('\n') : 'None yet.', '',
       '## Read first', '', `- Project memory: \`projects/${item.projectSlug}.md\` (set up, test, run, and the project's own instructions)`, '- The repository\'s own CLAUDE.md and AGENTS.md before changing anything', ''];
     atomic(this.cardFile(item), lines.join('\n'));

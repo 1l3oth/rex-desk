@@ -253,3 +253,14 @@ test('L63: an agent sets "Start a fresh chat at" through desk_setting, and "sonn
   const sonnet = desk.specialists.update(agent.id, { model: 'sonnet' }).model;
   assert.match(sonnet, /sonnet/i);
 });
+
+test('a copied agent whose record has no unsure list can still change its model', () => {
+  const { desk, store } = setup();
+  const original = desk.specialists.create({ name: 'Shopkeeper', projectSlug: 'shop' });
+  const copy = desk.specialists.duplicate(original.id, 'Shopkeeper Two');
+  const { unsure, ...bare } = store.get('specialist', copy.id); // copies made on another computer or as a clone arrive without it
+  store.put('specialist', copy.id, bare);
+  const updated = desk.specialists.update(copy.id, { model: 'sonnet' });
+  assert.match(updated.model, /sonnet/);
+  assert.match(readFileSync(desk.specialists.cardFile(updated), 'utf8'), /Nothing open\./);
+});

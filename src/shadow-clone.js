@@ -325,7 +325,7 @@ export class ShadowClones {
     let folder = '';
     try { folder = task.cloneFolder && existsSync(task.cloneFolder) ? task.cloneFolder : await this.worktree(parent, task, id); } catch (error) { this.claimed.delete(task.id); throw error; }
     const clone = { id, name: parent.name, slug: `${parent.slug}-clone-${id.slice(0, 6)}`, shadowOf: parent.id, shadowTask: task.id, avatar: parent.avatar || '', cover: parent.cover || '',
-      projectSlug: parent.projectSlug, projectPath: folder || parent.projectPath, shadowFolder: folder, repositoryId: parent.repositoryId || '', purpose: parent.purpose || '', rules: parent.rules || '',
+      projectSlug: parent.projectSlug, projectPath: folder || parent.projectPath, shadowFolder: folder, repositoryId: parent.repositoryId || '', purpose: parent.purpose || '', rules: parent.rules || '', unsure: [...(parent.unsure || [])],
       provider: parent.provider, model: parent.model || '', effort: parent.effort || '', profile: parent.profile || '', node: this.store.nodeId, noCloud: Boolean(parent.noCloud), createdBy: String(by).slice(0, 40), createdAt: now(), lessons: [] };
     this.store.put('specialist', id, clone); this.claimed.delete(task.id); // from here the clone record itself says the task is taken
     // The task keeps its step when it had one on this playbook: a clone picks up where the last one stopped.
