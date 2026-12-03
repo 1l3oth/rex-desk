@@ -182,13 +182,17 @@ function roomSideHtml(ctx, room) {
   return `${tabs}${tab === 'info' ? roomInfoHtml(ctx, room) : tab === 'worktrees' ? worktreeSideHtml(ctx, trees) : tab === 'team' ? subagentsPanel(subs, ctx, { live: item => room.members.some(member => member.name === item.who && ['busy', 'replying', 'waiting'].includes(member.state)) }) : tab === 'terminal' ? roomTerminalHtml(ctx, room) : activityHtml(ctx, room)}`;
 }
 // The Agents tab: each member's AI and model, changed right here. Saved at once on the agent itself, so it holds in every chat.
-const AIS = aiChoices().map(item => ({ value: item.id, label: item.label, hint: item.hint }));
+// Local AI, as in a personal chat: it runs as Claude Code with a model on this computer (a "local:" model id).
+const AIS = [...aiChoices().map(item => ({ value: item.id, label: item.label, hint: item.hint })), { value: 'local', label: t('Local AI'), hint: t('A model on this computer: free and private, no account needed') }];
+const isLocalId = id => String(id || '').startsWith('local:');
+const agentAi = agent => (aiId(agent.provider) === 'claude' && isLocalId(agent.model) ? 'local' : aiId(agent.provider));
 function roomAgentsHtml(ctx, room) {
   const { esc, ui } = ctx, agents = room.members.map(member => member.id === 'main' ? ui.snap.mainAgent : (ui.snap.specialists || []).find(item => item.id === member.id)).filter(Boolean);
   if (!agents.length) return `<p class="muted">${t`No agents in this room yet.`}</p>`;
   return `<div class="room-agents">${agents.map(agent => {
-    const ai = aiId(agent.provider), choices = ui.snap.choices?.providers?.[ai] || ui.snap.choices || {};
-    const models = [{ value: '', label: t('Default'), hint: t('The model set in Settings') }, ...(choices.models || []).map(model => ({ value: model.id, label: model.label, hint: model.hint, disabled: model.disabled }))];
+    const ai = agentAi(agent), choices = ui.snap.choices?.providers?.[ai === 'local' ? 'claude' : ai] || ui.snap.choices || {};
+    const listed = ai === 'claude' || ai === 'local' ? (choices.models || []).filter(model => isLocalId(model.id) === (ai === 'local')) : choices.models || [];
+    const models = [...(ai === 'local' ? [] : [{ value: '', label: t('Default'), hint: t('The model set in Settings') }]), ...listed.map(model => ({ value: model.id, label: model.label, hint: model.hint, disabled: model.disabled }))];
     const seat = room.members.find(member => member.id === agent.id) || {};
     return `<section class="ag-sec room-agent" data-agent="${esc(agent.id)}"><div class="rperson-main ra-head">${avatarHtml(ctx, { name: agent.name, agent: agent.id === 'main' ? null : agent, size: 'sm' })}<span class="rperson-text"><b>${esc(agent.name)}</b><small>${esc(seat.project || '')}${seat.label ? ` · <span class="st ${esc(seat.state)}">${esc(seat.label)}</span>` : ''}</small></span></div>
       <label class="room-agent-row"><span>AI</span>${pickerHtml(ctx, { id: `ra-provider-${agent.id}`, label: 'AI', value: ai, items: AIS, compact: true })}</label>
@@ -404,12 +408,16 @@ export function initRoomInfo(ctx) {
   document.addEventListener('change', async event => {
     const match = /^ra-(provider|model)-(.+)$/.exec(event.target.id || ''); if (!match) return;
     const [, field, id] = match, agent = id === 'main' ? ctx.ui.snap.mainAgent : (ctx.ui.snap.specialists || []).find(item => item.id === id); if (!agent) return;
-    if (field === 'provider' && (agent.provider || 'claude') === event.target.value) return;
-    if (field === 'provider' && !await confirmAiSwitch(agent.name, event.target.value)) { delete ctx.ui.picks?.[`ra-provider-${id}`]; fillAgentsPop(ctx); return; }
+    const value = event.target.value, local = value === 'local', was = agentAi(agent);
+    if (field === 'provider' && was === value) return;
+    // Local AI is Claude Code with the first model on this computer; leaving it for Claude Code goes back to the default model.
+    const firstLocal = (ctx.ui.snap.choices?.providers?.claude || ctx.ui.snap.choices || {}).models?.find(model => isLocalId(model.id) && !model.disabled)?.id;
+    if (field === 'provider' && local && !firstLocal) { delete ctx.ui.picks?.[`ra-provider-${id}`]; fillAgentsPop(ctx); ctx.toast(t('Open Settings, Local AI, and press Set up: it installs Ollama and a starter model.'), true); return; }
+    if (field === 'provider' && aiId(agent.provider) !== (local ? 'claude' : value) && !await confirmAiSwitch(agent.name, local ? 'claude' : value)) { delete ctx.ui.picks?.[`ra-provider-${id}`]; fillAgentsPop(ctx); return; }
     try {
-      await ctx.api(`/specialists/${id}`, { method: 'PUT', data: field === 'provider' ? { provider: event.target.value } : { model: event.target.value } });
+      await ctx.api(`/specialists/${id}`, { method: 'PUT', data: field !== 'provider' ? { model: value } : local ? { provider: 'claude', model: firstLocal } : was === 'local' ? { provider: value, model: '' } : { provider: value } });
       delete ctx.ui.picks?.[`ra-provider-${id}`]; delete ctx.ui.picks?.[`ra-model-${id}`];
-      ctx.toast(field === 'provider' ? t`${agent.name} now runs on ${aiName(event.target.value)}.` : t`${agent.name}'s model saved.`);
+      ctx.toast(field === 'provider' ? t`${agent.name} now runs on ${local ? t('Local AI') : aiName(value)}.` : t`${agent.name}'s model saved.`);
       await ctx.refresh({ full: true }); fillAgentsPop(ctx);
     } catch (error) { ctx.toast(error.message, true); }
   });

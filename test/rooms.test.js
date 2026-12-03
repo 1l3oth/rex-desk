@@ -835,3 +835,17 @@ test('an agent changed while its message waited for a file keeps that change, an
   assert.equal(after.rules, 'changed during the wait', 'the change made during the wait is not undone');
   assert.equal(after.roomSeen[room.id], store.get('roommsg', sent.id).seq);
 });
+
+test('an agent set to Local AI in a group chat answers there on the local model', async () => {
+  const { store, desk, turns, dara, room } = setup();
+  desk.mcpUrl = 'http://127.0.0.1:4317/mcp'; // set by the server in the app
+  store.put('models', 'local', { items: [{ id: 'local:ollama/qwen3:8b', label: 'qwen3:8b', hint: 'On this computer' }] });
+  desk.specialists.update(dara.id, { provider: 'claude', model: 'local:ollama/qwen3:8b' }); // what the group's AI picker saves for Local AI
+  await desk.rooms.post(room.id, { text: '@dara are you there?' });
+  await waitFor(() => turns.some(item => item.run.specialistId === dara.id));
+  const turn = turns.find(item => item.run.specialistId === dara.id);
+  assert.equal(turn.run.roomOf, room.id);
+  assert.equal(turn.run.provider, 'claude');
+  assert.equal(store.get('run', turn.run.id).model, 'local:ollama/qwen3:8b');
+  assert.equal(desk.usesLocalModel(turn.run), true);
+});
