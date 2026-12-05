@@ -3181,5 +3181,7 @@
  "Asks you before each edit and command": "សួរអ្នកមុនរាល់ការកែ និងពាក្យបញ្ជា",
  "Edits files freely, asks before commands": "កែឯកសារដោយសេរី សួរមុនពាក្យបញ្ជា",
  "Plans only, changes nothing": "គ្រាន់តែរៀបផែនការ មិនផ្លាស់ប្តូរអ្វីទេ",
- "Full access: the agent edits and runs anything without asking.": "សិទ្ធិពេញ៖ ភ្នាក់ងារកែ និងដំណើរការអ្វីៗទាំងអស់ ដោយមិនសួរ។"
+ "Full access: the agent edits and runs anything without asking.": "សិទ្ធិពេញ៖ ភ្នាក់ងារកែ និងដំណើរការអ្វីៗទាំងអស់ ដោយមិនសួរ។",
+ "Waiting on CI": "កំពុងរង់ចាំ CI",
+ "Waiting on a background job": "កំពុងរង់ចាំការងារដែលដំណើរការនៅខាងក្រោយ"
 }

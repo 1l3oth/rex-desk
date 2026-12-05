@@ -18,7 +18,11 @@ export function viewSwitch(ctx) {
 
 const agentsById = ui => new Map([[ 'main', ui.snap.mainAgent || { id: 'main', name: 'Rex Agent', kind: 'main' } ], ...(ui.snap.specialists || []).map(agent => [agent.id, agent])]);
 const face = (ctx, agent) => agent ? `<span class="tv-face" title="${ctx.esc(agent.name)}">${ctx.avatar(agent.kind === 'main' ? { name: 'Rex Agent', size: 'xs' } : { name: agent.name, agent, size: 'xs' })}</span>` : '<span class="tv-face none"></span>';
-const status = (ctx, task) => `<span class="tv-stat ${STATUS_TONE[task.status] || ''}">${ctx.esc(task.statusName || STATUS_WORD()[task.status] || task.status || '')}</span>`;
+// An agent that ended its turn on a CI run or a background job it is waiting for (L432): the card says so until it is woken.
+const waitWord = task => (task.waitingOn?.kind === 'ci' ? t('Waiting on CI') : t('Waiting on a background job'));
+const status = (ctx, task) => (task.waitingOn && task.status !== 'done'
+  ? `<span class="tv-stat working" title="${ctx.esc(task.waitingOn.label || '')}">${ctx.esc(waitWord(task))}</span>`
+  : `<span class="tv-stat ${STATUS_TONE[task.status] || ''}">${ctx.esc(task.statusName || STATUS_WORD()[task.status] || task.status || '')}</span>`);
 const piecesOf = (all, task) => all.filter(item => item.parentTaskId === task.id).sort((a, b) => (Number(String(a.taskNumber).replace(/^L/, '')) || 0) - (Number(String(b.taskNumber).replace(/^L/, '')) || 0));
 const doneCount = list => list.filter(item => item.status === 'done').length;
 // The playbook step dots of one task (snap.taskSteps: [steps, current index, done]), the same steps the island and task page draw.

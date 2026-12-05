@@ -189,6 +189,8 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
     if (!task) { const agentId = this.agentOf(runId); if (agentId) void this.startNext(agentId).catch(() => {}); return; }
     const said = this.store.events(runId, { visible: true, limit: 80 }).filter(event => event.kind === 'agent-text' && event.text && String(event.createdAt || '') >= task.startedAt).map(event => String(event.text).trim());
     if (failure) return this.finish(task.id, 'failed', `It did not work: ${failure}`);
+    // It waits on CI or a background job (L432): the task stays open, and the turn it is woken for gives the result.
+    if (this.desk.waits?.waiting(runId)) return;
     const last = said.at(-1) || '';
     if (!last) return this.finish(task.id, 'stalled', 'It ended without an answer.');
     const question = last.match(/^\s*NEED:\s*([\s\S]+)$/m)?.[1]?.trim();
@@ -217,6 +219,8 @@ ${last}`);
       if (fresh.state !== 'working' || (fresh.runId && this.desk.live.has(fresh.runId))) continue;
       // Its worker waits on a usage limit and carries on by itself at the reset (resumeAt): not stalled, no nudge.
       if (fresh.runId && this.store.get('run', fresh.runId)?.resumeAt) continue;
+      // Its worker waits on CI or a background job and is woken by itself when it ends (L432).
+      if (fresh.runId && this.desk.waits?.waiting(fresh.runId)) continue;
       if (!fresh.nudgedAt) {
         if (age(fresh.startedAt || fresh.createdAt) < NUDGE_AFTER) continue;
         this.store.put('team-task', fresh.id, { ...fresh, nudgedAt: new Date(at).toISOString(), startedAt: new Date(at).toISOString() });
