@@ -8,7 +8,7 @@ import { effectiveRepository } from './project-detect.js';
 import { cachedTaskMedia } from './images.js';
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { findTask as findLocalTask } from './local-tasks.js';
+import { findAnyTask } from './local-tasks.js';
 import { toolsOff, runAgentId, useIsOff } from './market.js';
 import { browserChoice, OBSCURA_TOOLS } from './agent-browser.js';
 import { REACH_TOOLS, reachOn } from './agent-reach.js';
@@ -59,8 +59,7 @@ export function createMcp(desk, scope) {
   // A task named by its id or its number (L37, #L37, 37, or a tracker's number like 49760): the id every tool works with.
   const taskRef = value => {
     if (!value) return value;
-    const key = String(value).trim().replace(/^#/, ''), local = findLocalTask(desk.store, key); if (local) return local.id;
-    return desk.store.list('task').find(task => String(task.taskNumber || '') === key || String(task.externalId || '') === key)?.id || value;
+    return findAnyTask(desk.store, value)?.id || value;
   };
   const withTask = input => (input.taskId ? { ...input, taskId: taskRef(input.taskId) } : input);
   const resolveRun = supplied => { const resolved = supplied || scope.runId; if (!resolved) throw new Error('Supply a runId.'); desk.authorize(scope, resolved); return resolved; };
@@ -501,7 +500,7 @@ export function createMcp(desk, scope) {
   tool('desk_set_playbook', 'Set or replace a project\'s playbook steps (3 to 8; each a name, an optional owner ("you" is the person) and a "done when" line). The person and manager agents set these; other agents only read them.', { project: z.string().optional().describe('Project slug. Defaults to your own project.'), steps: z.array(z.object({ id: z.string().optional(), name: z.string().min(1).max(60), owner: z.string().max(60).optional(), doneWhen: z.string().max(120).optional() })).min(3).max(8), kind: z.enum(['task', 'bug', 'feature']).optional().describe('Which playbook: task (everyday, the default), bug or feature.') }, input => { desk.authorize(scope, null, { coordinator: true }); const run = scope.runId && desk.run(scope.runId); const project = input.project || (run && desk.projectOf(run)); if (!project) throw new Error('Name the project.'); const saved = desk.memory.setPlaybook(project, input.steps, { by: 'Rex Agent', kind: input.kind || 'task' }); return saved; });
   // The main agent runs the desk for the person: it can stop or close any run, give a task to an agent, and talk to any run.
   const findAgent = text => { const key = String(text || '').replace(/^@/, '').toLowerCase(); const agent = desk.specialists.list().find(item => [item.id, item.name, item.slug].some(value => String(value || '').toLowerCase() === key)); if (!agent) throw new Error(`No agent "${text}". Read desk_specialists.`); return agent; };
-  const findTask = text => { const key = String(text || '').replace(/^#/, ''); const task = desk.store.get('task', key) || desk.store.list('task').find(item => String(item.taskNumber || '') === key || String(item.externalId || '') === key); if (!task) throw new Error(`No task "${text}". Read desk_tasks.`); return task; };
+  const findTask = text => { const task = findAnyTask(desk.store, text); if (!task) throw new Error(`No task "${text}". Read desk_tasks.`); return task; };
   tool('desk_stop_run', 'Main agent only: stop a working run, or close a stuck one, when the person asks or a run is clearly stuck. Its branch and worktree are kept.', { runId: z.string().min(1) }, async input => { desk.authorize(scope, null, { coordinator: true }); return desk.stop(desk.run(input.runId).id); });
   tool('desk_assign_task', 'Give a task to an agent (yourself included), as the person asked. With roomId, the agent does the task right there in the room, in its room session, and reports in the room (no separate run). Without a room, the agent does it in its personal chat (no separate run).', { agent: z.string().describe('Agent name, handle or id.'), task: z.string().describe('Task number (like 49760) or id.'), roomId: z.string().optional().describe('Room to report in.'), instructions: z.string().max(4000).optional() }, async input => whole(async () => { const caller = scope.runId ? desk.store.get('run', scope.runId) : null;
     // Task order: the same check as every other change. A task new to the target's line goes to its END; a handoff to the line's

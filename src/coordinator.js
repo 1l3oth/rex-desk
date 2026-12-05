@@ -2381,6 +2381,16 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (picked.length) return picked[0].id;
     return matches.length === 1 ? matches[0].id : '';
   }
+  // The task an agent moves with desk_step or a review verdict: the job a manager handed it (a running team task linked to an
+  // open Rex Desk task) wins, like the island shows it; else the chat's own current task. A bot doing a job it was given never
+  // took the card itself, and a task keeps one current agent: when the manager sends the same card to a reviewer, the bot's own
+  // chat pick is gone, and its job's card would stay stuck.
+  stepTask(runId) {
+    const agentId = this.runAgentId(runId), open = id => { const task = id && this.store.get('task', id); return task?.local && task.status !== 'done' ? task.id : ''; };
+    const team = this.activeTeamTask(runId, agentId);
+    // A Shadow Clone exists for one task: that task stays its own even after another agent becomes current on it.
+    return open(team?.deskTaskId) || open(this.store.get('specialist', agentId)?.shadowTask) || this.sessionTask(runId);
+  }
   // Does `agentId` own this playbook step? "you" is the person, never an agent. The generic "agent" owner is any agent, so a
   // handoff to whoever works the next step counts. A named owner (a role or an agent name) must match the agent's name, slug
   // or id. Used to keep a handoff signal honest: it only moves a task when it reaches the next step's real owner.
@@ -2408,7 +2418,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
   // used. A handoff also carries `toOwnerId`, the agent it went to, and advances only when that agent owns the next step.
   applyStepSignal(runId, signal, { who = signal, toOwnerId = '', taskId = '' } = {}) {
     if (!STEP_SIGNAL_SET.has(signal)) return { moved: false, reason: 'unknown signal' };
-    const id = taskId || this.sessionTask(runId);
+    const id = taskId || this.stepTask(runId);
     if (!id) return { moved: false, reason: 'no current task' };
     const task = this.store.get('task', id);
     if (!task?.local) return { moved: false, reason: 'not a Rex Desk task' };
@@ -2453,7 +2463,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (!['approved', 'changes'].includes(result)) throw new Error('A verdict is "approved" or "changes".');
     const agentId = this.runAgentId(runId);
     if (!agentId) throw new Error('Only a project agent gives a review verdict.');
-    const id = this.sessionTask(runId);
+    const id = this.stepTask(runId);
     if (!id) throw new Error('You have no single task in hand here, so there is nothing to review.');
     const task = this.store.get('task', id);
     if (!task?.local) throw new Error('That is not a Rex Desk task, so it has no review step.');
@@ -2493,7 +2503,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
   // current step, it says so and changes nothing, and it never invents a middle step.
   stepByOwner(runId, { back = false, note = '' } = {}) {
     const agentId = this.runAgentId(runId);
-    const id = this.sessionTask(runId);
+    const id = this.stepTask(runId);
     if (!id) throw new Error('You have no single task in hand here, so there is no step to move. Take one task with desk_take_task first.');
     const task = this.store.get('task', id);
     if (!task?.local) throw new Error('That is not a Rex Desk task, so it has no playbook step.');

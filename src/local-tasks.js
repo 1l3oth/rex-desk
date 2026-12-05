@@ -24,6 +24,24 @@ export function findTask(store, ref) {
   return (number && store.list('task').find(task => task.local && task.taskNumber === number)) || null;
 }
 
+// Any task, Rex Desk or tracker, by what an agent is likely to have in hand: its id, a Rex Desk number (L37), a tracker's
+// number or id, the task's link (full address, or its short code like "2OLx" from https://flow.team/l/2OLx), or the start of a
+// long tracker id (8 characters or more, like an Orbit "70daf32d"). A link code or id start that fits several tasks finds none.
+export function findAnyTask(store, ref) {
+  const key = String(ref ?? '').trim().replace(/^#/, ''); if (!key) return null;
+  const local = findTask(store, key); if (local) return local;
+  const tasks = store.list('task');
+  const exact = tasks.find(task => String(task.taskNumber || '') === key || String(task.externalId || '') === key);
+  if (exact) return exact;
+  const only = list => (list.length === 1 ? list[0] : null);
+  const tail = url => String(url || '').replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop();
+  if (/^https?:\/\//i.test(key)) return only(tasks.filter(task => task.url && String(task.url).replace(/\/+$/, '') === key.replace(/\/+$/, '')));
+  const linked = only(tasks.filter(task => task.url && tail(task.url) === key));
+  if (linked) return linked;
+  if (key.length >= 8 && /^[\w-]+$/.test(key)) return only(tasks.filter(task => String(task.externalId || '').toLowerCase().startsWith(key.toLowerCase())));
+  return null;
+}
+
 export class LocalTasks {
   constructor(store) { this.store = store; }
   all() { return this.store.list('task').filter(task => task.local); }
@@ -131,12 +149,15 @@ export class LocalTasks {
   // waiting for its turn does not count yet), an assignment to the agent's chat it did not pick itself, or a room lead passed to it.
   handedTo(agentId, task) {
     if (!agentId) return false;
+    // A Shadow Clone made for this task holds it: a clone is only ever given its one task.
+    if (this.cloneOn(agentId, task)) return true;
     const work = task.chatWork, room = task.roomWork;
     if (work?.agentId === agentId && !work.pickedAt && work.givenBy !== agentId && this.validGiver(task, work.givenBy)) return true;
     if (room?.agentId === agentId && room.givenBy !== undefined && room.givenBy !== agentId && this.validGiver(task, room.givenBy)) return true;
     return this.store.list('team-task').some(item => item.deskTaskId === task.id && item.workerId === agentId && item.managerId !== agentId && !(item.waitTurn && item.state === 'queued')
       && ['queued', 'working', 'needs-manager'].includes(item.state) && this.validGiver(task, item.managerId));
   }
+  cloneOn(agentId, task) { const agent = agentId && this.store.get('specialist', agentId); return Boolean(agent?.shadowOf && task?.id && agent.shadowTask === task.id); }
   // The agent that first put this task in a line or properly handed it out. It may send it on (reviewer, QA, back) and close it
   // once the work started; it never gets that right by giving a task to itself.
   gaveHandoff(agentId, task) { return Boolean(agentId) && this.giverOf(task).id === agentId && this.laneOf(task) !== agentId; }
@@ -161,10 +182,13 @@ export class LocalTasks {
   // kept has no other mark.
   everStarted(task) { return Boolean(task?.startedAt) || Boolean((task?.takenBy || []).length) || task?.status === 'in_review'; }
   // Has this agent really started the task: it took it (desk_take_task, in its chat or a room; kept in takenBy, so a reviewer
-  // picking it up does not wipe the owner's start) and still holds it (owner, or a valid handoff).
+  // picking it up does not wipe the owner's start) or is working on it as a handed job, and still holds it (owner, or a valid handoff).
   startedBy(agentId, task) {
     if (!agentId) return false;
-    const took = (task.takenBy || []).includes(agentId) || (task.chatWork?.agentId === agentId && Boolean(task.chatWork.pickedAt));
+    // A job a manager handed it that it is working on now (a running team task) is its start too: the bot never called
+    // desk_take_task, and without this its own job's card could not go to In review or Done.
+    const working = this.store.list('team-task').some(item => item.deskTaskId === task.id && item.workerId === agentId && item.state === 'working') || this.cloneOn(agentId, task);
+    const took = working || (task.takenBy || []).includes(agentId) || (task.chatWork?.agentId === agentId && Boolean(task.chatWork.pickedAt));
     return took && (this.laneOf(task) === agentId || this.handedTo(agentId, task));
   }
   // Is it this agent's turn on this task: it is the first ready task in the agent's own line, or one the agent already started
