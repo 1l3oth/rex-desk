@@ -102,7 +102,7 @@ test('the person adds and removes MCP servers (through Claude Code), skills and 
   const seen = await box.overview();
   assert.deepEqual(seen.skills.map(item => [item.name, item.removable]), [['khmer-voice', true]]);
   assert.deepEqual(seen.commands, [{ name: 'ship', description: 'Push and deploy' }]);
-  assert.deepEqual(seen.hooks.map(({ id, ...hook }) => [id.split(':').slice(0, 3).join(':'), hook]), [['PostToolUse:0:0', { event: 'PostToolUse', matcher: 'Edit', command: 'npm run lint' }]]);
+  assert.deepEqual(seen.hooks.map(({ id, ...hook }) => [id.split(':').slice(0, 3).join(':'), hook]), [['PostToolUse:0:0', { event: 'PostToolUse', matcher: 'Edit', command: 'npm run lint', full: 'npm run lint' }]]);
   box.removeSkill('khmer-voice'); box.removeCommand('ship');
   const after = await box.overview();
   assert.equal(after.skills.length + after.commands.length, 0);
