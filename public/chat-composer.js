@@ -43,7 +43,7 @@ function choicesFor(ctx, provider) {
   return { ...claude, ...own, models: models.length || !local ? models : [{ id: '', label: t('No models yet'), hint: t('Open Settings, Local AI, and press Set up: it installs Ollama and a starter model.'), disabled: true }] };
 }
 // The effort levels of the model shown: a Codex model lists its own (one has Max, another stops at Extra high); otherwise the AI's.
-const effortsOf = (choices, model) => { const own = choices.models.find(item => item.id === model)?.efforts; return own?.length ? choices.efforts.filter(id => own.includes(id)).concat(own.filter(id => !choices.efforts.includes(id))) : choices.efforts; };
+const effortsOf = (choices, model) => { const own = choices.models.find(item => item.id === model)?.efforts; return Array.isArray(own) ? choices.efforts.filter(id => own.includes(id)).concat(own.filter(id => !choices.efforts.includes(id))) : choices.efforts; };
 const sentProvider = provider => (provider === LOCAL ? 'claude' : provider);
 export function currentOptions(ctx) {
   const { ui } = ctx, run = ui.view.type === 'main' ? ctx.mainRun() : ui.view.type === 'run' ? ctx.runById(ui.view.id) : null, provider = providerOf(ctx, run), choices = choicesFor(ctx, provider);
@@ -927,7 +927,7 @@ export function initComposer(ctx) {
     if (field) { const key = ctx.draftKey(); ctx.ui.composerPick = { ...(ctx.ui.composerPick || {}), [key]: { ...(ctx.ui.composerPick?.[key] || {}), [field]: event.target.value } }; }
     // A new model can have other effort levels (Codex models list their own), so the effort picker is drawn again for it.
     if (event.target.id === 'opt-model') { ctx.ui.modelPick = { ...(ctx.ui.modelPick || {}), [ctx.draftKey()]: event.target.value }; redrawOptionPickers(ctx); }
-    if (event.target.id === 'opt-mode' && event.target.value === 'bypassPermissions') ctx.toast(document.getElementById('opt-provider')?.value === 'codex' ? t('Full access: Codex edits and runs anything, online too, without asking.') : t('Dangerous: the agent runs tools without asking.'));
+    if (event.target.id === 'opt-mode' && event.target.value === 'bypassPermissions') ctx.toast(document.getElementById('opt-provider')?.value === 'codex' ? t('Full access: Codex edits and runs anything, online too, without asking.') : document.getElementById('opt-provider')?.value === 'openrouter' ? t('Full access: the agent edits and runs anything without asking.') : t('Dangerous: the agent runs tools without asking.'));
   });
   document.addEventListener('keydown', event => {
     if (event.target.id !== 'draft') return;

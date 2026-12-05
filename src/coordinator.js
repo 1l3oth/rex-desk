@@ -1,4 +1,4 @@
-import { aiProvider, AI_PROVIDERS, CodexRunner, codexModels, providerTitle } from './codex.js';
+import { aiProvider, AI_PROVIDERS, CodexRunner, codexModels, codexEffort, providerTitle } from './codex.js';
 import { safeRemoveWorktree, prepareForInstall } from './link-guard.js';
 import { ShadowClones } from './shadow-clone.js';
 import { openrouterModels } from './openrouter.js';
@@ -1303,6 +1303,12 @@ export class Desk {
         } };
       // A Codex model's own effort levels (from its model list), so the runner sends only one that model has.
       if (run.provider === 'codex') options.efforts = modelList(this.store, 'codex').find(item => item.id === options.model)?.efforts || [];
+      // An OpenRouter model that does not think gets no effort (Claude Code would ask it for thinking it cannot do), and one with
+      // fewer levels gets the nearest one it has.
+      if (run.provider === 'openrouter' && options.run.effort) {
+        const own = modelList(this.store, 'openrouter').find(item => item.id === options.model)?.efforts;
+        if (Array.isArray(own)) options.run = { ...options.run, effort: own.length ? codexEffort(options.run.effort, own) : undefined };
+      }
       // Local AI, light mode (the default): the model on this computer is talked to directly, with a short instruction, the
       // recent chat and the key Rex Desk tools (src/local-runner.js). Config localLight: false runs it through Claude Code
       // instead, with all of Claude Code's tools, which suits a strong computer.

@@ -44,9 +44,17 @@ export const CODEX_MODES = [
   { id: 'plan', label: 'Read only', hint: 'Reads files and answers; changes nothing' },
   { id: 'bypassPermissions', label: 'Full access', hint: 'Edits and runs anything, online too, without asking' },
 ];
+// OpenRouter runs through Claude Code, so its modes are Claude Code's, named plainly. Auto is left out: it needs Anthropic's own
+// safety check on every request, which OpenRouter's non-Claude models do not give back.
+export const OPENROUTER_MODES = [
+  { id: 'bypassPermissions', label: 'Full access', hint: 'Edits and runs anything without asking' },
+  { id: 'manual', label: 'Ask first', hint: 'Asks you before each edit and command' },
+  { id: 'acceptEdits', label: 'Accept edits', hint: 'Edits files freely, asks before commands' },
+  { id: 'plan', label: 'Plan', hint: 'Plans only, changes nothing' },
+];
 export const defaultModeFor = (provider, wanted) => { const ids = modesFor(provider).map(item => item.id), mode = wanted || 'auto'; return ids.includes(mode) ? mode : 'manual'; };
 export const effortsFor = provider => provider === 'gemini' ? GEMINI_EFFORTS : EFFORTS;
-export const modesFor = provider => provider === 'gemini' ? GEMINI_MODES : provider === 'codex' ? CODEX_MODES : MODES;
+export const modesFor = provider => provider === 'gemini' ? GEMINI_MODES : provider === 'codex' ? CODEX_MODES : provider === 'openrouter' ? OPENROUTER_MODES : MODES;
 
 // Only values from the lists above are accepted; anything else is refused instead of being passed to the CLI.
 export function runOptions(input = {}, store) {

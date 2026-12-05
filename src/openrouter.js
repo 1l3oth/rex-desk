@@ -39,6 +39,10 @@ export async function checkOpenRouterKey(key, { fetcher = fetch, timeoutMs = 150
 
 // Models that can use tools (agents need them), from OpenRouter's GET /api/v1/models. Claude models come first (OpenRouter says
 // Claude Code works best with them), then every free model, then the newest paid ones up to the limit.
+// The effort levels a model really takes, from OpenRouter's supported_parameters: a Claude model has Claude Code's own levels,
+// another model that thinks (reasoning) has OpenRouter's low, medium and high, and a model that does not think has none, so the
+// effort picker is hidden for it and no effort is sent.
+export const openrouterEfforts = item => !(item.supported_parameters || []).includes('reasoning') ? [] : String(item.id).startsWith('anthropic/') ? ['low', 'medium', 'high', 'xhigh', 'max'] : ['low', 'medium', 'high'];
 const isFree = item => Number(item.pricing?.prompt) === 0 && Number(item.pricing?.completion) === 0;
 export async function openrouterModels({ fetcher = fetch, timeoutMs = 20000, limit = 80 } = {}) {
   const response = await fetcher(`${OPENROUTER_API}/v1/models?supported_parameters=tools`, { signal: AbortSignal.timeout(timeoutMs) });
@@ -49,5 +53,5 @@ export async function openrouterModels({ fetcher = fetch, timeoutMs = 20000, lim
   items.sort((a, b) => rank(a) - rank(b) || (Number(b.created) || 0) - (Number(a.created) || 0));
   const price = item => { const prompt = Number(item.pricing?.prompt), completion = Number(item.pricing?.completion); return Number.isFinite(prompt) && Number.isFinite(completion) ? (isFree(item) ? 'Free' : `$${+(prompt * 1e6).toFixed(2)} in, $${+(completion * 1e6).toFixed(2)} out per million tokens`) : ''; };
   const kept = items.filter((item, index) => rank(item) < 2 || index < limit);
-  return kept.map(item => ({ id: String(item.id), label: String(item.name || item.id), hint: price(item) }));
+  return kept.map(item => ({ id: String(item.id), label: String(item.name || item.id), hint: price(item), efforts: openrouterEfforts(item) }));
 }

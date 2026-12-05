@@ -3175,5 +3175,11 @@
  "The permission level a chat uses until you pick one. Each AI shows it in its own words, and an AI without it asks first. You can change it under the message box.": "កម្រិតសិទ្ធិដែលការជជែកប្រើ រហូតដល់អ្នកជ្រើសមួយ។ AI នីមួយៗបង្ហាញវាតាមពាក្យរបស់ខ្លួន ហើយ AI ដែលគ្មានកម្រិតនេះនឹងសួរមុន។ អ្នកអាចប្តូរវានៅក្រោមប្រអប់សារ។",
  "{0} default": "លំនាំដើមរបស់ {0}",
  "Agents can use an AI model that runs on this computer instead of an online AI. It is free and private, but on most computers it is much slower and makes more mistakes than an online AI like Claude, ChatGPT or Gemini. To use one, pick it in an agent's model list, where it shows as \"on this computer\".": "ភ្នាក់ងារអាចប្រើម៉ូដែល AI ដែលដំណើរការលើកុំព្យូទ័រនេះ ជំនួស AI លើអ៊ីនធឺណិត។ វាឥតគិតថ្លៃ និងឯកជន ប៉ុន្តែលើកុំព្យូទ័រភាគច្រើន វាយឺតជាង និងធ្វើខុសច្រើនជាង AI លើអ៊ីនធឺណិតដូចជា Claude, ChatGPT ឬ Gemini។ ដើម្បីប្រើ សូមជ្រើសវាក្នុងបញ្ជីម៉ូដែលរបស់ភ្នាក់ងារ ដែលវាបង្ហាញថា \"on this computer\"។",
- "Runs use the plan of the AI each agent is on.": "ការដំណើរការប្រើគម្រោងរបស់ AI ដែលភ្នាក់ងារនីមួយៗកំពុងប្រើ។"
+ "Runs use the plan of the AI each agent is on.": "ការដំណើរការប្រើគម្រោងរបស់ AI ដែលភ្នាក់ងារនីមួយៗកំពុងប្រើ។",
+ "Ask first": "សួរមុន",
+ "Edits and runs anything without asking": "កែ និងដំណើរការអ្វីៗទាំងអស់ ដោយមិនសួរ",
+ "Asks you before each edit and command": "សួរអ្នកមុនរាល់ការកែ និងពាក្យបញ្ជា",
+ "Edits files freely, asks before commands": "កែឯកសារដោយសេរី សួរមុនពាក្យបញ្ជា",
+ "Plans only, changes nothing": "គ្រាន់តែរៀបផែនការ មិនផ្លាស់ប្តូរអ្វីទេ",
+ "Full access: the agent edits and runs anything without asking.": "សិទ្ធិពេញ៖ ភ្នាក់ងារកែ និងដំណើរការអ្វីៗទាំងអស់ ដោយមិនសួរ។"
 }
