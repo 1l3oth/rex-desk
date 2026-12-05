@@ -85,3 +85,53 @@ test('a script that fails after the countdown started pauses it, and nothing rel
   for (let i = 0; i < 12 && !reloads.count; i++) await fire(1000);
   assert.equal(reloads.count, 1, 'reloads only after the retry has finished');
 });
+
+// The open page's watch (every 4 s): what the phone shows when /api/auth answers the way the relay and the desk do.
+function watchOpenPage(answer) {
+  const intervals = [], covers = [], asked = [], location = { origin: 'http://rex.test', href: 'http://rex.test/', reloads: 0, reload() { this.reloads++; } };
+  const noop = () => {};
+  const element = () => { const el = { dataset: {}, style: {}, html: '', button: { onclick: null } }; Object.defineProperty(el, 'innerHTML', { set(html) { el.html = html; }, get() { return el.html; } }); el.querySelector = () => el.button; return el; };
+  const sandbox = {
+    localStorage: { getItem: () => null }, navigator: { language: 'en' }, location,
+    sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+    fetch: async (url, options) => { asked.push(options); const reply = answer(); if (reply instanceof Error) throw reply; return reply; },
+    document: { querySelector: () => null, createElement: () => element(), head: { append: noop }, body: { append: el => covers.push(el) } },
+    addEventListener: noop, setTimeout: () => 0, setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; }, clearInterval: noop, URL,
+  };
+  vm.runInNewContext(readFileSync(new URL('../public/boot-watch.js', import.meta.url), 'utf8'), sandbox);
+  const watch = intervals.find(item => item.ms === 4000);
+  return { tick: () => watch.fn(), covers, location, asked };
+}
+
+test('a phone signed out over the relay shows a signed-out screen with a Sign in button, not "server stopped"', async () => {
+  // desk.rexdesk.dev answers a signed-out phone with a redirect to the sign-in site; not followed, the browser sees it as opaque.
+  const page = watchOpenPage(() => ({ ok: false, status: 0, type: 'opaqueredirect' }));
+  await page.tick();
+  assert.equal(page.asked[0].redirect, 'manual', 'the sign-in redirect is not followed to another site');
+  assert.equal(page.covers.length, 1);
+  assert.match(page.covers[0].innerHTML, /You are signed out/);
+  assert.match(page.covers[0].innerHTML, />Sign in</);
+  assert.doesNotMatch(page.covers[0].innerHTML, /server stopped/);
+  page.covers[0].button.onclick();
+  assert.equal(page.location.href, '/', 'Sign in opens the app again, which the relay sends to its sign-in page');
+  await page.tick();
+  assert.equal(page.covers.length, 1, 'still one screen on the next check');
+});
+
+test('a 401 from the relay also reads as signed out', async () => {
+  const page = watchOpenPage(() => ({ ok: false, status: 401, type: 'basic' }));
+  await page.tick();
+  assert.match(page.covers[0].innerHTML, /You are signed out/);
+});
+
+test('a server that does not answer still shows "server stopped", after two missed checks, and reloads when it is back', async () => {
+  let reply = new TypeError('Failed to fetch');
+  const page = watchOpenPage(() => reply);
+  await page.tick();
+  assert.equal(page.covers.length, 0, 'one miss is not enough');
+  await page.tick();
+  assert.match(page.covers[0].innerHTML, /server stopped/);
+  reply = { ok: true, status: 200, type: 'basic' };
+  await page.tick();
+  assert.equal(page.location.reloads, 1);
+});
