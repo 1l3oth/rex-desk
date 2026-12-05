@@ -91,8 +91,12 @@ test('clone limits come from Settings > Agents: 3 and 5 by default, kept within 
     const save = values => store.saveConfig({ ...store.publicConfig(), ...values });
     save({ clonesPerAgent: 10, clonesOnComputer: 20 });
     assert.deepEqual([store.config().clonesPerAgent, store.config().clonesOnComputer], [10, 20], 'the highest values are kept');
-    for (const bad of [0, 11, 2.5, 'many', null]) {
-      save({ clonesPerAgent: bad, clonesOnComputer: bad === 11 ? 21 : bad });
+    for (const [typed, held] of [[15, [10, 20]], [0, [1, 1]], [2.4, [2, 2]]]) {
+      save({ clonesPerAgent: typed, clonesOnComputer: typed === 15 ? 25 : typed });
+      assert.deepEqual([store.config().clonesPerAgent, store.config().clonesOnComputer], held, `${typed} is held to the range`);
+    }
+    for (const bad of ['many', null, '']) {
+      save({ clonesPerAgent: bad, clonesOnComputer: bad });
       assert.deepEqual([store.config().clonesPerAgent, store.config().clonesOnComputer], [3, 5], `${bad} falls back to the default`);
     }
     const tasks = [];

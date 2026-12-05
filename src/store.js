@@ -101,8 +101,8 @@ export function redact(value) {
 }
 
 // Tokens that start a fresh session: 200k unless the person picked another size; 0 turns the token limit off.
-// A clone limit from Settings: a whole number within its range, else the default.
-export const cloneLimit = (value, fallback, most) => { const number = Number(value); return Number.isInteger(number) && number >= 1 && number <= most ? number : fallback; };
+// A clone limit from Settings: a number is rounded and held to its range (15 becomes the most, not the default); no number keeps the default.
+export const cloneLimit = (value, fallback, most) => { const number = value === null || value === '' ? NaN : Number(value); return Number.isFinite(number) ? Math.min(most, Math.max(1, Math.round(number))) : fallback; };
 export const handoffTokens = value => value === 0 || value === '0' ? 0 : Math.min(2000000, Math.max(50000, Math.round(Number(value) || 120000)));
 // The Agent Reach platforms agents may read (src/agent-reach.js): each on unless switched off.
 const reachPlatforms = (saved = {}) => Object.fromEntries(['youtube', 'github', 'reddit', 'web'].map(id => [id, (saved || {})[id] !== false]));
