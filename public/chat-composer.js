@@ -11,6 +11,7 @@ const ICON = {
 import { pickerHtml } from '/chat-pick.js';
 import { micAction, micProblem, openMicrophone, startRecorder, transcribe, wavFrom } from '/recorder.js';
 import { askConfirm } from './confirm.js';
+import { cloneSlash } from '/chat-shadow.js';
 import { LIVE_EVERY_MS, livePieces, finalPass, finalChunks, voicedSeconds, looksTruncated, pickFinal, joinWindows, withinBudget, WINDOWED_FINAL_BUDGET_MS, needsWarm } from '/voice-live.js';
 import { VoiceStream, streamSupported } from '/voice-stream.js';
 const EFFORT_LABEL = { low: t('Low'), medium: t('Medium'), high: t('High'), xhigh: t('Extra high'), max: t('Max') };
@@ -196,6 +197,7 @@ function commands(ctx) {
     ...(ui.view.type === 'room' ? [{ name: 'assign', hint: t('Give a task to an agent: /assign @agent #task'), run: c.assign }] : []),
     { name: 'main', hint: t('Go to Rex Agent'), run: c.main },
     ...(ui.view.type === 'main' || ui.view.type === 'run' ? [{ name: 'stop', hint: t('Stop the agent'), run: c.stop }, { name: 'clear', hint: t('Fresh start: the agent gets a summary of this chat and starts again'), run: c.clear }, { name: 'loop', hint: t('Check its own tasks now and start on one'), run: c.loop }] : []),
+    ...[cloneSlash(ui.snap, ui.view, () => putCommand(ctx, 'clone'))].filter(Boolean),
     { name: 'voice', hint: t('Voice engine and language: compare which one understands you'), run: () => voiceDialog(ctx) },
     { name: 'settings', hint: t('Open settings'), run: c.settings },
     { name: 'setup', hint: t('Show the setup checklist: what is left to set up'), run: c.setup },
@@ -203,6 +205,8 @@ function commands(ctx) {
     ...agentSlash(ctx),
   ];
 }
+// Puts "/name " in the box for the person to finish and send.
+function putCommand(ctx, name) { const box = document.getElementById('draft'); if (!box) return; box.value = `/${name} `; ctx.ui.drafts.set(ctx.draftKey(), box.value); box.focus(); }
 function toolsAgent(ctx) {
   const { ui } = ctx, view = ui.view;
   if (view.type === 'main') return 'main';
@@ -215,7 +219,7 @@ function agentSlash(ctx) {
   const id = toolsAgent(ctx); if (!id) return [];
   const tools = ctx.ui.tools?.[id];
   if (!tools) { ctx.ui.tools = ctx.ui.tools || {}; ctx.ui.tools[id] = { skills: [], commands: [], loading: true }; void ctx.api(`/agents/tools?agent=${encodeURIComponent(id)}`).then(found => { ctx.ui.tools[id] = found; }).catch(() => {}); return []; }
-  const put = name => () => { const box = document.getElementById('draft'); if (!box) return; box.value = `/${name} `; ctx.ui.drafts.set(ctx.draftKey(), box.value); box.focus(); };
+  const put = name => () => putCommand(ctx, name);
   return [...(tools.commands || []).map(item => ({ name: item.name, hint: t`Command · ${item.description || item.source}`, run: put(item.name) })),
     ...(tools.skills || []).map(item => ({ name: item.name, hint: t`Skill · ${item.description || item.source}`, run: put(item.name) }))];
 }

@@ -4,6 +4,14 @@ import { t } from './i18n.js';
 // one-time guide; and a strip on top of a clone's chat. The engine is src/shadow-clone.js.
 
 export const clonesOf = (snap, agentId) => (snap?.specialists || []).filter(item => item.shadowOf === agentId);
+// The /clone entry of the slash menu, only in an agent's own chat (Rex Agent and rooms cannot be cloned). Choosing it puts
+// "/clone " in the box for the task numbers, so it never starts clones by itself.
+export function cloneSlash(snap, view, put) {
+  if (view?.type !== 'run') return null;
+  const run = (snap?.runs || []).find(item => item.id === view.id);
+  if (!run?.specialistId || run.main) return null;
+  return { name: 'clone', hint: t('Shadow Clone, one per task: /clone L12 L13, list, stop, kill L12'), run: put };
+}
 const working = agent => ['busy', 'replying', 'waiting'].includes(agent?.status?.state);
 const taskOf = (snap, id) => (snap?.tasks || []).find(task => task.id === id) || null;
 
