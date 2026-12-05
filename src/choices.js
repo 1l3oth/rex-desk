@@ -23,14 +23,17 @@ const localModels = store => { const items = store?.get?.('models', 'local')?.it
 export const modelList = (store, provider = 'claude') => { const saved = store?.get?.('models', provider === 'claude' ? 'list' : provider)?.items; const own = Array.isArray(saved) && saved.length ? saved : provider === 'claude' ? MODELS : []; return provider === 'claude' ? [...own, ...localModels(store)] : own; };
 // The pickers also show the models this account refused (a higher plan only), greyed out, so the person sees why one is missing.
 export const pickerModels = (store, provider = 'claude') => { const refused = store?.get?.('models', provider === 'claude' ? 'list' : provider)?.refusedItems || []; return [...modelList(store, provider), ...refused.map(item => ({ ...item, hint: 'Not on your plan: it needs a higher one', disabled: true }))]; };
-// Gemini's own four modes, as agy reports them, plus Dangerous, which Rex Desk adds by starting agy with every tool approved.
+// Gemini's own four modes, in agy's own words and order (session/new over ACP: default, accept-edits, auto, plan), plus Skip
+// permissions, agy's --dangerously-skip-permissions, which approves every tool request.
 export const GEMINI_MODES = [
-  { id: 'bypassPermissions', label: 'Dangerous', hint: 'Runs everything without asking' },
-  { id: 'auto', label: 'Auto', hint: 'Edits and safe commands run; asks before anything that cannot be undone. Uses Accept edits where this computer cannot run Auto' },
-  { id: 'acceptEdits', label: 'Accept edits', hint: 'Edits files freely, asks before commands' },
-  { id: 'manual', label: 'Ask first', hint: 'Asks you before each edit and command' },
+  { id: 'bypassPermissions', label: 'Skip permissions', hint: 'Approves every tool request without asking' },
+  { id: 'manual', label: 'Default', hint: 'Asks before edits and commands' },
+  { id: 'acceptEdits', label: 'Accept edits', hint: 'Approves file edits in the workspace without asking' },
+  { id: 'auto', label: 'Auto', hint: 'Approves edits and safe commands; asks before anything that cannot be undone. Uses Accept edits where this computer cannot run Auto' },
   { id: 'plan', label: 'Plan', hint: 'Plans carefully before it does anything' },
 ];
+// agy's thinking levels (its thought_level option: Low, Medium, High, Extra). It has no Max.
+export const GEMINI_EFFORTS = ['low', 'medium', 'high', 'xhigh'];
 // The mode an agent starts in when nobody picked one: the person's choice in Settings (Auto unless they change it).
 // An AI that does not have that mode gets its asking mode, never a looser one.
 // Codex's own permission levels, in Codex's own words (its permission profiles :workspace, :read-only, :danger-full-access, and
@@ -42,7 +45,7 @@ export const CODEX_MODES = [
   { id: 'bypassPermissions', label: 'Full access', hint: 'Edits and runs anything, online too, without asking' },
 ];
 export const defaultModeFor = (provider, wanted) => { const ids = modesFor(provider).map(item => item.id), mode = wanted || 'auto'; return ids.includes(mode) ? mode : 'manual'; };
-export const effortsFor = provider => provider === 'gemini' ? ['low', 'medium', 'high'] : EFFORTS;
+export const effortsFor = provider => provider === 'gemini' ? GEMINI_EFFORTS : EFFORTS;
 export const modesFor = provider => provider === 'gemini' ? GEMINI_MODES : provider === 'codex' ? CODEX_MODES : MODES;
 
 // Only values from the lists above are accepted; anything else is refused instead of being passed to the CLI.

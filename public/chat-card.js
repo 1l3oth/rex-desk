@@ -24,7 +24,7 @@ function html(ctx, agent) {
     <div class="pc-rows">
       <label><span>AI</span>${select('provider', provider, aiChoices().map(item => [item.id, item.label]))}</label>
       <label><span>${t`Model`}</span>${select('model', agent.model || '', [['', t('Default')], ...models.map(model => [model.id, model.label])])}</label>
-      <label><span>${t`Effort`}</span>${select('effort', agent.effort || '', [['', t('Chat picks')], ...efforts.map(level => [level, ({ low: t('Low'), medium: t('Medium'), high: t('High'), xhigh: t('Extra high'), max: t('Max') })[level] || level])])}</label>
+      ${String(agent.model || '').startsWith('local:') ? '' : `<label><span>${t`Effort`}</span>${select('effort', agent.effort || '', [['', t('Chat picks')], ...efforts.map(level => [level, ({ low: t('Low'), medium: t('Medium'), high: t('High'), xhigh: t('Extra high'), max: t('Max') })[level] || level])])}</label>`}
       <label><span>${t`Account`}</span>${select('profile', agent.profile || '', [['', t('Same as everyone')], ...accounts.map(item => [item.profile, item.account || item.label])])}</label>
     </div>
     <div class="pc-acts"><button type="button" class="btn small primary" data-card-act="chat">${t`Message`}</button><button type="button" class="btn small" data-card-act="card">${t`Full card`}</button></div>`;

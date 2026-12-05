@@ -81,6 +81,7 @@ test('a Gemini agent with no mode set runs as Dangerous, like Claude, and asks n
 test('Antigravity models come from the account, and agy models output means signed in', async () => {
   const items = await antigravityModels({ clientFactory: factory });
   assert.deepEqual(items.map(item => item.id), ['gemini-3.8-flash', 'claude-sonnet-4-6']);
+  assert.deepEqual(items[0].efforts, ['low', 'medium', 'high', 'xhigh'], 'the thinking levels agy offers, Extra included');
   assert.deepEqual(parseAgyModels('Fetching available models...\ngemini-3.8-flash-high\tGemini 3.8 Flash (High)\nclaude-sonnet-4-6\tClaude Sonnet 4.6 (Thinking)\n').map(item => item.id), ['gemini-3.8-flash-high', 'claude-sonnet-4-6']);
   assert.deepEqual(parseAgyModels('Error: authentication required'), []);
 });
@@ -96,11 +97,13 @@ test("Rex Desk's own tools run without asking in Manual mode; other MCP tools st
   assert.equal(asks.length, 1);
 });
 
-test('Gemini offers its own modes and efforts, not the Claude list', () => {
-  assert.deepEqual(modesFor('gemini').map(item => item.label), ['Dangerous', 'Auto', 'Accept edits', 'Ask first', 'Plan']);
-  assert.ok(modesFor('gemini').every(item => antigravityMode(item.id) || item.id === 'bypassPermissions'));
-  assert.deepEqual(effortsFor('gemini'), ['low', 'medium', 'high']);
-  assert.throws(() => runOptions({ provider: 'gemini', effort: 'max' }));
+test("Gemini offers its own modes and efforts, in agy's words, not the Claude list", () => {
+  // What agy 1.5.22 reports over ACP: modes Default, Accept edits, Auto, Plan; thinking levels Low, Medium, High, Extra.
+  assert.deepEqual(modesFor('gemini').map(item => item.label), ['Skip permissions', 'Default', 'Accept edits', 'Auto', 'Plan']);
+  assert.deepEqual(modesFor('gemini').filter(item => item.id !== 'bypassPermissions').map(item => antigravityMode(item.id)), ['default', 'accept-edits', 'auto', 'plan']);
+  assert.deepEqual(effortsFor('gemini'), ['low', 'medium', 'high', 'xhigh']);
+  assert.equal(runOptions({ provider: 'gemini', effort: 'xhigh' }).effort, 'xhigh');
+  assert.throws(() => runOptions({ provider: 'gemini', effort: 'max' }), 'agy has no Max');
   assert.equal(runOptions({ provider: 'claude', effort: 'max' }).effort, 'max');
 });
 
@@ -143,4 +146,31 @@ test('a Gemini Auto error that is not a refusal does not turn Auto off for later
   assert.equal(autoUnsupported(new Error('Auto mode is not available: it needs the OS terminal sandbox')), true);
   assert.equal(autoUnsupported(new Error('unsupported mode: auto')), true);
   assert.equal(autoUnsupported(new Error('Auto sandbox initialization failed')), false, 'a passing sandbox failure is not a refusal');
+});
+
+test("switching Gemini's model, effort and mode between turns: each next turn really runs on them", async () => {
+  const agentEnv = { ...process.env, FAKE_AGY_ECHO: '1' };
+  const said = events => events.find(event => event.kind === 'agent-result').data.result;
+  const first = runner({ permissionMode: 'plan', effort: 'low' }, { agentEnv, model: 'gemini-3.8-flash' });
+  await first.item.start('one');
+  assert.ok(said(first.events).includes('set=model=gemini-3.8-flash|thought_level=low|mode=plan '), said(first.events));
+  // The same chat, switched: another model, Extra thinking, Accept edits. The saved session goes on with them.
+  const second = runner({ permissionMode: 'acceptEdits', effort: 'xhigh', sessionId: first.events[0].data.sessionId }, { agentEnv, model: 'claude-sonnet-4-6' });
+  await second.item.start('two');
+  assert.ok(said(second.events).includes('session/resume'));
+  assert.ok(said(second.events).includes('set=model=claude-sonnet-4-6|thought_level=xhigh|mode=accept-edits '), said(second.events));
+  assert.equal(second.asks.length, 1, 'Accept edits still asks before a command');
+  // Max (a Claude level) carried over from another AI asks agy for its highest, Extra; Skip permissions starts agy with every tool approved.
+  const third = runner({ permissionMode: 'bypassPermissions', effort: 'max', sessionId: first.events[0].data.sessionId }, { agentEnv, model: 'gemini-3.8-flash' });
+  await third.item.start('three');
+  assert.ok(said(third.events).includes(' skip set=model=gemini-3.8-flash|thought_level=xhigh session='), said(third.events));
+  assert.equal(third.asks.length, 0);
+});
+
+test('when agy answers a resume with a new session id, the turn goes to that session and its reply shows', async () => {
+  const { item, events } = runner({ permissionMode: 'bypassPermissions', sessionId: 'old00000-0000-0000-0000-000000000000' }, { agentEnv: { ...process.env, FAKE_AGY_ECHO: '1', FAKE_AGY_RESUME_ID: 'new00000-0000-0000-0000-000000000000' } });
+  await item.start('hi');
+  assert.equal(events[0].data.sessionId, 'new00000-0000-0000-0000-000000000000', 'the new id is saved for the next turn');
+  assert.match(events.find(event => event.kind === 'agent-result').data.result, /session=new00000/);
+  assert.ok(events.some(event => event.kind === 'agent-tool'), 'its steps show');
 });

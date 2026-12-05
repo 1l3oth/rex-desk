@@ -3167,5 +3167,13 @@
  "Like Workspace, but a Codex reviewer approves safe requests instead of asking you": "ដូចថតការងារ ប៉ុន្តែអ្នកពិនិត្យរបស់ Codex អនុញ្ញាតសំណើដែលមានសុវត្ថិភាព ជំនួសការសួរអ្នក",
  "Reads files and answers; changes nothing": "អានឯកសារ ហើយឆ្លើយ; មិនផ្លាស់ប្តូរអ្វីទេ",
  "Edits and runs anything, online too, without asking": "កែ និងដំណើរការអ្វីៗទាំងអស់ រួមទាំងលើអ៊ីនធឺណិត ដោយមិនសួរ",
- "Full access: Codex edits and runs anything, online too, without asking.": "សិទ្ធិពេញ៖ Codex កែ និងដំណើរការអ្វីៗទាំងអស់ រួមទាំងលើអ៊ីនធឺណិត ដោយមិនសួរ។"
+ "Full access: Codex edits and runs anything, online too, without asking.": "សិទ្ធិពេញ៖ Codex កែ និងដំណើរការអ្វីៗទាំងអស់ រួមទាំងលើអ៊ីនធឺណិត ដោយមិនសួរ។",
+ "Skip permissions": "រំលងការអនុញ្ញាត",
+ "Approves every tool request without asking": "អនុញ្ញាតរាល់សំណើឧបករណ៍ ដោយមិនសួរ",
+ "Asks before edits and commands": "សួរមុនពេលកែ និងរត់ពាក្យបញ្ជា",
+ "Accept edits": "ទទួលការកែ",
+ "Approves file edits in the workspace without asking": "អនុញ្ញាតការកែឯកសារក្នុងថតការងារ ដោយមិនសួរ",
+ "Auto": "ស្វ័យប្រវត្តិ",
+ "Approves edits and safe commands; asks before anything that cannot be undone. Uses Accept edits where this computer cannot run Auto": "អនុញ្ញាតការកែ និងពាក្យបញ្ជាដែលមានសុវត្ថិភាព; សួរមុនអ្វីដែលមិនអាចត្រឡប់វិញបាន។ ប្រើ ទទួលការកែ នៅពេលកុំព្យូទ័រនេះមិនអាចរត់ ស្វ័យប្រវត្តិ",
+ "Plans carefully before it does anything": "រៀបផែនការយ៉ាងប្រុងប្រយ័ត្ន មុនពេលធ្វើអ្វីមួយ"
 }

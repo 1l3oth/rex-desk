@@ -55,7 +55,8 @@ export class AcpClient extends LineRpcClient {
 
 // Rex Desk's permission modes in Antigravity's words. Dangerous approves every tool call; the others are agy's own modes.
 export const antigravityMode = mode => ({ manual: 'default', acceptEdits: 'accept-edits', auto: 'auto', plan: 'plan' })[mode] || '';
-const thought = effort => effort ? (['xhigh', 'max'].includes(effort) ? 'high' : effort) : '';
+// agy's thinking levels are low, medium, high and xhigh ("Extra"); Max, which only Claude has, asks for agy's highest.
+const thought = effort => effort === 'max' ? 'xhigh' : effort || '';
 const resultText = output => typeof output === 'string' ? output : output?.output ?? (output && Object.keys(output).length ? JSON.stringify(output) : '');
 
 // No mode set means Dangerous, the mode Rex Desk agents start with, the same as for Claude.
@@ -125,7 +126,8 @@ export class AntigravityRunner {
       const base = { cwd: this.cwd, mcpServers: [], ...(extra.length ? { additionalDirectories: extra } : {}) };
       let session;
       if (this.run.sessionId) session = await this.client.request('session/resume', { ...base, sessionId: this.run.sessionId }).catch(() => null);
-      this.sessionId = session ? this.run.sessionId : (await Promise.race([this.client.request('session/new', base), broken])).sessionId;
+      // agy can answer a resume with a session id of its own; the turn goes to that one, or its words would be filtered out.
+      this.sessionId = session ? session.sessionId || this.run.sessionId : (await Promise.race([this.client.request('session/new', base), broken])).sessionId;
       this.event('session', { sessionId: this.sessionId, apiKeySource: 'subscription' });
       const set = (configId, value) => value ? this.client.request('session/set_config_option', { sessionId: this.sessionId, configId, value }) : null;
       await set('model', this.model);
@@ -173,8 +175,10 @@ export async function antigravityModels({ env = process.env, cwd, clientFactory 
   try {
     await client.open();
     const session = await client.request('session/new', { cwd: cwd || os.homedir(), mcpServers: [] });
-    const options = session.configOptions?.find(item => item.id === 'model')?.options || [];
-    return options.map(item => ({ id: item.value, label: item.name || item.value, hint: item.description || '', efforts: ['low', 'medium', 'high'] }));
+    const option = id => session.configOptions?.find(item => item.id === id)?.options || [];
+    // The thinking levels agy offers (Low to Extra), so the effort picker shows exactly those.
+    const efforts = option('thought_level').map(item => item.value).filter(value => ['low', 'medium', 'high', 'xhigh'].includes(value));
+    return option('model').map(item => ({ id: item.value, label: item.name || item.value, hint: item.description || '', efforts: efforts.length ? efforts : ['low', 'medium', 'high'] }));
   } finally { client.close(); }
 }
 

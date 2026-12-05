@@ -36,8 +36,11 @@ function choicesFor(ctx, provider) {
   if (provider !== LOCAL && provider !== 'claude') return all.providers?.[provider] || all;
   const claude = all.providers?.claude || all, local = provider === LOCAL;
   const models = claude.models.filter(item => isLocalId(item.id) === local);
+  // A model on this computer is talked to directly (light mode, the default): it has no effort levels and no permission
+  // modes, as it only gets Rex Desk's own tools, so neither picker shows. With light mode off Claude Code runs it, with its modes.
+  const own = local ? { efforts: [], modes: ctx.ui.snap?.config?.localLight === false ? claude.modes : [] } : {};
   // No model on this computer yet: say where to get one instead of an empty list.
-  return { ...claude, models: models.length || !local ? models : [{ id: '', label: t('No models yet'), hint: t('Open Settings, Local AI, and press Set up: it installs Ollama and a starter model.'), disabled: true }] };
+  return { ...claude, ...own, models: models.length || !local ? models : [{ id: '', label: t('No models yet'), hint: t('Open Settings, Local AI, and press Set up: it installs Ollama and a starter model.'), disabled: true }] };
 }
 // The effort levels of the model shown: a Codex model lists its own (one has Max, another stops at Extra high); otherwise the AI's.
 const effortsOf = (choices, model) => { const own = choices.models.find(item => item.id === model)?.efforts; return own?.length ? choices.efforts.filter(id => own.includes(id)).concat(own.filter(id => !choices.efforts.includes(id))) : choices.efforts; };
@@ -69,7 +72,8 @@ export function pickedOptions(ctx) {
 // pick made Gemini, picked in one chat, show and go out in every other chat until a reload (L111).
 function optionPickers(ctx) {
   const now = currentOptions(ctx), choices = choicesFor(ctx, now.provider);
-  const select = (id, label, items, value) => pickerHtml(ctx, { id, label, compact: true, value, remember: false, items: items.map(item => ({ value: item.id, label: item.label, hint: item.hint, disabled: item.disabled })) });
+  // A picker the AI has no choices for is left out (an empty spot stays, so switching the AI back can put it in again).
+  const select = (id, label, items, value) => !items.length ? `<span data-pick="${id}" hidden></span>` : pickerHtml(ctx, { id, label, compact: true, value, remember: false, items: items.map(item => ({ value: item.id, label: item.label, hint: item.hint, disabled: item.disabled })) });
   // Each AI's modes in its own words (Codex: Workspace, Auto-review, Read only, Full access), never Claude's names on another AI.
   const modes = choices.modes.map(item => ({ ...item, label: t(item.label), hint: item.hint ? t(item.hint) : MODE_HINT[item.id] }));
   return `${select('opt-provider', 'AI', [{ id: 'claude', label: t('Claude Code'), hint: t('Your Claude plan') }, { id: 'codex', label: t('Codex'), hint: t('Your ChatGPT plan') }, { id: 'gemini', label: t('Gemini'), hint: t('Your Google account, through Antigravity') }, { id: 'openrouter', label: t('OpenRouter'), hint: t('Your OpenRouter key, any model it offers') }, { id: LOCAL, label: t('Local AI'), hint: t('A model on this computer: free and private, no account needed') }], now.provider)}${select('opt-model', t('Model'), choices.models, now.model)}${select('opt-effort', t('Effort'), effortsOf(choices, now.model).map(id => ({ id, label: EFFORT_LABEL[id] || id, hint: EFFORT_HINT[id] })), now.effort)}${select('opt-mode', t('Mode'), modes, now.permissionMode)}`;
