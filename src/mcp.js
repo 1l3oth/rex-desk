@@ -189,6 +189,13 @@ export function createMcp(desk, scope) {
   tool('desk_task_notes', 'Keep the short live notes of the work you are on: rewrite them after each step or decision (they replace the old ones). A fresh start reads only these and git, so the next step must be clear from them alone. No secrets.',
     { goal: z.string().min(1).max(600), done: z.array(z.string().max(300)).max(30).default([]), decisions: z.array(z.string().max(300)).max(20).default([]).describe('Each with why.'), next: z.string().min(1).max(600).describe('The one concrete next step.'), files: z.array(z.string().max(300)).max(30).default([]), taskId: z.string().optional().describe('Task id or number, when the work is for one.'), runId: z.string().optional() },
     input => desk.saveWorkNotes(resolveRun(input.runId), withTask(input)));
+  tool('desk_wait', 'Before you end a turn on something that is still running (a GitHub Actions run or build, a background command, a test run), name it here and end your turn: Rex Desk watches it and starts your next turn with the result when it ends, or when the time limit runs out. Never end a turn on "I will report back" without it.',
+    { kind: z.enum(['ci', 'process', 'file']).describe('ci: a GitHub Actions run or build. process: a process id. file: a file a background command writes when it ends.'),
+      id: z.string().min(1).max(500).describe('ci: the run number (like 47505979805). process: its pid. file: its full path.'),
+      repo: z.string().max(200).optional().describe('ci only: owner/name, when the run is not in the repository of your working folder.'),
+      minutes: z.number().int().min(1).max(360).default(60).describe('Time limit; you are woken when it runs out even if it has not ended.'),
+      note: z.string().max(300).optional().describe('What you do once it ends, in a few words.'), runId: z.string().optional() },
+    input => desk.waits.add(resolveRun(input.runId), input));
   tool('desk_categorize', 'Set an issue category after analysis. Does not change the source tracker.', { taskId: z.string(), category: z.string().min(1).max(80) }, ({ taskId: ref, category }) => {
     desk.authorize(scope, null, { coordinator: true }); const taskId = taskRef(ref), task = desk.task(taskId);
     desk.store.put('task', taskId, { ...task, category }); return { updated: true };
