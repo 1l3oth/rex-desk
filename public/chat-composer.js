@@ -64,14 +64,18 @@ const SENT_PICK_MS = 120000;
 function settledPick(ctx, run) {
   const key = ctx.draftKey(), mine = ctx.ui.composerPick?.[key]; if (!mine) return {};
   if (!mine.sentAt || !run) return mine;
-  const landed = ['model', 'effort', 'permissionMode'].every(field => !mine[field] || run[field] === mine[field]);
-  if (!landed && Date.now() - mine.sentAt < SENT_PICK_MS) return mine;
+  // It gives way once the chat took it, or once the chat changed at all since the send (another device picked after it).
+  const fields = ['model', 'effort', 'permissionMode'], landed = fields.every(field => !mine[field] || run[field] === mine[field]);
+  const moved = fields.some(field => (run[field] || '') !== (mine.before?.[field] || ''));
+  if (!landed && !moved && Date.now() - mine.sentAt < SENT_PICK_MS) return mine;
   delete ctx.ui.composerPick[key]; delete ctx.ui.modelPick?.[key];
   return {};
 }
 // Called once a message went out: what was picked for this chat is now the chat's own and gives way to it (settledPick).
-export function pickSent(ctx, key) {
-  const mine = ctx.ui.composerPick?.[key]; if (mine) ctx.ui.composerPick[key] = { ...mine, sentAt: Date.now() };
+// before: what the chat ran on when it was sent, so a later change from anywhere is seen.
+export function pickSent(ctx, key, run) {
+  const mine = ctx.ui.composerPick?.[key]; if (!mine) return;
+  ctx.ui.composerPick[key] = { ...mine, sentAt: Date.now(), before: { model: run?.model || '', effort: run?.effort || '', permissionMode: run?.permissionMode || '' } };
 }
 export function pickedOptions(ctx) {
   const read = id => document.getElementById(id)?.value || '';

@@ -853,7 +853,7 @@ async function send() {
         else if (workingStates.includes(run.state)) await api(`/runs/${run.id}/say`, { method: 'POST', data: { text, ...picked } });
         else await api(`/runs/${run.id}/resume`, { method: 'POST', data: { prompt: text, ...picked } });
       } catch (error) { ui.outbox.set(run.id, (ui.outbox.get(run.id) || []).filter(item => item !== away)); box.value = typed; throw error; }
-      away.sent = true; pickSent(ctx, draftKey());
+      away.sent = true; pickSent(ctx, draftKey(), run);
     }
     if ((type === 'main' || type === 'run') && typed) lastSent.set(draftKey(), typed);
     box.value = ''; box.style.height = ''; ui.drafts.delete(draftKey()); ui.attachments = []; redrawAttachments(ctx); await refresh();
