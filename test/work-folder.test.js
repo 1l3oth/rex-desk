@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { workFolder, runtimeFolder } from '../src/work-folder.js';
 import { WORKTREE_RULE } from '../src/coordinator.js';
@@ -48,4 +49,8 @@ test('an agent\'s temp folder is never C:\'s temp: a work folder that cannot be 
   const blocked = path.join(temporary('blocked'), 'site'); writeFileSync(`${blocked}-work`, 'a file where the folder should be');
   assert.throws(() => desk.workTemp(blocked), /could not make the agent's work folder/);
   await desk.shutdown(); store.close();
+});
+
+test('a project named by its short Windows path finds its own work folder when git gives the long one (CI temp folders)', { skip: process.platform !== 'win32' || !existsSync('C:\PROGRA~1') }, () => {
+  assert.equal(workFolder('C:\Program Files', 'D:\data', [{ path: 'C:\PROGRA~1', workFolder: 'D:\chosen-work' }]), path.resolve('D:\chosen-work'));
 });

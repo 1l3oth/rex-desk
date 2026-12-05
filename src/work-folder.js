@@ -2,10 +2,14 @@
 // on the project's own drive (D:\dev\products\rex-desk -> D:\dev\products\rex-desk-work), never on drive C: by default.
 // Agents without a project use a work folder inside Rex Desk's data folder.
 import path from 'node:path';
+import { realpathSync } from 'node:fs';
 import { freeBytes } from './disk.js';
 
 // Inside it: worktrees<task>, runtime, runs, tmp and test-data. A project may name its own work folder (Settings, Projects).
-const same = (a, b) => process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+// The real name of a folder: git gives a long Windows path where a temp folder can be a short one (C:\Users\RUNNER~1), so
+// both sides are compared by their real names; a folder that does not exist yet is compared as written.
+const real = folder => { try { return realpathSync.native(folder); } catch { return folder; } };
+const same = (a, b) => { const left = real(a), right = real(b); return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right; };
 export function workFolder(project, dataDirectory, repositories = []) {
   const chosen = project && repositories.find(item => item?.workFolder && item.path && same(path.resolve(item.path), path.resolve(project)));
   if (chosen) return path.resolve(chosen.workFolder);
