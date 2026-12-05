@@ -93,7 +93,7 @@ import { BackoffPoll } from './poll-backoff.js';
 import { accountSignIn, accountDatabase, accountMe, accountReachable, accountRevokeAll, billingCheckout, billingPortal, billingPack, billingDetails, ACCOUNT_API } from './rexdesk-account.js';
 import { createSurvey } from './survey.js';
 import { bridge } from './local-ai.js';
-import { marketList, setToolOff } from './market.js';
+import { marketList, setToolOff, setItemTeam, setHookTeam, addTeamHook, removeTeamHook, placeInstalled, HOOK_EVENTS_OK } from './market.js';
 import { devSkipSetup } from './dev-setup.js';
 
 const exec = promisify(execFile);
@@ -1046,6 +1046,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       // Market: everything agents can use here, and a per-agent switch for each (on by default).
       if (url.pathname === '/api/market' && request.method === 'GET') return json(response, 200, marketList(desk));
       if (url.pathname === '/api/market/switch' && request.method === 'POST') { const input = await body(request); setToolOff(store, String(input.agent || ''), String(input.key || ''), input.on === false); return json(response, 200, marketList(desk)); }
+      // All teams ('') or only one team, for an installed item (L434). A hook moves between the shared settings and the team's own list.
+      if (url.pathname === '/api/market/team' && request.method === 'POST') { const input = await body(request), key = String(input.key || ''), team = String(input.team || ''); if (key.startsWith('hook:')) setHookTeam(desk, key.slice(5), team); else setItemTeam(store, key, team); return json(response, 200, marketList(desk)); }
       if (url.pathname === '/api/agents/login' && request.method === 'POST') { const input = await body(request); return json(response, 200, desk.agents.login(aiProvider(input.provider || 'claude'), String(input.profile || ''), { background: input.background === true })); }
       if (url.pathname === '/api/agents/login' && request.method === 'GET') return json(response, 200, desk.agents.loginJob(aiProvider(url.searchParams.get('provider') || 'claude')));
       // The code the sign-in page shows goes to the hidden first-run sign-in (never kept or logged); Cancel stops that sign-in.
@@ -1150,8 +1152,12 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const input = await body(request), what = String(input.what || '');
         const result = what === 'install' ? await desk.toolbox.install(input.text) : what === 'add-server' ? await desk.toolbox.addServer(input) : what === 'remove-server' ? await desk.toolbox.removeServer(input.name)
           : what === 'add-skill' ? await desk.toolbox.addSkill(input.source) : what === 'remove-skill' ? desk.toolbox.removeSkill(input.name) : what === 'remove-command' ? desk.toolbox.removeCommand(input.name)
-          : what === 'add-skill-file' ? desk.toolbox.addSkillFile(input) : what === 'add-command' ? desk.toolbox.addCommand(input) : what === 'add-hook' ? desk.toolbox.addHook(input) : what === 'remove-hook' ? desk.toolbox.removeHook(input.name) : null;
+          : what === 'add-skill-file' ? desk.toolbox.addSkillFile(input) : what === 'add-command' ? desk.toolbox.addCommand(input)
+          : what === 'add-hook' ? (input.team ? (HOOK_EVENTS_OK.includes(input.event) ? addTeamHook(store, input) : null) : desk.toolbox.addHook(input))
+          : what === 'remove-hook' ? (String(input.name || '').startsWith('team:') ? removeTeamHook(store, input.name) : desk.toolbox.removeHook(input.name)) : null;
         if (!result) return json(response, 400, { error: 'Unknown change.' });
+        // Installed for one team (L434): what it added is kept for that team.
+        if (input.team) placeInstalled(store, what, result, input.team);
         return json(response, 200, { ...result, ...(await desk.toolbox.overview()) });
       }
       if (url.pathname === '/api/setup-prompt' && request.method === 'POST') {

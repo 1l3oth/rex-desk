@@ -233,9 +233,9 @@ test('the Market page opens from the sidebar, lists what agents can use, and Set
     await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
     await page.evaluate(() => document.querySelector('[data-open="market"]').click()); await page.waitForTimeout(600);
     await page.waitForTimeout(1200);
-    assert.ok(await page.locator('.page.mk .mk-row').count() >= 1, 'rows once loaded (Rex Desk itself at least)');
-    assert.equal(await page.locator('.page.mk .mk-bar + .mk-seg button').count(), 6, 'All, MCP, API, Skills, Commands, Hooks');
-    assert.ok(await page.locator('.page.mk .mk-row .mk-tag').count() >= 1, 'every row says what it is');
+    assert.ok(await page.locator('.page.mk .mk-card').count() >= 1, 'cards once loaded (Rex Desk itself at least)');
+    assert.equal(await page.locator('.page.mk .mk-filters .mk-seg button').count(), 7, 'All, Team packs, Skills, Commands, Hooks, MCP, API');
+    assert.ok(await page.locator('.page.mk .mk-card .mk-tag').count() >= 1, 'every card says what it is');
     await page.evaluate(() => { document.querySelector('[data-action="profile-toggle"]')?.click(); document.querySelector('[data-action="settings-open"]')?.click(); }); await page.waitForTimeout(600);
     assert.equal(await page.locator('[data-st-section="tools"]').count(), 0, 'no Tools and skills section in Settings');
   } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ } }

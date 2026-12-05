@@ -222,7 +222,7 @@ export class ClaudeRunner {
       disallowedTools: [...(this.run?.locked ? ['AskUserQuestion', 'Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Agent', 'Task', 'Skill', 'Workflow'] : ['AskUserQuestion']), ...(this.mcpOff || []).filter(name => /^[\w-]+$/.test(name)).map(name => `mcp__${name}`)],
       additionalDirectories: this.run?.locked ? [] : [this.artifactDirectory, this.uploadsDirectory, this.projectDirectory].filter(Boolean),
       settingSources: this.run?.locked ? [] : ['user', 'project', 'local'],
-      settings: COST_SETTINGS,
+      settings: this.teamHooks && !this.run?.locked ? { ...COST_SETTINGS, hooks: this.teamHooks } : COST_SETTINGS,
       // Through the toolbox (desk_find, desk_run) the agent reaches every skill on demand, so none is listed up front.
       ...(this.gateway ? { skills: [] } : {}),
       hooks: {

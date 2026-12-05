@@ -43,7 +43,7 @@ import { Evidence } from './browser.js';
 import { Monitor } from './monitor.js';
 import { Files } from './files.js';
 import { agentTools } from './agent-tools.js';
-import { toolsOff, runAgentId, filterInventory, filterSlash } from './market.js';
+import { toolsOff, runAgentId, filterInventory, filterSlash, hooksForAgent } from './market.js';
 import { randomUUID } from 'node:crypto';
 import { issueBranch, uniqueBranch, provisionalTitle } from './branches.js';
 import { effectiveRepository } from './project-detect.js';
@@ -183,6 +183,12 @@ export function skillCall(text, tools = null) {
   }
   // A skill: named exactly as the agent's Skill tool lists it (a plugin's skills carry the plugin name).
   const skill = tools?.skills?.find(item => item.name.toLowerCase() === lower) || tools?.skills?.find(item => item.name.toLowerCase().endsWith(`:${lower}`));
+  // Codex, Gemini and local agents have no Skill tool: they load a skill through Rex Desk's own tool server (L434).
+  const native = !tools?.provider || ['claude', 'openrouter'].includes(tools.provider);
+  if (skill && !native) return `The person ran the /${name} skill${args ? ` with: ${args}` : ''}.
+Load it now with desk_run (use "skill:${skill.name}"), take what they wrote as its arguments, and follow its instructions instead of your usual way of answering.`;
+  if (!skill && !native) return `The person ran /${name}${args ? ` with: ${args}` : ''}.
+Run it now: find it with desk_find ("${name}"), load the skill with desk_run (use "skill:${name}") and follow its instructions. If there is none by that name, say so in one line.`;
   if (skill) return `The person ran the /${name} skill${args ? ` with: ${args}` : ''}.\nLoad it now with the Skill tool (skill "${skill.name}"), pass what they wrote as its arguments, and follow its instructions instead of your usual way of answering.`;
   return `The person ran /${name}${args ? ` with: ${args}` : ''}.\nRun it now: if a skill has that name, use the Skill tool (skill "${name}", or its plugin name such as "pstack:${name}"). If not, it is a slash command: find ${name}.md in ~/.claude/commands, the project's .claude/commands or the project's command folder, and do what it says, with what they wrote as its $ARGUMENTS. Follow its own instructions instead of your usual way of answering.`;
 }
@@ -1232,6 +1238,8 @@ export class Desk {
         sourcePath: this.store.config().repositories.find(item => item.id === run.repositoryId)?.path,
         // MCP servers switched off for this agent on the Market page are blocked in its session too.
         mcpOff: [...toolsOff(this.store, runAgentId(run))].filter(key => key.startsWith('mcp:')).map(key => key.slice(4)),
+        // Hooks kept for this agent's team on the Market page (L434) go into its Claude Code session only.
+        teamHooks: hooksForAgent(this.store, runAgentId(run)),
         mcpUrl: this.mcpUrl, model: run.modelFallback ? (run.provider === 'codex' || run.provider === 'gemini' || run.provider === 'openrouter' ? modelList(this.store, run.provider)[0]?.id : undefined) : run.model || (this.saverModel(run) || modelName(run.provider, this.store.config().models[run.provider])), controller, signal: controller.signal, agentEnv, javaEnv: this.javaEnv(run),
         artifactDirectory: this.evidence.directory(runId),
         ask: request => this.ask(runId, request), // withId: the runner (Codex, an agent's own process) acknowledges or gives back this hand-over with its handover; others
@@ -2866,7 +2874,8 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
   slashTools(run) {
     const agentId = run.specialistId || (run.roomAgent && run.roomAgent !== 'main' ? run.roomAgent : '');
     const agent = agentId ? this.store.get('specialist', agentId) : null;
-    try { return filterSlash(agentTools({ profile: this.accountFor(run) || agent?.profile || this.agents.selected(run.provider || 'claude') || '', projectPath: this.specialists.folder(agent) || [run.projectPath].find(folder => folder && existsSync(folder)) || '' }), toolsOff(this.store, runAgentId(run))); } catch { return null; }
+    // provider: a Codex, Gemini or local agent is told to load skills with desk_run (skillCall, L434).
+    try { const tools = filterSlash(agentTools({ profile: this.accountFor(run) || agent?.profile || this.agents.selected(run.provider || 'claude') || '', projectPath: this.specialists.folder(agent) || [run.projectPath].find(folder => folder && existsSync(folder)) || '' }), toolsOff(this.store, runAgentId(run))); return tools ? { ...tools, provider: run.provider || 'claude' } : tools; } catch { return null; }
   }
   // The usage of each signed-in account: the share of its 5-hour and weekly limits used, and when each resets. Claude Code and
   // Codex report it while they work, so it is as fresh as the account's last turn. Kept per account, never the sign-in itself.

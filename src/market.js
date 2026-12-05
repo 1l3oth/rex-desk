@@ -2,7 +2,9 @@
 // per agent. Everything is on by default; an agent's record keeps only what is switched off (toolsOff: ["skill:x", "mcp:y"]),
 // and that list is filtered out of its start prompt, its / menu, desk_find and desk_run, and (for MCP) its Claude Code session.
 import { readdirSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { agentTools } from './agent-tools.js';
+import { HOOK_EVENTS } from './toolbox.js';
 import { connections, connector } from './connectors.js';
 import { loadCatalog } from './connector-catalog.js';
 import { ORBIT_URL } from './orbit.js';
@@ -13,10 +15,102 @@ export const toolKey = (kind, name) => `${kind}:${name}`;
 // The agent behind a run: a specialist, the room agent it speaks for, or Rex Agent.
 export const runAgentId = run => run ? run.specialistId || run.roomAgent || (run.main || run.role === 'coordinator' ? 'main' : '') : '';
 
+// Where each item is on (L434): absent means all teams; a team slug means only the agents of that team. A team is the agents
+// that work on one project. Kept in this computer's settings, like the items themselves.
+export const itemTeams = store => Object.fromEntries(store.list('marketteam').filter(item => item?.key && item.team).map(item => [item.key, item.team]));
+export const teamOf = (store, agentId) => String((agentId && store.get('specialist', agentId)?.projectSlug) || '').toLowerCase();
+
+// What is off for one agent: what it switched off itself, and every item kept for another team.
 export function toolsOff(store, agentId) {
   const record = agentId ? store.get('specialist', agentId) : null;
-  return new Set(Array.isArray(record?.toolsOff) ? record.toolsOff.map(String) : []);
+  const off = new Set(Array.isArray(record?.toolsOff) ? record.toolsOff.map(String) : []);
+  const team = teamOf(store, agentId);
+  for (const [key, only] of Object.entries(itemTeams(store))) if (only && only !== team) off.add(key);
+  return off;
 }
+
+// "All teams" ('') or "Only <team>" for one item. Rex Desk itself is always on everywhere.
+export function setItemTeam(store, key, team = '') {
+  const [kind, ...rest] = String(key || '').split(':');
+  if (!TOOL_KINDS.includes(kind) || !rest.join(':')) throw new Error('Unknown tool.');
+  if (key === 'mcp:rex_desk') throw new Error('Rex Desk itself is always on.');
+  const slug = String(team || '').trim().toLowerCase();
+  if (slug && !/^[\w.-]{1,80}$/.test(slug)) throw new Error('Unknown team.');
+  if (slug) store.put('marketteam', key, { key, team: slug }); else store.delete('marketteam', key);
+  const teams = itemTeams(store);
+  return teams;
+}
+
+// Hooks kept for one team (L434) are not in Claude Code's shared settings file: each of that team's Claude Code sessions gets them.
+export const teamHookList = store => store.list('teamhook').filter(hook => hook?.event && hook.command && hook.team);
+export function hooksForAgent(store, agentId) {
+  const team = teamOf(store, agentId), out = {};
+  if (!team) return null;
+  for (const hook of teamHookList(store).filter(item => item.team === team)) (out[hook.event] ||= []).push({ ...(hook.matcher ? { matcher: hook.matcher } : {}), hooks: [{ type: 'command', command: hook.command }] });
+  return Object.keys(out).length ? out : null;
+}
+
+// A hook moves between Claude Code's shared settings file (all teams) and Rex Desk's own list for one team.
+export function setHookTeam(desk, id, team = '') {
+  const store = desk.store, slug = String(team || '').trim().toLowerCase(), ref = String(id || '');
+  if (slug && !/^[\w.-]{1,80}$/.test(slug)) throw new Error('Unknown team.');
+  if (ref.startsWith('team:')) {
+    const record = store.get('teamhook', ref.slice(5)); if (!record) throw new Error('That hook is gone. Open Market again.');
+    if (slug) { store.put('teamhook', record.id, { ...record, team: slug }); return { moved: slug }; }
+    desk.toolbox.addHook({ event: record.event, matcher: record.matcher || '', command: record.command }); store.delete('teamhook', record.id); return { moved: '' };
+  }
+  if (!slug) return { moved: '' };
+  const hook = (desk.toolbox.listHooks?.() || []).find(item => item.id === ref); if (!hook) throw new Error('The hooks changed since this list was shown. Open Market again.');
+  if (!hook.full) throw new Error('Only a hook that runs a command can be kept for one team.');
+  desk.toolbox.removeHook(ref);
+  const key = randomUUID(); store.put('teamhook', key, { id: key, event: hook.event, matcher: hook.matcher || '', command: hook.full, team: slug });
+  return { moved: slug };
+}
+export function removeTeamHook(store, id) { const key = String(id || '').replace(/^team:/, ''); if (!store.get('teamhook', key)) throw new Error('No such hook.'); store.delete('teamhook', key); return { removed: key }; }
+
+// A new hook for one team goes straight to that team's list, never into the shared settings file.
+export const HOOK_EVENTS_OK = HOOK_EVENTS;
+export function addTeamHook(store, { event, matcher = '', command, team }) {
+  if (!HOOK_EVENTS.includes(event)) throw new Error('Pick when the hook runs.');
+  const line = String(command || '').trim(), slug = String(team || '').trim().toLowerCase();
+  if (!line) throw new Error('Give the command the hook runs.');
+  if (!/^[\w.-]{1,80}$/.test(slug)) throw new Error('Unknown team.');
+  const key = randomUUID(); store.put('teamhook', key, { id: key, event, matcher: String(matcher || '').trim(), command: line, team: slug });
+  return { added: event };
+}
+// After an install for one team: every item it added is kept for that team.
+export function placeInstalled(store, what, result, team) {
+  const slug = String(team || '').trim().toLowerCase(); if (!slug || !result) return [];
+  const keys = what === 'install' && result.kind === 'skill' ? (result.skills || []).map(name => toolKey('skill', name))
+    : what === 'install' ? (result.check || []).filter(item => item.ok !== false || item.tools).map(item => toolKey('mcp', item.name))
+    : what === 'add-skill-file' ? [toolKey('skill', result.added)] : what === 'add-command' ? [toolKey('command', String(result.added || '').replace(/^\//, ''))] : [];
+  for (const key of keys.filter(key => !key.endsWith(':'))) setItemTeam(store, key, slug);
+  return keys;
+}
+
+// Which AIs can use each kind. Claude Code and OpenRouter (which runs through Claude Code) read them natively; Codex, Gemini and
+// local agents reach skills, MCP servers and connectors through Rex Desk's own tool server (desk_find, desk_run), and Rex Desk
+// expands a / command itself for every AI. Hooks are a Claude Code feature only.
+export const AI_ALL = ['claude', 'openrouter', 'codex', 'gemini', 'local'];
+export const worksWith = kind => (kind === 'hook' ? ['claude', 'openrouter'] : AI_ALL);
+
+// Ready-made skills that install with one click from their public source (the same "npx skills add" line a person would paste).
+export const SKILL_PICKS = [
+  ['pdf', 'Read, fill, split and merge PDF files'],
+  ['docx', 'Create and edit Word documents'],
+  ['xlsx', 'Build and edit Excel spreadsheets with formulas'],
+  ['pptx', 'Make and edit slide decks'],
+  ['frontend-design', 'Design polished web pages and app screens'],
+  ['webapp-testing', 'Test a web app in a real browser'],
+  ['mcp-builder', 'Build a new MCP server step by step'],
+  ['skill-creator', 'Write a new skill of your own'],
+  ['doc-coauthoring', 'Write a document together, section by section'],
+].map(([name, description]) => ({ kind: 'skill', name, description, install: `npx skills add anthropics/skills --skill ${name}` }));
+
+// Team packs: ready-made AI teams (agents and roles, a playbook, skills and setup) that only Rex Desk publishes. A slot for now.
+export const TEAM_PACKS = [{ kind: 'pack', name: 'Web app team', description: 'A planner, a builder and a tester that ship a web app feature together',
+  agents: [['Planner', 'Turns a request into small tasks'], ['Builder', 'Writes the code and its tests'], ['Tester', 'Checks it in a real browser']],
+  playbook: ['Plan', 'Build', 'Test', 'Review', 'Ship'], skills: ['frontend-design', 'webapp-testing'], setup: 'Pick the folder it works in, and the team is ready.', soon: true }];
 
 export function setToolOff(store, agentId, key, off) {
   const record = store.get('specialist', agentId);
@@ -92,9 +186,24 @@ export function marketList(desk) {
   let catalog = []; try { catalog = loadCatalog().items; } catch { /* no catalog */ }
   const remote = catalog.filter(item => ['flow-mcp', 'morningmate-mcp'].includes(item.id) && !servers[item.id])
     .map(item => ({ kind: 'mcp', name: item.name, description: item.connect.url, remote: item.id, fixed: true }));
-  const hooks = (desk.toolbox.listHooks?.() || []).map(hook => ({ kind: 'hook', name: hook.matcher ? `${hook.event} · ${hook.matcher}` : hook.event, description: hook.command, id: hook.id, fixed: true }));
-  const main = desk.store.get('specialist', 'main');
-  const agents = [...(main ? [{ id: 'main', name: main.name || 'Rex Agent' }] : []), ...desk.specialists.list().map(agent => ({ id: agent.id, name: agent.name }))]
+  const hookName = hook => hook.matcher ? `${hook.event} · ${hook.matcher}` : hook.event;
+  const hooks = [...(desk.toolbox.listHooks?.() || []).map(hook => ({ kind: 'hook', name: hookName(hook), description: hook.command, id: hook.id })),
+    ...teamHookList(desk.store).map(hook => ({ kind: 'hook', name: hookName(hook), description: hook.command, id: `team:${hook.id}`, team: hook.team }))];
+  const main = desk.store.get('specialist', 'main'), specialists = desk.specialists.list();
+  const agents = [...(main ? [{ id: 'main', name: main.name || 'Rex Agent' }] : []), ...specialists.map(agent => ({ id: agent.id, name: agent.name }))]
     .map(agent => ({ ...agent, off: [...toolsOff(desk.store, agent.id)] }));
-  return { items: [...items, ...orbit, ...remote, ...hooks, ...connectorsList], agents, computer: desk.toolbox.computer?.() || '' };
+  // Teams: the agents of one project. Named after the project, and counted by how many agents are in each.
+  let projects = []; try { projects = desk.memory?.list?.() || []; } catch { /* no memory */ }
+  const slugs = [...new Set([...specialists.map(agent => String(agent.projectSlug || '').toLowerCase()), ...Object.values(itemTeams(desk.store))].filter(Boolean))];
+  const teams = slugs.map(slug => ({ id: slug, name: projects.find(item => String(item.slug).toLowerCase() === slug)?.name || slug, agents: specialists.filter(agent => String(agent.projectSlug || '').toLowerCase() === slug).length }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const scoped = itemTeams(desk.store), placed = item => (item.fixed || item.kind === 'connector' ? item : { ...item, team: item.team ?? scoped[`${item.kind}:${item.kind === 'hook' ? item.id : item.name}`] ?? '' });
+  const installed = [...items, ...orbit, ...remote, ...hooks, ...connectorsList].map(item => ({ ...placed(item), ai: worksWith(item.kind) }));
+  // To get: the ready-made skills not on this computer yet, and the apps of the connector catalog not connected yet.
+  const have = new Set(installed.map(item => `${item.kind}:${String(item.name).toLowerCase()}`));
+  const picks = SKILL_PICKS.filter(item => !have.has(`skill:${item.name}`)).map(item => ({ ...item, ai: worksWith('skill') }));
+  const taken = new Set([...linked.map(item => item.connectorId), ...Object.keys(servers).map(name => name.toLowerCase()), ...remote.map(item => item.remote), 'orbit', 'flow', 'morningmate', 'flow-mcp', 'morningmate-mcp']);
+  const apps = catalog.filter(item => !taken.has(item.id) && !taken.has(String(item.name || '').toLowerCase()) && item.phase === 1)
+    .map(item => ({ kind: /mcp/.test(item.connect?.kind || '') ? 'mcp' : 'connector', name: item.name, description: '', group: item.group || '', icon: item.icon || '', app: item.id, ai: AI_ALL }));
+  return { items: installed, picks: [...picks, ...apps], packs: TEAM_PACKS, teams, agents, computer: desk.toolbox.computer?.() || '' };
 }

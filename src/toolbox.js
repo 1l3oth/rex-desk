@@ -361,7 +361,7 @@ export class Toolbox {
   listHooks() {
     let settings = {}; try { settings = this.readSettings(); } catch { return []; }
     const print = hooksPrint(settings);
-    return Object.entries(settings.hooks || {}).flatMap(([event, groups]) => (Array.isArray(groups) ? groups : []).flatMap((group, at) => (group?.hooks || []).map((hook, index) => ({ id: `${event}:${at}:${index}:${print}`, event, matcher: group.matcher || '', command: String(hook.command || hook.url || hook.prompt || '').slice(0, 200) }))));
+    return Object.entries(settings.hooks || {}).flatMap(([event, groups]) => (Array.isArray(groups) ? groups : []).flatMap((group, at) => (group?.hooks || []).map((hook, index) => ({ id: `${event}:${at}:${index}:${print}`, event, matcher: group.matcher || '', command: String(hook.command || hook.url || hook.prompt || '').slice(0, 200), ...(hook.type === 'command' || hook.command ? { full: String(hook.command || '') } : {}) }))));
   }
   removeCommand(name) {
     const file = path.join(this.commandsHome, `${String(name).replace(/[^A-Za-z0-9_.-]/g, '')}.md`);

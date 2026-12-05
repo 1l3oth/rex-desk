@@ -9,7 +9,9 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 // The tools a local agent is given: knowing the agents, chats and tasks, the shared memory, acting for the person, and
 // handing real work on. Anything else (files, shells, browsers) is Claude Code's job.
 export const LIGHT_TOOLS = ['desk_specialists', 'desk_memory', 'desk_memory_note', 'desk_tasks', 'desk_task', 'desk_rooms_all', 'desk_room_history',
-  'desk_room_create', 'desk_room_say', 'desk_agent_say', 'desk_background', 'desk_learn_person', 'desk_report_to_orbit'];
+  'desk_room_create', 'desk_room_say', 'desk_agent_say', 'desk_background', 'desk_learn_person', 'desk_report_to_orbit',
+  // The Market's skills and MCP servers (L434): found and used through Rex Desk, like every other AI does.
+  'desk_find', 'desk_run'];
 const ROUNDS = 6, CONTEXT = 12288;
 
 export class LocalRunner {
