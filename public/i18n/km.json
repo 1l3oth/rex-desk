@@ -3154,7 +3154,8 @@
  "An agent is answering in it right now; it stops.": "ភ្នាក់ងារមួយកំពុងឆ្លើយក្នុងនោះឥឡូវនេះ ហើយវានឹងឈប់។",
  "It was used in the last day.": "វាត្រូវបានប្រើក្នុងមួយថ្ងៃចុងក្រោយ។",
  "Delete the group chat {0}?": "លុបការជជែកជាក្រុម {0}?",
- "Its {0} go for good, on all your devices. The agents in it stay.": "{0} របស់វានឹងបាត់ជារៀងរហូត លើឧបករណ៍ទាំងអស់របស់អ្នក។ ភ្នាក់ងារក្នុងនោះនៅដដែល។",
+ "Its 1 message goes for good, on all your devices. The agents in it stay.": "សារ ១ របស់វានឹងបាត់ជារៀងរហូត លើឧបករណ៍ទាំងអស់របស់អ្នក។ ភ្នាក់ងារក្នុងនោះនៅដដែល។",
+ "Its {0} messages go for good, on all your devices. The agents in it stay.": "សារ {0} របស់វានឹងបាត់ជារៀងរហូត លើឧបករណ៍ទាំងអស់របស់អ្នក។ ភ្នាក់ងារក្នុងនោះនៅដដែល។",
  "Delete group chat": "លុបការជជែកជាក្រុម",
  "Its messages go for good, on all your devices.": "សាររបស់វានឹងបាត់ជារៀងរហូត លើឧបករណ៍ទាំងអស់របស់អ្នក។",
  "Deleted {0}.": "បានលុប {0}។"

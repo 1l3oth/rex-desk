@@ -104,9 +104,8 @@ export function groupMenu(ctx, groupId, at) {
 
 // The words of the delete question, from what the room holds (server: rooms.deleteInfo). A room in use gets a plain warning.
 export function deleteRoomQuestion(info) {
-  const count = info.messages === 1 ? t('1 message') : t`${info.messages} messages`;
   const busy = info.live ? t('An agent is answering in it right now; it stops.') : info.inUse ? t('It was used in the last day.') : '';
-  return [t`Delete the group chat ${info.name}?`, [t`Its ${count} go for good, on all your devices. The agents in it stay.`, busy].filter(Boolean).join(' ')].join('\n\n');
+  return [t`Delete the group chat ${info.name}?`, [info.messages === 1 ? t('Its 1 message goes for good, on all your devices. The agents in it stay.') : t`Its ${info.messages} messages go for good, on all your devices. The agents in it stay.`, busy].filter(Boolean).join(' ')].join('\n\n');
 }
 // Deleting a group chat: asks first (naming what goes), then deletes it everywhere; an open one closes to Rex Agent.
 export async function deleteRoom(ctx, roomId) {
