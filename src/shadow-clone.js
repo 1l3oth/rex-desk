@@ -522,7 +522,10 @@ export class ShadowClones {
   }
   async sweepNow() {
     const removed = [], kept = [];
-    for (const clone of this.store.list('specialist').filter(item => item.shadowOf && this.here(item))) {
+    // Oldest clone first, so the one made first comes back first; the store lists them by their random ids.
+    const clones = this.store.list('specialist').filter(item => item.shadowOf && this.here(item))
+      .sort((left, right) => String(left.createdAt || '').localeCompare(String(right.createdAt || '')));
+    for (const clone of clones) {
       const task = clone.shadowTask ? this.store.get('task', clone.shadowTask) : null;
       if (task && task.status !== 'done') continue;
       if (this.store.list('run').some(run => run.specialistId === clone.id && ACTIVE.includes(run.state))) continue;
