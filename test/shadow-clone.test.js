@@ -84,6 +84,37 @@ test('the hard limits hold even with an OK: at most 3 clones per agent, 5 on the
   } finally { await done(desk); }
 });
 
+test('clone limits come from Settings > Agents: 3 and 5 by default, kept within 1 to 10 and 1 to 20, and a change counts on the next clone with no restart (L402)', async () => {
+  const { desk, agent, store } = setup();
+  try {
+    assert.deepEqual([store.config().clonesPerAgent, store.config().clonesOnComputer], [3, 5], 'defaults');
+    const save = values => store.saveConfig({ ...store.publicConfig(), ...values });
+    save({ clonesPerAgent: 10, clonesOnComputer: 20 });
+    assert.deepEqual([store.config().clonesPerAgent, store.config().clonesOnComputer], [10, 20], 'the highest values are kept');
+    for (const bad of [0, 11, 2.5, 'many', null]) {
+      save({ clonesPerAgent: bad, clonesOnComputer: bad === 11 ? 21 : bad });
+      assert.deepEqual([store.config().clonesPerAgent, store.config().clonesOnComputer], [3, 5], `${bad} falls back to the default`);
+    }
+    const tasks = [];
+    for (let index = 1; index <= 6; index++) tasks.push(await desk.localTasks.create({ title: `Fix bug number ${index}`, project: 'shop', assignee: agent.id }));
+    assert.equal((await desk.shadow.startMany(agent.id, tasks.slice(0, 4).map(task => task.id))).made.length, 3, '3 per agent by default');
+    save({ clonesPerAgent: 4 });
+    assert.equal(desk.snapshot().shadow.perAgent, 4, 'the screen sees the new value');
+    assert.equal((await desk.shadow.startMany(agent.id, [tasks[4].id])).made.length, 1, 'a 4th clone starts at once after raising Clones per agent');
+    const full = await desk.shadow.startMany(agent.id, [tasks[5].id]);
+    assert.equal(full.made.length, 0);
+    assert.match(full.waiting[0].why, /already has 4 clones.*Raise Clones per agent in Settings > Agents/, 'the refusal names the setting');
+    save({ clonesOnComputer: 4 });
+    const other = desk.specialists.create({ name: 'Second', projectSlug: 'shop' });
+    const extra = await desk.localTasks.create({ title: 'Fix the second bug', project: 'shop', assignee: other.id });
+    const crowded = await desk.shadow.startMany(other.id, [extra.id]);
+    assert.equal(crowded.made.length, 0, 'the computer limit holds for every agent');
+    assert.match(crowded.waiting[0].why, /4 clones are already working on this computer.*Raise Clones on this computer in Settings > Agents/);
+    save({ clonesOnComputer: 5 });
+    assert.equal((await desk.shadow.startMany(other.id, [extra.id])).made.length, 1, 'raising it lets the next clone start');
+  } finally { await done(desk); }
+});
+
 test('a manager proposes clones in Needs you with the cost; only the person\'s OK starts them (at most 3), a No starts none, and a worker agent cannot clone', async () => {
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js'), { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js'), { createMcp } = await import('../src/mcp.js');
   const { desk, agent, store } = setup();

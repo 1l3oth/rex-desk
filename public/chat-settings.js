@@ -224,6 +224,12 @@ export function openSettings(ctx, section = 'general', extra = {}) {
     }, 2000);
   };
   const check = (name, on, label, help = '') => `<label class="st-check"><input type="checkbox" name="${name}" ${on ? 'checked' : ''}><span><b>${label}</b>${help ? `<small>${help}</small>` : ''}</span></label>`;
+  // Shadow Clone limits (L402): two number boxes, and one note on memory and cost once either is above its default.
+  const cloneRaised = (perAgent, onComputer) => Number(perAgent) > 3 || Number(onComputer) > 5;
+  const cloneLimitsHtml = () => `<h3>${t`Shadow Clone`}</h3><p class="muted">${t`An agent can make copies of itself, one per task, so several tasks are worked at the same time.`}</p>
+      ${field(t('Clones per agent'), `<span class="st-unit">${input('clonesPerAgent', config().clonesPerAgent ?? 3, 'type="number" min="1" max="10" step="1"')}</span>`, t('How many copies one agent may run at once, from 1 to 10. 3 suits most computers.'))}
+      ${field(t('Clones on this computer'), `<span class="st-unit">${input('clonesOnComputer', config().clonesOnComputer ?? 5, 'type="number" min="1" max="20" step="1"')}</span>`, t('How many copies all your agents together may run on this computer at once, from 1 to 20. 5 suits most computers.'))}
+      <div class="st-note" data-clone-note ${cloneRaised(config().clonesPerAgent, config().clonesOnComputer) ? '' : 'hidden'}>${t`Each clone uses about as much memory and AI usage as one more agent. Raise these only on a strong computer and a plan with room to spare.`}</div>`;
   const input = (name, value, attrs = '') => `<input name="${name}" value="${esc(value ?? '')}" ${attrs}>`;
   // Flow, Morningmate and Orbit only matter once one is connected; until then their settings stay out of the way.
   const hasTracker = () => (config().sources || []).some(source => source.type === 'flow' || source.type === 'morningmate');
@@ -300,6 +306,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       ${check('saver', config().saver !== false, t('Save my Claude usage'), t('Room chat and Away mode check-ins run on Sonnet, which uses much less of your Claude plan. Code changes, personal chats and Rex Agent keep the model you chose. An agent with its own model always uses it.'))}
       ${field(t('Compact a chat at'), `<select name="handoffTokens">${[[80000, '80k'], [120000, '120k'], [150000, '150k'], [200000, '200k'], [300000, '300k'], [0, t('Off')]].map(([value, label]) => `<option value="${value}"${Number(config().handoffTokens ?? 120000) === value ? ' selected' : ''}>${label}</option>`).join('')}</select>`, t('After a reply, a chat holding this many tokens is shortened in place and stays the same chat (Claude and Codex). Smaller uses less of your plan. Off: never.'))}
       ${browserFieldHtml()}
+      ${cloneLimitsHtml()}
       <h3>${t`Agent Reach`}</h3><p class="muted">${t`Lets agents read these sites without signing in. It downloads the first time an agent needs it, after you say yes in Needs you.`}</p>
       ${[['youtube', t('YouTube'), t('Video details, search and subtitles.')], ['github', t('GitHub'), t('Repositories, issues and pull requests.')], ['reddit', t('Reddit'), t('Public posts only. Reddit often blocks reading without a sign-in.')], ['web', t('Web pages'), t('Any public page as plain text, read through the Jina reader service.')]]
         .map(([id, label, help]) => check(`reach.${id}`, (config().agentReach || {})[id] !== false, label, help)).join('')}`,
@@ -428,7 +435,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
     const base = JSON.parse(JSON.stringify(config())), v = values(), next = { ...base };
     let autostart = null;
     if (has('general')) { next.name = v.name; window.rexTheme?.set(v.theme); autostart = checked('autostart'); }
-    if (has('agents')) Object.assign(next, { defaultMode: v.defaultMode, reportToOrbit: back.querySelector('[name="reportToOrbit"]') ? checked('reportToOrbit') : Boolean(base.reportToOrbit), saver: checked('saver'), showChanges: checked('showChanges'), showTaskProgress: checked('showTaskProgress'), handoffTokens: Number(v.handoffTokens ?? base.handoffTokens ?? 200000), autonomy: checked('autonomy'), agentBrowser: v.agentBrowser || base.agentBrowser || 'obscura', agentReach: Object.fromEntries(['youtube', 'github', 'reddit', 'web'].map(id => [id, back.querySelector(`[name="reach.${id}"]`) ? checked(`reach.${id}`) : (base.agentReach || {})[id] !== false])) });
+    if (has('agents')) Object.assign(next, { defaultMode: v.defaultMode, reportToOrbit: back.querySelector('[name="reportToOrbit"]') ? checked('reportToOrbit') : Boolean(base.reportToOrbit), saver: checked('saver'), showChanges: checked('showChanges'), showTaskProgress: checked('showTaskProgress'), handoffTokens: Number(v.handoffTokens ?? base.handoffTokens ?? 200000), clonesPerAgent: Number(v.clonesPerAgent ?? base.clonesPerAgent ?? 3), clonesOnComputer: Number(v.clonesOnComputer ?? base.clonesOnComputer ?? 5), autonomy: checked('autonomy'), agentBrowser: v.agentBrowser || base.agentBrowser || 'obscura', agentReach: Object.fromEntries(['youtube', 'github', 'reddit', 'web'].map(id => [id, back.querySelector(`[name="reach.${id}"]`) ? checked(`reach.${id}`) : (base.agentReach || {})[id] !== false])) });
     if (has('accounts') && back.querySelector('#st-model')) next.models = { ...base.models, claude: back.querySelector('#st-model').value };
     if (has('projects') && back.querySelector('[name="branchPrefix"]')) next.branchPrefix = v.branchPrefix;
     if (has('projects')) next.repositories = base.repositories.map((repo, index) => ({ ...repo, ...Object.fromEntries(['baseBranch', 'targetBranch', 'setupCommand', 'devCommand', 'testCommand', 'workFolder', 'push'].map(key => [key, v[`repo.${index}.${key}`] ?? repo[key]])) }));
@@ -619,6 +626,8 @@ export function openSettings(ctx, section = 'general', extra = {}) {
   back.addEventListener('change', autoSave);
   back.addEventListener('keydown', event => { if (event.key === 'Escape' && !document.body.classList.contains('driver-active')) { flushSave(); back.remove(); } });
   back.addEventListener('input', event => {
+    // Shadow Clone limits: the memory and cost note shows as soon as either number goes above its default.
+    if (event.target.matches?.('[name=clonesPerAgent],[name=clonesOnComputer]')) { const note = back.querySelector('[data-clone-note]'); if (note) note.hidden = !cloneRaised(back.querySelector('[name=clonesPerAgent]')?.value, back.querySelector('[name=clonesOnComputer]')?.value); return; }
     // Tools and skills: the search box narrows the skill list as you type, with no redraw.
     if (has('storage') && storageInput(ctx, state, event, draw)) return;
     trackerInput(back, state, event, draw);

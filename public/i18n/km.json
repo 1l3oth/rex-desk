@@ -3143,5 +3143,11 @@
  "The key stays encrypted on this computer and is never shown in a chat.": "Key ត្រូវបានអ៊ិនគ្រីបនៅលើកុំព្យូទ័រនេះ ហើយមិនដែលបង្ហាញក្នុងការជជែកទេ។",
  "Remove the OpenRouter key? Agents on OpenRouter stop working until a new one is added.": "ដក OpenRouter key ចេញ? ភ្នាក់ងារលើ OpenRouter ឈប់ដំណើរការរហូតដល់បញ្ចូល key ថ្មី។",
  "Voice and control is off. Turn it on at the top of Settings → Voice and control.": "សំឡេង និងការគ្រប់គ្រងបានបិទ។ បើកវានៅខាងលើនៃ ការកំណត់ → សំឡេង និងការគ្រប់គ្រង។",
- "Gemini needs your OpenRouter key. Add it in Settings → AI.": "Gemini ត្រូវការ OpenRouter key របស់អ្នក។ បន្ថែមវាក្នុង ការកំណត់ → AI។"
+ "Gemini needs your OpenRouter key. Add it in Settings → AI.": "Gemini ត្រូវការ OpenRouter key របស់អ្នក។ បន្ថែមវាក្នុង ការកំណត់ → AI។",
+ "An agent can make copies of itself, one per task, so several tasks are worked at the same time.": "ភ្នាក់ងារអាចក្លូនខ្លួនឯង មួយក្លូនក្នុងមួយកិច្ចការ ដើម្បីធ្វើកិច្ចការច្រើនក្នុងពេលតែមួយ។",
+ "Clones per agent": "ក្លូនក្នុងមួយភ្នាក់ងារ",
+ "Clones on this computer": "ក្លូននៅលើកុំព្យូទ័រនេះ",
+ "Each clone uses about as much memory and AI usage as one more agent. Raise these only on a strong computer and a plan with room to spare.": "ក្លូននីមួយៗប្រើអង្គចងចាំ និងការប្រើប្រាស់ AI ប្រហែលស្មើនឹងភ្នាក់ងារមួយទៀត។ បង្កើនតែលើកុំព្យូទ័រខ្លាំង និងគម្រោងដែលនៅសល់ច្រើនប៉ុណ្ណោះ។",
+ "How many copies one agent may run at once, from 1 to 10. 3 suits most computers.": "ចំនួនក្លូនដែលភ្នាក់ងារមួយអាចដំណើរការក្នុងពេលតែមួយ ពី 1 ដល់ 10។ 3 សមស្របនឹងកុំព្យូទ័រភាគច្រើន។",
+ "How many copies all your agents together may run on this computer at once, from 1 to 20. 5 suits most computers.": "ចំនួនក្លូនដែលភ្នាក់ងារទាំងអស់របស់អ្នករួមគ្នាអាចដំណើរការនៅលើកុំព្យូទ័រនេះក្នុងពេលតែមួយ ពី 1 ដល់ 20។ 5 សមស្របនឹងកុំព្យូទ័រភាគច្រើន។"
 }

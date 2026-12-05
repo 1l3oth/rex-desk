@@ -48,6 +48,8 @@ export const defaults = {
   name: 'Rex', notify: true, provider: 'claude', concurrency: 2, branchPrefix: 'rex-desk',
   syncMinutes: 5, reportToOrbit: false, autoPrLowRisk: false, sources: [], repositories: [],
   models: { claude: '' }, agentProfiles: { claude: null }, tourDismissed: false, execution: 'headless', defaultMode: 'auto', handoffTokens: 120000,
+  // Shadow Clone limits (L402): how many clones one agent, and this computer, may run at once. Settings > Agents.
+  clonesPerAgent: 3, clonesOnComputer: 5,
   schedule: { enabled: false, time: '09:00', days: [1, 2, 3, 4, 5], fix: true, maxRuns: 6 }, testAccounts: [],
   // Computer control: on for the person here, with a yes asked before shutdown-like actions; agents only when allowed.
   // allow: actions that run without asking even though they normally ask (the person chose "Yes, always"). Closing an app is simple and asks no more.
@@ -99,6 +101,8 @@ export function redact(value) {
 }
 
 // Tokens that start a fresh session: 200k unless the person picked another size; 0 turns the token limit off.
+// A clone limit from Settings: a whole number within its range, else the default.
+export const cloneLimit = (value, fallback, most) => { const number = Number(value); return Number.isInteger(number) && number >= 1 && number <= most ? number : fallback; };
 export const handoffTokens = value => value === 0 || value === '0' ? 0 : Math.min(2000000, Math.max(50000, Math.round(Number(value) || 120000)));
 // The Agent Reach platforms agents may read (src/agent-reach.js): each on unless switched off.
 const reachPlatforms = (saved = {}) => Object.fromEntries(['youtube', 'github', 'reddit', 'web'].map(id => [id, (saved || {})[id] !== false]));
@@ -561,6 +565,8 @@ export class Store extends EventEmitter {
       // After such a handoff the fresh session carries on by itself (false: it waits for the person's next message).
       autoContinue: input.autoContinue !== false,
       schedule: scheduleSettings(input.schedule),
+      // Shadow Clone limits: 1 to 10 clones per agent, 1 to 20 on this computer.
+      clonesPerAgent: cloneLimit(input.clonesPerAgent, defaults.clonesPerAgent, 10), clonesOnComputer: cloneLimit(input.clonesOnComputer, defaults.clonesOnComputer, 20),
       control: { enabled: input.control?.enabled !== false, confirm: input.control?.confirm !== false, agents: input.control?.agents === true, language: ['km', 'en', 'ko'].includes(input.control?.language) ? input.control.language : 'en', allow: Array.isArray(input.control?.allow) ? [...new Set(input.control.allow.map(String).filter(item => /^[a-z_]{2,40}$/.test(item)))].slice(0, 60) : defaults.control.allow } };
     for (const account of accounts) {
       const password = String((input.testAccounts || []).find(item => item.id === account.id)?.password || '');

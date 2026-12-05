@@ -16,7 +16,8 @@ import { rank } from './toolbox.js';
 // Never automatic (Rex, 0.0.158 hotfix, after 0.0.156 cloned every agent onto every task in its line): nothing clones by itself
 // and no task line starts a clone. Clones start only when the person asks (the /clone command in an agent's chat, or the
 // screen), or when a manager or Rex Agent proposes it in Needs you and the person says OK. A worker agent cannot clone.
-// Hard limits even after an OK: 3 clones per agent, 5 on the computer, none while free memory is low.
+// Hard limits even after an OK: clones per agent and clones on this computer (Settings > Agents, 3 and 5 unless the person
+// changed them, read on every check so a change counts at once), none while free memory is low.
 // An agent sees its clones live (desk_clones) and may kill one (desk_clone_kill): the clone stops and is removed, and the
 // agent takes the task over from the step and folder the clone reached. REX_SHADOW_CLONE=0 turns the whole feature off.
 
@@ -64,6 +65,8 @@ export class ShadowClones {
     this.store.put('shadow', 'manual-clones', { id: 'manual-clones', at: now() });
     return this.stopAll({ by: 'the Rex Desk update', before: STARTED });
   }
+  // The limits the person set in Settings > Agents (defaults PER_AGENT and ON_COMPUTER).
+  limits() { const config = this.store.config(); return { perAgent: config.clonesPerAgent || PER_AGENT, onComputer: config.clonesOnComputer || ON_COMPUTER }; }
   available() { return process.env.REX_SHADOW_CLONE !== '0' && this.store.config().shadowClone !== false; }
   requireAvailable() { if (!this.available()) throw new Error('Shadow Clone is turned off in Rex Desk.'); }
   clonesOf(agentId) { return this.store.list('specialist').filter(item => item.shadowOf === agentId); }
@@ -93,9 +96,9 @@ export class ShadowClones {
   // The hard limits, checked before every clone, also after the person's OK. replacing: a clone about to let go of its task.
   room(parentId, replacing = '') {
     const all = this.store.list('specialist').filter(item => item.shadowOf && item.id !== replacing);
-    const mine = all.filter(item => item.shadowOf === parentId).length;
-    if (mine >= PER_AGENT) return `${this.store.get('specialist', parentId)?.name || 'This agent'} already has ${PER_AGENT} clones, the most one agent may have. The other tasks wait in its line.`;
-    if (all.length >= ON_COMPUTER) return `${ON_COMPUTER} clones are already working on this computer, the most at once. The other tasks wait in line.`;
+    const mine = all.filter(item => item.shadowOf === parentId).length, { perAgent, onComputer } = this.limits();
+    if (mine >= perAgent) return `${this.store.get('specialist', parentId)?.name || 'This agent'} already has ${perAgent} ${perAgent === 1 ? 'clone' : 'clones'}, the most one agent may have. Raise Clones per agent in Settings > Agents, or the other tasks wait in its line.`;
+    if (all.length >= onComputer) return `${onComputer} ${onComputer === 1 ? 'clone is' : 'clones are'} already working on this computer, the most at once. Raise Clones on this computer in Settings > Agents, or the other tasks wait in line.`;
     if (this.freeMemory() < LOW_MEMORY) return 'This computer is low on free memory, so no new clone starts now. The task waits in line.';
     return '';
   }
@@ -140,12 +143,13 @@ export class ShadowClones {
       if (task.status === 'done') throw new Error(`#${task.taskNumber} is done.`);
       if (task.projectSlug && task.projectSlug !== parent.projectSlug) throw new Error(`#${task.taskNumber} is for ${task.projectSlug}, not ${parent.projectSlug}.`);
     }
-    const free = Math.max(0, Math.min(PER_AGENT - this.clonesOf(parent.id).length, ON_COMPUTER - this.store.list('specialist').filter(item => item.shadowOf).length));
+    const { perAgent, onComputer } = this.limits();
+    const free = Math.max(0, Math.min(perAgent - this.clonesOf(parent.id).length, onComputer - this.store.list('specialist').filter(item => item.shadowOf).length));
     const count = Math.min(tasks.length, free);
     if (!count) throw new Error(this.room(parent.id) || 'No room for another clone now.');
     const list = tasks.map(task => `#${task.taskNumber} ${task.title}`).join('\n');
     const title = `Clone ${parent.name} ${count} ${count === 1 ? 'time' : 'times'}, one clone per task, so they work at the same time? It uses about ${count + 1} times the tokens and memory of one agent while they work.`;
-    const body = `${caller.name} proposes it.${why ? `\nWhy: ${String(why).slice(0, 500)}` : ''}\nTasks:\n${list}${tasks.length > count ? `\nOnly ${count} can start now (at most ${PER_AGENT} clones per agent and ${ON_COMPUTER} on this computer); the rest wait in line.` : ''}\nEach clone works in its own folder and is removed when its task is done.`;
+    const body = `${caller.name} proposes it.${why ? `\nWhy: ${String(why).slice(0, 500)}` : ''}\nTasks:\n${list}${tasks.length > count ? `\nOnly ${count} can start now (at most ${perAgent} per agent and ${onComputer} on this computer, set in Settings > Agents); the rest wait in line.` : ''}\nEach clone works in its own folder and is removed when its task is done.`;
     const asked = this.desk.beginAsk(runId, { kind: 'approval', method: 'shadow-clone', title: title.slice(0, 300), request: { input: body }, cloneOk: { agentId: parent.id, taskIds: tasks.map(task => task.id), by: caller.name } }, { parked: true });
     return { proposed: true, question: asked.id, agent: parent.name, tasks: tasks.map(task => task.taskNumber), clones: count, note: 'It is in Needs you. Nothing starts until the person says OK; their answer comes to your chat.' };
   }
@@ -199,7 +203,7 @@ export class ShadowClones {
     if (words.length && tasks.length !== words.length) throw new Error(`No task ${words.find(word => !find(word))}. Write /clone and task numbers, like /clone L12 L13.`);
     if (!tasks.length) {
       const taken = new Set(this.clonesOf(agent.id).map(item => item.shadowTask));
-      tasks = this.desk.localTasks.laneList(agent.id).filter(task => ['todo', 'in_progress'].includes(task.status) && !taken.has(task.id) && task.chatWork?.agentId !== agent.id && !this.desk.localTasks.openBlockers(task).length).slice(0, PER_AGENT);
+      tasks = this.desk.localTasks.laneList(agent.id).filter(task => ['todo', 'in_progress'].includes(task.status) && !taken.has(task.id) && task.chatWork?.agentId !== agent.id && !this.desk.localTasks.openBlockers(task).length).slice(0, this.limits().perAgent);
       if (!tasks.length) throw new Error(`${agent.name} has no task in its line that a clone could take now.`);
     }
     return { said: this.summary(await this.startMany(agent.id, tasks.map(task => task.id), { by: 'you' }), 'start') };
@@ -234,7 +238,7 @@ export class ShadowClones {
       clones.push({ clone: clone.id, runId: run?.id || '', task: task?.taskNumber || '', title: task?.title || '', step: steps[at]?.name || '', stepOf: steps.length && at >= 0 ? `${at + 1} of ${steps.length}` : '',
         state: live ? 'working' : (run?.state || 'idle'), lastAction: recent.at(-1) || '', recent, folder, changedFiles: files, ...(this.here(clone) ? {} : { on: this.desk.peers?.deviceName?.(clone.node) || '' }) });
     }
-    return { agent: parent.name, clones, limits: { perAgent: PER_AGENT, onComputer: ON_COMPUTER } };
+    return { agent: parent.name, clones, limits: this.limits() };
   }
   // Kill one clone: it stops at once, its chat is removed, its lessons stay (they were always the agent's own), and the agent
   // takes the task over from the step and folder the clone reached. takeOver false (Stop all): the task goes back, nothing starts.
