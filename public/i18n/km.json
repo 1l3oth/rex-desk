@@ -3150,5 +3150,12 @@
  "Clones on this computer": "ក្លូននៅលើកុំព្យូទ័រនេះ",
  "Each clone uses about as much memory and AI usage as one more agent. Raise these only on a strong computer and a plan with room to spare.": "ក្លូននីមួយៗប្រើអង្គចងចាំ និងការប្រើប្រាស់ AI ប្រហែលស្មើនឹងភ្នាក់ងារមួយទៀត។ បង្កើនតែលើកុំព្យូទ័រខ្លាំង និងគម្រោងដែលនៅសល់ច្រើនប៉ុណ្ណោះ។",
  "How many copies one agent may run at once, from 1 to 10. 3 suits most computers.": "ចំនួនក្លូនដែលភ្នាក់ងារមួយអាចដំណើរការក្នុងពេលតែមួយ ពី 1 ដល់ 10។ 3 សមស្របនឹងកុំព្យូទ័រភាគច្រើន។",
- "How many copies all your agents together may run on this computer at once, from 1 to 20. 5 suits most computers.": "ចំនួនក្លូនដែលភ្នាក់ងារទាំងអស់របស់អ្នករួមគ្នាអាចដំណើរការនៅលើកុំព្យូទ័រនេះក្នុងពេលតែមួយ ពី 1 ដល់ 20។ 5 សមស្របនឹងកុំព្យូទ័រភាគច្រើន។"
+ "How many copies all your agents together may run on this computer at once, from 1 to 20. 5 suits most computers.": "ចំនួនក្លូនដែលភ្នាក់ងារទាំងអស់របស់អ្នករួមគ្នាអាចដំណើរការនៅលើកុំព្យូទ័រនេះក្នុងពេលតែមួយ ពី 1 ដល់ 20។ 5 សមស្របនឹងកុំព្យូទ័រភាគច្រើន។",
+ "An agent is answering in it right now; it stops.": "ភ្នាក់ងារមួយកំពុងឆ្លើយក្នុងនោះឥឡូវនេះ ហើយវានឹងឈប់។",
+ "It was used in the last day.": "វាត្រូវបានប្រើក្នុងមួយថ្ងៃចុងក្រោយ។",
+ "Delete the group chat {0}?": "លុបការជជែកជាក្រុម {0}?",
+ "Its {0} go for good, on all your devices. The agents in it stay.": "{0} របស់វានឹងបាត់ជារៀងរហូត លើឧបករណ៍ទាំងអស់របស់អ្នក។ ភ្នាក់ងារក្នុងនោះនៅដដែល។",
+ "Delete group chat": "លុបការជជែកជាក្រុម",
+ "Its messages go for good, on all your devices.": "សាររបស់វានឹងបាត់ជារៀងរហូត លើឧបករណ៍ទាំងអស់របស់អ្នក។",
+ "Deleted {0}.": "បានលុប {0}។"
 }
