@@ -10,9 +10,16 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 // handing real work on. Anything else (files, shells, browsers) is Claude Code's job.
 export const LIGHT_TOOLS = ['desk_specialists', 'desk_memory', 'desk_memory_note', 'desk_tasks', 'desk_task', 'desk_rooms_all', 'desk_room_history',
   'desk_room_create', 'desk_room_say', 'desk_agent_say', 'desk_background', 'desk_learn_person', 'desk_report_to_orbit',
-  // The Market's skills and MCP servers (L434): found and used through Rex Desk, like every other AI does.
+  // The Market's skills (L434), found and loaded through Rex Desk; only skills, see call() below.
   'desk_find', 'desk_run'];
 const ROUNDS = 6, CONTEXT = 12288;
+
+// What a light local agent may do through the toolbox: desk_find searches skills only, desk_run loads only "skill:...".
+export function lightCall(name, args) {
+  if (name === 'desk_find') return { args: { ...(args || {}), kind: 'skill' } };
+  if (name === 'desk_run' && !String(args?.use || '').startsWith('skill:')) return { refused: 'Only skills can be loaded here (use "skill:name"). Other tools need an agent on Claude Code, Codex or Gemini.' };
+  return { args };
+}
 
 export class LocalRunner {
   // options: run, model (local:server/model), local: { server, model }, system, history [{ role, content }], mcpUrl, token,
@@ -30,6 +37,12 @@ export class LocalRunner {
     const list = tools.filter(tool => LIGHT_TOOLS.includes(tool.name)).map(tool => ({ type: 'function', function: { name: tool.name, description: String(tool.description || '').slice(0, 600), parameters: tool.inputSchema || { type: 'object', properties: {} } } }));
     const call = async (name, args) => {
       if (!LIGHT_TOOLS.includes(name)) return `There is no tool called ${name}.`;
+      // A small local model reads room messages and tracker text that anyone may have written, and its chat has no mode that
+      // asks first: through the toolbox it may only find and load skills, never call Rex Desk's other tools (computer
+      // control and the like) or the person's MCP tools.
+      const guarded = lightCall(name, args);
+      if (guarded.refused) return guarded.refused;
+      args = guarded.args;
       try { const answer = await client.callTool({ name, arguments: args || {} }); return (answer.content || []).map(part => part.text || '').join('\n').slice(0, 6000) || 'Done.'; }
       catch (error) { return `That did not work: ${error.message}`; }
     };

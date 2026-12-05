@@ -8,7 +8,7 @@ import { Store } from '../src/store.js';
 import { Toolbox } from '../src/toolbox.js';
 import { toolsOff, setItemTeam, setHookTeam, addTeamHook, hooksForAgent, placeInstalled, marketList, worksWith } from '../src/market.js';
 import { skillCall } from '../src/coordinator.js';
-import { LIGHT_TOOLS } from '../src/local-runner.js';
+import { LIGHT_TOOLS, lightCall } from '../src/local-runner.js';
 import { createApp } from '../src/server.js';
 
 // L434: the Market is a store. Every item is on for all teams or only one team (the agents of one project), each says which AIs
@@ -71,7 +71,11 @@ test('every AI reaches a skill: Codex, Gemini and local load it with desk_run, C
     assert.match(skillCall('/unknown', tools(provider)), /desk_find/, `${provider}: an unknown name is looked up, not sent to Claude's Skill tool`);
   }
   for (const provider of ['claude', 'openrouter']) assert.match(skillCall('/pdf', tools(provider)), /Skill tool \(skill "pdf"\)/, provider);
-  assert.ok(LIGHT_TOOLS.includes('desk_find') && LIGHT_TOOLS.includes('desk_run'), 'a local agent finds and uses skills and MCP tools');
+  assert.ok(LIGHT_TOOLS.includes('desk_find') && LIGHT_TOOLS.includes('desk_run'), 'a local agent finds and loads skills');
+  // ...and only skills: no computer control or MCP tools for a small model with no mode that asks first.
+  assert.equal(lightCall('desk_find', { query: 'pdf' }).args.kind, 'skill');
+  assert.ok(lightCall('desk_run', { use: 'skill:pdf' }).args);
+  for (const use of ['desk_computer', 'orbit/tasks.next', 'obscura/browser_navigate', 'skillish']) assert.ok(lightCall('desk_run', { use }).refused, use);
   assert.equal(worksWith('skill').length, 5); assert.equal(worksWith('mcp').length, 5); assert.equal(worksWith('command').length, 5);
 });
 

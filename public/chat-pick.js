@@ -40,7 +40,7 @@ function openPicker(ctx, wrapper) {
   const pop = document.createElement('div'); pop.className = 'pop'; pop.setAttribute('role', 'listbox');
   pop.innerHTML = `${input.dataset.searchable === '1' ? `<input class="pop-search" placeholder="${t`Search…`}" autocomplete="off" aria-label="${t`Search`}">` : ''}<div class="pop-list"></div>`;
   document.body.append(pop); button.setAttribute('aria-expanded', 'true');
-  state = { wrapper, input, button, items, pop, query: '', index: Math.max(0, items.findIndex(item => item.value === input.value)), action: input.dataset.actionName };
+  state = { wrapper, input, button, items, pop, query: '', index: Math.max(0, items.findIndex(item => item.value === input.value)), action: input.dataset.actionName, opened: Date.now() };
   draw(ctx); place(); (pop.querySelector('.pop-search') || pop).focus?.();
 }
 function choose(ctx, item) {
@@ -69,5 +69,6 @@ export function initPickers(ctx) {
   }, true);
   document.addEventListener('input', event => { if (state && event.target.classList?.contains('pop-search')) { state.query = event.target.value; state.index = 0; draw(ctx); } });
   window.addEventListener('resize', closePicker);
-  document.addEventListener('scroll', event => { if (state && !event.target.closest?.('.pop')) closePicker(); }, true);
+  // A scroll that lands just after the click (the page still settling from scrolling the button into view) leaves it open.
+  document.addEventListener('scroll', event => { if (state && Date.now() - state.opened > 250 && !event.target.closest?.('.pop')) closePicker(); }, true);
 }
