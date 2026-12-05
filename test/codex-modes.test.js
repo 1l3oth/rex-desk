@@ -150,7 +150,8 @@ test('switching Codex model, effort and mode under the message box, on a compute
     await pick(mobile, 'opt-effort', 'Max');
     await mobile.locator('.composer [data-pick="opt-mode"] .pick2-btn').click();
     if (shots) await mobile.screenshot({ path: path.join(shots, 'codex-mode-menu-phone.png') });
-    await mobile.locator('.pop .pop-item', { hasText: 'Full access' }).first().click();
+    await mobile.keyboard.press('Escape');
+    await pick(mobile, 'opt-mode', 'Full access');
     const two = await send(mobile, 'Then, on the phone', 2);
     assert.deepEqual([two?.model, two?.effort, two?.approvalPolicy, two?.sandboxPolicy?.type], ['gpt-6-luna', 'max', 'never', 'dangerFullAccess']);
     assert.deepEqual(phoneErrors, []);
