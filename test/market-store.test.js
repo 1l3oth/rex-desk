@@ -76,7 +76,7 @@ test('every AI reaches a skill: Codex, Gemini and local load it with desk_run, C
   assert.equal(lightCall('desk_find', { query: 'pdf' }).args.kind, 'skill');
   assert.ok(lightCall('desk_run', { use: 'skill:pdf' }).args);
   for (const use of ['desk_computer', 'orbit/tasks.next', 'obscura/browser_navigate', 'skillish']) assert.ok(lightCall('desk_run', { use }).refused, use);
-  assert.equal(worksWith('skill').length, 5); assert.equal(worksWith('mcp').length, 5); assert.equal(worksWith('command').length, 5);
+  assert.equal(worksWith('skill').length, 5); assert.ok(!worksWith('mcp', 'stripe').includes('local'), 'a small local model gets no MCP tools'); assert.equal(worksWith('mcp', 'rex_desk').length, 5); assert.equal(worksWith('command').length, 5);
 });
 
 test('the Market is a store: team packs, installed cards with their team, one-click get for one team, and a team hook reaches that team\'s session', async () => {

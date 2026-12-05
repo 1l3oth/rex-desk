@@ -89,10 +89,12 @@ export function placeInstalled(store, what, result, team) {
 }
 
 // Which AIs can use each kind. Claude Code and OpenRouter (which runs through Claude Code) read them natively; Codex, Gemini and
-// local agents reach skills, MCP servers and connectors through Rex Desk's own tool server (desk_find, desk_run), and Rex Desk
-// expands a / command itself for every AI. Hooks are a Claude Code feature only.
+// local agents reach skills through Rex Desk's own tool server (desk_find, desk_run), Codex and Gemini MCP servers and
+// connectors too, and Rex Desk expands a / command itself for every AI. A small local model gets skills only (no tool that
+// acts without asking, see lightCall). Hooks are a Claude Code feature only.
 export const AI_ALL = ['claude', 'openrouter', 'codex', 'gemini', 'local'];
-export const worksWith = kind => (kind === 'hook' ? ['claude', 'openrouter'] : AI_ALL);
+export const worksWith = (kind, name = '') => (kind === 'hook' ? ['claude', 'openrouter']
+  : ['mcp', 'connector'].includes(kind) && name !== 'rex_desk' ? AI_ALL.filter(ai => ai !== 'local') : AI_ALL);
 
 // Ready-made skills that install with one click from their public source (the same "npx skills add" line a person would paste).
 export const SKILL_PICKS = [
@@ -198,7 +200,7 @@ export function marketList(desk) {
   const teams = slugs.map(slug => ({ id: slug, name: projects.find(item => String(item.slug).toLowerCase() === slug)?.name || slug, agents: specialists.filter(agent => String(agent.projectSlug || '').toLowerCase() === slug).length }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const scoped = itemTeams(desk.store), placed = item => (item.fixed || item.kind === 'connector' ? item : { ...item, team: item.team ?? scoped[`${item.kind}:${item.kind === 'hook' ? item.id : item.name}`] ?? '' });
-  const installed = [...items, ...orbit, ...remote, ...hooks, ...connectorsList].map(item => ({ ...placed(item), ai: worksWith(item.kind) }));
+  const installed = [...items, ...orbit, ...remote, ...hooks, ...connectorsList].map(item => ({ ...placed(item), ai: worksWith(item.kind, item.name) }));
   // To get: the ready-made skills not on this computer yet, and the apps of the connector catalog not connected yet.
   const have = new Set(installed.map(item => `${item.kind}:${String(item.name).toLowerCase()}`));
   const picks = SKILL_PICKS.filter(item => !have.has(`skill:${item.name}`)).map(item => ({ ...item, ai: worksWith('skill') }));

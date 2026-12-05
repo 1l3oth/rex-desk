@@ -45,10 +45,11 @@ export async function loadMarket(ctx) {
 }
 
 // Which AIs can use it, in a few words.
-// Said only when some AI cannot use it (hooks): everything else works with every AI.
+// Said only when some AI cannot use it (hooks, and MCP tools for Local AI): everything else works with every AI.
 function aiLine(item) {
   const list = item.ai || [];
-  return list.length >= 5 ? '' : t`Works with ${list.map(id => AI_NAMES[id] || id).join(' and ')} only`;
+  const names = list.map(id => AI_NAMES[id] || id);
+  return list.length >= 5 ? '' : t`Works with ${names.length > 2 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join(' and ')} only`;
 }
 const aiHtml = (ctx, item) => { const line = aiLine(item); return line ? `<span class="mk-ai">${ctx.esc(line)}</span>` : ''; };
 
