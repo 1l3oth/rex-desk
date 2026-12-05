@@ -63,6 +63,23 @@ test('a reply that only says the run is still going gets a wait too, and the tim
   } finally { await close(made); }
 });
 
+test('the report written after the wake-up links the finished run and says it will report back, and is not read as a new wait', async () => {
+  const link = `https://github.com/octo/app/actions/runs/${RUN}`;
+  const made = setup(async count => (count === 1 ? `Pushed. CI run ${RUN} is still running, I'll report back once it finishes.` : `Run ${link} finished: success. I will report back once it is live.`));
+  try {
+    const run = await made.desk.startMain({ prompt: 'Push it.' });
+    await waitFor(() => idle(made, run.id) && made.desk.waits.open(run.id).length === 1, 'the wait read from the reply');
+    Object.assign(made.ci, { status: 'completed', conclusion: 'success' });
+    await made.desk.waits.check();
+    await waitFor(() => made.prompts.length === 2 && idle(made, run.id), 'the wake-up');
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(made.desk.waits.open(run.id).length, 0, 'no new wait on the finished run');
+    await made.desk.waits.check();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(made.prompts.length, 2, 'not woken again');
+  } finally { await close(made); }
+});
+
 test('Stop cancels the wait, so a stopped chat is not woken later', async () => {
   const made = setup(async () => `CI run ${RUN} is still running, I'll report back.`);
   try {

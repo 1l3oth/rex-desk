@@ -87,6 +87,10 @@ export class Waits {
     const run = this.store.get('run', runId); if (!run || run.state === 'failed' || run.state === 'stopped') return null;
     const text = this.store.events(runId, { visible: true, limit: 30 }).filter(event => event.kind === 'agent-text' && event.text).at(-1)?.text;
     const found = waitFromReply(text); if (!found) return null;
+    // A run this chat already waited on is never read from a reply again: the report written after the wake-up usually links
+    // the finished run and says it will report back, and reading that as a new wait woke the chat every 30 seconds forever.
+    // Waiting on it again takes desk_wait on purpose.
+    if (this.store.list('wait').some(item => item.runId === runId && item.kind === found.kind && item.id === found.id)) return null;
     try { return this.add(runId, { ...found, by: 'reply', note: 'Read from the reply' }); } catch { return null; }
   }
   waiting(runId) { return this.open(runId).length > 0; }
