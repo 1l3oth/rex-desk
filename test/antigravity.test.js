@@ -110,7 +110,8 @@ test("Gemini offers its own modes and efforts, in agy's words, not the Claude li
 test('the default mode from Settings is used when nobody picked one, and an AI without it asks first', () => {
   assert.equal(defaultModeFor('claude', ''), 'auto');
   assert.equal(defaultModeFor('gemini', 'auto'), 'auto');
-  assert.equal(defaultModeFor('codex', 'auto'), 'manual');
+  assert.equal(defaultModeFor('codex', 'auto'), 'auto', 'Codex has Auto-review');
+  assert.equal(defaultModeFor('codex', 'acceptEdits'), 'manual', 'Codex has no Accept edits, so it asks first');
   assert.equal(defaultModeFor('codex', 'plan'), 'plan');
 });
 
