@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
 import os from 'node:os';
 import { safeRemoveWorktree } from './link-guard.js';
 import path from 'node:path';
@@ -326,15 +326,16 @@ export class ShadowClones {
     this.claimed ||= new Set();
     if (this.claimed.has(task.id)) throw new Error(`A clone is already on #${task.taskNumber}.`);
     this.claimed.add(task.id);
-    let folder = '';
-    try { folder = task.cloneFolder && existsSync(task.cloneFolder) ? task.cloneFolder : await this.worktree(parent, task, id); } catch (error) { this.claimed.delete(task.id); throw error; }
+    let place = {};
+    try { place = task.cloneFolder && existsSync(task.cloneFolder) ? { folder: task.cloneFolder, base: task.cloneBase || '', home: task.cloneHome || '' } : await this.worktree(parent, task, id); } catch (error) { this.claimed.delete(task.id); throw error; }
+    const folder = place.folder || '', where = folder ? { cloneFolder: folder, ...(place.base ? { cloneBase: place.base, cloneHome: place.home } : {}) } : {};
     const clone = { id, name: parent.name, slug: `${parent.slug}-clone-${id.slice(0, 6)}`, shadowOf: parent.id, shadowTask: task.id, avatar: parent.avatar || '', cover: parent.cover || '',
-      projectSlug: parent.projectSlug, projectPath: folder || parent.projectPath, shadowFolder: folder, repositoryId: parent.repositoryId || '', purpose: parent.purpose || '', rules: parent.rules || '', unsure: [...(parent.unsure || [])],
+      projectSlug: parent.projectSlug, projectPath: folder || parent.projectPath, shadowFolder: folder, shadowBase: place.base || '', shadowHome: place.home || '', repositoryId: parent.repositoryId || '', purpose: parent.purpose || '', rules: parent.rules || '', unsure: [...(parent.unsure || [])],
       provider: parent.provider, model: parent.model || '', effort: parent.effort || '', profile: parent.profile || '', node: this.store.nodeId, noCloud: Boolean(parent.noCloud), createdBy: String(by).slice(0, 40), createdAt: now(), lessons: [] };
     this.store.put('specialist', id, clone); this.claimed.delete(task.id); // from here the clone record itself says the task is taken
     // The task keeps its step when it had one on this playbook: a clone picks up where the last one stopped.
     const onPlaybook = (task.playbook || 'task') === picked && steps.some(step => step.id === task.step);
-    this.store.put('task', task.id, { ...this.desk.localTasks.get(task.id), playbook: picked, ...(folder ? { cloneFolder: folder } : {}), updatedAt: now() });
+    this.store.put('task', task.id, { ...this.desk.localTasks.get(task.id), playbook: picked, ...where, updatedAt: now() });
     if (!onPlaybook) this.desk.localTasks.moveStep(task.id, steps[0]?.id || '', { by: `clone of ${parent.name}`, steps });
     this.give(task.id, id, by);
     await this.desk.specialistTurn(id, { prompt: this.prompt(clone, this.desk.localTasks.get(task.id), steps), shown: this.shownLine(task, steps) });
@@ -374,7 +375,7 @@ export class ShadowClones {
     // works in them, so nothing done so far is lost.
     const folder = task.cloneFolder && existsSync(task.cloneFolder) ? task.cloneFolder : '';
     if (holder && holder.id !== target.id) this.store.put('specialist', holder.id, { ...holder, shadowTask: '', shadowFolder: '', updatedAt: now() });
-    if (target.shadowOf) this.store.put('specialist', target.id, { ...target, shadowTask: task.id, ...(folder ? { shadowFolder: folder, projectPath: folder } : {}), updatedAt: now() });
+    if (target.shadowOf) this.store.put('specialist', target.id, { ...target, shadowTask: task.id, ...(folder ? { shadowFolder: folder, projectPath: folder, shadowBase: task.cloneBase || '', shadowHome: task.cloneHome || '' } : {}), updatedAt: now() });
     if (target.shadowOf && folder) for (const run of this.store.list('run').filter(item => item.specialistId === target.id && !item.roomOf)) this.desk.patchRun(run.id, { cwd: folder, projectPath: folder });
     this.give(task.id, target.id, by);
     await this.desk.specialistTurn(target.id, { prompt: this.prompt(target, this.desk.localTasks.get(task.id), steps, true), shown: this.shownLine(task, steps, true) });
@@ -427,26 +428,99 @@ export class ShadowClones {
       'Move the task on with desk_step when a step is done. A review that asks for changes sends it back to the fix step.',
       'Before you hand your work to review, check it against every lesson you have, one by one, so the reviewer has nothing left to find. The lessons are there so the same comment never comes twice.',
       'When a review asks for changes, save what it teaches right away with desk_learn while you fix it: it is shared at once with the original and every other clone. What every agent of the project should know also goes in the project memory with desk_memory_note.',
-      task.cloneFolder ? `Your folder for this task is ${task.cloneFolder}; work only there and commit your work. What earlier clones did on this task is in it.` : 'Work only in your own folder and commit your work.',
+      task.cloneFolder ? `Your folder for this task is ${task.cloneFolder}, a git worktree of its own${task.cloneBase ? `, on a short-lived branch made from ${task.cloneBase}` : ''}; work only there and commit your work there. What earlier clones did on this task is in it.` : 'Work only in your own folder and commit your work.',
+      task.cloneBase ? `When the task is done, Rex Desk brings your commits back onto ${task.cloneBase} and removes the folder. Its node_modules is linked to the shared packages: never run npm ci or npm install in it.` : '',
       'When the task is done you and your chat are removed, and only what you learned stays.',
       task.description ? `The task:\n${String(task.description).slice(0, 4000)}` : '',
     ].filter(Boolean).join('\n');
   }
 
-  // Its own worktree in the project's work folder, on a branch for the task, so clones never edit the same files.
+  // The git checkout the original agent works in. Found from its own folder first, then its repository (by id, else by folder:
+  // an agent moved here from another computer keeps an id whose path is not on this one). L433: the lookup was by id only and
+  // gave no folder when it missed, so every clone quietly worked in the agent's own folder and git index and they overwrote
+  // each other. Null only for a project that is not a git checkout, where there is no index to share.
+  async home(parent) {
+    const repository = this.desk.specialists.repository?.(parent.repositoryId, parent.projectPath) || this.store.config().repositories.find(item => item.id === parent.repositoryId) || null;
+    if (repository?.plain) return null;
+    for (const folder of [parent.projectPath, repository?.path]) {
+      if (!folder || !existsSync(folder)) continue;
+      try { return { ...(repository || {}), path: path.resolve(await git(folder, ['rev-parse', '--show-toplevel'])) }; } catch { /* not a git checkout */ }
+    }
+    return null;
+  }
+  // Its own worktree in the project's work folder, on a short-lived branch made from the branch the original agent is on now,
+  // so clones never share files or an index. node_modules is linked to the original's (never copied, never installed into).
   async worktree(parent, task, id) {
-    const repository = this.store.config().repositories.find(item => item.id === parent.repositoryId);
-    if (!repository || repository.plain) return '';
-    const root = path.join(workFolder(repository.path, this.store.directory, this.store.config().repositories), 'clones');
+    const home = await this.home(parent);
+    if (!home) return {};
+    let base = '';
+    try { base = await git(home.path, ['symbolic-ref', '--quiet', '--short', 'HEAD']); } catch { /* detached */ }
+    if (!base) throw new Error(`${parent.name}'s folder ${home.path} is not on a branch, so a clone would have nowhere to bring its work back to. Check out a branch there first.`);
+    const root = path.join(workFolder(home.path, this.store.directory, this.store.config().repositories), 'clones');
     mkdirSync(root, { recursive: true });
     const branch = `temp/rex/${task.taskNumber || 'task'}/clone-${id.slice(0, 6)}`;
-    const made = await createWorktree(repository, root, branch, { name: `${task.taskNumber || 'task'}-${slugOf(parent.name, 30)}-${id.slice(0, 6)}` });
-    return made.directory;
+    const made = await createWorktree({ ...home, baseBranch: base }, root, branch, { name: `${task.taskNumber || 'task'}-${slugOf(parent.name, 30)}-${id.slice(0, 6)}` });
+    try { this.linkPackages(home.path, made.directory); } catch { /* the clone still works; it has no packages until it installs its own */ }
+    return { folder: made.directory, base, home: home.path };
+  }
+  linkPackages(home, folder) {
+    const shared = path.join(home, 'node_modules'), link = path.join(folder, 'node_modules');
+    if (existsSync(shared) && !existsSync(link)) symlinkSync(shared, link, 'junction');
+  }
+  // Uncommitted work in a clone folder; the linked node_modules is not work.
+  async dirty(folder) {
+    const lines = (await git(folder, ['status', '--porcelain'])).split(/\r?\n/).filter(Boolean);
+    return lines.some(line => line.slice(3).replace(/["/]+$/g, '').replace(/^"/, '') !== 'node_modules');
+  }
+  async checkedOut(home, branch) {
+    const blocks = (await git(home, ['worktree', 'list', '--porcelain'])).split(/\r?\n\r?\n/);
+    const block = blocks.find(text => text.split(/\r?\n/).includes(`branch refs/heads/${branch}`));
+    return block ? block.split(/\r?\n/)[0].replace(/^worktree /, '') : '';
+  }
+  // A finished clone's commits go back onto the branch it was made from, one clone at a time: rebased onto that branch, then the
+  // branch moves forward to them (fast-forward only, in the folder where it is checked out). A conflict, or a change in the
+  // original's folder in the way, stops it: nothing is forced, the folder and branch stay, and the original agent is told.
+  bringBack(folder, base, home) {
+    const next = (this.bringing || Promise.resolve()).then(() => this.bringBackNow(folder, base, home));
+    this.bringing = next.catch(() => {});
+    return next;
+  }
+  async bringBackNow(folder, base, home) {
+    const branch = await git(folder, ['symbolic-ref', '--quiet', '--short', 'HEAD']).catch(() => '');
+    try { if (await this.dirty(folder)) return { ok: false, why: 'unsaved', branch }; } catch { return { ok: false, why: 'unsaved', branch }; }
+    if (!branch) return { ok: false, why: 'not on its branch', branch };
+    for (let tries = 0; tries < 3; tries++) {
+      const old = await git(home, ['rev-parse', `refs/heads/${base}`]);
+      const count = Number(await git(folder, ['rev-list', '--count', `${old}..HEAD`]));
+      if (!count) return { ok: true, branch, brought: 0 };
+      try { await git(folder, ['rebase', '--quiet', old]); } catch {
+        const files = (await git(folder, ['diff', '--name-only', '--diff-filter=U']).catch(() => '')).split(/\r?\n/).filter(Boolean);
+        await git(folder, ['rebase', '--abort']).catch(() => {});
+        return { ok: false, why: 'conflict', branch, files };
+      }
+      const head = await git(folder, ['rev-parse', 'HEAD']), at = await this.checkedOut(home, base);
+      try {
+        if (at) await git(at, ['merge', '--ff-only', '--quiet', head]);
+        else await git(home, ['update-ref', `refs/heads/${base}`, head, old]);
+        return { ok: true, branch, brought: count };
+      } catch (error) {
+        if (await git(home, ['rev-parse', `refs/heads/${base}`]) !== old) continue; // the branch moved meanwhile: rebase again
+        return { ok: false, why: 'blocked', branch, detail: String(error.stderr || error.message || '').split(/\r?\n/).find(line => line.trim()) || '' };
+      }
+    }
+    return { ok: false, why: 'busy', branch };
   }
 
   // Clones whose task is done (or gone) remove themselves and their chat. Work that is not committed and pushed or merged is
   // never thrown away: its folder stays, and the original's chat says where.
-  async sweep() {
+  // One sweep at a time: two at once (the change timer and a direct call) rebased the same clone together and each saw the
+  // other's half-done rebase as unsaved work.
+  sweep() {
+    const next = (this.sweeping || Promise.resolve()).then(() => this.sweepNow());
+    this.sweeping = next.catch(() => {});
+    return next;
+  }
+  async sweepNow() {
     const removed = [], kept = [];
     for (const clone of this.store.list('specialist').filter(item => item.shadowOf && this.here(item))) {
       const task = clone.shadowTask ? this.store.get('task', clone.shadowTask) : null;
@@ -455,16 +529,22 @@ export class ShadowClones {
       const own = task?.status === 'done' ? (task.cloneFolder || clone.shadowFolder) : clone.shadowFolder;
       const stillUsed = own && this.store.list('task').some(item => item.status !== 'done' && item.cloneFolder === own);
       const folder = own && !stillUsed && existsSync(own) ? own : '';
-      const safe = folder ? await this.workSaved(folder, clone) : true;
-      if (folder && safe) await this.dropWorktree(clone, folder);
-      if (folder && !safe) kept.push(folder);
+      // Its commits come back onto the branch it was made from; a clone from before that (no base) is kept unless pushed.
+      const base = task?.cloneBase || clone.shadowBase || '', home = task?.cloneHome || clone.shadowHome || '';
+      const back = !folder ? { ok: true } : base && home && existsSync(home) ? await this.bringBack(folder, base, home).catch(error => ({ ok: false, why: 'blocked', detail: error.message }))
+        : { ok: await this.workSaved(folder, clone), why: 'unsaved' };
+      if (folder && back.ok) await this.dropWorktree(clone, folder, home, back.branch, base);
+      if (folder && !back.ok) kept.push(folder);
       this.dropChat(clone);
       this.store.delete('specialist', clone.id);
       removed.push(clone.id);
-      const parent = this.store.get('specialist', clone.shadowOf);
-      if (parent?.runId && this.store.get('run', parent.runId)) this.store.event(parent.runId, 'message', { message: folder && !safe
-        ? `A clone finished${task ? ` #${task.taskNumber}` : ''} and was removed. Its folder ${folder} still has work that is not pushed, so it was kept.`
-        : `A clone finished${task ? ` #${task.taskNumber}` : ''} and was removed. What it learned is kept.` }, true);
+      const parent = this.store.get('specialist', clone.shadowOf), name = task ? ` #${task.taskNumber}` : '';
+      const why = back.why === 'conflict' ? `bringing its commits back onto ${base} hit a conflict${back.files?.length ? ` in ${back.files.join(', ')}` : ''}`
+        : back.why === 'blocked' ? `bringing its commits back onto ${base} was stopped${back.detail ? ` (${back.detail})` : ''}` : back.why === 'busy' ? `${base} kept moving while its commits were brought back` : '';
+      if (parent?.runId && this.store.get('run', parent.runId)) this.store.event(parent.runId, 'message', { message: folder && !back.ok
+        ? (why ? `A clone finished${name} and was removed, but ${why}. Nothing was forced: its work stays on branch ${back.branch} in ${folder}. Bring it onto ${base} yourself, then remove the folder.`
+          : `A clone finished${name} and was removed. Its folder ${folder} still has work that is not ${base ? 'committed' : 'pushed'}, so it was kept.`)
+        : `A clone finished${name} and was removed.${back.brought ? ` Its ${back.brought} ${back.brought === 1 ? 'commit is' : 'commits are'} on ${base} now.` : ''} What it learned is kept.` }, true);
     }
     return { removed, kept };
   }
@@ -472,18 +552,21 @@ export class ShadowClones {
   // into the project's base branch.
   async workSaved(folder, clone) {
     try {
-      if ((await git(folder, ['status', '--porcelain'])).trim()) return false;
+      if (await this.dirty(folder)) return false;
       const repository = this.store.config().repositories.find(item => item.id === clone.repositoryId);
       const bases = ['--remotes', ...(repository?.baseBranch ? [repository.baseBranch] : [])];
       const unpushed = (await git(folder, ['log', '--oneline', 'HEAD', '--not', ...bases])).trim();
       return !unpushed;
     } catch { return false; }
   }
-  async dropWorktree(clone, folder) {
-    const repository = this.store.config().repositories.find(item => item.id === clone.repositoryId);
+  async dropWorktree(clone, folder, home = '', branch = '', base = '') {
+    const repository = home || this.store.config().repositories.find(item => item.id === clone.repositoryId)?.path;
     if (!repository) return;
-    // Through the link guard, so a linked node_modules is never followed (it emptied the shared packages on 12-01).
-    try { await safeRemoveWorktree(repository.path, folder); } catch { /* left for the worktree cleanup */ }
+    // Through the link guard: the node_modules link goes first and removal stops if it is still there, so the shared
+    // packages are never followed (they were emptied that way on 12-01).
+    try { await safeRemoveWorktree(repository, folder); } catch { return; /* left for the worktree cleanup */ }
+    // Its short-lived branch goes too, only once every commit of it is on the branch it came back to.
+    if (branch && base) { try { await git(repository, ['merge-base', '--is-ancestor', branch, base]); await git(repository, ['branch', '-D', branch]); } catch { /* not all on base: kept */ } }
   }
   // Its chat goes everywhere: here, in the cloud, and the shared copy the person's other computers and phone read (removing
   // that copy and the run takes it off their screens too). Its lessons were always the agent's own, so they stay.

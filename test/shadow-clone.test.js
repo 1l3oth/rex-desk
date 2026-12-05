@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, readFileSync, lstatSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { Store, defaults } from '../src/store.js';
@@ -491,7 +491,7 @@ test('a clone chat shows one plain line about its task, not the long instruction
     assert.equal(store.get('run', clone.runId).instructions.length > 400, true, 'the clone itself gets the full instructions');
     assert.ok(turns.some(turn => String(turn).includes('desk_learn')) || store.get('run', clone.runId).instructions.includes('desk_learn'));
     const dots = desk.snapshot().taskSteps[task.id];
-    assert.equal(typeof dots[3], 'string'); assert.ok(dots[3].length > 0, 'the current step name rides along for "Clone · <step>"');
+    assert.equal(typeof dots[3], 'string'); assert.ok(dots[3].length > 0, 'the current step name rides along for "Clone Â· <step>"');
   } finally { await done(desk); }
 });
 
@@ -535,5 +535,72 @@ test('each step of the playbook gets a skill when the clone starts: the best mat
     const feature = await desk.localTasks.create({ title: 'Add saved searches', project: 'shop' });
     await desk.shadow.clone(agent.id, feature.id);
     assert.match(turns.at(-1), /1\. Plan:[^\n]*skill: writing-plans/, 'the feature playbook, its own skills');
+  } finally { await done(desk); }
+});
+
+// L433: each clone has its own worktree on a short-lived branch from the agent's current branch, with node_modules linked; when
+// it is done its commits come back onto that branch. A conflict is never forced.
+const finish = (store, desk, ...made) => { for (const one of made) { for (const run of store.list('run').filter(item => item.specialistId === one.clone)) store.put('run', run.id, { ...run, state: 'finished' }); const task = store.list('task').find(item => item.chatWork?.agentId === one.clone); store.put('task', task.id, { ...task, status: 'done' }); } };
+const lines = count => Array.from({ length: count }, (_, index) => `line ${index + 1}`).join('\n') + '\n';
+function cloneRepo() {
+  const setupResult = setup(), { repo, agent, store } = setupResult;
+  gitIn(repo, 'config', 'core.autocrlf', 'false');
+  writeFileSync(path.join(repo, 'cart.js'), lines(10)); gitIn(repo, 'add', 'cart.js'); gitIn(repo, 'commit', '-q', '-m', 'cart');
+  gitIn(repo, 'checkout', '-q', '-b', 'dev'); // the agent works on dev, not on the repository's base branch
+  mkdirSync(path.join(repo, 'node_modules', 'left-pad'), { recursive: true }); writeFileSync(path.join(repo, 'node_modules', 'left-pad', 'index.js'), 'module.exports = 1;\n');
+  store.put('specialist', agent.id, { ...store.get('specialist', agent.id), repositoryId: 'gone-from-this-computer' }); // moved here: its id matches no repository
+  process.env.GIT_COMMITTER_NAME = 't'; process.env.GIT_COMMITTER_EMAIL = 't@t';
+  return setupResult;
+}
+const edit = (folder, change, message) => { const file = path.join(folder, 'cart.js'); writeFileSync(file, change(readFileSync(file, 'utf8'))); gitIn(folder, 'commit', '-q', '-am', message); };
+
+test('two clones edit the same file in different places: each works in its own worktree from the agent branch, and both changes end up on that branch with nothing lost (L433)', async () => {
+  const { desk, agent, store, repo } = cloneRepo();
+  try {
+    writeFileSync(path.join(repo, 'notes.txt'), 'the agent own unsaved work\n');
+    const one = await desk.shadow.clone(agent.id, (await desk.localTasks.create({ title: 'Fix the first line', project: 'shop' })).id);
+    const two = await desk.shadow.clone(agent.id, (await desk.localTasks.create({ title: 'Fix the last line', project: 'shop' })).id);
+    const first = store.get('specialist', one.clone).shadowFolder, second = store.get('specialist', two.clone).shadowFolder;
+    assert.ok(first && second && first !== second, 'a folder each');
+    for (const folder of [first, second]) {
+      assert.notEqual(path.resolve(folder), path.resolve(repo));
+      assert.equal(gitIn(folder, 'merge-base', 'HEAD', 'dev').trim(), gitIn(repo, 'rev-parse', 'dev').trim(), 'made from the agent branch');
+      assert.ok(lstatSync(path.join(folder, 'node_modules')).isSymbolicLink(), 'node_modules is linked, not copied');
+      assert.ok(existsSync(path.join(folder, 'node_modules', 'left-pad', 'index.js')));
+    }
+    edit(first, text => text.replace('line 1\n', 'line 1 by clone one\n'), 'one');
+    edit(second, text => text.replace('line 10\n', 'line 10 by clone two\n'), 'two');
+    await idle(desk); finish(store, desk, one, two);
+    const swept = await desk.shadow.sweep();
+    assert.deepEqual(swept.kept, []);
+    const cart = readFileSync(path.join(repo, 'cart.js'), 'utf8');
+    assert.match(cart, /^line 1 by clone one\n/); assert.match(cart, /line 10 by clone two\n$/);
+    assert.equal(gitIn(repo, 'show', 'dev:cart.js'), cart, 'committed on dev');
+    assert.deepEqual(gitIn(repo, 'log', '--format=%s', 'dev', '-2').trim().split('\n').sort(), ['one', 'two']);
+    assert.ok(!existsSync(first) && !existsSync(second), 'the folders are removed');
+    assert.equal(gitIn(repo, 'branch', '--list', 'temp/rex/*').trim(), '', 'their short-lived branches too');
+    assert.ok(existsSync(path.join(repo, 'node_modules', 'left-pad', 'index.js')), 'the shared packages are untouched');
+    assert.equal(readFileSync(path.join(repo, 'notes.txt'), 'utf8'), 'the agent own unsaved work\n');
+  } finally { await done(desk); }
+});
+
+test('two clones edit the same line: the first comes back, the second stops on the conflict and nothing is forced (L433)', async () => {
+  const { desk, agent, store, repo } = cloneRepo();
+  try {
+    await desk.specialistTurn(agent.id, { prompt: 'hello' }); await idle(desk);
+    const one = await desk.shadow.clone(agent.id, (await desk.localTasks.create({ title: 'Fix line five', project: 'shop' })).id);
+    const two = await desk.shadow.clone(agent.id, (await desk.localTasks.create({ title: 'Fix line five again', project: 'shop' })).id);
+    const first = store.get('specialist', one.clone).shadowFolder, second = store.get('specialist', two.clone).shadowFolder;
+    edit(first, text => text.replace('line 5\n', 'five from one\n'), 'one');
+    edit(second, text => text.replace('line 5\n', 'five from two\n'), 'two');
+    const theirs = gitIn(second, 'rev-parse', 'HEAD').trim();
+    await idle(desk); finish(store, desk, one, two);
+    const swept = await desk.shadow.sweep();
+    assert.deepEqual(swept.kept, [second]);
+    assert.match(gitIn(repo, 'show', 'dev:cart.js'), /five from one/);
+    assert.equal(gitIn(second, 'rev-parse', 'HEAD').trim(), theirs, 'the second clone work is where it was');
+    assert.equal(gitIn(second, 'status', '--porcelain').replace(/.*node_modules.*\n?/g, ''), '', 'no rebase left half done');
+    const said = store.events(store.get('specialist', agent.id).runId, { limit: 50 }).map(event => event.message || '').join('\n');
+    assert.match(said, /conflict in cart\.js/); assert.match(said, new RegExp(second.replace(/\\/g, '\\\\')));
   } finally { await done(desk); }
 });
