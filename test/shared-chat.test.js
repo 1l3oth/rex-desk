@@ -70,7 +70,7 @@ test('an agent has one chat on both computers: the whole history arrives, and a 
   assert.equal(texts(b.store, runId).at(-1), 'a answers');
 });
 
-test('the mode picked on the other computer reaches the agent: a Codex chat set to Dangerous there runs without asking here', async () => {
+test('the mode picked on the other computer reaches the agent: a Codex chat set to Full access there runs without asking here', async () => {
   const { a, b, records } = account();
   const dara = a.desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
   await a.desk.specialistTurn(dara.id, { prompt: 'Fix the refund bug' });
@@ -90,7 +90,7 @@ test('the mode picked on the other computer reaches the agent: a Codex chat set 
     await waitFor(() => modes.length > before); await idle(a.desk, runId);
     return modes.at(-1);
   };
-  assert.equal(await send({ text: 'one' }), 'manual', 'nobody picked: Codex has no Auto, so it asks');
+  assert.equal(await send({ text: 'one' }), 'auto', 'nobody picked: the default Auto is Codex Auto-review, which asks only for what its reviewer turns down');
   assert.equal(await send({ text: 'two', provider: 'codex', permissionMode: 'bypassPermissions' }), 'bypassPermissions');
   assert.equal(await send({ text: 'three' }), 'bypassPermissions', 'the chat keeps the pick');
   assert.equal(await send({ text: 'four', provider: 'codex', permissionMode: 'manual' }), 'manual', 'Workspace still asks');

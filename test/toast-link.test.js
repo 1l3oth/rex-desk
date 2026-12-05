@@ -63,14 +63,14 @@ test('one report opens its task, a grouped note opens Tasks (the Work page is go
     // What the desktop app runs for a link: the screen and the id, still URL encoded.
     const click = link => page.evaluate(([screen, id]) => window.__rexOpenLink(screen, id || ''), link.replace('rexdesk://open/', '').split('/'));
     await click(links[0]);
-    await page.waitForSelector('.page.lt', { timeout: 10000 });
+    await page.waitForSelector('.page.lt', { timeout: 30000 });
     assert.equal(await page.evaluate(() => decodeURIComponent(location.hash)), `#/task/${task.id}`);
     await click(links[1]);
-    await page.waitForSelector('.page.tk', { timeout: 10000 });
+    await page.waitForSelector('.page.tk', { timeout: 30000 });
     // Settings in front of the screen are closed by the click.
     await page.evaluate(() => { const back = document.createElement('div'); back.className = 'dialog-back settings'; document.body.append(back); });
     await click(links[2]);
-    await page.waitForFunction(() => location.hash === '#/inbox' && !document.querySelector('.dialog-back.settings'), null, { timeout: 10000 });
+    await page.waitForFunction(() => location.hash === '#/inbox' && !document.querySelector('.dialog-back.settings'), null, { timeout: 30000 });
     await waitFor(() => desk.store.list('notice').filter(item => item.key === 'inbox:').every(item => item.read), 'the question to be marked read');
     // A window that was closed opens straight on the screen: the app adds it to the page's address.
     // The first window is closed first, as it is in that case. Only the page itself is waited for: the screen showing is

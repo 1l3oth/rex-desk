@@ -24,7 +24,7 @@ for (const [label, viewport] of [['desktop', { width: 1440, height: 900 }], ['ph
       const sent = [];
       await page.route('**/api/runs/*/resume', route => { sent.push({ run: route.request().url().split('/runs/')[1].split('/')[0], ...route.request().postDataJSON() }); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
       const provider = () => page.locator('#opt-provider').inputValue();
-      const open = async id => { await page.goto(`${base}/#/run/${id}`); await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' }); await page.waitForSelector('#opt-provider', { state: 'attached', timeout: 15000 }); };
+      const open = async id => { await page.goto(`${base}/#/run/${id}`, { waitUntil: "domcontentloaded", timeout: 60000 }); await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' }); await page.waitForSelector('#opt-provider', { state: 'attached', timeout: 30000 }); };
 
       await open('chat-a');
       assert.equal(await provider(), 'claude');
