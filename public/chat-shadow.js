@@ -5,9 +5,9 @@ import { t } from './i18n.js';
 
 export const clonesOf = (snap, agentId) => (snap?.specialists || []).filter(item => item.shadowOf === agentId);
 // The /clone entry of the slash menu, only in an agent's own chat (Rex Agent and rooms cannot be cloned). Choosing it puts
-// "/clone " in the box for the task numbers, so it never starts clones by itself.
+// "/clone " in the box for the task numbers, so it never starts clones by itself. Hidden while Shadow Clone is off in Settings.
 export function cloneSlash(snap, view, put) {
-  if (view?.type !== 'run') return null;
+  if (view?.type !== 'run' || snap?.config?.shadowClone === false) return null;
   const run = (snap?.runs || []).find(item => item.id === view.id);
   if (!run?.specialistId || run.main) return null;
   return { name: 'clone', hint: t('Shadow Clone, one per task: /clone L12 L13, list, stop, kill L12'), run: put };
