@@ -148,7 +148,8 @@ function appControl(run, live) {
       : `<span class="btn small app-link" aria-busy="true">${APP_ICON}${t('Connecting…')}</span>`;
     return `${open} <button class="btn small" data-action="app-off" title="${t`Close it in the Claude app. The chat carries on here.`}">${t`Close in app`}</button> `;
   }
-  if ((run.provider || 'claude') !== 'claude' || run.remote || run.cloudCopy || live || run.state === 'waiting') return '';
+  // A chat on a model on this computer runs outside Claude, so the Claude app cannot carry it on.
+  if ((run.provider || 'claude') !== 'claude' || String(run.model || '').startsWith('local:') || run.remote || run.cloudCopy || live || run.state === 'waiting') return '';
   return `<button class="btn small app-link" data-action="app-on" title="${t`Keep this chat open so you can chat with it from claude.ai/code or the Claude app on your phone`}">${APP_ICON}${t('Continue in Claude app')}</button> `;
 }
 const stateTone = run => guardStopped(run) ? 'warn' : ({ working: 'working', review: 'warn' })[stateGroup(run)] || (['failed', 'interrupted'].includes(run.state) ? 'bad' : 'good');
@@ -490,7 +491,7 @@ function stageModel() {
   // More holds what the header hides for lack of room; a chat with nothing to hide never needs it.
   const more = handoff || personal ? `<button type="button" class="icon-btn head-add head-more"${personal ? ' data-personal' : ''} data-action="head-more" aria-label="${t`More`}" title="${t`More`}"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button> ` : '';
   const actions = take + appControl(run, live) + handoff + more + (personal ? `<button class="icon-btn head-add" data-action="chat-to-room" title="${t`Add agents: start a meeting with this agent and others`}" aria-label="${t`Add agents`}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></button> ${ui.chatInfo === false ? `<button class="btn small" data-action="chat-info">${t`Info`}</button> ` : ''}${live || run.state === 'waiting' ? `<button class="btn small danger" data-action="stop">${t`Stop`}</button>` : ''}` : run.inApp ? '' : stop);
-  return { title: personal ? personal.name : runTitle(run), meta: personal ? '' : `${provider(run.provider)}${run.branch ? ` · ${run.branch}` : ''}`, chips: run.inApp ? `<span class="chip working">${t`In Claude app`}</span>` : personal ? (guardStopped(run) ? `<span class="chip warn">${t('Stopped')}</span>` : '') : `<span class="chip ${stateTone(run)}">${esc(stateLabel(run))}</span>`, actions, feed, side, sideClass: personal ? 'info' : '',
+  return { title: personal ? personal.name : runTitle(run), meta: personal ? '' : `${String(run.model || '').startsWith('local:') ? t('Local AI') : provider(run.provider)}${run.branch ? ` · ${run.branch}` : ''}`, chips: run.inApp ? `<span class="chip working">${t`In Claude app`}</span>` : personal ? (guardStopped(run) ? `<span class="chip warn">${t('Stopped')}</span>` : '') : `<span class="chip ${stateTone(run)}">${esc(stateLabel(run))}</span>`, actions, feed, side, sideClass: personal ? 'info' : '',
     working: workingStates.includes(run.state), composer: { placeholder: composerHint(run, workingStates.includes(run.state)), mentions: [] } };
 }
 // Until the second brain is set up, the main agent's screen and About you offer to do it.

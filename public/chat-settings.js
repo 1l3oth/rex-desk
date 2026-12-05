@@ -2,6 +2,7 @@ import { askConfirm } from './confirm.js';
 import { seeThroughHere, solidSlider } from './see-through.js';
 import { t, languagePicker } from './i18n.js';
 import { pickerHtml } from '/chat-pick.js';
+import { aiName } from './ai-names.js';
 import { noticeSettingsHtml } from '/chat-notices.js';
 import { signOutPhone } from '/chat-webpush.js';
 import { voicesFor, chosenVoice, setSpeechEngine } from '/chat-speak.js';
@@ -176,6 +177,8 @@ export function openSettings(ctx, section = 'general', extra = {}) {
   const has = part => (PARTS[state.section] || []).includes(part);
   const local = {};
   const config = () => ({ ...(ui.snap.config || {}), ...local });
+  // The AI new agents use: Default model lists its models and saves the pick for it, not always Claude's.
+  const defaultAi = () => config().provider || 'claude';
   const field = (label, control, help = '') => `<label class="st-field"><span>${label}</span>${control}${help ? `<small>${help}</small>` : ''}</label>`;
   // Spoken replies: which voice says Rex Desk's English lines. Microsoft's natural voices (free), or Fish Audio (online).
   const speechBlock = () => {
@@ -298,8 +301,8 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       ${tip('folders', t('Leave Rex Desk data where it is. Move "Files from agents" to a big drive if screenshots and recordings fill your C: drive.'))}${foldersHtml(ctx, state)}`,
     notify: () => `<h2>${t`Notifications`}</h2><p class="muted">${t`Changes save as you make them.`}</p>${tip('notify', t('Keep pop-ups for questions only, and set quiet hours for the night. Agents that need you then wait in Needs you.'))}${noticeSettingsHtml(ctx)}`,
     agents: () => `<h2>${t`Agents`}</h2>
-      ${tip('agents', t('Start with Auto mode and 2 agents at once. Turn on "Save my Claude usage" if you hit your Claude limit. Leave the branch name as it is unless your team has a naming rule.'))}
-      ${field(t('New agents and chats start in'), `<select name="defaultMode">${[['bypassPermissions', t('Dangerous: run everything without asking')], ['auto', t('Auto: safe steps run, risky ones ask')], ['acceptEdits', t('Accept edits: edit files freely, ask before commands')], ['manual', t('Ask first: ask before each step')], ['plan', t('Plan: plan only, change nothing')]].map(([value, label]) => `<option value="${value}" ${(config().defaultMode || 'bypassPermissions') === value ? 'selected' : ''}>${label}</option>`).join('')}</select>`, t('Used when you have not picked a mode for a chat. An AI without that mode asks first instead. You can still change the mode under the message box.'))}
+      ${tip('agents', t('Start with Auto and 2 agents at once. Leave the branch name as it is unless your team has a naming rule.'))}
+      ${field(t('New agents and chats start with'), `<select name="defaultMode">${[['bypassPermissions', t('Full access: run everything without asking')], ['auto', t('Auto: safe steps run, risky ones ask')], ['acceptEdits', t('Accept edits: edit files freely, ask before commands')], ['manual', t('Ask first: ask before each step')], ['plan', t('Plan: plan only, change nothing')]].map(([value, label]) => `<option value="${value}" ${(config().defaultMode || 'bypassPermissions') === value ? 'selected' : ''}>${label}</option>`).join('')}</select>`, t('The permission level a chat uses until you pick one. Each AI shows it in its own words, and an AI without it asks first. You can change it under the message box.'))}
       ${check('autonomy', config().autonomy !== false, t('Let agents act on their own'), t('They start work and open draft pull requests without asking you each time. Nothing is ever merged. Off: they ask first.'))}
       ${check('showChanges', config().showChanges !== false, t('Show code changes after each change'), t('After an agent changes code, it makes a page of the change with plain notes and asks you to OK it. With a code reviewer on the team, it asks after the reviewer approves.'))}
       ${check('showTaskProgress', config().showTaskProgress !== false, t('Show task progress at the top'), t('While an agent works on a task, a small pill at the top shows which step the task is on. Open it to see the full track and what the agent is doing right now. Off: the pill stays hidden.'))}
@@ -310,7 +313,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       <h3>${t`Agent Reach`}</h3><p class="muted">${t`Lets agents read these sites without signing in. It downloads the first time an agent needs it, after you say yes in Needs you.`}</p>
       ${[['youtube', t('YouTube'), t('Video details, search and subtitles.')], ['github', t('GitHub'), t('Repositories, issues and pull requests.')], ['reddit', t('Reddit'), t('Public posts only. Reddit often blocks reading without a sign-in.')], ['web', t('Web pages'), t('Any public page as plain text, read through the Jina reader service.')]]
         .map(([id, label, help]) => check(`reach.${id}`, (config().agentReach || {})[id] !== false, label, help)).join('')}`,
-    accounts: () => `<h2>${t`AI accounts`}</h2>${field(t('Default model'), pickerHtml(ctx, { id: 'st-model', name: 'model', label: t('Default model'), value: config().models?.claude || '', items: [{ value: '', label: t('Claude Code default') }, ...(ui.snap.choices?.models || []).map(model => ({ value: model.id, label: model.label }))] }), t('An agent can have its own model on its card.'))}<p class="muted">${t`The AI your agents think with. Press Set up or Sign in on one: Rex Desk installs what is missing, then opens the sign-in in your browser. Use this picks the one new agents use.`}</p>${aiListHtml(ctx, state)}
+    accounts: () => `<h2>${t`AI accounts`}</h2>${field(t('Default model'), pickerHtml(ctx, { id: 'st-model', name: 'model', label: t('Default model'), value: config().models?.[defaultAi()] || '', items: [{ value: '', label: t`${aiName(defaultAi())} default` }, ...(ui.snap.choices?.models || []).map(model => ({ value: model.id, label: model.label }))] }), t('An agent can have its own model on its card.'))}<p class="muted">${t`The AI your agents think with. Press Set up or Sign in on one: Rex Desk installs what is missing, then opens the sign-in in your browser. Use this picks the one new agents use.`}</p>${aiListHtml(ctx, state)}
       <h3>${t`More accounts`}</h3><p class="muted">${t`Add a second account of the same AI, switch between them, and see how much of each plan is used.`}</p>${tip('accounts', t('One account is enough to start. Add a second only if you often hit the usage limit.'))}<button type="button" class="btn" data-st-open="accounts">${t`Manage accounts`}</button>`,
     localai: () => `<h2>${t`Local AI`}</h2>${localAiHtml(ctx, state)}`,
     storage: () => storageHtml(ctx, state),
@@ -360,7 +363,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
     schedule: () => { if (state.extra.connectorPick) return ''; const schedule = config().schedule || {}; const days = schedule.days || [1, 2, 3, 4, 5]; if (!hasTracker() && !hasOrbit()) return ''; return `<h2>${t`Schedule`}</h2><p class="muted">${t`At the set time Rex Desk looks for new tasks, Rex Agent sorts them, and agents start work up to your daily limit. Questions wait in Needs you.`}</p>
       ${tip('schedule', t('Set it for when you start your day, with a small limit like 3 runs. You come back to finished work and a short list of questions.'))}
       ${check('schedule.enabled', schedule.enabled, t('Start work on its own on a schedule'))}
-      <div class="st-row">${field(t('Time'), input('schedule.time', schedule.time || '09:00', 'type="time"'))}${field(t('Most runs a day'), input('schedule.maxRuns', schedule.maxRuns || 6, 'type="number" min="1" max="20"'), t('Runs use your Claude plan.'))}</div>
+      <div class="st-row">${field(t('Time'), input('schedule.time', schedule.time || '09:00', 'type="time"'))}${field(t('Most runs a day'), input('schedule.maxRuns', schedule.maxRuns || 6, 'type="number" min="1" max="20"'), t('Runs use the plan of the AI each agent is on.'))}</div>
       <fieldset class="st-days"><legend>${t`Days`}</legend>${DAYS.map((day, index) => `<label><input type="checkbox" name="schedule.days" value="${index}" ${days.includes(index) ? 'checked' : ''}><span>${day}</span></label>`).join('')}</fieldset>
       ${hasTracker() ? check('schedule.fix', schedule.fix !== false, t('Start runs for new issues'), t('New Flow or Morningmate issues start in the order the tracker lists them. Needs a project for them.')) : ''}
       <div class="st-actions"><button type="button" class="btn small" data-st-schedule-run ${state.extra.scheduling ? 'disabled' : ''}>${state.extra.scheduling ? t('Starting…') : t('Run it now')}</button></div>`; },
@@ -436,7 +439,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
     let autostart = null;
     if (has('general')) { next.name = v.name; window.rexTheme?.set(v.theme); autostart = checked('autostart'); }
     if (has('agents')) Object.assign(next, { defaultMode: v.defaultMode, reportToOrbit: back.querySelector('[name="reportToOrbit"]') ? checked('reportToOrbit') : Boolean(base.reportToOrbit), saver: checked('saver'), showChanges: checked('showChanges'), showTaskProgress: checked('showTaskProgress'), handoffTokens: Number(v.handoffTokens ?? base.handoffTokens ?? 200000), clonesPerAgent: Number(v.clonesPerAgent ?? base.clonesPerAgent ?? 3), clonesOnComputer: Number(v.clonesOnComputer ?? base.clonesOnComputer ?? 5), autonomy: checked('autonomy'), agentBrowser: v.agentBrowser || base.agentBrowser || 'obscura', agentReach: Object.fromEntries(['youtube', 'github', 'reddit', 'web'].map(id => [id, back.querySelector(`[name="reach.${id}"]`) ? checked(`reach.${id}`) : (base.agentReach || {})[id] !== false])) });
-    if (has('accounts') && back.querySelector('#st-model')) next.models = { ...base.models, claude: back.querySelector('#st-model').value };
+    if (has('accounts') && back.querySelector('#st-model')) next.models = { ...base.models, [defaultAi()]: back.querySelector('#st-model').value };
     if (has('projects') && back.querySelector('[name="branchPrefix"]')) next.branchPrefix = v.branchPrefix;
     if (has('projects')) next.repositories = base.repositories.map((repo, index) => ({ ...repo, ...Object.fromEntries(['baseBranch', 'targetBranch', 'setupCommand', 'devCommand', 'testCommand', 'workFolder', 'push'].map(key => [key, v[`repo.${index}.${key}`] ?? repo[key]])) }));
     if (has('voice')) { next.control = { ...base.control, enabled: checked('control.enabled'), confirm: checked('control.confirm'), agents: checked('control.agents'), language: v['control.language'] }; }

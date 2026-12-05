@@ -63,7 +63,7 @@ export function localAiHtml({ esc }, state) {
       ${state.localAdd.error ? `<p class="error-text">${esc(t(state.localAdd.error))}</p>` : ''}
       <div class="la-row"><button type="button" class="btn primary" data-la-add-save>${t`Add server`}</button><button type="button" class="btn" data-la-add-cancel>${t`Cancel`}</button></div></div>`
     : `<button type="button" class="btn" data-la-add-open>${t`Add a local server`}</button>`;
-  return `<p class="muted">${t`Agents can use an AI model that runs on this computer instead of Claude. It is free and private, but on most computers it is much slower and makes more mistakes than Claude. To use one, pick it in an agent's model list, where it shows as "on this computer".`}</p>
+  return `<p class="muted">${t`Agents can use an AI model that runs on this computer instead of an online AI. It is free and private, but on most computers it is much slower and makes more mistakes than an online AI like Claude, ChatGPT or Gemini. To use one, pick it in an agent's model list, where it shows as "on this computer".`}</p>
     ${ollamaCard}
     ${pulls.length ? `<h3>${working ? t('Working on it') : t('Did not finish')}</h3><ul class="la-models">${pulls.map(pullRow).join('')}</ul>` : ''}
     ${download}
