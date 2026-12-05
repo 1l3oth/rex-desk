@@ -1301,6 +1301,8 @@ export class Desk {
           if (kind === 'agent-result') { if (remoteOn) void this.telegram?.onTurnResult?.(runId, data.isError || limitNotice(data.result) ? TURN_FAILED : data.result)?.catch?.(() => {}); else heldResult = data.isError ? null : data.result; }
           if ((kind === 'agent-tool' && data.tool === 'Agent' && !data.parent) || kind === 'subagent-done') this.subagentNote(runId, kind, data);
         } };
+      // A Codex model's own effort levels (from its model list), so the runner sends only one that model has.
+      if (run.provider === 'codex') options.efforts = modelList(this.store, 'codex').find(item => item.id === options.model)?.efforts || [];
       // Local AI, light mode (the default): the model on this computer is talked to directly, with a short instruction, the
       // recent chat and the key Rex Desk tools (src/local-runner.js). Config localLight: false runs it through Claude Code
       // instead, with all of Claude Code's tools, which suits a strong computer.

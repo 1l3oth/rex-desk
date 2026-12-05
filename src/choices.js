@@ -33,9 +33,17 @@ export const GEMINI_MODES = [
 ];
 // The mode an agent starts in when nobody picked one: the person's choice in Settings (Auto unless they change it).
 // An AI that does not have that mode gets its asking mode, never a looser one.
+// Codex's own permission levels, in Codex's own words (its permission profiles :workspace, :read-only, :danger-full-access, and
+// its auto-review approvals reviewer). The ids are Rex Desk's shared ones, so a chat keeps its pick; codexPermissions maps them.
+export const CODEX_MODES = [
+  { id: 'manual', label: 'Workspace', hint: 'Edits files in its folder; asks you before going online or outside it' },
+  { id: 'auto', label: 'Auto-review', hint: 'Like Workspace, but a Codex reviewer approves safe requests instead of asking you' },
+  { id: 'plan', label: 'Read only', hint: 'Reads files and answers; changes nothing' },
+  { id: 'bypassPermissions', label: 'Full access', hint: 'Edits and runs anything, online too, without asking' },
+];
 export const defaultModeFor = (provider, wanted) => { const ids = modesFor(provider).map(item => item.id), mode = wanted || 'auto'; return ids.includes(mode) ? mode : 'manual'; };
 export const effortsFor = provider => provider === 'gemini' ? ['low', 'medium', 'high'] : EFFORTS;
-export const modesFor = provider => provider === 'gemini' ? GEMINI_MODES : provider === 'codex' ? [{ id: 'bypassPermissions', label: 'Dangerous' }, { id: 'manual', label: 'Workspace' }, { id: 'plan', label: 'Read only' }] : MODES;
+export const modesFor = provider => provider === 'gemini' ? GEMINI_MODES : provider === 'codex' ? CODEX_MODES : MODES;
 
 // Only values from the lists above are accepted; anything else is refused instead of being passed to the CLI.
 export function runOptions(input = {}, store) {

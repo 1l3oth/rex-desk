@@ -39,6 +39,8 @@ function choicesFor(ctx, provider) {
   // No model on this computer yet: say where to get one instead of an empty list.
   return { ...claude, models: models.length || !local ? models : [{ id: '', label: t('No models yet'), hint: t('Open Settings, Local AI, and press Set up: it installs Ollama and a starter model.'), disabled: true }] };
 }
+// The effort levels of the model shown: a Codex model lists its own (one has Max, another stops at Extra high); otherwise the AI's.
+const effortsOf = (choices, model) => { const own = choices.models.find(item => item.id === model)?.efforts; return own?.length ? choices.efforts.filter(id => own.includes(id)).concat(own.filter(id => !choices.efforts.includes(id))) : choices.efforts; };
 const sentProvider = provider => (provider === LOCAL ? 'claude' : provider);
 export function currentOptions(ctx) {
   const { ui } = ctx, run = ui.view.type === 'main' ? ctx.mainRun() : ui.view.type === 'run' ? ctx.runById(ui.view.id) : null, provider = providerOf(ctx, run), choices = choicesFor(ctx, provider);
@@ -49,7 +51,7 @@ export function currentOptions(ctx) {
   // Only a model that is on the current list is shown and sent; anything else falls back to the first one (the recommended default).
   const ids = choices.models.filter(item => !item.disabled).map(item => item.id), model = [mine.model, own?.model, configured].find(value => value && ids.includes(value)) || ids[0] || '';
   const modeIds = choices.modes.map(item => item.id), wanted = ui.snap?.config?.defaultMode || DEFAULT_MODE, mode = [mine.permissionMode, own?.permissionMode, wanted].find(value => value && modeIds.includes(value)) || (modeIds.includes('manual') ? 'manual' : modeIds[0]);
-  const effort = [mine.effort, own?.effort, 'medium'].find(value => value && choices.efforts.includes(value)) || choices.efforts[0];
+  const efforts = effortsOf(choices, model), effort = [mine.effort, own?.effort, 'medium'].find(value => value && efforts.includes(value)) || efforts[0];
   return { provider, model, effort, permissionMode: mode };
 }
 export function pickedOptions(ctx) {
@@ -68,8 +70,9 @@ export function pickedOptions(ctx) {
 function optionPickers(ctx) {
   const now = currentOptions(ctx), choices = choicesFor(ctx, now.provider);
   const select = (id, label, items, value) => pickerHtml(ctx, { id, label, compact: true, value, remember: false, items: items.map(item => ({ value: item.id, label: item.label, hint: item.hint, disabled: item.disabled })) });
-  const modes = choices.modes.map(item => ({ ...item, label: item.id === 'bypassPermissions' ? t('Dangerous') : item.label, hint: item.hint || MODE_HINT[item.id] }));
-  return `${select('opt-provider', 'AI', [{ id: 'claude', label: t('Claude Code'), hint: t('Your Claude plan') }, { id: 'codex', label: t('Codex'), hint: t('Your ChatGPT plan') }, { id: 'gemini', label: t('Gemini'), hint: t('Your Google account, through Antigravity') }, { id: 'openrouter', label: t('OpenRouter'), hint: t('Your OpenRouter key, any model it offers') }, { id: LOCAL, label: t('Local AI'), hint: t('A model on this computer: free and private, no account needed') }], now.provider)}${select('opt-model', t('Model'), choices.models, now.model)}${select('opt-effort', t('Effort'), choices.efforts.map(id => ({ id, label: EFFORT_LABEL[id] || id, hint: EFFORT_HINT[id] })), now.effort)}${select('opt-mode', t('Mode'), modes, now.permissionMode)}`;
+  // Each AI's modes in its own words (Codex: Workspace, Auto-review, Read only, Full access), never Claude's names on another AI.
+  const modes = choices.modes.map(item => ({ ...item, label: t(item.label), hint: item.hint ? t(item.hint) : MODE_HINT[item.id] }));
+  return `${select('opt-provider', 'AI', [{ id: 'claude', label: t('Claude Code'), hint: t('Your Claude plan') }, { id: 'codex', label: t('Codex'), hint: t('Your ChatGPT plan') }, { id: 'gemini', label: t('Gemini'), hint: t('Your Google account, through Antigravity') }, { id: 'openrouter', label: t('OpenRouter'), hint: t('Your OpenRouter key, any model it offers') }, { id: LOCAL, label: t('Local AI'), hint: t('A model on this computer: free and private, no account needed') }], now.provider)}${select('opt-model', t('Model'), choices.models, now.model)}${select('opt-effort', t('Effort'), effortsOf(choices, now.model).map(id => ({ id, label: EFFORT_LABEL[id] || id, hint: EFFORT_HINT[id] })), now.effort)}${select('opt-mode', t('Mode'), modes, now.permissionMode)}`;
 }
 // The message box is not redrawn while the chat updates (it would lose what is typed), so a new AI redraws only its pickers.
 function redrawOptionPickers(ctx) {
@@ -892,8 +895,9 @@ export function initComposer(ctx) {
     // The chat keeps what was picked in it, so a redraw (or coming back to it) shows its own choice, not another chat's.
     const field = { 'opt-model': 'model', 'opt-effort': 'effort', 'opt-mode': 'permissionMode' }[event.target.id];
     if (field) { const key = ctx.draftKey(); ctx.ui.composerPick = { ...(ctx.ui.composerPick || {}), [key]: { ...(ctx.ui.composerPick?.[key] || {}), [field]: event.target.value } }; }
-    if (event.target.id === 'opt-model') { ctx.ui.modelPick = { ...(ctx.ui.modelPick || {}), [ctx.draftKey()]: event.target.value }; }
-    if (event.target.id === 'opt-mode') { if (event.target.value === 'bypassPermissions') ctx.toast(t('Dangerous: the agent runs tools without asking.')); }
+    // A new model can have other effort levels (Codex models list their own), so the effort picker is drawn again for it.
+    if (event.target.id === 'opt-model') { ctx.ui.modelPick = { ...(ctx.ui.modelPick || {}), [ctx.draftKey()]: event.target.value }; redrawOptionPickers(ctx); }
+    if (event.target.id === 'opt-mode' && event.target.value === 'bypassPermissions') ctx.toast(document.getElementById('opt-provider')?.value === 'codex' ? t('Full access: Codex edits and runs anything, online too, without asking.') : t('Dangerous: the agent runs tools without asking.'));
   });
   document.addEventListener('keydown', event => {
     if (event.target.id !== 'draft') return;

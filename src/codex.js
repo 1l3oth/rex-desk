@@ -97,11 +97,21 @@ export class CodexClient extends LineRpcClient {
   }
 }
 
+// Codex's permission levels: Full access (no sandbox, never asks), Read only, Workspace (asks the person before leaving the
+// workspace sandbox) and Auto-review (the same sandbox, but Codex's own reviewer answers those requests). acceptEdits, a Claude
+// mode a chat may still carry from before, reads as Workspace.
 export function codexPermissions(mode = 'bypassPermissions', roots = []) {
-  if (mode === 'bypassPermissions') return { approvalPolicy: 'never', sandbox: 'danger-full-access', sandboxPolicy: { type: 'dangerFullAccess' } };
-  if (mode === 'plan') return { approvalPolicy: 'never', sandbox: 'read-only', sandboxPolicy: { type: 'readOnly' } };
-  if (['manual', 'auto', 'acceptEdits'].includes(mode)) return { approvalPolicy: 'on-request', sandbox: 'workspace-write', sandboxPolicy: { type: 'workspaceWrite', writableRoots: roots, networkAccess: false } };
-  throw new Error('Choose Dangerous, Manual, Plan or Workspace mode for Codex.');
+  if (mode === 'bypassPermissions') return { approvalPolicy: 'never', approvalsReviewer: 'user', sandbox: 'danger-full-access', sandboxPolicy: { type: 'dangerFullAccess' } };
+  if (mode === 'plan') return { approvalPolicy: 'never', approvalsReviewer: 'user', sandbox: 'read-only', sandboxPolicy: { type: 'readOnly' } };
+  if (['manual', 'auto', 'acceptEdits'].includes(mode)) return { approvalPolicy: 'on-request', approvalsReviewer: mode === 'auto' ? 'auto_review' : 'user', sandbox: 'workspace-write', sandboxPolicy: { type: 'workspaceWrite', writableRoots: roots, networkAccess: false } };
+  throw new Error('Choose Workspace, Auto-review, Read only or Full access for Codex.');
+}
+// The effort sent is one the model really has (each Codex model lists its own): a pick it lacks goes to the nearest one below it.
+const EFFORT_ORDER = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+export function codexEffort(effort, efforts = []) {
+  if (!effort || !efforts.length || efforts.includes(effort)) return effort || '';
+  const at = EFFORT_ORDER.indexOf(effort);
+  return [...efforts].filter(item => EFFORT_ORDER.indexOf(item) <= at).sort((a, b) => EFFORT_ORDER.indexOf(b) - EFFORT_ORDER.indexOf(a))[0] || efforts[0];
 }
 
 export async function codexModels({ env, cwd, clientFactory = options => new CodexClient(options) } = {}) {
@@ -139,7 +149,16 @@ export function isPromise(text) {
   const last = value.split(/\n+|(?<=[.!])\s+/).map(part => part.trim().replace(/^[-*>\s]+/, '')).filter(Boolean).at(-1) || '';
   return PROMISE.test(last) && !OFFER.test(last) && !WAITS.test(last) && !WAITS_ON.test(last);
 }
-const TOOL_ITEMS = ['commandExecution', 'fileChange', 'mcpToolCall'];
+const TOOL_ITEMS = ['commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'webSearch'];
+// A Codex tool item under the name the chat knows, with what it worked on: the command it ran, the file it changed, the search
+// it made, or the tool's own arguments, instead of a bare "fileChange" or "webSearch".
+export function codexTool(item = {}) {
+  if (item.type === 'commandExecution') return { tool: item.type, input: { command: item.command || '' } };
+  if (item.type === 'fileChange') { const files = (item.changes || []).map(change => change.path).filter(Boolean); return { tool: 'Edit', input: { file_path: files[0] || '', ...(files.length > 1 ? { files } : {}) } }; }
+  if (item.type === 'webSearch') return { tool: 'WebSearch', input: { query: item.query || '' } };
+  return { tool: item.tool || item.type, input: item.arguments && typeof item.arguments === 'object' ? item.arguments : {} };
+}
+const itemText = result => (result?.content || []).map(part => part.text || '').filter(Boolean).join('\n') || (result?.structuredContent ? JSON.stringify(result.structuredContent) : '');
 
 export class CodexRunner {
   constructor(options) { Object.assign(this, options); this.event ||= () => {}; }
@@ -168,7 +187,13 @@ export class CodexRunner {
     if (method === 'item/started' && TOOL_ITEMS.includes(params.item?.type)) {
       this.turnTools = (this.turnTools || 0) + 1;
       const item = params.item;
-      this.event('agent-tool', { id: item.id, tool: item.tool || item.type, input: item.command ? { command: item.command } : {} });
+      this.event('agent-tool', { id: item.id, ...codexTool(item) });
+    }
+    // The words so far, for read-aloud to speak while Codex is still writing (as Claude's and Gemini's do).
+    if (method === 'item/agentMessage/delta') {
+      if (this.partialItem !== params.itemId) { this.partialItem = params.itemId; this.partial = ''; }
+      this.partial += params.delta || '';
+      if (Date.now() - (this.partialAt || 0) > 120) { this.partialAt = Date.now(); this.event('agent-text-partial', { text: this.partial }); }
     }
     if (method === 'item/completed') {
       const item = params.item || {};
@@ -177,6 +202,11 @@ export class CodexRunner {
       if (item.type === 'agentMessage' && item.text) { this.text = `${this.text || ''}${item.text}\n`; this.lastMessage = item.text; this.event('agent-text', { text: item.text }); }
       if (item.type === 'commandExecution') this.event('agent-tool-result', { id: item.id, text: String(item.aggregatedOutput || '').slice(-6000), failed: item.status === 'failed' || Boolean(item.exitCode) });
       if (item.type === 'mcpToolCall' && item.status === 'failed') this.event('agent-tool-result', { id: item.id, text: item.error?.message || 'MCP tool failed.', failed: true });
+      // The other tools end with their result too, so none stays "running" in the chat once Codex is done with it.
+      if (item.type === 'mcpToolCall' && item.status === 'completed') this.event('agent-tool-result', { id: item.id, text: itemText(item.result).slice(-6000), failed: false });
+      if (item.type === 'fileChange') this.event('agent-tool-result', { id: item.id, text: (item.changes || []).map(change => change.path).join('\n'), failed: item.status === 'failed' || item.status === 'declined' });
+      if (item.type === 'webSearch') this.event('agent-tool-result', { id: item.id, text: '', failed: false });
+      if (item.type === 'dynamicToolCall') this.event('agent-tool-result', { id: item.id, text: itemText({ content: item.contentItems }).slice(-6000), failed: item.success === false });
       // One hand-over, with its handover: taken only once Codex accepts this steer; a refused one goes back to the queue for the next turn.
       const got = this.inbox?.({ withId: true }), news = typeof got === 'string' ? got : got?.text || '', handover = typeof got === 'string' ? null : got?.handover ?? null;
       if (news && this.turnId) void this.client.request('turn/steer', { threadId: this.threadId, expectedTurnId: this.turnId, input: [{ type: 'text', text: news }] })
@@ -222,11 +252,14 @@ export class CodexRunner {
       const auth = await this.client.request('account/read', { refreshToken: false });
       if (auth.account?.type !== 'chatgpt') throw new Error('Codex needs you to sign in with your ChatGPT plan. Connect Codex in Settings.');
       const config = { model_provider: 'openai', forced_login_method: 'chatgpt', mcp_servers: servers, shell_environment_policy: desk.shellEnvironmentPolicy };
-      const common = { cwd: this.cwd, approvalPolicy: permissions.approvalPolicy, approvalsReviewer: 'user', sandbox: permissions.sandbox, config, developerInstructions: CODEX_RULE, ...(this.model ? { model: this.model } : {}) };
+      const common = { cwd: this.cwd, approvalPolicy: permissions.approvalPolicy, approvalsReviewer: permissions.approvalsReviewer, sandbox: permissions.sandbox, config, developerInstructions: CODEX_RULE, ...(this.model ? { model: this.model } : {}) };
       const session = this.run.sessionId;
       const result = await this.client.request(session ? 'thread/resume' : 'thread/start', { ...common, ...(session ? { threadId: session, excludeTurns: true } : {}) });
       this.threadId = result.thread.id; this.event('session', { sessionId: this.threadId, apiKeySource: 'subscription' });
-      this.turnOptions = { approvalPolicy: permissions.approvalPolicy, sandboxPolicy: permissions.sandboxPolicy, ...(this.model ? { model: this.model } : {}), ...(this.run.effort ? { effort: this.run.effort === 'max' ? 'xhigh' : this.run.effort } : {}) };
+      // Every turn carries the chat's current model, effort and permission level: on a reopened thread Codex keeps the old ones
+      // otherwise, so a switch made between turns (here, on a phone or on another computer) would not count.
+      const effort = codexEffort(this.run.effort, this.efforts);
+      this.turnOptions = { approvalPolicy: permissions.approvalPolicy, approvalsReviewer: permissions.approvalsReviewer, sandboxPolicy: permissions.sandboxPolicy, ...(this.model ? { model: this.model } : {}), ...(effort ? { effort } : {}) };
       // /compact on a thread being reopened is the app-server's own compact call, not words for the model. It answers at once; the
       // compaction then runs as a turn, which ends this one the usual way.
       this.compacting = Boolean(session) && prompt.trim() === '/compact';

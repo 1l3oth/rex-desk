@@ -3158,5 +3158,14 @@
  "Its {0} messages go for good, on all your devices. The agents in it stay.": "សារ {0} របស់វានឹងបាត់ជារៀងរហូត លើឧបករណ៍ទាំងអស់របស់អ្នក។ ភ្នាក់ងារក្នុងនោះនៅដដែល។",
  "Delete group chat": "លុបការជជែកជាក្រុម",
  "Its messages go for good, on all your devices.": "សាររបស់វានឹងបាត់ជារៀងរហូត លើឧបករណ៍ទាំងអស់របស់អ្នក។",
- "Deleted {0}.": "បានលុប {0}។"
+ "Deleted {0}.": "បានលុប {0}។",
+ "Workspace": "ថតការងារ",
+ "Auto-review": "ពិនិត្យដោយស្វ័យប្រវត្តិ",
+ "Read only": "អានតែប៉ុណ្ណោះ",
+ "Full access": "សិទ្ធិពេញ",
+ "Edits files in its folder; asks you before going online or outside it": "កែឯកសារក្នុងថតរបស់វា; សួរអ្នកមុននឹងចូលអ៊ីនធឺណិត ឬចេញក្រៅថតនោះ",
+ "Like Workspace, but a Codex reviewer approves safe requests instead of asking you": "ដូចថតការងារ ប៉ុន្តែអ្នកពិនិត្យរបស់ Codex អនុញ្ញាតសំណើដែលមានសុវត្ថិភាព ជំនួសការសួរអ្នក",
+ "Reads files and answers; changes nothing": "អានឯកសារ ហើយឆ្លើយ; មិនផ្លាស់ប្តូរអ្វីទេ",
+ "Edits and runs anything, online too, without asking": "កែ និងដំណើរការអ្វីៗទាំងអស់ រួមទាំងលើអ៊ីនធឺណិត ដោយមិនសួរ",
+ "Full access: Codex edits and runs anything, online too, without asking.": "សិទ្ធិពេញ៖ Codex កែ និងដំណើរការអ្វីៗទាំងអស់ រួមទាំងលើអ៊ីនធឺណិត ដោយមិនសួរ។"
 }
