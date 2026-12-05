@@ -21,3 +21,20 @@ for (const name of ['TMPDIR', 'TMP', 'TEMP']) process.env[name] = mine;
 // Settings can turn "Start at sign-in" on and off, and that is a file under APPDATA: tests must never touch the person's own.
 process.env.APPDATA = mine;
 process.on('exit', () => { try { rmSync(mine, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch { /* a file still in use: the next run's cleanup takes it */ } });
+
+// A new desk opens on the Water Festival theme, whose 3D scene draws every frame. A test browser has no graphics card, so each
+// open page kept the processor busy most of the time, and with several browser tests at once on CI pages stopped loading and
+// clicks timed out. Test browsers ask for reduced motion (the scene then shows one still frame) unless a test picks motion itself.
+try {
+  const { chromium, webkit, firefox } = await import('playwright');
+  const still = options => ({ reducedMotion: 'reduce', ...(options || {}) });
+  for (const type of [chromium, webkit, firefox]) {
+    const launch = type.launch.bind(type);
+    type.launch = async (...args) => {
+      const browser = await launch(...args), newContext = browser.newContext.bind(browser), newPage = browser.newPage.bind(browser);
+      browser.newContext = options => newContext(still(options));
+      browser.newPage = options => newPage(still(options));
+      return browser;
+    };
+  }
+} catch { /* tests without a browser */ }
