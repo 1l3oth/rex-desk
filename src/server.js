@@ -1643,6 +1643,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       const endMatch = url.pathname.match(/^\/api\/rooms\/([^/]+)\/end$/);
       if (endMatch && request.method === 'POST') return json(response, 200, desk.rooms.endMeeting(endMatch[1], 'you', String((await body(request)).summary || '')));
       if (url.pathname === '/api/rooms' && request.method === 'POST') { const input = await body(request); return json(response, 200, desk.rooms.create(input.name, input.members)); }
+      const roomInfo = url.pathname.match(/^\/api\/rooms\/([^/]+)\/delete-info$/);
+      if (roomInfo && request.method === 'GET') return json(response, 200, desk.rooms.deleteInfo(roomInfo[1]));
       const roomOnly = url.pathname.match(/^\/api\/rooms\/([^/]+)$/);
       if (roomOnly && request.method === 'PUT') return json(response, 200, desk.rooms.rename(roomOnly[1], (await body(request)).name));
       if (roomOnly && request.method === 'DELETE') return json(response, 200, desk.rooms.remove(roomOnly[1]));

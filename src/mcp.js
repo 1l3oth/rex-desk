@@ -42,7 +42,7 @@ export const DEFERRED_TOOLS = new Set([
   'desk_net_contacts', 'desk_net_send', 'desk_setting',
   'desk_monitor', 'desk_free_memory', 'desk_end_process',
   'desk_worktree', 'desk_worktrees',
-  'desk_room_manage',
+  'desk_room_manage', 'desk_room_delete',
   'desk_set_profile_photo', 'desk_second_brain', 'desk_set_task_sources', 'desk_confirm_workflow', 'desk_source_catalog', 'desk_set_playbook',
   'desk_browser', 'desk_run_for_me',
   'desk_categorize',
@@ -600,6 +600,19 @@ export function createMcp(desk, scope) {
       const room = desk.rooms.create(input.name, members);
       if (input.message?.trim()) await desk.rooms.post(room.id, { text: input.message, to: members.filter(id => id !== 'main').map(id => desk.rooms.member(id)?.name).filter(Boolean) });
       return { roomId: room.id, name: room.name, members: room.members.map(id => desk.rooms.member(id)?.name || id), posted: Boolean(input.message?.trim()) };
+    });
+  tool('desk_room_delete', 'Main agent only: delete a group chat for good, with all its messages, on every device, only when the person asks to delete that chat. Name it exactly (its full name or id). A chat in use (an agent answering there now, or messages in the last day) is not deleted until you have told the person and call again with confirmInUse: true. Agents in it are not deleted.',
+    { room: z.string().min(1).describe('The group chat\'s exact name or id, from desk_rooms_all.'), confirmInUse: z.boolean().default(false).describe('True only after the person heard the chat is in use and still wants it deleted.') },
+    input => {
+      desk.authorize(scope, null, { coordinator: true });
+      // Exact only: a delete never guesses from part of a name.
+      const key = String(input.room).trim().toLowerCase(), matches = desk.rooms.list().filter(item => item.id === input.room || String(item.name || '').trim().toLowerCase() === key);
+      if (!matches.length) throw new Error(`No group chat named exactly "${input.room}". Read desk_rooms_all and use its full name or id.`);
+      if (matches.length > 1) throw new Error(`${matches.length} group chats are named "${input.room}". Use the id of the one the person means (desk_rooms_all).`);
+      const info = desk.rooms.deleteInfo(matches[0].id);
+      if (info.inUse && !input.confirmInUse) return { deleted: false, room: info.name, inUse: true, messages: info.messages, members: info.members, note: `${info.name} is in use (${info.live ? 'an agent is answering there now' : 'messages in the last day'}). Tell the person, and call again with confirmInUse: true only if they still want it gone.` };
+      desk.rooms.remove(info.id);
+      return { deleted: true, room: info.name, messages: info.messages };
     });
   tool('desk_room_say', 'Main agent only: post a message in a group chat as the person, when they ask you to ("tell the design room…", "reply in the group chat…"). The agents it is for answer there. Use your own desk_room_post (or just answer in the room) for your own words.',
     { room: z.string().describe('Group chat name or id.'), text: z.string().min(1).max(8000), to: z.array(z.string()).max(12).optional().describe('Agent names it is for. Omit it for every agent in the room.') },

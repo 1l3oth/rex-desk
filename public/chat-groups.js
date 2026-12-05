@@ -102,22 +102,47 @@ export function groupMenu(ctx, groupId, at) {
   ], at, t`Group ${group.name}`);
 }
 
-// Right-click and long press on an agent row open its menu; a group's ⋯ opens the group menu; New group opens the dialog.
+// The words of the delete question, from what the room holds (server: rooms.deleteInfo). A room in use gets a plain warning.
+export function deleteRoomQuestion(info) {
+  const count = info.messages === 1 ? t('1 message') : t`${info.messages} messages`;
+  const busy = info.live ? t('An agent is answering in it right now; it stops.') : info.inUse ? t('It was used in the last day.') : '';
+  return [t`Delete the group chat ${info.name}?`, [t`Its ${count} go for good, on all your devices. The agents in it stay.`, busy].filter(Boolean).join(' ')].join('\n\n');
+}
+// Deleting a group chat: asks first (naming what goes), then deletes it everywhere; an open one closes to Rex Agent.
+export async function deleteRoom(ctx, roomId) {
+  const { ui, api, refresh, open, toast } = ctx;
+  let info; try { info = await api(`/rooms/${encodeURIComponent(roomId)}/delete-info`); } catch (error) { toast(error.message, true); return false; }
+  if (!await askConfirm(deleteRoomQuestion(info), { ok: t('Delete group chat'), danger: true })) return false;
+  try { await api(`/rooms/${encodeURIComponent(roomId)}`, { method: 'DELETE' }); } catch (error) { toast(error.message, true); return false; }
+  if (ui.view?.type === 'room' && ui.view.id === roomId) open('main'); else await refresh();
+  toast(t`Deleted ${info.name}.`);
+  return true;
+}
+// A group chat's menu (right-click on a computer, long press on a phone).
+export function roomMenu(ctx, roomId, at) {
+  const room = (ctx.ui.snap.rooms || []).find(item => item.id === roomId); if (!room) return;
+  menu([{ label: t('Delete group chat'), hint: t('Its messages go for good, on all your devices.'), danger: true, run: () => deleteRoom(ctx, roomId) }], at, room.name);
+}
+
+// Right-click and long press on an agent row open its menu, and on a group chat row the chat's menu; a group's ⋯ opens the
+// group menu; New group opens the dialog.
 export function initGroups(ctx) {
   if (initGroups.done) return; initGroups.done = true;
   const agentRow = target => { const row = target.closest?.('.drag-row[data-drag-kind="agents"], .m-row[data-open="specialist"]'); return row ? row.dataset.dragId || row.dataset.id : ''; };
-  document.addEventListener('contextmenu', event => { const id = agentRow(event.target); if (!id) return; event.preventDefault(); agentMenu(ctx, id, { x: event.clientX, y: event.clientY }); });
+  const roomRow = target => { const row = target.closest?.('.drag-row[data-drag-kind="rooms"], .m-row[data-open="room"]'); return row ? row.dataset.dragId || row.dataset.id : ''; };
+  const menuFor = (target, at) => { const agent = agentRow(target); if (agent) { agentMenu(ctx, agent, at); return true; } const room = roomRow(target); if (room) { roomMenu(ctx, room, at); return true; } return false; };
+  document.addEventListener('contextmenu', event => { if (!agentRow(event.target) && !roomRow(event.target)) return; event.preventDefault(); menuFor(event.target, { x: event.clientX, y: event.clientY }); });
   let hold = null, held = false;
   document.addEventListener('pointerdown', event => {
-    if (event.pointerType === 'mouse') return; const id = agentRow(event.target); if (!id) return;
+    if (event.pointerType === 'mouse') return; const target = event.target; if (!agentRow(target) && !roomRow(target)) return;
     const at = { x: event.clientX, y: event.clientY }; held = false;
-    hold = setTimeout(() => { held = true; hold = null; navigator.vibrate?.(10); agentMenu(ctx, id, at); }, 520);
+    hold = setTimeout(() => { held = true; hold = null; navigator.vibrate?.(10); menuFor(target, at); }, 520);
   });
   const cancel = () => { if (hold) { clearTimeout(hold); hold = null; } };
   document.addEventListener('pointerup', cancel); document.addEventListener('pointercancel', cancel);
   document.addEventListener('pointermove', event => { if (hold && (Math.abs(event.movementX) > 6 || Math.abs(event.movementY) > 6)) cancel(); });
   // The tap that ended a long press does not also open the chat.
-  document.addEventListener('click', event => { if (held && agentRow(event.target)) { held = false; event.preventDefault(); event.stopPropagation(); } }, true);
+  document.addEventListener('click', event => { if (held && (agentRow(event.target) || roomRow(event.target))) { held = false; event.preventDefault(); event.stopPropagation(); } }, true);
   document.addEventListener('click', event => {
     const more = event.target.closest?.('[data-action="group-menu"]'), add = event.target.closest?.('[data-action="group-new"]');
     if (!more && !add) return; event.preventDefault(); event.stopPropagation();
