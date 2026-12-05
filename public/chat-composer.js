@@ -47,7 +47,7 @@ const effortsOf = (choices, model) => { const own = choices.models.find(item => 
 const sentProvider = provider => (provider === LOCAL ? 'claude' : provider);
 export function currentOptions(ctx) {
   const { ui } = ctx, run = ui.view.type === 'main' ? ctx.mainRun() : ui.view.type === 'run' ? ctx.runById(ui.view.id) : null, provider = providerOf(ctx, run), choices = choicesFor(ctx, provider);
-  const configured = ui.snap?.config?.models?.[sentProvider(provider)], mine = ui.composerPick?.[ctx.draftKey()] || {};
+  const configured = ui.snap?.config?.models?.[sentProvider(provider)], mine = settledPick(ctx, run);
   // A chat switched to another AI starts on that AI's own defaults: the old AI's model, effort and mode (Dangerous on
   // Claude, say) never carry over to the new one.
   const own = run && sentProvider(provider) === (run.provider || ui.snap?.config?.provider || 'claude') ? run : null;
@@ -56,6 +56,22 @@ export function currentOptions(ctx) {
   const modeIds = choices.modes.map(item => item.id), wanted = ui.snap?.config?.defaultMode || DEFAULT_MODE, mode = [mine.permissionMode, own?.permissionMode, wanted].find(value => value && modeIds.includes(value)) || (modeIds.includes('manual') ? 'manual' : modeIds[0]);
   const efforts = effortsOf(choices, model), effort = [mine.effort, own?.effort, 'medium'].find(value => value && efforts.includes(value)) || efforts[0];
   return { provider, model, effort, permissionMode: mode };
+}
+// A pick made on this device and sent with a message stays shown only until the chat itself has it: from then on the chat's own
+// model, effort and mode show, so a change made later on the phone or another computer shows here too (L415). Before, the
+// device's old pick won for good and the picker showed a value the agent no longer used.
+const SENT_PICK_MS = 120000;
+function settledPick(ctx, run) {
+  const key = ctx.draftKey(), mine = ctx.ui.composerPick?.[key]; if (!mine) return {};
+  if (!mine.sentAt || !run) return mine;
+  const landed = ['model', 'effort', 'permissionMode'].every(field => !mine[field] || run[field] === mine[field]);
+  if (!landed && Date.now() - mine.sentAt < SENT_PICK_MS) return mine;
+  delete ctx.ui.composerPick[key]; delete ctx.ui.modelPick?.[key];
+  return {};
+}
+// Called once a message went out: what was picked for this chat is now the chat's own and gives way to it (settledPick).
+export function pickSent(ctx, key) {
+  const mine = ctx.ui.composerPick?.[key]; if (mine) ctx.ui.composerPick[key] = { ...mine, sentAt: Date.now() };
 }
 export function pickedOptions(ctx) {
   const read = id => document.getElementById(id)?.value || '';
@@ -83,6 +99,12 @@ function redrawOptionPickers(ctx) {
   const ids = ['opt-provider', 'opt-model', 'opt-effort', 'opt-mode'];
   const fresh = document.createElement('div'); fresh.innerHTML = optionPickers(ctx);
   for (const id of ids) { const old = document.querySelector(`.composer [data-pick="${id}"]`), next = fresh.querySelector(`[data-pick="${id}"]`); if (old && next) old.replaceWith(next); }
+}
+// The pickers show what the chat runs on now: a model, effort or mode changed on another device (or by the person's own last
+// message) redraws them when the chat updates, since the message box itself is not redrawn (L415).
+export function syncOptionPickers(ctx) {
+  const now = currentOptions(ctx), shown = { 'opt-provider': now.provider, 'opt-model': now.model, 'opt-effort': now.effort, 'opt-mode': now.permissionMode };
+  if (Object.entries(shown).some(([id, value]) => { const field = document.getElementById(id); return field && field.value !== (value || ''); })) redrawOptionPickers(ctx);
 }
 export function composerHtml(ctx, model) {
   const { ui, esc } = ctx, working = Boolean(model.working);

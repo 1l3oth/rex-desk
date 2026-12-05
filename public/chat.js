@@ -42,7 +42,7 @@ import { openAvatarPicker, saveCover } from '/chat-avatar.js';
 import { watchForStar } from '/chat-star.js';
 import { setupHtml, setupClick, showSetup } from '/chat-setup.js';
 import { showUpdateCard, updateLater, updateShow, installUpdate, revealInstaller, updateWhenIdle, watchForUpdates, showSyncNote } from '/chat-update.js';
-import { composerHtml, syncHandoffHint, initComposer, pickedOptions, attachmentText, redrawAttachments, voiceTurn, voiceBusy, cancelVoiceTurn, voiceListening, endDictation } from '/chat-composer.js';
+import { composerHtml, syncHandoffHint, syncOptionPickers, initComposer, pickedOptions, pickSent, attachmentText, redrawAttachments, voiceTurn, voiceBusy, cancelVoiceTurn, voiceListening, endDictation } from '/chat-composer.js';
 import { esc } from './html.js';
 // Rex Desk, chat first. One conversation at a time: the main agent, an agent run, a room of agents, or what needs you.
 const app = document.getElementById('app');
@@ -582,6 +582,7 @@ function renderStage(full) {
   syncToEnd();
   ui.mentions = model.composer?.mentions || [];
   syncHandoffHint(ctx);
+  if (!choosing) syncOptionPickers(ctx);
   syncVoiceStage();
   drawLive();
 }
@@ -852,7 +853,7 @@ async function send() {
         else if (workingStates.includes(run.state)) await api(`/runs/${run.id}/say`, { method: 'POST', data: { text, ...picked } });
         else await api(`/runs/${run.id}/resume`, { method: 'POST', data: { prompt: text, ...picked } });
       } catch (error) { ui.outbox.set(run.id, (ui.outbox.get(run.id) || []).filter(item => item !== away)); box.value = typed; throw error; }
-      away.sent = true;
+      away.sent = true; pickSent(ctx, draftKey());
     }
     if ((type === 'main' || type === 'run') && typed) lastSent.set(draftKey(), typed);
     box.value = ''; box.style.height = ''; ui.drafts.delete(draftKey()); ui.attachments = []; redrawAttachments(ctx); await refresh();

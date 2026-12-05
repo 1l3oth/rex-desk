@@ -10,7 +10,7 @@ import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { HUMAN } from './rooms.js';
 import { keepLines } from './store.js';
-import { modesFor } from './choices.js';
+import { effortsFor, modelList, modesFor } from './choices.js';
 import { MERGED_FILES, mergeNotes, mergeForgotten, parseNotes, noteKey } from './notes-merge.js';
 // Whether a notes page holds a note that matches.
 const parseNotesHas = (text, match) => [...parseNotes(text).sections.values()].some(items => items.some(line => match(noteKey(line))));
@@ -338,9 +338,9 @@ export class Peers {
         // that write but before the command was marked done, the id is already there: the command is only marked done now.
         if (run.sentIds?.includes(command.id)) result = run;
         else {
-          // Only a mode this chat's AI has, picked for that AI: a mode picked for another AI never carries over, and never costs the message.
-          const ai = run.provider || this.store.config().provider || 'claude', { permissionMode, provider } = command.input || {};
-          const picked = (!provider || provider === ai) && modesFor(ai).some(item => item.id === permissionMode) ? { permissionMode } : {};
+          // Only a model, effort and mode this chat's AI has here, picked for that AI: one picked for another AI never carries
+          // over, and a value this computer does not list is left out instead of costing the message.
+          const picked = this.pickedHere(run, command.input);
           result = ['starting', 'running', 'queued', 'waiting', 'verifying'].includes(run.state) ? await this.desk.say(run.id, text, { ...picked, echoed, sendId: command.id }) : await this.desk.resume(run.id, { ...picked, prompt: text, silent: echoed, sendId: command.id });
         }
         }
@@ -353,6 +353,13 @@ export class Peers {
     const sealed = command.action === 'answer' && command.input?.answer?.sealed;
     this.store.put('peercmd', command.id, { ...this.store.get('peercmd', command.id), ...(sealed ? { input: { interactionId: command.input.interactionId } } : {}), done: true, doneAt: now(), error, runId: result?.id || '' });
     this.running.delete(command.id);
+  }
+  // The options a message from another computer carries, kept only when this chat's AI has them on this computer.
+  pickedHere(run, input = {}) {
+    const ai = run.provider || this.store.config().provider || 'claude', { provider, model, effort, permissionMode } = input || {};
+    if (provider && provider !== ai) return {};
+    return { ...(model && modelList(this.store, ai).some(item => item.id === model) ? { model } : {}), ...(effort && effortsFor(ai).includes(effort) ? { effort } : {}),
+      ...(permissionMode && modesFor(ai).some(item => item.id === permissionMode) ? { permissionMode } : {}) };
   }
   // A task is known by its number on every computer; its id can differ between them.
   localTask(input = {}) {
@@ -728,9 +735,11 @@ export class Peers {
     if (sendId && this.store.get('peercmd', `send-${sendId}`)) return { queued: true };
     if (action !== 'stop' && this.store.get('chatsplit', copy.agentId)?.open) throw new Error('This agent has two different chats on your computers. Pick the one to keep first.');
     const id = sendId ? `send-${sendId}` : randomUUID(), packed = action === 'stop' ? { text, files: [] } : this.packFiles(text, copy.node, copy.agentId);
-    // The mode picked under the message box goes with the message, with the AI it was picked for. Without it the agent's computer
-    // ran the turn on its own default, so a Codex agent set to Dangerous still asked at every step.
-    if (action !== 'stop' && input.permissionMode) Object.assign(packed, { permissionMode: String(input.permissionMode), provider: String(input.provider || '') });
+    // The model, effort and mode picked under the message box go with the message, with the AI they were picked for. Without them
+    // the agent's computer ran the turn on its own values: a Codex agent set to Dangerous still asked at every step, and a model
+    // switched on the phone or another computer never reached the agent (L415).
+    const options = action === 'stop' ? {} : Object.fromEntries(['model', 'effort', 'permissionMode'].filter(key => input[key]).map(key => [key, String(input[key])]));
+    if (Object.keys(options).length) Object.assign(packed, options, { provider: String(input.provider || '') });
     // The message shows in this computer's copy of the shared chat at once and reaches the others with its own id; the
     // computer running the agent passes it on without writing it again.
     if (action !== 'stop' && this.store.syncedChat(copy.id)) {
