@@ -60,9 +60,10 @@ export class Rooms {
   // What deleting a group chat would take away, for the confirm and for Rex Agent: its members, how many messages, and whether
   // it is in use (an agent answering there now, or a message in the last day), so a busy room is warned about, not just gone.
   deleteInfo(roomId) {
-    const room = this.room(roomId), messages = this.store.list('roommsg').filter(item => item.roomId === roomId);
+    // Rex Desk's own notes ("Dara joined") are not talk: a room just made and never used is not "in use".
+    const room = this.room(roomId), messages = this.store.list('roommsg').filter(item => item.roomId === roomId && item.from?.type !== 'system');
     const live = this.store.list('run').some(run => run.roomOf === roomId && this.desk.live?.has?.(run.id));
-    const recent = messages.some(item => Date.now() - Date.parse(item.createdAt || 0) < 24 * 3600e3);
+    const recent = messages.some(item => Date.now() - Date.parse(item.at || item.createdAt || 0) < 24 * 3600e3);
     return { id: room.id, name: room.name, members: room.members.filter(id => id !== 'you').map(id => this.member(id).name), messages: messages.length, inUse: live || recent, live };
   }
   // Deleting a group chat: its messages, Telegram links and picture go, and so does the room on every device (the store's delete

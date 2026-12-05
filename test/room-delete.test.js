@@ -17,7 +17,7 @@ function setup() {
   return { store, desk, dara, vanna };
 }
 const old = () => new Date(Date.now() - 3 * 24 * 3600e3).toISOString();
-const say = (store, room, text, createdAt) => { const id = `m-${Math.random().toString(36).slice(2)}`; store.put('roommsg', id, { id, roomId: room.id, text, from: { type: 'you' }, createdAt }); };
+const say = (store, room, text, createdAt) => { const id = `m-${Math.random().toString(36).slice(2)}`; store.put('roommsg', id, { id, roomId: room.id, text, from: { type: 'you' }, at: createdAt }); };
 async function call(desk, scope, name, args) {
   const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
   await createMcp(desk, scope).connect(serverSide);
@@ -32,7 +32,7 @@ test('deleting a group chat removes it and its messages, keeps its agents, and l
   const room = desk.rooms.create('Old launch', [dara.id, vanna.id]);
   say(store, room, 'one', old()); say(store, room, 'two', old());
   const info = desk.rooms.deleteInfo(room.id);
-  assert.equal(info.messages, store.list('roommsg').filter(item => item.roomId === room.id).length); assert.ok(info.messages >= 2); assert.equal(info.inUse, false); assert.deepEqual(info.members.sort(), ['Dara', 'Vanna']);
+  assert.equal(info.messages, 2, 'the joined notes are not counted'); assert.equal(info.inUse, false); assert.deepEqual(info.members.sort(), ['Dara', 'Vanna']);
   desk.rooms.remove(room.id);
   assert.ok(!store.get('room', room.id));
   assert.equal(store.list('roommsg').filter(item => item.roomId === room.id).length, 0);
@@ -75,6 +75,13 @@ test('Rex Agent deletes a chat only by its exact name, asks again for one in use
   assert.ok(store.get('room', busy.id), 'a chat in use is not deleted on the first call');
   assert.equal((await run(desk, main, { room: 'Big Room', confirmInUse: true })).data.deleted, true);
   assert.ok(!store.get('room', busy.id));
+});
+
+test('a room just made, with only its joined notes, is not in use', () => {
+  const { desk, dara } = setup();
+  const room = desk.rooms.create('Fresh', [dara.id]);
+  assert.equal(desk.rooms.deleteInfo(room.id).inUse, false);
+  assert.equal(desk.rooms.deleteInfo(room.id).messages, 0);
 });
 
 test('two chats with the same name: Rex Agent must use the id', async () => {
