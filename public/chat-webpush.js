@@ -190,3 +190,19 @@ export function phonesHtml(esc, w = globalThis) {
   }).join('');
   return `<div class="nt-wp-list">${head}<ul class="nt-wp-phones">${rows}</ul>${note}</div>`;
 }
+
+// ---------- the one-time card on the phone ----------
+// Shown on Rex Agent's chat on a phone until it is turned on or put away, so nobody has to find the row in Settings. The
+// Turn on button is the same as in Settings: the phone asks to allow only from that tap, as iPhone requires.
+const CARD_KEY = 'rex-webpush-card';
+const cardHidden = w => { try { return w.localStorage?.getItem(CARD_KEY) === '1'; } catch { return true; } };
+export function hidePhoneCard(w = globalThis) { try { w.localStorage?.setItem(CARD_KEY, '1'); } catch { /* private mode */ } }
+export function phoneCardHtml(esc, w = globalThis) {
+  const s = state.name;
+  if (!state.checked || cardHidden(w) || !env(w).phone) return '';
+  const used = state.busy || state.note;
+  if (!['off', 'ios-home'].includes(s) && !used) return '';
+  const steps = s === 'off' ? `<ol class="nt-steps nt-wp-steps"><li>${t`Press Turn on.`}</li><li>${t`Choose Allow when the phone asks.`}</li><li>${t`A test notice arrives. Tap any notice to open its chat.`}</li></ol>` : '';
+  const close = s === 'on' ? t('Done') : t('Not now');
+  return `<section class="card nt-card nt-wp-card" data-wp-card><h3>${env(w).ios ? t('Get notified on this iPhone') : t('Get notified on this phone')}</h3>${steps}${webPushHtml(esc, '', w)}<div class="nt-chips"><button type="button" class="btn small quiet" data-action="nt-wp-card-hide">${close}</button></div></section>`;
+}

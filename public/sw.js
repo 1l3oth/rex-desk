@@ -20,7 +20,7 @@ self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => Promise.allSettled(PRECACHE.map(file => fetch(file, { cache: 'reload' }).then(response => keepable(response) ? cache.put(file, response) : null)))));
   self.skipWaiting();
 });
-self.addEventListener('activate', event => { event.waitUntil(caches.keys().then(names => Promise.all(names.filter(name => name !== CACHE).map(name => caches.delete(name)))).then(() => self.clients.claim())); });
+self.addEventListener('activate', event => { event.waitUntil(caches.keys().then(names => Promise.all(names.filter(name => name !== CACHE && name !== OPENING).map(name => caches.delete(name)))).then(() => self.clients.claim())); });
 // The app's own files, by the list above, with no query. Not the data API, not language files, not pages.
 function isAppFile(url) { return url.origin === self.location.origin && !url.search && APP_FILES.has(url.pathname); }
 // The build of each open page, from its X-Rex-Build header. While a new release installs, this worker can still be the one
@@ -71,13 +71,30 @@ self.addEventListener('push', event => {
     });
   }));
 });
+// The chat of the last tap, kept 5 minutes. When the phone's sign-in has ended, the tap goes through sign-in and the desk
+// opens on its home screen without the chat in its address; the page then asks for this and opens the chat (pwa.js).
+const OPENING = 'rexdesk-opening', OPENING_KEY = '/__rex-opening', OPENING_MS = 5 * 60_000;
+const keepOpening = hash => caches.open(OPENING).then(cache => cache.put(OPENING_KEY, new Response(JSON.stringify({ hash, at: Date.now() })))).catch(() => {});
+async function takeOpening() {
+  try {
+    const cache = await caches.open(OPENING), saved = await cache.match(OPENING_KEY); if (!saved) return '';
+    await cache.delete(OPENING_KEY);
+    const { hash, at } = await saved.json();
+    return Date.now() - Number(at) < OPENING_MS ? String(hash || '') : '';
+  } catch { return ''; }
+}
 // A tap brings an open Rex Desk to the front on that chat, or opens it there.
 self.addEventListener('notificationclick', event => {
   event.notification.close();
   const hash = event.notification.data?.hash || '#/main';
-  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async windows => {
+  event.waitUntil(keepOpening(hash).then(() => self.clients.matchAll({ type: 'window', includeUncontrolled: true })).then(async windows => {
     const win = windows.find(item => new URL(item.url).origin === self.location.origin);
     if (win) { await win.focus(); win.postMessage({ type: 'rex-open', hash }); return; }
     return self.clients.openWindow(`/${hash}`);
   }));
+});
+// A page that just loaded asks for the chat of a tap; it gets it once.
+self.addEventListener('message', event => {
+  if (event.data?.type !== 'rex-opening' || !event.source) return;
+  event.waitUntil(takeOpening().then(hash => { if (hash) event.source.postMessage({ type: 'rex-open', hash }); }));
 });

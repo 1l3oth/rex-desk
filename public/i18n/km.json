@@ -3227,5 +3227,10 @@
  "Writes the code and its tests": "សរសេរកូដ និងការសាកល្បងរបស់វា",
  "Tester": "អ្នកសាកល្បង",
  "Checks it in a real browser": "ពិនិត្យវាក្នុងកម្មវិធីរុករកពិត",
- "Pick the folder it works in, and the team is ready.": "ជ្រើសថតដែលវាធ្វើការ ហើយក្រុមរួចរាល់។"
+ "Pick the folder it works in, and the team is ready.": "ជ្រើសថតដែលវាធ្វើការ ហើយក្រុមរួចរាល់។",
+ "Get notified on this iPhone": "ទទួលការជូនដំណឹងនៅលើ iPhone នេះ",
+ "Get notified on this phone": "ទទួលការជូនដំណឹងនៅលើទូរសព្ទនេះ",
+ "Press Turn on.": "ចុច បើក។",
+ "Choose Allow when the phone asks.": "ជ្រើស អនុញ្ញាត នៅពេលទូរសព្ទសួរ។",
+ "A test notice arrives. Tap any notice to open its chat.": "ការជូនដំណឹងសាកល្បងនឹងមកដល់។ ចុចលើការជូនដំណឹងណាមួយ ដើម្បីបើកការជជែករបស់វា។"
 }

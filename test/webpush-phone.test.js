@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { createApp } from '../src/server.js';
-import { baseState, webPushHtml, webPushState, turnOnWebPush, testWebPush, checkWebPush } from '../public/chat-webpush.js';
+import { baseState, webPushHtml, webPushState, turnOnWebPush, testWebPush, checkWebPush, phoneCardHtml, hidePhoneCard } from '../public/chat-webpush.js';
 import { temporary } from './helpers.js';
 
 const esc = text => String(text).replace(/[&<>"]/g, ch => `&#${ch.charCodeAt(0)};`);
@@ -12,14 +12,14 @@ async function workerSource() {
   const app = await createApp({ dataDirectory: temporary('wp-sw'), port: 0 });
   try { return await (await fetch(app.address + '/sw.js')).text(); } finally { await app.close(); }
 }
-function worker(source, windows = []) {
+function worker(source, windows = [], store = null) {
   const listeners = {}, shown = [], opened = [];
   const world = {
     self: { location: new URL('https://desk.test/sw.js'), addEventListener: (type, handler) => { listeners[type] = handler; }, skipWaiting() {},
       registration: { showNotification: async (title, options) => { shown.push({ title, ...options }); } },
       clients: { claim: async () => {}, matchAll: async () => windows, openWindow: async url => { opened.push(url); } } },
-    caches: { open: async () => ({}), keys: async () => [], delete: async () => true, match: async () => null },
-    fetch: async () => ({}), URL, Map, Set, Promise, Boolean, String, console, encodeURIComponent,
+    caches: store || { open: async () => ({}), keys: async () => [], delete: async () => true, match: async () => null },
+    fetch: async () => ({}), URL, Map, Set, Promise, Boolean, String, Number, JSON, Date, Response, console, encodeURIComponent,
   };
   vm.runInNewContext(source, world);
   const fire = async (type, shape) => { const waits = []; listeners[type]({ ...shape, waitUntil: value => waits.push(value) }); await Promise.all(waits); };
@@ -58,6 +58,46 @@ test('a tap focuses an open Rex Desk on that chat, or opens it there', async () 
   const none = worker(source, []);
   await none.fire('notificationclick', { notification: { data: { hash: '#/inbox' }, close() {} } });
   assert.equal(JSON.stringify(none.opened), JSON.stringify(['/#/inbox']));
+});
+
+// The phone's saved files, as the Cache API keeps them: one map per cache name.
+function cacheStore() {
+  const named = new Map();
+  const open = async name => { if (!named.has(name)) named.set(name, new Map()); const files = named.get(name); return { put: async (key, response) => { files.set(key, await response.text()); }, match: async key => (files.has(key) ? new Response(files.get(key)) : undefined), delete: async key => files.delete(key) }; };
+  return { open, keys: async () => [...named.keys()], delete: async name => named.delete(name), match: async () => undefined };
+}
+const page = () => { const p = { messages: [], postMessage: message => p.messages.push(message) }; return p; };
+
+test('a tap whose chat is lost on the way through sign-in still opens that chat, once', async () => {
+  const source = await workerSource(), store = cacheStore();
+  const tapped = worker(source, [], store);
+  await tapped.fire('notificationclick', { notification: { data: { hash: '#/run/abc' }, close() {} } });
+  // Signed out: the desk sends the phone to sign in and back to the desk's home screen, with no chat in the address.
+  const landed = page(), later = page(), restarted = worker(source, [], store);
+  await restarted.fire('message', { data: { type: 'rex-opening' }, source: landed });
+  assert.equal(JSON.stringify(landed.messages), JSON.stringify([{ type: 'rex-open', hash: '#/run/abc' }]));
+  await restarted.fire('message', { data: { type: 'rex-opening' }, source: later });
+  assert.equal(later.messages.length, 0, 'a later page load is not sent to that chat again');
+});
+
+test('a page loaded long after a tap, or with no tap, opens where it was going', async () => {
+  const source = await workerSource(), store = cacheStore();
+  const old = await store.open('rexdesk-opening'); await old.put('/__rex-opening', new Response(JSON.stringify({ hash: '#/inbox', at: Date.now() - 6 * 60_000 })));
+  const w = worker(source, [], store), landed = page(), fresh = page();
+  await w.fire('message', { data: { type: 'rex-opening' }, source: landed });
+  assert.equal(landed.messages.length, 0);
+  await worker(source, [], cacheStore()).fire('message', { data: { type: 'rex-opening' }, source: fresh });
+  assert.equal(fresh.messages.length, 0);
+});
+
+test('a new release keeps the chat of a tap while it clears the old saved files', async () => {
+  const source = await workerSource(), store = cacheStore();
+  await worker(source, [], store).fire('notificationclick', { notification: { data: { hash: '#/inbox' }, close() {} } });
+  await (await store.open('rexdesk-app-old')).put('/chat.js', new Response('old'));
+  const next = worker(source, [], store); await next.fire('activate', {});
+  assert.deepEqual(await store.keys(), ['rexdesk-opening']);
+  const landed = page(); await next.fire('message', { data: { type: 'rex-opening' }, source: landed });
+  assert.equal(landed.messages[0]?.hash, '#/inbox');
 });
 
 // ---------- the Turn on button ----------
@@ -103,6 +143,34 @@ test('nothing is asked on load; the tap asks, saves the phone, sends a test, and
   assert.equal(b.saved.get('rex-webpush-phone'), 'phone-1');
   const html = webPushHtml(esc, '', b.w);
   assert.match(html, /On for this phone/); assert.match(html, /Send a test/); assert.match(html, /Test sent/);
+});
+
+test('an installed iPhone app shows a one-time card with the steps and Turn on, which asks from that tap', async () => {
+  reset(); const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148';
+  const b = browser({ ua: iphone, standalone: true });
+  const ctx = desk({ '/notices/webpush': { signedIn: true, publicKey: key }, '/notices/webpush/phone': { id: 'phone-1' }, '/notices/webpush/test': { sent: 1 }, '/notices/webpush/phones': { signedIn: true, phones: [{ id: 'phone-1', name: 'iPhone' }] } });
+  assert.equal(phoneCardHtml(esc, b.w), '', 'nothing before the phone is looked at');
+  await checkWebPush(ctx, b.w);
+  const card = phoneCardHtml(esc, b.w);
+  assert.match(card, /Get notified on this iPhone/);
+  assert.match(card, /<li>Press Turn on\.<\/li><li>Choose Allow when the phone asks\.<\/li><li>A test notice arrives\. Tap any notice to open its chat\.<\/li>/);
+  assert.match(card, /data-action="nt-wp-on"[^>]*>Turn on</); assert.match(card, /data-action="nt-wp-card-hide"[^>]*>Not now</);
+  assert.deepEqual(b.calls, [], 'nothing asked until the tap');
+  await turnOnWebPush(ctx, b.w);
+  assert.equal(b.calls[0][0], 'ask');
+  assert.match(phoneCardHtml(esc, b.w), /On for this phone[\s\S]*>Done</, 'says it worked, with Done');
+  hidePhoneCard(b.w);
+  assert.equal(phoneCardHtml(esc, b.w), '', 'gone once put away, also after a reload');
+});
+
+test('the card is not shown on a computer, in Safari outside the Home Screen it shows how to add it, and Not now keeps it away', async () => {
+  reset(); const pc = browser({ ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });
+  await checkWebPush(desk({}), pc.w); assert.equal(phoneCardHtml(esc, pc.w), '');
+  reset(); const safari = browser({ ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Mobile/15E148' });
+  await checkWebPush(desk({ '/notices/webpush': { signedIn: true, publicKey: key } }), safari.w);
+  const card = phoneCardHtml(esc, safari.w);
+  assert.match(card, /Add Rex Desk to your Home Screen first[\s\S]*Tap the Share button/); assert.doesNotMatch(card, /nt-wp-on/);
+  hidePhoneCard(safari.w); assert.equal(phoneCardHtml(esc, safari.w), '');
 });
 
 test('while it works the button shows its step and cannot be pressed again', () => {

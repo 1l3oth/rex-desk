@@ -2,7 +2,7 @@ import { askConfirm } from './confirm.js';
 import { t, locale } from './i18n.js';
 import { avatarHtml } from './chat-rooms.js';
 import { readOtherReply } from './chat-speak.js';
-import { webPushHtml, checkWebPush, turnOnWebPush, testWebPush, webPushState, phonesHtml, loadPhones, removePhone, webPushList } from './chat-webpush.js';
+import { webPushHtml, checkWebPush, turnOnWebPush, testWebPush, webPushState, phonesHtml, loadPhones, removePhone, webPushList, hidePhoneCard } from './chat-webpush.js';
 // Notifications: everything agents said or asked while you were elsewhere, newest first, with unread counts on each chat.
 // A new one pops up at the bottom right with a sound (both can be turned off), and you can open it or answer it from there.
 // The settings decide what counts, how it reaches you, and when Rex Desk stays quiet.
@@ -183,8 +183,10 @@ export async function noticesAction(ctx, action, target) {
   if (action === 'nt-mute') { await api('/notices/mute', { method: 'POST', data: { key: target.dataset.key, on: target.dataset.on === '1' } }); await refresh(); return; }
   if (action === 'nt-dnd') { await api('/notices/prefs', { method: 'POST', data: { dndMinutes: Number(target.dataset.minutes) } }); await refresh(); return; }
   if (action === 'nt-hear') { playTone(prefs.tone, 'reply', prefs.volume ?? 0.6); return; }
+  if (action === 'nt-wp-card-hide') { hidePhoneCard(); ctx.renderAll?.(); return; }
   if (action === 'nt-wp-on' || action === 'nt-wp-test' || action === 'nt-wp-check') {
-    const wpCtx = { api, redraw: () => window.__rexNoticeSettingsRedraw?.() };
+    // The same row shows in Settings and on the phone's one-time card, so both are redrawn.
+    const wpCtx = { api, redraw: () => { window.__rexNoticeSettingsRedraw?.(); ctx.renderAll?.(); } };
     if (action === 'nt-wp-on') await turnOnWebPush(wpCtx); else if (action === 'nt-wp-test') await testWebPush(wpCtx); else { webPushState.checked = false; webPushState.note = ''; await checkWebPush(wpCtx); }
     return;
   }
