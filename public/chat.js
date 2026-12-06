@@ -35,6 +35,7 @@ import { maybeInstallGuide } from '/install-guide.js';
 import { wireFiles, watchShownFile, watchFileWindow } from '/chat-files.js';
 import { wireAgentCards, signInDone } from '/chat-card.js';
 import { wireImageViewer } from '/chat-viewer.js';
+import { copyButton, wireCopy } from '/chat-copy.js';
 import { wireSpeak, speakButton, readAloudButton, toggleReadAloud, readNewReplies, speakLive, voiceModeButton, toggleVoiceMode, voiceModeOn, speechIdle, speechPlaying, stopLive, outputLevel, welcome } from '/chat-speak.js';
 import { mountOrb } from '/voice-orb.js';
 import { welcomeLine, STILL_THERE, GOODBYE } from '/voice-phrases.js';
@@ -360,7 +361,7 @@ function limitWaitText(event) {
   return `${head} ${t`It tries again by itself at ${time}, or send a message to try sooner.`}`;
 }
 const UNSEND_ICON = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const bubble = ({ mine, name, time, html, voice = false, unsend = '', uid = '' }) => `<div class="msg ${mine ? 'mine' : ''}"${uid ? ` data-event="${esc(uid)}"` : ''}>${unsend ? `<button type="button" class="unsend" data-unsend="${unsend}" title="${t`Unsend`}" aria-label="${t`Unsend this message`}">${UNSEND_ICON}</button>` : ''}<div class="avatar">${esc(initials(name))}</div><div class="bubble"><div class="who"><strong>${esc(name)}</strong><span>${esc(time)}${voice ? ` ${micIcon()}` : ''}</span></div><div class="md">${html}</div>${mine ? '' : `<div class="msg-acts">${speakButton()}</div>`}</div></div>`;
+const bubble = ({ mine, name, time, html, voice = false, unsend = '', uid = '' }) => `<div class="msg ${mine ? 'mine' : ''}"${uid ? ` data-event="${esc(uid)}"` : ''}>${unsend ? `<button type="button" class="unsend" data-unsend="${unsend}" title="${t`Unsend`}" aria-label="${t`Unsend this message`}">${UNSEND_ICON}</button>` : ''}<div class="avatar">${esc(initials(name))}</div><div class="bubble"><div class="who"><strong>${esc(name)}</strong><span>${esc(time)}${voice ? ` ${micIcon()}` : ''}</span></div><div class="md">${html}</div>${mine ? '' : `<div class="msg-acts">${speakButton()}${copyButton()}</div>`}</div></div>`;
 // The reply as it is written (L56): the server sends the text so far of the block the agent is writing ("partial"); it shows in
 // a bubble that grows under the chat, and goes away once the saved message is drawn, so it never shows twice.
 const live = { runId: '', text: '', doneAt: 0, timer: 0, eventId: '' };
@@ -1071,7 +1072,7 @@ document.addEventListener('pointerdown', event => { const feed = event.target.cl
 document.addEventListener('keydown', event => { if (['PageUp', 'ArrowUp', 'Home'].includes(event.key) && document.activeElement?.closest?.('#feed')) letGo(); });
 document.addEventListener('scroll', event => { if (event.target.id === 'feed') { if (ui.gliding) return; ui.stick = event.target.scrollHeight - event.target.scrollTop - event.target.clientHeight < 80; if (ui.stick) ui.freshBelow = false; syncToEnd(); } }, true);
 
-initPickers(ctx); wireInbox(ctx); wireIsland(ctx); initRoomInfo(ctx); initAgentCard(ctx); wireLoop(ctx); initLocalTasks(ctx); wireLanes(ctx); initDevices(ctx); initMarket(ctx); window.__rexCtx = ctx; wireFiles(ctx); wireAgentCards(ctx); wireSpeak(toast); wireWorktrees(ctx); wireNet(ctx); wirePlaybook(ctx); wireShadow(ctx); wireChatSwitch(); wireImageViewer();
+initPickers(ctx); wireInbox(ctx); wireIsland(ctx); initRoomInfo(ctx); initAgentCard(ctx); wireLoop(ctx); initLocalTasks(ctx); wireLanes(ctx); initDevices(ctx); initMarket(ctx); window.__rexCtx = ctx; wireFiles(ctx); wireAgentCards(ctx); wireSpeak(toast); wireCopy(toast); wireWorktrees(ctx); wireNet(ctx); wirePlaybook(ctx); wireShadow(ctx); wireChatSwitch(); wireImageViewer();
 // On a phone the side panels start closed, and the menu button opens the list of chats.
 if (window.matchMedia('(max-width: 760px)').matches) { ui.infoOpen = false; ui.chatInfo = false; ui.termOpen = false; }
 // A page an agent made (an explanation of its changes) opens full screen over the chat, in a sandbox with no access to Rex Desk.
