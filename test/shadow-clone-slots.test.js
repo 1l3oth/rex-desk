@@ -43,7 +43,8 @@ test('a proposal for 3 tasks offers 3 clones when a finished clone is left over;
   const { store, desk, agent } = setup();
   try {
     const old = await desk.localTasks.create({ title: 'Fix the old coupon', project: 'shop', assignee: agent.id });
-    cloneOn(store, desk, agent, old, 'finished'); // its turn ended; it no longer works
+    cloneOn(store, desk, agent, old, 'finished');
+    store.put('task', old.id, { ...store.get('task', old.id), status: 'done' }); // its task is done; it waits only to be tidied away
     const tasks = [];
     for (let index = 1; index <= 3; index++) tasks.push(await desk.localTasks.create({ title: `Fix bug number ${index}`, project: 'shop', assignee: agent.id }));
     const offer = desk.shadow.propose('boss-chat', agent.id, tasks.map(task => task.id));
@@ -62,18 +63,32 @@ test('a proposal for 3 tasks offers 3 clones when a finished clone is left over;
   } finally { await done(desk); }
 });
 
-test('finished or failed clones free their slot by themselves; only clones that really work count toward the limits (Orbit 89abea85)', async () => {
+test('a clone whose task is done or whose chat failed frees its slot; a clone in a turn or idle on an open task keeps it (Orbit 89abea85)', async () => {
   const { store, desk, agent } = setup();
   try {
     store.saveConfig({ ...store.config(), clonesPerAgent: 2, clonesOnComputer: 2 });
     const first = await desk.localTasks.create({ title: 'Fix bug one', project: 'shop', assignee: agent.id });
     const second = await desk.localTasks.create({ title: 'Fix bug two', project: 'shop', assignee: agent.id });
     cloneOn(store, desk, agent, first, 'finished'); cloneOn(store, desk, agent, second, 'failed');
-    assert.equal(desk.shadow.room(agent.id), '', 'no slot is held by a clone that does not work');
+    store.put('task', first.id, { ...store.get('task', first.id), status: 'done' });
+    assert.equal(desk.shadow.room(agent.id), '', 'no slot is held by a clone whose task is done or whose chat failed');
     const working = await desk.localTasks.create({ title: 'Fix bug three', project: 'shop', assignee: agent.id });
     const busy = await desk.localTasks.create({ title: 'Fix bug four', project: 'shop', assignee: agent.id });
     cloneOn(store, desk, agent, working, 'running'); cloneOn(store, desk, agent, busy, 'starting');
     assert.match(desk.shadow.room(agent.id), /already has 2 clones/, 'clones in a turn still count');
+  } finally { await done(desk); }
+});
+
+test('a clone between turns that still holds an open task (in review, waiting on CI) keeps its slot, so the limit holds when it wakes', async () => {
+  const { store, desk, agent } = setup();
+  try {
+    store.saveConfig({ ...store.config(), clonesPerAgent: 2, clonesOnComputer: 5 });
+    const tasks = [];
+    for (let index = 1; index <= 3; index++) tasks.push(await desk.localTasks.create({ title: `Fix bug number ${index}`, project: 'shop', assignee: agent.id }));
+    cloneOn(store, desk, agent, tasks[0], 'finished'); cloneOn(store, desk, agent, tasks[1], 'finished'); // both wait on a review
+    store.put('task', tasks[0].id, { ...store.get('task', tasks[0].id), status: 'in_review' });
+    assert.match(desk.shadow.room(agent.id), /already has 2 clones/, 'idle clones on open tasks still hold their slots');
+    assert.throws(() => desk.shadow.propose('boss-chat', agent.id, [tasks[2].id]), /already has 2 clones/, 'no proposal goes over the limit');
   } finally { await done(desk); }
 });
 

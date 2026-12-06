@@ -24,7 +24,7 @@ import { rank } from './toolbox.js';
 export const PER_AGENT = 3, ON_COMPUTER = 5, LOW_MEMORY = 1024 ** 3;
 const now = () => new Date().toISOString();
 const STARTED = now(); // clones made before this start of Rex Desk came from an older version
-const ACTIVE = ['starting', 'running', 'waiting', 'queued', 'verifying'];
+const ACTIVE = ['starting', 'running', 'waiting', 'queued', 'verifying'], ENDED = ['failed', 'stopped', 'canceled', 'cancelled'];
 
 // The root agent whose memory a clone uses. An agent that is not a clone is its own.
 export function brainOf(store, agentId) {
@@ -93,11 +93,16 @@ export class ShadowClones {
     }
     throw new Error('Unknown Shadow Clone command.');
   }
-  // A clone holds a slot only while it really works: its chat is in a turn, or it was just made and has no chat yet. A clone
-  // whose turn finished or failed frees its slot by itself (L446: finished clones kept their slots until killed by hand).
+  // A clone holds its slot until its task is done (or gone, or handed away), or until its chat failed or was stopped and is
+  // not in a turn. A clone between turns that still holds an open task (in review, waiting on CI) keeps its slot, so it can
+  // wake up without going over the limits (L446: failed clones kept their slots until killed by hand).
   working(clone) {
+    const task = clone.shadowTask ? this.store.get('task', clone.shadowTask) : null;
+    if (!task || task.status === 'done') return false;
     const runs = this.store.list('run').filter(run => run.specialistId === clone.id && !run.roomOf);
-    return !runs.length || runs.some(run => ACTIVE.includes(run.state) || this.desk.live?.has?.(run.id));
+    if (runs.some(run => ACTIVE.includes(run.state) || this.desk.live?.has?.(run.id))) return true;
+    const last = runs.sort((left, right) => String(left.createdAt || '').localeCompare(String(right.createdAt || ''))).at(-1);
+    return !last || !ENDED.includes(last.state);
   }
   busyClones() { return this.store.list('specialist').filter(item => item.shadowOf && this.working(item)); }
   // The hard limits, checked before every clone, also after the person's OK. replacing: a clone about to let go of its task.
@@ -150,7 +155,7 @@ export class ShadowClones {
       if (task.status === 'done') throw new Error(`#${task.taskNumber} is done.`);
       if (task.projectSlug && task.projectSlug !== parent.projectSlug) throw new Error(`#${task.taskNumber} is for ${task.projectSlug}, not ${parent.projectSlug}.`);
     }
-    // Slots are counted from clones that really work now, so a finished clone left over never shrinks the offer (L446).
+    // Slots are counted from clones that still hold an open task, so a done or failed clone left over never shrinks the offer (L446).
     const { perAgent, onComputer } = this.limits(), busy = this.busyClones();
     const free = Math.max(0, Math.min(perAgent - busy.filter(item => item.shadowOf === parent.id).length, onComputer - busy.length));
     // A task the agent is working on right now stays with it: the proposal says so, and the OK clones only the others.
