@@ -233,6 +233,14 @@ export class ShadowClones {
 
   // What each clone of an agent is doing now: its task and step, whether it is working, its last actions (tool calls and
   // what it said), the files it changed and its folder. Read live from the clone's chat and folder.
+  // Every clone a manager (its project's agents) or Rex Agent (every agent) may see, grouped by the agent it is a clone of.
+  async viewAll(caller) {
+    const parents = [...new Set(this.store.list('specialist').filter(item => item.shadowOf).map(item => brainOf(this.store, item.id)))]
+      .map(id => this.store.get('specialist', id)).filter(item => item && (caller.kind === 'main' || (caller.projectSlug && item.projectSlug === caller.projectSlug)));
+    const agents = [];
+    for (const parent of parents) agents.push(await this.view(parent.id));
+    return { agents, clones: agents.reduce((sum, item) => sum + item.clones.length, 0), limits: this.limits() };
+  }
   async view(agentId) {
     const parent = this.store.get('specialist', brainOf(this.store, agentId));
     if (!parent) throw new Error('No such agent.');

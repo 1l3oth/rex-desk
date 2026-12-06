@@ -211,6 +211,18 @@ test('an agent sees its clones live (task, step, last action, changed files) and
     assert.equal(view.clones.length, 1); assert.equal(view.clones[0].step, 'Fix'); assert.equal(view.clones[0].task, task.taskNumber);
     assert.match(view.clones[0].lastAction, /applied twice/); assert.deepEqual(view.clones[0].changedFiles, ['coupon.js']);
     const other = desk.specialists.create({ name: 'Other', projectSlug: 'shop' });
+    // A manager or Rex Agent that names no agent sees every clone it may see, not its own (none): the list was empty (L446).
+    const boss = desk.specialists.create({ name: 'Boss', projectSlug: 'shop' }); store.put('specialist', boss.id, { ...store.get('specialist', boss.id), manager: true });
+    const away = desk.specialists.create({ name: 'Away', projectSlug: 'shop' }); store.put('specialist', away.id, { ...store.get('specialist', away.id), projectSlug: 'blog', manager: true });
+    store.put('run', 'boss-chat', { id: 'boss-chat', role: 'specialist', specialistId: boss.id, state: 'finished', createdAt: new Date().toISOString() });
+    store.put('run', 'away-chat', { id: 'away-chat', role: 'specialist', specialistId: away.id, state: 'finished', createdAt: new Date().toISOString() });
+    store.put('run', 'rex-chat', { id: 'rex-chat', role: 'coordinator', main: true, state: 'finished', createdAt: new Date().toISOString() });
+    for (const [runId, count] of [['boss-chat', 1], ['rex-chat', 1], ['away-chat', 0]]) {
+      const all = await call(runId, 'desk_clones', {});
+      assert.notEqual(all.isError, true, JSON.stringify(all));
+      const seenAll = JSON.parse(all.content[0].text);
+      assert.equal(seenAll.clones, count, runId); if (count) assert.equal(seenAll.agents[0].clones[0].task, task.taskNumber, runId);
+    }
     store.put('run', 'other-chat', { id: 'other-chat', role: 'specialist', specialistId: other.id, state: 'finished', createdAt: new Date().toISOString() });
     const stranger = await call('other-chat', 'desk_clone_kill', { task: task.taskNumber });
     assert.equal(stranger.isError, true); assert.match(stranger.content[0].text, /only see or stop its own clones/);
