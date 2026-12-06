@@ -40,7 +40,7 @@ test('a page script that fails to load is asked for again twice, then reported',
 
 test('the could not open screen waits while a script retry is still pending', () => {
   const part = () => ({ textContent: '', onclick: null });
-  const boot = { innerHTML: '', dataset: {}, shown: 0, querySelector: selector => (selector === 'h2' ? (boot.shown ? {} : null) : part()) };
+  const boot = { innerHTML: '', dataset: {}, shown: 0, classes: new Set(), get classList() { return { add: name => boot.classes.add(name) }; }, querySelector: selector => (selector === 'h2' ? (boot.shown ? {} : null) : part()) };
   Object.defineProperty(boot, 'innerHTML', { set(html) { if (html.includes('could not open')) boot.shown++; }, get() { return ''; } });
   const { fail, timers, added } = run(boot);
   const showFailed = timers.find(t => t.ms === 8000);
@@ -55,11 +55,13 @@ test('the could not open screen waits while a script retry is still pending', ()
   added[0].onload();
   timers.at(-1).fn();
   assert.equal(boot.shown, 1, 'shown once the retry has finished and the page still did not start');
+  // Its layout comes from a class, not from a :has(h2) rule (that rule restyled the whole page on every redraw).
+  assert.ok(boot.classes.has('boot-msg'));
 });
 
 test('a script that fails after the countdown started pauses it, and nothing reloads until the retry has finished', async () => {
   const count = { textContent: '' };
-  const boot = { dataset: {}, shown: 0, querySelector: selector => (selector === 'h2' ? (boot.shown ? {} : null) : selector === '.boot-count' ? count : { textContent: '', onclick: null }) };
+  const boot = { dataset: {}, shown: 0, classes: new Set(), get classList() { return { add: name => boot.classes.add(name) }; }, querySelector: selector => (selector === 'h2' ? (boot.shown ? {} : null) : selector === '.boot-count' ? count : { textContent: '', onclick: null }) };
   Object.defineProperty(boot, 'innerHTML', { set(html) { if (html.includes('could not open')) boot.shown++; }, get() { return ''; } });
   const { fail, timers, added, reloads } = run(boot);
   const flush = () => new Promise(resolve => setImmediate(resolve));

@@ -81,7 +81,11 @@ const kilo = number => number >= 1000000 ? `${(number / 1000000).toFixed(1)}M` :
 // The agent's last reply of this turn: the newest agent message since the person last wrote.
 const lastReply = items => { for (let index = items.length - 1; index >= 0; index -= 1) { if (items[index].role === 'human') return null; if (items[index].role === 'agent') return items[index]; } return null; };
 export const tokenText = tokens => tokens ? [`${kilo((tokens.input || 0) + (tokens.cacheWrite || 0))} in`, t`${kilo(tokens.output || 0)} out`, tokens.cacheRead ? t`${kilo(tokens.cacheRead)} from cache` : ''].filter(Boolean).join(' · ') + ' ' + t('tokens') : '';
-const hhmm = value => { const date = new Date(value); return Number.isNaN(+date) ? '' : date.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }); };
+// One time formatter per language, made once: toLocaleTimeString builds a new one for every message, which took about a
+// tenth of a second per chat drawn on a phone.
+const clock = new Map();
+const hhmm = value => { const date = new Date(value); if (Number.isNaN(+date)) return ''; const lang = locale(); if (!clock.has(lang)) clock.set(lang, new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' })); return clock.get(lang).format(date); };
+const weekday = date => { const key = `${locale()}:day`; if (!clock.has(key)) clock.set(key, new Intl.DateTimeFormat(locale(), { weekday: 'short' })); return clock.get(key).format(date); };
 const ago = value => { const minutes = Math.max(0, Math.round((Date.now() - new Date(value)) / 60000)); return minutes < 1 ? t('now') : minutes < 60 ? t`${minutes}m` : minutes < 1440 ? t`${Math.round(minutes / 60)}h` : t`${Math.round(minutes / 1440)}d`; };
 const provider = name => name === 'codex' ? t('Codex') : name === 'gemini' ? t('Gemini') : name === 'openrouter' ? t('OpenRouter') : name === 'claude' ? t('Claude Code') : t('Agent');
 const aiKey = value => ['codex', 'gemini', 'openrouter'].includes(value) ? value : 'claude';
@@ -351,7 +355,7 @@ function transcript(all, runId = '') {
 // A chat that stopped at a usage limit and tries again by itself: why, and when (a day too when it is not today).
 function limitWaitText(event) {
   const date = new Date(event.resumeAt), title = event.title || 'Claude';
-  const time = Number.isNaN(+date) ? '' : date.toDateString() === new Date().toDateString() ? hhmm(date) : `${date.toLocaleDateString(locale(), { weekday: 'short' })} ${hhmm(date)}`;
+  const time = Number.isNaN(+date) ? '' : date.toDateString() === new Date().toDateString() ? hhmm(date) : `${weekday(date)} ${hhmm(date)}`;
   const head = event.why === 'one' ? t`This ${title} account hit its usage limit. Switch accounts at the bottom left, or wait.` : event.why === 'gemini' ? t`${title} hit its usage limit.` : t`Every signed-in ${title} account has hit its usage limit.`;
   return `${head} ${t`It tries again by itself at ${time}, or send a message to try sooner.`}`;
 }
@@ -770,7 +774,7 @@ async function refresh({ full = false } = {}) {
       ? api(`/runs/${msgRunId}/messages${historyQuery(msgRunId)}`, { timeout: 15000 }).then(events => {
           // Drawn like the refresh that asked for it: only a chat being opened is drawn whole. A live update (every few hundred ms
           // while an agent replies) patches the feed, so the message box, its text and the phone keyboard stay as they are.
-          if (view === ui.view && Array.isArray(events)) { ui.events.set(msgRunId, events); cacheMessages(msgRunId, events); ui.loadedKey = `${view.type}:${view.id || ''}`; renderAll(full); }
+          if (view === ui.view && Array.isArray(events)) { ui.events.set(msgRunId, events); cacheMessages(msgRunId, events); ui.loadedKey = `${view.type}:${view.id || ''}`; renderAll(full && ui.drawnWhole !== view); }
           return events;
         }).catch(() => null)
       : null;
@@ -787,21 +791,35 @@ async function refresh({ full = false } = {}) {
       if (snap.code && ui.code && snap.code !== ui.code) { location.reload(); return; } ui.code ||= snap.code; ui.snap = snap;
     }
     ui.memory = memory; ui.profile = profile;
-    await loadView(view === ui.view && early ? early.then(events => events || api(`/runs/${msgRunId}/messages${historyQuery(msgRunId)}`)) : null);
+    // A page's own data asked for when it was opened (pageFirst) is used, not asked for again.
+    if (ui.pageLoad?.view === view) { const asked = ui.pageLoad; ui.pageLoad = null; await asked.promise; }
+    else await loadView(view === ui.view && early ? early.then(events => events || api(`/runs/${msgRunId}/messages${historyQuery(msgRunId)}`)) : null);
     // The open chat's messages are in: read-aloud starts after them (chat-speak.js), so opening a chat reads nothing old.
     if (view === ui.view) ui.loadedKey = `${view.type}:${view.id || ''}`;
-    renderAll(full); maybeStartTour(ctx); void checkSurvey(ctx); maybeInstallGuide(); if (!window.__starWatch && !document.documentElement.classList.contains('embed')) { window.__starWatch = true; watchForStar(); } if (!window.__pinWatch) { window.__pinWatch = true; watchMessagePins(ctx); } showUpdateCard(ui.snap.update); showSyncNote(ui.snap.cloudSync); initSidebarDrag(ctx); initGroups(ctx); if (ui.snap.update?.supported) watchForUpdates(api); watchNotices(ctx); watchShownFile(ctx); watchFileWindow(ctx);
+    // The page was already drawn whole when it was opened (showNow): this first refresh after it patches it in place, which
+    // on a phone saved a second whole redraw (about 0.3 s each). Any later full refresh draws whole again.
+    renderAll(full && ui.drawnWhole !== view); if (full && ui.drawnWhole === view) ui.drawnWhole = null; maybeStartTour(ctx); void checkSurvey(ctx); maybeInstallGuide(); if (!window.__starWatch && !document.documentElement.classList.contains('embed')) { window.__starWatch = true; watchForStar(); } if (!window.__pinWatch) { window.__pinWatch = true; watchMessagePins(ctx); } showUpdateCard(ui.snap.update); showSyncNote(ui.snap.cloudSync); initSidebarDrag(ctx); initGroups(ctx); if (ui.snap.update?.supported) watchForUpdates(api); watchNotices(ctx); watchShownFile(ctx); watchFileWindow(ctx);
   } finally { busy = false; if (again) { const wasFull = againFull; again = false; againFull = false; void refresh({ full: wasFull }); } }
 }
 // A chat opened is drawn at once from what the page already holds (its messages from the last visit), and brought up to
 // date a moment later; before, the screen stayed on the old chat until the server had answered everything.
+// Every page is drawn this way, not only chats: Tasks, Market and the other pages also waited for the whole /state (and
+// then their own data) before anything changed on screen, which over the phone relay was a second or more per tap.
+// A page whose own data is not here yet shows its loading look, and that data is asked for at once (pageFirst), next to
+// the /state, not after it.
 function showNow() {
-  const { type } = ui.view; if (!ui.snap) return;
-  if (!['main', 'run', 'room'].includes(type)) return;
+  if (!ui.snap) return;
+  pageFirst();
   // Draw the tapped chat's frame at once from what the page already holds: its header and either its cached messages or a quiet
   // "Loading the conversation…" line. It no longer waits for the whole /state (about 855 KB) to arrive, so the old chat never
   // lingers on screen; the messages fill in as soon as that chat's own page arrives (refresh below).
-  try { renderAll(true); } catch { /* the refresh below draws it */ }
+  try { renderAll(true); ui.drawnWhole = ui.view; } catch { /* the refresh below draws it */ }
+}
+// Pages whose data does not hang on the /state: their data is asked for the moment they open, and drawn when it lands.
+const OWN_DATA = new Set(['market', 'net', 'exp', 'worktrees', 'monitor', 'person', 'playbooks', 'project']);
+function pageFirst() {
+  const view = ui.view; if (!OWN_DATA.has(view.type)) { ui.pageLoad = null; return; }
+  ui.pageLoad = { view, promise: loadView().then(() => { if (view === ui.view) renderAll(); }) };
 }
 // The last chat that was open, for a file dropped while none is (chat-composer.js), also when it was opened from the address bar.
 const rememberChat = view => { if (['main', 'run', 'room'].includes(view?.type) && !document.documentElement.classList.contains('embed')) try { localStorage.setItem('rex-last-chat', JSON.stringify(view)); } catch { /* private window */ } };
@@ -2116,7 +2134,7 @@ document.addEventListener('click', event => {
 }, true);
 // Opens the app last, once every top-level value above is set: anything openApp() reaches (like PF_CHEV in the profile menu) must not be read before its line runs.
 try { await openApp(); } catch (error) {
-  app.innerHTML = `<div class="boot boot-failed" data-retrying="1"><h2>${t`Rex Desk is unavailable`}</h2><p>${esc(error.message)}</p><p>${t`Opening it again by itself as soon as the server answers.`}</p></div>`;
+  app.innerHTML = `<div class="boot boot-msg boot-failed" data-retrying="1"><h2>${t`Rex Desk is unavailable`}</h2><p>${esc(error.message)}</p><p>${t`Opening it again by itself as soon as the server answers.`}</p></div>`;
   const again = async () => { try { await openApp(); } catch (failure) { const line = app.querySelector('.boot-failed p'); if (line) line.textContent = failure.message; setTimeout(again, 5000); } };
   setTimeout(again, 5000);
 }

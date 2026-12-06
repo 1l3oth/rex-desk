@@ -31,7 +31,7 @@
     const boot = document.querySelector('#app > .boot'); if (!boot || boot.querySelector('h2') || boot.dataset.started) return;
     // A script retry is still on its way: look again once it has loaded or failed.
     if (retrying) { setTimeout(showFailed, 500); return; }
-    boot.innerHTML = MARK + '<h2>' + L('Rex Desk could not open', 'Rex Desk មិនអាចបើកបានទេ') + '</h2><p class="boot-why"></p><p>' + L('A page file may be mid-edit, or the server may be updating.', 'ឯកសារទំព័រប្រហែលជាកំពុងត្រូវបានកែ ឬម៉ាស៊ីនមេកំពុងធ្វើបច្ចុប្បន្នភាព។') + '</p><div class="boot-actions"><button type="button" class="btn primary">' + L('Reload now', 'ផ្ទុកឡើងវិញឥឡូវនេះ') + '</button><span class="boot-count"></span></div>';
+    boot.classList.add('boot-msg'); boot.innerHTML = MARK + '<h2>' + L('Rex Desk could not open', 'Rex Desk មិនអាចបើកបានទេ') + '</h2><p class="boot-why"></p><p>' + L('A page file may be mid-edit, or the server may be updating.', 'ឯកសារទំព័រប្រហែលជាកំពុងត្រូវបានកែ ឬម៉ាស៊ីនមេកំពុងធ្វើបច្ចុប្បន្នភាព។') + '</p><div class="boot-actions"><button type="button" class="btn primary">' + L('Reload now', 'ផ្ទុកឡើងវិញឥឡូវនេះ') + '</button><span class="boot-count"></span></div>';
     boot.querySelector('.boot-why').textContent = reason || L('The page script did not start.', 'ស្គ្រីបទំព័រមិនបានចាប់ផ្ដើមទេ។');
     boot.querySelector('button').onclick = () => location.reload();
     // Reload only when it can help: a fresh page file, or a server that answers again. Reloading into a stopped server
@@ -78,7 +78,7 @@
   // Over every window of the app, but under the strip that keeps an iPhone's clock readable (chat.css, 94).
   const showCover = (kind, html) => {
     if (cover?.dataset.kind === kind) return;
-    if (!cover) { cover = document.createElement('div'); cover.className = 'boot'; cover.style.zIndex = '93'; document.body.append(cover); }
+    if (!cover) { cover = document.createElement('div'); cover.className = 'boot boot-msg'; cover.style.zIndex = '93'; document.body.append(cover); }
     cover.dataset.kind = kind; cover.innerHTML = MARK + html;
   };
   setInterval(async () => {
