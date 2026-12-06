@@ -28,6 +28,12 @@ process.on('exit', () => { try { rmSync(mine, { recursive: true, force: true, ma
 try {
   const { chromium, webkit, firefox } = await import('playwright');
   const still = options => ({ reducedMotion: 'reduce', ...(options || {}) });
+  // Test browsers take turns with every other test run and agent on this computer (one at a time by default), so several
+  // clones running the tests at once no longer hold the processor at 100%. A test file waiting its turn says so.
+  const { takeTurns } = await import('../src/browser-turns.js');
+  const onWait = text => process.stderr.write(`${text} (test file ${path.basename(process.argv[1] || '')})
+`);
+  for (const type of [chromium, webkit, firefox]) takeTurns(type, { onWait });
   for (const type of [chromium, webkit, firefox]) {
     const launch = type.launch.bind(type);
     type.launch = async (...args) => {

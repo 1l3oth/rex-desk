@@ -8,6 +8,7 @@ import { electronLaunch } from './electron-runtime.js';
 import { effectiveRepository } from './project-detect.js';
 import { privateHost } from './agent-browser.js';
 import { siteEnvironment, testSites, accountForSite } from './sites.js';
+import { inTurn } from './browser-turns.js';
 
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
@@ -57,8 +58,9 @@ export class Evidence {
     try { launch = await this.chromiumFor(runId); } catch (error) { stopTree(process.child); throw error; }
     if (launch.off) { stopTree(process.child); throw new Error(launch.off); }
     let browser;
-    try { browser = await chromium.launch({ headless: true, ...(launch.exe ? { executablePath: launch.exe } : {}) }); }
-    catch (error) { stopTree(process.child); throw new Error(`The browser for agents could not start. ${error.message}`); }
+    // The browser takes its turn with every other test browser on this computer (other runs, clones and their test runs).
+    try { browser = await inTurn(() => chromium.launch({ headless: true, ...(launch.exe ? { executablePath: launch.exe } : {}) }), this.turn(runId)); }
+    catch (error) { stopTree(process.child); throw error.code === 'BROWSER_TURN_TIMEOUT' ? error : new Error(`The browser for agents could not start. ${error.message}`); }
     // A fresh, in-memory profile per recording (closed with it), and no requests to this computer's network except the preview.
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, recordVideo: { dir: directory, size: { width: 1440, height: 900 } }, ...(resume?.state ? { storageState: resume.state } : {}) });
     await context.route('**/*', route => { let target = null; try { target = new URL(route.request().url()); } catch { /* data: and the like */ } return target && /^https?:$/.test(target.protocol) && target.origin !== baseUrl && privateHost(target.hostname) ? route.abort('blockedbyclient') : route.continue(); });
@@ -83,13 +85,15 @@ export class Evidence {
     try { if (existsSync(chromium.executablePath())) return {}; } catch { /* none */ }
     return { off: 'Recorded proof needs Chromium, and the browser for agents is Obscura. Use the Obscura browser tools through desk_find (no video), or tell the person in one line that Settings, Agents, Browser for agents can be set to Chromium.' };
   }
+  // Each run waits in the shared queue on its own, and its journal says when it waits.
+  turn(runId) { return { holder: `run-${runId}`, label: `recording for run ${runId}`, maxWaitMs: 10 * 60000, onWait: note => this.emit(runId, 'browser-waiting', { note }) }; }
   async proofPrint(runId) { const run = this.getRun(runId); return run.worktree ? fingerprint(run.worktree) : ''; }
   // Desktop runs record the app's own window; its profile, logs, updater, and protocol handlers stay isolated per run.
   async startElectron(runId, run, repository, directory) {
     const { _electron } = await import('playwright');
     const { home, options } = electronLaunch(repository, run, this.store.directory, directory);
     this.emit(runId, 'electron-start', { home, executable: options.executablePath, note: 'Separate user data, logs, and session; updater, auto-launch, and protocol registration disabled.' });
-    const app = await _electron.launch(options);
+    const app = await inTurn(() => _electron.launch(options), this.turn(runId));
     const page = await app.firstWindow({ timeout: 90000 });
     const context = app.context();
     await context.tracing.start({ screenshots: true, snapshots: true, sources: true });

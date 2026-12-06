@@ -3,11 +3,14 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'nod
 import path from 'node:path';
 import os from 'node:os';
 import { chromium } from 'playwright';
+import { takeTurns } from '../src/browser-turns.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { createApp } from '../src/server.js';
 import { git } from '../src/processes.js';
 
+// This check's browser takes its turn with every other test browser on this computer.
+takeTurns(chromium, { onWait: text => console.error(text) });
 const workspace = mkdtempSync(path.join(os.tmpdir(), 'rex-desk-acceptance-'));
 const repository = path.join(workspace, 'source'); mkdirSync(repository);
 const screenshots = path.resolve('.impeccable/review'); mkdirSync(screenshots, { recursive: true });

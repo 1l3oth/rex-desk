@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import os from 'node:os';
+import path from 'node:path';
+import { takeTurn, WAITING_TEXT } from '../src/browser-turns.js';
+
+const turnsModule = pathToFileURL(path.resolve('src/browser-turns.js')).href;
+
+// One browser check, as a separate process like a test file of another clone: waits its turn, opens a page, checks it, closes.
+const check = `
+import { chromium } from 'playwright';
+import { appendFileSync } from 'node:fs';
+import { takeTurns } from ${JSON.stringify(turnsModule)};
+takeTurns(chromium, { onWait: text => process.stderr.write(text + '\\n') });
+const name = process.argv[1], log = process.env.TURN_LOG;
+const browser = await chromium.launch({ headless: true });
+const started = Date.now();
+const page = await browser.newPage();
+await page.setContent('<h1>Check ' + name + '</h1>');
+if (await page.locator('h1').innerText() !== 'Check ' + name) throw new Error('wrong page');
+await new Promise(resolve => setTimeout(resolve, 800));
+const ended = Date.now();
+await browser.close();
+appendFileSync(log, JSON.stringify({ name, started, ended }) + '\\n');
+console.log('passed ' + name);
+`;
+
+const runCheck = (name, env) => new Promise(resolve => {
+  const child = spawn(process.execPath, ['--input-type=module', '-e', check, name], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '', err = '';
+  child.stdout.on('data', chunk => { out += chunk; }); child.stderr.on('data', chunk => { err += chunk; });
+  child.on('close', code => resolve({ name, code, out, err }));
+});
+
+test('three browser checks started at once run one after another, and all pass', { timeout: 180000 }, async () => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'turns-')), log = path.join(folder, 'log.jsonl');
+  const env = { REXDESK_BROWSER_TURNS_DIR: path.join(folder, 'slots'), REXDESK_BROWSER_SLOTS: '1', TURN_LOG: log };
+  const results = await Promise.all(['a', 'b', 'c'].map(name => runCheck(name, env)));
+  for (const result of results) { assert.equal(result.code, 0, result.err); assert.match(result.out, new RegExp(`passed ${result.name}`)); }
+  const runs = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line)).sort((a, b) => a.started - b.started);
+  assert.equal(runs.length, 3);
+  for (let index = 1; index < runs.length; index++) assert.ok(runs[index].started >= runs[index - 1].ended, `browser ${runs[index].name} started while ${runs[index - 1].name} was still open`);
+  // The two that queued were told why they wait instead of failing.
+  assert.equal(results.filter(result => result.err.includes(WAITING_TEXT)).length, 2);
+  // Every browser closed and gave its turn back.
+  assert.deepEqual(readdirSync(env.REXDESK_BROWSER_TURNS_DIR), []);
+});
+
+test('a set number of browsers may run at once; the next one waits for a free slot', async () => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'turns-'));
+  const options = { folder, slots: 2, pollMs: 20 };
+  const first = await takeTurn('one', options), second = await takeTurn('two', options);
+  let waitingNote = '', thirdStarted = false;
+  const third = takeTurn('three', { ...options, onWait: note => { waitingNote = note; } }).then(release => { thirdStarted = true; return release; });
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.equal(thirdStarted, false);
+  assert.match(waitingNote, new RegExp(WAITING_TEXT));
+  first();
+  (await third)(); second();
+  assert.equal(thirdStarted, true);
+  assert.deepEqual(readdirSync(folder), []);
+});
+
+test('a second browser of the same test file shares its turn instead of waiting on itself', async () => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'turns-'));
+  const options = { folder, slots: 1, maxWaitMs: 1000, pollMs: 20 };
+  const outer = await takeTurn('file', options), inner = await takeTurn('file', options);
+  inner();
+  await assert.rejects(takeTurn('other', options), { code: 'BROWSER_TURN_TIMEOUT' });
+  outer();
+  (await takeTurn('other', options))();
+});
+
+test('a turn held by a process that has ended is taken back', async () => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'turns-')); mkdirSync(folder, { recursive: true });
+  const ended = spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], { encoding: 'utf8' });
+  writeFileSync(path.join(folder, 'slot-0.json'), JSON.stringify({ pid: Number(ended.stdout.trim()), holder: 'crashed' }));
+  const release = await takeTurn('next', { folder, slots: 1, maxWaitMs: 2000, pollMs: 20 });
+  assert.equal(JSON.parse(readFileSync(path.join(folder, 'slot-0.json'), 'utf8')).holder, 'next');
+  release();
+});
