@@ -43,7 +43,8 @@ export function findAnyTask(store, ref) {
 }
 
 export class LocalTasks {
-  constructor(store) { this.store = store; }
+  // stepsOf(task): the task's playbook steps (memory.playbook), so a task marked done lands on its last step.
+  constructor(store, { stepsOf = () => [] } = {}) { this.store = store; this.stepsOf = stepsOf; }
   all() { return this.store.list('task').filter(task => task.local); }
   get(id) {
     const task = findTask(this.store, id);
@@ -352,7 +353,14 @@ export class LocalTasks {
     // A new owner set here (not through a line move) starts at its default place in the new line, never the old line's rank.
     if (moving) { delete updated.laneRank; delete updated.lane; }
     if (input.comment) updated.comments = [...(task.comments || []), { by: text(by, 60), text: text(input.comment, 4000), at: now() }].slice(-200);
-    this.store.put('task', task.id, updated); return updated;
+    this.store.put('task', task.id, updated);
+    // A task marked done (by the person, an agent, a clone or a run's done phase) has finished its track, so its card and
+    // the island show the last step instead of whatever step it was on when the work ended.
+    if (fields.status === 'done' && task.status !== 'done') {
+      const steps = this.stepsOf(updated) || [], last = steps.at(-1);
+      if (last) return this.moveStep(task.id, last.id, { by: `done: ${text(by, 50)}`, steps });
+    }
+    return updated;
   }
   comment(id, body, { by = 'you' } = {}) {
     const task = this.get(id), note = text(body, 4000);

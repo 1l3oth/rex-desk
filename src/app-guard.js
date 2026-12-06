@@ -17,7 +17,8 @@ export const APP_GUIDE = `How Rex Desk works, for helping the person (tell them 
   This computer: Account and backup (your plan and payments, cloud backup with a Rex Desk account or Turso, upload now and check, other computers and the phone); Storage (what takes the space here and in the cloud, one-click clean-ups, and the folders for Rex Desk's data and agents' files); About (the version, counts, where everything lives, and Check for updates).
 - In the sidebar: drag agents and group chats to reorder them, use the pin (or drop on Pinned) to keep them on top, and click an agent's avatar on its page to change it. A chat's "Continue in Claude app" opens it in claude.ai/code and the Claude app.`;
 
-const KILL = String.raw`(?:taskkill|stop-process|spps|kill|pkill|killall|tskill|wmic[^|&;\n]*(?:delete|terminate))`;
+// Whole words only: "kill" inside "skills" (a skill's script path, like the code explainer's) is not a kill command.
+const KILL = String.raw`(?:\b(?:taskkill|stop-process|spps|kill|pkill|killall|tskill)\b|\bwmic\b[^|&;\n]*\b(?:delete|terminate)\b)`;
 const REMOVE = String.raw`(?:remove-item|\brm\b|\brmdir\b|\brd\b|\bdel\b|\berase\b|move-item|\bmv\b|\bmove\b|rename-item|\bren\b|clear-content|set-content|out-file)`;
 // Files in Rex Desk's data folder that hold the workspace itself: its database, keys and the lock of the running server.
 const DATA_FILES = new Set(['desk.sqlite', 'desk.sqlite-wal', 'desk.sqlite-shm', 'runtime.lock', 'accounts.json', 'vault.key', 'turso.connection', 'node.id', 'workspace.id', 'server.version']);

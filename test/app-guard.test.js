@@ -26,6 +26,15 @@ test("an agent's ordinary work is not blocked", () => {
   assert.equal(guardTool('Read', { file_path: path.join(data, 'workspaces', 'w1', 'desk.sqlite') }, places), '');
 });
 
+test('running a skill script from the installed app is not a kill command, and real kills aimed at Rex Desk stay blocked (L447)', () => {
+  const skill = path.join(install, 'payload', 'app', 'skills', 'rex-code-explainer', 'scripts', 'render.mjs');
+  const render = `& "${path.join(install, 'payload', 'node', 'node.exe')}" "${skill}" D:\\dev\\rex-desk-work\\tmp\\spec.json --out D:\\dev\\rex-desk-work\\tmp\\explainer.html`;
+  assert.equal(guardTool('PowerShell', { command: render }, places), '', 'the code explainer render command runs');
+  assert.equal(shell('node scripts/skills.js --dir rex-desk-work'), '');
+  for (const command of ['Stop-Process -Name rex-desk -Force', 'kill -9 $(pgrep rex-desk)', 'killall rex-desk', 'tskill rex-desk','cd C:/skills && taskkill /IM rex-desk.exe /F'])
+    assert.match(shell(command), /close the Rex Desk app/, command);
+});
+
 test('every agent knows how to restart Rex Desk, how updates work, and every section of Settings', async () => {
   const { APP_GUIDE } = await import('../src/app-guard.js');
   const { readFileSync } = await import('node:fs');

@@ -228,3 +228,24 @@ test('with no single clear reviewer, a verdict refuses plainly and moves nothing
   assert.throws(() => desk.reviewVerdict(chatRun(store, one.id), { result: 'approved' }), /no single clear reviewer/i);
   assert.equal(desk.localTasks.taskStep(store.get('task', task.id), steps).name, 'Review', 'nothing moved');
 });
+
+test('a task marked done, by the person or by a run reaching its done phase, lands on the last step (L447)', async () => {
+  const { desk, store } = setup();
+  const steps = desk.memory.playbook('shop').steps;
+  const byHand = await desk.localTasks.create({ title: 'Fix login', project: 'shop' });
+  desk.localTasks.moveStep(byHand.id, steps[1].id, { steps });
+  desk.localTasks.update(byHand.id, { status: 'done' });
+  assert.equal(store.get('task', byHand.id).step, steps.at(-1).id);
+  assert.match(store.get('task', byHand.id).stepHistory.at(-1).by, /^done: /);
+  const byRun = await desk.localTasks.create({ title: 'Fix signup', project: 'shop' });
+  desk.localTasks.moveStep(byRun.id, steps[3].id, { steps });
+  desk.localTasks.phase(store.get('task', byRun.id), 'done');
+  assert.equal(store.get('task', byRun.id).step, steps.at(-1).id);
+  // Reopening leaves the step alone, and a status change other than done never moves it.
+  desk.localTasks.update(byRun.id, { status: 'in_progress' });
+  assert.equal(store.get('task', byRun.id).step, steps.at(-1).id);
+  const working = await desk.localTasks.create({ title: 'Fix cart', project: 'shop' });
+  desk.localTasks.moveStep(working.id, steps[2].id, { steps });
+  desk.localTasks.update(working.id, { status: 'in_review' });
+  assert.equal(store.get('task', working.id).step, steps[2].id);
+});

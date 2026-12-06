@@ -619,3 +619,24 @@ test('two clones edit the same line: the first comes back, the second stops on t
     assert.match(said, /conflict in cart\.js/); assert.match(said, new RegExp(second.replace(/\\/g, '\\\\')));
   } finally { await done(desk); }
 });
+test('a task a clone marks done moves its card step to the last step, so the card and the island show it finished (L447)', async () => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js'), { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js'), { createMcp } = await import('../src/mcp.js');
+  const { desk, agent, store } = setup();
+  try {
+    const task = await desk.localTasks.create({ title: 'Fix the coupon bug', project: 'shop', playbook: 'bug' });
+    const one = await desk.shadow.clone(agent.id, task.id), steps = desk.memory.playbook('shop', 'bug').steps;
+    assert.equal(store.get('task', task.id).step, steps[0].id, 'the clone starts on the first step');
+    await idle(desk);
+    const run = store.list('run').find(item => item.specialistId === one.clone);
+    const server = createMcp(desk, { role: 'specialist', runId: run.id }), client = new Client({ name: 'test', version: '1' });
+    const [here, there] = InMemoryTransport.createLinkedPair(); await Promise.all([server.connect(there), client.connect(here)]);
+    try {
+      const marked = await client.callTool({ name: 'desk_update_task', arguments: { taskId: task.taskNumber, status: 'done' } });
+      assert.notEqual(marked.isError, true, JSON.stringify(marked));
+    } finally { await client.close(); }
+    const after = store.get('task', task.id);
+    assert.equal(after.status, 'done');
+    assert.equal(after.step, steps.at(-1).id, 'the step follows the finished work');
+    assert.deepEqual(desk.taskStepDots()[task.id], [steps.length, steps.length - 1, 1, steps.at(-1).name]);
+  } finally { await done(desk); }
+});
