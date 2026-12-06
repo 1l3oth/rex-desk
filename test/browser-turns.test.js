@@ -10,8 +10,9 @@ import { takeTurn, WAITING_TEXT } from '../src/browser-turns.js';
 const turnsModule = pathToFileURL(path.resolve('src/browser-turns.js')).href;
 
 // One browser check, as a separate process like a test file of another clone: waits its turn, opens a page, checks it, closes.
+// It loads Playwright when it runs, so this file itself is not taken for a browser test file that waits for a turn.
 const check = `
-import { chromium } from 'playwright';
+const { chromium } = await import('playwright');
 import { appendFileSync } from 'node:fs';
 import { takeTurns } from ${JSON.stringify(turnsModule)};
 takeTurns(chromium, { onWait: text => process.stderr.write(text + '\\n') });

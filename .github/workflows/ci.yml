@@ -26,4 +26,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install chromium webkit
       - run: npm test
+        # CI has the computer to itself: two browser test files at a time instead of the one a shared laptop allows.
+        env:
+          REXDESK_BROWSER_SLOTS: 2
       - run: npm run test:browser
