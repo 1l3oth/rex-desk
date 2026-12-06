@@ -1570,6 +1570,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       }
       if (url.pathname === '/api/presence' && request.method === 'POST') {
         const input = await body(request), view = String(input.view ?? desk.presence.view ?? '').slice(0, 200);
+        // Only this computer's own window says the person is at the computer. The phone app (relay, Tailscale) open in front
+        // marked the desk as looked at, so no phone notice went out while it was open and for 45 s after it closed (L454).
+        if (response.rexRemote) { if (input.focused && input.view) desk.notifier.read({ key: String(input.view).slice(0, 200) }); return json(response, 200, { ok: true }); }
         desk.presence = { focused: Boolean(input.focused), view, at: Date.now() };
         // The chat on screen in a window the person is looking at is read.
         if (desk.presence.focused && view) desk.notifier.read({ key: view });
