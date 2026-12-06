@@ -83,3 +83,13 @@ test('a turn held by a process that has ended is taken back', async () => {
   assert.equal(JSON.parse(readFileSync(path.join(folder, 'slot-0.json'), 'utf8')).holder, 'next');
   release();
 });
+
+test('a process that holds the slot never waits on itself: a run\'s browser started inside a browser check shares its slot (L448, CI hang)', async () => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'rex-turns-own-'));
+  const check = await takeTurn(undefined, { folder, slots: 1, pollMs: 20 });
+  const run = await Promise.race([takeTurn('run-1', { folder, slots: 1, pollMs: 20 }), new Promise(resolve => setTimeout(() => resolve('waited'), 1500))]);
+  assert.equal(typeof run, 'function', 'the run did not wait for its own process\'s slot');
+  assert.equal(readdirSync(folder).length, 1, 'still one slot taken');
+  run(); assert.equal(readdirSync(folder).length, 1, 'the check still holds it');
+  check(); assert.equal(readdirSync(folder).length, 0, 'given back when both are done');
+});

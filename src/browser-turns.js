@@ -60,20 +60,24 @@ async function claim(holder, { folder, slots, onWait, label, maxWaitMs, pollMs }
   }
 }
 
+const forget = entry => { for (const [key, value] of held) if (value === entry) held.delete(key); };
 // Waits for a slot and returns a function that gives it back (safe to call more than once).
 export async function takeTurn(holder = `pid-${process.pid}`, options = {}) {
   const settings = { folder: turnsFolder(), slots: turnSlots(), pollMs: 250, maxWaitMs: 0, label: holder, ...options };
   armCleanup();
-  let entry = held.get(holder);
+  // A process holding its whole-process slot (a browser check or a browser test file, holder pid-<pid>) shares it with every
+  // browser it starts (L448): a run's recording browser started inside the check would otherwise wait on its own process forever.
+  let entry = held.get(holder) || held.get(`pid-${process.pid}`);
+  if (entry && !held.has(holder)) held.set(holder, entry);
   if (!entry) { entry = { count: 0 }; entry.ready = claim(holder, settings).then(file => (entry.file = file)); held.set(holder, entry); }
   entry.count++;
   try { await entry.ready; }
-  catch (error) { if (--entry.count === 0 && held.get(holder) === entry) held.delete(holder); throw error; }
+  catch (error) { if (--entry.count === 0) forget(entry); throw error; }
   let given = false;
   return () => {
     if (given) return; given = true;
     if (--entry.count > 0) return;
-    if (held.get(holder) === entry) held.delete(holder);
+    forget(entry);
     try { unlinkSync(entry.file); } catch { /* already gone */ }
   };
 }
