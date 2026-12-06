@@ -68,6 +68,9 @@ export function orderPlan(tasks, who, task, change = {}) {
   const startedAfter = !giver.at || !task.startedAt || String(task.startedAt) >= String(giver.at);
   const mayMove = lineGiver || (isGiver && ever && startedAfter);
   const firstReady = isOwner && tasks.firstInLane(me)?.id === task.id;
+  // A Shadow Clone of the owner on this very task is the owner at work on it: it may send it on (a reviewer, QA) like an owner
+  // that started it, so its handoff keeps the task link (L446).
+  const ownerClone = Boolean(owner) && tasks.cloneOn(me, task) && tasks.store.get('specialist', me)?.shadowOf === owner;
   const notYours = () => refusal(me, `${number} is in ${nameOf(owner)}'s line, not yours; ask Rex Agent or a manager to give it.`);
 
   if (priority) throw refusal(me, `Ask Rex Agent or a manager to change the priority of ${number}.`);
@@ -93,7 +96,7 @@ export function orderPlan(tasks, who, task, change = {}) {
     // To someone other than the line's owner (a reviewer, QA, a room helper): only from the giver, from whoever just put the task
     // in a line, or from the owner, except its first ready task before it started it (handing that one on skips the line).
     if (mayMove || (plan.giver === me && plan.giverKind === 'line') || (!owner && !newOwner)) { if (!owner && !newOwner) plan.giver = me; continue; }
-    if (isOwner && (started || !firstReady)) continue;
+    if ((isOwner && (started || !firstReady)) || ownerClone) continue;
     if (isOwner) throw refusal(me, `${number} is the first task in your line. Start it before you send it on; to give it away, ask Rex Agent or a manager.`);
     throw notYours();
   }

@@ -93,9 +93,16 @@ export class ShadowClones {
     }
     throw new Error('Unknown Shadow Clone command.');
   }
+  // A clone holds a slot only while it really works: its chat is in a turn, or it was just made and has no chat yet. A clone
+  // whose turn finished or failed frees its slot by itself (L446: finished clones kept their slots until killed by hand).
+  working(clone) {
+    const runs = this.store.list('run').filter(run => run.specialistId === clone.id && !run.roomOf);
+    return !runs.length || runs.some(run => ACTIVE.includes(run.state) || this.desk.live?.has?.(run.id));
+  }
+  busyClones() { return this.store.list('specialist').filter(item => item.shadowOf && this.working(item)); }
   // The hard limits, checked before every clone, also after the person's OK. replacing: a clone about to let go of its task.
   room(parentId, replacing = '') {
-    const all = this.store.list('specialist').filter(item => item.shadowOf && item.id !== replacing);
+    const all = this.busyClones().filter(item => item.id !== replacing);
     const mine = all.filter(item => item.shadowOf === parentId).length, { perAgent, onComputer } = this.limits();
     if (mine >= perAgent) return `${this.store.get('specialist', parentId)?.name || 'This agent'} already has ${perAgent} ${perAgent === 1 ? 'clone' : 'clones'}, the most one agent may have. Raise Clones per agent in Settings > Agents, or the other tasks wait in its line.`;
     if (all.length >= onComputer) return `${onComputer} ${onComputer === 1 ? 'clone is' : 'clones are'} already working on this computer, the most at once. Raise Clones on this computer in Settings > Agents, or the other tasks wait in line.`;
@@ -143,14 +150,18 @@ export class ShadowClones {
       if (task.status === 'done') throw new Error(`#${task.taskNumber} is done.`);
       if (task.projectSlug && task.projectSlug !== parent.projectSlug) throw new Error(`#${task.taskNumber} is for ${task.projectSlug}, not ${parent.projectSlug}.`);
     }
-    const { perAgent, onComputer } = this.limits();
-    const free = Math.max(0, Math.min(perAgent - this.clonesOf(parent.id).length, onComputer - this.store.list('specialist').filter(item => item.shadowOf).length));
-    const count = Math.min(tasks.length, free);
+    // Slots are counted from clones that really work now, so a finished clone left over never shrinks the offer (L446).
+    const { perAgent, onComputer } = this.limits(), busy = this.busyClones();
+    const free = Math.max(0, Math.min(perAgent - busy.filter(item => item.shadowOf === parent.id).length, onComputer - busy.length));
+    // A task the agent is working on right now stays with it: the proposal says so, and the OK clones only the others.
+    const kept = tasks.filter(task => task.chatWork?.agentId === parent.id && this.agentOnTask(parent, task)), cloned = tasks.filter(task => !kept.includes(task));
+    if (!cloned.length) throw new Error(`${parent.name} is working on ${kept.map(task => `#${task.taskNumber}`).join(', ')} right now and carries on with it, so no clone is needed.`);
+    const count = Math.min(cloned.length, free);
     if (!count) throw new Error(this.room(parent.id) || 'No room for another clone now.');
-    const list = tasks.map(task => `#${task.taskNumber} ${task.title}`).join('\n');
+    const list = tasks.map(task => `#${task.taskNumber} ${task.title}${kept.includes(task) ? ` (${parent.name} keeps this one itself: it is working on it now)` : ''}`).join('\n');
     const title = `Clone ${parent.name} ${count} ${count === 1 ? 'time' : 'times'}, one clone per task, so they work at the same time? It uses about ${count + 1} times the tokens and memory of one agent while they work.`;
-    const body = `${caller.name} proposes it.${why ? `\nWhy: ${String(why).slice(0, 500)}` : ''}\nTasks:\n${list}${tasks.length > count ? `\nOnly ${count} can start now (at most ${perAgent} per agent and ${onComputer} on this computer, set in Settings > Agents); the rest wait in line.` : ''}\nEach clone works in its own folder and is removed when its task is done.`;
-    const asked = this.desk.beginAsk(runId, { kind: 'approval', method: 'shadow-clone', title: title.slice(0, 300), request: { input: body }, cloneOk: { agentId: parent.id, taskIds: tasks.map(task => task.id), by: caller.name } }, { parked: true });
+    const body = `${caller.name} proposes it.${why ? `\nWhy: ${String(why).slice(0, 500)}` : ''}\nTasks:\n${list}${cloned.length > count ? `\nOnly ${count} can start now (at most ${perAgent} per agent and ${onComputer} on this computer, set in Settings > Agents); the rest wait in line.` : ''}\nEach clone works in its own folder and is removed when its task is done.`;
+    const asked = this.desk.beginAsk(runId, { kind: 'approval', method: 'shadow-clone', title: title.slice(0, 300), request: { input: body }, cloneOk: { agentId: parent.id, taskIds: cloned.map(task => task.id), by: caller.name } }, { parked: true });
     return { proposed: true, question: asked.id, agent: parent.name, tasks: tasks.map(task => task.taskNumber), clones: count, note: 'It is in Needs you. Nothing starts until the person says OK; their answer comes to your chat.' };
   }
   // The person said OK to a proposal: the clones start now, within the limits.

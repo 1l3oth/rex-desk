@@ -132,8 +132,11 @@ export class LocalTasks {
   takeable(task) {
     // The board entry of a team handoff is started by the handoff itself (team.js), never picked up from the line.
     if (!task || task.handoff || !['todo', 'in_progress'].includes(task.status)) return false;
+    // A task a Shadow Clone holds is being worked on: its agent skips it and takes the next free one (L446).
+    if (this.cloneHolder(task)) return false;
     return !this.openBlockers(task).length;
   }
+  cloneHolder(task) { return task?.id ? this.store.list('specialist').find(agent => agent.shadowOf && agent.shadowTask === task.id) || null : null; }
   // The one task a free worker in this lane should take: the first takeable task in order (blocked ones are skipped, not started).
   firstInLane(agentId) { return this.laneList(agentId).find(task => this.takeable(task)) || null; }
   openBlockers(task) { return (task.blockedBy || []).map(id => this.store.get('task', id)).filter(blocker => blocker && blocker.status !== 'done'); }
@@ -217,6 +220,8 @@ export class LocalTasks {
     // a task for review takes it while it is In review.
     const resume = (owner === agentId && this.startedBy(agentId, task)) || (handed && task.status === 'in_review');
     if (task.status === 'done') return { ok: false, reason: `${number} is already done.` };
+    const clone = this.cloneHolder(task);
+    if (clone && clone.id !== agentId) return { ok: false, reason: `A clone is working on ${number}. Leave it to the clone and take the next free task in your line.` };
     if (task.status === 'backlog') return { ok: false, reason: `${number} is in the Backlog and has no place in a line yet. Ask Rex Agent or a manager to schedule it.` };
     if (task.status === 'blocked' && !resume) return { ok: false, reason: `${number} is marked Blocked, so it cannot start yet.` };
     if (task.status === 'in_review' && !resume) return { ok: false, reason: `${number} is In review, waiting on its reviewer.` };

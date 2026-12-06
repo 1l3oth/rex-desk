@@ -67,6 +67,7 @@ test('clones left by 0.0.156 are stopped and removed once on the first start of 
 test('the hard limits hold even with an OK: at most 3 clones per agent, 5 on the computer, none while free memory is low; the rest wait', async () => {
   const { desk, agent } = setup();
   try {
+    desk.shadow.working = () => true; // these clones stay in their turn: only working clones count (L446)
     const tasks = [];
     for (let index = 1; index <= 5; index++) tasks.push(await desk.localTasks.create({ title: `Fix bug number ${index}`, project: 'shop', assignee: agent.id }));
     const first = await desk.shadow.startMany(agent.id, tasks.map(task => task.id));
@@ -87,6 +88,7 @@ test('the hard limits hold even with an OK: at most 3 clones per agent, 5 on the
 test('clone limits come from Settings > Agents: 3 and 5 by default, kept within 1 to 10 and 1 to 20, and a change counts on the next clone with no restart (L402)', async () => {
   const { desk, agent, store } = setup();
   try {
+    desk.shadow.working = () => true; // these clones stay in their turn: only working clones count (L446)
     assert.deepEqual([store.config().clonesPerAgent, store.config().clonesOnComputer], [3, 5], 'defaults');
     const save = values => store.saveConfig({ ...store.publicConfig(), ...values });
     save({ clonesPerAgent: 10, clonesOnComputer: 20 });
@@ -123,6 +125,7 @@ test('a manager proposes clones in Needs you with the cost; only the person\'s O
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js'), { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js'), { createMcp } = await import('../src/mcp.js');
   const { desk, agent, store } = setup();
   try {
+    desk.shadow.working = () => true; // these clones stay in their turn: only working clones count (L446)
     const boss = desk.specialists.create({ name: 'Boss', projectSlug: 'shop' }); desk.specialists.setManager(boss.id, true);
     const at = new Date().toISOString();
     store.put('run', 'boss-chat', { id: 'boss-chat', role: 'specialist', specialistId: boss.id, state: 'finished', createdAt: at });

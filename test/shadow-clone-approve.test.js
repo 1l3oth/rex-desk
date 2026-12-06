@@ -64,11 +64,17 @@ test('an OK for the task the agent is working on right now starts no clone, and 
   try {
     const task = await desk.localTasks.create({ title: 'Fix the cart total', project: 'shop' });
     hold(store, task, agent.id, 1);
+    // L446: proposed while the agent works on that very task, the proposal itself says it keeps it, and nothing is asked.
+    assert.throws(() => desk.shadow.propose('boss-chat', agent.id, [task.id]), /Builder is working on #\S+ right now and carries on with it, so no clone is needed/);
+    // Proposed while it is between turns, then it picks the task up again before the OK.
+    const chat = store.get('run', 'builder-chat');
+    store.put('run', 'builder-chat', { ...chat, state: 'finished' });
     const no = desk.shadow.propose('boss-chat', agent.id, [task.id]);
     desk.answer(no.question, { action: 'decline' }); await new Promise(resolve => setTimeout(resolve, 80));
     assert.equal(desk.shadow.clonesOf(agent.id).length, 0, 'No: nothing starts');
     assert.equal(noticed.length, 0, 'and nothing to explain');
     const ok = desk.shadow.propose('boss-chat', agent.id, [task.id]);
+    store.put('run', 'builder-chat', { ...store.get('run', 'builder-chat'), state: 'running' });
     desk.answer(ok.question, { action: 'accept' });
     for (let i = 0; i < 100 && !noticed.length; i++) await new Promise(resolve => setTimeout(resolve, 20));
     assert.equal(desk.shadow.clonesOf(agent.id).length, 0, 'the agent keeps the task it is in the middle of');
