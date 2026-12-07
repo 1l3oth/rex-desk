@@ -41,7 +41,6 @@ For restart and updates, see the short notes under About below; you never restar
 - **Connectors** (`connectors`) holds:
   - Connectors (`sources`): the apps this desk is linked to (task trackers, chat, code hosts, docs). Empty until you press Add connector. A task tracker brings its issues into Tasks.
   - Schedule (`schedule`): start work on its own at a set time on set days, up to a daily run limit; "run it now".
-  - Telegram group bot (`bugbot`): a separate Telegram bot you add to your own groups and run for your own purpose (for example collecting bug reports). Connect its token, say what it is for, allow groups, set the daily summary time, and approve or reject what it collects.
 
 ## Settings, group "This computer"
 

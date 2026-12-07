@@ -531,9 +531,9 @@ test('an explicit send that fails keeps the automatic reply; only a send that wo
   failNext = true;
   await assert.rejects(bridge.sendFromAgent('web', 'Web Agent', 'Deploying now.', { runId: 'run-web' }));
   await bridge.sendFromAgent('web', 'Web Agent', 'from a room', { runId: 'room-run' });
-  await bridge.sendFromAgent('web', 'Bug bot', 'morning report');
+  await bridge.sendFromAgent('web', 'Schedule', 'morning report');
   await bridge.onTurnResult('run-web', 'Deployed.');
-  assert.deepEqual(texts(), ['Web Agent\nfrom a room', 'Bug bot\nmorning report', 'Web Agent\nDeployed.'], 'the final reply still went out');
+  assert.deepEqual(texts(), ['Web Agent\nfrom a room', 'Schedule\nmorning report', 'Web Agent\nDeployed.'], 'the final reply still went out');
 });
 
 test('queued Telegram messages are told apart by their own id: the same words from two chats across a relink stay two messages', async () => {
@@ -638,7 +638,7 @@ function tokenFetcher(updates = []) {
 }
 function otherRead(store, change) {
   const abort = new AbortController();
-  const done = holdBot(store, 'T', { connectorId: 'telegram-bugs' }, abort, signal => new Promise(resolve => signal.addEventListener('abort', () => { change(); resolve([]); })));
+  const done = holdBot(store, 'T', { agentId: 'other' }, abort, signal => new Promise(resolve => signal.addEventListener('abort', () => { change(); resolve([]); })));
   return done;
 }
 

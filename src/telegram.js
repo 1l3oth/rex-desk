@@ -89,7 +89,7 @@ export class TelegramBridge {
     if (linkId && link.id !== linkId) throw new Error('That Telegram connection is gone.');
     // The bot is read by another saved use (bot-use.js): its poll would take the code, so pairing waits for that one to go.
     const { readBy } = botReader(this.store, PERSONAL);
-    if (readBy) throw new Error(`This bot is also saved as ${readBy.kind === 'bugs' ? 'the bug report bot' : readBy.name ? `${readBy.name}'s own bot` : "another agent's own bot"}, which reads its messages. Disconnect it there, or make a separate bot in @BotFather.`);
+    if (readBy) throw new Error(`This bot is also saved as ${readBy.name ? `${readBy.name}'s own bot` : "another agent's own bot"}, which reads its messages. Disconnect it there, or make a separate bot in @BotFather.`);
     let code = pendingPairCode(values);
     const waiting = current => ({ linked: false, code: current, hint: `Send ${current} to your bot in Telegram, then tap Link again.` });
     if (!code) {

@@ -74,9 +74,9 @@ import { catalog as connectorCatalog, connections as connectionList, connector a
 import { readyCatalog, catalogItem, catalogItemByUrl, probe as probeConnector, saveConnector, catalogConnections, removeCatalogConnection } from './connector-catalog.js';
 import { TelegramBridge } from './telegram.js';
 import { AgentBots } from './agent-bots.js';
+import { dropBugBot } from './bot-use.js';
 import { addressOf } from './mcp-signin.js';
 import { BRIDGE_PATH, handleBridge } from './mcp-bridge.js';
-import { BugBot } from './bug-bot.js';
 import { removeJevAnywhere } from './anywhere.js';
 import { Awake, keepInMemory } from './awake.js';
 import { scanRoots } from './placement.js';
@@ -313,8 +313,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     // Our Google client secret lives on the Rex Desk server, never in this app.
     desk.mcpSignIn.broker = { base: accountOptions.base || ACCOUNT_API, token: () => session?.account?.token || session?.store?.cloud?.account?.saved?.token || '', fetcher: (...args) => (accountOptions.fetcher || fetch)(...args) };
     if (!process.env.NODE_TEST_CONTEXT) desk.mcpSignIn.startTimer();
-    desk.bugBot = new BugBot(desk);
-    if (!process.env.NODE_TEST_CONTEXT) desk.bugBot.start();
+    dropBugBot(store);
     try { desk.specialists.ensureAvatars(store.nodeId); } catch (error) { store.event('', 'avatar-error', { message: error.message }); }
     desk.peers.onRemoteChange = () => { remoteAt = '-'; remoteOpen(); }; remoteOpen();
     if (!process.env.NODE_TEST_CONTEXT) desk.peers.start();
@@ -330,7 +329,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     const { desk, store, id } = session; session = null;
     if (forget) { accounts?.forget(id); store.cloud.account?.clearAvatar(); }
     // Telegram polling writes the update offset to the store, so it is stopped (and its loop awaited) before the store closes.
-    desk.peers?.goodbye?.(); desk.phoneRelay?.stop(); desk.mcpSignIn.stop(); await desk.telegram?.stop(); await desk.agentBots?.stop(); await desk.bugBot?.stop(); await desk.shutdown(); await store.cloud.close(); store.close(); notify();
+    desk.peers?.goodbye?.(); desk.phoneRelay?.stop(); desk.mcpSignIn.stop(); await desk.telegram?.stop(); await desk.agentBots?.stop(); await desk.shutdown(); await store.cloud.close(); store.close(); notify();
   }
   const speakerOf = () => (session.speaker ||= new Speaker(session.store));
   const role = () => accounts ? accounts.role(session?.email) : 'superadmin';
@@ -1056,25 +1055,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           notify(); return json(response, 200, result);
         } catch (error) { return json(response, 400, { error: error.message }); }
       }
-      if (url.pathname.startsWith('/api/bugbot')) {
-        if (url.pathname === '/api/bugbot' && request.method === 'GET') return json(response, 200, desk.bugBot.status());
-        const input = await body(request).catch(() => ({}));
-        try {
-          if (url.pathname === '/api/bugbot/connect' && request.method === 'POST') { const result = await desk.bugBot.connect(input.botToken); notify(); return json(response, 200, result); }
-          if (url.pathname === '/api/bugbot/disconnect' && request.method === 'POST') { const result = desk.bugBot.disconnect(); notify(); return json(response, 200, result); }
-          if (url.pathname === '/api/bugbot/report-time' && request.method === 'POST') { const result = desk.bugBot.setReportTime(input.at); notify(); return json(response, 200, result); }
-          if (url.pathname === '/api/bugbot/groups' && request.method === 'POST') { const result = desk.bugBot.allowGroup(input.id, input.title); notify(); return json(response, 200, result); }
-          if (url.pathname === '/api/bugbot/groups/remove' && request.method === 'POST') { const result = desk.bugBot.removeGroup(input.id); notify(); return json(response, 200, result); }
-          if (url.pathname === '/api/bugbot/approve' && request.method === 'POST') { const result = desk.bugBot.approve(input.id); notify(); return json(response, 200, result); }
-          if (url.pathname === '/api/bugbot/reject' && request.method === 'POST') { const result = desk.bugBot.reject(input.id); notify(); return json(response, 200, result); }
-        } catch (error) { return json(response, 400, { error: error.message }); }
-      }
       const linkMatch = url.pathname.match(/^\/api\/connectors\/links\/([a-z0-9-]+)$/);
       if (linkMatch && request.method === 'DELETE') {
         const kind = store.get('connector', linkMatch[1])?.connectorId, removed = await removeCatalogConnection(linkMatch[1], { toolbox: desk.toolbox, store });
         // A Telegram bot's poll still out on the removed token is cancelled and waited for, so the next reader of that bot starts alone.
         if (kind === 'telegram') await desk.telegram?.interrupt?.();
-        if (kind === 'telegram-bugs') desk.bugBot?.disconnect?.();
         notify(); return json(response, 200, removed);
       }
       const connectionMatch = url.pathname.match(/^\/api\/connectors\/([^/]+)(\/sync)?$/);
@@ -1571,7 +1556,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     void desk.resumeTick().catch(error => store.event('', 'resume-error', { message: error.message }, true));
     try { desk.storage.historyTick(); } catch (error) { store.event('', 'history-clean-error', { message: error.message }, true); }
     void desk.schedules.tick().catch(error => store.event('', 'schedule-message-error', { message: error.message }, true));
-    void desk.bugBot?.dailyTick().catch(error => store.event('', 'bugbot-error', { message: error.message }, true));
     if (++ticks % 8 === 0) void desk.findPullRequests();
     if (ticks % 4 === 0) remoteOpen(); // Tailscale may start after Rex Desk
     if (ticks % 4 === 0) void desk.worktrees.scan().catch(() => {});

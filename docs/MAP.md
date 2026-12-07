@@ -173,7 +173,6 @@ Find the job in the first table, open that file, and search for the name given. 
 
 - `src/telegram.js`: chat with Rex Agent from Telegram
 - `src/agent-bots.js`: one bot per agent
-- `src/bug-bot.js`: bug report group bot
 - `src/bot-use.js`: one reader per bot
 
 ### Browser, computer, and voice

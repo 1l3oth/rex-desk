@@ -102,8 +102,8 @@ test('a failing Telegram call shows only a fixed message, never the token or Tel
   await assert.rejects(() => agentBots.connect('a1', '999999:CCCCCCCCCCCCCCCCCCCCCCCC'), error => /refused getMe/.test(error.message) && !/Unauthorized|CCCC/.test(error.message));
 });
 
-test('a bot the personal bot or the bug bot already uses is refused, even with another token of it', async () => {
-  for (const [connectorId, words] of [['telegram', /already your personal Telegram bot/], ['telegram-bugs', /already the bug report bot/]]) {
+test('a bot the personal bot already uses is refused, even with another token of it', async () => {
+  for (const [connectorId, words] of [['telegram', /already your personal Telegram bot/]]) {
     const { agentBots, store } = setup();
     store.put('secret', 'connector:other', JSON.stringify({ botToken: '111111:ZZZZZZZZZZZZZZZZZZZZZZZZ' }));
     store.put('connector', 'other', { id: 'other', connectorId, at: new Date().toISOString() });

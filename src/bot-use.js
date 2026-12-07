@@ -1,8 +1,8 @@
-// One use per Telegram bot: its messages can have only one reader (personal, bug report or one agent's own bot).
+// One use per Telegram bot: its messages can have only one reader (personal or one agent's own bot).
 
 import { createHash } from 'node:crypto';
 
-const CONNECTIONS = { telegram: 'your personal Telegram bot', 'telegram-bugs': 'the bug report bot' };
+const CONNECTIONS = { telegram: 'your personal Telegram bot' };
 
 // The number before ':' in a token is the bot's id, so a bot is known even when one side holds an older token of it.
 export const botIdOf = token => String(token || '').trim().split(':')[0];
@@ -22,14 +22,14 @@ export function assertBotFree(store, botId, mine) {
 
 // Two getUpdates on one bot make Telegram answer 409 and lose a batch, so one use per bot id reads, in a fixed order.
 // A token Telegram answers 401 or 404 for is marked failed so the next use takes over; a network error or 409 never counts.
-const ORDER = ['telegram', 'telegram-bugs'];
+const ORDER = ['telegram'];
 const tokenHash = token => createHash('sha256').update(String(token || '')).digest('hex').slice(0, 16);
 const useKey = mine => mine.agentId ? `agent:${mine.agentId}` : String(mine.connectorId || '');
 const failed = (store, use, token) => store.get('botfail', useKey(use))?.token === tokenHash(token);
 const linkUse = (store, connectorId) => {
   const saved = savedBot(store, connectorId); if (!saved) return null;
   const { values } = saved, use = { connectorId };
-  return { use, botId: String(values.botId || botIdOf(values.botToken)), paired: connectorId !== 'telegram' || Boolean(values.chatId), failed: failed(store, use, values.botToken), reader: { kind: connectorId === 'telegram' ? 'personal' : 'bugs', name: '' } };
+  return { use, botId: String(values.botId || botIdOf(values.botToken)), paired: connectorId !== 'telegram' || Boolean(values.chatId), failed: failed(store, use, values.botToken), reader: { kind: 'personal', name: '' } };
 };
 export function botUses(store) {
   const uses = ORDER.map(connectorId => linkUse(store, connectorId)).filter(Boolean);
@@ -97,4 +97,14 @@ export function savedBot(store, connectorId) {
     if (values?.botToken) return { link, values };
   }
   return null;
+}
+
+// The bug report bot was removed: its saved token, groups and reports go too, so no setting of it is left.
+const BUG_BOT_KINDS = ['bugbot', 'bugreport', 'bugrate', 'bugpending', 'bugpick', 'bugmsg'];
+export function dropBugBot(store) {
+  for (const link of store.list('connector').filter(item => item.connectorId === 'telegram-bugs')) {
+    store.delete('secret', `connector:${link.id}`); store.delete('connector', link.id);
+  }
+  if (store.get('botfail', 'telegram-bugs')) store.delete('botfail', 'telegram-bugs');
+  for (const kind of BUG_BOT_KINDS) for (const item of store.list(kind)) store.delete(kind, item.id);
 }

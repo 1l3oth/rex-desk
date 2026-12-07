@@ -22,7 +22,7 @@ async function desk(name) {
   };
   globalThis.fetch = telegram;
   const app = await createApp({ dataDirectory: data, port: 0, requireAccount: false, runnerFactory: options => new ClaudeRunner({ ...options, sdk }) });
-  for (const part of [app.desk.agentBots, app.desk.telegram, app.desk.bugBot]) part.fetcher = telegram;
+  for (const part of [app.desk.agentBots, app.desk.telegram]) part.fetcher = telegram;
   for (const [id, agent] of [['qa', 'QA'], ['dev', 'Dev']]) app.desk.store.put('specialist', id, { id, name: agent, slug: id, kind: 'worker', provider: 'claude', purpose: 'test', createdAt: new Date().toISOString() });
   const post = async (route, input) => {
     const response = await real(`http://127.0.0.1:${app.server.address().port}${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rex-desk': '1' }, body: JSON.stringify(input) });
@@ -30,7 +30,6 @@ async function desk(name) {
   };
   const setUp = {
     personal: value => post('/api/connectors/catalog/telegram', { botToken: value }),
-    bugs: value => post('/api/bugbot/connect', { botToken: value }),
     agent: (value, agent = 'qa') => post(`/api/agents/${agent}/telegram/connect`, { botToken: value }),
   };
   const close = async () => { globalThis.fetch = real; await app.close(); };
@@ -38,15 +37,15 @@ async function desk(name) {
 }
 
 test('a bot has one use: every setup refuses a bot another one holds, even with a newer token of it', async () => {
-  for (const first of ['personal', 'bugs', 'agent']) {
-    for (const second of ['personal', 'bugs', 'agent'].filter(item => item !== first)) {
+  for (const first of ['personal', 'agent']) {
+    for (const second of ['personal', 'agent'].filter(item => item !== first)) {
       const { app, setUp, close } = await desk(`${first}-${second}`);
       try {
         assert.equal((await setUp[first](token(500001))).status, 200, `${first} takes a free bot`);
         const saved = () => JSON.stringify([app.desk.store.list('connector'), app.desk.store.list('agentbot'), app.desk.store.list('secret').length]), before = saved();
         const refused = await setUp[second](token(500001, 'N'));
         assert.equal(refused.status, 400, `${second} after ${first}`);
-        assert.match(refused.error, { personal: /your personal Telegram bot/, bugs: /the bug report bot/, agent: /QA's own bot|belongs to QA/ }[first]);
+        assert.match(refused.error, { personal: /your personal Telegram bot/, agent: /QA's own bot|belongs to QA/ }[first]);
         assert.ok(!/AAAA|NNNN/.test(refused.error), 'no token in the words');
         assert.equal(saved(), before, `${second} saved nothing`);
         assert.equal((await setUp[second](token(500002))).status, 200, `${second} takes its own bot`);
@@ -58,10 +57,10 @@ test('a bot has one use: every setup refuses a bot another one holds, even with 
 test('a bot has one use: the same use can set its own bot again, and two setups at once cannot both get one bot', async () => {
   const { setUp, close } = await desk('again');
   try {
-    for (const [use, id] of [['personal', 600001], ['bugs', 600002], ['agent', 600003]]) for (const letter of ['A', 'B']) assert.equal((await setUp[use](token(id, letter))).status, 200, `${use} again`);
+    for (const [use, id] of [['personal', 600001], ['agent', 600003]]) for (const letter of ['A', 'B']) assert.equal((await setUp[use](token(id, letter))).status, 200, `${use} again`);
     assert.equal((await setUp.agent(token(600003), 'dev')).status, 400, 'another agent');
-    const both = await Promise.all([setUp.bugs(token(600009)), setUp.agent(token(600009), 'dev'), setUp.personal(token(600009))]);
-    assert.deepEqual(both.map(item => item.status).sort(), [200, 400, 400]);
+    const both = await Promise.all([setUp.agent(token(600009), 'dev'), setUp.personal(token(600009))]);
+    assert.deepEqual(both.map(item => item.status).sort(), [200, 400]);
   } finally { await close(); }
 });
 
@@ -120,7 +119,7 @@ test('media from anyone but the owner is ignored; a stranger\'s text still gets 
 
 test('a bot saved in two places is read by one of them only, the same one on every start, and the next one takes over once it is disconnected (L105 review)', async () => {
   const { app, close } = await desk('one-reader');
-  const store = app.desk.store, polls = [], parts = [app.desk.telegram, app.desk.bugBot, app.desk.agentBots];
+  const store = app.desk.store, polls = [], parts = [app.desk.telegram, app.desk.agentBots];
   const fake = async (url, options) => {
     const [, bot, method] = String(url).match(/bot([^/]+)\/(\w+)/), text = decodeURIComponent(bot), id = Number(text.split(':')[0]);
     if (method === 'getMe') return Response.json({ ok: true, result: { id, username: `fake${id}_bot` } });
@@ -130,22 +129,23 @@ test('a bot saved in two places is read by one of them only, the same one on eve
   for (const part of parts) { part.fetcher = fake; part.waitMs = 40; }
   const save = (id, connectorId, values) => { store.put('connector', id, { id, connectorId, at: new Date().toISOString() }); store.put('secret', `connector:${id}`, store.encrypt(JSON.stringify(values))); };
   save('mine', 'telegram', { botToken: token(777, 'A'), chatId: '42' });
-  save('bugs', 'telegram-bugs', { botToken: token(777, 'C'), botUsername: 'fake777_bot', botId: 777 });
-  store.put('agentbot', 'qa', { id: 'qa', botId: 777, botUsername: 'fake777_bot', ownerChatId: '', groups: [], pending: [], offset: 0 });
-  store.put('secret', 'agentbot:qa', store.encrypt(JSON.stringify({ botToken: token(777, 'B') })));
+  for (const [id, letter] of [['dev', 'C'], ['qa', 'B']]) {
+    store.put('agentbot', id, { id, botId: 777, botUsername: 'fake777_bot', ownerChatId: '', groups: [], pending: [], offset: 0 });
+    store.put('secret', `agentbot:${id}`, store.encrypt(JSON.stringify({ botToken: token(777, letter) })));
+  }
   const readers = async () => { polls.length = 0; await new Promise(resolve => setTimeout(resolve, 600)); return [...new Set(polls)].sort(); };
   const start = () => { for (const part of parts) part.start(); }, stop = () => Promise.all(parts.map(part => part.stop()));
   try {
     start();
     assert.deepEqual(await readers(), [token(777, 'A')], 'only the personal bot reads it');
     assert.equal(app.desk.agentBots.status('qa').readBy.kind, 'personal', "QA's bot says who reads it");
-    assert.equal(app.desk.bugBot.status().readBy.kind, 'personal');
+    assert.equal(app.desk.agentBots.status('dev').readBy.kind, 'personal');
     await stop(); start();
     assert.deepEqual(await readers(), [token(777, 'A')], 'the same one after a restart');
     store.delete('connector', 'mine'); store.delete('secret', 'connector:mine');
-    assert.deepEqual(await readers(), [token(777, 'C')], 'then the bug report bot');
-    assert.equal(app.desk.agentBots.status('qa').readBy.kind, 'bugs');
-    app.desk.bugBot.disconnect();
+    assert.deepEqual(await readers(), [token(777, 'C')], "then Dev's own bot");
+    assert.equal(app.desk.agentBots.status('qa').readBy.name, 'Dev');
+    app.desk.agentBots.disconnect('dev');
     assert.deepEqual(await readers(), [token(777, 'B')], "then QA's own bot");
     assert.equal(app.desk.agentBots.status('qa').readBy, null);
   } finally { await stop(); await close(); }
@@ -172,7 +172,7 @@ function fakeBots(how) {
   return state;
 }
 async function readerDesk(name, how) {
-  const made = await desk(name), store = made.app.desk.store, fake = fakeBots(how), parts = [made.app.desk.telegram, made.app.desk.bugBot, made.app.desk.agentBots];
+  const made = await desk(name), store = made.app.desk.store, fake = fakeBots(how), parts = [made.app.desk.telegram, made.app.desk.agentBots];
   for (const part of parts) { part.fetcher = fake.fetch; part.waitMs = 40; }
   const save = (id, connectorId, values) => { store.put('connector', id, { id, connectorId, at: new Date().toISOString() }); store.put('secret', `connector:${id}`, store.encrypt(JSON.stringify(values))); };
   const agent = (id, value) => { store.put('agentbot', id, { id, botId: 777, botUsername: 'fake777_bot', ownerChatId: '', groups: [], pending: [], offset: 0 }); store.put('secret', `agentbot:${id}`, store.encrypt(JSON.stringify({ botToken: value }))); };
@@ -182,26 +182,25 @@ async function readerDesk(name, how) {
   const close = async () => { await Promise.all(parts.map(part => part.stop())); await made.close(); };
   return { ...made, store, fake, save, agent, readers, settles, start, close };
 }
-const bugValues = value => ({ botToken: value, botUsername: 'fake777_bot', botId: 777 });
 
 test('a personal bot not paired yet, or a token Telegram turned down, never keeps a working use from reading the bot; a network error hands nothing over (L105 review)', async () => {
   let d = await readerDesk('unpaired', {});
   try {
     d.save('mine', 'telegram', { botToken: token(777, 'A') });
-    d.save('bugs', 'telegram-bugs', bugValues(token(777, 'C')));
+    d.agent('dev', token(777, 'C'));
     d.start();
-    assert.deepEqual(await d.readers(), [token(777, 'C')], 'the bug report bot reads while the personal bot is not paired');
-    assert.equal(d.app.desk.bugBot.status().readBy, null);
+    assert.deepEqual(await d.readers(), [token(777, 'C')], "Dev's own bot reads while the personal bot is not paired");
+    assert.equal(d.app.desk.agentBots.status('dev').readBy, null);
   } finally { await d.close(); }
   const how = { [token(777, 'A')]: 'revoked' };
   d = await readerDesk('revoked', how);
   try {
     d.save('mine', 'telegram', { botToken: token(777, 'A'), chatId: '42' });
-    d.save('bugs', 'telegram-bugs', bugValues(token(777, 'C')));
+    d.agent('dev', token(777, 'C'));
     d.agent('qa', token(777, 'B'));
     d.start();
-    assert.deepEqual(await d.readers(), [token(777, 'C')], 'the bug report bot reads once the personal token is turned down');
-    assert.equal(d.app.desk.agentBots.status('qa').readBy.kind, 'bugs');
+    assert.deepEqual(await d.readers(), [token(777, 'C')], "Dev's own bot reads once the personal token is turned down");
+    assert.equal(d.app.desk.agentBots.status('qa').readBy.name, 'Dev');
     how[token(777, 'C')] = 'revoked';
     assert.deepEqual(await d.readers(), [token(777, 'B')], "then QA's own bot");
     d.save('mine', 'telegram', { botToken: token(777, 'D'), chatId: '42' }); d.app.desk.telegram.kick();
@@ -210,10 +209,10 @@ test('a personal bot not paired yet, or a token Telegram turned down, never keep
   d = await readerDesk('offline', { [token(777, 'A')]: 'offline' });
   try {
     d.save('mine', 'telegram', { botToken: token(777, 'A'), chatId: '42' });
-    d.save('bugs', 'telegram-bugs', bugValues(token(777, 'C')));
+    d.agent('dev', token(777, 'C'));
     d.start();
     assert.deepEqual(await d.readers(), [], 'no other use reads the bot on a network error');
-    assert.equal(d.app.desk.bugBot.status().readBy.kind, 'personal');
+    assert.equal(d.app.desk.agentBots.status('dev').readBy.kind, 'personal');
   } finally { await d.close(); }
 });
 
@@ -222,15 +221,15 @@ test('a reader that is disconnected ends its poll before the next one asks, for 
   const call = async (method, route) => (await fetch(`http://127.0.0.1:${d.app.server.address().port}${route}`, { method, headers: { 'Content-Type': 'application/json', 'x-rex-desk': '1' }, body: method === 'DELETE' ? undefined : '{}' })).status;
   try {
     d.save('mine', 'telegram', { botToken: token(777, 'A'), chatId: '42' });
-    d.save('bugs', 'telegram-bugs', bugValues(token(777, 'C')));
+    d.agent('dev', token(777, 'C'));
     d.agent('qa', token(777, 'B'));
     d.start();
     assert.deepEqual(await d.readers(300), [token(777, 'A')]);
     assert.equal(await call('DELETE', '/api/connectors/links/mine'), 200);
-    assert.deepEqual(await d.settles([token(777, 'C')]), [token(777, 'C')], 'the bug report bot reads next');
+    assert.deepEqual(await d.settles([token(777, 'C')]), [token(777, 'C')], "Dev's own bot reads next");
     assert.ok(d.fake.aborted.includes(token(777, 'A')), "the personal bot's poll was cancelled");
     assert.equal(d.fake.max, 1, 'never two polls of one bot at once');
-    assert.equal(await call('POST', '/api/bugbot/disconnect'), 200);
+    assert.equal(await call('POST', '/api/agents/dev/telegram/disconnect'), 200);
     assert.deepEqual(await d.settles([token(777, 'B')]), [token(777, 'B')], "then QA's own bot");
     assert.equal(d.fake.max, 1);
     d.save('mine2', 'telegram', { botToken: token(777, 'E') });
@@ -241,5 +240,27 @@ test('a reader that is disconnected ends its poll before the next one asks, for 
     await d.app.desk.telegram.link();
     assert.ok(d.fake.polls.includes(token(777, 'E')), 'the Link button read the bot');
     assert.equal(d.fake.max, 1, 'pairing waited for the old poll to end');
+  } finally { await d.close(); }
+});
+test('L489: the removed bug report bot leaves nothing behind: its saved token, groups and reports are gone on the next start, the personal bot stays', async () => {
+  let d = await desk('bugbot-gone');
+  try {
+    const { store } = d.app.desk;
+    store.put('connector', 'bugs', { id: 'bugs', connectorId: 'telegram-bugs', at: new Date().toISOString() });
+    store.put('secret', 'connector:bugs', store.encrypt(JSON.stringify({ botToken: token(4001), groups: [{ id: '-5' }] })));
+    store.put('connector', 'mine', { id: 'mine', connectorId: 'telegram', at: new Date().toISOString() });
+    store.put('secret', 'connector:mine', store.encrypt(JSON.stringify({ botToken: token(4002), chatId: '9' })));
+    store.put('botfail', 'telegram-bugs', { id: 'telegram-bugs', token: 'x' });
+    for (const kind of ['bugbot', 'bugreport', 'bugrate', 'bugpending', 'bugpick', 'bugmsg']) store.put(kind, 'one', { id: 'one' });
+  } finally { await d.close(); }
+  d = await desk('bugbot-gone');
+  try {
+    const { store } = d.app.desk;
+    assert.deepEqual(store.list('connector').map(item => item.connectorId), ['telegram']);
+    assert.ok(!store.get('secret', 'connector:bugs'));
+    assert.ok(store.get('secret', 'connector:mine'), 'the personal bot is kept');
+    assert.ok(!store.get('botfail', 'telegram-bugs'));
+    for (const kind of ['bugbot', 'bugreport', 'bugrate', 'bugpending', 'bugpick', 'bugmsg']) assert.deepEqual(store.list(kind), [], kind);
+    assert.equal((await fetch(`http://127.0.0.1:${d.app.server.address().port}/api/bugbot`)).status === 200, false, 'no bug bot route');
   } finally { await d.close(); }
 });

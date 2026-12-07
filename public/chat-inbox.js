@@ -45,10 +45,6 @@ function detail(ctx, helpers, entry) {
     const how = away ? `${t`Agents cannot use ${name} until you sign in again.`} ${t`Finish sign-in on the computer running Rex Desk.`}` : t`Agents cannot use ${name} until you sign in again. Rex Desk opens your browser and does the rest. Do this on the computer that runs Rex Desk.`;
     return `<div class="ny-detail">${head}${question}<p class="muted">${how}</p>${away ? '' : `<div class="ny-dact"><button class="btn primary" data-mcp-again="${esc(entry.mcp.name)}">${t`Sign in again`}</button></div>`}</div>`;
   }
-  if (entry.bug) {
-    const bug = entry.bug;
-    return `<div class="ny-detail">${head}${question}<p class="muted">${esc([bug.severityLabel || bug.kind, bug.groupTitle, bug.reporterName].filter(Boolean).join(' · '))}</p><p class="muted">${t`Hidden until you approve it. Approving makes a task for the App Agent.`}</p><div class="ny-dact"><button class="btn quiet danger" data-bug-reject="${esc(bug.id)}">${t`Reject`}</button><button class="btn primary" data-bug-approve="${esc(bug.id)}">${t`Approve`}</button></div></div>`;
-  }
   if (entry.wake) {
     return `<div class="ny-detail">${head}${question}<div class="ny-dact"><button class="btn" data-action="wake-dismiss" data-id="${esc(item.id)}">${t`Dismiss`}</button><button class="btn primary" data-action="wake-approve" data-id="${esc(item.id)}">${t`Wake it up`}</button></div></div>`;
   }
@@ -77,7 +73,7 @@ function review(ctx, item, head, question) {
 }
 
 export function inboxStage(ctx, helpers) {
-  const { esc, ui } = ctx, asks = ctx.pending(), wakes = ui.snap.wakes || [], phones = ui.snap.phones?.pending || [], telegram = ui.snap.telegramInbox || [], bugs = ui.snap.bugQueue || [], expired = ui.snap.mcpExpired || [], count = expired.length + asks.length + wakes.length + phones.length + telegram.length + bugs.length;
+  const { esc, ui } = ctx, asks = ctx.pending(), wakes = ui.snap.wakes || [], phones = ui.snap.phones?.pending || [], telegram = ui.snap.telegramInbox || [], expired = ui.snap.mcpExpired || [], count = expired.length + asks.length + wakes.length + phones.length + telegram.length;
   if (!count) return { title: t('Needs you'), meta: '', feed: `<div class="empty"><h2>${t`All clear`}</h2><p>${t`Questions, approvals and messages from your agents show up here.`}</p></div>` };
   const group = saved(), entries = [
     ...asks.map(item => { const who = asker(ctx, helpers, item.runId); return { item, who, at: item.createdAt || '', text: plain(item.title), sub: who.project }; }),
@@ -86,7 +82,6 @@ export function inboxStage(ctx, helpers) {
       return { item: wake, wake: true, who: { ...who, name: wake.from || who.name, agent: null }, at: wake.at || wake.createdAt || '', text: wake.text || '', sub: t`mentioned ${who.name} in ${room?.name || 'a room'}` };
     }),
     ...phones.map(phone => ({ item: { id: `phone:${phone.id}` }, phone, who: { name: t('Rex Desk'), project: '', agent: null }, at: phone.createdAt || '', text: t`${phone.name} wants to open your desk`, sub: t('Phone') })),
-    ...bugs.map(report => ({ item: { id: `bug:${report.id}` }, bug: report, who: { name: report.groupTitle || t('Bug bot'), project: '', agent: null }, at: report.createdAt || '', text: `#${report.num} ${report.text || ''}`, sub: t('Bug report') })),
     ...expired.map(row => ({ item: { id: `mcp:${row.id}` }, mcp: row, who: { name: t('Rex Desk'), project: '', agent: null }, at: row.at || '', text: t`${row.label || row.name} sign-in expired`, sub: t('Sign-in') })),
     ...telegram.map(row => ({ item: { id: `tg:${row.id}` }, tg: row, who: { name: row.chatName || t('Telegram'), project: '', agent: null }, at: row.at || '', text: row.text || '', sub: t('Telegram'), unread: !row.read }))
   ].sort((left, right) => String(right.at).localeCompare(String(left.at)));
@@ -123,8 +118,6 @@ export function wireInbox(ctx) {
     if (event.target.closest?.('[data-ny-back]')) { ctx.ui.nyOpen = false; ctx.renderAll(); return; }
     const again = event.target.closest?.('[data-mcp-again]');
     if (again) { again.disabled = true; startMcpSignIn(ctx, again.dataset.mcpAgain).catch(error => ctx.toast(error.message, true)).finally(() => { again.disabled = false; }); return; }
-    const bugGo = event.target.closest?.('[data-bug-approve],[data-bug-reject]');
-    if (bugGo) { const approve = bugGo.dataset.bugApprove !== undefined; bugGo.disabled = true; ctx.api(`/bugbot/${approve ? 'approve' : 'reject'}`, { method: 'POST', data: { id: approve ? bugGo.dataset.bugApprove : bugGo.dataset.bugReject } }).then(() => { ctx.ui.nyOpen = false; return ctx.refresh?.(); }).catch(error => { bugGo.disabled = false; ctx.toast?.(error.message, true); }); return; }
     const quick = event.target.closest?.('[data-ny-quick]');
     const link = event.target.closest?.('[data-open-url]'); if (link) { window.open(link.dataset.openUrl, '_blank', 'noopener'); return; }
     if (quick) { const form = quick.closest('form'), input = form?.querySelector('.qinput'); if (!input) return; input.value = quick.dataset.nyQuick; form.requestSubmit(form.querySelector('button[value=accept]')); }

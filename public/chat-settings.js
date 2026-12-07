@@ -71,7 +71,7 @@ const SECTIONS = [
   ['about', t('About'), t('Version and updates')],
 ];
 const PARTS = { general: ['general'], notify: ['notify'], voice: ['voice'], ai: ['accounts', 'localai'], agents: ['agents'], projects: ['projects', 'signins'], connectors: ['sources', 'schedule'], backup: ['backup'], storage: ['storage', 'folders'], about: ['about'] };
-const ALIAS = { accounts: 'ai', localai: 'ai', signins: 'projects', tasks: 'connectors', sources: 'connectors', schedule: 'connectors', bugbot: 'connectors', plan: 'backup', devices: 'backup', folders: 'storage' };
+const ALIAS = { accounts: 'ai', localai: 'ai', signins: 'projects', tasks: 'connectors', sources: 'connectors', schedule: 'connectors', plan: 'backup', devices: 'backup', folders: 'storage' };
 const SAVE_PARTS = ['general', 'agents', 'accounts', 'projects', 'sources', 'voice', 'schedule', 'signins'];
 const GROUPS = [
   [t('You'), ['general', 'notify', 'voice']],
@@ -97,7 +97,6 @@ const ST_ICON = {
   sources: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/>',
   voice: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   schedule: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  bugbot: '<path d="M9 7a3 3 0 0 1 6 0M8 11h8M12 7v10M6 10l-2-1M6 14l-2 1M18 10l2-1M18 14l2 1"/><rect x="8" y="7" width="8" height="11" rx="4"/>',
   signins: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
   devices: '<rect x="2" y="4" width="14" height="10" rx="1.5"/><path d="M6 18h6M9 14v4"/><rect x="17" y="8" width="5" height="12" rx="1"/>',
   plan: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6.5 15h4"/>',

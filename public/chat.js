@@ -1322,8 +1322,7 @@ function connectorsPanel(agent) {
     if (ui.chatTab !== 'connectors') { clearInterval(ui.agentBotsTimer); ui.agentBotsTimer = null; ui.agentBotsFor = null; ui.agentBotDraft = {}; return; }
     if (document.hidden) return;
     const open = ui.agentBotsFor; if (!open) return;
-    void api(`/agents/${encodeURIComponent(open)}/telegram`).then(status => { if (JSON.stringify(status) !== JSON.stringify(ui.agentBots?.[open])) { ui.agentBots = { ...(ui.agentBots || {}), [open]: status }; if (!document.activeElement?.matches?.('[data-ab-token],[data-bb-token]')) renderAll(); } }, () => {});
-    if (ui.bugBot) void api('/bugbot').then(status => { if (JSON.stringify(status) !== JSON.stringify(ui.bugBot)) { ui.bugBot = status; if (!document.activeElement?.matches?.('[data-ab-token],[data-bb-token]')) renderAll(); } }, () => {});
+    void api(`/agents/${encodeURIComponent(open)}/telegram`).then(status => { if (JSON.stringify(status) !== JSON.stringify(ui.agentBots?.[open])) { ui.agentBots = { ...(ui.agentBots || {}), [open]: status }; if (!document.activeElement?.matches?.('[data-ab-token]')) renderAll(); } }, () => {});
   }, 4000);
   // A token typed for one agent is never shown in another agent's form.
   if (ui.agentBotsFor !== agent.id) { ui.agentBotsFor = agent.id; ui.agentBotDraft = {}; }
@@ -1335,7 +1334,7 @@ function connectorsPanel(agent) {
     return `<div class="side-body aps cn">${about}
       <section class="aps-sec">${head}<p class="cn-note">${t`Give ${esc(agent.name)} its own Telegram bot, so people can talk to it there. Make one with @BotFather and paste its token here.`}</p>
         <input class="cn-input" data-ab-token data-agent="${id}" type="password" autocomplete="off" spellcheck="false" placeholder="123456:ABC-..." value="${esc(draft.token || '')}" aria-label="${t`Bot token`}">
-        <button type="button" class="btn small primary cn-wide" data-action="ab-connect" data-agent="${id}" aria-label="${t`Connect agent bot`}">${bugBotSection(agent) ? t`Connect agent bot` : t`Connect bot`}</button></section>${bugBotSection(agent)}</div>`;
+        <button type="button" class="btn small primary cn-wide" data-action="ab-connect" data-agent="${id}" aria-label="${t`Connect agent bot`}">${t`Connect bot`}</button></section></div>`;
   }
   const groupRow = (group, button) => `<li class="cn-row"><span class="cn-text"><b>${esc(group.title || t('Group'))}</b><small>${esc(String(group.id))}</small></span>${button}</li>`;
   const owner = bot.ownerLinked
@@ -1347,11 +1346,11 @@ function connectorsPanel(agent) {
   return `<div class="side-body aps cn">${about}
     <section class="aps-sec">${head}${bot.why ? tokenFix(bot, id, draft) : sharedNote(bot.readBy)}<div class="aps-row"><span>${t`Bot`}</span><div>@${esc(bot.botUsername)}</div></div>${owner}
       <button type="button" class="btn small quiet danger cn-wide" data-action="ab-disconnect" data-agent="${id}">${t`Disconnect`}</button></section>
-    ${groups}${bugBotSection(agent)}</div>`;
+    ${groups}</div>`;
 }
 // A bot saved in two places is read by one only (src/bot-use.js); disconnecting the other is the fix, and it takes over by itself.
 const sharedState = readBy => readBy ? `<span class="cn-state"><span class="dot warn"></span>${t`Not reading`}</span>` : `<span class="cn-state"><span class="dot good"></span>${t`Connected`}</span>`;
-const readerName = readBy => readBy.kind === 'personal' ? t`your personal Telegram bot` : readBy.kind === 'bugs' ? t`the bug report bot` : readBy.name ? t`${readBy.name}'s own bot` : t`another agent's own bot`;
+const readerName = readBy => readBy.kind === 'personal' ? t`your personal Telegram bot` : readBy.name ? t`${readBy.name}'s own bot` : t`another agent's own bot`;
 // Saved token missing or unreadable here (broken or foreign seal): pasting the same bot's token fixes it (agent-bots.js replaceToken).
 // refused: Telegram turned the saved token down (it was revoked or made again in @BotFather).
 const tokenWhy = why => why === 'missing' ? t`This bot's token is no longer saved on this computer, so its messages don't reach this agent.`
@@ -1363,48 +1362,7 @@ const tokenFix = (bot, id, draft) => { const error = ui.agentBotError?.[ui.agent
   ${error ? `<p class="cn-error" id="ab-error-${id}" role="alert">${esc(error)}</p>` : ''}
   <button type="button" class="btn small primary cn-wide" data-action="ab-token" data-agent="${id}">${t`Save token`}</button>`; };
 const sharedNote = readBy => readBy ? `<p class="cn-note">${t`This bot is also saved as ${esc(readerName(readBy))}, which reads its messages. Disconnect one of them; this one takes over by itself.`}</p>` : '';
-// The bug-report bot lives in the App Agent's Connectors tab, since approved reports become its tasks; the queue waits in Needs you.
-function bugBotSection(agent) {
-  const data = ui.bugBot;
-  if (!data) {
-    if (!ui.bugBotLoading) { ui.bugBotLoading = true; void api('/bugbot').then(status => { ui.bugBot = status; }, () => { ui.bugBot = { connected: false }; }).finally(() => { ui.bugBotLoading = false; renderAll(); }); }
-    return '';
-  }
-  // Bound to the agent's stable id, not its name: renaming the App Agent keeps its bug bot controls.
-  if (!data.agentId || data.agentId !== agent.id) return '';
-  const head = `<div class="cn-head"><b>${t`Bug report bot`}</b>${data.connected ? sharedState(data.readBy) : ''}</div>`;
-  if (!data.connected) {
-    return `<section class="aps-sec">${head}<p class="cn-note">${t`A separate Telegram bot for customer groups. It only files bug reports. Make a second bot with @BotFather and paste its token here.`}</p>
-      <input class="cn-input" data-bb-token type="password" autocomplete="off" spellcheck="false" placeholder="123456:ABC-..." aria-label="${t`Bug bot token`}">
-      <button type="button" class="btn small primary cn-wide" data-action="bb-connect" aria-label="${t`Connect bug bot`}">${t`Connect bug bot`}</button></section>`;
-  }
-  const row = (group, button) => `<li class="cn-row"><span class="cn-text"><b>${esc(group.title || t('Group'))}</b><small>${esc(String(group.id))}</small></span>${button}</li>`;
-  const pending = data.pending || [], groups = data.groups || [];
-  return `<section class="aps-sec">${head}${sharedNote(data.readBy)}<div class="aps-row"><span>${t`Bot`}</span><div>@${esc(data.botUsername || '')}</div></div>
-    <div class="aps-row"><span>${t`Morning report`}</span><div><input class="cn-time" type="time" data-bb-time value="${esc(data.reportAt || '09:00')}" aria-label="${t`Morning report time`}"></div></div>
-    <button type="button" class="btn small quiet danger cn-wide" data-action="bb-disconnect">${t`Disconnect`}</button></section>
-    <section class="aps-sec"><h3>${t`Bug bot groups`}</h3><p class="cn-note">${t`It works only in allowed groups. Reports wait in Needs you until you approve them.`}</p>
-    ${pending.length ? `<ul class="cn-list">${pending.map(group => row(group, `<button type="button" class="btn small" data-action="bb-allow" data-gid="${esc(String(group.id))}" data-title="${esc(group.title || '')}">${t`Allow`}</button>`)).join('')}</ul>` : ''}
-    ${groups.length ? `<ul class="cn-list">${groups.map(group => row(group, `<button type="button" class="btn small quiet danger" data-action="bb-remove" data-gid="${esc(String(group.id))}">${t`Remove`}</button>`)).join('')}</ul>` : (pending.length ? '' : `<p class="cn-note">${t`No groups yet.`}</p>`)}</section>`;
-}
-document.addEventListener('change', async event => {
-  const input = event.target.closest?.('[data-bb-time]'); if (!input) return;
-  try { ui.bugBot = await api('/bugbot/report-time', { method: 'POST', data: { at: input.value || '09:00' } }).then(() => api('/bugbot')); toast(t('Saved.')); renderAll(); } catch (error) { toast(error.message, true); }
-});
-document.addEventListener('click', async event => {
-  const target = event.target.closest?.('[data-action^="bb-"]'); if (!target) return;
-  event.stopPropagation();
-  const reload = async () => { ui.bugBot = await api('/bugbot'); renderAll(); };
-  try {
-    switch (target.dataset.action) {
-      case 'bb-connect': { const token = document.querySelector('[data-bb-token]')?.value.trim() || ''; if (!token) return toast(t('Paste the bot token first.'), true); target.disabled = true; await api('/bugbot/connect', { method: 'POST', data: { botToken: token } }); toast(t('Bug bot connected.')); await reload(); break; }
-      case 'bb-disconnect': if (await askConfirm(t('Disconnect the bug bot?'), { ok: t('Disconnect') })) { await api('/bugbot/disconnect', { method: 'POST', data: {} }); await reload(); } break;
-      case 'bb-allow': await api('/bugbot/groups', { method: 'POST', data: { id: target.dataset.gid, title: target.dataset.title } }); toast(t('Group allowed.')); await reload(); break;
-      case 'bb-remove': await api('/bugbot/groups/remove', { method: 'POST', data: { id: target.dataset.gid } }); await reload(); break;
-    }
-  } catch (error) { target.disabled = false; toast(error.message, true); }
-}, true);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && ui.chatTab === 'connectors') { ui.agentBots = {}; ui.bugBot = null; renderAll(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ui.chatTab === 'connectors') { ui.agentBots = {}; renderAll(); } });
 document.addEventListener('input', event => { if (event.target.matches?.('[data-ab-token]')) { ui.agentBotDraft = { token: event.target.value }; if (ui.agentBotError) ui.agentBotError = {}; } ui.agentBotsFor = event.target.dataset.agent || ui.agentBotsFor; });
 document.addEventListener('click', async event => {
   const target = event.target.closest?.('[data-action^="ab-"]'); if (!target) return;
