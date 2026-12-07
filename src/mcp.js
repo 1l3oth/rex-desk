@@ -196,6 +196,11 @@ export function createMcp(desk, scope) {
       minutes: z.number().int().min(1).max(360).default(60).describe('Time limit; you are woken when it runs out even if it has not ended.'),
       note: z.string().max(300).optional().describe('What you do once it ends, in a few words.'), runId: z.string().optional() },
     input => desk.waits.add(resolveRun(input.runId), input));
+  tool('desk_job', 'Run a long command (a full test run, a build) as a job of its own that outlives your turn: Rex Desk starts it, writes its output to a file, sets the wait on it, and wakes this chat with where to read the result when it ends. Use it instead of a background shell command for anything longer than a few minutes. Full access chats only.',
+    { command: z.string().min(1).max(4000).describe('One command line, like "npm test".'), cwd: z.string().max(500).optional().describe('Folder to run it in. Defaults to your working folder.'),
+      minutes: z.number().int().min(1).max(360).default(60).describe('Time limit; you are woken when it runs out even if it has not ended.'),
+      note: z.string().max(300).optional().describe('What you do once it ends, in a few words.'), runId: z.string().optional() },
+    input => desk.waits.job(resolveRun(input.runId), input));
   tool('desk_categorize', 'Set an issue category after analysis. Does not change the source tracker.', { taskId: z.string(), category: z.string().min(1).max(80) }, ({ taskId: ref, category }) => {
     desk.authorize(scope, null, { coordinator: true }); const taskId = taskRef(ref), task = desk.task(taskId);
     desk.store.put('task', taskId, { ...task, category }); return { updated: true };

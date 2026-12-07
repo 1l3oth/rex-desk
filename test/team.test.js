@@ -29,11 +29,12 @@ test('a manager gives a task to another agent, stays free, and is handed the res
     assert.ok(!desk.live.has(rex.id), 'the manager is free at once');
     await waitFor(() => desk.team.tasks()[0].state === 'done', 'the task to finish');
     assert.match(turns.find(turn => turn.run.specialistId === dev.id).prompt, /Task \w+ from Rex Agent[\s\S]*Build the login page/);
-    await waitFor(() => turns.some(turn => turn.run.teamOf === 'main' && /that you gave Dev \(Login page\) ended: done[\s\S]*Tests pass/.test(turn.prompt)), 'the result handed to the manager');
-    assert.ok(!turns.some(turn => turn.run.id === rex.id && /ended: done/.test(turn.prompt)), 'the person\'s chat with the manager is not used for the report');
-    assert.ok(!store.events(rex.id, { visible: true }).some(event => /Login page|Tests pass/.test(event.text || '')), 'nothing about the report shows in the person\'s chat');
-    const session = store.list('run').find(run => run.teamOf === 'main');
-    assert.equal(session.roomAgent, 'main'); assert.ok(!session.main, 'the team session is not the personal chat');
+    // L484: the result starts a turn in the chat the person asked in, and the manager's reply lands there with no message from them.
+    await waitFor(() => turns.some(turn => turn.run.id === rex.id && /that you gave Dev \(Login page\) ended: done[\s\S]*Tests pass[\s\S]*not a message from the person/.test(turn.prompt)), 'the result handed to the manager');
+    await waitFor(() => store.events(rex.id, { visible: true }).some(event => event.kind === 'agent-text' && event.text === 'Dev finished the login page.'), 'the manager\'s reply in the person\'s chat');
+    assert.equal(store.events(rex.id, { visible: true }).filter(event => event.kind === 'human-message').length, 1, 'the person wrote only their first message');
+    assert.ok(!store.list('run').some(run => run.teamOf), 'no hidden team session');
+    assert.equal(store.list('team-report').length, 0, 'the report was taken');
     assert.equal(desk.snapshot().teamTasks[0].answer, 'Built the login page. Tests pass.', 'the Team tab has the report');
     const seen = desk.team.overview(rex.id);
     assert.equal(seen.agents[0].name, 'Dev'); assert.equal(seen.tasks[0].state, 'done'); assert.match(seen.tasks[0].result, /Tests pass/);
@@ -59,7 +60,7 @@ test('a worker that needs an answer asks its manager, carries on when answered, 
     assert.equal(second.state, 'queued', 'one task at a time for each agent');
     await waitFor(() => desk.team.tasks()[0].state === 'needs-manager', 'the question');
     assert.match(desk.team.tasks()[0].question, /before or after tax/);
-    await waitFor(() => turns.some(turn => turn.run.teamOf === 'main' && /cannot go on with task[\s\S]*before or after tax/.test(turn.prompt)), 'the question handed to the manager');
+    await waitFor(() => turns.some(turn => turn.run.id === rex.id && /cannot go on with task[\s\S]*before or after tax/.test(turn.prompt)), 'the question handed to the manager');
     assert.equal(desk.team.tasks()[1].state, 'queued', 'the next task waits while the first is open');
     await waitFor(() => idle(store, desk), 'the manager turn');
     await desk.team.answer(rex.id, { id: first.id, text: 'Before tax.' });
@@ -94,12 +95,12 @@ test('a task for an agent on the other computer travels there, runs, and its res
     await carry(work, home);
     await waitFor(() => home.desk.team.tasks()[0].state === 'done', 'the result back home');
     assert.match(home.desk.team.tasks()[0].answer, /3 tests pass/);
-    await waitFor(() => home.turns.some(turn => turn.run.teamOf === 'main' && /that you gave QA \(Check login\) ended: done[\s\S]*3 tests pass/.test(turn.prompt)), 'the result handed to the manager');
+    await waitFor(() => home.turns.some(turn => turn.run.main && /that you gave QA \(Check login\) ended: done[\s\S]*3 tests pass/.test(turn.prompt)), 'the result handed to the manager');
     await waitFor(() => idle(home.store, home.desk) && idle(work.store, work.desk), 'everything to settle');
   } finally { await home.desk.shutdown?.(); home.store.close(); await work.desk.shutdown?.(); work.store.close(); }
 });
 
-test('the team session reuses one session per manager, and its desk_message goes to the person\'s chat with that manager', async () => {
+test('reports reach the manager\'s own chat with the person, one turn each, and an old team session\'s desk_message still goes there (L484)', async () => {
   const { store, desk, turns } = setup(prompt => /Task \w+ from Lead/.test(prompt) ? 'Done.' : 'Noted.');
   try {
     const lead = desk.specialists.create({ name: 'Lead', purpose: 'Manages the team' });
@@ -107,15 +108,16 @@ test('the team session reuses one session per manager, and its desk_message goes
     const chat = await desk.specialistTurn(lead.id, { prompt: 'hi' });
     await waitFor(() => idle(store, desk), 'the first turn');
     await desk.team.delegate(chat.id, { agent: 'Dev', task: 'Build one thing.', title: 'One' });
-    await waitFor(() => turns.some(turn => turn.run.teamOf === lead.id && /One\) ended: done/.test(turn.prompt)), 'the first report');
+    await waitFor(() => turns.some(turn => turn.run.id === chat.id && /One\) ended: done/.test(turn.prompt)), 'the first report');
     await waitFor(() => idle(store, desk), 'settle');
     await desk.team.delegate(chat.id, { agent: 'Dev', task: 'Build another thing.', title: 'Two' });
-    await waitFor(() => turns.some(turn => turn.run.teamOf === lead.id && /Two\) ended: done/.test(turn.prompt)), 'the second report');
+    await waitFor(() => turns.some(turn => turn.run.id === chat.id && /Two\) ended: done/.test(turn.prompt)), 'the second report');
     await waitFor(() => idle(store, desk), 'settle again');
-    const sessions = store.list('run').filter(run => run.teamOf === lead.id);
-    assert.equal(sessions.length, 1, 'one team session for the manager');
-    assert.equal(sessions[0].specialistId, lead.id);
-    desk.message(sessions[0].id, 'Rex, pick a colour for the button.');
+    assert.ok(!store.list('run').some(run => run.teamOf === lead.id), 'no team session is made any more');
+    assert.equal(turns.filter(turn => turn.run.id === chat.id && /ended: done/.test(turn.prompt)).length, 2, 'one turn for each report');
+    const old = desk.teamSession(lead.id, 'an old report');
+    await waitFor(() => idle(store, desk), 'the old session');
+    desk.message(old.id, 'Rex, pick a colour for the button.');
     assert.ok(store.events(chat.id, { visible: true }).some(event => event.kind === 'message' && /pick a colour/.test(event.text)), 'it lands in the personal chat');
   } finally { await desk.shutdown?.(); store.close(); }
 });
@@ -146,7 +148,7 @@ test('waiting reports stay queued when the resume fails (L70 review)', async () 
   } finally { await desk.shutdown?.(); store.close(); }
 });
 
-test('a task one agent gives another with desk_assign_task reports back, and a turn that does not move it on comes back as stalled (L97)', async () => {
+test('a task one agent gives another with desk_assign_task reports back, and a real reply that does not move it on is done, with a note (L97, L484)', async () => {
   const { store, desk, turns } = setup(prompt => /You were given task #L\d+ Review the branch/.test(prompt) ? 'I will start the review now.' : /You were given task #L\d+ Write the notes/.test(prompt) ? 'Notes written and the task moved to review.' : 'Noted.');
   try {
     const manager = desk.specialists.create({ name: 'Manager', purpose: 'Routes work' }), reviewer = desk.specialists.create({ name: 'Reviewer', purpose: 'Reviews code' });
@@ -155,11 +157,11 @@ test('a task one agent gives another with desk_assign_task reports back, and a t
     const review = await desk.localTasks.create({ title: 'Review the branch', project: '' });
     const given = await desk.assignTask({ specialistId: reviewer.id, taskId: review.id, giverRunId: managerRun.id });
     assert.equal(given.state, 'working'); assert.match(given.note, /reaches you by itself/);
-    await waitFor(() => desk.team.tasks().some(task => task.deskTaskId === review.id && task.state === 'stalled'), 'the stall');
-    const stalled = desk.team.tasks().find(task => task.deskTaskId === review.id);
-    assert.equal(stalled.managerId, manager.id); assert.match(stalled.answer, /without moving the task on[\s\S]*I will start the review now/);
-    await waitFor(() => turns.some(turn => turn.run.teamOf === manager.id && /that you gave Reviewer \(#L\d+ Review the branch\) ended: stalled[\s\S]*I will start the review now[\s\S]*Do not tell the person it is in progress/.test(turn.prompt)), 'the stall in the manager\'s team session');
-    assert.equal(desk.snapshot().teamTasks.find(task => task.id === stalled.id).state, 'stalled', 'the Team tab shows it as stalled');
+    await waitFor(() => desk.team.tasks().some(task => task.deskTaskId === review.id && task.state === 'done'), 'the result');
+    const ended = desk.team.tasks().find(task => task.deskTaskId === review.id);
+    assert.equal(ended.managerId, manager.id); assert.match(ended.answer, /I will start the review now[\s\S]*was not moved on/);
+    await waitFor(() => turns.some(turn => turn.run.id === managerRun.id && /that you gave Reviewer \(#L\d+ Review the branch\) ended: done[\s\S]*was not moved on/.test(turn.prompt)), 'the result in the manager\'s chat');
+    assert.equal(desk.snapshot().teamTasks.find(task => task.id === ended.id).state, 'done', 'the Team tab shows it as done');
     await waitFor(() => idle(store, desk), 'settle');
     // A task the worker moves on is done, and its reply is the result.
     const notes = await desk.localTasks.create({ title: 'Write the notes', project: '' });
@@ -187,7 +189,7 @@ test('the watch nudges a task with no live turn once, then flags it to its manag
     store.put('team-task', 'stuck-task', { id: 'stuck-task', managerId: manager.id, managerRunId: managerRun.id, workerId: qa.id, workerName: 'QA', title: 'Check the laptop', text: 'x', state: 'working', runId: 'gone', createdAt: old, startedAt: old, nudgedAt: old });
     await desk.team.check();
     assert.equal(store.get('team-task', 'stuck-task').state, 'stalled');
-    await waitFor(() => turns.some(turn => turn.run.teamOf === manager.id && /\(Check the laptop\) ended: stalled[\s\S]*even after a nudge/.test(turn.prompt)), 'the flag to the manager');
+    await waitFor(() => turns.some(turn => turn.run.id === managerRun.id && /\(Check the laptop\) ended: stalled[\s\S]*even after a nudge/.test(turn.prompt)), 'the flag to the manager');
     await waitFor(() => idle(store, desk), 'settle');
   } finally { await desk.shutdown?.(); store.close(); }
 });

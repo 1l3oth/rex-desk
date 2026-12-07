@@ -3,15 +3,17 @@
 // GitHub Actions run, a process, or a file a background command writes when it ends. When it finishes, or the time limit runs
 // out, the agent gets its next turn with the result. Every AI works the same way: the tool is a Rex Desk tool and the fallback
 // reads only the reply text. The task card shows what is waited on while it lasts.
-import { execFile } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
+import { execFile, spawn } from 'node:child_process';
+import { existsSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { guardTool } from './app-guard.js';
+import { defaultModeFor } from './choices.js';
 
 export const WAIT_DEFAULT_MINUTES = 60;
 export const WAIT_MAX_MINUTES = 360;
 export const WAIT_CHECK_MS = 30000;
-export const WAIT_RULE = 'When you end a turn on something still running (a GitHub Actions run or build, a background command, a test run), name it with desk_wait first: Rex Desk wakes you with the result when it ends.';
+export const WAIT_RULE = 'When you end a turn on something still running (a GitHub Actions run or build, a background command, a test run), name it with desk_wait first: Rex Desk wakes you with the result when it ends. Start a long test run or build with desk_job (in Full access): it outlives your turn and wakes you when it ends.';
 const KINDS = new Set(['ci', 'process', 'file']);
 const now = () => new Date().toISOString();
 
@@ -137,8 +139,41 @@ export class Waits {
   // The chat's next turn: now when it is free, else after the turn it is in.
   wake(runId, prompt) {
     const desk = this.desk, run = this.store.get('run', runId); if (!run || desk.closed) return;
+    // A wait set during a handoff wakes the handoff's own turn (L484).
+    if (desk.team?.wakeTurn?.(runId, prompt)) return;
     if (desk.live.has(runId)) { this.store.put('run', runId, { ...run, queued: [...(run.queued || []), prompt] }); return; }
     void desk.resume(runId, { prompt, silent: true }).catch(error => this.store.event(runId, 'error', { message: `Could not wake the chat: ${error.message}` }, true));
+  }
+
+  // A long command (a full test run, a build) as a job of Rex Desk's own (L484): it runs apart from the agent's turn, so the
+  // turn ending (or the agent's process being closed) never cuts it off. Its output goes to a file, and a second file with the
+  // exit code is written when it ends; the wait is set on that file, so the agent is woken with the result. Only for a chat that
+  // may already run any command without asking (Full access), and Rex Desk's own guard applies as it does to the agent's shell.
+  job(runId, { command, cwd = '', minutes = WAIT_DEFAULT_MINUTES, note = '' }, { launch = spawn } = {}) {
+    const run = this.desk.run(runId), line = String(command || '').trim();
+    if (!line || line.length > 4000 || /[\r\n]/.test(line)) throw new Error('Give one command line (at most 4000 characters).');
+    const mode = run.permissionMode || defaultModeFor(run.provider || 'claude', this.store.config().defaultMode);
+    if (mode !== 'bypassPermissions') throw new Error('desk_job runs a command without asking, so it is only for a chat in Full access. Run the command yourself in the background and set desk_wait on its output file instead.');
+    const blocked = guardTool('Bash', { command: line }, { data: process.env.REX_DATA_DIR || this.store.directory, install: process.env.REX_DESK_EXE ? path.dirname(process.env.REX_DESK_EXE) : '', serverPid: process.pid });
+    if (blocked) throw new Error(blocked);
+    const folder = cwd ? path.resolve(String(cwd)) : run.worktree || run.cwd || '';
+    if (!folder || !existsSync(folder)) throw new Error('Give cwd, the folder to run it in.');
+    const id = crypto.randomUUID().slice(0, 8), home = path.join(this.store.directory, 'jobs', id); mkdirSync(home, { recursive: true });
+    const output = path.join(home, 'output.log'), exit = path.join(home, 'exit-code.txt'), windows = process.platform === 'win32';
+    // The script writes the exit code itself, so it is there even when Rex Desk restarted while the job ran. The command and the
+    // paths reach it as environment values, never pasted into the script. (The exit code redirect comes first on Windows:
+    // "echo 1> file" would read as a redirect of handle 1.)
+    // Rex Desk starts it, not the agent's process, so the turn ending never stops it. Not detached on Windows: a detached cmd
+    // there loses everything the command prints.
+    const script = path.join(home, windows ? 'job.cmd' : 'job.sh');
+    writeFileSync(script, windows
+      ? ['@echo off', 'cmd /d /s /c "%REX_JOB_COMMAND%" > "%REX_JOB_OUTPUT%" 2>&1', '> "%REX_JOB_EXIT%" echo %ERRORLEVEL%', ''].join('\r\n')
+      : ['sh -c "$REX_JOB_COMMAND" > "$REX_JOB_OUTPUT" 2>&1', 'echo $? > "$REX_JOB_EXIT"', ''].join('\n'));
+    const child = launch(windows ? 'cmd.exe' : '/bin/sh', windows ? ['/d', '/c', script] : [script], { cwd: folder, detached: !windows, stdio: 'ignore', windowsHide: true,
+      env: { ...process.env, REX_JOB_COMMAND: line, REX_JOB_OUTPUT: output, REX_JOB_EXIT: exit } });
+    child.on?.('error', error => writeFileSync(exit, `could not start: ${error.message}\n`)); child.unref?.();
+    const wait = this.add(runId, { kind: 'file', id: exit, minutes, note: note || `job ${id}: ${line.slice(0, 120)}`, by: 'job' });
+    return { job: id, pid: child.pid || null, output, exitCode: exit, ...wait, note: `The job runs on its own. End your turn now; Rex Desk wakes this chat when it ends. Then read ${exit} (the exit code) and ${output} (its output).` };
   }
 
   cancel(runId) { for (const item of this.open(runId)) { this.store.put('wait', item.key, { ...item, state: 'canceled', endedAt: now() }); this.mark(item, false); } }

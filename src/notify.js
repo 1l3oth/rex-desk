@@ -136,6 +136,7 @@ export class Notifier {
       const before = this.states.get(id); this.states.set(id, run.state);
       if (!before || !working.has(before) || !settled.has(run.state)) return;
       if (this.reports?.covers(run)) return; // the work report says it (reports.js)
+      if (run.reportTurn) return; // a manager telling the person a handoff's result (team.js, L484): the work note already popped up
       if (run.roomAgent) return; // a group chat turn is told by its messages
       if (run.state === 'failed') return this.notify({ kind: 'failed', title: `${this.runTitle(run)} stopped`, body: run.error || 'The run failed.', target: this.targetOfRun(run), source: `run:${run.id}:failed:${run.updatedAt || ''}` });
       const last = this.store.events(id, { visible: true, limit: 20 }).filter(event => ['agent-text', 'message'].includes(event.kind)).at(-1);

@@ -520,6 +520,8 @@ export class Desk {
   takeInbox(runId) {
     const run = this.store.get('run', runId); if (!run?.queued?.length) return [];
     if (this.telegram?.turnChat?.(runId)) return [];
+    // A handoff's own turn takes nothing in (L484): messages wait for the next turn, so its last reply is the handoff's result.
+    if (run.teamTurn) return [];
     const taken = run.queued.filter(entry => !this.telegram?.queuedChat?.(runId, entry));
     if (!taken.length) return [];
     // The reply target moves to the newest room message only now that the agent really reads it (not when it was queued).
@@ -1498,6 +1500,8 @@ ${message}` : message;
       // after a failed or stopped turn, or they would sit there until the next report came.
       const waiting = this.store.get('run', runId);
       if (waiting?.queued?.length && (['needs_evidence', 'finished'].includes(waiting.state) || (waiting.teamOf && ['failed', 'stopped'].includes(waiting.state) && !waiting.threadUnchecked)) && !this.closed) this.resumeQueued(runId, waiting);
+      // Nothing else waits: a team report for this agent starts now as its own turn (L484), so the person hears the result.
+      else if (!this.closed) this.team.chatFree(runId);
     }
   }
   // The database's list of checkouts on this computer. Scanned at server start and on demand; a scan is cheap (local git only).
@@ -2550,6 +2554,9 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
   async assignTask({ specialistId, taskId, roomId = '', instructions = '', callerRunId = '', giverRunId = '', pick = false, wait = false }) {
     const agent = this.specialists.get(specialistId);
     if (wait && this.peers.isRemote(agent)) throw new Error(this.team.remoteWait(agent));
+    // Given again by an agent while that agent still has it open: nothing new starts and the worker's chat is left alone (L484).
+    const twin = giverRunId && !roomId && !pick ? this.team.twin(this.team.agentOf(giverRunId), agent.id, { deskTaskId: taskId }) : null;
+    if (twin) return { inChat: true, agentId: agent.id, runId: twin.runId || '', taskId, state: twin.state, duplicate: true, note: `${agent.name} already has this task open (${twin.state}); nothing new was given. End your reply; the result reaches you by itself.` };
     if (wait && giverRunId) {
       const waiting = roomId ? this.team.waitFor(giverRunId, { workerId: agent.id, deskTaskId: taskId, room: { roomId, add: true, instructions, by: this.team.nameOf(this.team.agentOf(giverRunId)) } }) : null;
       if (waiting) return { inChat: false, agentId: agent.id, taskId, state: 'queued' };
