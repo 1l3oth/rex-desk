@@ -1484,7 +1484,7 @@ function pfAvatar(who, image, extra = '') {
 function profileFoot() {
   const account = ui.snap?.database?.account, who = account?.name || account?.email || ui.snap?.account?.email || '';
   const signedIn = Boolean(who), space = ui.snap?.database?.space, paid = space?.paid, free = Boolean(space) && !paid;
-  const plan = space ? (paid ? t('Cloud backup') : t('Free')) : '';
+  const plan = space ? (paid ? t('Rex Desk Plus') : t('Free')) : '';
   const image = account?.image || '', name = signedIn ? who : t('Sign in to Rex Desk');
   const updateNew = ui.snap.update?.ready || ui.snap.update?.available;
   const version = ui.snap.update?.current ? `v${ui.snap.update.current}` : 'dev';
