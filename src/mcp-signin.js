@@ -414,7 +414,13 @@ export class McpSignIn {
       resourceValue = resource ? String(info.resourceMetadata.resource) : url;
     }
     const explicitScope = pre?.scopes || normalizeScopes(oauth?.scopes) || normalizeScopes(pre?.provider?.defaultScopes);
-    const scope = explicitScope || challenge.scope || info.resourceMetadata?.scopes_supported?.join(' ') || undefined;
+    // The MCP server often names only its own scopes (Vercel: "openid"), while its sign-in server gives a refresh token only
+    // for offline_access. Without it the sign-in ended when the access token ran out, so it is asked for whenever the sign-in
+    // server offers it and can refresh. A connector that names its scopes itself keeps exactly those.
+    const named = explicitScope || challenge.scope || info.resourceMetadata?.scopes_supported?.join(' ') || '';
+    const canRefresh = !metadata.grant_types_supported || metadata.grant_types_supported.includes('refresh_token');
+    const offline = !explicitScope && canRefresh && metadata.scopes_supported?.includes('offline_access') && !named.split(' ').includes('offline_access');
+    const scope = [named, offline ? 'offline_access' : ''].filter(Boolean).join(' ') || undefined;
     const authParams = { ...(pre?.provider?.authParams || {}), ...(oauth?.authParams || {}) };
     const revocationEndpoint = discoveredRevocationEndpoint || pre?.provider?.revocationEndpoint || '';
     return { server: info.authorizationServerUrl, metadata, resource: resourceValue, scope, client, authParams, revocationEndpoint, userinfoEndpoint };
