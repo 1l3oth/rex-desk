@@ -25,14 +25,14 @@ export function nextRun({ time, repeat = 'once', day = null, date = '' }, from =
 export class Schedules {
   constructor(store, desk) { this.store = store; this.desk = desk; }
   list(agentId = '') { return this.store.list('schedmsg').filter(item => !agentId || item.agentId === agentId).sort((left, right) => String(left.nextAt).localeCompare(String(right.nextAt))); }
-  create(agentId, { text, time, repeat = 'once', date = '', day = null } = {}, from = new Date()) {
+  create(agentId, { text, time, repeat = 'once', date = '', day = null, by = '' } = {}, from = new Date()) {
     if (agentId === 'main') this.desk.specialists.ensureMain(); this.desk.specialists.get(agentId);
     const body = String(text || '').trim().slice(0, 4000);
     if (!body) throw new Error('Write the message to send.');
     if (!clock(time)) throw new Error('Pick a time, like 09:00.');
     if (!REPEATS.includes(repeat)) throw new Error('Pick how often: once, every day, weekdays or once a week.');
     if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Pick a date.');
-    const item = { id: randomUUID(), agentId, text: body, time, repeat, date: repeat === 'once' ? date : '', day: repeat === 'weekly' ? Number(day ?? from.getDay()) : null, on: true, createdAt: from.toISOString() };
+    const item = { id: randomUUID(), agentId, text: body, time, repeat, date: repeat === 'once' ? date : '', day: repeat === 'weekly' ? Number(day ?? from.getDay()) : null, on: true, createdAt: from.toISOString(), ...(by === 'agent' ? { by } : {}) };
     const next = nextRun(item, from);
     if (!next || next <= from) throw new Error('That time has already passed.');
     const saved = { ...item, nextAt: next.toISOString() };
@@ -65,7 +65,7 @@ export class Schedules {
       item = fresh;
       (this.sending ||= new Set()).add(item.id);
       // The ticket is marked taken only once the agent really took the prompt (src/coordinator.js deliveryState).
-      const prompt = `Scheduled message from the person (set for ${item.time}):
+      const prompt = `${item.by === 'agent' ? 'Scheduled message you set for yourself' : 'Scheduled message from the person'} (set for ${item.time}):
 ${item.text}`, delivery = `${item.id}@${new Date().toISOString()}`;
       try {
         this.desk.expectDelivery(delivery, { agentId: item.agentId, text: prompt });

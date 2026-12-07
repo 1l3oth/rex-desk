@@ -46,6 +46,7 @@ export const DEFERRED_TOOLS = new Set([
   'desk_tell_run', 'desk_close_run', 'desk_stop_run', 'desk_move_to_chat', 'desk_remove_agent',
   'desk_meeting_join', 'desk_meeting_leave',
   'desk_clone', 'desk_clone_handover', 'desk_clones', 'desk_clone_kill',
+  'desk_triage', 'desk_schedule',
 ]);
 
 const MANUAL_STEP = /\b(sign[ -]?in|log[ -]?in|log on|open (the |a )?(browser|page|site|url|link)|click|press|run (this|the|a) (command|script)|by hand|manually|copy (and|&) paste|paste (it|the))\b/i;
@@ -470,6 +471,21 @@ export function createMcp(desk, scope) {
       attachments: z.array(z.string().min(3)).max(8).optional().describe('Full local paths of screenshots, recordings or logs (png, jpg, gif, webp, mp4, webm, mov, txt, log).'),
       commentOn: z.string().max(80).optional().describe('An existing Orbit task id: add these details there as a comment instead of a new task.'), confirmedNew: z.boolean().optional() },
     async input => { const result = await desk.orbitReporter.report(input); desk.store.event(scope.runId || '', 'orbit-report', { filed: Boolean(result.filed), title: input.title }, true); return result; });
+  tool('desk_triage', 'Daily triage of an Orbit goal (default RexDesk QA/VOC, status todo): a cheap typed model reads the open tasks and new comments and gives back a short ranked list: severity, bug or feature, which report fields are missing and what to ask, likely duplicates, this week or next week, and whether a reporter answered our question. Each run sends only what changed since the last one. Use it in the rex-orbit-triage routine instead of reading every task yourself.',
+    { goalId: z.string().regex(/^[0-9a-f-]{36}$/i).optional().describe('Orbit goal id. Default: RexDesk QA/VOC.'), status: z.enum(['backlog', 'todo', 'in_progress', 'in_review', 'blocked']).default('todo') },
+    async input => { const result = await desk.orbitTriage.run({ goalId: input.goalId, status: input.status }); desk.store.event(scope.runId || '', 'orbit-triage', { ok: Boolean(result.ok), changed: result.changed || 0 }, true); return result; }, true);
+  tool('desk_schedule', 'Your own scheduled messages: a message Rex Desk sends you at a set time (once, daily, weekdays or weekly), which starts a turn, for example "weekdays 09:00: run the Orbit triage". create sets one, list shows yours, remove deletes one by id.',
+    { action: z.enum(['create', 'list', 'remove']).default('list'), text: z.string().max(4000).optional().describe('create: what you want to be told, like "Run the Orbit triage (rex-orbit-triage skill)".'),
+      time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().describe('create: local time, 24 hours, like 09:00.'), repeat: z.enum(['once', 'daily', 'weekdays', 'weekly']).default('once'),
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('create, once: the day (YYYY-MM-DD); default the next time the clock shows time.'), day: z.number().int().min(0).max(6).optional().describe('create, weekly: 0 Sunday to 6 Saturday.'),
+      id: z.string().optional().describe('remove: the schedule id from list.') },
+    input => {
+      const agent = myAgent(), shown = item => ({ id: item.id, text: item.text, time: item.time, repeat: item.repeat, ...(item.date ? { date: item.date } : {}), ...(item.day !== null && item.day !== undefined ? { day: item.day } : {}), on: item.on, nextAt: item.nextAt, ...(item.error ? { error: item.error } : {}) });
+      if (input.action === 'list') return desk.schedules.list(agent.id).map(shown);
+      if (input.action === 'remove') { const item = desk.store.get('schedmsg', String(input.id || '')); if (!item || item.agentId !== agent.id) throw new Error('No schedule of yours has that id. Call desk_schedule with action list.'); return desk.schedules.remove(item.id); }
+      requireEnglish(input.text, 'the message');
+      return shown(desk.schedules.create(agent.id, { text: input.text, time: input.time, repeat: input.repeat, date: input.date || '', day: input.day ?? null, by: 'agent' }));
+    });
   tool('desk_set_profile_photo', 'Set the person\'s profile photo on their About you page from a picture file on this computer (PNG, JPEG or WebP), for example one you found in a portfolio or profile folder while reading a project. Only call it after you asked the person with desk_ask, naming the file, and they said it is them.',
     { path: z.string().min(3).describe('Absolute path of the picture file.'), confirmed: z.literal(true).describe('True only when the person said this picture is them.') },
     input => { const result = desk.memory.setPhotoFrom(input.path); desk.store.event(scope.runId || '', 'profile-photo-set', { path: input.path }, true); desk.store.emit?.('change', { kind: 'profile' }); return result; });

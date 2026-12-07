@@ -117,6 +117,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/connectors.js`: tracker definitions and saved connections
 - `src/orbit.js`: Orbit tasks
 - `src/orbit-report.js`: files bug and feature reports in Orbit
+- `src/orbit-triage.js`: daily triage of an Orbit goal by a cheap typed model (`desk_triage`)
 - `src/query.js`: a typed sentence to a tracker search
 - `src/naming.js`: English titles and branch names
 - `src/branches.js`: branch name patterns

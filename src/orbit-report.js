@@ -105,7 +105,7 @@ export class OrbitReporter {
   }
 }
 
-async function defaultConnect(account) {
+export async function defaultConnect(account) {
   const client = new Client({ name: 'rex-desk-report', version: '1' });
   await client.connect(new StreamableHTTPClientTransport(new URL(`${account.base.replace(/\/$/, '')}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${account.token}` } } }));
   return client;

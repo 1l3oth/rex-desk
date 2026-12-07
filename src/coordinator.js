@@ -21,6 +21,7 @@ import { AgentReach } from './agent-reach.js';
 import { Memory, STEP_SIGNAL_SET } from './memory.js';
 import { writeWorkNotes, readWorkNotes, NOTES_RULE } from './work-notes.js';
 import { OrbitReporter } from './orbit-report.js';
+import { OrbitTriage } from './orbit-triage.js';
 import { Specialists, EVIDENCE_RULE, REPORT_RULE, LEAN_RULE, HANDOFF_RULE, ELI5_RULE, NOTICE_RULE, LEARN_RULE, WORKFLOW_RULE, inHours } from './specialists.js';
 import { PROTECT_RULE, APP_GUIDE } from './app-guard.js';
 import { ClaudeRunner, existingMcpConnections } from './runners.js';
@@ -264,6 +265,7 @@ export class Desk {
     this.notes = new AgentNotes(this);
     this.shadow = new ShadowClones(this);
     this.orbitReporter = new OrbitReporter({ account: () => this.orbitAccount() });
+    this.orbitTriage = new OrbitTriage({ store, account: () => this.orbitAccount(), apiKey: () => this.openRouterKey(), fetcher: this.typesafeFetcher });
     this.handover = new Handover(this);
     this.net = new Net(this, { fetcher: netFetcher, judge: netJudge });
     this.notifier.webPush = new WebPush({ token: () => this.net.token(), base: () => this.net.base, fetcher: (...args) => this.net.fetcher(...args), seen: count => this.notifier.rememberWebPhones(count > 0) });
