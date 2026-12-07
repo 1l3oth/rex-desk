@@ -13,10 +13,11 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --import ./test/setup-tmp.js --test --test-timeout=600000 --test-force-exit \"test/*.test.js\"",
+    "test:one": "node --import ./test/setup-tmp.js --test --test-timeout=600000 --test-force-exit",
     "mcp": "node src/stdio.js",
     "verify": "node scripts/verify.js",
     "test:browser": "node scripts/browser-test.js",
-    "lint": "eslint .",
+    "lint": "eslint src test scripts public",
     "dupes": "jscpd"
   },
   "dependencies": {

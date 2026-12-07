@@ -11,3 +11,29 @@ The user keeps a compiled knowledge vault (a "second brain"). Use it before aski
 - **When to use it:** whenever the user refers to their own projects, people, tools, preferences or plans, or gives thin context ("sync it", "the POS app", "my usual"). Search the brain first, prioritize what it says, and cite the pages. If nothing relevant is found, proceed as usual.
 - **Complements, does not replace, project-local memory:** this project's own notes hold its execution history; the brain holds the user's cross-project knowledge and preferences.
 <!-- END SECOND-BRAIN -->
+
+## What this is
+
+Rex Desk is a desktop app where a person works with AI agents: chats, group rooms, tasks, and a phone view. A Node 24 server in `src/` serves the plain JavaScript page in `public/`. `desktop/` wraps both in a Tauri app. Accounts, billing, and the phone relay are in the `rex-desk-api` repository.
+
+**Read [docs/MAP.md](docs/MAP.md) before you search the code.** It says which file to change for each job.
+
+## Commands
+
+| To | Run |
+|---|---|
+| Test what you changed | `npm run test:one -- test/<file>.test.js` (more in [docs/TESTING.md](docs/TESTING.md)) |
+| Lint one file | `npx eslint <file>` |
+| Find missing Khmer | `node scripts/i18n-keys.mjs` |
+| Run a separate copy | set `REX_DATA_DIR` to a test folder and `PORT` to 4318, then `npm run dev` |
+
+## Rules
+
+- **Map:** a change to how something works updates `docs/MAP.md` in the same commit. `test/map.test.js` fails when a file is missing.
+- **Comments:** write none that repeat the code. Keep one line only for a reason the code cannot show: a trap, a security reason, or an outside limit. No task numbers or history.
+- **Live app:** port 4317 is the person's running Rex Desk. Never stop it, start another on it, or touch its data.
+- **Packages:** a clone's `node_modules` is a link to shared packages. Never run `npm ci` or `npm install` there, and never force-remove a worktree.
+- **Branches:** work on `temp/rex/<task>/<short-name>`. Changes go to `dev`, then `master` once CI on `dev` is green and the owner says push. Pushes and releases need the owner's word.
+- **Commits:** stage files by name, never `git add -A`. No AI co-author lines.
+- **Text:** anything a person sees goes through `t()` and has Khmer in `public/i18n/km.json`.
+- **Secrets:** never in code, tests, logs, or screenshots. Temp files go on the project's drive, not C:.

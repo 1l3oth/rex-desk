@@ -51,6 +51,6 @@ test('an agent\'s temp folder is never C:\'s temp: a work folder that cannot be 
   await desk.shutdown(); store.close();
 });
 
-test('a project named by its short Windows path finds its own work folder when git gives the long one (CI temp folders)', { skip: process.platform !== 'win32' || !existsSync('C:\PROGRA~1') }, () => {
-  assert.equal(workFolder('C:\Program Files', 'D:\data', [{ path: 'C:\PROGRA~1', workFolder: 'D:\chosen-work' }]), path.resolve('D:\chosen-work'));
+test('a project named by its short Windows path finds its own work folder when git gives the long one (CI temp folders)', { skip: process.platform !== 'win32' || !existsSync('C:\\PROGRA~1') }, () => {
+  assert.equal(workFolder('C:\\Program Files', 'D:\\data', [{ path: 'C:\\PROGRA~1', workFolder: 'D:\\chosen-work' }]), path.resolve('D:\\chosen-work'));
 });

@@ -1,0 +1,41 @@
+# Testing
+
+Run only the files your change touches. GitHub CI runs everything on every push to `dev`, `release`, `hotfix`, and `master`.
+
+| To run | Command |
+|---|---|
+| One or more test files | `npm run test:one -- test/team.test.js test/waits.test.js` |
+| One test by name | `npm run test:one -- --test-name-pattern="part of the name" test/team.test.js` |
+| Lint | `npm run lint`, or `npx eslint src/team.js` for one file |
+| Everything (slow, leave it to CI) | `npm test`, then `npm run test:browser` |
+
+Never run a test file without `test/setup-tmp.js`, which both scripts load. It gives each file its own temp folder and clears the live desk's `REX_*` settings. Without it a test can copy the whole checkout to the temp drive.
+
+## Find the test for your change
+
+Most tests are named after the file they cover: `src/waits.js` has `test/waits.test.js`. Otherwise search for the file name in `test/`. These areas have names that are harder to guess:
+
+| Area | Tests |
+|---|---|
+| Server start and the main desk | `core`, `runtime`, `app-session` |
+| Team handoffs | `team`, `team-reports`, `handed-job-card`, `task-session` |
+| Playbook steps and lanes | `playbook-steps`, `step-signals`, `stuck-steps`, `task-order`, `task-graph` |
+| Clones | `shadow-clone`, `shadow-clone-slots`, `shadow-clone-approve`, `shadow-clone-peers` |
+| Fresh start and long chats | `handoff`, `fresh-restart-message`, `long-chat` |
+| MCP sign-in | `mcp-signin` and every `mcp-signin-*`, `mcp-bridge`, `mcp-pinned` |
+| Two computers | `peers`, `shared-chat`, `peer-files` |
+| Phone | `phone-relay`, `webpush-phone`, `webpush-presence`, `service-worker` |
+| Khmer text | `i18n` |
+| Code map | `map` |
+
+## Slow or flaky
+
+- A file that uses `playwright` starts a real browser. They take turns on one computer, so one can wait minutes. Run it alone.
+- `settings-autosave` ("slow first save") and `shadow-clone` sometimes fail on a busy computer. Rerun once before you blame your change.
+- Some tests read the source as text. If one fails after a rename, read what it looks for.
+
+Never change or delete a test to make it pass. Change it only when the behavior it checks is meant to change.
+
+## Phone relay, end to end
+
+Unit tests cover frames and pairing. The full path needs the live relay: start the desk, sign in, open `web.rexdesk.app` at phone size with the same account, and check that the desk opens and a reply arrives. If you make a test account, remove it and its plan afterwards.

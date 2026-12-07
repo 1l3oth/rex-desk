@@ -94,20 +94,7 @@ npm run dev
 
 ### Where things are
 
-| Path | What it does |
-|---|---|
-| `src/server.js` | HTTP server, dashboard API, and the MCP endpoint |
-| `src/coordinator.js` | Runs, the queue, worktrees, and agent instructions |
-| `src/mcp.js` | Tools agents use (`desk_task`, `desk_browser`, `desk_verify`, …) |
-| `src/runners.js`, `src/orca.js` | Starting Claude Code and Orca terminals |
-| `src/providers.js` | Flow and Morningmate sync |
-| `src/typesafe.js` | Typed AI questions for bug sorting and repository picking |
-| `src/project-detect.js` | Reading install, preview, and test commands from a project |
-| `src/browser.js` | The recorded browser that produces evidence |
-| `src/store.js` | SQLite storage and encryption |
-| `public/` | The dashboard: plain HTML, CSS, and JavaScript, no build step |
-| `DESIGN.md`, `PRODUCT.md` | The design system and product rules the UI follows |
-| `test/`, `scripts/browser-test.js` | Unit tests and the recorded end-to-end test |
+[MAP.md](MAP.md) says which file to change for each job. [TESTING.md](TESTING.md) says how to test it.
 
 ### Before you open a pull request
 
@@ -121,7 +108,7 @@ Then:
 1. Push your branch: `git push -u origin HEAD`.
 2. Open the pull request: `gh pr create --fill`, and fill in the template.
 3. Wait for **CI** to pass. It runs both test suites on Windows.
-4. The owner reviews and merges. Only the owner's two accounts push to `master` directly; everyone else's changes arrive as pull requests.
+4. The owner reviews and merges. The owner's changes go to `dev`, then `master` once CI is green; everyone else's arrive as pull requests.
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md) for the rules.
 
