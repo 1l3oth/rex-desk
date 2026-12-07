@@ -5,10 +5,6 @@ import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
 
-// Computer control: everything an agent or the person can ask this computer to do, on Windows and macOS.
-// Each action names what it does in plain words (an agent chooses among those words), the values it needs, and whether a
-// person confirms it first. Windows work goes to one long-lived PowerShell worker; macOS uses osascript and built-in tools.
-
 const workerPath = fileURLToPath(new URL('../scripts/computer-windows.ps1', import.meta.url));
 
 class WindowsWorker {
@@ -61,7 +57,6 @@ const asString = value => JSON.stringify(String(value ?? ''));
 const asAdmin = command => osa(`do shell script ${asString(command)} with administrator privileges`);
 
 export const normalize = value => String(value ?? '').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-// Best fuzzy match of a spoken name against a list: exact, then starts with, then contains, then every word present.
 export function bestMatch(wanted, items, name = item => item) {
   const target = normalize(wanted);
   if (!target) return null;
@@ -79,7 +74,6 @@ export function bestMatch(wanted, items, name = item => item) {
 const clamp = (value, low, high) => Math.min(high, Math.max(low, Math.round(Number(value))));
 const yes = value => value === true || /^(true|on|yes|1)$/i.test(String(value));
 
-// Spoken names for settings pages: [Windows ms-settings URI, macOS System Settings pane].
 export const settingsPages = {
   home: ['ms-settings:', ''], display: ['ms-settings:display', 'com.apple.Displays-Settings.extension'],
   sound: ['ms-settings:sound', 'com.apple.Sound-Settings.extension'], bluetooth: ['ms-settings:bluetooth', 'com.apple.BluetoothSettings'],
@@ -102,7 +96,6 @@ export const settingsPages = {
 
 const knownFolders = { home: '', desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads', pictures: 'Pictures', music: 'Music', videos: process.platform === 'darwin' ? 'Movies' : 'Videos' };
 
-// Windows virtual-key codes and macOS key codes for named keys. Letters and digits are computed.
 const winKeys = { enter: 0x0D, return: 0x0D, tab: 0x09, escape: 0x1B, esc: 0x1B, backspace: 0x08, delete: 0x2E, del: 0x2E, space: 0x20, up: 0x26, down: 0x28, left: 0x25, right: 0x27,
   home: 0x24, end: 0x23, pageup: 0x21, pagedown: 0x22, insert: 0x2D, ctrl: 0x11, control: 0x11, shift: 0x10, alt: 0x12, option: 0x12, win: 0x5B, windows: 0x5B, cmd: 0x5B, command: 0x5B, meta: 0x5B,
   printscreen: 0x2C, capslock: 0x14, volumemute: 0xAD, volumedown: 0xAE, volumeup: 0xAF, next: 0xB0, previous: 0xB1, stop: 0xB2, playpause: 0xB3,
@@ -124,7 +117,6 @@ function windowsKeyCodes(keys) {
   });
 }
 
-// PowerShell snippets for Windows. Each receives one argument, $a, holding the action's values.
 const ps = {
   apps: `Get-StartApps | ForEach-Object { [pscustomobject]@{ name = $_.Name; id = $_.AppID } }`,
   launch: `param($a) if ($a.id) { Start-Process explorer.exe ('shell:AppsFolder\\' + $a.id) } else { Start-Process $a.name }; @{ opened = $a.name }`,
@@ -228,7 +220,6 @@ const ps = {
   emptyTrash: `Clear-RecycleBin -Force -ErrorAction SilentlyContinue; @{ emptied = $true }`,
 };
 
-// macOS helpers built from osascript (AppleScript and JavaScript for Automation) and the built-in command-line tools.
 const mac = {
   apps: async () => {
     const roots = ['/Applications', '/System/Applications', '/System/Applications/Utilities', path.join(os.homedir(), 'Applications')];
@@ -238,7 +229,7 @@ const mac = {
     const text = await osa('get volume settings');
     return { level: Number(/output volume:(\d+)/.exec(text)?.[1] ?? 0), muted: /output muted:true/.test(text), input: Number(/input volume:(\d+)/.exec(text)?.[1] ?? 0) };
   },
-  // CoreGraphics mouse events. Coordinates are screen points, the same units the screenshot reports after scaling.
+  // CoreGraphics mouse events; coordinates are screen points, as in the screenshot after scaling.
   mouse: (x, y, events, clicks = 1) => jxa(`ObjC.import('CoreGraphics');
     const point = $.CGPointMake(${Number(x)}, ${Number(y)});
     for (const [type, button] of ${JSON.stringify(events)}) { const event = $.CGEventCreateMouseEvent(null, type, point, button); $.CGEventSetIntegerValueField(event, 1, ${Number(clicks)}); $.CGEventPost(0, event); delay(0.03); }`),
@@ -277,10 +268,8 @@ const folderOf = value => {
 // Rex Desk's own processes and the ones Windows or macOS needs to keep running.
 const protectedProcesses = new Set(['system', 'idle', 'csrss', 'wininit', 'winlogon', 'services', 'lsass', 'smss', 'svchost', 'dwm', 'fontdrvhost', 'registry', 'memcompression', 'kernel_task', 'launchd', 'windowserver', 'loginwindow', 'node', 'powershell', 'rex desk', 'rex-desk']);
 
-// The catalog. `does` is what an agent reads when it picks an action, so it says plainly what the action is for.
-// `confirm` actions wait for the person to approve unless they turned confirmations off.
+// `does` is what an agent reads to pick an action, so it says plainly what the action is for.
 export const actions = [
-  // Apps, windows, files, and the web
   { id: 'open_app', group: 'Apps & windows', title: 'Open an app', does: 'Open or start an installed application by its name, such as Chrome, Word, Calculator, Spotify, or File Explorer',
     params: { name: { type: 'string', required: true, describe: 'App name as the person said it' } },
     win: async (p, c) => { const app = bestMatch(p.name, await c.apps(), item => item.name); return c.ps(ps.launch, app ? { id: app.id, name: app.name } : { name: p.name }); },
@@ -312,7 +301,6 @@ export const actions = [
     win: (p, c) => c.ps(ps.open, { target: (settingsPages[p.page] || settingsPages.home)[0] }),
     mac: async p => { const pane = (settingsPages[p.page] || settingsPages.home)[1]; await run('open', pane ? [`x-apple.systempreferences:${pane}`] : ['-b', 'com.apple.systempreferences']); return { opened: p.page || 'home' }; } },
 
-  // Sound and media
   { id: 'volume_set', group: 'Sound & media', title: 'Set the volume', does: 'Set the speaker volume to a level from 0 to 100 percent', params: { level: { type: 'number', min: 0, max: 100, required: true } },
     win: (p, c) => c.ps(ps.audio, { flow: 0, level: clamp(p.level, 0, 100), mute: clamp(p.level, 0, 100) === 0 }),
     mac: async p => { await osa(`set volume output volume ${clamp(p.level, 0, 100)} without output muted`); return mac.volume(); } },
@@ -338,7 +326,6 @@ export const actions = [
   { id: 'speak', group: 'Sound & media', title: 'Say something aloud', does: 'Read a sentence out loud with the computer voice', params: { text: { type: 'string', required: true } },
     win: (p, c) => c.ps(ps.speak, { text: String(p.text).slice(0, 2000) }), mac: async p => { spawn('say', [String(p.text).slice(0, 2000)], { detached: true, stdio: 'ignore' }).unref(); return { speaking: true }; } },
 
-  // Screen
   { id: 'brightness_set', group: 'Screen', title: 'Set screen brightness', does: 'Make the screen brighter or dimmer, set brightness from 0 to 100 percent', params: { level: { type: 'number', min: 0, max: 100, required: true } },
     win: (p, c) => c.ps(ps.brightness, { level: clamp(p.level, 0, 100) }).catch(error => { throw new Error(`Brightness works only on a laptop's built-in screen (${error.message}).`); }),
     // macOS has no brightness command; the brightness keys step it in sixteenths.
@@ -350,7 +337,6 @@ export const actions = [
   { id: 'screenshot', group: 'Screen', title: 'Take a screenshot', does: 'Take a picture of the whole screen', read: true,
     win: (p, c) => c.screenshot(), mac: (p, c) => c.screenshot() },
 
-  // Mouse, keyboard, and what is on screen
   { id: 'screen_items', group: 'Mouse & keyboard', title: 'Read the screen', does: 'List the buttons, links, menus, tabs, and fields in the window in front, to find something to click', read: true,
     params: { window: { type: 'string', describe: 'Part of the window title; the front window if empty' } },
     win: (p, c) => c.elements(p.window), mac: (p, c) => c.elements(p.window) },
@@ -384,7 +370,6 @@ export const actions = [
   { id: 'clipboard_write', group: 'Mouse & keyboard', title: 'Copy text', does: 'Put text on the clipboard so it can be pasted', params: { text: { type: 'string', required: true } },
     win: (p, c) => c.ps(ps.clipboardWrite, { text: p.text }), mac: async p => { await run('pbcopy', [], { input: String(p.text) }); return { copied: String(p.text).length }; } },
 
-  // Devices and privacy
   { id: 'camera', group: 'Devices & privacy', title: 'Camera on or off', does: 'Turn the camera on or off: allow or block apps from using the webcam', params: { on: { type: 'boolean', required: true } },
     win: (p, c) => c.ps(ps.consent, { device: 'webcam', on: yes(p.on) }),
     mac: async () => { await run('open', [`x-apple.systempreferences:${settingsPages.camera[1]}`]); return { opened: 'Camera privacy settings', note: 'macOS has no camera switch; choose apps here.' }; } },
@@ -399,13 +384,11 @@ export const actions = [
     mac: async p => { try { await run('blueutil', ['--power', yes(p.on) ? '1' : '0']); return { bluetooth: yes(p.on) ? 'on' : 'off' }; }
       catch { await run('open', [`x-apple.systempreferences:${settingsPages.bluetooth[1]}`]); return { opened: 'Bluetooth settings', note: 'Install blueutil (brew install blueutil) to switch Bluetooth directly.' }; } } },
 
-  // Battery and power
   { id: 'battery_status', group: 'Battery & power', title: 'Check the battery', does: 'Say how much battery is left and whether the computer is charging', read: true,
     win: (p, c) => c.ps(ps.battery),
     mac: async () => { const text = await run('pmset', ['-g', 'batt']); return { pluggedIn: /AC Power/.test(text), percent: Number(/(\d+)%/.exec(text)?.[1] ?? NaN), state: /;\s*([a-z ]+);/.exec(text)?.[1] || '', timeLeft: /(\d+:\d+) remaining/.exec(text)?.[1] || null }; } },
   { id: 'battery_saver', group: 'Battery & power', title: 'Battery saver on or off', does: 'Turn battery saver, energy saver, or low power mode on or off to make the battery last longer', params: { on: { type: 'boolean', required: true } },
-    // Windows turns its saver on when the battery falls to this level, so 100 means "on whenever unplugged" and 20 is the default.
-    // Newer Windows 11 builds dropped that setting; there the closest switch is the best-power-efficiency power mode.
+    // Windows turns its saver on at this battery level (100 = whenever unplugged); newer Windows 11 dropped it, use the power mode.
     win: (p, c) => c.ps(ps.saver, { threshold: yes(p.on) ? 100 : 20 }).catch(() => c.run('power_mode', { mode: yes(p.on) ? 'efficiency' : 'balanced' }).then(({ result }) => ({ ...result, via: 'power mode' }))),
     mac: async p => { await asAdmin(`pmset -a lowpowermode ${yes(p.on) ? 1 : 0}`); return { lowPowerMode: yes(p.on) }; } },
   { id: 'power_mode', group: 'Battery & power', title: 'Power mode', does: 'Choose best battery life, balanced, or best performance', params: { mode: { type: 'enum', values: ['efficiency', 'balanced', 'performance'], required: true } },
@@ -433,7 +416,6 @@ export const actions = [
   { id: 'sign_out', group: 'Battery & power', title: 'Sign out', does: 'Sign out or log off of this user account', confirm: true, later: true,
     win: (p, c) => c.ps(ps.shutdown, { flags: ['/l'] }), mac: async () => { await osa('tell application "System Events" to log out'); return { done: true }; } },
 
-  // System
   { id: 'system_info', group: 'System', title: 'Check the computer', does: 'Say how busy the processor is, how much memory and disk space is free, and how long the computer has been on', read: true,
     win: (p, c) => c.systemInfo(), mac: (p, c) => c.systemInfo() },
   { id: 'top_processes', group: 'System', title: 'What uses the most memory', does: 'List the programs using the most memory', read: true, params: { limit: { type: 'number', min: 1, max: 40 } },
@@ -451,7 +433,6 @@ export const actions = [
 const byId = new Map(actions.map(action => [action.id, action]));
 export const platformKey = (platform = process.platform) => platform === 'win32' ? 'win' : platform === 'darwin' ? 'mac' : '';
 
-// Values a person or a model supplied, checked against the action's description of them.
 export function checkParams(action, input = {}) {
   const values = {};
   for (const [name, spec] of Object.entries(action.params || {})) {
@@ -473,7 +454,6 @@ export class Computer {
     this.items = []; this.shot = null; this.appList = null;
   }
   supported(action) { return Boolean(action[this.key]); }
-  // What this computer can do, for the dashboard and agents.
   catalog() {
     return actions.map(({ id, group, title, does, params, confirm, read, macNote }) => ({ id, group, title, does, params: params || {}, confirm: Boolean(confirm), read: Boolean(read),
       available: this.supported(byId.get(id)), note: this.key === 'mac' ? macNote || '' : '' }));
@@ -485,7 +465,7 @@ export class Computer {
     if (!this.supported(action)) throw new Error(`${action.title} is not available on ${this.key === 'mac' ? 'macOS' : this.key === 'win' ? 'Windows' : this.platform}.${action.macNote ? ` ${action.macNote}` : ''}`);
     return action;
   }
-  // Runs one action. Sleep, lock, and shutdown answer first and happen a moment later, so the reply reaches the screen.
+  // Sleep, lock and shutdown answer first and run a moment later so the reply reaches the screen.
   async run(id, input = {}) {
     const action = this.action(id), params = checkParams(action, input);
     const prepared = action.prepare ? await action.prepare(params, this) : undefined;
@@ -515,7 +495,6 @@ export class Computer {
     }
     return this.shot;
   }
-  // A position on the last screenshot, turned into a screen position.
   fromScreenshot(x, y) {
     if (!this.shot) throw new Error('Take a screenshot first.');
     return { x: Math.round(this.shot.left + x / this.shot.scale), y: Math.round(this.shot.top + y / this.shot.scale) };
@@ -541,7 +520,6 @@ export class Computer {
       JSON.stringify({ window: proc.name(), elements: out });`);
     const found = JSON.parse(text); this.items = found.elements; return found;
   }
-  // Presses an item by its number from the last look at the screen, or finds it by its words.
   async pressItem({ name, index, window } = {}) {
     let item = index !== undefined && index !== '' ? this.items.find(entry => entry.index === Number(index)) : null;
     if (!item && name) { await this.elements(window); item = bestMatch(name, this.items, entry => entry.name); }

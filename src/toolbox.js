@@ -1,11 +1,4 @@
-// The toolbox: Rex Desk stands between agents and the person's other tools. An agent is not handed every MCP tool and
-// skill on this computer (hundreds of descriptions, read again on every turn). It gets two tools instead:
-//
-//   desk_find  search everything by plain words; only what matches comes back, with how to call it
-//   desk_run   use one: an MCP tool is called by Rex Desk on the agent's behalf; a skill hands back its instructions
-//
-// Rex Desk opens the MCP servers itself (the same ones Claude Code would, from ~/.claude.json and the project's .mcp.json),
-// reads their tool lists once, and keeps a connection open only while it is used.
+// An agent gets two tools (desk_find, desk_run) instead of every MCP tool and skill description, which would be re-read each turn.
 import { existsSync, readdirSync, readFileSync, statSync, cpSync, rmSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -16,9 +9,7 @@ import { existingMcpConnections } from './runners.js';
 import { SIGN_IN_HELP, addressOf, carriesCredential } from './mcp-signin.js';
 import { headerSecrets, pinnedFetch, redactor, safeError, Unsafe, shortKey, KEY_TOO_SHORT } from './mcp-guard.js';
 
-// When a Claude Code hook can run (Claude Code hooks reference): the common ones, offered in Market.
 export const HOOK_EVENTS = ['PreToolUse', 'PostToolUse', 'UserPromptSubmit', 'Stop', 'SessionStart', 'Notification'];
-// A server that wants a sign-in (or no longer takes this one), not one that is broken.
 const SIGN_IN_TEXT = /(?:http|status|code|error)["':\s(]*401\b|\b401\s+unauthori[sz]ed\b|unauthori[sz]ed|unauthenticated|invalid_token|missing_bearer|invalid authentication credentials|missing required authentication/i;
 const resultText = answer => [
   ...(Array.isArray(answer?.content) ? answer.content.map(part => part?.type === 'text' ? part.text : part?.resource?.text || '') : []),
@@ -32,11 +23,9 @@ export const wantsSignIn = error => {
 };
 // An address with a typed key of its own is the person's to fix; every other refused address needs a sign-in.
 const signsIn = (signIn, config) => { const url = addressOf(config); return Boolean(url && !carriesCredential(new URL(url)) && (signIn?.record(url) || !Object.keys(config.headers || {}).length)); };
-// What the person reads for a server that wants a sign-in (agents get SIGN_IN_HELP instead).
 // A server's address as the screen shows it: no user, password, query or fragment, which may hold a key.
 export const shownAddress = value => { try { return new URL(String(value)).origin; } catch { return ''; } };
-// A command as the screen shows it: the program and its plain arguments; no flags, no value given to a key-like flag, and
-// nothing that looks like a key or a value (name=value).
+// A command as shown: no flags, no value given to a key-like flag, nothing that looks like a key or name=value.
 export const shownCommand = (command, args = []) => [command, ...args.filter((item, index) => !String(item).startsWith('-') && !/^-.*(key|token|secret|passw|auth|cred)/i.test(String(args[index - 1] ?? '')) && !/[=:@]|key|token|secret|passw/i.test(String(item).replace(/^@[\w.-]+\//, '')))].join(' ').slice(0, 200);
 // Addresses inside a message the screen shows are cut to their origin, so a key in a path or query never shows.
 export const withoutAddresses = text => String(text || '').replace(/https?:\/\/[^\s"'<>)]+/g, found => shownAddress(found) || '[address]');
@@ -46,20 +35,17 @@ const clip = (text, size) => { const value = String(text ?? ''); return value.le
 const words = text => String(text || '').toLowerCase().normalize('NFKD').split(/[^a-z0-9ក-៿가-힯]+/).filter(word => word.length > 1);
 const STOP = new Set(['the', 'and', 'for', 'with', 'from', 'that', 'this', 'use', 'when', 'into', 'your', 'you', 'can', 'are', 'any', 'all', 'how', 'what', 'tool', 'tools']);
 
-// A skill's name and description, from the front matter of its SKILL.md.
 export function readSkill(file) {
   const text = readFileSync(file, 'utf8'), head = text.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] || '';
   const field = name => {
     const lines = head.split(/\r?\n/), at = lines.findIndex(line => new RegExp(`^${name}:`, 'i').test(line)); if (at < 0) return '';
     const value = lines[at].replace(new RegExp(`^${name}:\\s*`, 'i'), '').trim();
-    // A YAML block (description: >- or |, then indented lines): the indented lines are the value, joined into one line.
     if (/^[>|][+-]?$/.test(value)) { const block = []; for (const line of lines.slice(at + 1)) { if (line.trim() && !/^\s/.test(line)) break; block.push(line.trim()); } return block.join(' ').replace(/\s+/g, ' ').trim(); }
     if (/^".*"$/.test(value)) { try { return JSON.parse(value); } catch { /* not JSON-style escapes: strip the quotes */ } }
     return value.replace(/^["']|["']$/g, '');
   };
   return { name: field('name') || path.basename(path.dirname(file)), description: field('description'), file, folder: path.dirname(file) };
 }
-// Skill folders: the person's own (~/.claude/skills), the project's (.claude/skills), and the ones that ship with Rex Desk.
 export function skillFolders({ home = os.homedir(), project = '', bundled = '' } = {}) {
   return [path.join(home, '.claude', 'skills'), project ? path.join(project, '.claude', 'skills') : '', bundled].filter(folder => folder && existsSync(folder));
 }
@@ -77,7 +63,6 @@ export function listSkills(folders) {
   return [...found.values()];
 }
 
-// Search: each word of the question counts more in a name than in a description; rare words count more than common ones.
 export function rank(items, query, limit = 8) {
   const asked = [...new Set(words(query).filter(word => !STOP.has(word)))]; if (!asked.length) return items.slice(0, limit);
   const docs = items.map(item => ({ item, name: words(`${item.server || ''} ${item.name}`), body: words(`${item.description} ${Object.keys(item.inputSchema?.properties || {}).join(' ')}`) }));
@@ -102,16 +87,13 @@ export class Toolbox {
     return Object.fromEntries(Object.entries(all).filter(([, config]) => config && (config.command || config.url)));
   }
   skills(project = '') { return listSkills(skillFolders({ home: this.home, project, bundled: this.bundled })); }
-  // A short list for an agent's instructions (L53): the person's MCP servers and skills by name, one short line each, no input
-  // shapes, so the agent knows what it has before it scripts something itself or asks the person for a manual step. Nothing is
-  // connected for it: a server's tools are named only when they were already listed.
+  // No input shapes and nothing connected: a server's tools are named only when already listed.
   inventory(project = '', { skills = 40, width = 70 } = {}) {
     const clip = text => { const line = String(text || '').replace(/\s+/g, ' ').trim(); return line.length > width ? `${line.slice(0, width - 1)}…` : line; };
     let servers = {}; try { servers = this.servers(project); } catch { /* no config */ }
     const serverLines = Object.keys(servers).sort().map(name => { const known = this.lists.get(name)?.tools || []; return `- ${name}${known.length ? `: ${clip(known.slice(0, 4).map(tool => tool.name).join(', '))}${known.length > 4 ? ` and ${known.length - 4} more` : ''}` : ''}`; });
     let all = []; try { all = this.skills(project).filter(skill => !skill.error && skill.name); } catch { /* no skills */ }
     const skillLines = all.slice(0, skills).map(skill => `- ${skill.name}${skill.description ? `: ${clip(skill.description)}` : ''}`);
-    // The same items as data, for the agent's profile (the panel shows exactly what the instructions name, L53).
     const items = {
       servers: Object.keys(servers).sort().map(name => ({ name, tools: (this.lists.get(name)?.tools || []).map(tool => tool.name), error: withoutAddresses(this.failed.get(name)?.error) })),
       skills: all.slice(0, skills).map(skill => ({ name: skill.name, description: clip(skill.description) })),
@@ -120,13 +102,10 @@ export class Toolbox {
     return { servers: serverLines, skills: skillLines, moreSkills: Math.max(0, all.length - skills), items };
   }
 
-  // ---------- talking to one MCP server ----------
   async client(name, raw) {
-    // A configured key too short to tell from ordinary words is refused when a connection is opened too, after variable
-    // expansion, so a saved or synced short key is caught on the signed bridge and not only when the tool list is built,
-    // with the same plain message. The server's own configured credentials are checked, not the sign-in token added below.
+    // A configured key too short to tell from ordinary words is refused at connect time too (after variable expansion).
     if (shortKey(expand(raw))) throw Object.assign(new Error(KEY_TOO_SHORT), { own: true });
-    // The person's sign-in for this address is put on here, fresh each time (L30); a renewed token opens a new connection.
+    // The person's sign-in is put on fresh each time; a renewed token opens a new connection.
     const config = this.signIn ? await this.signIn.authorize(raw) : raw;
     const open = this.clients.get(name);
     if (open && JSON.stringify(open.config) === JSON.stringify(config)) { clearTimeout(open.timer); open.timer = setTimeout(() => void this.close(name), IDLE_MS); open.timer.unref?.(); return open.client; }
@@ -136,9 +115,7 @@ export class Toolbox {
     this.clients.set(name, { client, config, timer });
     return client;
   }
-  // One use of a server with the person's sign-in: a refused token is renewed once, and if that is refused too the person is
-  // asked to sign in again. Whatever comes back, answer or error, leaves without the sign-in in it. key: the open
-  // connection's name, when it is not the server's own.
+  // A refused token is renewed once, then the person is asked to sign in again. The sign-in never leaves in the result or error.
   async signed(name, config, work, key = name) {
     const secrets = new Set(), note = used => this.secretsInto(secrets, config, used);
     // Noted before and after the work: a token renewed on the way leaves both the old and the new one to hide.
@@ -166,20 +143,16 @@ export class Toolbox {
       return redactor(secrets)(answer);
     } catch (error) { note(); throw safeError(error, name, secrets); }
   }
-  // Every credential a server could send back: the ones in its headers (as filled in), and the ones its sign-in holds.
   secretsInto(secrets, ...configs) {
     for (const config of configs) for (const secret of headerSecrets(expand(config))) secrets.add(secret);
     for (const secret of this.signIn?.secrets?.(configs[0]) || []) if (secret) secrets.add(String(secret));
     return secrets;
   }
-  // A server's problem in the person's words: one that wants a sign-in says where to press Sign in.
   shownError(name) { const failed = this.failed.get(name); return failed?.signIn ? SIGN_IN_SHOWN : withoutAddresses(failed?.error); }
   async close(name) { const open = this.clients.get(name); if (!open) return; this.clients.delete(name); clearTimeout(open.timer); await open.client.close?.().catch(() => {}); }
   async closeAll() { await Promise.all([...this.clients.keys()].map(name => this.close(name))); }
   async toolsOf(name, config, again = true) {
-    // However this server's key got here (typed, pasted, a command flag, an agent, an old saved config or a synced one), a
-    // key too short to tell from ordinary words is refused: it never connects, shows the same plain reason, and can be
-    // replaced. Nothing half-trusted is listed or cached as working.
+    // A key too short to tell from ordinary words is refused however it got here: it never connects and is never cached as working.
     if (shortKey(expand(config))) { this.lists.delete(name); this.failed.set(name, { at: Date.now(), error: KEY_TOO_SHORT }); return []; }
     const known = this.lists.get(name);
     if (known && Date.now() - known.at < LIST_MS && JSON.stringify(known.config) === JSON.stringify(config)) return known.tools;
@@ -210,7 +183,6 @@ export class Toolbox {
     return { tools: tools.map(tool => ({ kind: 'tool', ...tool })), skills, servers: Object.keys(servers), failed: Object.fromEntries([...this.failed].filter(([name]) => servers[name]).map(([name, value]) => [name, value.error])) };
   }
 
-  // ---------- the person's manager (Settings, Tools and skills) ----------
   get skillsHome() { return path.join(this.home, '.claude', 'skills'); }
   get commandsHome() { return path.join(this.home, '.claude', 'commands'); }
   async overview(project = '') {
@@ -225,20 +197,18 @@ export class Toolbox {
       commands, hooks,
     };
   }
-  // MCP servers are added and removed with Claude Code's own command, for the person (user scope), so its config stays its own.
+  // MCP servers are added and removed with Claude Code's own command (user scope), so its config stays its own.
   async addServer({ name, command = '', url = '' }) {
     const id = String(name || '').trim();
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw new Error('A name is letters, numbers, - or _.');
     if (!command.trim() && !/^https?:\/\//.test(url.trim())) throw new Error('Give the command that starts it, or its https address.');
-    // A key too short to tell from ordinary words is refused before anything is saved (L30), so what was typed is not lost.
+    // A too-short key is refused before anything is saved, so what was typed is not lost.
     if (shortKey(expand(url.trim() ? { url: url.trim() } : { args: splitCommand(command) }))) throw new Error(KEY_TOO_SHORT);
     const args = url.trim() ? ['mcp', 'add', '--scope', 'user', '--transport', 'http', id, url.trim()] : ['mcp', 'add', '--scope', 'user', id, '--', ...splitCommand(command)];
     await this.cli(args); this.lists.delete(id); await this.close(id);
     return { added: id };
   }
   async removeServer(name) { await this.cli(['mcp', 'remove', '--scope', 'user', String(name)]); this.lists.delete(name); await this.close(name); return { removed: name }; }
-  // A skill comes from a folder on this computer or a git address; it is copied into the person's skills folder.
-  // A repository may hold many skills in subfolders (skills/<name>/SKILL.md): each is copied, or only the ones named.
   async addSkill(source, { only = [], subfolder = '' } = {}) {
     const from = String(source || '').trim(); if (!from) throw new Error('Give a folder or a git address.');
     mkdirSync(this.skillsHome, { recursive: true });
@@ -272,9 +242,6 @@ export class Toolbox {
     if (!added.length) throw new Error(`${skipped.length === 1 ? `A skill folder for ${skipped[0]} is` : `Skill folders for ${skipped.join(', ')} are`} already there.`);
     return { added: added.join(', '), skills: added, ...(skipped.length ? { skipped } : {}) };
   }
-  // One box for any install line copied from a README: "claude mcp add ...", "npx skills add owner/repo",
-  // an mcpServers JSON block, "npx -y @scope/some-mcp", an https address, a GitHub link or a folder.
-  // After installing, Rex Desk checks it the way an agent would: the server answers with its tools, and desk_find finds it.
   async install(text) {
     const plan = parseInstall(text);
     if (plan.kind === 'skill') {
@@ -287,8 +254,7 @@ export class Toolbox {
       }
       return { kind: 'skill', ...result, check };
     }
-    // Every install path (a pasted command, a bare URL, a JSON block) is checked before a single server is written, so a
-    // key too short to tell from ordinary words never reaches Claude Code's config and the pasted text is kept to be fixed.
+    // Every install path is checked before a server is written, so a too-short key never reaches Claude Code's config.
     for (const args of plan.calls) if (shortKey(expand(installConfig(args)))) throw new Error(KEY_TOO_SHORT);
     for (const args of plan.calls) await this.cli(args);
     const servers = this.servers(), check = [];
@@ -305,8 +271,7 @@ export class Toolbox {
     if (!skill) throw new Error('Only skills in your own skills folder can be removed here.');
     rmSync(skill.folder, { recursive: true, force: true }); return { removed: name };
   }
-  // A skill that is only a SKILL.md, pasted or uploaded in Market and named there. Front matter is added when the text has none,
-  // so agents can find it by its name and first line.
+  // Front matter is added when the text has none, so agents can find it by name and first line.
   addSkillFile({ name, text }) {
     const id = String(name || '').trim().toLowerCase().replace(/\s+/g, '-');
     if (!/^[a-z0-9][a-z0-9_-]{0,59}$/.test(id)) throw new Error('A skill name is letters, numbers, - or _.');
@@ -321,7 +286,6 @@ export class Toolbox {
     mkdirSync(folder, { recursive: true }); writeFileSync(path.join(folder, 'SKILL.md'), `${body}\n`);
     return { added: readSkill(path.join(folder, 'SKILL.md')).name };
   }
-  // A slash command: one Markdown file in the person's commands folder, named by its command.
   addCommand({ name, text }) {
     const id = String(name || '').trim().replace(/^\//, '');
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,59}$/.test(id)) throw new Error('A command name is letters, numbers, - or _.');
@@ -330,7 +294,7 @@ export class Toolbox {
     mkdirSync(this.commandsHome, { recursive: true }); writeFileSync(file, `${body}\n`);
     return { added: `/${id}` };
   }
-  // Hooks live in Claude Code's own settings.json. Only the hooks part changes; every other setting stays as it was.
+  // Only the hooks part of settings.json changes; every other setting stays.
   get settingsFile() { return path.join(this.home, '.claude', 'settings.json'); }
   readSettings() {
     if (!existsSync(this.settingsFile)) return {};
@@ -348,8 +312,7 @@ export class Toolbox {
     writeFileSync(this.settingsFile, `${JSON.stringify({ ...settings, hooks: { ...hooks, [event]: groups } }, null, 2)}\n`);
     return { added: event };
   }
-  // id: "<event>:<group>:<hook>:<list>", the place listHooks gave it and a hash of the whole hooks list as it was then. A hook
-  // is removed only when that list is still exactly the same; any change since (another window, an edit by hand) refuses.
+  // A hook is removed only when its list is still exactly as listHooks gave it; any change since refuses.
   removeHook(id) {
     const [event, group, index, list] = String(id || '').split(':'), settings = this.readSettings(), groups = settings.hooks?.[event];
     const hooks = Array.isArray(groups) ? groups[Number(group)]?.hooks : null;
@@ -368,7 +331,6 @@ export class Toolbox {
     if (!existsSync(file)) throw new Error('No such command.'); rmSync(file); return { removed: name };
   }
 
-  // ---------- what agents use ----------
   async find(query, { project = '', limit = 8, kind = '' } = {}) {
     const { tools, skills, failed } = await this.catalog(project);
     const items = kind === 'tool' ? tools : kind === 'skill' ? skills : [...tools, ...skills];
@@ -384,7 +346,6 @@ export class Toolbox {
       ...(hits.length ? {} : { note: 'Nothing matched on this computer. Try other words, or fewer. If it is installed on the person\'s other computer, hand the task to an agent there with desk_team_task.' }),
     };
   }
-  // Finds what an id names: "server/tool", or "skill:name".
   async resolve(use, project = '') {
     const id = String(use || '').trim();
     if (id.startsWith('skill:')) { const skill = this.skills(project).find(item => item.name === id.slice(6)); if (!skill) throw new Error(`No skill "${id.slice(6)}" here. Search with desk_find.`); return { kind: 'skill', skill }; }
@@ -406,7 +367,6 @@ export class Toolbox {
   }
 }
 
-// Opens one MCP server the way Claude Code would: a local command (stdio), or an address (Streamable HTTP, then SSE).
 // Claude Code fills ${NAME} and ${NAME:-default} in a server's command, arguments, environment, address and headers.
 const expand = value => typeof value === 'string' ? value.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g, (all, key, fallback) => process.env[key] ?? fallback ?? '') : Array.isArray(value) ? value.map(expand) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, expand(item)])) : value;
 export async function connectServer(name, config) {
@@ -431,7 +391,6 @@ export async function connectServer(name, config) {
   return open(new Client({ name: 'rex-desk-toolbox', version: '1.0.0' }), new SSEClientTransport(new URL(config.url), options(true)));
 }
 
-// Every SKILL.md under a folder, a few levels down, skipping .git and node_modules.
 export function findSkillFiles(root, depth = 4) {
   if (existsSync(path.join(root, 'SKILL.md'))) return [path.join(root, 'SKILL.md')];
   if (depth <= 0) return [];
@@ -441,7 +400,6 @@ export function findSkillFiles(root, depth = 4) {
 const safeName = text => String(text || '').replace(/^@[^/]+\//, '').replace(/^(mcp-server-|server-|mcp-)/, '').replace(/(-mcp-server|-mcp|-server)$/, '').replace(/[^A-Za-z0-9_-]/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'server';
 const RUNNERS = new Set(['npx', 'bunx', 'uvx', 'pnpx']);
 const VALUE_FLAGS = new Set(['-s', '--scope', '-t', '--transport', '-e', '--env', '-H', '--header', '--client-id', '--client-secret', '--callback-port']);
-// What an install line asks for: { kind: 'skill', source, only } or { kind: 'server', calls (Claude Code arguments), names }.
 export function parseInstall(text) {
   const line = String(text || '').trim().replace(/^(\$|>|PS [^>]*>)\s*/, '');
   if (!line) throw new Error('Paste the install command or address.');
@@ -455,7 +413,6 @@ export function parseInstall(text) {
     return { kind: 'server', names: entries.map(([name]) => name), calls: entries.map(([name, config]) => ['mcp', 'add-json', '--scope', 'user', name, JSON.stringify(config)]) };
   }
   const parts = splitCommand(line);
-  // claude / codex / gemini mcp add ...: run as Claude Code's own command, for the person (user scope).
   if (['claude', 'codex', 'gemini'].includes(parts[0]) && parts[1] === 'mcp' && ['add', 'add-json'].includes(parts[2])) {
     let args = parts.slice(1);
     const cut = args.indexOf('--'), head = cut < 0 ? args : args.slice(0, cut);
@@ -471,7 +428,6 @@ export function parseInstall(text) {
     args.splice(2, 0, '--scope', 'user');
     return { kind: 'server', names: [name], calls: [args] };
   }
-  // npx skills add owner/repo [--skill name], npx add-skill owner/repo, or the same without npx.
   const tail = RUNNERS.has(parts[0]) ? parts.slice(1).filter(part => part !== '-y' && part !== '--yes') : parts;
   const skillAt = tail[0] === 'skills' && tail[1] === 'add' ? 2 : tail[0] === 'add-skill' ? 1 : -1;
   if (skillAt > 0) {
@@ -490,7 +446,6 @@ export function parseInstall(text) {
     return { kind: 'server', names: [name], calls: [['mcp', 'add', '--scope', 'user', '--transport', /\/sse\/?$/.test(line) ? 'sse' : 'http', name, line]] };
   }
   if (existsSync(line)) return { kind: 'skill', source: line, only: [] };
-  // A command that starts a server: npx -y @scope/some-mcp, uvx mcp-server-time, docker run ..., node server.js.
   if (RUNNERS.has(parts[0]) || ['docker', 'node', 'python', 'python3', 'deno', 'bun'].includes(parts[0])) {
     const pkg = tail.find(part => !part.startsWith('-')) || parts[0];
     const name = safeName(parts[0] === 'docker' ? parts[parts.length - 1].split('/').pop().split(':')[0] : path.basename(pkg).replace(/\.(m?js|py|ts)$/, '').replace(/(.)@[^/]*$/, '$1'));
@@ -502,10 +457,8 @@ function gitClone(address, target) {
   return new Promise((resolve, reject) => execFile('git', ['clone', '--depth', '1', address, target], { windowsHide: true, timeout: 180000 }, error => error ? reject(new Error(`It could not be downloaded: ${String(error.message).split('\n').find(part => /fatal|error:/i.test(part)) || String(error.message).split('\n')[0]}`)) : resolve()));
 }
 
-// "npx -y @scope/server --flag" into its parts, keeping quoted parts together.
 export const splitCommand = text => [...String(text).matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(match => match[1] ?? match[2] ?? match[3]);
-// The server config an "mcp add" / "mcp add-json" call would write, so a key in it can be checked before it is written: the
-// JSON block itself, or the address and command-line flags of a plain add (headers, -e KEY=value, a key in the address).
+// The config an mcp add call would write, so a key in it can be checked before it is written.
 export function installConfig(args) {
   if (args[1] === 'add-json') { try { return JSON.parse(args[args.length - 1]); } catch { return {}; } }
   const url = args.find(part => /^https?:\/\//.test(part));
@@ -516,7 +469,6 @@ function runClaude(args) {
   return new Promise((resolve, reject) => execFile(claude.command, [...claude.args, ...args], { windowsHide: true, timeout: 60000 }, (error, stdout, stderr) => error ? reject(new Error(String(stderr || stdout || error.message).trim().split('\n')[0])) : resolve(stdout)));
 }
 
-// What a server's failure means, in a line: its own message when it sent one ("Invalid API key"), not the transport's wrapping.
 export function plainError(text) {
   const raw = String(text || '').trim(), inner = raw.match(/"message"\s*:\s*"([^"]+)"/)?.[1];
   const said = (inner || raw).replace(/^(Streamable HTTP error|SSE error|McpError):\s*/i, '').replace(/^Error POSTing to endpoint:\s*/i, '').replace(/^MCP error -?\d+:\s*/i, '');

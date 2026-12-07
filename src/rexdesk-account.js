@@ -3,9 +3,7 @@ import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
-// Cloud backup with a Rex Desk account: the person signs in once in the browser (Google or GitHub), and the Rex Desk
-// service makes their private database and hands this computer its address and a key. Nothing is typed.
-// The key stops working after about 30 days, so this computer keeps its sign-in (encrypted) and asks for a fresh key in time.
+// The service key expires after about 30 days, so the encrypted sign-in is kept to ask for a fresh key in time.
 export const ACCOUNT_API = (process.env.REX_DESK_API || 'https://api.rexdesk.dev').replace(/\/$/, '');
 const DONE_PAGE = '<!doctype html><meta charset="utf-8"><title>Rex Desk</title><body style="font:18px system-ui;padding:40px;background:#16181d;color:#e6e8eb">Signed in. You can close this tab and go back to Rex Desk.</body>';
 const BAD_PAGE = '<!doctype html><meta charset="utf-8"><body style="font:18px system-ui;padding:40px">This sign-in is not the one Rex Desk is waiting for. Start it again from Rex Desk.</body>';
@@ -22,8 +20,7 @@ export async function callAccountApi(fetcher, base, method, pathname, { token, b
   return data;
 }
 
-// Opens a one-time address on this computer for the browser to come back to. The code it brings is worth nothing without
-// the secret made here (the verifier), which never leaves this computer except to trade the code for the sign-in.
+// The code is worthless without the verifier, which leaves this computer only to trade the code for the sign-in.
 export function accountSignIn({ timeoutMs = 270000, base = ACCOUNT_API, fetcher = fetch, provider = '' } = {}) {
   const state = randomBytes(16).toString('hex'), verifier = randomBytes(32).toString('base64url');
   const challenge = createHash('sha256').update(verifier).digest('base64url');
@@ -47,11 +44,7 @@ export function accountSignIn({ timeoutMs = 270000, base = ACCOUNT_API, fetcher 
   });
 }
 
-// The person's own cloud database: made the first time, and a fresh key every time. { url, authToken, expiresAt, database, created }
 export const accountDatabase = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/sync/database', { token });
-// Who signed in, and whether their cloud database exists yet: { user, plan, sync: { on, since } }. Makes nothing.
-// Buying cloud backup from inside the app, with the account's own sign-in: what comes back is an address to open (Stripe's
-// payment page or its page to change the card or cancel), or, for a pack, the new space right away.
 export const billingCheckout = (token, offer, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/checkout', { token, body: { offer } });
 export const billingPortal = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/portal', { token, body: {} });
 export const billingDetails = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/billing/details', { token });
@@ -62,23 +55,18 @@ export async function accountReachable({ base = ACCOUNT_API, fetcher = fetch } =
   try { await fetcher(`${base}/health`, { signal: AbortSignal.timeout(8000) }); return true; } catch { return false; }
 }
 export const accountSignOut = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'DELETE', '/v1/session', { token });
-// Every sign-in of the account ends (phones, browsers, every computer, this one too), its cloud database keys stop and its
-// phones are forgotten for notifications.
 export const accountRevokeAll = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/sessions/revoke-all', { token, body: {} });
 
 const SOON = 7 * 86400000, WAIT = 10 * 60000;
 
-// This workspace's Rex Desk account sign-in, kept encrypted beside the database connection.
 export class AccountLink {
   constructor(store, { fetcher = fetch, base = ACCOUNT_API } = {}) {
     this.store = store; this.fetcher = fetcher; this.base = base; this.lastTry = 0;
     this.file = path.join(store.directory, 'rexdesk.account');
-    // The person's sign-in picture (Google photo or GitHub avatar) is cached here, beside the data folder, as a data URI, so
-    // it shows offline and never loads from a C: path. The file holds the ready-to-use data URI, read once on start.
+    // Cached as a data URI beside the data folder so it shows offline and never loads from a C: path.
     this.avatarFile = path.join(store.directory, 'account-avatar');
     this.avatar = '';
-    // Bumped whenever the cached picture is dropped (logout or an account switch), so a download already running at that
-    // moment finishes into nowhere instead of rewriting the cache for an account that is no longer signed in.
+    // Bumped when the cached picture is dropped, so a download in flight finishes into nowhere.
     this.avatarGen = 0;
     if (existsSync(this.file)) { try { this.saved = JSON.parse(store.decrypt(readFileSync(this.file, 'utf8'))); } catch { this.saved = null; } }
     // Only use the cached picture when it belongs to the account signed in now, so a new account never sees the last one's.
@@ -86,7 +74,6 @@ export class AccountLink {
     if (this.saved?.user?.image) void this.refreshAvatar();
   }
   get signedIn() { return Boolean(this.saved?.token); }
-  // What the screens may show. Never the sign-in itself.
   summary() { return this.signedIn ? { email: this.saved.user?.email || '', name: this.saved.user?.name || '', image: this.avatar || '', url: this.saved.url || '', keyExpiresAt: this.saved.keyExpiresAt || '' } : null; }
   save(session, database) {
     // A different account signing in drops the last one's picture from memory at once, so the old face never lingers on the new row.
@@ -96,8 +83,6 @@ export class AccountLink {
     writeFileSync(this.file, this.store.encrypt(JSON.stringify(this.saved)), { mode: 0o600 });
     if (this.saved.user?.image) void this.refreshAvatar();
   }
-  // Fetch the sign-in picture once and keep it as a cached data URI, tagged with the account id. On failure (offline, blocked)
-  // the last cached copy stays.
   async refreshAvatar() {
     const asked = this.saved, gen = this.avatarGen, id = asked?.user?.id || '', url = asked?.user?.image;
     if (!url || !/^https:\/\//i.test(url)) return;
@@ -108,18 +93,14 @@ export class AccountLink {
       if (!type.startsWith('image/')) return;
       const bytes = Buffer.from(await response.arrayBuffer());
       if (!bytes.length || bytes.length > 512 * 1024) return;
-      // The account may have signed out or switched while this was downloading: drop a picture that is no longer the one in use.
-      // The generation check also catches a logout that clears the avatar without replacing this.saved (closeSession forget path).
+      // Dropped if the account signed out or switched meanwhile (the generation check also covers closeSession's forget path).
       if (this.saved !== asked || this.avatarGen !== gen) return;
       this.avatar = `data:${type};base64,${bytes.toString('base64')}`;
       writeFileSync(this.avatarFile, JSON.stringify({ id, uri: this.avatar }), { mode: 0o600 });
     } catch { /* keep whatever was cached */ }
   }
-  // Delete the cached picture from disk (on sign-out or a full logout), so the next person on this computer never sees it.
   clearAvatar() { this.avatar = ''; this.avatarGen++; rmSync(this.avatarFile, { force: true }); }
   clear() { this.saved = null; rmSync(this.file, { force: true }); this.clearAvatar(); }
-  // The account's private file folder on the account service (users/<id>/ in a private bucket). The bytes are already
-  // encrypted on this computer; the service only ever stores them.
   async fileCall(method, pathname, body) {
     // The sign-in this request is for: a late 401 for an account that was switched meanwhile never clears the new one.
     const asked = this.saved;
@@ -144,20 +125,16 @@ export class AccountLink {
     const token = this.saved?.token; this.clear();
     if (token) await accountSignOut(token, this).catch(() => {});
   }
-  // True when the backup runs on this account's database and its key is about to stop working, or already did.
-  // Asked at most once every ten minutes, so a long outage does not turn into a stream of requests.
+  // Asked at most once every ten minutes, so an outage is not a stream of requests.
   due(connection, { failing = false, now = Date.now() } = {}) {
     if (!this.signedIn || !connection || connection.url !== this.saved.url || now - this.lastTry < WAIT) return false;
     return failing || !this.saved.keyExpiresAt || new Date(this.saved.keyExpiresAt).getTime() - now < SOON;
   }
-  // A sign-in saved without its database (signing in to the app saves only the account) while this workspace syncs to the
-  // account's own database: the database is looked up once and recorded, so files go to and come from the account's folder.
-  // Only for a connection that is already there, at most once every ten minutes; a database of the person's own never matches.
+  // A sign-in saved without its database is looked up once (at most every ten minutes) so files go to the account's folder.
   async adoptDatabase(connection, now = Date.now()) {
     if (!this.signedIn || this.saved.url || !connection?.url || now - (this.lastAdopt || 0) < WAIT) return false;
     this.lastAdopt = now;
-    // The sign-in this lookup is for: when the account is signed out or switched while it runs, the answer belongs to the
-    // old account and is dropped, so a new sign-in never gets the old account's database (and its files never go there).
+    // A lookup finishing after sign-out or switch belongs to the old account and is dropped.
     const asked = this.saved;
     try {
       const database = await accountDatabase(asked.token, this);
@@ -167,7 +144,6 @@ export class AccountLink {
       return true;
     } catch { return false; }
   }
-  // A fresh key for the same database, or null when it could not be had right now.
   async freshKey(now = Date.now()) {
     this.lastTry = now;
     const asked = this.saved;

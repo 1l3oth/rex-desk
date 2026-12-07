@@ -1,12 +1,8 @@
-// Learned notes (what agents learned about the person in user.md, and each project's workflow rules) are bullet lists that
-// every computer adds to. They used to travel as one whole file where the newest won, so a note saved on the other computer
-// was lost. Now both sides are merged line by line. A note someone removed (forgotten) stays removed on every computer:
-// forgotten.json keeps, per file and note, whether it is gone and when, and the newest word on a note wins.
+// Notes merge line by line across computers; a forgotten note stays gone (forgotten.json, the newest word wins).
 
 // The words of a note without its "- ", its date mark and case, so the same note saved twice is one note.
 export const noteKey = line => String(line || '').replace(/^-\s+/, '').replace(/\s+\(\d{4}-\d{2}-\d{2}[^)]*\)\s*$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
 
-// A page: the lines before the first list or section (title and intro), then sections of bullets ('' is the list without a heading).
 export function parseNotes(text) {
   const head = [], sections = new Map(); let section = null;
   for (const line of String(text || '').split(/\r?\n/)) {
@@ -19,9 +15,7 @@ export function parseNotes(text) {
   return { head, sections };
 }
 
-// Both pages joined: this computer's page stays as it is, byte for byte (text under headings, spacing, line ends), less its
-// forgotten note lines; the other's notes it does not have yet go in after the last note of the same section (a section it
-// does not have goes at the end). With no page here yet, the other's page is the start.
+// This page stays byte for byte except forgotten lines; the other's new notes go after the last note of the same section.
 export function mergeNotes(local, remote, forgotten = {}) {
   const gone = key => forgotten[key]?.gone === true;
   const base = String(local || '') || String(remote || ''), eol = /\r\n/.test(base) ? '\r\n' : '\n';
@@ -45,14 +39,13 @@ export function mergeNotes(local, remote, forgotten = {}) {
   }
   if (!adds.size) return kept.join('');
   const ended = index => { if (index > 0 && !/\n$/.test(kept[index - 1])) kept[index - 1] += eol; };
-  // Into sections this page has, from the bottom up so earlier places do not move.
+  // Bottom up so earlier places do not move.
   const inserts = [];
   for (const [name, lines] of adds) {
     if (after.has(name)) inserts.push([after.get(name), lines.map(line => line + eol)]);
     else if (name === '' && firstHeading >= 0) inserts.push([firstHeading, [...lines.map(line => line + eol), eol]]);
   }
   for (const [index, lines] of inserts.sort((left, right) => right[0] - left[0])) { ended(index); kept.splice(index, 0, ...lines); }
-  // Sections this page does not have yet, at the end.
   for (const [name, lines] of adds) {
     if (after.has(name) || (name === '' && firstHeading >= 0)) continue;
     ended(kept.length);
@@ -63,7 +56,6 @@ export function mergeNotes(local, remote, forgotten = {}) {
   return kept.join('');
 }
 
-// forgotten.json: { "<file>": { "<note key>": { gone, at } } }. Joined per note, the newest word wins.
 export function mergeForgotten(left = {}, right = {}) {
   const out = {};
   for (const source of [left, right]) for (const [file, notes] of Object.entries(source || {})) {

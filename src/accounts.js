@@ -5,8 +5,6 @@ import { now } from './store.js';
 import { createKeychain } from './keychain.js';
 import { createDpapi } from './native.js';
 
-// Each account's vault key (which encrypts its API keys and tokens) is sealed with a key derived from the person's
-// passphrase. Rex Desk keeps only the sealed copy, so a workspace opens only for someone who knows its passphrase.
 const kdfDefaults = { name: 'scrypt', N: 32768, r: 8, p: 1 };
 const deriveKey = (passphrase, kdf) => scryptSync(String(passphrase).normalize('NFKC'), Buffer.from(kdf.salt, 'base64'), 32, { N: kdf.N, r: kdf.r, p: kdf.p, maxmem: 64 * 1024 * 1024 });
 
@@ -34,9 +32,7 @@ export function cleanEmail(email) {
   return value;
 }
 
-// "Stay signed in" keeps the vault key where only this person's computer account can read it, so a restart can reopen it:
-// Windows protects it for this Windows user (DPAPI), through the app's own program, never PowerShell (see native.js); a Mac
-// keeps it in the login Keychain (see keychain.js). A run from a checkout on Windows has no program, so it cannot stay signed in.
+// Windows seals it through the app's own program (DPAPI), never PowerShell; a checkout has none, so it cannot stay signed in.
 export class Accounts {
   constructor(root, { platform = process.platform, keychain = createKeychain(), dpapi = platform === 'win32' ? createDpapi() : null } = {}) {
     this.platform = platform; this.keychain = keychain; this.dpapi = dpapi;
@@ -46,7 +42,6 @@ export class Accounts {
     this.superadmins = (saved.superadmins || []).map(email => String(email).toLowerCase());
     this.workspaces = saved.workspaces || this.legacy();
   }
-  // A data folder from before accounts becomes the first account; its owner claims it with an email and passphrase.
   legacy() {
     if (!existsSync(path.join(this.root, 'desk.sqlite'))) return [];
     const idFile = path.join(this.root, 'workspace.id');
@@ -65,7 +60,6 @@ export class Accounts {
   find(id) { const entry = this.workspaces.find(item => item.id === id); if (!entry) throw new Error('Account not found.'); return entry; }
   byEmail(email) { return this.workspaces.find(item => item.email === email); }
   directory(entry) { return path.resolve(this.root, entry.dir); }
-  // The first account on an installation without superadmins becomes its superadmin.
   claimAdmin(email) { if (!this.superadmins.length) { this.superadmins.push(email); this.save(); } }
   create(email, passphrase, { id = randomUUID(), sealed } = {}) {
     const address = cleanEmail(email);
@@ -79,13 +73,11 @@ export class Accounts {
     this.workspaces.push(entry); this.claimAdmin(address); this.save();
     return { entry, vaultKey };
   }
-  // Sign in by email. The unclaimed legacy workspace is sealed with the first email and passphrase used on it.
   async signIn(email, passphrase, { claimId } = {}) {
     const address = cleanEmail(email);
     const entry = this.byEmail(address);
     if (entry) return { entry, vaultKey: openKey(entry, passphrase) };
     const legacy = claimId && this.workspaces.find(item => item.id === claimId && !item.kdf);
-    // A reinstall or a new computer has no copy of the account yet: say so, and point to the backup instead of a wrong passphrase.
     if (!legacy) throw new Error('There is no account for that email on this computer yet. If you used Rex Desk before (before a reinstall, or on another computer), open it with Restore from backup.');
     checkPassphrase(passphrase);
     const keyFile = path.join(this.directory(legacy), 'vault.key');
@@ -95,7 +87,6 @@ export class Accounts {
     return { entry: legacy, vaultKey };
   }
   touch(id) { const entry = this.find(id); entry.lastUsedAt = now(); this.save(); return entry; }
-  // Whether this computer can keep a sign-in across restarts at all (Windows and macOS).
   get canRemember() { return (this.platform === 'win32' && Boolean(this.dpapi)) || this.platform === 'darwin'; }
   async remember(id, vaultKey) {
     const entry = this.find(id);
@@ -110,16 +101,12 @@ export class Accounts {
     if (entry.remembered === 'keychain') void this.keychain.remove(id).catch(() => {});
     delete entry.remembered; this.save();
   }
-  // At startup, reopen the most recent account that chose to stay signed in on this computer.
   async rememberedSession() {
     const entry = this.workspaces.filter(item => item.remembered).sort((left, right) => String(right.lastUsedAt || '').localeCompare(String(left.lastUsedAt || '')))[0];
     if (!entry) return null;
-    // A run without the app's program (a checkout) keeps the choice for the installed app and opens the sign-in.
+    // A checkout has no program: keep the choice for the installed app.
     if (entry.remembered !== 'keychain' && !this.dpapi) return null;
-    // Only Windows refusing the key (another Windows user, a reset profile) forgets it. A slow or failed start of the
-    // program (a busy computer right after sign-in) tries once more and keeps "stay signed in" for the next start.
-    // Keys sealed by older versions (through PowerShell) are the same DPAPI data and open here unchanged.
-    // On a Mac only a Keychain that no longer holds the item forgets it; a locked Keychain (right after login) is tried again.
+    // Only an OS refusal forgets the key; a slow program start or a locked Keychain is retried.
     const refused = error => entry.remembered === 'keychain' ? error?.missing === true : error?.refused === true;
     for (let attempt = 0; attempt < 2; attempt++) {
       try { return { entry, vaultKey: entry.remembered === 'keychain' ? await this.keychain.get(entry.id) : await this.dpapi.unseal(Buffer.from(entry.remembered, 'base64')) }; }

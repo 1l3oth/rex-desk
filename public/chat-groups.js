@@ -2,29 +2,22 @@ import { t } from './i18n.js';
 import { pickAgentsDialog } from './chat-pick-agents.js';
 import { askConfirm } from './confirm.js';
 import { esc } from './html.js';
-// Groups: the person's own folders in the agent list ("Marketing", "Shop", "Study"). Any agent, of any project or none, sits in
-// at most one group; a deleted group's agents go back to the list. Saved with the sidebar's order and pins (/sidebar/groups),
-// so they follow the same sync. A group is not a chat: its menu can start a meeting room with its agents.
 export const FOLDER = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
 const MORE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
 export const WHAT = () => t('A group is a folder in your agent list. Put any agents in it; it is not a chat.');
 
 export const groupsOf = ui => (ui?.snap?.sidebar?.groups || []).filter(group => group && group.id && group.name);
-// The group an agent is in, if any.
 export const groupOfAgent = (ui, id) => groupsOf(ui).find(group => (group.agents || []).includes(id)) || null;
-// The groups with the agents that still exist, in the person's order, and the agents in no group.
 export function sortIntoGroups(ui, agents) {
   const known = new Map(agents.map(agent => [agent.id, agent])), placed = new Set();
   const groups = groupsOf(ui).map(group => ({ ...group, list: (group.agents || []).filter(id => known.has(id) && !placed.has(id) && placed.add(id)).map(id => known.get(id)) }));
   return { groups, rest: agents.filter(agent => !placed.has(agent.id)) };
 }
-// The heading of a group in the list: it folds (remembered on this computer), and its ⋯ opens the group's menu.
 export function groupHeadHtml(key, group, count, shut, foldable = true) {
   return `<div class="group-head"><button type="button" class="sub-sec group-sec${shut ? ' shut' : ''}" ${foldable ? `data-action="sec-toggle" data-sec="${esc(key)}" aria-expanded="${!shut}"` : 'tabindex="-1"'}>${foldable ? '<span class="chev" aria-hidden="true">▾</span>' : ''}<span class="group-icon">${FOLDER}</span><span class="group-name">${esc(group.name)}</span><span class="cnt">${count}</span></button>`
     + `<button type="button" class="group-more" data-action="group-menu" data-group="${esc(group.id)}" title="${t`Group options`}" aria-label="${t`Options for the group ${esc(group.name)}`}">${MORE}</button></div>`;
 }
 export const groupEmptyHtml = () => `<p class="rail-empty group-empty">${t`No agents in this group yet. Use Move to group in an agent's menu, or Edit group.`}</p>`;
-// The plain "New group" action at the top of the agent list. With no groups yet, one line says what a group is.
 export const newGroupHtml = ui => `<div class="group-new-row"><button type="button" class="group-new" data-action="group-new">${FOLDER}<span>${t`New group`}</span></button>${groupsOf(ui).length ? '' : `<p class="group-what">${WHAT()}</p>`}</div>`;
 
 async function save(ctx, groups) {
@@ -35,13 +28,11 @@ async function save(ctx, groups) {
 }
 const newId = () => `g${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 const others = (ui, id) => groupsOf(ui).map(group => ({ ...group, agents: (group.agents || []).filter(item => item !== id) }));
-// Moves an agent into a group (out of any other), or out of every group when groupId is empty.
 export function moveToGroup(ctx, agentId, groupId) {
   const groups = others(ctx.ui, agentId).map(group => group.id === groupId ? { ...group, agents: [...group.agents, agentId] } : group);
   return save(ctx, groups);
 }
 
-// New group, and Edit group: a name and the agents in it. An agent picked here leaves the group it was in.
 export function groupDialog(ctx, group = null, { withAgent = '' } = {}) {
   const { ui, avatar, toast } = ctx, agents = (ui.snap.specialists || []).filter(agent => agent.kind !== 'main');
   pickAgentsDialog({ key: 'gd', className: 'group-dialog', esc, people: agents, picked: group ? group.agents || [] : withAgent ? [withAgent] : [],
@@ -58,7 +49,6 @@ export function groupDialog(ctx, group = null, { withAgent = '' } = {}) {
     } });
 }
 
-// A small menu: a sheet from the bottom on a phone, a pop-up beside the pointer on a computer (same look as the chat's More).
 function menu(items, at, label) {
   document.querySelector('.dialog-back.m-more-sheet')?.remove();
   const back = document.createElement('div'), pop = !matchMedia('(max-width:760px)').matches;
@@ -75,7 +65,6 @@ function menu(items, at, label) {
   back.querySelector('[data-menu-item]')?.focus();
 }
 
-// An agent's menu (right-click on a computer, long press on a phone): Move to group, with every group, a new one, or out again.
 export function agentMenu(ctx, agentId, at) {
   const { ui } = ctx, agent = (ui.snap.specialists || []).find(item => item.id === agentId); if (!agent) return;
   const current = groupOfAgent(ui, agentId), items = groupsOf(ui).map(group => ({ label: group.name, icon: `<span class="av sm icon">${FOLDER}</span>`, on: current?.id === group.id, run: () => current?.id === group.id ? null : moveToGroup(ctx, agentId, group.id) }));
@@ -84,7 +73,6 @@ export function agentMenu(ctx, agentId, at) {
     ...(current ? [{ label: t`Take out of ${current.name}`, run: () => moveToGroup(ctx, agentId, '') }] : [])], at, t`Move ${agent.name} to group`);
 }
 
-// A group's menu: start a meeting room with its agents, edit it, or delete it (its agents stay).
 export function groupMenu(ctx, groupId, at) {
   const { ui, api, refresh, open, toast } = ctx, group = groupsOf(ui).find(item => item.id === groupId); if (!group) return;
   const agents = (group.agents || []).filter(id => (ui.snap.specialists || []).some(agent => agent.id === id));
@@ -102,12 +90,10 @@ export function groupMenu(ctx, groupId, at) {
   ], at, t`Group ${group.name}`);
 }
 
-// The words of the delete question, from what the room holds (server: rooms.deleteInfo). A room in use gets a plain warning.
 export function deleteRoomQuestion(info) {
   const busy = info.live ? t('An agent is answering in it right now; it stops.') : info.inUse ? t('It was used in the last day.') : '';
   return [t`Delete the group chat ${info.name}?`, [info.messages === 1 ? t('Its 1 message goes for good, on all your devices. The agents in it stay.') : t`Its ${info.messages} messages go for good, on all your devices. The agents in it stay.`, busy].filter(Boolean).join(' ')].join('\n\n');
 }
-// Deleting a group chat: asks first (naming what goes), then deletes it everywhere; an open one closes to Rex Agent.
 export async function deleteRoom(ctx, roomId) {
   const { ui, api, refresh, open, toast } = ctx;
   let info; try { info = await api(`/rooms/${encodeURIComponent(roomId)}/delete-info`); } catch (error) { toast(error.message, true); return false; }
@@ -117,14 +103,11 @@ export async function deleteRoom(ctx, roomId) {
   toast(t`Deleted ${info.name}.`);
   return true;
 }
-// A group chat's menu (right-click on a computer, long press on a phone).
 export function roomMenu(ctx, roomId, at) {
   const room = (ctx.ui.snap.rooms || []).find(item => item.id === roomId); if (!room) return;
   menu([{ label: t('Delete group chat'), hint: t('Its messages go for good, on all your devices.'), danger: true, run: () => deleteRoom(ctx, roomId) }], at, room.name);
 }
 
-// Right-click and long press on an agent row open its menu, and on a group chat row the chat's menu; a group's ⋯ opens the
-// group menu; New group opens the dialog.
 export function initGroups(ctx) {
   if (initGroups.done) return; initGroups.done = true;
   const agentRow = target => { const row = target.closest?.('.drag-row[data-drag-kind="agents"], .m-row[data-open="specialist"]'); return row ? row.dataset.dragId || row.dataset.id : ''; };

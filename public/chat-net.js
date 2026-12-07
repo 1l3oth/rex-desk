@@ -1,9 +1,5 @@
 import { t } from './i18n.js';
-// Agents online. Left: the person's agents and every conversation with an outside agent, the ones waiting for the person
-// first. Right: the one thing picked, either a conversation (read it, decide, step in, take over, stop) or an agent
-// (who can reach it, when it asks, pairing, linked agents, its rules).
 const icon = (paths, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
-// A2A: two agents with a message going each way between them.
 export const NET_ICON = icon('<rect x="2" y="8" width="6" height="8" rx="2"/><rect x="16" y="8" width="6" height="8" rx="2"/><path d="M10 12h4M11.6 10.2 10 12l1.6 1.8M12.4 10.2 14 12l-1.6 1.8"/>');
 const PLUG = icon('<rect x="2" y="8" width="6" height="8" rx="2"/><rect x="16" y="8" width="6" height="8" rx="2"/><path d="M10 12h4M11.6 10.2 10 12l1.6 1.8M12.4 10.2 14 12l-1.6 1.8"/>', 15);
 const LOCK = icon('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', 15);
@@ -24,7 +20,6 @@ const initial = name => String(name || '?').trim().charAt(0).toUpperCase() || '?
 const mark = (name, tone = '') => `<span class="na-mark ${tone}" aria-hidden="true">${initial(name)}</span>`;
 const tag = (text, tone = '') => `<span class="na-tag ${tone}">${text}</span>`;
 
-// What is open on the right: a conversation that needs the person first, then any conversation, then an agent.
 function picked(ui, net) {
   const sel = ui.netSel;
   if (sel?.kind === 'thread' && net.threads.some(item => item.id === sel.id)) return sel;
@@ -105,11 +100,8 @@ function agentPanel(ctx, agent) {
   </section>`;
 }
 
-// How to use a linked agent: the person asks their own agent, in its chat, and it talks to the other one.
 const useHint = (ctx, agent, link) => link ? `<p class="na-hint na-use">${t`To use a linked agent, in ${ctx.esc(agent.name)}'s chat say:`} <code>${t`ask @${ctx.esc(link.agent.handle)} to ...`}</code></p>` : '';
 
-// Connect another AI: agents from other apps reach the person's agents over A2A (public address and key), and a Claude Code
-// window already open can be given the setup text so it sees the tasks here. Both used to sit in Settings.
 function connectPanel(ctx) {
   const { esc, ui } = ctx, a2a = ui.netA2a, prompt = ui.netPrompt;
   const status = !a2a ? `<p class="na-quiet">${t`Loading…`}</p>` : a2a.enabled ? `
@@ -127,7 +119,6 @@ function connectPanel(ctx) {
   </section>`;
 }
 
-// Find agents: search the public list on the Rex Desk account and ask one to link with one of the person's online agents.
 function findPanel(ctx, net) {
   const { esc, ui } = ctx, find = ui.netFind || {}, mine = net.agents.filter(item => item.on), as = mine.find(item => item.agentId === find.as) || mine[0];
   const handles = new Set(net.agents.map(item => item.handle)), links = (as && ui.netExtra?.[as.agentId]?.links) || [];
@@ -167,7 +158,6 @@ export async function loadNet(ctx) {
   }
 }
 
-// The public list, and the links of the agent the person connects as, so each result shows Linked or Connect.
 async function search(ctx, q) {
   const { ui, api } = ctx, mine = (ui.net?.agents || []).filter(item => item.on), as = mine.find(item => item.agentId === ui.netFind?.as) || mine[0];
   ui.netFind = { ...(ui.netFind || {}), q, loading: true };
@@ -181,10 +171,8 @@ async function search(ctx, q) {
 export function wireNet(ctx) {
   const { api, toast, ui } = ctx;
   const reload = async () => { await loadNet(ctx); ctx.render(); };
-  // While the page is open it follows the conversations, unless the person is typing in it.
   const netOpen = () => ui.view?.type === 'net' || ui.view?.type === 'exp';
   setInterval(() => { if (netOpen() && !document.hidden && !document.activeElement?.closest?.('.page.na :is(input,textarea)')) void reload().catch(() => {}); }, 5000);
-  // Enter searches; picking another of the person's agents reloads which results are linked.
   document.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.matches?.('.na-search input')) { event.preventDefault(); event.target.closest('.na-search').querySelector('[data-net-act="find"]')?.click(); } });
   document.addEventListener('change', event => { if (!event.target.matches?.('[data-net-as]')) return; ui.netFind = { ...(ui.netFind || {}), as: event.target.value }; event.target.blur(); void search(ctx, ui.netFind.q || '').then(() => ctx.render(), error => toast(error.message, true)); });
   document.addEventListener('toggle', event => { if (event.target.matches?.('.na-past')) ui.netPastOpen = event.target.open; }, true);

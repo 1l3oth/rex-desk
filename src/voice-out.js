@@ -1,5 +1,3 @@
-// Reading a reply aloud with Microsoft's neural voices (the ones Edge's Read aloud uses): far clearer than the one robotic
-// voice Windows has. The text goes to Microsoft's speech service and comes back as MP3; the same text is not fetched twice.
 import { createHash } from 'node:crypto';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 

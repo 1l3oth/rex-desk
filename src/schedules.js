@@ -1,12 +1,9 @@
-// Scheduled messages: the person sets up a message for one agent, once or on repeat ("every weekday at 9:00: check Orbit"),
-// and Rex Desk sends it into that agent's personal chat at that time, as if the person typed it.
 import { randomUUID } from 'node:crypto';
 import { inHours } from './specialists.js';
 
 export const REPEATS = ['once', 'daily', 'weekdays', 'weekly'];
 const clock = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || '')) ? String(value) : '';
 
-// The next time a schedule is due after `from`: on its time of day, on a day its repeat allows.
 export function nextRun({ time, repeat = 'once', day = null, date = '' }, from = new Date()) {
   const [hour, minute] = time.split(':').map(Number);
   if (repeat === 'once') {
@@ -50,28 +47,24 @@ export class Schedules {
     const updated = { ...item, on: Boolean(on) && Boolean(next), ...(next ? { nextAt: next.toISOString() } : {}) };
     this.store.put('schedmsg', id, updated); return updated;
   }
-  // Called by the server's timer. A message that came due while the computer was off is sent once, not once per missed day.
-  // It waits while the agent is busy with another turn, and counts as sent only once the agent really took it; if it never does it stays due.
+  // A message that came due while the computer was off is sent once, not once per missed day; it counts as sent only once the agent took it.
   async tick(at = new Date()) {
-    // A send whose turn was queued earlier is settled first: sent once its turn started, due again if the start failed.
     for (const item of this.list().filter(entry => entry.pending)) this.settle(item);
     // Only the computer the agent works on sends it, so two computers never send the same message twice.
     for (let item of this.list().filter(entry => entry.on && !entry.pending && entry.nextAt && Date.parse(entry.nextAt) <= at.getTime() && (entry.agentId === 'main' || this.desk.peers?.owns?.(entry.agentId) !== false))) {
       if (this.sending?.has(item.id)) continue;
       const agent = item.agentId === 'main' ? this.desk.specialists.ensureMain() : this.store.get('specialist', item.agentId);
       if (!agent) { this.store.delete('schedmsg', item.id); continue; }
-      // Work hours are the agent's whole shift: a message due off-shift waits, and is sent once the shift is back.
+      // A message due off-shift waits until the shift is back.
       const hours = agent.loop?.hours;
       if (hours?.on && !inHours(hours, at)) continue;
       if (['busy', 'replying'].includes(this.desk.specialists.status(agent)?.state)) continue;
-      // Read again right before sending: the list was read before the messages ahead of this one were sent, and this one
-      // may have been turned off, deleted or changed since.
+      // Read again right before sending: it may have been turned off, deleted or changed since the list was read.
       const fresh = this.store.get('schedmsg', item.id);
       if (!fresh?.on || fresh.pending || !fresh.nextAt || Date.parse(fresh.nextAt) > at.getTime()) continue;
       item = fresh;
       (this.sending ||= new Set()).add(item.id);
-      // A ticket for this one send, made before the agent can see the message: the coordinator marks it taken only once the
-      // agent really took the prompt, and lost if it never will (src/coordinator.js deliveryState).
+      // The ticket is marked taken only once the agent really took the prompt (src/coordinator.js deliveryState).
       const prompt = `Scheduled message from the person (set for ${item.time}):
 ${item.text}`, delivery = `${item.id}@${new Date().toISOString()}`;
       try {
@@ -83,8 +76,7 @@ ${item.text}`, delivery = `${item.id}@${new Date().toISOString()}`;
       } catch (error) { this.desk.forgetDelivery(delivery); this.failed(item.id, error); } finally { this.sending.delete(item.id); }
     }
   }
-  // A send counts as sent only once its ticket was taken (the agent really got the prompt). Lost (a failed start, a sign-in
-  // error, a submit that failed, a run stopped with it still queued) leaves it due for the next tick. Anything else waits.
+  // Lost (failed start, sign-in error, failed submit, run stopped while queued) leaves it due for the next tick.
   settle(item) {
     const { runId, due, delivery } = item.pending || {}, state = this.desk.deliveryState(delivery, runId);
     if (state === 'waiting' || state === 'turn') return;
@@ -104,7 +96,6 @@ ${item.text}`, delivery = `${item.id}@${new Date().toISOString()}`;
     const { pending, ...rest } = current;
     // Kept due for the next tick; after three failed tries in a row it turns off and shows the error.
     const tries = (Number(current.tries) || 0) + 1;
-    // A failed try never turns a message back on: one turned off while it was being sent stays off.
     this.store.put('schedmsg', id, { ...rest, tries, on: Boolean(current.on) && tries < 3, error: String(error?.message || error).slice(0, 300) });
   }
 }

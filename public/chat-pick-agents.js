@@ -1,9 +1,5 @@
 import { t } from './i18n.js';
 
-// One dialog for picking agents: a title and a line under it, a name, a find box, a grid of agent cards (a click picks or
-// drops one), a count, Cancel and the main button. New group, Edit group, New meeting room and Add agents all use it.
-// The markup is a plain function of its options and the picked ids (pickAgentsHtml), so any page can draw it the same way;
-// pickAgentsDialog shows it and handles the clicks.
 //   key: the data attribute prefix (data-<key>-find, -count, -go) and the title id (<key>-title).
 //   people: [{ id, name, projectSlug, ... }]; avatar(person) and sub(person) draw each card's picture and second line.
 //   name: { value, placeholder, maxlength }. chips: { fixed } shows the picked names as removable chips (fixed stays).

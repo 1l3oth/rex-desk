@@ -9,7 +9,6 @@ import { noteKey, parseNotes } from './notes-merge.js';
 
 const now = () => new Date().toISOString();
 const NOTES_BEGIN = '<!-- notes:begin -->', NOTES_END = '<!-- notes:end -->';
-// Folders that are never worth walking: dependencies, build output, caches, and system or application data.
 const SKIP = new Set(['node_modules', '.git', 'appdata', 'application data', 'windows', 'program files', 'program files (x86)', 'programdata', '$recycle.bin', 'system volume information',
   'dist', 'build', 'target', 'out', '.next', '.cache', '.gradle', '.m2', '.npm', '.nuget', 'venv', '.venv', '__pycache__', 'worktrees', 'library', 'applications', 'onedrive', 'scoop', '.rexdesk']);
 // Only these files are ever read from a project. Nothing like .env, keys, or credential files is on the list.
@@ -17,7 +16,6 @@ const DOCS = ['CLAUDE.md', 'AGENTS.md', 'CLAUDE.local.md', 'README.md', 'README'
 const MANIFESTS = ['package.json', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'go.mod', 'Cargo.toml', 'pyproject.toml', 'requirements.txt', 'Gemfile', 'composer.json', 'pubspec.yaml'];
 const SECRET_LINE = /(api[_-]?key|secret|passw(or)?d|passphrase|token|authorization|bearer|private[_-]?key)\s*[:=]\s*\S+/gi;
 
-// How every Rex Desk agent writes in chat. Saved as chat-style.md in the memory folder, where the person can change it.
 export const CHAT_STYLE = [
   '# How to write in chat',
   '',
@@ -28,20 +26,15 @@ export const CHAT_STYLE = [
   '- One message per turn when you can. If you need something, ask one clear question.',
   '',
 ].join('\n');
-// The AI memory folder: REX_DESK_MEMORY, else where the person moved it in Settings, else ~/.rexdesk.
 export const memoryHome = (env = process.env) => memoryFolder(env);
 export const redactText = text => String(text).replace(SECRET_LINE, '$1: [redacted]');
 const read = (file, limit) => { try { return redactText(readFileSync(file, 'utf8').slice(0, limit)); } catch { return ''; } };
 const exists = target => { try { return statSync(target); } catch { return null; } };
-// What agents keep about the person, in this order in .rexdesk/user.md. How to explain comes first: every agent reads it before it answers.
+// How to explain comes first: every agent reads it before it answers.
 export const PERSON_SECTIONS = { explain: 'How to explain things to me', personality: 'Personality', likes: 'Likes', dislikes: 'Dislikes', works: 'How they work', about: 'About them' };
 const atomic = (file, text) => { mkdirSync(path.dirname(file), { recursive: true }); const temporary = `${file}.${process.pid}.tmp`; writeFileSync(temporary, text); renameSync(temporary, file); };
 
-// A project's playbook also holds a short ordered row of steps a task moves through, beside its text rules. These three
-// default tracks apply with nothing saved, so a brand new project shows task progress at once; the person can rename,
-// reorder, add or remove the steps. "you" means the person; other owners are agents or roles (the step keeps its own text).
-// A step is completed by one signal Rex Desk already sees (src/coordinator.js applyStepSignal). "owner" is the fallback: the
-// step's owner says so with desk_step. "review" is wired in a later step; until then such a step moves only by its owner.
+// A step completes by a signal in src/coordinator.js applyStepSignal; 'owner' is the fallback (desk_step).
 export const STEP_SIGNALS = ['handoff', 'tests', 'review', 'answered', 'publish', 'owner'];
 export const STEP_SIGNAL_SET = new Set(STEP_SIGNALS);
 export const PLAYBOOK_TRACKS = {
@@ -68,10 +61,6 @@ export const PLAYBOOK_TRACKS = {
     { name: 'Deliver', owner: 'agent', doneWhen: 'delivered to you', signal: 'owner' },
   ],
 };
-// A code project has one playbook for each kind of task (L199): the everyday one ("task"), one for a bug fix and one for a
-// plan or new feature. The bug fix track is Rex's drawing: find the real cause, fix with review side by side until it is OK,
-// report, pull request, its review (changes go back to Fix), merge. Sharing a lesson is not a step: it happens inside a
-// review, only when the review asks for changes, while the agent fixes them (an approved review teaches nothing new).
 export const PLAYBOOK_KINDS = ['task', 'bug', 'feature'];
 export const PLAYBOOK_KIND_LABELS = { task: 'Everyday task', bug: 'Bug fix', feature: 'Plan or feature' };
 PLAYBOOK_TRACKS.bug = [
@@ -128,10 +117,8 @@ function stackOf(directory) {
   } catch { return { stack, description: '', name: '' }; }
 }
 
-// The blank about-the-person page every new memory folder starts with.
 export const USER_STARTER = '# About the person\n\n(Nothing recorded yet. Rex Desk fills this in only from what the person tells it.)\n';
-// True for a memory page that is still exactly what Rex Desk wrote on a new computer (nothing of the person in it): a restore
-// replaces it with the backed-up page, and a backup never uploads it over the person's saved one.
+// A restore replaces a page still exactly as written on a new computer; a backup never uploads it over the saved one.
 export function starterPage(name, text) { return (name === 'user.md' && text === USER_STARTER) || (name === 'chat-style.md' && text === CHAT_STYLE); }
 export class Memory {
   constructor(directory = memoryHome()) { this.directory = directory; }
@@ -154,7 +141,6 @@ export class Memory {
     const hash = createHash('sha1').update(directory.toLowerCase()).digest('hex').slice(0, 6);
     return taken.get(base) && taken.get(base) !== directory.toLowerCase() ? `${base}-${hash}` : base;
   }
-  // What the agents learned about the person, shared by all of them: likes, dislikes, how they work, and facts about them. Kept in user.md as sections of bullets.
   personNote(kind, text, { lasting = false, replaces = '' } = {}) {
     this.ensure();
     const titles = PERSON_SECTIONS, title = titles[kind];
@@ -165,7 +151,6 @@ export class Memory {
     for (const name of Object.values(titles)) sections.set(name, []);
     let section = '';
     for (const line of current.split('\n')) { const heading = /^##\s+(.+)$/.exec(line); if (heading) { section = heading[1].trim(); if (!sections.has(section)) sections.set(section, []); continue; } const bullet = /^-\s+(.+)$/.exec(line); if (bullet && section) sections.get(section).push(bullet[1].trim()); }
-    // A note carries its date and, unless it is clearly lasting, a mark that it may change. A note that replaces an older one removes it.
     const plain = item => item.replace(/\s+\(\d{4}-\d{2}-\d{2}(?:, may change)?\)$/, '').toLowerCase();
     const gone = String(replaces || '').trim().toLowerCase();
     const dropped = [];
@@ -177,7 +162,6 @@ export class Memory {
       ...[...sections].filter(([, items]) => items.length).flatMap(([name, items]) => [`## ${name}`, '', ...items.map(item => `- ${item}`), ''])].join('\n');
     atomic(this.file('user.md'), page); this.markNotes('user.md', dropped, true); this.markNotes('user.md', [note], false); return { saved: true };
   }
-  // Removes one line the person no longer wants agents to follow, matched by its words.
   forgetPersonNote(kind, text) {
     const title = PERSON_SECTIONS[kind]; if (!title) throw new Error('Unknown section.');
     const current = read(this.file('user.md'), 20000), wanted = String(text || '').trim().toLowerCase(); let section = '', removed = false;
@@ -189,8 +173,7 @@ export class Memory {
     if (removed) atomic(this.file('user.md'), lines.join('\n'));
     return { removed };
   }
-  // The person's profile photo, kept beside user.md. An agent sets it from a picture it found only after the person said it is them;
-  // the person can also upload one. Only real PNG, JPEG or WebP pictures are kept.
+  // Only real PNG, JPEG or WebP pictures are kept; an agent sets it only after the person said it is them.
   photo() {
     for (const extension of ['.jpg', '.png', '.webp']) { const file = this.file(`profile${extension}`); if (existsSync(file)) return { file, updatedAt: statSync(file).mtime.toISOString() }; }
     return null;
@@ -214,7 +197,6 @@ export class Memory {
     return this.setPhotoData(readFileSync(location), location);
   }
   removePhoto() { for (const extension of ['.jpg', '.png', '.webp']) rmSync(this.file(`profile${extension}`), { force: true }); rmSync(this.file('profile.json'), { force: true }); return { removed: true }; }
-  // What the About you page shows: the notes about the person by section, and the projects found on this computer.
   profile() {
     const sections = []; let current = null;
     for (const line of read(this.file('user.md'), 20000).split('\n')) {
@@ -225,7 +207,6 @@ export class Memory {
     return { photo: photo ? { updatedAt: photo.updatedAt } : null, sections: sections.filter(section => section.items.length),
       projects: this.list().map(item => ({ slug: item.slug, name: item.name || item.slug, purpose: item.purpose || '', stack: item.stack || [], path: item.path })) };
   }
-  // The person's second brain (a notes vault): where it is and how agents should use it. Set once, read by every agent.
   secondBrain() { return read(this.file('second-brain.md'), 3000).trim(); }
   setSecondBrain({ path: folder, how = '' } = {}) {
     const where = path.resolve(String(folder || '').trim());
@@ -235,29 +216,24 @@ export class Memory {
       'Rules for every agent: read the second brain before asking the person something it may already answer, and cite the page you used. When you learn something that will last, add it the way the vault\'s own rules say (read its index or README first). Never write secrets into it.', ''].filter(line => line !== '').join('\n') + '\n');
     return { saved: true, path: where, index: index || '' };
   }
-  // Folders on this computer that look like a second brain: a project named like one, or a usual place.
   secondBrainCandidates() {
     const named = this.list().filter(item => /brain|vault|notes|wiki/i.test(item.slug)).map(item => item.path);
     const usual = ['F:/secondbrain', 'D:/second_brain', 'D:/secondbrain', path.join(os.homedir(), 'secondbrain'), path.join(os.homedir(), 'second-brain')];
     return [...new Set([...named, ...usual].map(item => path.resolve(item)))].filter(item => exists(path.join(item, 'wiki', 'index.md')) || exists(path.join(item, 'index.md'))).slice(0, 5);
   }
-  // The profile as agents get it, or nothing while it is empty.
   person() { const text = read(this.file('user.md'), 4000).trim(); return /^- /m.test(text) ? text : ''; }
-  // What every chat starts with about the person (L62): only how to explain and what they dislike; the rest is one
-  // desk_memory("user") away, so a long profile is not re-sent on every step of every chat.
+  // Only how to explain and dislikes go in every chat; the rest is one desk_memory("user") away, so it is not re-sent each step.
   personBrief() {
     const text = this.person(); if (!text) return '';
     const keep = [PERSON_SECTIONS.explain, PERSON_SECTIONS.dislikes];
     const parts = text.split(/^(?=## )/m).filter(part => keep.some(name => part.startsWith(`## ${name}`))).map(part => part.trim()).join('\n\n');
     return `About the person: read all of it with desk_memory("user") when you need it. Follow these in every answer:${parts ? `\n${parts.slice(0, 1600)}` : ''}`;
   }
-  // One line pointing at the second brain; how to use it is read with desk_memory("second-brain") when needed (L62).
   secondBrainPointer() {
     const text = this.secondBrain(); if (!text) return '';
     const where = /Where:\s*`([^`]+)`/.exec(text)?.[1] || '';
     return `The person keeps a second brain (notes vault)${where ? ` at ${where}` : ''}. When they mention their own projects, people, tools or plans, or you would ask them something it may answer, first read desk_memory("second-brain") for how to use it, and cite the pages you used.`;
   }
-  // The chat style the person keeps in chat-style.md, or the built-in one.
   chatStyle() { try { const text = readFileSync(this.file('chat-style.md'), 'utf8').trim(); return text ? text.slice(0, 3000) : CHAT_STYLE; } catch { return CHAT_STYLE; } }
   state() { try { return JSON.parse(readFileSync(this.file('scan.json'), 'utf8')); } catch { return { projects: {} }; } }
   list() { return Object.entries(this.state().projects).map(([slug, item]) => ({ slug, ...item })); }
@@ -270,7 +246,7 @@ export class Memory {
     return readFileSync(file, 'utf8');
   }
 
-  // Find git projects under the roots (bounded depth and count), then write one page per project. Nothing outside the allow-listed files is read.
+  // Nothing outside the allow-listed files is read.
   scan({ roots, folders = [], depth = 3, limit = 4000 } = {}) {
     this.ensure();
     const found = new Map(); let visited = 0;
@@ -318,7 +294,7 @@ export class Memory {
     atomic(file, page);
     return { path: directory, purpose, remote: git.remote, stack, commands: Object.fromEntries(commands.map(([label, command]) => [label.toLowerCase(), command])), scannedAt: now() };
   }
-  // Agents add short notes to one project's page. The notes section is the only part they can change, and secrets are stripped.
+  // Only the notes section is changeable, and secrets are stripped.
   note(slug, text, by = 'agent') {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, ''), file = this.file('projects', `${name}.md`);
     if (!name || !exists(file)) throw new Error(`No project "${slug}" in memory.`);
@@ -329,7 +305,6 @@ export class Memory {
     atomic(file, `${page.slice(0, at)}- ${now().slice(0, 10)} (${String(by).slice(0, 40)}): ${line}\n${page.slice(at)}`);
     return { saved: true };
   }
-  // How the person wants work done on a project, learned from what they said in chat. Every agent on the project gets it.
   workflow(slug) {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
     return name ? read(this.file('workflows', `${name}.md`), 6000).trim() : '';
@@ -351,7 +326,6 @@ export class Memory {
     this.markNotes(`workflows/${name}.md`, [rule], false);
     return { saved: true, rules: rules.length };
   }
-  // Whether the person has looked at a project's workflow once, after the first task an agent finished there.
   workflowConfirmed(slug) { const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, ''); try { return Boolean(name && JSON.parse(readFileSync(this.file('workflows', `${name}.json`), 'utf8')).confirmedAt); } catch { return false; } }
   confirmWorkflow(slug) {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
@@ -359,8 +333,6 @@ export class Memory {
     mkdirSync(this.file('workflows'), { recursive: true }); atomic(this.file('workflows', `${name}.json`), JSON.stringify({ confirmedAt: now() }, null, 2));
     return { confirmed: true };
   }
-  // Which default track a project with no saved steps gets: a code repo (a stack or a git remote) gets the code track, a
-  // non-code folder the "not code" track, and no project at all (a person with one agent, zero setup) the short general one.
   playbookKind(slug) {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
     if (!name) return 'general';
@@ -368,10 +340,6 @@ export class Memory {
     if (!project) return 'general';
     return (Array.isArray(project.stack) && project.stack.length > 0) || Boolean(project.remote) ? 'code' : 'noncode';
   }
-  // A project's playbook steps: the saved ones, or the default track when none is saved. Nothing is written until the
-  // person or a manager edits it, so an unseen project still shows a working track.
-  // kind: which of the project's playbooks (PLAYBOOK_KINDS). Only a code project has the bug fix and feature ones; any
-  // other asks for one get the project's everyday playbook.
   playbookFile(name, kind) { return this.file('playbooks', kind === 'task' ? `${name}.json` : `${name}--${kind}.json`); }
   playbook(slug, kind = 'task') {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
@@ -386,7 +354,6 @@ export class Memory {
     const track = kind === 'task' ? this.playbookKind(name) : kind, taken = new Set();
     return { slug: name, kind, shadowClone: this.shadowOn(name, kind), source: 'default', track, steps: PLAYBOOK_TRACKS[track].map(step => ({ id: stepId(step.name, taken), ...step })) };
   }
-  // Every playbook there is: for each project, its everyday one, and for a code project its bug fix and feature ones too.
   playbooks() {
     const out = [];
     for (const project of this.list()) {
@@ -398,8 +365,6 @@ export class Memory {
     }
     return out;
   }
-  // Set (or replace) a project's playbook steps. 3 to 8 steps, each with a name; an owner ("you" for the person) and a
-  // "done when" line are optional. A step id is kept so a rename never loses a task's place.
   setPlaybook(slug, steps, { by = 'agent', kind = 'task' } = {}) {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
     if (!name || !this.list().some(item => item.slug === name)) throw new Error(`No project "${slug}" in memory.`);
@@ -420,12 +385,11 @@ export class Memory {
     atomic(this.playbookFile(name, kind), JSON.stringify(record, null, 2));
     return { saved: true, slug: name, kind, track: record.track, steps: finalSteps };
   }
-  // Shadow Clone is part of a playbook, not of one agent (Rex, L199): when it is on in a project's playbook, every agent of that
-  // project working a task on that playbook can clone itself. Kept beside the steps, so turning it on never saves the steps.
+  // Shadow Clone belongs to a playbook, not one agent; kept beside the steps so turning it on never saves the steps.
   shadowFile(name, kind) { return this.file('playbooks', kind === 'task' ? `${name}.clone.json` : `${name}--${kind}.clone.json`); }
   shadowOn(slug, kind = 'task') {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, ''); if (!name) return false;
-    // No longer used to start clones (0.0.158: clones start only by the person or with their OK); kept off for old readers.
+    // No longer starts clones (they start only by the person or with their OK); kept off for old readers.
     return false;
   }
   setShadow(slug, kind = 'task', on = true, { by = 'you' } = {}) {
@@ -437,7 +401,6 @@ export class Memory {
     atomic(this.shadowFile(name, kind), JSON.stringify({ on: Boolean(on), at: now(), by: String(by).slice(0, 40) }, null, 2));
     return { slug: name, kind, shadowClone: Boolean(on) };
   }
-  // Remove a project's saved steps, so it falls back to its default track.
   clearPlaybook(slug, kind = 'task') {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
     kind = playbookKind(kind);

@@ -24,7 +24,6 @@ export async function inspectRepository(directory, { execute = run } = {}) {
     let folder = false; try { folder = statSync(directory).isDirectory(); } catch { /* missing */ }
     if (!folder) throw new Error('That folder was not found on this computer. Check the path and try again.');
     if (!/not a git repository/i.test(`${error?.stderr || ''} ${error?.message || ''}`)) throw error;
-    // Not a Git folder: any folder can still be a project. Agents work straight in it, with no branches, remote or GitHub.
     const found = detectProject(directory);
     return { path: path.resolve(directory), name: path.basename(path.resolve(directory)) || directory, git: false, currentBranch: '', remote: '', remoteUrl: '', branches: [], preferredBranch: '',
       gitAuthor: { name: '', email: '' }, github: { accounts: [], repository: null }, warnings: [], flow: null, electron: detectElectron(directory),
@@ -81,8 +80,7 @@ export async function inspectRepository(directory, { execute = run } = {}) {
     flow: found.flowRuntime ? { available: true, ...found.flowRuntime } : null, electron: detectElectron(root),
     suggested: { setupCommand: found.setupCommand, testCommand: found.testCommand, devCommand: found.devCommand, from: found.from } };
 }
-// The dialog can end up behind the browser window, so a second click cancels the one still waiting and opens a new
-// one in front, instead of refusing because a picker is already open.
+// The dialog can end up behind the browser window: a second click cancels the waiting one and opens a new one.
 let pending = null;
 export async function pickRepositoryFolder() {
   if (process.platform !== 'win32') throw new Error('Paste the full path of the project folder on this computer.');
@@ -112,13 +110,11 @@ finally { $picker.Dispose(); $owner.Dispose() }`;
     const { stdout } = await running;
     return { path: stdout.trim() };
   } catch (error) {
-    // The replaced dialog reports nothing chosen; the new one answers for the click that replaced it.
     if (state.cancelled) return { path: '' };
     throw new Error(`The folder picker could not open: ${String(error.stderr || error.message).trim().split('\n').at(-1)}. Paste the absolute repository path instead.`);
   } finally { if (pending === state) pending = null; }
 }
 
-// Clone owner/name with the signed-in GitHub CLI next to the Rex Desk folder. An existing folder is reused, never overwritten.
 export async function cloneRepository(spec, parent) {
   const name = String(spec || '').trim().replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '');
   if (!/^[\w.-]+\/[\w.-]+$/.test(name)) throw new Error('Enter a GitHub project as owner/name, or the full path of a folder on this computer.');
@@ -132,8 +128,7 @@ export async function cloneRepository(spec, parent) {
   return { path: target, existed: false };
 }
 
-// Git checkouts sitting beside the ones already configured, so the folders on this computer do not have to be typed in.
-// Only a real checkout counts: a .git directory, not the .git file a linked worktree carries.
+// Only a real checkout counts: a .git directory, not the .git file of a linked worktree.
 const skipped = new Set(['node_modules', 'worktrees', '.local', '.git', '$RECYCLE.BIN', 'System Volume Information']);
 function checkoutDetails(directory) {
   try {

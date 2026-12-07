@@ -1,10 +1,3 @@
-// A2A (the Agent2Agent protocol): other agents, from any maker, can hand a task to a Rex Desk agent and read its answer.
-//
-//   GET  /.well-known/agent-card.json   who is here: Rex Desk, and each agent as a skill
-//   POST /a2a                           JSON-RPC 2.0: message/send, tasks/get, tasks/cancel
-//
-// It is off until the person turns it on in Settings, and every call needs the A2A key made there. A message from another agent
-// goes into the chosen agent's personal chat, marked as coming from that agent, so the person sees everything that was asked.
 import crypto from 'node:crypto';
 import { BackoffPoll } from './poll-backoff.js';
 
@@ -22,7 +15,6 @@ export function setA2a(store, { enabled, newKey = false } = {}) {
   return next;
 }
 
-// The agents another agent can talk to: the main agent and every specialist, each as one skill.
 function agents(desk) {
   const list = desk.store.list('specialist').filter(agent => agent && agent.id);
   if (!list.some(agent => agent.id === 'main')) list.unshift({ id: 'main', kind: 'main', name: 'Rex Agent', purpose: 'Knows every project and agent on this desk and decides who does what.' });
@@ -45,7 +37,6 @@ export function agentCard(desk, baseUrl) {
 const rpcError = (id, code, message) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } });
 const textOf = message => (message?.parts || []).filter(part => (part.kind || part.type) === 'text').map(part => String(part.text || '')).join('\n').trim();
 
-// Where a task stands, read from the agent's run: its state and what it said since the task came in.
 export function taskView(desk, task) {
   const run = task.runId ? desk.store.get('run', task.runId) : null;
   const said = run ? desk.store.events(run.id, { visible: true, limit: 200 }).filter(event => event.kind === 'agent-text' && String(event.createdAt || '') > task.createdAt).map(event => String(event.text || '').trim()).filter(Boolean) : [];
@@ -71,7 +62,6 @@ export async function handleA2aRpc(desk, payload, { waitMs = 120000, pollMs = 10
   if (method === 'message/send') {
     const message = params.message, text = textOf(message);
     if (!text) return rpcError(id, -32602, 'The message needs a text part.');
-    // The same conversation stays with the same agent; otherwise the agent named in metadata, or the main agent.
     const earlier = message.contextId ? desk.store.list('a2a-task').find(item => item.contextId === message.contextId) : null;
     const wanted = String(params.metadata?.skillId || message.metadata?.skillId || params.metadata?.agent || message.metadata?.agent || earlier?.agentId || 'main').toLowerCase();
     const agent = agents(desk).find(item => item.id.toLowerCase() === wanted || item.name.toLowerCase() === wanted);
@@ -83,7 +73,6 @@ export async function handleA2aRpc(desk, payload, { waitMs = 120000, pollMs = 10
     if (agent.id === 'main') desk.specialists.ensureMain();
     const run = await desk.specialistTurn(agent.id, { prompt, outside: true });
     desk.store.put('a2a-task', task.id, { ...task, runId: run?.id || desk.specialists.get(agent.id)?.runId || '' });
-    // blocking (the default): wait for the answer for a while, then hand back the task to read later with tasks/get.
     const blocking = params.configuration?.blocking !== false, until = Date.now() + waitMs;
     let view = taskView(desk, find(task.id));
     while (blocking && !finalStates.has(view.status.state) && Date.now() < until) { await new Promise(resolve => setTimeout(resolve, pollMs)); view = taskView(desk, find(task.id)); }
@@ -105,7 +94,6 @@ export async function handleA2aRpc(desk, payload, { waitMs = 120000, pollMs = 10
   return rpcError(id, -32601, `Method ${method} is not supported here.`);
 }
 
-// The HTTP side. Returns true when it answered the request.
 export async function handleA2aHttp(desk, request, response, url, readBody) {
   const reply = (status, data) => { response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); response.end(JSON.stringify(data)); return true; };
   if (url.pathname !== '/a2a' && url.pathname !== '/.well-known/agent-card.json' && url.pathname !== '/.well-known/agent.json') return false;
@@ -118,14 +106,11 @@ export async function handleA2aHttp(desk, request, response, url, readBody) {
   return reply(200, await handleA2aRpc(desk, payload));
 }
 
-// A2A on our address. The desk never opens a port: with A2A on and the person signed in to their Rex Desk account, it puts
-// its card on api.rexdesk.dev (with only a hash of the key), asks there every few seconds for calls, answers each one here,
-// and posts the answer back, the same way agents online get their messages (src/net.js).
+// No inbound port: the card and calls go through api.rexdesk.dev (src/net.js).
 const sha = value => crypto.createHash('sha256').update(String(value)).digest('hex');
 export class A2aRelay {
   constructor(desk, { everyMs = 3000, maxMs = 60000, waitMs = 30000 } = {}) { this.desk = desk; this.everyMs = everyMs; this.maxMs = maxMs; this.waitMs = waitMs; this.replies = []; this.busy = false; this.poller = null; }
   get store() { return this.desk.store; }
-  // Every 3 s after a call, slower when quiet up to a minute (poll-backoff.js); nothing at all while A2A is off.
   start() { if (this.poller || this.desk.closed) return; this.poller = new BackoffPoll(() => this.tick(), { minMs: this.everyMs, maxMs: this.maxMs }); this.poller.start(); }
   stop() { this.poller?.stop(); this.poller = null; }
   save(patch) { this.store.put('a2a', settingsKey, { ...a2aSettings(this.store), ...patch }); }
@@ -135,7 +120,6 @@ export class A2aRelay {
     try {
       const settings = a2aSettings(this.store);
       if (!settings.enabled) { if (settings.publicId) { await net.api('POST', '/v1/a2a/desk', { enabled: false }); this.save({ publicId: '', publicUrl: '', publicCard: '', publicSig: '' }); } return false; }
-      // The card goes up again whenever it or the key changes (a new agent, a new key).
       const card = agentCard(this.desk, ''), sig = sha(JSON.stringify(card) + settings.token);
       if (sig !== settings.publicSig) { const done = await net.api('POST', '/v1/a2a/desk', { keyHash: sha(settings.token), card }); this.save({ publicId: done.id, publicUrl: done.url, publicCard: done.card, publicSig: sig }); }
       const replies = this.replies.splice(0);

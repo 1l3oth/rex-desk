@@ -1,13 +1,8 @@
-// One Telegram bot per agent (L105). Each agent owns its own bot: the person pastes the bot's token in that agent's
-// Connectors tab, sends a one-time code to the bot to make themselves its owner, and can then allow it in groups. The owner's
-// private messages (and messages in allowed groups that mention the bot) go to that agent as a message from Telegram, show
-// in the Inbox, and the agent's final reply goes back to the chat it came from. The token stays encrypted on this computer.
 import { randomInt, randomUUID } from 'node:crypto';
 import { fromTelegram } from './telegram.js';
 import { SKIPPED, assertBotFree, botReader, endBotRead, noteBotAnswer, readBot } from './bot-use.js';
 
 const API = 'https://api.telegram.org';
-// What a person can send besides text. Telegram's own notices (someone joined, a message was pinned) are none of these.
 const MEDIA = ['photo', 'video', 'video_note', 'voice', 'audio', 'document', 'animation', 'sticker', 'contact', 'location', 'poll', 'dice'];
 export const TEXT_ONLY = 'Only text works here for now. Please send your message as text.';
 export const ROOM_TEXT_ONLY = 'Only text messages sync with Rex Desk. Media is not synced.';
@@ -28,7 +23,7 @@ const splitTelegramText = value => {
   if (rest) chunks.push(rest);
   return chunks.length ? chunks : [' '];
 };
-// Strip local attachment blocks and local upload images before sending a room message to Telegram, so local paths never leak.
+// Strip local attachment blocks and upload images before sending to Telegram, so local paths never leak.
 function roomTextForTelegram(message) {
   let raw = String(message?.text || ''), hasMedia = false;
   if (message?.from?.type === 'human') raw = raw.replace(/\s*\(Sent by voice: [^)]*\)\s*$/, '');
@@ -66,7 +61,6 @@ export class AgentBots {
     const secret = this.store.get('secret', linkOf(agentId)); if (!secret) return '';
     try { return JSON.parse(this.store.decrypt(secret)).botToken || ''; } catch { return ''; }
   }
-  // What the tab shows. The token is never part of it.
   status(agentId) {
     const record = this.record(agentId);
     if (!record) return { connected: false };
@@ -173,9 +167,7 @@ export class AgentBots {
     this.ensureLoop(agentId);
     return this.status(agentId);
   }
-  // A new token for the bot this agent already has, when its saved one is missing or cannot be read (or was made again in
-  // @BotFather). The owner, groups and read position stay. A token of a different bot is refused: that bot never takes over
-  // this pairing; connecting a different bot is Disconnect, then Connect.
+  // A different bot's token is refused: switching bots is Disconnect, then Connect.
   async replaceToken(agentId, botToken) {
     const record = this.record(agentId); if (!record) throw new Error('Connect the bot first.');
     const token = String(botToken || '').trim();
@@ -191,14 +183,13 @@ export class AgentBots {
     this.ensureLoop(agentId);
     return this.status(agentId);
   }
-  // Its poll still out is cancelled at once; the next use of the same bot waits for it to end before it asks (bot-use.js readBot).
+  // Cancel the poll still out; the next use of the same bot waits for it to end (bot-use.js readBot).
   disconnect(agentId) {
     this.loops.get(agentId)?.abort?.abort(); this.loops.delete(agentId);
     this.store.delete('agentbot', agentId); this.store.delete('secret', linkOf(agentId));
     void endBotRead(this.store, { agentId });
     return { connected: false };
   }
-  // A new code, to link another person's chat as the owner.
   newCode(agentId) {
     const record = this.record(agentId); if (!record) throw new Error('Connect the bot first.');
     this.store.put('agentbot', agentId, { ...record, ownerChatId: '', ownerName: '', pairCode: newCode(), pairUntil: Date.now() + PAIR_MS });
@@ -218,7 +209,6 @@ export class AgentBots {
     return this.status(agentId);
   }
 
-  // ---- polling: one long poll per connected agent ----
   start() { this.running = true; for (const record of this.store.list('agentbot')) this.ensureLoop(record.id); }
   async stop() { this.running = false; const loops = [...this.loops.values()]; for (const loop of loops) loop.abort?.abort(); await Promise.allSettled(loops.map(loop => loop.done)); this.loops.clear(); }
   ensureLoop(agentId) {
@@ -229,7 +219,7 @@ export class AgentBots {
   async poll(agentId, loop) {
     while (this.running && this.loops.get(agentId) === loop) {
       const record = this.record(agentId), token = this.token(agentId); if (!record || !token) return;
-      // Another use of the same bot reads it (bot-use.js botReader): wait, and read it once that one is disconnected.
+      // Another use of the same bot reads it (bot-use.js botReader): wait until that one is disconnected.
       if (!botReader(this.store, { agentId }).reads) { await new Promise(resolve => { const timer = setTimeout(resolve, this.waitMs ?? 3000); timer.unref?.(); }); continue; }
       try {
         const abort = loop.abort = new AbortController(), mine = { agentId };
@@ -240,7 +230,6 @@ export class AgentBots {
           noteBotAnswer(this.store, mine, token, answer.ok ? null : { code: answer.error_code });
           return answer;
         }, () => this.running && this.loops.get(agentId) === loop && this.token(agentId) === token && String(this.record(agentId)?.botId) === String(record.botId) && botReader(this.store, mine).reads);
-        // The bot changed or another use took it while this one waited for the bot: look again from the top.
         if (data === SKIPPED) continue;
         if (!data.ok) throw new Error('getUpdates failed');
         for (const update of data.result) {
@@ -288,7 +277,6 @@ export class AgentBots {
     if (!(record.groups || []).some(item => String(item.id) === String(chat.id))) { this.noteGroup(agentId, chat); return; }
     const me = record.botUsername ? `@${record.botUsername}`.toLowerCase() : '';
     const mentionRe = record.botUsername ? new RegExp(`(?<![\\w@])@${record.botUsername.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\$&')}\\b`, 'ig') : null;
-    // A photo or file is for the bot when its caption mentions it or it replies to the bot.
     const caption = String(message.caption || '').trim();
     const addressed = (me && (text || caption).toLowerCase().includes(me)) || String(message.reply_to_message?.from?.id) === String(record.botId);
     const roomsList = this.desk.rooms?.list?.() || [];
@@ -329,7 +317,6 @@ export class AgentBots {
     // Only the owner's own words count as the person's: a group member's "push to main" is never their yes.
     return this.route(agentId, chat, stripped, `${nameOf(message.from) || 'Someone'} in ${chat.title || 'a group'}`, { outside: String(message.from?.id ?? '') !== String(record.ownerChatId ?? '') || !record.ownerChatId });
   }
-  // Media is not passed to the agent yet, and the person is told so, once for an album (each of its pictures is a message).
   textOnly(agentId, message, say, { replyTo = '', text = TEXT_ONLY } = {}) {
     if (!MEDIA.some(kind => message[kind])) return;
     if (message.media_group_id) {
@@ -346,7 +333,6 @@ export class AgentBots {
     this.store.put('agentbot', agentId, { ...record, pending: [...(record.pending || []), { id: String(chat.id), title: String(chat.title || '').slice(0, 80) }].slice(-20) });
     this.store.emit?.('change', { kind: 'connector' });
   }
-  // The message goes to the agent as a message from Telegram; its reply goes back to this chat (src/telegram.js onTurnResult).
   async route(agentId, chat, text, who, { outside = false } = {}) {
     const bridge = this.desk.telegram, link = linkOf(agentId);
     if (agentId === 'main') this.desk.specialists.ensureMain();
@@ -360,7 +346,6 @@ export class AgentBots {
     try { await this.desk.specialistTurn(agentId, { prompt, telegram: replyTo, ...(outside ? { outside } : {}) }); } catch (error) { this.store.delete('tgqueued', key); throw error; }
     bridge.noteInbox(agentId, { values: { chatName: `${this.agent(agentId)?.name || 'Agent'} bot: ${who}` } }, tag, text);
   }
-  // The agent starts a message itself (desk_text_person): to its owner, or to one allowed group. Only these two can ever be written to.
   async send(agentId, text, to = 'owner', { runId = '' } = {}) {
     const record = this.record(agentId), token = this.token(agentId);
     if (!record || !token) throw new Error('This agent has no Telegram bot. Connect one in its Connectors tab.');
@@ -377,7 +362,6 @@ export class AgentBots {
     await this.call(token, 'sendMessage', { chat_id: chatId, text: clip(body) });
     return { sent: true, to: to === 'owner' ? 'owner' : String(chatId) };
   }
-  // The agent's final reply, back to the chat that asked (called from TelegramBridge.onTurnResult).
   async reply(turn, text) {
     const agentId = String(turn.linkId).slice('agentbot:'.length), record = this.record(agentId), token = this.token(agentId);
     if (!record || !token) return;

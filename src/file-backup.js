@@ -4,11 +4,7 @@ import { starterPage } from './memory.js';
 // A memory page that is still the blank starter (see starterPage): a restore may replace it, a backup never sends it.
 const starter = file => { const name = path.basename(file); if (!['user.md', 'chat-style.md'].includes(name)) return false; try { return starterPage(name, readFileSync(file, 'utf8')); } catch { return false; } };
 
-// Files a workspace keeps beside its database: pictures attached in chats, room pictures, screenshots and other evidence, and
-// the person's memory folder (who they are, their profile photo, agents' notes and homes). The database backup has the chats;
-// this keeps the files they point to, so a reinstall, a cleared data folder or a new computer gets everything back.
-// Up to 25 MB, so a screen recording of the work goes too (the account service takes files up to 50 MB; 4 MB left every
-// recording on the computer that made it, L44).
+// Up to 25 MB so a screen recording goes too (the account service takes files up to 50 MB).
 export const FILE_LIMIT = 25 * 1024 * 1024;
 // Each folder has its own limit, so one busy folder never crowds out the others.
 const MAX_FILES = 2000;
@@ -19,22 +15,17 @@ const DATA_FOLDERS = ['uploads', 'room-images', 'artifacts'];
 
 export class FileBackup {
   constructor(sync) { this.sync = sync; this.memoryDirectory = ''; this.indexFile = path.join(sync.store.directory, 'file-backup.json'); }
-  // Each backed-up file has a key: data/<folder>/... inside the workspace, memory/... inside the memory folder.
   roots() {
-    // The memory folder first: who the person is and their photo matter most.
-    // Pictures and files (data/...) stay here when the person left them out of the backup; the memory folder always goes.
     const roots = this.sync.store.backupOff('files') ? [] : DATA_FOLDERS.map(folder => ({ prefix: `data/${folder}/`, directory: this.sync.store.media(folder), only: folder === 'artifacts' ? EVIDENCE : null }));
     if (this.memoryDirectory) roots.unshift({ prefix: 'memory/', directory: this.memoryDirectory, only: null });
     return roots;
   }
-  // The local file for a key, never outside its root.
   local(key) {
     const root = this.roots().find(item => key.startsWith(item.prefix));
     if (!root || (root.only && !root.only.test(key))) return '';
     const file = path.resolve(root.directory, ...key.slice(root.prefix.length).split('/'));
     return file.startsWith(path.resolve(root.directory) + path.sep) ? file : '';
   }
-  // Folders of a project kept out of the cloud stay here: an agent's own folder and the evidence of its chats.
   kept(key) {
     const store = this.sync.store, agent = /^memory\/agents\/home\/([^/]+)\/$/.exec(key), run = /^data\/artifacts\/([^/]+)\/$/.exec(key);
     return agent ? store.privateAgent(agent[1]) : run ? store.privateRun(run[1]) : false;
@@ -44,14 +35,12 @@ export class FileBackup {
     const index = this.index(); if (!index) return;
     for (const key of Object.keys(index.files)) if (prefixes.some(prefix => key.startsWith(prefix))) delete index.files[key];
     this.saveIndex(index);
-    // The private folder forgets them too (the database copy is deleted by the caller's SQL).
     if (this.hosted()) void this.removeFromFolder(prefixes).catch(error => { this.error = String(error.message || error); });
   }
   async removeFromFolder(prefixes) {
     const mine = `${this.sync.workspace}/`;
     for (const file of await this.sync.account.listFiles()) if (file.path.startsWith(mine) && prefixes.some(prefix => file.path.slice(mine.length).startsWith(prefix))) await this.sync.account.deleteFile(file.path);
   }
-  // A new computer or a reinstall on an account backup: every file of this workspace that is missing here comes back.
   async restoreFromFolder() {
     const { store, account } = this.sync, mine = `${this.sync.workspace}/`;
     let restored = 0; const index = { files: {} };
@@ -84,11 +73,7 @@ export class FileBackup {
     }
     return found;
   }
-  // A backup on the person's Rex Desk account keeps its files in the account's private folder, not in the database.
-  // A database of the person's own (set up by hand) keeps them in the database, as before.
-  // One file, fetched the moment someone opens it, from the account's private folder or the database: a new device does not wait
-  // for every picture and page to come down before it opens, and a page from the other computer shows when it is clicked.
-  // When it cannot, why stays in missing (see why), so the chat can say so instead of waiting forever.
+  // Fetched when opened, so a new device does not wait for every file; why a fetch failed stays in missing (see why).
   async fetchOne(key) {
     const file = this.local(key);
     if (!file) return this.miss(key, this.sync.store.backupOff('files') ? 'off' : 'not-kept');
@@ -96,8 +81,7 @@ export class FileBackup {
     const { store, client, workspace, account } = this.sync;
     if (!this.sync.ready) return this.miss(key, 'not-connected');
     let failed = null;
-    // The account's folder is asked whenever the account is signed in, even when its sign-in was saved without the database
-    // (hosted() false): the file is read only, and a folder the service keeps closed just answers with an error.
+    // Asked whenever the account is signed in even if hosted() is false: read only, and a closed folder just errors.
     if (account?.signedIn) {
       if (!this.hosted()) await account.adoptDatabase?.(this.sync.connection).catch(() => false);
       try {
@@ -119,14 +103,11 @@ export class FileBackup {
     this.missing?.delete(key); return true;
   }
   miss(key, reason, detail = '') { (this.missing ||= new Map()).set(key, { reason, detail: String(detail).slice(0, 200) }); return false; }
-  // Why the last fetch of this file did not bring it: off (pictures and files left out of the backup), not-kept (not a file the
-  // backup keeps), not-connected (cloud backup not open here), not-in-backup, too-big (the account service will not hand it
-  // over), or failed (with the error). Null when unknown.
+  // Why the last fetch failed: off, not-kept, not-connected, not-in-backup, too-big or failed (with the error); null if unknown.
   why(key) { return this.missing?.get(key) || null; }
   hosted() { const { account, connection } = this.sync; return Boolean(account?.signedIn && connection?.url && account.saved?.url === connection.url); }
   remoteKey(key) { return `${this.sync.workspace}/${key}`; }
-  // A workspace that kept its files in the database before moves them to the private folder once, then empties them
-  // out of the database, which is what made the backup big.
+  // Files kept in the database before move to the private folder once, which is what made the backup big.
   async moveToFolder(index) {
     const { client, store, workspace, account } = this.sync;
     const listed = await client.execute({ sql: 'SELECT path FROM rex_files WHERE workspace=?', args: [workspace] });
@@ -139,9 +120,7 @@ export class FileBackup {
   }
   index() { try { return JSON.parse(readFileSync(this.indexFile, 'utf8')); } catch { return null; } }
   saveIndex(index) { const temporary = `${this.indexFile}.tmp`; writeFileSync(temporary, JSON.stringify(index), { mode: 0o600 }); renameSync(temporary, this.indexFile); }
-  // Upload new and changed files, one at a time. Files deleted here stay in the backup.
-  // Files go only to the Rex Desk account's private folder, never into a database: a backup to a Turso database of the
-  // person's own keeps the chats and settings, and leaves pictures and files on this computer (files made a database big).
+  // Files go only to the account's private folder: a person's own Turso database keeps chats and settings, as files made it big.
   async backup() {
     if (!this.hosted()) await this.sync.account?.adoptDatabase?.(this.sync.connection).catch(() => false);
     if (!this.hosted()) return { uploaded: 0, skipped: 'Files are kept only with a Rex Desk account backup.' };
@@ -158,8 +137,7 @@ export class FileBackup {
       catch (error) {
         // A late error for the old account never pauses uploads or marks a file as skipped for the new one.
         if (moved()) { this.saveIndex(index); return { uploaded, skipped: 'The Rex Desk account changed, so this backup stopped.' }; }
-        // One file the account service will not take (too big for it) is skipped and remembered, never mistaken for a full space.
-        // Recorded as skipped, not as backed up: it is tried again only when it changes, and is never counted as in the cloud.
+        // A file the account service will not take (too big) is skipped and remembered, never mistaken for a full space.
         if (error.code === 'too_big') { (index.skipped ||= {})[item.key] = item.stamp; continue; }
         if (error.code !== 'quota' && error.status !== 413) throw error;
         // Full: stop here; what went up stays recorded, the rest waits. Chats keep syncing, they are not files.
@@ -174,8 +152,6 @@ export class FileBackup {
     this.saveIndex(index);
     return { uploaded };
   }
-  // A workspace without its file list lost its files (a reinstall, a cleared data folder, a new computer): put back every
-  // backed-up file that is missing here. Files already here are kept as they are.
   async restoreMissing() {
     // An account backup takes its folder first, then anything another computer still kept in the database (it moves it later).
     const fromFolder = this.hosted() ? (await this.restoreFromFolder()).restored : 0;
@@ -194,12 +170,10 @@ export class FileBackup {
     this.saveIndex(index);
     return { restored };
   }
-  // Soon after something changes (a picture attached, a photo set), without starting over on every chat message.
   soon(delay = 20000) {
     if (this.soonTimer || this.sync.closed) return;
     this.soonTimer = setTimeout(() => { this.soonTimer = null; void this.run(); }, delay); this.soonTimer.unref?.();
   }
-  // Run after each connection, soon after changes and every few minutes; one pass at a time.
   // A call during a pass gets one more pass after it, so a file added meanwhile is not missed.
   run() {
     if (this.running) { this.again = true; return this.running.then(() => this.running); }

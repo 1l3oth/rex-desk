@@ -1,7 +1,4 @@
 import { t } from './i18n.js';
-// Pickers: a styled list that opens as a popover, in place of the browser's own dropdown. It keeps a hidden input with the chosen value,
-// so the rest of the page reads it by id like any field. A picker with an action does something when an item is chosen instead of keeping a value.
-// A picker made with remember: false keeps no page-wide pick (ui.picks): its owner keeps the choice itself, for example per chat.
 const CHEVRON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 const CHECK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>';
 const actions = {};

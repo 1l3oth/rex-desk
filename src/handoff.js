@@ -1,6 +1,3 @@
-// Everything a fresh agent session needs to take over work that Rex Desk is tracking: the house rules, the issue
-// itself, and what the previous session already did. It is copied into any session, in any folder, because the
-// rex_desk MCP server is installed in the CLI's user scope. No token or password is ever part of it.
 const clip = (value, size) => { const text = String(value || '').replace(/\r/g, '').trim(); return text.length > size ? `${text.slice(0, size)}\n… (${text.length - size} more characters; read the rest with desk_task)` : text; };
 const line = (label, value) => (value ? `- ${label}: ${value}` : '');
 

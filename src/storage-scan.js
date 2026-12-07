@@ -1,6 +1,4 @@
-// The slow part of Settings › Storage: walking Rex Desk's folders, counting the database, hashing files for duplicates.
-// These functions use only plain inputs (folders, the database file), so they run in a worker thread
-// (src/storage-worker.js) and the desk's own thread keeps answering while they count.
+// Runs in a worker thread (src/storage-worker.js) so the desk's own thread keeps answering; takes plain inputs only.
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -22,7 +20,6 @@ export const sizeOf = folder => { let bytes = 0, files = 0; walk(folder, (_, inf
 export const inside = (root, file) => { const full = path.resolve(root, file); return full === path.resolve(root) || full.startsWith(path.resolve(root) + path.sep) ? full : ''; };
 const isProtected = (scope, placeId, relative) => placeId === 'runtime' && scope.version && relative.split(/[\\/]/)[0] === scope.version;
 
-// scope: { places: [{ id, directory }], databaseDirectory, voiceDirectory, version }. A read-only connection of its own.
 const openDatabase = scope => {
   const file = path.join(scope.databaseDirectory, 'desk.sqlite');
   try { return new DatabaseSync(file, { readOnly: true }); } catch { return new DatabaseSync(file); }
@@ -71,8 +68,7 @@ export function oldCopies(scope) {
   let entries = []; try { entries = readdirSync(place.directory, { withFileTypes: true }); } catch { return []; }
   return entries.filter(entry => entry.isDirectory() && entry.name !== scope.version).map(entry => ({ place: 'runtime', path: entry.name, size: sizeOf(path.join(place.directory, entry.name)).bytes }));
 }
-// Same size first, then the same contents; the oldest of each set stays. Files are read in pieces, so a big video never
-// sits in memory whole.
+// Files are read in pieces, so a big video never sits in memory whole.
 const sameSizeGroups = scope => {
   const bySize = new Map();
   for (const item of filesIn(scope, ['uploads', 'artifacts', 'old-artifacts', 'room-images'], (_, info) => info.size >= 1024)) { const list = bySize.get(item.size) || []; list.push(item); bySize.set(item.size, list); }
@@ -94,7 +90,7 @@ export async function duplicates(scope) {
   return extra;
 }
 
-// The clean-up rows. Duplicates are only counted when asked (bytes null until then): hashing every file is the slow part.
+// Duplicates are only counted when asked: hashing every file is the slow part.
 export async function suggestions(scope, now = Date.now(), { findDuplicates = false } = {}) {
   const list = [], sum = items => items.reduce((total, item) => total + item.size, 0);
   const raw = rawOutput(scope, now);
@@ -110,7 +106,6 @@ export async function suggestions(scope, now = Date.now(), { findDuplicates = fa
   return list;
 }
 
-// One folder's contents with sizes (folders summed). Who owns each and what is locked is added on the desk's thread.
 export function list(scope, placeId, folder = '') {
   const directory = inside(directoryOf(scope, placeId), folder), root = directoryOf(scope, placeId);
   if (!root || !directory || !existsSync(directory)) throw new Error('That folder is gone.');

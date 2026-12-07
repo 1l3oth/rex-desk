@@ -1,6 +1,4 @@
 import { t } from './i18n.js';
-// Choosing an agent's avatar: one of the 128 pictures, or a picture of the person's own, shrunk to 128 x 128 here in the
-// browser so it stays small (it travels with the agent to the person's other computers).
 import { AVATARS, AVATAR_GROUPS, AVATAR_CREDIT } from '/avatars.js';
 import { agentPicture } from '/chat-rooms.js';
 
@@ -9,7 +7,6 @@ const shrink = file => new Promise((resolve, reject) => {
   const image = new Image(), url = URL.createObjectURL(file);
   image.onload = () => {
     const size = 128, canvas = Object.assign(document.createElement('canvas'), { width: size, height: size }), context = canvas.getContext('2d');
-    // Cover the square from the middle of the picture, like a profile photo.
     const side = Math.min(image.naturalWidth, image.naturalHeight), x = (image.naturalWidth - side) / 2, y = (image.naturalHeight - side) / 2;
     context.drawImage(image, x, y, side, side, 0, 0, size, size); URL.revokeObjectURL(url);
     const webp = canvas.toDataURL('image/webp', 0.86);
@@ -47,7 +44,6 @@ export function openAvatarPicker(ctx, agent) {
   back.querySelector('.ap-item.on, .ap-item')?.focus();
 }
 
-// A cover picture for the profile page: cropped from the middle to a wide strip (900 x 190) and saved as a small JPEG.
 const coverOf = file => new Promise((resolve, reject) => {
   if (!/^image\//.test(file.type)) return reject(new Error(t('Pick a picture file (PNG, JPEG, WebP or GIF).')));
   const image = new Image(), url = URL.createObjectURL(file);

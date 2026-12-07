@@ -1,8 +1,3 @@
-// A picture, video or file an agent made on the person's other computer is not on this disk, and the cloud backup does not
-// always have it (a video over 25 MB is never backed up, L112). Then this computer asks the computer that holds it, through
-// the account's relay (api.rexdesk.dev/v1/relay/peer/<computer>/file), the same way the phone reaches a desk: no Tailscale.
-// Small files are brought over and kept here; a big video is passed straight through to whoever asked, a range at a time, so
-// it starts playing at once instead of waiting for the whole file. When it cannot, why stays here (why), so the chat says it.
 import { constants, copyFileSync, createWriteStream, existsSync, linkSync, mkdirSync, fstatSync, realpathSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -24,7 +19,6 @@ function byteLimit(max) {
   counter.seen = 0; return counter;
 }
 
-// The key a data file is known by on every computer: data/<folder>/<rest>, or '' for anything outside the data folders.
 export function dataKey(store, file) {
   const full = path.resolve(String(file || ''));
   for (const folder of FOLDERS) {
@@ -33,7 +27,6 @@ export function dataKey(store, file) {
   }
   return '';
 }
-// The local file for a key, never outside its folder.
 export function dataFile(store, key) {
   const match = /^data\/([a-z-]+)\/(.+)$/.exec(String(key || ''));
   if (!match || !FOLDERS.includes(match[1])) return '';
@@ -42,10 +35,7 @@ export function dataFile(store, key) {
   return file.startsWith(root + path.sep) ? file : '';
 }
 const within = (root, full) => { const relative = path.relative(root, full); return Boolean(relative) && !relative.startsWith('..') && !path.isAbsolute(relative); };
-// The file this computer may hand to another one for a key: with links and Windows junctions followed, the media folder must
-// still sit inside the real data folder (a junction at artifacts itself counts too) and the file inside that media folder, and
-// it must be a regular file. Null otherwise, so a link can never reach the rest of the disk. The size is checked again on the
-// opened file when it is served.
+// Resolve links and junctions: the media folder and the file must stay inside the real data folder, regular files only.
 export function servableFile(store, key) {
   const file = dataFile(store, key); if (!file) return null;
   const folder = /^data\/([a-z-]+)\//.exec(key)[1], media = store.media(folder);
@@ -55,8 +45,7 @@ export function servableFile(store, key) {
   return { file: real, size: stat.size };
 }
 
-// The file opened for a key is the one inside the data folders: after the open, the key's real path is checked again and the
-// opened handle must be that very file (same volume and file id), so a link or junction swapped in between never redirects it.
+// Re-check the opened handle is that very file (same volume and id), so a swapped link never redirects it.
 export function openedInside(store, key, fd) {
   const found = servableFile(store, key); if (!found) return false;
   const opened = fstatSync(fd, { bigint: true }), inside = statSync(found.file, { bigint: true });
@@ -66,8 +55,7 @@ export function openedInside(store, key, fd) {
 export class PeerFiles {
   constructor(desk, { fetcher = (...args) => fetch(...args), base = ACCOUNT_API, max = PEER_FILE_MAX } = {}) { this.desk = desk; this.fetcher = fetcher; this.base = base; this.max = max; this.missing = new Map(); this.inflight = new Map(); }
   get store() { return this.desk.store; }
-  // The computers that may hold this file, most likely first: the one whose chat it came from, then every other computer
-  // this one has heard of. This computer is never asked.
+  // Most likely holder first (the chat's computer); this computer is never asked.
   holders(key) {
     const self = this.store.nodeId, peers = this.desk.peers, hints = [];
     const artifact = /^data\/artifacts\/([^/]+)\/(.+)$/.exec(key);
@@ -79,16 +67,11 @@ export class PeerFiles {
     return [...new Set([...hints, ...heard, ...known].filter(node => node && node !== self))].slice(0, 6);
   }
   nameOf(node) { const peers = this.desk.peers; return peers?.cloudSeen?.get?.(node)?.name || peers?.byNode?.(node)?.name || ''; }
-  // Why the last try for this key did not bring it: offline (the computer that has it is off, holder names it), too-big,
-  // signed-out, not-paid (the relay is for cloud backup accounts), not-found (none of the computers that are on has it),
-  // or failed. Null when it came, or was never asked.
   why(key) { return this.missing.get(key) || null; }
   miss(key, reason, extra = {}) { this.missing.set(key, { reason, ...extra }); return null; }
-  // One answer from a computer that may hold the file: the Response when it has it, or null with why set.
   async ask(key, { range = '' } = {}) {
     const token = this.desk.net?.token?.();
     if (!token) return this.miss(key, 'signed-out');
-    // No other computer is known to ask: nothing to say beyond the cloud backup's own reason.
     const holders = this.holders(key); if (!holders.length) { this.missing.delete(key); return null; }
     let offline = '', lastError = '';
     for (const node of holders) {
@@ -114,8 +97,6 @@ export class PeerFiles {
     if (offline) return this.miss(key, 'offline', { holder: this.nameOf(offline) });
     return lastError ? this.miss(key, 'failed', { detail: lastError.slice(0, 200) }) : this.miss(key, 'not-found');
   }
-  // Bring a small file over and keep it here, so it opens like a local one from now on. True when it is here afterwards.
-  // A big one is left where it is (pipe streams it); keep: false only checks that a computer has it.
   keep(key, { limit = KEEP_BYTES } = {}) {
     const file = dataFile(this.store, key); if (!file) return Promise.resolve(false);
     if (existsSync(file)) return Promise.resolve(true);
@@ -130,9 +111,7 @@ export class PeerFiles {
     })().catch(error => { this.miss(key, 'failed', { detail: String(error.message || error).slice(0, 200) }); return false; }).finally(() => this.inflight.delete(key));
     this.inflight.set(key, work); return work;
   }
-  // Written to a temp file first, counting the bytes, then published only when no file of that name appeared here meanwhile:
-  // a file made on this computer while the copy came is never overwritten. False when more came than limit.
-  // expected: the exact byte count it must have; a shorter or longer body is dropped, never published.
+  // Temp file first, published only if no file of that name appeared meanwhile; a body of the wrong length is dropped.
   async saveBody(file, response, limit = KEEP_BYTES, expected = 0) {
     mkdirSync(path.dirname(file), { recursive: true });
     const partial = `${file}.${randomBytes(4).toString('hex')}.tmp`;
@@ -151,14 +130,11 @@ export class PeerFiles {
       return true;
     } finally { rmSync(partial, { force: true }); }
   }
-  // The size and kind of a file without bringing it over: the first byte, with the whole length in Content-Range.
   async peek(key) {
     const response = await this.ask(key, { range: 'bytes=0-0' }); if (!response) return null;
     await response.body?.cancel?.().catch(() => {});
     return { size: response.total, holder: response.holder, type: response.headers.get('content-type') || '' };
   }
-  // Pass the file (or the range the browser asked for) straight from the computer that has it to this request. A small
-  // whole file is kept here on the way. True when it was served; false with why set when no computer could give it.
   async pipe(key, request, response, { download = false, headers: extra = {} } = {}) {
     const range = /^bytes=\d*-\d*$/.test(String(request.headers.range || '')) ? request.headers.range : '';
     // A request for the whole file is asked as bytes=0- and answered 200 with its length, which the relay would drop otherwise.
@@ -178,11 +154,9 @@ export class PeerFiles {
     catch (error) {
       // The headers are out already: cut the answer short so the browser sees it broke, and say why next time.
       if (error.code === 'TOO_BIG') { this.miss(key, 'too-big', { holder: this.nameOf(got.holder), size: error.seen }); response.destroy?.(); }
-      // Otherwise the browser went away (a video seeks with a new range).
     }
     return true;
   }
-  // The sentence the chat shows when the file could not come, or '' when there is no reason known.
   say(key, name = path.basename(key)) {
     const why = this.why(key); if (!why) return '';
     const where = why.holder ? `on ${why.holder}` : 'on your other computer';

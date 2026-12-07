@@ -24,17 +24,14 @@ export function findTomcat() {
   const candidates = [process.env.CATALINA_HOME, ...programFolders().flatMap(folder => children(path.join(folder, 'Apache Software Foundation')).filter(directory => /tomcat/i.test(path.basename(directory))).sort().reverse())].filter(Boolean);
   return candidates.find(catalina) || '';
 }
-// Run one of Rex Desk's own scripts in the worktree, with JDK 8 when the project needs it.
 const rexNode = (name, javaHome) => windows
   ? `${javaHome ? `$env:JAVA_HOME=${powershell(javaHome)}; ` : ''}node ${powershell(rexScript(name))}`
   : `${javaHome ? `JAVA_HOME=${quote(javaHome)} ` : ''}node ${quote(rexScript(name))}`;
 const powershell = value => `'${String(value).replaceAll("'", "''")}'`;
-// POSIX only. On Windows, repository .sh scripts assume Unix paths and tools (flow-was's javac argfile breaks in Git Bash),
-// so the worker proposes a command there and the human approves it once.
+// POSIX only: repository .sh scripts assume Unix paths (flow-was's javac argfile breaks in Git Bash); on Windows the human approves a command.
 const shellScript = (script, javaHome) => `${javaHome ? `JAVA_HOME=${quote(javaHome)} PATH=${quote(path.join(javaHome, 'bin'))}:"$PATH" ` : ''}bash ${quote(script)}`;
 
-// What a repository needs, read from its own files: how to install, test, and preview it. Settings only override these.
-// The dashboard asks on every refresh, so each answer is reused for 30 seconds.
+// Answers are reused for 30 seconds because the dashboard asks on every refresh.
 const recent = new Map();
 export function detectProject(root) {
   const hit = recent.get(root);
@@ -56,7 +53,6 @@ function scan(root) {
     if (scripts.dev) set('devCommand', `${tool} run dev -- --port {port}`, 'package.json "dev" script');
     else if (scripts.start) set('devCommand', `${tool} run start -- --port {port}`, 'package.json "start" script');
   }
-  // Flow / Morningmate: a Java 8 WAR layout previewed in an isolated Tomcat built from the sibling template.
   const javaHome = has(root, 'src', 'WEB-INF') ? findJava8() : '';
   if (has(root, 'src', 'WEB-INF')) {
     const templateBase = path.join(path.dirname(root), 'flow-was-tomcat'), catalinaHome = findTomcat();
@@ -87,8 +83,6 @@ function scan(root) {
   return found;
 }
 
-// Empty settings mean automatic: a run uses what the repository's files say, and anything typed in Settings wins.
-// A custom dev command replaces the detected Tomcat or Electron preview.
 export function effectiveRepository(repository) {
   if (!repository) return repository;
   const found = detectProject(repository.path), custom = Boolean(repository.devCommand);

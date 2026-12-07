@@ -1,6 +1,3 @@
-// The connector catalog (public/connectors/catalog.json) and the check that runs before anything is saved.
-// Each item's `connect` says how the vendor's own docs connect it (remote MCP, local command, token, webhook). That is a
-// hint for the page; probe() decides: it really connects, and only a passing probe is saved. A failed probe saves nothing.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -9,16 +6,13 @@ import { assertBotFree, botIdOf } from './bot-use.js';
 import { KEY_FLOOR, KEY_TOO_SHORT } from './mcp-guard.js';
 import { addressOf, discoveryFetch, preRegisteredOAuthClient, validatePreRegisteredOAuth } from './mcp-signin.js';
 
-// A field that holds a secret, so a value too short to tell from ordinary text is refused (L30). An address, a folder or a
-// webhook is not a key, so it is never length-checked.
+// A secret field: a value too short to tell from ordinary text is refused; addresses, folders and webhooks are not length-checked.
 const SECRET_FIELD = /key|token|secret|passw/i;
 
 const FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'connectors', 'catalog.json');
 let cached = null;
-// An item marked "hidden" is left out everywhere (picker, Market, check and save) until it can really connect.
 export function loadCatalog(file = FILE) { if (!cached || file !== FILE) { const raw = JSON.parse(readFileSync(file, 'utf8')), data = { ...raw, items: (raw.items || []).filter(item => !item.hidden) }; if (file !== FILE) return data; cached = data; } return cached; }
-// An app that waits for a sign-in client is ready when the Rex Desk server signs in for it (Google Drive and Gmail), or on a
-// computer whose developer set up their own OAuth client for it; otherwise it shows as Later and no setup can start.
+// Ready when the Rex Desk server signs in for it or a developer set up their own OAuth client; otherwise it shows as Later.
 export function readyItem(item, { env = process.env, oauthClients = {} } = {}) {
   if (!item || item.phase === 1 || item.connect?.kind !== 'remote-mcp' || !item.connect?.oauth?.provider) return item;
   const pre = preRegisteredOAuthClient({ provider: item.connect.oauth.provider, url: item.connect.url, env, oauthClients });
@@ -35,7 +29,6 @@ export function catalogItemByUrl(url, catalog = loadCatalog()) {
 const FIELD = /^[a-zA-Z]+\??$/;
 const optional = name => name.endsWith('?');
 const bare = name => name.replace(/\?$/, '');
-// The values the person typed, only the fields this item has, trimmed. A missing required field is an error before any call.
 export function readValues(item, input = {}) {
   const values = {};
   for (const name of item.connect.fields || []) {
@@ -52,7 +45,6 @@ const fill = (text, values) => String(text).replace(/\{(\w+)\}/g, (_, key) => va
 // A token never shows up in an error the page gets back.
 const scrub = (text, values) => Object.values(values).filter(value => value && value.length > 5).reduce((out, value) => out.split(value).join('***'), String(text || ''));
 
-// The MCP server config Claude Code and the toolbox use for this item, or null when it is not an MCP server.
 export function serverConfig(item, values = {}) {
   const connect = item.connect;
   if (connect.kind === 'local-mcp') {
@@ -65,8 +57,7 @@ export function serverConfig(item, values = {}) {
   return { type: 'http', url, ...(values.token ? { headers: { Authorization: `Bearer ${values.token}` } } : {}) };
 }
 
-// Does the server support OAuth (with dynamic client registration or a pre-registered OAuth client)? Read from its metadata
-// using the same guarded, DNS-pinned discovery transport as mcp-signin (including on redirects).
+// OAuth support is read from the server metadata through the same guarded, DNS-pinned transport as mcp-signin.
 async function signInWay(url, { fetcher, resolver, loopback = false } = {}) {
   const target = new URL(url);
   const guarded = discoveryFetch({ fetcher, resolver, loopback, ms: 8000, home: target.origin });
@@ -122,7 +113,6 @@ async function probeOAuth(item, config, { fetcher, resolver, env, oauthClients, 
   return result(false, 'oauth', { error: `${item.name} asked for a sign-in Rex Desk could not find.` });
 }
 
-// Connect for real and say what happened: { ok, method, needs, tools, error }. Nothing is written anywhere.
 export async function probe(item, input = {}, { connect = connectServer, fetcher, resolver, env = process.env, oauthClients = {} } = {}) {
   const httpFetch = fetcher || fetch;
   if (!item) return result(false, '', { error: 'Rex Desk does not know that app.' });
@@ -145,7 +135,7 @@ export async function probe(item, input = {}, { connect = connectServer, fetcher
         } finally { await client.close?.().catch(() => {}); }
       } catch (error) {
         const message = String(error?.message || error);
-        // No token and the server asks for a sign-in: fine when the server lets a new app register or has a pre-registered OAuth client.
+        // No token and the server asks for a sign-in: fine when it lets a new app register or has a pre-registered client.
         if (kind === 'remote-mcp' && !values.token && (Number(error?.code) === 401 || /401|unauthori[sz]ed|unauthenticated|invalid_token|authenticat/i.test(message))) {
           return await probeOAuth(item, config, { fetcher, resolver, env, oauthClients });
         }
@@ -178,8 +168,6 @@ export async function probe(item, input = {}, { connect = connectServer, fetcher
   }
 }
 
-// What Rex Desk saves after a passing probe. MCP items go to Claude Code's own list (user scope), so every agent and the
-// toolbox see them; token and webhook items are kept here, the secret encrypted. Returns the saved connection.
 export async function saveConnector(item, input, { toolbox, store, probed }) {
   if (!probed?.ok) throw new Error(probed?.error || 'Check it first.');
   const values = readValues(item, input), config = serverConfig(item, values);
@@ -188,7 +176,6 @@ export async function saveConnector(item, input, { toolbox, store, probed }) {
     toolbox.lists.delete(item.id); toolbox.failed.delete(item.id); await toolbox.close(item.id);
     return { id: item.id, connectorId: item.id, name: item.name, kind: probed.method, server: item.id };
   }
-  // The personal Telegram bot may not be the bug report bot or an agent's own bot (bot-use.js).
   if (item.id === 'telegram') assertBotFree(store, botIdOf(values.botToken), { connectorId: 'telegram' });
   const id = `${item.id}-${Date.now().toString(36)}`, label = probed.label || '';
   store.put('secret', `connector:${id}`, store.encrypt(JSON.stringify(values)));
@@ -197,14 +184,12 @@ export async function saveConnector(item, input, { toolbox, store, probed }) {
   return saved;
 }
 
-// The connections the catalog added: MCP servers found in Claude Code's list under a catalog id, and saved token links.
 export function catalogConnections({ toolbox, store }, catalog = loadCatalog()) {
   let servers = {}; try { servers = toolbox.servers(); } catch { /* no config */ }
   const mcp = catalog.items.filter(item => item.tier === 'mcp' && servers[item.id]).map(item => ({ id: item.id, connectorId: item.id, name: item.name, kind: 'mcp', server: item.id, error: toolbox.shownError?.(item.id) ?? (toolbox.failed.get(item.id)?.error || '') }));
   const links = (store.list('connector') || []).map(({ id, connectorId, name, kind }) => {
     const link = { id, connectorId, name, kind };
-    // Telegram carries whether a chat is linked yet and that chat's display name, so the card can show "Linked to <name>".
-    // The chat id itself stays in the encrypted secret and is never exposed. pairCode: the one-time code to send to the bot, while one is waiting.
+    // The chat id stays in the encrypted secret and is never exposed; pairCode is the one-time code while one is waiting.
     if (connectorId === 'telegram') { const secret = store.get('secret', `connector:${id}`); if (secret) { try { const values = JSON.parse(store.decrypt(secret)); link.linked = Boolean(values.chatId); link.linkedName = values.chatName || ''; link.pairCode = values.pairCode && Number(values.pairUntil) > Date.now() ? values.pairCode : ''; } catch { /* ignore */ } } }
     return link;
   });

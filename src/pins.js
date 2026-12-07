@@ -1,6 +1,3 @@
-// Pins: a file, a picture or video, or a link the person pinned in a chat, shown in that chat's Pinned tab.
-// One record per chat and thing (kind "pin"), shared like the chat itself, so every computer of the account shows the same.
-// A chat is "agent:<agent id>" (a personal chat: one chat on every computer) or "room:<room id>" (a group chat).
 import { createHash } from 'node:crypto';
 
 const KINDS = new Set(['media', 'file', 'link']);
@@ -12,7 +9,6 @@ export function pinId(chat, target) { return `pin:${createHash('sha256').update(
 export class Pins {
   constructor(store) { this.store = store; }
   list(chat = '') { return this.store.list('pin').filter(pin => !chat || pin.chat === chat).sort((left, right) => String(right.pinnedAt).localeCompare(String(left.pinnedAt))); }
-  // What can be pinned: an address the app opens (/api/uploads, /artifacts, an https link) or a file path on this computer.
   add(input = {}, { by = 'you' } = {}) {
     const chat = text(input.chat, 200), kind = text(input.kind, 10), url = text(input.url, 2000), path = text(input.path, 1000);
     const [type, id] = chat.split(':');

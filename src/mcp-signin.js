@@ -1,9 +1,3 @@
-// Rex Desk owns the sign-in of remote MCP servers (L30), the way the MCP authorization spec says: it reads the server's
-// protected-resource and authorization-server metadata, registers itself as a public client (dynamic client registration),
-// opens the browser with PKCE (S256) and the resource parameter, and catches the answer on a one-time local port. The tokens
-// stay encrypted on this computer (never in the cloud copy), are refreshed before they run out, and go only to the exact
-// address they were made for, as an Authorization header on the connections Rex Desk itself makes. No agent gets them, and
-// no CLI file is touched.
 import http from 'node:http';
 import https from 'node:https';
 import dns from 'node:dns/promises';
@@ -16,10 +10,7 @@ const EARLY_MS = 10 * 60000, TICK_MS = 60000, WAIT_MS = 5 * 60000, ASK_MS = 3000
 const OVER = new Set(['invalid_grant', 'invalid_client', 'unauthorized_client']);
 export const SIGN_IN_HELP = 'Needs sign-in. Ask the person to press Sign in for it in Rex Desk, Settings, Connectors. Rex Desk does the whole sign-in: never tell them to use a terminal, /mcp or a config file.';
 
-// Pre-registered OAuth providers that do not support RFC 7591 dynamic client registration.
-// Credentials stay in env/runtime config (never in public/connectors/catalog.json) and are only
-// used for explicitly supported resource URLs whose discovered issuer and endpoints match this
-// hard-coded trusted configuration.
+// Pre-registered OAuth providers without dynamic registration; credentials stay in env/runtime config, never in the catalog.
 function exactHttpsUrl(value) {
   let url;
   try { url = new URL(String(value)); } catch { return ''; }
@@ -36,7 +27,6 @@ const OAUTH_PROVIDERS = {
     clientSecretEnv: 'REX_GOOGLE_OAUTH_CLIENT_SECRET',
     scopesEnv: 'REX_GOOGLE_OAUTH_SCOPES',
     resourceUrls: new Set(['https://drivemcp.googleapis.com/mcp/v1', 'https://gmailmcp.googleapis.com/mcp/v1']),
-    // Which Google service each MCP server is, for the Rex Desk server that holds our Google client (src/google-connect.ts there).
     services: { 'https://drivemcp.googleapis.com/mcp/v1': 'drive', 'https://gmailmcp.googleapis.com/mcp/v1': 'gmail' },
     issuers: new Set(['https://accounts.google.com']),
     endpoints: {
@@ -49,7 +39,6 @@ const OAUTH_PROVIDERS = {
       ]),
     },
     includeResource: false,
-    // The Rex Desk server holds our Google client and does the sign-in (startBroker): no client is needed on this computer.
     brokered: true,
     authParams: { access_type: 'offline', prompt: 'select_account consent' },
     defaultScopes: ['https://www.googleapis.com/auth/drive.readonly', 'openid', 'email'],
@@ -63,8 +52,7 @@ const normalizeScopes = value => {
   const list = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[\s,]+/) : [];
   return list.map(item => String(item || '').trim()).filter(Boolean).join(' ');
 };
-// Only explicitly supported resource URLs match a pre-registered provider; a connector name or
-// server-claimed issuer is never enough on its own.
+// A connector name or a server-claimed issuer is never enough to match a pre-registered provider.
 export function oauthProviderFor({ provider, url } = {}) {
   const normalizedUrl = normalizedBaseUrl(url);
   if (!normalizedUrl) return null;
@@ -104,8 +92,7 @@ export function emailFromIdToken(idToken) {
   } catch { return ''; }
 }
 
-// What the person reads when a sign-in fails: always Rex Desk's own words. What the server wrote can hold sensitive values
-// (tokens, codes, addresses with keys), so only its OAuth error code picks the message (RFC 6749, RFC 7591).
+// Only the OAuth error code picks the message: what the server wrote can hold sensitive values (RFC 6749, RFC 7591).
 const FAILED = 'The sign-in failed. Try again.';
 const BY_CODE = {
   access_denied: 'The sign-in was refused. Try again and allow Rex Desk.',
@@ -122,7 +109,6 @@ const BY_CODE = {
   server_error: 'The sign-in server had a problem. Try again later.',
   temporarily_unavailable: 'The sign-in server is busy. Try again later.',
 };
-// A message Rex Desk wrote itself, so it may be shown as it is.
 class Plain extends Error {}
 export function validatePreRegisteredOAuth(spec, { authorizationServerUrl = '', issuer = '', authorizationEndpoint = '', tokenEndpoint = '', revocationEndpoint = '', userinfoEndpoint = '' } = {}) {
   if (!spec) return;
@@ -145,7 +131,6 @@ export function validatePreRegisteredOAuth(spec, { authorizationServerUrl = '', 
     throw new Plain('The account info address does not match the trusted sign-in addresses, so Rex Desk stopped to keep your sign-in safe.');
   }
 }
-// What the person reads when connecting Google through the Rex Desk server did not work.
 const brokerError = error => {
   const code = String(error?.errorCode || '');
   if (code === 'scope_missing') return 'Google did not give Rex Desk the access it needs. Press Connect again and leave the boxes ticked.';
@@ -164,13 +149,10 @@ export const addressOf = config => {
 };
 const idOf = url => createHash('sha256').update(url).digest('hex').slice(0, 24);
 const local = url => ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-// A private or loopback destination: a loopback or .local/localhost name, a mapped IPv6 form, the IPv6 ranges ::1, fc00::/7
-// and fe80::/10, or the IPv4 ranges 0/8, 127/8, 10/8, 192.168/16, 172.16-31, 169.254/16 and 100.64/10
-// (shared address space, which Tailscale and carrier NAT use for devices on the person's own network). A tool server must never be able to
-// name one for Rex Desk to reach, so it cannot point the sign-in at this computer or the private network around it.
+// A tool server must never name a private or loopback address (incl. 100.64/10), or it could aim the sign-in inward.
 export function privateHost(host) {
   let name = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');
-  // IPv4-mapped IPv6 in either canonical form: the dotted ::ffff:127.0.0.1 and the hex ::ffff:7f00:1 both mean the IPv4 address.
+  // IPv4-mapped IPv6 has two forms: dotted ::ffff:127.0.0.1 and hex ::ffff:7f00:1.
   const hex = name.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
   if (hex) { const hi = parseInt(hex[1], 16), lo = parseInt(hex[2], 16); name = `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`; }
   else name = name.replace(/^::ffff:/, '');
@@ -181,26 +163,24 @@ export function privateHost(host) {
   return parts[0] === 0 || parts[0] === 127 || parts[0] === 10 || (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127) || (parts[0] === 192 && parts[1] === 168) || (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) || (parts[0] === 169 && parts[1] === 254);
 }
 const originOf = value => { try { return new URL(String(value)).origin; } catch { return ''; } };
-// Only https; plain http only to this computer, and only when the owner allowed it (tests and local servers under test).
+// Plain http only to this computer, and only when the owner allowed it (tests and local servers).
 function safeAddress(value, what, loopback = false) {
   let url; try { url = new URL(String(value)); } catch { throw new Plain(`The ${what} is not a valid address, so Rex Desk does not sign in there.`); }
   if (url.protocol !== 'https:' && !(loopback && url.protocol === 'http:' && local(url))) throw new Plain(`The ${what} is not a secure address, so Rex Desk does not sign in there.`);
   return url;
 }
-// An address that carries a credential of its own (a user and password, or a key or token in the query) is the person's
-// typed key, not something to sign in to: such an address is refused, so this flow never sends it around or keeps it.
+// An address with a credential in it is a typed key, not a sign-in target: refused so it is never sent around or kept.
 const CARRIES = /auth|token|key|secret|passw|credential|sig|code/i;
 export const carriesCredential = url => Boolean(url.username || url.password || [...url.searchParams.keys()].some(name => CARRIES.test(name)));
 export const MOVED_SIGN_IN = 'The sign-in server tried to send Rex Desk to another address, so Rex Desk stopped there to keep your sign-in safe.';
-// The fetch for a request that carries a code, a PKCE verifier, a refresh token or a registration: only to the one address
-// found at sign-in, over https, never following a redirect, and never waiting long.
+// Never follows a redirect and never waits long; goes only to the one address found at sign-in, over https.
 function pinnedTo(address, what, { fetcher, loopback, ms = ASK_MS, guard }) {
   const home = safeAddress(address, what, loopback); home.hash = '';
   if (carriesCredential(home)) throw new Plain(`The ${what} has a key or password in it, so Rex Desk does not sign in there.`);
   return async (target, init = {}) => {
     const to = new URL(String(target)); to.hash = '';
     if (to.href !== home.href) throw new Plain(MOVED_SIGN_IN);
-    // Resolve and check the address right before the token leaves, and pin the connection to that same resolved address.
+    // Resolve and check right before the token leaves, and pin the connection to that address.
     const pin = guard ? await guard(to, what) : null;
     const limit = AbortSignal.timeout(ms), signal = init.signal ? AbortSignal.any([init.signal, limit]) : limit;
     const response = await fetcher(to.href, { ...init, pin, redirect: 'manual', signal });
@@ -208,8 +188,7 @@ function pinnedTo(address, what, { fetcher, loopback, ms = ASK_MS, guard }) {
     return response;
   };
 }
-// Discovery sends no secret, but the addresses it reads come from the server: each one, and each redirect, is checked (secure,
-// no key in it) before Rex Desk asks there, every request is bounded, and a chain of redirects stops after a few.
+// Discovery sends no secret, but its addresses come from the server: each one and each redirect is checked, bounded and capped.
 const REDIRECTS = 3;
 function checkedFetch(fetcher, check, ms = ASK_MS) {
   return async (target, init = {}) => {
@@ -226,18 +205,13 @@ function checkedFetch(fetcher, check, ms = ASK_MS) {
     }
   };
 }
-// A small fetch over node:http/https that connects to an already-resolved, already-checked address (init.pin) while keeping
-// the host name for TLS (SNI) and the Host header. The one resolution that passed the private-address check is the one the
-// socket uses, so a name that answers public on the check and private on the connect (DNS rebinding) cannot slip through.
-// Only the simple sign-in shapes are needed: GET/POST, a string body, headers, an abort signal, and no redirect following.
+// Connects to an already-checked address (init.pin) keeping the host name for TLS and Host, so DNS rebinding cannot slip through.
 export function nodeFetch(target, init = {}) {
   return new Promise((resolve, reject) => {
     let url; try { url = new URL(String(target)); } catch (error) { reject(error); return; }
     const mod = url.protocol === 'https:' ? https : http;
     const pin = init.pin;
-    // The OAuth SDK passes a Headers object and a URLSearchParams body, neither of which survives a plain spread or
-    // Buffer.from: normalize the headers to a flat object (covering Headers, arrays of pairs and plain objects) and the
-    // body to a string so the content-type and form the SDK set actually reach the token and refresh endpoints.
+    // The SDK passes Headers and URLSearchParams, which a plain spread loses: flatten them so content-type and form arrive.
     const headers = {};
     if (init.headers) for (const [key, value] of new Headers(init.headers)) headers[key] = value;
     let body = init.body;
@@ -246,7 +220,7 @@ export function nodeFetch(target, init = {}) {
     const options = { method: (init.method || 'GET').toUpperCase(), headers };
     if (pin?.address) {
       const family = pin.family || (pin.address.includes(':') ? 6 : 4);
-      // Node asks for either one address (cb(err, address, family)) or, with autoselect, all of them (cb(err, [{...}])).
+      // Node asks for one address or, with autoselect, all of them.
       options.lookup = (_host, opts, cb) => opts?.all ? cb(null, [{ address: pin.address, family }]) : cb(null, pin.address, family);
       if (url.protocol === 'https:') options.servername = url.hostname; // TLS still sees the real host name, not the pinned IP
     }
@@ -256,8 +230,7 @@ export function nodeFetch(target, init = {}) {
     const request = mod.request(url, options, response => {
       const chunks = [];
       response.on('data', chunk => chunks.push(chunk));
-      // If the connection drops after the headers but before the body ends, Node fires 'aborted'/'error'/'close' without
-      // 'end': reject instead of waiting forever, so a sign-in or refresh that loses its server fails rather than hangs.
+      // A drop after the headers but before 'end' must reject, or a sign-in or refresh would hang.
       response.on('aborted', () => fail(new Error('the connection dropped before the response finished')));
       response.on('error', fail);
       response.on('close', () => { if (!response.complete) fail(new Error('the connection closed before the response finished')); });
@@ -279,14 +252,9 @@ export function nodeFetch(target, init = {}) {
     request.end();
   });
 }
-// The transport for every sign-in request: once a destination is resolved and checked (pin set), reach exactly that address;
-// the person's own loopback server (no pin) uses the platform fetch unchanged.
 const pinnedTransport = (target, init = {}) => init.pin ? nodeFetch(target, init) : fetch(target, init);
 
-// Resolve a host once and refuse it if it is private: a literal private address, or a name the injected resolver maps to
-// one (so a public name pointed at a private IP is caught too). Returns the resolved address to pin the connection to, so
-// the address checked is the address reached. Fails closed: a name that does not resolve (lookup error or empty answer)
-// is refused, never left to an unpinned fetch that could reach an unchecked address.
+// Fails closed: a name that does not resolve is refused, never left to an unpinned fetch.
 async function resolvePublicAddress(host, what, resolver) {
   const inside = () => new Plain(`The ${what} this server named points inside this computer or network, so Rex Desk does not sign in there.`);
   if (privateHost(host)) throw inside();
@@ -296,8 +264,7 @@ async function resolvePublicAddress(host, what, resolver) {
   return { address: addresses[0].address, family: addresses[0].family };
 }
 
-// Guarded, DNS-pinned discovery fetch shared by mcp-signin and connector-catalog: every request and every redirect hop is
-// checked (secure, no credential in the URL, resolved to a public IP when off-origin) and pinned before it is sent.
+// Shared by mcp-signin and connector-catalog: every request and redirect hop is checked and pinned before it is sent.
 export function discoveryFetch({ fetcher = pinnedTransport, loopback = false, ms = ASK_MS, resolver = host => dns.lookup(host, { all: true }), home = '' } = {}) {
   const check = async address => {
     const url = safeAddress(address, 'sign-in information address', loopback);
@@ -311,9 +278,7 @@ export function discoveryFetch({ fetcher = pinnedTransport, loopback = false, ms
 
 // A promise with its two ends, handled from the start: a failure before anyone waits on it is never left unhandled.
 const waitable = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); promise.catch(() => {}); return { promise, resolve, reject }; };
-// Answers the browser's sign-in tab with a small page, once.
 const sayTo = (response, status, text) => { if (response && !response.writableEnded) response.writeHead(status, { 'content-type': 'text/html; charset=utf-8', connection: 'close' }).end(page(text)); };
-// The callback's address, or nothing after answering a request that is not the callback (the sign-in keeps waiting).
 const callbackAddress = (request, say) => {
   let asked; try { asked = new URL(request.url, 'http://127.0.0.1'); } catch { say(400, 'This is not the sign-in Rex Desk is waiting for. Start it again from Rex Desk.'); return null; }
   if (asked.pathname !== '/callback') { say(404, 'Nothing here.'); return null; }
@@ -336,9 +301,8 @@ export class McpSignIn {
     const now = this.store.get(KIND, record.id); if (!now || now.status === 'expired') return;
     this.store.put(KIND, record.id, { ...now, status: 'expired', at: new Date().toISOString() }); this.changed(now.url);
   }
-  // Every secret held for a server's address, so it can be taken out of whatever that server sends back.
   secrets(config) { const record = this.record(addressOf(config)), held = record && this.secret(record); return held ? [held.accessToken, held.refreshToken, held.client?.client_secret, held.client?.registration_access_token].filter(Boolean) : []; }
-  // What the pages show: no token and no address, ever. Non-secret accountEmail is included when known.
+  // No token and no address, ever, on what the pages show.
   state(url) {
     const record = this.record(url);
     return {
@@ -351,14 +315,12 @@ export class McpSignIn {
   }
   expired() { return this.store.list(KIND).filter(record => record.status === 'expired').map(({ id, name, at }) => ({ id, name, at })); }
 
-  // ---- signing in ----
   async discover(url, oauth = {}, name = '') {
     if (oauth?.provider && Object.hasOwn(OAUTH_PROVIDERS, oauth.provider) && !oauthProviderFor({ provider: oauth.provider, url })) {
       throw new Plain(OAUTH_PROVIDERS[oauth.provider].unsupportedUrlMessage);
     }
-    // The person's own server, and its own same-origin sign-in endpoints, may be private; every other destination must be public.
+    // The person's own server and its same-origin endpoints may be private; every other destination must be public.
     const home = originOf(url);
-    // The server's 401 may name where its metadata is; without that the well-known addresses are tried (the SDK does both).
     let challenge = {};
     try {
       this.endpoint(url, 'server address');
@@ -390,8 +352,6 @@ export class McpSignIn {
         userinfoEndpoint,
       });
     }
-    // Every address the server named is checked like the one the person added: secure, with no key or password in it, and
-    // never a private or loopback destination off the server's own origin.
     await this.named(info.authorizationServerUrl, 'sign-in server', home);
     for (const [key, what] of [['authorization_endpoint', 'sign-in page'], ['token_endpoint', 'token address']]) await this.named(metadata[key], what, home);
     if (discoveredRevocationEndpoint) await this.named(discoveredRevocationEndpoint, 'revocation address', home);
@@ -414,9 +374,7 @@ export class McpSignIn {
       resourceValue = resource ? String(info.resourceMetadata.resource) : url;
     }
     const explicitScope = pre?.scopes || normalizeScopes(oauth?.scopes) || normalizeScopes(pre?.provider?.defaultScopes);
-    // The MCP server often names only its own scopes (Vercel: "openid"), while its sign-in server gives a refresh token only
-    // for offline_access. Without it the sign-in ended when the access token ran out, so it is asked for whenever the sign-in
-    // server offers it and can refresh. A connector that names its scopes itself keeps exactly those.
+    // Ask for offline_access when the sign-in server offers it (Vercel names only "openid"), or the sign-in ends with the access token.
     const named = explicitScope || challenge.scope || info.resourceMetadata?.scopes_supported?.join(' ') || '';
     const canRefresh = !metadata.grant_types_supported || metadata.grant_types_supported.includes('refresh_token');
     const offline = !explicitScope && canRefresh && metadata.scopes_supported?.includes('offline_access') && !named.split(' ').includes('offline_access');
@@ -435,7 +393,6 @@ export class McpSignIn {
       return sanitizeEmail(data?.email);
     } catch { return ''; }
   }
-  // Starts a sign-in and gives back the page to open. done resolves when the browser came back and the tokens are saved.
   async start(name, address, oauth = null) {
     const url = addressOf({ url: address }); if (!url) throw new Plain('This server has no web address to sign in to.');
     const home = originOf(url);
@@ -450,18 +407,15 @@ export class McpSignIn {
     } catch (error) { throw couldNot(error); }
     const state = randomBytes(24).toString('base64url');
     const { promise: code, resolve: answer, reject: fail } = waitable();
-    // The browser's callback response is held open and answered only once the token exchange and save finish, so the tab
-    // says "Signed in" only when the sign-in really is saved, and a plain failure page when it is not.
+    // The callback is answered only after the token exchange and save, so the tab says "Signed in" only when it is saved.
     let reply = null;
     const finish = (status, text) => sayTo(reply, status, text);
     const listener = http.createServer((request, response) => {
       const say = (status, text) => sayTo(response, status, text);
-      // A request whose address cannot be read is answered and ignored; the sign-in keeps waiting for the real one.
       const asked = callbackAddress(request, say); if (!asked) return;
       const issuer = asked.searchParams.get('iss');
       if (asked.searchParams.get('state') !== state || (issuer && issuer !== found.metadata.issuer)) return say(400, 'This is not the sign-in Rex Desk is waiting for. Start it again from Rex Desk.');
       if (!asked.searchParams.get('code')) { say(400, 'The sign-in did not finish. You can close this tab and try again from Rex Desk.'); fail(Object.assign(new Error('refused'), { errorCode: asked.searchParams.get('error') || '' })); return; }
-      // Hold this tab open: the exchange and save happen below, and only then is it told the outcome.
       reply = response;
       answer(asked.searchParams.get('code'));
     });
@@ -470,14 +424,12 @@ export class McpSignIn {
     const redirectUri = `http://127.0.0.1:${listener.address().port}/callback`;
     let timer = null; const close = () => { clearTimeout(timer); listener.close(); };
     try {
-      // Registration is bounded by its own fetch (pinnedTo); pre-registered clients skip DCR.
       const client = found.client || await registerClient(found.server, { metadata: found.metadata, scope: found.scope, fetchFn: this.pinned(found.metadata.registration_endpoint, 'registration address', home),
         clientMetadata: { client_name: 'Rex Desk', redirect_uris: [redirectUri], grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' } });
       const { authorizationUrl, codeVerifier } = await startAuthorization(found.server, { metadata: found.metadata, clientInformation: client, redirectUrl: redirectUri, scope: found.scope, state, ...(found.resource ? { resource: found.resource } : {}) });
       for (const [key, value] of Object.entries(found.authParams || {})) {
         if (value !== undefined && value !== null && value !== '') authorizationUrl.searchParams.set(key, String(value));
       }
-      // The page handed to the screen is the checked sign-in page with Rex Desk's own sign-in values added, nothing else.
       const opened = new URL(authorizationUrl), signInPage = this.endpoint(found.metadata.authorization_endpoint, 'sign-in page');
       if (opened.origin !== signInPage.origin || opened.pathname !== signInPage.pathname) throw new Plain('The sign-in page this server named does not match, so Rex Desk stopped.');
       const attempt = { link: authorizationUrl.toString(), error: '', cancel: () => fail(new Plain('The sign-in was cancelled.')) };
@@ -485,25 +437,18 @@ export class McpSignIn {
       attempt.done = code.then(async value => {
         const tokens = await exchangeAuthorization(found.server, { metadata: found.metadata, clientInformation: client, authorizationCode: value, codeVerifier, redirectUri, ...(found.resource ? { resource: found.resource } : {}), fetchFn: this.pinned(found.metadata.token_endpoint, 'token address', home) });
         const accountEmail = emailFromIdToken(tokens.id_token) || await this.fetchAccountEmail(found.userinfoEndpoint, tokens.access_token, home);
-        // Saved first, then the tab is told it worked: "Signed in" shows only after the sign-in is really saved.
         if (this.waiting.get(url) === attempt) { this.save(url, name, this.kept({ server: found.server, metadata: found.metadata, ...(found.resource ? { resource: found.resource } : {}), client, ...(found.revocationEndpoint ? { revocationEndpoint: found.revocationEndpoint } : {}) }, tokens), 'connected', accountEmail); this.waiting.delete(url); this.changed(url); }
         finish(200, 'Signed in. You can close this tab and go back to Rex Desk.');
       }).catch(error => {
-        // The sign-in did not complete: the tab gets a plain failure page, never a false "Signed in".
         finish(200, 'Rex Desk could not finish the sign-in. Close this tab and try it again from Rex Desk.');
         if (this.waiting.get(url) !== attempt) return;
-        // The reason stays on the row until the next try, in Rex Desk's own words.
         this.waiting.set(url, { error: signInError(error), link: '', cancel: () => {}, failed: true }); this.changed(url);
       }).finally(close);
       timer = setTimeout(() => fail(new Plain('The sign-in took too long. Try again.')), WAIT_MS); timer.unref?.();
       return { url: attempt.link, done: attempt.done };
     } catch (error) { close(); throw couldNot(error); }
   }
-  // ---- Google Drive and Gmail through the Rex Desk server ----
-  // Google asks for our client secret on every code swap and refresh, and the secret stays on the Rex Desk server, never in
-  // this app. So the person only signs in to Google: the server opens Google's page, takes Google's answer, and hands this
-  // computer a one-time code on its own port, which only this computer can swap (it alone knows the verifier). The tokens
-  // then stay encrypted here like any other sign-in. Needs the Rex Desk account sign-in (the server only serves its accounts).
+  // The client secret stays on the Rex Desk server: it hands back a one-time code only this computer can swap (it has the verifier).
   async brokerCall(route, body) {
     const token = this.broker.token();
     if (!token) throw new Plain('Sign in to your Rex Desk account first, then press Connect again.');
@@ -532,7 +477,6 @@ export class McpSignIn {
       if (asked.searchParams.get('state') !== state) return say(400, 'This is not the sign-in Rex Desk is waiting for. Start it again from Rex Desk.');
       const given = asked.searchParams.get('code');
       if (!given || !/^[A-Za-z0-9_-]{43}$/.test(given)) { say(200, 'The connection did not finish. You can close this tab and try again from Rex Desk.'); fail(Object.assign(new Error('refused'), { errorCode: asked.searchParams.get('error') || '' })); return; }
-      // Hold this tab open: it is told the outcome only once the tokens are saved.
       reply = response;
       answer(given);
     });
@@ -541,7 +485,6 @@ export class McpSignIn {
     let timer = null; const close = () => { clearTimeout(timer); listener.close(); };
     try {
       const begun = await this.brokerCall('begin', { service, port: String(listener.address().port), state, challenge });
-      // Only Google's own sign-in page is ever opened.
       let link; try { link = new URL(String(begun?.url || '')); } catch { link = null; }
       if (!link || !trustedProviderEndpoint(provider, 'authorization', `${link.origin}${link.pathname}`)) throw new Plain('The Rex Desk server named a sign-in page that is not Google, so Rex Desk stopped.');
       const attempt = { link: link.href, error: '', cancel: () => fail(new Plain('The sign-in was cancelled.')) };
@@ -551,7 +494,6 @@ export class McpSignIn {
         if (got?.service !== service || typeof got.accessToken !== 'string' || !got.accessToken) throw new Plain('The connection did not finish. Try again.');
         const email = sanitizeEmail(got.email);
         const secret = { broker: this.broker.base, service, accessToken: got.accessToken, refreshToken: typeof got.refreshToken === 'string' ? got.refreshToken : '', expiresAt: got.expiresIn ? Date.now() + Number(got.expiresIn) * 1000 : 0, revocationEndpoint: provider.revocationEndpoint };
-        // Saved first, then the tab is told it worked: "Connected" shows only after the connection is really saved.
         if (this.waiting.get(url) === attempt) { this.save(url, name, secret, 'connected', email); this.waiting.delete(url); this.changed(url); }
         // The address is shown on a page, so it is escaped even though it comes from Google.
         const shown = email.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
@@ -574,31 +516,18 @@ export class McpSignIn {
       this.save(record.url, record.name, { ...secret, accessToken: got.accessToken, expiresAt: got.expiresIn ? Date.now() + Number(got.expiresIn) * 1000 : 0 }, 'connected', record.accountEmail || '');
       return true;
     } catch (error) {
-      // Google said this connection is over (removed in the Google account, or expired): only connecting again helps.
       if (error?.errorCode === 'invalid_grant' && this.store.get(KIND, record.id)?.sealed === record.sealed) this.expire(record);
       return false;
     }
   }
-  // A discovered address: secure, and with no credential of its own, so nothing the server named carries one onward.
   endpoint(value, what) { const url = safeAddress(value, what, this.loopback); if (carriesCredential(url)) throw new Plain(`The ${what} this server named has a key or password in it, so Rex Desk does not sign in there.`); return url; }
-  // Resolve a host once and refuse it if it is private: a literal private address, or a name the injected resolver maps to
-  // one (so a public name pointed at a private IP is caught too). Returns the resolved address to pin the connection to, so
-  // the address checked is the address reached. Fails closed: a name that does not resolve (lookup error or empty answer)
-  // is refused, never left to an unpinned fetch that could reach an unchecked address. Only home / loopback destinations
-  // skip this (ensurePublic returns before calling here), so a private server the person set up themselves still signs in.
+  // Home and loopback destinations skip this (ensurePublic returns first), so a private server the person set up still signs in.
   async publicAddress(host, what) { return resolvePublicAddress(host, what, this.resolver); }
-  // Check a request that would reach an address the server named, and give back the resolved address to pin the connection
-  // to so the one resolution that passed the check is the one the socket uses. The server the person configured (home) and
-  // its own same-origin endpoints may be private, so a private server they set up still signs in (no pin, reached as named);
-  // every other destination must resolve to a public address.
   async ensurePublic(url, what, home) {
     if (this.loopback) return null;
     if (home && url.origin === home) return null;
     return this.publicAddress(url.hostname, what);
   }
-  // An address the SERVER named (a discovery address, a redirect, its sign-in, token or registration address): checked like
-  // the one the person added (secure, no key), and then resolved and refused if it points at a private destination off the
-  // server's own origin.
   async named(value, what, home) {
     const url = this.endpoint(value, what);
     await this.ensurePublic(url, what, home);
@@ -615,10 +544,7 @@ export class McpSignIn {
     const endpoint = secret?.revocationEndpoint || secret?.metadata?.revocation_endpoint || (secret && provider?.revocationEndpoint) || '';
     const token = secret?.refreshToken || secret?.accessToken || '';
     if (!endpoint || !token) return { localCleared: Boolean(record), revocation: 'none', revoked: false, ...(manageUrl ? { manageUrl } : {}) };
-    // Google drops every access the person gave Rex Desk's Google project when one token is revoked ("Revocation removes all
-    // OAuth 2.0 scopes previously granted to a project"), so revoking Drive would quietly end Gmail too. While another Google
-    // service on this computer still uses the same Google account (or an account Rex Desk could not name), its tokens here are
-    // removed but the access at Google is kept, and the person is told why. The last one to go revokes it.
+    // Revoking one Google token ends all of the project's access, so while another service uses the account only local tokens go.
     const sameAccount = other => !other.accountEmail || !record?.accountEmail || other.accountEmail.toLowerCase() === record.accountEmail.toLowerCase();
     const keptFor = provider?.brokered ? this.store.list(KIND).filter(other => other.status === 'connected' && other.url !== url && oauthProviderFor({ url: other.url })?.id === provider.id && sameAccount(other)) : [];
     if (keptFor.length) return { localCleared: Boolean(record), revocation: 'kept', revoked: false, keptFor: keptFor.map(other => other.name), ...(manageUrl ? { manageUrl } : {}) };
@@ -641,7 +567,6 @@ export class McpSignIn {
     return { ...base, accessToken: tokens.access_token, refreshToken: tokens.refresh_token || before.refreshToken || '', expiresAt: tokens.expires_in ? Date.now() + Number(tokens.expires_in) * 1000 : 0 };
   }
 
-  // ---- keeping it alive ----
   // One refresh at a time for a server: the refresh token is replaced each time, so two at once would lose the sign-in.
   refresh(url) {
     let running = this.refreshing.get(url);
@@ -657,7 +582,6 @@ export class McpSignIn {
     if (provider && !trustedProviderEndpoint(provider, 'token', secret.metadata?.token_endpoint)) return false;
     try {
       const tokens = await refreshAuthorization(secret.server, { metadata: secret.metadata, clientInformation: secret.client, refreshToken: secret.refreshToken, ...(secret.resource ? { resource: secret.resource } : {}), fetchFn: this.pinned(secret.metadata?.token_endpoint, 'token address', originOf(url)) });
-      // Signed out or signed in again while this ran: the old answer is dropped.
       if (this.store.get(KIND, record.id)?.sealed !== record.sealed) return false;
       const accountEmail = emailFromIdToken(tokens.id_token) || record.accountEmail || '';
       this.save(url, record.name, this.kept(secret, tokens, secret), 'connected', accountEmail);
@@ -673,7 +597,7 @@ export class McpSignIn {
   startTimer() { if (this.timer) return; this.timer = setInterval(() => void this.tick().catch(() => {}), TICK_MS); this.timer.unref?.(); void this.tick().catch(() => {}); }
   stop() { clearInterval(this.timer); this.timer = null; for (const url of [...this.waiting.keys()]) this.cancel(url); }
 
-  // A server's config with this computer's sign-in on it. Only the exact address the sign-in was made for gets the token.
+  // Only the exact address the sign-in was made for gets the token.
   async authorize(config) {
     const url = addressOf(config); let record = this.record(url);
     if (!record || record.status === 'expired') return config;
@@ -683,9 +607,7 @@ export class McpSignIn {
     const headers = Object.fromEntries(Object.entries(config.headers || {}).filter(([key]) => key.toLowerCase() !== 'authorization'));
     return { ...config, type: config.type || 'http', headers: { ...headers, Authorization: `Bearer ${secret.accessToken}` } };
   }
-  // Refused even with a renewed token: this sign-in is over, so the person is asked to sign in again.
   rejected(config) { const record = this.record(addressOf(config)); if (record) this.expire(record); }
-  // The server refused the token: try a fresh one. True when it is worth trying the server again.
   async refused(config) {
     const url = addressOf(config), record = this.record(url);
     if (!record || record.status === 'expired') return false;

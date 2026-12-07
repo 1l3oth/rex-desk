@@ -1,20 +1,13 @@
-// Local AI, light mode: an agent on a model on this computer talks to that model directly, not through Claude Code.
-// Claude Code sends every turn about 24,000 tokens of its own instructions and tools; a small model on an ordinary laptop
-// reads them for minutes and then loses its way among them. Here the model gets a short instruction (who it is, how to
-// answer), the recent chat, and only the Rex Desk tools that matter (the same ones, through Rex Desk's own tool server):
-// a reply in seconds, and it picks the right tool. Real coding work still goes to Claude Code (desk_background).
+// Light mode: Claude Code's ~24,000 tokens of instructions swamp a small local model, so it is driven directly with a short prompt.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
-// The tools a local agent is given: knowing the agents, chats and tasks, the shared memory, acting for the person, and
-// handing real work on. Anything else (files, shells, browsers) is Claude Code's job.
 export const LIGHT_TOOLS = ['desk_specialists', 'desk_memory', 'desk_memory_note', 'desk_tasks', 'desk_task', 'desk_rooms_all', 'desk_room_history',
   'desk_room_create', 'desk_room_say', 'desk_agent_say', 'desk_background', 'desk_learn_person', 'desk_report_to_orbit',
-  // The Market's skills (L434), found and loaded through Rex Desk; only skills, see call() below.
   'desk_find', 'desk_run'];
 const ROUNDS = 6, CONTEXT = 12288;
 
-// What a light local agent may do through the toolbox: desk_find searches skills only, desk_run loads only "skill:...".
+// desk_find searches skills only, desk_run loads only "skill:...".
 export function lightCall(name, args) {
   if (name === 'desk_find') return { args: { ...(args || {}), kind: 'skill' } };
   if (name === 'desk_run' && !String(args?.use || '').startsWith('skill:')) return { refused: 'Only skills can be loaded here (use "skill:name"). Other tools need an agent on Claude Code, Codex or Gemini.' };
@@ -22,8 +15,7 @@ export function lightCall(name, args) {
 }
 
 export class LocalRunner {
-  // options: run, model (local:server/model), local: { server, model }, system, history [{ role, content }], mcpUrl, token,
-  // event(kind, data), inbox(), signal.
+  // options: run, model, local { server, model }, system, history, mcpUrl, token, event(kind, data), inbox(), signal.
   constructor(options) { Object.assign(this, options); this.event ||= () => {}; this.controller = new AbortController(); }
   async interrupt() { this.controller.abort(); }
   close() { this.controller.abort(); }
@@ -37,9 +29,7 @@ export class LocalRunner {
     const list = tools.filter(tool => LIGHT_TOOLS.includes(tool.name)).map(tool => ({ type: 'function', function: { name: tool.name, description: String(tool.description || '').slice(0, 600), parameters: tool.inputSchema || { type: 'object', properties: {} } } }));
     const call = async (name, args) => {
       if (!LIGHT_TOOLS.includes(name)) return `There is no tool called ${name}.`;
-      // A small local model reads room messages and tracker text that anyone may have written, and its chat has no mode that
-      // asks first: through the toolbox it may only find and load skills, never call Rex Desk's other tools (computer
-      // control and the like) or the person's MCP tools.
+      // A small model reads room and tracker text anyone may write, so through the toolbox it may only find and load skills.
       const guarded = lightCall(name, args);
       if (guarded.refused) return guarded.refused;
       args = guarded.args;
@@ -51,12 +41,8 @@ export class LocalRunner {
 
   async start(prompt) {
     const signal = AbortSignal.any ? AbortSignal.any([this.controller.signal, ...(this.signal ? [this.signal] : [])]) : this.controller.signal;
-    // The newest message: the turn's own text when it is short (a spoken message, a job's outcome), else the person's last
-    // message (a first turn arrives wrapped in Rex Desk's long instructions, which are not for a small model).
-    // A resumed turn wraps the person's message in Rex Desk's lessons and reply style, which a small model takes for the
-    // question: when the message is inside the prompt, the message alone is sent.
-    // newMessage: the turn's own new message, handed over directly, so a silent turn (a scheduled message) is never answered
-    // with the person's earlier chat message in its place.
+    // A resumed turn wraps the person's message in long instructions a small model takes for the question: send the message alone.
+    // newMessage is handed over directly so a silent turn (a scheduled message) is not answered with the earlier chat message.
     const text = String(prompt || '').trim(), mine = String(this.lastPersonMessage || '').trim(), fresh = String(this.newMessage || '').trim();
     const input = fresh || (mine && text.includes(mine) ? mine : text.length <= 6000 ? text : (mine || text.slice(-2000)));
     const messages = [{ role: 'system', content: this.system }, ...(this.history || []),
@@ -70,7 +56,6 @@ export class LocalRunner {
       for (let round = 0; round < ROUNDS; round++) {
         if (signal.aborted) throw new Error('Local AI run interrupted.');
         const answer = await this.chat(messages, tools.list, signal, text => this.event('agent-text-partial', { text }));
-        // The model answered everything it was given so far (the prompt, and messages added between steps).
         this.event('prompt-accepted', {});
         used.input += answer.inputTokens || 0; used.output += answer.outputTokens || 0;
         if (answer.inputTokens) this.event('context', { used: answer.inputTokens, window: CONTEXT });
@@ -85,7 +70,6 @@ export class LocalRunner {
           this.event('agent-tool-result', { id, text: result.slice(0, 2000), failed: /^That did not work|^There is no tool/.test(result) });
           messages.push(this.server().kind === 'ollama' ? { role: 'tool', content: result, tool_name: item.name } : { role: 'tool', tool_call_id: id, content: result });
         }
-        // Messages the person sent meanwhile go in before the next step.
         const news = this.inbox?.() || ''; if (news) messages.push({ role: 'user', content: news });
       }
       this.event('agent-result', { result: said, subtype: 'success', tokens: { input: used.input, output: used.output, cacheRead: 0, cacheWrite: 0, cacheTtl: 0 }, steps: 1 });
@@ -94,8 +78,7 @@ export class LocalRunner {
   }
   server() { return this.local.server; }
 
-  // One call to the model. Ollama: its own chat API, which takes the context size (a small one: it loads in seconds and
-  // fits in memory) and streams the words. Another local server: the OpenAI-style API most of them speak.
+  // Ollama takes a small context size (loads in seconds, fits in memory); other local servers get the OpenAI-style API.
   async chat(messages, tools, signal, onText) {
     const server = this.server(), model = this.local.model, auth = server.apiKey ? { Authorization: `Bearer ${server.apiKey}` } : {};
     if (server.kind === 'ollama') {
@@ -124,9 +107,7 @@ export class LocalRunner {
       toolCalls: rawCalls.map(call => ({ id: call.id, name: call.function?.name, args: safeJson(call.function?.arguments) })) };
   }
 }
-// The chat a small model is given, without earlier tries at the question asked now and the replies to them. Asked again,
-// usually because the answer was wrong, a small model with tools repeats its own earlier reply word for word instead of
-// reading the report; without it, it answers from the report.
+// Earlier tries at the question asked now are dropped: a small model with tools repeats its old reply word for word.
 export function withoutRepeats(history, question) {
   const words = text => new Set(String(text).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
   const same = (left, right) => { const [small, large] = [words(left), words(right)].sort((a, b) => a.size - b.size); return small.size > 0 && [...small].filter(word => large.has(word)).length / small.size >= 0.8; };
@@ -139,9 +120,7 @@ export function withoutRepeats(history, question) {
 }
 const safeJson = text => { try { return typeof text === 'string' ? JSON.parse(text || '{}') : text || {}; } catch { return {}; } };
 
-// What a local agent is told: short, so a small model reads it in a moment and keeps it in mind.
-// report: true when the turn carries a code-made report of what Rex Desk holds right now (the runner puts it next to the
-// newest message): a small model answers from facts it is given far more reliably than it decides to look them up.
+// report: the turn carries a code-made report; a small model answers from given facts far more reliably than it looks them up.
 export function lightSystem({ name, about = '', person = '', voice = false, report = '', lean = '' }) {
   return [
     `You are ${name}, an assistant inside Rex Desk, running on a model on the person's own computer.${about ? ` ${about}` : ''}`,

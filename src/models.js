@@ -1,7 +1,5 @@
 import { resolveCommand } from './processes.js';
 
-// The models the signed-in Claude Code offers, asked from the agent SDK without sending any prompt. The SDK starts the CLI,
-// answers from its own model list, and is closed again; nothing is spent on a model turn.
 export async function fetchModels({ env = process.env, sdk, timeoutMs = 30000 } = {}) {
   const { query } = sdk || await import('@anthropic-ai/claude-agent-sdk');
   const controller = new AbortController();

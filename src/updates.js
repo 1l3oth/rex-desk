@@ -3,14 +3,11 @@ import { createHash, createPublicKey, verify } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, statfsSync } from 'node:fs';
 import os from 'node:os';
 
-// Free space an install needs on the drive of the temp folder: the installer unpacks there first. On a full drive the
-// 0.0.15 install wrote an empty node.exe and Rex Desk could not start.
+// Free space an install needs on the temp drive: on a full drive the 0.0.15 install wrote an empty node.exe.
 const INSTALL_ROOM = 500 * 1024 * 1024;
 export const freeSpace = folder => { try { const disk = statfsSync(folder); return Number(disk.bavail) * Number(disk.bsize); } catch { return Infinity; } };
-// The drive a folder is on, for messages: "C:" on Windows, the folder itself elsewhere.
 export const driveOf = folder => { const resolved = path.resolve(String(folder || '.')); return /^[a-z]:/i.test(resolved) ? resolved.slice(0, 2).toUpperCase() : resolved; };
 const mb = bytes => Math.max(0, Math.round(bytes / 1048576));
-// A full drive is the usual reason an update or a data move stops (ENOSPC), so it is said in plain words with how much is free.
 export function plainProblem(error, folder, free = freeSpace) {
   const message = String(error?.message || error || '');
   if (error?.code === 'ENOSPC' || /ENOSPC|no space left/i.test(message)) { const left = folder ? free(folder) : Infinity; return `The ${driveOf(folder)} drive is full${Number.isFinite(left) ? ` (${mb(left)} MB free)` : ''}. Free some space, then try again.`; }
@@ -18,14 +15,11 @@ export function plainProblem(error, folder, free = freeSpace) {
 }
 import { spawn } from 'node:child_process';
 
-// Installers are published with an Ed25519 signature made by the release key, which only the release workflow holds.
-// The app trusts only the public keys below, so an installer changed in the downloads bucket or on the way is refused.
-// Two keys are trusted: the first sealed the releases up to 0.2.1, the second seals the ones the release workflow publishes.
+// Installers carry an Ed25519 signature; only the public keys below are trusted (the first sealed releases up to 0.2.1).
 const releaseKeys = ['MCowBQYDK2VwAyEAJmCa3mqqjlD4lVjyGWHafrS3Sye2kdJDtyPJ1WndQtw=', 'MCowBQYDK2VwAyEA6MpHcyNjV9KlhtbrEsVhnAh+xCmlLoOXY0bJduoeXjk=']
   .map(key => createPublicKey(`-----BEGIN PUBLIC KEY-----
 ${key}
 -----END PUBLIC KEY-----`));
-// The downloads bucket behind an address Rex Desk owns, so the storage behind it can change without stranding installed apps.
 export const downloadsUrl = 'https://downloads.rexdesk.dev';
 // REX_UPDATE_CHANNEL=beta makes an installed app follow test releases; everyone else stays on stable.
 const manifestUrl = () => process.env.REX_UPDATE_MANIFEST || `${downloadsUrl}/${process.env.REX_UPDATE_CHANNEL || 'stable'}/latest.json`;
@@ -41,29 +35,21 @@ export function verifyInstaller(bytes, manifest, key = releaseKeys) {
   if (![key].flat().some(trusted => verify(null, bytes, trusted, Buffer.from(manifest.signature || '', 'base64')))) throw new Error('The downloaded update is not signed by the Rex Desk release key.');
 }
 
-// What each kind of computer downloads to update itself: Windows runs an installer, a Mac swaps in a packed copy of the app,
-// and Linux swaps in the new AppImage. The keys are Node's platform and processor names, and they name the entries under
-// "platforms" in latest.json. Suffixes are lower case: a file name is compared in lower case.
-// A Linux copy installed from the .deb has no entry: it lives in /usr and is updated by installing the newer .deb (apt,
-// or the company's own software tool), never by the app itself.
-// The file a person installs by hand when the Mac or Linux update did not take: its name ends with this, in latest.json's downloads.
+// Keys are Node's platform and processor names, as in latest.json "platforms"; suffixes are lower case.
+// A Linux copy installed from the .deb has no entry: it lives in /usr and updates by installing the newer .deb.
 export const manualDownloads = { 'darwin-arm64': '.dmg', 'linux-x64': '.appimage' };
-// A Mac app opened from its disk image, or from the read-only copy macOS makes of an app it has not moved yet (App
-// Translocation), cannot replace itself: it has to be moved into Applications first. Both are told by the app's own path.
+// A Mac app run from a disk image or App Translocation cannot replace itself: it must be moved into Applications first.
 export const macAppNeedsMove = app => /^\/Volumes\//.test(String(app || '')) || /\/AppTranslocation\//.test(String(app || ''));
 export const updaters = { 'win32-x64': '-setup.exe', 'darwin-arm64': '.app.tar.gz', 'linux-x64': '.appimage' };
-// The running AppImage file (its own launcher sets APPIMAGE). Without it, a Linux copy came from the .deb.
 export const appImageOf = (env = process.env) => String(env.APPIMAGE || '');
-// A Windows copy in Program Files came from the .msi: it is for every user and IT updates it with the newer .msi. The
-// per-user .exe installer must never run over it (it cannot write there, and would leave two copies).
+// A Program Files copy came from the .msi (IT updates it): the per-user .exe installer must never run over it.
 export const fromMsi = (executable, env = process.env) => {
   const file = path.win32.resolve(String(executable || '')).toLowerCase();
   return [env.ProgramFiles, env.ProgramW6432, env['ProgramFiles(x86)']].filter(Boolean).some(folder => file.startsWith(path.win32.resolve(folder).toLowerCase() + path.win32.sep));
 };
 
 const quoted = value => `'${String(value).replaceAll("'", `'\\''`)}'`;
-// The Mac helper: waits for the server to exit, closes the app, unpacks the new app beside the old one (same disk, so the
-// swap is a rename), and reopens Rex Desk. When anything fails the old app is put back and opened, so nobody is left without it.
+// If anything fails the old app is put back and opened, so nobody is left without it.
 export function macInstallScript({ serverPid, archive, app, log }) {
   return `#!/bin/sh
 exec >${quoted(log)} 2>&1
@@ -79,8 +65,7 @@ open "$APP"
 `;
 }
 
-// The Linux AppImage helper: waits for the server to exit, closes the app, puts the new AppImage beside the old one (same
-// folder, so the swap is one rename), and opens Rex Desk again. When anything fails the old AppImage stays and is opened.
+// If anything fails the old AppImage stays and is opened.
 export function appImageInstallScript({ serverPid, update, appImage, log }) {
   return `#!/bin/sh
 exec >${quoted(log)} 2>&1
@@ -93,7 +78,6 @@ nohup "$APP" >/dev/null 2>&1 &
 `;
 }
 
-// Only the installed desktop app updates itself; a source checkout updates through Git.
 export class Updates {
   constructor(dataDirectory, { fetcher = fetch, version = process.env.REX_DESK_VERSION, executable = process.env.REX_DESK_EXE, key = releaseKeys, platform = `${process.platform}-${process.arch}`, appImage = appImageOf(), msi = fromMsi } = {}) {
     // On Linux only an AppImage updates itself, and the file to swap is the AppImage, not the program inside its mount.
@@ -103,11 +87,7 @@ export class Updates {
     this.state = { supported: Boolean(version && executable && updaters[platform]), current: version || '', stage: 'Beta', checkedAt: '', available: null, ready: false, error: '', installFailed: null };
     this.state.installFailed = this.lastInstall();
   }
-  // The last install this copy started (install-update.json names its version). Still on an older version now means it did not
-  // take. Only what is known is said: the installer is gone, its launch failed (the server wrote the error), or it stopped
-  // and its own log line says why (the installer writes each step and its stop reason to install-update.log). No cause is guessed. A finished install (this
-  // copy is that version or newer) is forgotten.
-  // why: gone, not-started or not-installed, for the card to say it in the person's language; stopped: the installer's own reason.
+  // A started install still on an older version later did not take; only known causes are said, none guessed.
   lastInstall() {
     if (!this.state.supported) return null;
     const settingsFile = path.join(this.directory, 'install-update.json');
@@ -126,11 +106,8 @@ export class Updates {
     if (helper) return { version: String(settings.version), why: manual ? 'not-installed' : why, reason: stopped ? `The update stopped: ${stopped}` : 'The update did not install.', stopped, helper: this.platform.startsWith('darwin') ? 'mac' : 'linux', manual, installer: gone ? '' : installer, log: log.trim().split(/\r?\n/).slice(-6).join('\n') };
     return { version: String(settings.version), why, reason, stopped, installer: gone ? '' : installer, log: log.trim().split(/\r?\n/).slice(-6).join('\n') };
   }
-  // Writes one line to install-update.log from this server, so the log exists and says what happened even when the installer
-  // never runs (it was missing on a computer where antivirus stopped the update).
+  // Written from this server so the log exists even when the installer never runs (antivirus stopped it once).
   note(text) { try { mkdirSync(this.directory, { recursive: true }); appendFileSync(path.join(this.directory, 'install-update.log'), `${new Date().toISOString().slice(0, 19)} server: ${text}\r\n`); } catch { /* best effort */ } }
-  // problem: why updating cannot go on right now, in plain words (the drive is full, the last start could not move the data
-  // or get its port). The update card shows it instead of a bare "Cannot reach your computer".
   status() {
     const free = (this.freeSpace || freeSpace)(existsSync(this.directory) ? this.directory : path.dirname(this.directory));
     const disk = this.state.supported && free < INSTALL_ROOM ? `The ${driveOf(this.directory)} drive is almost full (${mb(free)} MB free). Rex Desk needs 500 MB to update. Free some space, then try again.` : '';
@@ -162,12 +139,11 @@ export class Updates {
     finally { this.checking = false; }
     return this.status();
   }
-  // Download once, verify, and keep it until the person restarts to install.
   async download(version, update) {
     const file = path.join(this.directory, `Rex-Desk-${String(version).replace(/[^0-9.]/g, '')}${updaters[this.platform]}`);
     if (this.file === file && this.state.ready) return;
     mkdirSync(this.directory, { recursive: true });
-    // Only the newest installer is kept: older ones are not needed and took hundreds of MB on a nearly full drive.
+    // Only the newest installer is kept: older ones took hundreds of MB on a nearly full drive.
     for (const name of readdirSync(this.directory)) if (/^Rex-Desk-.+-setup\.exe$|^Rex-Desk-.+\.app\.tar\.gz$|^Rex-Desk-.+\.appimage$/i.test(name) && path.join(this.directory, name) !== file) rmSync(path.join(this.directory, name), { force: true });
     let bytes = existsSync(file) ? readFileSync(file) : null;
     if (!bytes) {
@@ -175,7 +151,6 @@ export class Updates {
       if (free < need) throw new Error(`Not enough free space to download the update: ${mb(free)} MB free on the ${driveOf(this.directory)} drive, and it needs ${mb(need)} MB. Free some space and Rex Desk tries again by itself.`);
       const response = await this.fetcher(update.url, { redirect: 'follow', signal: AbortSignal.timeout(15 * 60000) });
       if (!response.ok) throw new Error(`Update download failed (${response.status}).`);
-      // Read in pieces so the update card can show how much has arrived (state.downloading), as it arrives.
       const total = Number(response.headers?.get?.('content-length')) || 0, parts = [];
       this.state.downloading = { version, received: 0, total };
       try {
@@ -189,15 +164,8 @@ export class Updates {
     try { verifyInstaller(bytes, update, this.key); } catch (error) { rmSync(file, { force: true }); throw error; }
     try { writeFileSync(file, bytes); } catch (error) { rmSync(file, { force: true }); throw new Error(plainProblem(error, this.directory, this.freeSpace || freeSpace)); } this.file = file; this.state.ready = true;
   }
-  // Windows: the signed-by-us NSIS installer runs by itself, nothing in between. It closes Rex Desk (its own pre-install step
-  // stops everything running from the install folder), installs over this copy, and reopens it (/R). /P shows its small
-  // progress window without asking anything.
-  // There used to be a PowerShell helper started through Task Scheduler (with Windows Explorer and a .cmd file as the
-  // fallback). Kaspersky took that for malware ("PDM:Exploit.Win32.Generic" on node.exe: a script written to disk and run
-  // with -ExecutionPolicy Bypass through a scheduled task) and blocked every update on that computer.
-  // This server starts the installer itself, detached, so it keeps running after this server ends.
-  // One install at a time, from the first request until this server ends: a second press (or the "when it finishes" timer)
-  // would share the request files and could start a second installer on the same folder. Only a failed start frees it.
+  // The installer is started detached by this server, never through a PowerShell/Task Scheduler helper (Kaspersky blocked it).
+  // One install at a time until this server ends: a second press would share the request files and start a second installer.
   async install() {
     if (this.installing) throw new Error('The update is already installing. Rex Desk restarts by itself when it is done.');
     this.installing = true;
@@ -205,7 +173,6 @@ export class Updates {
   }
   async startInstall() {
     if (!this.state.ready || !this.file) throw new Error('No checked update is ready yet.');
-    // The installer unpacks in the temp folder and writes into the app's folder: both drives need room.
     for (const folder of [os.tmpdir(), this.executable ? path.dirname(this.executable) : ''].filter(Boolean)) {
       const free = (this.freeSpace || freeSpace)(folder);
       if (free < INSTALL_ROOM) throw new Error(`Not enough free space to install the update: ${mb(free)} MB free on the ${driveOf(folder)} drive, and it needs 500 MB. Free some space, then press Update now again.`);
@@ -231,23 +198,16 @@ export class Updates {
       (this.spawner || spawn)('/bin/sh', [helper], { detached: true, stdio: 'ignore' }).unref();
       return 'helper';
     }
-    // Remembered for the next start: still on an older version then means the install did not take (see lastInstall).
     const folder = path.dirname(this.executable);
     writeFileSync(path.join(this.directory, 'install-update.json'), JSON.stringify({ version, installer: this.file, app: this.executable, at: new Date().toISOString() }));
     await this.launch(folder);
     return 'server';
   }
-  // Mac and Linux: remembered like on Windows, so the next start can tell when the helper kept the old copy. manual is the
-  // download a person installs by hand then (the disk image or the AppImage).
   remember(version, app) {
     const manual = this.state.available?.manual || '';
     writeFileSync(path.join(this.directory, 'install-update.json'), JSON.stringify({ version, installer: this.file, app, at: new Date().toISOString(), ...(manual ? { manual } : {}) }));
   }
-  // Shows the installer of an update that did not install, selected in a visible Explorer window (Finder or the file manager
-  // shows its folder), so the person can run it by hand. Resolves { opened: true } once the window's program started, or
-  // { opened: false, folder } when it could not, so the card can give the folder to open by hand. Explorer's /select takes the
-  // path in quotes as one word, so it is passed as written (windowsVerbatimArguments); a Windows file name cannot hold a quote,
-  // and one that somehow does is refused rather than passed on.
+  // Explorer's /select takes the path in quotes as one word (windowsVerbatimArguments); a name holding a quote is refused.
   reveal() {
     const file = this.state.installFailed?.installer || this.file || '', folder = path.resolve(this.directory);
     this.note('the person opened the installer folder to install by hand');
@@ -264,16 +224,12 @@ export class Updates {
       child.once('spawn', () => { child.unref(); resolve({ opened: true, file }); });
     });
   }
-  // Started detached and outside this server's console, with the command line written as is: NSIS reads /D= only as the
-  // last word, unquoted, even when the folder has spaces. Written as is, the installer's own path would lose its quotes and
-  // NSIS would read the rest of a path with spaces as options, so it is quoted by hand (argv0).
+  // NSIS reads /D= only as the last, unquoted word, so the installer path is quoted by hand (argv0).
   launch(folder) {
     return new Promise((resolve, reject) => {
       let child;
       const failed = error => { const reason = plainProblem(error, this.directory, this.freeSpace || freeSpace); this.note(`the installer did not start: ${reason}`); reject(new Error(`The installer did not start (${reason}). Press Install manually to run it yourself.`)); };
-      // It runs from the updates folder, never from Rex Desk's own folder (the server's working folder is inside payload, which
-      // the installer must rename: a program working in a folder keeps it from being renamed). REX_INSTALL_LOG tells the
-      // installer where to write its steps (desktop/src-tauri/windows/hooks.nsh).
+      // Runs from the updates folder: a program working in Rex Desk's own folder keeps it from being renamed.
       try { child = (this.spawner || spawn)(this.file, ['/P', '/R', `/D=${folder}`], { cwd: this.directory, env: { ...process.env, REX_INSTALL_LOG: path.join(this.directory, 'install-update.log') }, detached: true, stdio: 'ignore', windowsHide: false, windowsVerbatimArguments: true, argv0: `"${this.file}"` }); }
       catch (error) { failed(error); return; }
       child.once('error', failed);

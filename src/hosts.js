@@ -5,13 +5,8 @@ import { randomBytes } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-// Rex Desk's side of an agent that runs in its own process (src/agent-host.js). It has the same face as an in-process
-// runner (start, interrupt), so the coordinator treats both alike. It reads the agent's journal from where it left off,
-// so after a restart it can attach to an agent that kept working, and nothing the agent did in between is lost.
 const HOST_SCRIPT = fileURLToPath(new URL('./agent-host.js', import.meta.url));
-
-// Only what an agent needs is copied: the app's code and its packages, never a checkout's .git, worktrees, .local logs or
-// build output (a copy run from a dev folder once took 7 GB and filled drive C:). Dev-only packages and caches stay behind too.
+// Copy only the app's code and packages, never .git, worktrees or build output (a dev-folder copy once took 7 GB).
 const APP_PARTS = new Set(['src', 'public', 'node_modules', 'package.json']);
 const NEVER = new Set(['.git', '.cache', '.vite', '.parcel-cache', '.turbo', '.next', 'worktrees', '.local', 'dist', 'target', 'build', 'coverage']);
 export function runtimeSkip(appRoot) {
@@ -26,7 +21,6 @@ export function runtimeSkip(appRoot) {
     return NEVER.has(parts.at(-1));
   };
 }
-// The node folder: only its files (node.exe and its DLLs), not npm or other folders a system Node.js keeps beside it.
 const nodeSkip = from => source => path.dirname(source) !== from || statSync(source).isDirectory();
 const sizeOf = (folder, skip) => {
   let bytes = 0;
@@ -39,12 +33,7 @@ const sizeOf = (folder, skip) => {
 };
 export const RUNTIME_RESERVE = 5 * 2 ** 30;
 
-// Agents keep working through an update. On Windows the installer closes everything that runs from the install folder (it
-// cannot replace a running program), so agents run from a private copy of this version (its Node.js and Rex Desk's code)
-// kept beside the data. The update leaves them running, and the new server attaches to them as after any restart.
-// One copy per version; older ones are removed once no agent uses them. Returns { node, script, cwd } once the copy is ready.
-// When the copy would leave less than 5 GB free on that drive it is not made: agents keep running from the app's own
-// folder, and onLowSpace gets a plain message for the person.
+// Windows cannot replace a running program, so agents run from a private copy of this version; skipped under 5 GB free.
 export async function prepareRuntime(directory, { version = process.env.REX_DESK_VERSION, execPath = process.execPath, appRoot = path.resolve(path.dirname(HOST_SCRIPT), '..'), platform = process.platform, free, reserve = RUNTIME_RESERVE, onLowSpace = () => {} } = {}) {
   if (!version || platform !== 'win32' || !/^[\w.-]+$/.test(version)) return null;
   doing('agents: preparing their copy of Rex Desk');
@@ -70,12 +59,9 @@ export async function prepareRuntime(directory, { version = process.env.REX_DESK
   return paths;
 }
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
-// What crosses into the host process: plain data only. Callbacks stay here and travel as journal entries and HTTP calls.
 const PLAIN = ['run', 'cwd', 'projectDirectory', 'token', 'sourcePath', 'mcpUrl', 'model', 'agentEnv', 'javaEnv', 'artifactDirectory', 'uploadsDirectory', 'extraMcp', 'remote', 'guard', 'gateway'];
 
 export class HostRunner {
-  // options: the coordinator's runner options (event, ask, inbox, run…). onState: saves { pid, port, key, journal, offset, asks } on the run.
-  // runtime: { node, script, cwd } of the private copy (prepareRuntime), so an update does not stop the agent.
   constructor(options, { directory, onState, spawner = spawn, node = process.execPath, pollMs = 250, sdkModule = '', runtime = null }) {
     Object.assign(this, { options, directory, onState, spawner, node: runtime?.node || node, script: runtime?.script || HOST_SCRIPT, cwd: runtime?.cwd || path.dirname(HOST_SCRIPT), outside: Boolean(runtime), pollMs, sdkModule, state: null, stopped: false, detached: false });
   }
@@ -89,11 +75,9 @@ export class HostRunner {
     writeFileSync(specFile, JSON.stringify({ key, journal, stateFile, prompt, options, ...(this.sdkModule ? { sdkModule: this.sdkModule } : {}) }), { mode: 0o600 });
     const child = this.spawner(this.node, [this.script, specFile], { detached: true, stdio: 'ignore', windowsHide: true, cwd: this.cwd });
     child.unref?.();
-    // outside: the agent runs from the private copy, so an update can install while it works.
     this.save({ pid: child.pid, port: 0, key, journal, stateFile, offset: 0, asks: [], ...(this.outside ? { outside: true } : {}) });
     return this.follow();
   }
-  // A Rex Desk that restarted picks up an agent that kept working. Questions it was waiting on are asked again.
   attach(state) {
     this.state = { asks: [], ...state };
     for (const open of this.state.asks) this.answer(open.id, open.request);
@@ -120,13 +104,11 @@ export class HostRunner {
   follow() {
     return new Promise((resolve, reject) => {
       let buffer = '', quiet = 0, inboxAt = 0;
-      // Hand-overs still on their way to the process. The reply's end waits for them, so one the process refuses (its reply had
-      // just ended) goes back with its tickets before the turn counts anything as sent.
+      // The reply's end waits for hand-overs still on their way; one the process refuses goes back with its tickets.
       const sending = new Set();
       const finish = (fn, value) => { clearInterval(this.timer); this.timer = null; void Promise.allSettled([...sending]).then(() => { this.cleanup(); fn(value); }); };
       const handOver = (news, handover) => {
         const sent = this.post('/inbox', { text: news, handover })
-          // Taken into its inbox: the agent reads it, or it comes back unread before the end, so the clean end may count it.
           .then(() => { if (handover) this.options.event?.('handover-delivered', { handover }); },
             error => { if (!/timeout|aborted/i.test(String(error?.name || '') + error?.message)) this.options.requeue?.(news, handover); })
           .finally(() => sending.delete(sent));
@@ -135,9 +117,7 @@ export class HostRunner {
       const read = () => {
         if (this.detached) { clearInterval(this.timer); return; }
         try {
-          // New messages for the agent go over as they come, the way an in-process agent picks them up between steps.
-          // A message the process refuses (its reply just ended) or cannot take goes back to the run's queue, for the next turn.
-          // Each goes with its handover (its tickets and queue entries), which comes back with it if it is refused or left unread.
+          // A message the process refuses or cannot take goes back to the run's queue with its handover for the next turn.
           if (Date.now() - inboxAt > 1000) { inboxAt = Date.now(); const got = this.options.inbox?.({ withId: true }), news = typeof got === 'string' ? got : got?.text || '', handover = typeof got === 'string' ? null : got?.handover ?? null; if (news) handOver(news, handover); }
           const size = existsSync(this.state.journal) ? statSync(this.state.journal).size : 0;
           if (size > this.state.offset) {
@@ -150,7 +130,6 @@ export class HostRunner {
               if (!line.trim()) continue;
               const entry = JSON.parse(line);
               if (entry.type === 'event') this.options.event(entry.kind, entry.data);
-              // Unread messages come back one by one with their handovers, so their own tickets wait again (an older process sends text only).
               else if (entry.type === 'unread') { if (Array.isArray(entry.items)) for (const item of entry.items) this.options.requeue?.(item.text, item.handover ?? null); else this.options.requeue?.(entry.text); }
               else if (entry.type === 'ask' && !(this.state.asks || []).some(item => item.id === entry.id)) { this.save({ asks: [...(this.state.asks || []), { id: entry.id, request: entry.request }] }); this.answer(entry.id, entry.request); }
               else if (entry.type === 'done') { this.save({ offset }); return finish(resolve, { status: 'completed' }); }
@@ -166,8 +145,7 @@ export class HostRunner {
     });
   }
   cleanup() { for (const file of [this.state?.journal, this.state?.stateFile]) { try { if (file) unlinkSync(file); } catch { /* gone */ } } }
-  // Stop asks the agent to stop. If it does not answer (stuck in a long tool call) or is still running 15 s later, its process
-  // ends, so it never keeps working after the person pressed Stop.
+  // If the agent does not answer Stop (stuck in a long tool call) within 15 s, its process ends.
   async interrupt() {
     this.stopped = true;
     const asked = await this.post('/stop').then(() => true, () => false), pid = Number(this.state?.pid);
@@ -179,7 +157,6 @@ export class HostRunner {
     };
     if (asked) setTimeout(end, 15000).unref(); else end();
   }
-  // Rex Desk is closing (a restart or an update): stop reading, and leave the agent working.
   detach() { this.detached = true; clearInterval(this.timer); this.timer = null; }
   close() {}
 }

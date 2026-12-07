@@ -1,16 +1,10 @@
-// The private https address of this Rex Desk on the person's Tailscale network (https://<computer>.<tailnet>.ts.net), made
-// with "tailscale serve" in the background. A phone's browser only lets a page use the microphone over https, so voice on the
-// phone needs it. Private only: never Funnel, so nothing is on the public internet.
-// How serve works (tailscale.com/kb/1242/tailscale-serve, kb/1312/serve, kb/1153/enabling-https): it needs the person
-// signed in, MagicDNS and HTTPS certificates on in the tailnet; "tailscale serve --bg --https=<port> <target>" keeps
-// running until "tailscale serve --https=<port> off" (the same flags, target optional) turns that one entry off.
+// Private https address via tailscale serve (never Funnel): a phone's browser allows the microphone only over https.
 // Rex Desk only ever turns off the entry it made itself, and never one it did not make.
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
 const WINDOWS_CLI = 'C:\\Program Files\\Tailscale\\tailscale.exe';
 export const tailscaleCommand = () => process.platform === 'win32' && existsSync(WINDOWS_CLI) ? WINDOWS_CLI : 'tailscale';
-// Runs the tailscale command and resolves { code, stdout, stderr, missing, timedOut }; never rejects.
 export const runTailscale = (args, { timeout = 10000 } = {}) => new Promise(resolve => {
   execFile(tailscaleCommand(), args, { windowsHide: true, timeout, killSignal: 'SIGKILL' }, (error, stdout, stderr) => resolve({
     code: error ? (typeof error.code === 'number' ? error.code : 1) : 0, stdout: String(stdout || ''), stderr: String(stderr || ''),
@@ -31,7 +25,6 @@ const proxyTo = (entry, port) => /^http:\/\/(127\.0\.0\.1|localhost):(\d+)\/?$/.
 export const consentLink = text => (String(text).match(/https:\/\/(?:login\.)?tailscale\.com\/[^\s"']+/) || [])[0] || '';
 
 export class PhoneHttps {
-  // store: Rex Desk's store (remembers the entry it made); port: this server's real port; run: the tailscale command (tests pass a fake).
   constructor({ store, port, run = runTailscale, onAddress = () => {} }) {
     this.store = store; this.port = port; this.run = run; this.onAddress = onAddress;
     this.state = { state: 'unknown' };
@@ -55,7 +48,6 @@ export class PhoneHttps {
     const result = await this.run(['serve', 'status', '--json']);
     try { return JSON.parse(result.stdout || '{}') || {}; } catch { return {}; }
   }
-  // Reads where things stand (read only) and keeps it for the Devices page.
   async check() {
     const port = this.port();
     let next = await this.status();
@@ -76,7 +68,6 @@ export class PhoneHttps {
     this.onAddress(next.state === 'on' ? next.url : '');
     return this.view();
   }
-  // The one button: makes the private https address for this Rex Desk in the background.
   async create() {
     if (this.busy) return this.view();
     this.busy = true;
@@ -103,7 +94,6 @@ export class PhoneHttps {
       return this.view();
     } finally { this.busy = false; }
   }
-  // Turns off only the entry Rex Desk made, and only while it still points at this Rex Desk.
   async remove() {
     const made = this.made();
     if (!made) return this.check();

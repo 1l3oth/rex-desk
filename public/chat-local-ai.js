@@ -1,11 +1,7 @@
 import { askConfirm } from './confirm.js';
 import { t } from './i18n.js';
 import { skeletonHtml } from './chat-skeleton.js';
-// Settings, Local AI: models that run on this computer instead of Claude. Ollama downloads and runs them (from its own
-// library or from Hugging Face); any other local server that speaks the OpenAI API can be added by its address.
-// An agent uses one by picking it in its model list, where it shows as "on this computer".
 
-// A few good starting points, smallest first, with roughly how much memory each needs to run.
 const SUGGESTED = [
   ['qwen3:4b', t('Qwen3 4B'), t('About 3 GB. Runs on most laptops; fine for small jobs.')],
   ['qwen3:8b', t('Qwen3 8B'), t('About 5 GB. A good first choice with 16 GB of memory.')],
@@ -73,7 +69,6 @@ export function localAiHtml({ esc }, state) {
     ${form}`;
 }
 
-// Returns true when the click was one of Local AI's buttons.
 export async function localAiClick(ctx, state, target, draw) {
   const { api, toast } = ctx;
   const reload = async () => { await loadLocalAi(ctx, state); draw(); };
@@ -116,14 +111,12 @@ export async function localAiClick(ctx, state, target, draw) {
   return false;
 }
 
-// While a model downloads, its progress refreshes every 2 seconds (only while Local AI is the open section).
 function follow(ctx, state, draw) {
   if (state.localFollow) return;
   state.localFollow = setInterval(async () => {
     if (state.section !== 'localai' || !document.querySelector('.settings-pop')) { clearInterval(state.localFollow); state.localFollow = null; return; }
     await loadLocalAi(ctx, state);
     const busy = (state.localAi?.pulls || []).some(item => item.state === 'downloading');
-    // Typing in a box is not interrupted by the refresh.
     if (!document.activeElement?.matches?.('[data-la-name],[data-la-hf],[data-la-add]')) draw();
     if (!busy) { clearInterval(state.localFollow); state.localFollow = null; }
   }, 2000);

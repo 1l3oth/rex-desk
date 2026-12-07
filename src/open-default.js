@@ -1,8 +1,6 @@
 import { spawn } from 'node:child_process';
 
-// Open a file in the program the system uses for it, or a web address in the browser, without a shell. On Windows "cmd /c start"
-// read & and | in a file name or address as commands (a file named a&calc&.txt ran calc), so the path goes straight to Explorer as one
-// quoted argument (Windows file names cannot hold a quote), and an address goes to the system's own link handler, encoded.
+// No shell: "cmd /c start" reads & and | in names as commands, so the path goes to Explorer as one quoted argument.
 export function openCommand(target, { platform = process.platform, url = false } = {}) {
   const value = String(target || '');
   if (!value) throw new Error('Nothing to open.');

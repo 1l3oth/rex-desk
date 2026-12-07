@@ -2,12 +2,7 @@ import { spawn } from 'node:child_process';
 import os from 'node:os';
 import { nativeProgram } from './native.js';
 
-// Keeps the computer from going to sleep while Rex Desk has a reason to stay reachable: an agent is working,
-// or the person turned on connecting from other devices. The screen may still lock and turn off.
-// A small helper process holds the request and lets go when it ends or when this server is gone,
-// so a crashed server never leaves the computer awake for good.
-// On Windows the helper is the app's own program (native.js), never PowerShell: PowerShell compiling kernel32 calls runs
-// in the background on its own, and company antivirus treats that as an attack. A run from a checkout has no program.
+// Windows helper is the app's own program, never PowerShell: antivirus treats its background kernel32 compiling as an attack.
 export function awakeCommand(platform = process.platform, ownerPid = process.pid, program = nativeProgram(process.env, platform)) {
   if (platform === 'win32') return program ? [program, ['--rex-awake', String(Number(ownerPid))]] : null;
   if (platform === 'darwin') return ['caffeinate', ['-i', '-w', String(ownerPid)]];
@@ -34,11 +29,7 @@ export class Awake {
   }
 }
 
-// Keeps the server's memory in RAM. When the computer runs short of memory for a while (a local model loading, a
-// browser, a big build), Windows moves an idle server's memory to the page file; on a hard drive, reading it back
-// takes minutes, and all that time the window is black and no agent can reply, even after the memory is free again.
-// A hard minimum working set (set once from a helper; it holds after the helper ends) tells Windows not to take the
-// server's memory below that size. Normal users may set it. Not Windows, or a run without the app's program: nothing to do.
+// Hard minimum working set: otherwise Windows pages an idle server out and reading it back from a hard drive takes minutes.
 export function keepInMemoryCommand(platform = process.platform, ownerPid = process.pid, bytes = Math.min(384 * 1024 * 1024, Math.floor(os.totalmem() / 8)), program = nativeProgram(process.env, platform)) {
   if (platform !== 'win32' || !program) return null;
   return [program, ['--rex-memory', String(Number(ownerPid)), String(Math.floor(bytes))]];

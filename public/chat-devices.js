@@ -1,7 +1,4 @@
 import { t, locale } from './i18n.js';
-// Devices: the person's computers, each the workspace of its own agents, and their phone. They share the chats over Tailscale
-// (and over Turso when every computer uses the same database). A computer that is off only takes its own agents offline.
-// The page is a short settings list: Phone (one switch), Computers, and everything else folded under Advanced.
 export const ICON = {
   laptop: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>',
   phone: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg>',
@@ -30,8 +27,6 @@ export function devicesStage(ctx) {
   return { title: t('Devices'), meta: devices.peers.length ? t`${on} of ${devices.peers.length + 1} computers on` : t`${on} of ${devices.peers.length + 1} computer on`, top: true,
     feed: `<div class="page dv">${phoneRelayCard(ctx)}${computers}${advanced}</div>` };
 }
-// The private https address for the phone (the phone's microphone only works over https): one button makes it with Tailscale,
-// and each thing still missing gets one sentence, the Tailscale page that fixes it, and Check again.
 let httpsAsked = false;
 export function httpsHtml(ctx, https = {}) {
   const { esc } = ctx, state = https.state || 'unknown';
@@ -50,13 +45,10 @@ export function httpsHtml(ctx, https = {}) {
   const link = /^https:\/\/([a-z0-9-]+\.)*tailscale\.com\//i.test(https.link || '') ? `<a class="btn small" href="${esc(https.link)}" target="_blank" rel="noopener">${text[1]}</a>` : '';
   return `<div class="dv-https"><span class="dv-warn">${text[0]}</span>${link}<button class="btn small" data-action="dev-https-check"${https.busy ? ' disabled' : ''}>${t`Check again`}</button></div>`;
 }
-// A phone that asks to come in through the relay: its code, to check against the one the phone shows, with Deny and Approve.
-// Used here and in Needs you.
 export function phoneAskHtml(ctx, item) {
   const { esc } = ctx, code = String(item.code || '');
   return `<div class="dv-ask"><div class="dv-ask-text"><b>${t`${esc(item.name)} wants to open your desk`}</b><small>${t`Approve only if the phone shows this same code.`}</small></div><span class="dv-code" aria-label="${t`Code`}">${esc(code.slice(0, 3))} ${esc(code.slice(3))}</span><div class="dv-ask-act"><button class="btn small" data-action="dev-phone-deny" data-device="${esc(item.id)}">${t`Deny`}</button><button class="btn small primary" data-action="dev-phone-approve" data-device="${esc(item.id)}" data-code="${esc(code)}">${t`Approve`}</button></div></div>`;
 }
-// Your phone, through your Rex Desk account: it opens the desk from anywhere, with no Tailscale. One switch; a new phone needs your OK here.
 function phoneRelayCard(ctx) {
   const { esc, ui } = ctx, relay = ui.snap.phones; if (!relay) return '';
   const state = { online: ['good', t('Connected. Open the link below on your phone.')], connecting: ['warn', t('Connecting')], offline: ['warn', relay.problem?.reason === 'unreachable' ? t('Cannot reach the Rex Desk server, trying again') : relay.problem?.detail ? t`Could not connect (${relay.problem.detail}), trying again` : t('Not reachable, trying again')], 'signed-out': ['off', t('Sign in to your Rex Desk account first')], 'not-paid': ['off', t('Your plan does not include this. Upgrade on rexdesk.app.')], replaced: ['off', t('Rex Desk on another computer took over this connection')] }[relay.state];
@@ -74,7 +66,6 @@ function phoneRelayCard(ctx) {
 export async function devicesAction(ctx, action, target) {
   const { api, toast, refresh } = ctx, value = id => document.getElementById(id)?.value || '';
   const post = data => api('/peers', { method: 'POST', data });
-  // One click hands phone setup to Rex Agent, who follows the rex-setup-phone skill (checks, does what it can, guides the rest).
   if (action === 'dev-ask-phone') { await ctx.askMain(t('Help me set up Rex Desk on my phone. Follow the rex-setup-phone skill: check what is already set up, do what you can for me, and walk me through the rest in plain words with no terminal, then test it end to end before telling me it works.')); return; }
   if (action === 'dev-rename') { await post({ action: 'rename', name: value('dev-name') }); toast(t('Renamed.')); }
   else if (action === 'dev-remote') await post({ action: 'remote', on: target.checked });
@@ -97,7 +88,6 @@ export async function devicesAction(ctx, action, target) {
   }
   await refresh();
 }
-// The small naming dialog: the question, a name field filled with the computer's own name, then Not now and Save.
 export function nameComputer(ctx) {
   return new Promise(resolve => {
     const back = document.createElement('div'), self = ctx.ui.snap?.devices?.self || {};
@@ -118,9 +108,7 @@ export function nameComputer(ctx) {
     document.body.append(back); const box = back.querySelector('input'); box.focus(); box.select();
   });
 }
-// The name saves when you leave the field or press Enter.
 export function initDevices(ctx) {
-  // A computer with no name yet (L122): Devices asks for one in a small dialog first, then opens as usual.
   document.addEventListener('click', event => {
     const button = event.target.closest?.('[data-open="devices"]'); if (!button || ctx.ui.snap?.devices?.self?.named !== false || document.querySelector('.newpc-back')) return;
     event.preventDefault(); event.stopPropagation();

@@ -1,5 +1,3 @@
-// Worktrees are removed once their branch is merged and nothing in them is unsaved. Used by the desk on a timer (only the
-// work folder's own worktrees) and by scripts/tidy-worktrees.mjs (the loose sibling folders made before the work folder).
 import { execFile } from 'node:child_process';
 import { safeRemoveWorktree } from './link-guard.js';
 import { existsSync, statSync, rmSync, openSync, closeSync, realpathSync } from 'node:fs';
@@ -17,11 +15,9 @@ export async function worktreeList(repository) {
     else if (item && line.startsWith('branch ')) item.branch = line.slice(7).replace(/^refs\/heads\//, '');
     else if (item && line.startsWith('HEAD ')) item.head = line.slice(5);
   }
-  return items.slice(1); // the first is the project folder itself
+  return items.slice(1);
 }
-// Whether a worktree can go: its branch is merged into base (and has moved past where it started, so a fresh worktree with
-// no work yet stays) and nothing is uncommitted, untracked or ignored: ignored files (.env, local data, build output) are
-// never in git, so removing the folder would lose them for good.
+// Ignored files (.env, local data, build output) are never in git, so removing the folder would lose them for good.
 export async function canRemove(directory, base) {
   if (!existsSync(directory)) return { ok: false, reason: 'the folder is missing' };
   const dirty = await git(directory, ['status', '--porcelain', '--ignored', '--untracked-files=all']).catch(() => null);
@@ -37,15 +33,12 @@ export async function canRemove(directory, base) {
   const merged = await git(directory, ['merge-base', '--is-ancestor', head, base]).then(() => true, () => false);
   return merged ? { ok: true } : { ok: false, reason: `branch not merged into ${base}` };
 }
-// git worktree remove follows a node_modules junction and deletes the packages it points to: the link guard takes every link
-// that leaves the worktree out first, anywhere in it, and refuses when one is still there.
+// git worktree remove follows a node_modules junction and deletes the packages it points to: links go first, and it refuses if one remains.
 export async function removeWorktree(repository, directory) {
   await safeRemoveWorktree(repository, directory);
 }
-// Removes the merged, clean worktrees among `candidates` (worktreeList items); returns what went and what stayed, with why.
-// `keep` is asked before the Git checks and again under the lock right before removal, so it must read the live state each time.
-// The lock closes the race with an agent starting: the desk marks a run live before it waits for the lock (see waitUnlocked),
-// and cleanup takes the lock before its last live check, so one of the two always sees the other.
+// keep is asked before the Git checks and again under the lock, so it must read the live state each time.
+// The desk marks a run live before waiting for the lock and cleanup takes the lock before its last live check, so one sees the other.
 export async function removeMerged(repository, candidates, { base = 'origin/master', keep = () => false, dryRun = false } = {}) {
   const removed = [], kept = [], busy = 'an agent is still working in it';
   for (const item of candidates) {
@@ -62,8 +55,7 @@ export async function removeMerged(repository, candidates, { base = 'origin/mast
   }
   return { removed, kept };
 }
-// While a worktree is being removed a marker sits beside it (<folder>.removing, outside the worktree so Git never sees it).
-// A marker older than 15 minutes is left from a crash and is cleared.
+// A <folder>.removing marker sits beside a worktree being removed (outside it, so Git never sees it); over 15 minutes old is a crash leftover.
 export const lockFile = directory => `${path.resolve(directory)}.removing`;
 const STALE_LOCK_MS = 15 * 60000;
 export function takeLock(directory) {
@@ -71,21 +63,16 @@ export function takeLock(directory) {
   try { if (Date.now() - statSync(file).mtimeMs > STALE_LOCK_MS) rmSync(file, { force: true }); } catch { /* no marker */ }
   try { closeSync(openSync(file, 'wx')); return () => rmSync(file, { force: true }); } catch { return null; }
 }
-// The locked worktree that holds `folder` (the folder itself or one above it), or ''.
 export function lockedFolder(folder) {
   for (let current = path.resolve(folder); ;) {
     if (existsSync(lockFile(current))) return current;
     const parent = path.dirname(current); if (parent === current) return ''; current = parent;
   }
 }
-// An agent about to start in these folders waits while one is being removed; afterwards the folder is either still there
-// or gone, and the caller falls back to another folder.
 export async function waitUnlocked(folders, { timeoutMs = STALE_LOCK_MS, everyMs = 250 } = {}) {
   const until = Date.now() + timeoutMs;
   while (folders.some(folder => folder && lockedFolder(folder)) && Date.now() < until) await new Promise(resolve => setTimeout(resolve, everyMs));
 }
-// The folders agents work in or worked in lately: every live run or chat, and any run touched in the last `idleMs`, keeps its
-// worktree, cwd and project folder. A worktree is a candidate for removal only once it has been idle that long.
 export const IDLE_MS = 10 * 60000;
 export function busyFolders(runs, { live = () => false, now = Date.now(), idleMs = IDLE_MS } = {}) {
   const ended = ['done', 'failed', 'stopped', 'canceled'];
@@ -94,8 +81,7 @@ export function busyFolders(runs, { live = () => false, now = Date.now(), idleMs
     .flatMap(run => [run.worktree, run.cwd, run.projectPath]).filter(Boolean).map(folder => realPath(folder).toLowerCase());
 }
 export const usedBy = (busy, item) => { const folder = realPath(item.path).toLowerCase(); return busy.some(other => other === folder || inside(folder, other)); };
-// The same folder can be written two ways on Windows (a short 8.3 name like RUNNER~1, or the long one git prints), so paths
-// are compared in their real long form; the part that does not exist yet is kept as it is.
+// Windows writes a folder two ways (8.3 RUNNER~1 or long), so paths are compared in real long form.
 export function realPath(folder) {
   const full = path.resolve(folder);
   for (let base = full, rest = ''; ;) {

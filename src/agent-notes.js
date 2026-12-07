@@ -1,7 +1,3 @@
-// Each agent's soul (who it is; changes need the person's OK) and memory (its own notebook it writes and tidies), L49.
-// Kept as database records, one per agent per kind, with a history row for every change, so they sync through the cloud to
-// every computer like agents and tasks do (loose files did not, L44). Rex Agent's stay on each computer (store.js isPrivate).
-// The agent sees and edits them as Markdown; the card can export them as SOUL.md and MEMORY.md.
 import { randomUUID } from 'node:crypto';
 import { brainOf } from './shadow-clone.js';
 
@@ -19,10 +15,9 @@ export const looksSecret = text => SECRET.some(pattern => pattern.test(String(te
 
 export class AgentNotes {
   constructor(desk) { this.desk = desk; this.store = desk.store; }
-  // A Shadow Clone has no soul or memory of its own: it reads and writes its original's (one brain, L199).
+  // A Shadow Clone reads and writes its original's soul and memory.
   key(agentId, kind) { if (!NOTE_KINDS.includes(kind)) throw new Error('Pick soul or memory.'); return `${brainOf(this.store, agentId)}:${kind}`; }
   agent(agentId) { agentId = brainOf(this.store, agentId); if (agentId === 'main') { this.desk.specialists.ensureMain(); return this.store.get('specialist', 'main') || { id: 'main', name: 'Rex Agent' }; } return this.desk.specialists.get(agentId); }
-  // The first soul is the agent's card as it is: what it is for, the person's rules, what it is still unsure about.
   seed(agent) {
     return [`# ${agent.name}`, agent.purpose ? `## What I am for\n${agent.purpose}` : '', agent.projectSlug ? `## My project\n${agent.projectSlug}` : '',
       agent.rules ? `## Rules from the person\n${agent.rules}` : '', agent.unsure?.length ? `## Still unsure\n${agent.unsure.map(item => `- ${item}`).join('\n')}` : ''].filter(Boolean).join('\n\n');
@@ -56,7 +51,6 @@ export class AgentNotes {
     const item = this.store.get('agentnotehist', historyId); if (!item || item.agentId !== agentId || item.kind !== kind) throw new Error('That earlier version is gone.');
     return this.put(agentId, kind, item.text, { by, why: `Put back the version from ${item.at || 'before'}` });
   }
-  // The agent's notebook: add a note, replace one section (a "## Heading" and what follows it), or rewrite all of it to tidy.
   writeMemory(agentId, { action = 'add', text = '', section = '' } = {}, by = '') {
     const current = this.text(agentId, 'memory'), body = String(text || '').trim();
     if (!body && action !== 'rewrite') throw new Error('Write what to keep.');
@@ -70,7 +64,6 @@ export class AgentNotes {
     } else next = `${current}\n${body.startsWith('-') || body.startsWith('#') ? body : `- ${body}`}`.trim();
     return this.put(agentId, 'memory', next, { by, why: action });
   }
-  // An agent may only propose a new soul: it waits on the card (and a question in the chat) for the person's yes.
   propose(agentId, text, reason = '', by = '') {
     const value = this.check(text), current = this.get(agentId, 'soul');
     if (value === current.text) throw new Error('That is the soul as it is now.');
@@ -82,7 +75,6 @@ export class AgentNotes {
     const { pending, ...rest } = current; this.store.put('agentnote', current.id, rest);
     return accept ? this.put(agentId, 'soul', pending.text, { by: pending.by || by, why: `Accepted by the person${pending.reason ? `: ${pending.reason}` : ''}` }) : rest;
   }
-  // An agent deleted: its soul, memory and their history go too, here and in the cloud.
   remove(agentId) {
     if (this.store.get('specialist', agentId)?.shadowOf) return; // a clone going away never takes its original's memory with it
     for (const kind of NOTE_KINDS) { const id = this.key(agentId, kind); if (this.store.get('agentnote', id)) this.store.delete('agentnote', id); for (const item of this.history(agentId, kind)) this.store.delete('agentnotehist', item.id); }
@@ -92,7 +84,6 @@ export class AgentNotes {
     const soul = this.store.get('agentnote', this.key(agentId, 'soul')), memory = this.store.get('agentnote', this.key(agentId, 'memory'));
     return { soulAt: soul?.at || '', soulPending: Boolean(soul?.pending), memoryAt: memory?.at || '', memoryBytes: Buffer.byteLength(memory?.text || '') };
   }
-  // What the agent reads at the start of a session, after a fresh start or handoff, and again whenever it changed.
   contextText(agentId) {
     if (!agentId) return '';
     let soul = ''; try { soul = this.text(agentId, 'soul'); } catch { return ''; }

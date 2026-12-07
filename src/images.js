@@ -58,7 +58,6 @@ export function taskFileUrls(task) {
     .map(item => typeof item === 'string' ? item : item?.url).filter(Boolean));
 }
 const mediaLimit = 500 * 1024 * 1024, downloads = new Map();
-// Image and video attachments of a stored task, downloaded once into the cache and streamed from disk so the viewer can seek.
 export async function cachedTaskMedia(store, taskId, address, { fetcher = fetch } = {}) {
   const task = store.get('task', taskId);
   if (!task) throw new Error('Task not found.');

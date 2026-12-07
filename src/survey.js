@@ -1,5 +1,3 @@
-// The welcome questions (age range, where the person heard about Rex Desk). An answer is kept on this computer until the
-// account service has it, and the service says when an account owes an answer for the current round.
 export function createSurvey({ store: current, token: signIn, base, fetcher = fetch }) {
   const call = (token, route, options = {}) => fetcher(`${base}/v1/survey${route}`, { ...options, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, signal: AbortSignal.timeout(15000) });
   let sending = null;
@@ -22,8 +20,6 @@ export function createSurvey({ store: current, token: signIn, base, fetcher = fe
       return false;
     }
   })().finally(() => { sending = null; });
-  // Should the window ask now? Never when nobody is signed in, an answer is still waiting to go, the service cannot say, or
-  // the person skipped this round.
   const status = async () => {
     await send();
     const store = current(), token = signIn(), waiting = store?.get('survey', 'main');

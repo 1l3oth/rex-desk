@@ -1,5 +1,3 @@
-// What was worked on in a date range, one card per issue: its QA number, tracker status and link, and for every run
-// the branch, each commit message, and the pull request. Commits are read from the repository with git log.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -8,7 +6,6 @@ const prCommits = async (directory, url) => JSON.parse((await exec('gh', ['pr', 
   .map(commit => ({ hash: commit.oid.slice(0, 9), at: commit.committedDate, subject: commit.messageHeadline }));
 const gitLog = async (directory, range) => (await exec('git', ['-C', directory, 'log', '--no-merges', '--format=%H%x09%aI%x09%s', range], { windowsHide: true, timeout: 20000, maxBuffer: 8 << 20 })).stdout;
 
-// Monday of this week to today, in local time, as YYYY-MM-DD.
 export function thisWeek(today = new Date()) {
   const local = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   const monday = new Date(today); monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));

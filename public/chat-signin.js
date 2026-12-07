@@ -1,15 +1,10 @@
 import { t, languagePicker } from './i18n.js';
 import { esc } from './html.js';
-// Sign in to Rex Desk. With the account service on (the real app): the Rex Desk account signs in first in the browser
-// (Google, GitHub, or a 6-digit email code; a new person gets an account on the way), then the workspace passphrase opens,
-// sets up or restores this person's workspace. Without it (tests, scripts): email and passphrase, as before.
 import { windowBar } from '/win-bar.js';
-// In the desktop app the sign-in page has the window bar too, so the window can be moved, minimized and closed.
 windowBar();
 const root = document.getElementById('signin');
 const TABS = [['signin', t('Sign in')], ['create', t('New account')], ['cloud', t('Bring back from backup')]];
 const state = { auth: null, tab: '', error: '', email: '', scene: undefined, account: '', offline: false, switching: false, provider: '', authUrl: '' };
-// What a phone's sign-out could not finish (chat-webpush.js signOutPhone), said once on the sign-in page.
 let phoneNote = '';
 try { const left = sessionStorage.getItem('rex-signout-note'); if (left) { sessionStorage.removeItem('rex-signout-note'); phoneNote = `<p class="si-note warn" role="status">${esc(left)}</p>`; } } catch { /* private mode */ }
 const ICON = {
@@ -19,9 +14,7 @@ const ICON = {
   github: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.4-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.6.3-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5a3.9 3.9 0 0 1 1-2.7c-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7a3.9 3.9 0 0 1 1 2.7c0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg>',
 };
 
-// The server answers within about 20 seconds with { waiting: true } while the browser sign-in is open; ask again until it is done.
-// A single long request is cut off by a Mac's webview after about a minute ("Load failed"), which used to show an error and open
-// the browser again. A dropped connection is asked again a few times before it counts as a failure.
+// The server answers in about 20 s with { waiting: true }; ask again, since a Mac webview cuts one long request at about a minute.
 async function waitForBrowserSignIn(path, waiting) {
   for (let misses = 0; waiting(); ) {
     try { const answer = await post(path, {}); if (!answer.waiting) return answer; misses = 0; }
@@ -39,7 +32,6 @@ async function post(path, data) {
 
 function draw() { (state.auth.requireAccount ? drawAccount : drawLocal)(); }
 
-// The front door of the real app. Step 1: sign in with the Rex Desk account. Step 2: the passphrase for its workspace.
 function drawAccount() {
   const auth = state.auth, account = auth.account, known = auth.workspaces.filter(item => item.claimed);
   const secret = (label, name = 'passphrase', complete = 'current-password') => `<label class="st-field"><span>${label}</span><input name="${name}" type="password" autocomplete="${complete}" minlength="8" required></label>`;
@@ -97,14 +89,12 @@ function drawLocal() {
   const email = (value = '') => `<label class="st-field"><span>${t`Email`}</span><input name="email" type="email" autocomplete="username" required value="${esc(value)}"></label>`;
   const secret = (label, name = 'passphrase', complete = 'current-password') => `<label class="st-field"><span>${label}</span><input name="${name}" type="password" autocomplete="${complete}" minlength="8" required></label>`;
   const stay = `<label class="st-check"><input type="checkbox" name="staySignedIn" checked><span><b>${t`Stay signed in on this computer`}</b></span></label>`;
-  // A reinstall, a cleared data folder or a new computer: the account and everything in it come back from the cloud backup.
   const back = `<p class="si-note">${t`Reinstalled Rex Desk, or your chats are gone? ${`<button type="button" class="si-link" data-tab="cloud">${t`Bring back from backup`}</button>`} brings back your agents, chats, pictures and settings.`}</p>`;
   const forms = {
     signin: `${unclaimed ? `<p class="si-note warn">${t`This computer has a desk from before accounts. Sign in with your email and a new password (8 or more letters or numbers) to make it yours. The first person to do this becomes the owner of this computer.`}</p><input type="hidden" name="claimId" value="${esc(unclaimed.id)}">` : ''}
       ${known.length ? `<div class="si-known">${known.map(item => `<button type="button" class="si-account" data-email="${esc(item.email)}"><span class="si-avatar">${esc(item.email[0].toUpperCase())}</span><span><b>${esc(item.email)}</b><small>${item.role === 'superadmin' ? t('Owner') : t('Member')}</small></span></button>`).join('')}</div>` : ''}
       ${email(state.email || (known.length === 1 ? known[0].email : ''))}${secret(t('Password'))}${stay}<button class="btn primary si-submit" type="submit">${t`Sign in`}</button>${back}`,
     create: `${email(state.email)}${secret(t('Password'), 'passphrase', 'new-password')}${secret(t('Type it again'), 'repeat', 'new-password')}${stay}<p class="si-note">${t`${auth.workspaces.length ? t('Your account gets its own desk: tasks, keys and history stay apart from other accounts on this computer.') : t('The first account on this computer becomes its owner.')} If you forget your password, Rex Desk cannot get it back.`}</p><button class="btn primary si-submit" type="submit">${t`Create account`}</button>${back}`,
-    // The Rex Desk account's browser sign-in finds the backup, so no database address or key is ever typed.
     cloud: `<p class="si-note">${t`Open your account from its cloud backup (Settings, Backup and updates): after a reinstall, after this computer's data was cleared, or on a new computer. Your agents, chats, pictures and settings come back.`}</p>${state.account === 'found' ? `<p class="si-note"><b>${t`Found the backup of your Rex Desk account.`}</b> ${t`Now enter the email and password you used for it.`}</p><input type="hidden" name="account" value="1">` : `<button type="button" class="btn primary si-submit" data-account ${state.account ? 'disabled' : ''}>${state.account ? t('Waiting for you to sign in in the browser…') : t('Sign in with Rex Desk to find my backup')}</button>`}${email(state.email)}${secret(t('Password'))}${stay}<button class="btn primary si-submit" type="submit">${t`Open my account`}</button>`,
   };
   root.innerHTML = `<section class="si-card" aria-labelledby="si-title"><div class="si-brand"><img src="/favicon.svg" alt="" width="28" height="28"><h1 id="si-title">${t`Rex Desk`}</h1></div><div class="si-lang">${languagePicker(t('Language'))}</div>${phoneNote}
@@ -115,7 +105,6 @@ function drawLocal() {
   mountScene();
 }
 
-// The 3D desk sits behind the centred card; without WebGL the page stays flat and the card still reads.
 function mountScene() {
   if (state.scene !== undefined) return;
   state.scene = null;
@@ -169,7 +158,6 @@ root.addEventListener('submit', async event => {
   } catch (error) {
     // No copy of the account here yet: go straight to the restore, with the email kept.
     if (mode === 'signin' && !state.auth.requireAccount && /no account for that email on this computer/i.test(error.message)) state.tab = 'cloud';
-    // The account sign-in ended meanwhile (the app restarted): back to step 1.
     if (/sign in with rex desk first/i.test(error.message)) state.auth.account = null;
     state.error = error.message; draw();
   }

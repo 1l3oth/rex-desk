@@ -1,8 +1,5 @@
 import { t, locale } from './i18n.js';
 import { cloneTagHtml } from './chat-shadow.js';
-// The Lanes and Tree views of the Tasks page (L127), and the pieces list on a task page.
-// Lanes: each agent's line in the order agents read it (snap.lanes, from the server): Now, Next, Later. The person orders it like a
-// manager: Do now, Do next, drag inside a line, drag to another agent's line. Tree: every task with its pieces (subtasks) under it.
 const STATUS_TONE = { in_progress: 'working', in_review: 'warn', blocked: 'bad', done: 'good' };
 const STATUS_WORD = () => ({ in_progress: t('In progress'), in_review: t('In review'), todo: t('To do'), blocked: t('Blocked'), backlog: t('Backlog'), done: t('Done') });
 const VIEWS = ['list', 'lanes', 'tree'];
@@ -10,7 +7,6 @@ const KEY = 'rex-tasks-view';
 export const tasksView = ui => { if (VIEWS.includes(ui.taskView)) return ui.taskView; try { const saved = localStorage.getItem(KEY); return VIEWS.includes(saved) ? saved : 'list'; } catch { return 'list'; } };
 const saveView = view => { try { localStorage.setItem(KEY, view); } catch { /* private window */ } };
 
-// The List / Lanes / Tree switch at the top of the page.
 export function viewSwitch(ctx) {
   const view = tasksView(ctx.ui), labels = { list: t('List'), lanes: t('Lanes'), tree: t('Tree') };
   return `<div class="tv-switch" role="tablist" aria-label="${t`How to show tasks`}">${VIEWS.map(id => `<button type="button" role="tab" aria-selected="${view === id}" class="${view === id ? 'on' : ''}" data-action="tasks-view" data-view="${id}">${labels[id]}</button>`).join('')}</div>`;
@@ -18,14 +14,12 @@ export function viewSwitch(ctx) {
 
 const agentsById = ui => new Map([[ 'main', ui.snap.mainAgent || { id: 'main', name: 'Rex Agent', kind: 'main' } ], ...(ui.snap.specialists || []).map(agent => [agent.id, agent])]);
 const face = (ctx, agent) => agent ? `<span class="tv-face" title="${ctx.esc(agent.name)}">${ctx.avatar(agent.kind === 'main' ? { name: 'Rex Agent', size: 'xs' } : { name: agent.name, agent, size: 'xs' })}</span>` : '<span class="tv-face none"></span>';
-// An agent that ended its turn on a CI run or a background job it is waiting for (L432): the card says so until it is woken.
 const waitWord = task => (task.waitingOn?.kind === 'ci' ? t('Waiting on CI') : t('Waiting on a background job'));
 const status = (ctx, task) => (task.waitingOn && task.status !== 'done'
   ? `<span class="tv-stat working" title="${ctx.esc(task.waitingOn.label || '')}">${ctx.esc(waitWord(task))}</span>`
   : `<span class="tv-stat ${STATUS_TONE[task.status] || ''}">${ctx.esc(task.statusName || STATUS_WORD()[task.status] || task.status || '')}</span>`);
 const piecesOf = (all, task) => all.filter(item => item.parentTaskId === task.id).sort((a, b) => (Number(String(a.taskNumber).replace(/^L/, '')) || 0) - (Number(String(b.taskNumber).replace(/^L/, '')) || 0));
 const doneCount = list => list.filter(item => item.status === 'done').length;
-// The playbook step dots of one task (snap.taskSteps: [steps, current index, done]), the same steps the island and task page draw.
 export function stepDots(ctx, task) {
   const info = ctx.ui.snap.taskSteps?.[task.id]; if (!info) return '<span class="tv-steps none"></span>';
   const [total, index, done] = info, label = done ? t('Done') : index >= 0 ? t`Step ${index + 1} of ${total}` : t('Not on a step yet.');
@@ -33,7 +27,6 @@ export function stepDots(ctx, task) {
   return `<span class="tv-steps" role="img" aria-label="${ctx.esc(label)}" title="${ctx.esc(label)}">${Array.from({ length: total }, (_, i) => dot(i)).join('')}</span>`;
 }
 
-// The status chips over Lanes and Tree, plus Show done and Backlog (n).
 const CHIPS = () => [['', t('All')], ['in_progress', t('In progress')], ['todo', t('To do')], ['in_review', t('In review')], ['blocked', t('Blocked')]];
 export function chipsHtml(ctx, local) {
   const { ui } = ctx, pick = ui.tvStatus || '', backlog = local.filter(task => task.status === 'backlog').length;
@@ -43,7 +36,6 @@ export function chipsHtml(ctx, local) {
 }
 const matches = (ui, task) => !ui.tvStatus || task.status === ui.tvStatus;
 
-// ---------- Lanes ----------
 function laneCard(ctx, task, { all, agent, index, lane }) {
   const { esc, ui } = ctx, pieces = piecesOf(all, task), parent = task.parentTaskId && all.find(item => item.id === task.parentTaskId);
   const running = task.status === 'in_progress';
@@ -67,14 +59,12 @@ export function lanesHtml(ctx, local) {
     return `<section class="tv-lane" data-lane-drop="${esc(id)}"><div class="tv-who">${face(ctx, agent)}<span><b>${esc(agent?.name || t('Unknown agent'))}</b><small>${esc(line)}</small></span></div>
       <div class="tv-strip">${list.map((task, index) => laneCard(ctx, task, { all: local, agent, index, lane: id })).join('')}</div></section>`;
   };
-  // Backlog and tasks in nobody's line: shown when Backlog is on. Drag one onto an agent's line to give it a place.
   const loose = local.filter(task => task.status !== 'done' && (task.status === 'backlog' || !task.assignee));
   const looseRow = ui.tvBacklog && loose.length ? `<section class="tv-lane tv-loose"><div class="tv-who"><span class="tv-face none"></span><span><b>${t`Not in a line`}</b><small>${t`Drag one onto an agent's line`}</small></span></div><div class="tv-strip">${loose.map((task, index) => laneCard(ctx, task, { all: local, agent: agents.get(task.assignee), index, lane: '' })).join('')}</div></section>` : '';
   if (!ids.length && !looseRow) return `<div class="empty tv-empty"><h2>${t`No agent has work in its line`}</h2><p>${t`Give a task an agent (on the task, or in List) and it shows here as that agent's line: what it does now, next and later.`}</p></div>`;
   return `<div class="tv-lanes"><div class="tv-lhead" aria-hidden="true"><span>${t`Agent`}</span><span>${t`Now`}</span><span>${t`Next`}</span><span>${t`Later`}</span></div>${ids.map(row).join('')}${looseRow}</div>`;
 }
 
-// ---------- Tree ----------
 function treeRow(ctx, task, { all, depth, number, folded, agents, current = '', unlink = false, lanes = {} }) {
   const { esc } = ctx, pieces = piecesOf(all, task), open = pieces.length && !folded.has(task.id);
   const fold = pieces.length ? `<button type="button" class="tv-fold" data-action="tv-fold" data-id="${esc(task.id)}" aria-expanded="${Boolean(open)}" aria-label="${open ? t('Fold') : t('Unfold')}"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="${open ? 'M4 6l4 4 4-4' : 'M6 4l4 4-4 4'}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : '<span class="tv-fold"></span>';
@@ -87,7 +77,6 @@ export function treeHtml(ctx, local) {
   const ids = new Set(local.map(task => task.id));
   const shownRoot = task => (task.status !== 'done' || ui.tvDone) && (task.status !== 'backlog' || ui.tvBacklog) && matches(ui, task);
   const roots = local.filter(task => !task.parentTaskId || !ids.has(task.parentTaskId)).filter(shownRoot);
-  // Roots in line order: agent by agent as in Lanes, then tasks in nobody's line, newest last.
   const place = new Map(); let at = 0;
   for (const id of Object.keys(lanes).sort((a, b) => (a === 'main' ? -1 : b === 'main' ? 1 : String(agents.get(a)?.name || '').localeCompare(String(agents.get(b)?.name || ''))))) for (const taskId of lanes[id]) place.set(taskId, at++);
   roots.sort((a, b) => (place.get(a.id) ?? 1e9) - (place.get(b.id) ?? 1e9) || String(a.createdAt).localeCompare(String(b.createdAt)));
@@ -95,7 +84,6 @@ export function treeHtml(ctx, local) {
   return `<p class="tv-hint">${t`Fold a branch with the arrow. Click any task to jump to it in Lanes.`}</p><div class="tv-tree" role="tree">${roots.map((task, index) => treeRow(ctx, task, { all: local, depth: 0, number: index + 1, folded, agents, lanes })).join('')}</div>`;
 }
 
-// The pieces list on a task page: its subtasks as tree rows, under the step bar.
 export function piecesHtml(ctx, task, local) {
   const pieces = piecesOf(local, task), agents = agentsById(ctx.ui), folded = new Set(ctx.ui.tvFolded || []);
   const head = pieces.length ? t`Pieces of this task (${doneCount(pieces)} of ${pieces.length} done)` : t('Pieces of this task');
@@ -104,7 +92,6 @@ export function piecesHtml(ctx, task, local) {
     <form class="lt-inline" data-lt-sub-add><input name="title" type="text" maxlength="200" placeholder="${t`Add a piece…`}" autocomplete="off" aria-label="${t`Add a piece`}"></form></section>`;
 }
 
-// Where a task stands in its agent's line, with Do now, Do next and Move to, on its own page.
 export function lineBoxHtml(ctx, task) {
   const { ui, esc } = ctx, lane = ui.snap.lanes?.[task.assignee] || [], index = lane.indexOf(task.id);
   if (!task.assignee || index < 0) return '';
@@ -112,7 +99,6 @@ export function lineBoxHtml(ctx, task) {
   return `<div class="lt-line"><span>${t`In ${esc(agent?.name || '')}'s line`}: <b>${esc(where)}</b></span>${index > 0 && task.status !== 'in_progress' ? `<span class="tv-acts"><button type="button" class="btn small" data-action="lane-next" data-id="${esc(task.id)}">${t`Do next`}</button><button type="button" class="btn small" data-action="lane-now" data-id="${esc(task.id)}">${t`Do now`}</button></span>` : ''}</div>`;
 }
 
-// One place that asks the server to reorder: Do now, Do next, a place (drag) or a move to another agent's line.
 export async function laneMove(ctx, id, data) {
   try { await ctx.api(`/local-tasks/${encodeURIComponent(id)}/lane`, { method: 'POST', data }); await ctx.refresh({ full: true }); return true; }
   catch (error) { ctx.toast(error.message, true); await ctx.refresh({ full: true }); return false; }
@@ -134,10 +120,7 @@ export function wireLanes(ctx) {
     }
     else if (action === 'lane-now' || action === 'lane-next') { event.stopPropagation(); void laneMove(ctx, target.dataset.id, { action: action === 'lane-now' ? 'now' : 'next' }); }
   }, true);
-  // The card's title is a button: Tab reaches it and Enter opens the task page.
-  // The task page's History stays open or closed across refreshes.
   document.addEventListener('toggle', event => { const box = event.target; if (!box?.dataset?.history) return; ui.historyOpen = { ...ui.historyOpen, [box.dataset.history]: box.open }; }, true);
-  // Drag a card inside its line to set its place, or onto another agent's line to move it there.
   let dragged = null;
   document.addEventListener('dragstart', event => { const card = event.target.closest?.('[data-lane-task]'); if (!card) return; dragged = card.dataset.laneTask; card.classList.add('dragging'); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', dragged); });
   document.addEventListener('dragend', event => { event.target.closest?.('[data-lane-task]')?.classList.remove('dragging'); document.querySelectorAll('.tv-drop').forEach(item => item.classList.remove('tv-drop')); dragged = null; });

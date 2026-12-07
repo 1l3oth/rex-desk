@@ -45,7 +45,6 @@ export function validateFlowRuntime(value) {
   result.defaultProfile = result.profiles.some(profile => profile.id === value.defaultProfile) ? value.defaultProfile : result.profiles[0].id;
   return result;
 }
-// Reads only the product-switch codes, never credentials, so Settings can show which product a seed starts.
 export function seedProduct(seedPath) {
   const file = path.join(seedPath || '', userConfig);
   if (!seedPath || !existsSync(file)) return null;
@@ -96,7 +95,6 @@ export function seedFlowWorktree(repository, worktree, profileId) {
     };
     visit(from, to);
   }
-  // The product switch is written only into this worktree's copy; the seed checkout keeps its own configuration.
   const target = path.resolve(worktree, userConfig);
   if (!target.startsWith(path.resolve(worktree) + path.sep)) throw new Error('Runtime configuration must stay inside the worktree.');
   if (!existsSync(target)) throw new Error(`The seed folder ${seed} has no ${userConfig}. Choose a Flow checkout with local JEX configuration.`);

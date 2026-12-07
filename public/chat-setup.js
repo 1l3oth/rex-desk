@@ -1,21 +1,17 @@
 import { t } from './i18n.js';
-// Set up Rex Desk: a short checklist at the top of Rex Agent's chat that walks a new person from nothing (no account, no AI,
-// no project) to a working team. Each step ticks itself from what Rex Desk already knows; none is asked of the person.
-// It hides once every step is done, or when the person closes it, and /setup (in the Help list) opens it again.
 const HIDDEN = 'rexdesk.setup.hidden', OPEN = 'rexdesk.setup.open';
 const TICK = '<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8.5 3.2 3L13 4.5"/></svg>';
 const CHEVRON = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>';
 const read = key => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
 const write = (key, on) => { try { on ? localStorage.setItem(key, '1') : localStorage.removeItem(key); } catch {} };
 
-// What Rex Agent is asked when the person presses "Do it for me". Prompts for the agent, so they stay in English.
+// Prompts for the agent stay in English.
 const ASK = {
   work: 'Help me add my work to Rex Desk. Ask me whether it is a code project (a folder on this computer or a GitHub link) or other work, like writing or marketing. Add the project, or make a named workspace for the other work, yourself.',
   agent: 'Create my first agent for the work I added. Ask me what it should help with, pick a short name, and create it yourself.',
   task: 'Give my first agent a small first task that fits its work, so I can see how it works, and show me its report when it is done.',
 };
 
-// The steps, each with whether it is done, one line of how, and what "Do it for me" does (an existing app action, or a message to Rex Agent).
 export function setupSteps(snap = {}, ui = {}) {
   const agents = (snap.specialists || []).filter(agent => agent.kind !== 'main' && !agent.demo);
   const main = (snap.runs || []).some(run => run.role === 'coordinator' && run.main && !run.roomAgent && run.computer === snap.computer);
@@ -36,7 +32,6 @@ export function setupSteps(snap = {}, ui = {}) {
   ];
 }
 
-// The checklist bar; empty when it is hidden or every step is done (unless it was opened again from /setup).
 export function setupHtml({ ui, esc }) {
   if (!ui.snap) return '';
   const steps = setupSteps(ui.snap, ui), done = steps.filter(step => step.done).length, all = done === steps.length;
@@ -56,8 +51,6 @@ export function setupHtml({ ui, esc }) {
     ${open ? `<ol class="su-list">${steps.map(row).join('')}</ol>` : ''}</section>`;
 }
 
-// The checklist's own buttons. Returns true when the click was one of them; app actions it reuses (account-open, accounts,
-// new-room) are handled by the app as usual.
 export async function setupClick(ctx, action, target, { sendMain, settings, redraw }) {
   const { ui } = ctx;
   if (action === 'setup-toggle') { const open = !(read(OPEN) || ui.setupShown); write(OPEN, open); if (!open) ui.setupShown = false; redraw(); return true; }
@@ -67,5 +60,4 @@ export async function setupClick(ctx, action, target, { sendMain, settings, redr
   if (action === 'setup-ask') { const text = ASK[target.dataset.step]; if (text) await sendMain(text); return true; }
   return false;
 }
-// /setup: opens the list again, even when everything is done.
 export function showSetup(ctx) { write(HIDDEN, false); write(OPEN, true); ctx.ui.setupShown = true; }

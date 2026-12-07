@@ -2,10 +2,8 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { slug, git } from './processes.js';
 
-// Readable by default: rex-desk/fix/download-button-blank-preview. The worker names the branch in English once it understands the issue.
 export const defaultBranchPattern = '{prefix}/{type}/{title}';
 export const branchTypes = ['fix', 'feature', 'refactor', 'chore', 'docs'];
-// Until the worker names it, a title that has no Latin words (Korean, Japanese) uses the tracker's own issue number.
 export function provisionalTitle(task) {
   const words = String(task.title || '').normalize('NFKD').match(/[a-zA-Z][a-zA-Z0-9]*/g) || [];
   return words.length >= 2 ? words.slice(0, 8).join(' ') : `issue ${task.taskNumber || task.externalId || ''}`.trim();
@@ -23,7 +21,6 @@ export function issueBranch(pattern, { prefix = 'rex-desk', type = 'fix', title 
   }
   return branch;
 }
-// Concurrent runs and earlier work keep their names: a taken name gets -2, -3, and so on.
 export async function uniqueBranch(repositoryPath, branch, { worktreeRoot, taken = [] } = {}) {
   for (let index = 1; index < 100; index++) {
     const candidate = index === 1 ? branch : `${branch}-${index}`;

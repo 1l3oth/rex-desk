@@ -20,7 +20,6 @@ export class Evidence {
   }
   directory(runId) { const directory = path.join(this.store.media('artifacts'), runId); mkdirSync(directory, { recursive: true }); return directory; }
   attach(runId, file, title, type, metadata = {}) {
-    // Evidence belongs to the task the run works on, so each task shows its own evidence.
     let run = null; try { run = this.getRun(runId); } catch { run = null; }
     const artifact = { id: randomUUID(), runId, file: path.basename(file), title, type, createdAt: now(), ...(run?.taskId ? { taskId: run.taskId } : {}), ...metadata };
     this.store.put('artifact', artifact.id, artifact); return artifact;
@@ -53,7 +52,6 @@ export class Evidence {
     }
     this.previews.delete(runId);
     const { chromium } = await import('playwright');
-    // The Chromium agents use (Settings, Agents, Browser for agents), downloaded the first time after the person says yes.
     let launch;
     try { launch = await this.chromiumFor(runId); } catch (error) { stopTree(process.child); throw error; }
     if (launch.off) { stopTree(process.child); throw new Error(launch.off); }
@@ -73,8 +71,7 @@ export class Evidence {
     await page.goto(resume?.url && resume.url.startsWith(baseUrl) ? resume.url : baseUrl + repository.browserPath, { waitUntil: 'domcontentloaded', timeout: 30000 });
     return session;
   }
-  // Which Chromium a recording starts: the one Rex Desk downloads (asked first) when Chromium is the browser for agents.
-  // With Obscura chosen, a Chromium already on this computer (Playwright's own) still records; without one, the agent is told.
+  // With Obscura chosen, a Chromium already on this computer (Playwright's) still records; without one, the agent is told.
   async chromiumFor(runId) {
     const browsers = this.agentBrowser?.(); if (!browsers) return {};
     const choice = browsers.choice();
@@ -85,7 +82,6 @@ export class Evidence {
     try { if (existsSync(chromium.executablePath())) return {}; } catch { /* none */ }
     return { off: 'Recorded proof needs Chromium, and the browser for agents is Obscura. Use the Obscura browser tools through desk_find (no video), or tell the person in one line that Settings, Agents, Browser for agents can be set to Chromium.' };
   }
-  // Each run waits in the shared queue on its own, and its journal says when it waits.
   turn(runId) { return { holder: `run-${runId}`, label: `recording for run ${runId}`, maxWaitMs: 10 * 60000, onWait: note => this.emit(runId, 'browser-waiting', { note }) }; }
   async proofPrint(runId) { const run = this.getRun(runId); return run.worktree ? fingerprint(run.worktree) : ''; }
   // Desktop runs record the app's own window; its profile, logs, updater, and protocol handlers stay isolated per run.
@@ -110,7 +106,6 @@ export class Evidence {
     const { page } = session;
     this.emit(runId, 'browser-action', { action, selector, url, value: action === 'fill' ? '[input hidden from journal]' : value });
     switch (action) {
-      // open starts the run own preview and lands on it; there is nothing left to do here.
       case 'open': break;
       case 'navigate': {
         const target = new URL(url || '/', session.electron ? page.url() : session.baseUrl);
@@ -120,8 +115,7 @@ export class Evidence {
       case 'click': await page.locator(selector).click({ timeout: 15000 }); break;
       case 'fill': {
         const accounts = this.store.testAccounts(), account = accountForSite(accounts, page.url()), typed = String(value || '');
-        // A saved sign-in belongs to one test server. Typing it into the live service signs real customers' site in with
-        // it, and it fails there anyway, so Rex Desk refuses instead of sending those credentials to production.
+        // A saved sign-in belongs to one test server: never send those credentials to the live service.
         const site = siteEnvironment(page.url());
         const placeholder = /\{\{test\.(username|password)\}\}/.test(typed);
         if (site.environment === 'production' && placeholder)
@@ -162,7 +156,6 @@ export class Evidence {
     const hide = text => secrets.reduce((value, secret) => value.replaceAll(secret, '[test password]').replaceAll(encodeURIComponent(secret), '[test password]'), String(text));
     return { url: hide(page.url()), title: hide(await page.title()), text: hide((await page.locator('body').innerText()).slice(0, 14000)), controls };
   }
-  // After a quiet minute, save the clip and close the browser; the next action reopens the same page in a new clip.
   armIdle(runId) {
     clearTimeout(this.idleTimers.get(runId));
     this.idleTimers.set(runId, setTimeout(() => {

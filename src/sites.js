@@ -1,5 +1,4 @@
-// Which environment a web address belongs to. The host lists mirror Flow's own getServerModeByHost, so Rex Desk
-// calls exactly the sites production that the product itself calls production, and treats the rest as test servers.
+// Host lists mirror Flow's getServerModeByHost, so production means what the product itself calls production.
 const testHosts = ['develop.flow.team', 'staging.flow.team', 'release.flow.team', 'hotfix.flow.team',
   'develop.morningmate.com', 'staging.morningmate.com', 'release.morningmate.com', 'hotfix.morningmate.com',
   'morningmate.info', 'flowdev.info', 'flowteam.info', 'flowtest.info'];
@@ -18,7 +17,6 @@ export function siteEnvironment(address) {
   // A customer's own subdomain such as seco.flow.team is still the live service holding that customer's real data.
   return { ...site, environment: match ? 'production' : 'unknown' };
 }
-// The sign-in saved for a site: the closest host match, then the entry saved for any site.
 export function accountForSite(accounts, address) {
   let host = '';
   try { host = new URL(String(address || '')).hostname.toLowerCase(); } catch {}
@@ -28,8 +26,7 @@ export function accountForSite(accounts, address) {
 }
 // Only a status that says the fix shipped puts it on production; "Development Completed" means it is on a test server.
 export const releasedToProduction = status => /releas|deploy|shipped|live|production|배포|출시|운영/i.test(String(status || ''));
-// The servers each product runs on, in the order a QA check should try them. The development server comes first
-// because the saved test account is an account there; a server that does not load is skipped for the next one.
+// A QA check tries development first (the saved test account lives there); a server that does not load is skipped.
 const environments = {
   Flow: [['development', 'https://flowdev.info'], ['development', 'https://develop.flow.team'], ['staging', 'https://staging.flow.team'],
     ['release', 'https://release.flow.team'], ['hotfix', 'https://hotfix.flow.team'], ['production', 'https://flow.team']],

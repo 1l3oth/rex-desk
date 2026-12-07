@@ -1,15 +1,9 @@
-// Agent Reach (github.com/Panniantong/Agent-Reach, MIT): lets agents read YouTube, GitHub, Reddit and web pages, read-only.
-// Only its tool list ships with Rex Desk. The pinned uv and the pinned Agent Reach wheel are downloaded the first time an
-// agent needs them, after a yes in Needs you, each checked against its sha256, and installed in the data folder (tools), with
-// its own home there, so nothing lands in the person's user folder. No sign-ins: Chrome cookie copy, login, its browser and
-// paid speech-to-text are never used, and channels that would need a sign-in read only public pages.
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { downloadPinned, extract, megabytes, privateHost } from './agent-browser.js';
 
 export const REACH_TOOLS = JSON.parse(readFileSync(new URL('./agent-reach-tools.json', import.meta.url), 'utf8'));
-// The platforms the person can switch on and off (Settings, Agents), and their names there.
 export const REACH_PLATFORMS = [['youtube', 'YouTube'], ['github', 'GitHub'], ['reddit', 'Reddit'], ['web', 'Web pages']];
 export const reachOn = store => { const saved = store.config().agentReach || {}; return Object.fromEntries(REACH_PLATFORMS.map(([id]) => [id, saved[id] !== false])); };
 
@@ -43,7 +37,6 @@ export class AgentReach {
   installed() { try { const saved = JSON.parse(readFileSync(path.join(this.home(), 'installed.json'), 'utf8')); return saved.version === VERSION && existsSync(saved.exe) ? saved.exe : ''; } catch { return ''; } }
   status() { return { version: VERSION, installed: Boolean(this.installed()), downloading: Boolean(this.installing), on: reachOn(this.store), size: (this.pins.uv[this.platform]?.size || 0) + this.pins.wheel.size }; }
   declined() { const saved = this.store.get('browser-tool', 'agent-reach'); return saved?.declined && saved.choiceAt === (this.store.config().agentReachAt || '') ? saved : null; }
-  // Everything it writes stays in its own folder: uv, Python, the tool, its cache, and Agent Reach's ~/.agent-reach.
   env() {
     const home = this.home(), user = path.join(home, 'home'), temp = path.join(home, 'tmp');
     mkdirSync(user, { recursive: true }); mkdirSync(temp, { recursive: true });
@@ -82,7 +75,6 @@ export class AgentReach {
       return exe;
     } catch (error) { rmSync(home, { recursive: true, force: true }); throw error; }
   }
-  // desk_run agent-reach/<platform>_<action>: only the shipped read-only tools, only on platforms that are switched on.
   async call(runId, name, input = {}) {
     const tool = REACH_TOOLS.find(item => item.name === name);
     if (!tool) throw new Error(`Agent Reach has no tool "${name}". Search with desk_find.`);

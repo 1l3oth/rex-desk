@@ -1,11 +1,6 @@
 import { createCipheriv, createECDH, createHash, hkdfSync, randomBytes } from 'node:crypto';
 import { ACCOUNT_API } from './rexdesk-account.js';
 
-// Phone notifications without ntfy (web push). The phones are kept by the Rex Desk account service (api.rexdesk.dev):
-// only each phone's push address and keys. This computer locks every notice with the phone's own keys (RFC 8291,
-// aes128gcm) before it leaves, so neither the account service nor Apple, Google or Mozilla can read it. Nothing here logs
-// notice text or phone keys.
-
 // A push service takes 4096 bytes. The lock adds 86 bytes of header, 1 end mark and a 16-byte tag.
 export const PUSH_BYTES = 4096;
 const OVERHEAD = 86 + 1 + 16;
@@ -50,12 +45,10 @@ export function fitPayload(notice) {
   return out;
 }
 
-// One id per message that every computer of the account works out the same way, so two computers make one notice and a
-// repeat replaces the old one on the phone (its tag).
+// One id per message that every computer works out the same way, so two computers make one notice and a repeat replaces it (tag).
 export function noticeTag(source) { return createHash('sha256').update(String(source)).digest('base64url').slice(0, 22); }
 
 export class WebPush {
-  // seen(count) hears how many phones the account had at each look, so Settings knows if a phone was ever turned on.
   constructor({ token = () => '', base = ACCOUNT_API, fetcher = fetch, now = Date.now, seen = () => {} } = {}) {
     Object.assign(this, { token, base, fetcher, now, seen }); this.phones = null; this.phonesAt = 0; this.status = ''; this.busy = null;
   }
@@ -70,8 +63,7 @@ export class WebPush {
     if (!response.ok) throw Object.assign(new Error(data.error?.message || `The account service answered ${response.status}.`), { code: data.error?.code || String(response.status) });
     return data;
   }
-  // The account's phones, asked at most every 10 minutes (also when there are none), so a notice makes no needless call.
-  // forget() makes the next notice ask again, for when a phone is turned on or off here.
+  // Asked at most every 10 minutes (also when none), so a notice makes no needless call; forget() makes the next one ask again.
   forget() { this.phones = null; this.phonesAt = 0; }
   async list() {
     if (this.phones && this.now() - this.phonesAt < PHONES_MS) return this.phones;
@@ -80,32 +72,24 @@ export class WebPush {
     }).finally(() => { this.busy = null; });
     return this.busy;
   }
-  // The account's public key, for a phone page to subscribe with. Asked once, it never changes.
   async key() { if (!this.publicKey) this.publicKey = (await this.call('GET', '/v1/push/key')).publicKey || ''; return this.publicKey; }
-  // A phone turned on from its own page: saved with the account, so every computer of the account can reach it.
   async savePhone({ subscription, name }) {
     const sub = subscription || {}, phone = await this.call('POST', '/v1/push/phones', { endpoint: sub.endpoint, keys: sub.keys, name });
     this.forget(); this.status = ''; this.seen(1); return phone;
   }
-  // The account's phones for the list in Notifications settings: always asked fresh (and kept for the next notice), never
-  // with their keys.
   async phonesList() {
     this.forget();
     const phones = await this.call('GET', '/v1/push/phones', null, 'Rex Desk could not reach its account service to list your phones.');
     this.phones = (phones.phones || []).filter(phone => phone?.id && phone.keys); this.phonesAt = this.now(); this.seen(this.phones.length);
     return this.phones.map(({ id, name, created }) => ({ id, name: String(name || 'Phone'), created: String(created || '') }));
   }
-  // A phone taken off the account: it gets nothing more from any computer (the account service refuses a notice for it).
-  // One already gone counts as removed. The kept list is dropped either way, so the next notice asks again.
   async removePhone(id) {
     try { await this.call('DELETE', `/v1/push/phones/${encodeURIComponent(id)}`, null, 'Rex Desk could not reach its account service, so the phone was not removed. Try again when online.'); }
     catch (error) { if (error.code !== 'phone_not_found') throw error; }
     finally { this.forget(); }
     return { removed: id };
   }
-  // Sends one notice to every phone of the account. Never throws and never retries a failed delivery: the result and
-  // status say what happened. A phone removed from another computer makes the account service refuse the whole notice,
-  // so then the list is asked again and the notice goes once more to the phones still there.
+  // Never throws or retries; a phone removed elsewhere makes the account service refuse the whole notice, so the list is re-asked and it is resent.
   async send(input, again = false) {
     const { source, kind = 'reply', title = 'Rex Desk', body = '', target = null, preview = true, only = '' } = input;
     if (!this.token()) { this.status = SIGN_IN_FIRST; return { sent: 0, reason: 'signed_out' }; }

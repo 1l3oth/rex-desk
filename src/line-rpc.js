@@ -1,8 +1,7 @@
 import { createInterface } from 'node:readline';
 import { stopTree } from './processes.js';
 
-// A JSON-RPC connection to a program over its stdin and stdout, one message per line: Codex's app-server and Antigravity's
-// acp both talk this way. A subclass starts the program and calls listen(child); everything after that is shared.
+// Constructor options:
 //   label: the program's name in errors ("Codex request failed.").
 //   jsonrpc: true adds jsonrpc: "2.0" to every message (Antigravity wants it, Codex does not).
 //   strict: true ends the connection on a line that is not JSON (Codex); false skips it (Antigravity prints other lines).

@@ -1,10 +1,6 @@
 import { askConfirm } from './confirm.js';
 import { t } from './i18n.js';
 import { esc } from './html.js';
-// The file window: any file opens here in a tab, from a path in a chat, a file an agent shows, or the Files list.
-// Code and text open in an editor (CodeMirror 5, served from the installed package) with save and Prettier; Markdown, HTML
-// and CSV also have a preview; pictures, videos, sound, PDFs, Excel and Word files have a viewer. The window can shrink to
-// a small button and come back with its tabs as they were.
 import { markdown } from '/chat-markdown.js';
 
 // second: the tab in the other pane when the window is split (-1: one pane); focusRight: the active tab is in the right pane.
@@ -13,7 +9,6 @@ const state = { tabs: [], active: -1, second: -1, focusRight: false, shown: fals
 const editors = new Map();
 const PREVIEW = new Set(['markdown', 'html', 'csv']);
 
-// ---------- CodeMirror, loaded on first use ----------
 const MODES = {
   js: ['javascript'], mjs: ['javascript'], cjs: ['javascript'], json: ['javascript', { name: 'javascript', json: true }], jsonc: ['javascript', { name: 'javascript', json: true }],
   ts: ['javascript', 'text/typescript'], tsx: ['javascript', 'jsx', 'text/typescript-jsx'], jsx: ['javascript', 'xml', 'jsx', 'jsx'], mts: ['javascript', 'text/typescript'],
@@ -46,11 +41,9 @@ async function codeMirror(ext) {
   return typeof last === 'object' || (typeof last === 'string' && last.includes('/')) ? last : modes[modes.length - 1] || null;
 }
 
-// ---------- opening ----------
 const extOf = name => { const lower = name.toLowerCase(); return lower === 'dockerfile' ? 'dockerfile' : lower.includes('.') ? lower.split('.').pop() : ''; };
 const remember = () => { if (state.standalone) return; try { localStorage.setItem('rex-desk-files', JSON.stringify({ paths: state.tabs.map(tab => tab.path), active: state.active, shown: state.shown })); } catch { /* private window */ } };
-// One file window only (L45): once it is popped out, every file opened after that goes to it as a new tab and it comes to
-// the front. The popped window says it is open every 2 s on this channel; closed (or not heard for 5 s), files open in the app.
+// Once popped out, new files go to that one window; it pings every 2 s, and 5 s of silence means closed.
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('rex-files') : null;
 let poppedAt = 0, popWindow = null;
 const popped = () => !state.standalone && Date.now() - poppedAt < 5000;
@@ -71,12 +64,10 @@ export async function openFile(ctx, input, { line = 0, endLine = 0, run = '', ro
     if (index < 0) { state.tabs.push({ ...info, saved: info.text, page, view: view || (page || info.kind === 'markdown' ? 'preview' : 'code') }); index = state.tabs.length - 1; }
     else if (view) state.tabs[index].view = view;
     const tab = state.tabs[index]; tab.line = line || info.line || 0; tab.endLine = (line ? endLine : info.endLine) || 0;
-    // A file opened again in code view, so the lines show highlighted.
     if (tab.line && tab.view === 'preview' && !page) tab.view = 'code';
     show(index); state.shown = true; remember(); draw();
   } catch (error) { ctx.toast(error.message, true); }
 }
-// Show a tab in the pane being used. With two panes, a tab already open in the other pane takes the focus there instead.
 function show(index) {
   if (index === state.second) { state.second = state.active; state.focusRight = !state.focusRight; }
   state.active = index;
@@ -88,7 +79,6 @@ async function closeTab(index) {
   index = state.tabs.indexOf(tab); if (index < 0) return;
   editors.get(tab.path)?.wrap.remove(); editors.delete(tab.path);
   state.tabs.splice(index, 1);
-  // The two panes keep pointing at the same tabs; closing the tab of one pane closes that pane.
   if (index === state.active && state.second >= 0) { state.active = state.second; state.second = -1; state.focusRight = false; }
   else if (index === state.second) { state.second = -1; state.focusRight = false; }
   if (state.second > index) state.second -= 1;
@@ -99,7 +89,6 @@ async function closeTab(index) {
 }
 const dirty = tab => { const editor = editors.get(tab.path)?.cm; return Boolean(editor && tab.editable && editor.getValue() !== tab.saved); };
 
-// ---------- actions ----------
 async function save(tab, force = false) {
   const { api, toast } = state.ctx, editor = editors.get(tab.path)?.cm; if (!editor) return;
   const text = editor.getValue();
@@ -128,7 +117,6 @@ async function reload(tab) {
   draw();
 }
 
-// ---------- drawing ----------
 const raw = (tab, extra = '') => `/api/files/raw?path=${encodeURIComponent(tab.path)}${extra}`;
 const size = bytes => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : bytes >= 1024 ? `${Math.round(bytes / 1024)} KB` : `${bytes} B`;
 const ICON = { image: 'IMG', video: 'VID', audio: 'AUD', pdf: 'PDF', sheet: 'XLS', doc: 'DOC', markdown: 'MD', html: 'HTML', csv: 'CSV', binary: 'BIN' };
@@ -152,7 +140,6 @@ function shell() {
     }
     event.preventDefault();
   }, { passive: false });
-  // Drag a tab onto the right half of the window to see it next to the one open now.
   const body = box.querySelector('.fw-body');
   box.addEventListener('dragstart', event => { const name = event.target.closest?.('.fw-tab-name'); if (!name) return; event.dataTransfer.setData('text/x-fw-tab', name.dataset.index); event.dataTransfer.effectAllowed = 'move'; });
   body.addEventListener('dragover', event => { if (!event.dataTransfer.types.includes('text/x-fw-tab')) return; event.preventDefault(); body.classList.add('dropping'); });
@@ -163,8 +150,6 @@ function shell() {
   return box;
 }
 
-// ---------- moving and resizing ----------
-// Drag the top bar to move the window; drag an edge or a corner to resize it. Where it was is remembered.
 const MIN_W = 420, MIN_H = 260;
 function loadGeo() { try { return JSON.parse(localStorage.getItem('rex-desk-files-geo') || 'null'); } catch { return null; } }
 function saveGeo(geo) { try { localStorage.setItem('rex-desk-files-geo', JSON.stringify(geo)); } catch { /* private window */ } }
@@ -210,8 +195,6 @@ function startMove(event) {
 }
 window.addEventListener('resize', () => place());
 
-// ---------- where the window sits: places an agent asks for, and moving out of the way while the person types ----------
-// The chat column (the conversation and the message box), and the side panel beside it when it is open.
 function layout() {
   const main = document.querySelector('.stage-main')?.getBoundingClientRect(), side = document.querySelector('#side.on')?.getBoundingClientRect();
   const composer = document.getElementById('composer')?.getBoundingClientRect();
@@ -228,7 +211,6 @@ function setBox(geo, { keep = true, minW = MIN_W } = {}) {
   editors.get(state.tabs[state.active]?.path)?.cm?.refresh();
 }
 export const PLACES = ['side', 'right', 'left', 'top', 'center', 'corner', 'big'];
-// side: over the side panel, beside the chat; top: above the message box; corner: small, top right.
 export function placeWindow(where) {
   if (state.standalone || !PLACES.includes(where)) return;
   state.dodged = null;
@@ -244,8 +226,6 @@ export function placeWindow(where) {
   }[where]();
   setBox(geo, { minW: where === 'side' ? 280 : MIN_W });
 }
-// While the person types in the chat, a window lying over the conversation or the message box moves over the side panel,
-// or shrinks to the Files button when there is no room. Clicking the window (or the button) brings it back where it was.
 const dodgeOn = () => { try { return localStorage.getItem('rex-desk-files-dodge') !== 'off'; } catch { return true; } };
 const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 function dodge() {
@@ -265,7 +245,6 @@ function undodge() {
   if (before.big) { state.big = true; place(); drawChrome(); } else setBox(before.at, { keep: false, minW: 1 });
 }
 document.addEventListener('focusin', event => { if (event.target?.id === 'draft' || event.target?.closest?.('#composer')) dodge(); });
-// What an agent asked the file window to do (desk_file_window). Each order is carried out once, where the person is.
 export function watchFileWindow(ctx) {
   const order = ctx.ui.snap?.fileWindow;
   if (state.lastOrder === undefined) { state.lastOrder = order?.id || ''; return; }
@@ -308,7 +287,6 @@ function drawChrome() {
     ${tab.editable ? `<button type="button" class="btn small ${dirty(tab) ? 'primary' : ''}" data-fw="save" title="${t`Save (Ctrl+S)`}">${dirty(tab) ? t('Save') : t('Saved')}</button>` : ''}
     <details class="fw-more"><summary class="btn small" aria-label="${t`More`}">&#8943;</summary><div class="fw-menu"><button type="button" data-fw="reload">${t`Load again from disk`}</button><button type="button" data-fw="app">${t`Open in its program`}</button><button type="button" data-fw="folder">${t`Show in folder`}</button><a href="${raw(tab, '&download=1')}" download>${t`Download`}</a></div></details>`;
 }
-// The body has one pane, or two side by side. Each pane shows one tab: its editor, its preview, or its viewer.
 function panesOf(body) {
   let panes = [...body.querySelectorAll(':scope > .fw-pane')];
   if (panes.length < 2) {
@@ -341,12 +319,10 @@ function drawPane(pane, tab) {
     if (tab.view !== 'preview') void editorFor(tab, pane);
     return;
   }
-  // A page too big to edit here (an explanation page with its pictures) still shows: the same sandboxed preview, from its
-  // page link or the file, with no editor. Only editing keeps the size limit.
+  // A page too big to edit still shows in the sandboxed preview; only editing has the size limit.
   pane.insertAdjacentHTML('beforeend', `<div class="fw-view">${tab.kind === 'html' ? preview(tab) : viewer(tab)}</div>`);
   if (tab.kind === 'sheet') void drawSheet(tab, pane.querySelector(':scope > .fw-view'));
 }
-// Clicking into the other pane makes it the one the toolbar works on.
 function focusPane(event) {
   const pane = event.target.closest('.fw-pane'); if (!pane || state.second < 0) return;
   const right = pane.dataset.pane === '1'; if (right === state.focusRight) return;
@@ -401,7 +377,6 @@ async function editorFor(tab, pane) {
   if (!holder || holder.dataset.path !== tab.path || tab.view === 'preview') { item.wrap.classList.add('hidden'); return; }
   item.wrap.classList.remove('hidden'); item.cm.refresh();
   if (tab.line) {
-    // One line flashes; a range the agent pointed at stays marked until the file is opened again.
     const first = tab.line - 1, last = Math.max(first, (tab.endLine || tab.line) - 1), cm = item.cm;
     for (const marked of item.marked || []) cm.removeLineClass(marked, 'background', 'fw-hit'); item.marked = [];
     for (let at = first; at <= last && at < cm.lineCount(); at++) { cm.addLineClass(at, 'background', 'fw-hit'); item.marked.push(at); }
@@ -417,10 +392,8 @@ async function onClick(event) {
   try {
     if (act === 'tab') { show(Number(target.dataset.index)); remember(); draw(); }
     else if (act === 'popout') {
-      // The open files move to a window of their own; unsaved edits stay here until saved.
       const unsaved = state.tabs.filter(dirty); if (unsaved.length) { toast(t`Save ${unsaved.map(item => item.name).join(', ')} first, then open in its own window.`, true); return; }
       const paths = state.tabs.map(item => item.page || item.path), active = state.tabs[state.active]?.page || state.tabs[state.active]?.path || '';
-      // Already popped out: these files join that window as tabs; no second window.
       if (popped()) { for (const path of paths) channel.postMessage({ type: 'open', path, options: /^\/artifacts\//.test(path) ? { view: 'preview' } : {} }); }
       const page = `/files#${encodeURIComponent(JSON.stringify({ paths, active }))}`;
       const opened = popped() ? true : window.open(page, 'rexfiles', 'popup,width=1200,height=820');
@@ -447,13 +420,9 @@ async function onClick(event) {
   } catch (error) { toast(error.message, true); }
 }
 
-// ---------- wiring ----------
-// A path in a chat (`src/server.js:42`) opens here; so does any element with data-file-open.
-// The file window as a page of its own, opened by Pop out: it fills the window and keeps its own tabs.
 export async function standaloneFiles(ctx, { paths = [], active = '' } = {}) {
   state.ctx = ctx; state.standalone = true; state.big = true; document.body.classList.add('fw-alone');
   window.rexOpenFile = (path, options) => openFile(ctx, path, options);
-  // The app windows learn that this window is open, and send new files here (see popped()).
   const here = open => channel?.postMessage({ type: 'here', open });
   here(true); setInterval(() => here(true), 2000);
   window.addEventListener('pagehide', () => here(false));
@@ -475,13 +444,11 @@ export function wireFiles(ctx) {
   });
   window.addEventListener('beforeunload', event => { if (state.tabs.some(dirty)) { event.preventDefault(); event.returnValue = ''; } });
   window.rexOpenFile = (path, options) => openFile(ctx, path, options);
-  // Tabs from last time come back hidden behind the Files button.
   try {
     const saved = JSON.parse(localStorage.getItem('rex-desk-files') || 'null');
     if (saved?.paths?.length) void (async () => { for (const path of saved.paths) { const info = await ctx.api(`/files/open?path=${encodeURIComponent(path)}`).catch(() => null); if (info) state.tabs.push({ ...info, saved: info.text, view: info.kind === 'markdown' ? 'preview' : 'code' }); } state.active = Math.min(Math.max(saved.active, 0), state.tabs.length - 1); state.shown = false; draw(); })();
   } catch { /* private window */ }
 }
-// A file an agent showed with desk_show_file opens once, where the person is.
 export function watchShownFile(ctx) {
   const shown = ctx.ui.snap?.shownFile;
   // The first look only notes what was shown before this window opened.

@@ -1,14 +1,10 @@
-// The browser agents use (Settings, Agents, Browser for agents): Obscura, a light headless browser offered as browser_* tools
-// through desk_find/desk_run, Chromium, a full browser for recorded proof (desk_browser), or Off. Neither ships with Rex Desk.
-// The chosen one is downloaded the first time an agent needs it, only after the person says yes in Needs you: a pinned
-// version, checked against its sha256, kept in the data folder (tools, which follows the storage folder setting).
 import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
 import { connectServer } from './toolbox.js';
-// The 38 browser_* tools of Obscura v0.2.7 (its tools/list), so desk_find can offer them before anything is downloaded.
+// Obscura v0.2.7's browser_* tool list, so desk_find can offer it before any download.
 export const OBSCURA_TOOLS = JSON.parse(readFileSync(new URL('./obscura-tools.json', import.meta.url), 'utf8'));
 
 export const BROWSER_CHOICES = ['obscura', 'chromium', 'off'];
@@ -16,8 +12,7 @@ export const browserChoice = store => BROWSER_CHOICES.includes(store.config().ag
 
 const OBSCURA = 'https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.7';
 const CHROMIUM = 'https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.4';
-// Pinned builds: the address, its size and its sha256 (from the GitHub release of Obscura v0.2.7, and measured once for the
-// Chrome for Testing headless shell 156.0.8078.4 that Playwright 1.64 drives). Normal Obscura builds, never the stealth ones.
+// Pinned builds (size and sha256); normal Obscura builds, never the stealth ones.
 export const TOOLS = {
   obscura: {
     name: 'Obscura', version: '0.2.7', exe: process.platform === 'win32' ? 'obscura.exe' : 'obscura', onDisk: 'about 150 MB on disk',
@@ -39,10 +34,9 @@ export const TOOLS = {
   },
 };
 export const megabytes = bytes => `${Math.round(bytes / 1048576)} MB`;
-// The plain answer an agent gets when no browser is on: it says so, and never tells the person to run a command.
 export const NO_BROWSER = 'No browser is on for agents on this computer. The person can turn one on in Settings, Agents, Browser for agents. Do not install one yourself; tell the person in one line if the task needs a browser.';
 
-// Private addresses: loopback, RFC 1918, link-local and .local names. Blocked unless a QA agent opens its own preview.
+// Loopback, RFC 1918, link-local and .local addresses are blocked unless a QA agent opens its own preview.
 export function privateHost(host) {
   const name = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');
   if (!name || name === 'localhost' || name.endsWith('.localhost') || name.endsWith('.local') || name === '::1' || name === '0.0.0.0') return true;
@@ -51,15 +45,13 @@ export function privateHost(host) {
   return parts[0] === 127 || parts[0] === 10 || (parts[0] === 192 && parts[1] === 168) || (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) || (parts[0] === 169 && parts[1] === 254);
 }
 const loopback = host => ['localhost', '127.0.0.1', '::1', '[::1]'].includes(String(host || '').toLowerCase());
-// The system fonts folders, so pages in Khmer (and every other script) render with real glyphs, not boxes.
+// System fonts folders, so Khmer and other scripts render with real glyphs.
 export function fontFolders(platform = process.platform) {
   if (platform === 'win32') return [path.join(process.env.SystemRoot || 'C:\\Windows', 'Fonts')];
   if (platform === 'darwin') return ['/System/Library/Fonts', '/Library/Fonts', path.join(os.homedir(), 'Library', 'Fonts')].filter(existsSync);
   return ['/usr/share/fonts', '/usr/local/share/fonts'].filter(existsSync);
 }
-// Archives open with the system's own tar (bsdtar on Windows 10+ and macOS reads zip too); on Windows the one in System32,
-// since a Git tar on the PATH cannot read zip.
-// One pinned file into `file`: its size and sha256 must match, or it is thrown away and nothing is used.
+// Windows: the System32 tar (bsdtar reads zip); a Git tar on PATH cannot.
 export async function downloadPinned(fetcher, build, file, name, say = () => {}) {
   const response = await fetcher(build.url, { redirect: 'follow' });
   if (!response.ok || !response.body) throw new Error(`${name} could not be downloaded (the server answered ${response.status}).`);
@@ -97,18 +89,14 @@ export class AgentBrowser {
   offText() { return NO_BROWSER; }
   folder() { return this.store.media('tools'); }
   home(id) { return path.join(this.folder(), `${id}-${this.tools[id].version}`); }
-  // The installed program, or '' when it is not downloaded yet (or was only partly unpacked).
   installed(id) {
     const tool = this.tools[id], home = this.home(id);
     try { const saved = JSON.parse(readFileSync(path.join(home, 'installed.json'), 'utf8')); return saved.version === tool.version && saved.exe && existsSync(saved.exe) ? saved.exe : ''; } catch { return ''; }
   }
-  // What Settings shows: the choice, and for each browser whether it is here, its download size, and a download in progress.
   status() {
     return { choice: this.choice(), tools: Object.fromEntries(Object.entries(this.tools).map(([id, tool]) => { const build = tool.builds[this.platform]; return [id, { name: tool.name, version: tool.version, installed: Boolean(this.installed(id)), size: build?.size || 0, available: Boolean(build), downloading: this.installs.has(id), declined: Boolean(this.declined(id)) }]; })) };
   }
-  // A no from the person counts until the setting changes.
   declined(id) { const saved = this.store.get('browser-tool', id); return saved?.declined && saved.choiceAt === (this.store.config().agentBrowserAt || '') ? saved : null; }
-  // The program for this agent's turn: downloaded first if the person agrees. Returns { exe } or { off: message }.
   async ensure(runId, id) {
     const choice = this.choice();
     if (choice === 'off' || choice !== id) return { off: choice === 'off' ? NO_BROWSER : `${NO_BROWSER} The browser chosen for agents is ${this.tools[choice]?.name || choice}, not ${this.tools[id].name}.` };
@@ -122,7 +110,7 @@ export class AgentBrowser {
     }
     return { exe: await this.install(id, runId) };
   }
-  // Download, check, unpack: one download at a time per browser, shared by every agent that needs it meanwhile.
+  // One download at a time per browser, shared by every agent that needs it.
   install(id, runId = '') {
     if (!this.installs.has(id)) this.installs.set(id, this.download(id, runId).finally(() => this.installs.delete(id)));
     return this.installs.get(id);
@@ -148,14 +136,12 @@ export class AgentBrowser {
     finally { rmSync(archive, { force: true }); }
   }
 
-  // ---------- Obscura as browser_* tools, one process per agent ----------
   agentOf(run) { return run?.roomAgent || run?.specialistId || (run?.main ? 'main' : run?.id || 'agent'); }
-  // A QA agent may open its own preview on this computer (loopback only); every other agent stays off private addresses.
   previewAllowed(run) {
     const agent = this.store.get('specialist', run?.roomAgent || run?.specialistId || '');
     return /\bqa\b/i.test(`${agent?.name || ''} ${agent?.role || ''}`);
   }
-  // Where the agent's cookies and storage live while its browser runs: its own folder in the work folder, never C: for a project.
+  // Never on C: for a project.
   storageFor(run, key) {
     const base = this.desk.workFolderOf ? this.desk.workFolderOf(run?.projectPath || '') : path.join(this.store.directory, 'work');
     return path.join(base, 'tmp', 'browser', key.replace(/[^\w.-]/g, '_'));
@@ -174,14 +160,12 @@ export class AgentBrowser {
     return session;
   }
   touch(key) { const open = this.sessions.get(key); if (!open) return; clearTimeout(open.timer); open.timer = setTimeout(() => void this.close(key), this.idleMs); open.timer.unref?.(); }
-  // Idle for a while, or Rex Desk closing: the process ends and the agent's cookies go with it.
   async close(key) {
     const open = this.sessions.get(key); if (!open) return; this.sessions.delete(key); clearTimeout(open.timer);
     await open.client.close?.().catch(() => {});
     rmSync(open.storage, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
   }
   async closeAll() { await Promise.all([...this.sessions.keys()].map(key => this.close(key))); }
-  // desk_run obscura/<tool>: checked, called in the agent's own browser, and a picture it returns is saved as a file.
   async call(runId, name, input = {}) {
     if (this.choice() !== 'obscura') return { off: true, note: this.choice() === 'off' ? NO_BROWSER : `The browser for agents is ${this.tools[this.choice()]?.name}; use desk_browser instead.` };
     if (!OBSCURA_TOOLS.some(tool => tool.name === name)) throw new Error(`Obscura has no tool "${name}". Search with desk_find.`);

@@ -1,12 +1,8 @@
-// Orbit (orbit.vongpichdaraboth.com) as a task source. One Orbit project key (dgm_...) opens one goal; each connection is one goal.
-// Every call is POST /api/mcp with { tool, input } and the key in X-Project-Api-Key. See orbit/.claude/skills/orbit-api.md.
-// The one Orbit address (its API guide, ORBIT_API_GUIDE.md). The old Vercel address no longer answers; saved rows on it move here.
+// The old Vercel address no longer answers; saved rows on it move here.
 export const ORBIT_URL = 'https://orbit.vongpichdaraboth.com';
 export const ORBIT_OLD_URLS = ['https://orbitkh.vercel.app'];
 const STATUS_NAMES = { backlog: 'Backlog', todo: 'To do', in_progress: 'In progress', in_review: 'In review', blocked: 'Blocked', done: 'Done' };
-// The run's phase becomes the Orbit status, the same way a Rex Desk task moves.
 const PHASE_STATUS = { working: 'in_progress', review: 'in_review', done: 'done' };
-// "active" is work that is on: not parked in the backlog and not done. "unfinished" adds the backlog.
 const WANTED = { active: ['todo', 'in_progress', 'in_review', 'blocked'], unfinished: ['backlog', 'todo', 'in_progress', 'in_review', 'blocked'], all: null };
 
 export async function orbitCall(source, key, tool, input = {}, fetcher = fetch) {
@@ -34,7 +30,6 @@ export function orbitTask(source, item) {
     url: `${new URL(source.baseUrl || ORBIT_URL).origin}/`, active: status !== 'done', detailLoaded: true, raw: { orbit: { id: item.id, goal_id: item.goal_id, parent_id: item.parent_id || null } } };
 }
 
-// Reads every task of the goal, a page at a time, and keeps the ones the connection's status filter wants.
 export async function orbitTasks(source, key, fetcher = fetch) {
   const wanted = WANTED[source.statusFilter || 'active'] ?? WANTED.active, tasks = [];
   for (let offset = 0; offset < 5000; offset += 200) {
@@ -53,9 +48,6 @@ export async function orbitStatus(source, key, task, phase, fetcher = fetch) {
 }
 export const orbitComment = (source, key, task, body, fetcher = fetch) => orbitCall(source, key, 'tasks.comment', { task_id: task.externalId, body: String(body).slice(0, 4000) }, fetcher);
 
-// The Orbit account connection: one sign-in for the person's whole Orbit (goals, notes, knowledge, tasks by date), given to
-// every agent as an MCP server. The person approves a short code on Orbit's /connect page; Orbit then hands back a personal
-// token (dgm_pat_..., 90 days) that Rex Desk keeps encrypted.
 export async function orbitDeviceStart(base = ORBIT_URL, fetcher = fetch) {
   const response = await fetcher(new URL('/api/device-login-start', base), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Rex Desk agents' }), signal: AbortSignal.timeout(20000) });
   const data = await response.json().catch(() => ({}));

@@ -42,9 +42,7 @@ import { Computer } from './computer.js';
 import { Voice } from './voice.js';
 import { transcribeGemini, transcribeElevenLabs } from './cloud-voice.js';
 import { mintScribeToken } from './cloud-voice-stream.js';
-// Why a file the cloud backup was asked for did not come (src/file-backup.js why), for the chat to say instead of waiting.
 const missingHeaders = (store, key) => { const why = store.cloud?.files?.why?.(key); return why ? { 'X-Rex-Missing': why.reason, ...(why.detail ? { 'X-Rex-Missing-Detail': encodeURIComponent(why.detail) } : {}) } : {}; };
-// The page a file link opens when the file is not here: it says why the cloud backup did not bring it, when that is known.
 const MISSING_SAYS = {
   off: ['Pictures and files are left out of the cloud backup.', 'Turn them on in Settings, Cloud backup, on the computer that made it, or open it there.'],
   'not-connected': ['Cloud backup is not connected on this computer.', 'Sign in to the same Rex Desk account here, or open it on the computer that made it.'],
@@ -52,8 +50,7 @@ const MISSING_SAYS = {
   'too-big': ['This file is too big for the cloud backup.', 'Open it on the computer that made it.'],
   failed: ['Rex Desk could not download this file.', 'Try again later, or open it on the computer that made it.'],
 };
-// A file streamed from another computer is shown like media in a frame; anything else (a page, an SVG) only in a sandbox
-// with no origin and no script, the way the same file is when it is on this computer.
+// Streamed files show like media in a frame; anything else (a page, an SVG) only in a sandbox with no origin and no script.
 const peerSafety = file => /\.(png|jpe?g|gif|webp|bmp|avif|ico|mp4|webm|mov|m4v|ogv|mp3|wav|ogg|m4a|flac|pdf)$/i.test(String(file)) ? { 'Content-Security-Policy': "frame-ancestors 'self'" } : { 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self';" };
 const escapeHtml = text => String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function missingPage(response, store, key, peerFiles = null) {
@@ -63,10 +60,8 @@ function missingPage(response, store, key, peerFiles = null) {
   response.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", ...missingHeaders(store, key) });
   return response.end(`<!doctype html><meta charset="utf-8"><body style="margin:0;display:grid;place-items:center;min-height:100vh;font:15px/1.6 system-ui,sans-serif;background:#16181d;color:#e6e8eb;text-align:center;padding:24px"><div style="max-width:440px"><p style="font-size:17px;font-weight:600;margin:0 0 8px">${escapeHtml(title)}</p><p style="margin:0;color:#9aa3b1">${escapeHtml(body)}</p>${why?.detail ? `<p style="margin:12px 0 0;color:#6b7380;font-size:13px">${escapeHtml(why.detail)}</p>` : ''}</div></body>`);
 }
-// How long a voice message waits for the on-computer model to load before another engine answers.
 export const LOCAL_VOICE_WAIT_MS = 20000;
-// ffmpeg is used only to turn a Telegram voice note (Ogg/Opus) into WAV for the speech engine. It is not bundled; this finds
-// it from REX_FFMPEG or PATH, or returns '' (then voice notes are posted as audio, not transcribed).
+// ffmpeg (REX_FFMPEG or PATH, not bundled) only turns Telegram voice notes (Ogg/Opus) into WAV; without it they are posted as audio.
 let ffmpegChecked;
 function ffmpegPath() {
   if (ffmpegChecked !== undefined) return ffmpegChecked;
@@ -98,14 +93,12 @@ import { devSkipSetup } from './dev-setup.js';
 
 const exec = promisify(execFile);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// The commit this server runs. A pull or a commit from another session changes it; the server then restarts itself and the page reloads.
-// The installed app is not a Git checkout: it never asks Git (a program run while the server loads) and never updates this way.
+// The installed app is not a Git checkout: it never asks Git while the server loads and never updates this way.
 const startedCode = process.env.REX_DESK_VERSION ? '' : readCode();
 function readCode() { try { return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } }
 function codeVersion() { return startedCode; }
 const mime = { '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.jpeg': 'image/jpeg', '.pdf': 'application/pdf', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.json': 'application/json; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.csv': 'text/plain; charset=utf-8', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp', '.webm': 'video/webm', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.zip': 'application/zip', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
-// Over Tailscale (the phone, often through a slow relay) a large answer such as /api/state goes compressed: about a tenth
-// of the size, so it arrives whole instead of being cut off half way.
+// Over Tailscale a large answer such as /api/state goes compressed (about a tenth), so a slow relay does not cut it off half way.
 const json = (response, code, data) => {
   const text = JSON.stringify(data);
   if (response.rexRemote && text.length > 16384 && /\bgzip\b/i.test(String(response.req?.headers['accept-encoding'] || ''))) {
@@ -113,9 +106,7 @@ const json = (response, code, data) => {
   }
   response.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); response.end(text);
 };
-// The big, frequently re-asked answers (/state, ~855 KB) carry an ETag. A poll or a chat open where nothing on the desk
-// changed comes back 304 with no body, so the phone over a slow relay stops re-downloading the whole state every 15 s and the
-// moment a chat is tapped. The ETag is a short hash of the answer, so it changes only when the answer itself does.
+// The ETag is a short hash: /state (~855 KB) comes back 304 when nothing changed, so a phone on a slow relay stops re-downloading it.
 const jsonCached = (response, request, code, data) => {
   const text = JSON.stringify(data), etag = `"${createHash('sha1').update(text).digest('base64').slice(0, 22)}"`;
   if (String(request.headers['if-none-match'] || '') === etag) { response.writeHead(304, { ETag: etag, 'Cache-Control': 'no-store' }); return response.end(); }
@@ -124,15 +115,9 @@ const jsonCached = (response, request, code, data) => {
   }
   response.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ETag: etag }); response.end(text);
 };
-// The phone keeps the app's own files (scripts, styles, icons) saved in the browser so only data goes over the relay. The
-// service worker (public/sw.js) names its cache after the running build, written in here: the installed app's version, or
-// the source checkout's commit. A new release changes it, so the phone takes the new worker, a new cache, and drops the
-// old one. The worker itself is served revalidated (no-cache) so a new build is picked up on the next open.
+// The service worker (public/sw.js) names its cache after the running build written in here, so a release drops the old cache; the worker itself is served no-cache.
 function buildToken() { return process.env.REX_DESK_VERSION || codeVersion() || 'dev'; }
-// The app's own files, saved on the phone at install so the next open needs none of them from the relay: every script and
-// style in public, the fonts, the icons, the offline page, and the three.js / driver bundles. Pages and language files are
-// left out (a page carries the sign-in state, a language file may be fixed mid-release). Built once; it only grows when a
-// file is added, which is a new build anyway.
+// Pages and language files stay out of the phone's saved set (a page carries the sign-in state; a language file may be fixed mid-release).
 let appAssetList;
 function appAssets() {
   if (appAssetList) return appAssetList;
@@ -151,7 +136,6 @@ function serveServiceWorker(request, response) {
   response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/', 'X-Content-Type-Options': 'nosniff' });
   response.end(body);
 }
-// Recorded speech for transcription arrives as raw WAV bytes, not JSON.
 async function rawBody(request, limit = 20 * 1024 * 1024) {
   const chunks = []; let size = 0;
   for await (const chunk of request) { size += chunk.length; if (size > limit) throw new Error('Recording is too long.'); chunks.push(chunk); }
@@ -162,12 +146,10 @@ async function body(request, limit = 2 * 1024 * 1024) {
   for await (const chunk of request) { input += chunk; if (Buffer.byteLength(input) > limit) throw new Error(`Request exceeds ${Math.round(limit / 1048576)} MB.`); }
   try { return input ? JSON.parse(input) : {}; } catch { throw new Error('Request body must be JSON.'); }
 }
-// How many messages of a chat to send: the newest 500 (200 for a group chat) unless the page asks for more, like "Show in chat" of an old pin.
+// Newest 500 messages (200 for a group chat) unless the page asks for more, like "Show in chat" of an old pin.
 const historyLimit = (url, fallback = 500) => Math.min(20000, Math.max(1, Number(url.searchParams.get('limit')) || fallback));
-// The file is opened once and its size read from that open handle; every stream reads through the handle and stops at that
-// size, so a file that grows (or is swapped) after the check never sends more than was checked. max refuses a bigger file (413).
-// verify(fd) checks the opened file itself (peer files: it must be the one inside the data folders), so a link swapped in
-// between a path check and the open never sends anything.
+// Stream through one open handle capped at the size read there, so a file that grows or is swapped never sends more than checked (413 over max).
+// verify(fd) checks the opened file itself (peer files), so a link swapped after a path check sends nothing.
 export function serveFile(request, response, file, { sandbox = false, download = false, cache = 'no-store', frame = false, type: forced = '', max = Infinity, verify = null } = {}) {
   let fd; try { fd = openSync(file, 'r'); } catch (error) { if (error.code === 'EISDIR') return json(response, 404, { error: 'That is a folder, not a file.' }); throw error; }
   let stat; try { stat = fstatSync(fd); } catch (error) { closeSync(fd); throw error; }
@@ -177,7 +159,7 @@ export function serveFile(request, response, file, { sandbox = false, download =
   if (stat.size > max) { closeSync(fd); response.setHeader('X-Rex-File-Size', String(stat.size)); return json(response, 413, { error: 'That file is too large to pass to another computer.', size: stat.size }); }
   const type = forced || mime[path.extname(file).toLowerCase()] || 'application/octet-stream';
   const headers = { 'Content-Type': type, 'Cache-Control': cache, 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff' };
-  // A page an agent made to explain its work may run its own inline script, but stays in a sandbox with no origin: it cannot reach Rex Desk or the network.
+  // An explainer page may run its inline script but sits in a sandbox with no origin: no reach to Rex Desk or the network.
   if (sandbox === 'scripts') headers['Content-Security-Policy'] = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; font-src data:;";
   else if (sandbox) headers['Content-Security-Policy'] = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self';";
   // The file window shows PDFs and media in a frame of this page; the dashboard's own pages may not be framed.
@@ -197,39 +179,26 @@ export function serveFile(request, response, file, { sandbox = false, download =
   const whole = createReadStream(null, { fd, start: 0, end: stat.size - 1 }); response.once?.('close', () => whole.destroy()); whole.pipe(response);
 }
 
-// The installed app (it sets REX_DESK_VERSION) is the real Rex Desk on 4317. A server run from a source checkout is
-// development and listens on 4318, so the real app never opens a development server by mistake. PORT overrides both.
-// A server taking over from an earlier one (REX_RESTART_AFTER) without a port is a checkout that updated itself from a version
-// that did not pass its port on: it was on 4317 and stays there, so a computer using a checkout as its real app keeps its address.
+// The installed app (REX_DESK_VERSION) uses 4317; a checkout is development on 4318; PORT overrides. A self-updated checkout with no port stays on 4317.
 export const defaultPort = () => Number(process.env.PORT || (process.env.REX_DESK_VERSION || process.env.REX_RESTART_AFTER ? 4317 : 4318));
 
-// How long one "is the browser sign-in done?" question may be held open. A Mac's webview (WebKit) gives up on a request that
-// waits about 60 seconds ("Load failed"), which used to show an error and start the browser sign-in again, round and round.
-// Asked short and repeated, the same wait works everywhere.
+// A Mac's WebKit gives up on a request held about 60 s ("Load failed"), so the sign-in check is asked short and repeated.
 const WAITING = Symbol('waiting');
 const SIGN_IN_POLL_MS = Number(process.env.REX_SIGNIN_POLL_MS) || 20000;
 const settled = (promise, ms = SIGN_IN_POLL_MS) => Promise.race([promise, new Promise(resolve => { const timer = setTimeout(() => resolve(WAITING), ms); timer.unref?.(); })]);
 
-// A sign-in comes back to the computer running Rex Desk, so a phone or another computer cannot finish it: it is told to
-// finish there, and gets no sign-in link.
 const signInsFor = (desk, response) => desk.mcpSignIns().map(item => response.rexRemote ? { ...item, link: '', elsewhere: true } : item);
 
 export async function createApp({ dataDirectory, port = defaultPort(), runnerFactory, tailscale, fetcher, agentCommand, imageFetcher = fetch, typesafeFetcher, namingFetcher, cloudClientFactory, accountFetcher, accountApi, requireAccount = !process.env.NODE_TEST_CONTEXT && !devSkipSetup(), ownDatabase = process.env.REX_DESK_OWN_DATABASE === '1', updateOptions, catchUp = false, computerFactory, voiceFactory, awakeFactory, peerFetcher, dpapi } = {}) {
-  // Cloud backup comes with a Rex Desk account (a paid plan later): a database address and key typed by hand, or a Turso
-  // account of the person's own, are turned off unless this copy is started with REX_DESK_OWN_DATABASE=1.
+  // A hand-typed database or a Turso account of their own is off unless started with REX_DESK_OWN_DATABASE=1.
   const ACCOUNT_ONLY = 'Cloud backup comes with your Rex Desk account. Turn it on in Settings, Backup and updates.';
   const ownDatabaseOnly = () => { if (!ownDatabase) throw Object.assign(new Error(ACCOUNT_ONLY), { status: 403 }); };
   let dataRoot = dataDirectory || process.env.REX_DATA_DIR || path.join(root, '.local');
-  // Why this start went wrong in a way the person should know (the data move ran out of space), shown on the update card.
   let startProblem = '';
-  // The real app follows a data folder the person moved, or finishes a move they asked for, before anything opens it.
-  // The AI memory moves the same way. Tests pass their own folder and never move anything.
   if (!dataDirectory && existsSync(dataRoot)) {
     const lock = path.join(dataRoot, 'runtime.lock');
     const waitForOld = async () => { const owner = Number(existsSync(lock) ? readFileSync(lock, 'utf8') : 0); const alive = () => { try { process.kill(owner, 0); return true; } catch { return false; } }; for (let i = 0; owner > 0 && owner !== process.pid && i < 240 && alive(); i++) await new Promise(resolve => setTimeout(resolve, 250)); };
-    // A move copies the whole folder, which can take a minute. Meanwhile a small stand-in answers on the port with how far the
-    // copy is, so the window shows progress instead of a black screen, and the desktop app does not take the busy server for
-    // a stopped one and start a second server over it. It opens once the old server has let go of the port.
+    // While a move copies, a stand-in answers on the port with progress so the desktop app does not take the busy server for a stopped one.
     let moveStage = 'Moving your Rex Desk data to its new folder', standIn = null;
     const holdPort = () => new Promise(resolve => {
       const item = http.createServer((request, response) => {
@@ -245,9 +214,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   }
   if (!dataDirectory) await followMemoryMove({ log: message => console.log(message) });
   // A folder that exists already (even a drive root such as F:\, where mkdir fails with EPERM) is used as it is.
-  // A brand-new install is the one launch that first creates this data folder. We drop a durable "new-install" marker then,
-  // so the first launch opens on the Water Festival look; a returning or signed-out person whose data folder already exists
-  // is never treated as new, whatever browser or phone they are on. The marker is cleared the first time the UI reads it.
+  // A new-install marker is dropped when this data folder is first created, so only a truly new install opens on the Water Festival look.
   const freshInstall = !existsSync(dataRoot);
   if (freshInstall) mkdirSync(dataRoot, { recursive: true, mode: 0o700 });
   const newInstallMarker = path.join(dataRoot, 'new-install');
@@ -257,36 +224,26 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     const owner = Number(readFileSync(lockPath, 'utf8'));
     let alive = false;
     const isAlive = () => { try { process.kill(owner, 0); return true; } catch { return false; } };
-    // A server restarting itself for new code starts this one first, then exits: wait for it to let go.
     if (Number.isInteger(owner) && owner > 0 && owner === Number(process.env.REX_RESTART_AFTER)) { for (let i = 0; i < 240 && isAlive(); i++) await new Promise(resolve => setTimeout(resolve, 250)); }
     if (Number.isInteger(owner) && owner > 0) alive = isAlive();
     if (alive) throw new Error('Rex Desk is already running with this data folder. Open its existing dashboard.');
     unlinkSync(lockPath);
   }
   writeFileSync(lockPath, String(process.pid), { flag: 'wx', mode: 0o600 });
-  // One workspace is open at a time. A plain data folder (tests, scripts) opens immediately; account mode waits for sign-in.
   const accounts = dataDirectory ? null : new Accounts(dataRoot, dpapi === undefined ? {} : { dpapi });
-  // A copy started with its own data folder (a test, a screenshot script) never updates itself. Agents run inside the
-  // installed app and their shells carry its version and path, so every such copy took itself for the app and downloaded
-  // the 31 MB installer into its temporary folder: hundreds of them filled drive C:.
+  // A copy with its own data folder never self-updates: agents' shells carry the installed app's version, copies took themselves for the app and filled drive C: with 31 MB installers.
   const updates = new Updates(dataRoot, updateOptions || (dataDirectory ? { version: '' } : undefined));
   updates.startProblem = startProblem;
-  // One computer and one voice engine for every account on it: the models are large, so they live beside the accounts.
   const computer = computerFactory ? computerFactory() : new Computer({ directory: path.join(dataRoot, 'screens') });
-  // A plain data folder (tests, scripts) never holds the computer awake.
   const awake = awakeFactory ? awakeFactory() : new Awake(dataDirectory ? { platform: 'none' } : {});
   const voice = voiceFactory ? voiceFactory() : new Voice(process.env.REX_VOICE_DIR || path.join(dataRoot, 'voice'));
   const clients = new Set();
   const notify = () => { for (const client of clients) client.write('event: change\ndata: {}\n\n'); };
-  // An update downloading tells the page how far it is, at most twice a second.
   let progressAt = 0;
   updates.onProgress = () => { if (Date.now() - progressAt > 500) { progressAt = Date.now(); notify(); } };
-  // updateWhenIdle: the person chose "Update when it finishes"; the update installs once no agent is working.
   let updateWhenIdle = false;
-  // What Rex Desk is doing while it opens, for the loading screen (GET /api/boot). Empty once the workspace is open.
   let bootStage = 'Starting Rex Desk';
   let restartWanted = false, session = null, address = '', tursoPending = null, tursoFound = null, accountPending = null, accountFound = null;
-  // The Rex Desk account service (tests pass a pretend one).
   const accountOptions = { ...(accountFetcher ? { fetcher: accountFetcher } : {}), ...(accountApi ? { base: accountApi } : {}) };
   const cloud = cloudClientFactory || accountFetcher || accountApi ? { ...(cloudClientFactory ? { clientFactory: cloudClientFactory, retryMs: 50 } : {}), ...(accountFetcher ? { accountFetcher } : {}), ...(accountApi ? { accountApi } : {}) } : undefined;
   async function openSession(entry, vaultKey, { staySignedIn = false, remembered = false } = {}) {
@@ -295,34 +252,25 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     const desk = new Desk(store, { root, runnerFactory, tailscale, fetcher, agentCommand, typesafeFetcher, namingFetcher, imageFetcher, ownRuntime: installedServer(root, dataDirectory), diskWatch: installedServer(root, dataDirectory) });
     if (address) startDesk(desk, store);
     desk.computer = computer;
-    // The real app (not tests) scans this computer's checkouts and catches up with tracker moves made while it was off.
     if (catchUp) {
-      // The freeze log: when the server is stuck, server-error.log says for how long and what it was doing.
       watchStalls({ logFile: path.join(dataRoot, 'server-error.log') });
       // Windows must not move the server's memory to the page file (a black window for minutes on a hard drive).
       keepInMemory();
-      // Files from agents (screenshots, recordings, attachments) stay in the data folder unless the person moves them: they are
-      // important, and Downloads is a folder people clear out.
+      // Agent files stay in the data folder unless moved: they matter, and Downloads gets cleared out.
       void desk.scanRepositories().catch(error => store.event('', 'repository-scan-error', { message: error.message }));
       if (store.config().sources.length) void desk.sources.sync().catch(error => store.event('', 'sync-error', { message: error.message }));
     }
     store.on('change', notify);
-    // An agent's words as they are written, for read-aloud to speak live (see chat-speak.js speakLive).
     store.on('partial', data => { const line = `event: partial\ndata: ${JSON.stringify(data)}\n\n`; for (const client of clients) client.write(line); });
     session = { id: entry?.id, email: entry?.email || '', store, desk, cookie: randomBytes(32).toString('base64url'), staySignedIn, cloud: null };
     if (accounts) {
       accounts.touch(entry.id);
-      // A start that just opened the remembered key does not save it again.
       if (staySignedIn && !remembered) await accounts.remember(entry.id, vaultKey).catch(error => { session.staySignedIn = false; console.error(`Stay signed in failed: ${error.message}`); });
-      // Bring this computer up to date with the cloud: upload leftovers, then merge in what changed elsewhere. It runs after the
-      // workspace opens, from what is on this computer, so Rex Desk shows at once instead of after minutes of network work
-      // (and the window's watchdog no longer restarts a server that is only syncing). A new computer restoring from the cloud
-      // has nothing to show yet, so it waits for the restore.
+      // Runs after the workspace opens so Rex Desk shows at once and the window's watchdog does not restart a server that is only syncing.
       const opened = session, sync = async () => {
         const status = await store.cloud.open();
         if (status.state === 'connected' && !store.fresh) opened.cloud = await store.cloud.pullLatest({ live: new Set(desk.live?.keys?.() || []) }).catch(error => ({ pulled: false, reason: error.message }));
         else if (store.cloud.enabled) opened.cloud = { pulled: false, reason: status.error || 'Cloud backup is offline; working from this computer’s copy.' };
-        // No cloud backup at all (or a development copy): nothing to sync, so the "syncing" note goes away.
         else opened.cloud = { pulled: false, reason: 'No cloud backup.' };
         if (session === opened) notify();
       };
@@ -331,24 +279,16 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     } else void store.cloud.open();
     surveyCheck(); return session;
   }
-  // Once the server has its address: reconnect agents' terminals, resume interrupted runs, and get the agents ready.
   let listenPort = 0, remoteAt = '', remoteOpen = () => {}; const remoteServers = [];
   function startDesk(desk, store) {
     if (desk.started) return; desk.started = true;
     desk.port = listenPort; desk.peers.port = listenPort;
-    // Agents on the internet use the person's Rex Desk account sign-in, and look in their inbox while any of them is reachable.
     desk.net.token = () => session?.account?.token || store.cloud?.account?.saved?.token || ''; if (accountOptions.base) desk.net.base = accountOptions.base; if (accountOptions.fetcher) desk.net.fetcher = accountOptions.fetcher;
     desk.net.start();
-    // A2A on api.rexdesk.dev, for agents outside this computer.
     desk.a2aRelay = new A2aRelay(desk); desk.a2aRelay.start();
-    // The phone, through api.rexdesk.dev (paid accounts, turned on in Settings): see phone-relay.js.
     desk.phoneRelay = new PhoneRelay(desk); if (!process.env.NODE_TEST_CONTEXT) desk.phoneRelay.start();
-    // A file made on another computer that the cloud backup does not have comes from that computer through the relay (L112).
     desk.peerFiles = new PeerFiles(desk, peerFetcher ? { fetcher: peerFetcher } : {});
-    // Two-way Telegram: agents text the person and their desk_ask questions appear there; the person's replies flow back
-    // into the agent's chat. Long polling while the app runs. Voice notes transcribe only when a transcoder (ffmpeg) and a
-    // ready speech engine are present and need no new keys; otherwise the audio is posted as-is.
-    // It answers { text } or { error } with the plain reason, which the agent is told.
+    // Voice notes transcribe only when ffmpeg and a ready speech engine exist; otherwise the audio is posted as-is.
     const transcribeVoiceNote = async (ogg, language) => {
       const ffmpeg = ffmpegPath(); if (!ffmpeg) return { error: 'ffmpeg is not installed on this computer; it is needed to turn a Telegram voice note (OGG) into sound a voice engine can read' };
       const tmp = path.join(dataRoot, 'telegram', `t-${Date.now()}`);
@@ -367,27 +307,22 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.telegram = new TelegramBridge(desk, { transcribe: transcribeVoiceNote });
     desk.notifier.telegram = (agentId, name, text) => desk.telegram.sendFromAgent(agentId, name, text);
     if (!process.env.NODE_TEST_CONTEXT) desk.telegram.start();
-    // The bug-report group bot: a separate bot added to customer groups that only files bug reports (src/bug-bot.js).
     desk.agentBots = new AgentBots(desk);
     if (!process.env.NODE_TEST_CONTEXT) desk.agentBots.start();
     desk.onMcpSignIn = () => notify();
-    // Google Drive and Gmail connect through the Rex Desk server, which holds our Google client secret (never this app).
+    // Our Google client secret lives on the Rex Desk server, never in this app.
     desk.mcpSignIn.broker = { base: accountOptions.base || ACCOUNT_API, token: () => session?.account?.token || session?.store?.cloud?.account?.saved?.token || '', fetcher: (...args) => (accountOptions.fetcher || fetch)(...args) };
     if (!process.env.NODE_TEST_CONTEXT) desk.mcpSignIn.startTimer();
     desk.bugBot = new BugBot(desk);
     if (!process.env.NODE_TEST_CONTEXT) desk.bugBot.start();
-    // Agents from before avatars each get their own picture (this computer's agents only; the others get theirs at home).
     try { desk.specialists.ensureAvatars(store.nodeId); } catch (error) { store.event('', 'avatar-error', { message: error.message }); }
     desk.peers.onRemoteChange = () => { remoteAt = '-'; remoteOpen(); }; remoteOpen();
     if (!process.env.NODE_TEST_CONTEXT) desk.peers.start();
     desk.mcpUrl = `${address}/mcp`; desk.reattachHosts(); desk.projectRules.watch(); void desk.findPullRequests();
     void desk.resumeInterrupted(); desk.reports.start(); desk.notifier.start(); void desk.fillEnglishNames(); desk.memory.ensure(); desk.rooms.cleanup(); desk.specialists.normalizeModels(); desk.specialists.ensureMain();
     if (!process.env.NODE_TEST_CONTEXT) void desk.refreshModels().catch(error => store.event('', 'models-error', { message: error.message }));
-    // Antigravity's models fill its pickers when it is installed and signed in; otherwise this fails quietly.
     if (!process.env.NODE_TEST_CONTEXT && store.config().provider !== 'gemini') void desk.refreshModels({ provider: 'gemini' }).catch(() => {});
-    // OpenRouter's models (public list), for its pickers. Only once a key is saved.
     if (!process.env.NODE_TEST_CONTEXT && store.config().provider !== 'openrouter' && desk.agents.openrouterKey()) void desk.refreshModels({ provider: 'openrouter' }).catch(() => {});
-    // The models on this computer (Local AI), for the Claude Code model pickers.
     if (!process.env.NODE_TEST_CONTEXT) void desk.localAi.status().catch(() => {});
   }
   async function closeSession({ forget = false } = {}) {
@@ -400,14 +335,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const speakerOf = () => (session.speaker ||= new Speaker(session.store));
   const role = () => accounts ? accounts.role(session?.email) : 'superadmin';
   const cookieOf = request => /(?:^|;\s*)rex_session=([^;]+)/.exec(request.headers.cookie || '')?.[1];
-  // Lasts 30 days, so the webview keeps it on disk: a cookie with no lifetime is dropped whenever macOS restarts WebKit's network
-  // process (memory pressure, sleep), which signed the person out in the middle of work.
+  // Lasts 30 days: a cookie with no lifetime is dropped when macOS restarts WebKit's network process, which signed the person out mid-work.
   const sessionCookie = value => `rex_session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`;
   const signedIn = request => Boolean(session) && (!accounts || cookieOf(request) === session.cookie);
-  // "Stay signed in" opens Rex Desk without the passphrase only in a window that proves it is this person's: it holds the
-  // window key, a random value kept in a file in their own data folder (other Windows users cannot read it). The desktop app
-  // and the start script read the file and open /?window=<key>; a browser that signed in with the passphrase gets the key as a
-  // cookie too. Any other program or user on this computer asking /api/auth gets the sign-in screen, not the session.
+  // "Stay signed in" needs the window key, a random value in a file in their own data folder that other Windows users cannot read.
+  // Any other program or user asking /api/auth gets the sign-in screen, not the session.
   let windowKeyValue = '';
   const windowKey = () => {
     if (windowKeyValue) return windowKeyValue;
@@ -419,8 +351,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const windowCookie = () => `rex_window=${windowKey()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`;
   const sameSecret = (left, right) => { const a = Buffer.from(String(left || '')), b = Buffer.from(String(right || '')); return a.length === b.length && a.length > 0 && timingSafeEqual(a, b); };
   const holdsWindowKey = request => sameSecret(/(?:^|;\s*)rex_window=([^;]+)/.exec(request.headers.cookie || '')?.[1], windowKey());
-  // What this computer holds for the signed-in Rex Desk account: its workspace (here), one from before accounts to claim,
-  // a backup in the account's cloud database, or nothing yet (new).
   async function workspaceFor(email, database) {
     if (!accounts || !email) return 'new';
     if (accounts.workspaces.some(item => item.email && item.email.toLowerCase() === email.toLowerCase())) return 'here';
@@ -428,9 +358,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     return accounts.workspaces.some(item => !item.email) ? 'claim' : 'new';
   }
   const accountView = () => ({ email: accountFound.session.user?.email || '', name: accountFound.session.user?.name || '', image: accountFound.session.user?.image || '', workspace: accountFound.workspace });
-  // One account, many devices: a computer signed in to the account joins the account's shared database by itself, so every
-  // device shows the same agents, chats and tasks, and they reach each other through it. It never mixes two different desks:
-  // when the account's database already holds another desk, this computer keeps its own and says so in Devices.
+  // It never mixes two desks: when the account's database already holds another desk, this computer keeps its own and says so in Devices.
   const joinAccount = () => {
     const opened = session, store = opened?.store, signedIn = opened?.account || store?.cloud?.account?.saved;
     if (!requireAccount || !store || store.cloud.enabled || !signedIn?.token) return;
@@ -450,14 +378,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       } catch (error) { note(error.code === 'needs_plan' ? { state: 'no-plan', at: new Date().toISOString() } : { state: 'failed', error: String(error.message || error).slice(0, 300), at: new Date().toISOString() }); }
     })();
   };
-  // The welcome answers go to the Rex Desk account service, where the owner sees them on the admin Survey page (src/survey.js).
   const survey = createSurvey({ store: () => session?.store, token: () => session?.account?.token || session?.store?.cloud?.account?.saved?.token || '', base: accountOptions.base || ACCOUNT_API, fetcher: (...args) => (accountOptions.fetcher || fetch)(...args) });
   const sendSurvey = survey.send;
-  // A start or a sign-in: send what still waits, and tell the window to ask again whether the questions are owed.
   let surveyStamp = 0;
   const surveyCheck = () => { surveyStamp++; void sendSurvey().catch(() => {}); notify(); };
-  // After the payment page opens: look at the plan every 5 seconds at first, slowing to every 30 s, for up to 20 minutes. Paid:
-  // join the account's cloud space (or, on a desk with its own database, just show the new plan) and tell the window.
+  // After the payment page opens the plan is polled every 5 s, slowing to 30 s, for 20 minutes.
   let billingWatch = null, billingSeen = null;
   const watchPlan = token => {
     billingWatch?.stop(); const until = Date.now() + 20 * 60000;
@@ -473,9 +398,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     }, { minMs: 5000, maxMs: 30000 });
     watch.start();
   };
-  // A plan can also come without the payment page: the owner grants one in the admin dashboard. A signed-in desk that is not in
-  // the cloud yet looks at its plan once an hour, and joins by itself once it is paid,
-  // without signing in again (L39). A desk whose account already holds another desk is left as it is.
+  // A plan can be granted in the admin dashboard: a signed-in desk not yet in the cloud checks hourly and joins once paid.
   let planChecking = null;
   const checkPlan = (known = null) => planChecking ||= (async () => {
     const opened = session, store = opened?.store;
@@ -488,8 +411,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   })().finally(() => { planChecking = null; });
   async function handleAuth(request, response, url, peerSignedIn = false) {
     if (url.pathname === '/api/auth' && request.method === 'GET') {
-      // A session that chose to stay signed in on this computer hands its cookie to the person's own window (it holds the window
-      // key) or to their phone or other computer signed in with the device key.
       if (session && accounts && session.staySignedIn && !signedIn(request) && (holdsWindowKey(request) || peerSignedIn)) {
         response.setHeader('Set-Cookie', sessionCookie(session.cookie));
         return json(response, 200, { mode: 'accounts', workspaces: accounts.summary(), current: { id: session.id, email: session.email, role: role(), staySignedIn: true, cloud: session.cloud } });
@@ -501,28 +422,23 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     if (request.method !== 'POST') return json(response, 405, { error: 'Use POST.' });
     const input = await body(request);
     const describe = () => ({ id: session.id, email: session.email, role: role(), staySignedIn: session.staySignedIn, cloud: session.cloud });
-    // Open (or re-enter) the account, then answer with a fresh cookie for this window.
     const activate = async ({ entry, vaultKey }) => {
       if (session?.id === entry.id) {
         session.cookie = randomBytes(32).toString('base64url');
         if (input.staySignedIn && !session.staySignedIn) session.staySignedIn = await accounts.remember(entry.id, vaultKey).then(() => true, error => { console.error(`Stay signed in failed: ${error.message}`); return false; });
       } else { await closeSession(); await openSession(entry, vaultKey, { staySignedIn: Boolean(input.staySignedIn) }); }
     };
-    // Signing in with the passphrase also gives this browser the window key, so "stay signed in" works in it from then on.
     const respond = () => { response.setHeader('Set-Cookie', [sessionCookie(session.cookie), windowCookie()]); return json(response, 200, { current: describe() }); };
     const slow = async error => { await new Promise(resolve => setTimeout(resolve, 700)); throw error; };
-    // The front door: the Rex Desk account signs in first, and its email names the workspace the passphrase opens.
-    // Only when the account service cannot be reached does a workspace already on this computer open with its passphrase alone.
+    // Only when the account service cannot be reached does an existing workspace open with its passphrase alone.
     const gated = requireAccount && ['/api/auth/create', '/api/auth/login', '/api/auth/cloud'].includes(url.pathname);
     if (gated && !accountFound) {
       if (!(url.pathname === '/api/auth/login' && input.offline && !await accountReachable(accountOptions))) throw new Error('Sign in with Rex Desk first.');
     } else if (gated) input.email = accountFound.session.user?.email || '';
-    // The account sign-in is also kept on disk, locked with the workspace, so a restart (an update) does not lose it: Agents
-    // online and the welcome answers use it. A sign-in that already carries a cloud backup database is left as it is.
+    // Kept on disk, locked with the workspace, so an update restart does not lose it.
     const linked = () => { if (requireAccount && accountFound) { session.account = accountFound.session; accountFound = null; const link = session.store?.cloud?.account; if (link && !link.signedIn && session.account?.token) { try { link.save(session.account, {}); } catch (error) { session.store.event('', 'account-save-error', { message: error.message }); } } surveyCheck(); } };
     if (url.pathname === '/api/auth/create') { await activate(accounts.create(input.email, input.passphrase)); linked(); joinAccount(); return respond(); }
     if (url.pathname === '/api/auth/login') { await activate(await accounts.signIn(input.email, input.passphrase, { claimId: input.claimId }).catch(slow)); linked(); joinAccount(); return respond(); }
-    // A new computer, from the sign-in screen: Turso's browser sign-in finds the person's existing Rex Desk backup, so they never type its address or key.
     if (url.pathname === '/api/auth/turso-start' || url.pathname === '/api/auth/turso-finish') ownDatabaseOnly();
     if (url.pathname === '/api/auth/turso-start') { tursoPending?.cancel(); tursoFound = null; tursoPending = await tursoSignIn(); return json(response, 200, { url: tursoPending.url }); }
     if (url.pathname === '/api/auth/turso-finish') {
@@ -531,7 +447,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       try { tursoFound = await provisionDatabase(await pending.token, { create: false }); return json(response, 200, { found: true }); }
       finally { if (tursoPending === pending) tursoPending = null; }
     }
-    // The same, with a Rex Desk account: the account service knows which database is this person's and hands over a key.
     if (url.pathname === '/api/auth/account-start') { accountPending?.cancel(); accountFound = null; accountPending = await accountSignIn({ ...accountOptions, provider: String(input.provider || '') }); return json(response, 200, { url: accountPending.url }); }
     if (url.pathname === '/api/auth/account-finish') {
       if (!accountPending) throw new Error('Start the Rex Desk sign-in first.');
@@ -539,9 +454,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       let done = true;
       try {
         const signedIn = await settled(pending.session);
-        // The browser sign-in is not finished: answer now; the window asks again.
         if (signedIn === WAITING) { done = false; return json(response, 200, { waiting: true }); }
-        // Ask for the database only when the account already has one: signing in must not make a cloud database by itself.
+        // Signing in must not make a cloud database by itself: ask only when the account already has one.
         const me = requireAccount ? await accountMe(signedIn.token, accountOptions).catch(() => null) : null;
         const database = !requireAccount || me?.sync?.on ? await accountDatabase(signedIn.token, accountOptions) : null;
         accountFound = { session: signedIn, database, workspace: await workspaceFor(signedIn.user?.email || '', database) };
@@ -554,17 +468,15 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     if (url.pathname === '/api/auth/cloud' && !input.account) ownDatabaseOnly();
     if (url.pathname === '/api/auth/cloud' && input.turso) { if (!tursoFound) throw new Error('Sign in with Turso first.'); input.url = tursoFound.url; input.authToken = tursoFound.authToken; }
     if (url.pathname === '/api/auth/cloud') {
-      // A new computer: find the account in the person's own Turso database, unseal its key, then restore everything before answering.
       const found = await findCloudWorkspace({ url: input.url, authToken: input.authToken, name: cleanEmail(input.email) }, cloudClientFactory);
       let opened;
       try { opened = accounts.workspaces.some(item => item.id === found.id) ? await accounts.signIn(found.name, input.passphrase) : accounts.create(found.name, input.passphrase, { id: found.id, sealed: found.sealed }); }
       catch (error) { return slow(error); }
       await activate(opened);
-      // The account sign-in is kept before connecting, so the restore knows the files are in the account's private folder.
+      // Kept before connecting, so the restore knows the files are in the account's private folder.
       if (input.account && !session.store.cloud.enabled) session.store.cloud.account.save(accountFound.session, accountFound.database);
       if (!session.store.cloud.enabled) { await session.store.cloud.connect({ url: input.url, authToken: input.authToken }); session.cloud = { pulled: !session.store.fresh, restored: true }; }
       if (input.turso) tursoFound = null;
-      // Keep the account sign-in in the restored workspace, so this computer can renew the database key by itself.
       if (input.account) { session.store.cloud.account.save(accountFound.session, accountFound.database); accountFound = null; }
       linked();
       return respond();
@@ -578,23 +490,18 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     return json(response, 404, { error: 'Unknown sign-in action.' });
   }
   if (!accounts) await openSession(null, null);
-  // A remembered sign-in opens while the server already listens: opening it can take a while (it pulls the newest cloud
-  // backup first), and the desktop app and start script count a server that does not answer as one that failed to start.
-  // Requests wait for it, so nobody sees the sign-in page or works on an out-of-date copy meanwhile.
+  // Opening a remembered sign-in pulls the newest backup and can take a while; the server listens first or the desktop app counts it failed. Requests wait for it.
   let opening = Promise.resolve();
   if (!accounts) await openSession(null, null);
   else { bootStage = 'Opening your desk'; opening = accounts.rememberedSession().then(remembered => remembered && openSession(remembered.entry, remembered.vaultKey, { staySignedIn: true, remembered: true })).catch(() => { session = null; }); }
   void opening.finally(() => { bootStage = ''; });
-  // Agents working right now, by name: an update restarts Rex Desk and would cut them off.
   function busyAgents(store) {
     if (!store) return [];
-    // A chat open in the Claude app is a session waiting for the person, not work in progress: it does not hold an update back.
-    // Nor does an agent running from Rex Desk's private copy (host.outside): the update leaves it running and the new server attaches to it.
+    // A chat open in the Claude app is a session waiting, not work; nor is an agent in Rex Desk's private copy (host.outside), which the update leaves running.
     const names = store.list('run').filter(run => ['running', 'waiting', 'starting', 'queued'].includes(run.state) && !run.inApp && !run.host?.outside)
       .map(run => { const id = run.roomAgent || run.specialistId; return (id && id !== 'main' ? store.get('specialist', id)?.name : '') || (run.main || run.role === 'coordinator' ? 'Rex Agent' : run.title) || 'An agent'; });
     return [...new Set(names)];
   }
-  // Resolves once the installer has started (or throws why it could not, for the card).
   async function installNow() {
     updateWhenIdle = false;
     await updates.install();
@@ -603,8 +510,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   }
   const handler = async (request, response) => {
     doing(`${request.method} ${String(request.url || '').split('?')[0].slice(0, 120)}`);
-    // While Rex Desk opens, this computer's window gets its page and files at once, and the page asks /api/boot what is
-    // happening and shows it. Everything else (data, agents, other devices) waits until the workspace is open.
     const early = (() => { try { const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.localAddress), page = new URL(request.url, 'http://local').pathname; return local && request.method === 'GET' && (page === '/api/boot' || (!page.startsWith('/api/') && page !== '/mcp' && !page.startsWith(BRIDGE_PATH) && !page.startsWith('/artifacts/'))); } catch { return false; } })();
     if (early && new URL(request.url, 'http://local').pathname === '/api/boot') return json(response, 200, { stage: bootStage, ready: !bootStage });
     if (!early) await opening;
@@ -616,18 +521,13 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       const hostname = host ? new URL(`http://${host}`).hostname : '';
       const localHost = ['127.0.0.1', 'localhost', '[::1]'].includes(hostname);
       const publicMcp = process.env.REX_PUBLIC_MCP_HOST && hostname === process.env.REX_PUBLIC_MCP_HOST && request.url?.split('?')[0] === '/mcp';
-      // A request that came in over Tailscale (the person's other computers and phone) needs the shared key, or a browser signed in with it.
-      // Tailscale's https address (https://<computer>.<tailnet>.ts.net, made with "tailscale serve") reaches this server from this
-      // computer itself, but it is the phone or another device asking: it needs the key the same way.
-      // A request the phone sent through api.rexdesk.dev arrives from this desk's own relay connection, marked with its secret.
+      // Requests over Tailscale (also its https address) need the shared key; a phone through the relay arrives marked with the relay secret.
       const relayed = Boolean(session?.desk?.phoneRelay?.isRelayed(request));
       const remoteSocket = relayed || !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.localAddress) || (/\.ts\.net$/i.test(hostname) && !publicMcp);
       if (!localHost && !publicMcp && !remoteSocket) return json(response, 403, { error: 'Use the local dashboard address.' });
       const url = new URL(request.url, `http://${host}`);
-      // The phone keeps the app's own files saved (public/sw.js); served with the running build written in, before any
-      // sign-in, so the saved app refreshes when the computer updates and only data still crosses the relay. L88.
+      // Served with the running build written in, before any sign-in, so the saved app refreshes on update.
       if (url.pathname === '/sw.js' && request.method === 'GET') return serveServiceWorker(request, response);
-      // A2A: other agents reach this desk with the A2A key alone (it is off until the person turns it on), here or over Tailscale.
       if (session?.desk && await handleA2aHttp(session.desk, request, response, url, request => body(request, 1024 * 1024))) return;
       let peerSignedIn = false;
       if (remoteSocket) response.rexRemote = true;
@@ -636,21 +536,15 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (!desk) return json(response, 503, { error: 'Rex Desk on this computer is locked. Sign in on it first.' });
         if (url.pathname === '/mcp') return json(response, 403, { error: 'Agents connect on this computer only.' });
         if (url.pathname === '/login.css') return serveFile(request, response, path.join(root, 'public', 'login.css'));
-        // What installing Rex Desk on the phone needs: the app's name and icons, and the page shown when the computer can't be reached.
         if (['/manifest.webmanifest', '/icon-180.png', '/icon-192.png', '/icon-512.png', '/favicon.svg', '/offline.html'].includes(url.pathname)) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)));
-        // Through the relay the account is already checked there. A phone on this desk's own account comes straight in; any
-        // other phone this desk has not seen yet waits for the person's OK here.
-        // Another computer of this account asks for a file it does not have (peer-files.js). The relay names it as a desk of
-        // the same account; it gets only files from this computer's own data folders, never one it would fetch from elsewhere.
+        // Relay requests are already checked there: the same account's phone comes straight in, any other phone waits for OK; a peer file ask gets only this computer's data-folder files.
         if (relayed && url.pathname === '/api/peer/file' && request.method === 'GET' && desk.phoneRelay.fromOwnDesk(request)) {
-          // Only a regular file whose real path (links and junctions followed) stays in this computer's data folders, and
-          // never one over the relay limit: that one is opened on this computer.
+          // Only a regular file whose real path (links and junctions followed) stays in the data folders and is under the relay limit.
           const key = String(url.searchParams.get('key') || ''), found = servableFile(desk.store, key);
           if (!found || desk.storage.gone(key)) return json(response, 404, { error: 'That file is not on this computer.' });
           return serveFile(request, response, found.file, { cache: 'private, max-age=3600', max: desk.peerFiles.max, verify: fd => openedInside(desk.store, key, fd) });
         }
-        // The line also stays up to sync this account's other computers (L88): with the phone switch off, phones are refused.
-        // A page load gets a page that names this computer and leads back to the account's picker; API calls keep the short error.
+        // The line stays up for sync, so with the phone switch off phones are refused: a page load gets a page back to the picker, API calls the short error.
         if (relayed && !desk.phoneRelay.phonesOn()) {
           const name = desk.peers?.self?.name || '';
           if (request.method === 'GET' && !url.pathname.startsWith('/api/')) { response.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return response.end(phoneOffPage(name)); }
@@ -667,7 +561,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         }
         if (relayed) peerSignedIn = true;
         else {
-        // The phone's QR code carries the key, so scanning it signs in at once.
         if (url.pathname === '/login' && request.method === 'GET' && url.searchParams.get('key')) {
           if (!desk.peers.checkKey(url.searchParams.get('key').trim())) { response.writeHead(303, { Location: '/login?wrong=1' }); return response.end(); }
           response.writeHead(303, { Location: '/', 'Set-Cookie': `rexdesk=${desk.peers.session()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000` }); return response.end();
@@ -686,8 +579,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         peerSignedIn = true;
         }
       }
-      // Local AI's bridge: an agent's Claude Code sends its model requests here, with its own Rex Desk token, and they go on to
-      // the person's local server in the OpenAI format (see local-ai.js).
       if (url.pathname.startsWith('/local-ai/')) {
         if (remoteSocket) return json(response, 403, { error: 'Agents connect on this computer only.' });
         const token = request.headers['x-api-key'] || request.headers.authorization?.replace(/^Bearer /i, '');
@@ -695,7 +586,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const [, , serverId, ...rest] = url.pathname.split('/');
         await bridge(session.desk.localAi, serverId, `/${rest.join('/')}`, request, response, request.method === 'POST' ? await body(request, 50 * 1024 * 1024) : undefined); return;
       }
-      // A signed-in MCP server, used by an agent through Rex Desk (mcp-bridge.js): its run token, on this computer only.
       if (url.pathname.startsWith(BRIDGE_PATH)) {
         if (remoteSocket) return json(response, 403, { error: 'Agents connect on this computer only.' });
         const scope = session?.desk?.scope(request.headers.authorization?.replace(/^Bearer /i, ''));
@@ -717,18 +607,15 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       const origin = request.headers.origin;
       if (origin && origin !== `http://${host}` && origin !== `https://${host}`) return json(response, 403, { error: 'Cross-origin dashboard requests are blocked.' });
       if (request.method !== 'GET' && request.headers['x-rex-desk'] !== '1') return json(response, 403, { error: 'Missing dashboard request header.' });
-      // The desktop app and the start script open /?window=<key>: the key becomes this window's cookie and leaves the address.
       if (request.method === 'GET' && url.searchParams.has('window') && !url.pathname.startsWith('/api/')) {
         const given = url.searchParams.get('window'); url.searchParams.delete('window');
         response.writeHead(303, { Location: url.pathname + url.search, 'Cache-Control': 'no-store', ...(sameSecret(given, windowKey()) ? { 'Set-Cookie': windowCookie() } : {}) });
         return response.end();
       }
       if (url.pathname === '/api/auth' || url.pathname.startsWith('/api/auth/')) return await handleAuth(request, response, url, peerSignedIn);
-      // Everything else that touches a workspace needs this window's sign-in.
       if ((url.pathname.startsWith('/api/') || url.pathname.startsWith('/artifacts/')) && !signedIn(request) && !peerSignedIn) return json(response, 401, { error: 'Sign in to Rex Desk.', signIn: true });
       const store = session?.store, desk = session?.desk;
-      // Every account backs up its own workspace to its own Turso database: the key is kept in that account's locked workspace,
-      // so one account never sees or changes another account's backup.
+      // Each account's key lives in its own locked workspace, so one account never sees or changes another's backup.
       if (url.pathname === '/api/events' && request.method === 'GET') {
         response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
         response.write('event: connected\ndata: {}\n\n'); clients.add(response);
@@ -748,7 +635,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const svg = await QRCode.toString(`${address.replace(/\/$/, '')}/login?key=${encodeURIComponent(desk.peers.key())}`, { type: 'svg', margin: 2, color: { dark: '#111418', light: '#ffffff' } });
         response.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }); return response.end(svg);
       }
-      // The phone through api.rexdesk.dev: on or off, and which phones may come in. Only this computer's own window may change it.
       if (url.pathname.startsWith('/api/phone-relay')) {
         if (response.rexRemote) return json(response, 403, { error: 'Approve phones on the computer itself.' });
         if (url.pathname === '/api/phone-relay' && request.method === 'GET') return json(response, 200, desk.phoneRelay.view());
@@ -767,7 +653,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const input = await body(request);
         if (input.action === 'rename') return json(response, 200, desk.peers.rename(input.name));
         if (input.action === 'remote') return json(response, 200, desk.peers.setRemote(input.on));
-        // The phone's private https address: check (read only), make it, or turn off the one Rex Desk made.
         if (input.action === 'https-check') { await desk.peers.https.check(); return json(response, 200, desk.peers.status(desk.port)); }
         if (input.action === 'https-on') { await desk.peers.https.create(); return json(response, 200, desk.peers.status(desk.port)); }
         if (input.action === 'https-off') { await desk.peers.https.remove(); return json(response, 200, desk.peers.status(desk.port)); }
@@ -776,10 +661,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (input.action === 'remove') return json(response, 200, desk.peers.remove(input.id));
         throw new Error('Unknown action.');
       }
-      // Settings › About: version, counts and storage.
       if (url.pathname === '/api/about' && request.method === 'GET') return json(response, 200, await aboutRexDesk({ store, rooms: desk.rooms.list(), update: updates.status(), install: process.env.REX_DESK_EXE ? path.dirname(process.env.REX_DESK_EXE) : root, fresh: url.searchParams.has('fresh') }));
       if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), update: { ...updates.status(), whenIdle: updateWhenIdle, busy: busyAgents(store) }, cloudSync: session.cloud || null, account: { email: session.email, role: role() }, code: codeVersion(), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
-      // One-click cloud backup: start opens Turso's sign-in page in the browser; finish waits for it, makes the database and connects it.
       if (['/api/database/turso-start', '/api/database/turso-finish', '/api/database/connect'].includes(url.pathname)) ownDatabaseOnly();
       if (url.pathname === '/api/database/turso-start' && request.method === 'POST') { tursoPending?.cancel(); tursoPending = await tursoSignIn(); return json(response, 200, { url: tursoPending.url }); }
       if (url.pathname === '/api/database/turso-finish' && request.method === 'POST') {
@@ -788,8 +671,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         try { const made = await provisionDatabase(await pending.token); return json(response, 200, { ...await store.cloud.connect({ url: made.url, authToken: made.authToken }), database: made.database }); }
         finally { if (tursoPending === pending) tursoPending = null; }
       }
-      // The same with a Rex Desk account: one browser sign-in, and the account service makes the person's private database and its key.
-      // Signed in at the front door already: that sign-in turns backup on, with no second trip to the browser.
       if (url.pathname === '/api/database/account-start' && request.method === 'POST') {
         accountPending?.cancel(); accountPending = null;
         if (session.account) return json(response, 200, { url: '' });
@@ -810,8 +691,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         } catch (error) { if (error.status === 401) session.account = null; throw error; }
         finally { if (done && started && accountPending === started) accountPending = null; }
       }
-      // Agents online: sign in to the Rex Desk account for it alone (no cloud backup is made). The browser opens, and the sign-in
-      // is kept locked on this computer.
       if (url.pathname === '/api/net/sign-in' && request.method === 'POST') {
         accountPending?.cancel(); accountPending = await accountSignIn(accountOptions);
         const started = accountPending;
@@ -819,16 +698,12 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           .catch(() => {}).finally(() => { if (accountPending === started) accountPending = null; });
         return json(response, 200, { url: started.url });
       }
-      // Cloud backup bought from inside the app, with the account this computer is signed in to. After the payment page opens, the
-      // plan is checked every few seconds; once Stripe confirms it, this computer joins the account's cloud space by itself.
       if (url.pathname.startsWith('/api/billing') && (request.method === 'POST' || request.method === 'GET')) {
         const token = session.account?.token || store.cloud.account?.saved?.token;
         const who = session.account?.user || store.cloud.account?.saved?.user || null;
         if (url.pathname === '/api/billing' && request.method === 'GET') {
           if (!token) return json(response, 200, { signedIn: false });
-          // Read-only (L71): opening Backup never joins the cloud by itself; a paid plan shows the "Turn on cloud backup" button.
-          // The answer is kept for a minute, so the window asking again (every few seconds while a payment is waited for) costs
-          // nothing extra; the plan watcher above clears it the moment the payment lands.
+          // Read-only: opening Backup never joins the cloud by itself. Cached a minute so repeated asks cost nothing; the plan watcher clears it on payment.
           if (billingSeen?.token === token && Date.now() - billingSeen.at < 60000) return json(response, 200, { ...billingSeen.answer, watching: Boolean(billingWatch) });
           const me = await accountMe(token, accountOptions).catch(error => ({ error: error.message }));
           const details = me.space?.paid ? await billingDetails(token, accountOptions).catch(() => null) : null;
@@ -842,17 +717,13 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (url.pathname === '/api/billing/portal') return json(response, 200, await billingPortal(token, accountOptions));
         if (url.pathname === '/api/billing/pack') { const result = await billingPack(token, accountOptions); if (store.cloud.checkSpace) { store.cloud.spaceAt = 0; void store.cloud.checkSpace(); } return json(response, 200, result); }
       }
-      // Signing the account out stops key renewal. The backup keeps working until its current key runs out (about a month).
-      // Sign out everywhere: the account service ends every sign-in of this Rex Desk account (phones, browsers, every computer,
-      // this one too) and stops its cloud database keys. "done" only when the service says it all finished. Chats and files on
-      // this computer are not touched; this computer moves to signed out and the next sign-in gets a fresh backup key.
+      // Sign out everywhere ends every sign-in of the account and its cloud keys; chats and files here are untouched, and the next sign-in gets a fresh backup key.
       if (url.pathname === '/api/account/sign-out-everywhere' && request.method === 'POST') {
         const token = session.account?.token || store.cloud.account?.saved?.token;
         if (!token) return json(response, 400, { error: 'Sign in with your Rex Desk account first.' });
         const signedOutHere = () => { session.account = null; store.cloud.account.clear(); billingSeen = null; desk.phoneRelay?.stop?.(); notify(); };
         try { await accountRevokeAll(token, accountOptions); }
         catch (error) {
-          // The sign-in here was already over: nothing more can be asked with it.
           if (error.status === 401) { signedOutHere(); return json(response, 200, { done: false, outcome: 'ended' }); }
           // Did the sign-ins end before the failure? Then this computer is signed out too, but the rest is not confirmed.
           const stillIn = await accountMe(token, accountOptions).then(() => true, failed => failed.status !== 401);
@@ -865,20 +736,16 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/database/account-signout' && request.method === 'POST') { await store.cloud.account.signOut(); notify(); return json(response, 200, store.cloud.status()); }
       if (url.pathname === '/api/database/disconnect' && request.method === 'POST') { const status = await store.cloud.disconnect(); notify(); return json(response, 200, status); }
       if (url.pathname === '/api/database/connect' && request.method === 'POST') return json(response, 200, await store.cloud.connect(await body(request)));
-      // What goes to the cloud backup; each switch saves at once.
       if (url.pathname === '/api/database/parts' && request.method === 'PUT') { const parts = store.cloud.setParts(await body(request)); notify(); return json(response, 200, { parts, status: store.cloud.status() }); }
       // A large backup on a busy cloud can take minutes: after a minute the answer is "still going", and the work carries on by itself.
       if (url.pathname === '/api/database/sync' && request.method === 'POST') { const check = store.cloud.retry().then(() => store.cloud.verify()); check.catch(() => {}); const done = await Promise.race([check, new Promise(resolve => { const timer = setTimeout(() => resolve(null), 60000); timer.unref?.(); })]); return json(response, 200, done ? { ...done, status: store.cloud.status() } : { stillGoing: true, status: store.cloud.status() }); }
       if (url.pathname === '/api/repositories/inspect' && request.method === 'POST') return json(response, 200, await inspectRepository((await body(request)).path));
       if (url.pathname === '/api/repositories/pick' && request.method === 'POST') return json(response, 200, await pickRepositoryFolder());
-      // Checkouts beside the ones already configured, and beside Rex Desk itself, so other projects are one click away.
       if (url.pathname === '/api/repositories/discover' && request.method === 'GET') {
         const configured = store.config().repositories.map(item => item.path).filter(Boolean);
         return json(response, 200, { repositories: discoverRepositories([...configured.map(item => path.dirname(item)), path.dirname(root)], configured) });
       }
       if (url.pathname === '/api/report' && request.method === 'GET') return json(response, 200, await weeklyReport(store, { from: url.searchParams.get('from'), to: url.searchParams.get('to'), detail: taskId => desk.sources.taskDetail(taskId, { refresh: true }) }));
-      // Speech to text, for the chat. It works whether or not computer control is on.
-      // The engine is the on-computer model, or (when the person chose one) Gemini through their OpenRouter key, or ElevenLabs Scribe.
       if (url.pathname.startsWith('/api/voice/')) {
         const control = store.config().control || {}, language = url.searchParams.get('language') || control.language || 'en';
         const elevenKey = () => { const saved = store.get('secret', 'elevenlabs'); return saved ? store.decrypt(saved) : ''; };
@@ -893,8 +760,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           if (!engines()[engine]) return json(response, 400, { error: engine === 'local' ? 'Install the voice model first.' : engine === 'gemini' ? 'Add your OpenRouter key first (Settings → AI).' : 'Add your ElevenLabs key first.' });
           store.put('voice', 'engine', { id: 'engine', engine }); return json(response, 200, { engine });
         }
-        // A single-use token for the browser's realtime (live) speech stream. The account key stays here; only this short,
-        // one-use token goes to the browser, which connects straight to ElevenLabs, so no audio passes through this server.
+        // Only a short one-use token goes to the browser, which connects straight to ElevenLabs; the account key stays here.
         if (url.pathname === '/api/voice/stream-token' && request.method === 'POST') {
           const key = elevenKey();
           if (!key) return json(response, 400, { error: 'Add your ElevenLabs key first.' });
@@ -911,21 +777,18 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (url.pathname === '/api/voice/prepare' && request.method === 'POST') return json(response, 200, { ready: chosen() === 'local' ? await voice.prepare(language) : true });
         if (url.pathname === '/api/voice/transcribe' && request.method === 'POST') {
           const audio = await rawBody(request), wanted = url.searchParams.get('engine') || chosen(), ready = engines();
-          // Audio only goes online to the engine the person chose. "On this computer" not installed yet: say so, never upload.
+          // "On this computer" not installed yet: say so, never upload.
           if (wanted === 'local' && !ready.local) return json(response, 400, { error: 'The voice model on this computer is not installed. Install it, or choose an online voice, in the Voice dialog.' });
           // A chosen online engine that lost its key falls back to the on-computer model, which never uploads.
           const engine = ready[wanted] ? wanted : 'local', switched = engine !== wanted ? 'The chosen voice engine is not set up, so the on-computer model was used.' : '';
           if (!ready[engine]) return json(response, 400, { error: 'No voice engine is ready. Install the on-computer model, or add an online voice key, in the Voice dialog.' });
-          // An online engine that fails falls back to the on-computer model, and the answer says so.
           if (engine !== 'local') try { const started = Date.now(); return json(response, 200, { ...await run(engine, audio), ms: Date.now() - started }); } catch (error) { if (!engines().local) throw error; return json(response, 200, { ...await voice.transcribe(audio, language), fallback: `${error.message} Used the voice model on this computer instead.` }); }
-          // The on-computer model gets about 20 seconds. Still loading after that: a plain "still starting" instead of the
-          // engine's log, while it keeps loading for next time. The recording is never sent online in its place.
+          // The on-computer model gets about 20 s; still loading after that gives a plain "still starting" instead of the engine log, never an online fallback.
           try { return json(response, 200, { ...await voice.transcribe(audio, language, { waitMs: LOCAL_VOICE_WAIT_MS }), ...(switched ? { fallback: switched } : {}) }); } catch (error) {
             if (!error.starting) throw error;
             return json(response, 503, { error: 'The voice engine on this computer is still starting. Try again in a moment.', starting: true });
           }
         }
-        // One recording through every engine that is ready, side by side, so the person can hear which one understands them.
         if (url.pathname === '/api/voice/compare' && request.method === 'POST') {
           const audio = await rawBody(request), ready = Object.entries(engines()).filter(([, on]) => on).map(([engine]) => engine);
           const results = await Promise.all(ready.map(async engine => { const started = Date.now(); try { const result = await run(engine, audio); return { engine, text: result.text, model: result.model || '', ms: Date.now() - started }; } catch (error) { return { engine, error: error.message, ms: Date.now() - started }; } }));
@@ -945,8 +808,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/query' && request.method === 'POST') return json(response, 200, await desk.query.ask((await body(request)).text));
       if (url.pathname === '/api/repositories/scan' && request.method === 'POST') { await desk.scanRepositories(); return json(response, 200, desk.snapshot().catalog); }
       if (url.pathname === '/api/repositories/catalog' && request.method === 'GET') return json(response, 200, store.list('repository'));
-      // Folders: where data, AI memory and files from agents are kept, and moving them.
-      // The sidebar's order and pins, as the person dragged them: { kind: 'agents' | 'rooms', order: [ids], pins: [ids] }.
       if (url.pathname === '/api/sidebar' && request.method === 'POST') {
         const input = await body(request), kind = input.kind;
         if (!['agents', 'rooms'].includes(kind)) throw new Error('Say which list: agents or rooms.');
@@ -955,8 +816,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const next = { ...saved, [kind]: { ...(saved[kind] || {}), ...(order ? { order } : {}), ...(pins ? { pins } : {}) } };
         store.put('sidebar', 'main', next); notify(); return json(response, 200, next);
       }
-      // The person's agent groups (folders in the agent list): { groups: [{ id, name, agents: [ids] }] }, the whole list each time.
-      // An agent sits in one group at most (the first one that names it); names are cut to 60 characters.
+      // An agent sits in at most one group (the first naming it); names are cut to 60 characters.
       if (url.pathname === '/api/sidebar/groups' && request.method === 'POST') {
         const input = await body(request);
         if (!Array.isArray(input.groups)) throw new Error('Send the list of groups.');
@@ -993,13 +853,12 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       }
       if (url.pathname === '/api/schedule/run' && request.method === 'POST') return json(response, 200, await desk.runSchedule());
       if (url.pathname === '/api/update/check' && request.method === 'POST') { const status = await updates.check(); notify(); return json(response, 200, status); }
-      // The installer of an update that did not install, shown selected in a visible window so the person can run it by hand.
       if (url.pathname === '/api/update/reveal' && request.method === 'POST') return json(response, 200, await updates.reveal());
       if (url.pathname === '/api/update/install' && request.method === 'POST') {
         const input = await body(request), busy = busyAgents(store);
         if (input.cancel) { updateWhenIdle = false; notify(); return json(response, 200, { whenIdle: false }); }
         if (busy.length) {
-          // Installing restarts Rex Desk and would cut the working agents off: it can wait for them instead.
+          // Installing restarts Rex Desk and would cut agents off, so it can wait for them.
           if (input.whenIdle) { updateWhenIdle = true; notify(); return json(response, 200, { whenIdle: true, busy }); }
           throw new Error(`${busy.join(', ')} ${busy.length === 1 ? 'is' : 'are'} still working. Update when ${busy.length === 1 ? 'it finishes' : 'they finish'}, or stop ${busy.length === 1 ? 'it' : 'them'} first.`);
         }
@@ -1016,8 +875,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const input = await body(request);
         return json(response, 200, { branch: issueBranch(input.pattern, { prefix: input.prefix || 'temp/rex' }) });
       }
-      // The welcome questions (age range, where the person heard about Rex Desk): kept here, and sent to the Rex Desk account
-      // service when this person is signed in to it, so the owner sees them. Only the listed answers are kept.
       if (url.pathname === '/api/survey' && request.method === 'POST') {
         const input = await body(request), clean = value => String(value || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120);
         const answer = { age: clean(input.age).slice(0, 40), heard: (Array.isArray(input.heard) ? input.heard : []).map(item => clean(item).slice(0, 30)).filter(Boolean).slice(0, 20), other: clean(input.other), ...(Number(input.round) > 0 ? { round: Math.trunc(Number(input.round)) } : {}), at: new Date().toISOString() };
@@ -1028,8 +885,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/survey/status' && request.method === 'GET') return json(response, 200, await survey.status());
       if (url.pathname === '/api/survey/skip' && request.method === 'POST') { survey.skip((await body(request)).round); return json(response, 200, { saved: true }); }
       if (url.pathname === '/api/config' && request.method === 'PUT') { const before = new Set(store.config().repositories.map(item => path.resolve(item.path).toLowerCase())), saved = store.saveConfig(await body(request)); desk.rememberProjects((saved.repositories || []).map(item => item.path).filter(folder => !before.has(path.resolve(folder).toLowerCase()))); desk.agents.invalidate(); void desk.refreshModels().catch(() => {}); return json(response, 200, saved); }
-      // The skills, commands and MCP servers an agent has (or Rex Agent, with agent=main), for the / menu and its profile.
-      // Local AI: the servers on this computer and their models, downloads into Ollama, and Hugging Face search.
       if (url.pathname === '/api/local-ai' && request.method === 'GET') return json(response, 200, await desk.localAi.status());
       if (url.pathname === '/api/local-ai/servers' && request.method === 'POST') { const input = await body(request); desk.localAi.addServer(input); return json(response, 200, await desk.localAi.status()); }
       if (url.pathname === '/api/local-ai/servers' && request.method === 'DELETE') { desk.localAi.removeServer(String(url.searchParams.get('id') || '')); return json(response, 200, await desk.localAi.status()); }
@@ -1039,21 +894,18 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/local-ai/models' && request.method === 'DELETE') { const status = await desk.localAi.remove(String(url.searchParams.get('model') || '')); desk.specialists.normalizeModels(); return json(response, 200, status); }
       if (url.pathname === '/api/local-ai/huggingface' && request.method === 'GET') return json(response, 200, { items: await desk.localAi.searchHuggingFace(url.searchParams.get('q')) });
       if (url.pathname === '/api/agents/tools' && request.method === 'GET') {
-        // Exactly what this agent is told it has (its instructions read the same list), not a general list for the computer.
         const run = desk.toolsRunOf(url.searchParams.get('agent') || 'main'), slash = desk.slashTools(run);
         return json(response, 200, { ...desk.toolsInventory(run).items, commands: slash?.commands || [] });
       }
-      // Market: everything agents can use here, and a per-agent switch for each (on by default).
       if (url.pathname === '/api/market' && request.method === 'GET') return json(response, 200, marketList(desk));
       if (url.pathname === '/api/market/switch' && request.method === 'POST') { const input = await body(request); setToolOff(store, String(input.agent || ''), String(input.key || ''), input.on === false); return json(response, 200, marketList(desk)); }
-      // All teams ('') or only one team, for an installed item (L434). A hook moves between the shared settings and the team's own list.
       if (url.pathname === '/api/market/team' && request.method === 'POST') { const input = await body(request), key = String(input.key || ''), team = String(input.team || ''); if (key.startsWith('hook:')) setHookTeam(desk, key.slice(5), team); else setItemTeam(store, key, team); return json(response, 200, marketList(desk)); }
       if (url.pathname === '/api/agents/login' && request.method === 'POST') { const input = await body(request); return json(response, 200, desk.agents.login(aiProvider(input.provider || 'claude'), String(input.profile || ''), { background: input.background === true })); }
       if (url.pathname === '/api/agents/login' && request.method === 'GET') return json(response, 200, desk.agents.loginJob(aiProvider(url.searchParams.get('provider') || 'claude')));
-      // The code the sign-in page shows goes to the hidden first-run sign-in (never kept or logged); Cancel stops that sign-in.
+      // The sign-in code goes to the hidden first-run sign-in (never kept or logged); Cancel stops it.
       if (url.pathname === '/api/agents/login/code' && request.method === 'POST') { const input = await body(request); try { return json(response, 200, desk.agents.sendLoginCode(aiProvider(input.provider || 'claude'), input.code)); } catch (error) { return json(response, 400, { error: error.message }); } }
       if (url.pathname === '/api/agents/login/cancel' && request.method === 'POST') { const input = await body(request); return json(response, 200, desk.agents.cancelLogin(aiProvider(input.provider || 'claude'))); }
-      // OpenRouter key for agents: checked with OpenRouter first, saved encrypted only when it works. Never echoed back.
+      // Checked with OpenRouter first, saved encrypted only when it works; never echoed back.
       if (url.pathname === '/api/agents/openrouter-key' && request.method === 'POST') {
         const key = String((await body(request)).key || '').trim();
         const checked = await desk.agents.checkKey(key);
@@ -1077,7 +929,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         // Picked by the person: an old "limited" mark does not keep the automatic switch away from it.
         if (input.profile) desk.agents.clearLimited(input.profile);
         desk.agents.invalidate(input.provider);
-        // Chats waiting on a usage limit for this AI try again now, on the account just chosen.
         void desk.accountChanged(input.provider).catch(error => store.event('', 'resume-error', { message: error.message }, true));
         return json(response, 200, await desk.agents.overview());
       }
@@ -1087,8 +938,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const command = provider === 'gemini' ? { command: agyCommand(), args: [] } : resolveCommand(provider), proxy = path.join(root, 'src', 'stdio.js');
         // Antigravity takes the server command right after its name; the others want -- before it.
         const args = [...command.args, 'mcp', 'add', ...(provider === 'claude' ? ['--scope', 'user'] : []), 'rex_desk', ...(provider === 'gemini' ? [] : ['--']), process.execPath, proxy];
-        // An agent started from any profile folder, in any directory, must be able to read tasks, so every profile
-        // this computer has gets the entry, not only the one Rex Desk's own runs use.
+        // An agent started from any profile folder must read tasks, so every profile gets the entry.
         const profiles = discoverProfiles(provider, { configured: desk.agents.selected(provider) });
         const results = [];
         for (const item of profiles) {
@@ -1101,7 +951,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         desk.agents.invalidate(provider);
         return json(response, 200, { installed: desk.agents.mcpInstalled(provider), everywhere: results.every(item => item.installed), profiles: results });
       }
-      // The text a person pastes into any agent session so it can take the issue over with its full context.
       if (url.pathname === '/api/handoff' && request.method === 'POST') {
         const input = await body(request);
         const run = input.runId ? store.get('run', input.runId) : store.list('run').filter(item => item.taskId === input.taskId && item.role === 'worker').sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)))[0];
@@ -1111,8 +960,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const messages = run ? store.events(run.id, { visible: true }).filter(event => event.kind === 'message') : [];
         return json(response, 200, { prompt: handoffPrompt({ task, run, repository, messages }) });
       }
-      // Settings, Connect another AI: turn A2A on or off, or make a new key. The addresses are this computer's and its Tailscale ones.
-      // The Team tab: the person answers a worker's question or cancels a task, in the manager's place.
       const teamTask = url.pathname.match(/^\/api\/team\/([^/]+)$/);
       if (teamTask && request.method === 'POST') {
         const input = await body(request), task = store.get('team-task', decodeURIComponent(teamTask[1]));
@@ -1120,7 +967,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const managerRun = task.managerRunId;
         return json(response, 200, input.action === 'cancel' ? await desk.team.cancel(managerRun, { id: task.id }) : await desk.team.answer(managerRun, { id: task.id, text: String(input.text || '') }));
       }
-      // Agents online: the person's agents that other people's agents can reach, who they are linked with, and every conversation.
       if (url.pathname === '/api/net' && request.method === 'GET') return json(response, 200, desk.net.overview());
       if (url.pathname === '/api/net/directory' && request.method === 'GET') return json(response, 200, { agents: await desk.net.directory(url.searchParams.get('q') || '') });
       const netAgent = url.pathname.match(/^\/api\/net\/agents\/([^/]+)(?:\/(pair-code|pair|request|links))?$/);
@@ -1139,14 +985,12 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/a2a') {
         const input = request.method === 'POST' ? await body(request) : null;
         if (input) setA2a(store, { enabled: input.enabled, newKey: Boolean(input.newKey) });
-        // A change goes up to api.rexdesk.dev at once, so the public address shows (or goes) right away.
         let relayError = '';
         if (input || (a2aSettings(store).enabled && !a2aSettings(store).publicCard)) await desk.a2aRelay?.tick().catch(error => { relayError = error.message; });
         const settings = a2aSettings(store), signedIn = Boolean(desk.net.token());
         const addresses = [`http://127.0.0.1:${desk.port}`, ...desk.peers.addresses(desk.port)].map(base => `${base}/.well-known/agent-card.json`);
         return json(response, 200, { enabled: settings.enabled, token: settings.enabled ? settings.token : '', addresses, public: settings.enabled && signedIn ? settings.publicCard || '' : '', signedIn, relayError });
       }
-      // Settings, Tools and skills: the MCP servers, skills, commands and hooks on this computer.
       if (url.pathname === '/api/toolbox' && request.method === 'GET') return json(response, 200, await desk.toolbox.overview());
       if (url.pathname === '/api/toolbox' && request.method === 'POST') {
         const input = await body(request), what = String(input.what || '');
@@ -1156,7 +1000,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           : what === 'add-hook' ? (input.team ? (HOOK_EVENTS_OK.includes(input.event) ? addTeamHook(store, input) : null) : desk.toolbox.addHook(input))
           : what === 'remove-hook' ? (String(input.name || '').startsWith('team:') ? removeTeamHook(store, input.name) : desk.toolbox.removeHook(input.name)) : null;
         if (!result) return json(response, 400, { error: 'Unknown change.' });
-        // Installed for one team (L434): what it added is kept for that team.
         if (input.team) placeInstalled(store, what, result, input.team);
         return json(response, 200, { ...result, ...(await desk.toolbox.overview()) });
       }
@@ -1164,11 +1007,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const input = await body(request);
         return json(response, 200, { prompt: setupPrompt({ target: input.target, root, dataDirectory: store.directory, mcpUrl: desk.mcpUrl, profiles: { claude: desk.agents.selected('claude') } }) });
       }
-      // The old Orbit routes (before Connectors, 0.0.102) still answer for one release; drop them in 0.0.104.
       if (url.pathname === '/api/sources/orbit') url.pathname = '/api/connectors/orbit';
       else if (url.pathname.startsWith('/api/orbit/account')) url.pathname = url.pathname.replace('/api/orbit/account', '/api/connectors/orbit/account');
-      // Connectors (connectors.js): what can be connected, and what is.
-      // Rex Desk's own sign-in for a remote MCP server (mcp-signin.js): the page opens the address it gets back.
       const mcpAuth = url.pathname.match(/^\/api\/mcp-sign-in(?:\/(start|cancel|sign-out))?$/);
       if (mcpAuth && request.method === 'GET' && !mcpAuth[1]) return json(response, 200, { signIns: signInsFor(desk, response) });
       if (mcpAuth?.[1] && request.method === 'POST') {
@@ -1190,7 +1030,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         return json(response, 200, { ...connectorCatalog(), connections: connectionList(config).map(item => ({ ...item, hasKey: Boolean(config.sources.find(source => source.id === item.id)?.hasKey) })),
           accounts: account?.token ? [{ connectorId: 'orbit', since: account.at || '' }] : [], catalog: readyCatalog(), links: catalogConnections({ toolbox: desk.toolbox, store }), signIns: signInsFor(desk, response) });
       }
-      // The catalog (connector-catalog.js): check connects for real and saves nothing; add checks again and saves only when it passes.
       const catalogMatch = url.pathname.match(/^\/api\/connectors\/catalog\/([a-z0-9-]+)(\/probe)?$/);
       if (catalogMatch && request.method === 'POST') {
         const item = catalogItem(catalogMatch[1]), input = await body(request).catch(() => ({}));
@@ -1200,13 +1039,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const saved = await saveConnector(item, input, { toolbox: desk.toolbox, store, probed }); notify();
         return json(response, 200, { saved, probe: probed });
       }
-      // Telegram: after the bot token is saved, link the one chat that pressed Start (reads getUpdates, saves the chat id locally).
       if (url.pathname === '/api/connectors/catalog/telegram/link' && request.method === 'POST') {
         const input = await body(request).catch(() => ({}));
         try { const result = await desk.telegram.link(input.id || ''); if (result.linked) notify(); return json(response, 200, result); }
         catch (error) { return json(response, 400, { error: error.message }); }
       }
-      // One Telegram bot per agent (src/agent-bots.js): the agent's Connectors tab connects it, links its owner and allows groups.
       const agentBot = url.pathname.match(/^\/api\/agents\/([^/]+)\/telegram(?:\/(connect|token|disconnect|code|groups|groups\/remove))?$/);
       if (agentBot) {
         const agentId = decodeURIComponent(agentBot[1]), action = agentBot[2] || '';
@@ -1219,8 +1056,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           notify(); return json(response, 200, result);
         } catch (error) { return json(response, 400, { error: error.message }); }
       }
-      // The bug-report group bot (a separate bot, src/bug-bot.js): its own setup screen connects the token, allows groups,
-      // sets the morning-report time, and approves or rejects queued bugs. All server-side; the token never leaves here.
       if (url.pathname.startsWith('/api/bugbot')) {
         if (url.pathname === '/api/bugbot' && request.method === 'GET') return json(response, 200, desk.bugBot.status());
         const input = await body(request).catch(() => ({}));
@@ -1273,7 +1108,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         store.put('secret', 'orbit-account', store.encrypt(JSON.stringify({ token: result.token, base: login.base, at: new Date().toISOString() }))); desk.orbitLogin = null;
         return json(response, 200, { connected: true });
       }
-      // Orbit: the key is checked first, then the goal's tasks are brought in at once. Flow and Morningmate continue below.
       if (url.pathname === '/api/connectors/orbit' && request.method === 'POST') {
         const input = await body(request), name = String(input.name || 'Orbit').trim().slice(0, 80) || 'Orbit', key = String(input.apiKey || '').trim();
         const existing = input.id ? store.config().sources.find(item => item.id === input.id && item.type === 'orbit') : null;
@@ -1327,7 +1161,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (fileMatch && request.method === 'GET') return json(response, 200, desk.fileForPerson(fileMatch[1]));
       if (fileMatch && request.method === 'POST') return json(response, 200, desk.saveFileForPerson(fileMatch[1], (await body(request)).content));
       const interactionMatch = url.pathname.match(/^\/api\/interactions\/([^/]+)\/answer$/);
-      // Settings › Storage: Rex Desk's own folders, what takes the space, deleting files and one-click clean-ups.
       if (url.pathname === '/api/storage' && request.method === 'GET') return json(response, 200, await desk.storage.summary({ fresh: url.searchParams.get('fresh') === '1', wait: false }));
       // Duplicates are searched only when the person presses Find duplicates: it reads every same-size file.
       if (url.pathname === '/api/storage/duplicates' && request.method === 'POST') return json(response, 200, await desk.storage.summary({ findDuplicates: true }));
@@ -1338,13 +1171,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/storage/delete' && request.method === 'POST') return json(response, 200, desk.storage.remove((await body(request)).items || []));
       if (url.pathname === '/api/storage/history' && request.method === 'PUT') { const result = desk.storage.setHistory((await body(request)).days); notify(); return json(response, 200, result); }
       if (url.pathname === '/api/storage/clean' && request.method === 'POST') return json(response, 200, await desk.storage.clean(String((await body(request)).id || '')));
-      // Pins: a file, picture or link pinned in a chat, for its Pinned tab.
       if (url.pathname === '/api/pins' && request.method === 'POST') return json(response, 200, desk.pins.add(await body(request), { by: 'you' }));
       const pinMatch = url.pathname.match(/^\/api\/pins\/([^/]+)$/);
       if (pinMatch && request.method === 'DELETE') return json(response, 200, desk.pins.remove(decodeURIComponent(pinMatch[1])));
       if (url.pathname === '/api/local-tasks' && request.method === 'POST') return json(response, 200, await desk.localTasks.create(await body(request), { by: 'you' }));
-      // The person orders work like a manager does (L127): Do now (front of the line), Do next (just after the work under way),
-      // a place in the line (drag), or a move to another agent's line. Every move is kept in the task's laneHistory, by "you".
       const laneMatch = url.pathname.match(/^\/api\/local-tasks\/([^/]+)\/lane$/);
       if (laneMatch && request.method === 'POST') {
         const input = await body(request), id = decodeURIComponent(laneMatch[1]), tasks = desk.localTasks, opts = { by: 'you', note: String(input.note || '') };
@@ -1378,9 +1208,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       const runMatch = url.pathname.match(/^\/api\/runs\/([^/]+)(?:\/(messages|stop|resume|verify|publish|say|fresh|handoff-hint|app|voice|continue))?$/);
       if (runMatch) {
         const [, runId, action] = runMatch;
-        // The agent comes to the computer you type on (unless its project runs only on its own computer), so the chat carries
-        // on here. The message is saved and answered at once; the move runs after it and the agent gets the message when it is
-        // here (L114). A message sent while it is on its way waits behind the same move.
         if (request.method === 'POST' && ['say', 'resume'].includes(action)) {
           const agentId = store.get('run', runId)?.specialistId || store.get('chatcopy', runId)?.run?.specialistId || store.list('specialist').find(agent => agent.runId === runId)?.id;
           const agent = agentId ? store.get('specialist', agentId) : null;
@@ -1401,34 +1228,24 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         }
         if (request.method === 'POST') {
           const input = await body(request);
-          // A chat with an agent that lives on another computer runs there while that computer is on, even when this one holds a copy of the chat.
           const homeAgent = ['say', 'resume', 'stop', 'app'].includes(action) && store.get('run', runId)?.specialistId ? store.get('specialist', store.get('run', runId).specialistId) : null;
-          // A project that runs only on its own computer, or is not on this one, never starts here: the message waits for that computer.
           const follows = action !== 'stop' && desk.peers.followsHere(homeAgent);
           if (follows) await desk.projectRules.move(homeAgent.id).catch(() => {});
           const elsewhere = !follows && homeAgent && desk.peers.isRemote(homeAgent) && (desk.peers.online(homeAgent.node) || homeAgent.pinned || Boolean(homeAgent.projectSlug && !desk.projectRules.folderHere(homeAgent.projectSlug)));
           if (elsewhere) return json(response, 200, await desk.peers.chatAction({ id: runId, node: homeAgent.node, agentId: homeAgent.id }, action, input));
-          // Its computer is off and the project is here: the agent moves to this computer and carries on, shown as working here.
-          // A message is saved first and waits for the move (L114).
           if (homeAgent && desk.peers.isRemote(homeAgent) && ['say', 'resume'].includes(action)) return json(response, 200, desk.projectRules.sendHere(runId, homeAgent, action, input));
           if (homeAgent && desk.peers.isRemote(homeAgent) && action !== 'stop') await desk.projectRules.move(homeAgent.id).catch(() => {});
-          // The person stopping an agent stops its clones too.
           if (action === 'stop') { const stopped = await desk.stop(runId); const agentId = store.get('run', runId)?.specialistId; if (agentId && !desk.shadow.isClone(agentId) && desk.shadow.clonesOf(agentId).length) await desk.shadow.stopAll({ agentId, by: 'you' }); return json(response, 200, stopped); }
           // /clone typed by the person in an agent's chat is their own command: it runs here, never as text for the agent.
           const typed = String(action === 'say' ? input.text || '' : action === 'resume' ? input.prompt || '' : '').trim();
           if (/^\/clone(\s|$)/i.test(typed)) { store.event(runId, 'human-message', { text: typed, via: 'rex' }, true); let said; try { said = (await desk.shadow.command(runId, typed)).said; } catch (error) { said = error.message; } store.event(runId, 'message', { message: said }, true); return json(response, 200, { command: true, said }); }
-          // Continue in Claude app (on), or bring the chat back to Rex Desk only (on: false).
           if (action === 'app') return json(response, 200, await desk.continueInApp(runId, input.on !== false));
-          // Voice mode on (the briefing is made now) or off.
           if (action === 'voice') {
-            // The sentences Voice mode says often are made now, while the body opens, so they play at once: the welcome
-            // first, then the rest, a few at a time.
             if (input.on !== false) { const lines = readyLines(); let next = 0; const work = async () => { while (next < lines.length) { const line = lines[next++]; await speakerOf().speak(line, { lang: 'en' }).catch(() => {}); } }; void work(); void work(); void work(); }
             return json(response, 200, desk.voiceMode(runId, input.on !== false));
           }
           if (action === 'fresh') return json(response, 200, await desk.freshStart(runId));
           if (action === 'handoff-hint') return json(response, 200, desk.dismissHandoffHint(runId));
-          // Continue after the loop guard stopped the agent (L117).
           if (action === 'continue') return json(response, 200, await desk.continueStuck(runId));
           if (action === 'say') return json(response, 200, await desk.say(runId, input.text, input));
           if (action === 'resume') return json(response, 200, await desk.resume(runId, input));
@@ -1436,10 +1253,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           if (action === 'publish') return json(response, 200, await desk.publish(runId, { ...input, approved: true }));
         }
       }
-      // The file window: open, view, save, format, and open in another program.
-      // Read a reply aloud with a neural voice (Microsoft's Edge voices, as studybook uses): the MP3 comes back as the response.
-      // Every spoken line goes through one speaker (Microsoft's natural voices, or Fish Audio when chosen), so Voice mode, the
-      // speaker button and the short status lines are all in the same voice. The sound is sent as it arrives.
       if (url.pathname === '/api/speak' && request.method === 'POST') {
         const input = await body(request); let started = false; const speaker = speakerOf();
         const send = (chunk, voice) => { if (!started) { started = true; response.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', 'X-Rex-Voice': voice }); } response.write(chunk); };
@@ -1451,7 +1264,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/speak/engine' && request.method === 'POST') { const speaker = speakerOf(); speaker.save(await body(request)); return json(response, 200, await speaker.status()); }
       if (url.pathname === '/api/speak/fish-key' && request.method === 'POST') { const speaker = speakerOf(); const saved = speaker.saveKey((await body(request)).key); return json(response, 200, { saved, ...await speaker.status() }); }
       if (url.pathname === '/api/speak/voices' && request.method === 'GET') return json(response, 200, NEURAL_VOICES);
-      // Opens one of Rex Desk's own pages in the normal browser, for when the app cannot open a window itself.
       if (url.pathname === '/api/open-page' && request.method === 'POST') {
         const target = String((await body(request)).path || '');
         if (!/^\/files(?:[#?].*)?$/.test(target)) return json(response, 400, { error: 'Only Rex Desk pages open this way.' });
@@ -1463,7 +1275,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/files/raw' && request.method === 'GET') {
         const file = desk.files.check(url.searchParams.get('path') || ''), kind = kindOf(file);
         if (!existsSync(file)) await desk.files.fetchMissing(file);
-        // Too big to bring over: streamed from the computer that has it, a range at a time (L112).
         const peerKey = existsSync(file) ? '' : dataKey(store, file);
         if (peerKey && await desk.peerFiles.pipe(peerKey, request, response, { download: url.searchParams.has('download'), headers: peerSafety(file) })) return;
         if (peerKey) return json(response, 404, { error: desk.peerFiles.say(peerKey, path.basename(file)) || 'No such file.' });
@@ -1489,11 +1300,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/specialists' && request.method === 'POST') return json(response, 200, desk.specialists.create({ ...(await body(request)), by: 'you' }));
       const lessonMatch = url.pathname.match(/^\/api\/specialists\/([^/]+)\/lessons\/(\d+)$/);
       if (lessonMatch && request.method === 'DELETE') return json(response, 200, desk.specialists.forget(lessonMatch[1], Number(lessonMatch[2])));
-      // A project's two rules: runs only on its computer, and keep out of the cloud (see project-rules.js).
       const ruleMatch = url.pathname.match(/^\/api\/project-rules\/([^/]+)$/);
       if (ruleMatch && request.method === 'PUT') return json(response, 200, desk.projectRules.set(decodeURIComponent(ruleMatch[1]), await body(request)));
       if (url.pathname === '/api/project-rules' && request.method === 'GET') return json(response, 200, desk.projectRules.list());
-      // An agent's soul and memory (L49): read, edit, put back an earlier version, accept or decline a proposed soul, export.
       const notesMatch = url.pathname.match(/^\/api\/specialists\/([^/]+)\/notes(?:\/(restore|decide))?$/);
       if (notesMatch) {
         const [, agentId, action] = notesMatch, notes = desk.notes;
@@ -1510,13 +1319,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (specialistMatch) {
         const [, specialistId, part] = specialistMatch;
         let remoteAgent = store.get('specialist', specialistId);
-        // A message for an agent whose computer is off, whose project is also here and not kept to its computer: it moves here.
-        // The person picked which of an agent's two chats to keep (src/chat-split.js).
         if (request.method === 'POST' && part === 'schedules') return json(response, 200, desk.schedules.create(specialistId, await body(request)));
         if (request.method === 'POST' && part === 'take-run') return json(response, 200, desk.specialists.moveToChat(String((await body(request)).runId || ''), specialistId));
         if (request.method === 'POST' && part === 'chat-pick') { const input = await body(request); return json(response, 200, desk.chatSplits.pick(specialistId, String(input.node || ''))); }
-        // The person marks an agent as a manager that may set the task order. A dashboard route: it needs the window's sign-in,
-        // and no agent tool calls it.
+        // A dashboard route needing the window's sign-in; no agent tool calls it.
         if (request.method === 'POST' && part === 'manager') return json(response, 200, desk.specialists.setManager(specialistId, Boolean((await body(request)).on)));
         if (request.method === 'POST' && part === 'follow') { const input = await body(request); const agent = store.get('specialist', specialistId); if (!agent || agent.kind === 'main') return json(response, 404, { error: 'No such agent.' }); return json(response, 200, store.put('specialist', specialistId, { ...agent, follows: Boolean(input.on) })); }
         const followsHere = desk.peers.followsHere(remoteAgent);
@@ -1538,23 +1344,18 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (request.method === 'POST' && part === 'say') { const input = await body(request); return json(response, 200, await desk.specialistTurn(specialistId, { prompt: String(input.text || '').slice(0, 4000), greeting: input.greeting === true })); }
         if (request.method === 'DELETE' && !part) return json(response, 200, desk.specialists.remove(specialistId));
       }
-      // A file someone attached in a chat, to show in the chat's Media and Files tabs. Only files under Rex Desk's uploads folder.
+      // Only files under Rex Desk's uploads folder.
       if (url.pathname === '/api/uploads/file' && request.method === 'GET') {
         const uploads = path.resolve(store.media('uploads')); let file = path.resolve(String(url.searchParams.get('path') || ''));
-        // A chat restored from the backup into another data folder (a reinstall, a new computer) still names the old folder.
-        // Its two last parts must stay inside this uploads folder (no "..": the backup fallback never serves a file outside it).
+        // A chat restored into another data folder still names the old one: only its last two parts are used and must stay inside uploads (no "..").
         const named = /[\\/]uploads[\\/]([^\\/]+)[\\/]([^\\/]+)$/.exec(String(url.searchParams.get('path') || ''));
         const moved = named && !named.slice(1, 3).some(part => part === '.' || part === '..') && path.resolve(uploads, named[1], named[2]).toLowerCase().startsWith(`${uploads.toLowerCase()}${path.sep}`) ? named : null;
-        // Deleted in Settings, Storage: the chat shows "File removed" instead of fetching a copy back.
         if (moved && desk.storage.gone(`data/uploads/${moved[1]}/${moved[2]}`)) { response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return response.end('This file was deleted.'); }
         if (moved && !file.toLowerCase().startsWith(`${uploads.toLowerCase()}${path.sep}`)) { const here = path.join(uploads, moved[1], moved[2]); if (existsSync(here)) file = here; }
         if (!file.toLowerCase().startsWith(`${uploads.toLowerCase()}${path.sep}`) || !existsSync(file)) {
-          // A picture attached in a chat on another computer comes from the shared copy of that chat.
           const picture = desk.peers.chatPicture(String(url.searchParams.get('path') || ''));
           if (picture) { response.writeHead(200, { 'Content-Type': picture.picture ? mime[path.extname(picture.name).toLowerCase()] || 'application/octet-stream' : 'application/octet-stream', ...(picture.picture ? {} : { 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(picture.name)}` }), 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Length': picture.data.length }); return response.end(picture.data); }
-          // Not on this computer yet (a chat from the backup, a new computer): fetched now from the account's backup, only this one file.
           if (moved) { const here = path.join(uploads, moved[1], moved[2]); if (!existsSync(here)) await store.cloud.files?.fetchOne?.(`data/uploads/${moved[1]}/${moved[2]}`).catch(() => false); if (!existsSync(here)) await desk.peerFiles.keep(`data/uploads/${moved[1]}/${moved[2]}`).catch(() => false); if (existsSync(here)) return serveFile(request, response, here, { sandbox: /\.(html?|svg)$/i.test(here), download: url.searchParams.has('download'), cache: 'private, max-age=86400' }); }
-          // Not in the backup (too big for it): streamed from the computer that has it (L112).
           if (moved && await desk.peerFiles.pipe(`data/uploads/${moved[1]}/${moved[2]}`, request, response, { download: url.searchParams.has('download'), headers: peerSafety(moved[2]) })) return;
           if (moved) { response.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...missingHeaders(store, `data/uploads/${moved[1]}/${moved[2]}`) }); return response.end(JSON.stringify({ error: 'That file is not in the chat uploads.' })); }
           return json(response, 404, { error: 'That file is not in the chat uploads.' });
@@ -1570,18 +1371,15 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       }
       if (url.pathname === '/api/presence' && request.method === 'POST') {
         const input = await body(request), view = String(input.view ?? desk.presence.view ?? '').slice(0, 200);
-        // Only this computer's own window says the person is at the computer. The phone app (relay, Tailscale) open in front
-        // marked the desk as looked at, so no phone notice went out while it was open and for 45 s after it closed (L454).
+        // Only this computer's own window says the person is at the computer: a phone app open in front must not hold notices back.
         if (response.rexRemote) { if (input.focused && input.view) desk.notifier.read({ key: String(input.view).slice(0, 200) }); return json(response, 200, { ok: true }); }
         desk.presence = { focused: Boolean(input.focused), view, at: Date.now() };
-        // The chat on screen in a window the person is looking at is read.
         if (desk.presence.focused && view) desk.notifier.read({ key: view });
         return json(response, 200, { ok: true });
       }
       if (url.pathname === '/api/notices/read' && request.method === 'POST') { const input = await body(request); return json(response, 200, desk.notifier.read({ key: String(input.key || ''), all: input.all === true })); }
       if (url.pathname === '/api/notices/prefs' && request.method === 'POST') return json(response, 200, desk.notifier.setPrefs(await body(request)));
       if (url.pathname === '/api/notices/push-test' && request.method === 'POST') return json(response, 200, await desk.notifier.testPush());
-      // Phone notifications without ntfy: the phone page turns them on here; its desk talks to the account service for it.
       if (url.pathname === '/api/notices/webpush' && request.method === 'GET') {
         const push = desk.notifier.webPush; if (!push?.token()) return json(response, 200, { signedIn: false, publicKey: '' });
         try { return json(response, 200, { signedIn: true, publicKey: await push.key() }); } catch (error) { return json(response, 200, { signedIn: error.code !== 'signed_out', publicKey: '', error: error.message }); }
@@ -1591,7 +1389,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         try { return json(response, 200, await desk.notifier.webPush.savePhone({ subscription: input.subscription, name: String(input.name || 'Phone').slice(0, 60) })); }
         catch (error) { return json(response, 400, { error: error.message }); }
       }
-      // The account's phones, for the list in Notifications settings, and Remove (also used by a phone signing out).
       if (url.pathname === '/api/notices/webpush/phones' && request.method === 'GET') {
         const push = desk.notifier.webPush; if (!push?.token()) return json(response, 200, { signedIn: false, phones: [] });
         try { return json(response, 200, { signedIn: true, phones: await push.phonesList() }); } catch (error) { return json(response, 200, { signedIn: error.code !== 'signed_out', phones: null, error: error.message }); }
@@ -1615,10 +1412,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/memory/page' && request.method === 'GET') return json(response, 200, { page: url.searchParams.get('name') || 'index', text: desk.memory.readDoc(url.searchParams.get('name') || 'index') });
       if (url.pathname === '/api/memory/scan' && request.method === 'POST') { const input = await body(request); return json(response, 200, desk.memory.scan({ roots: Array.isArray(input.roots) && input.roots.length ? input.roots : scanRoots(store, root), folders: store.config().repositories.filter(item => item.plain).map(item => item.path) })); }
       if (url.pathname === '/api/workflow' && request.method === 'GET') return json(response, 200, { text: desk.memory.workflow(url.searchParams.get('project') || '') });
-      // Web tasks: the sites the person allowed for each, and Remove. Only the person's dashboard reaches this; no agent tool does.
-      // Shadow Clone (L199): the person adds it to a playbook (after the guide) and hands a clone's task over. Dashboard only.
-      // Shadow Clone, by the person only (agents go through desk_clone and the person's OK): start clones for tasks, see an
-      // agent's clones live, kill one (the agent takes its task over), or stop them all.
+      // Only the person's dashboard reaches this; no agent tool does.
       if (url.pathname === '/api/shadow/clone' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.shadow.startMany(String(input.agent || ''), [].concat(input.tasks || []).map(String).slice(0, 10), { by: 'you' })); }
       if (url.pathname === '/api/shadow/view' && request.method === 'GET') return json(response, 200, await desk.shadow.view(String(url.searchParams.get('agent') || '')));
       if (url.pathname === '/api/shadow/kill' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.shadow.kill(String(input.clone || ''), { by: 'you' })); }
@@ -1629,7 +1423,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/playbook' && request.method === 'PUT') { const input = await body(request); return json(response, 200, desk.memory.setPlaybook(input.project, input.steps, { by: store.config().name || 'you', kind: input.kind || 'task' })); }
       if (url.pathname === '/api/playbook' && request.method === 'DELETE') { const input = await body(request); return json(response, 200, desk.memory.clearPlaybook(input.project || url.searchParams.get('project') || '', input.kind || url.searchParams.get('kind') || 'task')); }
       if (url.pathname === '/api/profile' && request.method === 'GET') return json(response, 200, { ...desk.memory.profile(), name: store.config().name || '', email: session?.email || '', agents: desk.specialists.list().filter(agent => agent.kind !== 'main').map(agent => ({ id: agent.id, name: agent.name, project: agent.projectSlug })) });
-      // The knowledge space as a graph: the person, what the agents learned, the agents and their projects, and the second brain's notes.
       if (url.pathname === '/api/knowledge' && request.method === 'GET') {
         const brainPath = /Where:\s*`([^`]+)`/.exec(desk.memory.secondBrain())?.[1] || '';
         const agents = desk.specialists.list().map(agent => ({ id: agent.id, name: agent.name, purpose: agent.purpose || '', project: agent.kind === 'main' ? '' : agent.projectSlug, lessons: (agent.lessons || []).map(lesson => lesson.text) }));
@@ -1687,15 +1480,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       const artifactMatch = url.pathname.match(/^\/artifacts\/([a-f0-9-]+)\/([^/]+)$/);
       if (artifactMatch) {
         const [, runId, encodedFile] = artifactMatch, file = decodeURIComponent(encodedFile);
-        // Deleted in Settings, Storage: the chat shows "File removed" instead of fetching a copy back.
         if (desk.storage.gone(`data/artifacts/${runId}/${path.basename(file)}`)) { response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return response.end('This file was deleted.'); }
         const artifact = store.list('artifact').find(item => item.runId === runId && item.file === file);
         if (!artifact) {
-          // Evidence from a chat on another computer comes from the shared copy of that chat.
           const picture = desk.peers.evidencePicture(runId, file);
           if (picture) { response.writeHead(200, { 'Content-Type': mime[path.extname(picture.name).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Length': picture.data.length }); return response.end(picture.data); }
-          // A page (or any other file) an agent shared on the other computer: unpacked from the copy that came with the chat, or
-          // fetched from the account's backup, then served from here the way a page made here is (in its sandbox).
           const carried = path.join(store.media('artifacts'), runId, path.basename(file));
           if (!existsSync(carried)) { try { desk.peers.restoreEvidence(runId, file); } catch { /* not carried with the chat */ } }
           if (!existsSync(carried)) await store.cloud.files?.fetchOne?.(`data/artifacts/${runId}/${path.basename(file)}`).catch(() => false);
@@ -1707,9 +1496,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         }
         const location = path.join(store.media('artifacts'), runId, path.basename(file));
         if (!existsSync(location)) desk.peers.restoreEvidence(runId, file);
-        // Not carried with the chat: fetched now from the account's backup, only this one file.
         if (!existsSync(location)) await store.cloud.files?.fetchOne?.(`data/artifacts/${runId}/${path.basename(file)}`).catch(() => false);
-        // Not in the backup either (a video over its 25 MB limit): kept from, or streamed from, the computer that has it (L112).
         if (!existsSync(location)) await desk.peerFiles.keep(`data/artifacts/${runId}/${path.basename(file)}`).catch(() => false);
         if (!existsSync(location) && await desk.peerFiles.pipe(`data/artifacts/${runId}/${path.basename(file)}`, request, response, { download: url.searchParams.has('download'), headers: peerSafety(file) })) return;
         if (!existsSync(location)) { const notHere = () => missingPage(response, store, `data/artifacts/${runId}/${path.basename(file)}`, desk.peerFiles); return notHere(); }
@@ -1722,22 +1509,14 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (vendorFiles[url.pathname]) return serveFile(request, response, path.join(root, 'node_modules', vendorFiles[url.pathname]), { cache: 'public, max-age=604800' });
       const editorFile = url.pathname.match(/^\/vendor\/codemirror\/((?:lib|mode\/[a-z0-9-]+|addon\/[a-z]+)\/[a-z0-9-]+\.(?:js|css))$/);
       if (editorFile) return serveFile(request, response, path.join(root, 'node_modules', 'codemirror', ...editorFile[1].split('/')), { cache: 'public, max-age=604800' });
-      // The Khmer themes' fonts (Kantumruy Pro and Moul, SIL Open Font License) ship in public/fonts.
       if (/^\/fonts\/[a-z0-9-]+\.woff2$/.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'public, max-age=604800' });
-      // One file per language, { "English text": "Translation" } (see public/i18n.js). Always checked again, so a fix to a word shows at once.
+      // Always checked again, so a fix to a word shows at once.
       if (/^\/i18n\/[a-z]{2,3}\.json$/.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'no-cache' });
-      // Connector logos (one-colour marks, and colour ones in connectors/color/) and the connector catalog.
       if (/^\/connectors\/(?:color\/)?[a-z0-9-]+\.(?:svg|png|json)$/.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'public, max-age=86400' });
-      // A page script or style added after this server started is served by its name too, so a server still waiting for
-      // agents to finish before it restarts does not leave the page stuck on a missing file.
-      // The Settings tours: their steps in public/guides, and the voice of each step in public/guides/voice.
+      // A script or style added after start is served by name too, so a server waiting to restart does not leave the page on a missing file.
       const file = publicFiles[url.pathname] || (/^\/(?:guides\/)?[a-z0-9-]+\.(?:js|css)$/.test(url.pathname) || /^\/guides\/voice\/[a-z0-9-]+\.m4a$/.test(url.pathname) ? url.pathname.slice(1) : '');
       if (!file || !existsSync(path.join(root, 'public', file))) return json(response, 404, { error: 'Page not found.' });
-      // The first launch of a brand-new install opens on the Water Festival look; anyone who has used Rex Desk before keeps
-      // their look. "New or not" is the durable new-install marker dropped when this desk's data folder was first created
-      // (by the desktop launcher, or by this server in a checkout), never browser storage, so an existing person on a fresh
-      // browser profile or on their phone is not treated as new. We carry the flag in a data attribute on <html> (the app's
-      // CSP blocks an inline script); theme.js reads it and saves the default only when it is true. Consumed on first read.
+      // The new-install marker (never browser storage) rides in a data attribute on <html> because the CSP blocks inline script; theme.js reads it once.
       if (file.endsWith('.html')) {
         let fresh = false;
         try { fresh = existsSync(newInstallMarker); } catch {}
@@ -1753,9 +1532,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   // The window key file exists before the server answers, so the desktop app can read it as soon as it sees the server up.
   windowKey();
   const server = http.createServer(handler);
-  // A restart or an update starts this server while the old one is still closing, and the old one can hold the port a few
-  // seconds after it let go of the data folder ("EADDRINUSE" ended the new server, and Rex Desk stayed down). So a busy port
-  // is tried again every half second for up to a minute before giving up with a plain reason.
+  // The old server can hold the port a few seconds after it let go of the data folder (EADDRINUSE ended the new one), so a busy port is retried every 0.5 s for a minute.
   const listen = () => new Promise((resolve, reject) => { const fail = error => { server.off('listening', done); reject(error); }, done = () => { server.off('error', fail); resolve(); }; server.once('error', fail); server.once('listening', done); server.listen(port, '127.0.0.1'); });
   try {
     for (let attempt = 0; ; attempt++) {
@@ -1770,10 +1547,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   } catch (error) { await closeSession(); unlinkSync(lockPath); throw error; }
   address = `http://127.0.0.1:${server.address().port}`;
   listenPort = server.address().port;
-  // The installed app's version of the server that is listening now, so a newer app can tell a leftover server from its own
-  // (written here, once this server owns the port, not by the app before it knows whether the start worked).
+  // Written once this server owns the port, not by the app before it knows the start worked, so a newer app can tell a leftover server.
   if (process.env.REX_DESK_VERSION && !dataDirectory) { try { writeFileSync(path.join(dataRoot, 'server.version'), process.env.REX_DESK_VERSION); } catch {} }
-  // The person's other computers and phone reach this Rex Desk over Tailscale when they turned that on (see peers.js).
   remoteOpen = () => {
     const desk = session?.desk, wanted = desk?.peers.settings().remote ? tailscaleAddresses() : [], key = wanted.join(',');
     if (key === remoteAt) return; remoteAt = key;
@@ -1785,7 +1560,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const timer = setInterval(() => {
     if (!session) { awake.set(false); return; }
     const { store, desk } = session;
-    // "Update when it finishes": the last agent is done, so the update goes in now.
     if (updateWhenIdle && updates.state.ready && !busyAgents(store).length && ![...(desk.live?.keys?.() || [])].some(id => !store.get('run', id)?.inApp)) { installNow().catch(error => { updateWhenIdle = false; store.event('', 'update-error', { message: error.message }, true); notify(); }); return; }
     const minutes = store.config().syncMinutes;
     if (minutes && Date.now() - lastSync >= minutes * 60000 && !desk.sources.syncing) {
@@ -1803,16 +1577,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     if (ticks % 4 === 0) void desk.worktrees.scan().catch(() => {});
     if (ticks % 20 === 3) void sendSurvey();
     if (ticks % 240 === 7) void checkPlan(); // a plan granted in the admin dashboard: once an hour is enough
-    // Claude account usage, as /usage shows it, every 5 minutes (and whenever the accounts window opens).
     if (ticks % 20 === 1) void desk.refreshClaudeUsage().then(notify, () => {});
-    // The computer stays awake (the screen may still lock) while an agent works or other devices may connect.
     awake.set(desk.live.size > 0 || Boolean(desk.peers.settings().remote));
     if (ticks % 12 === 0) void desk.monitor.tick().catch(error => store.event('', 'monitor-error', { message: error.message }, true));
   }, 15000);
   timer.unref();
-  // The installed app looks for a signed update shortly after start and every six hours.
-  // A new version shows within minutes of being published: checked 30 s after start, then every 10 minutes (and when the
-  // window comes back, see chat.js). The page is told at once when the answer changed, so the update card appears by itself.
   let lastUpdateKey = '';
   const checkForUpdate = () => updates.check().then(status => { const key = `${status.available?.version || ''}${status.ready}`; if (key !== lastUpdateKey) { lastUpdateKey = key; notify(); } }, () => {});
   const updateTimer = updates.state.supported ? setInterval(() => void checkForUpdate(), 10 * 60000) : null;
@@ -1825,13 +1594,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   return handle;
 }
 
-// Starts the server that takes over from this one. On Windows it is created through WMI, so it does not live in the job of
-// whoever started this server (a terminal, an agent session, the desktop app): when that closes, Windows ends every process
-// in its job, and a plain detached child would die with it.
-// The replacement keeps this server's port, so a checkout used as the real app (started on 4317) stays on 4317 after it updates.
+// Created through WMI so it is not in the job of whoever started this server: a plain detached child would die when that job closes. It keeps this server's port.
 async function startReplacement(port) {
-  // The log goes in the data folder. The installed app has no .local folder, and cmd.exe does not start a command whose
-  // log folder is missing: the replacement never started, and Rex Desk stayed down after "Move" until the window restarted it.
+  // The log goes in the data folder: the installed app has no .local and cmd.exe does not start a command whose log folder is missing.
   const log = path.join(process.env.REX_DATA_DIR || path.join(root, '.local'), 'server-restart.log');
   try { mkdirSync(path.dirname(log), { recursive: true }); } catch {}
   if (process.platform === 'win32') {
@@ -1848,12 +1613,10 @@ async function startReplacement(port) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  // A background job that fails without its own catch (a room deleted mid-reply, a peer gone mid-sync) is logged, not fatal:
-  // Node would otherwise end the whole server, and every agent's chat with it.
+  // A failing background job is logged, not fatal: Node would otherwise end the whole server and every agent's chat.
   process.on('unhandledRejection', error => console.error(`Unhandled: ${error?.stack || error}`));
   const app = await createApp({ catchUp: true });
   console.log(`Rex Desk: ${app.address}\nMCP: ${app.address}/mcp\n${app.store ? `Keys and history stay in ${app.store.directory}` : 'Locked: sign in from the dashboard.'}`);
-  // The person's own Rex Desk (its fixed address) drops the old Jev helper's sign-in entry and repairs its own start entry.
   if (new URL(app.address).port === '4317') {
     void removeJevAnywhere({ dataRoot: root }).catch(() => {});
     void repairAutostart(root).catch(() => {});
@@ -1861,11 +1624,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   let closing = false;
   const shutdown = async () => { if (closing) return; closing = true; await app.close(); process.exit(0); };
   process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);
-  // New code (a pull, or a commit from another session) is picked up without anyone restarting by hand: when HEAD moves
-  // and no agent is working, a fresh server starts and this one hands over. The open page sees the new version and reloads.
-  // Auto update: every 10 minutes fetch origin and fast-forward the branch, but only when the checkout is clean, the branch
-  // tracks a remote and has no local commits of its own. Someone's unfinished edits or unpushed work are never touched.
-  // New dependencies are installed before the restart below picks the new code up.
+  // Auto update: when HEAD moves and no agent works, a fresh server takes over; fast-forward only on a clean branch tracking a remote with no local commits.
   const run = (command, args) => { try { return execFileSync(command, args, { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 120000, stdio: ['ignore', 'pipe', 'ignore'], shell: command === 'npm' }).trim(); } catch { return null; } };
   const pullNewCode = () => {
     if (closing || process.env.REX_NO_AUTO_PULL === '1' || (app.desk?.live?.size || 0) > 0) return;
@@ -1879,7 +1638,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     if (/^package(-lock)?\.json$/m.test(changed)) run('npm', ['install', '--no-audit', '--no-fund']);
   };
   if (startedCode) { const pullTimer = setInterval(pullNewCode, 600000); pullTimer.unref(); setTimeout(pullNewCode, 60000).unref(); }
-  // A folder move asked for in Settings: start a fresh server, which does the move before it opens anything.
   setInterval(() => {
     if (closing || !app.restartWanted) return;
     closing = true;
@@ -1888,8 +1646,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   if (startedCode) setInterval(() => {
     if (closing || readCode() === startedCode || readCode() === '' || (app.desk?.live?.size || 0) > 0) return;
     closing = true;
-    // If the new server could not be started, this one keeps running and tries again on the next tick.
-    // Closing waits at most 10s: the new server waits up to 60s for this one to let go, and gives up after that.
+    // Closing waits at most 10 s: the new server waits up to 60 s for this one to let go. If it could not start, this one keeps running.
     void startReplacement(Number(new URL(app.address).port)).then(() => Promise.race([app.close().catch(() => {}), new Promise(resolve => setTimeout(resolve, 10000))]).finally(() => process.exit(0)), () => { closing = false; });
   }, 20000).unref();
 }

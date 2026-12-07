@@ -1,6 +1,4 @@
-// Signed-in MCP servers for agents that open servers themselves (L30). The provider's token never leaves Rex Desk: an agent
-// gets an address on this computer and its own Rex Desk run token, and Rex Desk makes the signed request for it. So no
-// agent process, environment or launch file holds a provider token, and a renewed token needs no new turn.
+// The provider's token never leaves Rex Desk: agents get a local address and their run token, and Rex Desk signs the request.
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, ListResourcesRequestSchema, ListResourceTemplatesRequestSchema, ReadResourceRequestSchema, ListPromptsRequestSchema, GetPromptRequestSchema, McpError, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
@@ -8,7 +6,6 @@ import { SIGN_IN_HELP } from './mcp-signin.js';
 import { UNSAFE } from './mcp-guard.js';
 
 export const BRIDGE_PATH = '/mcp-signed/';
-// What an agent is given instead of the server itself.
 export const bridged = (mcpUrl, token, names) => Object.fromEntries(names.map(name => [name, { type: 'http', url: new URL(`${BRIDGE_PATH}${encodeURIComponent(name)}`, mcpUrl).href, headers: { Authorization: `Bearer ${token}` } }]));
 
 const CALL_MS = 5 * 60000;
@@ -22,8 +19,7 @@ const FORWARD = [
   ['prompts', GetPromptRequestSchema, (client, params, options) => client.getPrompt(params, options)],
 ];
 
-// One request, answered on its own (no session to lose when Rex Desk restarts under an agent that keeps working).
-// use(work) runs work with the signed-in connection to the real server.
+// One request, answered on its own: no session to lose when Rex Desk restarts under a running agent.
 export async function handleBridge(use, name, request, response, body) {
   if (request.method !== 'POST') { response.writeHead(405, { 'content-type': 'application/json' }); response.end(JSON.stringify({ error: 'Use POST.' })); return; }
   // The words an agent gets when it fails: ours, never what the server sent back with the failed request.

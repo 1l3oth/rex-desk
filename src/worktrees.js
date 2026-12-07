@@ -3,18 +3,12 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { git } from './processes.js';
 
-// The history of git worktrees in the person's projects. Each one keeps the tasks that live in it, so a worktree can carry
-// more than one task: the person (or an agent) adds a task, and whoever works on it is told to work there.
-// Records come from three places: worktrees Rex Desk made for a run, worktrees an agent shows with desk_worktree,
-// and every worktree `git worktree list` reports for a configured project. A worktree that is gone stays in the history.
 const now = () => new Date().toISOString();
-// Windows can name one folder two ways (C:\Users\RUNNER~1 and C:\Users\runneradmin); git reports the long one, so a short
-// name is turned into the long one before folders are compared. Every other path stays as it is written.
+// Windows can name one folder two ways (RUNNER~1 or the long name git prints), so short names are turned long before comparing.
 export const longPath = value => { const folder = path.resolve(String(value || '')); if (!/~\d/.test(folder)) return folder; try { return realpathSync.native(folder); } catch { return folder; } };
 const clean = value => longPath(value).replace(/[\\/]+$/, '');
 const sameDir = (left, right) => clean(left).toLowerCase() === clean(right).toLowerCase();
 export const worktreeId = directory => createHash('sha256').update(clean(directory).toLowerCase()).digest('hex').slice(0, 12);
-// `git worktree list --porcelain`: blocks split by a blank line; the first is the main checkout.
 export function parseWorktreeList(text) {
   return String(text || '').replace(/\r/g, '').split(/\n\n+/).map(block => {
     const item = {}; for (const line of block.split('\n')) {
@@ -34,13 +28,11 @@ export class Worktrees {
     const text = String(ref || '').trim(); if (!text) return null;
     return this.store.get('worktree', text) || this.all().find(item => sameDir(item.path, text) || item.branch === text) || null;
   }
-  // The project a worktree belongs to: the one whose git folder it shares.
   async repositoryOf(directory) {
     let common = ''; try { common = await git(directory, ['rev-parse', '--path-format=absolute', '--git-common-dir']); } catch { return null; }
     return this.store.config().repositories.find(item => item.path && sameDir(path.join(item.path, '.git'), common)) || null;
   }
-  // Adds or refreshes one worktree. Tasks and who made it are only ever added, never dropped by a refresh.
-  // chat: where it was shown or made, as run:<id> (a personal chat) or room:<id> (a group chat); its side panel lists it.
+  // Tasks and who made it are only ever added, never dropped by a refresh.
   record({ path: directory, repositoryId = '', branch = '', head = '', taskId = '', by = '', base = '', chat = '' }) {
     const id = worktreeId(directory), old = this.store.get('worktree', id) || {}, at = now();
     const repository = this.store.config().repositories.find(item => item.id === (repositoryId || old.repositoryId)) || null;
@@ -49,7 +41,6 @@ export class Worktrees {
       branch: branch || old.branch || '', head: head || old.head || '', base: base || old.base || '', tasks, chats, createdBy: old.createdBy || by || '',
       createdAt: old.createdAt || at, lastUsedAt: taskId || by ? at : old.lastUsedAt || old.createdAt || at, state: existsSync(directory) ? 'active' : 'gone', goneAt: existsSync(directory) ? undefined : old.goneAt || at });
   }
-  // Reads every configured project's worktrees. A worktree that disappeared stays in the history, marked gone.
   async scan({ force = false } = {}) {
     if (!force && Date.now() - this.scannedAt < 20000) return this.all();
     if (this.scanning) return this.scanning;
@@ -60,7 +51,6 @@ export class Worktrees {
         let list; try { list = parseWorktreeList(await git(repository.path, ['worktree', 'list', '--porcelain'])); } catch { continue; }
         for (const item of list.slice(1)) { if (item.prunable) continue; seen.add(worktreeId(item.path)); this.record({ path: item.path, repositoryId: repository.id, branch: item.branch || '', head: item.head || '' }); }
       }
-      // Runs remember the worktree they worked in and their task.
       for (const run of this.store.list('run')) if (run.worktree) {
         const known = this.store.get('worktree', worktreeId(run.worktree));
         if (known || existsSync(run.worktree)) this.record({ path: run.worktree, repositoryId: run.repositoryId, branch: run.branch, taskId: run.taskId || '', base: run.baseBranch || '', chat: `run:${run.id}` });
@@ -79,7 +69,6 @@ export class Worktrees {
     const all = await this.scan();
     return all.filter(item => (!project || [item.project, item.repositoryId].some(value => String(value).toLowerCase() === String(project).toLowerCase())) && (!state || item.state === state)).map(item => this.summary(item));
   }
-  // A worktree an agent names by id, folder or branch. A folder Rex Desk has not seen yet is read from git first.
   async find(ref) {
     let item = this.get(ref); if (item) return item;
     const directory = String(ref || '').trim();
@@ -102,8 +91,6 @@ export class Worktrees {
     const item = this.store.get('worktree', id); if (!item) throw new Error('Worktree not found.');
     return this.summary(this.store.put('worktree', id, { ...item, tasks: (item.tasks || []).filter(entry => entry !== taskId) }));
   }
-  // What changed in a worktree, the way a source control panel shows it: branch, the branch it tracks, how far ahead or behind,
-  // and every changed file with its added and removed lines (uncommitted work, staged or not, and new files).
   async changes(id) {
     const item = this.store.get('worktree', id); if (!item) throw new Error('Worktree not found.');
     if (!existsSync(item.path)) return { id, gone: true, branch: item.branch, files: [], added: 0, removed: 0 };
@@ -122,13 +109,11 @@ export class Worktrees {
       files, added: files.reduce((sum, file) => sum + file.added, 0), removed: files.reduce((sum, file) => sum + file.removed, 0), at: now() };
   }
   forTask(taskId) { return this.all().find(item => item.state !== 'gone' && (item.tasks || []).includes(taskId)) || null; }
-  // Told to whoever is given a task that lives in a worktree, so the tasks in it are worked on together, in one place.
   briefFor(taskId) {
     const item = this.forTask(taskId); if (!item) return '';
     const others = (item.tasks || []).filter(id => id !== taskId).map(id => this.taskLabel(id)).filter(Boolean).map(task => `#${task.number} ${task.title}`);
     return `This task lives in the worktree ${item.path}${item.branch ? ` on branch ${item.branch}` : ''}${others.length ? `, together with ${others.join(', ')}` : ''}. Work there, not in a new branch or worktree.`;
   }
-  // A chat message with a worktree card in it: the dashboard draws the card from the marker, with the latest tasks.
   card(item, note = '') {
     return [`**Worktree: ${item.branch || path.basename(item.path)}**`, String(note || '').trim(), MARK(item.id)].filter(Boolean).join('\n');
   }

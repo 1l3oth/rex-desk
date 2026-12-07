@@ -1,9 +1,7 @@
 import http from 'node:http';
 import { randomBytes } from 'node:crypto';
 
-// One-click cloud backup: the person signs in to Turso in the browser, and Rex Desk makes their own database and its key.
-// The sign-in is the same browser page the Turso CLI uses: Turso sends a sign-in key back to a small local address.
-// That key is used once to make the database and is then dropped; only the database's own key is kept (encrypted, by TursoSync).
+// The Turso sign-in key is used once to make the database, then dropped; only the database's own key is kept (encrypted, by TursoSync).
 const API = 'https://api.turso.tech';
 const DONE_PAGE = '<!doctype html><meta charset="utf-8"><title>Rex Desk</title><body style="font:18px system-ui;padding:40px">Signed in to Turso. You can close this tab and go back to Rex Desk.</body>';
 
@@ -13,7 +11,6 @@ export function tursoSignIn({ timeoutMs = 270000, base = API } = {}) {
   const server = http.createServer((request, response) => {
     const query = new URL(request.url, 'http://localhost').searchParams;
     // Turso's newer sign-in page can drop the state on its way back, so a missing one is accepted; a wrong one never is.
-    // The address is a random port on this computer that lives only for this one sign-in.
     const back = query.get('state');
     if ((back && back !== state) || !query.get('jwt')) { response.writeHead(400, { 'content-type': 'text/html; charset=utf-8' }).end('<!doctype html><meta charset="utf-8"><body style="font:18px system-ui;padding:40px">This Turso sign-in is not the one Rex Desk is waiting for. Start it again from Rex Desk.</body>'); return; }
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(DONE_PAGE);
@@ -38,8 +35,6 @@ async function call(fetcher, token, method, path, body) {
 }
 const failed = (what, answer) => new Error(`Turso could not ${what}: ${answer.data?.error || `HTTP ${answer.status}`}`);
 
-// Makes (or finds) the "rex-desk" database in the person's own Turso account and returns its address and a key for it.
-// With create false (a new computer opening an existing backup) nothing is made: the database must already be there.
 export async function provisionDatabase(platformToken, { fetcher = fetch, name = 'rex-desk', create = true } = {}) {
   const orgs = await call(fetcher, platformToken, 'GET', '/v1/organizations');
   if (!orgs.ok) throw failed('read your account', orgs);
@@ -47,7 +42,6 @@ export async function provisionDatabase(platformToken, { fetcher = fetch, name =
   const org = list.find(item => item.type === 'personal') || list[0];
   if (!org?.slug) throw new Error('Turso did not return an account to put the database in.');
   const at = `/v1/organizations/${encodeURIComponent(org.slug)}`;
-  // The backup can be in any organization the person belongs to, not only their personal one.
   if (!create) {
     for (const each of [org, ...list.filter(item => item !== org)].filter(item => item?.slug)) {
       const where = `/v1/organizations/${encodeURIComponent(each.slug)}`;

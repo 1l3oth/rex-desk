@@ -1,9 +1,6 @@
 import path from 'node:path';
 import { readdir, stat, statfs } from 'node:fs/promises';
 
-// What Settings › About shows: which Rex Desk this is, how much it holds (agents, chats, tasks, files) and how much room
-// it takes on this computer. Sizes are counted by walking the folders, which takes a moment on a big workspace, so the
-// answer is kept for a minute.
 const KEEP_MS = 60000;
 let cached = null;
 

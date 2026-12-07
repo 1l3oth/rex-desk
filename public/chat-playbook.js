@@ -1,11 +1,5 @@
 import { t } from './i18n.js';
 
-// The playbook track: where a task stands in its project's playbook. Built once here and reused in the Playbook page, and
-// later in the island, the chat header and the task card, so the look is the same everywhere. It shows step names in full
-// (never ids or status keys), a dot per step (done, current, to do), a "round 2" mark when a step is entered again, and the
-// owner of the current step. When Rex Desk cannot tell which step a task is on, it says "Working" and highlights nothing: a
-// beginner never sees a step marked done that was not. Only a step change animates one dot; reduced motion is respected.
-
 const ownerName = owner => {
   const key = String(owner || '').toLowerCase();
   if (key === 'you') return t`You`;
@@ -20,8 +14,7 @@ const ownerKey = value => {
   return text || 'agent';
 };
 
-// The default tracks (src/memory.js PLAYBOOK_TRACKS) are saved in English. Shown, an unchanged default name or "done when"
-// line is in the person's language; anything the person typed stays exactly as typed.
+// Default tracks (src/memory.js PLAYBOOK_TRACKS) are saved in English and shown translated; typed text stays as typed.
 const defaultText = () => ({
   'Plan': t`Plan`, 'Do': t`Do`, 'Check': t`Check`, 'Your OK': t`Your OK`, 'Done': t`Done`, 'Find cause': t`Find cause`,
   'Build': t`Build`, 'Review': t`Review`, 'Ship': t`Ship`, 'Draft': t`Draft`, 'Deliver': t`Deliver`,
@@ -30,7 +23,6 @@ const defaultText = () => ({
   'the tests pass': t`the tests pass`, 'the reviewer approves': t`the reviewer approves`,
   'the change is pushed or the pull request is open': t`the change is pushed or the pull request is open`,
   'the draft is ready': t`the draft is ready`, 'delivered to you': t`delivered to you`,
-  // The bug fix and plan or feature tracks (L199).
   'Fix': t`Fix`, 'Report': t`Report`, 'Pull request': t`Pull request`, 'PR review': t`PR review`, 'Merge': t`Merge`,
   'the real cause is found and shown': t`the real cause is found and shown`, 'the fix is in and the tests pass': t`the fix is in and the tests pass`,
   'the reviewer says OK; changes go back to Fix and become a lesson': t`the reviewer says OK; changes go back to Fix and become a lesson`,
@@ -41,7 +33,6 @@ const defaultText = () => ({
   'the pull request is open and reviewed': t`the pull request is open and reviewed`,
 });
 export const stepText = text => { const value = String(text || ''); return Object.hasOwn(defaultText(), value) ? defaultText()[value] : value; };
-// A quiet monochrome initial, not a decorative avatar: the person is marked apart from an agent or role.
 function ownerAvatar(owner, esc) {
   const name = ownerName(owner), initial = name.trim().slice(0, 1).toUpperCase() || '?';
   const you = String(owner || '').toLowerCase() === 'you';
@@ -53,9 +44,7 @@ export function renderTrack(playbook, state = {}, esc = value => value) {
   const steps = (playbook && playbook.steps) || [];
   const index = state.stepId ? steps.findIndex(step => step.id === state.stepId) : -1;
   const known = index >= 0;
-  // A known step marks exactly one current step (filled accent dot, bold name) and checks the steps behind it. When the step is
-  // truly unknown, no dots are drawn at all (an empty row of dots reads as "nowhere"); only a plain "Working" shows. Definition
-  // mode (the Playbook page header) still lists every step as a quiet overview with nothing highlighted.
+  // No dots are drawn for an unknown step (an empty row reads as "nowhere"); only "Working" shows, nothing highlighted.
   const draw = known || state.definition;
   const row = draw ? steps.map((step, i) => {
     const phase = !known ? 'todo' : i < index ? 'done' : i === index ? 'current' : 'todo';
@@ -68,8 +57,6 @@ export function renderTrack(playbook, state = {}, esc = value => value) {
   return `<div class="pbt${known ? '' : ' unknown'}" role="group" aria-label="${esc(t`Task progress`)}" data-current="${known ? index : ''}">${working}<ol class="pbt-steps">${row}</ol></div>`;
 }
 
-// The events of one task, from the team handoffs linked to it (desk_team_task with a taskId), oldest first. Plain sentences, no ids.
-// teamTasks come from the snapshot with deskTaskId, createdAt, startedAt, endedAt, state and the usage-limit marks.
 export function timelineEvents(task, teamTasks = [], nowMs = Date.now()) {
   const out = [];
   for (const item of (teamTasks || []).filter(entry => entry.deskTaskId && entry.deskTaskId === task.id)) {
@@ -87,11 +74,6 @@ export function timelineEvents(task, teamTasks = [], nowMs = Date.now()) {
 }
 const clock = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
 
-// The task timeline on a task's own page: it always shows. The one track the island and Playbook page use (the project's saved
-// steps, or the default track when none are saved), where this task stands, and below it what happened and when. A task with no
-// events yet shows one quiet line, never nothing. "Edit steps" opens that project's Playbook page.
-// ctx.ui.taskPlaybook is the project's playbook loaded when the task page opens; task carries step and stepRound.
-// part: 'all' (a tracker task page), or 'steps' (the track on top) and 'events' (under History) on a Rex Desk task page.
 export function taskTrack(ctx, task, part = 'all') {
   const esc = ctx.esc, book = ctx.ui.taskPlaybook, slug = String(task.projectSlug || '');
   const fits = book && String(book.slug || '').toLowerCase() === slug.toLowerCase().replace(/[^a-z0-9._-]/g, '') && (book.steps || []).length;
@@ -103,7 +85,6 @@ export function taskTrack(ctx, task, part = 'all') {
     const current = !done && task.step ? steps.find(step => step.id === task.step) : null;
     const state = done ? { stepId: steps.at(-1).id } : current ? { stepId: current.id, round: task.stepRound } : { definition: true };
     track = renderTrack(book, state, esc);
-    // A finished task has every step checked and none current.
     if (done) track = track.replace('pbt-step current" aria-current="step"', 'pbt-step done" data-done="1"');
     caption = current
       ? (current.doneWhen ? `<p class="tp-track-next"><span>${t`Done when`}</span> ${esc(tr(current.doneWhen))}</p>` : '')
@@ -116,12 +97,10 @@ export function taskTrack(ctx, task, part = 'all') {
   const edit = slug ? `<button type="button" class="btn small tp-edit-steps" data-open="project" data-id="${esc(slug)}" data-project-tab-open="playbook">${t`Edit steps`}</button>` : '';
   const head = `<div class="tp-track-head"><h3>${t`Progress`}</h3>${edit}</div>`;
   const body = part === 'events' ? log : part === 'steps' ? `${head}${track}${caption}` : `${head}${track}${caption}${log}`;
-  // The steps part with no usable playbook has nothing to draw: History still says what happened.
   return part === 'steps' && !track ? '' : `<section class="tp-sec tp-track">${body}</section>`;
 }
 
-// Center the current step on a narrow pane, after a render. Called from chat.js afterRender. Only the step row scrolls, sideways:
-// scrollIntoView would also move the page, pulling a person who scrolled down back up on every refresh.
+// Center the current step by scrolling only the step row: scrollIntoView would also move the page.
 export function centerTrack(root = document) {
   for (const track of root.querySelectorAll('.pbt .pbt-step.current')) {
     const steps = track.closest('.pbt-steps');
@@ -135,21 +114,14 @@ export function centerTrack(root = document) {
 const KEY = 'rex-playbook-seen';
 const seenHint = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return true; } };
 
-// The live tasks sitting on one step of a project, newest first. From the snapshot, so no extra request.
-// The prompt the "Set up a team like this" button sends to Rex Agent: he asks which project, then runs the two built-in setup skills.
 const USE_PROMPT = t`Set up an AI team and its first playbook for one of my projects, like the example team on the Playbook page. Ask me which project, then use the rex-setup-orchestration and rex-setup-playbook skills to plan the team and its workflow, show me the plan, and create the agents and rules once I say yes.`;
 const EXAMPLE_ROLES = () => [t`Manager`, t`QA`, t`Developer`, t`Web developer`, t`Code reviewer`];
 
-// Only the tasks that follow this playbook: a task given as a bug fix or a feature (task.playbook) is on that one, any other on the everyday one.
 const tasksOnStep = (ctx, slug, stepId) => (ctx.ui.snap.tasks || [])
   .filter(task => task.projectSlug === slug && task.status !== 'done' && task.step === stepId && (task.playbook || 'task') === (ctx.ui.playbook?.kind || 'task'))
   .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
 
-// The Playbook page for one project: the track as a row of step cards (name, owner, one "done when" line), the live tasks on
-// each step as chips, the rules folded below, and a plain inline editor. No UI clutter: compact cards, no gradients or badges.
-// The names of a project's playbooks (L199): the everyday one, and for a code project a bug fix one and a plan or feature one.
 export const kindLabel = kind => kind === 'bug' ? t('Bug fix') : kind === 'feature' ? t('Plan or feature') : t('Everyday task');
-// The Playbooks page: every playbook of every project, in one quiet list. A row opens that playbook to read or edit.
 export function playbooksStage(ctx) {
   const esc = ctx.esc, list = ctx.ui.playbooksList;
   if (!list) return { title: t('Playbooks'), top: true, feed: `<div class="page"><p class="muted">${t('Loading…')}</p></div>` };
@@ -167,26 +139,21 @@ export function playbooksStage(ctx) {
 export function playbookView(ctx, slug, playbook, rulesHtml = '') {
   const esc = ctx.esc, ui = ctx.ui, editing = ui.pbEdit === slug;
   const steps = (playbook && playbook.steps) || [];
-  // A default track is stored in English and shown in the person's language; once the person saves their own steps, every name
-  // is shown exactly as they typed it, so a step they named "Review" is never turned into the Khmer word for the default step.
+  // A default track is stored in English and translated; once the person saves their own steps, names show as typed.
   const translate = (playbook && playbook.source) ? playbook.source === 'default' : true;
   const tr = value => translate ? stepText(value) : String(value || '');
   const hint = seenHint() ? '' : `<p class="pbp-hint">${esc(t`This is your project's playbook. Each dot is a step.`)} <button type="button" class="pbp-hint-x" data-pb-act="hint-ok" aria-label="${t`Dismiss`}">${t`Got it`}</button></p>`;
   if (editing) return `<div class="page pbp">${editor(ctx, slug, ui.pbDraft || steps, translate)}</div>`;
-  // The cards already list every step in order, so the page has no separate track row on top.
   const chip = task => {
     const round = Number(task.stepRound) > 1 ? `<span class="pbp-chip-r">${esc(t`Round ${Number(task.stepRound)}`)}</span>` : '';
     return `<li><button type="button" class="pbp-chip" data-open="task" data-id="${esc(task.id)}" title="${esc(task.title || '')}"><span class="pbp-chip-t">${esc(task.taskNumber ? `#${task.taskNumber} ` : '')}${esc(task.title || t`Untitled`)}</span>${round}</button></li>`;
   };
-  // An empty step shows nothing (the "No tasks" line on every card was just noise); one quiet line appears only when the whole
-  // playbook has no live task yet.
   const anyTasks = steps.some(step => tasksOnStep(ctx, slug, step.id).length);
   const card = step => {
     const chips = tasksOnStep(ctx, slug, step.id);
     const chipHtml = chips.length ? `<ul class="pbp-chips">${chips.map(chip).join('')}</ul>` : '';
     return `<li class="pbp-card"><div class="pbp-card-head"><span class="pbt-dot" aria-hidden="true"></span><span class="pbp-card-name">${esc(tr(step.name))}</span><span class="pbp-card-owner">${esc(ownerName(step.owner))}</span></div>${step.doneWhen ? `<p class="pbp-done">${esc(t`Done when`)}: ${esc(tr(step.doneWhen))}</p>` : ''}${chipHtml}</li>`;
   };
-  // The first-time example: one compact line naming a typical team, and a button that asks Rex Agent to set one up.
   const example = !anyTasks ? `<div class="pbp-example"><span class="pbp-example-t">${esc(t`An example team: ${EXAMPLE_ROLES().join(', ')}.`)}</span><button type="button" class="btn small" data-pb-act="use">${t`Set up a team like this`}</button></div>` : '';
   return `<div class="page pbp">
     ${hint}
@@ -198,8 +165,7 @@ export function playbookView(ctx, slug, playbook, rulesHtml = '') {
   </div>`;
 }
 
-// The plain inline editor: one row per step (name, owner, done when), reorder with up and down, remove, add a step. Save sends
-// the whole list to PUT /api/playbook; the hidden signal of each step is kept, so editing text never changes how it is tracked.
+// Save sends the whole list to PUT /api/playbook; each step's hidden signal is kept so editing text never changes tracking.
 function editor(ctx, slug, draft, translate = true) {
   const esc = ctx.esc, tr = value => translate ? stepText(value) : String(value || '');
   const row = (step, i) => `<li class="pbe-row" data-i="${i}">
@@ -228,7 +194,6 @@ function editor(ctx, slug, draft, translate = true) {
   </form>`;
 }
 
-// Read the editor's current field values back into the draft, so a redraw (reorder, add, remove) keeps what was typed.
 function readDraft(ctx) {
   const list = document.querySelector('.pbe-list'); if (!list) return ctx.ui.pbDraft || [];
   return [...list.querySelectorAll('.pbe-row')].map((rowEl, i) => {
@@ -244,7 +209,6 @@ export function wirePlaybook(ctx) {
   document.addEventListener('click', event => {
     const tab = event.target.closest?.('[data-project-tab]');
     if (tab) { event.preventDefault(); const next = tab.dataset.projectTab === 'memory' ? 'memory' : 'playbook'; if (ctx.ui.projectTab !== next) { ctx.ui.projectTab = next; ctx.render(); } return; }
-    // One of the project's playbooks (everyday, bug fix, plan or feature): load it in place.
     const pick = event.target.closest?.('[data-playbook-kind-pick]');
     if (pick) {
       event.preventDefault(); const ui = ctx.ui, kind = pick.dataset.playbookKindPick, slug = ui.view?.id || '';

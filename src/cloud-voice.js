@@ -1,10 +1,7 @@
-// Online speech-to-text, for when the on-computer model does not understand a language well enough (Khmer above all).
-// Two engines: Gemini through the person's OpenRouter key (Settings, AI), and ElevenLabs Scribe with its own key.
-// The recording leaves the computer only when the person picks one of these engines, or presses Compare.
 const NAMES = { km: 'Khmer', en: 'English', ko: 'Korean' };
 const ISO3 = { km: 'khm', en: 'eng', ko: 'kor' };
 
-// The newest Gemini Flash on OpenRouter that takes audio, looked up once a day, so a retired model id never breaks voice.
+// Looked up once a day so a retired model id never breaks voice.
 let cachedModel = { id: '', at: 0 };
 async function geminiModel(fetcher) {
   if (cachedModel.id && Date.now() - cachedModel.at < 86400000) return cachedModel.id;

@@ -1,5 +1,3 @@
-// The live notes of the work in a chat (L125): a short file per task, or per chat with no task, rewritten (never appended) as
-// the work moves. A fresh start reads it with git, so no chat has to be full to write a summary of itself.
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 

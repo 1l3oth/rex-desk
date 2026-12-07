@@ -1,7 +1,3 @@
-// Test browsers take turns across this whole computer. Several agents and clones each running browser tests started a
-// Chromium per test file at the same time and held the processor at 100%. A browser now takes one of a few shared slots
-// (files in one folder every process on this computer sees, one by default) before it starts, and gives it back when it
-// closes; the others wait their turn and say so. A slot whose process has died is taken back, so a crash never blocks the queue.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdirSync, writeFileSync, readFileSync, unlinkSync, statSync } from 'node:fs';
 import os from 'node:os';
@@ -14,8 +10,7 @@ export const turnSlots = (env = process.env) => Math.max(1, Number.parseInt(env.
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
-// Slots this process holds, by holder: every browser of one holder shares its slot, so a test file that opens a second
-// browser while its first is still open never waits on itself.
+// Every browser of one holder shares its slot, so a second browser of a test file never waits on itself.
 const held = new Map();
 const inside = new AsyncLocalStorage();
 let cleanupArmed = false;
@@ -25,7 +20,7 @@ function armCleanup() {
   process.once('exit', () => { for (const entry of held.values()) if (entry.file) try { unlinkSync(entry.file); } catch { /* gone */ } });
 }
 
-// Takes a slot back when its process has ended. A file still being written (empty for a moment) counts as taken.
+// A slot file still being written (empty for a moment) counts as taken.
 function freeIfStale(file) {
   let text;
   try { text = readFileSync(file, 'utf8'); } catch { return; }
@@ -61,12 +56,10 @@ async function claim(holder, { folder, slots, onWait, label, maxWaitMs, pollMs }
 }
 
 const forget = entry => { for (const [key, value] of held) if (value === entry) held.delete(key); };
-// Waits for a slot and returns a function that gives it back (safe to call more than once).
 export async function takeTurn(holder = `pid-${process.pid}`, options = {}) {
   const settings = { folder: turnsFolder(), slots: turnSlots(), pollMs: 250, maxWaitMs: 0, label: holder, ...options };
   armCleanup();
-  // A process holding its whole-process slot (a browser check or a browser test file, holder pid-<pid>) shares it with every
-  // browser it starts (L448): a run's recording browser started inside the check would otherwise wait on its own process forever.
+  // A process holding its whole-process slot shares it with every browser it starts, or a nested browser waits on itself forever.
   let entry = held.get(holder) || held.get(`pid-${process.pid}`);
   if (entry && !held.has(holder)) held.set(holder, entry);
   if (!entry) { entry = { count: 0 }; entry.ready = claim(holder, settings).then(file => (entry.file = file)); held.set(holder, entry); }
@@ -82,7 +75,6 @@ export async function takeTurn(holder = `pid-${process.pid}`, options = {}) {
   };
 }
 
-// Starts a browser (or Electron app) in its turn; the slot is given back when it closes or its process goes away.
 // A start nested inside another one (a wrapped launch called from an already waiting caller) does not wait twice.
 export async function inTurn(start, { holder, ...options } = {}) {
   if (inside.getStore()) return start();
@@ -94,7 +86,6 @@ export async function inTurn(start, { holder, ...options } = {}) {
   } catch (error) { release(); throw error; }
 }
 
-// Makes every launch of a Playwright browser type (chromium, firefox, webkit, _electron) wait for its turn.
 export function takeTurns(type, options = {}) {
   if (!type || type.__rexTurns) return type;
   for (const name of ['launch', 'launchPersistentContext']) {

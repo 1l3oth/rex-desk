@@ -1,5 +1,3 @@
-// The tab bar on the right side of a chat: small icons grouped by kind (about the chat, the work, the code), with the
-// open tab's name beside its icon. The other tabs show their name on hover. A count sits on the icon as a small badge.
 const ICONS = {
   profile: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-3.6 3.8-5.5 7-5.5s6 1.9 7 5.5"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>',
@@ -23,8 +21,6 @@ export function sideTabsHtml(esc, { tabs, current, action, close = '' }) {
   return `<div class="side-head stabs" role="toolbar">${buttons}<span class="spacer"></span>${close}</div>`;
 }
 
-// The Team tab: the tasks this agent gave to or took from other agents, and the sub-agents it ran, in one list.
-// Each part comes as a finished side-body; only its rows are kept, under its own small heading.
 export function crewHtml({ taskBody, taskCount, subBody, subCount, empty, labels }) {
   if (!taskCount && !subCount) return empty;
   const inner = html => String(html || '').replace(/^<div class="side-body[^"]*">/, '').replace(/<\/div>$/, '');
@@ -32,7 +28,5 @@ export function crewHtml({ taskBody, taskCount, subBody, subCount, empty, labels
   return `<div class="side-body crew">${part(labels.tasks, taskCount, taskBody, 'tm')}${part(labels.subs, subCount, subBody, 'sa-list')}</div>`;
 }
 
-// The picked side tab is kept for every chat (one for personal chats, one for group chats) and over a reload, so switching
-// chats, a refresh or a new message never sends the panel back to the first tab.
 export const savedSideTab = key => { try { return localStorage.getItem(`rex-side-tab-${key}`) || ''; } catch { return ''; } };
 export const saveSideTab = (key, tab) => { try { localStorage.setItem(`rex-side-tab-${key}`, String(tab || '')); } catch { /* private window */ } return tab; };

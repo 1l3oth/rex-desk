@@ -1,7 +1,3 @@
-// Where a fired issue runs: which checkout on this computer and which branch it starts from.
-// The checkouts are scanned into the database once, with their branches and the issues already run in them, and
-// The AI (src/typesafe.js) chooses among them with typed choice questions, so nothing generated is parsed. Without an OpenRouter key, the
-// repository that earlier runs of the same tracker project used wins.
 import path from 'node:path';
 import os from 'node:os';
 import { execFile } from 'node:child_process';
@@ -14,7 +10,6 @@ const exec = promisify(execFile);
 const gitRefs = async directory => (await exec('git', ['-C', directory, 'for-each-ref', '--sort=-committerdate',
   '--format=%(refname)%09%(committerdate:iso-strict)', 'refs/heads', 'refs/remotes/origin'], { windowsHide: true, timeout: 20000, maxBuffer: 8 << 20 })).stdout;
 const keyOf = directory => path.resolve(directory).toLowerCase();
-// Branches people start work from. Feature and agent branches are left out, so the AI chooses among a short list.
 const baseLike = /^(develop|development|dev|master|main|staging|stage|release|hotfix|production|prod|qa)([/-].*)?$|^(global|saas|kr|jp|en)\/(develop|master|main|release|staging|hotfix)/i;
 
 export function branchList(output) {
@@ -31,7 +26,6 @@ export function branchList(output) {
   return [...branches.values()];
 }
 
-// What has already happened in each checkout: the tracker projects whose issues ran there and the branches they started from.
 export function repositoryHistory(store) {
   const repositories = new Map(store.config().repositories.map(item => [item.id, keyOf(item.path)]));
   const history = new Map();
@@ -50,7 +44,6 @@ export function repositoryHistory(store) {
   return history;
 }
 
-// Folders holding the checkouts: next to each configured one, next to Rex Desk, and the home folder.
 export const scanRoots = (store, root) => [...store.config().repositories.map(item => path.dirname(item.path)), path.dirname(root), os.homedir()];
 
 export async function scanRepositories(store, roots, { refs = gitRefs } = {}) {
@@ -81,15 +74,12 @@ const describe = repository => [`${repository.name}`, repository.remote && `remo
   repository.history?.runs ? `earlier issues from: ${top(repository.history.projects)}` : 'no issues run here yet',
   repository.history?.recent?.length && `recent: ${repository.history.recent.slice(0, 3).join('; ')}`].filter(Boolean).join('. ').slice(0, 600);
 
-// The repository earlier runs of the same tracker project used most, when there is exactly one such favourite.
 function fromHistory(task, repositories) {
   const scored = repositories.map(repository => ({ repository, count: repository.history?.projects?.[task.projectName] || 0 })).filter(item => item.count)
     .sort((left, right) => right.count - left.count);
   return scored.length && (scored.length === 1 || scored[0].count > scored[1].count) ? scored[0].repository : null;
 }
 
-// Decide the repository (unless the human chose one) and the base branch (unless the human chose one).
-// Returns { repository, baseBranch, by, reason } or null when nothing better than the caller's default is known.
 export async function placeTask(task, { repositories, chosenRepository = null, chosenBase = '', apiKey = '', model = defaultTypesafeModel, fetcher = fetch }) {
   const pool = repositories.filter(item => item.branches?.length);
   let repository = chosenRepository ? pool.find(item => keyOf(item.path) === keyOf(chosenRepository.path)) || null : null, by = chosenRepository ? 'human' : '', reasons = [];

@@ -1,14 +1,11 @@
-// A poll that slows down when nothing happens: every minMs after activity, doubling up to maxMs while idle, and back to
-// minMs at once when something happens (wake). It runs on one timer at a time, so a computer that slept does not fire a
-// burst of missed polls when it wakes; a gap much longer than the wait (sleep) starts again from the slow end.
+// One timer at a time, so a computer that slept does not fire a burst of missed polls; a long gap restarts from the slow end.
 export class BackoffPoll {
   constructor(tick, { minMs = 5000, maxMs = 60000, now = Date.now, timers = { setTimeout, clearTimeout } } = {}) {
     Object.assign(this, { tick, minMs, maxMs, now, timers, waitMs: minMs, timer: null, running: false, dueAt: 0, inFlight: false, woken: false });
   }
   start() { if (this.running) return; this.running = true; this.waitMs = this.minMs; this.schedule(); }
   stop() { this.running = false; if (this.timer) this.timers.clearTimeout(this.timer); this.timer = null; }
-  // Something happened (a message sent or received): poll soon and at the quick pace again. While a poll is on its way, it
-  // only notes that; the finishing poll then sets the one next timer, so there is never more than one loop.
+  // While a poll is in flight, only note the wake; the finishing poll sets the single next timer.
   wake() { if (!this.running) return; this.waitMs = this.minMs; if (this.inFlight) { this.woken = true; return; } this.schedule(); }
   schedule() {
     if (this.timer) this.timers.clearTimeout(this.timer); this.timer = null;

@@ -25,7 +25,6 @@ export function detectElectron(root) {
     return { version, ...validateElectronRuntime({ appDir }), nestedInstall: existsSync(path.join(root, appDir, 'package.json')) && appDir !== '.' };
   } catch { return null; }
 }
-// Playwright drives the run's own Electron build; the bootstrap isolates profile data before the app's main script runs.
 export function electronLaunch(repository, run, dataDirectory, recordDirectory) {
   const electron = repository.electronRuntime, home = path.join(dataDirectory, 'runtimes', run.id, 'electron');
   const executablePath = path.resolve(run.worktree, electron.electronPath), appDirectory = path.resolve(run.worktree, electron.appDir);

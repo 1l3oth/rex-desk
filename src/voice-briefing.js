@@ -1,8 +1,3 @@
-// Voice mode's briefing: what Rex needs to answer at once, gathered by code (no AI, milliseconds) the moment the person
-// turns Voice mode on, while the body's opening animation plays. Like revising before an exam: the person, their agents and
-// what each is doing, the chats of the last few days and how they ended, what waits for the person, and recent tasks. It
-// goes to the agent with the first spoken question, so the agent answers from it instead of going to look; for anything
-// not in it, the agent says it will check, and checks.
 import { existsSync, readFileSync } from 'node:fs';
 
 const DAYS = 3;
@@ -13,7 +8,7 @@ const ago = when => {
   return minutes < 2 ? 'just now' : minutes < 60 ? `${minutes} min ago` : minutes < 48 * 60 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} days ago`;
 };
 
-// skip: a chat left out of the chat list (the one asking: its own earlier replies would only be repeated back).
+// skip: the chat asking is left out, or its own earlier replies would be repeated back.
 export function voiceBriefing({ store, memoryDirectory = '', now = Date.now(), skip = '' }) {
   const since = now - DAYS * 86400000, recent = item => Date.parse(item?.updatedAt || item?.createdAt || 0) > since;
   const agents = store.list('specialist').filter(agent => agent && !agent.deleted);
@@ -21,12 +16,10 @@ export function voiceBriefing({ store, memoryDirectory = '', now = Date.now(), s
   const lastSaid = (runId, kind) => store.events(runId, { visible: true, limit: 40 }).filter(event => event.kind === kind && (event.text || event.result)).at(-1);
   const lines = [`# Briefing for Voice mode (made ${new Date(now).toISOString().slice(0, 16).replace('T', ' ')})`];
 
-  // Who the person is, from the memory every agent shares.
   const profile = memoryDirectory && existsSync(`${memoryDirectory}/user.md`) ? readFileSync(`${memoryDirectory}/user.md`, 'utf8') : '';
   const name = store.config().profile?.name || store.config().name || '';
   if (name || profile.trim()) lines.push('', '## The person', name ? `Name: ${name}` : '', clip(profile.replace(/^# .*$/m, ''), 1200));
 
-  // Every agent: what it is for and what it is doing now.
   const runs = store.list('run').filter(Boolean).sort((left, right) => String(right.updatedAt || '').localeCompare(String(left.updatedAt || '')));
   if (agents.length) {
     lines.push('', `## Agents (${agents.length})`);
@@ -37,7 +30,6 @@ export function voiceBriefing({ store, memoryDirectory = '', now = Date.now(), s
     }
   }
 
-  // The chats of the last few days: what the person asked last and what the agent said last.
   const chats = runs.filter(run => recent(run) && run.id !== skip).slice(0, 10);
   if (chats.length) {
     lines.push('', `## Chats in the last ${DAYS} days (newest first)`);
@@ -50,14 +42,12 @@ export function voiceBriefing({ store, memoryDirectory = '', now = Date.now(), s
     }
   }
 
-  // What waits for the person: questions and approvals.
   const waiting = store.list('interaction').filter(item => item?.state === 'pending').slice(0, 10);
   if (waiting.length) {
     lines.push('', `## Waiting for the person (${waiting.length})`);
     for (const item of waiting) lines.push(`- ${agentName(store.get('run', item.runId)?.specialistId) || 'An agent'} asks: ${clip(item.title || item.request?.message || item.kind, 140)}`);
   }
 
-  // Tasks touched lately.
   const tasks = store.list('task').filter(recent).sort((left, right) => String(right.updatedAt || '').localeCompare(String(left.updatedAt || ''))).slice(0, 10);
   if (tasks.length) {
     lines.push('', '## Recent tasks');
@@ -66,7 +56,6 @@ export function voiceBriefing({ store, memoryDirectory = '', now = Date.now(), s
   return lines.filter(line => line !== '').join('\n');
 }
 
-// How to talk in Voice mode, given with the briefing and, shorter, with every spoken message after it.
 export const VOICE_RULE = `The person is talking to you out loud in Voice mode: what you write is spoken to them as you write it.
 - Answer like a person on a call: short, warm, plain words, one to three sentences. No lists, tables, headings, code or links.
 - Talk in your reply itself, as plain text. Do not use desk_message or desk_ask while in Voice mode: ask your questions out loud in the reply and wait for the answer.
@@ -77,8 +66,7 @@ export const VOICE_RULE = `The person is talking to you out loud in Voice mode: 
 - Quick things you can do in one step (making a group chat, telling an agent something, answering from the briefing) you do yourself, at once.
 - Never mention jobs, helpers, subagents or models to the person: it is just you doing it.`;
 export const VOICE_REMINDER = '(Voice mode: you are heard, not read. Answer short and spoken, as plain text in your reply (not desk_message or desk_ask), from the briefing when you can. For anything that takes more than a moment, start it with desk_background, say you are on it, and end your reply; never mention it. Before any tool call, first say one short sentence aloud about what you are doing.)';
-// With the report when Voice mode opens: read it and keep it for later. Rex Desk itself has already welcomed the person
-// out loud (at once, while this is read), so this reply is not said: it is only "Ready."
+// Rex Desk already welcomed the person aloud, so this reply is not said: it is only "Ready."
 export const VOICE_GREETING = `That was the report for this call; keep it in mind for what they ask. Do not summarise it, list anything from it, or start any work.
 Rex Desk has already welcomed the person for you ("I'm here. What's on your mind?"). Reply with only the word: Ready.
 Do not use any tool for this reply.`;

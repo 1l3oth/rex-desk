@@ -1,8 +1,6 @@
 import { createCipheriv, createDecipheriv, generateKeyPairSync, privateDecrypt, publicEncrypt, randomBytes, constants } from 'node:crypto';
 
-// A file to fill in, answered on another of the person's computers. The computer the agent works on makes a one-time lock
-// for each request and keeps the only key that opens it in memory. What the person types elsewhere is locked with it before
-// it leaves that computer, so the cloud database only ever carries scrambled text, and only this computer can open it.
+// The cloud database only carries text locked with a one-time key that stays in this computer's memory.
 export function makeLock() {
   return generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
 }
@@ -18,7 +16,6 @@ export function unseal(privateKey, sealed = {}) {
   decipher.setAuthTag(Buffer.from(String(sealed.tag || ''), 'base64'));
   return JSON.parse(Buffer.concat([decipher.update(Buffer.from(String(sealed.data || ''), 'base64')), decipher.final()]).toString('utf8'));
 }
-// Sets KEY=value lines in an .env text: a key already there gets the new value in place, a new key is added at the end.
 export function setEnvValues(content, values = {}) {
   const lines = String(content || '').split('\n'), done = new Set();
   const quoted = value => /[\s#"'=]/.test(value) ? `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"` : value;

@@ -23,7 +23,6 @@ function loginState() {
   return login && { state: login.state, code: login.code, url: login.url, error: login.error, account: login.account };
 }
 
-// GitHub's device flow: gh prints a one-time code, the person approves it on github.com, and gh stores the new account.
 export function startGithubLogin() {
   if (login?.state === 'waiting') return Promise.resolve(loginState());
   const child = spawn('gh', ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web', '--skip-ssh-key'], { windowsHide: true, env: options.env });

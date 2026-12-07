@@ -1,7 +1,5 @@
 import { codexText } from './codex.js';
 import { antigravityText } from './antigravity.js';
-// A readable English branch name from the QA issue, written when a run starts so even Korean or Japanese titles get one.
-// Uses the person's OpenRouter key (Settings, AI) and a small model, or else the signed-in Claude Code; any failure falls back to the tracker number.
 import { execFile } from 'node:child_process';
 import { resolveCommand } from './processes.js';
 
@@ -34,7 +32,6 @@ export async function branchName(task, { apiKey, fetcher = fetch, model = naming
   return parseBranchName(data?.choices?.[0]?.message?.content);
 }
 
-// Without an OpenRouter key, the signed-in Claude Code names the branch with its small model: one short turn on the person's own plan, no tools.
 export function branchNameFromCli(task, { env = process.env, cwd, run = execFile } = {}) {
   if (env.REX_AI_PROVIDER === 'codex') return codexText(`${instructions}\n\nIssue: ${JSON.stringify(issueSummary(task))}`, { env, cwd }).then(parseBranchName).catch(() => null);
   if (env.REX_AI_PROVIDER === 'gemini') return antigravityText(`${instructions}\n\nIssue: ${JSON.stringify(issueSummary(task))}`, { env, cwd }).then(parseBranchName).catch(() => null);
@@ -44,7 +41,6 @@ export function branchNameFromCli(task, { env = process.env, cwd, run = execFile
     { env: clean, cwd, timeout: 90000, windowsHide: true, maxBuffer: 1 << 20 }, (error, stdout) => resolve(error ? null : parseBranchName(stdout))));
 }
 
-// Whether a title is already English, so only other languages need a name.
 export function isMostlyEnglish(text) {
   const value = String(text || '');
   const foreign = (value.match(/[\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/gu) || []).length;

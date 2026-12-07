@@ -2,9 +2,6 @@ import { readdirSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-// The knowledge space as one graph: the person in the middle, what the agents learned about them, every agent with its
-// project and lessons, and the notes of the person's second brain (an Obsidian-style vault) with the links between them.
-// Nodes: { id, kind, label, text?, group?, file? }. Links: [fromId, toId].
 const MAX_NOTES = 1500, MAX_BYTES = 80000, KEEP_MS = 5 * 60000, SKIP = new Set(['node_modules', 'attachments', 'output', 'raw', 'Clippings']);
 const GROUPS = { 'How to explain things to me': 'explain', Personality: 'personality', Likes: 'likes', Dislikes: 'dislikes', 'How they work': 'works', 'About them': 'about' };
 const clean = text => String(text || '').replace(/\s*\(\d{4}-\d{2}-\d{2}[^)]*\)\s*$/, '').trim();
@@ -29,8 +26,7 @@ function vaultFiles(root) {
 }
 
 const cache = new Map();
-// Reading a large vault takes a while the first time (hundreds of files), so it is done many files at a time without
-// holding the server up, kept for a few minutes, and one read is shared by everyone who asks meanwhile.
+// Reading a large vault is slow: done in batches, cached a few minutes, and shared by concurrent callers.
 export function vaultGraph(root, { now = Date.now() } = {}) {
   if (!root) return Promise.resolve({ nodes: [], links: [], total: 0 });
   const cached = cache.get(root); if (cached && now - cached.at < KEEP_MS) return cached.graph;
@@ -66,20 +62,17 @@ async function readVault(root) {
 export async function knowledgeGraph({ profile = {}, name = 'You', agents = [], brainPath = '' } = {}) {
   const nodes = [{ id: 'you', kind: 'you', label: name || 'You' }], links = [], ids = new Set(['you']);
   const add = (node, parent) => { if (!ids.has(node.id)) { ids.add(node.id); nodes.push(node); } if (parent) links.push([parent, node.id]); return node.id; };
-  // What the agents learned about the person, one branch for each kind.
   for (const section of profile.sections || []) {
     const group = GROUPS[section.title] || section.title.toLowerCase().replace(/\W+/g, '-');
     const hub = add({ id: `kind:${group}`, kind: 'branch', label: section.title === 'About them' ? 'About you' : section.title === 'How they work' ? 'How you work' : section.title, group }, 'you');
     section.items.forEach((item, index) => add({ id: `fact:${group}:${index}`, kind: 'fact', label: short(item), text: clean(item), group }, hub));
   }
-  // Projects, and the agents that look after them with what each one learned.
   for (const project of profile.projects || []) add({ id: `project:${project.slug}`, kind: 'project', label: project.name || project.slug, text: project.purpose || '', group: 'project' }, 'you');
   for (const agent of agents) {
     const id = add({ id: `agent:${agent.id}`, kind: 'agent', label: agent.name, text: agent.purpose || '', group: 'agent', agent: agent.id }, 'you');
     if (agent.project) { add({ id: `project:${agent.project}`, kind: 'project', label: agent.project, group: 'project' }); links.push([id, `project:${agent.project}`]); }
     (agent.lessons || []).forEach((lesson, index) => add({ id: `lesson:${agent.id}:${index}`, kind: 'lesson', label: short(lesson), text: clean(lesson), group: 'lesson' }, id));
   }
-  // The second brain: its notes and the links between them. Project pages hang off their project.
   const vault = await vaultGraph(brainPath);
   if (vault.nodes.length) {
     const linked = new Set(vault.links.flat());

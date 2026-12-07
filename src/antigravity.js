@@ -4,16 +4,10 @@ import path from 'node:path';
 import os from 'node:os';
 import { LineRpcClient } from './line-rpc.js';
 
-// Gemini through Google's own Antigravity CLI (agy), signed in with the person's Google account. Rex Desk talks to it over the
-// Agent Client Protocol (agy acp: JSON-RPC on stdio) and never reads, copies or stores the Google sign-in.
-
-// Windows: agy starts its own background updater, which then runs "agy --version" with no console, and Windows opens a
-// terminal window for it while Rex Desk is open. So no agy that Rex Desk starts runs that updater (agy opened by the
-// person in their own terminal still updates itself). A value the person set is kept.
+// Windows: agy's background updater runs "agy --version" with no console, which opens a terminal window; skip it.
 if (process.platform === 'win32') process.env.AGY_CLI_DISABLE_AUTO_UPDATE ||= 'true';
 
-// Where agy lives: the REX_AGY_PATH override, any PATH folder, or the folders its installers use. A Rex Desk server started
-// before agy was installed has an older PATH, so the install folders are searched directly too.
+// Install folders are searched too: a server started before agy was installed has an older PATH.
 export function agyCommand(env = process.env) {
   if (env.REX_AGY_PATH) return env.REX_AGY_PATH;
   if (process.platform !== 'win32') return 'agy';
@@ -25,13 +19,13 @@ export function agyCommand(env = process.env) {
   return folders.map(folder => path.join(folder, 'agy.exe')).find(file => existsSync(file)) || 'agy';
 }
 
-// The Rex Desk tools reach agy through its own MCP list (it ignores servers handed over in the session), installed once from Setup.
+// agy ignores MCP servers handed over in the session, so the Rex Desk tools go into its own MCP list.
 export function antigravityMcpInstalled(home = os.homedir(), profile = '') {
   const geminiDir = profile ? path.join(profile, '.gemini') : path.join(home, '.gemini');
   try { return Boolean(JSON.parse(readFileSync(path.join(geminiDir, 'config', 'mcp_config.json'), 'utf8')).mcpServers?.rex_desk); } catch { return false; }
 }
 
-// Signed in when agy can list the account's models; the list is the proof, nothing is read from the sign-in itself.
+// Signed in when agy can list the account's models; nothing is read from the sign-in itself.
 export function parseAgyModels(output = '') {
   return String(output).split(/\r?\n/).map(line => line.split('\t')).filter(parts => parts.length >= 2 && /^[\w.-]+$/.test(parts[0].trim()))
     .map(([id, label]) => ({ id: id.trim(), label: label.trim(), hint: '' }));
@@ -53,17 +47,13 @@ export class AcpClient extends LineRpcClient {
   }
 }
 
-// Rex Desk's permission modes in Antigravity's words. Dangerous approves every tool call; the others are agy's own modes.
 export const antigravityMode = mode => ({ manual: 'default', acceptEdits: 'accept-edits', auto: 'auto', plan: 'plan' })[mode] || '';
-// agy's thinking levels are low, medium, high and xhigh ("Extra"); Max, which only Claude has, asks for agy's highest.
+// Max (Claude only) asks for agy's highest level, xhigh.
 const thought = effort => effort === 'max' ? 'xhigh' : effort || '';
 const resultText = output => typeof output === 'string' ? output : output?.output ?? (output && Object.keys(output).length ? JSON.stringify(output) : '');
 
-// No mode set means Dangerous, the mode Rex Desk agents start with, the same as for Claude.
 const dangerous = mode => !mode || mode === 'bypassPermissions';
 
-// Antigravity's own tools under the names the chat knows, so a command shows what it ran (and its output in the terminal
-// panel) and a file read says which file, instead of a bare "Uses run command". The original input is kept too.
 export function antigravityTool(name, input = {}, platform = process.platform) {
   const file = input.Path || input.AbsolutePath || input.TargetFile || input.FilePath || input.File || '';
   const as = (tool, extra) => ({ tool, input: { ...input, ...extra } });
@@ -86,11 +76,10 @@ export class AntigravityRunner {
   async request(method, params) {
     if (method !== 'session/request_permission') throw new Error(`Unsupported Antigravity request: ${method}`);
     const allow = params.options?.find(option => /^allow/.test(option.kind)) || params.options?.[0], deny = params.options?.find(option => /^reject/.test(option.kind));
-    // Rex Desk's own tools (desk_message, desk_memory...) run without asking, the same as for Claude.
     const input = params.toolCall?.rawInput || params.toolCall?.args || {};
     const rexTool = input.ServerName === 'rex_desk' && /^desk_/.test(String(input.ToolName || ''));
     if (dangerous(this.run.permissionMode) || (rexTool && this.ask)) return { outcome: { outcome: 'selected', optionId: allow?.optionId } };
-    // A one-shot text answer (naming, a query) has nobody to ask, so it never runs a tool.
+    // A one-shot text answer has nobody to ask, so it never runs a tool.
     if (!this.ask) return { outcome: deny ? { outcome: 'selected', optionId: deny.optionId } : { outcome: 'cancelled' } };
     const call = params.toolCall || {};
     const answer = await this.ask({ kind: 'approval', title: call.title ? `Antigravity: ${call.title}` : 'Approve an Antigravity action', request: { tool: call.name, input: call.rawInput || call.args || {} }, method: 'antigravity-permission' });
@@ -101,7 +90,6 @@ export class AntigravityRunner {
     const update = params.update || {};
     if (update.sessionUpdate === 'agent_message_chunk' && update.content?.type === 'text') {
       this.text += update.content.text; this.pendingText += update.content.text;
-      // The words so far, for read-aloud to speak while Gemini is still writing (as Claude's do).
       if (Date.now() - (this.partialAt || 0) > 120) { this.partialAt = Date.now(); this.event('agent-text-partial', { text: this.pendingText }); }
     }
     if (update.sessionUpdate === 'tool_call') {
@@ -126,7 +114,7 @@ export class AntigravityRunner {
       const base = { cwd: this.cwd, mcpServers: [], ...(extra.length ? { additionalDirectories: extra } : {}) };
       let session;
       if (this.run.sessionId) session = await this.client.request('session/resume', { ...base, sessionId: this.run.sessionId }).catch(() => null);
-      // agy can answer a resume with a session id of its own; the turn goes to that one, or its words would be filtered out.
+      // agy can answer a resume with its own session id; the turn must follow it or its words are filtered out.
       this.sessionId = session ? session.sessionId || this.run.sessionId : (await Promise.race([this.client.request('session/new', base), broken])).sessionId;
       this.event('session', { sessionId: this.sessionId, apiKeySource: 'subscription' });
       const set = (configId, value) => value ? this.client.request('session/set_config_option', { sessionId: this.sessionId, configId, value }) : null;
@@ -144,14 +132,13 @@ export class AntigravityRunner {
       return { status: 'completed' };
     } finally { this.signal?.removeEventListener('abort', abort); this.client.close(); }
   }
-  // Auto needs agy's OS terminal sandbox, which is not on every computer yet. When agy refuses it, the turn goes on in
-  // Accept edits (agy's next safest mode) with one quiet step line, and later turns go straight to Accept edits.
+  // Auto needs agy's OS terminal sandbox; when agy refuses it, fall back to Accept edits for this and later turns.
   async setMode(set) {
     const mode = antigravityMode(this.run.permissionMode);
     if (mode !== 'auto') return set('mode', mode);
     if (AntigravityRunner.autoRefused) return set('mode', 'accept-edits');
     try { return await set('mode', 'auto'); } catch (error) {
-      // Only agy's own "Auto is not available" answer is remembered; a timeout or other hiccup tries Auto again next turn.
+      // Only agy's own "Auto is not available" answer is remembered; a timeout or other hiccup retries Auto.
       if (autoUnsupported(error)) AntigravityRunner.autoRefused = true;
       await set('mode', 'accept-edits');
       const id = 'auto-mode-fallback', reason = String(error?.message || error).slice(0, 300);
@@ -163,8 +150,7 @@ export class AntigravityRunner {
   close() { this.client?.close(); }
 }
 
-// agy's refusal reads like "Auto mode is not available: it needs the OS terminal sandbox...". Only a plain refusal counts:
-// a passing failure ("Auto sandbox initialization failed") leaves Auto on for the next turn.
+// Only a plain refusal counts; a passing failure ("Auto sandbox initialization failed") leaves Auto on.
 export const autoUnsupported = error => {
   const text = String(error?.message || error || '');
   return !/timed out|stopped|closed|exited/i.test(text) && /\bauto\b/i.test(text) && /not (available|supported|enabled|(yet )?rolled out)|unsupported|unavailable|unknown mode|invalid mode/i.test(text);
@@ -176,7 +162,6 @@ export async function antigravityModels({ env = process.env, cwd, clientFactory 
     await client.open();
     const session = await client.request('session/new', { cwd: cwd || os.homedir(), mcpServers: [] });
     const option = id => session.configOptions?.find(item => item.id === id)?.options || [];
-    // The thinking levels agy offers (Low to Extra), so the effort picker shows exactly those.
     const efforts = option('thought_level').map(item => item.value).filter(value => ['low', 'medium', 'high', 'xhigh'].includes(value));
     return option('model').map(item => ({ id: item.value, label: item.name || item.value, hint: item.description || '', efforts: efforts.length ? efforts : ['low', 'medium', 'high'] }));
   } finally { client.close(); }

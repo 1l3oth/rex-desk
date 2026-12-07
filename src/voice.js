@@ -6,9 +6,7 @@ import path from 'node:path';
 import net from 'node:net';
 import os from 'node:os';
 
-// Voice commands are transcribed on this computer, for free and offline: llama.cpp's llama-server runs Qwen3-ASR.
-// Khmer uses a Khmer fine-tune (seanghay/Qwen3-ASR-0.6B-Khmer, about 2% character error); English and Korean use the base model.
-// Audio never leaves the computer. Each model's server starts on the first command and stops after five quiet minutes.
+// Audio never leaves the computer; each model's server starts on the first command and stops after five quiet minutes.
 export const engineRelease = 'b12189';
 export const voiceLanguages = { km: 'Khmer', en: 'English', ko: 'Korean' };
 const engineAsset = (platform = process.platform, arch = process.arch) =>
@@ -18,11 +16,7 @@ export const voiceModels = {
   base: { repo: 'ggml-org/Qwen3-ASR-0.6B-GGUF', model: 'Qwen3-ASR-0.6B-Q8_0.gguf', mmproj: 'mmproj-Qwen3-ASR-0.6B-Q8_0.gguf' },
 };
 const modelFor = language => language === 'km' ? 'km' : 'base';
-// Threads for llama-server. With no flag llama-server grabs every logical CPU; on a hyper-threaded laptop (e.g. the
-// i7-8750H: 6 cores, 12 threads) that oversubscribes the real cores and, next to a busy desktop app, slows every
-// transcription through context switching. Half the logical count tracks the physical cores on the common
-// hyper-threaded hardware, never oversubscribes, and leaves headroom for the rest of the app, which is what matters on
-// a loaded machine. At least one thread; at least two when there is more than one core.
+// Half the logical CPUs: llama-server's default oversubscribes real cores on hyper-threaded laptops and slows transcription; min 1 (2 with several cores).
 export const voiceThreads = (logical = os.cpus().length || 1) => Math.max(logical > 1 ? 2 : 1, Math.ceil(logical / 2));
 // Qwen3-ASR writes "language Korean<asr_text>" before the words; only the words are wanted.
 export const cleanTranscript = text => String(text || '').replace(/^[\s\S]*?<asr_text>/, '').replace(/<\/?asr_text>/g, '').trim();
@@ -39,8 +33,7 @@ function findFile(directory, name) {
   return '';
 }
 
-// How long a voice model stays in memory after the last word. Five minutes let it go between two messages, so the next
-// press waited on a 1 GB load and no live words showed until the person stopped (#voice).
+// Five minutes let the model go between two messages, so the next press waited on a 1 GB load with no live words.
 export const VOICE_REST_MS = 30 * 60000;
 export class Voice {
   constructor(directory, { fetcher = fetch, platform = process.platform } = {}) {
@@ -57,7 +50,6 @@ export class Voice {
     return { supported, installed: Object.values(languages).every(Boolean), languages, installing: Boolean(this.installing), progress: this.progress, error: this.error,
       running: [...this.servers.keys()], starting: [...this.servers].filter(([, entry]) => !entry.up).map(([key, entry]) => ({ key, seconds: Math.round((Date.now() - entry.since) / 1000) })), directory: this.directory, downloadMB: 1900 };
   }
-  // About 1.9 GB: the 24 MB engine, the Khmer model, and the English and Korean model, each with its audio encoder.
   install() {
     if (this.installing) return this.installing;
     this.error = '';
@@ -96,7 +88,6 @@ export class Voice {
     if (!executable || !this.modelsReady(key)) return Promise.reject(new Error('Voice on this computer is not installed yet. Install it from the microphone menu → Voice.'));
     // One model in memory at a time: each holds about 1 GB.
     for (const other of [...this.servers.keys()]) if (other !== key) this.stop(other);
-    // The entry is registered before anything waits, so a second request for the same model shares this start.
     const entry = { child: null, url: '', log: '', since: Date.now(), up: false };
     // The engine's own log (colour codes and all) goes to the server log only, never into a message for the person.
     const tail = lines => { const text = entry.log.replace(/\x1b\[[0-9;]*m/g, '').trim().split('\n').slice(-lines).join(' ').slice(-300); if (text) console.warn(`[voice] ${key}: ${text}`); };
@@ -110,7 +101,6 @@ export class Voice {
       child.stderr.on('data', chunk => { entry.log = (entry.log + chunk).slice(-3000); });
       child.on('exit', () => { if (this.servers.get(key) === entry) this.servers.delete(key); });
       if (entry.stopped) child.kill();
-      // The first load after a restart reads about 1 GB; on a hard disk that can take a couple of minutes.
       const deadline = Date.now() + 240000;
       while (Date.now() < deadline) {
         if (entry.stopped) throw new Error('The voice engine was stopped.');
@@ -124,17 +114,14 @@ export class Voice {
     entry.ready.catch(() => this.stop(key));
     return entry.ready;
   }
-  // Each model holds about 1 GB of memory, so it is let go when nobody has spoken for VOICE_REST_MS.
   rest(key) {
     const entry = this.servers.get(key); if (!entry) return;
     clearTimeout(entry.idle); entry.idle = setTimeout(() => this.stop(key), VOICE_REST_MS); entry.idle.unref?.();
   }
   stop(key) { const entry = this.servers.get(key); if (!entry) return; clearTimeout(entry.idle); this.servers.delete(key); entry.stopped = true; entry.child?.kill(); }
   stopAll() { for (const key of [...this.servers.keys()]) this.stop(key); }
-  // Warm the right model as soon as the person presses the microphone, so the words come back quickly.
   prepare(language = 'en') { return this.server(modelFor(language)).then(() => true); }
-  // Waits at most waitMs for a model that is still loading. Past that the answer is an error with starting set, so the
-  // server uses another engine at once while this one keeps loading for next time.
+  // Past waitMs the answer is an error with starting set, so the server uses another engine while this one keeps loading.
   ready(key, waitMs) {
     const pending = this.server(key); if (!waitMs) return pending;
     let timer; const late = new Promise((resolve, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('The voice engine on this computer is still starting.'), { starting: true })), waitMs); timer.unref?.(); });

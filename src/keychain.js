@@ -1,9 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-// The macOS login Keychain, reached through Apple's own `security` tool, so "stay signed in" works on a Mac the way DPAPI
-// makes it work on Windows: the key is kept where only this Mac user (and the tool that stored it) can read it, and no
-// prompt appears because the tool that made the item is the one that reads it back.
+// Apple's `security` tool: no prompt appears because the tool that made the item is the one reading it back.
 const run = promisify(execFile);
 const SECURITY = '/usr/bin/security';
 const SERVICE = 'Rex Desk';

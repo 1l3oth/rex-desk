@@ -6,14 +6,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { freeBytes } from './disk.js';
 
-// Local AI: agents keep Claude Code and all its tools, but the model behind it runs on this computer.
-// Two kinds of local server:
-// - Ollama: speaks Claude Code's own language (the Anthropic Messages API), so Claude Code talks to it directly.
-//   Rex Desk also lists its models and downloads new ones, from Ollama's library or from Hugging Face.
-// - Any server that speaks the OpenAI chat API (LM Studio, llama.cpp, vLLM, Colibri and the like): Claude Code talks to
-//   Rex Desk's bridge (/local-ai/<server>/v1/messages), which translates each request and its streamed answer.
-// A local model shows up in the Claude Code model list as "local:<server>/<model>", next to Opus and Sonnet.
-
 export const OLLAMA_URL = (process.env.OLLAMA_HOST ? (/^https?:\/\//.test(process.env.OLLAMA_HOST) ? process.env.OLLAMA_HOST : `http://${process.env.OLLAMA_HOST}`) : 'http://127.0.0.1:11434').replace(/\/$/, '');
 const KINDS = ['ollama', 'openai'];
 const cleanUrl = value => {
@@ -40,7 +32,6 @@ const sizeLabel = bytes => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${
 
 export class LocalAi {
   constructor(store, { fetcher = fetch } = {}) { this.store = store; this.fetcher = fetcher; this.pulls = new Map(); }
-  // The person's servers. Ollama is always there (at its usual address); it simply shows as not running when it is not.
   servers() {
     const saved = this.store.get('local-ai', 'servers')?.items || [];
     const ollama = saved.find(item => item.id === 'ollama') || { id: 'ollama', kind: 'ollama', name: 'Ollama', url: OLLAMA_URL };
@@ -65,7 +56,7 @@ export class LocalAi {
     const kept = this.store.get('models', 'local')?.items || [];
     this.store.put('models', 'local', { id: 'local', items: kept.filter(item => !item.id.startsWith(`local:${id}/`)) });
   }
-  // What each server has right now. A model that cannot use tools cannot work as an agent, so it is listed but not offered.
+  // A model that cannot use tools cannot work as an agent, so it is listed but not offered.
   async serverModels(server) {
     const auth = server.apiKey ? { Authorization: `Bearer ${server.apiKey}` } : {};
     if (server.kind === 'ollama') {
@@ -83,8 +74,7 @@ export class LocalAi {
     const list = await getJson(`${server.url}/models`, { fetcher: this.fetcher, headers: auth });
     return (list.data || []).map(item => ({ name: String(item.id), size: 0, params: '', tools: true, context: 0 }));
   }
-  // Every server and its models, and the Claude Code model list entries kept for the pickers. A server that does not
-  // answer keeps its last known models, so an agent set to one is not reset just because the server is closed for a moment.
+  // A server that does not answer keeps its last known models, so an agent set to one is not reset.
   async status() {
     const previous = this.store.get('models', 'local')?.items || [];
     const servers = await Promise.all(this.servers().map(async server => {
@@ -96,12 +86,10 @@ export class LocalAi {
       if (!server.running) { items.push(...previous.filter(item => item.id.startsWith(`local:${server.id}/`))); continue; }
       for (const model of server.models) if (model.tools) items.push({ id: localModelId(server.id, model.name), label: `${model.name} · on this computer`, hint: `Free and private, runs with ${server.name}. Slower than Claude.`, local: true });
     }
-    // Saved (and the pickers updated) only when the list changed: it is checked every few minutes.
     if (JSON.stringify(items) !== JSON.stringify(previous)) this.store.put('models', 'local', { id: 'local', items, at: new Date().toISOString() });
     return { servers, pulls: [...this.pulls.values()] };
   }
 
-  // Downloads a model into Ollama: a name from Ollama's library (qwen3:8b) or a Hugging Face model (hf.co/<user>/<repo>[:quant]).
   pull(name) {
     const model = String(name || '').trim().replace(/^https:\/\/huggingface\.co\//i, 'hf.co/');
     if (!/^[\w.\-/:]{2,200}$/.test(model)) throw new Error('Give a model name, like qwen3:8b or hf.co/Qwen/Qwen3-8B-GGUF.');
@@ -133,11 +121,8 @@ export class LocalAi {
     })();
     return job;
   }
-  // One button for someone who has nothing: installs Ollama if it is missing, starts it, and downloads a starter model that
-  // fits this computer. Each step shows in the same list as downloads. Nothing is typed.
   setup({ platform = process.platform, run = runInstaller, start = startOllama, find = findOllama, memory = os.totalmem(), free = freeBytes, wait = 3000 } = {}) {
     const busy = [...this.pulls.values()].find(item => item.setup && item.state === 'downloading'); if (busy) return busy;
-    // A small model for an ordinary laptop, a better one when there is plenty of memory.
     const [model, size] = memory >= 24 * 2 ** 30 ? ['qwen3:8b', 5.2e9] : ['qwen3:4b', 2.6e9];
     const job = { id: randomUUID(), setup: true, model, state: 'downloading', status: 'Checking this computer', completed: 0, total: 0, error: '' };
     this.pulls.set(job.id, job);
@@ -178,14 +163,12 @@ export class LocalAi {
     if (!response.ok) throw new Error(`Ollama could not remove it (${response.status}).`);
     return this.status();
   }
-  // Models on Hugging Face that Ollama can run (GGUF files), most downloaded first.
   async searchHuggingFace(query) {
     const text = String(query || '').trim().slice(0, 80); if (!text) return [];
     const list = await getJson(`https://huggingface.co/api/models?${new URLSearchParams({ search: text, filter: 'gguf', sort: 'downloads', direction: '-1', limit: '20' })}`, { fetcher: this.fetcher, timeoutMs: 10000 });
     return (Array.isArray(list) ? list : []).map(item => ({ repo: item.id, downloads: item.downloads || 0, likes: item.likes || 0, pull: `hf.co/${item.id}` }));
   }
 
-  // How an agent reaches its local model: Claude Code's address, key and model name for this run.
   // The key is the run's own Rex Desk token, which the bridge checks; Ollama ignores it.
   route(modelId, { base, token }) {
     const parsed = parseLocalModel(modelId); if (!parsed) return null;
@@ -195,7 +178,6 @@ export class LocalAi {
     const model = parsed.model;
     return { model, env: {
       ANTHROPIC_BASE_URL: url, ANTHROPIC_AUTH_TOKEN: server.kind === 'ollama' ? 'ollama' : token, ANTHROPIC_API_KEY: '', REX_AGENT_API_KEY: '1',
-      // Claude Code also asks its small and helper models for side jobs: they go to the same local model.
       ANTHROPIC_MODEL: model, ANTHROPIC_DEFAULT_OPUS_MODEL: model, ANTHROPIC_DEFAULT_SONNET_MODEL: model, ANTHROPIC_DEFAULT_HAIKU_MODEL: model,
       ANTHROPIC_SMALL_FAST_MODEL: model, CLAUDE_CODE_SUBAGENT_MODEL: model,
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_PROMPT_CACHING: '1',
@@ -205,10 +187,7 @@ export class LocalAi {
   }
 }
 
-// ---- The bridge: Anthropic Messages in, OpenAI chat completions out, and the streamed answer back again. ----
-
 const textOf = content => typeof content === 'string' ? content : (content || []).filter(part => part.type === 'text').map(part => part.text).join('\n');
-// Anthropic's request as an OpenAI chat request. Tool calls and their results become OpenAI's tool_calls and tool messages.
 export function toOpenAi(body) {
   const messages = [];
   const system = textOf(body.system); if (system) messages.push({ role: 'system', content: system });
@@ -240,7 +219,6 @@ const stopReason = value => ({ tool_calls: 'tool_use', length: 'max_tokens', sto
 const toolId = () => `toolu_${randomUUID().replace(/-/g, '').slice(0, 24)}`;
 const safeJson = text => { try { return JSON.parse(text || '{}'); } catch { return {}; } };
 
-// One finished OpenAI answer as an Anthropic message.
 export function fromOpenAi(answer, model) {
   const choice = answer.choices?.[0] || {}, message = choice.message || {}, content = [];
   if (message.content) content.push({ type: 'text', text: String(message.content) });
@@ -249,7 +227,6 @@ export function fromOpenAi(answer, model) {
     usage: { input_tokens: answer.usage?.prompt_tokens || 0, output_tokens: answer.usage?.completion_tokens || 0 } };
 }
 
-// A streamed OpenAI answer (server-sent "data:" lines) written back as Anthropic's stream events.
 export async function streamToAnthropic(stream, write, model) {
   const send = (type, data) => write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
   send('message_start', { message: { id: `msg_${randomUUID().replace(/-/g, '')}`, type: 'message', role: 'assistant', model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } } });
@@ -286,12 +263,11 @@ export async function streamToAnthropic(stream, write, model) {
   send('message_stop', {});
 }
 
-// Handles /local-ai/<server>/v1/messages (and its token count) for one OpenAI-style server.
 export async function bridge(localAi, serverId, pathname, request, response, body, { fetcher = fetch } = {}) {
   const server = localAi.server(serverId);
   const fail = (status, message) => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify({ type: 'error', error: { type: 'api_error', message } })); };
   if (!server || server.kind !== 'openai') return fail(404, 'No such local server in Rex Desk.');
-  // Claude Code asks how long a request is before sending it; a rough count (4 characters a token) is enough here.
+  // A rough count (4 characters a token) is enough for Claude Code's pre-send length check.
   if (pathname.endsWith('/count_tokens')) { response.writeHead(200, { 'content-type': 'application/json' }); return response.end(JSON.stringify({ input_tokens: Math.ceil(JSON.stringify(body || {}).length / 4) })); }
   if (!pathname.endsWith('/messages') || request.method !== 'POST') return fail(404, 'Rex Desk only passes on messages.');
   let upstream;
@@ -306,17 +282,13 @@ export async function bridge(localAi, serverId, pathname, request, response, bod
   response.end();
 }
 
-// ---- Installing and starting Ollama for the person. ----
-
-// Where Ollama is on this computer, or '' when it is not installed.
 export function findOllama() {
   const places = process.platform === 'win32' ? [path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama', 'ollama.exe'), path.join(process.env.ProgramFiles || '', 'Ollama', 'ollama.exe')]
     : ['/usr/local/bin/ollama', '/opt/homebrew/bin/ollama', '/usr/bin/ollama', '/Applications/Ollama.app/Contents/Resources/ollama'];
   const found = places.find(place => place && existsSync(place)); if (found) return found;
   try { return execFileSync(process.platform === 'win32' ? 'where' : 'which', ['ollama'], { windowsHide: true, timeout: 10000, encoding: 'utf8' }).split(/\r?\n/)[0].trim(); } catch { return ''; }
 }
-// Starts Ollama's server in the background; it keeps running after Rex Desk closes, like the Ollama app does. It works from
-// the home folder, never Rex Desk's own: a program left working in Rex Desk's folder keeps an update from renaming it.
+// Works from the home folder: a program left in Rex Desk's own folder keeps an update from renaming it.
 export function startOllama(executable) {
   if (!executable) return;
   // Windows: in a console that is never shown, so the programs Ollama starts for a model open no window either.
@@ -324,7 +296,6 @@ export function startOllama(executable) {
   const child = spawn(command, args, { cwd: os.homedir(), detached: true, windowsHide: true, stdio: 'ignore' });
   child.on('error', () => {}); child.unref();
 }
-// Installs Ollama without asking anything: winget on Windows, Homebrew on a Mac, Ollama's own script on Linux.
 export function runInstaller(platform = process.platform) {
   const [command, args] = platform === 'win32' ? ['winget', ['install', '--id', 'Ollama.Ollama', '-e', '--silent', '--accept-source-agreements', '--accept-package-agreements']]
     : platform === 'darwin' ? ['brew', ['install', 'ollama']] : ['sh', ['-c', 'curl -fsSL https://ollama.com/install.sh | sh']];

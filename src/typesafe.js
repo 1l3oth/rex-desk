@@ -1,6 +1,3 @@
-// TypeSafe AI answers typed questions about a text or an issue: a score on a scale, one choice from a set, or a yes/no
-// probability. It is reached through OpenRouter's System One endpoint with the person's OpenRouter key; no generated text is
-// parsed. The bug bot sorts reports with it and a run's repository and base branch are picked with it (src/placement.js).
 export const typesafeEndpoint = 'https://openrouter.ai/api/v1/systemone';
 export const defaultTypesafeModel = '~typesafe/jev-latest';
 export const severityLabels = ['Cosmetic', 'Minor', 'Moderate', 'Major', 'Critical'];
@@ -12,7 +9,6 @@ export const severityQuestion = { type: 'score', instructions: 'How severe is th
     'Critical: data loss, a security or privacy exposure, payments, or the app is unusable'] };
 
 const clip = (value, size) => { const text = String(value ?? ''); return text.length > size ? `${text.slice(0, size)}…` : text; };
-// The issue as the model sees it: tracker facts and the latest discussion, without images or internal IDs.
 export function issueState(task, today = new Date()) {
   return { today: today.toISOString().slice(0, 10), title: task.title, product: task.source, project: task.projectName, status: task.statusName || task.status,
     category: task.category || undefined, reporter: task.reporter, created: task.createdAt, updated: task.updatedAt, due: task.dueDate || undefined,

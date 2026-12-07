@@ -4,10 +4,7 @@ import { findTask } from './local-tasks.js';
 
 const text = value => String(value ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 const identity = value => String(value ?? '').trim().toLowerCase();
-// A connection can watch more than one tracker account: one person with two logins, or a shared queue. The setting
-// holds them separated by commas, and an issue is assigned when any of them is on it.
-// The tracker may treat its user ids as case sensitive, so each account keeps the spelling it was given here and
-// only the comparison is case insensitive.
+// Each account keeps the spelling it was given (the tracker may treat ids as case sensitive); only the comparison ignores case.
 export const accountList = value => {
   const seen = new Set(), list = [];
   for (const item of String(value ?? '').split(/[,;\n]/).map(part => part.trim()).filter(Boolean)) {
@@ -64,7 +61,6 @@ export function columnNames(columns = []) {
   return Object.fromEntries(columns.map(column => [String(column.columnSrno ?? column.columnId ?? column.COLUMN_SRNO ?? ''), text(column.columnName ?? column.COLUMN_NAME ?? '')])
     .filter(([key, name]) => key && name));
 }
-// Task columns hold the readable title and tracker properties; the post body holds only the description.
 export function taskFields(columns = [], names = {}) {
   const fields = [], meta = {};
   const roles = { TASK_NM: 'title', TASK_NUM: 'taskNumber', RGSR_ID: 'reporter', RGSN_DTTM: 'createdAt', EDTR_DTTM: 'updatedAt', START_DT: 'startDate', END_DT: 'dueDate', PRIORITY: 'priorityName', SECTION: 'section', PROGRESS: 'progress' };
@@ -87,7 +83,6 @@ export function taskComments(remarks = []) {
       files: [...body.contentFiles, ...(remark.REMARK_ATCH_REC || []).map(item => ({ url: item.FILE_DOWN_URL || item.ATCH_URL, name: item.ORCP_FILE_NM || 'Attachment' }))].filter(item => item.url) };
   }).filter(comment => comment.text || comment.images.length || comment.files.length);
 }
-// A subtask keeps its own body; the parent issue is appended as separately parsed context.
 export function subtaskRecord(child, parent) {
   const own = postContent(child), inherited = postContent(parent);
   return { record: { ...child, taskId: String(child.taskId || child.TASK_SRNO), title: child.taskName || child.TASK_NM, content: '',
@@ -174,9 +169,7 @@ export function normalizeTask(source, projectId, post, detail = {}, { names, con
     raw: { post: record, summary: post }, demo: false };
 }
 
-// Saves a fresh tracker list in one write to disk, and only the tasks that changed. Rewriting every task one save at a
-// time held the server for seconds on each sync (every 5 minutes): chats stopped updating, and every task went up to
-// the cloud and down to the other computers again.
+// One write of only the changed tasks: saving each one separately held the server for seconds on every sync.
 const comparable = ({ _v, node, syncedAt, ...rest } = {}) => JSON.stringify(rest);
 function saveTasks(store, sourceId, fetched, build) {
   store.transaction(() => {
@@ -198,7 +191,6 @@ export class Sources {
     return apiRequest(source, key, endpoint, { ...options, fetcher: this.fetcher });
   }
   async sync({ only = '' } = {}) {
-    // Sync reads only the projects and assignee explicitly selected in Settings.
     if (this.syncing) throw new Error('A sync is already running.');
     this.syncing = true;
     const results = [];
@@ -253,7 +245,6 @@ export class Sources {
       accountId: String(input.accountId || ''), errors: input.errors || {}, origin, at: now() };
     this.store.put('directory', sourceId, directory); return directory;
   }
-  // A connector with its own module (connectors.js), like Orbit: one key is one goal, so it syncs that goal's tasks.
   get connectorContext() { return { store: this.store, sources: this, fetcher: this.fetcher }; }
   async syncConnector(source, module) {
     const fetched = await module.fetchTasks(this.connectorContext, source);
@@ -262,7 +253,6 @@ export class Sources {
     const result = { sourceId: source.id, name: source.name, count: fetched.length, account: 'project key', accounts: [], accountSource: 'the project key', verified: fetched.length, at: now() };
     this.store.put('sync', source.id, result); return result;
   }
-  // Checks a connector's key before it is saved: one cheap call.
   async testConnector(source, key) { const module = connectorModule(source.type); if (!module?.test) throw new Error('This connector cannot be checked yet.'); return module.test(this.connectorContext, source, key); }
   testOrbit(source, key) { return this.testConnector({ ...source, type: 'orbit' }, key); }
   async syncSource(source) {
@@ -316,7 +306,6 @@ export class Sources {
       const detail = reusable ? Object.fromEntries(['description', 'contentImages', 'contentFiles', 'images', 'files', 'comments', 'url', 'detailLoadedAt'].map(key => [key, previous[key]])) : {};
       return { ...task, ...detail, ...(reusable ? { detailLoaded: true, raw: { ...task.raw, post: previous.raw?.post } } : {}), category: previous?.category || '', runId: previous?.runId,
         deskStatus: previous?.deskStatus || '', deskNote: previous?.deskNote || '', deskStatusAt: previous?.deskStatusAt || '', deskStatusBy: previous?.deskStatusBy || '',
-        // The English name made for this task is kept until the tracker title itself changes.
         ...(previous?.titleEn && previous.title === task.title ? { titleEn: previous.titleEn } : {}) };
     });
     for (const set of statusSets) this.store.put('statuses', `${source.id}:${set.projectId}`, set);

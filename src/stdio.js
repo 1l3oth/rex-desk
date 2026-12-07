@@ -9,7 +9,6 @@ import { createDecipheriv } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Stdio proxy keeps a single authoritative dashboard database and coordinator process.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const url = new URL(process.env.REX_DESK_URL || 'http://127.0.0.1:4317/mcp');
 function localToken() {
@@ -26,10 +25,7 @@ function localToken() {
     return Buffer.concat([cipher.update(encrypted), cipher.final()]).toString('utf8');
   } finally { db.close(); }
 }
-// When the caller names a per-run credential (REX_DESK_TOKEN_VAR, an unguessable variable no other tool can read),
-// the token must come from that variable alone: if it is missing or empty we fail closed with a clear error and
-// never fall back, so a run can never silently connect with a wider, shared credential. Only when no per-run
-// variable is named do REX_DESK_TOKEN and the local vault stay as fallbacks, for the Setup entry and Antigravity.
+// With REX_DESK_TOKEN_VAR the token comes from that variable alone and fails closed: never a wider shared credential.
 function resolveToken() {
   const named = process.env.REX_DESK_TOKEN_VAR;
   if (named) {

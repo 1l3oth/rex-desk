@@ -1,14 +1,8 @@
-// Spoken replies: one place decides which voice says anything, so Voice mode, the speaker button, the welcome lines and the
-// short status lines are all in the same voice. Two engines: Microsoft's natural voices (free, the standard) and Fish Audio
-// (online, its own key). Fish Audio is used for English only; Korean and Khmer stay with the Microsoft voices. When Fish Audio
-// cannot answer (no key, a refused key, no credit, too busy, a daily limit reached) the standard voice says the line, so
-// Voice mode never goes silent, and after a refused key or no credit Fish Audio is left alone for a while so the rest of the
-// conversation stays in one voice instead of switching back and forth.
+// Fish Audio is English only; on a refused key or no credit it is left alone for a while and the standard voice speaks, so a conversation keeps one voice.
 import { createHash } from 'node:crypto';
 import { speak as speakStandard } from './voice-out.js';
 
 export const FISH_URL = 'https://api.fish.audio/v1/tts';
-// A few good English voices from Fish Audio's public library: calm and clear, for an assistant that talks a lot.
 export const FISH_VOICES = [
   ['933563129e564b19a115bedd57b7406a', 'Sarah (warm, conversational)'],
   ['b347db033a6549378b48d00acb0d06cd', 'Selene (soft, calm)'],
@@ -17,7 +11,6 @@ export const FISH_VOICES = [
   ['bf322df2096a46f18c579d0baa36f41d', 'Adrian (deep, narrator)'],
   ['c5f56a6cc2ec4fa8920cb4c5889a3fb7', 'Slax (medium, clear)'],
 ];
-// The free model costs nothing under Fish Audio's fair use; the best one is billed by the size of the text.
 // Fish Audio says one million UTF-8 bytes of text is about 12 hours of speech, at $15.
 export const FISH_MODELS = [['s2.1-pro-free', 'Free model'], ['s2.1-pro', 'Best model (paid)']];
 const PAID_PER_MILLION_BYTES = 15, BYTES_PER_MINUTE = 1_000_000 / (12 * 60);
@@ -26,9 +19,7 @@ export const DEFAULTS = { engine: 'standard', voice: FISH_VOICES[0][0], speed: 1
 const SECRET = 'FISH_AUDIO_API_KEY', HOLD_MS = 10 * 60000;
 const today = () => new Date().toISOString().slice(0, 10);
 
-// Fish Audio is opt-in and every person brings their own key: the one pasted in Settings (kept locked on this computer), or the
-// FISH_AUDIO_API_KEY variable for someone who starts Rex Desk with it set. It is held in memory only and never written to a
-// log or sent anywhere but Fish Audio. Rex Desk ships no key and uses nobody else's.
+// Opt-in: the key is held in memory only and never logged or sent anywhere but Fish Audio; Rex Desk ships no key.
 export class Speaker {
   constructor(store, { fetcher = fetch, standard = speakStandard, env = process.env } = {}) {
     Object.assign(this, { store, fetcher, standard, env });
@@ -45,7 +36,6 @@ export class Speaker {
     this.store.put('voice', 'tts', { id: 'tts', ...next }); this.hold = { until: 0, reason: '' }; this.lastError = '';
     return this.settings();
   }
-  // The model in use: the free one unless the person chose the best one.
   model(settings = this.settings()) { return settings.model === 's2.1-pro' ? 's2.1-pro' : 's2.1-pro-free'; }
   async key() {
     const own = this.store.get('secret', 'fish-audio');
@@ -59,7 +49,6 @@ export class Speaker {
     if (!/^[A-Za-z0-9_-]{20,}$/.test(clean)) throw new Error('That does not look like a Fish Audio API key.');
     this.store.put('secret', 'fish-audio', this.store.encrypt(clean)); this.hold = { until: 0, reason: '' }; this.lastError = ''; return true;
   }
-  // What the minutes used say: bytes of text sent to Fish Audio today and this month.
   usage() {
     const saved = this.store.get('voice', 'fish-usage') || {}, day = today(), month = day.slice(0, 7);
     return { day, todayBytes: saved.day === day ? saved.todayBytes || 0 : 0, month, monthBytes: saved.month === month ? saved.monthBytes || 0 : 0, requests: saved.day === day ? saved.requests || 0 : 0 };
@@ -99,7 +88,6 @@ export class Speaker {
     const audio = Buffer.concat(chunks); if (!audio.length) throw new Error('Fish Audio sent no sound.');
     this.count(bytes); return audio;
   }
-  // The one door for every spoken line. onChunk gets the sound as it arrives (Fish Audio streams), or once for the whole of it.
   async speak(text, { lang = 'en', voice = '', onChunk } = {}) {
     const clean = String(text || '').trim().slice(0, 12000); if (!clean) throw new Error('Nothing to read.');
     const settings = this.settings();

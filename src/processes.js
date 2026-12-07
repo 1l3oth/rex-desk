@@ -7,10 +7,7 @@ import net from 'node:net';
 import { createHash } from 'node:crypto';
 
 const exec = promisify(execFile);
-// A Mac app opened from the Dock or Finder gets only the system PATH (/usr/bin:/bin:/usr/sbin:/sbin), not the one the
-// person's terminal has. Claude Code, Codex and Antigravity install into ~/.local/bin, and Homebrew into /opt/homebrew/bin
-// or /usr/local/bin, so without these folders an installed tool looks missing. ~/.local/bin is added even before it exists,
-// so a tool installed while Rex Desk runs is found without a restart.
+// A Dock-launched Mac app gets only the system PATH, so add ~/.local/bin (even before it exists), Homebrew and /usr/local/bin.
 export function userBinPath(current = '', home = os.homedir(), exists = existsSync) {
   const parts = String(current).split(':').filter(Boolean);
   const wanted = [path.posix.join(home, '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', path.posix.join(home, '.npm-global', 'bin'), path.posix.join(home, '.bun', 'bin')]
@@ -25,9 +22,7 @@ export async function git(cwd, args, { env } = {}) {
 export function slug(value, maximum = 48) {
   return String(value).normalize('NFKD').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, maximum).toLowerCase() || 'issue';
 }
-// Mac and Linux: the full path of a command, so the Agent SDK is always told where Claude Code is (L54). With the bare name it
-// fell back to its own copy of Claude Code, which the installer leaves out, and every agent failed with "Native CLI binary for
-// darwin-arm64 not found". The places the installers use are looked at too, for an app opened from the Dock.
+// Full path, so the Agent SDK does not fall back to its own Claude Code copy ("Native CLI binary for darwin-arm64 not found").
 export function unixCommand(name, { pathValue = process.env.PATH, home = os.homedir(), exists = existsSync } = {}) {
   const folders = [...String(pathValue || '').split(':'), path.posix.join(home, '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin',
     path.posix.join(home, '.npm-global', 'bin'), path.posix.join(home, '.claude', 'local'), path.posix.join(home, '.bun', 'bin')].filter(Boolean);
@@ -37,9 +32,7 @@ export function resolveCommand(name) {
   const override = process.env[`REX_${name.toUpperCase()}_PATH`];
   if (override) return { command: override, args: [] };
   if (process.platform !== 'win32') return { command: unixCommand(name) || name, args: [] };
-  // npm installs a .cmd shim that spawn cannot start without a shell, so the real binary is looked up behind every
-  // global npm folder: %APPDATA%\npm, the running Node's own folder (nvm4w), and each PATH entry. A self-update can
-  // leave one install with only claude.exe.old.* files, so the first folder holding the binary wins.
+  // npm's .cmd shim cannot be spawned without a shell: look up the real binary in each global npm folder; first holder wins.
   const folders = [...new Set([path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData/Roaming'), 'npm'), path.dirname(process.execPath),
     ...String(process.env.PATH || '').split(path.delimiter).filter(Boolean)].map(folder => path.resolve(folder).toLowerCase()))];
   if (name === 'codex') {
@@ -101,7 +94,6 @@ export async function fingerprint(directory) {
   }
   return hash.digest('hex');
 }
-// One folder per task: worktrees<task number>, or the branch name when there is no number; a second run of a task gets -2.
 export async function createWorktree(repository, root, branch, { name = '' } = {}) {
   await git(repository.path, ['rev-parse', '--show-toplevel']);
   await git(repository.path, ['check-ref-format', '--branch', branch]);

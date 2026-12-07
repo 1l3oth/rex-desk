@@ -1,14 +1,3 @@
-// Agents report to the person (L129). Two things, both read from what Rex Desk already keeps:
-//
-//   list()   every piece of work in progress for the Work view: team handoffs and the board tasks agents are on, each with its
-//            state, playbook step and the last line the agent wrote. It is part of the snapshot, so the page gets it pushed.
-//   notes    one short note when a piece of work is done, fails, or stops on a usage limit: a notification (desktop, phone,
-//            Telegram, each with its own switch) and a line in the giving manager's chat. A burst becomes one note, and when a
-//            manager's whole batch ends the person is told "All done". A question to the person already has its own note
-//            (Needs you), which names the task (notify.js).
-//
-// A team handoff with no task of its own also gets a light board task here, kept in step with the handoff, so it shows on the
-// Tasks page and its timeline.
 import { STATUS_NAMES } from './local-tasks.js';
 
 const now = () => new Date().toISOString();
@@ -19,7 +8,6 @@ const FAILED = new Set(['failed', 'stalled']);
 const BOARD_STATUS = { queued: 'todo', working: 'in_progress', 'needs-manager': 'in_progress', done: 'done', failed: 'blocked', stalled: 'blocked' };
 const clip = (text, size) => { const value = String(text ?? '').replace(/\s+/g, ' ').trim(); return value.length > size ? `${value.slice(0, size - 1)}…` : value; };
 const plain = line => String(line).replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\*\*|__|`/g, '').replace(/^\s*(#{1,6}|[-*>]|\d+\.)\s+/, '').trim();
-// The first line of a result that says something: what a person reads first in a report.
 export const resultLine = (text, size = 160) => clip(String(text || '').split('\n').map(plain).find(line => line && !/^[|:\- ]+$/.test(line)) || '', size);
 const lastLine = (text, size = 160) => clip(String(text || '').split('\n').map(plain).filter(line => line && !/^[|:\- ]+$/.test(line)).at(-1) || '', size);
 const WORD = { done: 'Done', failed: 'Failed', limit: 'Stopped on a usage limit' };
@@ -32,7 +20,6 @@ export class Reports {
   }
   get store() { return this.desk.store; }
 
-  // What is already true when Rex Desk starts is never told again.
   start() {
     if (this.started) return this; this.started = true;
     for (const task of this.store.list('team-task')) if (!this.store.get('report-state', `team:${task.id}`) && !OPEN.has(task.state)) this.remember(`team:${task.id}`, this.outcome(task) || task.state, { quiet: true });
@@ -52,7 +39,6 @@ export class Reports {
   }
   remember(key, state, extra = {}) { this.store.put('report-state', key, { id: key, state, at: now(), ...extra }); }
 
-  // ---------- what a piece of work is doing ----------
   askOf(runId, since = '') { return runId ? this.store.list('interaction').find(item => item.runId === runId && item.state === 'pending' && String(item.createdAt || '') >= String(since || '')) || null : null; }
   // '' while it is going; else how it ended. A turn that ended on a question to the person is waiting, not done.
   outcome(task) {
@@ -64,7 +50,6 @@ export class Reports {
     return until || '';
   }
 
-  // ---------- the light board task of a handoff ----------
   mirror(task) {
     const entry = task.boardTaskId && this.store.get('task', task.boardTaskId); if (!entry) return;
     if (task.state === 'canceled') { this.desk.localTasks.remove(entry.id); return; }
@@ -75,7 +60,6 @@ export class Reports {
     if (status === 'in_progress') this.desk.enterTrack(entry.id, `given to ${task.workerName}`);
   }
 
-  // ---------- state changes ----------
   teamChanged(task) {
     if (!task || task.foreign) return;
     this.mirror(task);
@@ -89,7 +73,6 @@ export class Reports {
     this.poke();
   }
 
-  // The team task or board task a chat's turn is on, if any.
   workOf(runId) {
     const team = this.store.list('team-task').filter(item => !item.foreign && item.runId === runId && item.state === 'working').at(-1);
     if (team) return { title: team.title, agentId: team.workerId, agent: team.workerName, managerId: team.managerId, taskId: team.boardTaskId || team.deskTaskId || '', teamId: team.id, key: `team:${team.id}` };
@@ -109,15 +92,13 @@ export class Reports {
       const work = (Number(run.limitTries) || 1) <= 1 ? this.workOf(run.id) : null;
       if (work) this.add({ ...work, state: 'limit', runId: run.id, line: `It carries on by itself at ${clock(run.resumeAt)}.`, until: run.resumeAt });
     } else if (!run.resumeAt) this.limited.delete(run.id);
-    // A board task whose own turn failed. A team task tells this itself when it ends.
     if (run.state === 'failed' && before && before !== 'failed' && !run.resumeAt) {
       const work = this.workOf(run.id);
       if (work && !work.teamId) { this.remember(work.key, 'failed', { agentId: work.agentId, runId: run.id, line: resultLine(run.error) }); this.noted.set(run.id, Date.now()); this.add({ ...work, state: 'failed', runId: run.id, line: resultLine(run.error) || 'The run failed.' }); }
     }
   }
 
-  // A board task an agent finished or marked blocked. What the person changes themselves is not told back to them, and a task
-  // a team handoff works on is told by the handoff.
+  // The person's own changes are not told back to them; a team handoff's task is told by the handoff.
   boardChanged(task) {
     if (!task?.local) return;
     const before = this.board.get(task.id); this.board.set(task.id, task.status);
@@ -126,7 +107,6 @@ export class Reports {
     if (!['done', 'blocked'].includes(task.status)) { this.store.delete('report-state', key); return; }
     const recent = Date.now() - 600000;
     if (this.store.list('team-task').some(item => !item.foreign && (item.deskTaskId === task.id || item.boardTaskId === task.id) && (OPEN.has(item.state) || Date.parse(item.endedAt || 0) > recent))) return;
-    // An agent did it only if one of its chats is working this task right now.
     const runId = [...this.desk.live.keys()].find(id => this.desk.runAgentId(id) && (this.desk.runAgentId(id) === task.assignee || this.desk.sessionTask(id) === task.id));
     if (!runId) return;
     const agentId = this.desk.runAgentId(runId), state = task.status === 'done' ? 'done' : 'failed';
@@ -136,19 +116,15 @@ export class Reports {
     this.add({ state, title: task.title, agentId, agent: this.desk.team.nameOf(agentId), managerId: this.managerOf(task, agentId), taskId: task.id, runId, line });
   }
 
-  // True when a chat's own "replied" or "stopped" notification would only repeat a report (or is a manager's team session,
-  // whose replies are for other agents).
+  // True when a "replied"/"stopped" note would only repeat a report, or is a manager's team session.
   covers(run) {
     if (run.teamOf && run.state !== 'failed') return true;
-    // A report went out during this turn (a board task it finished, or its failure): that is the one note for it.
     const noted = this.noted.get(run.id);
     if (noted) { this.noted.delete(run.id); if (Date.now() - noted < 1800000 && noted >= (Date.parse(run.turnStartedAt || '') || 0)) return true; }
     return this.store.list('team-task').some(item => item.runId === run.id && (item.state === 'working' || Date.now() - Date.parse(item.endedAt || 0) < 5000));
   }
-  // The task a question to the person is about, for its notification.
   taskTitle(runId) { return this.workOf(runId)?.title || ''; }
 
-  // ---------- batches: what one manager handed out while any of it was open ----------
   batch(managerId) { return this.store.get('report-batch', managerId)?.ids || []; }
   joinBatch(task) {
     if (!task.managerId || !OPEN.has(task.state)) return;
@@ -157,7 +133,6 @@ export class Reports {
   }
   running(ids) { return ids.map(id => this.store.get('team-task', id)).filter(item => item && !this.outcome(item)); }
 
-  // ---------- sending ----------
   add(note) { this.queue.push(note); this.poke(); }
   poke() {
     if (this.desk.closed) return;
@@ -181,7 +156,6 @@ export class Reports {
     }
     this.endBatches();
   }
-  // A manager's batch ends when nothing in it is going. A single task is already told by its own note.
   endBatches() {
     for (const record of this.store.list('report-batch')) {
       if (this.running(record.ids).length) continue;
@@ -195,7 +169,6 @@ export class Reports {
     }
   }
   send(note) { this.desk.notifier.report({ ...note, agentName: this.desk.team.nameOf(note.agentId) }); }
-  // A quiet line in the manager's own chat with the person.
   chatLine(managerId, data) {
     if (!managerId) return;
     const runId = managerId === 'main' ? this.store.list('run').find(run => run.role === 'coordinator' && run.main && !run.roomAgent)?.id : this.store.get('specialist', managerId)?.runId;
@@ -204,8 +177,6 @@ export class Reports {
     this.store.event(runId, 'task-report', { ...data, text: head }, true);
   }
 
-  // ---------- the Work view ----------
-  // The last line the agent wrote in a chat, since a time.
   said(runId, since = '') {
     if (!runId) return '';
     const event = this.store.events(runId, { visible: true, limit: 60 }).filter(item => (item.kind === 'agent-text' || (item.kind === 'message' && !item.team)) && item.text && String(item.createdAt || '') >= String(since || '')).at(-1);
@@ -234,7 +205,6 @@ export class Reports {
         since: task.startedAt || task.createdAt, endedAt: outcome ? task.endedAt || '' : '', step: this.stepOf(taskId, books), taskId, runId: task.runId || '',
         line: state === 'done' || state === 'failed' ? resultLine(task.answer) : state === 'manager' ? resultLine(task.question) : this.said(task.runId, task.startedAt) });
     }
-    // Board tasks an agent is on right now, with no team handoff behind them.
     const live = this.store.list('run').filter(run => BUSY.has(run.state) || run.resumeAt || this.askOf(run.id));
     for (const run of live) {
       const taskId = this.desk.sessionTask(run.id), task = taskId && !covered.has(taskId) ? this.store.get('task', taskId) : null;

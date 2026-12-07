@@ -1,8 +1,7 @@
 import path from 'node:path';
 import { git } from './processes.js';
 
-// After a straight push to the branch Rex Desk itself runs from, bring that checkout up to date (fast-forward only), so nobody has to pull by hand.
-// It never touches a checkout that is on another branch or has local changes; it says why it skipped. Returns one plain line, or '' when the push was not to Rex Desk.
+// Fast-forward only; never touches a checkout on another branch or with local changes.
 export async function pullLiveCheckout({ root, repositoryPath, target }) {
   if (!root || !repositoryPath || path.resolve(root).toLowerCase() !== path.resolve(repositoryPath).toLowerCase()) return '';
   try {

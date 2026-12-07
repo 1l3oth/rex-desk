@@ -1,9 +1,6 @@
 import path from 'node:path';
 
-// OpenRouter as an AI for agents. Following OpenRouter's own Claude Code guide
-// (openrouter.ai/docs/guides/guides/claude-code-integration), Claude Code talks to OpenRouter's Anthropic-compatible API:
-// ANTHROPIC_BASE_URL is https://openrouter.ai/api, the OpenRouter key goes in ANTHROPIC_AUTH_TOKEN, and ANTHROPIC_API_KEY must
-// be empty. The key is the one Rex Desk keeps encrypted (secret "openrouter"); it is never logged or shown.
+// Claude Code talks to OpenRouter's Anthropic-compatible API: ANTHROPIC_AUTH_TOKEN holds the key and ANTHROPIC_API_KEY must be empty.
 export const OPENROUTER_API = 'https://openrouter.ai/api';
 // Claude Code's own background helpers ask for its Haiku and Sonnet roles; on OpenRouter they map to these rolling aliases.
 const ROLE_MODELS = {
@@ -24,7 +21,6 @@ export function openrouterEnvironment(env, key, home) {
   return result;
 }
 
-// Checks a key with OpenRouter's GET /api/v1/key. Only plain facts come back, never the key.
 export async function checkOpenRouterKey(key, { fetcher = fetch, timeoutMs = 15000 } = {}) {
   const value = String(key || '').trim();
   if (!value) return { ok: false, error: 'No OpenRouter key yet.' };
@@ -37,11 +33,7 @@ export async function checkOpenRouterKey(key, { fetcher = fetch, timeoutMs = 150
   } catch (error) { return { ok: false, error: `Could not reach OpenRouter: ${error.message}` }; }
 }
 
-// Models that can use tools (agents need them), from OpenRouter's GET /api/v1/models. Claude models come first (OpenRouter says
-// Claude Code works best with them), then every free model, then the newest paid ones up to the limit.
-// The effort levels a model really takes, from OpenRouter's supported_parameters: a Claude model has Claude Code's own levels,
-// another model that thinks (reasoning) has OpenRouter's low, medium and high, and a model that does not think has none, so the
-// effort picker is hidden for it and no effort is sent.
+// Claude models come first (Claude Code works best with them); a model that does not think gets no effort picker and none sent.
 export const openrouterEfforts = item => !(item.supported_parameters || []).includes('reasoning') ? [] : String(item.id).startsWith('anthropic/') ? ['low', 'medium', 'high', 'xhigh', 'max'] : ['low', 'medium', 'high'];
 const isFree = item => Number(item.pricing?.prompt) === 0 && Number(item.pricing?.completion) === 0;
 export async function openrouterModels({ fetcher = fetch, timeoutMs = 20000, limit = 80 } = {}) {

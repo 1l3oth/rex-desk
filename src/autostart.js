@@ -11,19 +11,15 @@ export function autostartStatus() {
   return { supported, enabled: supported && existsSync(link()) };
 }
 
-// A Startup-folder shortcut runs the existing launcher hidden at sign-in, so scheduled work happens without opening the app.
 export async function setAutostart(enabled, root, { run = exec } = {}) {
   if (!autostartStatus().supported) throw new Error('Starting at sign-in is available on Windows.');
   if (!enabled) { if (existsSync(link())) unlinkSync(link()); return autostartStatus(); }
-  // Settings sends this on every save. A checkout (a development or test copy too) leaves an entry that is already there:
-  // it used to point the person's sign-in at whichever folder happened to be running.
+  // A checkout (development or test copy) must not repoint an existing entry at its own folder.
   if (!process.env.REX_DESK_EXE && existsSync(link())) return autostartStatus();
   await writeShortcut(root, run);
   return autostartStatus();
 }
 
-// An entry written by an older version started PowerShell in a way that showed a window at sign-in. The installed app takes
-// over any such entry; a checkout only one that starts its own folder.
 export async function repairAutostart(root, { run = exec } = {}) {
   if (!autostartStatus().enabled) return false;
   // A shortcut keeps its text as UTF-16 or single bytes.
@@ -35,8 +31,7 @@ export async function repairAutostart(root, { run = exec } = {}) {
 }
 
 async function writeShortcut(root, run) {
-  // The installed app starts its own bundled server with --background; a checkout uses the PowerShell launcher, in a console
-  // that is never shown (a hidden PowerShell window alone still appears at sign-in).
+  // A hidden PowerShell window alone still appears at sign-in, so a checkout runs it in a console that is never shown.
   const executable = process.env.REX_DESK_EXE;
   const script = [
     '$shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($env:REX_LINK)',

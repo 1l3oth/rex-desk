@@ -1,5 +1,3 @@
-// What uses this computer's memory, in groups the person understands: Rex Desk's own agents and previews, Claude Code and tools
-// opened outside Rex Desk, and what was left behind. Each item says where it came from, whether it is busy, and how much it holds with its helpers.
 import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -21,7 +19,6 @@ export async function processList() {
     started: item.CreationDate ? new Date(Number(/\d+/.exec(String(item.CreationDate))?.[0]) || item.CreationDate).toISOString() : '', cmd: String(item.CommandLine || '') }));
 }
 
-// Sorts processes into groups. Rex Desk's own are those started under this server; the rest say which app opened them.
 export function classify(list, { selfPid = process.pid } = {}) {
   const byPid = new Map(list.map(item => [item.pid, item])), alive = new Set(list.map(item => item.pid));
   const children = new Map(); for (const item of list) { if (!children.has(item.ppid)) children.set(item.ppid, []); children.get(item.ppid).push(item); }
@@ -29,7 +26,6 @@ export function classify(list, { selfPid = process.pid } = {}) {
   const under = item => ancestors(item).some(parent => parent.pid === selfPid);
   const inAgent = item => ancestors(item).some(parent => /^claude(\.exe)?$/i.test(parent.name));
   const tree = item => { const all = [item]; for (let index = 0; index < all.length; index++) for (const child of children.get(all[index].pid) || []) all.push(child); return all; };
-  // Which app opened it. When the app has closed but its terminal lives on, say which kind of terminal.
   const SHELLS = [[/^(sh|bash)(\.exe)?$/i, 'a Git Bash terminal'], [/^(powershell|pwsh)(\.exe)?$/i, 'a PowerShell terminal'], [/^cmd(\.exe)?$/i, 'a Command Prompt']];
   const origin = item => { const chain = ancestors(item); for (const parent of chain) for (const [pattern, label] of APPS) if (pattern.test(parent.name) && label) return label;
     for (const parent of chain) for (const [pattern, label] of SHELLS) if (pattern.test(parent.name)) return `${label} (its window app already closed)`; return 'an app that already closed'; };
@@ -55,7 +51,6 @@ export function classify(list, { selfPid = process.pid } = {}) {
   return groups;
 }
 
-// A short, plain name for a Claude Code session from its command line.
 const sessionLabel = cmd => /claude-agent-view/i.test(cmd) ? 'Orca agent view' : /--resume|-r\b/.test(cmd) ? 'Resumed conversation' : /--continue|-c\b/.test(cmd) ? 'Continued conversation' : /--print|-p\b/.test(cmd) ? 'One-off command' : 'Conversation';
 
 export class Monitor {
@@ -63,7 +58,6 @@ export class Monitor {
   async snapshot({ fresh = false } = {}) {
     if (!fresh && this.cache && Date.now() - this.cache.at < 8000) return this.cache.value;
     const list = await processList(), groups = classify(list), at = Date.now();
-    // Busy or idle: how much processor time it used since the last look.
     const busy = item => { const before = this.lastCpu.get(item.pid); return before ? ((item.cpu - before.cpu) / ((at - before.at) / 1000)) > 0.03 : null; };
     const runs = [...this.desk.live.keys()].map(id => this.desk.store.get('run', id)).filter(Boolean);
     const runOf = item => runs.map(run => ({ run, gap: Math.abs(Date.parse(run.turnStartedAt || run.startedAt || 0) - Date.parse(item.started || 0)) })).sort((a, b) => a.gap - b.gap)[0]?.run;
@@ -88,7 +82,6 @@ export class Monitor {
   }
   kill(pid) { try { process.kill(Number(pid)); return true; } catch { return false; } }
   async endTree(pid) { if (process.platform === 'win32') await exec('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }).catch(() => {}); else this.kill(pid); }
-  // Ends one process from the Monitor. A Rex Desk agent is stopped as a run; Claude Code opened outside Rex Desk needs outside: true (the person confirmed it).
   async end(pid, { outside = false } = {}) {
     const value = await this.snapshot({ fresh: true }), find = key => value.groups[key].find(entry => entry.pid === Number(pid));
     const agent = find('agents');
@@ -99,19 +92,16 @@ export class Monitor {
     if (!item) throw new Error('That process is not on the Monitor any more, or Rex Desk does not end it.');
     await this.endTree(item.pid); this.cache = null; return { ended: true, pid: item.pid, what: item.label };
   }
-  // The automatic part: idle previews of runs that are not working, and helpers whose app is gone. Never an agent, a terminal or a browser the person uses.
   async clean({ reason = 'auto' } = {}) {
     const desk = this.desk, done = [];
     for (const runId of [...desk.evidence.previews.keys()]) if (!desk.live.has(runId)) { desk.evidence.stopPreview(runId); done.push(`preview of ${desk.store.get('run', runId)?.title || runId}`); }
     for (const runId of [...desk.evidence.sessions.keys()]) if (!desk.live.has(runId)) { await desk.evidence.close(runId).catch(() => {}); done.push(`browser of ${desk.store.get('run', runId)?.title || runId}`); }
     const value = await this.snapshot({ fresh: true });
-    // Servers are never ended automatically: "node src/server.js" may be another project, or the other Rex Desk (the real
-    // app and a development copy run side by side). They stay on the Monitor for the person to end.
+    // Servers are never ended automatically: "node src/server.js" may be another project or the other Rex Desk copy.
     for (const item of value.groups.leftovers) { await this.endTree(item.pid); done.push(`${item.label} (${item.mb} MB)`); }
     if (done.length) this.cleaned.push({ at: new Date().toISOString(), reason, what: done });
     this.cache = null; return { cleaned: done };
   }
-  // A short text version for Rex Agent.
   async summary() {
     const value = await this.snapshot({ fresh: true }), line = item => `- pid ${item.pid}: ${item.label} (${item.detail}) ${item.mb} MB${item.busy === true ? ', busy' : item.busy === false ? ', idle' : ''}`;
     const part = (title, items) => items.length ? `${title}:\n${items.map(line).join('\n')}` : '';
@@ -120,7 +110,6 @@ export class Monitor {
       part('Left behind (safe to end)', value.groups.leftovers), part('Other servers: another project or another copy of Rex Desk (ask the person before ending)', value.groups.servers), part('Claude Code opened outside Rex Desk (ask the person before ending)', value.groups.terminals),
       value.others.length ? `Biggest other programs: ${value.others.map(item => `${item.name} ${item.mb} MB`).join(', ')}` : ''].filter(Boolean).join('\n\n');
   }
-  // Every few minutes: when memory runs low (under 15% free), clean up by itself if the person allowed it.
   async tick() {
     if (this.desk.store.config().autoFree === false || this.busy) return;
     if (os.freemem() / os.totalmem() > 0.15) return;

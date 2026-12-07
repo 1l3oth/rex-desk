@@ -1,8 +1,6 @@
 import { codexText } from './codex.js';
 import { antigravityText } from './antigravity.js';
-// A sentence typed by the human ("my tasks", "JP tasks from 48000 to 48100", "new tasks not assigned to me") becomes a
-// fixed, checked intent; Rex Desk then asks the trackers live with it. The model only fills the intent: it never sees
-// an API key and never calls the tracker, and every value it returns is checked against what the tracker offers.
+// The model only fills a checked intent: it never sees an API key or calls the tracker, and its values are validated.
 import { execFile } from 'node:child_process';
 import { resolveCommand } from './processes.js';
 import { namingModel } from './naming.js';
@@ -24,7 +22,6 @@ const instructions = `You turn a request for tracker tasks into a JSON filter. R
 - numberFrom/numberTo: task number range, 0 when not asked. createdFrom/createdTo/updatedFrom/updatedTo: YYYY-MM-DD dates, "" when not asked. Resolve "this week", "yesterday" and the like from today.
 "New" tasks are status "request" unless the request is about creation dates. Use only values from the lists; leave a part empty when unsure.`;
 
-// The intent the model returned, kept only where it names something the trackers really have.
 export function parseIntent(text, context) {
   const json = String(text || '').match(/\{[\s\S]*\}/)?.[0];
   let value; try { value = JSON.parse(json); } catch { throw new Error('The request could not be understood. Try naming the project, person, or status.'); }
@@ -49,7 +46,6 @@ export function parseIntent(text, context) {
     createdFrom: day(value.createdFrom), createdTo: day(value.createdTo), updatedFrom: day(value.updatedFrom), updatedTo: day(value.updatedTo), dropped };
 }
 
-// One short model turn: the OpenRouter key (Settings, AI) with a small model, or else the signed-in Claude Code's haiku.
 export async function askSmallModel(prompt, input, { apiKey, fetcher = fetch, env = process.env, cwd, run = execFile } = {}) {
   if (apiKey) {
     const response = await fetcher('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', signal: AbortSignal.timeout(30000),
@@ -91,7 +87,6 @@ export function matchesIntent(task, intent, { me, today = new Date() } = {}) {
 const pageLimit = 30, resultLimit = 300;
 export class TrackerQuery {
   constructor(store, sources, { model = askSmallModel, apiKey = () => '', env = () => process.env, cwd } = {}) { Object.assign(this, { store, sources, model, apiKey, env, cwd }); this.columns = new Map(); }
-  // Project column definitions change rarely, so they are kept for an hour.
   async definitions(source, projectId) {
     const key = `${source.id}:${projectId}`, hit = this.columns.get(key);
     if (hit && Date.now() - hit.at < 3600000) return hit.columns;

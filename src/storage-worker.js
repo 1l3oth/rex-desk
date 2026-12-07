@@ -1,4 +1,3 @@
-// Runs Settings › Storage's counting off the desk's thread (see src/storage-scan.js). One message in, one answer out.
 import { parentPort } from 'node:worker_threads';
 import * as scan from './storage-scan.js';
 

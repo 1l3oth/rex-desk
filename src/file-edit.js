@@ -1,9 +1,6 @@
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-// An agent can open a file on this computer for the person to fill in inside Rex Desk: an .env file that needs an API key,
-// a config value only the person knows. The person sees and edits the file; the agent never sees what was typed.
-// It only learns that the file was saved and which keys now have a value. Nothing typed here is stored in Rex Desk's records.
 const LIMIT = 1024 * 1024;
 const BLOCKED = [/[\\/]\.git[\\/]/i, /[\\/]windows[\\/]system32[\\/]/i, /\.(exe|dll|sys|bat|cmd|ps1|lnk|msi)$/i];
 
@@ -35,7 +32,6 @@ export function writeEditable(file, content) {
   writeFileSync(temporary, output); renameSync(temporary, location);
   return { path: location, bytes: Buffer.byteLength(output), created: !exists };
 }
-// The names of KEY=value lines that have a value, never the values, so the agent can tell whether what it needed is there.
 export function filledKeys(content) {
   return [...new Set(String(content || '').split(/\r?\n/).map(line => /^\s*(?:export\s+)?([A-Za-z_][\w.-]*)\s*[=:]\s*(.*)$/.exec(line)).filter(match => match && match[2].trim() && !/^["']?\s*["']?$/.test(match[2].trim())).map(match => match[1]))];
 }
