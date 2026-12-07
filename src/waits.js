@@ -131,7 +131,8 @@ export class Waits {
   }
 
   end(item, state, result) {
-    if (state === 'timeout' && item.jobPid && alive(Number(item.jobPid))) { stopTree(Number(item.jobPid)); result = 'The job was stopped.'; }
+    // Only a job this Rex Desk started: after a restart the saved id may belong to another program.
+    if (state === 'timeout' && item.jobPid && item.jobServer === process.pid && alive(Number(item.jobPid))) { stopTree(Number(item.jobPid)); result = 'The job was stopped.'; }
     this.store.put('wait', item.key, { ...item, state, result, endedAt: now() });
     this.mark(item, false);
     const why = item.note ? ` (${item.note})` : '';
@@ -183,7 +184,7 @@ Check why it took so long, then run it again with a longer limit or report what 
     const wait = this.add(runId, { kind: 'file', id: exit, minutes, note: note || `job ${id}: ${line.slice(0, 120)}`, by: 'job' });
     // The wait knows the job's process: it stops the job when the time runs out, and ends at once when the job died unfinished.
     const open = this.open(runId).find(item => item.kind === 'file' && item.id === exit);
-    if (open && child.pid) this.store.put('wait', open.key, { ...open, jobPid: child.pid });
+    if (open && child.pid) this.store.put('wait', open.key, { ...open, jobPid: child.pid, jobServer: process.pid });
     return { job: id, pid: child.pid || null, output, exitCode: exit, ...wait, note: `The job runs on its own. End your turn now; Rex Desk wakes this chat when it ends. Then read ${exit} (the exit code) and ${output} (its output).` };
   }
 
