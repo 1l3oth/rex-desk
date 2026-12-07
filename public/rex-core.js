@@ -1,5 +1,3 @@
-// Rex Agent's own face: a glowing core with small lights circling it, one for each agent (up to five). The lights turn
-// faster while Rex Agent works. Drawn as one small SVG; only rotation moves, so it costs the graphics card next to nothing.
 let defsAdded = false;
 function addDefs() {
   if (defsAdded || typeof document === 'undefined') return;
@@ -10,7 +8,7 @@ function addDefs() {
   (document.body || document.documentElement).append(svg);
 }
 
-// Where each light sits: [radius, size]. How fast each one turns lives in glass.css (rc-o0 to rc-o4): the page's safety rules allow no inline styles.
+// How fast each light turns lives in glass.css (rc-o0 to rc-o4): the page's safety rules allow no inline styles.
 const MOONS = [[40, 5.2], [46, 4], [34, 3.6], [46, 3.4], [40, 3]];
 
 export function rexCore(size = 'sm', agents = 3) {

@@ -8,7 +8,6 @@ import { Speaker, FISH_VOICES } from '../src/tts.js';
 
 const temporary = () => mkdtempSync(path.join(os.tmpdir(), 'rex-desk-tts-'));
 const KEY = 'fish-test-key-0123456789abcdef';
-// A Fish Audio answer that arrives in three pieces, like the real chunked one.
 const answer = (status = 200, pieces = [Buffer.from('ID3'), Buffer.from('sound-'), Buffer.from('bytes')]) => () => new Response(status === 200 ? new ReadableStream({ start(controller) { for (const piece of pieces) controller.enqueue(piece); controller.close(); } }) : JSON.stringify({ message: 'no' }), { status });
 function setup({ replies = [answer()], engine = 'fish', secret = KEY } = {}) {
   const store = new Store(temporary()), calls = [], standard = [];

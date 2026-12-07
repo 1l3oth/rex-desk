@@ -6,7 +6,6 @@ import { createApp } from '../src/server.js';
 import { ClaudeRunner } from '../src/runners.js';
 import { OWN_BOT, hideTelegramTag } from '../src/telegram.js';
 
-// A turn a Telegram message started, end to end: the real desk and the real Claude runner, with a fake AI and a fake Telegram.
 const TOKEN = '100001:AAAAAAAAAAAAAAAAAAAAAAAA';
 const RAW = 'API Error: 500 {"type":"error","error":{"type":"api_error","message":"SECRET-detail"},"request_id":"req_SECRET"}';
 const SORRY = "I couldn't answer just now. Please send your message again in a little while.";
@@ -14,7 +13,6 @@ const result = extra => ({ type: 'result', subtype: 'success', is_error: false, 
 
 async function desk(name) {
   const data = path.join(os.tmpdir(), `tg-turns-${name}-${process.pid}`, 'data'), plan = [];
-  // What the next turn does: messages the fake AI sends back, or an error the runner throws.
   const prompts = [];
   const sdk = { query: ({ prompt }) => { prompts.push(String(prompt)); const next = plan.shift(); return Object.assign((async function* () { if (next instanceof Error) throw next; yield* next; })(), { close() {}, async interrupt() {} }); } };
   const app = await createApp({ dataDirectory: data, port: 0, requireAccount: false, runnerFactory: options => new ClaudeRunner({ ...options, sdk }) });
@@ -30,7 +28,6 @@ async function desk(name) {
   const message = text => app.desk.agentBots.handle('qa', { update_id: 1, message: { chat: { id: 7, type: 'private' }, from: { id: 7, first_name: 'Tester' }, text } });
   const { pairCode } = await app.desk.agentBots.connect('qa', TOKEN);
   await message(`/start ${pairCode}`);
-  // Sends one message from Telegram and gives back what the bot sent once that turn is over.
   const ask = async turn => {
     const from = sent.length; plan.push(turn);
     await message('hello');
@@ -51,7 +48,6 @@ test('a failed turn sends a short plain message on Telegram, never the raw error
     assert.deepEqual(await ask(new Error(RAW)), [SORRY], 'the runner fails before any result');
     assert.deepEqual(await ask([result({ result: 'Not logged in · Please run /login' })]), [SORRY], 'a signed-out profile');
     app.desk.agents.alternative = async () => null;
-    // A usage limit with no other account to switch to: nothing is sent yet, the answer goes out when it carries on at the reset.
     assert.deepEqual(await ask([result({ result: 'Claude AI usage limit reached|1790000000' })]), [], 'a usage limit told as an ordinary reply waits instead of failing');
   } finally { await app.close(); }
 });
@@ -60,7 +56,6 @@ test('a message from an agent bot says its answer goes back by itself, and desk_
   const { app, ask, sent, prompts } = await desk('tool');
   try {
     const { desk: { store, telegram } } = app;
-    // The personal bot is connected and linked too: the trap this closes.
     store.put('secret', 'connector:personal', store.encrypt(JSON.stringify({ botToken: '100003:BBBBBBBBBBBBBBBBBBBBBBBB', chatId: '9' })));
     store.put('connector', 'personal', { id: 'personal', connectorId: 'telegram', name: 'Telegram', at: new Date().toISOString() });
     await ask([result({ result: 'Here.' })]);

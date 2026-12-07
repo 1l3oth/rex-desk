@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { codexStatus } from '../src/agents.js';
 
-// Outputs of `codex login status` (codex-cli 0.169), from QA's sign-in check.
+// Real outputs of `codex login status` (codex-cli 0.169).
 test('Codex counts as signed in with a ChatGPT account or an API key, and not when signed out', () => {
   assert.deepEqual(codexStatus({ stdout: 'Logged in using ChatGPT' }), { loggedIn: true, method: 'ChatGPT', account: '', plan: '' });
   const key = codexStatus({ stdout: 'API key configured - sk-test-***01234' });

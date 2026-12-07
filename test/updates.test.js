@@ -75,7 +75,6 @@ test('only the newest installer is kept, and an update is not installed without 
   await assert.rejects(updates.install(), /Not enough free space to install the update: 100 MB free/);
 });
 
-// A stand-in for child_process.spawn: records the call and reports the start (or an error, like antivirus refusing it).
 const fakeSpawn = (calls, error) => (file, args, options) => {
   const child = new EventEmitter(); child.pid = 4242; child.unref = () => {};
   calls.push({ file, args, options });
@@ -135,7 +134,6 @@ test('Windows: an installer that cannot start says so, with Install manually, an
   updates.spawner = fakeSpawn([], Object.assign(new Error('spawn EPERM'), { code: 'EPERM' }));
   await assert.rejects(updates.install(), /^Error: The installer did not start \(spawn EPERM\)\. Press Install manually to run it yourself\.$/);
   assert.match(read(path.join(data, 'updates', 'install-update.log'), 'utf8'), /the installer did not start: spawn EPERM/);
-  // On the next start, still on 0.2.0: the card says the installer did not start.
   const next = new Updates(data, { version: '0.2.0', executable: String.raw`D:\Rex Desk\rex-desk.exe`, key: keys.publicKey, platform: 'win32-x64', fetcher: fetcher(manifest()) });
   assert.equal(next.status().installFailed.why, 'not-started');
   assert.equal(next.status().installFailed.reason, 'The installer did not start. Press Install manually to run it yourself.');
@@ -169,7 +167,7 @@ test('an update that did not take is told on the next start with only what is kn
   settings('0.3.0'); write(path.join(folder, 'install-update.log'), '2026-11-25T10:00:00 server: installing 0.3.0\r\n');
   let failed = open('0.2.0').status().installFailed;
   assert.equal(failed.version, '0.3.0'); assert.equal(failed.installer, installerFile);
-  // Only "installing" in the log: logging is best effort, so a missing line is no proof the installer never started.
+  // Logging is best effort, so a missing line is no proof the installer never started.
   assert.equal(failed.why, 'not-installed'); assert.equal(failed.reason, 'The update did not install. Press Install manually to run the installer yourself.');
   write(path.join(folder, 'install-update.log'), '');
   assert.equal(open('0.2.0').status().installFailed.why, 'not-installed', 'an empty log claims nothing');
@@ -182,7 +180,6 @@ test('an update that did not take is told on the next start with only what is kn
   failed = open('0.2.0').status().installFailed;
   assert.equal(failed.why, 'not-installed'); assert.equal(failed.stopped, '');
   assert.equal(failed.reason, 'The update did not install. Press Install manually to run the installer yourself.');
-  // The installer wrote its steps and why it stopped: the card says that, as the installer wrote it.
   write(path.join(folder, 'install-update.log'), ['x server: the server started the installer (process 1)', 'x installer: started, installing into C:\\Rex Desk',
     'x installer: could not rename C:\\Rex Desk\\payload to C:\\Rex Desk\\payload.old after 10 tries (Windows error 32)',
     'x installer: stopped: Rex Desk could not move its current version aside (a file in its folder is in use), so the update stopped and the current version stays. Run the update again in a minute.', ''].join('\r\n'));
@@ -197,7 +194,6 @@ test('an update that did not take is told on the next start with only what is kn
   assert.doesNotMatch(failed.reason, /antivirus/i, 'no cause is guessed');
   assert.equal(open('0.3.0').status().installFailed, null, 'installed: forgotten');
   assert.equal(existsSync(path.join(folder, 'install-update.json')), false);
-  // Pressing Update now again clears it, and the server writes the first lines of the log itself.
   settings('0.3.0');
   const updates = open('0.2.0'); assert.ok(updates.status().installFailed);
   assert.equal((await updates.check()).ready, true);
@@ -230,8 +226,7 @@ test('Windows: a copy from the .msi (Program Files) never runs the per-user inst
   assert.equal(new Updates(data, { version: '0.1.0', executable: win('Users', 'me', 'AppData', 'Local', 'Rex Desk', 'rex-desk.exe'), platform: 'win32-x64', msi: () => false }).status().supported, true);
 });
 
-// Install manually: the installer is shown selected in a visible Explorer window. /select takes the quoted path as one word,
-// so it is passed as written; no hidden window. Finder and the Linux file manager show the folder, as before.
+// /select takes the quoted path as one word, so it is passed as written; no hidden window.
 test('Install manually shows the installer selected in a visible Explorer window, and says so when it cannot open', async () => {
   const { writeFileSync: write, mkdirSync: make } = await import('node:fs');
   const data = temporary('reveal with spaces'), folder = path.join(data, 'updates'), installerFile = path.join(folder, 'Rex Desk_0.3.0_x64-setup.exe');
@@ -245,7 +240,6 @@ test('Install manually shows the installer selected in a visible Explorer window
   assert.equal(calls[0].options.windowsVerbatimArguments, true, 'passed as written, so the quotes reach Explorer');
   assert.equal(calls[0].options.windowsHide, undefined, 'never a hidden window');
   assert.equal(calls[0].options.detached, true);
-  // Explorer could not be started: the card gets the folder to open by hand.
   windows.spawner = fakeSpawn([], Object.assign(new Error('spawn explorer.exe ENOENT'), { code: 'ENOENT' }));
   assert.deepEqual(await windows.reveal(), { opened: false, folder: path.resolve(folder) });
   for (const [platform, command] of [['darwin-arm64', 'open'], ['linux-x64', 'xdg-open']]) {
@@ -254,12 +248,11 @@ test('Install manually shows the installer selected in a visible Explorer window
     await other.reveal();
     assert.equal(seen[0].file, command); assert.deepEqual(seen[0].args, [path.resolve(folder)], `${platform}: the folder, as before`);
   }
-  // An installer outside the updates folder is never shown.
   windows.state.installFailed = { installer: path.join(data, 'elsewhere.exe') }; write(path.join(data, 'elsewhere.exe'), 'x');
   assert.throws(() => windows.reveal(), /not in the updates folder/);
 });
 
-// The command that closes programs in the install folder, as the installer runs it ($$ in NSIS is one $).
+// The installer runs this command ($$ in NSIS is one $).
 const closeCommand = async () => {
   const { readFileSync: read } = await import('node:fs');
   const hooks = read(new URL('../desktop/src-tauri/windows/hooks.nsh', import.meta.url), 'utf8');
@@ -280,29 +273,21 @@ test('Windows installer: the folder reaches PowerShell only through REX_INSTALL_
 test('Windows installer: an empty, unset or drive-root folder stops no program, only the two programs Rex Desk installs match, and each is stopped through its own handle', async () => {
   const { hooks, script } = await closeCommand();
   const block = hooks.slice(hooks.indexOf('StrLen $RexT1 "$INSTDIR"'), hooks.indexOf('nsExec::ExecToStack `powershell.exe'));
-  // The installer: a short folder (empty or a drive root) or a variable that did not read back as written skips the step.
   assert.match(block, /\$\{If\} \$RexT1 <= 3/);
   assert.match(block, /SetEnvironmentVariableW\(w "REX_INSTALL_DIR", w "\$INSTDIR\\"\) i \.s'\r?\n\s*Pop \$RexResult\r?\n\s*ReadEnvStr \$RexT2 REX_INSTALL_DIR/);
   assert.match(block, /\$\{If\} \$RexResult == 0\r?\n\s*\$\{OrIf\} \$RexT2 != "\$INSTDIR\\"/);
   assert.match(hooks, /\$\{If\} \$RexOk != ""\r?\n\s*!insertmacro RexNote "skipped closing programs, nothing was stopped: \$RexOk"\r?\n\s*\$\{Else\}\r?\n\s*nsExec::ExecToStack/);
-  // The command: every check comes before any program is listed, each one exits, and the match is plain text on "<folder>\".
   const list = script.indexOf('Get-CimInstance');
   for (const check of ["-notmatch '^[A-Za-z]:\\\\[^\\\\]'", 'GetFullPath', 'GetPathRoot']) { const at = script.indexOf(check); assert.ok(at > 0 && at < list, check); }
   assert.equal((script.slice(0, list).match(/exit 3/g) || []).length, 3);
-  // Only Rex Desk's own programs: the exact paths of the two executables the build installs, nothing else in a shared folder.
   assert.match(script, /\$f\+='\\';\$n='rex-desk\.exe','payload\\node\\node\.exe'\|%\{\$f\+\$_\};\$q=/);
   assert.match(script, /\?\{\$_\.ExecutablePath -and \$n -contains \$_\.ExecutablePath\}/);
   assert.doesNotMatch(script, /StartsWith/, 'no prefix match: an unrelated program in the same folder is never closed');
   assert.doesNotMatch(script, /-like|-Filter|Stop-Process/, 'no wildcard match, and no stop by process ID');
-  // A process is held open first (its ID cannot go to another program while the handle is open), its path is checked
-  // again under that ID, and Kill goes through that same handle.
+  // A process is held open first (its ID cannot go to another program while the handle is open), checked again under that ID, and Kill uses the same handle.
   assert.match(script, /\$h=\[Diagnostics\.Process\]::GetProcessById\(\$c\.ProcessId\);\$null=\$h\.Handle;if\(@\(&\$q\|\?\{\$_\.ProcessId -eq \$c\.ProcessId\}\)\.Count\)\{\$h\.Kill\(\)\}/);
 });
 
-
-// Mac and Linux (e6adfd77): the update is remembered like on Windows, so a start on the old version says it did not
-// install, with the helper's own reason only when it wrote one, and Install manually offers the download (disk image or
-// AppImage). They never say "the installer did not start" (that check is Windows'), and a finished update is forgotten.
 const helperManifest = (bytes = installer) => ({ ...manifest(bytes), platforms: { 'darwin-arm64': update(bytes), 'linux-x64': update(bytes) },
   downloads: [{ name: 'Rex-Desk_0.3.0_aarch64.app.tar.gz', url: 'https://example.invalid/r.app.tar.gz' }, { name: 'Rex-Desk_0.3.0_aarch64.dmg', url: 'https://example.invalid/r.dmg' },
     { name: 'Rex-Desk_0.3.0_amd64.AppImage', url: 'https://example.invalid/r.AppImage' }, { name: 'Rex-Desk_0.3.0_amd64.deb', url: 'https://example.invalid/r.deb' }] });
@@ -320,21 +305,17 @@ for (const [platform, executable, manualUrl, helperName] of [
     assert.equal(calls[0].file, '/bin/sh');
     const settings = JSON.parse(read(path.join(folder, 'install-update.json'), 'utf8'));
     assert.equal(settings.version, '0.3.0'); assert.equal(settings.manual, manualUrl);
-    // Unknown reason: the helper wrote nothing (or only that it is working). It says it did not install, and nothing else.
     let failed = open('0.2.0').status().installFailed;
     assert.deepEqual([failed.version, failed.why, failed.helper, failed.manual, failed.stopped], ['0.3.0', 'not-installed', helperName, manualUrl, '']);
     assert.equal(failed.reason, 'The update did not install.');
     write(path.join(folder, 'install-update.log'), 'x server: installing 0.3.0\nx server: the installer did not start: spawn EPERM\n');
     assert.equal(open('0.2.0').status().installFailed.why, 'not-installed', 'never the Windows "did not start"');
-    // The helper's own reason.
     const reason = helperName === 'mac' ? 'The downloaded update could not be unpacked or moved into place.' : 'The new AppImage could not replace the old one.';
     write(path.join(folder, 'install-update.log'), `x server: installing 0.3.0\nSwap failed\nhelper: stopped: ${reason}\n`);
     failed = open('0.2.0').status().installFailed;
     assert.equal(failed.stopped, reason); assert.equal(failed.reason, `The update stopped: ${reason}`);
-    // A Windows installer's line is not read on a Mac or Linux.
     write(path.join(folder, 'install-update.log'), 'x installer: stopped: something on Windows\n');
     assert.equal(open('0.2.0').status().installFailed.stopped, '');
-    // Success: this copy is the new version now, so nothing is said and the record is gone.
     assert.equal(open('0.3.0').status().installFailed, null);
     assert.equal(existsSync(path.join(folder, 'install-update.json')), false);
   });

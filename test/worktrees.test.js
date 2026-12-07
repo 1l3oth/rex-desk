@@ -38,7 +38,6 @@ test('worktree history: found from git, tasks live in one worktree, shown in cha
     const one = worktreeId(first), two = worktreeId(second);
     desk.worktrees.addTask(one, 'task-1'); desk.worktrees.addTask(one, 'task-2');
     assert.match(desk.worktrees.briefFor('task-2'), /lives in the worktree .*wt-one.* together with #L1 Fix L1/);
-    // A task lives in one worktree at a time.
     desk.worktrees.addTask(two, 'task-2');
     assert.deepEqual(store.get('worktree', one).tasks, ['task-1']);
     assert.deepEqual(store.get('worktree', two).tasks, ['task-2']);
@@ -50,7 +49,6 @@ test('worktree history: found from git, tasks live in one worktree, shown in cha
     assert.match(said.text, new RegExp(`\\[\\[worktree:${one}\\]\\]`));
     await assert.rejects(desk.worktreeAction('run-1', { worktree: path.join(directory, 'nowhere') }), /No worktree/);
 
-    // The side panel's source control list: changed and new files with their lines; the chat it was shown in lists it.
     writeFileSync(path.join(first, 'a.txt'), 'a\nb\nc'); writeFileSync(path.join(first, 'new.txt'), 'x\ny');
     const changes = await desk.worktrees.changes(one);
     assert.equal(changes.branch, 'temp/rex/one');

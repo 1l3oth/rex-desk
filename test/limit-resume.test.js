@@ -6,8 +6,6 @@ import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk, LIMIT_MAX_TRIES } from '../src/coordinator.js';
 
-// Every account is out: a chat or team task that hits a usage limit waits, says when it tries again, and carries on by itself
-// in the same place (team report, room, Telegram), without anyone resending it.
 const temporary = label => mkdtempSync(path.join(process.env.REX_TEST_TMP || os.tmpdir(), `rex-desk-${label}-`));
 const waitFor = async (check, what = 'it') => { for (let attempt = 0; attempt < 400; attempt++) { if (check()) return; await new Promise(resolve => setTimeout(resolve, 20)); } throw new Error(`timed out waiting for ${what}`); };
 const LIMITED = 'Claude AI usage limit reached.';
@@ -87,7 +85,6 @@ test('a Telegram message cut off by a usage limit gets its answer on Telegram af
 test('a room reply cut off by a usage limit keeps its room, so the resumed answer goes there', async () => {
   const made = setup((prompt, run, count) => count === 2 ? LIMITED : 'Done.');
   try {
-    // The first turn runs clean; the room message is the one that hits the limit.
     const { store, desk } = made;
     const run = await desk.startMain({ prompt: 'Hello' });
     await waitFor(() => settled(store, desk), 'the first turn');

@@ -1,6 +1,4 @@
 import { t } from './i18n.js';
-// Worktrees: the history of git worktrees in the person's projects, and the tasks that live in each one.
-// The same card shows on the Worktrees screen and inside a chat, where an agent posts it with desk_worktree.
 
 const taskName = task => task.titleEn || task.title;
 const taskNumber = task => String(task.taskNumber || task.externalId || '');
@@ -18,7 +16,6 @@ function taskRow(ctx, item, taskId) {
     <button type="button" class="wt-x" data-wt-act="remove" data-wt="${esc(item.id)}" data-task="${esc(taskId)}" title="${t`Take this task out of the worktree`}" aria-label="${t`Take ${esc(label)} out of the worktree`}">×</button></li>`;
 }
 
-// One worktree. compact: the card inside a chat message.
 export function worktreeCard(ctx, item, { compact = false, side = false } = {}) {
   const { esc, ui } = ctx, gone = item.state === 'gone', tasks = item.tasks || [];
   const free = (ui.snap.tasks || []).filter(task => task.active && !task.demo && !tasks.includes(task.id));
@@ -49,7 +46,6 @@ export function worktreesStage(ctx) {
   return { title: t('Worktrees'), meta: t`${active.length} in use · ${gone.length} removed`, feed, top: true, actions: `<button class="btn small" data-wt-act="rescan">${t`Refresh`}</button>` };
 }
 
-// Cards inside chat messages: a message carries [[worktree:ID]] and the card is drawn from the latest data.
 export function fillWorktreeEmbeds(ctx) {
   for (const slot of document.querySelectorAll('.wt-embed[data-worktree]')) {
     const item = byId(ctx.ui, slot.dataset.worktree);
@@ -59,7 +55,6 @@ export function fillWorktreeEmbeds(ctx) {
 }
 
 export function wireWorktrees(ctx) {
-  // A worktree folded or opened in the side panel stays that way when the panel redraws.
   document.addEventListener('toggle', event => {
     const box = event.target; if (!box.matches?.('details.scm')) return;
     const { ui } = ctx, id = box.dataset.wtId; ui.wtFolded ||= new Set(); ui.wtUnfolded ||= new Set();
@@ -85,7 +80,6 @@ export function wireWorktrees(ctx) {
   });
 }
 
-// Ctrl+Shift+Up / Down: the previous or next chat in the sidebar, the way it is listed.
 export function wireChatSwitch() {
   document.addEventListener('keydown', event => {
     if (!event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
@@ -98,15 +92,12 @@ export function wireChatSwitch() {
   });
 }
 
-// The worktrees of one chat: shown or made there, or holding a task that is worked on there. Active ones first.
 export function chatWorktrees(ui, { runId = '', agentId = '', roomId = '' }) {
   const tasks = new Map((ui.snap?.tasks || []).map(task => [task.id, task]));
   const mine = item => (runId && (item.chats || []).includes(`run:${runId}`)) || (roomId && (item.chats || []).includes(`room:${roomId}`))
     || (item.tasks || []).some(id => { const task = tasks.get(id); return task && ((roomId && task.roomWork?.roomId === roomId) || (agentId && !roomId && task.chatWork?.agentId === agentId)); });
   return all(ui).filter(mine).sort((left, right) => (left.state === 'gone') - (right.state === 'gone'));
 }
-// The Worktrees tab beside a personal or group chat, like a source control panel: each worktree's branch, the branch it
-// tracks, its added and removed lines, the tasks in it, and every changed file (click one to open it).
 const FILE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
 const STATUS = { M: t('Changed'), A: t('Added'), U: t('New file'), D: t('Deleted'), R: t('Renamed') };
 function loadChanges(ctx, item) {

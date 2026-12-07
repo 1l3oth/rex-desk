@@ -7,7 +7,6 @@ import { temporary } from './helpers.js';
 
 const esc = text => String(text).replace(/[&<>"]/g, ch => `&#${ch.charCodeAt(0)};`);
 
-// ---------- the service worker: push and tap ----------
 async function workerSource() {
   const app = await createApp({ dataDirectory: temporary('wp-sw'), port: 0 });
   try { return await (await fetch(app.address + '/sw.js')).text(); } finally { await app.close(); }
@@ -60,7 +59,6 @@ test('a tap focuses an open Rex Desk on that chat, or opens it there', async () 
   assert.equal(JSON.stringify(none.opened), JSON.stringify(['/#/inbox']));
 });
 
-// The phone's saved files, as the Cache API keeps them: one map per cache name.
 function cacheStore() {
   const named = new Map();
   const open = async name => { if (!named.has(name)) named.set(name, new Map()); const files = named.get(name); return { put: async (key, response) => { files.set(key, await response.text()); }, match: async key => (files.has(key) ? new Response(files.get(key)) : undefined), delete: async key => files.delete(key) }; };
@@ -72,7 +70,6 @@ test('a tap whose chat is lost on the way through sign-in still opens that chat,
   const source = await workerSource(), store = cacheStore();
   const tapped = worker(source, [], store);
   await tapped.fire('notificationclick', { notification: { data: { hash: '#/run/abc' }, close() {} } });
-  // Signed out: the desk sends the phone to sign in and back to the desk's home screen, with no chat in the address.
   const landed = page(), later = page(), restarted = worker(source, [], store);
   await restarted.fire('message', { data: { type: 'rex-opening' }, source: landed });
   assert.equal(JSON.stringify(landed.messages), JSON.stringify([{ type: 'rex-open', hash: '#/run/abc' }]));
@@ -100,7 +97,6 @@ test('a new release keeps the chat of a tap while it clears the old saved files'
   assert.equal(landed.messages[0]?.hash, '#/inbox');
 });
 
-// ---------- the Turn on button ----------
 const base = { phone: true, ios: false, standalone: false, secure: true, worker: true, push: true, notices: true, permission: 'default' };
 test('each device gets the right state before anything is asked', () => {
   assert.equal(baseState({ ...base, phone: false }), 'computer');
@@ -224,7 +220,6 @@ test('a phone already turned on shows On after a reload, and a test to a removed
   assert.equal(webPushState.name, 'off'); assert.equal(b.saved.has('rex-webpush-phone'), false);
 });
 
-// ---------- the desk routes the phone page uses ----------
 test('the desk turns a phone on through the account service and sends its test to that phone only', async () => {
   const app = await createApp({ dataDirectory: temporary('wp-routes'), port: 0 });
   try {

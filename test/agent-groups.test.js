@@ -5,8 +5,6 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 
-// Agent groups: the person's own folders in the agent list. Made, filled with agents of two projects and one with no project,
-// renamed, one deleted (its agents stay), folded, and still there after Rex Desk restarts; on a computer and on a phone.
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' };
 const AGENTS = [['ana', 'Ana', 'shop'], ['ben', 'Ben', 'shop'], ['cam', 'Cam', 'blog'], ['dee', 'Dee', 'blog'], ['eli', 'Eli', '']];
@@ -27,7 +25,7 @@ test('the server keeps groups clean: one group per agent, names cut, bad ids dro
   } finally {
     await app.close?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ }
+    try { rmSync(dir, { recursive: true, force: true }); } catch { }
   }
 });
 
@@ -61,33 +59,27 @@ test('groups on a computer and a phone: make three, move agents in, rename, dele
     };
     await make('Marketing', ['ana', 'cam']); await make('Shop', ['ben']); await make('Study', []);
     await page.waitForFunction(() => document.querySelectorAll('.sec .group-head').length >= 3);
-    // Move to group from the agent's own menu (right-click): the agent with no project, and one of the other project.
     const moveVia = async (id, group) => { await rail.locator(`.drag-row[data-drag-id="${id}"]`).click({ button: 'right' }); await page.locator('.group-menu .m-sheet-item', { hasText: group }).first().click(); };
     await moveVia('eli', 'Study'); await moveVia('dee', 'Study');
     await page.waitForFunction(() => [...document.querySelectorAll('.sec .group-head')].some(head => head.textContent.includes('Study') && head.querySelector('.cnt')?.textContent === '2'));
     assert.deepEqual(names((await json(base, '/api/state')).sidebar.groups), ['Marketing:ana,cam', 'Shop:ben', 'Study:eli,dee']);
-    // Rename Shop to Store from its menu.
     const groupMenu = async name => { const head = rail.locator('.group-head', { hasText: name }); await head.hover(); await head.locator('.group-more').click(); };
     await groupMenu('Shop'); await page.locator('.group-menu .m-sheet-item', { hasText: 'Edit group' }).click();
     await page.locator('.group-dialog input[name="name"]').fill('Store'); await page.locator('.group-dialog [data-gd-go]').click();
     await page.locator('.group-dialog').waitFor({ state: 'detached' });
     if (shots) await page.screenshot({ path: path.join(shots, 'desktop-groups.png') });
-    // Delete Marketing: Ana and Cam stay and go back to the list.
     await groupMenu('Marketing'); await page.locator('.group-menu .m-sheet-item', { hasText: 'Delete group' }).click();
     await page.locator('.confirm [data-confirm="yes"]').click();
     await page.waitForFunction(() => ![...document.querySelectorAll('.sec .group-head')].some(head => head.textContent.includes('Marketing')));
     for (const id of ['ana', 'cam']) assert.equal(await rail.locator(`.drag-row[data-drag-id="${id}"]`).count(), 1, `${id} is still in the list`);
     assert.deepEqual(names((await json(base, '/api/state')).sidebar.groups), ['Store:ben', 'Study:eli,dee']);
-    // The group menu starts a meeting room with the group's agents, and says it is a group chat.
     await groupMenu('Study'); assert.match(await page.locator('.group-menu').innerText(), /Start a meeting room with this group[\s\S]*2 agents join a new group chat/);
     await page.keyboard.press('Escape'); await page.locator('.group-menu').waitFor({ state: 'detached' }).catch(() => page.locator('.group-menu').evaluate(node => node.remove()));
-    // Fold Store; it stays folded after the page opens again.
     await rail.locator('.group-head', { hasText: 'Store' }).locator('.group-sec').click();
     await page.waitForFunction(() => [...document.querySelectorAll('.sec .group-head')].some(head => head.textContent.includes('Store') && head.querySelector('.group-sec.shut')));
     if (shots) await page.screenshot({ path: path.join(shots, 'desktop-after-delete.png') });
     assert.deepEqual(errors, []);
 
-    // Restart Rex Desk on the same data: the groups are kept, and the fold too.
     const port = app.server.address().port; await app.close?.(); app = await start(port); base = `http://127.0.0.1:${app.server.address().port}`;
     assert.deepEqual(names((await json(base, '/api/state')).sidebar.groups), ['Store:ben', 'Study:eli,dee'], 'kept after a restart');
     await page.goto(`${base}/`);
@@ -97,7 +89,6 @@ test('groups on a computer and a phone: make three, move agents in, rename, dele
     if (shots) await page.screenshot({ path: path.join(shots, 'desktop-after-restart.png') });
     await desk.close();
 
-    // A phone: the groups fold in the chat list, a long press on an agent opens Move to group.
     const phone = await browser.newContext({ ...PHONE, serviceWorkers: 'block' });
     await phone.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.clear(); localStorage.setItem('rex-tour-done', '1'); } });
     const mobile = await phone.newPage(); const phoneErrors = []; mobile.on('pageerror', error => phoneErrors.push(error.message));
@@ -118,6 +109,6 @@ test('groups on a computer and a phone: make three, move agents in, rename, dele
   } finally {
     await browser.close(); await app.close?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ }
+    try { rmSync(dir, { recursive: true, force: true }); } catch { }
   }
 });

@@ -1,6 +1,5 @@
 import { t } from './i18n.js';
-// Brand icons for "Where did you hear about Rex Desk?" from Simple Icons (simpleicons.org, CC0), in their brand colours;
-// the black ones (TikTok, X, Threads, GitHub) follow the theme's text colour so they show on dark themes. LinkedIn is not
+// Simple Icons (CC0) in brand colours; black marks (TikTok, X, Threads, GitHub) follow the text colour to show on dark themes.
 // in Simple Icons, so it is drawn here as its blue "in" badge.
 export const SOCIAL = {
  "tiktok": {

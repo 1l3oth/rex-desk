@@ -65,7 +65,6 @@ test('the bundled code explainer has its four files, and SKILL.md and the agent 
 test('rex-code-explainer renders the worked example into a self-contained page that stays on disk', () => {
   const folder = path.join(SKILLS, 'rex-code-explainer'), out = path.join(temporary('explainer'), 'code-explainer-example.html');
   const run = (...args) => spawnSync(process.execPath, [path.join(folder, 'scripts', 'render.mjs'), ...args], { encoding: 'utf8', windowsHide: true });
-  // --out may come first, and the old --open flag does nothing.
   const made = run('--out', out, path.join(folder, 'examples', 'mm43949.json'), '--open');
   assert.equal(made.status, 0, made.stderr); assert.equal(made.stderr, '', 'the example has no style warnings'); assert.equal(made.stdout.trim(), out);
   const html = readFileSync(out, 'utf8');

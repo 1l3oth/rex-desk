@@ -67,7 +67,7 @@ test('editing a specialist updates its rules and model; removing deletes the car
 
 test('the main agent starts from the chat with the first message and the onboarding prompt, and only one runs at a time', async () => {
   const { desk, store } = setup();
-  desk.closed = true; // no agent process is started here
+  desk.closed = true;
   const run = await desk.startMain({ prompt: 'Meet my projects' });
   assert.equal(run.role, 'coordinator'); assert.equal(run.main, true); assert.equal(run.provider, 'claude');
   assert.ok(store.events(run.id, { visible: true }).some(item => item.kind === 'human-message' && item.text === 'Meet my projects'));
@@ -120,7 +120,6 @@ test('the main agent adds a project folder itself: it becomes a repository and a
   assert.deepEqual(desk.memory.list().map(item => item.slug).sort(), ['billing', 'shop']);
   assert.equal((await desk.addProject(folder)).added, false, 'adding it again changes nothing');
   assert.equal((await desk.addProject(folder, { baseBranch: 'master' })).repository.targetBranch, 'master', 'new branches update the repository');
-  // Changing branches from another agent: refused or impossible changes say why and change nothing; a manager or the project's own agent may.
   const branches = () => { const { baseBranch, targetBranch } = store.config().repositories[0]; return [baseBranch, targetBranch]; };
   await assert.rejects(desk.addProject(folder, { baseBranch: 'dev', targetBranch: 'dev', change: false }), /Only the main agent, a manager agent or the agent of billing.*Nothing was changed: it still starts from master/);
   await assert.rejects(desk.addProject(folder, { baseBranch: 'release/0.0.113' }), /billing has no branch named release\/0\.0\.113.*Nothing was changed/);
@@ -189,7 +188,6 @@ test('an agent can be made for anything, with no code project: only a name and w
   assert.doesNotMatch(identity, /desk_memory\(""\)|the specialist agent for the project/);
   assert.match(desk.ownProjectRule(agent), /You have no code project/);
   assert.match(readFileSync(desk.specialists.cardFile(agent), 'utf8'), /For: anything the person asks/);
-  // A project agent is unchanged.
   const coder = desk.specialists.create({ name: 'Shopkeeper', projectSlug: 'shop' });
   assert.match(desk.specialists.identity(coder), /the specialist agent for the project "shop"/);
   assert.equal(desk.snapshot().specialists.length, 2);

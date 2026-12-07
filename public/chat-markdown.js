@@ -2,17 +2,14 @@ import { esc } from './html.js';
 // Markdown for chat messages. The text is escaped first, so nothing in a message can become markup; only what is built here is.
 const LINK = 'target="_blank" rel="noopener noreferrer"';
 const CODE = '\u0000';
-// A path to a file (`src/server.js:42`, `F:\x\notes.md`) in a chat opens in the file window when clicked.
 const FILE_PATH = /^(?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|\/)?(?:[\w@.()+-]+[\\/])*[\w@()+-][\w@.()+-]*\.[A-Za-z][A-Za-z0-9]{0,7}(?::\d+(?:-\d+|:\d+)?|#L\d+(?:-L?\d+)?)?$/;
 const isFile = code => FILE_PATH.test(code) && !/^\d+(\.\d+)+$/.test(code) && !/^[\w-]+\.(com|org|net|io|dev|ai|app|kr)$/i.test(code);
 
 function inline(text, mentions = [], tasks = {}) {
   const codes = [];
   let html = esc(text).replace(/`([^`\n]+)`/g, (_, code) => { codes.push(code); return `${CODE}${codes.length - 1}${CODE}`; });
-  // Evidence and uploads kept by Rex Desk itself show in place: a picture, or a video that plays in the chat.
   html = html.replace(/!\[([^\]\n]*)\]\((\/(?:artifacts|api\/uploads)\/[^\s)"'<>]+)\)/g, (_, alt, src) => /\.(webm|mp4|mov)$/i.test(src.split('?')[0])
     ? `<video class="md-media" src="${src}" controls preload="metadata" aria-label="${alt}"></video>` : `<a class="md-media-link" href="${src}" ${LINK}><img class="md-media" src="${src}" alt="${alt}" loading="lazy"></a>`);
-  // A page an agent made (an explanation of its changes) opens full screen inside Rex Desk.
   html = html.replace(/\[([^\]\n]+)\]\((\/artifacts\/[^\s)"'<>]+\.html?)\)/gi, '<button type="button" class="md-page" data-page-open="$2"><span class="md-page-icon" aria-hidden="true"></span>$1</button>');
   html = html.replace(/\[([^\]\n]+)\]\((\/(?:artifacts|api\/uploads)\/[^\s)"'<>]+)\)/g, `<a href="$2" ${LINK}>$1</a>`);
   html = html.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, `<a href="$2" ${LINK}>$1</a>`);
@@ -51,7 +48,6 @@ export function markdown(source, { mentions = [], tasks = {} } = {}) {
   for (let i = 0; i < lines.length;) {
     const line = lines[i];
     if (!line.trim()) { i += 1; continue; }
-    // A worktree an agent showed: chat.js draws its card here from the latest data.
     const worktree = /^\s*\[\[worktree:([\w-]{6,64})\]\]\s*$/.exec(line);
     if (worktree) { out.push(`<div class="wt-embed" data-worktree="${worktree[1]}"></div>`); i += 1; continue; }
     if (/^\s*```/.test(line)) {

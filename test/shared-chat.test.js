@@ -7,7 +7,6 @@ import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { chatFileId } from '../src/peers.js';
 
-// One account on two computers, with a pretend cloud that holds rex_chat and the shared records (docs/design/cross-device-chat.md).
 const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-chat-${label}-`));
 const waitFor = async predicate => { for (let attempt = 0; attempt < 240; attempt++) { if (await predicate()) return; await new Promise(resolve => setTimeout(resolve, 25)); } throw new Error('timed out'); };
 
@@ -34,7 +33,6 @@ function account() {
     return { desk, store, turns };
   };
   const a = make('a'), b = make('b');
-  // Shared records arrive as the cloud brings them (what Peers.pullTurso does).
   const records = (to, from) => to.desk.peers.applyAll([...hub.shared.values()].filter(row => row.value.node !== to.store.nodeId || row.value._v.endsWith(from.store.nodeId)).map(row => ({ kind: row.kind, id: row.id, value: row.value })));
   return { hub, a, b, records };
 }
@@ -47,7 +45,6 @@ test('an agent has one chat on both computers: the whole history arrives, and a 
   await a.desk.specialistTurn(dara.id, { prompt: 'Fix the refund bug' });
   const runId = a.store.get('specialist', dara.id).runId;
   await idle(a.desk, runId);
-  // Written before chats were shared: more than the old 160-message copy.
   a.store.importEvents(runId, Array.from({ length: 200 }, (_, index) => ({ kind: 'agent-text', text: `step ${index}`, visible: true })));
   a.desk.peers.pushChats();
   records(b, a);
@@ -76,7 +73,7 @@ test('the mode picked on the other computer reaches the agent: a Codex chat set 
   await a.desk.specialistTurn(dara.id, { prompt: 'Fix the refund bug' });
   const runId = a.store.get('specialist', dara.id).runId;
   await idle(a.desk, runId);
-  // As after switching a Claude chat in Auto to Codex: no mode kept, so the agent's computer falls back to its own default.
+  // No mode kept, so the agent's computer falls back to its own default.
   a.store.put('run', runId, { ...a.store.get('run', runId), provider: 'codex', permissionMode: '', sessionId: '' });
   // The AI check before a turn reads the real Codex history; it is not what this test is about.
   a.desk.codexThread = () => 'here';
@@ -121,7 +118,6 @@ test('a chat that went two ways on two computers is flagged, and the person pick
     const runId = a.store.get('specialist', dara.id).runId;
     await idle(a.desk, runId);
     records(b, a);
-    // Before chats were shared, the home laptop wrote its own messages in the same chat.
     b.store.event(runId, 'human-message', { text: 'Home laptop story' }, true);
     b.store.db.prepare('UPDATE events SET pushed=NULL').run();
     assert.deepEqual(b.desk.chatSplits.detect(), [dara.id], 'the home laptop opens the question');
@@ -202,7 +198,6 @@ test('a reply written after the other computer read past it still arrives: a clo
   try { a.store.event(runId, 'agent-text', { text: 'Fixed after the clock went back.' }, true); } finally { Date.now = realNow; }
   await b.desk.peers.pullChats();
   assert.equal(texts(b.store, runId).at(-1), 'Fixed after the clock went back.', 'a stamp never goes below one already read');
-  // A message another computer stamped long before it reached the cloud: the safety look at the last day (every 6 h) brings it in.
   const late = { uid: `${a.store.nodeId}.999.late`, run_id: runId, kind: 'agent-text', visible: 1, value: JSON.stringify({ text: 'Uploaded late.' }), created_at: new Date().toISOString(), v: `${(Date.now() - 3600000).toString(36).padStart(9, '0')}.0000.${a.store.nodeId}`, node: a.store.nodeId, deleted: 0 };
   hub.chat.set(late.uid, late);
   await b.desk.peers.pullChats();
@@ -222,7 +217,6 @@ test('a file attached on one computer gets its own copy on the other, and an age
   records(b, a);
   const copy = path.join(b.store.media('uploads'), folder, 'bug.png');
   assert.equal(readFileSync(copy, 'utf8'), 'picture bytes', 'saved on the receiving computer as soon as it arrives');
-  // The other computer's path (an F: drive this one does not have) becomes this computer's copy in what the agent reads.
   const windows = (...parts) => parts.join(String.fromCharCode(92));
   const other = windows('F:', 'daraboth', 'Rex Desk', 'uploads', folder, 'bug.png');
   assert.equal(b.desk.peers.localFiles(`Look at this\n- ${other}`), `Look at this\n- ${copy}`);
@@ -247,7 +241,6 @@ test('the hourly second look at the last day goes on from where its 40 pages sto
   assert.equal(asked.length, 1, 'then the usual short look back');
 });
 
-// A note's hint below the read position, read by the real loop (Peers.start) against a stand-in cloud (L88 review).
 function hinted(count) {
   const { b } = account(), peers = b.desk.peers, start = Date.now() - 3600000;
   const stamp = i => `${(start + i * 10).toString(36).padStart(9, '0')}.0000.other`;
@@ -303,7 +296,6 @@ test('more rows than one look reads, all in one millisecond: each look goes on s
     assert.equal(seen.shared.size, 25000); assert.equal(applied.shared, 25000, 'each shared record once');
     assert.equal(new Set(asked).size, asked.length); assert.equal(new Set(sharedAsked).size, sharedAsked.length, 'no page read twice');
   } finally { peers.stop(); }
-  // A hint at or past a look's place leaves the place as it is; only one below it rewinds the look, to that hint.
   peers.cursor = { chat: version(20000) }; peers.due = { chat: version(0) };
   peers.hint('chat', version(22000));
   assert.deepEqual([peers.cursor.chat, peers.due.chat], [version(20000), version(0)]);
@@ -323,13 +315,10 @@ test('the shared records look says when the cloud did not answer and when it sto
   assert.ok(answer.next, 'with where it stopped');
 });
 
-// One look going on after its page limit (an exact place saved), and a note with a newly uploaded row. Through the real loop
-// (Peers.start) against a stand-in cloud, for chat and shared records at once. Returns what went wrong, or '' (L88 review).
 async function lookAndNote({ outcome, when, where }) {
   const { b } = account(), peers = b.desk.peers, T = Date.now() - 3600000;
   const version = (i, tag = 'other') => `${(T + i).toString(36).padStart(9, '0')}.0000.${tag}`;
   const k = 10, count = outcome === 'page limit' ? k + 1 + 21000 : 60, place = version(k);
-  // The new row: below the place, right at it (the note names the place itself), or after the newest row.
   const fresh = where === 'below' ? version(k - 5, 'otherb') : where === 'at' ? version(k, 'otherz') : version(count + 10);
   const hint = where === 'at' ? place : fresh;
   const cloud = {}, seen = {}, first = {};
@@ -397,7 +386,6 @@ test('a path that also exists here is used only when its bytes match what arrive
   const given = b.desk.peers.localFiles(`- ${here}`).slice(2);
   assert.notEqual(given, here, 'the same path with other bytes is not trusted');
   assert.equal(readFileSync(given, 'utf8'), 'fresh'); assert.equal(readFileSync(here, 'utf8'), 'an older file here');
-  // The folder cannot be made here (a file is in its way): the agent is told, not given the other computer's path as if it were fine.
   const blocked = '4e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a7b', other = `F:/x/uploads/${blocked}/gone.txt`;
   writeFileSync(path.join(b.store.media('uploads'), blocked), 'in the way');
   b.store.put('chatfile', chatFileId(other), { id: chatFileId(other), path: other, name: 'gone.txt', size: 5, data: Buffer.from('bytes').toString('base64') });
@@ -413,7 +401,6 @@ test('a file in a message from another computer is never taken from a path that 
   const notYet = await b.desk.peers.arrivedFiles(`Look\n- ${here}`, { wait: 60, step: 20, remote: true });
   assert.ok(!notYet.includes(here), 'the path here is not handed out by name');
   assert.equal(notYet, 'Look\n- report.txt (this file did not arrive from the other computer; it is not on this one)');
-  // The bytes come during the wait: the agent gets a copy holding them, and the file here stays as it was.
   const waiting = b.desk.peers.arrivedFiles(`- ${here}`, { wait: 3000, step: 20, remote: true });
   setTimeout(() => b.store.put('chatfile', chatFileId(here), { id: chatFileId(here), path: here, name: 'report.txt', size: 6, data: Buffer.from('theirs').toString('base64') }), 100);
   const given = (await waiting).slice(2);
@@ -426,7 +413,6 @@ test('an agent waits for a file attached on the other computer before it starts,
   mkdirSync(path.dirname(sent), { recursive: true }); writeFileSync(sent, Buffer.from('late bytes'));
   const windows = (...parts) => parts.join(String.fromCharCode(92));
   const other = windows('F:', 'daraboth', 'Rex Desk', 'uploads', folder, 'late.png'), copy = path.join(b.store.media('uploads'), folder, 'late.png');
-  // The message is here, its file comes a moment later.
   const waiting = b.desk.peers.arrivedFiles(`Look\n- ${other}`, { wait: 3000, step: 20 });
   setTimeout(() => { a.desk.peers.sharePictures([{ text: `Look\n- ${sent}` }]); records(b, a); }, 100);
   assert.equal(await waiting, `Look\n- ${copy}`, 'started only once the file was here, with the local copy');

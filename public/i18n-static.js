@@ -1,5 +1,4 @@
-// For the small pages that cannot load /i18n.js (the offline page has no server to ask): an element with data-km takes its Khmer text
-// when the person chose Khmer (the same choice the app saved), a placeholder with data-km-placeholder likewise.
+// For pages that cannot load /i18n.js (the offline page has no server): data-km text shows when Khmer was chosen, data-km-placeholder likewise.
 (function () {
   var km = false;
   try { km = (localStorage.getItem('rex-lang') || (navigator.language || '').slice(0, 2)) === 'km'; } catch (e) { km = /^km/i.test(navigator.language || ''); }

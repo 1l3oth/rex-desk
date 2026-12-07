@@ -7,9 +7,6 @@ import { EventEmitter } from 'node:events';
 import { Store } from '../src/store.js';
 import { AgentProfiles } from '../src/agents.js';
 
-// A stand-in for `claude auth login` / `agy acp --login` that cannot get the browser answer by itself: it prints the sign-in
-// page, asks for the code that page shows, and signs in only with the right one. "hang" also starts a program of its own and
-// waits, for Cancel.
 const STAND_IN = `
 const { spawn } = require('node:child_process'); const fs = require('node:fs');
 const mode = process.env.STAND_IN_MODE;
@@ -94,7 +91,6 @@ test('part of the code, a web address or a short code: the field comes back for 
     agents.sendLoginCode('claude', 'http://localhost:5432/callback');
     assert.ok(await backWith('That is not the sign-in code. Copy the whole code the last browser page shows and paste it here.'), 'a local address');
     assert.equal(agents.loginJob('claude').codeError, false, 'none of them counts as a wrong code');
-    // A paste that picked up a tab and a line break from where it was copied.
     assert.equal(agents.sendLoginCode('claude', 'GOOD#\tSTA\r\nTE\n').codeProblem, '', 'a new paste clears the line');
     assert.ok(await until(() => agents.loginJob('claude').state === 'finished'), 'signed in with the whole code');
   } finally { store.close(); }
@@ -132,7 +128,6 @@ test('a code turned down while the sign-in still runs, a sign-in that comes back
     t.mock.timers.tick(20000);
     assert.deepEqual([agents.loginJob('claude').state, agents.loginJob('claude').codeSent], ['signing-in', false], 'no answer for a while: the field comes back');
     assert.match(agents.loginJob('claude').codeProblem, /Nothing came back yet/);
-    // The sign-in ended while a code was on its way: no crash, and the next Send says it stopped.
     current.stdin.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }));
     assert.throws(() => agents.sendLoginCode('claude', 'ghi'), /has stopped/);
 
@@ -174,7 +169,6 @@ test('a pasted local address is never sent: the field comes back at once for the
       assert.equal(job.codeSent, false, local);
       assert.equal(job.codeProblem, 'That is not the sign-in code. Copy the whole code the last browser page shows and paste it here.', local);
     }
-    // The stand-in ends on any wrong line: still waiting means the address never reached it.
     await new Promise(resolve => setTimeout(resolve, 500));
     assert.equal(agents.loginJob('claude').state, 'signing-in');
     assert.equal(agents.sendLoginCode('claude', 'GOOD-CODE').codeProblem, '');

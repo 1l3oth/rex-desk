@@ -55,7 +55,6 @@ test('runtime profiles validate product and region, and two runs get independent
   assert.equal(seedProduct(second).product, 'flow');
   assert.equal(flowRun.profile.region, 'ap-northeast-2');
   assert.equal(readFileSync(path.join(seed, 'src/WEB-INF/jex/config/jex.content.user.xml'), 'utf8'), config, 'The seed checkout is never modified');
-  // Resuming re-applies the selected profile without copying over files the worktree already has.
   writeFileSync(path.join(second, 'src/WEB-INF/jex/config/jex.content.xml'), '<jex><db>branch-local</db></jex>');
   assert.equal(seedFlowWorktree(repository, second, 'flow').files.length, 0);
   assert.equal(readFileSync(path.join(second, 'src/WEB-INF/jex/config/jex.content.xml'), 'utf8'), '<jex><db>branch-local</db></jex>');

@@ -4,8 +4,6 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createMcp } from '../src/mcp.js';
 
-// Hotfix: desk_verify dropped the test command an agent proposed, so a project with no saved test command recorded a pass
-// with nothing run. The command now reaches the check, which asks the person to approve it and runs it.
 test('the test command an agent passes to desk_verify reaches the check instead of being dropped', async () => {
   const calls = [];
   const desk = { authorize: () => {}, store: { get: () => null }, verify: async (runId, options) => { calls.push({ runId, ...options }); return { passed: false, exitCode: 1 }; } };

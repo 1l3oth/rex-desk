@@ -11,7 +11,7 @@ export const TONES = ['chime', 'soft', 'pop', 'bell'];
 const DEFAULTS = { windows: true, inapp: true, sound: true, volume: 0.6, tone: 'chime', preview: true, roomGap: 60, dndUntil: 0, push: { on: false, server: 'https://ntfy.sh', topic: '', always: false },
   kinds: { ask: true, reply: true, room: 'all', failed: true }, report: { desktop: true, phone: false, telegram: false }, quiet: { on: false, from: '22:00', to: '08:00' } };
 
-// A Windows toast. The text goes in through the environment, never into the script, so nothing in an agent's message can run as a command.
+// The text goes in through the environment, never into the script, so nothing in an agent's message can run as a command.
 const SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
   '[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null',
@@ -24,16 +24,12 @@ const SCRIPT = [
   "$id = if ($env:REX_TOAST_APP) { $env:REX_TOAST_APP } else { '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe' }",
   '[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show([Windows.UI.Notifications.ToastNotification]::new($xml))',
 ].join('; ');
-// The installed desktop app's id in Windows (its Start menu entry), so a toast shows Rex Desk's name and logo.
 export const TOAST_APP = 'com.rexdesk.desktop';
-// Where a click on the toast goes, as a link the desktop app opens (desktop/src-tauri/src/link.rs): a task, Work, Needs
-// you or a chat. The app says it can take these links by naming their scheme in REX_DESK_LINKS; without that (a source
-// checkout, an older app) the toast carries no link, because Windows would have nothing to open it with.
+// Without REX_DESK_LINKS (a source checkout, an older app) the toast carries no link: Windows would have nothing to open it.
 export function toastLink(target, scheme = process.env.REX_DESK_LINKS || '') {
   if (!/^[a-z][a-z0-9.-]{1,30}$/.test(scheme)) return '';
   const type = /^(task|tasks|inbox|main|run|room|notices)$/.test(target?.type || '') ? target.type : '';
   const id = ['task', 'run', 'room'].includes(type) && target.id ? encodeURIComponent(target.id).replace(/[!'()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`) : '';
-  // With no screen to name, the click still brings the window to the front.
   return `${scheme}://open${type ? `/${type}` : ''}${id ? `/${id}` : ''}`;
 }
 export function windowsToast(title, body, { sound = 'Default', target = null } = {}) {
@@ -43,14 +39,11 @@ export function windowsToast(title, body, { sound = 'Default', target = null } =
     { windowsHide: true, timeout: 15000, env: { ...process.env, REX_TOAST_TITLE: clip(title, 100), REX_TOAST_BODY: clip(body, 220), REX_TOAST_APP: process.env.REX_DESK_EXE ? TOAST_APP : '', REX_TOAST_LINK: toastLink(target), REX_TOAST_SOUND: /^(Default|IM|Mail|Reminder|SMS)$/.test(sound) ? sound : '' } }, () => {});
 }
 
-// A Mac notification. Title and text travel as arguments to a fixed script, so nothing in them runs.
+// Title and text travel as arguments to a fixed script, so nothing in them runs.
 function macNotice(title, body, sound) {
   execFile('osascript', ['-e', 'on run argv', '-e', 'if item 3 of argv is "" then', '-e', 'display notification (item 2 of argv) with title (item 1 of argv)', '-e', 'else', '-e', 'display notification (item 2 of argv) with title (item 1 of argv) sound name "Glass"', '-e', 'end if', '-e', 'end run', clip(title, 100), clip(body, 220), sound ? 'on' : ''], { timeout: 15000 }, () => {});
 }
 
-// Every notification is kept in a list the person can read in Rex Desk, with unread counts on each chat.
-// A Windows toast goes out only when Rex Desk is not the window they are looking at; a chat that is open on screen is read at once.
-// Muted chats still keep their notifications, read and quiet.
 export class Notifier {
   constructor(store, { show = windowsToast, focused = () => false, viewing = () => '', enabled = () => true, minGapMs = 2500, copyWins = null } = {}) {
     Object.assign(this, { store, show, focused, viewing, enabled, minGapMs, copyWins }); this.states = new Map(); this.seen = new Set(); this.lastAt = 0; this.roomToast = new Map(); this.started = false;
@@ -71,10 +64,8 @@ export class Notifier {
     if (!prefs.push.topic) { prefs.push.topic = `rexdesk-${randomUUID().replaceAll('-', '').slice(0, 24)}`; this.store.put('prefs', 'notify', { ...saved, id: 'notify', push: prefs.push }); }
     return prefs;
   }
-  // Whether the account had a phone turned on at the last look. Kept, because a signed-out desk cannot look: a computer
-  // that had phones and now cannot send says so, and one that never had any shows no warning.
+  // Kept because a signed-out desk cannot look: a computer that had phones and now cannot send says so.
   rememberWebPhones(on) { const saved = this.store.get('prefs', 'notify') || {}; if (Boolean(saved.webPushSeen) !== on) this.store.put('prefs', 'notify', { ...saved, id: 'notify', webPushSeen: on }); }
-  // What the person chose on the Notifications screen. Only known settings are kept.
   setPrefs(input = {}) {
     const prefs = this.prefs(), next = { ...prefs, id: 'notify' }, time = value => /^\d{2}:\d{2}$/.test(String(value)) ? String(value) : null;
     for (const key of ['windows', 'inapp', 'sound', 'preview']) if (input[key] !== undefined) next[key] = Boolean(input[key]);
@@ -95,7 +86,6 @@ export class Notifier {
     if (input.dndMinutes !== undefined) next.dndUntil = Number(input.dndMinutes) > 0 ? Date.now() + Number(input.dndMinutes) * 60000 : 0;
     this.store.put('prefs', 'notify', next); return next;
   }
-  // Quiet hours or Do not disturb: notifications are kept, but nothing pops up and nothing makes a sound.
   quietNow(at = new Date()) {
     const prefs = this.prefs(); if (prefs.dndUntil && Date.now() < prefs.dndUntil) return true;
     if (!prefs.quiet.on) return false;
@@ -109,20 +99,16 @@ export class Notifier {
     if (run?.main || agentId === 'main') return 'Rex Agent';
     return (agentId && this.store.get('specialist', agentId)?.name) || run?.title || 'An agent';
   }
-  // The chat a run's conversation shows in: Rex Agent's chat, an agent's personal chat, or the run itself.
   targetOfRun(run) { return run?.main ? { type: 'main', id: '' } : { type: 'run', id: run?.id || '' }; }
   onChange({ kind, id }) {
     if (kind === 'interaction') {
       const item = this.store.get('interaction', id);
       if (!item || item.state !== 'pending' || this.seen.has(id)) return;
       this.seen.add(id);
-      // A question asked while working on a task names that task.
       const about = this.reports?.taskTitle(item.runId);
       this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(item.kind) ? 'Needs your OK' : 'Needs your answer'} · ${this.runTitle(this.store.get('run', item.runId))}`, body: about ? `${about}: ${item.title}` : item.title, target: { type: 'inbox', id: '' }, source: `ask:${item.id}` });
     } else if (kind === 'chatcopy') {
-      // An agent on another computer asks: its question comes here only inside the synced copy of its chat, never as an
-      // interaction of this computer, so it needs its own pop-up and sound. Only a copy that wins over the local chat counts, the
-      // same rule as the inbox (Peers.copyWins): an agent that moved to another computer still alerts though its old chat stays here.
+      // An agent on another computer asks: its question arrives only in the synced copy of its chat, so it needs its own pop-up.
       const copy = this.store.get('chatcopy', id);
       if (!copy || !(this.copyWins ? this.copyWins(copy) : !this.store.get('run', id))) return;
       for (const ask of copy.asks || []) {
@@ -136,7 +122,7 @@ export class Notifier {
       const before = this.states.get(id); this.states.set(id, run.state);
       if (!before || !working.has(before) || !settled.has(run.state)) return;
       if (this.reports?.covers(run)) return; // the work report says it (reports.js)
-      if (run.reportTurn) return; // a manager telling the person a handoff's result (team.js, L484): the work note already popped up
+      if (run.reportTurn) return; // a manager telling the person a handoff's result: the work note already popped up
       if (run.roomAgent) return; // a group chat turn is told by its messages
       if (run.state === 'failed') return this.notify({ kind: 'failed', title: `${this.runTitle(run)} stopped`, body: run.error || 'The run failed.', target: this.targetOfRun(run), source: `run:${run.id}:failed:${run.updatedAt || ''}` });
       const last = this.store.events(id, { visible: true, limit: 20 }).filter(event => ['agent-text', 'message'].includes(event.kind)).at(-1);
@@ -147,14 +133,12 @@ export class Notifier {
       if (!['agent', 'telegram'].includes(message.from?.type)) return;
       const room = this.store.get('room', message.roomId), toYou = /(^|[^\w@])@you\b/i.test(String(message.text || '')); // only an explicit @you: an agent's ordinary reply is not a question to you
       const who = message.from.type === 'telegram' ? `${message.from.label} (Telegram)` : message.from.label;
-      // In a busy room, one pop-up per chosen gap; every message still counts as unread. A message to you always pops up.
       const gap = this.prefs().roomGap * 1000, quiet = !toYou && gap > 0 && Date.now() - (this.roomToast.get(message.roomId) || 0) < gap;
       if (!quiet) this.roomToast.set(message.roomId, Date.now());
       this.notify({ kind: toYou ? 'mention' : 'room', title: toYou ? `${who} asked you in ${room?.name || 'a room'}` : `${who} in ${room?.name || 'a room'}`, body: message.text, target: { type: 'room', id: message.roomId }, toast: !quiet, from: who, source: `msg:${message.id}` });
     }
   }
   keyOf(target) { return `${target.type}:${target.id || ''}`; }
-  // Whether this kind of notification is turned on. Group chat messages can be all, only the ones to you, or none.
   wanted(kind) { const kinds = this.prefs().kinds; if (kind === 'room') return kinds.room === 'all'; if (kind === 'mention') return kinds.room !== 'off'; return kinds[kind] !== false; }
   notify({ kind = 'reply', title, body, target = { type: 'inbox', id: '' }, toast = true, from = '', source = '' }) {
     const prefs = this.prefs(), key = this.keyOf(target), looking = this.focused() && this.viewing() === key, muted = this.muted(key), wanted = this.wanted(kind), quiet = this.quietNow();
@@ -162,22 +146,17 @@ export class Notifier {
     const alert = toast && wanted && !muted && !quiet && !looking;
     const notice = { id: randomUUID(), at: new Date().toISOString(), kind, title: clip(title, 120), body: clip(body, 400), target, key, from, read: looking || muted || !wanted, alert };
     this.store.put('notice', notice.id, notice); this.prune();
-    // A push to the phone (ntfy) when the person is away from this window, or always if they chose that.
     if (alert && prefs.push.on && (prefs.push.always || !this.focused()) && this.enabled()) void this.push({ kind, title, body: prefs.preview ? body : 'Open Rex Desk to read it.' });
-    // The same notice to the account's phones through web push, locked here for each phone (webpush.js). The open chat
-    // never sends (alert is off while it is looked at), and a failed send never touches ntfy or the list above.
+    // Web push, locked here for each phone (webpush.js). The open chat never sends, and a failed send never touches ntfy.
     if (alert && this.webPush && (prefs.push.always || !this.focused()) && this.enabled()) void this.webPush.send({ source, kind, title, body, target, preview: prefs.preview }).catch(() => {});
     if (!alert || !prefs.windows || !this.enabled() || this.focused()) return notice;
     const now = Date.now(); if (now - this.lastAt < this.minGapMs) return notice; this.lastAt = now;
     this.show(title, prefs.preview ? body : 'Open Rex Desk to read it.', { target, sound: prefs.sound ? (kind === 'ask' || kind === 'mention' ? 'Reminder' : kind === 'failed' ? 'Default' : 'IM') : '' }); return notice;
   }
-  // A work report (reports.js): kept in the list like any notification, and sent on the channels the person switched on in
-  // Settings, Notifications. Quiet hours, Do not disturb and a muted chat keep it silent. Reports are grouped before they get
-  // here, so the pop-up gap does not apply: a second one is never dropped.
+  // Reports are grouped before they get here, so the pop-up gap does not apply: a second one is never dropped.
   report({ kind = 'work', title, body, target = { type: 'tasks', id: '' }, agentId = '', agentName = '', source = '' }) {
     const prefs = this.prefs(), key = this.keyOf(target), focused = this.focused(), looking = focused && this.viewing() === key, quiet = this.quietNow(), muted = this.muted(key);
     const alert = !muted && !quiet && !looking, text = prefs.preview ? body : 'Open Rex Desk to read it.';
-    // label: what happened ("Done", "Failed", "All done"), the first part of the title, shown on the in-app pop-up.
     const notice = { id: randomUUID(), at: new Date().toISOString(), kind, label: clip(String(title).split(' · ')[0], 60), title: clip(title, 120), body: clip(body, 400), target, key, from: agentName, read: looking || muted, alert };
     this.store.put('notice', notice.id, notice); this.prune();
     if (!alert || !this.enabled()) return notice;
@@ -200,7 +179,6 @@ export class Notifier {
     return { sent: !this.pushError };
   }
   testPush() { return this.push({ kind: 'reply', title: 'Rex Desk', body: 'Phone notifications work. You will get one when an agent replies, asks or stops.', test: true }); }
-  // A test to one phone that was just turned on, through web push. Never repeated by itself.
   testWebPush(phone) { return this.webPush ? this.webPush.send({ source: `test:${phone}:${Date.now()}`, kind: 'reply', title: 'Rex Desk', body: 'Phone notifications work. You will get one when an agent replies or needs you.', target: { type: 'main', id: '' }, only: phone }) : Promise.resolve({ sent: 0, reason: 'off' }); }
   test() { return this.notify({ kind: 'reply', title: 'Rex Desk', body: 'This is how a notification looks and sounds.', target: { type: 'notices', id: '' } }); }
   prune() { const all = this.store.list('notice').sort((a, b) => String(b.at).localeCompare(String(a.at))); for (const old of all.slice(KEEP)) this.store.delete('notice', old.id); }

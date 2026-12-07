@@ -5,8 +5,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/server.js';
 
-// Sign out everywhere, against a pretend Rex Desk account service: success only when the service confirms, a failure says
-// nothing was signed out, a half-finished one never claims success, and chats and files on this computer stay.
 const API = 'https://accounts.test';
 const later = new Date(Date.now() + 30 * 86400000).toISOString();
 
@@ -37,7 +35,6 @@ async function signedInApp(svc) {
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, accountFetcher: svc.fetcher, accountApi: API, runnerFactory: () => ({ async start() {}, async interrupt() {}, close() {} }) });
   if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
   app.store.cloud.account.save({ token: 'session-1', expiresAt: later, user: { email: 'person@example.com', name: 'Person' } }, { url: 'libsql://person.test', expiresAt: later });
-  // Something of the person's own on this computer, to check it stays.
   app.store.put('run', 'chat-1', { id: 'chat-1', title: 'My chat', state: 'idle', createdAt: new Date().toISOString() });
   const press = (headers = { 'x-rex-desk': '1' }) => fetch(`${app.address}/api/account/sign-out-everywhere`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: '{}' })
     .then(async response => ({ status: response.status, body: await response.json().catch(() => ({})) }));
@@ -63,9 +60,7 @@ test('done only when the service confirms: this computer is signed out, and chat
     assert.equal(app.store.cloud.account.signedIn, false, 'this computer moved to signed out');
     assert.equal(existsSync(app.store.cloud.account.file), false, 'the saved sign-in is gone from this computer');
     assert.equal(app.store.get('run', 'chat-1')?.title, 'My chat', 'local chats are untouched');
-    // Pressing again with nobody signed in asks to sign in first.
     assert.equal((await press()).status, 400);
-    // The next sign-in brings it back: a new sign-in is saved and used.
     app.store.cloud.account.save({ token: 'session-2', expiresAt: later, user: { email: 'person@example.com' } }, { url: 'libsql://person.test', expiresAt: later });
     assert.equal(app.store.cloud.account.signedIn, true);
   } finally { await app.close(); }

@@ -11,7 +11,6 @@ function fakeDesk(port) {
   const store = { nodeId: 'node-1', get: (kind, key) => rows.get(`${kind}/${key}`), put: (kind, key, value) => (rows.set(`${kind}/${key}`, value), value), event: (...args) => events.push(args) };
   return { desk: { store, port, net: { token: () => 'account-token' }, peers: { self: { name: 'Laptop' } } }, events };
 }
-// A stand-in for the relay's WebSocket: frames the desk sends are kept, and the test plays the relay's frames into it.
 function fakeSocket() {
   const listeners = {}, sent = [];
   const socket = { readyState: 1, sent, addEventListener: (name, fn) => { listeners[name] = fn; }, send: frame => sent.push(typeof frame === 'string' ? { text: frame } : readRelayFrame(frame)), close() {}, emit: (name, event) => listeners[name]?.(event) };
@@ -34,7 +33,6 @@ test('the relay connection says hello with the account and plays phone requests 
     let dialled, address; const relay = new PhoneRelay(desk, { socket: (url, token) => { dialled = token; address = url; return socket; } });
     relay.setEnabled(true); socket.emit('open');
     assert.equal(dialled, 'account-token');
-    // Each desktop dials its own line: its id and name are on the connect address, not only in HELLO.
     const dial = new URL(address);
     assert.equal(dial.origin + dial.pathname, 'wss://api.rexdesk.dev/v1/relay/desk');
     assert.equal(dial.searchParams.get('device'), 'node-1'); assert.equal(dial.searchParams.get('name'), 'Laptop');
@@ -95,7 +93,6 @@ test('an approval from before accounts were kept lets the phone in under no acco
     assert.equal(relay.admit(as(account)).ok, false);
   }
   assert.equal(relay.approved('old-phone'), false); assert.equal(relay.admit(as('')).missing, true, 'no account from the relay: no code can let it in');
-  // Pairing again binds the phone to the account it is on now.
   const waiting = relay.pendingFor({ ...relay.admit(as('user-2')).phone }); relay.approve(waiting.ref, waiting.code);
   assert.equal(relay.admit(as('user-2')).ok, true); assert.equal(relay.admit(as('user-1')).ok, false);
   assert.equal(relay.settings().devices.length, 1, 'the new approval replaces the old one');
@@ -107,7 +104,6 @@ test('a waiting code belongs to the phone id and its account: the same id under 
   const copied = relay.pendingFor({ id: 'phone-1', name: 'Pixel', account: 'user-3' });
   assert.notEqual(copied.ref, mine.ref); assert.equal(relay.pendingFor({ id: 'phone-1', name: 'Pixel', account: 'user-2' }).ref, mine.ref, 'same id and account: same wait');
   assert.equal(relay.view().pending.length, 2);
-  // Approving the first one's code lets in only that account.
   relay.approve(mine.ref, mine.code);
   assert.equal(relay.approved('phone-1', 'user-2'), true); assert.equal(relay.approved('phone-1', 'user-3'), false);
   assert.deepEqual(relay.view().pending.map(item => item.id), [copied.ref], 'the other account still waits for its own code');
@@ -119,7 +115,6 @@ test('removing a phone ends its open requests at once', () => {
   relay.pendingFor({ id: 'phone-1', name: 'Pixel' }); const { id: ref, code } = relay.view().pending[0]; relay.approve(ref, code);
   relay.setEnabled(true); socket.emit('open');
   const destroyed = [];
-  // A live-updates request of that phone, and one of another phone.
   relay.streams.set(5, { key: relay.settings().devices[0].key, request: { destroy: () => destroyed.push(5) } });
   relay.streams.set(6, { key: 'other', request: { destroy: () => destroyed.push(6) } });
   relay.forget(ref);
@@ -176,7 +171,6 @@ test('a phone signed in to the desk\'s own account comes in with no code; anothe
   // Same-account trust rests on the relay's account alone: no phone id is needed, and an approval cannot stand in for it.
   assert.deepEqual(relay.admit({ headers: { 'x-rex-relay': relay.secret, 'x-rex-relay-account': 'user-1' } }), { ok: true }, 'same account with no phone id');
   assert.equal(relay.admit({ headers: { 'x-rex-relay': relay.secret, 'x-rex-relay-account': 'user-2' } }).missing, true, 'another account still needs a phone id');
-  // A code approval keeps the account it was made under: the same cookie id under another account needs a new code.
   const waiting = relay.pendingFor({ id: 'their-phone', name: 'Pixel', account: 'user-2' }); relay.approve(waiting.ref, waiting.code);
   const as = account => ({ headers: { 'x-rex-relay': relay.secret, 'x-rex-relay-device': 'their-phone', ...(account ? { 'x-rex-relay-account': account } : {}) } });
   assert.equal(relay.admit(as('user-2')).ok, true, 'approved phone, same account as when approved');
@@ -229,7 +223,6 @@ test('a freeze of this desk is not read as a dead link: only real silence closes
     const relay = new PhoneRelay(desk, { socket: () => socket });
     relay.setEnabled(true); socket.emit('open');
     mock.timers.tick(20000); socket.play(RELAY_OP.PONG, 0, Buffer.from('{}'));
-    // The event loop stalls for 75 s: no beat runs and no relay frame is read, then the late beat fires.
     mock.timers.setTime(Date.now() + 75000); mock.timers.tick(1);
     assert.equal(closed, 0, 'the stall itself does not close a healthy link');
     socket.play(RELAY_OP.PONG, 0, Buffer.from('{}')); beats(60000);
@@ -264,7 +257,6 @@ test('a reply read before the late beat after a freeze is not pushed into the fu
     const relay = new PhoneRelay(desk, { socket: () => socket });
     relay.setEnabled(true); socket.emit('open');
     mock.timers.tick(20000);
-    // The event loop stalls for 75 s. When it wakes, the relay's queued pong is read before the late beat runs.
     mock.timers.setTime(Date.now() + 75000); socket.play(RELAY_OP.PONG, 0, Buffer.from('{}'));
     const replied = Date.now();
     mock.timers.tick(1);
@@ -282,7 +274,7 @@ test('an old socket closing late does not stop the heartbeat of the one that too
     const { desk } = fakeDesk(1), sockets = [];
     const relay = new PhoneRelay(desk, { socket: () => { const socket = fakeSocket(); sockets.push(socket); return socket; } });
     relay.setEnabled(true); sockets[0].emit('open');
-    relay.socket = null; relay.start(); sockets[1].emit('open'); // a newer socket took over before the old one reported its close
+    relay.socket = null; relay.start(); sockets[1].emit('open');
     sockets[0].emit('close', { code: 1006 });
     mock.timers.tick(20000);
     assert.ok(sockets[1].sent.some(frame => frame.op === RELAY_OP.PING), 'the new socket still pings');
@@ -337,7 +329,6 @@ test('with cloud backup on, the line stays up for sync notes even with the phone
   socket.play(RELAY_OP.SYNC, 0, Buffer.from('from the other computer'));
   assert.deepEqual(notes, ['from the other computer']);
   relay.stop();
-  // A free account has no cloud backup: nothing dials for sync.
   const free = fakeDesk(1), dials = []; const idle = new PhoneRelay(free.desk, { socket: () => (dials.push(1), fakeSocket()) });
   idle.ensure(); assert.equal(dials.length, 0);
 });

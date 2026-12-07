@@ -8,8 +8,7 @@ import { TursoSync } from '../src/turso.js';
 import { Memory, USER_STARTER } from '../src/memory.js';
 import { temporary } from './helpers.js';
 
-// Hotfix (audit 8): cloud backup and sync never delete or overwrite the person's data. A local in-memory stand-in for the
-// cloud database only: no real account or cloud data is touched.
+// A local in-memory stand-in for the cloud database: no real account or cloud data is touched.
 const URL_ = 'libsql://rex-test.example.invalid';
 function fakeTurso() {
   const remote = new DatabaseSync(':memory:'), network = { online: true, failRestore: false };
@@ -53,7 +52,6 @@ test('a restore that fails on a new computer is tried again on the next start, a
   await second.cloud.close(); second.close();
   assert.equal(cloudConfig(), before, 'nothing was uploaded over the backup');
 
-  // Quit and open again, now online: the restore runs, and the backup is still the person's.
   turso.network.failRestore = false;
   const again = await open(directory, turso);
   assert.equal(again.fresh, false, 'it no longer looks like a new computer');
@@ -111,7 +109,6 @@ test('a restore replaces the blank about-me page a new computer starts with, and
   const workspace = first.cloud.workspace;
   turso.remote.prepare('INSERT INTO rex_files(workspace,path,size,data,updated_at) VALUES(?,?,?,?,?)').run(workspace, 'memory/user.md', 10, first.encryptBytes(Buffer.from('# About the person\n- Likes short answers')), new Date().toISOString());
   await first.cloud.close(); first.close();
-  // A new computer: startup writes the blank pages before the backup comes down.
   new Memory(memory).ensure();
   assert.equal(readFileSync(path.join(memory, 'user.md'), 'utf8'), USER_STARTER);
   const second = await open(twin(original, 'memory-b'), turso);

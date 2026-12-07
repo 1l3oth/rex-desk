@@ -5,13 +5,10 @@ import { McpSignIn } from '../src/mcp-signin.js';
 import * as guard from '../src/mcp-guard.js';
 import { Desk } from '../src/coordinator.js';
 
-// L30 review (8b9b8c6f): where a sign-in's code, verifier or refresh token may go, a stalled registration, addresses that
-// carry their own key, and answers whose structure redaction must not break.
 function memoryStore() {
   const records = new Map();
   return { get: (kind, id) => records.get(id) ?? null, put: (kind, id, value) => records.set(id, value), delete: (kind, id) => records.delete(id), list: () => [...records.values()], encrypt: text => text, decrypt: text => text };
 }
-// A sign-in server. token: how /token answers ('ok' or a redirect status); register: 'ok' or 'stall'.
 async function authServer({ token = () => 'ok', register = 'ok', expiresIn = 300 } = {}) {
   const seen = { elsewhere: [], token: [] };
   let base = '';
@@ -83,7 +80,6 @@ test('review 3: an address that carries a key is refused for sign-in, and no sta
   for (const address of ['https://flow.example.test/mcp?api_key=abc', 'https://me:pw@flow.example.test/mcp', 'https://flow.example.test/mcp?access_token=abc'])
     await assert.rejects(() => signIn.start('flow-mcp', address), /key or password in it/);
   assert.deepEqual(asked, [], 'nothing is sent to such an address');
-  // The sign-in rows on the pages and in Needs you: by name, never the address.
   const store = memoryStore(); store.put('mcpauth', 'a', { id: 'a', url: 'https://flow.example.test/mcp', name: 'flow-mcp', status: 'expired', at: 'now', sealed: '{}' });
   assert.deepEqual(Object.keys(new McpSignIn(store).expired()[0]).sort(), ['at', 'id', 'name']);
   const rows = Desk.prototype.mcpSignIns.call({

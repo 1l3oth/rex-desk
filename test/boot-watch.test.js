@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-// Runs public/boot-watch.js against a tiny fake page and fails the page scripts the way a slow relay would.
 function run(boot = null) {
   const handlers = {}, timers = [], added = [], reloads = { count: 0 };
   const noop = () => {};
@@ -45,7 +44,6 @@ test('the could not open screen waits while a script retry is still pending', ()
   const { fail, timers, added } = run(boot);
   const showFailed = timers.find(t => t.ms === 8000);
   fail({ tagName: 'SCRIPT', src: 'http://rex.test/chat.js', type: 'module' });
-  // The slow relay: the 8 s mark comes before the retry has even been sent.
   showFailed.fn();
   assert.equal(boot.shown, 0, 'not shown while the retry is planned');
   assert.equal(timers.at(-1).ms, 500, 'it looks again shortly');
@@ -55,7 +53,7 @@ test('the could not open screen waits while a script retry is still pending', ()
   added[0].onload();
   timers.at(-1).fn();
   assert.equal(boot.shown, 1, 'shown once the retry has finished and the page still did not start');
-  // Its layout comes from a class, not from a :has(h2) rule (that rule restyled the whole page on every redraw).
+  // Layout comes from a class, not a :has(h2) rule, which restyled the whole page on every redraw.
   assert.ok(boot.classes.has('boot-msg'));
 });
 
@@ -65,13 +63,10 @@ test('a script that fails after the countdown started pauses it, and nothing rel
   Object.defineProperty(boot, 'innerHTML', { set(html) { if (html.includes('could not open')) boot.shown++; }, get() { return ''; } });
   const { fail, timers, added, reloads } = run(boot);
   const flush = () => new Promise(resolve => setImmediate(resolve));
-  // Runs the newest timer not run yet with this delay.
   const fire = async ms => { const timer = timers.filter(t => t.ms === ms && !t.done).at(-1); assert.ok(timer, `a ${ms} ms timer is waiting`); timer.done = true; await timer.fn(); await flush(); };
-  // The watchdog shows the screen and starts its 10 s countdown before the original script has failed.
   await fire(8000);
   assert.equal(boot.shown, 1);
   for (let i = 0; i < 3; i++) await fire(1000);
-  // Now the original script fails and a retry is planned in 1 s.
   fail({ tagName: 'SCRIPT', src: 'http://rex.test/chat.js', type: 'module' });
   const retry = timers.at(-1); retry.done = true; assert.equal(retry.ms, 1000);
   await fire(1000);
@@ -81,14 +76,12 @@ test('a script that fails after the countdown started pauses it, and nothing rel
   retry.fn();
   for (let i = 0; i < 40; i++) await fire(500);
   assert.equal(reloads.count, 0, 'no reload while the retried script is loading');
-  // The retried script loads but the page still did not start: the countdown carries on and reloads.
   added[0].onload();
   await fire(500);
   for (let i = 0; i < 12 && !reloads.count; i++) await fire(1000);
   assert.equal(reloads.count, 1, 'reloads only after the retry has finished');
 });
 
-// The open page's watch (every 4 s): what the phone shows when /api/auth answers the way the relay and the desk do.
 function watchOpenPage(answer) {
   const intervals = [], covers = [], asked = [], location = { origin: 'http://rex.test', href: 'http://rex.test/', reloads: 0, reload() { this.reloads++; } };
   const noop = () => {};
@@ -106,7 +99,7 @@ function watchOpenPage(answer) {
 }
 
 test('a phone signed out over the relay shows a signed-out screen with a Sign in button, not "server stopped"', async () => {
-  // desk.rexdesk.dev answers a signed-out phone with a redirect to the sign-in site; not followed, the browser sees it as opaque.
+  // desk.rexdesk.dev answers a signed-out phone with a redirect that is not followed, so the browser sees it as opaque.
   const page = watchOpenPage(() => ({ ok: false, status: 0, type: 'opaqueredirect' }));
   await page.tick();
   assert.equal(page.asked[0].redirect, 'manual', 'the sign-in redirect is not followed to another site');

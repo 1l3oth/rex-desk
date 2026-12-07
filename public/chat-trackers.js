@@ -1,7 +1,5 @@
 import { askConfirm } from './confirm.js';
 import { t } from './i18n.js';
-// Flow and Morningmate connections, edited inside Settings → Connectors (they used to live on the old /classic page).
-// The cards are a working copy kept in state.trackers, so loading projects or adding a person never loses what was typed.
 const TYPES = { morningmate: [t('Morningmate')], flow: [t('Flow')] };
 const FILTERS = [['active', t('Request and In progress')], ['unfinished', t('All unfinished (includes review and hold)')], ['all', t('All statuses')]];
 const accounts = value => [...new Set(String(value || '').split(/[,;\n]/).map(item => item.trim()).filter(Boolean))];
@@ -11,7 +9,6 @@ export function trackerDraft(ui, cfg = ui.snap.config) {
   return (cfg?.sources || []).filter(isTracker).map(source => ({ ...source, projectIds: [...(source.projectIds || [])], statusMap: { ...(source.statusMap || {}) }, apiKey: source.apiKey || '' }));
 }
 
-// Copy what is typed in the cards into the working copy, so a redraw keeps it.
 export function readTrackers(back, state) {
   for (const source of state.trackers || []) {
     const value = key => back.querySelector(`[name="tr.${source.id}.${key}"]`);
@@ -24,7 +21,6 @@ export function readTrackers(back, state) {
   }
 }
 
-// The projects and people of a connection: the ones loaded just now in this Settings window, else the last ones the page has.
 const directoryOf = (ui, state, id) => state.directories?.[id] || (ui.snap?.directories || []).find(item => item.sourceId === id);
 
 export function trackersHtml({ ui, esc }, state, cfg = ui.snap.config) {
@@ -53,16 +49,13 @@ export function trackersHtml({ ui, esc }, state, cfg = ui.snap.config) {
       <details><summary class="muted">${t`Status names in the task app`}</summary><p class="muted">${t`The status to set in the task app when work starts, goes to review and is done. Empty leaves the task app as it is.`}</p><div class="st-row">${['working', 'review', 'done'].map(phase => `<label class="st-field"><span>${phase[0].toUpperCase()}${phase.slice(1)}</span><input name="tr.${id}.status.${phase}" value="${esc(source.statusMap?.[phase] || '')}" spellcheck="false"></label>`).join('')}</div></details>
       <button type="button" class="btn small quiet danger" data-tr-remove="${id}">${t`Remove this connection`}</button></details>`;
   };
-  // The cards only; Settings, Connectors adds a new one from its picker (data-tr-add) and puts these under Task trackers.
   return (state.trackers || []).map(card).join('');
 }
 
-// The sources list to save: Orbit sources as they are, plus the edited Flow and Morningmate cards.
 export function trackerSources(ui, state, cfg = ui.snap.config) {
   return [...(cfg?.sources || []).filter(source => !isTracker(source)), ...(state.trackers || []).map(source => ({ ...source, projectIds: source.projectIds.map(String) }))];
 }
 
-// Clicks inside the cards. Returns true when it handled the click.
 export async function trackerClick({ ui, api, toast, refresh }, state, target, back, draw) {
   const hit = name => target.closest(`[data-${name}]`);
   if (hit('tr-add')) {
@@ -86,8 +79,7 @@ export async function trackerClick({ ui, api, toast, refresh }, state, target, b
     try {
       const result = await api(agent ? '/sources/setup-agent' : '/sources/connect', { method: 'POST', data: agent ? { source, provider: 'claude' } : source });
       Object.assign(source, { hasKey: result.source.hasKey, apiKey: '', clearKey: false });
-      // Keep the projects and people the server just loaded on the card: a page refresh already on its way carries the state from
-      // before, and the card stayed on 'Load the projects'.
+      // A refresh already on its way carries the old state, and the card stayed on 'Load the projects'.
       if (result.directory) (state.directories ||= {})[id] = result.directory;
       await refresh();
       const directory = directoryOf(ui, state, id);
@@ -99,7 +91,6 @@ export async function trackerClick({ ui, api, toast, refresh }, state, target, b
   return false;
 }
 
-// Typing in the search box filters the projects; picking a person adds them.
 export function trackerInput(back, state, event, draw) {
   const search = event.target.dataset?.trSearch;
   if (search) { const query = event.target.value.trim().toLowerCase(); for (const row of back.querySelectorAll(`[data-tr-card="${search}"] .st-tr-project`)) row.hidden = Boolean(query) && !row.dataset.trName.includes(query) && !row.textContent.toLowerCase().includes(query); return true; }
@@ -107,7 +98,7 @@ export function trackerInput(back, state, event, draw) {
   if (personFor && event.type === 'change' && event.target.value.trim()) {
     readTrackers(back, state); const source = state.trackers.find(item => item.id === personFor);
     source.userId = [...accounts(source.userId), event.target.value.trim()].join(', '); state.openTracker = personFor;
-    // A change can fire while the box loses focus; redrawing inside that blur breaks the page, so redraw just after it.
+    // A change can fire as the box loses focus; redrawing inside that blur breaks the page, so redraw just after.
     setTimeout(draw); return true;
   }
   return false;

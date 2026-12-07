@@ -1,11 +1,7 @@
 import { t } from './i18n.js';
-// Shadow Clone screens (L199, mockup v4): an agent with clones shows its name and one row of small pictures (the agent first,
-// then each clone) with a spinning ring while working, a click opens that chat; the Shadow Clone switch on a playbook, with a
-// one-time guide; and a strip on top of a clone's chat. The engine is src/shadow-clone.js.
 
 export const clonesOf = (snap, agentId) => (snap?.specialists || []).filter(item => item.shadowOf === agentId);
-// The /clone entry of the slash menu, only in an agent's own chat (Rex Agent and rooms cannot be cloned). Choosing it puts
-// "/clone " in the box for the task numbers, so it never starts clones by itself. Hidden while Shadow Clone is off in Settings.
+// Only in an agent's own chat (Rex Agent and rooms cannot be cloned); never starts clones by itself.
 export function cloneSlash(snap, view, put) {
   if (view?.type !== 'run' || snap?.config?.shadowClone === false) return null;
   const run = (snap?.runs || []).find(item => item.id === view.id);
@@ -15,17 +11,13 @@ export function cloneSlash(snap, view, put) {
 const working = agent => ['busy', 'replying', 'waiting'].includes(agent?.status?.state);
 const taskOf = (snap, id) => (snap?.tasks || []).find(task => task.id === id) || null;
 
-// The clone that has a task, if any.
 export const cloneOnTask = (snap, taskId) => (snap?.specialists || []).find(item => item.shadowOf && item.shadowTask === taskId) || null;
-// On the Tasks page (list rows and lane cards): the clone's picture and "Clone · <step>"; a click opens its chat.
 export function cloneTagHtml(ctx, task) {
   const clone = cloneOnTask(ctx.ui.snap, task.id); if (!clone) return '';
   const step = ctx.ui.snap.taskSteps?.[task.id]?.[3] || '', label = step ? t`Clone · ${step}` : t('Clone');
   return `<span class="tk-clone${working(clone) ? ' on' : ''}" role="link" tabindex="0" data-open="specialist" data-id="${ctx.esc(clone.id)}" title="${ctx.esc(t`${clone.name}, clone on #${task.taskNumber}`)}">${ctx.avatar({ name: clone.name, agent: clone, size: 'xs' })}<span>${ctx.esc(label)}</span></span>`;
 }
 
-// The sidebar: the agent's own row as always (its picture turns while it works), and under it, joined to its picture by a
-// line like a tree, one row of small pictures, one per clone, each turning while that clone works; a click opens its chat.
 export function cloneTreeHtml(ctx, clones, agentRow) {
   if (!clones.length) return agentRow;
   const { esc, ui } = ctx, open = ui.view?.type === 'specialist' || ui.view?.type === 'run' ? ui.view.id : '';
@@ -34,14 +26,10 @@ export function cloneTreeHtml(ctx, clones, agentRow) {
   return `<div class="cl-tree">${agentRow}<div class="cl-branch" role="group" aria-label="${esc(t`Clones`)}">${clones.map(mini).join('')}</div></div>`;
 }
 
-
-// "Stop all clones", on top of the agent list whenever a clone exists.
 export function cloneStopAllHtml(ctx) {
   const count = (ctx.ui.snap?.specialists || []).filter(item => item.shadowOf).length; if (!count) return '';
   return `<div class="cl-stopall"><span>${ctx.esc(count === 1 ? t`1 clone` : t`${count} clones`)}</span><button type="button" class="btn small danger" data-shadow-stopall>${t`Stop all clones`}</button></div>`;
 }
-// On top of an agent's own chat: each of its clones, live (task, step, working or not, last action, changed files), with
-// Open and Kill (the agent takes the task over from where the clone was).
 const views = new Map();
 function loadView(ctx, agentId) {
   const seen = views.get(agentId); if (seen && Date.now() - seen.at < 3000) return seen.data;
@@ -63,7 +51,6 @@ function clonePanelHtml(ctx, agent) {
   return `<div class="sc-panel"><div class="sc-panel-h"><b>${esc(t`Clones of ${agent.name}`)}</b><button type="button" class="btn small danger" data-shadow-stopall="${esc(agent.id)}">${t`Stop all clones`}</button></div><ul>${mine.map(row).join('')}</ul></div>`;
 }
 
-// The strip on top of a clone's chat: whose clone, which task, and handing the task back to the agent.
 export function cloneStripHtml(ctx, run) {
   const { esc, ui } = ctx, me = (ui.snap?.specialists || []).find(item => item.id === run?.specialistId);
   if (me && !me.shadowOf && !run.roomOf) return clonePanelHtml(ctx, me);
@@ -76,7 +63,6 @@ export function cloneStripHtml(ctx, run) {
   return `<div class="sc-strip"><span class="sc-who">${esc(t`Clone of ${parent?.name || me.name}`)}</span><span class="sc-what">${what}</span>${back}${kill}</div>`;
 }
 
-// The one-time guide, as a sheet over the page.
 function openGuide(ctx, yes, { first = false } = {}) {
   document.querySelector('.sc-guide-back')?.remove();
   const back = document.createElement('div'); back.className = 'dialog-back sc-guide-back';

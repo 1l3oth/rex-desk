@@ -7,8 +7,7 @@ import { configSecrets, shortKey, KEY_FLOOR, KEY_TOO_SHORT } from '../src/mcp-gu
 import { Toolbox, parseInstall } from '../src/toolbox.js';
 import { readValues, catalogItem } from '../src/connector-catalog.js';
 
-// L30: a tool key shorter than 8 characters is refused wherever a key gets in, so a wrong, cut-off or placeholder key is
-// caught at once. The message never shows the key. Ordinary short settings (a port, a region, a username, true) are not keys.
+// A tool key shorter than 8 characters is refused wherever a key gets in; the message never shows the key.
 const tmp = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 
 test('shortKey: 7 characters is refused, 8 is accepted, across every way a key gets in', () => {
@@ -40,12 +39,10 @@ test('toolsOf refuses a short key however it got saved: it never connects, shows
   const box = new Toolbox({ home: tmp('sk-tools'), mcpConfig: () => ({}), bundled: '' });
   let connects = 0;
   box.connectWith = async () => { connects += 1; return { listTools: async () => ({ tools: [{ name: 'whoami' }] }), close: async () => {} }; };
-  // An old saved (or agent-added, or synced) server whose key is too short.
   const refused = await box.toolsOf('old', { type: 'http', url: 'http://x', headers: { Authorization: 'Bearer abc' } });
   assert.deepEqual(refused, [], 'nothing is listed');
   assert.equal(connects, 0, 'the short key never reaches a connection, so it cannot leak');
   assert.equal(box.failed.get('old').error, KEY_TOO_SHORT);
-  // Pasting a full key in its place connects and clears the reason.
   const tools = await box.toolsOf('old', { type: 'http', url: 'http://x', headers: { Authorization: 'Bearer abcdefgh' } });
   assert.equal(tools.length, 1); assert.equal(connects, 1); assert.equal(box.failed.has('old'), false);
 });

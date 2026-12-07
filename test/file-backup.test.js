@@ -10,7 +10,6 @@ import { temporary } from './helpers.js';
 const API = 'https://accounts.example.invalid', URL_DB = 'libsql://rd-home.example.invalid';
 const reply = (status, data) => ({ status, ok: status >= 200 && status < 300, json: async () => data });
 
-// The account service: the database lookup and the private file folder. getError makes every download answer with that error.
 function service({ files = new Map(), databaseUrl = URL_DB, getError = null } = {}) {
   const calls = [];
   const fetcher = async (url, options = {}) => {
@@ -27,8 +26,6 @@ function service({ files = new Map(), databaseUrl = URL_DB, getError = null } = 
   return { calls, files, fetcher };
 }
 
-// A workspace signed in to its Rex Desk account the way signing in to the app saves it: the account only, no database url,
-// while cloud backup runs on the account's own database (the home computer of the big file download bug).
 function home({ fake, saveUrl = '', rows = [], off = false }) {
   const store = new Store(temporary('files-home'));
   if (off) store.put('backup', 'parts', { id: 'parts', files: false });
@@ -76,7 +73,6 @@ test('a sign-in that changes while the database is looked up never gets the old 
   writeFileSync(path.join(store.media('artifacts'), 'run-1', 'screen-all.png'), 'picture');
   const running = files.backup();
   await new Promise(resolve => setImmediate(resolve));
-  // Another account signs in while the old one's database is being looked up.
   account.save({ token: 'session-2', expiresAt: new Date(Date.now() + 86400000).toISOString(), user: { id: 'u2' } }, { url: '' });
   release();
   const result = await running;
@@ -181,7 +177,6 @@ test('a file that does not come says why: not in the backup, too big, failed, no
   assert.equal(await setup.files.fetchOne(KEY), false);
   assert.equal(setup.files.why(KEY).reason, 'off');
 
-  // A file kept in the database (a backup of the person's own) still comes from there.
   fake = service(); setup = home({ fake, rows: [{ data: '' }] });
   setup.sync.client = { execute: async () => ({ rows: [{ data: setup.store.encryptBytes(Buffer.from('hello')) }] }) };
   assert.equal(await setup.files.fetchOne(KEY), true);

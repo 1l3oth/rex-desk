@@ -1,12 +1,8 @@
 import { t } from './i18n.js';
-// Copy a reply: the copy icon under an agent's message puts its words on the clipboard as plain text, so they paste anywhere.
-// Markdown marks are gone (the message is read from what was drawn, not from its source), and its lines stay as they were.
 const COPY = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.5 10.5h-.5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h6.5a1 1 0 0 1 1 1v.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
 const DONE = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 export const copyButton = (extraClass = '') => `<button type="button" class="copy-reply ${extraClass}" data-copy-reply title="${t`Copy`}" aria-label="${t`Copy this message`}">${COPY}</button>`;
 
-// The words of one drawn reply. Blocks (paragraphs, headings, lists, tables, code) are split by an empty line, lines inside a
-// block by a line break; a list item starts with "- " or its number, a table row has its cells split by tabs.
 function block(node) {
   const tag = node.nodeName;
   if (node.nodeType === 3) return node.textContent;

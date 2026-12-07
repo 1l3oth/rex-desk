@@ -1,8 +1,6 @@
 import { t } from './i18n.js';
 import { updateDeferred } from '/chat-update.js';
 import { windowBar, windowShell } from '/win-bar.js';
-// The glass controls: a slider that changes how see-through Rex Desk is while you drag it, and buttons (and Ctrl+B,
-// Ctrl+.) that slide the list and the side panel away and back. Choices are remembered on this computer.
 const root = document.documentElement;
 const read = (key, fallback) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
 const save = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
@@ -24,8 +22,7 @@ setLevel(level(), false);
 setPane('rail', read('rex-rail-off', '') === '1', false);
 setPane('side', read('rex-side-off', '') === '1', false);
 
-// Settings > General: the Glass control, next to the theme picker. One slider and three presets change the whole app
-// live while you drag; the choice is remembered on this computer. Dragging changes one CSS variable and nothing else.
+// Dragging changes one CSS variable and nothing else.
 export function glassSlider() {
   const value = level();
   return `<div class="st-glass" data-glass-box>
@@ -50,8 +47,6 @@ document.addEventListener('keydown', event => {
   if (event.key.toLowerCase() === 'b') { event.preventDefault(); setPane('rail', !paneOff('rail')); }
   else if (event.key === '.') { event.preventDefault(); setPane('side', !paneOff('side')); }
 });
-// The app redraws its header and list from time to time: keep the buttons' pressed state right, and tell the
-// stylesheet how wide the side panel is so the chat takes exactly that room back.
 let paneQueued = false;
 new MutationObserver(() => { if (paneQueued) return; paneQueued = true; requestAnimationFrame(() => { paneQueued = false; syncPanes(); }); }).observe(document.body, { childList: true, subtree: true });
 let badgeShown = -1;
@@ -60,7 +55,6 @@ function syncBar() {
   const waiting = (snap.notices?.unread || 0) + (snap.interactions || []).filter(item => item.state === 'pending').length;
   if (shell && waiting !== badgeShown) { badgeShown = waiting; window.open(`https://rexdesk.window/badge?n=${waiting}`, '_blank'); }
   const working = (snap.specialists || []).filter(agent => ['busy', 'replying'].includes(agent.status?.state)).length + ((snap.runs || []).some(run => run.role === 'coordinator' && run.main && ['starting', 'running', 'queued', 'verifying'].includes(run.state)) ? 1 : 0);
-  // An update put off with Later waits here as a small button; pressing it opens the card again.
   const update = document.querySelector('.win-update'), deferred = updateDeferred(snap.update) && !document.getElementById('update-card') ? updateDeferred(snap.update) : '';
   if (update) { update.hidden = !deferred; const title = deferred ? t`Rex Desk ${deferred} is ${snap.update?.ready ? 'ready to install' : 'downloading'}` : ''; if (update.title !== title) update.title = title; }
   const pill = document.querySelector('.win-working'); if (pill) { pill.hidden = !working; const text = t`${working} working`; if (pill.lastElementChild.textContent !== text) pill.lastElementChild.textContent = text; }
@@ -73,8 +67,6 @@ function syncPanes() {
   if (side && !paneOff('side')) { const width = `${side.offsetWidth}px`; if (root.style.getPropertyValue('--side-w') !== width) root.style.setProperty('--side-w', width); }
 }
 
-// The desktop app's own window bar (win-bar.js): search on the left after the name, the centre left free for the island,
-// update, working and notifications on the right.
 const shell = windowShell();
 if (shell === 'windows' || shell === 'macos') {
   const mac = shell === 'macos', key = mac ? '⌘ K' : t('Ctrl K');
@@ -85,7 +77,6 @@ if (shell === 'windows' || shell === 'macos') {
   windowBar(middle);
 }
 
-// Each theme's own layer behind the app: Cyberpunk's grid, Gojo's stars and ring, Crayon's doodles, Sakura's petals.
 // Crayon also needs a small SVG filter that makes lines look drawn by hand.
 const fx = document.createElement('div'); fx.className = 'skin-fx'; fx.setAttribute('aria-hidden', 'true');
 document.body.prepend(fx);
@@ -93,13 +84,12 @@ const rough = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
 rough.setAttribute('width', '0'); rough.setAttribute('height', '0'); rough.setAttribute('aria-hidden', 'true');
 rough.innerHTML = '<filter id="crayon-rough"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="4"/></filter>';
 document.body.append(rough);
-let waterfest = null; // the Water Festival 3D scene, mounted only while that theme is on
+let waterfest = null;
 function dressSkin() {
   if (waterfest) { waterfest.dispose?.(); waterfest = null; }
   fx.replaceChildren();
   const skin = root.dataset.skin, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // Water Festival: a Three.js night on the Tonle Sap behind the app. It handles its own pausing and still frame,
-  // so it mounts even with reduced motion (it just holds one frame).
+  // Water Festival handles its own pausing and still frame, so it mounts even with reduced motion.
   if (skin === 'waterfest') {
     const canvas = document.createElement('canvas'); canvas.className = 'wf-canvas'; canvas.setAttribute('aria-hidden', 'true');
     fx.append(canvas);
@@ -121,8 +111,6 @@ function dressSkin() {
 dressSkin();
 new MutationObserver(dressSkin).observe(root, { attributes: true, attributeFilter: ['data-skin'] });
 
-
-// Settings > General > Look: picking a theme changes the app at once.
 const paintSwatches = () => { for (const button of document.querySelectorAll('.st-skin:not([data-painted])')) { button.dataset.painted = '1'; button.style.setProperty('--a', button.dataset.a); button.style.setProperty('--b', button.dataset.b); button.style.setProperty('--base', button.dataset.base); } };
 const onceAFrame = fn => { let queued = false; return () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; fn(); }); }; };
 new MutationObserver(onceAFrame(paintSwatches)).observe(document.body, { childList: true, subtree: true });
@@ -135,8 +123,6 @@ document.addEventListener('click', event => {
 const rest = () => root.classList.toggle('fx-rest', document.hidden);
 document.addEventListener('visibilitychange', rest); rest();
 
-
-// Warm countdowns in the list tick once a second in place: only their text changes, nothing is drawn again.
 const tickWarm = () => {
   for (const item of document.querySelectorAll('.item[data-warm]')) {
     const left = Math.round((new Date(item.dataset.warm).getTime() - Date.now()) / 1000), sub = item.querySelector('.sub');

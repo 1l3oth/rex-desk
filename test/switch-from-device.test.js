@@ -8,7 +8,6 @@ import { temporary } from './helpers.js';
 
 const waitFor = async predicate => { for (let attempt = 0; attempt < 240; attempt++) { if (predicate()) return; await new Promise(resolve => setTimeout(resolve, 25)); } throw new Error('timed out'); };
 
-// Two computers of one person that only share the cloud database (no direct network).
 function computers() {
   const make = name => {
     const projects = temporary(`${name}-projects`), directory = path.join(projects, 'shop');
@@ -41,12 +40,10 @@ test('a model, effort and mode picked on another computer reach the agent\'s nex
   assert.deepEqual([turn.model, turn.effort, turn.permissionMode], ['claude-haiku-5-5', 'low', 'plan'], 'the agent ran the turn on what was picked on the other computer');
   await waitFor(idle);
 
-  // The other computer's copy of the chat now names the new values, so its pickers show them.
   a.desk.peers.copyChat(runId); carry(a, b, ['chatcopy']);
   const shown = b.desk.snapshot().runs.find(run => run.id === runId);
   assert.deepEqual([shown.model, shown.effort, shown.permissionMode], ['claude-haiku-5-5', 'low', 'plan']);
 
-  // The next turn keeps them without picking again.
   await b.desk.peers.chatAction(b.desk.peers.chatCopy(runId), 'resume', { prompt: 'And again' });
   carry(b, a, ['peercmd']);
   await waitFor(() => a.turns.some(item => /And again/.test(item.prompt)));

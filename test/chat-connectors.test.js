@@ -383,7 +383,6 @@ test('connectorsClick shows revocation failure warning and Google permissions li
     assert.match(kmHtml, /ដកសិទ្ធិចូលប្រើក្នុងការកំណត់គណនីរបស់អ្នក:/);
     assert.match(kmHtml, /https:\/\/myaccount\.google\.com\/permissions/);
 
-    // Subsequent sign-out with revocation: 'revoked' clears the failure note.
     useLanguage('en');
     const okCtx = {
       api: async route => (route === '/mcp-sign-in/sign-out'

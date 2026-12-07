@@ -1,6 +1,3 @@
-// A bot given a job by a manager (desk_team_task with a taskId) moves its own job's card: desk_step and status changes work on
-// the handed task without the bot taking it first. And a tracker task is found by its short link code ("2OLx") or the start of
-// a long tracker id, so a handoff linked that way gets its card. Real sessions and real tools, as in task-order.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -51,8 +48,6 @@ test('a bot handed a job by a manager moves its own card with desk_step and send
     const given = await w.call(w.boss, 'desk_team_task', { agent: 'Builder', task: 'Fix the checkout bug', taskId: card.taskNumber });
     assert.equal(given.data.state, 'working');
     const bot = w.session('Builder');
-    // The manager also sends the same card to a reviewer while the bot still works: the card's one current agent is now the
-    // reviewer, so the bot's own chat pick is gone. Its job still runs, and the card must still be its to move.
     assert.equal((await w.call(w.boss, 'desk_team_task', { agent: 'Peer', task: 'Review the checkout fix', taskId: card.taskNumber })).data.state, 'working');
     assert.equal(w.store.get('task', card.id).chatWork.agentId, w.agents.Peer.id);
 
@@ -64,7 +59,6 @@ test('a bot handed a job by a manager moves its own card with desk_step and send
     const review = await w.call(bot, 'desk_update_task', { taskId: card.taskNumber, status: 'in_review' });
     assert.ok(!review.error, `status change was refused: ${review.error}`);
     assert.equal(review.data.status, 'in_review');
-    // In review, the job's card still moves by its worker (the job is still running).
     assert.equal((await w.call(bot, 'desk_step', {})).data.to, 'Build');
   } finally { await w.done(); }
 });

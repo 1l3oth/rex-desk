@@ -1,9 +1,7 @@
 import { t } from './i18n.js';
-// What an agent is doing, shown as short lines between its messages. Consecutive steps fold into one group that stays open while the agent works.
 const clip = (value, size = 70) => { const text = String(value ?? '').replace(/\s+/g, ' ').trim(); return text.length > size ? `${text.slice(0, size - 1)}…` : text; };
 const base = value => String(value || '').split(/[\\/]/).filter(Boolean).slice(-2).join('/');
 
-// A plain-words line for one tool call. Unknown tools still get a readable line.
 export function toolLine(item) {
   const input = item.input || {}, tool = item.tool || 'a tool';
   const known = {
@@ -25,7 +23,6 @@ export function toolLine(item) {
   return (known[tool] || (() => t`Uses ${tool.replaceAll('_', ' ')}`))();
 }
 
-// `openKeys` remembers which groups the reader opened or closed, so a refresh does not undo that.
 export function stepsHtml(group, { esc, hhmm, live, openKeys, specialists, link }) {
   const key = String(group[0].at), last = group.at(-1);
   const state = openKeys.get(key), open = state === undefined ? live : state;
@@ -42,11 +39,7 @@ export function stepsHtml(group, { esc, hhmm, live, openKeys, specialists, link 
   return `<details class="steps" data-steps="${esc(key)}" ${open ? 'open' : ''}><summary><span class="count">${word}</span><span class="latest">${esc(toolLine(last))}</span></summary><ul>${lines}</ul></details>`;
 }
 
-// The terminal panel beside the chat: every shell command the agent ran, with its output.
 export const terminalItems = items => items.filter(item => item.role === 'tool' && (item.tool === 'Bash' || item.tool === 'PowerShell') && item.id);
-// One thin line per command: whether it passed, what it did in plain words (the agent's own description of the command),
-// and how long it took. A line opens to show the command and the output that matters; a failed one opens by itself.
-// Steps are grouped by the reply they belong to. In a group chat each line starts with the face of the agent who ran it.
 const openTerm = new Set(), closedTerm = new Set();
 const NOISE = /^(Shell cwd was reset to .*|\[This command modified .*)$/;
 const took = (from, to) => { const seconds = Math.max(0, Math.round((new Date(to) - new Date(from)) / 1000)); return !to || Number.isNaN(seconds) ? '' : seconds < 60 ? t`${seconds}s` : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; };
@@ -58,8 +51,6 @@ export function terminalHtml(entries, { esc, hhmm, who = null }) {
   const line = item => {
     const out = item.output, state = out ? (out.failed ? 'bad' : 'ok') : 'run', said = clip(item.input?.description || toolLine(item).replace(/^Runs /, ''), 90);
     const lines = String(out?.text || '').split(/\r?\n/).filter(text => text.trim() && !NOISE.test(text.trim())), shown = lines.slice(-6);
-    // A running command opens by itself so its output is seen live; it collapses on its own once it finishes (a plain
-    // "done" is closed), while a failed one stays open. The reader's own open/close always wins over this.
     const open = closedTerm.has(item.id) ? false : openTerm.has(item.id) || state === 'bad' || state === 'run';
     const face = who ? who(item) : '';
     // "fail 0" and "0 failed" are good news.
@@ -71,12 +62,10 @@ export function terminalHtml(entries, { esc, hhmm, who = null }) {
         <div class="tl-links">${lines.length > shown.length ? `<button type="button" class="linkish" data-term-all="${esc(item.id)}">${t`Show all ${lines.length} lines`}</button>` : ''}<button type="button" class="linkish" data-term-copy="${esc(item.id)}">${t`Copy`}</button></div>
         <pre class="tl-full" hidden>${esc(lines.join('\n'))}</pre></div></details>`;
   };
-  // Newest first: the latest turn sits at the top of the panel, and inside each turn the most recent command is on top.
   const body = groups.slice().reverse().map(group => `<div class="tl-turn">${(group.items.length === 1 ? t`${esc(hhmm(new Date(group.start).toISOString()))} · ${group.items.length} step` : t`${esc(hhmm(new Date(group.start).toISOString()))} · ${group.items.length} steps`)}</div>${group.items.slice().reverse().map(line).join('')}`).join('');
   const bar = `<div class="tl-bar" role="toolbar" aria-label="${t`Show`}"><button type="button" class="on" data-term-show="all">${t`All`}</button><button type="button" data-term-show="run">${t`Running${running ? ` <b>${running}</b>` : ''}`}</button><button type="button" data-term-show="bad">${t`Failed${failed ? ` <b class="bad">${failed}</b>` : ''}`}</button><label class="tl-find"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="${t`Search`}" aria-label="${t`Search commands and output`}" data-term-find></label></div>`;
   return `<div class="side-head"><strong>${t`Terminal`}</strong><span class="muted">${(entries.length === 1 ? t`${entries.length} command` : t`${entries.length} commands`)}</span><span class="spacer"></span><button type="button" class="btn small" data-action="term-close" aria-label="${t`Close the terminal panel`}">${t`Close`}</button></div>${bar}<div class="side-body tl-list" id="side-body">${body || `<p class="tl-none">${t`No commands yet.`}</p>`}</div>`;
 }
-// Filter and search the terminal in place: nothing is drawn again.
 const termFilter = { show: 'all', words: '' };
 const applyTerm = root => { for (const entry of (root || document).querySelectorAll('details.tl')) entry.hidden = (termFilter.show !== 'all' && entry.dataset.state !== termFilter.show) || (termFilter.words && !entry.dataset.find.includes(termFilter.words)); };
 document.addEventListener('click', event => {
@@ -91,8 +80,6 @@ document.addEventListener('input', event => { if (!event.target.matches?.('[data
 let termQueued = false;
 new MutationObserver(() => { if (termQueued || (termFilter.show === 'all' && !termFilter.words)) return; termQueued = true; requestAnimationFrame(() => { termQueued = false; applyTerm(); }); }).observe(document.documentElement, { childList: true, subtree: true });
 
-// A file change the agent made: the file, +added −removed, and the changed lines when opened.
-// Which ones the reader opened is remembered, so the next redraw of the chat does not close them again.
 const openChanges = new Set();
 const changeKey = change => [change.file, change.added, change.removed, change.created ? 1 : 0, (change.diff || []).length].join('|');
 document.addEventListener('toggle', event => { const box = event.target; if (!box.matches?.('details.dfile')) return; if (box.open) openChanges.add(box.dataset.dfile); else openChanges.delete(box.dataset.dfile); }, true);

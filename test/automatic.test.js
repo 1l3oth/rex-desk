@@ -131,10 +131,9 @@ test('a new run gets an English branch name that describes the QA issue, or the 
   assert.match(request.body.messages[1].content, /업무 매니저/);
 
   const { original } = await repository();
-  // Without a key the signed-in Claude Code names it; when that fails too, the tracker number.
   const cli = answer => (command, args, options, callback) => { assert.ok(args.includes('haiku') && args.at(-1).includes('업무 매니저')); callback(answer ? null : new Error('not signed in'), answer); };
   for (const [key, expected, namingCommand] of [['or-key', 'rex-desk/fix/project-view-names-ignore-language'], ['', 'rex-desk/fix/views-keep-english-names', cli('{"type":"fix","name":"views keep english names"}')], ['', 'rex-desk/fix/issue-38464', cli('')]]) {
-    const store = new Store(path.join(temporary('naming'), 'data')); // its own worktrees folder beside it
+    const store = new Store(path.join(temporary('naming'), 'data'));
     store.saveConfig({ ...defaults, repositories: [{ id: 'repo', name: 'repo', path: original, baseBranch: 'develop', targetBranch: 'develop' }] }); if (key) store.put('secret', 'openrouter', store.encrypt(key));
     store.put('task', 'task-1', { id: 'task-1', title: '업무 매니저 > 프로젝트 생성 > 업무 탭 뷰명 영어·한국어 표시', taskNumber: '38464', externalId: '1076020', source: 'morningmate', active: true, createdAt: now() });
     const desk = new Desk(store, { root: temporary('naming-root'), runnerFactory: idle, namingFetcher: fetcher, namingCommand });

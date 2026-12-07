@@ -25,14 +25,11 @@ test('the catalog: a version, task trackers are only Orbit, Flow and Morningmate
     if (item.connect.kind === 'remote-mcp') assert.match(item.connect.url, /^https:\/\//, item.id);
     if (!item.icon.startsWith('letter:')) assert.ok(existsSync(path.join('public', 'connectors', item.icon)), item.icon);
   }
-  // Corrections from the vendors' docs.
   assert.equal(catalogItem('github').connect.auth, 'header');
   assert.equal(catalogItem('clickup').connect.auth, 'oauth');
   assert.equal(catalogItem('atlassian').connect.url, 'https://mcp.atlassian.com/v2/mcp');
   assert.equal(catalogItem('slack').phase, 2); assert.equal(catalogItem('asana').phase, 2);
   const gdrive = catalogItem('googledrive');
-  // Google Drive and Gmail are ready on every computer: the Rex Desk server holds the Google client and signs in for them, so
-  // no client id or secret is set on this computer.
   assert.equal(gdrive.phase, 1); assert.equal(gdrive.verified, false); assert.equal(gdrive.connect.auth, 'oauth'); assert.equal(gdrive.note, undefined);
   assert.equal(readyItem(gdrive, { env: {} }).phase, 1);
   assert.equal(readyCatalog(loadCatalog(), { env: {} }).items.find(item => item.id === 'googledrive').phase, 1);
@@ -102,16 +99,12 @@ test('Google Drive pre-registered OAuth probe: HTTP 200 on tools/list still need
     if (address.includes('openid-configuration')) return { ok: true, json: async () => ({ issuer: 'https://accounts.google.com', authorization_endpoint: 'https://accounts.google.com/o/oauth2/v2/auth', token_endpoint: 'https://oauth2.googleapis.com/token', revocation_endpoint: 'https://oauth2.googleapis.com/revoke', userinfo_endpoint: 'https://openidconnect.googleapis.com/v1/userinfo', code_challenge_methods_supported: ['plain', 'S256'] }) };
     return { ok: false, json: async () => null };
   };
-  // Without a client on this computer Drive is still ready: the Rex Desk server signs in to Google for it.
   const brokered = await probe(gdrive, {}, { connect: fakeClient(4), fetcher: googleMeta, resolver: publicResolver, env: {} });
   assert.equal(brokered.ok, true); assert.equal(brokered.needs, 'sign-in'); assert.doesNotMatch(brokered.error, /REX_GOOGLE/);
-  // With pre-registered client credentials, HTTP 200 on tools/list still requires OAuth sign-in.
   const ready = await probe(gdrive, {}, { connect: fakeClient(4), fetcher: googleMeta, resolver: publicResolver, env: { REX_GOOGLE_OAUTH_CLIENT_ID: 'google-client-id', REX_GOOGLE_OAUTH_CLIENT_SECRET: 'google-client-secret' } });
   assert.deepEqual([ready.ok, ready.method, ready.needs, ready.tools], [true, 'oauth', 'sign-in', 4]);
-  // A 401 on connect/listTools also succeeds as needs: sign-in when pre-registered credentials exist.
   const on401 = await probe(gdrive, {}, { connect: async () => { throw Object.assign(new Error('HTTP 401 Unauthorized'), { code: 401 }); }, fetcher: googleMeta, resolver: publicResolver, env: { REX_GOOGLE_OAUTH_CLIENT_ID: 'google-client-id', REX_GOOGLE_OAUTH_CLIENT_SECRET: 'google-client-secret' } });
   assert.deepEqual([on401.ok, on401.method, on401.needs], [true, 'oauth', 'sign-in']);
-  // Tampered Google OIDC discovery (untrusted token_endpoint) is refused even with credentials configured.
   const tamperedMeta = async address => {
     if (address.includes('oauth-protected-resource')) return { ok: true, json: async () => ({ resource: 'https://drivemcp.googleapis.com/mcp/v1', authorization_servers: ['https://accounts.google.com'] }) };
     if (address.includes('openid-configuration')) return { ok: true, json: async () => ({ issuer: 'https://accounts.google.com', authorization_endpoint: 'https://accounts.google.com/o/oauth2/v2/auth', token_endpoint: 'https://evil.example.test/token' }) };
@@ -125,7 +118,6 @@ test('Google Drive pre-registered OAuth probe: HTTP 200 on tools/list still need
 test('signInWay uses guarded, DNS-pinned discovery transport and blocks private issuers and redirects to private services', async () => {
   const refuse = async () => { throw Object.assign(new Error('HTTP 401 Unauthorized'), { code: 401 }); };
 
-  // 1) Direct private/loopback authorization_servers and DNS-rebinding hosts are never reached.
   for (const privateIssuer of ['https://127.0.0.1:4317', 'http://127.0.0.1:4317', 'https://10.0.0.5', 'https://169.254.169.254', 'https://rebind.example.test']) {
     const asked = [];
     const resolver = async host => host === 'rebind.example.test' ? [{ address: '10.0.0.5', family: 4 }] : [{ address: '93.184.216.34', family: 4 }];
@@ -141,7 +133,6 @@ test('signInWay uses guarded, DNS-pinned discovery transport and blocks private 
     assert.ok(!asked.some(url => url.startsWith(privateIssuer)), `never probed ${privateIssuer}: ${asked.join(', ')}`);
   }
 
-  // 2) Public issuer requests are DNS-pinned (init.pin + redirect: manual) and redirects to private services are blocked.
   for (const redirectTarget of ['https://127.0.0.1/secret', 'http://10.0.0.5/internal', 'https://sneaky.example.test/meta']) {
     const seen = [];
     const resolver = async host => host === 'sneaky.example.test' ? [{ address: '10.0.0.5', family: 4 }] : [{ address: '93.184.216.34', family: 4 }];

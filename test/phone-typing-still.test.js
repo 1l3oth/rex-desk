@@ -5,9 +5,6 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 
-// On a phone the chat redrew itself from nothing while the person typed: each live update fetched the chat's messages and
-// drew the whole stage again (0.0.146), so the message box was replaced, the keyboard closed and the caret jumped. Typing
-// while an agent replies must leave the box and the messages on screen alone; only new messages are added.
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
@@ -29,7 +26,6 @@ test('typing on a phone while an agent replies keeps the message box and the mes
     await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
     await page.waitForSelector('#draft', { timeout: 15000 });
     await page.waitForFunction(() => document.querySelector('#feed-inner')?.textContent.includes('Looking at it now.'), null, { timeout: 15000 });
-    // The relay is slow: a chat's messages take a moment to come back, as they do through api.rexdesk.dev.
     await page.route('**/api/runs/chat/messages*', async route => { await new Promise(resolve => setTimeout(resolve, 700)); await route.continue(); });
     await page.waitForTimeout(1500);
     await page.evaluate(() => {
@@ -39,11 +35,9 @@ test('typing on a phone while an agent replies keeps the message box and the mes
       window.__draft.addEventListener('blur', () => { window.__blur++; });
     });
     await page.locator('#draft').tap();
-    // The agent keeps replying while the person types: a new message every 400 ms.
     let count = 0;
     ticker = setInterval(() => { app.store.event('chat', 'agent-text', { text: `Step ${++count} done.` }, true); }, 400);
     const text = 'This is a long message typed on the phone while the agent replies';
-    // Typed in bursts with short pauses, the way a person types, so live updates land between and during the bursts.
     // Letters go in the way a phone's on-screen keyboard sends them (text input, no hardware key presses).
     for (const word of text.split(' ')) { for (const letter of `${word} `) { await page.keyboard.insertText(letter); await page.waitForTimeout(40); } await page.waitForTimeout(word.length > 4 ? 1400 : 200); }
     clearInterval(ticker); ticker = null;
@@ -65,6 +59,6 @@ test('typing on a phone while an agent replies keeps the message box and the mes
     if (ticker) clearInterval(ticker);
     await browser.close(); await app.close?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ }
+    try { rmSync(dir, { recursive: true, force: true }); } catch { }
   }
 });

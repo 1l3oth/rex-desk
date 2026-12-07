@@ -16,7 +16,6 @@ test('a file, picture or link is pinned in a personal or group chat, shows once,
   assert.deepEqual(desk.pins.list(chat).map(pin => pin.id).sort(), [picture.id, file.id].sort());
   assert.deepEqual(desk.pins.list(`room:${room.id}`).map(pin => pin.name), ['Pricing']);
   assert.ok(desk.snapshot().pins.some(pin => pin.id === link.id), 'the app gets the pins with the rest');
-  // Pins go to the account's other computers, like the chat itself.
   assert.equal(shared('pin', picture.id), true);
   assert.throws(() => desk.pins.add({ chat, kind: 'link', url: 'javascript:alert(1)' }), /cannot be pinned/);
   assert.throws(() => desk.pins.add({ chat, kind: 'link', url: '/artifacts/x/y.png' }), /http/);

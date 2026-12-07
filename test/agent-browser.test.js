@@ -9,7 +9,6 @@ import { temporary } from './helpers.js';
 
 const exe = process.platform === 'win32' ? 'obscura.exe' : 'obscura';
 
-// A pinned build made here: a tar.gz holding the program in a folder, with its real size and sha256.
 function build() {
   const source = temporary('browser-src'), out = temporary('browser-pkg');
   mkdirSync(path.join(source, 'obscura-pkg')); writeFileSync(path.join(source, 'obscura-pkg', exe), 'program');

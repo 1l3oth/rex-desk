@@ -1,9 +1,5 @@
 import { t } from './i18n.js';
-// Voice recording used by the dashboard: the microphone at its own rate, turned into 16 kHz mono WAV,
-// which the speech model reads. It stops by itself after a second and a half of quiet once you have spoken, or after 20 seconds.
-// iPhone (every browser there runs on WebKit) starts an audio context paused unless it is made, or resumed, inside the
-// tap itself. openMicrophone is the first thing a tap calls, before any await, so the context is made and unlocked
-// here and handed to startRecorder; made later, after the microphone answers, it stayed paused and heard nothing.
+// iPhone starts an audio context paused unless it is made inside the tap itself, so openMicrophone runs first, before any await.
 let primed = null;
 const AudioContextClass = () => window.AudioContext || window.webkitAudioContext;
 export async function openMicrophone() {
@@ -13,9 +9,7 @@ export async function openMicrophone() {
   await unlocking;
   return stream;
 }
-// The microphone that works, not whichever one the browser lists first: a virtual one (the iVCam phone camera's, say) can
-// come first and is muted, so nothing was ever heard. The one that worked last time is tried first, then the computer's
-// default, then the others, skipping any that open muted. The one that works is remembered.
+// Not the first mic listed: a virtual one (iVCam) can come first and is muted. Last good one first, then default, then others.
 const MIC = 'rex-desk-mic';
 const remembered = () => { try { return localStorage.getItem(MIC) || ''; } catch { return ''; } };
 const open = deviceId => navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, ...(deviceId ? { deviceId: { exact: deviceId } } : {}) } });
@@ -31,7 +25,6 @@ async function workingMicrophone() {
   for (const deviceId of [remembered(), 'default']) { if (deviceId) { const stream = await attempt(deviceId); if (stream) return stream; } }
   // Device names are only listed once the page may use the microphone, so this comes after a first open.
   const inputs = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter(device => device.kind === 'audioinput' && device.deviceId && !['default', 'communications'].includes(device.deviceId));
-  // Real microphones before virtual ones (phone cameras, virtual cables, streaming tools).
   const virtual = device => /ivcam|virtual|cable|voicemeeter|obs|droidcam|vb-audio|camo/i.test(device.label);
   for (const device of [...inputs.filter(item => !virtual(item)), ...inputs.filter(virtual)]) { const stream = await attempt(device.deviceId); if (stream) return stream; }
   // None opened unmuted: the browser's own choice, so the person still gets its error or its silence.
@@ -72,7 +65,6 @@ export function wavFrom(chunks, rate) {
   header.setUint32(24, 16000, true); header.setUint32(28, 32000, true); header.setUint16(32, 2, true); header.setUint16(34, 16, true); text(36, 'data'); header.setUint32(40, samples.byteLength, true);
   return new Blob([header.buffer, samples.buffer], { type: 'audio/wav' });
 }
-// Sends the recording to Rex Desk's on-computer speech model and returns { text, fallback }.
 export async function transcribe(wav, language) {
   const response = await fetch(`/api/voice/transcribe?language=${encodeURIComponent(language)}`, { method: 'POST', headers: { 'Content-Type': 'audio/wav', 'x-rex-desk': '1' }, body: wav });
   const result = await response.json().catch(() => ({}));
@@ -80,8 +72,7 @@ export async function transcribe(wav, language) {
   if (!result.text) throw new Error(t('No words were recognized. Try again a little closer to the microphone.'));
   return result;
 }
-// Why the microphone did not open, in plain words, from the browser's own error name. The name is also logged, so a
-// report says NotAllowedError or NotFoundError instead of "could not use the microphone". device is navigator (tests pass one).
+// The error name is logged too, so a report says NotAllowedError or NotFoundError; device is navigator (tests pass one).
 export const MAC_MIC_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone';
 // A Mac computer, not an iPad (iPadOS says Macintosh too, but has a touch screen).
 const onMac = device => /Macintosh/i.test(device?.userAgent || '') && !(device?.maxTouchPoints > 1);
@@ -90,17 +81,14 @@ export function micProblem(error, device = globalThis.navigator) {
   const name = String(error?.name || 'Error'), detail = String(error?.message || '').trim();
   console.warn(`Microphone: ${name}${detail ? `: ${detail}` : ''}`);
   const windows = /Windows/i.test(device?.userAgent || '');
-  // Mac: macOS itself said no for Rex Desk (Privacy & Security > Microphone). A copy signed ad hoc lost that permission
-  // with every update, and an entry left from an older copy can stay on while macOS no longer matches it.
+  // Mac: macOS itself said no (Privacy & Security > Microphone); an ad hoc signed copy lost it with every update.
   if (blocked(name) && onMac(device)) return t('The Mac blocked the microphone for Rex Desk. Press Open microphone settings and turn Rex Desk on. If Rex Desk is already on, remove it with the minus button, then reopen Rex Desk and press Allow.');
   if (blocked(name)) return windows ? t('Microphone blocked (NotAllowedError). Allow it for Rex Desk, and in Windows Settings > Privacy > Microphone turn on "Let desktop apps access your microphone".') : t('Microphone blocked (NotAllowedError). Allow it for Rex Desk in your browser or system settings, then try again.');
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return t('No microphone found (NotFoundError). Plug one in or pick one in your sound settings, then try again.');
   if (name === 'NotReadableError' || name === 'AbortError') return t('The microphone is busy (NotReadableError). Close other apps using it, like Zoom or Teams, then try again.');
-  // Anything else: the browser's own words, so the real reason shows.
   return detail ? t`Rex Desk could not use the microphone (${name}: ${detail}). Try again.` : t`Rex Desk could not use the microphone (${name}). Try again.`;
 }
-// The button that goes with micProblem's message, or null: on a Mac that blocked the microphone, it opens the Microphone
-// page of Privacy & Security (the desktop app hands the link to macOS).
+// The button for micProblem's message, or null: on a Mac that blocked the mic it opens Privacy & Security > Microphone.
 export function micAction(error, device = globalThis.navigator) {
   return blocked(String(error?.name || '')) && onMac(device) ? { label: t('Open microphone settings'), url: MAC_MIC_SETTINGS } : null;
 }

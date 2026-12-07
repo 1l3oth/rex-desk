@@ -70,7 +70,6 @@ test('A2A on our address: the desk puts up its card with only a key hash, answer
     assert.equal(up.body.keyHash, crypto.createHash('sha256').update(token).digest('hex'));
     assert.ok(!JSON.stringify(up.body).includes(token), 'the key itself never leaves the computer');
     assert.equal(a2aSettings(store).publicCard, 'https://api.test/a2a/abc123abc123/.well-known/agent-card.json');
-    // The answer goes back with the next look in the inbox, which the answer itself starts.
     const answered = () => sent.find(each => each.pathname === '/v1/a2a/inbox' && each.body.replies.length)?.body.replies[0];
     for (let i = 0; i < 100 && !answered(); i++) await new Promise(resolve => setTimeout(resolve, 50));
     assert.equal(answered().id, 'call-1'); assert.equal(answered().body.result.status.state, 'completed');

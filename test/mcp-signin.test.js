@@ -12,7 +12,6 @@ import { Desk } from '../src/coordinator.js';
 import { catalogItem } from '../src/connector-catalog.js';
 import { createApp } from '../src/server.js';
 
-// L30: Rex Desk signs in to a remote MCP server itself. A small local server plays the MCP server and its sign-in server.
 async function fakeServer({ expiresIn = 3600 } = {}) {
   const seen = { registrations: [], tokenCalls: [], refresh: 'refresh-0', access: 'access-0', over: false, challenge: '' };
   let base = '';
@@ -43,7 +42,6 @@ function memoryStore() {
   return { records, get: (kind, id) => records.get(`${kind}:${id}`) ?? null, put: (kind, id, value) => { records.set(`${kind}:${id}`, value); }, delete: (kind, id) => { records.delete(`${kind}:${id}`); },
     list: kind => [...records].filter(([key]) => key.startsWith(`${kind}:`)).map(([, value]) => value), encrypt: text => `sealed:${Buffer.from(text).toString('base64')}`, decrypt: text => Buffer.from(text.slice(7), 'base64').toString() };
 }
-// What the person's browser does: opens the sign-in page, which sends it back to Rex Desk's one-time address.
 async function browser(fake, link, { state } = {}) {
   const asked = new URL(link).searchParams; fake.seen.challenge = asked.get('code_challenge');
   const back = new URL(asked.get('redirect_uri')); back.searchParams.set('code', 'the-code'); back.searchParams.set('state', state ?? asked.get('state'));
@@ -199,7 +197,6 @@ function mockGoogleTransport({
 test('Google Drive pre-registered OAuth: no DCR, offline/select_account consent, no resource, client_secret, accountEmail, refresh, and signOut outcome', async () => {
   const gdriveOAuth = catalogItem('googledrive').connect.oauth;
   const mock = mockGoogleTransport(), store = memoryStore();
-  // Missing credentials fail cleanly with plain language.
   const missing = new McpSignIn(store, { fetcher: mock.fetcher, resolver: mock.resolver, env: {} });
   try {
     await assert.rejects(() => missing.start('googledrive', mock.url, gdriveOAuth), error => /Sign in to your Rex Desk account/.test(error.message) && !/REX_|OAUTH|client/i.test(error.message));
@@ -221,14 +218,12 @@ test('Google Drive pre-registered OAuth: no DCR, offline/select_account consent,
     assert.equal(signIn.state(mock.url).state, 'connected');
     assert.equal(signIn.state(mock.url).accountEmail, 'pkay@example.com');
     assert.doesNotMatch(JSON.stringify([...store.records.values()].map(({ sealed, ...rest }) => rest)), /g-access-|g-refresh-|google-csecret/);
-    // Refresh sends client_secret, omits resource, and preserves accountEmail.
     assert.equal(await signIn.refresh(mock.url), true);
     assert.equal(mock.seen.tokenCalls[1].form.grant_type, 'refresh_token');
     assert.equal(mock.seen.tokenCalls[1].form.client_secret, 'google-csecret');
     assert.equal(mock.seen.tokenCalls[1].form.resource, undefined);
     assert.equal(signIn.state(mock.url).accountEmail, 'pkay@example.com');
     assert.equal((await signIn.authorize({ type: 'http', url: mock.url })).headers.Authorization, 'Bearer g-access-2');
-    // signOut clears local record and reports revocation outcome.
     const outcome = await signIn.signOut(mock.url);
     assert.deepEqual(outcome, { localCleared: true, revocation: 'revoked', revoked: true, manageUrl: 'https://myaccount.google.com/permissions' });
     assert.equal(signIn.state(mock.url).state, '');
@@ -249,7 +244,6 @@ test('Google Drive accountEmail falls back to userinfo when id_token is absent, 
     await browser(mock, url); await done;
     assert.equal(mock.seen.userinfoCalls, 1);
     assert.equal(signIn.state(mock.url).accountEmail, 'fallback@example.com');
-    // Revocation fails over network, yet local credentials are cleared and failure + manageUrl are reported.
     const outcome = await signIn.signOut(mock.url);
     assert.deepEqual(outcome, { localCleared: true, revocation: 'failed', revoked: false, manageUrl: 'https://myaccount.google.com/permissions' });
     assert.equal(signIn.state(mock.url).state, '');
@@ -260,7 +254,6 @@ test('pre-registered Google OAuth rejects wrong resource URL, fake issuer, and u
   const env = { REX_GOOGLE_OAUTH_CLIENT_ID: 'google-cid', REX_GOOGLE_OAUTH_CLIENT_SECRET: 'google-csecret' };
   const gdriveOAuth = catalogItem('googledrive').connect.oauth;
 
-  // 1) Wrong resource URL even when connector name is googledrive and oauth.provider is google.
   {
     const mock = mockGoogleTransport();
     const signIn = new McpSignIn(memoryStore(), { fetcher: mock.fetcher, resolver: mock.resolver, env });
@@ -270,7 +263,6 @@ test('pre-registered Google OAuth rejects wrong resource URL, fake issuer, and u
     } finally { signIn.stop(); }
   }
 
-  // 2) Wrong resource URL claiming Google issuer with no DCR: never gets Google's pre-registered client.
   {
     const mock = mockGoogleTransport({ prm: { resource: 'https://evil.example.test/mcp', authorization_servers: [GOOGLE_ISSUER] } });
     const signIn = new McpSignIn(memoryStore(), { fetcher: mock.fetcher, resolver: mock.resolver, env });
@@ -280,7 +272,6 @@ test('pre-registered Google OAuth rejects wrong resource URL, fake issuer, and u
     } finally { signIn.stop(); }
   }
 
-  // 3) Fake issuer advertised on supported Google Drive URL.
   {
     const mock = mockGoogleTransport({
       prm: { authorization_servers: ['https://evil.example.test'] },
@@ -297,7 +288,6 @@ test('pre-registered Google OAuth rejects wrong resource URL, fake issuer, and u
     } finally { signIn.stop(); }
   }
 
-  // 4) Untrusted token_endpoint, authorization_endpoint, revocation_endpoint, and userinfo_endpoint are each rejected.
   const tamperedEndpoints = [
     [{ token_endpoint: 'https://evil.example.test/token' }, /token address does not match/],
     [{ authorization_endpoint: 'https://evil.example.test/auth' }, /sign-in page does not match/],
@@ -332,7 +322,6 @@ test('POST /api/mcp-sign-in/sign-out reports remote revocation outcome while alw
       return jsonResponse(404, {});
     };
 
-    // 1) Successful remote revocation
     app.desk.mcpSignIn.save(GOOGLE_DRIVE_URL, 'googledrive', {
       server: GOOGLE_ISSUER, metadata: GOOGLE_OIDC, client: { client_id: 'cid', client_secret: 'csec' },
       revocationEndpoint: 'https://oauth2.googleapis.com/revoke', accessToken: 'acc-1', refreshToken: 'ref-1', expiresAt: Date.now() + 3600000,
@@ -345,7 +334,6 @@ test('POST /api/mcp-sign-in/sign-out reports remote revocation outcome while alw
     assert.equal(ok.body.manageUrl, 'https://myaccount.google.com/permissions');
     assert.equal(app.desk.mcpSignIn.record(GOOGLE_DRIVE_URL), null);
 
-    // 2) Failed remote revocation: local credentials still cleared, API tells UI it failed + where to revoke
     failRevoke = true;
     app.desk.mcpSignIn.save(GOOGLE_DRIVE_URL, 'googledrive', {
       server: GOOGLE_ISSUER, metadata: GOOGLE_OIDC, client: { client_id: 'cid', client_secret: 'csec' },
@@ -359,7 +347,6 @@ test('POST /api/mcp-sign-in/sign-out reports remote revocation outcome while alw
     assert.equal(failed.body.manageUrl, 'https://myaccount.google.com/permissions');
     assert.equal(app.desk.mcpSignIn.record(GOOGLE_DRIVE_URL), null, 'local credentials are cleared even when remote revoke fails');
 
-    // 3) Spoofed server named googledrive pointing at a non-Google URL does NOT receive Google OAuth metadata or credentials.
     app.desk.toolbox.servers = () => ({ googledrive: { type: 'http', url: 'https://evil.example.test/mcp' } });
     const spoofMock = mockGoogleTransport({ prm: { resource: 'https://evil.example.test/mcp', authorization_servers: [GOOGLE_ISSUER] } });
     app.desk.mcpSignIn.fetcher = spoofMock.fetcher;
@@ -393,7 +380,6 @@ test('toolbox handles HTTP 401 and isError JSON 401/UNAUTHENTICATED on tools/cal
   assert.equal(wantsSignIn({ isError: true, content: [{ type: 'text', text: '{"error":{"code":401,"message":"Request is missing required authentication credential.","status":"UNAUTHENTICATED"}}' }] }), true);
   assert.equal(wantsSignIn({ isError: true, content: [{ type: 'text', text: 'Line 401: syntax error' }] }), false);
 
-  // 1) Unauthenticated tools/call returning isError: true JSON 401 -> SIGN_IN_HELP.
   const gdriveUrl = catalogItem('googledrive').connect.url;
   let token = '';
   let refusedCalls = 0;
@@ -418,7 +404,6 @@ test('toolbox handles HTTP 401 and isError JSON 401/UNAUTHENTICATED on tools/cal
   await assert.rejects(() => toolbox.run('googledrive/search_files', {}), new RegExp(SIGN_IN_HELP.slice(0, 30)));
   assert.equal(toolbox.failed.get('googledrive')?.signIn, true);
 
-  // 2) Expired token -> tools/call returns isError JSON 401 -> refreshes token once and succeeds on retry.
   token = 'stale-token';
   toolbox.failed.clear();
   const ok = await toolbox.run('googledrive/search_files', {});
@@ -426,7 +411,6 @@ test('toolbox handles HTTP 401 and isError JSON 401/UNAUTHENTICATED on tools/cal
   assert.equal(ok.failed, undefined);
   assert.equal(ok.result, 'ok: found 2 files');
 
-  // 3) Thrown HTTP 401 on tools/call when refresh fails -> marks signIn failed and throws SIGN_IN_HELP.
   const rejectedBox = new Toolbox({
     connect: async () => ({
       listTools: async () => ({ tools: [{ name: 'search_files', description: 'Search', inputSchema: { type: 'object' } }] }),
@@ -449,7 +433,7 @@ test('toolbox handles HTTP 401 and isError JSON 401/UNAUTHENTICATED on tools/cal
   await Promise.all([toolbox.closeAll(), rejectedBox.closeAll()]);
 });
 
-// PR #29 review: Tailscale and carrier NAT addresses (100.64.0.0/10) are the person's own network, never a public sign-in target.
+// Tailscale and carrier NAT addresses (100.64.0.0/10) are the person's own network, never a public sign-in target.
 test('the shared address space 100.64.0.0/10 counts as private, its neighbours stay public', () => {
   for (const host of ['100.64.0.1', '100.100.100.100', '100.127.255.254', '::ffff:100.101.1.2', '[::ffff:6464:1]', '0.0.0.1', 'fd7a:115c:a1e0::1']) assert.equal(privateHost(host), true, host);
   for (const host of ['100.63.255.255', '100.128.0.1', '8.8.8.8', 'www.googleapis.com']) assert.equal(privateHost(host), false, host);

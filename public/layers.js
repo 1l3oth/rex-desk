@@ -1,5 +1,4 @@
-// Popups stack in the order they open: one opened from inside another (a dialog from the agent profile, a confirm box
-// from a dialog) always sits on top of it, never behind. The window bar (90) and the search palette (95) stay above all.
+// Popups stack in the order they open, so a later one sits above the earlier. The window bar (90) and search palette (95) stay above all.
 const LAYERS = '.dialog-back, .agp-modal';
 const depth = el => Number.parseInt(getComputedStyle(el).zIndex, 10) || 0;
 export function liftLayer(el) {

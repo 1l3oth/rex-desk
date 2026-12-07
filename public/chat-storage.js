@@ -2,8 +2,6 @@ import { askConfirm } from './confirm.js';
 import { t, locale } from './i18n.js';
 import { skeletonHtml } from './chat-skeleton.js';
 import { pickerHtml, setPickActions } from '/chat-pick.js';
-// Settings › Storage: what Rex Desk keeps and how much room it takes, here and in the cloud; one-click clean-ups; and a
-// file browser like Explorer or Finder (folders on the left, files on the right) to look, preview, show in folder and delete.
 
 const size = value => { const units = ['B', 'KB', 'MB', 'GB', 'TB']; let amount = Number(value) || 0, at = 0; while (amount >= 1024 && at < units.length - 1) { amount /= 1024; at += 1; } return `${amount.toFixed(amount >= 100 || at === 0 ? 0 : 1)} ${units[at]}`; };
 const day = iso => iso ? new Date(iso).toLocaleDateString(locale(), { year: 'numeric', month: 'short', day: 'numeric' }) : '';
@@ -25,8 +23,6 @@ const ICON = {
   up: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
 };
 
-// The server answers at once with its last count (or none yet) and counts again behind it; while it counts, the page
-// asks again every few seconds and redraws (onUpdate) when the new numbers are in.
 let countTimer = 0, historyRedraw = null;
 export async function loadStorage(ctx, state, { keepPlace = true, onUpdate } = {}) {
   const box = state.storage || (state.storage = { place: '', folder: '', sort: 'size', selected: new Set(), query: '' });
@@ -38,8 +34,6 @@ export async function loadStorage(ctx, state, { keepPlace = true, onUpdate } = {
   if (onUpdate) box.onUpdate = onUpdate;
   historyRedraw = () => box.onUpdate?.();
   waitForCount(ctx, state);
-  // The cloud side: the account's database and file space, from its plan. It can take a few seconds, so the page shows
-  // first and the cloud rows fill in (grey rows until then).
   if (!box.billing) box.billingLoading = true;
   void ctx.api('/billing', { timeout: 8000 }).catch(() => null).then(billing => { box.billing = billing; box.billingLoading = false; box.onUpdate?.(); });
 }
@@ -111,7 +105,6 @@ function browserHtml(ctx, box) {
     </div></div></section>`;
 }
 
-// Keep chat history: how long messages stay. Older ones are deleted on their own, in the cloud copy too; memory, tasks and pins stay.
 const HISTORY = () => [{ value: '0', label: t('Forever') }, { value: '365', label: t('1 year') }, { value: '180', label: t('6 months') }, { value: '90', label: t('3 months') }, { value: '30', label: t('1 month') }];
 function historyHtml(ctx) {
   const value = String(Number(ctx.ui.snap?.config?.keepHistory) || 0);

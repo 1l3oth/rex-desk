@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { Specialists } from '../src/specialists.js';
 import { AVATARS } from '../public/avatars.js';
 
-// The parts of Specialists that pick and check avatars, over a plain list of agents.
 const withAgents = agents => {
   const store = new Map(agents.map(agent => [agent.id, agent]));
   return Object.assign(Object.create(Specialists.prototype), { list: () => [...store.values()], store: { get: (kind, id) => store.get(id), put: (kind, id, value) => store.set(id, value) }, saved: store });

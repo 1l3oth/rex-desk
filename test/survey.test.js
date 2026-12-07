@@ -12,7 +12,6 @@ function desk() {
     service.posts.push(JSON.parse(options.body)); service.answered.add(service.round);
     return reply(200, { saved: true, round: service.round });
   };
-  // A new one each time is a new start of Rex Desk over the same saved data.
   const start = () => createSurvey({ store: () => store, token: () => service.token, base: 'http://api.test', fetcher });
   const answer = () => store.put('survey', 'main', { age: '25 to 34', heard: ['friend'], other: '', at: 'then', sent: false });
   return { store, service, start, answer };

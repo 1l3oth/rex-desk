@@ -1,7 +1,5 @@
 import { askConfirm } from './confirm.js';
 import { t, locale } from './i18n.js';
-// Monitor: what uses this computer's memory, split into what is Rex Desk's own and what was opened outside it,
-// so the person can end the right thing without guessing. Rex Agent reads and uses the same list (desk_monitor).
 const gb = mb => mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
 const ago = at => { if (!at) return ''; const minutes = Math.round((Date.now() - Date.parse(at)) / 60000); return minutes < 60 ? t`${Math.max(1, minutes)} min` : minutes < 2880 ? `${Math.round(minutes / 60)} h` : t`${Math.round(minutes / 1440)} days`; };
 

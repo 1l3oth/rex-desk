@@ -7,15 +7,10 @@ import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { TelegramBridge } from '../src/telegram.js';
 
-// An automatic fresh start (a new task given to a heavy chat) ran without marking the chat as starting. A message
-// sent meanwhile was set as the old session's next prompt and the fresh start then wiped it, or the old session took it and was
-// stopped: it showed in the chat, but the new session never got it. Every message sent during the restart must reach the new
-// session exactly once, in order, with its room or Telegram reply target.
 const temporary = label => mkdtempSync(path.join(process.env.REX_TEST_TMP || os.tmpdir(), `rex-desk-${label}-`));
 const waitFor = async (check, what) => { for (let i = 0; i < 500; i++) { const value = check(); if (value) return value; await new Promise(resolve => setTimeout(resolve, 20)); } throw new Error(`Timed out waiting for ${what}`); };
 const OLD = 'old-session';
 
-// context: what each turn reports as its context size.
 function setup({ context = () => 1000 } = {}) {
   const store = new Store(temporary('fresh-msg')), turns = [];
   const desk = new Desk(store, { root: temporary('fresh-msg-root'), memoryDirectory: temporary('fresh-msg-memory'), runnerFactory: options => ({ async start(prompt) {
@@ -38,10 +33,8 @@ const heavyChat = (store, agent, { idleMinutes = 0 } = {}) => {
   const at = new Date(Date.now() - idleMinutes * 60000).toISOString();
   store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: agent.id, provider: 'claude', state: 'finished', sessionId: OLD, contextUsed: 130000, createdAt: at, updatedAt: at, endedAt: at });
   store.put('specialist', agent.id, { ...store.get('specialist', agent.id), runId: 'chat' });
-  // The last task is done, so a new one may start in a fresh chat (L125).
   store.put('team-task', 'last', { id: 'last', workerId: agent.id, state: 'done' });
 };
-// Turns of the new session that carried this text (a turn of the old session does not count: it was stopped or never existed).
 const fresh = (turns, text, runId = 'chat') => turns.filter(turn => turn.runId === runId && turn.session !== OLD && turn.prompt.includes(text));
 const inOrder = (turns, texts, runId = 'chat') => {
   const all = turns.filter(turn => turn.runId === runId && turn.session !== OLD).map(turn => turn.prompt).join('\n');
@@ -115,7 +108,6 @@ test('a fresh start for a new task that is stopped keeps the message sent meanwh
     release(); await given;
     await waitFor(() => !store.list('run').some(run => desk.live.has(run.id)), 'the turns to end');
     await new Promise(resolve => setTimeout(resolve, 200));
-    // Stopped: the message is kept, never dropped; if it has not gone in yet, the next send takes it along.
     if (!turns.some(turn => turn.prompt.includes('Note before the stop.'))) {
       assert.ok((store.get('run', 'chat').queued || []).includes('Note before the stop.'), 'kept for the next turn');
       await desk.say('chat', 'Next message.');

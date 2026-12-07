@@ -14,8 +14,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { resolveCommand } from '../src/processes.js';
 import { codexDeskConnection, codexMcpServers } from '../src/codex.js';
 
-// Throwaway Codex homes and test data live under D: (never C:). The real Codex binary is used for config
-// layering and the shell-tool env test; no model turn is made (those need a ChatGPT sign-in we must not touch).
+// Throwaway Codex homes live under D:, never C:; no model turn is made (it needs a ChatGPT sign-in we must not touch).
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const base = process.env.TMP || process.env.TEMP || 'D:\\tmp';
 const stdioProxy = path.join(root, 'src', 'stdio.js');
@@ -116,8 +115,7 @@ for (const [label, toml] of Object.entries(FORMS)) {
   });
 }
 
-// Launch the real proxy with a controlled environment and capture how it resolves (or refuses) a token. A dead
-// REX_DESK_URL (connection refused) makes it exit fast once a token is resolved; a fail-closed path throws first.
+// A dead REX_DESK_URL makes the proxy exit fast once a token is resolved; a fail-closed path throws first.
 function runProxy(env) {
   const dataDir = mkdtempSync(path.join(base, 'proxy-data-')); // empty: no desk.sqlite, so a vault fallback would error distinctly
   const clean = { ...process.env };
@@ -189,7 +187,6 @@ test('the stdio proxy reaches a desk tool using the token from the per-run var (
   const url = `http://127.0.0.1:${httpServer.address().port}/mcp`;
   const desk = codexDeskConnection({ token: TOKEN, mcpUrl: url });
   assert.equal(desk.server.required, true);
-  // Mimic Codex forwarding exactly the env_vars it names from its own environment (no plain REX_DESK_TOKEN).
   const childEnv = { ...process.env };
   delete childEnv.REX_DESK_TOKEN;
   for (const name of desk.server.env_vars) childEnv[name] = desk.env[name];

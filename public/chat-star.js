@@ -1,7 +1,4 @@
 import { t } from './i18n.js';
-// "Like Rex Desk?" card asking for a star on GitHub. It stays out of the way: only after a month of use, only once Rex Desk
-// has been open (and in view) for 2 hours that day, at most once a day. Star on GitHub opens the repo and the card never
-// comes back; Later waits a week; × waits 3 days. Kept on this computer.
 import { SOCIAL } from '/social-icons.js';
 
 const KEY = 'rex-desk-star', REPO = 'https://github.com/1l3oth/rex-desk';
@@ -34,7 +31,6 @@ function show() {
   document.body.append(card);
 }
 
-// Counts the minutes Rex Desk is open and in view, per day, and shows the card when it is due.
 export function watchForStar() {
   const start = read(); if (!start.firstSeen) write({ ...start, firstSeen: Date.now() });
   const tick = () => {
@@ -46,5 +42,4 @@ export function watchForStar() {
   setInterval(tick, TICK);
   if (due()) show();
 }
-// For trying it: window.rexShowStar() shows the card now.
 window.rexShowStar = show;

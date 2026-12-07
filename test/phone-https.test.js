@@ -7,7 +7,6 @@ const HOST = 'laptop.tail1234.ts.net', PORT = 4555;
 const memory = () => { const rows = new Map(); return { nodeId: 'node-a', get: (k, id) => rows.get(`${k}/${id}`), put: (k, id, v) => rows.set(`${k}/${id}`, v), delete: (k, id) => rows.delete(`${k}/${id}`), rows }; };
 const running = (patch = {}) => ({ BackendState: 'Running', CurrentTailnet: { MagicDNSEnabled: true }, CertDomains: [HOST], ...patch });
 const entry = proxy => ({ Handlers: { '/': { Proxy: proxy } } });
-// A fake tailscale: answers status and serve status, and records the commands that would change anything.
 function fake({ status = running(), web = {}, missing = false, create } = {}) {
   const calls = [];
   const run = async args => {

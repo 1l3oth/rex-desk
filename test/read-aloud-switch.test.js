@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../public/i18n.js'; // loaded before the stand-in page, so it keeps English and asks for nothing
 
-// A small stand-in for the chat page: the feed's replies, each with its play button, and the hash change that opens a chat.
 function page() {
   const listeners = {}, feed = { replies: [] };
   const reply = (id, text) => {
@@ -41,13 +40,11 @@ test('Reply out loud is one switch for the whole app: on in one chat reads new r
   const reloaded = await import('../public/chat-speak.js?switch-reload');
   assert.equal(reloaded.readAloudOn('run:a'), false, 'off stays off after a reload');
 
-  // On in chat A, with one reply there.
   view.show(['a1', 'Old reply in A.']);
   assert.equal(toggleReadAloud('run:a'), true);
   readNewReplies('run:a', true); await settle();
   assert.deepEqual(spoken, [], 'what was there when it was turned on is not read');
 
-  // Chat B opens: first what the page kept from the last visit, then its messages from the server, then a new reply.
   view.open(); view.show(['b1', 'Kept from the last visit.']);
   readNewReplies('run:b', false); await settle();
   view.show(['b1', 'Kept from the last visit.'], ['b2', 'Came while B was closed.']);
@@ -57,12 +54,10 @@ test('Reply out loud is one switch for the whole app: on in one chat reads new r
   readNewReplies('run:b', true); await settle();
   assert.deepEqual(spoken, ['A new reply in B.'], 'a new reply in the chat that is open is read');
 
-  // Back to A: the reply that came while away is not read.
   view.open(); view.show(['a1', 'Old reply in A.'], ['a2', 'Came while A was closed.']);
   readNewReplies('run:a', false); readNewReplies('run:a', true); await settle();
   assert.deepEqual(spoken, ['A new reply in B.']);
 
-  // Stop in mid-sentence: the next reply is still read without opening another chat.
   hang = true;
   view.show(['a1', 'Old reply in A.'], ['a2', 'Came while A was closed.'], ['a3', 'A long reply stopped part way.']);
   readNewReplies('run:a', true); await settle();
@@ -98,7 +93,6 @@ test('a new reply from another agent\'s chat is read with its name, one at a tim
   wireSpeak(() => {});
   const words = () => spoken.map(([text]) => text);
 
-  // The first reply's text comes last (it is fetched): the queue still keeps the order they came in.
   readOtherReply({ name: 'Maya', text: new Promise(resolve => setTimeout(() => resolve('**Done.** See [the page](https://x.dev) and `npm test`.'), 30)) });
   readOtherReply({ name: 'Sora', text: 'Second reply.' });
   readOtherReply({ name: 'Maya', text: 'សួស្តី ខ្ញុំបានធ្វើរួចហើយ។' });
@@ -106,7 +100,6 @@ test('a new reply from another agent\'s chat is read with its name, one at a tim
   assert.deepEqual(words(), ['Maya says: Done. See the page and npm test.', 'Sora says: Second reply.', 'Maya និយាយថា៖ សួស្តី ខ្ញុំបានធ្វើរួចហើយ។'], 'the name first, markdown and links cleaned like the open chat, in order');
   assert.deepEqual(spoken.map(([, lang]) => lang), ['en', 'en', 'km'], 'the name is said in the reply\'s own language');
 
-  // Stop in the middle: what waits is dropped, and a later reply is still read.
   spoken.length = 0; hang = true;
   readOtherReply({ name: 'Maya', text: 'A long reply.' }); readOtherReply({ name: 'Sora', text: 'Waiting behind it.' });
   await settle(); assert.deepEqual(words(), ['Maya says: A long reply.'], 'one voice at a time: the next waits, it never cuts in');
@@ -115,7 +108,6 @@ test('a new reply from another agent\'s chat is read with its name, one at a tim
   readOtherReply({ name: 'Sora', text: 'After the stop.' }); await settle();
   assert.deepEqual(words(), ['Maya says: A long reply.', 'Sora says: After the stop.'], 'later replies are still read');
 
-  // Microphone in use, then the switch off: nothing is said.
   spoken.length = 0;
   readOtherReply({ name: 'Maya', text: 'Not over the mic.', quiet: () => true }); await settle();
   const late = new Promise(resolve => setTimeout(() => resolve('Came after it was turned off.'), 20));

@@ -6,10 +6,7 @@ import { webkit } from 'playwright';
 import { createApp } from '../src/server.js';
 import { webkitTurn, still } from './webkit-turn.js';
 
-// The phone island: on an iPhone with a Dynamic Island it is one shape with the camera, compact (more things add a count
-// inside it, never a second shape) and expanded (a tap or a long press grows the card out of the camera's shape). A phone
-// with no status bar area to draw in gets a thin line that looks like no island. None of it may take the focus from the
-// message box. ISLAND_SHOT_DIR saves screenshots with a drawn clock, battery and camera.
+// ISLAND_SHOT_DIR saves screenshots with a drawn clock, battery and camera.
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36';
@@ -53,7 +50,7 @@ async function open(browser, base, { width = 393, height = 852, sat = 59, standa
   return page;
 }
 
-// For screenshots only: the parts the phone draws itself, painted over the page. They are not part of Rex Desk.
+// Screenshots only: the parts the phone draws itself, painted over the page; not part of Rex Desk.
 async function shot(page, name, { camera = 'island' } = {}) {
   if (!SHOTS) return;
   await page.evaluate(kind => {
@@ -99,7 +96,6 @@ test('an iPhone with a Dynamic Island: compact and expanded grow from the camera
     assert.equal(rest.island, null, 'at rest nothing is drawn: only the phone own camera shape is there');
     await shot(page, 'iphone-0-rest');
 
-    // It appears by growing out of the camera's 126 by 37.
     await page.evaluate(() => {
       window.__runs = [];
       const island = document.getElementById("island");
@@ -125,7 +121,6 @@ test('an iPhone with a Dynamic Island: compact and expanded grow from the camera
     assert.deepEqual([more.focus, more.draft], ['draft', 'typing ']);
     await shot(page, 'iphone-2-two-things');
 
-    // A long press grows the card; lifting the finger keeps it open and the focus in the box.
     await press(page, '#island .isl-prog-pill', 700);
     assert.match((await look(page)).classes, /\bopen\b/, 'open while still pressed');
     await page.mouse.up(); await settle(page);
@@ -138,18 +133,15 @@ test('an iPhone with a Dynamic Island: compact and expanded grow from the camera
     assert.ok(first >= 48, `nothing sits behind the camera (first row at ${first})`);
     await shot(page, 'iphone-3-expanded');
 
-    // A tap outside returns to the small shapes.
     await page.locator('#feed').tap({ position: { x: 200, y: 400 } }); await settle(page);
     near((await look(page)).island, { width: 198, height: 37 }, 'a tap outside returns');
 
-    // A short tap opens it too, without taking the focus.
     await page.locator('#draft').tap();
     await page.locator('#island .isl-prog-pill').tap({ position: { x: 14, y: 18 } }); await settle(page);
     const tapped = await look(page);
     assert.match(tapped.classes, /\bopen\b/); assert.equal(tapped.focus, 'draft');
     await page.keyboard.press('Escape'); await settle(page);
 
-    // A question springs open; folded, it leads in the same one shape.
     tasks(1); await page.waitForTimeout(2500);
     ask('pending');
     await page.waitForSelector('#island.open .isl-q', { timeout: 30000 }); await settle(page);
@@ -164,7 +156,6 @@ test('an iPhone with a Dynamic Island: compact and expanded grow from the camera
     assert.match((await look(page)).text, /Push the fix/, 'a tap on the island opens the question');
     await page.keyboard.press('Escape'); await settle(page);
 
-    // It shrinks back into the camera shape before it goes.
     ask('answered'); await page.waitForTimeout(2500);
     await page.evaluate(() => {
       window.__gone = []; const island = document.getElementById('island');
@@ -174,7 +165,6 @@ test('an iPhone with a Dynamic Island: compact and expanded grow from the camera
     await page.waitForSelector('#island', { state: 'hidden', timeout: 30000 });
     assert.ok((await page.evaluate(() => window.__gone)).includes('126px'), 'it shrinks to the camera width');
 
-    // When the keyboard pans what is seen, only the dock is moved back to the top.
     const pinned = await page.evaluate(() => {
       const before = document.documentElement.getAttribute("style");
       Object.defineProperty(visualViewport, 'offsetTop', { configurable: true, get: () => 120 });
@@ -207,7 +197,6 @@ test('reduced motion: no growing or shrinking', { timeout: 600000 }, async () =>
 
 test('the closed island sits on the camera of each size of Dynamic Island iPhone', { timeout: 600000 }, async () => {
   await withApp(async ({ browser, base }) => {
-    // Width, height and top inset as iOS gives them; the camera shape starts at the inset less 48 and is centred.
     for (const phone of [{ name: '15 Pro', width: 393, height: 852, sat: 59, top: 11 }, { name: '16 Pro', width: 402, height: 874, sat: 62, top: 14 }, { name: '16 Pro Max', width: 440, height: 956, sat: 62, top: 14 }]) {
       const page = await open(browser, base, phone);
       await page.waitForSelector('#island .isl-prog-pill', { timeout: 30000 }); await settle(page);

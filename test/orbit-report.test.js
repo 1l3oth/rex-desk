@@ -11,7 +11,6 @@ const dir = mkdtempSync(path.join(os.tmpdir(), 'orbit-report-'));
 const shot = path.join(dir, 'send-button-phone.png'); writeFileSync(shot, 'png');
 const text = value => ({ content: [{ type: 'text', text: value }] });
 
-// A fake Orbit MCP server that answers the way the live one does (text replies) and records every call.
 function fakeOrbit({ joined = true, found = '', tools = [] } = {}) {
   const calls = [];
   const client = {

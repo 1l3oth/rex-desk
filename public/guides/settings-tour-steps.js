@@ -1,6 +1,4 @@
-// The Settings tours: one short tour per feature, in the order a new person meets them. Each step points at a real
-// control in Settings. km is shown and read aloud (Rex's own voice, from public/guides/voice/<id>.m4a); say, when
-// given, is what the voice reads instead, for words it says better spelled another way; en is the English line.
+// km is shown and read aloud; say, when given, is what the voice reads instead; en is the English line.
 // One idea per sentence, ending in ។ so the voice pauses. Common tech words stay in Latin letters.
 // After changing a line, run scripts/make-tour-voice.js to voice it again.
 export const INTRO = { id: 'intro', km: 'នេះគឺ Rex Desk។ ខ្ញុំនឹងបង្ហាញ Settings ម្តងមួយផ្នែក។', en: 'This is Rex Desk. I will show you Settings, one part at a time.' };
@@ -49,7 +47,6 @@ export const TOURS = {
     { km: 'Devices៖ scan QR code ម្តង ដើម្បីឆ្លើយ agent ពីទូរស័ព្ទ។', en: 'Devices: scan the QR code once to answer your agents from your phone.' },
   ],
 };
-// Every step gets an id (section-number), which names its voice file.
 for (const [section, steps] of Object.entries(TOURS)) steps.forEach((step, index) => { step.id = `${section}-${index + 1}`; });
 export const ORDER = ['general', 'agents', 'accounts', 'schedule', 'signins', 'projects', 'sources', 'notify', 'folders', 'backup', 'devices'];
 export const ALL_STEPS = [INTRO, ...ORDER.flatMap(section => TOURS[section]), OUTRO];

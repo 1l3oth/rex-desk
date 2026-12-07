@@ -11,8 +11,7 @@ import { skillCall } from '../src/coordinator.js';
 import { LIGHT_TOOLS, lightCall } from '../src/local-runner.js';
 import { createApp } from '../src/server.js';
 
-// L434: the Market is a store. Every item is on for all teams or only one team (the agents of one project), each says which AIs
-// can use it, ready-made skills install with one click, and team packs have their slot. No AI runs here: installs are stubbed.
+// No AI runs here: installs are stubbed.
 const temp = name => mkdtempSync(path.join(os.tmpdir(), `rex-mk-${name}-`));
 const team = (db, id, slug) => db.put('specialist', id, { id, name: id, projectSlug: slug });
 
@@ -72,7 +71,6 @@ test('every AI reaches a skill: Codex, Gemini and local load it with desk_run, C
   }
   for (const provider of ['claude', 'openrouter']) assert.match(skillCall('/pdf', tools(provider)), /Skill tool \(skill "pdf"\)/, provider);
   assert.ok(LIGHT_TOOLS.includes('desk_find') && LIGHT_TOOLS.includes('desk_run'), 'a local agent finds and loads skills');
-  // ...and only skills: no computer control or MCP tools for a small model with no mode that asks first.
   assert.equal(lightCall('desk_find', { query: 'pdf' }).args.kind, 'skill');
   assert.ok(lightCall('desk_run', { use: 'skill:pdf' }).args);
   for (const use of ['desk_computer', 'orbit/tasks.next', 'obscura/browser_navigate', 'skillish']) assert.ok(lightCall('desk_run', { use }).refused, use);
@@ -93,7 +91,7 @@ test('the Market is a store: team packs, installed cards with their team, one-cl
     desk.memory.scan({ roots: [], folders: [shop, blog] });
     const dara = desk.specialists.create({ name: 'Dara', projectSlug: 'shop' }); desk.specialists.create({ name: 'Sophea', projectSlug: 'blog' });
     desk.store.saveConfig({ ...desk.store.publicConfig(), tourDismissed: true });
-    // A ready-made skill installs from its source; here the download is stubbed and only writes the skill folder.
+    // The download is stubbed; only the skill folder is written.
     const installs = [];
     desk.toolbox.install = async text => {
       installs.push(text); const name = text.split('--skill ')[1];
@@ -113,13 +111,11 @@ test('the Market is a store: team packs, installed cards with their team, one-cl
       assert.ok(await page.locator('.mk-sec[data-sec="installed"] .mk-card[data-kind="skill"]').count() >= 1, `${label}: installed skills`);
       assert.equal(await page.locator('.page.mk').getByText('All agents').count(), 0, `${label}: no "All agents" wording`);
       assert.doesNotMatch((await page.locator('.mk-filters, .mk-sec h3, .mk-card-foot, .mk-add summary, .mk-pack').allInnerTexts()).join(' '), /project/i, `${label}: says team, never project`);
-      // The pack's detail: agents and roles, playbook, skills, setup, and Get is a placeholder.
       await page.locator('[data-action="mk-pack"]').first().click();
       await page.waitForSelector('.mk-pack');
       assert.match(await page.locator('.mk-pack').innerText(), /Agents and roles[\s\S]*Playbook[\s\S]*Skills[\s\S]*Setup/);
       assert.equal(await page.locator('.mk-pack .btn.primary').isDisabled(), true);
       assert.doesNotMatch(await page.locator('.mk-pack').innerText(), /project/i);
-      // Search and the kind chips filter the cards in place.
       await page.locator('[data-mk-search]').fill('explain anything simply');
       assert.equal(await page.locator('.mk-card:not([hidden])').count(), 1, `${label}: search finds the one card`);
       await page.locator('[data-mk-search]').fill('');
@@ -127,7 +123,6 @@ test('the Market is a store: team packs, installed cards with their team, one-cl
       assert.equal(await page.locator('.mk-card:not([hidden])').count(), await page.locator('.mk-card[data-kind="pack"]').count());
       await page.locator('[data-action="mk-kind"][data-kind=""]').click();
       if (label === 'desktop') {
-        // One-click get, only for the shop team.
         const card = page.locator('.mk-sec[data-sec="get"] .mk-card', { hasText: 'pdf' });
         await card.locator('.pick2-btn').click();
         await page.locator('.pop .pop-item', { hasText: 'Only shop' }).click();
@@ -137,7 +132,6 @@ test('the Market is a store: team packs, installed cards with their team, one-cl
         assert.ok(toolsOff(desk.store, desk.specialists.list().find(item => item.name === 'Sophea').id).has('skill:pdf'), 'the blog agent does not get it');
         assert.ok(!toolsOff(desk.store, dara.id).has('skill:pdf'), 'the shop agent does');
         assert.match(await page.locator('.mk-sec[data-sec="installed"] .mk-card', { hasText: 'pdf' }).innerText(), /Only shop/);
-        // Where it is on, changed on its card: All teams again.
         // A redraw after the install can close the menu: open it again until the choice is there.
         for (let attempt = 0; attempt < 5; attempt++) {
           await page.locator('.mk-sec[data-sec="installed"] .mk-card', { hasText: 'pdf' }).locator('.mk-where .pick2-btn').click();
@@ -151,7 +145,6 @@ test('the Market is a store: team packs, installed cards with their team, one-cl
       assert.deepEqual(errors, [], `${label}: no page errors`);
       await page.context().close();
     }
-    // A hook added for the shop team goes into Dara's Claude Code session only.
     const added = await fetch(`${base}/api/toolbox`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rex-desk': '1' }, body: JSON.stringify({ what: 'add-hook', event: 'Stop', command: 'echo done', team: 'shop' }) });
     assert.ok(added.ok, await added.text().catch(() => ''));
     assert.ok(!existsSync(path.join(home, '.claude', 'settings.json')) || !readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8').includes('echo done'), 'not in the shared settings file');

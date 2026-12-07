@@ -10,8 +10,7 @@ function memoryStore() {
   return { get: (kind, id) => records.get(id) ?? null, put: (kind, id, value) => records.set(id, value), delete: (kind, id) => records.delete(id), list: () => [...records.values()], encrypt: text => text, decrypt: text => text };
 }
 
-// L30 review 81b72441 (1): the address that passed the private-address check is the address the connection uses. The DNS
-// result is taken once and pinned, so a name that answers public on the check and private on the connect cannot slip past.
+// The DNS result is taken once and pinned, so a name that answers public on the check and private on the connect cannot slip past.
 test('review 81b72441 (1): a pinned request resolves once and connects to that checked address, not a second resolution', async () => {
   let calls = 0;
   const resolver = async () => { calls += 1; return [{ address: calls === 1 ? '93.184.216.34' : '10.0.0.5', family: 4 }]; };
@@ -39,7 +38,7 @@ test('review 81b72441 (1): nodeFetch connects to the pinned address while keepin
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const port = server.address().port;
   try {
-    // The URL names a host that does not resolve; only the pin lets the socket reach the local server.
+    // Only the pin lets the socket reach the local server.
     const response = await nodeFetch(`http://auth.example.test:${port}/token`, { method: 'POST', body: 'x=1', pin: { address: '127.0.0.1', family: 4 } });
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { ok: true });
@@ -47,8 +46,6 @@ test('review 81b72441 (1): nodeFetch connects to the pinned address while keepin
   } finally { server.close(); }
 });
 
-// L30 review 81b72441 (2): every install path (a pasted command, a bare URL, a JSON block) is checked before a server is
-// written, so a short key never reaches Claude Code's config and the pasted text can be kept and fixed.
 test('review 81b72441 (2): a short key in a pasted bare URL or command is refused before anything is written', async () => {
   const box = new Toolbox({ home: '.', mcpConfig: () => ({}), bundled: '' });
   const written = []; box.cli = async args => { written.push(args); };
@@ -65,9 +62,7 @@ test('review 81b72441 (2): a full key in a bare URL passes the check and is writ
   assert.equal(written.length, 1, 'a full key is written');
 });
 
-// L30 review 81b72441 (3): a config's credential is checked after variable expansion, and a credential name is matched by
-// whole word, so a reference that resolves to a short key is caught and an ordinary setting like TOKENIZERS_PARALLELISM=false
-// is left alone.
+// Credential names match by whole word, so TOKENIZERS_PARALLELISM=false is left alone.
 test('review 81b72441 (3): the credential-name match is by word, so ordinary settings pass and real keys are caught', () => {
   assert.equal(isCredential('TOKENIZERS_PARALLELISM'), false);
   assert.equal(isCredential('monkey'), false);

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { actions, Computer, bestMatch, parseKeys, checkParams, settingsPages } from '../src/computer.js';
 import { cleanTranscript, Voice } from '../src/voice.js';
 
-// A Windows computer whose PowerShell worker is replaced by a recorder.
 function fakeWindows(answer = () => ({})) {
   const calls = [];
   const computer = new Computer({ platform: 'win32', runner: { call: async (script, args) => { calls.push({ script, args }); return answer(script, args, calls.length); }, stop() {} } });

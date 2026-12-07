@@ -4,8 +4,6 @@ import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { temporary } from './helpers.js';
 
-// A model, effort or mode picked for a chat (on this computer or sent from a phone) goes out with the next message, and the
-// turn that message starts runs on it. A pretend runner records what each turn was started with; no AI runs.
 const waitFor = async (check, what) => { for (let attempt = 0; attempt < 400; attempt++) { if (check()) return; await new Promise(resolve => setTimeout(resolve, 25)); } throw new Error(`timed out waiting for ${what}`); };
 function setup() {
   const store = new Store(temporary('ai-switch')), turns = [];
@@ -24,7 +22,6 @@ test('Gemini: switching the model, thinking level and mode makes the next turn r
     await desk.resume(run.id, { prompt: 'Go on', model: 'gemini-3.8-flash', effort: 'xhigh', permissionMode: 'acceptEdits' });
     await waitFor(() => turns.length === 2 && desk.run(run.id).state === 'finished', 'the switched turn');
     assert.deepEqual([turns[1].run.provider, turns[1].model, turns[1].run.effort, turns[1].run.permissionMode], ['gemini', 'gemini-3.8-flash', 'xhigh', 'acceptEdits']);
-    // Claude's Max is not one of agy's levels, so it is refused instead of reaching Gemini.
     await assert.rejects(desk.resume(run.id, { prompt: 'Harder', effort: 'max' }));
   } finally { await desk.close?.(); }
 });
@@ -37,7 +34,6 @@ test('Local AI: switching to another model on this computer makes the next turn 
   try {
     const run = await desk.startMain({ prompt: 'Hi', provider: 'claude', model: 'local:ollama/qwen3:1.7b' });
     await waitFor(() => turns.length === 1 && desk.run(run.id).state === 'finished', 'the first turn');
-    // The turn talks to that model on this computer (the pretend runner stands in for Claude Code pointed at Ollama).
     assert.deepEqual([turns[0].model, turns[0].agentEnv.ANTHROPIC_BASE_URL], ['qwen3:1.7b', 'http://127.0.0.1:11434']);
     await desk.resume(run.id, { prompt: 'Go on', model: 'local:ollama/llama3.2:3b' });
     await waitFor(() => turns.length === 2 && desk.run(run.id).state === 'finished', 'the switched turn');

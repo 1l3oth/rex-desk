@@ -7,8 +7,7 @@ import { safeRemoveWorktree, prepareForInstall, outsideLinks } from '../src/link
 import { removeWorktree } from '../src/worktree-cleanup.js';
 import { temporary } from './helpers.js';
 
-// 12-01: the main checkout's shared packages were emptied twice, once by npm ci in a worktree whose node_modules linked to them,
-// once by git worktree remove --force on such a worktree. Only a throwaway repo and a throwaway packages folder are used here.
+// npm ci or git worktree remove --force in a worktree whose node_modules links to shared packages emptied them.
 const gitIn = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' });
 function setup() {
   const root = temporary('link-guard'), repo = path.join(root, 'repo'), shared = path.join(root, 'shared', 'node_modules');

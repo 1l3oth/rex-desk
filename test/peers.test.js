@@ -10,7 +10,6 @@ import { temporary } from './helpers.js';
 const SESSION = '7c3a8d71-d78d-409a-9a84-91fb162c1be3';
 const waitFor = async predicate => { for (let attempt = 0; attempt < 240; attempt++) { if (predicate()) return; await new Promise(resolve => setTimeout(resolve, 25)); } throw new Error('timed out'); };
 
-// Two computers of one person, talking through a fake network that can be switched off.
 function computers() {
   const network = { a: null, b: null, off: new Set() };
   const transport = from => async (peer, method, route, data) => {
@@ -50,7 +49,6 @@ test('two computers of one person share rooms, messages and agents, and each age
   assert.equal(b.desk.specialists.status(copy).state, 'idle', 'online, so its status comes from its computer');
   assert.equal(b.desk.snapshot().specialists.find(agent => agent.id === dara.id).device, 'Work laptop');
 
-  // The person writes from the home laptop; Dara answers on the work laptop, and the answer comes back.
   await b.desk.rooms.post(room.id, { text: '@dara how is the shop?' });
   assert.equal(b.turnsLength ?? 0, 0); assert.ok(!b.desk.store.list('run').some(run => run.specialistId === dara.id || run.roomAgent === dara.id), 'nothing runs for Dara on the home laptop');
   await a.desk.peers.pullFrom({ id: b.desk.store.nodeId, url: 'http://b' });
@@ -76,7 +74,6 @@ test('when a computer is off its agents show offline, room messages and chats wa
   const queued = await b.desk.peers.command(copy, 'say', { text: 'Check the logs when you are back.' });
   assert.equal(queued.queued, true); assert.match(queued.message, /gets this when it is back/);
 
-  // The work laptop comes back and reads what it missed.
   network.off.delete('a');
   await a.desk.peers.pullFrom({ id: b.desk.store.nodeId, url: 'http://b' });
   await waitFor(() => a.turns.length === 2);
@@ -135,7 +132,6 @@ test('a personal chat with an agent on another computer is read and written thro
   const runId = a.desk.store.get('specialist', dara.id).runId;
   await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
   a.desk.peers.copyChat(runId);
-  // Only through the database: the records arrive on the home laptop as Turso would bring them.
   const carry = (from, to, kinds) => to.desk.peers.applyAll(kinds.flatMap(kind => from.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
   carry(a, b, ['specialist', 'chatcopy']);
   const shown = b.desk.snapshot().runs.find(run => run.id === runId);
@@ -219,7 +215,6 @@ test('a file attached here for an agent on another computer is saved there, and 
   a.desk.peers.copyChat(runId);
   const carry = (from, to, kinds) => to.desk.peers.applyAll(kinds.flatMap(kind => from.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
   carry(a, b, ['specialist', 'chatcopy']);
-  // The person attaches a screenshot on the home laptop (or the phone connected to it).
   const folder = path.join(b.desk.store.directory, 'uploads', '7a1e2c3a-1111-4222-8333-444455556666'); mkdirSync(folder, { recursive: true });
   const shot = path.join(folder, 'image.png'); writeFileSync(shot, Buffer.from([137, 80, 78, 71, 9, 9]));
   await b.desk.peers.chatAction(b.desk.peers.chatCopy(runId), 'resume', { prompt: `What is in this?\n\nAttached files (read them from these paths):\n- ${shot}` });
@@ -258,7 +253,6 @@ test('a computer whose clock runs behind still counts as on: "on" is judged by w
   beat += 30000; await b.desk.peers.presence();
   assert.equal(b.desk.peers.online(a.desk.store.nodeId), true, 'its heartbeat changed since the last look, so it is on');
   assert.match((await b.desk.peers.command(copy, 'say', { text: 'hi' })).message, /through the shared database/);
-  // New data from it counts too.
   b.desk.peers.heard.clear();
   b.desk.store.cloud.pullShared = async () => [];
   assert.equal(b.desk.peers.online(a.desk.store.nodeId), false);
@@ -308,8 +302,6 @@ test('a page an agent on another computer shared is unpacked here when opened', 
   assert.match(readFileSync(path.join(b.desk.store.media('artifacts'), runId, 'explain.html'), 'utf8'), /How it works/);
 });
 
-// Two computers of one account linked by the relay line (L88): a note one sends reaches the other a moment later. Both hold the
-// account's key and workspace, as two computers signed in to one account do.
 function linkByRelay(a, b) {
   b.desk.store.key = a.desk.store.key;
   const lines = { a: { up: true }, b: { up: true } }, notes = [];
@@ -378,7 +370,6 @@ test('a note too big to carry its rows, or one the line could not send, makes th
     a.desk.peers.uploaded({ chat: '000000005.0000.n', rows: big });
     await within(1000, () => asked.some(([part]) => part === 'chat'));
     assert.deepEqual(asked.find(([part]) => part === 'chat')[1], { from: '000000005.0000.n', overlap: 0 }, 'read from the oldest version in it, with no look back');
-    // Uploaded while the line was down: told, with the oldest version, once it is back.
     lines.a.up = false; asked.length = 0;
     a.desk.peers.uploaded({ shared: '00000000b.0000.n' }); a.desk.peers.uploaded({ shared: '00000000a.0000.n' });
     lines.a.up = true; a.desk.peers.relayUp();
@@ -401,7 +392,6 @@ test("a note's hint goes with a safety look too, and stays until a look has read
     await within(4000, () => asked.filter(options => options?.from).length >= 2);
     assert.deepEqual(asked.filter(options => options?.from).slice(0, 2).map(options => options.from), ['000000005.0000.n', '000000005.0000.n'], 'the look failed, so the next one starts there again');
     await within(2000, () => !('chat' in b.desk.peers.due));
-    // A safety look that is due while a hint waits takes the hint along, instead of dropping it.
     b.desk.peers.timers.set('chat', 0); b.desk.peers.due.chat = '000000003.0000.n'; asked.length = 0;
     await within(3000, () => asked.length >= 1);
     assert.deepEqual(asked[0], { from: '000000003.0000.n' });
@@ -428,7 +418,6 @@ test('a computer that went off does not stay "on" because the chat overlap reads
   await b.desk.peers.pullChats();
   assert.equal(b.desk.peers.online(from), true, 'a message it had not read yet is a sign of life');
   b.desk.peers.heard.clear();
-  // It went off: every pull still starts two minutes back and gets the same last message.
   await b.desk.peers.pullChats(); await b.desk.peers.pullChats();
   assert.equal(b.desk.peers.online(from), false, 'reading the same message again is not');
 });
@@ -490,7 +479,7 @@ test('notes learned about the person on two computers are merged, not replaced, 
   b.desk.memory.personNote('likes', 'Plain words.');
   await b.desk.peers.add('a');
   const toA = () => b.desk.peers.pullFrom(b.desk.peers.byNode(a.desk.store.nodeId)), toB = () => a.desk.peers.pullFrom({ id: b.desk.store.nodeId, url: 'http://b' });
-  // An older copy already read a's files with newest-wins: its file cursor is past a's notes. The first sync after the update reads them all once.
+  // An older copy read a's files with newest-wins, so its file cursor is past a's notes; the first sync after the update reads them all once.
   a.desk.memory.personNote('about', 'Works on two laptops.');
   const settings = b.desk.store.get('peers', 'main');
   b.desk.store.put('peers', 'main', { ...settings, notesMerged: {}, files: { ...settings.files, [a.desk.store.nodeId]: Date.now() + 60000 } });
@@ -503,16 +492,13 @@ test('notes learned about the person on two computers are merged, not replaced, 
   }
   assert.match(readFileSync(b.desk.memory.file('workflows', 'shop.md'), 'utf8'), /global\/release/);
   assert.equal(b.desk.store.get('peers', 'main').notesMerged[a.desk.store.nodeId], true);
-  // A note removed on one computer goes on the other too, and the next merge does not bring it back.
   a.desk.memory.forgetPersonNote('likes', 'Plain words');
   a.desk.memory.personNote('likes', 'Answers first.');
   await toA(); await toB(); await toA();
   for (const desk of [a.desk, b.desk]) { assert.doesNotMatch(desk.memory.person(), /Plain words/); assert.match(desk.memory.person(), /Answers first/); }
-  // A note replaced on b is replaced on a.
   b.desk.memory.personNote('dislikes', 'Emoji anywhere.', { replaces: 'Emoji in replies' });
   await toB();
   assert.doesNotMatch(a.desk.memory.person(), /Emoji in replies/); assert.match(a.desk.memory.person(), /Emoji anywhere/);
-  // An agent's own lessons and memory travel with it.
   const dara = a.desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
   a.desk.specialists.learn(dara.id, 'Run only the touched tests.', 'you');
   a.desk.notes.put(dara.id, 'memory', '- Release branch is release/0.0.111.', { by: 'Dara' });

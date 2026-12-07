@@ -1,17 +1,7 @@
-// Replayable voice timing harness. Feeds a saved WAV through the on-computer model the same way live
-// dictation does, driving the REAL cut and final-pass logic from public/voice-live.js (the same code the
-// app runs), and prints the numbers QA records: first live word, final text, and which final pass ran.
-//
+// Replays a saved WAV through the on-computer model and the real public/voice-live.js logic, printing the timings.
 //   node test/voice-timing.mjs test/fixtures/voice/en-pauses.wav en
 //   REX_VOICE_DIR="<app data>/voice" node test/voice-timing.mjs test/fixtures/voice/en30.wav en
-//
-// It uses the real installed model (the same Voice class the app uses), so run it on a build where
-// "Voice on this computer" is installed. test/voice-timing.test.js drives runTiming with a stub model and
-// a virtual clock, so the schedule and the path choice can be checked with no model present.
-//
-// en-pauses.wav has clear pauses between phrases, so livePieces commits cuts and finishMic takes the
-// tail-only final pass. en30.wav is continuous (pause-free), so nothing commits and the whole-recording
-// pass runs. The harness prints finalPath ("tail" or "whole") for each clip, so QA can tell them apart.
+// Needs a build with "Voice on this computer" installed. en-pauses.wav takes the tail final pass, en30.wav (no pauses) the whole one.
 import { performance } from 'node:perf_hooks';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -20,7 +10,6 @@ import { livePieces, finalPass, finalChunks, audioSeconds, voicedSeconds, looksT
 
 export { livePieces, finalPass, finalChunks, audioSeconds, voicedSeconds, looksTruncated, pickFinal, joinWindows, withinBudget, WINDOWED_FINAL_BUDGET_MS, FRAME, LIVE_EVERY_MS, LIVE_PIECE_S };
 
-// Parse a 16-bit PCM mono WAV into { rate, samples: Float32Array in -1..1 }.
 export function parseWav(buffer) {
   if (buffer.toString('ascii', 0, 4) !== 'RIFF' || buffer.toString('ascii', 8, 12) !== 'WAVE') throw new Error('Not a WAV file.');
   let offset = 12, rate = 0, bits = 0, channels = 0, data = null;
@@ -36,20 +25,16 @@ export function parseWav(buffer) {
   return { rate, samples };
 }
 
-// Frame samples into FRAME-sample chunks, like the recorder's ScriptProcessor.
 export function frame(samples) {
   const chunks = [];
   for (let i = 0; i < samples.length; i += FRAME) chunks.push(samples.subarray(i, i + FRAME));
   return chunks;
 }
 
-// Per-chunk RMS loudness, the exact number recorder.js stores in recording.levels, so the real livePieces
-// sees the same pauses the app would.
 export function levelsOf(chunks) {
   return chunks.map(chunk => { let sum = 0; for (const value of chunk) sum += value * value; return chunk.length ? Math.sqrt(sum / chunk.length) : 0; });
 }
 
-// Build a 16 kHz 16-bit mono WAV Buffer from a slice of chunks at `rate`, like wavFrom in recorder.js.
 export function wav16(chunks, rate) {
   let total = 0; for (const c of chunks) total += c.length;
   const input = new Float32Array(total); let at = 0;
@@ -63,10 +48,6 @@ export function wav16(chunks, rate) {
   return Buffer.concat([header, pcm]);
 }
 
-// Run the real live schedule against a transcriber, in real time (now = performance.now()). It mirrors
-// liveLocal + finishMic in public/chat-composer.js, but calls the shared livePieces and finalPass so the
-// path it reports is the path the app would take. `transcribe(wavBuffer)` resolves to the recognized text
-// for that slice. Returns the timings plus finalPath and how many live cuts committed.
 export async function runTiming({ chunks, rate, transcribe, now = () => performance.now(), everyMs = LIVE_EVERY_MS, budgetMs = WINDOWED_FINAL_BUDGET_MS }) {
   const per = (FRAME / rate) * 1000, audioMs = chunks.length * per;
   const levels = levelsOf(chunks);
@@ -75,7 +56,6 @@ export async function runTiming({ chunks, rate, transcribe, now = () => performa
   let busy = false, from = 0, kept = '', liveFrom = 0, liveKept = '', committedCuts = 0;
   let firstWordAt = null, shown = '';
   const hear = async (start, stop) => (await transcribe(wav16(chunks.slice(start, stop), rate)).catch(() => '')).trim();
-  // One live tick, like liveLocal's tick: hear the kept cut (if any) then the live tail, and show the text.
   const tick = async () => {
     if (busy) return; busy = true;
     try {
@@ -96,17 +76,11 @@ export async function runTiming({ chunks, rate, transcribe, now = () => performa
       clearInterval(waitStop); clearInterval(timer);
       while (busy) await new Promise(r => setTimeout(r, 20));
       const finalStart = now();
-      // finishMic on stop: the shared finalPass picks the tail-only or the whole-recording pass. The whole-recording
-      // pass is heard in short windows (finalChunks) cut only at confirmed pauses, since on a fully loaded machine one
-      // long request stays correct but turns very slow and can be cut off by the request timeout; each short window
-      // completes in a few seconds. Pause-free audio has no safe cut, so it stays one request (slower, never split).
+      // The whole pass is heard in short windows cut only at confirmed pauses: one long request turns very slow under load and can hit the request timeout.
       const pass = finalPass({ rate, chunks, levels, liveFrom, liveKept });
-      // The whole pass joins its windows failing closed (joinWindows): a spoken window that comes back empty (a
-      // request that timed out or failed under load) fails the whole final, so a subset is never joined as if it
-      // were complete. A throw here means no usable final, mirrored as empty text (the app clears the box).
+      // Windows join fail-closed: a spoken window that comes back empty fails the whole final, so a subset is never joined as complete.
       const busyError = () => Object.assign(new Error('too busy'), { busy: true });
-      // One deadline for the WHOLE final pass: the tail hearing, the windows, the single-window clip and the retry
-      // all share it, so the total can never pass budgetMs even across the retry. Each request is raced against it.
+      // One deadline for the whole final pass, shared by tail, windows and retry, so the total never passes budgetMs.
       const deadline = Date.now() + budgetMs;
       const hearWithin = (from, to) => { const left = deadline - Date.now(); return left <= 0 ? Promise.reject(busyError()) : withinBudget(hear(from, to), left, busyError); };
       const hearWindowed = async () => {
@@ -121,13 +95,9 @@ export async function runTiming({ chunks, rate, transcribe, now = () => performa
           ? [pass.kept, await hearWithin(pass.from, chunks.length)].filter(Boolean).join(' ')
           : await hearWindowed();
       } catch { finalText = ''; failed = true; }
-      // Judged against voiced speech time, not the whole recording. A suspiciously short answer is re-heard once
-      // (sharing the same deadline) and pickFinal keeps whichever passes the guard (or the fuller by its measure); a
-      // first pass that failed/stalled is not retried, it is already discarded. A discarded final shows as empty.
       const voiced = voicedSeconds({ rate, chunks, levels });
       if (!failed && looksTruncated(finalText, voiced)) { let retry = ''; try { retry = await hearWindowed(); } catch { retry = ''; } finalText = pickFinal(finalText, retry, voiced); }
       const truncated = failed || looksTruncated(finalText, voiced);
-      // The final pass is authoritative: report it, never stale live text, so a discarded answer shows as empty.
       shown = truncated ? '' : finalText; if (shown && !firstWordAt) firstWordAt = now();
       resolve({ finalAt: now(), finalStart, finalText: shown, path: pass.path, windowedFinal: pass.path === 'whole', truncated });
     }, 50);

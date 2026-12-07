@@ -6,7 +6,6 @@ import { createApp } from '../src/server.js';
 import { ClaudeRunner } from '../src/runners.js';
 import { telegramLink } from '../src/telegram.js';
 
-// L105 review: the real desk and its setup routes, with a fake Telegram and a fake AI. No real bot or token.
 const token = (id, letter = 'A') => `${id}:${letter.repeat(24)}`;
 const SORRY = "I couldn't answer just now. Please send your message again in a little while.";
 const NO_ANSWER = 'I could not use that answer. Please answer it in Rex Desk.';
@@ -14,7 +13,6 @@ const NO_ANSWER = 'I could not use that answer. Please answer it in Rex Desk.';
 async function desk(name) {
   const data = path.join(os.tmpdir(), `tg-review-${name}-${process.pid}`, 'data'), plan = [], sent = [], real = globalThis.fetch;
   const sdk = { query: () => { const next = plan.shift() || []; return Object.assign((async function* () { yield* next; })(), { close() {}, async interrupt() {} }); } };
-  // Every call to Telegram, from any part of the desk, stops here. A bot's id is the number its token starts with.
   const telegram = async (url, options) => {
     if (!String(url).startsWith('https://api.telegram.org/')) return real(url, options);
     const [, bot, method] = String(url).match(/bot([^/]+)\/(\w+)/), id = Number(decodeURIComponent(bot).split(':')[0]), body = JSON.parse(options?.body || '{}');
@@ -30,7 +28,6 @@ async function desk(name) {
     const response = await real(`http://127.0.0.1:${app.server.address().port}${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rex-desk': '1' }, body: JSON.stringify(input) });
     return { status: response.status, ...await response.json() };
   };
-  // The three places a person can set up a bot.
   const setUp = {
     personal: value => post('/api/connectors/catalog/telegram', { botToken: value }),
     bugs: value => post('/api/bugbot/connect', { botToken: value }),
@@ -124,7 +121,6 @@ test('media from anyone but the owner is ignored; a stranger\'s text still gets 
 test('a bot saved in two places is read by one of them only, the same one on every start, and the next one takes over once it is disconnected (L105 review)', async () => {
   const { app, close } = await desk('one-reader');
   const store = app.desk.store, polls = [], parts = [app.desk.telegram, app.desk.bugBot, app.desk.agentBots];
-  // A fake Telegram that remembers which token text asked for updates. One bot (777), three token texts of it.
   const fake = async (url, options) => {
     const [, bot, method] = String(url).match(/bot([^/]+)\/(\w+)/), text = decodeURIComponent(bot), id = Number(text.split(':')[0]);
     if (method === 'getMe') return Response.json({ ok: true, result: { id, username: `fake${id}_bot` } });
@@ -132,7 +128,6 @@ test('a bot saved in two places is read by one of them only, the same one on eve
     return Response.json({ ok: true, result: true });
   };
   for (const part of parts) { part.fetcher = fake; part.waitMs = 40; }
-  // Saved by an older version, before a bot could have only one use.
   const save = (id, connectorId, values) => { store.put('connector', id, { id, connectorId, at: new Date().toISOString() }); store.put('secret', `connector:${id}`, store.encrypt(JSON.stringify(values))); };
   save('mine', 'telegram', { botToken: token(777, 'A'), chatId: '42' });
   save('bugs', 'telegram-bugs', { botToken: token(777, 'C'), botUsername: 'fake777_bot', botId: 777 });
@@ -147,7 +142,6 @@ test('a bot saved in two places is read by one of them only, the same one on eve
     assert.equal(app.desk.bugBot.status().readBy.kind, 'personal');
     await stop(); start();
     assert.deepEqual(await readers(), [token(777, 'A')], 'the same one after a restart');
-    // Disconnected: the next one reads it, without a restart.
     store.delete('connector', 'mine'); store.delete('secret', 'connector:mine');
     assert.deepEqual(await readers(), [token(777, 'C')], 'then the bug report bot');
     assert.equal(app.desk.agentBots.status('qa').readBy.kind, 'bugs');
@@ -157,8 +151,6 @@ test('a bot saved in two places is read by one of them only, the same one on eve
   } finally { await stop(); await close(); }
 });
 
-// A fake Telegram for the reader tests. how: token text -> 'ok' (a short poll), 'hang' (a long poll that ends only when it is
-// cancelled), 'revoked' (401 to everything) or 'offline' (the network fails). It counts getUpdates in flight per bot.
 function fakeBots(how) {
   const live = new Map(), state = { max: 0, polls: [], aborted: [] };
   state.fetch = async (url, options) => {
@@ -185,7 +177,6 @@ async function readerDesk(name, how) {
   const save = (id, connectorId, values) => { store.put('connector', id, { id, connectorId, at: new Date().toISOString() }); store.put('secret', `connector:${id}`, store.encrypt(JSON.stringify(values))); };
   const agent = (id, value) => { store.put('agentbot', id, { id, botId: 777, botUsername: 'fake777_bot', ownerChatId: '', groups: [], pending: [], offset: 0 }); store.put('secret', `agentbot:${id}`, store.encrypt(JSON.stringify({ botToken: value }))); };
   const readers = async (ms = 600) => { fake.polls.length = 0; await new Promise(resolve => setTimeout(resolve, ms)); return [...new Set(fake.polls)].sort(); };
-  // Who reads once the handover has settled: a loop that just backed off after a cancelled poll may take a few seconds.
   const settles = async expected => { const until = Date.now() + 7000; let now = await readers(300); while (JSON.stringify(now) !== JSON.stringify(expected) && Date.now() < until) now = await readers(300); return now; };
   const start = () => { for (const part of parts) part.start(); };
   const close = async () => { await Promise.all(parts.map(part => part.stop())); await made.close(); };
@@ -194,7 +185,6 @@ async function readerDesk(name, how) {
 const bugValues = value => ({ botToken: value, botUsername: 'fake777_bot', botId: 777 });
 
 test('a personal bot not paired yet, or a token Telegram turned down, never keeps a working use from reading the bot; a network error hands nothing over (L105 review)', async () => {
-  // Not paired: the personal bot never polls, so the bug report bot reads the bot.
   let d = await readerDesk('unpaired', {});
   try {
     d.save('mine', 'telegram', { botToken: token(777, 'A') });
@@ -203,7 +193,6 @@ test('a personal bot not paired yet, or a token Telegram turned down, never keep
     assert.deepEqual(await d.readers(), [token(777, 'C')], 'the bug report bot reads while the personal bot is not paired');
     assert.equal(d.app.desk.bugBot.status().readBy, null);
   } finally { await d.close(); }
-  // Revoked: the personal bot's token gets 401, so the bug report bot takes over; once that one is turned down too, QA's bot.
   const how = { [token(777, 'A')]: 'revoked' };
   d = await readerDesk('revoked', how);
   try {
@@ -215,11 +204,9 @@ test('a personal bot not paired yet, or a token Telegram turned down, never keep
     assert.equal(d.app.desk.agentBots.status('qa').readBy.kind, 'bugs');
     how[token(777, 'C')] = 'revoked';
     assert.deepEqual(await d.readers(), [token(777, 'B')], "then QA's own bot");
-    // A new token for the personal bot is not the failed one: it reads again.
     d.save('mine', 'telegram', { botToken: token(777, 'D'), chatId: '42' }); d.app.desk.telegram.kick();
     assert.deepEqual(await d.readers(), [token(777, 'D')], 'a new personal token reads again');
   } finally { await d.close(); }
-  // Offline: the personal bot cannot reach Telegram for a moment. That says nothing about its token: nobody else takes over.
   d = await readerDesk('offline', { [token(777, 'A')]: 'offline' });
   try {
     d.save('mine', 'telegram', { botToken: token(777, 'A'), chatId: '42' });
@@ -239,7 +226,6 @@ test('a reader that is disconnected ends its poll before the next one asks, for 
     d.agent('qa', token(777, 'B'));
     d.start();
     assert.deepEqual(await d.readers(300), [token(777, 'A')]);
-    // The personal bot is removed in Settings while its long poll is out.
     assert.equal(await call('DELETE', '/api/connectors/links/mine'), 200);
     assert.deepEqual(await d.settles([token(777, 'C')]), [token(777, 'C')], 'the bug report bot reads next');
     assert.ok(d.fake.aborted.includes(token(777, 'A')), "the personal bot's poll was cancelled");
@@ -247,7 +233,6 @@ test('a reader that is disconnected ends its poll before the next one asks, for 
     assert.equal(await call('POST', '/api/bugbot/disconnect'), 200);
     assert.deepEqual(await d.settles([token(777, 'B')]), [token(777, 'B')], "then QA's own bot");
     assert.equal(d.fake.max, 1);
-    // Pairing a new personal bot of the same bot: refused while QA's bot reads it, and its reads never run beside a poll.
     d.save('mine2', 'telegram', { botToken: token(777, 'E') });
     await assert.rejects(d.app.desk.telegram.link(), /also saved as QA's own bot/);
     d.app.desk.agentBots.disconnect('qa');

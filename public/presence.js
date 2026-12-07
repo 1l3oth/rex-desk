@@ -1,4 +1,3 @@
-// Tells Rex Desk whether this window is the one the person is looking at, so notifications go out only when it is not.
 (() => {
   const send = () => {
     const focused = document.visibilityState === 'visible' && document.hasFocus();

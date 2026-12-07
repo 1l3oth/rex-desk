@@ -5,7 +5,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { aboutRexDesk } from '../src/about.js';
 
-// Settings > About counts what Rex Desk holds and the room it takes.
 test('About adds up the data folder and counts agents, chats, rooms, tasks and files', async () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'about-'));
   mkdirSync(path.join(directory, 'artifacts')); writeFileSync(path.join(directory, 'a.bin'), Buffer.alloc(1000)); writeFileSync(path.join(directory, 'artifacts', 'b.bin'), Buffer.alloc(500));

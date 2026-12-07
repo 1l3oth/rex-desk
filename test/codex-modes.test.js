@@ -7,15 +7,11 @@ import { CodexRunner, codexPermissions, codexEffort, codexTool } from '../src/co
 import { modesFor } from '../src/choices.js';
 import { createApp } from '../src/server.js';
 
-// L413: Codex shows its own permission levels (Workspace, Auto-review, Read only, Full access, as its permission profiles and
-// approvals reviewer name them), never Claude's "Dangerous"; each model's own effort levels; and a model, effort or mode
-// switched between turns, on a computer or a phone, is what Codex really gets on the next turn.
 const MODELS = [
   { id: 'gpt-6-luna', label: 'GPT-6-Luna', hint: 'Fast and affordable model for easier tasks.', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
   { id: 'gpt-5.6-luna', label: 'GPT-5.6-Luna', hint: 'Legacy fast model for simpler tasks.', efforts: ['low', 'medium', 'high', 'xhigh'] },
 ];
 
-// A fake app-server: records every request and ends each turn with a short reply.
 function fakeCodex() {
   const calls = [];
   const clientFactory = options => ({
@@ -89,8 +85,6 @@ test('Codex\'s streamed words and every tool it uses show in the chat, each with
   assert.deepEqual(codexTool({ type: 'commandExecution', command: 'npm test' }), { tool: 'commandExecution', input: { command: 'npm test' } });
 });
 
-// The whole path in a browser, on a computer and then a phone-size screen (the phone web app is this same page): pick the
-// model, effort and mode under the message box, send, and the Codex turn that runs has exactly those.
 test('switching Codex model, effort and mode under the message box, on a computer and a phone, is what the next turn runs on', async () => {
   const dir = mkdtempSync(path.join(process.env.REX_TEST_TMP || process.env.TEMP || process.cwd(), 'rex-codex-modes-'));
   const shots = process.env.CODEX_SHOTS || ''; if (shots) mkdirSync(shots, { recursive: true });
@@ -121,7 +115,6 @@ test('switching Codex model, effort and mode under the message box, on a compute
     };
     const open = async page => { await page.goto(`${base}/#/run/codex-chat`); await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' }); await page.waitForSelector('#opt-mode', { state: 'attached', timeout: 20000 }); };
 
-    // A computer.
     const desk = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block', bypassCSP: true });
     const page = await desk.newPage(); const errors = []; page.on('pageerror', error => errors.push(error.message));
     await open(page);
@@ -142,7 +135,6 @@ test('switching Codex model, effort and mode under the message box, on a compute
     assert.deepEqual(errors, []);
     await desk.close();
 
-    // A phone: the same chat, switched again.
     const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', bypassCSP: true });
     const mobile = await phone.newPage(); const phoneErrors = []; mobile.on('pageerror', error => phoneErrors.push(error.message));
     await open(mobile);
@@ -159,6 +151,6 @@ test('switching Codex model, effort and mode under the message box, on a compute
   } finally {
     await browser.close(); await app.close?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ }
+    try { rmSync(dir, { recursive: true, force: true }); } catch { }
   }
 });

@@ -7,15 +7,13 @@ import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { canonical, codexThreadHere } from '../src/agents.js';
 
-// Every folder here is a throwaway on D: (next to the project), never a real Codex account.
+// Every folder here is a throwaway on D:, never a real Codex account.
 const base = path.join(path.resolve(import.meta.dirname, '..', '..', '..'), 'tmp', 'codex-account-tests');
 mkdirSync(base, { recursive: true });
 const temporary = label => mkdtempSync(path.join(base, `${label}-`));
 const waitFor = async (check, what = 'it') => { for (let attempt = 0; attempt < 400; attempt++) { if (check()) return; await new Promise(resolve => setTimeout(resolve, 25)); } throw new Error(`timed out waiting for ${what}`); };
 const rollouts = home => { const found = []; const walk = folder => { for (const entry of (existsSync(folder) ? readdirSync(folder, { withFileTypes: true }) : [])) entry.isDirectory() ? walk(path.join(folder, entry.name)) : found.push(path.join(folder, entry.name)); }; walk(path.join(home, 'sessions')); return found.sort(); };
 
-// A pretend Codex: a new thread writes its rollout into the account's own CODEX_HOME, and reopening a thread that account does
-// not have fails the way the real one does.
 function fakeCodex(turns, gate = null, reply = () => 'Done.') {
   return options => ({ async start(prompt) {
     const run = options.run, home = options.agentEnv.CODEX_HOME || '';
@@ -44,7 +42,6 @@ function setup({ threadHere = codexThreadHere, gate = null, reply } = {}) {
   use(first);
   return { store, desk, turns, first, second, use };
 }
-// The one plain line a Codex account change leaves in the chat (a status line, so the waiting message stays in view).
 const cleared = (store, runId) => store.events(runId, { limit: 200 }).filter(event => ['chat-cleared', 'account-switched'].includes(event.kind) && event.why);
 const said = (store, runId, text) => store.events(runId, { visible: true, limit: 200 }).filter(event => event.kind === 'human-message' && event.text === text).length;
 
@@ -80,13 +77,11 @@ test('after switching Codex accounts the chat carries on with a handoff, the mes
     const secondThread = desk.run(run.id).sessionId;
     assert.ok(secondThread && secondThread !== firstThread);
 
-    // Back on the second account: the new thread there just reopens, no extra handoff.
     await desk.resume(run.id, { prompt: 'And the tests' });
     await waitFor(() => turns.length === 3 && desk.run(run.id).state === 'finished', 'the next turn');
     assert.equal(turns[2].run.sessionId, secondThread, 'the same account reopens its own thread');
     assert.equal(cleared(store, run.id).length, 1);
 
-    // Switching back to the first account: its old thread is not the chat's current one, so it hands off again.
     use(first);
     await desk.resume(run.id, { prompt: 'Back on the first one' });
     await waitFor(() => turns.length === 4 && desk.run(run.id).state === 'finished', 'the turn after switching back');
@@ -147,7 +142,6 @@ test('a switch made while a message waits to launch checks the thread against th
     const run = await desk.startMain({ prompt: 'Hello', provider: 'codex' });
     await waitFor(() => desk.run(run.id).state === 'finished' && desk.run(run.id).sessionId, 'the first turn');
     const firstThread = desk.run(run.id).sessionId;
-    // The message is accepted on the first account, and the person switches before the turn picks its account.
     const startFolder = desk.startFolder.bind(desk);
     let switchNow = true;
     desk.startFolder = async (...args) => { if (switchNow) { switchNow = false; use(second); } return startFolder(...args); };
@@ -200,8 +194,6 @@ test('codexThreadHere says "could not check" for a read error and "missing" only
   for (const code of ['EACCES', 'EPERM', 'EBUSY', 'EMFILE']) assert.equal(codexThreadHere(thread, home, { readdir: () => { throw Object.assign(new Error(code), { code }); } }), null, code);
 });
 
-// The account a turn runs on is picked once. A selection changed while the handoff is written, or after the turn started,
-// never makes its usage limit land on an account it did not use.
 const LIMIT_TEXT = "You've hit your usage limit. Try again later.";
 const limitedKeys = store => Object.keys(store.get('accounts', 'limited')?.until || {});
 

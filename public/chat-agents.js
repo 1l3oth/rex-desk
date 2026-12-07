@@ -6,10 +6,8 @@ import { pickerHtml } from '/chat-pick.js';
 import { whereHtml } from '/chat-where.js';
 import { connectorName } from '/chat-connectors.js';
 import { loopFindsNothing } from '/agent-loop.js';
-// Specialist agents: one identity per project. The card shows who the agent is and what it was told; the person can rename, edit or duplicate it.
 const providerName = name => name === 'gemini' ? t('Gemini (Antigravity)') : aiName(name);
 
-// Agents are grouped under their project; a project with several agents folds away. Folded groups are remembered on this computer.
 const FOLDED = 'rex-agent-groups-folded';
 const folded = () => { try { return new Set(JSON.parse(localStorage.getItem(FOLDED) || '[]')); } catch { return new Set(); } };
 export function toggleGroup(project) { const set = folded(); if (set.has(project)) set.delete(project); else set.add(project); try { localStorage.setItem(FOLDED, JSON.stringify([...set])); } catch {} }
@@ -23,8 +21,6 @@ export function agentStage(ctx, id = (ctx.ui.profileId || ctx.ui.view.id)) {
   const unsure = (agent.unsure || []).filter(Boolean), lessons = agent.lessons || [];
   const ai = aiId(agent.provider), choicesOfAi = ui.snap.choices?.providers?.[ai] || ui.snap.choices || {};
   const models = [{ value: '', label: t('Default'), hint: t('The model set in Settings') }, ...(choicesOfAi.models || []).map(model => ({ value: model.id, label: model.label }))];
-  // The page reads like a system Settings app: grouped lists of rows on hairlines, the label on the left, the control on the
-  // right; a heading above each group and a note under it. One tab at a time.
   const row = (label, control, sub = '', extra = '') => `<div class="agp-r${extra}"><div class="agp-rl"><span>${label}</span>${sub ? `<small>${sub}</small>` : ''}</div><div class="agp-rc">${control}</div></div>`;
   const block = (body, extra = '') => `<div class="agp-r agp-block${extra}">${body}</div>`;
   const group = (title, rows, note = '', extra = '') => `<section class="agp-grp${extra}">${title ? `<h2 class="agp-gh">${title}</h2>` : ''}<div class="agp-list">${rows}</div>${note ? `<p class="agp-note">${note}</p>` : ''}</section>`;
@@ -32,11 +28,9 @@ export function agentStage(ctx, id = (ctx.ui.profileId || ctx.ui.view.id)) {
   const chosen = new Set(agent.taskSources || []), options = [['local', t('Rex Desk tasks'), t('Kept here, made by you or the agents')], ...(ui.snap.config?.sources || []).map(source => [source.id, source.name, t`${connectorName(source.type)} tasks`])];
   const taskSources = group(t('Tasks come from'), options.map(([id, label, hint]) => row(esc(label), toggle(`data-task-source="${esc(id)}"`, chosen.has(id), esc(label)), esc(hint))).join(''),
     chosen.size ? '' : t`Not set. ${esc(agent.name)} asks you before it looks for tasks.`);
-  // The agent's own loop: how often it looks at its tasks by itself, and what it does on each look.
   const loop = { on: true, every: 60, prompt: '', ...(agent.loop || {}) }, everyLabel = minutes => minutes >= 1440 ? t('Once a day') : minutes >= 60 ? (minutes === 60 ? t`Every ${minutes / 60} hour` : t`Every ${minutes / 60} hours`) : t`Every ${minutes} minutes`;
   const STEP = { 15: '15m', 30: '30m', 60: '1h', 120: '2h', 240: '4h', 1440: '1 day' }, next = loop.on && loop.lastAt ? new Date(new Date(loop.lastAt).getTime() + Number(loop.every) * 60000) : null;
   const nextIn = next ? Math.max(0, Math.round((next.getTime() - Date.now()) / 60000)) : null;
-  // Work hours, like a shift: the loop checks only then, and is told to stop when the shift ends.
   const hours = { on: false, start: '08:00', end: '17:00', days: [1, 2, 3, 4, 5], ...(loop.hours || {}) }, offDuty = hours.on && !onShift(hours);
   const dayName = day => new Date(2024, 0, 7 + day).toLocaleDateString(locale(), { weekday: 'short' });
   const blind = loopFindsNothing(loop, agent.taskSources, (ui.snap.config?.sources || []).map(source => source.id));
@@ -48,17 +42,13 @@ export function agentStage(ctx, id = (ctx.ui.profileId || ctx.ui.view.id)) {
       + block(`<label class="agp-blabel" for="lp-prompt-${esc(agent.id)}">${t`On each check`}</label><textarea id="lp-prompt-${esc(agent.id)}" class="agp-text" data-loop-prompt rows="2" maxlength="2000" placeholder="${t`Optional. For example: pick up QA issues first and test them in the browser.`}">${esc(loop.prompt || '')}</textarea>`)
       + row(`${loop.on ? `<i class="agp-dot${offDuty || blind ? ' rest' : ' on'}"></i>` : ''}${status}`, `<button type="button" class="btn small" data-action="spec-loop-now">${t`Check now`}</button>`, last, ' agp-status')
       + '</div>');
-  // Work hours are the agent's whole shift, not just the loop's: off-shift, the loop pauses and scheduled messages wait.
   const hoursBox = group(t('Work hours'), row(t('Keep to work hours'), toggle('data-loop-hours-on', hours.on, t('Work hours')), t('During these hours the agent works. Off hours its loop pauses and scheduled messages wait.'))
       + (hours.on ? row(t('Hours'), `<div class="agp-time"><input type="time" data-loop-hours="start" value="${esc(hours.start)}" aria-label="${t`Starts at`}"><span>${t`to`}</span><input type="time" data-loop-hours="end" value="${esc(hours.end)}" aria-label="${t`Ends at`}"></div>`)
         + row(t('Days'), `<div class="agp-seg agp-days" role="group" aria-label="${t`Work days`}">${[1, 2, 3, 4, 5, 6, 0].map(day => `<label><input type="checkbox" data-loop-day="${day}" ${hours.days.includes(day) ? 'checked' : ''}><span>${esc(dayName(day))}</span></label>`).join('')}</div>`) : ''),
     hours.on && offDuty ? t`Off duty now until ${esc(hours.start)}.` : '');
-  // The page is a decision surface: who the agent is and what it is doing at the top, then one tab at a time.
   const tabId = ['about', 'notes', 'work', 'setup'].includes(ui.agentTab) ? ui.agentTab : 'about';
   const where = [agent.projectSlug ? `<a href="#" data-open="project" data-id="${esc(agent.projectSlug)}">${esc(agent.projectSlug)}</a>` : esc(t('No project')), agent.device ? `${esc(agent.device)}${agent.remote ? '' : ` <span class="agp-faint">${t`(this computer)`}</span>`}` : ''].filter(Boolean).join('<span class="agp-sep" aria-hidden="true">·</span>');
   const avatar = agent.remote ? ctx.avatar({ name: agent.name, agent, size: 'xl' }) : `<button type="button" class="av-edit agp-av" data-action="avatar-pick" data-agent-id="${esc(agent.id)}" title="${t`Change ${esc(agent.name)}'s avatar`}" aria-label="${t`Change ${esc(agent.name)}'s avatar`}">${ctx.avatar({ name: agent.name, agent, size: 'xl' })}</button>`;
-  // A social-profile header: a cover (the person's picture, or one drawn from the agent's own colour), a big avatar over its
-  // edge, name, one line on where it works, what it is for, three numbers, and the two main buttons.
   const hue = [...String(agent.id)].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 360, 7);
   const cover = `<div class="agp-cover agp-h${hue % 12}${agent.cover ? ' has' : ''}">${agent.cover ? `<img src="${esc(agent.cover)}" alt="">` : '<svg viewBox="0 0 900 190" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><circle cx="760" cy="30" r="170"/><circle cx="560" cy="215" r="140"/><circle cx="130" cy="15" r="110" class="dk"/><path class="dk" d="M0 150C220 90 380 190 640 120S860 110 900 130V190H0Z"/></svg>'}`
     + (agent.remote ? '' : `<span class="agp-cover-acts">${agent.cover ? `<button type="button" class="agp-cbtn" data-action="cover-reset">${t`Remove cover`}</button>` : ''}<label class="agp-cbtn">${t`Change cover`}<input type="file" accept="image/*" data-cover-upload hidden></label></span>`) + '</div>';
@@ -79,18 +69,15 @@ export function agentStage(ctx, id = (ctx.ui.profileId || ctx.ui.view.id)) {
   const about = group(t('Rules'), block(`<textarea id="sp-rules" class="agp-text agp-rules" rows="${Math.min(16, Math.max(4, Math.ceil(String(agent.rules || '').length / 70) + String(agent.rules || '').split(/\n/).length))}" spellcheck="false" placeholder="${t`How ${esc(agent.name)} should work here. For example: ask before changing the database.`}" aria-label="${t`Rules from you`}">${esc(agent.rules)}</textarea>`)
       + `<div class="agp-r agp-actrow ag-save"><button class="btn primary small" data-action="spec-save" disabled>${t`Save rules`}</button></div>`)
     + group(`${t`Lessons learned`}${lessons.length ? ` <span class="agp-count">${lessons.length}</span>` : ''}`, lessonRows);
-  // Where it works (L57): stays on one computer or follows you, the map of the person's computers, and the move steps.
   const followRows = agent.kind !== 'main' ? whereHtml(ctx, agent, { row }) : '';
   const setup = group(t('AI'), row('AI', pickerHtml(ctx, { id: 'sp-provider', label: 'AI', value: ai, items: aiChoices().map(item => ({ value: item.id, label: item.label, hint: item.hint })) }))
       + row(t('Account'), pickerHtml(ctx, { id: 'sp-profile', remember: false, label: t('Account'), value: agent.profile || '', items: [{ value: '', label: t('Same as everyone'), hint: t('The account chosen at the bottom left') }, ...((ui.accounts?.[ai]?.profiles) || []).filter(item => item.loggedIn && (!item.sameAs || item.profile === (agent.profile || ''))).map(item => ({ value: item.profile, label: item.account || item.label, hint: [item.label, item.plan].filter(Boolean).join(' · ') }))] }))
       + row(t('Model'), pickerHtml(ctx, { id: 'sp-model', label: t('Model'), value: agent.model || '', items: models })), t('Switching starts fresh with a summary of the chat.'))
     + (followRows || agent.remote || agent.noCloud ? group(t('Where it works'), `${followRows}${agent.remote && !agent.pinned ? row(t('Move'), `<button class="btn small" data-action="spec-move">${t`Move to this computer`}</button>`) : ''}${agent.noCloud ? row(t('Cloud'), `<span class="agp-value">${t`Kept out of the cloud`}</span>`) : ''}`, agent.pinned ? t('Set in Settings, Projects.') : '') : '')
     + group('', row(t`Remove ${esc(agent.name)}`, `<button class="btn small danger" data-action="spec-remove">${t`Remove`}</button>`, t`Created by ${esc(agent.createdBy || t('you'))}${origin ? t`, copied from ${esc(origin.name)}` : ''}.`));
-  // The manager mark (L127): a manager may set the task order like Rex Agent and the person do (Do now, Do next, moving tasks).
   const managerBox = agent.kind === 'main' ? '' : group(t('Task order'), row(t('Manager'), agent.remote ? `<span class="agp-value">${agent.manager ? t('On') : t('Off')}</span>` : toggle('data-spec-manager', agent.manager, t('Manager')), t`A manager may reorder any agent's line and move tasks between agents, like you can on the Tasks page.`));
   const work = taskSources + managerBox + loopBox + hoursBox + scheduleBox(ctx, agent, { row, block, group, toggle });
   const body = tabId === 'notes' ? notesSection(ctx, agent) : tabId === 'work' ? work : tabId === 'setup' ? setup : about;
-  // The side card: where and how it works, at a glance (the controls are in the Setup and Work tabs).
   const fact = (label, value) => `<div class="agp-fact"><span>${label}</span><b>${value}</b></div>`;
   const aside = `<aside class="agp-aside"><section class="agp-grp"><h2 class="agp-gh">${t`Where and how it works`}</h2><div class="agp-list agp-facts">${fact(t('Where it works'), agent.pinned || agent.follows === false ? t('Stays here') : t('Follows you'))}${fact(t('Computer'), esc(agent.device || t('This computer')))}${fact('AI', esc(`${providerName(agent.provider)}${agent.model ? ` · ${agent.model}` : ''}`))}${agent.projectPath ? fact(t('Main folder'), `<code class="agp-code" title="${esc(agent.projectPath)}">${esc(agent.projectPath)}</code>`) : ''}${fact(t('Check tasks by itself'), loop.on ? esc(everyLabel(loop.every)) : t('Off'))}${fact(t('Tasks come from'), esc(options.filter(([id]) => chosen.has(id)).map(([, label]) => label).join(', ') || t('Not set')))}</div></section></aside>`;
   const feed = `<div class="page ag agp" data-agent="${esc(agent.id)}">${head}${questions}${tabs}<div class="agp-cols"><div class="agp-body" role="tabpanel">${body}</div>${aside}</div></div>`;
@@ -108,7 +95,7 @@ function dialog(ctx, { title, nameValue = '', projects = null, submit }) {
   });
 }
 
-// Is it work time now for these hours (the same rule as the server's inHours).
+// Same rule as the server's inHours.
 const minutesOf = value => { const [hour, minute] = String(value).split(':').map(Number); return hour * 60 + minute; };
 function onShift(hours, date = new Date()) {
   const start = minutesOf(hours.start), end = minutesOf(hours.end), at = date.getHours() * 60 + date.getMinutes(), days = hours.days || [];
@@ -116,7 +103,6 @@ function onShift(hours, date = new Date()) {
   if (start < end) return days.includes(date.getDay()) && at >= start && at < end;
   return at >= start ? days.includes(date.getDay()) : at < end && days.includes((date.getDay() + 6) % 7);
 }
-// Scheduled messages for this agent: sent into its personal chat at the set time, as if the person typed them.
 const repeatLabel = item => ({ once: t('Once'), daily: t('Every day'), weekdays: t('Weekdays'), weekly: t`Every ${new Date(2024, 0, 7 + Number(item.day || 0)).toLocaleDateString(locale(), { weekday: 'long' })}` })[item.repeat] || '';
 function scheduleBox(ctx, agent, { row, block, group, toggle }) {
   const { esc, ui } = ctx, items = (ui.snap.schedules || []).filter(item => item.agentId === agent.id);
@@ -128,7 +114,6 @@ function scheduleBox(ctx, agent, { row, block, group, toggle }) {
       <div class="agp-formrow"><input type="time" name="time" value="09:00" required aria-label="${t`Time`}"><select name="repeat" aria-label="${t`How often`}"><option value="once">${t`Once`}</option><option value="daily">${t`Every day`}</option><option value="weekdays" selected>${t`Weekdays`}</option><option value="weekly">${t`Every week`}</option></select><span class="agp-grow"></span><button class="btn small primary">${t`Add`}</button></div></form>`);
   return group(t('Scheduled messages'), rows + form, t`Rex Desk sends these to ${esc(agent.name)} at the time you set, as if you typed them.`);
 }
-// The loop settings save as soon as they change.
 let loopWired = false;
 export function wireLoop(ctx) {
   if (loopWired) return; loopWired = true;
@@ -137,7 +122,7 @@ export function wireLoop(ctx) {
     if (event.target.matches?.('[data-loop-on]')) void save({ on: event.target.checked });
     else if (event.target.matches?.('[data-loop-every]')) void save({ every: Number(event.target.value) });
     else if (event.target.matches?.('[data-loop-hours-on], [data-loop-hours], [data-loop-day]')) {
-      // The time and day controls are hidden while Work hours is off, so whatever is not on screen keeps its saved value instead of being cleared.
+      // Time and day controls are hidden while Work hours is off, so keep their saved values instead of clearing them.
       const box = event.target.closest('.agp-grp') || document, saved = (ctx.ui.snap.specialists || []).find(item => item.id === (ctx.ui.profileId || ctx.ui.view.id))?.loop?.hours || {}, value = name => box.querySelector(`[data-loop-hours="${name}"]`)?.value || '';
       const shownDays = box.querySelectorAll('[data-loop-day]'), days = shownDays.length ? [...box.querySelectorAll('[data-loop-day]:checked')].map(input => Number(input.dataset.loopDay)) : (Array.isArray(saved.days) ? saved.days : [1, 2, 3, 4, 5]);
       void save({ hours: { on: box.querySelector('[data-loop-hours-on]').checked, start: value('start') || saved.start || '08:00', end: value('end') || saved.end || '17:00', days } });
@@ -152,20 +137,18 @@ export function wireLoop(ctx) {
   });
   document.addEventListener('focusout', event => { if (event.target.matches?.('[data-loop-prompt]')) { const agent = (ctx.ui.snap.specialists || []).find(item => item.id === (ctx.ui.profileId || ctx.ui.view.id)); if (agent && event.target.value !== (agent.loop?.prompt || '')) void save({ prompt: event.target.value }); } });
 }
-// An agent whose saved chat was deleted still names it; a new chat starts then, once even when the screen draws again meanwhile.
+// Starts a new chat once, even when the screen redraws meanwhile.
 const starting = new Set(), introduced = new Set();
 export const savedChatGone = (ctx, agent) => Boolean(agent?.runId) && !ctx.runById(agent.runId);
 export async function openAgentChat(ctx, agent) {
   const { ui, api, toast, refresh, open } = ctx;
-  // An agent on a computer that is off: its chat lives there, so it opens when that computer is back.
   if (agent.remote && agent.status?.state === 'offline' && !(agent.runId && ctx.runById(agent.runId))) { toast(t`${agent.name} is offline: ${agent.device} is off. Its chat opens when it is back; messages in rooms wait for it.`); return; }
   let runId = agent.runId && ctx.runById(agent.runId) ? agent.runId : '';
-  // An agent on another computer: its chat arrives from there. Starting one from here on every redraw sent it the same
-  // greeting dozens of times, so its card opens instead, and what the person writes there starts the chat.
+  // Starting a chat here on every redraw sent the same greeting dozens of times, so the card opens instead.
   if (!runId && agent.remote) { open('specialist', agent.id); if (!introduced.has(agent.id)) { introduced.add(agent.id); toast(t`${agent.name}'s chat is on ${agent.device || t('its computer')}. It shows here once that computer shares it; or write to ${agent.name} from its card.`); } return; }
   if (!runId) {
     if (starting.has(agent.id) || introduced.has(agent.id)) { open('specialist', agent.id); return; } starting.add(agent.id); introduced.add(agent.id);
-    // When it cannot start, the card opens, so a screen left on the deleted chat does not try again on every redraw.
+    // On failure the card opens so a screen left on the deleted chat does not retry on every redraw.
     try { await api(`/specialists/${agent.id}/say`, { method: 'POST', data: { text: 'Introduce yourself in one or two lines: who you are and which project you look after.', greeting: true } }); await refresh(); }
     catch (error) { toast(t`${agent.name} could not start a chat: ${error.message}`, true); open('specialist', agent.id); return; }
     finally { starting.delete(agent.id); }
@@ -173,7 +156,6 @@ export async function openAgentChat(ctx, agent) {
   }
   if (runId) open('run', runId);
 }
-// A run an agent did moves into an agent's personal chat: its own agent, or another one on the same project (one that replaces it).
 export const chatTakers = (ctx, run) => {
   const agents = (ctx.ui.snap.specialists || []).filter(agent => !agent.remote), owner = agents.find(agent => agent.id === run?.specialistId);
   if (!run || run.roomAgent || run.roomOf || agents.some(agent => agent.runId === run.id)) return [];
@@ -192,15 +174,12 @@ export function moveRunDialog(ctx, run) {
 }
 export async function agentAction(ctx, action, target = null) {
   const { ui, api, toast, refresh, open } = ctx, value = id => document.getElementById(id)?.value ?? '';
-  // The agent is the one being viewed, or the one a button names (so the same actions work from a chat's Profile panel).
   const agent = (ui.snap.specialists || []).find(item => item.id === (target?.dataset?.agentId || ui.profileId || ui.view.id));
   if (action === 'spec-new') {
-    // Only the projects added in Settings are listed, Git or not: not every folder found on the computer.
     const added = () => { const paths = new Set((ui.snap.config?.repositories || []).map(item => String(item.path || '').replace(/\/+$/, '').toLowerCase())); return (ui.memory?.projects || []).filter(project => paths.has(String(project.path || '').replace(/\/+$/, '').toLowerCase())); };
     let projects = added();
     if (!projects.length) { toast(t('Looking for your projects…')); await api('/memory/scan', { method: 'POST', data: {} }).catch(() => {}); await refresh(); projects = added(); }
     const current = ui.view.type === 'project' ? ui.view.id : '';
-    // An agent does not need a code project: the first choice makes one for anything else (writing, research, study, planning).
     const choices = [{ slug: '', label: t('No project'), hint: t('An agent for anything: writing, research, study, planning'), selected: !current }, ...projects.map(project => ({ slug: project.slug, selected: project.slug === current }))];
     return dialog(ctx, { title: t('New agent'), projects: choices, submit: async form => {
       if (!form.project && !String(form.purpose || '').trim()) throw new Error(t('Say what this agent is for.'));
@@ -241,13 +220,11 @@ Its chat comes along and it starts fresh from a summary of the chat. Code that w
   } else if (action.startsWith('spec-notes-')) { await notesAction(ctx, action, target, agent);
   } else if (action === 'spec-remove') {
     if (!await askConfirm(t`Remove ${agent.name}? Its card, soul and memory are deleted here and in the cloud. Past runs stay.`)) return;
-    // Its soul and memory go with it: offer to keep a copy first.
     if (await askConfirm(t`Export ${agent.name}'s soul and memory first (SOUL.md and MEMORY.md)?`)) { ui.notes ||= {}; ui.notes[agent.id] ||= await api(`/specialists/${agent.id}/notes`).catch(() => null); exportNotes(ctx, agent); await new Promise(resolve => setTimeout(resolve, 700)); }
     await api(`/specialists/${agent.id}`, { method: 'DELETE' }); await refresh(); open('main');
   }
 }
 
-// The name saves when you press Enter or leave the field; the rules button wakes up only after you change something.
 export function initAgentCard(ctx) {
   document.addEventListener('submit', async event => {
     if (!event.target.matches?.('[data-agent-rename]')) return; event.preventDefault(); event.stopPropagation();
@@ -256,7 +233,6 @@ export function initAgentCard(ctx) {
     try { await agentAction(ctx, 'spec-rename'); } catch (error) { ctx.toast(error.message, true); }
   }, true);
   document.addEventListener('focusout', event => { if (event.target.id === 'sp-name') event.target.form?.requestSubmit(); });
-  // The Manager switch saves at once.
   document.addEventListener('change', async event => {
     if (event.target.dataset?.specManager === undefined) return;
     const agent = (ctx.ui.snap.specialists || []).find(item => item.id === (ctx.ui.profileId || ctx.ui.view.id)); if (!agent) return;
@@ -264,27 +240,23 @@ export function initAgentCard(ctx) {
     try { await ctx.api(`/specialists/${agent.id}/manager`, { method: 'POST', data: { on } }); ctx.toast(on ? t`${agent.name} is now a manager.` : t`${agent.name} is no longer a manager.`); await ctx.refresh({ full: true }); }
     catch (error) { event.target.checked = !on; ctx.toast(error.message, true); }
   });
-  // Ticking where tasks come from saves at once.
   document.addEventListener('change', async event => {
     if (event.target.dataset?.taskSource === undefined) return;
     const agent = (ctx.ui.snap.specialists || []).find(item => item.id === (ctx.ui.profileId || ctx.ui.view.id)); if (!agent) return;
     const taskSources = [...document.querySelectorAll('[data-task-source]:checked')].map(box => box.dataset.taskSource);
     try { await ctx.api(`/specialists/${agent.id}`, { method: 'PUT', data: { taskSources } }); document.activeElement?.blur?.(); await ctx.refresh({ full: true }); } catch (error) { ctx.toast(error.message, true); }
   });
-  // The AI picked for this agent is saved at once; its model and account go back to the defaults of that AI.
   document.addEventListener('change', async event => {
     if (event.target.id !== 'sp-provider') return;
     const agent = (ctx.ui.snap.specialists || []).find(item => item.id === (ctx.ui.profileId || ctx.ui.view.id)); if (!agent || agent.provider === event.target.value) return;
     if (!await confirmAiSwitch(agent.name, event.target.value)) { ctx.render(); return; }
     try { await ctx.api(`/specialists/${agent.id}`, { method: 'PUT', data: { provider: event.target.value } }); ctx.toast(t`${agent.name} now runs on ${aiName(event.target.value)}.`); await ctx.refresh({ full: true }); } catch (error) { ctx.toast(error.message, true); }
   });
-  // An account picked for this agent is saved at once.
   document.addEventListener('change', async event => {
     if (event.target.id !== 'sp-profile') return;
     const agent = (ctx.ui.snap.specialists || []).find(item => item.id === (ctx.ui.profileId || ctx.ui.view.id)); if (!agent) return;
     try { await ctx.api(`/specialists/${agent.id}`, { method: 'PUT', data: { profile: event.target.value } }); ctx.toast(event.target.value ? t('This agent now uses that Claude account.') : t('This agent uses the same account as everyone.')); await ctx.refresh({ full: true }); } catch (error) { ctx.toast(error.message, true); }
   });
-  // A model picked from the list is saved at once.
   document.addEventListener('change', async event => {
     if (event.target.id !== 'sp-model') return;
     const agent = (ctx.ui.snap.specialists || []).find(item => item.id === (ctx.ui.profileId || ctx.ui.view.id)); if (!agent) return;

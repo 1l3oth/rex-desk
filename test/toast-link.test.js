@@ -7,9 +7,7 @@ import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 import { toastLink } from '../src/notify.js';
 
-// A click on the desktop notification opens what it is about: a task for one report, Work for a grouped note and Needs you
-// for a question. The notification carries a link; the desktop app (desktop/src-tauri/src/link.rs, tested with cargo test)
-// brings its window to the front and hands the screen to the page (window.__rexOpenLink).
+// The desktop app (desktop/src-tauri/src/link.rs) brings its window to the front and hands the screen to window.__rexOpenLink.
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const waitFor = async (check, what) => { for (let attempt = 0; attempt < 400; attempt++) { if (await check()) return; await sleep(25); } throw new Error(`timed out waiting for ${what}`); };
 
@@ -45,7 +43,6 @@ test('one report opens its task, a grouped note opens Tasks (the Work page is go
   let browser;
   try {
     const task = await desk.localTasks.create({ title: 'Fix the coupon' });
-    // The three kinds, through the real senders: what each hands the desktop notification is what the click opens.
     const note = (id, taskId) => ({ state: 'done', title: id, agentId: 'main', agent: 'Rex Agent', managerId: '', taskId, teamId: id, runId: '', line: 'It finished.' });
     desk.reports.add(note('one', task.id)); desk.reports.flush();
     desk.reports.add(note('two', task.id)); desk.reports.add(note('three', task.id)); desk.reports.flush();
@@ -60,21 +57,17 @@ test('one report opens its task, a grouped note opens Tasks (the Work page is go
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto(`http://127.0.0.1:${app.server.address().port}/#/main`);
     await page.waitForFunction(() => document.querySelector('.chat-shell') && window.__rexOpenLink && window.__rexCtx?.ui.snap, null, { timeout: 20000 });
-    // What the desktop app runs for a link: the screen and the id, still URL encoded.
     const click = link => page.evaluate(([screen, id]) => window.__rexOpenLink(screen, id || ''), link.replace('rexdesk://open/', '').split('/'));
     await click(links[0]);
     await page.waitForSelector('.page.lt', { timeout: 30000 });
     assert.equal(await page.evaluate(() => decodeURIComponent(location.hash)), `#/task/${task.id}`);
     await click(links[1]);
     await page.waitForSelector('.page.tk', { timeout: 30000 });
-    // Settings in front of the screen are closed by the click.
     await page.evaluate(() => { const back = document.createElement('div'); back.className = 'dialog-back settings'; document.body.append(back); });
     await click(links[2]);
     await page.waitForFunction(() => location.hash === '#/inbox' && !document.querySelector('.dialog-back.settings'), null, { timeout: 30000 });
     await waitFor(() => desk.store.list('notice').filter(item => item.key === 'inbox:').every(item => item.read), 'the question to be marked read');
-    // A window that was closed opens straight on the screen: the app adds it to the page's address.
-    // The first window is closed first, as it is in that case. Only the page itself is waited for: the screen showing is
-    // what counts, and on a busy CI computer the full load (every picture and stream) did not finish within 30 s.
+    // Only the page itself is waited for: on a busy CI computer the full load did not finish within 30 s.
     await page.context().close();
     const fresh = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
     await fresh.goto(`http://127.0.0.1:${app.server.address().port}/#/work`, { waitUntil: 'domcontentloaded', timeout: 60000 });

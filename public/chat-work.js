@@ -1,6 +1,5 @@
 import { t, locale } from './i18n.js';
 const clock = value => { const date = new Date(value); if (Number.isNaN(+date)) return ''; const time = date.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }); return date.toDateString() === new Date().toDateString() ? time : `${date.toLocaleDateString(locale(), { month: 'short', day: 'numeric' })} ${time}`; };
-// The line a report leaves in the giving manager's chat (src/reports.js), in the person's language.
 export function reportHtml(item, esc, hhmm) {
   const report = item.report;
   const head = report.state === 'batch' ? (report.failed ? t`All finished: ${report.done} done, ${report.failed} failed` : t('All done'))

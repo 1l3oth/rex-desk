@@ -12,7 +12,6 @@ test('the realtime URL carries the token, pcm_16000, manual commit, and the Khme
   assert.equal(url.searchParams.get('audio_format'), 'pcm_16000');
   assert.equal(url.searchParams.get('commit_strategy'), 'manual');
   assert.equal(url.searchParams.get('language_code'), 'khm');
-  // An unknown language is left off, so ElevenLabs detects it.
   assert.equal(new URL(scribeWsUrl({ token: 't', language: 'zz' })).searchParams.has('language_code'), false);
 });
 
@@ -21,7 +20,6 @@ test('float audio is resampled to 16 kHz signed 16-bit and clamped', () => {
   const pcm = toPcm16(floats, 32000);
   assert.equal(pcm.length, 32, 'half the samples at twice the rate');
   assert.equal(pcm[0], 16383, '0.5 scaled to 16-bit, truncated by the Int16 store');
-  // Out-of-range samples are clamped, not wrapped.
   assert.equal(toPcm16(new Float32Array([2, -2]), 16000)[0], 0x7fff);
   assert.equal(toPcm16(new Float32Array([2, -2]), 16000)[1], -0x8000);
 });
@@ -61,7 +59,6 @@ test('a live stream opens on session_started, grows text through partials, and t
   socket.emit({ message_type: 'session_started' });
   await stub.opened;
   assert.equal(stub.ready, true);
-  // Audio only flows once the session is ready.
   stub.send(new Float32Array(32).fill(0.1), 16000);
   assert.equal(socket.sent.length, 1);
   socket.emit({ message_type: 'partial_transcript', text: 'hello wor' });

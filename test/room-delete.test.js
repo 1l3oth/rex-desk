@@ -1,5 +1,3 @@
-// Deleting a group chat (L403): the room and its messages go, the delete is logged for the other devices, a busy room is warned
-// about, and Rex Agent's desk_room_delete deletes only an exactly named chat, asks again for one in use, and is main-only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';

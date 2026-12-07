@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { openCommand, openDefault } from '../src/open-default.js';
 
-// Hotfix (audit 6): on Windows "Open in its program" went through cmd /c start, so a file named a&md,pwned&.txt made a folder "pwned"
-// (any command could run). Now nothing reaches cmd.exe: a file goes to Explorer as one quoted argument, an address to the link handler.
+// Nothing may reach cmd.exe: a file named a&md,pwned&.txt would run a command through cmd /c start.
 test('Windows: a file with &, spaces or Khmer opens through Explorer as one quoted argument, never through cmd.exe', () => {
   for (const file of ['D:\\work\\a&md,pwned&.txt', 'D:\\work\\ឯកសារ test & more.docx', 'D:\\work\\100%done|x^y.txt']) {
     const [command, args, options] = openCommand(file, { platform: 'win32' });

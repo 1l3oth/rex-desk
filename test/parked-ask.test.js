@@ -9,13 +9,10 @@ test('an agent asks, keeps working, and gets the answer later in its chat', asyn
   const dir = temporary('parked'); let store = new Store(dir); let desk = new Desk(store, { root: temporary('root') });
   store.put('run', 'run-1', { id: 'run-1', title: 'Agent', role: 'specialist', state: 'running', createdAt: now() });
   const asked = desk.beginAsk('run-1', { kind: 'question', title: 'Which branch?', request: { requestedSchema: { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'] } } }, { parked: true });
-  // The agent is not put on hold: its run keeps running and nothing waits on a promise.
   assert.equal(asked.promise, null); assert.equal(desk.run('run-1').state, 'running');
-  // Its turn ends and the server restarts: the question stays in Needs you.
   desk.cancelQuestions('run-1'); assert.equal(store.get('interaction', asked.id).state, 'pending');
   store.close(); store = new Store(dir); desk = new Desk(store, { root: temporary('root') });
   assert.equal(store.get('interaction', asked.id).state, 'pending');
-  // Hours later the person answers while the agent is idle: the answer starts a new turn in its chat.
   const resumed = []; desk.resume = async (runId, options) => { resumed.push({ runId, ...options }); };
   store.put('run', 'run-1', { ...store.get('run', 'run-1'), state: 'finished' });
   assert.deepEqual(desk.answer(asked.id, { action: 'accept', content: { answer: 'release/0.0.105' } }), { answered: true, delivered: true });
@@ -49,7 +46,6 @@ test('screenshots that need an OK land in Needs you together, and OK or changes 
   desk.message = () => {};
   const first = desk.shareEvidence('run-3', { file: before, title: 'Before', needsOk: true });
   const second = desk.shareEvidence('run-3', { file: after, title: 'After', needsOk: true });
-  // Before and after are one item, the agent is not held, and plain evidence makes no item.
   assert.equal(first.needsOk, second.needsOk); assert.equal(desk.run('run-3').state, 'running');
   desk.shareEvidence('run-3', { file: after, title: 'Just proof' });
   const reviews = store.list('interaction').filter(item => item.kind === 'review');
@@ -60,7 +56,6 @@ test('screenshots that need an OK land in Needs you together, and OK or changes 
   store.put('run', 'run-3', { ...store.get('run', 'run-3'), state: 'finished' });
   desk.answer(first.needsOk, { action: 'accept', content: {} });
   assert.match(resumed[0], /said OK/);
-  // A new round after the OK is a new item; asking for changes sends what to change.
   const again = desk.shareEvidence('run-3', { file: after, title: 'After, round 2', needsOk: true });
   assert.notEqual(again.needsOk, first.needsOk);
   desk.answer(again.needsOk, { action: 'accept', content: { change: 'Make the list narrower' } });

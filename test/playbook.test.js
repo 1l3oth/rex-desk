@@ -23,19 +23,16 @@ test('a project with no saved steps reads its default track and writes nothing',
   assert.equal(code.track, 'code');
   assert.deepEqual(code.steps.map(step => step.name), PLAYBOOK_TRACKS.code.map(step => step.name));
   assert.ok(code.steps.every(step => step.id), 'every step has a stable id');
-  // Reading a default must not create a file.
   assert.ok(!existsSync(path.join(home, 'playbooks', 'shop.json')), 'nothing is written for a default');
 });
 
 test('no project at all gives the short general track; a non-code folder gives the not-code track', () => {
   const root = temporary('pb-kind'), memory = new Memory(temporary('pb-home2'));
-  // A folder the person added that is not a code repo: no manifest, no remote.
   const docs = path.join(root, 'docs'); mkdirSync(docs, { recursive: true }); writeFileSync(path.join(docs, 'README.md'), 'A notes folder for the team, updated often.');
   memory.scan({ roots: [root], folders: [docs] });
   assert.equal(memory.playbook('').track, 'general');
   assert.deepEqual(memory.playbook('').steps.map(step => step.name), PLAYBOOK_TRACKS.general.map(step => step.name));
   assert.equal(memory.playbook('docs').track, 'noncode');
-  // "Your OK" is owned by the person in every track.
   assert.ok(memory.playbook('').steps.some(step => step.name === 'Your OK' && step.owner === 'you'));
 });
 
@@ -55,7 +52,6 @@ test('steps can be set and read back, and ids survive a rename', () => {
   assert.equal(back.source, 'saved');
   assert.deepEqual(back.steps.map(step => step.name), ['Gather', 'Write', 'Review', 'Publish']);
   const writeId = back.steps.find(step => step.name === 'Write').id;
-  // Rename "Write" by its id; its id must stay the same so a task on that step keeps its place.
   memory.setPlaybook('app', back.steps.map(step => step.name === 'Write' ? { ...step, name: 'Draft' } : step));
   const after = memory.playbook('app');
   assert.equal(after.steps.find(step => step.name === 'Draft').id, writeId);
@@ -69,7 +65,6 @@ test('a playbook must have 3 to 8 steps, and an unknown project is refused', () 
   assert.throws(() => memory.setPlaybook('api', [{ name: 'One' }, { name: 'Two' }]), /3 to 8 steps/);
   assert.throws(() => memory.setPlaybook('api', Array.from({ length: 9 }, (_, i) => ({ name: `S${i}` }))), /3 to 8 steps/);
   assert.throws(() => memory.setPlaybook('missing', [{ name: 'A' }, { name: 'B' }, { name: 'C' }]), /No project/);
-  // Empty-named steps are dropped before the count check, so three real steps with blanks still save.
   const saved = memory.setPlaybook('api', [{ name: 'A' }, { name: '' }, { name: 'B' }, { name: 'C' }]);
   assert.equal(saved.steps.length, 3);
 });
@@ -91,14 +86,12 @@ test('adding a playbook leaves the workflow rules and other project data untouch
   memory.learnWorkflow('shop', 'Branch from master.', { by: 'Rex' });
   memory.note('shop', 'Needs Node 20.', 'run-1');
   memory.setPlaybook('shop', [{ name: 'Plan' }, { name: 'Build' }, { name: 'Done' }]);
-  // Old data still loads after the playbook is saved.
   assert.match(memory.workflow('shop'), /Branch from master/);
   assert.match(memory.readDoc('shop'), /Needs Node 20/);
   assert.match(memory.readDoc('shop'), /Keep commits small/);
   assert.equal(memory.playbook('shop').steps.length, 3);
 });
 
-// L199: a code project has a playbook for each kind of task, and the Playbooks page lists every playbook of every project.
 test('a code project has an everyday, a bug fix and a plan or feature playbook; a non-code folder has only its everyday one', () => {
   const root = temporary('pb-kinds'), home = temporary('pb-kinds-home'), memory = new Memory(home);
   project(root, 'shop', { 'package.json': JSON.stringify({ name: 'shop', dependencies: { react: '1' } }) });
@@ -114,7 +107,6 @@ test('a code project has an everyday, a bug fix and a plan or feature playbook; 
   assert.equal(memory.playbook('shop').kind, 'task', 'the everyday one stays the default');
   assert.equal(memory.playbook('docs', 'bug').kind, 'task', 'a folder that is not code has no bug fix playbook');
   assert.throws(() => memory.setPlaybook('docs', PLAYBOOK_TRACKS.bug, { kind: 'bug' }), /Only a code project/);
-  // Each kind saves on its own: editing the bug fix one leaves the everyday one alone.
   memory.setPlaybook('shop', [{ name: 'Find cause' }, { name: 'Fix' }, { name: 'Check' }], { kind: 'bug' });
   assert.deepEqual(memory.playbook('shop', 'bug').steps.map(step => step.name), ['Find cause', 'Fix', 'Check']);
   assert.equal(memory.playbook('shop').source, 'default');

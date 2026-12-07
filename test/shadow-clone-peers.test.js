@@ -6,8 +6,6 @@ import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { temporary } from './helpers.js';
 
-// A clone's chat shows on the person's other computers like any agent's chat, live, and it can be seen, killed and stopped
-// from there; when it ends its chat is gone everywhere (0.0.158). Two desks on a fake network, like test/peers.test.js.
 const SESSION = '7c3a8d71-d78d-409a-9a84-91fb162c1be3';
 const waitFor = async (predicate, label = 'timed out') => { for (let attempt = 0; attempt < 240; attempt++) { if (predicate()) return; await new Promise(resolve => setTimeout(resolve, 25)); } throw new Error(label); };
 
@@ -57,7 +55,6 @@ test('a clone started on one computer shows on the other with its chat, live; it
     a.desk.peers.copyChat(runId);
     await pull();
 
-    // The other computer: the clone hangs under its agent, and its chat shows with what it said.
     const there = b.desk.store.get('specialist', cloneId);
     assert.ok(there?.shadowOf === dara.id, 'the clone card arrived'); assert.ok(b.desk.peers.isRemote(there));
     assert.ok(b.desk.snapshot().specialists.some(item => item.id === cloneId && item.shadowOf === dara.id), 'the screen lists it under its agent');
@@ -65,14 +62,12 @@ test('a clone started on one computer shows on the other with its chat, live; it
     assert.ok(copy, 'its chat is readable here'); assert.ok(b.desk.snapshot().runs.some(run => run.id === runId), 'and listed');
     assert.ok(copy.events.some(event => /a here/.test(event.text || '')), 'with what it said');
 
-    // Live: a new step on the first computer reaches the second.
     a.desk.store.event(runId, 'message', { message: 'Found the cause: the total is added twice.' }, true);
     a.desk.peers.copyChat(runId); await pull();
     assert.ok(b.desk.store.get('chatcopy', runId).events.some(event => /added twice/.test(event.message || event.text || '')), 'the new step shows on the other computer');
     const view = await b.desk.shadow.view(dara.id);
     assert.equal(view.clones.length, 1); assert.equal(view.clones[0].on, 'Work laptop'); assert.match(view.clones[0].lastAction, /added twice/);
 
-    // Killed from the second computer: the first one does it, the agent takes over, and the chat goes on both.
     const asked = await b.desk.shadow.kill(cloneId, { by: 'you' });
     assert.equal(asked.queued, true); assert.ok(b.desk.store.get('specialist', cloneId), 'nothing is removed by the copy itself');
     await back();
@@ -98,7 +93,6 @@ test('Stop all clones and /clone typed on the other computer are done by the com
     await b.desk.peers.add('a');
     const pull = () => b.desk.peers.pullFrom(b.desk.peers.byNode(a.desk.store.nodeId));
     const back = () => a.desk.peers.pullFrom({ id: b.desk.store.nodeId, url: 'http://b' });
-    // The person types /clone in Dara's chat on the second computer.
     await pull();
     const chat = a.desk.store.get('specialist', dara.id).runId;
     a.desk.peers.copyChat(chat); await pull();

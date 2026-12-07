@@ -8,7 +8,6 @@ import { Files, TEXT_MAX } from '../src/files.js';
 test('an explanation page too big to edit still opens as its sandboxed preview, and other big files keep the old message', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'rex-bigpage-')), store = path.join(root, 'data'), folder = path.join(store, 'artifacts', 'run-1');
   mkdirSync(folder, { recursive: true });
-  // A page with its pictures inline, over the edit limit (the one Rex could not open was 2.3 MB).
   const page = path.join(folder, 'explainer.html');
   writeFileSync(page, `<!doctype html><title>Explainer</title><img src="data:image/png;base64,${'A'.repeat(Math.ceil(TEXT_MAX) + 500000)}">`);
   const desk = { worktreeRoot: path.join(root, 'worktrees'), memory: null,
@@ -18,7 +17,7 @@ test('an explanation page too big to edit still opens as its sandboxed preview, 
 
   const screen = readFileSync(new URL('../public/chat-files.js', import.meta.url), 'utf8');
   assert.match(screen, /\$\{tab\.kind === 'html' \? preview\(tab\) : viewer\(tab\)\}/, 'a page that cannot be edited is previewed, never the too-big message');
-  // The preview is the same frame as today: scripts only, no same-origin, so the page cannot reach Rex Desk's session.
+  // The preview frame allows scripts only, no same-origin, so the page cannot reach Rex Desk's session.
   const frame = screen.split('\n').find(line => line.includes("if (tab.kind === 'html') return `<iframe class=\"fw-frame\""));
   assert.ok(frame && frame.includes('${tab.page ?') && frame.includes('sandbox="allow-scripts"'), 'sandboxed frame from the page link');
   assert.doesNotMatch(frame, /allow-same-origin/);

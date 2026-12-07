@@ -1,7 +1,4 @@
 import { t, locale } from './i18n.js';
-// Phone notifications without ntfy (web push). Turned on from the phone itself: one button, the phone asks to allow, and a
-// test notice comes back. The phone's own browser keeps the subscription; the desk saves it with the Rex Desk account, so
-// every computer of the account can send to it. Permission is asked only right after the tap, never on load.
 
 const PHONE_KEY = 'rex-webpush-phone';
 const env = (w = globalThis) => {
@@ -15,7 +12,6 @@ const env = (w = globalThis) => {
   };
 };
 
-// What this device can do right now, before anything is asked. 'off' means the button can be pressed.
 export function baseState(e, { signedIn = true } = {}) {
   if (!e.phone) return 'computer';
   if (!signedIn) return 'signed-out';
@@ -29,7 +25,6 @@ export function baseState(e, { signedIn = true } = {}) {
 const state = { name: '', note: '', checked: false, key: '', busy: '' };
 export const webPushState = state;
 
-// Looks once at the phone (permission, its saved subscription) and asks its desk for the account's key.
 export async function checkWebPush(ctx, w = globalThis) {
   if (state.checked) return; state.checked = true;
   const e = env(w);
@@ -84,7 +79,6 @@ export async function testWebPush(ctx, w = globalThis) {
   state.busy = ''; ctx.redraw?.();
 }
 
-// The row in Notifications settings. Each state says in plain words what is true and what to do.
 // seen: the account had a phone turned on at the desk's last look (a computer shows the desk's warning only then).
 export function webPushHtml(esc, deskError = '', w = globalThis, { seen = true } = {}) {
   const e = env(w), s = state.name || 'off', busy = state.busy;
@@ -110,8 +104,6 @@ export function webPushHtml(esc, deskError = '', w = globalThis, { seen = true }
   return `<div class="nt-wp" data-wp-state="${s}"><div class="nt-wp-row"><span class="nt-lbl"><b>${lines[0]}</b>${lines[1] ? `<small>${lines[1]}</small>` : ''}</span>${action}</div>${steps}${note}${desk}</div>`;
 }
 
-// ---------- the account's phones: which ones get notices, and Remove ----------
-// Shown on every device signed in to the account, so a lost or old phone can be cut off from any computer.
 const list = { phones: null, asked: false, signedIn: true, loading: false, error: '', removing: '', note: '', noteBad: false };
 export const webPushList = list;
 
@@ -133,7 +125,6 @@ async function dropSubscription(w) {
   try { const sub = await subscriptionOf(w); if (!sub) return true; return (await sub.unsubscribe()) !== false; } catch { return false; }
 }
 
-// Remove, after the person said yes. The list shows the account's real answer, never a success that did not happen.
 export async function removePhone(ctx, id, w = globalThis) {
   list.removing = id; list.note = ''; ctx.redraw?.();
   try {
@@ -145,9 +136,7 @@ export async function removePhone(ctx, id, w = globalThis) {
 }
 
 const within = (promise, ms) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
-// Every sign-out on a phone comes here first: the phone's entry is taken off the account and the phone itself stops
-// listening, so the next person holding it reads no agent messages. Offline or failing, the phone still stops listening
-// and the sign-out goes on; the answer says plainly what is left. api is null when the desk already signed this phone out.
+// The phone stops listening even when offline or failing; api is null when the desk already signed this phone out.
 export async function signOutPhone(api, w = globalThis) {
   const id = thisPhone(w);
   let sub = null; try { sub = await subscriptionOf(w); } catch { /* none */ }
@@ -169,7 +158,6 @@ const added = iso => {
   try { return new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' }).format(at); } catch { return at.toISOString().slice(0, 10); }
 };
 
-// The list under the Turn on row: name, when it was added, "This phone" on the one in hand, and Remove.
 export function phonesHtml(esc, w = globalThis) {
   const s = state.name;
   if (s === 'signed-out') return '';
@@ -191,9 +179,7 @@ export function phonesHtml(esc, w = globalThis) {
   return `<div class="nt-wp-list">${head}<ul class="nt-wp-phones">${rows}</ul>${note}</div>`;
 }
 
-// ---------- the one-time card on the phone ----------
-// Shown on Rex Agent's chat on a phone until it is turned on or put away, so nobody has to find the row in Settings. The
-// Turn on button is the same as in Settings: the phone asks to allow only from that tap, as iPhone requires.
+// Turn on: the phone asks to allow only from that tap, as iPhone requires.
 const CARD_KEY = 'rex-webpush-card';
 const cardHidden = w => { try { return w.localStorage?.getItem(CARD_KEY) === '1'; } catch { return true; } };
 export function hidePhoneCard(w = globalThis) { try { w.localStorage?.setItem(CARD_KEY, '1'); } catch { /* private mode */ } }

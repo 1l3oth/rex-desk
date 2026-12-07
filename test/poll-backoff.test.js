@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BackoffPoll } from '../src/poll-backoff.js';
 
-// A fake clock: timers run only when the test moves time on.
 const clock = () => {
   let at = 0, next = null;
   return { now: () => at, timers: { setTimeout: (fn, ms) => (next = { fn, due: at + ms }), clearTimeout: item => { if (next === item) next = null; } },

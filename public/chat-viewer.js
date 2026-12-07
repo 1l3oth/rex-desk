@@ -1,7 +1,5 @@
 import { t } from './i18n.js';
 import { esc } from './html.js';
-// A picture in a chat opens here, full screen inside Rex Desk: the desktop app has no browser tab to open it in.
-// Arrows step through the other pictures of the same chat; Esc or a click beside the picture closes it.
 const state = { list: [], index: 0, actual: false, view: { k: 1, x: 0, y: 0 }, pointers: new Map(), moved: false };
 const ICON = {
   close: '<path d="M6 6l12 12M18 6 6 18"/>', prev: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="M9 5l7 7-7 7"/>',
@@ -26,10 +24,8 @@ function draw() {
     <div class="iv-stage" data-iv="backdrop"><img src="${esc(item.src)}" alt="${esc(name)}" data-iv="image" draggable="false"></div>
     ${many ? `<button type="button" class="iv-nav prev" data-iv="prev" aria-label="${t`Previous picture`}">${svg('prev')}</button><button type="button" class="iv-nav next" data-iv="next" aria-label="${t`Next picture`}">${svg('next')}</button>` : ''}`;
 }
-// The pictures a tap can open: in a message, and the thumbnails of attachments and shared media.
 const PICS = 'img.md-media, a.att-thumb img, a.sh-thumb img';
 export function openImage(src, scope = document) {
-  // scope is where to look for the pictures to step through, or the list itself (the island holds more than it shows).
   const all = Array.isArray(scope) ? scope : [...scope.querySelectorAll(PICS)].map(img => ({ src: img.getAttribute('src'), alt: img.getAttribute('alt') || '' }));
   const list = all.some(item => item.src === src) ? all : [{ src, alt: '' }];
   Object.assign(state, { list, index: Math.max(0, list.findIndex(item => item.src === src)), actual: false });
@@ -37,19 +33,16 @@ export function openImage(src, scope = document) {
 }
 function step(by) { if (state.list.length > 1) { state.index = (state.index + by + state.list.length) % state.list.length; state.actual = false; state.view = { k: 1, x: 0, y: 0 }; draw(); } }
 
-// Zoom and pan: pinch with two fingers, drag with one when zoomed in, the mouse wheel (with or without Ctrl), + and - keys,
-// or a double-click on the picture (100% at that spot, and back to fit). The picture moves by transform, so the page never scrolls under the finger.
+// The picture moves by transform, so the page never scrolls under the finger.
 const MAX = 8;
-// The zoom that shows the picture at its real size (100%); a picture smaller than the window gets 2x instead.
 function actualSize() { const image = document.querySelector('#img-viewer .iv-stage img'); const k = image?.naturalWidth && image.clientWidth ? image.naturalWidth / image.clientWidth : 0; return k > 1.01 ? k : 2; }
 function apply(smooth = true) {
   const image = document.querySelector('#img-viewer .iv-stage img'); if (!image) return;
-  image.style.transition = smooth ? '' : 'none'; // a finger moves it at once; a tap or the wheel eases
+  image.style.transition = smooth ? '' : 'none';
   const { k, x, y } = state.view; state.actual = k > 1.01;
   image.style.transform = `translate(${x}px, ${y}px) scale(${k})`; image.classList.toggle('zoomed', state.actual);
   const zoom = document.querySelector('#img-viewer [data-iv="zoom"]'); if (zoom) { const label = state.actual ? t('Fit to the window') : t('Zoom in'); zoom.title = label; zoom.setAttribute('aria-label', label); zoom.innerHTML = svg(state.actual ? 'fit' : 'zoom'); }
 }
-// Zoom to k keeping the point (px, py) of the stage (from its centre) still.
 function zoomAt(k, px = 0, py = 0) {
   const view = state.view, next = Math.min(Math.max(MAX, actualSize()), Math.max(1, k));
   if (next === 1) { state.view = { k: 1, x: 0, y: 0 }; apply(); return; }
@@ -85,7 +78,7 @@ function wireGestures(dialog) {
 }
 
 export function wireImageViewer() {
-  // A picture thumbnail opens here, full size, not in the file window. Runs on window so it comes before the file window's own click.
+  // Runs on window so it comes before the file window's own click.
   window.addEventListener('click', event => {
     const image = event.target.closest?.('a.att-thumb, a.sh-thumb')?.querySelector('img'); if (!image || image.closest('#img-viewer')) return;
     event.preventDefault(); event.stopPropagation();
@@ -100,7 +93,6 @@ export function wireImageViewer() {
     const dialog = document.getElementById('img-viewer'); if (!dialog?.open || !dialog.contains(event.target)) return;
     let act = event.target.closest('[data-iv]')?.dataset.iv;
     if (act === 'backdrop' && state.onImage) act = 'image';
-    // The end of a drag or a pinch is not a click: it neither closes the viewer nor zooms.
     if (state.moved && (act === 'backdrop' || act === 'image')) { state.moved = false; return; }
     if (act === 'close' || act === 'backdrop' || event.target === dialog) dialog.close();
     else if (act === 'prev') step(-1); else if (act === 'next') step(1);

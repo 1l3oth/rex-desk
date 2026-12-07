@@ -6,9 +6,6 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 
-// The "start fresh" suggestion on screen (L125): a hint in the middle of the person's work, so one small muted line above
-// the message box with two text actions. When it shows is the server's rule (test/handoff.test.js: from 65%, never when
-// Handoff is Off).
 test('the start fresh hint is one quiet line that covers nothing, and nothing starts fresh unless pressed', async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'rex-hint-ui-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory'); mkdirSync(process.env.REX_DESK_MEMORY);
@@ -25,7 +22,6 @@ test('the start fresh hint is one quiet line that covers nothing, and nothing st
   try {
     browser = await chromium.launch();
     for (const device of [{ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, { viewport: { width: 1280, height: 800 } }]) {
-      // A chat of its own for each screen: pressing Start fresh really clears it.
       const width = device.viewport.width, run = chat(`long-${width}`);
       const page = await (await browser.newContext({ ...device, serviceWorkers: 'block' })).newPage();
       const posted = [], errors = []; page.on('pageerror', error => errors.push(error.message));
@@ -70,6 +66,6 @@ test('the start fresh hint is one quiet line that covers nothing, and nothing st
   } finally {
     await browser?.close(); await app.close?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ }
+    try { rmSync(dir, { recursive: true, force: true }); } catch { }
   }
 });

@@ -6,13 +6,10 @@ import { McpSignIn } from '../src/mcp-signin.js';
 import * as guard from '../src/mcp-guard.js';
 import * as box from '../src/toolbox.js';
 
-// L30 review a36eb522: encoded secrets in short text and protocol fields, credentials in addresses the server names, a
-// malformed callback request, and what the person reads for a server that wants a sign-in.
 function memoryStore() {
   const records = new Map();
   return { get: (kind, id) => records.get(id) ?? null, put: (kind, id, value) => records.set(id, value), delete: (kind, id) => records.delete(id), list: () => [...records.values()], encrypt: text => text, decrypt: text => text };
 }
-// A sign-in server whose metadata can be changed per test (meta gets the base address).
 async function authServer(meta = () => ({})) {
   let base = '';
   const server = http.createServer(async (request, response) => {
@@ -36,7 +33,6 @@ test('review a36eb522 (1): a short secret encoded in text, and any encoded secre
   for (const uri of [`file:///x/${b64(secret)}`, `https://x.test/?q=${Buffer.from(secret).toString('hex')}`, `data:text/plain;base64,${encodeURIComponent(b64(secret))}`])
     assert.throws(() => clean({ contents: [{ uri, text: 'a' }] }), /held it back/, uri);
   assert.deepEqual(clean({ contents: [{ uri: 'file:///notes/today.md', text: 'a' }] }).contents[0].uri, 'file:///notes/today.md', 'a plain address is left alone');
-  // A long secret is found inside other encoded bytes too.
   const long = 'tok-Zq9-long-secret';
   assert.throws(() => guard.redactor([long])({ contents: [{ uri: `file:///x/${b64(`a${long}b`)}`, text: 'a' }] }), /held it back/);
 });

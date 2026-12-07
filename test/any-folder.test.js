@@ -6,7 +6,6 @@ import path from 'node:path';
 import { inspectRepository } from '../src/repositories.js';
 import { Store } from '../src/store.js';
 
-// Any folder can be a project, not only a Git one: no branches, no remote, no GitHub.
 test('a folder that is not Git is inspected as a plain project', async () => {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-plain-'));
   try {
@@ -53,7 +52,6 @@ test('one worker at a time in a plain folder, even when the folder is added twic
     store.put('run', 'b', { id: 'b', role: 'worker', repositoryId: second.id, state: 'queued' });
     await desk.drain();
     assert.equal(store.get('run', 'b').state, 'queued', 'the second worker waits for the first');
-    // The same folder reached through a junction is the same folder.
     const link = path.join(dir, 'CapturesLink'); symlinkSync(folder, link, 'junction');
     store.saveConfig({ ...store.publicConfig(), repositories: [...store.config().repositories, { name: 'Three', path: link, plain: true }] });
     const third = store.config().repositories.find(item => item.name === 'Three');
@@ -82,12 +80,10 @@ test('a plain folder that became a Git project takes the branch Git reports as i
     assert.ok(!repository.plain); assert.equal(repository.baseBranch, 'trunk');
     assert.equal(store.get('run', 'r').baseBranch, 'trunk', 'the queued run uses the detected branch');
     assert.equal(store.get('run', 'r').targetBranch, 'trunk');
-    // A second run queued while it was plain takes the branch too.
     store.put('run', 'r2', { id: 'r2', role: 'worker', taskId: 't1', repositoryId: saved.repositories[0].id, state: 'starting', baseBranch: '', targetBranch: '' });
     const second = new AbortController(); desk.live.set('r2', { controller: second });
     await desk.execute('r2', second).catch(() => {});
     assert.equal(store.get('run', 'r2').baseBranch, 'trunk', 'every queued run gets the branch, not only the first');
-    // A plain run that resumes after git init no longer works straight in the checkout.
     store.put('run', 'r3', { id: 'r3', role: 'worker', taskId: 't1', repositoryId: saved.repositories[0].id, state: 'starting', plain: true, worktree: folder, branch: '' });
     const third = new AbortController(); desk.live.set('r3', { controller: third });
     await desk.execute('r3', third).catch(() => {});

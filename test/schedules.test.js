@@ -10,7 +10,6 @@ import { ClaudeRunner } from '../src/runners.js';
 import { CodexRunner } from '../src/codex.js';
 import { temporary } from './helpers.js';
 
-// A stand-in for an agent that really took the prompt: its waiting tickets are marked taken.
 const accept = (desk, prompt) => { for (const item of desk.store.list('delivery').filter(entry => entry.state === 'waiting' && String(prompt).includes(entry.text))) desk.setDelivery(item.id, { state: 'taken' }); };
 function setup() {
   const projects = temporary('projects'), directory = path.join(projects, 'shop');
@@ -49,7 +48,6 @@ test('the loop checks only in work hours, rests 10 minutes after a check, and sp
   assert.equal(sent.length, 1, 'a check in work hours');
   assert.match(sent[0].prompt, /do one task per check, then stop/);
   assert.match(sent[0].prompt, /Your work hours are 08:00 to 17:00/);
-  // The check said "Nothing new.": the next one waits twice as long (30 minutes instead of 15), and at least 10 minutes after it ended.
   store.event('run-1', 'agent-text', { text: 'Nothing new.' }, true);
   desk.specialists.status = () => ({ state: 'idle' });
   store.put('task', 't1', { ...store.get('task', 't1'), updatedAt: '2' });
@@ -85,7 +83,6 @@ test('when every account is out, the chat carries on by itself right after the l
   await desk.resumeTick(reset + 61000);
   assert.equal(resumed.length, 1); assert.match(resumed[0].prompt, /Continue exactly where you left off/);
   assert.equal(store.get('run', 'r1').resumeAt, '');
-  // The person wrote first: no extra "continue".
   desk.resumeAfterLimit('r1'); store.event('r1', 'human-message', { text: 'go on' }, true);
   await desk.resumeTick(reset + 600000);
   assert.equal(resumed.length, 1);
@@ -178,7 +175,6 @@ test('a due message turned off or deleted while the one before it is sending is 
   const first = desk.schedules.create(agent.id, { text: 'First', time: '09:00', repeat: 'daily' }, at(0, '08:00'));
   const second = desk.schedules.create(agent.id, { text: 'Second', time: '09:00', repeat: 'daily' }, at(0, '08:00'));
   const third = desk.schedules.create(agent.id, { text: 'Third', time: '09:00', repeat: 'daily' }, at(0, '08:00'));
-  // Whichever is sent first turns one of the others off and deletes the last.
   desk.specialistTurn = async (agentId, input) => {
     sent.push(input.prompt);
     accept(desk, input.prompt);
@@ -189,8 +185,6 @@ test('a due message turned off or deleted while the one before it is sending is 
   assert.equal(sent.length, 1, 'only the first one was sent');
 });
 
-// Every path a scheduled turn can take, for Claude and Codex, through the real coordinator: a message counts as sent only
-// when the agent really took the prompt; anything else leaves it on and due, and it is never delivered twice.
 function deskWith(makeRunner, provider = 'claude') {
   const projects = temporary('projects'), directory = path.join(projects, 'shop');
   mkdirSync(path.join(directory, '.git'), { recursive: true });
@@ -205,9 +199,7 @@ function deskWith(makeRunner, provider = 'claude') {
   const runOf = () => store.get('run', store.get('specialist', agent.id).runId);
   return { store, desk, agent, once, launches, settled, runOf, item: () => store.get('schedmsg', once.id) };
 }
-// Session ids as the CLIs really give them (UUIDs), so a later turn reopens the session and its prompt is the new message.
 const THREAD = '22222222-2222-2222-2222-222222222222', SESSION = '33333333-3333-3333-3333-333333333333';
-// A stand-in for the Agent SDK: each launch replays its own messages (or throws).
 const claudeSdk = script => { let launch = 0; return { query: () => { const messages = script(++launch); if (messages instanceof Error) throw messages; return Object.assign((async function* replay() { for (const message of messages) yield message; })(), { interrupt: async () => {}, close: () => {} }); } }; };
 const reply = (text, model = 'claude-opus-5-5') => [{ type: 'system', subtype: 'init', session_id: '11111111-1111-1111-1111-111111111111', apiKeySource: 'none' }, { type: 'assistant', message: { model, content: [{ type: 'text', text }] } }, { type: 'result', subtype: 'success', result: text, usage: {} }];
 
@@ -352,7 +344,6 @@ test('path 8, queued then handed to Codex mid-turn as a steer: counts only once 
     assert.equal(t.desk.live.size, 1, `${steer}: Codex is mid-turn`);
     await t.desk.schedules.tick(at(0, '09:00'));
     assert.ok(t.runOf().queued.some(text => text.includes('Ping')), 'queued for Codex');
-    // Codex finishes a step: Rex Desk hands the queue over as a steer.
     notify('item/completed', { threadId: THREAD, item: { type: 'agentMessage', text: 'Reading the logs.' } });
     await new Promise(done => setTimeout(done, 50));
     const ticket = () => t.store.list('delivery')[0];
@@ -375,7 +366,6 @@ test('path 9, Rex Desk restarts while a scheduled message is in flight in a turn
   const t = deskWith((options, launch) => ({ async start() { if (launch === 1) await new Promise(() => {}); }, interrupt() {}, close() {} }));
   await t.desk.schedules.tick(at(0, '09:00')); await new Promise(done => setTimeout(done, 80));
   assert.equal(t.store.list('delivery')[0]?.state, 'turn', 'in flight, not taken');
-  // The restart: the turn's process is gone and the run is marked interrupted, as the store does on load.
   t.desk.live.clear(); t.store.put('run', t.runOf().id, { ...t.runOf(), state: 'interrupted', endedAt: new Date().toISOString(), error: 'Server restarted. Resume this run to continue.' });
   t.desk.reattachHosts();
   assert.equal(t.store.list('delivery')[0]?.state, 'lost', 'never confirmed, so back to due');
@@ -394,7 +384,6 @@ test('path 10, two Codex steers overlap: the first accepted settles only its own
       else setTimeout(() => { options.onNotification('item/completed', { threadId: THREAD, item: { type: 'agentMessage', text: 'Done.' } }); options.onNotification('turn/completed', { threadId: THREAD, turn: { id, status: 'completed' } }); }, 5);
       return { turn: { id } };
     }
-    // Both steers are in flight at once: Codex accepts the first, then refuses the second.
     if (method === 'turn/steer') return ++steers === 1 ? new Promise(done => { acceptFirst = () => done({}); }) : new Promise((done, fail) => { refuseSecond = () => fail(new Error('turn/steer refused')); });
     return {};
   } });
@@ -441,7 +430,6 @@ test('path 11, "Ping the team" accepted and "Ping" refused at the same set time:
   await t.desk.schedules.tick(at(0, '09:00'));
   notify('item/completed', { threadId: THREAD, item: { type: 'agentMessage', text: 'Step one.' } });
   await new Promise(done => setTimeout(done, 30));
-  // A second schedule for the same time, whose text is the start of the first one's.
   const ping = t.desk.schedules.create(t.agent.id, { text: 'Ping', time: '09:00', repeat: 'once' }, at(0, '08:00'));
   await t.desk.schedules.tick(at(0, '09:00'));
   notify('item/completed', { threadId: THREAD, item: { type: 'agentMessage', text: 'Step two.' } });
@@ -493,7 +481,6 @@ test('path 13, two steers with the same words resolve out of order: each acknowl
   notify('item/completed', { threadId: THREAD, item: { type: 'agentMessage', text: 'Step two.' } });
   await new Promise(done => setTimeout(done, 30));
   assert.equal(steers.length, 2, 'two steers in flight');
-  // Codex answers the second steer first (accepted), then refuses the first.
   steers[1].accept(); await new Promise(done => setTimeout(done, 30));
   steers[0].refuse(); await new Promise(done => setTimeout(done, 30));
   const state = schedule => t.store.list('delivery').find(item => item.id.startsWith(`${schedule.id}@`))?.state;
@@ -524,7 +511,6 @@ test('path 14, an agent in its own process leaves a scheduled message unread: it
   await t.desk.schedules.tick(at(0, '09:00'));
   await waitFor(() => posted.some(item => item.text.includes('Ping')), 'the message went over to the agent process');
   assert.ok(posted[0].handover?.tickets?.length, 'it went with its handover');
-  // The reply ends before the agent read it: the process hands it back unread, with its handover, then ends cleanly.
   journal(0, { type: 'unread', text: posted[0].text, items: [{ text: posted[0].text, handover: posted[0].handover }] });
   journal(0, { type: 'done' });
   await waitFor(() => hosts.length === 2, 'the next turn starts with the unread message');
@@ -544,7 +530,6 @@ test('path 15, a hand-over still on its way to an agent in its own process when 
   let refuse = null;
   const t = deskWith(options => {
     const host = new HostRunner(options, { directory, pollMs: 20, spawner: () => ({ pid: process.pid, unref() {} }) });
-    // The first hand-over hangs until the test refuses it, the way a POST is still open when the process writes its end.
     host.port = async () => 1; host.post = (route, data) => { if (route !== '/inbox') return Promise.resolve(); posted.push(data); return posted.length === 1 ? new Promise((resolve, reject) => { refuse = () => reject(new Error('The reply is over.')); }) : Promise.resolve(); };
     hosts.push(host); return host;
   });
@@ -557,7 +542,6 @@ test('path 15, a hand-over still on its way to an agent in its own process when 
   journal(0, { type: 'event', kind: 'session', data: { sessionId: SESSION } }); journal(0, { type: 'event', kind: 'prompt-accepted', data: {} });
   await t.desk.schedules.tick(at(0, '09:00'));
   await waitFor(() => refuse, 'the message is on its way to the agent process');
-  // The process ends its reply while the hand-over is still open, then refuses it.
   journal(0, { type: 'done' });
   await new Promise(done => setTimeout(done, 150));
   assert.notEqual(t.store.list('delivery')[0]?.state, 'taken', 'not sent while the hand-over is still open');
@@ -617,7 +601,6 @@ test('path 17, an agent in its own process took a scheduled message into its inb
   await t.desk.schedules.tick(at(0, '09:00'));
   await waitFor(() => posted.length, 'the message went over to the agent process');
   await new Promise(done => setTimeout(done, 100)); // the process took it into its inbox
-  // The acknowledgment of the turn's own prompt comes now, before the agent read its inbox.
   journal(0, { type: 'event', kind: 'session', data: { sessionId: SESSION } }); journal(0, { type: 'event', kind: 'prompt-accepted', data: {} });
   await new Promise(done => setTimeout(done, 150));
   assert.notEqual(t.store.list('delivery')[0]?.state, 'taken', 'a general acknowledgment does not count the hand-over');
@@ -681,24 +664,20 @@ test('a Telegram message never joins a running app turn: it waits and starts its
   t.desk.telegram = new TelegramBridge(t.desk, { fetcher });
   void t.desk.specialistTurn(t.agent.id, { prompt: 'Look at the logs' }); await new Promise(done => setTimeout(done, 100));
   assert.equal(t.desk.live.size, 1, 'Codex is mid-turn on an app message');
-  // While the app turn runs: a Telegram message from chat 555, an app message, then (after a relink) one from chat 777.
   await t.desk.telegram.routeToAgent(t.agent.id, 'ship it?', telegramLink(t.store));
   await t.desk.specialistTurn(t.agent.id, { prompt: 'Also check the build' });
   link(777);
   await t.desk.telegram.routeToAgent(t.agent.id, 'and from here?', telegramLink(t.store));
   assert.equal(t.runOf().queued.length, 3);
-  // Codex finishes a step: only the app message is steered in; the Telegram ones keep waiting.
   notify('item/completed', { threadId: THREAD, item: { type: 'agentMessage', text: 'Reading the logs.' } });
   await new Promise(done => setTimeout(done, 30));
   assert.deepEqual(steered, ['Also check the build']);
   assert.equal(t.runOf().queued.length, 2, 'both Telegram messages still wait');
   assert.ok(!t.store.get('tgturn', t.runOf().id), 'the app turn is not marked');
-  // The app turn ends: its reply stays in the app. Each Telegram message then gets a turn of its own, chat 555 first.
   finish(); await new Promise(done => setTimeout(done, 50)); await t.settled(); await new Promise(done => setTimeout(done, 50)); await t.settled();
   assert.equal(starts, 3, 'one turn per chat');
   assert.match(prompts[1], /ship it\?/); assert.doesNotMatch(prompts[1], /from here|check the build/);
   assert.match(prompts[2], /and from here\?/); assert.doesNotMatch(prompts[2], /ship it/);
-  // Chat 555 is no longer linked, so its reply is dropped; chat 777 gets only its own turn's answer.
   assert.deepEqual(sent, [{ chat: 777, text: 'Desky\nAnswer 3.' }]);
   assert.equal(t.store.list('tgqueued').length, 0);
 });
@@ -716,7 +695,6 @@ test('a Telegram turn that fails, then a resume from the app: the app reply stay
   await t.desk.telegram.routeToAgent(t.agent.id, 'ship it?', telegramLink(t.store)); await t.settled(); await new Promise(done => setTimeout(done, 30));
   assert.equal(t.runOf().state, 'failed', 'the Telegram turn failed');
   assert.ok(!t.store.get('tgturn', t.runOf().id) && !t.runOf().replyTo, 'its destination went with it');
-  // Telegram is told there is no answer, in fixed words, never the error.
   const sorry = "Desky\nI couldn't answer just now. Please send your message again in a little while.";
   assert.deepEqual(sent, [sorry]);
   await t.desk.resume(t.runOf().id, { prompt: 'try again' }); await t.settled(); await new Promise(done => setTimeout(done, 30));

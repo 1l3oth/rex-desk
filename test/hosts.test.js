@@ -24,7 +24,6 @@ test('on Windows, agents run from a private copy of the app, so an update instal
   const second = await prepareRuntime(runtime, { ...where, version: '1.0.1' });
   assert.deepEqual(readdirSync(runtime), ['1.0.1'], 'the older copy goes once no agent uses it');
 
-  // An agent started with the copy runs its program and script from there, and says so, so an update does not wait for it.
   const spawned = [], saved = [];
   const runner = new HostRunner({ run: { id: 'r1' } }, { directory: temporary('hosts'), runtime: second, onState: state => saved.push(state), spawner: (node, args, options) => { spawned.push({ node, args, options }); return { pid: 4242, unref() {} }; } });
   runner.follow = () => Promise.resolve();
@@ -81,7 +80,6 @@ test('an agent in its own process keeps working through a Rex Desk restart, and 
   const pid = store.get('run', run.id).host.pid;
   assert.ok(hostAlive(pid), 'the agent runs in a process of its own');
 
-  // Rex Desk closes for an update: the agent's process keeps going.
   await desk.shutdown(); store.close();
   assert.ok(hostAlive(pid), 'closing Rex Desk leaves the agent working');
   ({ store, desk } = open(directory));
@@ -129,7 +127,6 @@ test('a message that arrives as the reply ends is not lost: it starts the next t
   const { store, desk } = open(directory);
   const run = await desk.startMain({ prompt: `compare prices release=${release}` });
   await waitFor(() => said(store, run.id).includes('step one'), 'the first step');
-  // The agent takes no more steps that read messages, so this one waits in its process until the reply is over.
   await desk.say(run.id, 'one more thing');
   await waitFor(() => store.events(run.id).some(event => event.kind === 'inbox-delivered'), 'the message to reach the agent process');
   writeFileSync(release, 'go');

@@ -8,7 +8,6 @@ import { createApp } from '../src/server.js';
 import { temporary } from './helpers.js';
 
 const passphrase = 'correct horse battery';
-// An in-memory stand-in for one person's Turso database, shared by two "computers".
 function fakeTurso() {
   const remote = new DatabaseSync(':memory:');
   const clientFactory = () => ({
@@ -22,7 +21,6 @@ function fakeTurso() {
   });
   return { remote, clientFactory };
 }
-// Account mode is what a plain start uses: REX_DATA_DIR without an explicit data folder.
 async function accountApp(root, options = {}) {
   const previous = process.env.REX_DATA_DIR; process.env.REX_DATA_DIR = root;
   try { return await createApp({ port: 0, ...options }); } finally { if (previous === undefined) delete process.env.REX_DATA_DIR; else process.env.REX_DATA_DIR = previous; }
@@ -95,7 +93,6 @@ test('cloud backup comes only with a Rex Desk account: a typed database address,
   } finally { await app.close(); }
 });
 
-// The sync itself, with a database of the owner's own (only allowed with REX_DESK_OWN_DATABASE=1 now).
 test('the same account opens on another computer from its own Turso database and both computers stay in step', async () => {
   const turso = fakeTurso(), url = 'libsql://owner-db.example.invalid', authToken = 'owner-token';
   const home = await accountApp(temporary('home'), { cloudClientFactory: turso.clientFactory, ownDatabase: true }), atHome = browser(home);
@@ -153,9 +150,7 @@ test('a phone through the relay waits for its 6-digit code to be approved on the
   });
   try {
     await owner('/api/auth/create', { method: 'POST', data: { email: 'owner@example.com', passphrase } });
-    // The line also stays up to sync the account's other computers (L88): with the phone switch off, no phone comes in.
     assert.equal((await ask('/api/state')).status, 503, 'the phone link is off');
-    // A page load names this computer and leads back to the account's picker instead of a dead message.
     const off = await ask('/');
     assert.equal(off.status, 503);
     assert.match(off.text, /Phone link is off on /);
@@ -175,7 +170,6 @@ test('a phone through the relay waits for its 6-digit code to be approved on the
     assert.equal((await ask('/api/state', { 'x-rex-relay-device': 'phone-2' })).status, 403, 'another phone still waits');
     assert.equal((await ask('/api/state', { 'x-rex-relay-account': 'user-3' })).status, 403, 'the approved phone id under another account waits for its own code');
     assert.equal((await ask('/api/state', { 'x-rex-relay-account': '' })).status, 400, 'a phone the relay names no account for is refused');
-    // Signed in to the desk's own account (the relay says so in WELCOME and in the request): no code at all.
     app.desk.phoneRelay.account = 'user-1';
     assert.equal((await ask('/api/state', { 'x-rex-relay-device': 'phone-3', 'x-rex-relay-account': 'user-1' })).status, 200, 'a phone on the same account gets straight in');
     assert.equal((await ask('/api/state', { 'x-rex-relay-device': 'phone-4', 'x-rex-relay-account': 'user-2' })).status, 403, 'another account still waits for the code');
@@ -191,22 +185,18 @@ test('stay signed in opens only a window holding the window key, never any progr
   try {
     const created = await call('/api/auth/create', { method: 'POST', data: { email: 'owner@example.com', passphrase, staySignedIn: true } });
     assert.equal(created.status, 200);
-    // Signing in with the passphrase gives this browser the window key as well as the session.
     const given = cookies(created);
     assert.ok(given.some(item => item.startsWith('rex_session=')) && given.some(item => item.startsWith('rex_window=')));
     const key = readFileSync(path.join(root, 'window.key'), 'utf8').trim();
     assert.ok(key.length >= 32);
-    // Another program (or Windows user) asking without the key gets no session.
     const stranger = await call('/api/auth');
     assert.deepEqual(cookies(stranger), []); assert.equal((await stranger.json()).current, null);
     assert.equal((await call('/api/auth', { cookie: 'rex_window=wrong-key-wrong-key-wrong-key-wrong' })).headers.getSetCookie().length, 0);
-    // The desktop app opens /?window=<key>: the key becomes a cookie and leaves the address.
     const opened = await call(`/?window=${key}`);
     assert.equal(opened.status, 303); assert.equal(opened.headers.get('location'), '/');
     const windowCookie = cookies(opened).find(item => item.startsWith('rex_window='));
     assert.equal(windowCookie, `rex_window=${key}`);
     assert.deepEqual(cookies(await call('/?window=guess')), []);
-    // With the key, the window is signed in without the passphrase.
     const handed = await call('/api/auth', { cookie: windowCookie });
     const session = cookies(handed).find(item => item.startsWith('rex_session='));
     assert.ok(session); assert.equal((await handed.json()).current.email, 'owner@example.com');

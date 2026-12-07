@@ -6,11 +6,8 @@ import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { TelegramBridge as Bridge, telegramLink, splitReply, hideTelegramTag } from '../src/telegram.js';
 
-// The bridge the coordinator would hold (desk.telegram), so the fake desk can start turns the way the coordinator does.
 class TelegramBridge extends Bridge { constructor(desk, options) { super(desk, options); desk.telegram = this; } }
 
-// A tiny in-memory stand-in for the store and coordinator the bridge talks to. encrypt/decrypt are identity, so the saved
-// connector secret round-trips as JSON. desk.answer and desk.specialistTurn just record what the bridge asked them to do.
 function makeDesk({ directory } = {}) {
   const records = new Map(), key = (kind, id) => `${kind}:${id}`;
   const store = {
@@ -27,10 +24,7 @@ function makeDesk({ directory } = {}) {
   const desk = {
     store,
     answer: (id, answer) => { const it = store.get('interaction', id); if (!it || it.state !== 'pending') throw new Error('This question is no longer waiting for an answer.'); store.put('interaction', id, { ...it, state: 'answered', answer }); answered.push({ id, answer }); return { answered: true }; },
-    // As the coordinator does: the turn starts with its Telegram destination (onTurnStart). The prompt is recorded with its
-    // [Telegram #id] mark shown as [Telegram], since the id is random.
     specialistTurn: async (agentId, { prompt, telegram }) => {
-      // prompt: as the app chat shows it (the hidden source and tag line taken out); sent: what the agent really gets.
       turns.push({ agentId, prompt: hideTelegramTag(prompt).replace(/^\[Telegram #[0-9a-f]{12}\]/, '[Telegram]') }); (desk.prompts ||= []).push(prompt);
       desk.telegram?.onTurnStart(`run-${agentId}`, `turn-${turns.length}`, telegram);
       return { id: `run-${agentId}` };
@@ -40,7 +34,6 @@ function makeDesk({ directory } = {}) {
   return { desk, store, answered, turns };
 }
 
-// A fake Telegram server. Records every outgoing call; sendMessage returns incrementing message ids.
 function makeFetcher({ updates = [], file = null, fileBytes = Buffer.from('audio'), failFiles = 0 } = {}) {
   const sent = []; let nextId = 100;
   const fetcher = async (urlString, options) => {
@@ -64,14 +57,13 @@ function linkedStore(store, values = { botToken: 'T:tok', chatId: 555, chatName:
 
 test('link: only the chat that sends the one-time pairing code is linked, and the code is used up', async () => {
   const { desk, store } = makeDesk();
-  linkedStore(store, { botToken: 'T:tok' }); // token saved, not linked yet
+  linkedStore(store, { botToken: 'T:tok' });
   const first = makeFetcher({ updates: [] });
   const bridge = new TelegramBridge(desk, { fetcher: first.fetcher });
   const asked = await bridge.link();
   assert.equal(asked.linked, false); assert.match(asked.code, /^[A-Z2-9]{6}$/);
   assert.equal(first.sent.length, 0, 'the first press only makes a code');
 
-  // A stranger pressing Start (or guessing) is not linked, even if their message is the newest.
   const stranger = makeFetcher({ updates: [
     { update_id: 7, message: { message_id: 1, chat: { id: 555, type: 'private', first_name: 'Rex' }, text: `/start ${asked.code}` } },
     { update_id: 8, message: { message_id: 2, chat: { id: 666, type: 'private', first_name: 'Stranger' }, text: '/start' } },
@@ -134,7 +126,7 @@ test('sendFromAgent errors clearly when Telegram is not connected or not linked'
   await assert.rejects(() => bridge1.sendFromAgent('main', 'Rex Agent', 'hi'), /not connected/i);
 
   const unlinked = makeDesk();
-  linkedStore(unlinked.store, { botToken: 'T:tok' }); // no chatId
+  linkedStore(unlinked.store, { botToken: 'T:tok' });
   const bridge2 = new TelegramBridge(unlinked.desk, { fetcher: makeFetcher().fetcher });
   await assert.rejects(() => bridge2.sendFromAgent('main', 'Rex Agent', 'hi'), /not linked/i);
 });
@@ -171,15 +163,11 @@ test('a button press counts only from the linked chat, on the message that carri
   await bridge.onAsk(approval('a1')); await bridge.onAsk(approval('a2'));
   const msgOf = id => Number(store.list('tgmsg').find(item => item.interactionId === id).id);
   const found = telegramLink(store);
-  // From another chat: ignored.
   await bridge.handleCallback({ id: 'x1', data: 'a1:accept', message: { chat: { id: 999 }, message_id: msgOf('a1') } }, found);
-  // No original message: ignored.
   await bridge.handleCallback({ id: 'x2', data: 'a1:accept' }, found);
-  // Forged data: a1's answer pressed on a2's message, or on a message Rex Desk never sent.
   await bridge.handleCallback({ id: 'x3', data: 'a1:accept', message: { chat: { id: 555 }, message_id: msgOf('a2') } }, found);
   await bridge.handleCallback({ id: 'x4', data: 'a1:accept', message: { chat: { id: 555 }, message_id: 4242 } }, found);
   assert.deepEqual(answered, []);
-  // The real button on the real message in the linked chat.
   await bridge.handleCallback({ id: 'ok', data: 'a1:accept', message: { chat: { id: 555 }, message_id: msgOf('a1') } }, found);
   assert.deepEqual(answered.map(item => item.id), ['a1']);
 });
@@ -213,10 +201,8 @@ test('a reply to an agent message goes into that agent chat; a message from a di
   await bridge.sendFromAgent('web', 'Web Agent', 'need your OK');
   const agentMsgId = Number(store.list('tgmsg').find(item => item.kind === 'agent').id);
   const found = telegramLink(store);
-  // Wrong chat: ignored.
   await bridge.handleUpdate({ update_id: 1, message: { chat: { id: 999 }, text: 'sneaky', reply_to_message: { message_id: agentMsgId } } }, found);
   assert.equal(turns.length, 0, 'a message from an unlinked chat is never routed');
-  // Right chat, reply to the agent message: routed to that agent.
   await bridge.handleUpdate({ update_id: 2, message: { chat: { id: 555 }, text: 'go ahead', reply_to_message: { message_id: agentMsgId } } }, found);
   assert.deepEqual(turns, [{ agentId: 'web', prompt: '[Telegram] go ahead' }]);
 });
@@ -229,14 +215,12 @@ test('a plain non-reply message goes to Rex Agent (main) when no agent has writt
   const found = telegramLink(store);
   await bridge.handleUpdate({ update_id: 1, message: { chat: { id: 555 }, text: 'what is up' } }, found);
   assert.deepEqual(turns, [{ agentId: 'main', prompt: '[Telegram] what is up' }]);
-  // A bot command is not routed.
   await bridge.handleUpdate({ update_id: 2, message: { chat: { id: 555 }, text: '/start' } }, found);
   assert.equal(turns.length, 1);
 });
 
 test('voice note: transcribed when a transcriber is available, posted as audio when not', async () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'rex-tg-'));
-  // With a transcriber (no new keys needed): the text reaches the replied agent.
   const withStt = makeDesk({ directory });
   linkedStore(withStt.store);
   withStt.store.put('specialist', 'web', { id: 'web', name: 'Web Agent' });
@@ -247,7 +231,6 @@ test('voice note: transcribed when a transcriber is available, posted as audio w
   assert.equal(withStt.turns.at(-1).agentId, 'web');
   assert.match(withStt.turns.at(-1).prompt, /transcribed\): please deploy/);
 
-  // No transcriber: the audio is saved and the agent is told it was not transcribed.
   const noStt = makeDesk({ directory });
   linkedStore(noStt.store);
   const bridgeB = new TelegramBridge(noStt.desk, { fetcher: makeFetcher().fetcher, transcribe: null });
@@ -261,7 +244,6 @@ test('stop waits for the poll loop, so nothing writes to the store after it reso
   linkedStore(store);
   let polls = 0, inTurn;
   const turnStarted = new Promise(resolve => { inTurn = resolve; });
-  // The agent turn for the message is slow; stop is called in the middle of it.
   desk.specialistTurn = async () => { inTurn(); await new Promise(resolve => setTimeout(resolve, 50)); };
   const fetcher = async (urlString, options) => {
     if (urlString.endsWith('/setMyCommands')) return { ok: true, json: async () => ({ ok: true, result: true }) };
@@ -300,7 +282,6 @@ test('a removed or replaced bot connection: its queued updates are dropped and i
     const body = JSON.parse(options.body); polls += 1;
     if (polls === 1) {
       offsets.push(body.offset);
-      // While this long poll waits, the person removes the connection and adds a new bot.
       store.delete('connector', 'telegram-1'); store.delete('secret', 'connector:telegram-1');
       store.put('connector', 'telegram-2', { id: 'telegram-2', connectorId: 'telegram', name: 'Telegram @newbot', kind: 'token', at: '2026-11-24T01:00:00.000Z' });
       store.put('secret', 'connector:telegram-2', JSON.stringify({ botToken: 'T:new', chatId: 555 }));
@@ -328,7 +309,6 @@ test('a reply or button on a message sent through an old connection is not acted
   const bridge = new TelegramBridge(desk, { fetcher: makeFetcher().fetcher });
   await bridge.onAsk(approval); await bridge.sendFromAgent('web', 'Web Agent', 'ready?');
   const askId = Number(store.list('tgmsg').find(item => item.kind === 'ask').id), agentId = Number(store.list('tgmsg').find(item => item.kind === 'agent').id);
-  // The connection is replaced by a new bot linked to the same chat; the new bot reuses message numbers.
   store.delete('connector', 'telegram-1');
   store.put('connector', 'telegram-2', { id: 'telegram-2', connectorId: 'telegram', name: 'Telegram @newbot', kind: 'token', at: '2026-11-24T01:00:00.000Z' });
   store.put('secret', 'connector:telegram-2', JSON.stringify({ botToken: 'T:new', chatId: 555 }));
@@ -345,7 +325,6 @@ test('link: a pairing code far back in a long queue is found by moving through t
   linkedStore(store, { botToken: 'T:tok' });
   const bridge = new TelegramBridge(desk, { fetcher: makeFetcher().fetcher });
   const { code } = await bridge.link();
-  // 250 messages from other chats, then the code. The fake honours offset and limit like Telegram.
   const queue = Array.from({ length: 250 }, (_, i) => ({ update_id: 1000 + i, message: { message_id: i, chat: { id: 9000 + i, type: 'private', first_name: 'Noise' }, text: 'hi' } }));
   queue.push({ update_id: 1250, message: { message_id: 999, chat: { id: 555, type: 'private', first_name: 'Rex' }, text: `/start ${code}` } });
   const asked = [];
@@ -358,7 +337,6 @@ test('link: a pairing code far back in a long queue is found by moving through t
   assert.deepEqual([done.linked, done.name], [true, 'Rex']);
   assert.deepEqual(asked, [0, 1100, 1200], 'each batch starts after the last one; the same batch is never read twice');
   assert.equal(store.get('telegram', 'state').offset, 1251);
-  // With no code in the queue, the next press starts after what was already read.
   const empty = makeDesk(); linkedStore(empty.store, { botToken: 'T:tok', pairCode: 'ZZZZZZ', pairUntil: Date.now() + 60000 });
   const reads = [];
   const other = new TelegramBridge(empty.desk, { fetcher: async (u, o) => { const b = JSON.parse(o.body); reads.push(b.offset || 0); const result = queue.slice(0, 250).filter(x => x.update_id >= (b.offset || 0)).slice(0, b.limit); return { ok: true, json: async () => ({ ok: true, result }) }; } });
@@ -367,8 +345,6 @@ test('link: a pairing code far back in a long queue is found by moving through t
   reads.length = 0; await other.link();
   assert.deepEqual(reads, [1250], 'a second press does not reread the old batches');
 });
-
-// ---------- personal chat: no Reply needed, replies come back, voice and files ----------
 
 const tempDir = () => mkdtempSync(path.join(os.tmpdir(), 'rex-tg-'));
 
@@ -383,15 +359,12 @@ test('plain message with no Reply goes to the agent that last wrote on Telegram;
   const webMsg = Number(store.list('tgmsg').find(item => item.agentId === 'web').id);
   await bridge.handleUpdate({ update_id: 1, message: { chat: { id: 555 }, text: 'nice, ship it' } }, found);
   assert.equal(turns.at(-1).agentId, 'web', 'no Reply: the agent that last wrote gets it');
-  // A question from the QA Agent makes it the last one that wrote.
   store.put('run', 'qa-run', { id: 'qa-run', specialistId: 'qa' });
   await bridge.onAsk({ id: 'i1', runId: 'qa-run', method: 'desk', kind: 'question', title: 'Which build?', request: { requestedSchema: {} } });
   await bridge.handleUpdate({ update_id: 2, message: { chat: { id: 555 }, text: 'how is the test going' } }, found);
   assert.equal(turns.at(-1).agentId, 'qa');
-  // A Reply on the older Web Agent message still goes to the Web Agent.
   await bridge.handleUpdate({ update_id: 3, message: { chat: { id: 555 }, text: 'and you?', reply_to_message: { message_id: webMsg } } }, found);
   assert.equal(turns.at(-1).agentId, 'web');
-  // An agent that was removed: back to Rex Agent.
   store.delete('specialist', 'web');
   await bridge.handleUpdate({ update_id: 4, message: { chat: { id: 555 }, text: 'anyone?' } }, found);
   assert.equal(turns.at(-1).agentId, 'main');
@@ -409,16 +382,13 @@ test('a turn started from Telegram sends its final reply back once; app turns an
   await bridge.onTurnResult('run-main', 'All good here.');
   await bridge.onTurnResult('run-main', 'All good here.');
   assert.deepEqual(texts(), ['Rex Agent\nAll good here.'], 'sent once, with the agent name');
-  // A turn started in the app (no Telegram mark) never goes to Telegram.
   await bridge.onTurnResult('run-web', 'app only');
   assert.equal(texts().length, 1);
-  // The agent texted the person itself during the Telegram turn: the final reply is not sent again.
   await bridge.sendFromAgent('web', 'Web Agent', 'hi');
   await bridge.handleUpdate({ update_id: 2, message: { chat: { id: 555 }, text: 'status?' } }, found);
   await bridge.sendFromAgent('web', 'Web Agent', 'Deploying now.', { runId: 'run-web' });
   await bridge.onTurnResult('run-web', 'Deploying now.');
   assert.deepEqual(texts().slice(1), ['Web Agent\nhi', 'Web Agent\nDeploying now.']);
-  // A long reply is split cleanly into Telegram-sized parts, never cut mid-word.
   await bridge.handleUpdate({ update_id: 3, message: { chat: { id: 555 }, text: 'long one please' } }, found);
   const long = Array.from({ length: 120 }, (_, index) => `Paragraph ${index} has some words in it to make it long enough.`).join('\n\n');
   await bridge.onTurnResult('run-web', long);
@@ -442,11 +412,9 @@ test('voice note: the audio is always saved and its path given; a download blip 
   assert.equal(readFileSync(saved, 'utf8'), 'OggS-voice');
   assert.ok(saved.startsWith(path.join(directory, 'uploads')), 'saved in the uploads folder');
   assert.match(saved, /voice-40\.oga$/);
-  // Transcribed: the words and the audio path both reach the agent.
   const ok = new TelegramBridge(desk, { fetcher: makeFetcher().fetcher, transcribe: async () => ({ text: 'please deploy' }) });
   await ok.handleUpdate({ update_id: 2, message: { message_id: 41, chat: { id: 555 }, voice: { file_id: 'v2' } } }, telegramLink(store));
   assert.match(turns.at(-1).prompt, /transcribed\): please deploy\n\nAttached files/);
-  // Telegram down for good: the agent is told why, with the cause.
   const down = new TelegramBridge(desk, { fetcher: makeFetcher({ failFiles: 9 }).fetcher, transcribe: async () => ({ text: 'x' }) });
   down.retryMs = 1;
   await down.handleUpdate({ update_id: 3, message: { message_id: 42, chat: { id: 555 }, voice: { file_id: 'v3' } } }, telegramLink(store));
@@ -465,7 +433,6 @@ test('photos and files are downloaded into the uploads folder and posted to the 
   const photo = /\n- (.+)$/.exec(prompt)[1];
   assert.equal(readFileSync(photo, 'utf8'), 'JPEG');
   assert.match(photo, /photo-50\.jpg$/);
-  // A document keeps its own name; one over 20 MB is not downloaded and the agent is told.
   await bridge.handleUpdate({ update_id: 2, message: { message_id: 51, chat: { id: 555 }, document: { file_id: 'd1', file_name: 'log.txt', file_size: 10 } } }, telegramLink(store));
   prompt = turns.at(-1).prompt;
   assert.match(prompt, /sent a file \(no caption\)\.\n\nAttached files/);
@@ -473,8 +440,6 @@ test('photos and files are downloaded into the uploads folder and posted to the 
   await bridge.handleUpdate({ update_id: 3, message: { message_id: 52, chat: { id: 555 }, document: { file_id: 'd2', file_name: 'big.zip', file_size: 30 * 1024 * 1024 } } }, telegramLink(store));
   assert.match(turns.at(-1).prompt, /could not be saved: it is over 20 MB/);
 });
-
-// ---------- command menu: /agents, /status, /help ----------
 
 test('command menu: set once when the linked loop starts, with /agents, /status and /help', async () => {
   const { desk, store } = makeDesk();
@@ -535,17 +500,14 @@ test('/agents shows buttons; a press on that message picks who gets the next pla
   assert.deepEqual(buttons.map(button => button.callback_data), ['agent=main', 'agent=web']);
   assert.match(buttons[0].text, /^\* Rex Agent/, 'the current agent is marked');
   const menuId = Number(store.list('tgmsg').find(item => item.kind === 'agents').id);
-  // A press from another chat, or on another message, changes nothing.
   await bridge.handleCallback({ id: 'c1', data: 'agent=web', message: { chat: { id: 999 }, message_id: menuId } }, found);
   await bridge.handleCallback({ id: 'c2', data: 'agent=web', message: { chat: { id: 555 }, message_id: 12345 } }, found);
   await bridge.handleUpdate({ update_id: 2, message: { chat: { id: 555 }, text: 'hello' } }, found);
   assert.equal(turns.at(-1).agentId, 'main');
-  // A real press picks the Web Agent and the menu message says so.
   await bridge.handleCallback({ id: 'c3', data: 'agent=web', message: { chat: { id: 555 }, message_id: menuId } }, found);
   assert.ok(sent.some(call => call.method === 'editMessageText' && /Web Agent/.test(call.body.text)));
   await bridge.handleUpdate({ update_id: 3, message: { chat: { id: 555 }, text: 'build it' } }, found);
   assert.equal(turns.at(-1).agentId, 'web');
-  // An agent that no longer exists cannot be picked.
   await bridge.handleCallback({ id: 'c4', data: 'agent=gone', message: { chat: { id: 555 }, message_id: menuId } }, found);
   await bridge.handleUpdate({ update_id: 4, message: { chat: { id: 555 }, text: 'still you?' } }, found);
   assert.equal(turns.at(-1).agentId, 'web');
@@ -568,7 +530,6 @@ test('an explicit send that fails keeps the automatic reply; only a send that wo
   await bridge.handleUpdate({ update_id: 1, message: { chat: { id: 555 }, text: 'status?', reply_to_message: { message_id: 1 } } }, found);
   failNext = true;
   await assert.rejects(bridge.sendFromAgent('web', 'Web Agent', 'Deploying now.', { runId: 'run-web' }));
-  // A message from another chat of the same agent, or with no chat (the bug bot report), does not count for this turn.
   await bridge.sendFromAgent('web', 'Web Agent', 'from a room', { runId: 'room-run' });
   await bridge.sendFromAgent('web', 'Bug bot', 'morning report');
   await bridge.onTurnResult('run-web', 'Deployed.');
@@ -580,7 +541,6 @@ test('queued Telegram messages are told apart by their own id: the same words fr
   linkedStore(store);
   store.put('specialist', 'web', { id: 'web', name: 'Web Agent' });
   store.put('run', 'run-web', { id: 'run-web', queued: [] });
-  // The Web Agent is busy with a turn from the app: messages wait in its queue, as coordinator.say does.
   desk.specialistTurn = async (agentId, { prompt }) => { const run = store.get('run', 'run-web'); store.put('run', 'run-web', { ...run, queued: [...run.queued, prompt] }); return { id: 'run-web' }; };
   const { fetcher, sent } = makeFetcher();
   const bridge = new TelegramBridge(desk, { fetcher });
@@ -595,7 +555,6 @@ test('queued Telegram messages are told apart by their own id: the same words fr
   assert.equal(bridge.queuedChat('run-web', 'ship it?'), '', 'an app message with the same words is the app');
   assert.equal(bridge.turnChat('run-web'), '', 'the running app turn is not marked');
   await bridge.onTurnResult('run-web', 'private app answer');
-  // The turn for the second entry answers chat 777, the new chat, and only it; the first entry still waits for its own turn.
   const replyTo = bridge.batchReplyTo('run-web', [second]);
   assert.equal(replyTo.chatId, '777');
   bridge.onTurnStart('run-web', 'turn-2', replyTo);
@@ -610,19 +569,15 @@ test('the Telegram reply belongs to one turn: a failed, stopped or stale Telegra
   const { fetcher, sent } = makeFetcher();
   const bridge = new TelegramBridge(desk, { fetcher });
   const texts = () => sent.filter(call => call.method === 'sendMessage').map(call => call.body.text);
-  // A Telegram turn fails (or is stopped): its end clears the destination; another turn's end leaves it alone.
   await bridge.handleUpdate({ update_id: 1, message: { chat: { id: 555 }, text: 'what is up' } }, telegramLink(store));
   assert.equal(bridge.onTurnEnd('run-main', 'turn-other'), null);
   assert.equal(bridge.onTurnEnd('run-main', 'turn-1').chatId, '555');
-  // The person resumes the chat from the app: that turn has no destination, so its reply stays in the app.
   bridge.onTurnStart('run-main', 'turn-app', null);
   await bridge.onTurnResult('run-main', 'app answer');
-  // A destination left by a turn that never reported its end (a crash) is cleared by the next app turn's start too.
   await bridge.handleUpdate({ update_id: 2, message: { chat: { id: 555 }, text: 'again' } }, telegramLink(store));
   bridge.onTurnStart('run-main', 'turn-app-2', null);
   await bridge.onTurnResult('run-main', 'another app answer');
   assert.deepEqual(texts(), []);
-  // A turn Rex Desk follows again after a restart keeps its destination, and its reply still goes out.
   await bridge.handleUpdate({ update_id: 3, message: { chat: { id: 555 }, text: 'third' } }, telegramLink(store));
   bridge.onTurnStart('run-main', 'turn-followed', null, { attach: true });
   await bridge.onTurnResult('run-main', 'Here.');
@@ -652,14 +607,12 @@ test('each Telegram message tells the agent its chat and tag on the first line; 
   assert.match(desk.prompts[0], /^\[Telegram #[0-9a-f]{12}\] Telegram, Rex \(tg:1\)\nhello$/);
   assert.match(desk.prompts[1], /\(tg:1\)\nagain$/, 'the same chat keeps its tag');
   assert.deepEqual(turns.map(turn => turn.prompt), ['[Telegram] hello', '[Telegram] again'], 'the app chat shows the message as before');
-  // Another chat linked later gets its own tag; the old tag no longer sends anywhere.
   linkedStore(store, { botToken: 'T:tok', chatId: 777, chatName: 'Dara' });
   await bridge.handleUpdate({ update_id: 3, message: { chat: { id: 777 }, text: 'hi' } }, telegramLink(store));
   assert.match(desk.prompts[2], /Telegram, Dara \(tg:2\)\nhi$/);
   await bridge.sendFromAgent('main', 'Rex Agent', 'To you.', { tag: 'tg:2' });
   await assert.rejects(bridge.sendFromAgent('main', 'Rex Agent', 'Old chat.', { tag: 'tg:1' }), /tg:1 is no longer linked/);
   await assert.rejects(bridge.sendFromAgent('main', 'Rex Agent', 'Nobody.', { tag: 'tg:9' }), /no Telegram chat tagged tg:9/);
-  // Without a tag it goes to the linked chat, as before.
   await bridge.sendFromAgent('main', 'Rex Agent', 'Plain.');
   assert.deepEqual(texts(), [{ chat: 777, text: 'Rex Agent\nTo you.' }, { chat: 777, text: 'Rex Agent\nPlain.' }]);
 });
@@ -672,10 +625,8 @@ test('the hidden tag line is taken out of what the app chat shows, and nothing e
   assert.equal(hideTelegramTag(`[Telegram #${key}] plain`), `[Telegram #${key}] plain`);
 });
 
-// ---- review f5391ce2 ----
 import * as botUse from '../src/bot-use.js';
 const { readBot: holdBot, botReader: readerOf, noteBotAnswer: noteAnswer } = botUse;
-// A Telegram that records which token asked getUpdates.
 function tokenFetcher(updates = []) {
   const asked = [];
   const fetcher = async (urlString, options) => {
@@ -685,7 +636,6 @@ function tokenFetcher(updates = []) {
   };
   return { asked, fetcher };
 }
-// Another use holds a read of bot 'T' until it is cancelled; then change() runs, and only then does that read end.
 function otherRead(store, change) {
   const abort = new AbortController();
   const done = holdBot(store, 'T', { connectorId: 'telegram-bugs' }, abort, signal => new Promise(resolve => signal.addEventListener('abort', () => { change(); resolve([]); })));
@@ -732,13 +682,11 @@ test('review f5391ce2 (2): messages sent right after the pairing code are kept f
 test('review f5391ce2 (3): an agent bot whose token cannot be read never wins the bot', () => {
   const { store } = makeDesk(); linkedStore(store, { botToken: '42:tok', chatId: 555, chatName: 'Rex' });
   store.put('agentbot', 'qa', { id: 'qa', botId: '42' }); store.put('secret', 'agentbot:qa', 'not json');
-  // The personal bot's token was turned down once; the unreadable agent token must still not take the bot over.
   noteAnswer(store, { connectorId: 'telegram' }, '42:tok', { code: 401 });
   assert.equal(readerOf(store, { agentId: 'qa' }).reads, false);
   assert.equal(readerOf(store, { connectorId: 'telegram' }).reads, true);
 });
 
-// ---- review 25ebc3b0 ----
 test('review 25ebc3b0 (1): a stale waiter never cancels the read of the use that owns the bot', async () => {
   const records = new Map(), store = { get: (k, id) => records.get(`${k}:${id}`) ?? null, put: (k, id, v) => records.set(`${k}:${id}`, v), delete: (k, id) => records.delete(`${k}:${id}`), list: () => [] };
   let cancelled = false, release;
@@ -761,7 +709,6 @@ test('review 25ebc3b0 (2): an agent bot whose token cannot be read says Not read
   assert.equal(status.why, 'unreadable');
 });
 
-// ---- review 1d5b5e3b ----
 test('review 1d5b5e3b (1): an agent bot whose token is missing says Not reading with the reason, not Connected', async () => {
   const { desk, store } = makeDesk();
   store.put('agentbot', 'main', { id: 'main', botId: '42', botUsername: 'x_bot', groups: [], pending: [] });
@@ -785,7 +732,6 @@ test('review 1d5b5e3b (2): a new token for the same bot keeps the owner and grou
   assert.equal(store.get('agentbot', 'main').offset, 9);
 });
 
-// ---- review a186365d ----
 test('review a186365d: a token Telegram turned down (401 or 404) shows Not reading with Save token; an outage changes nothing', async () => {
   const { desk, store } = makeDesk();
   store.put('agentbot', 'main', { id: 'main', botId: 42424, botUsername: 'x_bot', ownerChatId: '555', groups: [{ id: '-100', title: 'Team' }], pending: [] });

@@ -29,7 +29,6 @@ test('a manager gives a task to another agent, stays free, and is handed the res
     assert.ok(!desk.live.has(rex.id), 'the manager is free at once');
     await waitFor(() => desk.team.tasks()[0].state === 'done', 'the task to finish');
     assert.match(turns.find(turn => turn.run.specialistId === dev.id).prompt, /Task \w+ from Rex Agent[\s\S]*Build the login page/);
-    // L484: the result starts a turn in the chat the person asked in, and the manager's reply lands there with no message from them.
     await waitFor(() => turns.some(turn => turn.run.id === rex.id && /that you gave Dev \(Login page\) ended: done[\s\S]*Tests pass[\s\S]*not a message from the person/.test(turn.prompt)), 'the result handed to the manager');
     await waitFor(() => store.events(rex.id, { visible: true }).some(event => event.kind === 'agent-text' && event.text === 'Dev finished the login page.'), 'the manager\'s reply in the person\'s chat');
     assert.equal(store.events(rex.id, { visible: true }).filter(event => event.kind === 'human-message').length, 1, 'the person wrote only their first message');
@@ -75,7 +74,6 @@ test('a worker that needs an answer asks its manager, carries on when answered, 
 test('a task for an agent on the other computer travels there, runs, and its result comes back to the manager', async () => {
   const home = setup(prompt => /ended: done/.test(prompt) ? 'QA is finished.' : 'Hello.');
   const work = setup(prompt => /Task \w+ from Rex Agent/.test(prompt) ? 'Checked the login page on the work laptop: 3 tests pass.' : 'Hello.');
-  // What the shared data does between the two computers: a command made on one arrives on the other and runs there.
   const carry = async (from, to) => { for (const command of from.store.list('peercmd')) if (command.target === to.store.nodeId && !to.store.get('peercmd', command.id)) { to.store.put('peercmd', command.id, command); await to.desk.peers.runCommand(to.store.get('peercmd', command.id)); } };
   try {
     assert.notEqual(home.store.nodeId, work.store.nodeId);
@@ -163,7 +161,6 @@ test('a task one agent gives another with desk_assign_task reports back, and a r
     await waitFor(() => turns.some(turn => turn.run.id === managerRun.id && /that you gave Reviewer \(#L\d+ Review the branch\) ended: done[\s\S]*was not moved on/.test(turn.prompt)), 'the result in the manager\'s chat');
     assert.equal(desk.snapshot().teamTasks.find(task => task.id === ended.id).state, 'done', 'the Team tab shows it as done');
     await waitFor(() => idle(store, desk), 'settle');
-    // A task the worker moves on is done, and its reply is the result.
     const notes = await desk.localTasks.create({ title: 'Write the notes', project: '' });
     const before = turns.length;
     await desk.assignTask({ specialistId: reviewer.id, taskId: notes.id, giverRunId: managerRun.id });

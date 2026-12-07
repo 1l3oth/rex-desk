@@ -5,8 +5,6 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 
-// L415: a model, effort and mode picked on the phone (through the relay) reach the agent's next turn, and a change made later
-// on another device shows on the phone instead of the phone's own old pick. The AI is a stub that keeps what each turn got.
 test('a model, effort and mode switched on the phone through the relay reach the agent, and a later change shows on the phone', async () => {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-switch-phone-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
@@ -19,7 +17,6 @@ test('a model, effort and mode switched on the phone through the relay reach the
   await desk.specialistTurn(dara.id, { prompt: 'Hello.' });
   const runId = desk.store.get('specialist', dara.id).runId, idle = () => !['queued', 'starting', 'running'].includes(desk.store.get('run', runId).state);
   for (let i = 0; i < 200 && !idle(); i++) await new Promise(resolve => setTimeout(resolve, 25));
-  // The phone comes in through the relay, approved once with its code.
   desk.phoneRelay.save({ enabled: true });
   const waiting = desk.phoneRelay.pendingFor({ id: 'phone-1', name: 'Pixel', account: 'user-2' }); desk.phoneRelay.approve(waiting.ref, waiting.code);
   const base = `http://127.0.0.1:${app.server.address().port}`;
@@ -42,14 +39,12 @@ test('a model, effort and mode switched on the phone through the relay reach the
     assert.deepEqual([turn?.model, turn?.effort, turn?.permissionMode], ['claude-haiku-5-5', 'low', 'plan'], 'the agent\'s next turn ran on what the phone picked');
     await page.waitForFunction(() => document.getElementById('opt-model')?.value === 'claude-haiku-5-5', null, { timeout: 10000 });
 
-    // Later the person switches the same chat on another device; its message reaches this desk with the new values.
     for (let i = 0; i < 200 && !idle(); i++) await page.waitForTimeout(25);
     await desk.resume(runId, { prompt: 'Switch on the laptop', model: 'claude-opus-5-5', effort: 'high', permissionMode: 'manual', silent: true });
     await page.waitForFunction(() => document.getElementById('opt-model')?.value === 'claude-opus-5-5' && document.getElementById('opt-mode')?.value === 'manual', null, { timeout: 15000 });
     assert.deepEqual([await value('opt-model'), await value('opt-effort'), await value('opt-mode')], ['claude-opus-5-5', 'high', 'manual'], 'the phone shows the new values, not its own old pick');
     await page.screenshot({ path: path.join(process.env.REX_SHOT_DIR || dir, 'switch-from-phone.png') });
 
-    // The phone's next message, with nothing picked again, keeps them.
     await page.locator('#draft').fill('Next one');
     await page.locator('[data-action="send"]').click();
     for (let i = 0; i < 200 && !turns.some(item => /Next one/.test(item.prompt)); i++) await page.waitForTimeout(50);
@@ -58,6 +53,6 @@ test('a model, effort and mode switched on the phone through the relay reach the
   } finally {
     await browser.close(); await app.close?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ }
+    try { rmSync(dir, { recursive: true, force: true }); } catch { }
   }
 });

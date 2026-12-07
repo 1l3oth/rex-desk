@@ -25,7 +25,6 @@ test('a message to a chat with an agent that lives on another computer goes ther
   const app = await createApp({ dataDirectory: temporary('home-agent'), port: 0 });
   try {
     const { store, desk } = app, runId = randomUUID();
-    // "Works where you are" off: it stays on its computer (on, the default, it would move here).
     store.put('specialist', 'far', { id: 'far', kind: 'specialist', name: 'Far_bot', slug: 'far', node: 'other-computer', provider: 'claude', follows: false });
     store.put('run', runId, { id: runId, specialistId: 'far', state: 'finished', provider: 'claude', createdAt: new Date().toISOString() });
     const sent = []; let online = true;
@@ -33,7 +32,6 @@ test('a message to a chat with an agent that lives on another computer goes ther
     const post = text => fetch(`${app.address}/api/runs/${runId}/say`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rex-desk': '1' }, body: JSON.stringify({ text }) });
     assert.equal((await post('hello')).status, 200);
     assert.deepEqual(sent.map(item => [item.copy.node, item.action, item.text]), [['other-computer', 'say', 'hello']]);
-    // Off: the message is saved and answered at once, the agent moves here, and the message runs here (L114).
     const here = []; online = false;
     desk.say = async (id, text) => { here.push(text); return { ranHere: true }; };
     desk.resume = async (id, options) => { here.push(options.prompt); return { ranHere: true }; };

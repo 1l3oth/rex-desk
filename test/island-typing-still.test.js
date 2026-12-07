@@ -6,9 +6,6 @@ import { webkit } from 'playwright';
 import { createApp } from '../src/server.js';
 import { webkitTurn, still as settled } from './webkit-turn.js';
 
-// On the phone the island updated while the person typed and an agent worked. An island update may only patch the island's own
-// elements: the message box keeps its focus, caret and text, nothing outside the island is replaced or restyled, and the
-// pill floats at the very top without covering a header button or the first message.
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const STEPS = ['Understand', 'Plan', 'Build', 'Review'].map(name => ({ id: name.toLowerCase(), name }));
@@ -21,7 +18,6 @@ async function withApp(run) {
   app.store.put('run', 'chat', { id: 'chat', role: 'worker', title: 'Phone chat', provider: 'claude', state: 'running', createdAt: at });
   app.store.event('chat', 'human-message', { text: 'Fix the phone chat' }, true);
   app.store.event('chat', 'agent-text', { text: 'Looking at it now.' }, true);
-  // What the agent is on, changed by the test; a change to the run tells the page to look again, as real work does.
   const work = { step: 'understand', verb: 'Reading', tasks: 1 };
   app.desk.progress = () => Array.from({ length: work.tasks }, (_, index) => ({ taskId: `t${index}`, number: index + 1, title: 'Fix login', agentId: 'main', runId: 'chat', stepId: work.step, round: 1, activity: { verb: work.verb, at: new Date().toISOString() }, changedAt: `${work.step}${work.verb}`, playbook: { steps: STEPS } }));
   const change = next => { Object.assign(work, next); app.store.put('run', 'chat', { ...app.store.get('run', 'chat'), activity: { verb: work.verb, at: new Date().toISOString() } }); };
@@ -80,7 +76,6 @@ test('typing on a phone while the island changes step and activity keeps focus, 
     for (const [index, word] of words.entries()) {
       for (const letter of `${word} `) { await page.keyboard.insertText(letter); await page.waitForTimeout(25); }
       typed += `${word} `;
-      // The person pauses mid-sentence: this is when the held back update lands.
       if (index % 4 === 3 && next < changes.length) { change(changes[next++]); await page.waitForFunction(name => document.querySelector('#island .pbt-step.current .pbt-name')?.textContent === name, wanted[next - 1], { timeout: 15000 }).catch(() => {}); steps.push(await page.evaluate(() => document.querySelector('#island .pbt-step.current .pbt-name')?.textContent)); }
     }
     assert.deepEqual(steps, wanted, 'the island followed every step change');
@@ -99,7 +94,6 @@ test('typing on a phone while the island changes step and activity keeps focus, 
     assert.equal(seen.samePill, true, 'the pill is patched, not drawn again');
     assert.equal(seen.sameAvatar, true, 'parts of the pill that did not change are left alone');
 
-    // The agent finishes (the island goes away) and starts again (it comes back), both while the person types.
     let more = typed;
     const type = async text => { for (const letter of text) { await page.keyboard.insertText(letter); await page.waitForTimeout(25); } more += text; };
     const same = () => page.evaluate(() => { const box = document.getElementById('draft'); return { same: box === window.__draft, focused: document.activeElement === box, value: box.value, caret: box.selectionStart, blur: window.__blur, replaced: window.__replaced }; });
@@ -115,14 +109,12 @@ test('typing on a phone while the island changes step and activity keeps focus, 
     await type('again ');
     assert.deepEqual(await same(), still(), 'the agent starting leaves the box alone');
 
-    // A second task, then a tap on the pill while typing: the card opens and the box keeps its focus and caret.
     change({ tasks: 2 });
     await page.waitForSelector('#island .isl-count:not(.isl-one)', { state: 'attached', timeout: 15000 });
     await type('more ');
     await page.locator('#island .isl-prog-pill').tap({ position: { x: 60, y: 4 } });
     await page.waitForSelector('#island.open', { timeout: 5000 });
     assert.equal((await same()).focused, true, 'a tap on the pill leaves the focus in the box');
-    // A question arrives and the island springs open; typing carries on in the same box.
     app.store.put('interaction', 'ask1', { id: 'ask1', runId: 'chat', kind: 'approval', state: 'pending', title: 'Push the fix?', request: { requestedSchema: { properties: {} } }, createdAt: new Date().toISOString() });
     await page.waitForSelector('#island .isl-q', { timeout: 15000 });
     await type('and a question');
@@ -151,7 +143,6 @@ test('on every phone shape the pill is at the very top, takes no row and covers 
         dock.style.display = 'none'; const without = where(); dock.style.display = '';
         return { top: pill.top, bottom: pill.bottom, middle: (pill.left + pill.right) / 2, over, shown, without };
       });
-      // The Dynamic Island pill wraps the camera, above the page's own inset; nothing sits under it.
       assert.deepEqual(box.over, [], `${shape.name}: the pill covers no button and not the first message (pill ${box.top}-${box.bottom})`);
       assert.ok(box.top >= shape.top[0] && box.top <= shape.top[1], `${shape.name}: at the top (${box.top})`);
       assert.ok(Math.abs(box.middle - shape.width / 2) <= 2, `${shape.name}: centred`);

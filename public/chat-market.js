@@ -2,20 +2,14 @@ import { t } from './i18n.js';
 import { askConfirm } from './confirm.js';
 import { skeletonHtml } from './chat-skeleton.js';
 import { pickerHtml, setPickActions } from './chat-pick.js';
-// Market (L434): a store of what agents can use. Ready-made AI teams (Team packs), what is on this computer (Installed) and what
-// can be added with one click (Get more), each as a card with its name, one line and what it is. Every item is on for all teams
-// or for only one team (a team is the agents of one project), and each card says which AIs can use it. Search and the kind
-// chips filter the cards in place; the add box at the bottom takes an install line, a skill file, a command or a hook.
 
 const KINDS = [['', t('All')], ['pack', t('Team packs')], ['skill', t('Skills')], ['command', t('Commands')], ['hook', t('Hooks')], ['mcp', t('MCP')], ['connector', t('API')]];
 const TAG = item => item.kind === 'pack' ? t('Team pack') : item.kind === 'mcp' ? t('MCP') : item.kind === 'connector' ? t('API') : item.kind === 'skill' ? (item.file ? t('Skill file') : t('Skill')) : item.kind === 'command' ? t('Command') : t('Hook');
-// What Rex Agent is asked when the person presses "What is this?" or "Ask AI" (an agent prompt, so it stays in English).
 const KIND_ASK = { mcp: 'an MCP server', connector: 'an API connection (a connector that uses a key)', skill: 'a skill', command: 'a slash command', hook: 'a hook', pack: 'a team pack (a ready-made AI team)' };
 const WHAT = { pack: t('What is a team pack?'), skill: t('What is a skill?'), command: t('What is a command?'), hook: t('What is a hook?'), mcp: t('What is an MCP server?'), connector: t('What is an API connection?') };
 const GROUPS = { work: t('Tasks and boards'), chat: t('Messages and mail'), code: t('Code and pull requests'), docs: t('Docs and files'), tools: t('Developer tools'), tasks: t('Tasks') };
 const ADD_TABS = [['line', t('Install line')], ['skill-file', t('Skill file')], ['command', t('Command')], ['hook', t('Hook')]];
 const HOOK_EVENTS = [['PreToolUse', t('Before a tool runs')], ['PostToolUse', t('After a tool runs')], ['UserPromptSubmit', t('When you send a message')], ['Stop', t('When the agent finishes')], ['SessionStart', t('When a chat starts')], ['Notification', t('When the agent needs you')]];
-// The ready-made skills and the team pack come from the server in English; these lines give each of them its translation.
 export const SERVER_TEXT = () => [t('Read, fill, split and merge PDF files'), t('Create and edit Word documents'), t('Build and edit Excel spreadsheets with formulas'), t('Make and edit slide decks'),
   t('Design polished web pages and app screens'), t('Test a web app in a real browser'), t('Build a new MCP server step by step'), t('Write a new skill of your own'), t('Write a document together, section by section'),
   t('Web app team'), t('A planner, a builder and a tester that ship a web app feature together'), t('Planner'), t('Turns a request into small tasks'), t('Builder'), t('Writes the code and its tests'),
@@ -44,8 +38,7 @@ export async function loadMarket(ctx) {
   if (!ui.marketBox) void api('/toolbox').then(async box => { ui.marketBox = box; ui.market = await api('/market').catch(() => ui.market); ctx.renderAll(); }).catch(() => { ui.marketBox = { servers: [], skills: [], commands: [] }; });
 }
 
-// Which AIs can use it, in a few words.
-// Said only when some AI cannot use it (hooks, and MCP tools for Local AI): everything else works with every AI.
+// Said only when some AI cannot use it (hooks, MCP tools for Local AI).
 function aiLine(item) {
   const list = item.ai || [];
   const names = list.map(id => AI_NAMES[id] || id);
@@ -56,7 +49,6 @@ const aiHtml = (ctx, item) => { const line = aiLine(item); return line ? `<span 
 const teamItems = teams => [{ value: '', label: t('All teams') }, ...teams.map(team => ({ value: team.id, label: t`Only ${team.name}`, hint: team.agents === 1 ? t('1 agent') : t`${team.agents} agents` }))];
 const teamName = (teams, id) => teams.find(team => team.id === id)?.name || id;
 
-// Whether Rex Desk may remove it (the same rule the old list used).
 function removable(ui, item) {
   if (item.kind === 'hook') return 'remove-hook';
   const box = ui.marketBox; if (!box) return '';
@@ -79,7 +71,6 @@ function card(ctx, item, { foot, query, kind, extra = '' }) {
     <div class="mk-card-foot">${foot}</div></li>`;
 }
 
-// An installed item: where it is on (all teams or one), which AIs can use it, Ask AI and Remove.
 function installedCard(ctx, item, teams, query, kind) {
   const { esc, ui } = ctx, name = item.kind === 'command' ? `/${item.name}` : item.name, remove = removable(ui, item);
   const ask = `<button type="button" class="mk-link" data-action="mk-explain" data-kind="${item.kind}" data-name="${esc(name)}" data-tag="${esc(TAG(item))}">${t`Ask AI`}</button>`;
@@ -97,7 +88,6 @@ function installedCard(ctx, item, teams, query, kind) {
   return card(ctx, { ...item, about }, { query, kind, foot: `<div class="mk-foot-main">${control}</div><div class="mk-foot-side">${aiHtml(ctx, item)}${where}${ask}${removeButton}</div>` });
 }
 
-// Something to get: a ready-made skill installs at once (for all teams or one); an app opens its connect form.
 function pickCard(ctx, item, teams, query, kind) {
   const { esc, ui } = ctx, busy = ui.marketGetting === item.name;
   const get = busy ? `<button type="button" class="btn small primary" disabled>${t`Getting…`}</button>`
@@ -114,7 +104,6 @@ function packCard(ctx, pack, query, kind) {
     foot: `<div class="mk-foot-main"><button type="button" class="btn small" data-action="mk-pack" data-name="${esc(pack.name)}" aria-expanded="${open}">${open ? t`Hide details` : t`See what is inside`}</button></div><div class="mk-foot-side"><span class="mk-soon">${t`Coming soon`}</span></div>` });
 }
 
-// A pack's detail: its agents and roles, the playbook it follows, its skills and how it is set up. Get is a placeholder for now.
 function packDetail(ctx, pack) {
   const { esc } = ctx;
   return `<section class="mk-pack" aria-label="${esc(t(pack.name))}"><div class="mk-pack-head">${icon(ctx, pack)}<div class="mk-text"><span class="mk-name"><b>${esc(t(pack.name))}</b><span class="mk-tag">${t`Team pack`}</span></span><span class="mk-desc">${esc(t(pack.description))}</span></div>
@@ -127,7 +116,6 @@ function packDetail(ctx, pack) {
     </div><p class="mk-hint">${t`Team packs are made and checked by Rex Desk. Nothing is sold between users.`}</p></section>`;
 }
 
-// The add box: an install line, a SKILL.md pasted or uploaded and named, a slash command, or a hook, for all teams or one team.
 function addHtml(ctx, teams) {
   const { ui, esc } = ctx, busy = ui.marketBusy, result = ui.marketResult, tab = ui.marketAddTab || 'line', off = busy ? ' disabled' : '';
   const tabs = `<div class="mk-seg mk-add-tabs" role="tablist" aria-label="${t`What to add`}">${ADD_TABS.map(([id, label]) => `<button type="button" role="tab" aria-selected="${tab === id}" class="${tab === id ? 'on' : ''}" data-action="mk-add-tab" data-tab="${id}">${label}</button>`).join('')}</div>`;
@@ -186,7 +174,6 @@ export function filterMarket(ctx) {
 
 const ADDS = { 'mk-add-skill-file': 'add-skill-file', 'mk-add-command': 'add-command', 'mk-add-hook': 'add-hook' };
 
-// One-click get: the same install a pasted line does, for all teams or one.
 async function getItem(ctx, install, team, name) {
   const { ui, api, toast, renderAll } = ctx;
   ui.marketGetting = name; renderAll();
@@ -207,7 +194,6 @@ export async function marketAction(ctx, action, target) {
   if (action === 'mk-add-toggle') { ui.marketAddOpen = !target.closest('details')?.open; return; }
   if (action === 'mk-add-tab') { Object.assign(ui, { marketAddTab: target.dataset.tab, marketResult: null, marketDraft: {} }); renderAll(); return; }
   if (action === 'mk-manage') { ctx.openSettings('connectors', target.dataset.pick ? { connectorPick: target.dataset.pick } : target.hasAttribute('data-orbit') ? { connectorPick: 'orbit' } : {}); return; }
-  // "What is this?" for a kind, or "Ask AI" on a card: the question goes to Rex Agent, who explains it simply.
   if (action === 'mk-explain') {
     const kind = target.dataset.kind, what = target.dataset.name ? `the ${target.dataset.tag} "${target.dataset.name}" in my Market (${KIND_ASK[kind] || 'a tool'})` : KIND_ASK[kind] || 'this';
     try { await ctx.askMain(`What is ${what}? What does it do, and how do I use it in Rex Desk? Explain it like I am five with the eli5 skill, so I learn while I use it.`); }
@@ -243,7 +229,6 @@ export async function marketAction(ctx, action, target) {
 }
 
 export function initMarket(ctx) {
-  // The team pickers on the cards act at once: "where" moves an installed item, "get" installs a ready-made one.
   setPickActions({
     'mk-where': async (value, pickCtx) => {
       const { ui, api, toast, renderAll } = pickCtx || ctx;
@@ -262,7 +247,6 @@ export function initMarket(ctx) {
   document.addEventListener('change', event => {
     if (event.target.matches?.('#mk-hook-event')) { ctx.ui.marketHookEvent = event.target.value; return; }
     if (event.target.matches?.('#mk-add-team')) { ctx.ui.marketAddTeam = event.target.value; return; }
-    // An uploaded SKILL.md fills the text box; its file name fills the name when that is still empty.
     if (event.target.matches?.('[data-mk-upload]')) {
       const file = event.target.files?.[0]; if (!file) return;
       void file.text().then(text => {

@@ -71,8 +71,6 @@ test('a Codex turn cut off by a usage limit moves to another signed-in Codex acc
   desk.closed = true;
 });
 
-// L40: the switch kept working only once. Three limits in a row each move to a free account and say so; when none is free it
-// says so and carries on at the reset; a second agent hitting the limit on the old account never marks the new one full.
 const keyOf = value => canonical(value || '');
 function threeAccounts(store, desk) {
   const accounts = [temporary('claudeA'), temporary('claudeB'), temporary('claudeC')], names = ['a@example.com', 'b@example.com', 'c@example.com'];
@@ -92,7 +90,6 @@ test('three usage limits in a row switch three times, each time to a free accoun
   const desk = new Desk(store, { root: temporary('root'), memoryDirectory: temporary('memory'),
     runnerFactory: options => ({ start: async () => {
       turns.push(options.agentEnv.CLAUDE_CONFIG_DIR || '');
-      // Before the third limit, account A's window resets.
       if (turns.length === 3) { const record = store.get('accounts', 'limited'); const { [keyOf(accounts[0])]: _reset, ...rest } = record.until; store.put('accounts', 'limited', { ...record, until: rest }); }
       if (turns.length <= 3) options.event('agent-text', { text: 'Claude AI usage limit reached. Your limit resets at 5pm.' }); else options.event('agent-text', { text: 'Done.' });
     }, interrupt() {}, close() {} }) });
@@ -125,7 +122,6 @@ test('when every account is full the chat says so and carries on at the reset, n
 test('a second agent hitting the limit on the old account does not mark the new account full', async () => {
   const store = new Store(temporary('acct-second')), desk = new Desk(store, { root: temporary('root'), memoryDirectory: temporary('memory'), runnerFactory: () => ({ start: async () => {}, interrupt() {}, close() {} }) });
   const { accounts } = threeAccounts(store, desk);
-  // The first agent already moved everyone to B; the second agent's turn had started on A and now hits A's limit.
   store.saveConfig({ ...store.publicConfig(), agentProfiles: { claude: accounts[1] } });
   store.put('accounts', 'limited', { id: 'limited', until: { [keyOf(accounts[0])]: Date.now() + 3600000 } });
   const started = new Date(Date.now() - 5000).toISOString();
@@ -139,15 +135,12 @@ test('a second agent hitting the limit on the old account does not mark the new 
   desk.closed = true;
 });
 
-// L119: a saved AI profile whose folder later disappears must not block other settings saves, must fall back to the default,
-// and the account tab shows a note. A folder the person chooses now that does not exist is still refused.
 test('L119: a saved Codex profile whose folder is gone does not block switching the Claude account', () => {
   const store = new Store(temporary('l119-save'));
   const claude1 = temporary('c1'), claude2 = temporary('c2'), codexDir = path.join(temporary('codexroot'), 'codex-work');
   mkdirSync(codexDir, { recursive: true });
   store.saveConfig({ ...store.publicConfig(), agentProfiles: { claude: claude1, codex: codexDir } });
-  rmSync(codexDir, { recursive: true, force: true }); // the Codex folder later disappears
-  // The exact save that "Use" on another Claude account (and auto-switch) make: it must not throw now.
+  rmSync(codexDir, { recursive: true, force: true });
   assert.doesNotThrow(() => store.saveConfig({ ...store.publicConfig(), agentProfiles: { ...store.config().agentProfiles, claude: claude2 } }));
   assert.equal(store.config().agentProfiles.claude, claude2, 'the Claude switch took');
   assert.equal(store.config().agentProfiles.codex, path.resolve(codexDir), 'the gone Codex profile is kept, not blanked or throwing');
@@ -176,7 +169,7 @@ test('L119: auto-switch on a Claude usage limit still works when a saved Codex f
   const first = temporary('claude1'), second = temporary('claude2'), codexDir = path.join(temporary('codexroot3'), 'codex-work');
   mkdirSync(codexDir, { recursive: true });
   store.saveConfig({ ...store.publicConfig(), agentProfiles: { claude: first, codex: codexDir } });
-  rmSync(codexDir, { recursive: true, force: true }); // the gone Codex profile that used to break every switch
+  rmSync(codexDir, { recursive: true, force: true });
   desk.agents.alternative = async (provider, current) => current === first ? { profile: second, label: 'claude2', account: 'second@example.com', plan: 'max' } : null;
   const run = await desk.startMain({ prompt: 'Hello' });
   const waitFor = async predicate => { for (let attempt = 0; attempt < 200; attempt++) { if (predicate()) return; await new Promise(resolve => setTimeout(resolve, 25)); } throw new Error('timed out'); };

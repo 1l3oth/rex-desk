@@ -10,7 +10,6 @@ import { modesFor, effortsFor, runOptions, defaultModeFor } from '../src/choices
 import { antigravityTool } from '../src/antigravity.js';
 
 test("Gemini's commands and file reads show what they did, and commands reach the terminal panel", () => {
-  // Real tool calls from a Gemini (Antigravity) chat.
   const command = antigravityTool('run_command', { CommandLine: 'cd "D:\\dev\\x"; node render.mjs stills 1', WaitMsBeforeAsync: 10000, toolSummary: 'Test render.mjs stills 1' }, 'win32');
   assert.equal(command.tool, 'PowerShell', 'a shell command, so its output shows in the terminal');
   assert.equal(command.input.command, 'cd "D:\\dev\\x"; node render.mjs stills 1');
@@ -98,7 +97,6 @@ test("Rex Desk's own tools run without asking in Manual mode; other MCP tools st
 });
 
 test("Gemini offers its own modes and efforts, in agy's words, not the Claude list", () => {
-  // What agy 1.5.22 reports over ACP: modes Default, Accept edits, Auto, Plan; thinking levels Low, Medium, High, Extra.
   assert.deepEqual(modesFor('gemini').map(item => item.label), ['Skip permissions', 'Default', 'Accept edits', 'Auto', 'Plan']);
   assert.deepEqual(modesFor('gemini').filter(item => item.id !== 'bypassPermissions').map(item => antigravityMode(item.id)), ['default', 'accept-edits', 'auto', 'plan']);
   assert.deepEqual(effortsFor('gemini'), ['low', 'medium', 'high', 'xhigh']);
@@ -155,13 +153,11 @@ test("switching Gemini's model, effort and mode between turns: each next turn re
   const first = runner({ permissionMode: 'plan', effort: 'low' }, { agentEnv, model: 'gemini-3.8-flash' });
   await first.item.start('one');
   assert.ok(said(first.events).includes('set=model=gemini-3.8-flash|thought_level=low|mode=plan '), said(first.events));
-  // The same chat, switched: another model, Extra thinking, Accept edits. The saved session goes on with them.
   const second = runner({ permissionMode: 'acceptEdits', effort: 'xhigh', sessionId: first.events[0].data.sessionId }, { agentEnv, model: 'claude-sonnet-4-6' });
   await second.item.start('two');
   assert.ok(said(second.events).includes('session/resume'));
   assert.ok(said(second.events).includes('set=model=claude-sonnet-4-6|thought_level=xhigh|mode=accept-edits '), said(second.events));
   assert.equal(second.asks.length, 1, 'Accept edits still asks before a command');
-  // Max (a Claude level) carried over from another AI asks agy for its highest, Extra; Skip permissions starts agy with every tool approved.
   const third = runner({ permissionMode: 'bypassPermissions', effort: 'max', sessionId: first.events[0].data.sessionId }, { agentEnv, model: 'gemini-3.8-flash' });
   await third.item.start('three');
   assert.ok(said(third.events).includes(' skip set=model=gemini-3.8-flash|thought_level=xhigh session='), said(third.events));

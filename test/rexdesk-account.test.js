@@ -13,7 +13,6 @@ import { temporary } from './helpers.js';
 const passphrase = 'correct horse battery';
 const API = 'https://accounts.test';
 
-// A stand-in for the Rex Desk account service: one person, one database, a new key on every ask.
 function fakeAccounts() {
   const service = { calls: [], codes: new Map(), sessions: new Set(), keys: 0, signedOut: false, url: 'libsql://rd-test-person.example.invalid' };
   service.files = new Map();
@@ -35,7 +34,6 @@ function fakeAccounts() {
     if (route === 'POST /v1/sync/database') { service.keys += 1; return reply(200, { url: service.url, authToken: `database-key-${service.keys}`, expiresAt: new Date(Date.now() + 30 * 86400000).toISOString(), database: 'rd-test-person', created: service.keys === 1 }); }
     if (route === 'POST /v1/survey') { if (service.surveyDown) return reply(500, { error: { code: 'down', message: 'Down.' } }); (service.surveys ||= []).push(JSON.parse(options.body)); return reply(200, { saved: true }); }
     if (route === 'DELETE /v1/session') { service.sessions.delete(token); return reply(200, { ok: true }); }
-    // The account's private file folder.
     const file = route.match(/^(GET|PUT|DELETE) \/v1\/files(?:\/(.+?))?(?:\?.*)?$/);
     if (file) {
       const [, method, name] = file, key = name ? name.split('/').map(decodeURIComponent).join('/') : '';
@@ -47,7 +45,6 @@ function fakeAccounts() {
     }
     return reply(404, { error: { code: 'not_found', message: 'There is nothing at this address.' } });
   };
-  // What the browser does: the person signs in on the service's page, and it sends them back to this computer with a code.
   service.browser = async opened => {
     const link = new URL(opened), code = `code-${service.codes.size + 1}-${Date.now()}`;
     service.codes.set(code, link.searchParams.get('challenge'));
@@ -89,14 +86,12 @@ test('the Rex Desk sign-in comes back to this computer only, and its code is use
   assert.match(opened.searchParams.get('challenge'), /^[A-Za-z0-9_-]{43}$/);
   assert.match(opened.searchParams.get('state'), /^[A-Za-z0-9_-]{16,128}$/);
   const port = opened.searchParams.get('port');
-  // A page that guesses the port but not the state gets nowhere.
   assert.equal((await fetch(`http://127.0.0.1:${port}/?code=stolen&state=wrong`)).status, 400);
   assert.deepEqual(service.calls, []);
   const page = await service.browser(signIn.url);
   assert.match(await page.text(), /close this tab/);
   const session = await signIn.session;
   assert.equal(session.user.email, 'person@example.com'); assert.equal(session.token, 'session-1');
-  // The address in the browser never carried the sign-in itself.
   assert.doesNotMatch(signIn.url, /session-1/);
 });
 
@@ -118,7 +113,6 @@ test('one sign-in turns cloud backup on: the account service makes the database,
     assert.equal(state.body.database.account.email, 'person@example.com');
     assert.doesNotMatch(JSON.stringify([started.body, finished.body, state.body]), /session-1|database-key-/, 'neither the sign-in nor a database key reaches the screen');
 
-    // Signing the account out ends it at the service and stops renewals; the backup itself stays connected.
     const out = await person('/api/database/account-signout', { method: 'POST' });
     assert.equal(out.body.account, null); assert.equal(out.body.configured, true);
     assert.equal(service.sessions.size, 0);
@@ -131,18 +125,15 @@ test('the welcome answers wait until the account service has them: answered befo
   const person = browser(app);
   try {
     await person('/api/auth/create', { method: 'POST', data: { email: 'person@example.com', passphrase } });
-    // No Rex Desk account yet: kept here, nothing sent.
     assert.equal((await person('/api/survey', { method: 'POST', data: { age: '25 to 34', heard: ['tiktok', 'friend'], other: '' } })).status, 200);
     assert.equal(app.store.get('survey', 'main').sent, false);
     assert.ok(!service.calls.includes('POST /v1/survey'));
-    // Signing in sends it, but the service fails: it is kept, with the reason.
     service.surveyDown = true;
     const started = await person('/api/database/account-start', { method: 'POST' });
     await Promise.all([person('/api/database/account-finish', { method: 'POST' }), service.browser(started.body.url)]);
     for (let wait = 0; wait < 100 && !app.store.get('survey', 'main').tries; wait++) await new Promise(resolve => setTimeout(resolve, 20));
     assert.equal(app.store.get('survey', 'main').sent, false); assert.equal(app.store.get('survey', 'main').tries, 1);
     assert.match(app.store.get('survey', 'main').error, /500/);
-    // The next try (every 5 minutes) gets through, once.
     service.surveyDown = false;
     assert.equal(await app.sendSurvey(), true);
     assert.deepEqual(service.surveys, [{ age: '25 to 34', heard: ['tiktok', 'friend'], other: '', at: app.store.get('survey', 'main').at }]);
@@ -160,7 +151,6 @@ test('a new computer finds the backup with the same Rex Desk sign-in, then opens
     const started = await owner('/api/database/account-start', { method: 'POST' });
     await Promise.all([owner('/api/database/account-finish', { method: 'POST' }), service.browser(started.body.url)]);
     await owner('/api/database/sync', { method: 'POST' });
-    // A picture from a chat goes to the account's private folder, encrypted, and not into the cloud database.
     const { writeFileSync: write, mkdirSync: make } = await import('node:fs');
     const uploads = first.store.media('uploads'); make(uploads, { recursive: true }); write(path.join(uploads, 'pic.png'), 'the picture');
     await first.store.cloud.files.run();
@@ -175,7 +165,6 @@ test('a new computer finds the backup with the same Rex Desk sign-in, then opens
     const started = await visitor('/api/auth/account-start', { method: 'POST', data: {} });
     const [found] = await Promise.all([visitor('/api/auth/account-finish', { method: 'POST', data: {} }), service.browser(started.body.url)]);
     assert.deepEqual(found.body, { found: true, email: 'person@example.com' });
-    // The account finds the database; only the passphrase opens what is in it.
     assert.notEqual((await visitor('/api/auth/cloud', { method: 'POST', data: { account: '1', email: 'person@example.com', passphrase: 'not the passphrase' } })).status, 200);
     const restarted = await visitor('/api/auth/account-start', { method: 'POST', data: {} });
     await Promise.all([visitor('/api/auth/account-finish', { method: 'POST', data: {} }), service.browser(restarted.body.url)]);
@@ -198,23 +187,19 @@ test('the database key is renewed before it runs out, and a sign-in that ended s
     service.sessions.add('session-kept');
     const soon = new Date(Date.now() + 2 * 86400000).toISOString(), later = new Date(Date.now() + 25 * 86400000).toISOString();
     await store.cloud.connect({ url: service.url, authToken: 'old-key' });
-    // Plenty of time left: nothing is asked.
     store.cloud.account.save({ token: 'session-kept', expiresAt: later, user: { email: 'person@example.com' } }, { url: service.url, expiresAt: later });
     await store.cloud.open();
     assert.equal(service.keys, 0); assert.equal(store.cloud.connection.authToken, 'old-key');
-    // Two days left: the next connection takes a fresh key and uses it.
     store.cloud.account.save({ token: 'session-kept', expiresAt: later, user: { email: 'person@example.com' } }, { url: service.url, expiresAt: soon });
     await store.cloud.open();
     assert.equal(service.keys, 1); assert.equal(store.cloud.connection.authToken, 'database-key-1');
     assert.equal(turso.seen.at(-1), 'database-key-1');
     assert.ok(new Date(store.cloud.status().account.keyExpiresAt).getTime() > Date.now() + 20 * 86400000);
-    // A backup pointed at another database is the person's own business: its key is never replaced.
     await store.cloud.connect({ url: 'libsql://someone-elses.example.invalid', authToken: 'their-own-key' });
     store.cloud.account.saved.keyExpiresAt = soon; store.cloud.account.lastTry = 0;
     await store.cloud.open();
     assert.equal(service.keys, 1); assert.equal(store.cloud.connection.authToken, 'their-own-key');
 
-    // The account was signed out everywhere: renewal stops, and the status says what to do.
     await store.cloud.connect({ url: service.url, authToken: 'database-key-1' });
     service.sessions.clear(); store.cloud.account.saved.keyExpiresAt = soon; store.cloud.account.lastTry = 0;
     await store.cloud.open();
@@ -223,7 +208,6 @@ test('the database key is renewed before it runs out, and a sign-in that ended s
   } finally { await store.cloud.close(); store.close(); }
 });
 
-// The real app's front door: the Rex Desk account first, then the passphrase of its workspace.
 async function frontDoor(visitor, service) {
   const started = await visitor('/api/auth/account-start', { method: 'POST', data: {} });
   const [found] = await Promise.all([visitor('/api/auth/account-finish', { method: 'POST', data: {} }), service.browser(started.body.url)]);
@@ -236,17 +220,14 @@ test('the app opens only after a Rex Desk sign-in: a new person sets a passphras
   const person = browser(app);
   try {
     assert.equal((await person('/api/auth')).body.requireAccount, true);
-    // No passphrase-only way in, and no account made on this computer without the Rex Desk sign-in.
     const blocked = await person('/api/auth/create', { method: 'POST', data: { email: 'someone@example.com', passphrase } });
     assert.equal(blocked.status, 400); assert.match(blocked.body.error, /Sign in with Rex Desk first/);
     const found = await frontDoor(person, service);
     assert.equal(found.email, 'person@example.com'); assert.equal(found.workspace, 'new'); assert.equal(found.found, false);
     assert.equal(service.keys, 0, 'signing in did not make a cloud database');
     assert.equal((await person('/api/auth')).body.account.workspace, 'new', 'a reload keeps the signed-in step');
-    // The workspace takes the account's email, whatever the page sends.
     const opened = await person('/api/auth/create', { method: 'POST', data: { email: 'other@example.com', passphrase } });
     assert.equal(opened.status, 200); assert.equal(opened.body.current.email, 'person@example.com');
-    // Settings turns backup on with the same sign-in: no second trip to the browser.
     const start = await person('/api/database/account-start', { method: 'POST' });
     assert.equal(start.body.url, '');
     const on = await person('/api/database/account-finish', { method: 'POST' });
@@ -308,14 +289,12 @@ test('a sign-in picture still downloading when the person logs out is thrown awa
   link.saved = { token: 't', user: { id: 'u1', image: 'https://pics.test/u1.png' } };
 
   const download = link.refreshAvatar();
-  // The person logs out while the picture is still coming down (the closeSession forget path, which clears the avatar).
   link.clearAvatar();
   release();
   await download;
   assert.equal(link.avatar, '', 'the in-memory picture stays empty after logout');
   assert.equal(existsSync(link.avatarFile), false, 'the finished download wrote nothing to the cache');
 
-  // Sanity: with no logout, the same download does cache the picture.
   const ok = new AccountLink(store, { fetcher: async () => ({ ok: true, headers: { get: () => 'image/png' }, arrayBuffer: async () => pngBytes.buffer.slice(0) }) });
   ok.saved = { token: 't', user: { id: 'u1', image: 'https://pics.test/u1.png' } };
   await ok.refreshAvatar();
@@ -340,13 +319,10 @@ test('a plan the owner grants in the admin is noticed by a signed-in desk, which
   try {
     await frontDoor(person, service);
     assert.equal((await person('/api/auth/create', { method: 'POST', data: { email: 'person@example.com', passphrase } })).status, 200);
-    // No plan yet: signing in made no database and the desk stays local.
     await until(() => app.store.get('meta', 'account-join')?.state === 'no-plan');
     assert.equal(app.store.get('meta', 'account-join')?.state, 'no-plan'); assert.equal(service.keys, 0);
-    // Opening the Backup card while there is still no plan changes nothing.
     assert.equal((await person('/api/billing')).body.space.paid, false);
     assert.equal(service.keys, 0);
-    // The owner grants a plan in the admin dashboard. Opening the Backup card only shows it (L71); the hourly check joins.
     service.needsPlan = false;
     await person('/api/billing/portal', { method: 'POST' }).catch(() => {}); // any billing action drops the minute-long cache
     assert.equal((await person('/api/billing')).body.space.paid, true);
@@ -372,18 +348,15 @@ test('a picture and a 10 MB recording an agent shared on one computer open on th
     const started = await owner('/api/database/account-start', { method: 'POST' });
     await Promise.all([owner('/api/database/account-finish', { method: 'POST' }), service.browser(started.body.url)]);
     await owner('/api/database/sync', { method: 'POST' });
-    // The second computer opens the same desk while the first keeps running.
     work = await accountApp(temporary('l44-work'), options); const visitor = browser(work);
     const begin = await visitor('/api/auth/account-start', { method: 'POST', data: {} });
     await Promise.all([visitor('/api/auth/account-finish', { method: 'POST', data: {} }), service.browser(begin.body.url)]);
     assert.equal((await visitor('/api/auth/cloud', { method: 'POST', data: { account: '1', email: 'person@example.com', passphrase } })).status, 200);
     await work.store.cloud.files.run();
-    // Now an agent on Home shares a picture and a 10 MB recording (over the old 4 MB limit).
     const run = 'run-l44', made = path.join(home.store.media('artifacts'), run); make(made, { recursive: true });
     const video = Buffer.alloc(10 * 1024 * 1024, 7); write(path.join(made, '1-recording.webm'), video); write(path.join(made, '2-shot.png'), 'a picture');
     await home.store.cloud.files.run();
     assert.ok([...service.files.keys()].some(key => key.endsWith(`/data/artifacts/${run}/1-recording.webm`)), 'the 10 MB recording went to the cloud');
-    // On Work nothing is on disk yet; opening it in the file window (the Media tab) fetches it.
     const there = name => path.join(work.store.media('artifacts'), run, name);
     assert.equal(exists(there('1-recording.webm')), false);
     const opened = await visitor(`/api/files/open?path=${encodeURIComponent(there('1-recording.webm'))}`);
@@ -391,14 +364,12 @@ test('a picture and a 10 MB recording an agent shared on one computer open on th
     assert.equal(stat(there('1-recording.webm')).size, video.length);
     const shot = await visitor(`/api/files/open?path=${encodeURIComponent(there('2-shot.png'))}`);
     assert.equal(shot.status, 200); assert.equal(read(there('2-shot.png'), 'utf8'), 'a picture');
-    // A file that is nowhere to be had: a plain message, not a raw path.
     const gone = await visitor(`/api/files/open?path=${encodeURIComponent(there('3-never-uploaded.webm'))}`);
     assert.notEqual(gone.status, 200); assert.match(gone.body.error, /^3-never-uploaded\.webm was made on your other computer and could not be fetched/);
   } finally { await home.close(); await work?.close(); }
 });
 
-// The installed app passes no address for the account service: it must use the built-in one. (Every other test passes one,
-// which hid that the built-in address was never imported and no real answer was ever sent.)
+// The installed app passes no address for the account service, so the built-in one must be used (every other test passes one).
 test('with no address passed in, the welcome answers go to the built-in account service', async () => {
   const sent = [];
   const app = await accountApp(temporary('survey-built-in'), { cloudClientFactory: fakeTurso().clientFactory, accountFetcher: async (url, options) => { sent.push(`${options?.method || 'GET'} ${url}`); return new Response('{}', { status: 200 }); } });

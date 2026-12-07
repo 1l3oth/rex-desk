@@ -18,7 +18,7 @@ test("the turn ends at Claude's reply, even when a background task the agent sta
   const sdk = { query: () => (async function* () {
     try {
       for (const message of turn) yield message;
-      await new Promise(() => {}); // Claude Code waiting on a background task that never ends
+      await new Promise(() => {});
     } finally { closed = true; }
   })() };
   const events = [];
@@ -39,7 +39,6 @@ test('headless Claude Code starts dangerous, speaks in the chat, and Rex Desk re
   assert.equal(options.resume, undefined);
   assert.ok(events.some(([kind, data]) => kind === 'agent-text' && data.text === 'Hello there'), 'what the agent says reaches the chat');
   assert.ok(events.some(([kind, data]) => kind === 'session' && data.sessionId === SESSION));
-  // The agent decides or asks the person about everything else; the one check before a tool runs protects Rex Desk itself.
   const check = options.hooks.PreToolUse[0].hooks[0];
   assert.deepEqual(await check({ tool_name: 'Bash', tool_input: { command: 'npm run build' } }), {}, 'ordinary work is never refused');
   assert.equal((await check({ tool_name: 'Bash', tool_input: { command: 'taskkill /F /IM node.exe' } })).hookSpecificOutput.permissionDecision, 'deny', 'a command that would end Rex Desk is');

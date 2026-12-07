@@ -128,7 +128,6 @@ test('an agent never starts in a folder being removed, saved or fallback, and it
   rmSync(fallback, { recursive: true, force: true }); release();
   assert.equal(await picking, own, 'once it is gone, the next safe folder is used');
   assert.equal(desk.startFolders.get('r1'), own);
-  // The agent's own folder is made only when it is the one picked: a usable worktree never fails on it.
   const blocker = path.join(temporary('start-file'), 'file.txt'); writeFileSync(blocker, 'x');
   const cannot = path.join(blocker, 'home');
   assert.equal(await desk.startFolder('r2', () => [own, cannot]), own);
@@ -160,7 +159,6 @@ test('the tidy script reads the project from any position and --apply keeps work
   store.put('run', 'old', { id: 'old', state: 'done', worktree: path.join(project, 'y') });
   store.close();
   assert.deepEqual(liveFolders(data), [path.resolve(project, 'x').toLowerCase()]);
-  // A signed-in account keeps its runs in its own database (workspaces\<id>); those count too.
   const account = new Store(path.join(data, 'workspaces', 'acc1'));
   account.put('run', 'chat', { id: 'chat', state: 'running', worktree: path.join(project, 'z') });
   account.close();

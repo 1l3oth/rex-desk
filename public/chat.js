@@ -45,24 +45,18 @@ import { setupHtml, setupClick, showSetup } from '/chat-setup.js';
 import { showUpdateCard, updateLater, updateShow, installUpdate, revealInstaller, updateWhenIdle, watchForUpdates, showSyncNote } from '/chat-update.js';
 import { composerHtml, syncHandoffHint, syncOptionPickers, initComposer, pickedOptions, pickSent, attachmentText, redrawAttachments, voiceTurn, voiceBusy, cancelVoiceTurn, voiceListening, endDictation } from '/chat-composer.js';
 import { esc } from './html.js';
-// Rex Desk, chat first. One conversation at a time: the main agent, an agent run, a room of agents, or what needs you.
 const app = document.getElementById('app');
-// Which screen is open lives in the address (#/room/ID) and is also saved, so a refresh or a restart comes back to the same place.
 const SCREENS = ['main', 'inbox', 'room', 'run', 'specialist', 'task', 'tasks', 'playbooks', 'project', 'person', 'devices', 'market', 'monitor', 'worktrees', 'net', 'exp', 'split'];
 const hashOf = view => `#/${view.type}${view.id ? `/${encodeURIComponent(view.id)}` : ''}`;
-// A chat loads only its newest page (FIRST_PAGE), so tapping it on a slow phone is not held up by thousands of old messages;
-// "Load earlier messages" and "Show in chat" of an old pin raise ui.historyLimit to ask for more.
+// Only the newest page loads (FIRST_PAGE) so a slow phone is not held up; Load earlier and Show in chat raise ui.historyLimit.
 const FIRST_PAGE = 60;
 const historyQuery = runId => `?limit=${(ui?.historyLimit?.[runId]) || FIRST_PAGE}`;
-// The Work page is gone (L199): an old #/work address opens Tasks.
 function viewFromHash() { const match = /^#\/([a-z]+)(?:\/(.+))?$/.exec(location.hash.replace(/^#\/work(?=$|\/)/, '#/tasks')); return match && SCREENS.includes(match[1]) ? { type: match[1], id: match[2] ? decodeURIComponent(match[2]) : '' } : null; }
 function savedView() { try { const view = JSON.parse(localStorage.getItem('rex-desk-view') || 'null'); return view && SCREENS.includes(view.type) ? { type: view.type, id: String(view.id || '') } : null; } catch { return null; } }
-// Task states that count as open on the Team tab. Defined before the first render (the top-level await refresh), which can draw it.
+// Defined before the first render: the top-level await refresh can draw it.
 const TEAM_OPEN = new Set(['queued', 'working', 'needs-manager']);
 const ui = { chatTab: savedSideTab('chat'), sideTab: savedSideTab('room'), snap: null, view: viewFromHash() || savedView() || { type: 'main' }, events: new Map(), memory: null, page: '', menu: null, done: false, drafts: new Map(), stick: true, attachments: [], openSteps: new Map(), termOpen: true, qstep: new Map(), qanswers: new Map(), files: new Map() };
-// The last few chats keep their newest messages saved in the browser, so reopening one (even after a relaunch) shows them at
-// once while the fresh page loads, the way Messenger or Instagram do. It is a nicety: a quota error or a private window just
-// skips it. Kept small (a handful of chats, their last messages) so it never fills storage.
+// The newest messages of the last few chats are cached in the browser for an instant reopen; a quota error or private window just skips it.
 const MSG_CACHE_KEY = 'rex-msg-cache', MSG_CACHE_RUNS = 6, MSG_CACHE_MSGS = 50;
 function warmMessageCache() {
   try { for (const [runId, entry] of Object.entries(JSON.parse(localStorage.getItem(MSG_CACHE_KEY) || '{}'))) if (Array.isArray(entry?.events) && entry.events.length && !ui.events.has(runId)) ui.events.set(runId, entry.events); } catch { /* bad json or private window */ }
@@ -77,13 +71,10 @@ function cacheMessages(runId, events) {
   } catch { /* quota or private window: the cache is a nicety, never required */ }
 }
 warmMessageCache();
-// Tokens one reply used: what was new, what the agent wrote, and the context it read again from the cache (cheap, but it counts toward limits).
 const kilo = number => number >= 1000000 ? `${(number / 1000000).toFixed(1)}M` : number >= 1000 ? `${(number / 1000).toFixed(number >= 10000 ? 0 : 1)}k` : String(number);
-// The agent's last reply of this turn: the newest agent message since the person last wrote.
 const lastReply = items => { for (let index = items.length - 1; index >= 0; index -= 1) { if (items[index].role === 'human') return null; if (items[index].role === 'agent') return items[index]; } return null; };
 export const tokenText = tokens => tokens ? [`${kilo((tokens.input || 0) + (tokens.cacheWrite || 0))} in`, t`${kilo(tokens.output || 0)} out`, tokens.cacheRead ? t`${kilo(tokens.cacheRead)} from cache` : ''].filter(Boolean).join(' · ') + ' ' + t('tokens') : '';
-// One time formatter per language, made once: toLocaleTimeString builds a new one for every message, which took about a
-// tenth of a second per chat drawn on a phone.
+// One time formatter per language: toLocaleTimeString builds a new one per message, about 0.1 s per chat drawn on a phone.
 const clock = new Map();
 const hhmm = value => { const date = new Date(value); if (Number.isNaN(+date)) return ''; const lang = locale(); if (!clock.has(lang)) clock.set(lang, new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' })); return clock.get(lang).format(date); };
 const weekday = date => { const key = `${locale()}:day`; if (!clock.has(key)) clock.set(key, new Intl.DateTimeFormat(locale(), { weekday: 'short' })); return clock.get(key).format(date); };
@@ -91,7 +82,6 @@ const ago = value => { const minutes = Math.max(0, Math.round((Date.now() - new 
 const provider = name => name === 'codex' ? t('Codex') : name === 'gemini' ? t('Gemini') : name === 'openrouter' ? t('OpenRouter') : name === 'claude' ? t('Claude Code') : t('Agent');
 const aiKey = value => ['codex', 'gemini', 'openrouter'].includes(value) ? value : 'claude';
 const ctx = { get ui() { return ui; }, micBusy: () => voiceBusy(), api, esc, toast, refresh, open, railItem, markdown, mainRun: () => mainRun(), runById: id => runById(id), draftKey: () => draftKey(), send: () => send(),
-  // Open an agent's own chat for a task (the live chat, like clicking it in the sidebar), not a raw work run.
   openChatFor: agentId => { if (!agentId || agentId === 'main') return open('main'); const agent = (ui.snap.specialists || []).find(item => item.id === agentId); if (!agent) return; if (agent.remote) return open('specialist', agent.id); if (agent.runId && runById(agent.runId)) return open('run', agent.runId); if (savedChatGone(ctx, agent)) return openAgentChat(ctx, agent); return open('specialist', agent.id); },
   bubble: args => bubble(args), note: text => note(text), typing: (name, caption) => typing(name, caption), hhmm: value => hhmm(value), tokenText,
   render: () => renderAll(), renderAll: () => renderAll(), isCollapsed: key => collapsed.has(key), currentRunId: () => (ui.view.type === 'main' ? mainRun()?.id : ui.view.type === 'run' ? ui.view.id : '') || '', openSettings: (section, extra) => openSettings(ctx, section, extra), askMain: text => askMain(text), avatar: args => avatarHtml(ctx, args), pending: runId => pending(runId), decisionCard: item => decisionCard(item),
@@ -100,15 +90,12 @@ const initials = text => (String(text).match(/[\p{L}\p{N}]/gu) || ['?']).slice(0
 
 const etagStore = new Map();
 async function api(path, { method = 'GET', data, retry = false, timeout = 0, etag = false } = {}) {
-  // A timeout is set only by callers that must never hang (the live refresh): a slow server then aborts the fetch instead of
-  // freezing every later update. Long calls (uploads, model actions) pass no timeout and wait as before.
-  // An answer that cannot be read is an error with its real cause, never an empty {}: over a slow link (the phone through a
-  // Tailscale relay) a cut-off /api/state used to become {} and the page crashed on it ("ui.snap.runs.find").
+  // Only callers that must never hang (the live refresh) set a timeout, so a slow server aborts instead of freezing later updates.
+  // An unreadable answer is an error with its real cause, never {}: a cut-off /api/state over a relay once crashed the page (ui.snap.runs.find).
   const slow = error => error?.name === 'TimeoutError' || error?.name === 'AbortError';
   let response, text;
   try { response = await fetch(`/api${path}`, { method, ...(timeout ? { signal: AbortSignal.timeout(timeout) } : {}), headers: { 'Content-Type': 'application/json', 'x-rex-desk': '1', ...(etag && etagStore.has(path) ? { 'If-None-Match': etagStore.get(path) } : {}) }, ...(data !== undefined ? { body: JSON.stringify(data) } : {}) }); }
   catch (error) { throw new Error(slow(error) ? t('Your computer answered too slowly. Trying again.') : t('Cannot reach your computer. Trying again.')); }
-  // Nothing changed since the last time (same ETag): no body was sent, so the caller keeps what it already has.
   if (etag && response.status === 304) return { notModified: true };
   if (etag) { const tag = response.headers.get('etag'); if (tag) etagStore.set(path, tag); }
   try { text = await response.text(); }
@@ -117,12 +104,12 @@ async function api(path, { method = 'GET', data, retry = false, timeout = 0, eta
   if (text) {
     try { body = JSON.parse(text); }
     catch {
-      // A sign-in page where data was expected: this device was signed out (the key or cookie expired, or a proxy asked again).
+      // A sign-in page where data was expected: this device was signed out (key or cookie expired, or a proxy asked again).
       if (/text\/html/i.test(response.headers.get('content-type') || '')) { if (response.redirected) location.href = response.url; throw new Error(t('Sign in to Rex Desk again on this device.')); }
       throw new Error(response.ok ? t('The answer from your computer was cut off. Trying again.') : t`Request failed (${response.status})`);
     }
   }
-  // With accounts, a workspace that stays signed in hands this window its cookie through /api/auth; otherwise the window signs in first.
+  // With accounts, a signed-in workspace hands this window its cookie through /api/auth; otherwise the window signs in first.
   if (response.status === 401 && body.signIn) {
     const auth = retry ? null : await fetch('/api/auth', { headers: { 'x-rex-desk': '1' } }).then(reply => reply.json()).catch(() => null);
     if (auth?.current) return api(path, { method, data, retry: true });
@@ -132,7 +119,7 @@ async function api(path, { method = 'GET', data, retry = false, timeout = 0, eta
   return body;
 }
 let toastTimer;
-// action { label, url }: a button after the text (like Open microphone settings); the toast then stays longer and can be clicked.
+// action { label, url } adds a button after the text; the toast then stays longer and can be clicked.
 function toast(text, bad = false, action = null) {
   const box = document.getElementById('toast'); box.textContent = text; box.className = `on${bad ? ' bad' : ''}${action ? ' act' : ''}`;
   if (action) { const button = document.createElement('button'); button.type = 'button'; button.className = 'toast-act'; button.textContent = action.label; button.addEventListener('click', () => { window.open(action.url, '_blank'); box.className = ''; }); box.append(button); }
@@ -142,8 +129,6 @@ function toast(text, bad = false, action = null) {
 const workingStates = ['starting', 'running', 'queued', 'waiting', 'verifying'];
 const reviewStates = ['ready_for_review', 'needs_evidence', 'qa_passed', 'qa_failed', 'qa_blocked', 'published'];
 const stateGroup = run => workingStates.includes(run.state) ? 'working' : reviewStates.includes(run.state) ? 'review' : 'done';
-// Continue in Claude app: a Claude chat stays open with Remote Control, so the person can chat with it from claude.ai/code or
-// the Claude app on a phone. While it is open the header links to it and offers to close it there; Rex Desk shows the same chat.
 const HANDOFF_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 14h6M12.5 11.5 15 14l-2.5 2.5"/></svg>';
 const APP_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/></svg>';
 function appControl(run, live) {
@@ -158,29 +143,22 @@ function appControl(run, live) {
   return `<button class="btn small app-link" data-action="app-on" title="${t`Keep this chat open so you can chat with it from claude.ai/code or the Claude app on your phone`}">${APP_ICON}${t('Continue in Claude app')}</button> `;
 }
 const stateTone = run => guardStopped(run) ? 'warn' : ({ working: 'working', review: 'warn' })[stateGroup(run)] || (['failed', 'interrupted'].includes(run.state) ? 'bad' : 'good');
-// Stopped by the stuck guard (L117), in every chat: an agent's own chat and Rex Agent's show it too, though they show no other state.
 const guardStopped = run => Boolean(run?.stuckStopped) && FINISHED.includes(run.state);
-// Stopped by the stuck guard (L117): never read as done; back to normal after Continue working or a new message (src/coordinator.js clears stuckStopped).
+// Stopped by the stuck guard: never read as done; cleared by Continue working or a new message (src/coordinator.js stuckStopped).
 const stateLabel = run => guardStopped(run) ? t('Stopped') : ({ starting: t('Preparing'), queued: t('Queued'), running: t('Working'), waiting: t('Needs you'), verifying: t('Checking'), ready_for_review: t('Ready for review'), needs_evidence: t('Needs proof'), published: t('PR created'), failed: t('Failed'), interrupted: t('Cut off'), stopped: t('Stopped'), finished: t('Finished') }[run.state] || String(run.state || '').replaceAll('_', ' '));
 const pending = runId => (ui.snap?.interactions || []).filter(item => item.state === 'pending' && (!runId || item.runId === runId));
 const runById = id => ui.snap.runs.find(run => run.id === id);
-// The main agent's personal chat. Its room session (role coordinator, roomAgent main) is a separate conversation and never opens here.
-// Only this computer's main agent: the other computers' main agents sync in through Turso but are theirs.
+// The room session (role coordinator, roomAgent main) is a separate conversation and never opens here; only this computer's main agent.
 const mainRun = () => ui.snap.runs.find(run => run.role === 'coordinator' && run.main && !run.roomAgent && run.computer === ui.snap.computer);
 // A run on a task is named by the task's English name, whatever language the tracker used.
 const runTitle = run => { const task = run?.taskId ? ui.snap?.tasks?.find(item => item.id === run.taskId) : null; return task?.titleEn || run?.title || run?.branch || t`Run ${String(run?.id || '').slice(0, 8)}`; };
 
-// ---------- rail ----------
-// A small square button for a place (Notifications, Tasks, Monitor…), with its name and state in the tooltip and a badge when something waits.
-// A place in the rail: an icon, a name, and a count on the right (amber when it needs you).
 function place(type, icon, name, count = 0, warn = false, hint = '', sub = '') {
   // The bell opens a dropdown instead of a screen; it keeps the "tile" class the dropdown places itself by.
   const bell = type === 'notices', active = bell ? Boolean(document.querySelector('.nt-pane')) : ui.view.type === type;
-  // A small icon with its name, state and count in the tooltip: the places are rarely opened, the agents below get the room.
   const label = [name, sub || hint].filter(Boolean).join(' · ');
   return `<button type="button" class="place${bell ? ' tile' : ''}${active ? ' active' : ''}" ${bell ? 'data-action="nt-panel"' : `data-open="${type}" data-id=""`} ${active ? 'aria-current="page"' : ''} title="${esc(label)}" aria-label="${esc(count ? `${label}, ${count}` : label)}">${iconAv(icon, warn && count ? 'warn' : '')}${count ? `<b class="${warn ? 'warn' : ''}">${count > 99 ? '99+' : count}</b>` : ''}</button>`;
 }
-// Rex Agent's own state, the same shape as an agent's.
 const mainLive = () => {
   const listed = (ui.snap?.specialists || []).find(agent => agent.kind === 'main')?.status; if (listed) return listed;
   const run = mainRun(); if (run && ['starting', 'running', 'queued', 'verifying'].includes(run.state)) return { state: 'replying' };
@@ -190,13 +168,11 @@ const mainLive = () => {
 };
 function railItem(type, id, { dot = '', avatar = '', name, sub = '', badge = 0, warn = false, title = '', live = '', stopped = false }) {
   const active = (ui.view.type === type && (ui.view.id || '') === (id || '')) || (type === 'specialist' && ui.view.type === 'run' && (ui.snap?.specialists || []).some(agent => agent.id === id && agent.runId === ui.view.id));
-  // live: { state, warmUntil } of an agent: working shows a turning halo, asleep a dimmed face, warm a countdown.
-  // A guard stop (L117) wins over idle: an amber dot and Stopped, never the sleep moon.
+  // A guard stop wins over idle: an amber dot and Stopped, never the sleep moon.
   const mood = stopped ? 'is-stopped' : live ? (['busy', 'replying'].includes(live.state) ? 'is-working' : live.state === 'waiting' ? 'is-waiting' : live.state === 'idle' || !live.state ? 'is-asleep' : '') : '';
   const warm = mood === 'is-asleep' && live.warmUntil ? ` data-warm="${esc(live.warmUntil)}" data-ttl="${Number(live.warmTtl) || 300}"` : '';
   return `<button class="item ${active ? 'active' : ''} ${mood}" data-open="${type}" data-id="${esc(id || '')}"${warm}${title ? ` title="${esc(title)}"` : ''}>${avatar || (dot ? `<span class="dot ${dot}"></span>` : '')}<span class="name">${esc(name)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</span>${badge ? `<span class="badge ${warn ? 'warn' : ''}">${badge}</span>` : ''}</button>`;
 }
-// Sidebar pieces: an icon or a picture for every row, a status dot on agents, and sections that fold and remember it.
 const SVG = {
   work: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>',
   main: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.4 5 5.6.8-4 3.9.9 5.5L12 15.6 7.1 18.2 8 12.7 4 8.8l5.6-.8z"/></svg>',
@@ -222,25 +198,19 @@ function section(key, title, count, extra, body) {
   return `<div class="sec ${shut ? 'shut' : ''}"><div class="sec-head"><button type="button" class="sec-toggle" data-action="sec-toggle" data-sec="${key}" aria-expanded="${!shut}"><span class="chev" aria-hidden="true">▾</span>${esc(title)}${count !== '' ? `<span class="cnt">${count}</span>` : ''}</button>${extra}</div>${shut ? '' : `<div class="sec-body">${body}</div>`}</div>`;
 }
 function toggleSection(key) { if (collapsed.has(key)) collapsed.delete(key); else collapsed.add(key); try { localStorage.setItem('rex-desk-collapsed', JSON.stringify([...collapsed])); } catch { /* private window */ } renderAll(); }
-// An agent the stuck guard stopped (L117) reads Stopped, with an amber dot, wherever it is listed.
 const agentStopped = agent => Boolean(agent?.runId) && guardStopped(ui.snap?.runs?.find?.(run => run.id === agent.runId));
-// What the agent filter sorts by (L122): working, needs you, or stopped by the guard; idle agents have no state.
 const agentState = agent => agentStopped(agent) ? 'stopped' : ['busy', 'replying'].includes(agent?.status?.state) ? 'working' : agent?.status?.state === 'waiting' ? 'waiting' : '';
-// Notifications (activity) is a bell at the top of the list, apart from Needs you (replies and approvals).
 const railBell = unread => `<button type="button" class="rail-bell tile" data-action="nt-panel" title="${t`Notifications: what your agents did`}" aria-label="${t`Notifications`}">${SVG.bell}${unread ? `<b>${unread > 99 ? '99+' : unread}</b>` : ''}</button>`;
 const agentDot = (state, agent) => agentStopped(agent) ? 'warn' : ({ busy: 'working', replying: 'working', waiting: 'warn', idle: 'good', offline: 'off' })[state] || '';
 
-// The Tasks row says how they stand without opening it: open, waiting on someone, done.
 function taskSummary(counts) {
   if (!counts || !(counts.open + counts.waiting + counts.done)) return '';
   return t`${counts.open} open · ${counts.waiting} waiting · ${counts.done} done`;
 }
 function renderRail() {
-  // No Runs list: agents work in their own chats and rooms, the way the person tells them. An old run still opens from its task.
   const snap = ui.snap, asks = pending().length + (snap.mcpExpired || []).length;
   const tgUnread = (snap.telegramInbox || []).filter(row => !row.read).length;
   const main = mainRun(), agents = (snap.specialists || []).filter(agent => !agent.shadowOf), tasks = (snap.tasks || []).filter(task => task.active && !task.demo), busy = agents.filter(agent => agent.status?.state === 'busy').length;
-  // The Tasks badge counts work still to do: open and waiting, never done.
   const openTasks = snap.taskCounts ? (snap.taskCounts.open || 0) + (snap.taskCounts.waiting || 0) : tasks.filter(task => task.status !== 'done').length;
   const plus = (action, label) => `<button class="sec-add" data-action="${action}" title="${label}" aria-label="${label}">+</button>`;
   return `<div class="rail-head"><span class="brand"><img class="brand-logo" src="/favicon.svg" alt="" width="26" height="26"><strong>${t`Rex Desk`}</strong></span><span class="spacer"></span>${railBell(snap.notices?.unread || 0)}</div>${phoneHead()}<div class="rail-scroll">${phoneChats()}
@@ -258,8 +228,6 @@ function renderRail() {
   </div>${phoneTabs(asks + tgUnread)}<div class="rail-tools" role="toolbar" aria-label="${t`Tools`}"><button type="button" class="tool" data-open="playbooks" data-id="" title="${t`Playbooks: the steps each kind of task goes through`}" aria-label="${t`Playbooks`}">${iconAv('tasks')}</button><button type="button" class="tool" data-open="monitor" title="${esc(ui.monitor ? t`Memory: ${ui.monitor.freeMb >= 1024 ? `${(ui.monitor.freeMb / 1024).toFixed(1)} GB` : `${ui.monitor.freeMb} MB`} free` : t('Memory and what uses it'))}" aria-label="${t`Memory`}">${iconAv('monitor')}</button><button type="button" class="tool${snap.devices?.self?.named === false ? ' needs-name' : ''}" data-open="devices" title="${snap.devices?.self?.named === false ? t`Name this computer` : t`Devices: your other computers and phone`}" aria-label="${t`Devices`}">${iconAv('devices')}</button><button type="button" class="tool" data-open="market" data-id="" title="${t`Market: skills, commands and MCP servers`}" aria-label="${t`Market`}">${iconAv('market')}</button><button type="button" class="tool" data-open="exp" data-id="" title="${t`Experimental`}" aria-label="${t`Experimental`}"><span class="av sm icon">${EXP_ICON}</span></button></div><div class="rail-foot">${profileFoot()}</div></div>`;
 }
 
-// ---------- run conversation ----------
-// The conversation, with the agent's steps folded into groups between its messages.
 function renderItems(items, run, live) {
   const out = []; let group = [];
   const link = agent => `<a href="#" class="steplink" data-open="specialist" data-id="${esc(agent.id)}">${t`Open card`}</a>`;
@@ -281,7 +249,6 @@ function renderItems(items, run, live) {
   return out.join('');
 }
 const subagentHtml = (item, live) => subagentCard(item, live, { esc, markdown, openSubs: ui.openSubs });
-// "Show in chat" on a row of the Sub-agents tab: open that card in the chat and scroll to it.
 document.addEventListener('click', event => {
   const button = event.target.closest?.('[data-action="sub-jump"]'); if (!button) return; event.preventDefault();
   const card = [...document.querySelectorAll('details.subagent')].find(box => box.dataset.sub === button.dataset.sub && !box.closest('.side-body'));
@@ -289,7 +256,6 @@ document.addEventListener('click', event => {
   card.open = true; card.scrollIntoView({ block: 'center', behavior: 'smooth' }); card.classList.add('flash'); setTimeout(() => card.classList.remove('flash'), 1600);
 });
 document.addEventListener('toggle', event => { const box = event.target; if (!box.matches?.('details.subagent')) return; ui.openSubs ||= new Set(); if (box.open) ui.openSubs.add(box.dataset.sub); else ui.openSubs.delete(box.dataset.sub); }, true);
-// A question that was answered stays in the chat as two messages: the agent asking, and the person answering.
 function answeredItem(item) {
   const properties = item.request?.requestedSchema?.properties || {}, content = item.answer?.content || {}, action = item.answer?.action || (item.state === 'expired' ? 'expired' : 'cancel');
   const rows = Object.entries(properties).map(([key, property]) => ({ label: property.title || key, value: content[key] }));
@@ -306,10 +272,7 @@ function answerHtml(item) {
   return bubble({ mine: true, name: t('You'), time: hhmm(item.at), html: body });
 }
 function transcript(all, runId = '') {
-  // After /clear the chat starts empty again; what came before stays one click away. Events are kept in arrival order,
-  // so a reply synced from another computer can sit before the marker in the list yet be newer; cut by time against the
-  // newest chat-cleared marker, not by list position, or those replies would stay hidden. An automatic fresh start the person did
-  // not ask for (keep: a chat idle past its cache, one from another computer) cuts nothing: the chat stays on screen.
+  // Cut by time against the newest chat-cleared marker, not list position: a reply synced from another computer can sit before it yet be newer.
   const clearedAt = all.reduce((latest, event) => event.kind === 'chat-cleared' && !event.keep && String(event.createdAt || '') > latest ? String(event.createdAt) : latest, '');
   const hideEarlier = Boolean(clearedAt) && !ui.showEarlier?.[runId];
   const hasEarlier = hideEarlier && all.some(event => String(event.createdAt || '') < clearedAt);
@@ -318,21 +281,17 @@ function transcript(all, runId = '') {
   let lastSwitch = null;
   for (const event of events) {
     if (event.kind === 'chat-cleared') { const item = { role: 'cleared', text: event.text, why: event.why, minutes: event.minutes, keep: event.keep, at: event.createdAt, earlier: hasEarlier, tokens: event.usage || event.tokens || null }; items.push(item); lastSwitch = item; continue; }
-    // A sub-agent shows as one card: what it was asked, its steps, and what it reported back.
     if (event.kind === 'agent-tool' && event.tool === 'Agent') { const sub = { role: 'subagent', id: event.id, input: event.input || {}, steps: [], text: '', done: false, failed: false, at: event.createdAt }; subs.set(event.id, sub); if (!subs.has(event.parent)) items.push(sub); else subs.get(event.parent).steps.push({ tool: t('Agent'), input: { description: sub.input.description } }); continue; }
     if (event.parent && subs.has(event.parent)) { const sub = subs.get(event.parent); if (event.kind === 'agent-tool') sub.steps.push(event); else if (event.kind === 'subagent-text') sub.text = event.text; continue; }
     if (event.kind === 'subagent-text') continue;
-    // The loop guard stopped the agent (L117): one line, with Continue while it is still stopped.
     if (event.kind === 'stuck-stopped') { items.push({ role: 'stuck', at: event.createdAt }); continue; }
     if (event.kind === 'helpers-stopped') { items.push({ role: 'status', text: t('The helpers did not report back for 30 minutes, so I stopped them. The next handoff lists them.'), at: event.createdAt }); continue; }
     if (event.kind === 'subagent-done') { const sub = subs.get(event.id); if (sub) Object.assign(sub, { done: true, failed: event.failed, result: event.text, endedAt: event.createdAt }); continue; }
     if (['command-output', 'dev-output'].includes(event.kind)) continue;
     if (event.kind === 'human-message') { const said = spokenText(event.text); items.push({ role: 'human', text: said.text, voice: said.voice, at: event.createdAt, sequence: event.sequence }); }
-    // Written in the Claude app while the chat was open there (Continue in Claude app).
     else if (event.kind === 'app-message') items.push({ role: 'human', text: event.text || '', at: event.createdAt, sequence: event.sequence });
     else if (event.kind === 'turn-start') items.push({ role: 'status', text: t`${event.resumed ? t('Resumed') : t('Started')} with ${provider(event.provider)}`, at: event.createdAt });
     else if (event.kind === 'loop-check') items.push({ role: 'status', text: event.text || t('Loop check'), at: event.createdAt });
-    // The tokens of a reply show under the reply itself, like in a group chat.
     else if (event.kind === 'agent-result' && typeof event.usage === 'object' && tokenText(event.usage) && lastReply(items)) {
       lastReply(items).tokens = event.usage;
       if (lastSwitch && !lastSwitch.tokens && event.usage.input) { lastSwitch.tokens = event.usage; lastSwitch = null; }
@@ -353,7 +312,6 @@ function transcript(all, runId = '') {
   }
   return items;
 }
-// A chat that stopped at a usage limit and tries again by itself: why, and when (a day too when it is not today).
 function limitWaitText(event) {
   const date = new Date(event.resumeAt), title = event.title || 'Claude';
   const time = Number.isNaN(+date) ? '' : date.toDateString() === new Date().toDateString() ? hhmm(date) : `${weekday(date)} ${hhmm(date)}`;
@@ -362,31 +320,27 @@ function limitWaitText(event) {
 }
 const UNSEND_ICON = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const bubble = ({ mine, name, time, html, voice = false, unsend = '', uid = '' }) => `<div class="msg ${mine ? 'mine' : ''}"${uid ? ` data-event="${esc(uid)}"` : ''}>${unsend ? `<button type="button" class="unsend" data-unsend="${unsend}" title="${t`Unsend`}" aria-label="${t`Unsend this message`}">${UNSEND_ICON}</button>` : ''}<div class="avatar">${esc(initials(name))}</div><div class="bubble"><div class="who"><strong>${esc(name)}</strong><span>${esc(time)}${voice ? ` ${micIcon()}` : ''}</span></div><div class="md">${html}</div>${mine ? '' : `<div class="msg-acts">${speakButton()}${copyButton()}</div>`}</div></div>`;
-// The reply as it is written (L56): the server sends the text so far of the block the agent is writing ("partial"); it shows in
-// a bubble that grows under the chat, and goes away once the saved message is drawn, so it never shows twice.
+// The partial bubble goes away once the saved message is drawn, so the reply never shows twice.
 const live = { runId: '', text: '', doneAt: 0, timer: 0, eventId: '' };
-// The saved message a finished block became, found by the id the server sends with the finished block (never by its words).
+// The saved message a finished block became is found by the id the server sends, never by its words.
 const savedById = id => Boolean(id) && Boolean(document.querySelector(`#feed-inner .msg[data-event="${CSS.escape(id)}"]`));
-// Lines sent only for Voice mode to say (a question's title, a desk_message) are not the reply being written: they never touch it.
+// Lines sent only for Voice mode to say (a question's title, a desk_message) are not the reply being written.
 function showLive({ runId, text = '', done = false, tool = '', eventId = '', voiceOnly = false }) {
   if (tool || voiceOnly || !runId || runId !== ctx.currentRunId()) return;
   if (live.runId !== runId) Object.assign(live, { runId, text: '', doneAt: 0, eventId: '' });
   if (done) {
-    // A reply that comes whole (no words streamed first, as Codex may send it) gets no live copy: the saved message shows it.
     if (!live.text || live.doneAt) return;
     Object.assign(live, { doneAt: Date.now(), text: String(text || live.text), eventId: String(eventId || '') });
   } else Object.assign(live, { text: String(text || ''), doneAt: 0, eventId: '' });
   drawLive();
 }
-// The live bubble is built once per run; each new chunk swaps only the words inside it and puts the caret back at the end,
-// so the bubble and its avatar never blink or change height for a frame.
+// Built once per run; each chunk swaps only the words and puts the caret back, so the bubble and avatar never blink.
 function drawLive() {
   const box = document.getElementById('live-reply'); if (!box) return;
   clearTimeout(live.timer);
   const feed = document.getElementById('feed'), atEnd = feed && feed.scrollHeight - feed.scrollTop - feed.clientHeight < 80;
   const shown = live.runId === ctx.currentRunId() && live.text.trim();
-  // A finished block leaves in the same redraw that draws its saved message (matched by id), so the feed never shrinks and
-  // grows back. With no id, or if the saved message never comes (another chat was opened), it goes after 4 s anyway.
+  // A finished block leaves in the same redraw that draws its saved message, so the feed never shrinks; with no id it goes after 4 s.
   const gone = !shown || (live.doneAt && (savedById(live.eventId) || Date.now() - live.doneAt > 4000));
   if (gone) { if (box.firstChild) { box.replaceChildren(); delete box.dataset.run; document.body.classList.remove('live-replying'); } if (live.doneAt) Object.assign(live, { text: '', doneAt: 0, eventId: '' }); return; }
   let md = box.querySelector('.msg.live .md');
@@ -397,24 +351,20 @@ function drawLive() {
   }
   if (md.dataset.src !== live.text) {
     md.innerHTML = markdown(live.text); md.dataset.src = live.text;
-    // The caret sits right after the last word, inside the last paragraph or list item, not on a line of its own.
     const caret = document.createElement('span'); caret.className = 'live-caret'; caret.setAttribute('aria-hidden', 'true');
     let last = md; while (last.lastElementChild && !['PRE', 'TABLE', 'IMG', 'BR', 'HR'].includes(last.lastElementChild.tagName)) last = last.lastElementChild;
     (last.tagName === 'CODE' && last.parentElement?.tagName !== 'PRE' ? last.parentElement : last).append(caret);
   }
   document.body.classList.add('live-replying');
-  // The same scroll rule as the feed (L55): follow the newest words only at the bottom, and never cut a glide short.
   if (feed && ui.stick && atEnd && !ui.gliding) feed.scrollTop = feed.scrollHeight;
   if (live.doneAt) live.timer = setTimeout(drawLive, 500);
 }
 const typing = (name, caption = '') => `<div class="msg" aria-live="polite" aria-label="${t`${esc(name)} is typing`}"><div class="avatar">${esc(initials(name))}</div><div class="bubble typing"><span class="dots"><i></i><i></i><i></i></span>${caption ? `<span class="cap">${esc(caption)}</span>` : ''}</div></div>`;
 const note = text => `<div class="note">${text}</div>`;
-// Runs that are over. Any other run that is not working can still be closed, so a stuck run never blocks its task.
 const FINISHED = ['ready_for_review', 'published', 'failed', 'stopped', 'interrupted', 'finished', 'qa_passed', 'qa_failed', 'qa_blocked'];
 function decisionCard(item) {
   if (item.kind === 'file') return fileCard(item);
   if (item.kind === 'terminal') return signInCard(item);
-  // Pictures waiting for the person's OK are looked at full size in Needs you.
   if (item.kind === 'review') return `<div class="qcard"><div class="qtitle">${esc(item.title || '')}</div><div class="row"><button type="button" class="btn small primary" data-open="inbox" data-id="">${t`Open in Needs you`}</button></div></div>`;
   const request = item.request || {}, run = runById(item.runId), properties = request.requestedSchema?.properties || {}, required = request.requestedSchema?.required || [];
   const saved = ui.qanswers.get(item.id) || {};
@@ -429,7 +379,6 @@ function decisionCard(item) {
   const list = [...Object.entries(properties).map(([key, property]) => field(key, property, required.includes(key))),
     ...(request.questions || []).map(question => field(question.id || question.question, { type: 'string', title: question.question, options: question.options, multiSelect: question.multiSelect }, true))];
   const many = list.length, ask = item.kind !== 'approval', detail = ask ? null : request.command || request.input || request;
-  // Several questions come one at a time: answering one slides to the next.
   const slides = ask && many > 1, step = slides ? Math.min(ui.qstep.get(item.id) || 0, many - 1) : 0;
   const fields = slides ? `<div class="qslider">${list.map((html, index) => `<div class="qslide${index === step ? ' on' : ''}" data-slide="${index}">${html}</div>`).join('')}</div>` : list.join('');
   const progress = slides ? `<span class="qcount" data-qcount>${t`Question ${step + 1} of ${many}`}</span><span class="qdots" aria-hidden="true">${list.map((_, index) => `<i class="${index === step ? 'on' : index < step ? 'done' : ''}"></i>`).join('')}</span>` : '';
@@ -437,7 +386,6 @@ function decisionCard(item) {
     <div class="row">${slides ? `<button type="button" class="btn small qback" data-qmove="-1" ${step ? '' : 'hidden'}>${t`Back`}</button><button type="button" class="send-btn wide qnext" data-qmove="1" ${step < many - 1 ? '' : 'hidden'}>${t`Next`}</button>` : ''}<button class="send-btn wide qsend" name="decision" value="accept" ${slides && step < many - 1 ? 'hidden' : ''}>${ask ? (many > 1 ? t('Send answers') : t('Send')) : t('Approve once')}</button>${request.allowAlways ? `<button class="btn small" name="decision" value="always" formnovalidate>${t`Always allow for this run`}</button>` : ''}<button class="btn small" name="decision" value="decline" formnovalidate>${ask ? t('Skip') : t('Decline')}</button>${slides ? `<small class="qhint">${t`Pick an answer or type one · Enter for next`}</small>` : ''}</div></form>`;
 }
 
-// ---------- stage ----------
 function stageModel() {
   const { type, id } = ui.view;
   if (type === 'room') return roomStage(ctx);
@@ -470,39 +418,32 @@ function stageModel() {
   const run = type === 'main' ? mainRun() : runById(id);
   if (!run && type === 'main') return welcomeStage();
   if (!run) {
-    // A view saved on this computer can still point at an agent's deleted chat: start a new one, or show its card when its computer is off.
+    // A saved view can point at an agent's deleted chat: start a new one, or show its card when its computer is off.
     const agent = type === 'run' ? (ui.snap.specialists || []).find(item => item.runId === id) : null;
     if (agent) { setTimeout(() => agent.remote ? open('specialist', agent.id) : void openAgentChat(ctx, agent)); return emptyStage(agent.remote ? t`${esc(agent.name)}'s chat is on ${esc(agent.device || 'another computer')}.` : t`Starting a new chat with ${esc(agent.name)}…`); }
     return emptyStage(t('That run is gone.'));
   }
   const shown = ui.events.get(run.id) || [], cleared = ui.showEarlier?.[run.id] ? '' : shown.reduce((latest, event) => event.kind === 'chat-cleared' && !event.keep && String(event.createdAt || '') > latest ? String(event.createdAt) : latest, '');
   const items = [...transcript(shown, run.id), ...(ui.snap.interactions || []).filter(item => item.runId === run.id && (!cleared || String(item.createdAt || item.at || '') >= cleared) && item.state !== 'pending').flatMap(answeredItem)].sort((left, right) => String(left.at).localeCompare(String(right.at))), live = ['starting', 'running'].includes(run.state) && !run.inApp; // a chat open in the Claude app waits for the person; it is not "typing"
-  // Only the newest page is loaded; when it is full there are older messages to fetch, so offer a quiet button at the top.
   const pageLimit = (ui.historyLimit?.[run.id]) || FIRST_PAGE;
   const earlierTop = ui.events.has(run.id) && shown.length >= pageLimit ? `<div class="load-earlier"><button type="button" class="btn small quiet" data-action="load-earlier">${t`Load earlier messages`}</button></div>` : '';
   const feed = cloneStripHtml(ctx, run) + earlierTop + (items.length ? renderItems(items, run, live) : `<div class="empty"><h2>${esc(runTitle(run))}</h2><p>${ui.events.has(run.id) ? t('Nothing recorded yet.') : t('Loading the conversation…')}</p></div>`) + outboxHtml(run, shown)
     + pending(run.id).map(item => `<div class="msg qfloat"><div class="avatar">${esc(initials(provider(run.provider)))}</div>${decisionCard(item)}</div>`).join('') + (live ? typing(provider(run.provider), run.state === 'starting' ? t('Preparing…') : '') : '')
-    // At the end, beside the composer: at the top of a long chat it sat above a thousand messages and nobody saw it.
+    // At the end, beside the composer: at the top of a long chat nobody saw it.
     + splitCard(run);
   const shells = terminalItems(items), stop = (shells.length && !ui.termOpen ? `<button class="btn small" data-action="term-open">${t`Terminal (${shells.length})`}</button> ` : '') + (live || run.state === 'waiting' ? `<button class="btn small danger" data-action="stop">${t`Stop`}</button>` : !FINISHED.includes(run.state) ? `<button class="btn small danger" data-action="stop" title="${t`This run is not working. Close it so the task can get a new run.`}">${t`Close run`}</button>` : '');
-  // A personal chat with an agent shows its profile and what was shared on the right; the terminal is one of those tabs.
   const personal = personalAgent(run);
-  // The chat on screen, for the Pin button over pictures, files and links in its messages.
   ui.pinChat = personal ? `agent:${personal.id}` : null;
   const side = personal ? (ui.chatInfo === false ? '' : personalSide(run, personal, items, shells)) : shells.length && ui.termOpen ? terminalHtml(shells, { esc, hhmm }) : '';
   const take = !personal && !run.inApp && chatTakers(ctx, run).length ? `<button class="btn small" data-action="move-to-chat" title="${t`Make this run an agent's personal chat: click the agent to see this work and keep talking`}">${t`Move to chat`}</button> ` : '';
-  // Handoff (L117): a fresh chat on purpose, that first reads a handoff of this one. Not for a chat that lives in another app.
   const handoff = run.external || run.inApp ? '' : `<button type="button" class="btn small head-handoff" data-action="handoff" title="${t`The agent starts fresh and reads a summary of this chat.`}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 14h6M12.5 11.5 15 14l-2.5 2.5"/></svg>${t('Hand off')}</button> `;
-  // More holds what the header hides for lack of room; a chat with nothing to hide never needs it.
   const more = handoff || personal ? `<button type="button" class="icon-btn head-add head-more"${personal ? ' data-personal' : ''} data-action="head-more" aria-label="${t`More`}" title="${t`More`}"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button> ` : '';
   const actions = take + appControl(run, live) + handoff + more + (personal ? `<button class="icon-btn head-add" data-action="chat-to-room" title="${t`Add agents: start a meeting with this agent and others`}" aria-label="${t`Add agents`}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></button> ${ui.chatInfo === false ? `<button class="btn small" data-action="chat-info">${t`Info`}</button> ` : ''}${live || run.state === 'waiting' ? `<button class="btn small danger" data-action="stop">${t`Stop`}</button>` : ''}` : run.inApp ? '' : stop);
   return { title: personal ? personal.name : runTitle(run), meta: personal ? '' : `${String(run.model || '').startsWith('local:') ? t('Local AI') : provider(run.provider)}${run.branch ? ` · ${run.branch}` : ''}`, chips: run.inApp ? `<span class="chip working">${t`In Claude app`}</span>` : personal ? (guardStopped(run) ? `<span class="chip warn">${t('Stopped')}</span>` : '') : `<span class="chip ${stateTone(run)}">${esc(stateLabel(run))}</span>`, actions, feed, side, sideClass: personal ? 'info' : '',
     working: workingStates.includes(run.state), composer: { placeholder: composerHint(run, workingStates.includes(run.state)), mentions: [] } };
 }
-// Until the second brain is set up, the main agent's screen and About you offer to do it.
 const brainBanner = () => ui.snap?.memory?.secondBrain === false ? `<div class="card brainbar"><div><b>${t`Your agents don't know your second brain yet.`}</b><span class="muted small">${t`${ui.snap.memory.brainCandidates?.length ? t` Found ${esc(ui.snap.memory.brainCandidates[0])}.` : ''} Rex Agent can set it up for all of them.`}</span></div><button class="btn primary small" data-action="brain-setup">${t`Set it up`}</button></div>` : '';
-// Three ways to start, one per kind of work. Each sends Rex Agent a first message that has it set up the projects or agents
-// itself, in the chat, so nobody needs Settings. The messages stay in English: they are prompts for the agent.
+// The messages stay in English: they are prompts for the agent.
 const STARTERS = [
   { label: t('Developer'), example: t('Connect my code project and fix a bug'), icon: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>',
     text: 'I am a developer. Help me connect my code project and fix a bug. Ask me where the project is (a folder on this computer or a GitHub link), add it to Rex Desk, set up an agent for it, then let us find and fix the bug together.' },
@@ -515,10 +456,8 @@ const starter = item => `<button type="button" class="starter" data-action="quic
 const welcomeStage = () => ({ title: t('Rex'), meta: t('Rex Agent'), start: true,
   feed: `${brainBanner()}<div class="welcome">${rexCore('xl', (ui.snap?.specialists || []).filter(agent => agent.kind !== 'main').length)}<h2>${t`Hi, I am Rex`}</h2><p>${t`Tell me what you work on and I set everything up for you. Pick a start, or just type.`}</p><div class="starters">${STARTERS.map(starter).join('')}</div></div>`,
   composer: { placeholder: t('Message Rex…'), mentions: [] } });
-// The chat is not drawn again from nothing when something changes: only the messages that differ are swapped, and new
-// ones are added at the end. Messages already on screen stay as they are (a playing video, selected text, an open step).
+// Only the messages that differ are swapped, so what is on screen (a playing video, selected text, an open step) stays as it is.
 let feedHtml = '';
-// Graph or list on the Knowledge screen; remembered on this computer.
 const knowledgeView = () => { try { return localStorage.getItem('rex-knowledge-view') === 'list' ? 'list' : 'graph'; } catch { return 'graph'; } };
 function patchFeed(inner, html, full) {
   if (!full && html === feedHtml && inner.childElementCount) return false;
@@ -528,9 +467,7 @@ function patchFeed(inner, html, full) {
   if (full || !have.length) { inner.replaceChildren(...want); return true; }
   return patchChildren(inner, want, have);
 }
-// An element marked data-keep (the graph's canvas lives in one) is kept as it is while its mark stays the same. An element
-// marked data-patch (the Needs you list and pane) keeps itself and patches its children one by one, so a change in the list
-// leaves a playing video in the pane alone.
+// data-keep elements stay as they are; data-patch ones patch their children, so a playing video in the pane is left alone.
 function patchChildren(inner, want, have = [...inner.childNodes]) {
   const same = (a, b) => a.nodeType === b.nodeType && (a.nodeType === 1 ? (a.dataset.keep && a.dataset.keep === b.dataset.keep) || a.outerHTML === b.outerHTML : a.nodeValue === b.nodeValue);
   const nested = (a, b) => a.nodeType === 1 && b.nodeType === 1 && a.tagName === b.tagName && b.hasAttribute('data-patch') && a.hasAttribute('data-patch');
@@ -548,7 +485,6 @@ function patchChildren(inner, want, have = [...inner.childNodes]) {
   for (let index = want.length; index < have.length; index++) { have[index].remove(); changed = true; }
   return changed;
 }
-// Staying at the newest message: a new reply glides into view; a first draw or a switch of chat jumps there at once.
 // A reply that grew during the glide is caught up when it ends, if the reader is still following.
 function followFeed(feed, glide) {
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches, gap = feed.scrollHeight - feed.scrollTop - feed.clientHeight;
@@ -559,29 +495,22 @@ const emptyStage = text => ({ title: t('Rex Desk'), meta: '', feed: `<div class=
 
 function renderStage(full) {
   const model = stageModel(), stage = document.getElementById('stage');
-  // Rex Agent's chat carries the setup checklist until everything is set up.
-  // On a phone it also carries the one-time card to turn on phone notifications (chat-webpush.js).
   if (ui.view.type === 'main') { if (!webPushState.checked) void checkWebPush({ api, redraw: () => renderAll() }); model.banner = setupHtml(ctx) + phoneCardHtml(esc) + (model.banner || ''); if (model.banner && !ui.accounts && !ui.setupAccounts) { ui.setupAccounts = true; void loadAccounts().then(() => renderAll()); } }
   const head = `<div class="stage-head"><button type="button" class="pane-toggle" data-pane="rail" aria-pressed="true" aria-label="${t`Show or hide the list`}" title="${t`Show or hide the list (Ctrl+B)`}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><rect class="fill" x="3" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55"/><path d="M9.5 4v16"/></svg></button><button class="m-menu" data-action="m-rail" aria-label="${t`Back to the list`}"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>${model.back ? `<button type="button" class="head-back" data-open="${esc(model.back)}" aria-label="${t`Back`}" title="${t`Back`}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>` : ''}<div class="head-title"><h1>${esc(model.title)}</h1><span class="meta">${esc(model.meta || '')}</span>${model.chips || ''}</div><span class="spacer"></span><div class="head-actions">${model.composer && ['run', 'main', 'room'].includes(ui.view.type) ? readAloudButton(draftKey()) + voiceModeButton(draftKey()) : ''}${model.actions || ''}</div><button type="button" class="pane-toggle" data-pane="side" aria-pressed="true" aria-label="${t`Show or hide the side panel`}" title="${t`Show or hide the side panel (Ctrl+.)`}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><rect class="fill" x="14.5" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55"/><path d="M14.5 4v16"/></svg></button></div>`;
-  // Someone typing in this chat's message box is never redrawn from nothing: a whole redraw replaced the box, so the phone
-  // keyboard closed and the caret jumped. Their own chat is already on screen, so its feed is patched instead.
+  // Someone typing here is never redrawn from nothing (the phone keyboard closed and the caret jumped), so the feed is patched.
   const box = document.getElementById('draft');
   if (full && box && document.activeElement === box && ui.stageKey === draftKey() && model.composer) full = false;
-  // A view that needs the message box always gets it, even when an earlier view had none.
   if (full || !document.getElementById('feed') || Boolean(model.composer) !== Boolean(document.getElementById('composer'))) {
     stage.innerHTML = `<div class="stage-main"><div><div id="head">${head}</div><div id="members">${model.members || ''}</div></div><div id="banner"></div><div class="feed" id="feed"><div class="feed-inner" id="feed-inner"></div><div class="feed-inner live-reply" id="live-reply" aria-live="polite"></div></div>${model.composer ? composerHtml(ctx, model) : '<div></div>'}${model.top ? '' : `<button type="button" class="to-end" id="to-end" hidden aria-label="${t`Go to the newest messages`}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg><span class="to-end-new">${t`New messages`}</span></button>`}</div><aside class="side" id="side"></aside>`;
     ui.stageKey = draftKey(); ui.stick = !model.top; redrawAttachments(ctx); if (model.top) document.getElementById('feed').scrollTop = 0;
   } else { const headSlot = document.getElementById('head'); if (headSlot.dataset.html !== head) { headSlot.innerHTML = head; headSlot.dataset.html = head; } const slot = document.getElementById('members'); if (!slot.contains(document.activeElement) && !pickerOpen()) slot.innerHTML = model.members || ''; }
-  // The hint in the message box follows the AI picked under it without redrawing what is typed.
   const draftBox = document.getElementById('draft'); if (draftBox && model.composer?.placeholder && draftBox.placeholder !== model.composer.placeholder) draftBox.placeholder = model.composer.placeholder;
   document.getElementById('feed').className = `feed ${model.feedClass || ''}`;
-  // A chat with nothing said yet (Rex's welcome): the message box sits under it in the middle, and drops to the bottom after the first message.
   document.querySelector('#stage .stage-main')?.classList.toggle('start', Boolean(model.start));
   const banner = document.getElementById('banner'); if (banner && banner.innerHTML !== (model.banner || '')) banner.innerHTML = model.banner || '';
   drawSide(model.side || '', model.sideClass || '');
   const feed = document.getElementById('feed'), inner = document.getElementById('feed-inner');
   // Someone typing in an approval form keeps their text: the feed is not redrawn under them.
-  // A form that is gone from the new view (it was answered) never holds the redraw back.
   const active = document.activeElement, form = active?.closest?.('[data-interaction]');
   const editing = !full && feed.contains(active) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(active.tagName) && (!form || model.feed.includes(`data-interaction="${form.dataset.interaction}"`));
   const choosing = pickerOpen();
@@ -593,18 +522,15 @@ function renderStage(full) {
   syncVoiceStage();
   drawLive();
 }
-// Voice mode's screen: Rex's body over the chat, nothing else but a faint way out (or Esc). It is made once and kept
-// (re-attached after a redraw), so its animation never restarts. What it shows comes from what is happening right now.
+// Made once and kept (re-attached after a redraw), so its animation never restarts.
 let voiceStage = null, voiceOrb = null, voiceBeat = 0;
-// While the body is on screen it says so every two seconds (this window and the split view's panes read it): no
-// notification pop-ups or sounds talk over the voice.
+// Says so every two seconds while the body is on screen, so no notification pop-ups or sounds talk over the voice.
 const voiceLive = () => { try { localStorage.setItem('rex-voice-live', String(Date.now())); } catch { /* private window */ } };
 function closeVoiceStage() {
   clearInterval(voiceBeat); voiceBeat = 0; try { localStorage.removeItem('rex-voice-live'); } catch { /* private window */ }
   voiceOrb?.destroy(); voiceStage?.remove(); voiceStage = voiceOrb = null;
 }
-// The agent is writing a reply the person waits for. Its quiet turn reading Voice mode's report does not count: the mic
-// opens right after the welcome, and what the person says reaches the agent as soon as it has read.
+// Voice mode's quiet report-reading turn does not count: the mic opens right after the welcome.
 function agentWriting() {
   if (!document.querySelector('#feed-inner .bubble.typing')) return false;
   return !runById(ctx.currentRunId())?.voice?.reading;
@@ -618,10 +544,8 @@ function voiceNow() {
   if (heard.transcribing || agentWriting()) return { state: 'thinking', level: 0 };
   return { state: 'idle', level: 0 };
 }
-// The badge under the body says plainly whether to talk: green "Listening, go ahead" only while the mic is open.
 const VOICE_WORDS = { idle: t('One moment'), listening: t('Listening, go ahead'), thinking: t('Thinking'), speaking: t('Speaking') };
 const MIC_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
-// A soft short tone each time the mic opens, so the person knows when to talk without looking.
 let voiceTone = null;
 function micOpenTone() {
   try {
@@ -642,18 +566,15 @@ function syncVoiceStage() {
   if (voiceStage && voiceStage.dataset.run !== ctx.currentRunId()) { closeVoiceStage(); }
   if (!voiceStage) {
     voiceStage = document.createElement('div'); voiceStage.className = 'voice-stage'; voiceStage.dataset.run = ctx.currentRunId();
-    // The briefing is made now, while the body opens (code, not AI): the first question is answered from it at once.
     void api(`/runs/${voiceStage.dataset.run}/voice`, { method: 'POST', data: { on: true } }).catch(() => {});
     voiceStage.innerHTML = `<button type="button" class="voice-exit" data-action="voice-mode" aria-label="${t`End voice mode`}" title="${t`End voice mode (Esc)`}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><div class="voice-cue" data-state="idle" role="status" aria-live="polite"><span class="vc-dot" aria-hidden="true"></span>${MIC_ICON}<span class="vc-text">${t`One moment`}</span></div>`;
     const cue = voiceStage.querySelector('.voice-cue'), word = cue.querySelector('.vc-text');
     voiceLive(); voiceBeat = setInterval(voiceLive, 2000);
-    // The welcome is said by Rex Desk itself the moment the body has formed (about 2.3 s), not written by the AI, which
-    // takes a few seconds more; the mic opens after it.
+    // The welcome is said by Rex Desk itself once the body has formed (about 2.3 s), since the AI takes a few seconds more.
     welcome(welcomeLine(), performance.now() + 2300); voiceRest = Date.now() + 3200;
     voiceOrb = mountOrb(voiceStage, () => {
       const now = voiceNow(), text = VOICE_WORDS[now.state];
       if (cue.dataset.state !== now.state) { if (now.state === 'listening') micOpenTone(); cue.dataset.state = now.state; word.textContent = text; }
-      // The dot grows with the person's voice while it listens, so they can see it hears them.
       cue.style.setProperty('--level', now.state === 'listening' ? Math.min(1, now.level).toFixed(2) : '0');
       return now;
     });
@@ -661,19 +582,14 @@ function syncVoiceStage() {
   if (voiceStage.parentElement !== main) main.append(voiceStage);
 }
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && voiceStage && voiceModeOn(draftKey())) { toggleVoiceMode(draftKey()); cancelVoiceTurn(); stopLive(); renderAll(); } });
-// The terminal panel keeps its scroll place unless it was at the bottom, where it follows the newest command.
 function drawSide(html, extra = '') {
   const side = document.getElementById('side'); if (!side) return;
-  // The Terminal shows the newest at the top, so it pins to the top (not the bottom): a fresh open, and new commands
-  // arriving while the reader is already at the top, both keep the newest in view. If the reader scrolled down to read
-  // older commands, their place is kept instead.
+  // The Terminal shows the newest at the top, so it pins to the top; a reader who scrolled down to older commands keeps their place.
   const body = document.getElementById('side-body'), keep = body ? { top: body.scrollTop, atTop: body.scrollTop < 40 } : { top: 0, atTop: true };
   if (side.dataset.html !== html) { side.innerHTML = html; side.dataset.html = html; }
   side.className = `side${html ? ' on' : ''} ${extra}`.trim();
   const fresh = document.getElementById('side-body'); if (fresh) fresh.scrollTop = keep.atTop ? 0 : keep.top;
 }
-// The Codex account notes Rex Desk writes itself (fresh starts, a history it could not check), in the person's language; any
-// other note shows as it was written.
 function clearedText(event) {
   if (event.why === 'codex-account') return t('This chat moved to another Codex account, which keeps its own history. It carries on in a fresh session that first reads a handoff of this chat.');
   if (event.why === 'codex-missing') return t('Codex could not find the earlier conversation on this account. It carries on in a fresh session that first reads a handoff of this chat.');
@@ -682,7 +598,6 @@ function clearedText(event) {
   return event.text;
 }
 const draftKey = () => `${ui.view.type}:${ui.view.id || ''}`;
-// The message box names the AI the next message goes to: the one picked under the box, else the chat's own.
 function composerHint(run, working) {
   // Local AI runs through Claude Code: switching between them keeps the same conversation.
   const picked = ui.providerPick?.[draftKey()], next = picked === 'local' ? 'claude' : picked || run.provider || 'claude';
@@ -691,7 +606,6 @@ function composerHint(run, working) {
   return next !== run.provider ? t`Message ${name(next)}. It takes over from ${provider(run.provider)} with the chat so far…` : t`Message ${name(next)}. It picks up where it left off…`;
 }
 
-// A selector that finds the same button again after the sidebar is drawn anew.
 function focusKey(element) {
   const target = element.closest?.('button,a,[tabindex]'); if (!target) return '';
   const parts = ['data-action', 'data-open', 'data-id', 'data-rail-state', 'data-rail-tool', 'data-sec', 'data-kind'].filter(name => target.hasAttribute(name)).map(name => `[${name}="${CSS.escape(target.getAttribute(name))}"]`);
@@ -702,22 +616,18 @@ function renderAll(full = false) {
   queueMicrotask(() => readNewReplies(draftKey(), ui.loadedKey === draftKey()));
   queueMicrotask(() => syncIsland(ctx));
   if (!ui.snap) return;
-  // On a phone Rex Desk opens on the list, like a messaging app; a chat slides in over it and the back arrow returns.
   if (!document.getElementById('rail')) ui.railHtml = '', app.innerHTML = `<div class="chat-shell${phone() && !location.hash ? ' show-rail' : ''}"><aside class="rail" id="rail"></aside><main class="stage" id="stage"></main></div>`;
   const rail = document.getElementById('rail'), scroll = rail.querySelector('.rail-scroll')?.scrollTop || 0;
-  // The sidebar is rebuilt only when something in it changed.
   // While the person types in the phone search box, only the list under it is redrawn, so the box keeps its focus.
   const railHtml = renderRail(); if (railHtml !== ui.railHtml) { ui.railHtml = railHtml;
-    // An open menu in the footer (the profile menu) stays as it is while the rest of the list is redrawn under it (L122).
+    // An open menu in the footer (the profile menu) stays as it is while the rest of the list is redrawn under it.
     const menu = document.getElementById('pf-menu'), keepFoot = menu && !menu.hidden ? rail.querySelector('.rail-foot') : null, focused = keepFoot?.contains(document.activeElement) ? document.activeElement : null;
-    // A focused button in the list (the profile button after Escape, a chip, a row) keeps its focus through the redraw.
     const refocus = !keepFoot && rail.contains(document.activeElement) ? focusKey(document.activeElement) : '';
     if (document.activeElement?.id === 'm-search' && rail.querySelector('.rail-scroll')) { const fresh = document.createElement('div'); fresh.innerHTML = railHtml; rail.querySelector('.rail-scroll').replaceWith(fresh.querySelector('.rail-scroll')); }
     else rail.innerHTML = railHtml;
     if (keepFoot) { rail.querySelector('.rail-foot')?.replaceWith(keepFoot); ui.railHtml = ''; focused?.focus(); }
     if (refocus && !rail.contains(document.activeElement)) rail.querySelector(refocus)?.focus({ preventScroll: true });
     const restored = rail.querySelector('.rail-scroll'); if (restored) restored.scrollTop = scroll; filterChats();
-    // The agent filter keeps hiding what does not match, and keeps the cursor if the person was typing in it.
     applyFilter(rail, ui.agentFilter, ui.agentState);
     if (ui.filterFocused) { const box = rail.querySelector('[data-rail-filter]'); if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); } } }
   renderStage(full);
@@ -727,7 +637,6 @@ function renderAll(full = false) {
   if (ui.view.type === 'worktrees' && ui.view.id && ui.wtFocused !== ui.view.id) { const card = document.querySelector(`.wt-page [data-wt-id="${CSS.escape(ui.view.id)}"]`); if (card) { ui.wtFocused = ui.view.id; card.classList.add('focus'); card.scrollIntoView({ block: 'center' }); } }
 }
 
-// ---------- data ----------
 async function loadView(early = null) {
   const { type, id } = ui.view;
   try {
@@ -738,8 +647,7 @@ async function loadView(early = null) {
       const room = ui.snap.rooms.find(item => item.id === id);
       if (room && ui.infoOpen !== false && ['activity', 'subagents', 'team', 'terminal'].includes(ui.sideTab)) await Promise.all(roomRunIds(ui, room).map(async runId => ui.events.set(runId, await api(`/runs/${runId}/messages`).catch(() => []))));
     } else if (type === 'task') {
-      // The task's own playbook, so its page can show the one timeline the island and Playbook page use. Kept keyed by project
-      // slug; a task with no saved track gets the default track from the server, and a task with no project the short general one.
+      // Kept keyed by project slug; a task with no saved track gets the server's default track, one with no project the short general one.
       const task = (ui.snap.tasks || []).find(item => item.id === id), slug = task?.projectSlug || '';
       ui.taskPlaybook = await api(`/playbook?project=${encodeURIComponent(slug)}&kind=${encodeURIComponent(task?.playbook || 'task')}`).catch(() => null);
     } else if (type === 'net') { await loadNet(ctx);
@@ -758,34 +666,26 @@ async function loadView(early = null) {
   } catch (error) { if (type === 'project') ui.page = error.message; }
 }
 let busy = false, again = false, againFull = false, lastTyped = 0, typingHold = 0;
-// The last message sent to the agent in each chat, so Escape (stop) can drop it back into the input to edit and resend.
 const lastSent = new Map();
-// While the person types, the page is not redrawn: a redraw of a long chat takes the main thread and the letters lag.
-// Updates wait until they pause for a moment, then everything catches up at once.
+// A redraw of a long chat takes the main thread and the letters lag, so nothing is redrawn while typing; updates wait for a pause.
 document.addEventListener('input', event => { if (event.target.id === 'draft' || event.target.closest?.('#composer')) lastTyped = performance.now(); }, true);
 async function refresh({ full = false } = {}) {
   const sinceTyping = performance.now() - lastTyped;
   if (!full && sinceTyping < 1200) { clearTimeout(typingHold); typingHold = setTimeout(() => void refresh().catch(() => {}), 1250 - sinceTyping); return; }
-  // A refresh asked for while one is running comes after it, and a full one (another chat was opened) stays full.
   if (busy) { again = true; againFull ||= full; return; } busy = true;
   try {
-    // Everything the page needs is asked for at once, not one after another: opening a chat waited for four answers in a row.
+    // Asked all at once, not in turn: opening a chat waited for four answers in a row.
     const view = ui.view, msgRunId = view.type === 'run' ? view.id : view.type === 'main' && ui.snap ? mainRun()?.id : '';
-    // This chat's own messages, fetched straight away and drawn the moment they arrive, without waiting for the whole /state.
     const early = (view.type === 'run' || view.type === 'main') && msgRunId
       ? api(`/runs/${msgRunId}/messages${historyQuery(msgRunId)}`, { timeout: 15000 }).then(events => {
-          // Drawn like the refresh that asked for it: only a chat being opened is drawn whole. A live update (every few hundred ms
-          // while an agent replies) patches the feed, so the message box, its text and the phone keyboard stay as they are.
+          // Only a chat being opened is drawn whole; a live update patches the feed, so the message box and phone keyboard stay as they are.
           if (view === ui.view && Array.isArray(events)) { ui.events.set(msgRunId, events); cacheMessages(msgRunId, events); ui.loadedKey = `${view.type}:${view.id || ''}`; renderAll(full && ui.drawnWhole !== view); }
           return events;
         }).catch(() => null)
       : null;
-    // The live refresh gives up after 15 s so one slow answer never freezes later updates; the first load has nothing to show
-    // yet, so it waits up to 90 s (a whole state over a slow relay can take longer than 15 s).
-    // A link that is always slow (the phone over a relay) gets twice the time its last whole answer took, up to 90 s.
+    // The live refresh gives up after 15 s so one slow answer never freezes updates; the first load waits up to 90 s, a slow link twice its last time.
     const wait = ui.snap?.runs ? Math.min(90000, Math.max(15000, (ui.stateMs || 0) * 2)) : 90000, asked = Date.now();
-    // /state carries an ETag: a poll or chat open where nothing changed comes back 304 with no body, so the phone stops
-    // re-downloading the whole ~1 MB state every 15 s when the desk is idle.
+    // /state carries an ETag: an unchanged poll gets 304 with no body, so an idle phone does not re-download the ~1 MB state every 15 s.
     const [snap, memory, profile] = await Promise.all([api('/state', { timeout: wait, etag: true }).then(answer => { ui.stateMs = Date.now() - asked; return answer; }), api('/memory', { timeout: wait }).catch(() => ui.memory), api('/profile', { timeout: wait }).catch(() => ui.profile)]);
     if (!(snap && snap.notModified)) {
       if (!snap || !Array.isArray(snap.runs)) throw new Error(t('The answer from your computer was cut off. Trying again.'));
@@ -793,31 +693,21 @@ async function refresh({ full = false } = {}) {
       if (snap.code && ui.code && snap.code !== ui.code) { location.reload(); return; } ui.code ||= snap.code; ui.snap = snap;
     }
     ui.memory = memory; ui.profile = profile;
-    // A page's own data asked for when it was opened (pageFirst) is used, not asked for again.
     if (ui.pageLoad?.view === view) { const asked = ui.pageLoad; ui.pageLoad = null; await asked.promise; }
     else await loadView(view === ui.view && early ? early.then(events => events || api(`/runs/${msgRunId}/messages${historyQuery(msgRunId)}`)) : null);
     // The open chat's messages are in: read-aloud starts after them (chat-speak.js), so opening a chat reads nothing old.
     if (view === ui.view) ui.loadedKey = `${view.type}:${view.id || ''}`;
-    // The page was already drawn whole when it was opened (showNow): this first refresh after it patches it in place, which
-    // on a phone saved a second whole redraw (about 0.3 s each). Any later full refresh draws whole again.
+    // The page was already drawn whole (showNow), so this first refresh patches in place; on a phone that saved a 0.3 s redraw.
     renderAll(full && ui.drawnWhole !== view); if (full && ui.drawnWhole === view) ui.drawnWhole = null; maybeStartTour(ctx); void checkSurvey(ctx); maybeInstallGuide(); if (!window.__starWatch && !document.documentElement.classList.contains('embed')) { window.__starWatch = true; watchForStar(); } if (!window.__pinWatch) { window.__pinWatch = true; watchMessagePins(ctx); } showUpdateCard(ui.snap.update); showSyncNote(ui.snap.cloudSync); initSidebarDrag(ctx); initGroups(ctx); if (ui.snap.update?.supported) watchForUpdates(api); watchNotices(ctx); watchShownFile(ctx); watchFileWindow(ctx);
   } finally { busy = false; if (again) { const wasFull = againFull; again = false; againFull = false; void refresh({ full: wasFull }); } }
 }
-// A chat opened is drawn at once from what the page already holds (its messages from the last visit), and brought up to
-// date a moment later; before, the screen stayed on the old chat until the server had answered everything.
-// Every page is drawn this way, not only chats: Tasks, Market and the other pages also waited for the whole /state (and
-// then their own data) before anything changed on screen, which over the phone relay was a second or more per tap.
-// A page whose own data is not here yet shows its loading look, and that data is asked for at once (pageFirst), next to
-// the /state, not after it.
+// A chat or page is drawn at once from what the page holds and brought up to date later, so a tap never waits for the whole /state.
 function showNow() {
   if (!ui.snap) return;
   pageFirst();
-  // Draw the tapped chat's frame at once from what the page already holds: its header and either its cached messages or a quiet
-  // "Loading the conversation…" line. It no longer waits for the whole /state (about 855 KB) to arrive, so the old chat never
-  // lingers on screen; the messages fill in as soon as that chat's own page arrives (refresh below).
+  // Draw the tapped chat's frame at once (header and cached messages or a loading line), so the old chat never lingers on screen.
   try { renderAll(true); ui.drawnWhole = ui.view; } catch { /* the refresh below draws it */ }
 }
-// Pages whose data does not hang on the /state: their data is asked for the moment they open, and drawn when it lands.
 const OWN_DATA = new Set(['market', 'net', 'exp', 'worktrees', 'monitor', 'person', 'playbooks', 'project']);
 function pageFirst() {
   const view = ui.view; if (!OWN_DATA.has(view.type)) { ui.pageLoad = null; return; }
@@ -828,17 +718,14 @@ const rememberChat = view => { if (['main', 'run', 'room'].includes(view?.type) 
 rememberChat(ui.view);
 window.addEventListener('hashchange', () => rememberChat(viewFromHash()));
 function open(type, id = '') {
-  // The Work page is gone (L199): a notification or an old link that still points at it opens Tasks.
   if (type === 'work') { type = 'tasks'; id = ''; }
   ui.view = { type, id }; ui.page = ''; window.rexView = noticeKey(ui.view); window.rexPresence?.();
   if (!document.documentElement.classList.contains('embed')) try { localStorage.setItem('rex-desk-view', JSON.stringify(ui.view));} catch { /* private window */ }
   rememberChat(ui.view);
   if (location.hash !== hashOf(ui.view)) { ui.fromOpen = true; location.hash = hashOf(ui.view); } document.querySelector('.chat-shell')?.classList.remove('show-rail'); showNow(); void refresh({ full: true }); }
 
-// ---------- actions ----------
 let voiceRest = 0;
 const voiceQuiet = { since: 0, asked: false };
-// A question from a page (Market "What is this?") goes to Rex Agent's chat as the person's message, and that chat opens.
 async function askMain(text) {
   const run = mainRun();
   if (run) await api(`/runs/${run.id}/${workingStates.includes(run.state) ? 'say' : 'resume'}`, { method: 'POST', data: workingStates.includes(run.state) ? { text } : { prompt: text } });
@@ -863,8 +750,7 @@ async function send() {
     else if (type === 'main' && !mainRun()) await api('/main', { method: 'POST', data: { prompt: text, ...picked } });
     else {
       const run = type === 'main' ? mainRun() : runById(id);
-      // Always show the message the moment it is sent, with a status, so it never just vanishes: "starting here" for an
-      // agent on this computer, "sending to <device>" for one on another. The bubble clears itself once the message lands.
+      // Always show the sent message with a status so it never vanishes; the bubble clears itself once the message lands.
       const away = { text, at: new Date().toISOString(), local: !run.remote };
       (ui.outbox ||= new Map()).set(run.id, [...(ui.outbox.get(run.id) || []), away]); box.value = ''; renderAll();
       try {
@@ -881,7 +767,6 @@ async function send() {
   } catch (error) { toast(error.message, true); }
   finally { box.disabled = false; box.focus(); }
 }
-// /assign @agent #task: gives a task to an agent from the room.
 async function assignFromRoom(roomId, command) {
   const room = ui.snap.rooms.find(item => item.id === roomId), handle = /@([\p{L}\p{N}_-]+)/u.exec(command)?.[1]?.toLowerCase(), number = /#(\d{2,})/.exec(command)?.[1];
   const member = room?.members.find(item => item.handle.toLowerCase() === handle || item.name.toLowerCase() === handle), task = (ui.snap.tasks || []).find(item => String(item.taskNumber) === number || String(item.externalId) === number);
@@ -892,8 +777,7 @@ async function assignFromRoom(roomId, command) {
 }
 async function syncIssues() { toast(t('Syncing issues…')); await api('/sync', { method: 'POST', data: {} }); toast(t('Issues synced.')); await refresh(); }
 async function scanProjects() { toast(t('Scanning this computer for projects…')); const result = await api('/memory/scan', { method: 'POST', data: {} }); toast(t`Found ${result.count} projects.`); await refresh(); }
-// /clear: the agent writes nothing itself; Rex Desk saves a summary of the conversation and the next message starts a fresh session that reads it.
-// /loop: the agent looks at its own tasks now, the same as its scheduled check.
+// /clear: Rex Desk saves a summary and the next message starts a fresh session that reads it.
 async function loopNow() {
   const run = ui.view.type === 'run' ? runById(ui.view.id) : null, agentId = run?.specialistId;
   if (!agentId) return toast(t('Open an agent\'s chat to run its loop.'), true);
@@ -908,7 +792,6 @@ async function clearAgent() {
   ui.drafts.set(key, ''); const box = document.getElementById('draft'); if (box && draftKey() === key) box.value = '';
   await api(`/runs/${run.id}/fresh`, { method: 'POST', data: {} }); toast(t('Cleared. Your next message starts a fresh session.')); await refresh();
 }
-// The Handoff button: like /clear, said as a handoff. Helpers still running are listed in the handoff (src/coordinator.js).
 async function handoffAgent() {
   const run = ui.view.type === 'main' ? mainRun() : runById(ui.view.id); if (!run) return toast(t('No agent conversation here.'), true);
   const working = ['starting', 'running'].includes(run.state);
@@ -916,9 +799,7 @@ async function handoffAgent() {
   await api(`/runs/${run.id}/fresh`, { method: 'POST', data: {} }); toast(t('Handed off. Your next message starts a fresh chat.')); await refresh();
 }
 async function stopAgent() { const run = ui.view.type === 'main' ? mainRun() : runById(ui.view.id); if (!run) return toast(t('No agent to stop here.'), true); await api(`/runs/${run.id}/stop`, { method: 'POST', data: {} }); await refresh(); }
-// Escape stops the working agent in the open chat and drops your last message back into the input to edit and resend,
-// the way Claude Code does. It steps aside for the menus and panels that already use Escape (a slash/@ menu, the reply
-// bar, Voice mode, an open popup), and only acts while an agent is actually working here.
+// Escape stops the working agent and drops your last message back into the input; it steps aside for menus, panels and popups that use Escape.
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || event.defaultPrevented) return;
   if (ui.menu || ui.reply || voiceModeOn(draftKey())) return;
@@ -935,8 +816,6 @@ document.addEventListener('keydown', event => {
   void stopAgent().catch(error => toast(error.message, true));
 });
 function newRoomDialog() { openRoomDialog(ctx); }
-// The full profile as a popup (wide screens): the same page, drawn inside a sheet over the chat, redrawn when the data changes
-// unless the person is typing or has unsaved rules in it.
 function drawProfile() {
   const back = document.querySelector('.agp-modal'), sheet = back?.querySelector('.agp-sheet'); if (!sheet) return;
   const active = document.activeElement, busy = sheet.contains(active) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(active.tagName);
@@ -965,13 +844,11 @@ document.addEventListener('click', async event => {
   if (target.closest('#pf-menu') && target.dataset.action !== 'theme-set') setTimeout(closeProfileMenu, 0);
   if (target.dataset.open) {
     event.preventDefault();
-    // An agent you already chat with opens that chat, like a messenger; its profile is on the right ("Edit profile" opens the card).
     if (target.dataset.open === 'specialist' && !target.dataset.profile) {
       const agent = (ui.snap.specialists || []).find(item => item.id === target.dataset.id);
       if (agent?.runId && runById(agent.runId)) return open('run', agent.runId);
       if (savedChatGone(ctx, agent) && !agent.remote) return openAgentChat(ctx, agent);
     }
-    // On a wide screen the full profile is a popup over the chat; the chat stays as it was.
     if (target.dataset.open === 'specialist' && target.dataset.profile && !phone() && ui.view.type !== 'specialist' && (ui.snap.specialists || []).some(item => item.id === target.dataset.id)) return showProfile(target.dataset.id);
     if (target.dataset.open === 'project' && target.dataset.projectTabOpen) ui.projectTab = target.dataset.projectTabOpen === 'memory' ? 'memory' : 'playbook';
     if (target.dataset.open === 'project') ui.playbookKind = target.dataset.playbookKind || 'task';
@@ -1064,8 +941,7 @@ document.addEventListener('submit', async event => {
   try { await api(`/interactions/${form.dataset.interaction}/answer`, { method: 'POST', data: { action: always ? 'accept' : decision, content: always ? { ...content, always: true } : content } }); toast(decision === 'accept' || always ? t('Sent to the agent.') : t('Declined.')); await refresh(); }
   catch (error) { toast(error.message, true); }
 });
-// Scrolling up with the wheel, a key or the scroll bar while an agent replies stops following the newest message at once (L55):
-// the glide to the bottom used to ignore the person's scrolling, so the chat felt stuck while text kept arriving.
+// Scrolling up while an agent replies stops following the newest message at once; the glide used to ignore it and the chat felt stuck.
 const letGo = () => { ui.gliding = false; clearTimeout(ui.glideTimer); ui.stick = false; };
 document.addEventListener('wheel', event => { if (event.deltaY < 0 && event.target.closest?.('#feed')) letGo(); }, { passive: true });
 document.addEventListener('pointerdown', event => { const feed = event.target.closest?.('#feed'); if (feed && event.offsetX > feed.clientWidth) letGo(); }, { passive: true });
@@ -1073,9 +949,8 @@ document.addEventListener('keydown', event => { if (['PageUp', 'ArrowUp', 'Home'
 document.addEventListener('scroll', event => { if (event.target.id === 'feed') { if (ui.gliding) return; ui.stick = event.target.scrollHeight - event.target.scrollTop - event.target.clientHeight < 80; if (ui.stick) ui.freshBelow = false; syncToEnd(); } }, true);
 
 initPickers(ctx); wireInbox(ctx); wireIsland(ctx); initRoomInfo(ctx); initAgentCard(ctx); wireLoop(ctx); initLocalTasks(ctx); wireLanes(ctx); initDevices(ctx); initMarket(ctx); window.__rexCtx = ctx; wireFiles(ctx); wireAgentCards(ctx); wireSpeak(toast); wireCopy(toast); wireWorktrees(ctx); wireNet(ctx); wirePlaybook(ctx); wireShadow(ctx); wireChatSwitch(); wireImageViewer();
-// On a phone the side panels start closed, and the menu button opens the list of chats.
 if (window.matchMedia('(max-width: 760px)').matches) { ui.infoOpen = false; ui.chatInfo = false; ui.termOpen = false; }
-// A page an agent made (an explanation of its changes) opens full screen over the chat, in a sandbox with no access to Rex Desk.
+// An agent's page opens full screen over the chat in a sandbox with no access to Rex Desk.
 function openPage(src, title = t('Explanation')) {
   document.querySelector('.page-view')?.remove();
   const view = document.createElement('div'); view.className = 'page-view'; view.setAttribute('role', 'dialog'); view.setAttribute('aria-label', title);
@@ -1084,25 +959,21 @@ function openPage(src, title = t('Explanation')) {
   view.addEventListener('click', event => { if (event.target.closest('[data-pv-close]')) view.remove(); });
   view.addEventListener('keydown', event => { if (event.key === 'Escape') view.remove(); });
 }
-// An explanation page an agent made opens as a tab of the file window, on its preview (Code shows its source).
 document.addEventListener('click', event => { const button = event.target.closest?.('[data-page-open]'); if (!button) return; event.preventDefault(); event.stopPropagation(); if (window.rexOpenFile) void window.rexOpenFile(button.dataset.pageOpen, { view: 'preview' }); else openPage(button.dataset.pageOpen, button.textContent.trim() || t('Explanation')); }, true);
 document.addEventListener('click', event => { if (!event.target.closest?.('[data-action="m-rail"]')) return; event.stopPropagation(); document.querySelector('.chat-shell')?.classList.toggle('show-rail'); }, true);
 document.addEventListener('click', event => { const head = event.target.closest?.('[data-action="agent-group"]'); if (!head) return; event.stopPropagation(); toggleGroup(head.dataset.project); renderAll(); }, true);
-// The back and forward buttons, and a pasted address, move between screens.
 window.addEventListener('hashchange', () => {
   if (ui.fromOpen) { ui.fromOpen = false; return; }
   const view = viewFromHash(); if (!view) return;
   ui.view = view; ui.page = ''; showNow(); void refresh({ full: true });
 });
 setPickActions({ 'room-add': async agentId => { try { await api(`/rooms/${ui.view.id}/members`, { method: 'POST', data: { agentId } }); await refresh(); } catch (error) { toast(error.message, true); } } });
-// Yes and No answers.
 document.addEventListener('click', event => {
   const button = event.target.closest?.('[data-seg]'); if (!button) return;
   const group = button.parentElement; for (const other of group.querySelectorAll('[data-seg]')) other.classList.toggle('on', other === button);
   group.querySelector('input').value = button.dataset.seg;
 });
 initComposer(ctx);
-// A shell step in the chat points to its entry in the terminal panel.
 document.addEventListener('click', event => {
   const link = event.target.closest?.('[data-term-focus]'); if (!link) return;
   ui.termOpen = true; renderAll();
@@ -1110,7 +981,6 @@ document.addEventListener('click', event => {
   if (entry.tagName === 'DETAILS') entry.open = true;
   entry.scrollIntoView({ block: 'center' }); entry.classList.add('flash'); setTimeout(() => entry.classList.remove('flash'), 1200);
 });
-// In a question card, the keys 1 to 9 pick that option (when not typing).
 document.addEventListener('keydown', event => {
   if (!/^[1-9]$/.test(event.key) || event.ctrlKey || event.metaKey || event.altKey) return;
   const form = document.activeElement?.closest?.('.qcard') || (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) ? null : document.querySelector('.qcard')); if (!form) return;
@@ -1118,7 +988,6 @@ document.addEventListener('keydown', event => {
   const first = form.querySelector('.qslide.on .sugg') || form.querySelector('.sugg'), chip = first?.querySelectorAll('.sugg-chip')[Number(event.key) - 1]; if (!chip) return;
   event.preventDefault(); chip.click();
 });
-// A suggested answer fills its box; a multi-select question collects several.
 document.addEventListener('click', event => {
   const chip = event.target.closest?.('.sugg-chip'); if (!chip) return;
   event.preventDefault();
@@ -1139,17 +1008,13 @@ document.addEventListener('keydown', event => {
   if (form.classList.contains('sliding') && !event.ctrlKey) { const step = Number(form.dataset.step); if (step < Number(form.dataset.count) - 1) { if (answered(form.querySelector('.qslide.on'))) slideTo(form, step + 1); return; } }
   if (next && !event.ctrlKey && !form.classList.contains('sliding')) next.focus(); else form.requestSubmit(form.querySelector('[value=accept]'));
 });
-// Opening the app. Over a slow link (the phone through a Tailscale relay) the first state can take long: it is waited for
-// with the long first-load timeout, and when it still fails the page tries again in place. It never reloads itself,
-// since a reload starts over and failed the same way every time (the phone reloaded every few seconds, forever).
+// A reload starts over and failed the same way every time (the phone reloaded forever), so a failed first state is retried in place.
 // The page script is running: the loading screen is waiting for data, not broken (boot-watch.js leaves it alone).
 document.querySelector('#app > .boot')?.setAttribute('data-started', '1');
 async function openApp() {
   await refresh({ full: true });
   const stream = new EventSource('/api/events'); let timer, lastRefresh = 0;
-  // A "something changed" ping asks the page to catch up. While an agent writes, these pings arrive faster than the old 700ms
-  // wait, so the wait was reset every time and the page never refreshed until the agent stopped (the "spinner forever" bug).
-  // Now it still waits a beat to batch a burst, but refreshes at least a few times a second during a stream.
+  // While an agent writes, pings arrive faster than the 700ms wait and reset it forever (the spinner bug); refresh a few times a second.
   const onChange = () => {
     const since = performance.now() - lastRefresh;
     const run = () => { lastRefresh = performance.now(); void refresh().catch(() => {}); };
@@ -1157,19 +1022,15 @@ async function openApp() {
     clearTimeout(timer); timer = setTimeout(run, Math.max(120, 900 - since));
   };
   stream.addEventListener('change', onChange);
-  // A dropped stream (server busy, network blip, update) reconnects on its own; when it does, catch up at once so the page
-  // never sits blank waiting for the next change.
+  // A dropped stream reconnects on its own and catches up at once, so the page never sits blank.
   stream.addEventListener('open', () => void refresh().catch(() => {}));
-  // Voice mode: when nothing is being written or said, listen for the person's next turn; after they spoke, give the
-  // agent a moment to start replying before listening again.
-  // When the person says nothing for a while (only listening, no agent at work), Rex asks once whether they are still
-  // there; after two minutes it says it will be there when needed and ends Voice mode, so the mic is not left open.
+  // After the person spoke, give the agent a moment to start replying before listening again.
+  // After two minutes of silence Rex ends Voice mode so the mic is not left open.
   setInterval(() => {
     if (!voiceModeOn(draftKey())) { voiceQuiet.since = 0; return; }
     const agentBusy = agentWriting() || !speechIdle() || voiceListening().transcribing;
     if (agentBusy) voiceQuiet.since = 0; else if (!voiceQuiet.since) { voiceQuiet.since = Date.now(); voiceQuiet.asked = false; }
-    // Quiet counts from the last moment the person's voice was heard, not from when the mic opened: someone who talks for a
-    // long time is never taken for silent, and never cut off.
+    // Quiet counts from the last moment the voice was heard, not from when the mic opened, so a long talker is never cut off.
     const lastVoice = voiceListening().heardAt;
     if (voiceQuiet.since && lastVoice > voiceQuiet.since) { voiceQuiet.since = lastVoice; voiceQuiet.asked = false; }
     if (voiceQuiet.since && !agentBusy) {
@@ -1181,12 +1042,10 @@ async function openApp() {
     if (agentBusy) { voiceRest = Date.now() + 600; return; }
     void voiceTurn(ctx, { onState: state => { if (state === 'thinking') { voiceRest = Date.now() + 4000; voiceQuiet.since = 0; } } }).then(started => { if (!started) { toggleVoiceMode(draftKey()); renderAll(); } });
   }, 400);
-  // An agent's words as they are written: Voice mode speaks them a phrase behind, without waiting for the whole reply.
   stream.addEventListener('partial', event => { try { const data = JSON.parse(event.data); speakLive(data, draftKey(), ctx.currentRunId()); showLive(data); } catch { /* a broken message is skipped */ } });
   setInterval(() => void refresh().catch(() => {}), 15000);
 }
 
-// A question card with several questions shows one at a time. Back and Next move between them; picking an answer moves on by itself.
 function answered(slide) {
   const input = slide?.querySelector('[data-type]'); if (!input) return true;
   return !input.hasAttribute('required') || String(input.value || '').trim() !== '';
@@ -1209,21 +1068,18 @@ document.addEventListener('click', event => {
   if (move > 0 && !answered(form.querySelector('.qslide.on'))) { toast(t('Pick or type an answer first.'), true); return; }
   slideTo(form, step + move);
 });
-// Answers typed or picked so far stay when the chat redraws the card.
 function remember(form) {
   if (!form?.dataset?.interaction) return;
   ui.qanswers.set(form.dataset.interaction, Object.fromEntries([...form.querySelectorAll('.qinput[name]')].map(input => [input.name, input.value])));
 }
 document.addEventListener('input', event => { if (event.target.classList?.contains('qinput')) remember(event.target.closest('form')); });
 
-// ---------- About you: a small portfolio of the person ----------
 function photoUrl() { return `/api/profile/photo?v=${encodeURIComponent(ui.profile?.photo?.updatedAt || '')}`; }
 function noteText(item) { const match = /^(.*?)\s+\((\d{4}-\d{2}-\d{2})(, may change)?\)$/.exec(item); return match ? { text: match[1], when: match[2], soft: Boolean(match[3]) } : { text: item, when: '', soft: false }; }
 function personPage() {
   const profile = ui.profile || { sections: [], projects: [], agents: [] }, name = profile.name || t('You');
   const photo = profile.photo ? `<img class="kl-photo" src="${photoUrl()}" alt="${esc(name)}">` : `<div class="kl-photo kl-initials" aria-hidden="true">${esc(initials(name))}</div>`;
   const plain = text => String(text || '').replace(/\*\*|__|`/g, '');
-  // What the agents know, one tab for each kind. The title is the heading in .rexdesk/user.md.
   const KINDS = [['explain', t('How to explain things to me'), t('Explain'), t('Format, length, detail, examples: how every agent answers you.'), t('Short answer first, then the steps as a numbered list')],
     ['likes', t('Likes'), t('Likes'), t('What works well for you.'), t('Plain words, no jargon')],
     ['dislikes', t('Dislikes'), t('Dislikes'), t('What agents should stop doing.'), t('Long walls of text')],
@@ -1248,7 +1104,6 @@ function personPage() {
     <p class="kl-file">${t`Kept in .rexdesk/user.md. Every agent reads it before it answers you.`}</p></aside>`;
   return `<div class="page kl">${brainBanner()}<div class="kl-body">${side}<div class="kl-main">${tabs}${panel}</div></div></div>`;
 }
-// A chosen picture is made small (512 px) in the page before it is saved.
 document.addEventListener('change', async event => {
   if (!event.target.matches?.('[data-photo-upload]')) return;
   const file = event.target.files?.[0]; if (!file) return;
@@ -1265,16 +1120,14 @@ document.addEventListener('click', async event => {
   try { await api('/profile/photo', { method: 'DELETE' }); await refresh({ full: true }); } catch (error) { toast(error.message, true); }
 }, true);
 
-// ---------- a file an agent opened for the person to fill in ----------
-// The file is read and saved by Rex Desk on this computer; the agent only learns that it was saved and which keys have values.
+// The agent only learns that it was saved and which keys have values.
 function isEnv(file) { return /(^|[\\/])\.env(\.[\w.-]+)?$|\.env$/i.test(file); }
 function secretKey(key) { return /key|secret|token|passw|pwd|auth|credential|private|cookie|session/i.test(key); }
 function envLine(line) { return /^(\s*(?:export\s+)?)([A-Za-z_][\w.-]*)(\s*=\s*)(.*)$/.exec(line); }
 function fileState(item) {
   let state = ui.files.get(item.id);
   if (!state && item.cloudCopy) {
-    // On another of the person's computers: only the keys the agent asked for, empty. What is typed is locked here so only the
-    // agent's computer can read it, and saved there. The rest of the file never leaves that computer.
+    // On another computer: only the keys the agent asked for, empty; what is typed is locked here and saved on the agent's computer.
     const keys = item.request?.keys || [];
     state = { loading: false, remote: true, content: keys.map(key => `${key}=`).join('\n'), mode: 'fields', shown: new Set(), keys, exists: item.request?.exists,
       error: keys.length && item.request?.lockKey ? '' : t`Open this file on the computer the agent works on to fill it in.` };
@@ -1284,7 +1137,6 @@ function fileState(item) {
     state = { loading: true, content: '', mode: isEnv(item.request?.path) ? 'fields' : 'text', shown: new Set() }; ui.files.set(item.id, state);
     api(`/interactions/${item.id}/file`).then(file => {
       let content = file.content;
-      // Keys the agent asked for that are not in the file yet are added at the end, empty, for the person to fill.
       const present = new Set(content.split('\n').map(envLine).filter(Boolean).map(match => match[2]));
       const missing = (file.keys || []).filter(key => !present.has(key));
       if (missing.length && state.mode === 'fields') content = `${content}${content && !content.endsWith('\n') ? '\n' : ''}${missing.map(key => `${key}=`).join('\n')}\n`;
@@ -1347,7 +1199,6 @@ document.addEventListener('submit', async event => {
   catch (error) { toast(error.message, true); }
 }, true);
 
-// ---------- reply to a room message: it goes to that agent without an @mention ----------
 function drawReplyBar() {
   const composer = document.querySelector('.composer-inner'); if (!composer) return;
   composer.querySelector('.replybar')?.remove();
@@ -1366,8 +1217,7 @@ document.addEventListener('click', event => {
   const jump = event.target.closest?.('[data-jump]');
   if (jump) { const target = document.querySelector(`[data-msg="${CSS.escape(jump.dataset.jump)}"]`); if (target) { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); target.classList.add('flash'); setTimeout(() => target.classList.remove('flash'), 1200); } }
 });
-// A picture or video that does not load shows "Not on this computer yet" in the chat, never a broken image; only when the
-// server says the file was deleted (Settings, Storage) does it say "File removed".
+// A missing picture shows "Not on this computer yet", never a broken image; only a server-confirmed deletion says "File removed".
 document.addEventListener('error', event => {
   const media = event.target; if (!['IMG', 'VIDEO'].includes(media?.tagName) || !media.closest('.msg .md, .sh-grid, .pin-list')) return;
   const gone = document.createElement('span'); gone.className = 'file-gone'; gone.setAttribute('role', 'img'); gone.textContent = t('Not on this computer yet');
@@ -1376,14 +1226,12 @@ document.addEventListener('error', event => {
   if (source) fetch(source, { cache: 'no-store' }).then(async answer => {
     if (answer.status !== 404) return;
     if (/This file was deleted/.test(await answer.text())) { gone.textContent = t('File removed'); return; }
-    // Why the cloud backup did not bring it (src/file-backup.js why), so it never just waits forever.
     const reason = answer.headers.get('X-Rex-Missing'), detail = decodeURIComponent(answer.headers.get('X-Rex-Missing-Detail') || '');
     const said = { off: t('Pictures and files are left out of the cloud backup'), 'not-connected': t('Cloud backup is not connected on this computer'), 'not-in-backup': t('Not in the cloud backup yet'), 'too-big': t('Too big for the cloud backup'), failed: t('Could not download it') }[reason];
     if (said) { gone.textContent = said; if (detail) gone.title = detail; }
   }).catch(() => {});
 }, true);
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && ui.reply && event.target.id === 'draft' && !ui.menu) { ui.reply = null; drawReplyBar(); } });
-// Ctrl+Up in the message box replies to the message above (again: the one before it); Ctrl+Down goes back down, past the newest stops replying.
 document.addEventListener('keydown', event => {
   if (!event.ctrlKey || !['ArrowUp', 'ArrowDown'].includes(event.key) || event.target.id !== 'draft' || ui.view.type !== 'room') return;
   const list = (ui.snap.messages || []).filter(item => item.roomId === ui.view.id && item.from.type !== 'system').sort((left, right) => left.seq - right.seq);
@@ -1397,7 +1245,6 @@ document.addEventListener('keydown', event => {
   drawReplyBar();
   const row = document.querySelector(`[data-msg="${CSS.escape(message.id)}"]`); if (row) { row.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); row.classList.add('flash'); setTimeout(() => row.classList.remove('flash'), 900); }
 });
-// Ctrl+Alt on its own (pressed and let go, with no other key) puts the cursor in the message box.
 const chord = { ctrl: false, alt: false, other: false };
 document.addEventListener('keydown', event => {
   if (event.key === 'Control') chord.ctrl = true; else if (event.key === 'Alt') chord.alt = true; else chord.other = true;
@@ -1408,7 +1255,6 @@ document.addEventListener('keyup', event => {
   if (!event.ctrlKey && !event.altKey) { chord.ctrl = chord.alt = chord.other = false; }
 }, true);
 window.addEventListener('blur', () => { chord.ctrl = chord.alt = chord.other = false; });
-// Unsend your own message in a personal chat.
 document.addEventListener('click', async event => {
   const button = event.target.closest?.('[data-unsend]'); if (!button) return;
   event.stopPropagation();
@@ -1416,7 +1262,6 @@ document.addEventListener('click', async event => {
   if (!event.shiftKey && !await askConfirm(t('Unsend this message? (Shift+click unsends without asking.)'))) return;
   try { const result = await api(`/runs/${runId}/messages/${sequence}`, { method: 'DELETE' }); toast(result.seen ? t('Unsent. The agent had already read it.') : t('Unsent before the agent read it.')); await refresh({ full: true }); } catch (error) { toast(error.message, true); }
 });
-// Unsend your own message in a group chat.
 document.addEventListener('click', async event => {
   const button = event.target.closest?.('[data-msg-delete]'); if (!button) return;
   event.stopPropagation();
@@ -1425,8 +1270,6 @@ document.addEventListener('click', async event => {
   try { await api(`/rooms/${message.roomId}/messages/${message.id}`, { method: 'DELETE' }); if (ui.reply?.id === message.id) { ui.reply = null; drawReplyBar(); } await refresh(); } catch (error) { toast(error.message, true); }
 });
 
-// ---------- a personal chat with an agent: its profile and what was shared, on the right ----------
-// The sidebar line under an agent: what it is doing and the computer it runs on (named, and whether that one is on).
 function agentWhere(agent) {
   const where = agent.device || '', state = agent.status?.state;
   if (agentStopped(agent)) return [t('Stopped'), where].filter(Boolean).join(' · ');
@@ -1434,7 +1277,6 @@ function agentWhere(agent) {
   if (state === 'offline') return t`Offline · ${where}`;
   return [t('Asleep'), where].filter(Boolean).join(' · ');
 }
-// An agent whose chat went two ways on two computers: the person picks the one every computer keeps (src/chat-split.js).
 function splitCard(run) {
   const split = (ui.snap.chatSplits || []).find(item => item.runId === run.id); if (!split) return '';
   const when = value => value ? new Date(value).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
@@ -1450,7 +1292,6 @@ function personalAgent(run) {
   if (!run.specialistId) return null;
   return (ui.snap.specialists || []).find(agent => agent.id === run.specialistId && agent.runId === run.id) || null;
 }
-// The Team tab: the tasks this agent gave to others (and got from a manager), live, with what each one needs.
 function teamOf(agentId) {
   const tasks = (ui.snap.teamTasks || []).filter(task => task.managerId === agentId || task.workerId === agentId);
   return { tasks, open: tasks.filter(task => TEAM_OPEN.has(task.state)).length, owed: tasks.some(task => task.state === 'needs-manager' && task.managerId === agentId) };
@@ -1470,7 +1311,6 @@ function teamPanel(agent, team) {
   if (!team.tasks.length) return `<div class="side-body"><div class="side-empty">${'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.8-3 3-4.6 5.5-4.6s4.7 1.6 5.5 4.6"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.8c1.5.6 2.6 1.9 3 4.2"/></svg>'}<p>${t`No team task yet. Ask ${esc(agent.name)} to hand work to your other agents, like "ask Dev to build it and QA to check it".`}</p></div></div>`;
   return `<div class="side-body tm">${open.length ? `<h3 class="tm-sec">${t`Now`}<span class="cnt">${open.length}</span></h3><ul class="tm-list">${open.map(row).join('')}</ul>` : ''}${past.length ? `<h3 class="tm-sec">${t`Finished`}<span class="cnt">${past.length}</span></h3><ul class="tm-list">${past.slice(0, 30).map(row).join('')}</ul>` : ''}</div>`;
 }
-// The Connectors tab (L105): this agent's own Telegram bot. First the connection, then (once connected) the groups it may work in.
 function connectorsPanel(agent) {
   const bot = ui.agentBots?.[agent.id];
   if (!bot) {
@@ -1509,12 +1349,10 @@ function connectorsPanel(agent) {
       <button type="button" class="btn small quiet danger cn-wide" data-action="ab-disconnect" data-agent="${id}">${t`Disconnect`}</button></section>
     ${groups}${bugBotSection(agent)}</div>`;
 }
-// A bot saved in two places is read by one of them only (src/bot-use.js): the other says which one, and that disconnecting
-// one of them is the fix. It takes over by itself once the other is gone.
+// A bot saved in two places is read by one only (src/bot-use.js); disconnecting the other is the fix, and it takes over by itself.
 const sharedState = readBy => readBy ? `<span class="cn-state"><span class="dot warn"></span>${t`Not reading`}</span>` : `<span class="cn-state"><span class="dot good"></span>${t`Connected`}</span>`;
 const readerName = readBy => readBy.kind === 'personal' ? t`your personal Telegram bot` : readBy.kind === 'bugs' ? t`the bug report bot` : readBy.name ? t`${readBy.name}'s own bot` : t`another agent's own bot`;
-// The saved token is missing or cannot be read on this computer (a broken or foreign seal), so this bot gets nothing. Pasting the
-// same bot's token fixes it and keeps the owner and groups (agent-bots.js replaceToken); another bot's token is refused.
+// Saved token missing or unreadable here (broken or foreign seal): pasting the same bot's token fixes it (agent-bots.js replaceToken).
 // refused: Telegram turned the saved token down (it was revoked or made again in @BotFather).
 const tokenWhy = why => why === 'missing' ? t`This bot's token is no longer saved on this computer, so its messages don't reach this agent.`
   : why === 'refused' ? t`Telegram turned down this bot's token. It was probably revoked or made again in @BotFather, so its messages don't reach this agent.`
@@ -1525,8 +1363,7 @@ const tokenFix = (bot, id, draft) => { const error = ui.agentBotError?.[ui.agent
   ${error ? `<p class="cn-error" id="ab-error-${id}" role="alert">${esc(error)}</p>` : ''}
   <button type="button" class="btn small primary cn-wide" data-action="ab-token" data-agent="${id}">${t`Save token`}</button>`; };
 const sharedNote = readBy => readBy ? `<p class="cn-note">${t`This bot is also saved as ${esc(readerName(readBy))}, which reads its messages. Disconnect one of them; this one takes over by itself.`}</p>` : '';
-// The bug-report bot lives in the App Agent's Connectors tab, since its approved reports become tasks for that agent. Its queue
-// of reports waiting for an OK is in Needs you.
+// The bug-report bot lives in the App Agent's Connectors tab, since approved reports become its tasks; the queue waits in Needs you.
 function bugBotSection(agent) {
   const data = ui.bugBot;
   if (!data) {
@@ -1567,7 +1404,6 @@ document.addEventListener('click', async event => {
     }
   } catch (error) { target.disabled = false; toast(error.message, true); }
 }, true);
-// Coming back to the window while the Connectors tab is open: show what changed meanwhile, and the polling carries on.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ui.chatTab === 'connectors') { ui.agentBots = {}; ui.bugBot = null; renderAll(); } });
 document.addEventListener('input', event => { if (event.target.matches?.('[data-ab-token]')) { ui.agentBotDraft = { token: event.target.value }; if (ui.agentBotError) ui.agentBotError = {}; } ui.agentBotsFor = event.target.dataset.agent || ui.agentBotsFor; });
 document.addEventListener('click', async event => {
@@ -1588,7 +1424,6 @@ The agent stops getting messages from it.`, { ok: t('Disconnect') })) set(await 
   } catch (error) { target.disabled = false; toast(error.message, true); }
 }, true);
 function personalSide(run, agent, items, shells) {
-  // Tabs, like a messenger's chat info: Profile (with what was shared in the chat), the worktrees of this chat, and the agent's Terminal.
   const trees = chatWorktrees(ui, { runId: run.id, agentId: agent.id });
   const subs = items.filter(item => item.role === 'subagent');
   const team = teamOf(agent.id);
@@ -1609,7 +1444,6 @@ function personalSide(run, agent, items, shells) {
   if (tab === 'terminal') return tabs + terminalHtml(shells, { esc, hhmm }).replace(/^<div class="side-head">[\s\S]*?<\/div>(?=<div class="tl-bar)/, '');
   const sources = (agent.taskSources || []).map(id => id === 'local' ? t('Rex Desk tasks') : (ui.snap.config?.sources || []).find(source => source.id === id)?.name).filter(Boolean);
   const rooms = (ui.snap.rooms || []).filter(room => room.members.some(member => member.id === agent.id));
-  // The Profile tab: who this is and what it is doing, what was shared, and the few things worth changing from a chat.
   const ai = aiKey(agent.provider);
   const model = agent.model ? ((ui.snap.choices?.providers?.[ai] || ui.snap.choices || {}).models || []).find(item => item.id === agent.model)?.label || agent.model : t('Default');
   const avatar = agent.remote ? avatarHtml(ctx, { name: agent.name, agent, size: 'sm' }) : `<button type="button" class="av-edit" data-action="avatar-pick" data-agent-id="${esc(agent.id)}" title="${t`Change ${esc(agent.name)}'s avatar`}" aria-label="${t`Change ${esc(agent.name)}'s avatar`}">${avatarHtml(ctx, { name: agent.name, agent, size: 'sm' })}</button>`;
@@ -1636,7 +1470,6 @@ function personalSide(run, agent, items, shells) {
     ${agent.main ? '' : earlierChats(agent)}
   </div>`;
 }
-// The Team tab: the person answers a worker's question or cancels a task, in the manager's place.
 document.addEventListener('click', async event => {
   const target = event.target.closest?.('[data-action="team-cancel"],[data-action="team-answer"]'); if (!target) return;
   event.stopPropagation();
@@ -1655,15 +1488,13 @@ document.addEventListener('click', event => {
   renderAll();
 }, true);
 
-// ---------- dictated messages ----------
-// Added to a message that came from the microphone. It reaches the agent, but the chat shows the message without it.
+// Added to a dictated message: it reaches the agent, but the chat shows the message without it.
 const VOICE_NOTE = '\n\n(Sent by voice: speech-to-text may have misheard some words, names or Khmer and Korean terms. Read it against our conversation and the topic we are on, and work out what I meant. If a word could change what you do and you are not sure, ask.)';
 function spokenText(text) { const mark = /\s*\(Sent by voice: [^)]*\)\s*$/; return mark.test(String(text || '')) ? { text: String(text).replace(mark, ''), voice: true } : { text, voice: false }; }
 document.addEventListener('input', event => { if (event.target.id === 'draft' && !event.target.value.trim()) ui.voiceDrafts?.delete(draftKey()); });
 
 function micIcon() { return `<svg class="vmic" viewBox="0 0 16 16" width="12" height="12" aria-label="${t`Sent by voice`}" role="img"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`; }
 
-// Adding and removing lines in "How your agents should talk to you".
 document.addEventListener('submit', async event => {
   const form = event.target.closest?.('[data-note-add]'); if (!form) return; event.preventDefault(); event.stopPropagation();
   const text = form.text.value.trim(); if (!text) return;
@@ -1674,8 +1505,6 @@ document.addEventListener('click', async event => {
   try { await api('/profile/notes', { method: 'DELETE', data: { kind: button.dataset.noteForget, text: button.dataset.noteText } }); await refresh({ full: true }); } catch (error) { toast(error.message, true); }
 }, true);
 
-// ---------- Claude accounts: which subscription the agents run on ----------
-// Thin line icons for the profile menu: one quiet stroke, no fill, so they read like native settings glyphs.
 const PF_ICON = {
   up: '<svg class="pf-ic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16V8M8.5 11.5L12 8l3.5 3.5"/></svg>',
   sliders: '<svg class="pf-ic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>',
@@ -1686,17 +1515,14 @@ const PF_ICON = {
   logout: '<svg class="pf-ic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-3"/><path d="M10 12H3M6 8l-4 4 4 4"/></svg>',
 };
 const PF_CHEV = '<svg class="pf-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-// Whether the AI the agents use (Claude, Codex, Gemini) is connected right now, for the dot on the AI accounts row.
 function aiConnected() {
   const name = aiKey(ui.snap?.config?.provider), list = ui.accounts?.[name], current = list?.profiles?.find(item => item.profile === list.selected) || list?.profiles?.[0];
   return Boolean(current?.loggedIn);
 }
-// The avatar: the person's real sign-in picture (Google or GitHub, cached beside the data folder so it works offline). The
-// initial is painted underneath, so if there is no picture, or it fails to load, the letter shows with nothing to fetch.
+// The person's real sign-in picture, cached beside the data folder to work offline; the initial under it shows if there is none.
 function pfAvatar(who, image, extra = '') {
   return `<span class="pf-av ${extra}" aria-hidden="true">${esc((who || '?')[0].toUpperCase())}${image ? `<img src="${esc(image)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : ''}</span>`;
 }
-// The footer: one quiet row (picture, name, plan) that opens the menu above it, plus an Upgrade button for free accounts.
 function profileFoot() {
   const account = ui.snap?.database?.account, who = account?.name || account?.email || ui.snap?.account?.email || '';
   const signedIn = Boolean(who), space = ui.snap?.database?.space, paid = space?.paid, free = Boolean(space) && !paid;
@@ -1707,7 +1533,6 @@ function profileFoot() {
   const row = `<div class="pf-row"><button type="button" class="pf-trigger" data-action="profile-toggle" aria-haspopup="menu" aria-expanded="false" title="${t`Your account and settings`}">${pfAvatar(who, image)}<span class="pf-meta"><b>${esc(name)}</b>${plan ? `<small>${esc(plan)}</small>` : ''}</span>${updateNew ? `<span class="pf-new" title="${t`Update ready`}"></span>` : ''}</button><button type="button" class="pf-rowver${updateNew ? ' new' : ''}" data-action="about-open" title="${t`About Rex Desk: version, storage and what it holds`}">${esc(version)}</button></div>`;
   return row + profileMenu({ who, image, name, plan, signedIn, free, updateNew });
 }
-// The menu above the row. Every item maps to a real action or page; nothing here is decoration.
 function profileMenu({ who, image, name, plan, signedIn, free, updateNew }) {
   const item = (attrs, icon, label, extra = '') => `<button type="button" class="pf-item" role="menuitem" ${attrs}>${icon}<span class="pf-label">${label}</span>${extra}</button>`;
   const version = ui.snap.update?.current ? `v${ui.snap.update.current}` : 'dev';
@@ -1737,13 +1562,11 @@ function closeProfileMenu() {
 function toggleProfileMenu() {
   const menu = document.getElementById('pf-menu'); if (!menu) return;
   if (menu.hidden) {
-    // Reflect the theme chosen anywhere (here or in Settings) on the segments before the menu shows.
     const pref = window.rexTheme?.preference || 'system';
     menu.querySelectorAll('.pf-seg').forEach(seg => { const on = seg.dataset.themeSet === pref; seg.classList.toggle('on', on); seg.setAttribute('aria-checked', String(on)); });
     menu.hidden = false; document.querySelector('[data-action="profile-toggle"]')?.setAttribute('aria-expanded', 'true'); menu.querySelector('[role="menuitem"]')?.focus();
   } else closeProfileMenu();
 }
-// The menu closes when the person clicks away or presses Escape, and arrow keys walk its items, like a native menu.
 document.addEventListener('pointerdown', event => { const menu = document.getElementById('pf-menu'); if (menu && !menu.hidden && !event.target.closest?.('.rail-foot')) closeProfileMenu(); }, true);
 document.addEventListener('keydown', event => {
   const menu = document.getElementById('pf-menu'); if (!menu || menu.hidden) return;
@@ -1761,41 +1584,34 @@ async function accountsDialog() {
   document.querySelector('.dialog-back.accounts')?.remove();
   const back = document.createElement('div'); back.className = 'dialog-back accounts'; document.body.append(back);
   ui.acctMsg = null;
-  // What a Sign out or Remove did, as a plain line inside the dialog: a toast sits behind the dialog and the phone sheet (L123).
+  // What a Sign out or Remove did shows as a line inside the dialog: a toast sits behind the dialog and the phone sheet.
   const say = (text, bad = false) => { ui.acctMsg = { text, bad }; };
   const NAMES = { claude: [t('Claude'), t('Claude Code'), t('Claude')], codex: [t('Codex'), t('Codex'), 'ChatGPT'], gemini: [t('Gemini'), t('Gemini'), t('Google')], openrouter: [t('OpenRouter'), t('OpenRouter'), 'OpenRouter'] };
   const tab = () => NAMES[ui.acctTab] ? ui.acctTab : aiKey(ui.snap?.config?.provider);
   const draw = () => {
     const name = tab(), [short, product, service] = NAMES[name], list = ui.accounts?.[name] || { profiles: [] }, defaultAi = aiKey(ui.snap?.config?.provider);
     const signedIn = list.profiles.filter(item => item.loggedIn), signedOut = list.profiles.filter(item => !item.loggedIn);
-    // The title is the account; the line under it says where it lives and what plan it is, without repeating the title or saying "none".
-    // Each account: a colored letter for the person, the email, its plan as a tag, and the profile folder it lives in, in plain words.
     const where = item => { const label = String(item.label || ''), folder = label.match(/\.(?:claude|codex|gemini)(?:-([\w-]+?))?(?:-profile)?$/i); return /^Orca profile/i.test(label) ? t('Orca profile') : folder ? (folder[1] ? t`${folder[1][0].toUpperCase() + folder[1].slice(1)} profile` : t('Main profile')) : label; };
     const plan = item => item.plan && item.plan !== 'none' ? `<span class="acct-plan">${esc(`${item.plan[0].toUpperCase()}${item.plan.slice(1)}`)}</span>` : '';
-    // How much of each limit the account used, and when it resets: Claude Code and Codex report it while agents work on that account.
     const resets = at => { if (!at) return ''; const date = new Date(at), today = new Date(); const time = date.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' }); return date.toDateString() === today.toDateString() ? t`resets ${time}` : t`resets ${date.toLocaleDateString(locale(), { weekday: 'short', month: 'short', day: 'numeric' })} ${time}`; };
     const LIMITS = [['five_hour', '5 hours'], ['seven_day', t('Week')], ['seven_day_opus', t('Week, Opus')], ['seven_day_sonnet', t('Week, Sonnet')]];
     const savedUsage = (provider, profile) => (ui.snap.usage || []).find(entry => entry.provider === provider && (entry.profile || '') === (profile || '')) || (ui.snap.usage || []).find(entry => entry.provider === provider && entry.id === `${provider}:${profile || 'default'}`);
     const usageHtml = (provider, profile) => {
       const saved = savedUsage(provider, profile);
-      // The known limits first, then any other one the account reports (a per-model week, like Fable), under its own label.
       const extra = Object.entries(saved?.windows || {}).filter(([key]) => !LIMITS.some(([known]) => known === key)).map(([key, value]) => [key, value.label || key.replace(/^seven_day_/, 'Week, ').replace(/_/g, ' ')]);
       const windows = [...LIMITS, ...extra].filter(([key]) => saved?.windows?.[key] && (saved.windows[key].used !== null || saved.windows[key].resetsAt));
       if (!windows.length) return `<span class="acct-usage none">${t`Usage shows after an agent works on this account.`}</span>`;
       return `<span class="acct-usage">${windows.map(([key, label]) => { const limit = saved.windows[key], used = limit.used ?? 0, passed = limit.resetsAt && limit.resetsAt < Date.now(); return `<span class="acct-limit ${used >= 90 && !passed ? 'hot' : ''}"><span class="acct-lname">${label}</span><meter min="0" max="100" low="70" high="90" optimum="0" value="${passed ? 0 : used}"></meter><span class="acct-lval">${passed ? 'reset' : `${used}%`}</span><span class="acct-lreset">${passed ? '' : esc(resets(limit.resetsAt))}</span></span>`; }).join('')}</span>`;
     };
-    // Sign out (each CLI's own sign-out) and Remove (only accounts added here; the main one stays), as quiet links at the row's end.
     const acts = (item, signed) => { const buttons = [signed ? `<button type="button" class="or-link" data-acct-signout="${esc(item.profile)}">${t`Sign out`}</button>` : '', item.removable ? `<button type="button" class="or-link bad" data-acct-remove="${esc(item.profile)}">${t`Remove`}</button>` : ''].filter(Boolean); return buttons.length ? `<span class="acct-acts">${buttons.join('')}</span>` : ''; };
-    // A folder signed in to an account another row already shows (the browser was still signed in to that account when it was
-    // added): said plainly, with Sign in again and Remove, and never offered as a separate account to use.
+    // A folder signed in to an account another row already shows (the browser was still signed in): offer Sign in again and Remove only.
     const dup = item => { const twin = item.sameAs, site = name === 'codex' ? 'chatgpt.com' : 'claude.ai';
       return `<div class="acct-row acct-dup" title="${esc(item.label)}"><span class="acct-main"><span class="acct-name"><b>${esc(item.label)}</b><span class="acct-same">${t`Same account as ${esc(twin.account || twin.label || '')}`}</span></span><small class="acct-dup-help">${t`To add a different account here, first sign out of ${site} in your browser (or pick the other email when it asks), then press Sign in again.`} ${t`Signing in with another email replaces this folder's sign-in, also for other tools that use this folder.`}</small><span class="acct-dup-act"><button type="button" class="btn small" data-acct-login="${esc(item.profile)}">${t`Sign in again`}</button>${acts(item, false)}</span></span></div>`; };
     const row = item => { if (item.sameAs) return dup(item); const who = item.account || (name === 'gemini' && item.profile ? where(item) : item.label); return `<label class="acct-row${item.profile === list.selected ? ' on' : ''}" title="${esc(item.label)}"><input type="radio" name="profile" value="${esc(item.profile)}" ${item.profile === list.selected ? 'checked' : ''}><span class="acct-main"><span class="acct-name"><b>${esc(who)}</b>${plan(item)}${item.profile === list.selected ? `<span class="acct-badge"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>${t`In use`}</span>` : `<span class="acct-use">${t`Use`}</span>`}${acts(item, true)}</span><small>${esc([item.account ? where(item) : '', item.method, savedUsage(name, item.profile)?.at ? t`as of ${new Date(savedUsage(name, item.profile).at).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })}` : ''].filter(Boolean).join(' · '))}</small>${usageHtml(name, item.profile)}</span></label>`; };
     const out = item => `<li><span class="acct-main"><b>${esc(item.account || item.label)}</b><small>${esc(item.label !== (item.account || item.label) ? item.label : t('Not signed in'))}</small></span>${acts(item, false)}<button type="button" class="btn small" data-acct-login="${esc(item.profile)}">${t`Sign in`}</button></li>`;
-    // OpenRouter has no accounts to sign in to: one API key (typed here, checked, kept encrypted, never shown again) and the model agents use.
+    // OpenRouter has no accounts: one API key (checked, kept encrypted, never shown again) and the model agents use.
     const orBody = () => {
       const key = list.profiles[0] || {}, models = ui.snap.choices?.providers?.openrouter?.models || [], chosen = ui.snap.config?.models?.openrouter || '';
-      // Laid out like a native settings page: grouped rows with the label on the left and the value on the right.
       const status = key.loggedIn ? `<span class="or-val good">${t`Key works`}</span>` : key.hasKey ? `<span class="or-val bad">${esc(key.error || t('OpenRouter did not accept the saved key.'))}</span>` : `<span class="or-val">${t`No key yet.`}</span>`;
       const use = defaultAi === name ? `<span class="or-val good">${t`In use`}</span>` : `<button type="button" class="or-link" data-acct-default="${name}" ${key.loggedIn ? '' : 'disabled'}>${t`Use`}</button>`;
       return `<p class="or-intro">${t`Agents on OpenRouter run through Claude Code with your OpenRouter key. You pay OpenRouter for what they use.`}</p>
@@ -1855,9 +1671,8 @@ async function accountsDialog() {
     const remove = event.target.closest('[data-acct-remove]');
     if (remove) {
       event.preventDefault(); const name = tab(), profile = remove.dataset.acctRemove, inUse = profile === ui.accounts?.[name]?.selected;
-      // Remove only takes the account off Rex Desk: nothing on the computer is deleted (L123).
-      // A row that is the same account as another one (or that another row matches) has no Sign out of its own, and adding it
-      // again brings it back as such a row: the texts then never point at a Sign out button.
+      // Remove only takes the account off Rex Desk: nothing on the computer is deleted.
+      // A row that duplicates another account has no Sign out of its own, so the texts never point at one.
       const rowsNow = ui.accounts?.[name]?.profiles || [], item = rowsNow.find(row => row.profile === profile);
       const twin = Boolean(item?.sameAs) || rowsNow.some(row => row.sameAs?.profile === profile), signed = Boolean(item?.loggedIn) && !item?.sameAs;
       const question = [t`Remove this account from Rex Desk?`, [inUse ? t`It is in use, so agents switch to the main account.` : '', t`Nothing on this computer is deleted: its folder, with its chats and sign-in, stays at ${profile}.`, signed ? t`To sign it out, press Sign out first.` : ''].filter(Boolean).join(' ')].join('\n\n');
@@ -1874,9 +1689,7 @@ async function accountsDialog() {
     const login = event.target.closest('[data-acct-login]'), create = event.target.closest('[data-acct-create]');
     if (login || create) {
       event.preventDefault(); const name = tab(), folder = value => String(value || '').replace(/\\/g, '/').toLowerCase(), rowOf = profile => (ui.accounts?.[name]?.profiles || []).find(item => folder(item.profile) === folder(profile));
-      // The sign-in runs in its own window, as Add account does, and nothing is signed out first. The window cannot tell the page
-      // when it ends, so the page only reports what the list shows: done when the folder's account changes (or, for Codex and
-      // Antigravity, which name no account, when it signs in). name is the tab the sign-in started on.
+      // The sign-in window cannot tell the page when it ends: done is read from the list (account changed, or signed in for Codex and Antigravity).
       const again = login ? rowOf(login.dataset.acctLogin) : null, twinRow = Boolean(again?.sameAs);
       const wasIn = Boolean(again?.loggedIn), was = again?.account || '';
       const sameNote = item => t`This folder shows the same account as another row (${item?.sameAs?.account || item?.account || ''}). To add a different account, sign out of it in your browser (or pick the other email when it asks), then press Sign in again.`;
@@ -1916,7 +1729,6 @@ async function accountsDialog() {
 document.addEventListener('click', event => { if (!event.target.closest?.('[data-action="accounts"]')) return; event.stopPropagation(); void accountsDialog(); }, true);
 void loadAccounts().then(() => { if (ui.snap) renderAll(); });
 
-// The account picked in an agent's profile panel is saved for that agent at once.
 document.addEventListener('change', async event => {
   if (event.target.id !== 'pp-profile') return;
   const run = runById(ui.view.id), agent = run && personalAgent(run); if (!agent || agent.main) return;
@@ -1930,8 +1742,6 @@ document.addEventListener('change', event => {
 // Forms inside popups are handled by their buttons; pressing Enter never reloads the page.
 document.addEventListener('submit', event => { if (event.target.closest?.('.settings-pop,.acct-dialog,.vdialog,.src-dialog')) event.preventDefault(); });
 
-// The MCP servers and skills an agent has, in its profile panel: exactly what its instructions name (one list, read by both),
-// then the skills it can find by searching.
 function toolsHtml(id) {
   const tools = ui.tools?.[id];
   if (!tools || tools.loading) { ui.tools = ui.tools || {}; if (!tools) { ui.tools[id] = { loading: true, servers: [], skills: [], more: [] }; void api(`/agents/tools?agent=${encodeURIComponent(id)}`).then(found => { ui.tools[id] = found; renderAll(); }).catch(() => {}); } return `<section class="aps-sec"><h3>${t`Tools`}</h3><p class="aps-faint">${t`Checking…`}</p></section>`; }
@@ -1939,14 +1749,12 @@ function toolsHtml(id) {
   const server = item => `<li class="${item.error ? 'tl-failed' : ''}"><b>${esc(item.name)}</b><small>${item.error ? `${t`Could not connect`} · ${esc(item.error)}` : item.tools.length ? esc(item.tools.join(', ')) : t('Its tools are listed the first time it is used.')}</small></li>`;
   const skill = item => `<li><b>${esc(item.name)}</b><small>${esc(item.description || '')}</small></li>`;
   const count = more.length ? t`${servers.length} MCP · ${skills.length} skills + ${more.length} by search` : t`${servers.length} MCP · ${skills.length} skills`;
-  // One line until opened: the lists are long, and rarely what a chat needs.
   return `<details class="aps-tools"><summary><h3>${t`Tools`}</h3><span class="aps-faint">${count}</span></summary>
     <h4 class="tl-h">${t`MCP servers`}</h4><ul class="tl-list">${servers.map(server).join('') || `<li class="muted small">${t`None.`}</li>`}</ul>
     <h4 class="tl-h">${t`Skills named in its instructions`}</h4><ul class="tl-list">${skills.map(skill).join('') || `<li class="muted small">${t`None.`}</li>`}</ul>
     ${more.length ? `<details class="tl-more"><summary>${t`${more.length} more it can find with search`}</summary><ul class="tl-list">${more.map(skill).join('')}</ul></details>` : ''}</details>`;
 }
 
-// ---------- a sign-in an agent needs: open a terminal running the command, sign in, say done ----------
 function signInCard(item) {
   const run = runById(item.runId), opened = ui.signInOpened?.has(item.id);
   if (item.request?.purpose === 'run') return `<div class="card ask scard" data-signin="${esc(item.id)}"><div class="qhead"><span class="qdot"></span>${t`Your agent needs you to run this · ${esc(runTitle(run))}`}</div>
@@ -1970,7 +1778,6 @@ document.addEventListener('click', async event => {
   } catch (error) { toast(error.message, true); }
 });
 
-// ---------- phone: the list screen's tab bar ----------
 function phone() { return window.matchMedia('(max-width:760px)').matches; }
 function phoneTabs(asks) {
   const ic = d => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -1989,7 +1796,6 @@ document.addEventListener('change', async event => {
   try { await api('/config', { method: 'PUT', data: { ...ui.snap.config, autoFree: event.target.checked } }); toast(event.target.checked ? t('Rex Desk frees memory by itself when it runs low.') : t('Automatic freeing is off.')); await refresh(); } catch (error) { toast(error.message, true); }
 });
 
-// An agent's earlier personal chats (also the ones on another computer), newest first, in its profile.
 function earlierChats(agent) {
   const runs = (ui.snap?.runs || []).filter(run => run.specialistId === agent.id && !run.roomAgent && !run.roomId && run.id !== agent.runId)
     .sort((left, right) => String(right.updatedAt || right.createdAt).localeCompare(String(left.updatedAt || left.createdAt))).slice(0, 12);
@@ -1997,9 +1803,8 @@ function earlierChats(agent) {
   return `<section class="aps-sec"><h3>${t`Earlier chats`} <span class="aps-count">${runs.length}</span></h3><ul class="tl-list">${runs.map(run => `<li><button type="button" class="link-btn" data-open="run" data-id="${esc(run.id)}"><b>${esc(runTitle(run))}</b></button><small>${esc(ago(run.updatedAt || run.createdAt))}</small></li>`).join('')}</ul></section>`;
 }
 
-// Messages on their way to an agent on another computer. One leaves the list when that computer's copy of the chat has it.
 function outboxHtml(run, shown) {
-  // The agent is on its way from another computer (L114): the message is already saved here and goes to it once it arrives.
+  // The agent is on its way from another computer: the message is saved here and goes to it once it arrives.
   const mover = personalAgent(run), moving = mover?.move?.state === 'running';
   const movingLine = moving ? `<div class="msg moving-here" role="status"><div class="send-state"><span class="spin" aria-hidden="true"></span>${esc(t('Moving the agent here…'))}</div></div>` : '';
   const waiting = ui.outbox?.get(run.id); if (!waiting?.length) return movingLine;
@@ -2010,23 +1815,19 @@ function outboxHtml(run, shown) {
   const agent = personalAgent(run), where = agent?.device || 'the other computer', off = agent?.status?.state === 'offline';
   return left.map(item => {
     const old = Date.now() - Date.parse(item.at) > 20000;
-    // An agent on this computer: "starting"; if nothing picks it up it stays shown as kept, never lost. An agent on
-    // another computer: "sending to <device>", then "still on its way" after a while.
+    // An agent here: "starting", else kept, never lost; on another computer: "sending to <device>", then "still on its way".
     const state = moving ? t('Moving the agent here…') : item.local
       ? (old ? t('Not picked up yet. Kept here; send again if needed.') : t('Starting the agent…'))
       : (!item.sent ? t('Sending…') : off ? t`Waiting for ${where} to turn on` : Date.now() - Date.parse(item.at) > 45000 ? t`Still on its way to ${where}…` : t`Sending to ${where}…`);
     return `<div class="msg mine sending${item.local && old && !moving ? ' stuck' : ''}"><div class="bubble">${(sent => sent.top + `<div class="md">${markdown(spokenText(sent.text).text)}</div>` + sent.html)(attachedFiles(item.text, esc))}<div class="send-state">${item.local && old && !moving ? '' : '<span class="spin" aria-hidden="true"></span>'}${esc(state)}</div></div></div>`;
   }).join('') + movingLine;
 }
-// While a message is on its way, the screen looks again every few seconds, so "Still on its way" shows even with no news.
 setInterval(() => { if (([...(ui.outbox?.values() || [])].some(list => list.length) || (ui.snap?.specialists || []).some(agent => agent.move?.state === 'running')) && ui.view.type === 'run') renderAll(); }, 5000);
 
-// Scrolled up through the history: a round button brings the chat back to the newest message, and says when new ones came in.
 function syncToEnd() {
   const feed = document.getElementById('feed'), button = document.getElementById('to-end'); if (!feed || !button) return;
   const far = feed.scrollHeight - feed.scrollTop - feed.clientHeight > 240;
   button.hidden = !far; button.classList.toggle('fresh', far && Boolean(ui.freshBelow));
-  // Just above the message box, however tall it is now.
   const box = document.getElementById('composer'); button.style.bottom = `${(box?.offsetHeight || 0) + 16}px`;
 }
 document.addEventListener('click', event => {
@@ -2036,7 +1837,6 @@ document.addEventListener('click', event => {
   feed.scrollTo({ top: feed.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 });
 
-// ---------- phone: the chat list like a messenger ----------
 function phIcon(name) {
   return ({
   bell: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>',
@@ -2061,7 +1861,6 @@ function phoneChats() {
     rows.push({ at: said?.at || room.createdAt || '', html: phoneRow('room', room.id, avatarHtml(ctx, { name: room.name, image: room.image, id: room.id, members: (room.members || []).map(member => member.id || member), at: room.imageAt || '', size: 'sm' }), working ? 'working' : '', room.name,
       working ? t('Someone is typing…') : said ? `${who}: ${String(said.text || '').replace(/\s+/g, ' ').slice(0, 90)}` : `${room.members.length} ${room.members.length === 1 ? 'agent' : 'agents'}`, said?.at || '', unreadFor(ui, `room:${room.id}`)) });
   }
-  // The person's groups fold above the list on a phone too (same saved fold as the computer's sidebar keys, kept on this device).
   // Clones are not chats of their own in the list: they hang under their agent as small pictures (Shadow Clone).
   const { groups, rest: ungrouped } = sortIntoGroups(ui, (snap.specialists || []).filter(agent => !agent.shadowOf)), agentRow = agent => {
     const run = runById(agent.runId), state = agent.status?.state;
@@ -2083,24 +1882,20 @@ function phoneRow(type, id, avatar, dot, name, sub, at, badge, state = '') {
 function filterChats() {
   const words = String(ui.chatFilter || '').trim().toLowerCase(), list = document.querySelector('.m-chats'); if (!list) return;
   let shown = 0;
-  // A status chip (Working, Needs you, Stopped) shows only the agents in that state.
   for (const row of list.querySelectorAll('.m-row')) { const match = (!words || row.dataset.name.includes(words)) && (!ui.agentState || row.dataset.state === ui.agentState); row.hidden = !match; if (match) shown += 1; }
   for (const group of list.querySelectorAll('.m-group')) { const head = group.querySelector('.group-head'), rows = [...group.querySelectorAll('.m-row')]; if (head) head.hidden = Boolean(words || ui.agentState) && !rows.some(row => !row.hidden); }
   const none = list.querySelector('.m-none'); if (none) none.hidden = shown > 0;
 }
 document.addEventListener('input', event => { if (event.target.id !== 'm-search') return; ui.chatFilter = event.target.value; filterChats(); });
-// A More sheet closes first when one of its items is tapped (L117): the item's own handlers run in capture and stop the click,
-// so a listener on the sheet would never hear it and Info would open behind the sheet.
+// A More item's own handlers run in capture and stop the click, so a listener on the sheet never hears it and Info would open behind.
 document.addEventListener('click', event => {
   const back = event.target.closest?.('.dialog-back.m-more-sheet'); if (!back) return;
   if (event.target === back || event.target.closest('.m-sheet-close') || event.target.closest('.m-sheet-item')) back.remove();
 }, true);
-// A chat's More on a phone (L117): the header keeps room for the name, so Handoff and Continue in Claude app sit here, with words.
 document.addEventListener('click', event => {
   if (!event.target.closest?.('[data-action="head-more"]')) return;
   event.stopPropagation();
   document.querySelector('.dialog-back.m-more-sheet')?.remove();
-  // Only what the header hid for lack of room (a phone, or a narrow chat pane on a computer) goes in the menu, each with its words.
   const hidden = action => { const button = document.querySelector(`.head-actions [data-action="${action}"]`); return button && getComputedStyle(button).display === 'none' ? button : null; };
   const app = hidden('app-on'), add = hidden('chat-to-room'), info = hidden('chat-info'), hand = hidden('handoff');
   const back = document.createElement('div'); back.className = `dialog-back m-more-sheet head-menu${matchMedia('(max-width:760px)').matches ? '' : ' head-menu-pop'}`;
@@ -2110,11 +1905,9 @@ document.addEventListener('click', event => {
     ${add ? `<button type="button" class="m-sheet-item" data-action="chat-to-room"><span class="av sm icon"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></span><span class="m-sheet-text"><span>${t('Add agents')}</span><small>${t('Start a meeting with this agent and others.')}</small></span></button>` : ''}
     ${info ? `<button type="button" class="m-sheet-item" data-action="chat-info"><span class="av sm icon"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></span><span>${t('Info')}</span></button>` : ''}
     <button type="button" class="btn m-sheet-close">${t`Close`}</button></div>`;
-  // On a computer it opens as a small menu under the button, not a sheet across the window.
   if (back.classList.contains('head-menu-pop')) { const at = event.target.closest('[data-action="head-more"]').getBoundingClientRect(), menu = back.firstElementChild; menu.style.top = `${Math.round(at.bottom + 6)}px`; menu.style.right = `${Math.max(8, Math.round(innerWidth - at.right))}px`; }
   document.body.append(back);
 }, true);
-// More: what the round buttons used to hold, in a sheet from the bottom.
 document.addEventListener('click', event => {
   if (!event.target.closest?.('[data-action="m-more"]')) return;
   event.stopPropagation();
@@ -2134,7 +1927,7 @@ document.addEventListener('click', event => {
     <button type="button" class="btn m-sheet-close">${t`Close`}</button></div>`;
   document.body.append(back);
 }, true);
-// Opens the app last, once every top-level value above is set: anything openApp() reaches (like PF_CHEV in the profile menu) must not be read before its line runs.
+// Last on purpose: openApp() reaches top-level values (like PF_CHEV in the profile menu) that must be set first.
 try { await openApp(); } catch (error) {
   app.innerHTML = `<div class="boot boot-msg boot-failed" data-retrying="1"><h2>${t`Rex Desk is unavailable`}</h2><p>${esc(error.message)}</p><p>${t`Opening it again by itself as soon as the server answers.`}</p></div>`;
   const again = async () => { try { await openApp(); } catch (failure) { const line = app.querySelector('.boot-failed p'); if (line) line.textContent = failure.message; setTimeout(again, 5000); } };

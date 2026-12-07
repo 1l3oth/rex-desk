@@ -4,8 +4,6 @@ import { McpSignIn } from '../src/mcp-signin.js';
 import * as guard from '../src/mcp-guard.js';
 import * as box from '../src/toolbox.js';
 
-// L30 review 69e39e56: a short credential must not block normal answers, every discovery request and redirect is checked
-// before it is made, and the Market shows only an address's origin.
 const b64 = text => Buffer.from(text).toString('base64');
 function memoryStore() {
   const records = new Map();
@@ -22,7 +20,6 @@ test('review 69e39e56 (1): a one-character credential never blocks a normal answ
     assert.deepEqual(Object.keys(answer.structuredContent), ['text', 'count', 'items']);
     assert.equal(answer.structuredContent.count, 17);
     assert.equal(answer.nextCursor, 'page-2');
-    // The echoes: on its own in text, base64 on its own in text, alone in an address, a field name or a number.
     assert.match(clean({ content: [{ type: 'text', text: `you sent ${secret} and ${b64(secret)}` }] }).content[0].text, /^you sent \[hidden\] and \[hidden\]$/);
     assert.throws(() => clean({ contents: [{ uri: `file:///a/${secret}`, text: 'a' }] }), /held it back/, `${secret}: in an address`);
     assert.throws(() => clean({ contents: [{ uri: `file:///a/${b64(secret)}`, text: 'a' }] }), /held it back/, `${secret}: base64 in an address`);

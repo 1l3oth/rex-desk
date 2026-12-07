@@ -1,7 +1,4 @@
 import { t } from './i18n.js';
-// The sign-in backdrop: you, as a blocky Roblox-style character, at your Rex Desk. The monitors show your issues and an
-// agent's conversation, two small bots (your agents) carry tickets from the inbox tray, and an amber sign pops up when
-// something waits for you. Built only from boxes, so nothing is downloaded.
 import * as THREE from '/vendor/three/three.module.js';
 
 const SKIN = '#f5cd30', HOODIE = '#3b7cf0', PANTS = '#2b3442', DESK = '#a0693c', DESK_TOP = '#b97b47', BASEPLATE = '#5f7f45', METAL = '#3a3f48';
@@ -17,7 +14,6 @@ const canvasTexture = (width, height, draw) => {
   draw(canvas.getContext('2d'));
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; return texture;
 };
-// A canvas drawn like a tiny Rex Desk, used as a monitor's glowing screen.
 function screen(width, height, draw) {
   const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 320;
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
@@ -50,7 +46,6 @@ function drawAgent(context, tick) {
   if (tick % 2) { context.fillStyle = '#4c8dff'; context.fillRect(16, 300, 12, 4); }
 }
 
-// You: the classic blocky avatar, sitting at the desk in a Rex Desk-blue hoodie.
 function buildAvatar() {
   const avatar = new THREE.Group(), head = new THREE.Group(); head.position.set(0, 3.55, 0);
   const face = canvasTexture(128, 128, context => {
@@ -63,7 +58,7 @@ function buildAvatar() {
   headMesh.castShadow = true; head.add(headMesh); head.add(box(1.0, 0.28, 1.0, '#2a2a2a', { y: 0.5 }));
   avatar.add(head);
   avatar.add(box(1.6, 1.6, 0.8, HOODIE, { y: 2.3 }));
-  avatar.add(box(0.7, 0.2, 0.3, '#2c64d4', { y: 2.95, z: -0.45 })); // hood
+  avatar.add(box(0.7, 0.2, 0.3, '#2c64d4', { y: 2.95, z: -0.45 }));
   const arm = side => {
     const pivot = new THREE.Group(); pivot.position.set(side * 1.05, 3.0, 0);
     const limb = box(0.6, 1.5, 0.6, HOODIE, { y: -0.6 }); limb.add(box(0.6, 0.35, 0.6, SKIN, { y: -0.82 }));
@@ -82,7 +77,6 @@ function buildDesk() {
   const desk = new THREE.Group();
   desk.add(box(5.6, 0.3, 2.6, DESK_TOP, { y: 2.2 }));
   for (const [x, z] of [[-2.55, -1.1], [2.55, -1.1], [-2.55, 1.1], [2.55, 1.1]]) desk.add(box(0.3, 2.05, 0.3, DESK, { x, y: 1.05, z }));
-  // Two monitors: your issues on the left, an agent's conversation on the right.
   const monitors = [];
   for (const [x, draw, turn] of [[-1.25, drawIssues, 0.12], [1.25, drawAgent, -0.12]]) {
     const monitor = new THREE.Group(); monitor.position.set(x, 3.45, -0.7); monitor.rotation.y = turn;
@@ -90,14 +84,13 @@ function buildDesk() {
     const display = screen(2.12, 1.28, draw); display.mesh.position.z = 0.08; monitor.add(display.mesh);
     desk.add(monitor); monitors.push({ monitor, display });
   }
-  desk.add(box(2.0, 0.08, 0.6, '#2f343c', { y: 2.39, z: 0.45 })); // keyboard
-  desk.add(box(0.35, 0.08, 0.5, '#2f343c', { x: 1.5, y: 2.39, z: 0.5 })); // mouse
+  desk.add(box(2.0, 0.08, 0.6, '#2f343c', { y: 2.39, z: 0.45 }));
+  desk.add(box(0.35, 0.08, 0.5, '#2f343c', { x: 1.5, y: 2.39, z: 0.5 }));
   const mug = box(0.35, 0.45, 0.35, '#e8e3d8', { x: -2.2, y: 2.58, z: 0.6 }); mug.add(box(0.28, 0.02, 0.28, '#5a3a22', { y: 0.22 })); desk.add(mug);
   const plant = new THREE.Group(); plant.position.set(2.35, 2.35, -0.95);
   plant.add(box(0.45, 0.4, 0.45, '#b5583a', { y: 0.2 })); plant.add(box(0.55, 0.55, 0.55, '#3f8f4a', { y: 0.65 })); plant.add(box(0.3, 0.35, 0.3, '#4ea85a', { y: 1.05 })); desk.add(plant);
   const lamp = new THREE.Group(); lamp.position.set(-2.4, 2.35, -1.0);
   lamp.add(box(0.5, 0.08, 0.5, METAL)); lamp.add(box(0.1, 1.0, 0.1, METAL, { y: 0.5 })); lamp.add(box(0.5, 0.25, 0.35, '#e5a100', { y: 1.0, z: 0.15, emissive: '#5a3e00' })); desk.add(lamp);
-  // The inbox tray of issue tickets the agents pick up; the amber one on top waits for you.
   const tray = new THREE.Group(); tray.position.set(-2.1, 2.4, -0.15); tray.add(box(0.8, 0.08, 0.6, METAL));
   for (let layer = 0; layer < 3; layer++) tray.add(box(0.62, 0.04, 0.45, layer === 2 ? '#e5a100' : '#f1f3f5', { y: 0.08 + layer * 0.05 }));
   desk.add(tray);
@@ -105,7 +98,6 @@ function buildDesk() {
   chair.add(box(1.7, 0.25, 1.6, '#30363f', { y: 1.0 })); chair.add(box(1.7, 1.9, 0.25, '#30363f', { y: 2.0, z: 0.85 })); chair.add(box(0.2, 1.0, 0.2, METAL, { y: 0.5 })); desk.add(chair);
   return { desk, monitors, tray, chair };
 }
-// An agent: a small blocky bot with a glowing visor, carrying a ticket from the tray to a monitor.
 function buildBot(color) {
   const bot = new THREE.Group();
   bot.add(box(0.55, 0.45, 0.45, '#dfe3e8'));
@@ -137,7 +129,7 @@ export function mountLoginScene(canvas) {
   const baseplate = new THREE.Mesh(new THREE.BoxGeometry(11, 0.4, 9), new THREE.MeshLambertMaterial({ map: studs }));
   baseplate.position.y = -0.2; baseplate.receiveShadow = true; scene.add(baseplate);
   const { desk, monitors, tray, chair } = buildDesk(); scene.add(desk);
-  const { avatar, head, left, right } = buildAvatar(); avatar.position.set(0, 0.35, 1.9); avatar.rotation.y = Math.PI - 0.55; scene.add(avatar); // turned a little toward you
+  const { avatar, head, left, right } = buildAvatar(); avatar.position.set(0, 0.35, 1.9); avatar.rotation.y = Math.PI - 0.55; scene.add(avatar);
   const bots = [buildBot('#4c8dff'), buildBot('#b392f0')];
   bots.forEach(({ bot }) => scene.add(bot));
   const alert = new THREE.Group();
@@ -153,9 +145,7 @@ export function mountLoginScene(canvas) {
   const resize = () => {
     const { clientWidth: width, clientHeight: height } = canvas;
     renderer.setSize(width, height, false); camera.aspect = width / Math.max(1, height);
-    // On wide screens the desk sits to the right of the sign-in card.
     wide = width > 900;
-    // On narrow screens the card sits low and the desk shows above it.
     if (wide) camera.setViewOffset(width, height, -width * 0.2, 0, width, height); else camera.setViewOffset(width, height, 0, height * 0.17, width, height);
     camera.updateProjectionMatrix();
   };
@@ -168,10 +158,8 @@ export function mountLoginScene(canvas) {
     if (now && !celebrating && now - lastFrame < 32) return;
     lastFrame = now || 0;
     timer.update(); const time = timer.getElapsed();
-    // You type, and your head turns toward the pointer.
     look.x += (pointer.y * 0.35 - look.x) * 0.06; look.y += (-pointer.x * 0.9 - look.y) * 0.06;
     head.rotation.set(look.x, look.y, 0);
-    // A 12-second routine: type at the desk, swivel around to face you and wave, then go back to work.
     const turn = Math.atan2(home.x, home.z - 1.9), working = Math.PI - 0.55;
     const cycle = reduced ? 9 : time % 12, swivel = cycle < 7 ? 0 : cycle < 8 ? cycle - 7 : cycle < 11 ? 1 : 12 - cycle;
     const eased = swivel * swivel * (3 - 2 * swivel), facing = working + (turn + Math.PI * 2 - working) * eased;
@@ -181,7 +169,6 @@ export function mountLoginScene(canvas) {
       left.rotation.set((-1.25 + Math.sin(time * 14) * 0.08) * typing - 0.15 * eased, 0, 0);
       right.rotation.set(waving ? 0 : (-1.25 + Math.sin(time * 14 + 1.7) * 0.08) * typing - 0.15 * eased, 0, waving ? Math.PI * 0.85 + Math.sin(time * 12) * 0.3 : 0);
     }
-    // Each agent flies from the inbox tray to a monitor and back, carrying a ticket on the way out.
     bots.forEach(({ bot, ticket }, index) => {
       const phase = (time * 0.18 + index * 0.5) % 1, out = phase < 0.5, t = out ? phase * 2 : (1 - phase) * 2, eased = t * t * (3 - 2 * t);
       const to = monitors[index].monitor.position.clone().add(new THREE.Vector3(index ? 1.4 : -1.4, 0.6, 0.6));
@@ -190,13 +177,12 @@ export function mountLoginScene(canvas) {
       ticket.visible = out;
     });
     tray.children.at(-1).visible = Math.sin(time * 0.6) > -0.3;
-    // Something needs you: the amber sign bobs above your head.
     alert.visible = Math.sin(time * 0.5) > -0.2; alert.position.y = 5.6 + Math.sin(time * 3) * 0.12; alert.rotation.y = time * 1.2;
     if (time - lastTick > 0.45) { lastTick = time; tick++; monitors.forEach(({ display }) => display.update(tick)); }
     if (celebrating) {
       const t = Math.min(1, (performance.now() - celebrating.start) / celebrating.duration);
       avatar.rotation.y = Math.atan2(home.x, home.z - 1.9); chair.rotation.y = avatar.rotation.y - Math.PI;
-      right.rotation.set(0, 0, Math.PI * 0.85 + Math.sin(t * Math.PI * 6) * 0.25); // turn to you and wave
+      right.rotation.set(0, 0, Math.PI * 0.85 + Math.sin(t * Math.PI * 6) * 0.25);
       if (t > 0.35) {
         const fly = (t - 0.35) / 0.65, eased = fly * fly * (3 - 2 * fly), screenAt = monitors[0].monitor.getWorldPosition(new THREE.Vector3());
         if (camera.view?.enabled) { camera.clearViewOffset(); camera.updateProjectionMatrix(); }
@@ -213,7 +199,6 @@ export function mountLoginScene(canvas) {
   frame(); run();
 
   return {
-    // After sign-in you wave, and the camera flies into your monitor as the workspace opens.
     celebrate: () => reduced ? Promise.resolve() : new Promise(done => { celebrating = { start: performance.now(), duration: 1100, done }; renderer.setAnimationLoop(frame); }),
     dispose() {
       renderer.setAnimationLoop(null); observer.disconnect(); removeEventListener('pointermove', onPointer); document.removeEventListener('visibilitychange', onVisibility); removeEventListener('focus', onVisibility); removeEventListener('blur', onVisibility);

@@ -10,7 +10,6 @@ const esc = text => String(text).replace(/[&<>"]/g, ch => `&#${ch.charCodeAt(0)}
 const key = Buffer.alloc(65, 4).toString('base64url');
 const PHONE = 'rex-webpush-phone';
 
-// A phone's browser: its saved phone id, its push subscription (which can be dropped), and session storage.
 function browser({ ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X)', permission = 'granted', subscribed = true, unsubscribe = true } = {}) {
   const saved = new Map(), session = new Map(), calls = [];
   const make = () => ({ unsubscribe: async () => { calls.push('unsubscribe'); if (unsubscribe instanceof Error) throw unsubscribe; if (unsubscribe) sub = null; return unsubscribe; }, toJSON: () => ({ endpoint: 'https://web.push.apple.com/x', keys: { p256dh: 'k', auth: 'a' } }) });
@@ -32,7 +31,6 @@ const reset = () => {
 };
 const two = [{ id: 'p1', name: 'iPhone', created: '2026-11-20T08:00:00.000Z' }, { id: 'p2', name: 'Android phone', created: '2026-11-26T08:00:00.000Z' }];
 
-// ---------- the list in Notifications settings ----------
 test('the list says what is going on while loading, empty, signed out and when it failed to load', async () => {
   reset(); const b = browser();
   let release; const slow = new Promise(resolve => { release = resolve; });
@@ -69,7 +67,6 @@ test('each phone shows its name, when it was added, This phone on the one in han
   assert.doesNotMatch(phonesHtml(esc, computer.w), /This phone/, 'a computer marks none');
 });
 
-// ---------- Remove ----------
 test('Remove shows its progress, then the real list; a failure says why and keeps the phone listed', async () => {
   reset(); const b = browser(), log = []; let phones = [...two]; const seen = [];
   const ctx = desk({ '/notices/webpush/phones': () => ({ signedIn: true, phones }), '/notices/webpush/phones/p1': () => { seen.push(phonesHtml(esc, b.w)); phones = phones.filter(p => p.id !== 'p1'); return { removed: 'p1' }; } }, log);
@@ -110,20 +107,17 @@ test('a phone removed from a computer, or pushed out by an 11th phone, shows Off
   assert.match(webPushHtml(esc, '', b.w), /This phone was removed from your phones, so it gets no notices\. Press Turn on to get them again\./);
   assert.match(webPushHtml(esc, '', b.w), /data-action="nt-wp-on"/);
   assert.equal((phonesHtml(esc, b.w).match(/nt-wp-phone"/g) || []).length, 10, 'the list shows exactly what the account has');
-  // A list that could not load does not turn a working phone off.
   reset(); const c = browser(); c.saved.set(PHONE, 'p1');
   await checkWebPush(desk({ '/notices/webpush': { signedIn: true, publicKey: key }, '/notices/webpush/phones': new TypeError('Failed to fetch') }), c.w);
   assert.equal(webPushState.name, 'on'); assert.equal(c.saved.get(PHONE), 'p1');
 });
 
-// ---------- sign-out on a phone ----------
 test('signing out removes the phone from the account and the phone stops listening', async () => {
   reset(); const b = browser(), log = []; b.saved.set(PHONE, 'p1');
   const out = await signOutPhone(desk({ '/notices/webpush/phones/p1': { removed: 'p1' } }, log).api, b.w);
   assert.deepEqual(log, ['DELETE /notices/webpush/phones/p1']);
   assert.deepEqual(out, { left: '', removed: true, stopped: true });
   assert.equal(b.subscribed(), false); assert.equal(b.saved.has(PHONE), false); assert.equal(b.session.size, 0, 'nothing left to say');
-  // A computer, or a phone that never turned this on: nothing is called.
   const none = browser({ subscribed: false }), quiet = [];
   assert.deepEqual(await signOutPhone(desk({}, quiet).api, none.w), { left: '', removed: true, stopped: true }); assert.deepEqual(quiet, []);
 });
@@ -136,11 +130,9 @@ test('offline or a failing delete: the phone still stops listening, signs out, a
     assert.match(out.left, /This phone no longer gets Rex Desk notices\. It may still be listed under your phones until the next notice clears it/);
     assert.equal(b.session.get('rex-signout-note'), out.left, 'the sign-in page says it once');
   }
-  // A desk that does not answer at all is not waited on for ever.
   reset(); const hung = browser(); hung.saved.set(PHONE, 'p1'); const started = Date.now();
   const out = await signOutPhone(() => new Promise(() => {}), hung.w);
   assert.ok(Date.now() - started < 8000); assert.equal(out.stopped, true);
-  // The desk already ended this phone's sign-in (no desk call possible), and the phone cannot stop listening.
   reset(); const stuck = browser({ unsubscribe: new Error('nope') }); stuck.saved.set(PHONE, 'p1');
   const both = await signOutPhone(null, stuck.w);
   assert.equal(both.removed, false); assert.equal(both.stopped, false);
@@ -158,7 +150,6 @@ test('every sign-out on a phone goes through signOutPhone first', async () => {
   assert.match(signin, /sessionStorage\.getItem\('rex-signout-note'\)/);
 });
 
-// ---------- the desk: list, remove and its kept list ----------
 const realKeys = () => ({ p256dh: createECDH('prime256v1').generateKeys().toString('base64url'), auth: Buffer.alloc(16, 3).toString('base64url') });
 function account(phones) {
   const calls = [];
@@ -204,7 +195,6 @@ test('after a phone is added or removed the next notice asks for the list again,
   await here.removePhone('p2');
   const after = await here.send({ source: 'c', body: 'three' });
   assert.equal(acc.calls.filter(c => c === 'GET /v1/push/phones').length, 2, 'asked again after Remove'); assert.equal(after.sent, 1);
-  // Another computer still holds a list with a phone this one removed.
   acc.phones.push({ id: 'p3', name: 'Phone', keys: realKeys() });
   const other = new WebPush({ token: () => 'k', base: 'https://api.test', fetcher: acc.fetcher, now: () => now });
   await other.list();
@@ -216,7 +206,6 @@ test('after a phone is added or removed the next notice asks for the list again,
   assert.equal(other.phones.some(p => p.id === 'p1'), false);
 });
 
-// ---------- review polish: Khmer desk messages, and no warning on a computer that never had a phone ----------
 test('the desk\'s own messages show in Khmer; messages from the account service stay as they came', async () => {
   const { useLanguage } = await import('../public/i18n.js');
   const { readFileSync } = await import('node:fs');
@@ -253,7 +242,6 @@ test('a computer shows the desk\'s sign-in warning only when the account had a p
   assert.match(webPushHtml(esc, warn, computer.w, { seen: true }), /class="small warn-text nt-wp-note">Sign in to Rex Desk to get phone notifications\./, 'had a phone and now cannot send: says so');
   reset(); webPushState.name = 'off';
   assert.match(webPushHtml(esc, 'The phone notification did not reach any phone. Rex Desk will try with the next one.', phone.w, { seen: false }), /warn-text nt-wp-note">The phone notification did not reach any phone/, 'the phone itself always shows it');
-  // The desk keeps what it saw at each look: a phone saved or listed sets it, an empty list clears it, signed out keeps it.
   const app = await createApp({ dataDirectory: temporary('wp-seen'), port: 0 });
   try {
     const acc = account([]); const push = app.desk.notifier.webPush; push.token = () => 'k'; push.base = 'https://api.test'; push.fetcher = acc.fetcher;

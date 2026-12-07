@@ -6,9 +6,6 @@ import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 import { thisComputer } from '../src/store.js';
 
-// On the phone, every page but a chat stayed on the old page until the whole /state (and then the page's own data) had
-// come over the relay: Tasks and Market took a second or more per tap. Each page now shows at once from what the page
-// already holds and fills in when the answers land. Here the desk's answers are held back, and the page must still switch.
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 
@@ -42,12 +39,11 @@ test('Tasks and Market show at once on a phone while the desk is slow to answer'
   } finally {
     await browser.close(); app.server.close(); await app.desk?.shutdown?.().catch(() => {});
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { /* the store file can still be held for a moment on Windows */ }
+    try { rmSync(dir, { recursive: true, force: true }); } catch { }
   }
 });
 
-// A :has() rule whose subject is every child (like .boot:has(h2)>*) made the browser restyle the whole page each time a
-// heading came or went anywhere, about 0.3 s per redraw on a phone. The loading screen uses a class instead.
+// A :has() rule whose subject is every child made the browser restyle the whole page on each heading change.
 test('no stylesheet has a :has(h2) rule', () => {
   const folder = new URL('../public/', import.meta.url);
   for (const name of readdirSync(folder).filter(file => file.endsWith('.css'))) assert.ok(!/:has\(\s*h2\s*\)/.test(readFileSync(new URL(name, folder), 'utf8')), name);

@@ -1,4 +1,3 @@
-// A stand-in for the Agent SDK in tests: says one thing, asks once when the prompt says so, waits for a release file, then finishes.
 import { existsSync } from 'node:fs';
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 export function query({ prompt, options }) {

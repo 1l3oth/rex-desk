@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import { McpSignIn, privateHost } from '../src/mcp-signin.js';
 import * as guard from '../src/mcp-guard.js';
 
-// L30 review 731d387d: a server-named discovery address or redirect may not reach a private or loopback destination, and a
-// short credential must not break ordinary output (a number, prose) while short ones in binary data are still withheld.
 const b64 = text => Buffer.from(text).toString('base64');
 function memoryStore() {
   const records = new Map();
@@ -40,22 +38,17 @@ test('review 731d387d (2): a short credential never blocks an ordinary number or
   // A one-letter credential is taken out only where it stands alone, never inside a word.
   assert.equal(guard.redactor(['x'])({ content: [{ type: 'text', text: 'index' }] }).content[0].text, 'index');
   assert.equal(guard.redactor(['x'])({ content: [{ type: 'text', text: 'key is x ok' }] }).content[0].text, 'key is [hidden] ok');
-  // The number that IS the credential is still held back.
   assert.throws(() => guard.redactor(['42'])({ structuredContent: { count: 42 } }), /held it back/);
 });
 
 test('review 731d387d (2): a short credential sitting in binary data makes the whole payload be withheld', () => {
-  // Bytes 0x5a 0x39 ("Z9") buried between non-text bytes: not a readable run, so the old check missed it.
   const data = Buffer.from([0xff, 0x5a, 0x39, 0x00, 0x7f]).toString('base64');
   const image = guard.redactor(['Z9'])({ content: [{ type: 'image', mimeType: 'image/png', data }] });
   assert.equal(image.content[0].type, 'text');
-  // A picture with none of the credential bytes is left exactly as it was.
   const plain = b64('a plain picture');
   assert.deepEqual(guard.redactor(['Z9'])({ content: [{ type: 'image', mimeType: 'image/png', data: plain }] }).content[0], { type: 'image', mimeType: 'image/png', data: plain });
 });
 
-// L30 review 238e5326: the DNS check uses an injected resolver so it is deterministic and tied to each request, the hex
-// canonical of IPv4-mapped IPv6 is caught, and a private HTTPS server the person set up can run its own same-origin sign-in.
 test('review 238e5326 (1): a public name the resolver maps to a private IP is refused on a discovery redirect', async () => {
   const asked = [];
   const resolver = async host => host === 'sneaky.example.test' ? [{ address: '10.0.0.5', family: 4 }] : [{ address: '93.184.216.34', family: 4 }];
@@ -89,7 +82,7 @@ test('review 238e5326 (2): a private HTTPS server the person set up runs its own
     return new Response('{}', { status: 404 });
   };
   const signIn = new McpSignIn(memoryStore(), { fetcher });
-  await signIn.start('corp', 'https://10.1.2.3/mcp').catch(() => {}); // may fail later at registration; discovery must be allowed
+  await signIn.start('corp', 'https://10.1.2.3/mcp').catch(() => {});
   assert.ok(asked.some(u => u.includes('10.1.2.3/.well-known/')), `same-origin discovery is allowed for the private server: ${asked.join(', ')}`);
   signIn.stop();
 });

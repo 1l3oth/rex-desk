@@ -5,8 +5,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 
-// The slash / @ / # menu opens above the composer box. A theme must never clip the composer box itself, or the menu is cut off.
-// This is the Cyberpunk regression (themes.css clip-path on .composer .box2). Every skin is checked.
+// A theme must never clip the composer box itself, or the slash menu is cut off (the Cyberpunk clip-path on .composer .box2).
 const SKINS = ['midnight', 'cyberpunk', 'sakura', 'gojo', 'crayon', 'forest', 'sunset'];
 
 test('the slash menu is visible and not clipped in every theme', async () => {
@@ -22,7 +21,6 @@ test('the slash menu is visible and not clipped in every theme', async () => {
     for (const skin of SKINS) {
       await page.evaluate(s => { window.rexSkin ? window.rexSkin.set(s) : (document.documentElement.dataset.skin = s); }, skin);
       await page.waitForTimeout(150);
-      // Open the slash menu the way typing does.
       await page.evaluate(() => { const box = document.getElementById('draft'); box.focus(); box.value = '/'; box.dispatchEvent(new Event('input', { bubbles: true })); });
       await page.waitForSelector('#menu .menu', { state: 'visible', timeout: 4000 });
       const check = await page.evaluate(() => {

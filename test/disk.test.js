@@ -19,7 +19,7 @@ test('a raw "no space left" write error becomes a plain message; other errors ar
 test('the low-disk warning shows once per drop, a missing folder never resets it, and it shows again after the drive had room', () => {
   const said = [], data = path.join(os.tmpdir(), 'data'), runtime = path.join(data, 'runtime');
   let left = 4 * 2 ** 30;
-  // The runtime copy is not there yet: its free space is unknown (Infinity), which must not end the warning.
+  // The free space of a missing runtime copy is unknown (Infinity), which must not end the warning.
   const watch = watchDisk([data, runtime], { notify: (title, body) => said.push({ title, body }), free: folder => folder === runtime ? Infinity : left, everyMs: 3600000 });
   assert.equal(said.length, 1); assert.match(said[0].title, /is running out of space$/); assert.match(said[0].body, /Only 4\.0 GB is free/);
   watch.check(); watch.check();

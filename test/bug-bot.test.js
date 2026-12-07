@@ -5,8 +5,6 @@ import {
   sortReport, rateCheck, RATE, findDuplicate, linkTarget, openReportsFor, MAX_MEDIA_BYTES, atLeastVersion,
 } from '../src/bug-bot.js';
 
-// A tiny in-memory store + coordinator, like test/telegram.test.js. encrypt/decrypt are identity so the connector secret
-// round-trips as JSON. A routing fetcher answers Telegram and AI calls and records every Telegram method it saw.
 function makeDesk({ aiAnswers = null, groups = [] } = {}) {
   const records = new Map(), key = (kind, id) => `${kind}:${id}`;
   const store = {
@@ -19,7 +17,6 @@ function makeDesk({ aiAnswers = null, groups = [] } = {}) {
     config: () => ({ control: { language: 'en' }, version: '0.0.115' }),
     emit: () => {}, event: () => {},
   };
-  // Save the bug-bot connector with a token, a username, and the allowed groups.
   records.set('connector:bugs', { id: 'bugs', connectorId: 'telegram-bugs', name: 'Bug bot', at: '2026-01-01' });
   records.set('secret:connector:bugs', JSON.stringify({ botToken: 'TKN', botUsername: 'rexbugbot', botId: 999, groups, reportAt: '09:00' }));
 
@@ -38,8 +35,6 @@ function makeDesk({ aiAnswers = null, groups = [] } = {}) {
   return { desk, store, calls, createdTasks };
 }
 const groupMsg = (over = {}) => ({ update_id: Math.floor(Math.random() * 1e6), message: { message_id: 10, chat: { id: -100, type: 'supergroup', title: 'Acme' }, from: { id: 42, first_name: 'Dara' }, ...over } });
-
-// ---------- pure helpers ----------
 
 test('allowed-groups: only listed groups pass', () => {
   const groups = [{ id: '-100' }, { id: '-200' }];
@@ -93,28 +88,20 @@ test('sortReport: reads the AI answers into kind + severity', () => {
   assert.equal(sortReport({}).kind, 'chat');
 });
 
-// ---------- rate limit ----------
-
 test('rateCheck: allows a burst, then blocks, then mutes a repeat spammer', () => {
   let bucket = null;
   const now = 1_000_000;
   for (let i = 0; i < RATE.max; i++) { const r = rateCheck(bucket, now); assert.equal(r.allowed, true); bucket = r.bucket; }
-  // One past the limit earns a strike and is blocked but not muted.
   let r = rateCheck(bucket, now); assert.equal(r.allowed, false); assert.equal(r.muted, false); bucket = r.bucket;
-  // Fill the window and go over again twice more to reach the mute threshold.
   for (let s = 1; s < RATE.strikesToMute; s++) {
     bucket = { ...bucket, times: Array.from({ length: RATE.max }, () => now) };
     r = rateCheck(bucket, now); bucket = r.bucket;
   }
   assert.equal(r.muted, true);
   assert.equal(r.justMuted, true);
-  // While muted, every message is blocked.
   assert.equal(rateCheck(bucket, now + 1000).allowed, false);
-  // The window resets after it passes.
   assert.equal(rateCheck(null, now).allowed, true);
 });
-
-// ---------- reply linking ----------
 
 test('linkTarget: reply-to-ack, #N, one open, several open', () => {
   const reports = [
@@ -122,15 +109,10 @@ test('linkTarget: reply-to-ack, #N, one open, several open', () => {
     { num: 6, groupId: '-100', reporterId: '42', status: 'approved', createdAt: '2026-01-03', text: 'b' },
     { num: 7, groupId: '-100', reporterId: '99', status: 'queued', createdAt: '2026-01-04', text: 'c' },
   ];
-  // Reply to the "Got it, #5" ack wins.
   assert.equal(linkTarget(reports, { groupId: '-100', reporterId: '42', text: 'more', ackReportNum: 5 }).report.num, 5);
-  // "#6" names a report the sender owns.
   assert.equal(linkTarget(reports, { groupId: '-100', reporterId: '42', text: 'also #6' }).report.num, 6);
-  // A "#7" the sender does not own does not attach; they have two open of their own, so ask which.
   assert.ok(linkTarget(reports, { groupId: '-100', reporterId: '42', text: 'about #7' }).choices.length === 2);
-  // Only one open report: attach straight to it.
   assert.equal(linkTarget([reports[0]], { groupId: '-100', reporterId: '42', text: 'more' }).report.num, 5);
-  // No open report of theirs: nothing.
   assert.deepEqual(linkTarget(reports, { groupId: '-100', reporterId: '13', text: 'hello' }), {});
 });
 
@@ -150,8 +132,6 @@ test('findDuplicate: merges the same text from the same person', () => {
   assert.equal(findDuplicate(reports, { groupId: '-1', reporterId: '99', text: 'the save button does nothing' }), null);
 });
 
-// ---------- live flows through BugBot ----------
-
 test('allowed-groups: leaves a group it was not allowed into, files nothing', async () => {
   const { desk, calls, store } = makeDesk({ groups: [] });
   const bot = new BugBot(desk, { fetcher: await mkFetcher(calls) });
@@ -161,7 +141,6 @@ test('allowed-groups: leaves a group it was not allowed into, files nothing', as
 });
 
 test('sorting: a bug is queued hidden with an ack, a feature gets a polite reply, chat is ignored', async () => {
-  // bug
   let ctx = makeDesk({ groups: [{ id: '-100' }], aiAnswers: { kind: { choice: 'bug' }, severity: { score: 4 } } });
   let bot = new BugBot(ctx.desk, { fetcher: await mkFetcher(ctx.calls) });
   await bot.handleUpdate(groupMsg({ text: '@rexbugbot the export crashes', entities: [{ type: 'mention', offset: 0, length: 10 }] }), bugBotLink(ctx.store));
@@ -171,7 +150,6 @@ test('sorting: a bug is queued hidden with an ack, a feature gets a polite reply
   assert.equal(reports[0].hidden, true);
   assert.ok(ctx.calls.find(c => c.method === 'sendMessage' && /Got it, #\d/.test(c.body.text)));
 
-  // feature
   ctx = makeDesk({ groups: [{ id: '-100' }], aiAnswers: { kind: { choice: 'feature' }, severity: { score: 1 } } });
   bot = new BugBot(ctx.desk, { fetcher: await mkFetcher(ctx.calls) });
   await bot.handleUpdate(groupMsg({ text: '@rexbugbot please add dark mode', entities: [{ type: 'mention', offset: 0, length: 10 }] }), bugBotLink(ctx.store));
@@ -179,7 +157,6 @@ test('sorting: a bug is queued hidden with an ack, a feature gets a polite reply
   assert.equal(reports[0].status, 'feature');
   assert.ok(ctx.calls.find(c => c.method === 'sendMessage' && /request #\d/i.test(c.body.text)));
 
-  // chat
   ctx = makeDesk({ groups: [{ id: '-100' }], aiAnswers: { kind: { choice: 'chat' }, severity: { score: 0 } } });
   bot = new BugBot(ctx.desk, { fetcher: await mkFetcher(ctx.calls) });
   await bot.handleUpdate(groupMsg({ text: '@rexbugbot thanks team!', entities: [{ type: 'mention', offset: 0, length: 10 }] }), bugBotLink(ctx.store));
@@ -201,7 +178,6 @@ test('sorting: small talk with a #N but no @mention files nothing and stays sile
 test('reply linking: a reply to the "Got it, #N" ack adds to that report', async () => {
   const { desk, store, calls } = makeDesk({ groups: [{ id: '-100' }] });
   const bot = new BugBot(desk, { fetcher: await mkFetcher(calls) });
-  // Seed report #5 and remember its ack message id 8001.
   store.put('bugreport', 'bug-5', { id: 'bug-5', num: 5, groupId: '-100', reporterId: '42', status: 'queued', text: 'first note', media: [], createdAt: '2026-01-02' });
   store.put('bugmsg', '8001', { id: '8001', groupId: '-100', num: 5, linkId: 'bugs' });
   await bot.handleUpdate(groupMsg({ text: 'and it also freezes', reply_to_message: { message_id: 8001 } }), bugBotLink(store));
@@ -263,7 +239,6 @@ test('starting the bug bot pins its agent id, so a rename right after an upgrade
   assert.equal(bot.status().agentId, 'app');
 });
 
-// A fetcher that records Telegram calls, shared by the live-flow tests.
 async function mkFetcher(calls) {
   return async (url, options) => {
     const body = options?.body ? JSON.parse(options.body) : {};
@@ -287,11 +262,11 @@ test('picker: a button only attaches the held text for its own reporter, group a
   const button = num => `pick:${held.id}:${num}`;
   assert.ok(held.promptId, 'the picker remembers the bot message that carries its buttons');
   const press = (data, from = 42, chatId = -100, messageId = held.promptId) => bot.handleUpdate({ callback_query: { id: 'q', data, from: { id: from }, message: { message_id: messageId, chat: { id: chatId } } } }, bugBotLink(store));
-  await press(button(1), 77); // someone else presses the button
-  await press(button(3)); // a report the picker never offered
-  await press(button(4), 42, -200); // the same reporter's report in another group
-  await press('pick:1'); // an old-style button with no picker id
-  await press(button(2), 42, -100, held.promptId + 1); // the right data, but from another message
+  await press(button(1), 77);
+  await press(button(3));
+  await press(button(4), 42, -200);
+  await press('pick:1');
+  await press(button(2), 42, -100, held.promptId + 1);
   for (const num of [1, 2, 3, 4]) assert.equal(store.get('bugreport', `bug-${num}`).adds, undefined, `#${num} untouched`);
   await press(button(2));
   assert.match(store.get('bugreport', 'bug-2').adds[0].text, /held secret detail/);
@@ -310,7 +285,6 @@ test('polling: a replaced bot token starts from offset 0 and a batch from the ol
     if (method === 'getUpdates') {
       seen.push({ token, offset: body.offset });
       if (token === 'TKN') {
-        // The old bot's batch comes back after the token was replaced: none of it may be handled or move the offset.
         await bot.connect('NEWTKN');
         return { ok: true, json: async () => ({ ok: true, result: [{ update_id: 500, message: { message_id: 1, chat: { id: -100, type: 'supergroup' }, from: { id: 42 }, text: '@rexbugbot old' } }] }) };
       }

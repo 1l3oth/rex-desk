@@ -10,7 +10,7 @@ import { temporary } from './helpers.js';
 
 const idle = () => ({ start: async () => ({ status: 'completed' }), interrupt: async () => {}, close() {} });
 const settle = () => new Promise(resolve => setTimeout(resolve, 60));
-// Runs need a repository to work in, so the fixture is a real checkout with one commit.
+// Runs need a repository, so the fixture is a real checkout with one commit.
 function gitRepo() {
   const directory = temporary('repo');
   const git = args => execFileSync('git', ['-C', directory, ...args], { stdio: 'ignore' });

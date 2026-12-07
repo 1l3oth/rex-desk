@@ -27,7 +27,6 @@ test('local models join the Claude Code model list, and only ones that can use t
   assert.ok(ids.some(id => id.startsWith('claude-')), 'Claude models stay in the list');
   assert.deepEqual(modelList(s, 'codex').filter(item => item.local), [], 'other AIs do not get local models');
 
-  // Ollama closed for a moment: its models stay listed, so agents set to one keep it.
   await new LocalAi(s, { fetcher: async () => { throw new Error('down'); } }).status();
   assert.ok(modelList(s, 'claude').some(item => item.id === 'local:ollama/qwen3:8b'));
   s.close();
@@ -103,7 +102,6 @@ test('Set up installs Ollama when it is missing, starts it, and downloads a star
   assert.deepEqual(steps, ['install', 'start', 'pull']);
   assert.ok(modelList(s, 'claude').some(item => item.id === 'local:ollama/qwen3:4b'));
 
-  // A full disk is said plainly, before a long download starts.
   pulled = false;
   const full = new LocalAi(s, { fetcher }).setup({ wait: 10, free: () => 1e9, find: () => 'ollama.exe', run: async () => true, start: () => {} });
   for (let i = 0; i < 200 && full.state === 'downloading'; i++) await new Promise(resolve => setTimeout(resolve, 25));

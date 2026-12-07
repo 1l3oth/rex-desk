@@ -4,8 +4,6 @@ import path from 'node:path';
 import { createApp } from '../src/server.js';
 import { temporary } from './helpers.js';
 
-// L454: the phone app open in front (through the relay) is not the person sitting at the computer. Only this computer's own
-// window holds phone notices back.
 async function deskWithPhone() {
   const dir = temporary('wp-presence'), memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: () => ({ async start() {}, interrupt() {}, close() {} }) });

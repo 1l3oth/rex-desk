@@ -31,7 +31,6 @@ test('a staged release is laid out like the bucket, and an installed app accepts
   for (const download of manifest.downloads) assert.ok(existsSync(path.join(out, 'releases', '0.3.0', download.name)));
   assert.deepEqual(JSON.parse(readFileSync(path.join(out, 'beta', 'latest.json'), 'utf8')), manifest);
 
-  // Serve the staged folder the way the bucket would and let the real updater take it.
   const fetcher = async url => new Response(readFileSync(path.join(out, new URL(url).pathname)));
   const data = temporary('installed');
   assert.equal(manifest.platforms['win32-x64'].url, manifest.url, 'apps up to 0.0.2 read the Windows update at the top');

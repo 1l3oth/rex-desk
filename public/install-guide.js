@@ -1,7 +1,3 @@
-// Install Rex Desk on a phone: a short animated guide that shows each tap on a small drawn phone, step by step.
-// iPhone has no install button for web apps, so it shows Share, Add to Home Screen, Add. Android Chrome gets a real
-// Install button when the browser offers one, and the menu steps when it does not.
-// It opens by itself once on a phone browser that has not installed Rex Desk, and showInstallGuide() opens it again.
 import { t } from './i18n.js';
 
 const SEEN = 'rex-install-guide-seen';
@@ -34,29 +30,22 @@ const lines = n => Array.from({ length: n }, (_, i) => `<i style="width:${[86, 6
 const page = `<div class="ig-page">${lines(5)}</div>`;
 const home = () => `<div class="ig-scene ig-home"><div class="ig-grid">${'<span></span>'.repeat(7)}<span class="ig-new">${APP}<b>Rex Desk</b></span></div></div>`;
 
-// The address the phone has open, as the drawings show it (none when there is none).
 const here = () => esc(location.host || '');
 const esc = text => String(text).replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
 const card = () => `<div class="ig-card">${APP}<div><b>Rex Desk</b>${here() ? `<small>${here()}</small>` : ''}</div></div>`;
-// A page on plain http (not this computer) cannot be installed as an app: the browser makes a shortcut, which opens in the
-// browser and needs a connection to the computer running Rex Desk.
+// Plain http (not this computer) cannot be installed as an app: the browser makes a shortcut that needs a connection to the computer.
 export const secureHere = () => window.isSecureContext !== false;
-// What the home screen icon opens. app: an installed web app (full screen). Otherwise a shortcut: on Android it opens in Chrome;
-// on an iPhone over plain http Safari decides, so only the connection is promised.
+// On an iPhone over plain http Safari decides what the icon opens, so only the connection is promised.
 const opened = (kind, secure, app) => app ? t('Open Rex Desk from your home screen. It opens full screen, like an app.')
   : kind === 'ios' ? t('Open Rex Desk from your home screen. It is a shortcut to this page and needs a connection to your computer.')
   : secure ? t('Open Rex Desk from your home screen. It is a shortcut, so it opens in Chrome.')
   : t('Open Rex Desk from your home screen. It is a shortcut to this page, so it opens in the browser and needs a connection to your computer.');
 
-// Each step: what to do, and the drawn screen. .ig-tap marks where the finger goes. alt: a second way the phone may show,
-// with a button that follows it (go: the step it jumps to; shortcut: Android's Create shortcut path).
+// alt: a second way the phone may show, with a button that follows it (go: the step it jumps to; shortcut: Android's Create shortcut path).
 // iPhone (Safari, iOS 26 and later): the compact bar hides Share behind More; the bottom and top bars show Share directly.
 // Open as Web App shows only for some pages, so it is named as "if you see it", and not drawn on plain http.
-// Android (Chrome): Install and create shortcut (Add to home screen on older Chrome) opens a choice: Install (an app that opens
-// in its own window) or Create shortcut (opens in Chrome; the only choice on plain http), then Add. Install app goes straight
-// to the Install confirmation. Checked against Chrome Help 9658361 and 15085120, and Apple's iPhone guide iphea86e5236.
-// iPhone: if Add to Home Screen is hidden, Edit Actions at the bottom of the Share list adds it; then back in the Share
-// list it is tapped.
+// Android Chrome: Install or Create shortcut (the only choice on plain http), then Add; see Chrome Help 9658361 and 15085120.
+// iPhone: if Add to Home Screen is hidden, Edit Actions at the bottom of the Share list adds it.
 const STEPS = {
   ios: secure => [
     { say: t('Tap More (•••) at the bottom of Safari. If you see Share in the bar at the bottom or top instead, tap Share, then tap I tapped Share below.'), alt: { label: t('I tapped Share'), go: 2 }, scene: `<div class="ig-scene ig-ios-more">${page}<div class="ig-bar ig-bottom">${ICONS.back}<span class="ig-url">${here()}</span><span class="ig-tap">${ICONS.more}</span></div></div>` },
@@ -85,7 +74,6 @@ const STEPS = {
   },
 };
 
-// Focus goes back where it was before the guide opened.
 let returnFocus = null;
 export function closeGuide() {
   const root = document.querySelector('.ig'); if (!root) return;
@@ -101,8 +89,7 @@ export function showInstallGuide({ kind = phoneKind() || 'ios', secure = secureH
   const state = { kind, step: 0, shortcut: false };
   const root = document.createElement('div'); root.className = 'ig'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', t('Install Rex Desk'));
   document.body.append(root);
-  // Every redraw replaces the buttons, so focus moves to the same control again when it is still there (Back stays on Back,
-  // a tab on its tab), else to Next or Done: a keyboard user never lands outside the dialog.
+  // Every redraw replaces the buttons, so focus returns to the same control, else Next or Done: it never lands outside the dialog.
   const draw = (keep = '') => {
     const steps = STEPS[state.kind](secure, state.shortcut); const step = steps[state.step]; const last = state.step === steps.length - 1;
     const quick = state.kind === 'android' && secure && offer;
@@ -118,7 +105,6 @@ export function showInstallGuide({ kind = phoneKind() || 'ios', secure = secureH
     place();
     if (keep) (root.querySelector(keep) || root.querySelector('[data-ig="next"], .ig-btns [data-ig="close"]'))?.focus({ preventScroll: true });
   };
-  // The finger starts low and travels to whatever this step taps, so it follows the drawing on any screen size.
   const place = () => requestAnimationFrame(() => {
     const phone = root.querySelector('.ig-phone'); const target = root.querySelector('.ig-tap'); const finger = root.querySelector('.ig-finger');
     if (!phone || !finger) return;
@@ -128,7 +114,6 @@ export function showInstallGuide({ kind = phoneKind() || 'ios', secure = secureH
     for (let node = target; node && node !== phone; node = node.offsetParent) { x += node.offsetLeft; y += node.offsetTop; }
     finger.style.setProperty('--x', `${x}px`); finger.style.setProperty('--y', `${y}px`);
   });
-  // Chrome's install offer can arrive while the guide is open: redraw (to show Install now) and keep focus on the same control.
   const focused = () => { const at = document.activeElement; if (!root.contains(at) || !at.dataset?.ig) return ''; return at.dataset.kind ? `[data-ig="kind"][data-kind="${at.dataset.kind}"]` : `[data-ig="${at.dataset.ig}"]`; };
   root.addEventListener('ig-offer', () => draw(focused()));
   root.addEventListener('click', async event => {
@@ -141,7 +126,6 @@ export function showInstallGuide({ kind = phoneKind() || 'ios', secure = secureH
     else if (act === 'kind') { state.kind = event.target.closest('[data-kind]').dataset.kind; state.step = 0; state.shortcut = false; draw(`[data-ig="kind"][data-kind="${state.kind}"]`); }
     else if (act === 'install' && offer) { const asked = offer; offer = null; await asked.prompt(); const { outcome } = await asked.userChoice; if (outcome === 'accepted') closeGuide(); else draw('[data-ig="next"]'); }
   });
-  // Escape closes; Tab and Shift+Tab go round the dialog's own buttons and never leave it while it is open.
   root.addEventListener('keydown', event => {
     if (event.key === 'Escape') return closeGuide();
     if (event.key !== 'Tab') return;
@@ -149,7 +133,6 @@ export function showInstallGuide({ kind = phoneKind() || 'ios', secure = secureH
     const at = items.indexOf(document.activeElement), to = event.shiftKey ? (at <= 0 ? items.length - 1 : at - 1) : (at === -1 || at === items.length - 1 ? 0 : at + 1);
     event.preventDefault(); items[to].focus({ preventScroll: true });
   });
-  // Focus that wanders outside (a click on the page behind) comes back to the dialog.
   document.addEventListener('focusin', function keep(event) {
     if (!root.isConnected || root.classList.contains('ig-out')) return document.removeEventListener('focusin', keep);
     if (!root.contains(event.target)) root.querySelector('[data-ig="next"], .ig-btns [data-ig="close"]')?.focus({ preventScroll: true });
@@ -159,9 +142,7 @@ export function showInstallGuide({ kind = phoneKind() || 'ios', secure = secureH
   return root;
 }
 
-// Once, on a phone browser where Rex Desk is not installed, after the first screen has settled. The app calls this on every
-// refresh, so one plan waits at a time; while the tour, a dialog or the New computer card (naming this computer) is open it
-// waits, and a later refresh plans it again.
+// The app calls this on every refresh, so one plan waits at a time; it waits while the tour or a dialog is open.
 let planned = false;
 export function maybeInstallGuide({ delay = 4000 } = {}) {
   if (planned || installed() || !phoneKind() || document.querySelector('[data-newpc]')) return;

@@ -2,9 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-// Pull the real transcript() out of public/chat.js and run it with small stubs.
-// The chat keeps events in arrival order, so a reply synced from another computer can sit before the
-// "chat cleared" marker in the list while being newer than it. transcript() must cut by time, not by list position.
+// The chat keeps events in arrival order, so transcript() must cut by time, not by list position.
 function loadTranscript(showEarlier = {}) {
   const source = readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8');
   const start = source.indexOf('function transcript(all, runId');
@@ -18,7 +16,6 @@ const order = items => items.map(item => item.text).filter(Boolean);
 
 test('a reply newer than the clear still shows even when it sits before the marker in list order', () => {
   const transcript = loadTranscript();
-  // List order (arrival order): an old reply, a newer manager reply, the clear marker, then my message.
   const all = [
     { kind: 'agent-text', text: 'old reply before the clear', createdAt: '2026-01-01T00:00:00.000Z' },
     { kind: 'agent-text', text: 'manager reply after the clear', createdAt: '2026-01-01T00:10:00.000Z' },

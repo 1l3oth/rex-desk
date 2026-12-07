@@ -17,13 +17,11 @@ test('Storage lists Rex Desk folders with sizes, deletes files (and their cloud 
   const uploads = store.media('uploads'), artifacts = store.media('artifacts');
   const agent = desk.specialists.create({ name: 'Dara', purpose: 'Tests storage.' }), runId = 'run-1';
   store.put('run', runId, { id: runId, specialistId: agent.id, createdAt: new Date().toISOString() });
-  // Two copies of one file (a duplicate), an old screenshot and a new one, three backups, and two app copies.
   write(path.join(uploads, 'a', 'notes.txt'), 50000, 10); write(path.join(uploads, 'b', 'notes.txt'), 50000, 1);
   const shot = write(path.join(artifacts, runId, 'old-shot.png'), 300000, 90); write(path.join(artifacts, runId, 'new-shot.png'), 200000, 2);
   store.put('artifact', 'a1', { id: 'a1', runId, file: 'old-shot.png', type: 'image/png' });
   for (const [name, age] of [['b1.sqlite', 90], ['b2.sqlite', 60], ['b3.sqlite', 40]]) write(path.join(store.directory, 'backups', name), 10000, age);
   write(path.join(store.directory, 'runtime', '0.0.86', 'app.js'), 70000); write(path.join(store.directory, 'runtime', '0.0.87', 'app.js'), 80000);
-  // Raw agent output: two hidden records from 40 days ago and one today, and a chat message from 40 days ago.
   for (const visible of [false, false, false, true]) store.event(runId, visible ? 'human-message' : 'agent-raw', { text: 'x'.repeat(20000) }, visible);
   store.db.prepare("UPDATE events SET created_at = ? WHERE sequence IN (SELECT sequence FROM events ORDER BY sequence LIMIT 2) OR kind = 'human-message'").run(old(40).toISOString());
 
@@ -31,7 +29,6 @@ test('Storage lists Rex Desk folders with sizes, deletes files (and their cloud 
   assert.ok(usage.kinds.find(kind => kind.id === 'raw').bytes >= 60000, 'raw agent output is counted');
   assert.equal(usage.places.find(place => place.id === 'uploads').bytes, 100000);
   assert.equal(usage.places.find(place => place.id === 'artifacts').bytes, 500000);
-  // The browser: folders with their totals, the agent a file belongs to, and the app copy agents use now is locked.
   const top = await desk.storage.list('artifacts');
   assert.deepEqual(top.items.map(item => [item.name, item.size, item.owner?.name]), [[runId, 500000, 'Dara']]);
   assert.equal((await desk.storage.list('runtime')).items.find(item => item.name === '0.0.87').locked, true);
@@ -40,7 +37,6 @@ test('Storage lists Rex Desk folders with sizes, deletes files (and their cloud 
   assert.throws(() => desk.storage.remove([{ place: 'runtime', path: '0.0.87' }]), /stays/);
   assert.throws(() => desk.storage.remove([{ place: 'uploads', path: '' }]), /whole Rex Desk folder/);
   assert.equal((await desk.storage.search('shot')).length, 2);
-  // The page itself opens without hashing: duplicates wait for Find duplicates.
   const page = await desk.storage.summary();
   assert.equal(page.suggestions.find(item => item.id === 'duplicates').bytes, null);
   assert.equal((await desk.storage.summary({ findDuplicates: true })).suggestions.find(item => item.id === 'duplicates').bytes, 50000);
@@ -49,12 +45,10 @@ test('Storage lists Rex Desk folders with sizes, deletes files (and their cloud 
   assert.equal(ids['old-media'].bytes, 300000); assert.equal(ids.duplicates.bytes, 50000); assert.equal(ids['old-backups'].bytes, 20000); assert.equal(ids['old-copies'].bytes, 70000);
   assert.equal(ids['raw-output'].count, 2);
 
-  // Deleting a folder frees its size, and the cloud copy goes too.
   const gone = desk.storage.remove([{ place: 'uploads', path: 'b' }]);
   assert.deepEqual(gone, { freed: 50000, removed: 1 });
   assert.ok(queued.some(([sql, args]) => /DELETE FROM rex_files/.test(sql) && args[1] === 'data/uploads/b/%'));
   assert.ok(forgotten.includes('data/uploads/b/'));
-  // Clean-ups.
   assert.equal((await desk.storage.clean('old-media')).freed >= 300000, true); assert.equal(existsSync(shot), false);
   assert.equal(store.get('artifact', 'a1'), undefined, 'the deleted screenshot is no longer listed as evidence');
   await desk.storage.clean('old-backups'); assert.deepEqual((await desk.storage.list('backups')).items.map(item => item.name), ['b3.sqlite']);
@@ -94,9 +88,7 @@ test('Storage counts in a worker thread, so the desk keeps answering while a big
   assert.equal(page.usage.places.find(place => place.id === 'uploads').bytes, 600 * 2048);
   assert.ok(page.usage.kinds.find(kind => kind.id === 'raw').bytes >= 300 * 40000);
   assert.ok(worst < 250, `the desk's thread stayed free (longest pause ${worst} ms)`);
-  // A second look comes back at once from the count just made.
   const started = Date.now(); await desk.storage.summary({ wait: false }); assert.ok(Date.now() - started < 50);
-  // After a restart the page opens with the count kept on disk, and counts again behind it.
   const again = new Desk(store, { root: temporary('root'), memoryDirectory: temporary('memory') });
   const reopened = await again.storage.summary({ wait: false });
   assert.equal(reopened.usage.places.find(place => place.id === 'uploads').bytes, 600 * 2048);
@@ -113,7 +105,6 @@ test('Keep chat history deletes older messages here and in the cloud, on its own
   store.put('task', 't1', { id: 't1', local: true, title: 'Old task', status: 'todo', createdAt: old(400).toISOString() });
   store.put('pin', 'p1', { id: 'p1', chat: `agent:${agent.id}`, kind: 'link', url: 'https://example.com', pinnedAt: old(400).toISOString() });
   for (const [text, age] of [['very old', 400], ['old', 100], ['new', 2]]) { store.event('run-h', 'human-message', { text }, true); store.db.prepare('UPDATE events SET created_at = ? WHERE sequence = (SELECT MAX(sequence) FROM events)').run(old(age).toISOString()); }
-  // Run and approval history is not chat: it stays however old it is.
   for (const kind of ['approval', 'verification-result', 'phase']) { store.event('run-h', kind, { text: kind }, false); store.db.prepare('UPDATE events SET created_at = ? WHERE sequence = (SELECT MAX(sequence) FROM events)').run(old(400).toISOString()); }
   assert.equal(desk.storage.historyDays(), 0, 'Forever by default');
   assert.equal(desk.storage.historyTick(), null, 'Forever deletes nothing');
@@ -123,7 +114,6 @@ test('Keep chat history deletes older messages here and in the cloud, on its own
   assert.deepEqual(store.events('run-h', { visible: true }).map(event => event.text), ['old', 'new']);
   assert.match(queued.at(-2)[0], /DELETE FROM rex_events WHERE workspace=\? AND created_at < \?/);
   assert.match(queued.at(-1)[0], /DELETE FROM rex_chat WHERE workspace=\? AND created_at < \?/, 'the shared agent chats in the cloud go too');
-  // Later, by the timer: a shorter setting deletes more, at most once every 6 hours.
   store.saveConfig({ ...store.config(), keepHistory: 90 });
   assert.equal(desk.storage.historyTick(Date.now()).removed, 1);
   assert.deepEqual(store.events('run-h', { visible: true }).map(event => event.text), ['new']);

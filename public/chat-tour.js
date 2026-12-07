@@ -3,15 +3,13 @@ import { t, languagePicker } from './i18n.js';
 import { loadTourAi, tourAiHtml, tourAiClick } from '/chat-tour-ai.js';
 import { SOCIAL } from '/social-icons.js';
 import { firstRunHtml, firstRunClick, firstRunSubmit, firstRunResume } from '/chat-firstrun.js';
-// Where Rex Desk keeps things (shown in Settings, Folders and in the setup tour), and the setup tour a new person gets.
 const ROWS = [
   ['data', t('Rex Desk data'), t('Chats, tasks, settings and saved keys.'), 'restart'],
-  // The AI memory stays in the home folder (~/.rexdesk): every account on this computer and every agent reads the same one.
+  // Home folder on purpose: every account and agent on this computer reads the same AI memory.
   ['memory', t('AI memory'), t('What agents know about you and your projects. Every agent and every account on this computer reads it, so it stays in your home folder.'), 'fixed'],
   ['files', t('Files from agents'), t('Screenshots, recordings and files you attach.'), 'now'],
 ];
 
-// One line icon per kind of folder (16px, 2px stroke, like the rest of the app).
 const svg = body => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const ICONS = {
   data: svg('<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v6.5c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V5.5"/><path d="M4.5 12v6.5c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V12"/>'),
@@ -19,7 +17,6 @@ const ICONS = {
   files: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.7"/><path d="m20.5 16-4.5-4.5-8.5 8"/>'),
 };
 const FOLDER = svg('<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/>').replace('width="18" height="18"', 'width="14" height="14"');
-// A path breaks at its folder separators, not inside a folder name.
 const pathHtml = (esc, value) => esc(value).replace(/([\\/])/g, '$1<wbr>');
 
 export async function loadFolders({ api }, state) { state.folders = await api('/folders').catch(error => ({ error: error.message })); return state.folders; }
@@ -36,7 +33,6 @@ export function foldersHtml({ esc }, state) {
     <div class="st-folder-actions"><button type="button" class="btn small quiet" data-fd-open="${kind}">${t`Open`}</button>${when === 'fixed' ? '' : `<button type="button" class="btn small" data-fd-change="${kind}" data-fd-when="${when}" title="${t`Copies everything to a folder you pick, then uses it. The old folder stays as a backup.`}">${t`Move…`}</button>`}</div></div>`).join('')}</div>`;
 }
 
-// Clicks on the folder rows. Returns true when it handled the click.
 export async function folderClick(ctx, state, target, draw) {
   const { api, toast } = ctx;
   const open = target.closest('[data-fd-open]');
@@ -51,18 +47,13 @@ export async function folderClick(ctx, state, target, draw) {
   if (!await askConfirm(t`Move ${label.toLowerCase()} to ${picked.path}?\n\nRex Desk restarts, copies everything there, and opens again in a few seconds. The old folder stays as a backup you can delete later.${note}`)) return true;
   await api('/folders/move', { method: 'POST', data: { kind, to: picked.path, restart: true } });
   document.body.insertAdjacentHTML('beforeend', `<div class="dialog-back tour-wait"><div class="tour-card"><h2>${t`Moving your folder`}</h2><p>${t`Rex Desk is restarting. This page opens again by itself.`}</p></div></div>`);
-  // Wait for the old server to go away, then for the new one to answer.
   await new Promise(resolve => setTimeout(resolve, 3000));
   for (let i = 0; i < 120; i++) { try { if ((await fetch('/api/folders', { cache: 'no-store' })).status < 500) break; } catch { /* still restarting */ } await new Promise(resolve => setTimeout(resolve, 1000)); }
   location.reload(); return true;
 }
 
-// The setup tour. It opens by itself for a new person (no project yet, never finished), and from Settings, General.
 const TOUR_STEPS = ['welcome', 'about', 'ai', 'folders', 'project', 'done'];
-// A new person gets the short one, which ends at "Connect your AI": it cannot be skipped, and once an AI is signed in Rex
-// Agent opens and sets up projects and agents through the chat.
 const FIRST_STEPS = ['welcome', 'about', 'connect'];
-// The two welcome questions (both can be skipped): an age range, and where the person heard about Rex Desk.
 // [what is sent, what is shown]: the answer stays English whatever language the person reads.
 const AGES = [['Under 18', t('Under 18')], ['18 to 24', t('18 to 24')], ['25 to 34', t('25 to 34')], ['35 to 44', t('35 to 44')], ['45 to 54', t('45 to 54')], ['55 or older', t('55 or older')], ['Prefer not to say', t('Prefer not to say')]];
 const HEARD = ['tiktok', 'youtube', 'facebook', 'instagram', 'x', 'linkedin', 'reddit', 'github', 'telegram', 'discord', 'threads', 'friend', 'search', 'other'];
@@ -72,7 +63,6 @@ const OTHER_ICON = {
   other: '<circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/>',
 };
 const HEARD_NAME = { friend: t('A friend or colleague'), search: t('A search engine'), other: t('Somewhere else') };
-// The two questions, used by the tour and by the small popup that asks again.
 function aboutHtml(esc, survey) {
   const icon = id => { const brand = SOCIAL[id]; return `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">${brand ? brand.svg || `<path d="${brand.path}" fill="${brand.color}"/>` : OTHER_ICON[id]}</svg>`; };
   return `<h2>${t`A little about you`}</h2><p>${t`Two quick questions so we can make Rex Desk better for people like you. Skip them if you like.`}</p>
@@ -86,14 +76,12 @@ function readSurvey(back, survey) {
   survey.other = back.querySelector('[data-tour-other]')?.value.trim() ?? survey.other;
 }
 const answered = survey => Boolean(survey.age || survey.heard.length);
-// Ticking "Somewhere else" shows a box for where.
 function showOtherBox(back, event) {
   if (event.target.name !== 'tour-heard' || event.target.value !== 'other') return;
   const box = back.querySelector('[data-tour-other]'); box.hidden = !event.target.checked; if (event.target.checked) box.focus();
 }
 
-// An account that still owes an answer for the current round gets only the two questions, in a small popup. Asked when the
-// window opens and after a sign-in (the desk raises surveyStamp), never on top of the tour.
+// Asked when the window opens and after a sign-in (surveyStamp), never on top of the tour.
 let surveyAsked = null;
 export async function checkSurvey(ctx) {
   const { ui, api } = ctx, stamp = ui.snap?.surveyStamp;
@@ -121,11 +109,11 @@ function showSurvey({ esc, api, toast }, round) {
   document.body.append(back);
 }
 
-// Set once the tour is finished here: a refresh already on its way still carries the old settings and would open it again.
+// Set once the tour is finished: a refresh already on its way carries old settings and would reopen it.
 let tourFinished = false;
 export function maybeStartTour(ctx) {
   const config = ctx.ui.snap?.config;
-  // REX_DEV_SKIP_SETUP=1 on a dev copy (src/dev-setup.js): no setup, only a quiet note so nobody takes it for a real state.
+  // REX_DEV_SKIP_SETUP=1 on a dev copy (src/dev-setup.js): no setup, only a quiet note.
   if (ctx.ui.snap?.devSkipSetup) { devSkipNote(); return; }
   if (!config || tourFinished || config.tourDismissed || (config.repositories || []).length || document.querySelector('.tour-back')) return;
   startTour(ctx, { firstRun: true });

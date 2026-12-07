@@ -7,7 +7,6 @@ import { LocalRunner, LIGHT_TOOLS, withoutRepeats } from '../src/local-runner.js
 import { temporary } from './helpers.js';
 
 test('Local AI light mode: a short instruction, the key Rex Desk tools, a real tool call and a streamed reply', async () => {
-  // A pretend Ollama: the first call asks for desk_specialists, the second answers from what it returned.
   const asked = [];
   const ollama = http.createServer((request, response) => {
     let body = ''; request.on('data', chunk => { body += chunk; }); request.on('end', () => {
@@ -33,13 +32,10 @@ test('Local AI light mode: a short instruction, the key Rex Desk tools, a real t
     assert.equal(turn.lastPersonMessage, 'Which agents do I have?');
     const events = [];
     const runner = new LocalRunner({ ...turn, run: app.store.get('run', 'rex'), mcpUrl: `${app.address}/mcp`, token: app.desk.scopeToken('rex'), event: (kind, data) => events.push([kind, data]), inbox: () => '',
-      // What Rex Desk hands every runner: the person's question cards. Talking to the model must never open one.
       ask: async request => { throw new Error(`A question card was opened: ${JSON.stringify(request).slice(0, 80)}`); } });
-    // A turn arrives wrapped in Rex Desk's lessons and instructions: the person's own message is sent instead.
     await runner.start(`Lessons you learned from the person (follow them):\n- Keep it short.\n\n${'x'.repeat(200)}\n\nWhich agents do I have?`);
     assert.equal(asked[0].model, 'qwen3:1.7b'); assert.equal(asked[0].options.num_ctx, 12288); assert.equal(asked[0].think, false);
     assert.equal(asked[0].messages.at(-1).content, 'Which agents do I have?');
-    // What Rex Desk holds right now sits next to the question, where a small model reads it, not only at the top.
     assert.equal(asked[0].messages.at(-2).role, 'system'); assert.match(asked[0].messages.at(-2).content, /Rex Desk right now[\s\S]*ReelHome/);
     assert.deepEqual(asked[0].tools.map(tool => tool.function.name).sort(), LIGHT_TOOLS.filter(name => asked[0].tools.some(tool => tool.function.name === name)).sort());
     assert.ok(asked[0].tools.length >= 8 && asked[0].tools.length <= LIGHT_TOOLS.length, 'only the key Rex Desk tools');

@@ -3,13 +3,9 @@ import { t, locale } from './i18n.js';
 import { avatarHtml } from './chat-rooms.js';
 import { readOtherReply } from './chat-speak.js';
 import { webPushHtml, checkWebPush, turnOnWebPush, testWebPush, webPushState, phonesHtml, loadPhones, removePhone, webPushList, hidePhoneCard } from './chat-webpush.js';
-// Notifications: everything agents said or asked while you were elsewhere, newest first, with unread counts on each chat.
-// A new one pops up at the bottom right with a sound (both can be turned off), and you can open it or answer it from there.
-// The settings decide what counts, how it reaches you, and when Rex Desk stays quiet.
 const KIND = { work: [t('Done'), 'reply'], ask: [t('Needs you'), 'ask'], reply: [t('Replied'), 'reply'], room: [t('Group chat'), 'room'], mention: [t('To you'), 'ask'], failed: [t('Stopped'), 'failed'] };
 const TONES = [['chime', t('Chime')], ['soft', t('Soft')], ['pop', t('Pop')], ['bell', t('Bell')]];
 
-// The key of the chat on screen, the same key the server gives each notification.
 export function noticeKey(view) {
   if (view.type === 'main') return 'main:';
   if (view.type === 'room' || view.type === 'run') return `${view.type}:${view.id}`;
@@ -20,7 +16,6 @@ export const unreadFor = (ui, key) => ui.snap?.notices?.byKey?.[key] || 0;
 const when = at => { const minutes = Math.round((Date.now() - Date.parse(at)) / 60000); return minutes < 1 ? t('now') : minutes < 60 ? t`${minutes} min` : minutes < 1440 ? t`${Math.round(minutes / 60)} h` : new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric' }); };
 const who = item => item.from || String(item.title || '').replace(/ (replied|stopped|in .*|asked you.*)$/, '').replace(/^(Needs your (OK|answer) · )/, '') || t('Rex Desk');
 
-// ---------- sounds, made in the page (no files) ----------
 let audio = null;
 export function playTone(tone = 'chime', kind = 'reply', volume = 0.6) {
   try {
@@ -44,15 +39,13 @@ function playNotes(tone, kind, volume) {
   } catch { /* no sound on this device */ }
 }
 
-// Browsers and the desktop window keep page sound locked until the person clicks or types once: unlock it on that first
-// gesture, so a later Needs you chime is heard even if nothing has played yet.
+// Page sound stays locked until the first click or key: unlock then so a later chime is heard.
 if (typeof window !== 'undefined') {
   const unlock = () => { try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') void audio.resume().catch(() => {}); } catch { /* no sound */ } };
   window.addEventListener('pointerdown', unlock, { once: true, capture: true });
   window.addEventListener('keydown', unlock, { once: true, capture: true });
 }
 
-// ---------- the list, a dropdown under the bell ----------
 function noticeListHtml(ctx) {
   const { ui, esc } = ctx, data = ui.snap?.notices || { recent: [], unread: 0, prefs: {} }, prefs = data.prefs || {};
   const filter = ui.noticeFilter === 'unread' ? 'unread' : 'all', list = data.recent.filter(item => filter === 'all' || !item.read);
@@ -66,11 +59,9 @@ function noticeListHtml(ctx) {
     ${list.length ? `<ul class="nt-list">${list.map(row).join('')}</ul>` : `<div class="nt-empty"><b>${filter === 'unread' ? t('All caught up') : t('Nothing yet')}</b><small>${t`When an agent replies, asks you something or stops, it shows here.`}</small></div>`}`;
 }
 let pane = null, paneHtml = '';
-// A phone-sized screen: pop-ups sit at the top and desktop-only settings are left out.
 const onPhone = () => Boolean(window.matchMedia?.('(max-width:760px)').matches);
 function placePane() {
   if (!pane) return;
-  // The bell that shows: the window bar's on the desktop app, where the sidebar's is hidden.
   const bell = [...document.querySelectorAll('.tile[data-action="nt-panel"]')].find(item => item.getClientRects().length), box = bell?.getBoundingClientRect(), narrow = window.innerWidth < 640;
   // Under the window bar's bell, right-aligned; otherwise beside the list, level with the bell row, never past the bottom.
   if (bell?.closest('.win-bar') && !narrow) { pane.style.left = `${Math.round(Math.max(8, box.right - pane.offsetWidth))}px`; pane.style.top = `${Math.round(box.bottom + 8)}px`; return; }
@@ -86,7 +77,6 @@ function drawPane(ctx) {
 export function closeNoticePane() { pane?.remove(); pane = null; paneHtml = ''; document.querySelector('.tile[data-action="nt-panel"]')?.classList.remove('active'); }
 export function toggleNoticePane(ctx) {
   if (pane) return closeNoticePane();
-  // The list shows everything the pop-ups said, so open pop-ups go away instead of sitting over it.
   document.querySelector('.nt-stack')?.replaceChildren();
   pane = document.createElement('div'); pane.className = 'nt-pane'; pane.setAttribute('role', 'dialog'); pane.setAttribute('aria-label', t('Notifications'));
   document.body.append(pane); drawPane(ctx); document.querySelector('.tile[data-action="nt-panel"]')?.classList.add('active');
@@ -96,7 +86,6 @@ document.addEventListener('mousedown', event => { if (pane && !event.target.clos
 document.addEventListener('keydown', event => { if (pane && event.key === 'Escape') closeNoticePane(); });
 window.addEventListener('resize', placePane);
 
-// ---------- the notification settings (a tab in Settings) ----------
 export function noticeSettingsHtml(ctx) {
   const { ui, esc } = ctx, data = ui.snap.notices || { recent: [], unread: 0, mutes: [], prefs: {} }, prefs = data.prefs || {}, mutes = new Set(data.mutes || []);
   const chats = [{ key: 'main:', name: t('Rex Agent') }, ...(ui.snap.rooms || []).map(room => ({ key: `room:${room.id}`, name: room.name, sub: t('Group chat') })),
@@ -104,7 +93,6 @@ export function noticeSettingsHtml(ctx) {
   const toggle = (name, on, label, help = '') => `<label class="nt-switch"><input type="checkbox" data-nt-pref="${name}" ${on ? 'checked' : ''}><span class="nt-track" aria-hidden="true"></span><span class="nt-lbl"><b>${label}</b>${help ? `<small>${help}</small>` : ''}</span></label>`;
   const select = (name, value, options) => `<select data-nt-pref="${name}">${options.map(([key, label]) => `<option value="${key}" ${String(value) === String(key) ? 'selected' : ''}>${label}</option>`).join('')}</select>`;
   const kinds = prefs.kinds || {}, quiet = prefs.quiet || {}, dnd = prefs.dndUntil && prefs.dndUntil > Date.now();
-  // Phone pushes through the ntfy app: subscribe once to this computer's private topic.
   const push = prefs.push || {};
   if (!ui.pushQr && !ui.pushQrLoading && push.topic) { ui.pushQrLoading = true; ctx.api('/notices/push-qr').then(result => { ui.pushQr = result; ui.pushQrLoading = false; window.__rexNoticeSettingsRedraw?.(); }).catch(() => { ui.pushQrLoading = false; }); }
   // Phone notifications are turned on from the phone itself (chat-webpush.js); ntfy stays under Other ways.
@@ -158,10 +146,8 @@ async function savePref(ctx, name, value) {
   const [group, key] = name.split('.'), data = key ? { [group]: { [key]: value } } : { [group]: value };
   try { await ctx.api('/notices/prefs', { method: 'POST', data }); await ctx.refresh(); } catch (error) { ctx.toast(error.message, true); }
 }
-// One way to a notice's screen, for a click in the list or on a pop-up, and for a click on the desktop notification (the
-// desktop app calls window.__rexOpenLink with what the notification named). It only ever moves to a screen.
+// A click on the desktop notification calls window.__rexOpenLink with what it named; it only ever moves to a screen.
 async function goTo(ctx, type, id = '') {
-  // A test notification points at the list itself.
   if (type === 'notices') { if (!pane) toggleNoticePane(ctx); await ctx.refresh(); return; }
   closeNoticePane(); ctx.open(type, id);
 }
@@ -216,7 +202,6 @@ document.addEventListener('change', event => {
   if (name === 'tone' || name === 'volume') { const prefs = window.__rexCtx.ui.snap.notices?.prefs || {}; playTone(name === 'tone' ? value : prefs.tone, 'reply', name === 'volume' ? value : prefs.volume ?? 0.6); }
 });
 
-// ---------- the pop-ups, stacked at the bottom right ----------
 let seen = null;
 function stack() { let box = document.querySelector('.nt-stack'); if (!box) { box = document.createElement('div'); box.className = 'nt-stack'; box.setAttribute('aria-live', 'polite'); document.body.append(box); } return box; }
 function popUp(ctx, item, more) {
@@ -275,8 +260,7 @@ export function watchNotices(ctx) {
   const unseen = recent.filter(item => !seen.has(item.id));
   const fresh = unseen.filter(item => item.alert && !item.read && item.key !== key && !looking.has(item.key));
   for (const item of recent) seen.add(item.id);
-  // Reply out loud: a finished reply from an agent's personal chat that is not open is read too, with its name. The open
-  // chat reads its own (chat-speak.js), group chats are not read, and a muted chat stays quiet. Oldest first.
+  // A finished reply from an unopened personal chat is read too; the open chat reads its own (chat-speak.js).
   if (!embedded) {
     const mutes = ui.snap?.notices?.mutes || [];
     for (const item of [...unseen].reverse()) if (item.kind === 'reply' && ['run', 'main'].includes(item.target?.type) && item.key !== key && !looking.has(item.key) && !mutes.includes(item.key)) readOther(ctx, item);

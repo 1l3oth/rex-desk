@@ -6,13 +6,11 @@ import { createMcp } from '../src/mcp.js';
 import { waitFromReply } from '../src/waits.js';
 import { temporary } from './helpers.js';
 
-// L432: an agent that ends its turn on "CI is still running, I'll report back" is woken by Rex Desk when the run ends.
 const waitFor = async (check, what = 'it') => { for (let attempt = 0; attempt < 400; attempt++) { if (check()) return; await new Promise(resolve => setTimeout(resolve, 20)); } throw new Error(`timed out waiting for ${what}`); };
 const RUN = '47505979805';
 
 function setup(turn) {
   const store = new Store(temporary('waits')), prompts = [];
-  // The fake GitHub: the run stays in progress until the test finishes it.
   const ci = { status: 'in_progress', conclusion: '' };
   let desk = null;
   desk = new Desk(store, { root: temporary('waits-root'), memoryDirectory: temporary('waits-memory'), waitCheck: async ({ id }) => ({ ...ci, workflowName: 'CI', displayTitle: `run ${id}`, url: `https://github.com/octo/app/actions/runs/${id}` }),

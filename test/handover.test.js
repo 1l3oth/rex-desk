@@ -8,7 +8,6 @@ import { saveWork, pickUp } from '../src/handover.js';
 import { temporary } from './helpers.js';
 
 const sha = text => createHash('sha256').update(text).digest('hex');
-// A shared repository, the clone on the computer the agent leaves (with the agent's own worktree), and the clone it moves to.
 async function setup() {
   const origin = temporary('ho-origin'), seed = temporary('ho-seed');
   await git(origin, ['init', '--bare', '-b', 'master']);
@@ -32,7 +31,6 @@ test('before an agent moves, its unsaved work becomes a WIP commit on its own br
   assert.equal(await git(worktree, ['status', '--porcelain']), '', 'nothing left uncommitted');
   assert.match(await git(worktree, ['log', '-1', '--format=%s']), /^WIP: Desky moves to Work/);
   assert.equal(await git(home, ['rev-parse', '--abbrev-ref', 'HEAD']), 'master', 'the shared folder was not touched');
-  // On the other computer: unpacked into a worktree of the agent's own, on the same branch, with every change.
   const directory = path.join(temporary('ho-there'), 'desky-cart');
   const picked = await pickUp({ project: work, branch: saved.branch, head: saved.head, bundle: saved.bundle, directory });
   assert.equal(picked.branch, 'rex/desky/cart'); assert.equal(picked.head, saved.head);
@@ -40,7 +38,6 @@ test('before an agent moves, its unsaved work becomes a WIP commit on its own br
   assert.equal(await git(work, ['rev-parse', '--abbrev-ref', 'HEAD']), 'master', 'the folder there was not switched either');
 });
 
-// No worktree of its own: someone else's changes in the shared folder never block the move and stay exactly as they were.
 test('an agent with no worktree and no changes of its own moves, and the others\' changes in the shared folder stay untouched', async () => {
   const { home } = await setup();
   writeFileSync(path.join(home, 'app.txt'), 'changed by someone\n'); writeFileSync(path.join(home, 'theirs.txt'), 'their new file\n');
@@ -75,7 +72,6 @@ test('a file travels only when it is byte for byte what the agent left; anything
   const { home } = await setup();
   writeFileSync(path.join(home, 'theirs.txt'), 'their commit\n'); await git(home, ['add', 'theirs.txt']); await git(home, ['commit', '-qm', 'someone else, not pushed']);
   writeFileSync(path.join(home, 'mine.txt'), 'written by Desky\n');
-  // Desky left shared.txt as "Desky\n"; someone changed it after, so it no longer matches and stays whole.
   writeFileSync(path.join(home, 'shared.txt'), 'Desky\nsomeone else\n');
   const saved = await saveWork({ worktree: '', project: home, agentName: 'Desky', ownFiles: [
     { file: path.join(home, 'mine.txt'), sha: sha('written by Desky\n') }, { file: path.join(home, 'shared.txt'), sha: sha('Desky\n') }] });
@@ -84,18 +80,15 @@ test('a file travels only when it is byte for byte what the agent left; anything
   assert.deepEqual((await git(home, ['diff', '--name-only', 'origin/master', saved.head])).split('\n'), ['mine.txt'], 'the commit sits on origin/master, without the unpushed commit');
   assert.equal(await git(home, ['show', `${saved.head}:mine.txt`]), 'written by Desky', 'the committed bytes are the ones checked');
   assert.equal(saved.base, await git(home, ['rev-parse', 'origin/master']));
-  // No recorded hash (an edit whose result never came back): it stays too.
   const unknown = await saveWork({ worktree: '', project: home, agentName: 'Desky', ownFiles: [{ file: path.join(home, 'mine.txt'), sha: '' }] });
   assert.equal(unknown.nothing, true); assert.deepEqual(unknown.mixed, ['mine.txt']);
 });
 
 test('work is never committed on master or a release branch: the move stops with a reason and nothing is committed', async () => {
   const { home, worktree } = await setup();
-  // Its worktree on a protected branch (master, main, release/...) with changes.
   await git(worktree, ['checkout', '-q', '-B', 'release/2.0', 'origin/master']); writeFileSync(path.join(worktree, 'app.txt'), 'on a release branch\n');
   await assert.rejects(saveWork({ worktree, project: home, agentName: 'Desky' }), /on release\/2\.0, where work is never committed/);
   assert.match(await git(worktree, ['status', '--porcelain']), /app\.txt/);
-  // A clean shared folder and no worktree: nothing to save, the move may go on.
   await git(home, ['checkout', '-q', '--', 'app.txt']);
   assert.deepEqual(await saveWork({ worktree: '', project: home, agentName: 'Desky' }), { nothing: true });
 });

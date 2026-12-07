@@ -1,5 +1,3 @@
-// The physics of the knowledge graph, away from the screen's thread: every node pushes its neighbours away, every link
-// pulls like a spring, and everything is drawn gently toward the middle. Positions go back to the page as one array.
 let count = 0, x, y, vx, vy, mass, pinned, links = new Uint32Array(0), heat = 1, running = false, timer = 0;
 const CELL = 80, REPEL = 1500, SPRING = 0.05, REST = 34, CENTER = 0.022, DAMP = 0.8;
 
@@ -7,13 +5,12 @@ function start(data) {
   count = data.count; links = data.links;
   x = new Float32Array(count); y = new Float32Array(count); vx = new Float32Array(count); vy = new Float32Array(count);
   mass = data.mass; pinned = new Uint8Array(count);
-  // Start on a spiral around the middle, so the first seconds open like a flower instead of an explosion.
+  // Golden-angle spiral start so the first seconds open like a flower, not an explosion.
   for (let i = 0; i < count; i++) { const angle = i * 2.399963, radius = 9 * Math.sqrt(i); x[i] = Math.cos(angle) * radius; y[i] = Math.sin(angle) * radius; }
   heat = 1; if (!running) { running = true; loop(); }
 }
 
 function step() {
-  // Neighbours only: nodes are sorted into a grid, and a node is pushed by those in its own and the eight cells around it.
   const grid = new Map();
   for (let i = 0; i < count; i++) { const key = (Math.floor(x[i] / CELL) * 73856093) ^ (Math.floor(y[i] / CELL) * 19349663); let cell = grid.get(key); if (!cell) grid.set(key, cell = []); cell.push(i); }
   for (let i = 0; i < count; i++) {
@@ -42,7 +39,6 @@ function step() {
     const speed = Math.hypot(vx[i], vy[i]); if (speed > 40) { vx[i] *= 40 / speed; vy[i] *= 40 / speed; }
     x[i] += vx[i]; y[i] += vy[i];
   }
-  // It cools down to a slow drift and never fully freezes: the graph keeps breathing.
   heat = Math.max(0.035, heat * 0.992);
 }
 

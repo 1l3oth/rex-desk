@@ -8,7 +8,6 @@ const shown = html => /<input type="hidden" id="[^"]+"\s+(?:name="[^"]*"\s+)?val
 const accounts = [{ value: '', label: 'Same as everyone' }, { value: 'work', label: 'Work account' }, { value: 'home', label: 'Home account' }];
 
 test('an Account picked on one agent does not show on another agent, either way round', () => {
-  // A pick on agent A lands in the page-wide picks; agent B must still show its own saved account.
   const ui = { picks: { 'pp-profile': 'work', 'sp-profile': 'work' } }, ctx = { ui, esc };
   for (const id of ['pp-profile', 'sp-profile']) {
     assert.equal(shown(pickerHtml(ctx, { id, remember: false, value: 'home', items: accounts })), 'home', `${id}: B keeps its own account`);
@@ -16,7 +15,6 @@ test('an Account picked on one agent does not show on another agent, either way 
   }
   ui.picks['pp-profile'] = '';
   assert.equal(shown(pickerHtml(ctx, { id: 'pp-profile', remember: false, value: 'work', items: accounts })), 'work', 'Same as everyone picked on A does not show on B');
-  // The old way, for the record: a remembered pick beat the saved value.
   assert.equal(shown(pickerHtml(ctx, { id: 'sp-profile', value: 'home', items: accounts })), 'work');
 });
 

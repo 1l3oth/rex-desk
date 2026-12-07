@@ -1,8 +1,5 @@
 import { t } from './i18n.js';
 import { skeletonHtml } from './chat-skeleton.js';
-// "Choose your AI", in the welcome tour and in Settings, AI accounts: every AI Rex Desk can run agents on, as one list. Each row says in plain
-// words what it needs, whether it is ready on this computer, and has one button to get it ready. Picking a ready row
-// makes it the AI for new agents.
 import { aiLogo } from '/ai-logos.js';
 const AIS = [
   { id: 'claude', name: t('Claude Code'), needs: t('Needs a Claude plan (Pro or Max).'), best: t('Best for most people'), service: t('Claude') },
@@ -19,13 +16,11 @@ export async function loadTourAi({ ui, api }, state, refreshStatus = true) {
   state.ai = { loaded: true, local };
 }
 
-// What one AI looks like right now: ready or not, and who is signed in.
 function statusOf(ui, state, ai) {
   if (ai.id === 'local') {
     const servers = state.ai?.local?.servers || [], ollama = servers.find(item => item.id === 'ollama');
     const models = servers.filter(item => item.running).flatMap(item => item.models || []).filter(model => model.tools).length;
     if (models) return { ready: true, text: models === 1 ? t`${models} model ready` : t`${models} models ready` };
-    // Set up is working: say which step it is on, and how far a download is.
     const job = (state.ai?.local?.pulls || []).find(item => item.setup);
     if (job?.state === 'downloading') return { ready: false, busy: true, text: `${job.status}${job.total ? `: ${Math.floor((job.completed / job.total) * 100)}%` : ''}…` };
     if (job?.state === 'failed') return { ready: false, failed: true, text: job.error };
@@ -33,7 +28,6 @@ function statusOf(ui, state, ai) {
   }
   const list = ui.accounts?.[ai.id], current = list?.profiles?.find(item => item.profile === list.selected && item.loggedIn) || list?.profiles?.find(item => item.loggedIn);
   if (current) return { ready: true, text: current.account ? t`Signed in as ${current.account}` : t('Signed in') };
-  // Not on this computer at all: one button installs it and then opens the sign-in.
   const installed = (list?.profiles || []).some(item => item.installed !== false) && Boolean(list?.profiles?.length);
   return installed ? { ready: false, text: t('On this computer, not signed in yet') } : { ready: false, missing: true, text: t('Not on this computer yet. Set up installs it, then you sign in.') };
 }
@@ -42,7 +36,6 @@ export function tourAiHtml(ctx, state) {
   if (!state.ai?.loaded) return `<h2>${t`Choose your AI`}</h2><p>${t`Checking which AI is ready on this computer…`}</p>`;
   return `<h2>${t`Choose your AI`}</h2><p>${t`Your agents need an AI to think with. Pick one you already pay for, or the free one. You can add more later in Settings.`}</p>${aiListHtml(ctx, state)}`;
 }
-// The list itself: one row per AI.
 export function aiListHtml({ ui, esc }, state) {
   if (!state.ai?.loaded) return skeletonHtml(3);
   const chosen = ui.snap.config?.provider || 'claude', anyReady = AIS.some(ai => statusOf(ui, state, ai).ready);
@@ -62,7 +55,6 @@ export function aiListHtml({ ui, esc }, state) {
     ${anyReady ? '' : `<p class="muted">${t`Nothing to install yourself. Press Set up or Sign in on one: Rex Desk installs what is missing, then opens the sign-in in your browser.`}</p>`}`;
 }
 
-// Returns true when the click belonged to this step.
 export async function tourAiClick(ctx, state, target, draw, alive = () => Boolean(document.querySelector('.tour-back'))) {
   const { ui, api, toast, refresh } = ctx;
   const use = target.closest('[data-tai-use]');
@@ -74,7 +66,6 @@ export async function tourAiClick(ctx, state, target, draw, alive = () => Boolea
   if (target.closest('[data-tai-setup]')) {
     await api('/local-ai/setup', { method: 'POST', data: {} });
     await loadTourAi(ctx, state, false); draw();
-    // Follow the steps (install, start, download) until it is ready or stops with a reason.
     while (alive()) {
       await new Promise(resolve => setTimeout(resolve, 2000));
       await loadTourAi(ctx, state, false);
@@ -97,7 +88,6 @@ export async function tourAiClick(ctx, state, target, draw, alive = () => Boolea
     await loadTourAi(ctx, state);
     if (ready()) {
       state.aiWaiting = '';
-      // The first AI that gets ready becomes the one agents use.
       const others = AIS.filter(item => item.id !== id && item.id !== 'local').some(item => statusOf(ui, state, item).ready);
       if (!others && ui.snap.config?.provider !== id) { ui.snap.config = await api('/config', { method: 'PUT', data: { ...ui.snap.config, provider: id } }); void refresh(); }
       toast(t`Signed in. ${ai.name} is ready.`);

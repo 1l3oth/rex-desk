@@ -9,7 +9,6 @@ import { temporary } from './helpers.js';
 
 const pin = bytes => ({ url: 'https://example.invalid/file', size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
 
-// A pinned uv archive made here, and a stand-in wheel.
 function files() {
   const source = temporary('reach-src'), out = temporary('reach-pkg'), name = process.platform === 'win32' ? 'uv.exe' : 'uv';
   mkdirSync(path.join(source, 'uv-pkg')); writeFileSync(path.join(source, 'uv-pkg', name), 'uv');

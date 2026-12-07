@@ -5,9 +5,6 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 
-// Gemini and Local AI show their own choices under the message box, never Claude Code's: Gemini lists agy's modes and
-// thinking levels, Local AI (a model talked to directly) has no effort or mode at all. What is picked goes out with the
-// message. Sends are caught in the browser, so no AI runs.
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 
 test('Gemini and Local AI pickers show their own options and send the ones picked', async () => {
@@ -55,13 +52,12 @@ test('Gemini and Local AI pickers show their own options and send the ones picke
     const local = await send('Hello');
     assert.deepEqual([local?.provider, local?.model, local?.effort, local?.permissionMode], ['claude', 'local:ollama/llama3.2:3b', undefined, undefined], 'no Claude effort or mode goes out with it');
 
-    // Switching the same chat to Claude Code brings its effort and mode pickers back.
     await choose('opt-provider', 'Claude Code');
     assert.equal(await page.locator('.composer [data-pick="opt-mode"] .pick2-btn').count(), 1);
     assert.equal(await page.locator('.composer [data-pick="opt-effort"] .pick2-btn').count(), 1);
   } finally {
     await browser.close(); await app.close?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ }
+    try { rmSync(dir, { recursive: true, force: true }); } catch { }
   }
 });

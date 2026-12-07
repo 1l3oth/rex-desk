@@ -25,7 +25,6 @@ test('after a cancelled step the agent is told once to run it again, and past tw
   assert.match(cancelNote(3), /3 times/);
 });
 
-// A stand-in for the Agent SDK: replays the given messages and remembers what it was asked.
 const fakeSdk = (messages, seen) => ({ query: ({ prompt, options }) => { seen.prompt = prompt; seen.options = options; return Object.assign((async function* replay() { for (const message of messages) yield message; })(), { interrupt: async () => {}, close: () => {} }); } });
 const cancelWords = "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed.";
 

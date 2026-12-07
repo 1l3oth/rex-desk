@@ -6,9 +6,7 @@ import { webkit } from 'playwright';
 import { createApp } from '../src/server.js';
 import { webkitTurn } from './webkit-turn.js';
 
-// The small circle of the phone island may look tiny, but a finger needs at least 44 by 44 px: invisible padding around it adds
-// that without changing its size, its place or the page. And a desktop pinch zoom must not move the island, while a phone
-// keyboard that pans the page still does. ISLAND_SHOT_DIR saves screenshots.
+// ISLAND_SHOT_DIR saves screenshots.
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36';
@@ -25,13 +23,13 @@ async function withApp(run) {
   app.store.event('chat', 'human-message', { text: 'Fix the phone chat' }, true);
   app.store.event('chat', 'agent-text', { text: 'Looking at it now.' }, true);
   app.desk.progress = () => [0, 1].map(index => ({ taskId: `t${index}`, number: index + 1, title: index ? 'Write the guide' : 'Fix login', agentId: 'main', runId: 'chat', stepId: 'build', round: 1, activity: { verb: 'Editing', at }, changedAt: 'build', playbook: { steps: STEPS } }));
-  // The browser starts inside try: when it cannot start (CI once had no WebKit), the app still closes and the file exits instead of hanging.
+  // The browser starts inside try: CI once had no WebKit, and the file must still exit instead of hanging.
   let browser, release;
   try { release = await webkitTurn(); browser = await webkit.launch(); await run({ browser, base: `http://127.0.0.1:${app.server.address().port}` }); }
   finally {
     await browser?.close().catch(() => {}); await app.close?.(); release?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ }
+    try { rmSync(dir, { recursive: true, force: true }); } catch { }
   }
 }
 
@@ -49,7 +47,6 @@ async function open(browser, base, { width, height, sat = 0, standalone = false,
   return page;
 }
 
-// With no status bar area the closed island is a thin line: its whole 8 px strip, from edge to edge, takes the tap.
 test('the edge line takes a tap anywhere along it, opens the card and leaves the page as it was', { timeout: 600000 }, async () => {
   await withApp(async ({ browser, base }) => {
     for (const shape of [{ name: 'android', width: 360, height: 800, agent: ANDROID }, { name: 'iphone-safari-tab', width: 393, height: 750 }]) {

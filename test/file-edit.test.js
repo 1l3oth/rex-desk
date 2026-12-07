@@ -45,7 +45,6 @@ test('a file asked for on one computer is filled in on another: the keys travel 
   await new Promise(resolve => setImmediate(resolve));
   const pending = store.list('interaction').find(item => item.kind === 'file' && item.state === 'pending');
   assert.match(pending.request.lockKey, /BEGIN PUBLIC KEY/);
-  // The other computer sees the question in the shared chat copy and answers it there.
   const copy = { id: 'r2', node: 'other', agentId: 'a1', asks: [pending] };
   let sent; desk.peers.answerAsk = (_copy, id, answer) => { sent = { id, answer }; return { queued: true }; };
   assert.throws(() => desk.peers.sealFileAnswer(copy, pending.id, { STRIPE_SECRET_KEY: ' ' }), /at least one value/);

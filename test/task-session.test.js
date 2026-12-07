@@ -33,7 +33,6 @@ test('a chat session reads its one open task; two open tasks in one chat read as
   const a = await desk.localTasks.create({ title: 'One', project: 'shop' });
   store.put('task', a.id, { ...store.get('task', a.id), chatWork: { agentId: dev.id, at: now() } });
   assert.equal(desk.sessionTask(run), a.id);
-  // A second open task marked as the same agent's chat work: no clear one, so none, and no signal can cross.
   const b = await desk.localTasks.create({ title: 'Two', project: 'shop' });
   store.put('task', b.id, { ...store.get('task', b.id), chatWork: { agentId: dev.id, at: now() } });
   assert.equal(desk.sessionTask(run), '');
@@ -62,7 +61,6 @@ test('a room session and the same agent chat are read apart', async () => {
   store.put('task', task.id, { ...store.get('task', task.id), roomWork: { agentId: dev.id, roomId: 'room-1', at: now() }, team: [dev.id] });
   assert.equal(desk.sessionTask(room), task.id, 'the room session is on it');
   assert.equal(desk.sessionTask(chat), '', 'the personal chat is not');
-  // A different room session of the same agent is also not on it.
   assert.equal(desk.sessionTask(roomRun(store, dev.id, 'room-2')), '');
 });
 
@@ -74,7 +72,6 @@ test('a separate worker run is on its own task, and none once it is done; and th
   store.put('task', task.id, { ...store.get('task', task.id), chatWork: { agentId: 'someone', at: now() } });
   assert.equal(desk.sessionTask(run), task.id);
   await desk.shutdown?.(); store.close();
-  // Reopen the data folder: the run and task records persist, so the session reads the same current task.
   const store2 = new Store(dataDir), desk2 = new Desk(store2, { root: temporary('root2'), memoryDirectory: temporary('memory2') });
   try {
     assert.equal(desk2.sessionTask(run), task.id, 'survives a restart');
@@ -92,8 +89,7 @@ test('a queued team task becomes the worker current task only when it starts; tw
     await waitFor(() => store.get('run', rex.id).state === 'finished', 'the first turn');
     const one = await desk.localTasks.create({ title: 'Login', project: 'shop' });
     const two = await desk.localTasks.create({ title: 'README', project: 'shop' });
-    // startNext starts the first and queues the second (one at a time). The current task is set synchronously as the first
-    // starts, before its turn runs, so we can read it right away.
+    // The current task is set synchronously as the first starts, before its turn runs, so it can be read right away.
     await desk.team.delegate(rex.id, { agent: 'Dev', task: 'Fix the login page.', title: 'Login', deskTaskId: one.id });
     const second = await desk.team.delegate(rex.id, { agent: 'Dev', task: 'Update the README.', title: 'README', deskTaskId: two.id });
     assert.equal(second.state, 'queued', 'one at a time');

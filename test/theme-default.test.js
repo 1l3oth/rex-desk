@@ -11,7 +11,6 @@ import { createApp } from '../src/server.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const themeSource = readFileSync(path.join(here, '..', 'public', 'theme.js'), 'utf8');
 
-// A fresh install's data folder does not exist yet; an existing install's does.
 const freshDir = () => path.join(mkdtempSync(path.join(os.tmpdir(), 'rex-desk-fresh-')), 'brand-new');
 const existingDir = () => mkdtempSync(path.join(os.tmpdir(), 'rex-desk-existing-'));
 
@@ -38,7 +37,7 @@ test('an existing install is never flagged new, with or without saved data', asy
   } finally { await app.close(); }
 });
 
-// theme.js runs in the browser: it reads the <html data-rex-new> attribute (from the server) and a saved choice from localStorage.
+// theme.js reads the <html data-rex-new> attribute and a saved choice from localStorage.
 function runTheme({ rexNew, saved }) {
   const store = new Map(); if (saved) store.set('rex-desk-skin', saved);
   const root = { dataset: {}, classList: { add() {} } };

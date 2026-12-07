@@ -55,12 +55,10 @@ test('the island track marks one clear current step, checks the done ones, and d
   assert.match(known, /pbt-step done" data-done="1"/, 'steps behind the current one are checked as done');
   assert.equal((known.match(/pbt-step /g) || []).length, steps.length, 'a known track draws every step');
 
-  // Unknown step, not the Playbook-page overview: one plain "Working" and NO row of empty dots.
   const unknown = renderTrack(book, {}, esc);
   assert.match(unknown, /pbt-working">Working/, 'it says Working in plain words');
   assert.doesNotMatch(unknown, /pbt-step /, 'and draws no step dots at all');
 
-  // The Playbook-page overview (definition mode) still lists every step, quietly, with nothing current.
   const overview = renderTrack(book, { definition: true }, esc);
   assert.equal((overview.match(/pbt-step /g) || []).length, steps.length);
   assert.doesNotMatch(overview, /aria-current|pbt-working/, 'the overview highlights nothing and shows no Working label');

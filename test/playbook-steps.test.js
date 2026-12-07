@@ -17,7 +17,7 @@ function setup() {
 
 test('a task moves forward through steps, keeping its place, round and a history of moves', async () => {
   const { desk } = setup();
-  const steps = desk.memory.playbook('shop').steps; // code track: Plan, Find cause, Build, Review, Your OK, Ship
+  const steps = desk.memory.playbook('shop').steps;
   const task = await desk.localTasks.create({ title: 'Fix the login', project: 'shop' });
   assert.deepEqual(desk.localTasks.taskStep(task, steps), { id: '', name: '', index: -1, total: steps.length, round: 0, found: false });
   const plan = steps[0].id, build = steps[2].id;
@@ -41,7 +41,6 @@ test('a rejected review goes back to the same step with round 2, never a new row
   assert.equal(back.step, build);
   assert.equal(back.stepRound, 2);
   assert.equal(desk.localTasks.taskStep(back, steps).round, 2);
-  // Re-affirming the step it is already on is a no-op: no extra history, round not bumped.
   const same = desk.localTasks.moveStep(back.id, build, { steps });
   assert.equal(same.stepRound, 2);
   assert.equal(same.stepHistory.length, back.stepHistory.length);
@@ -52,17 +51,14 @@ test('an unknown or removed step reads as none; a renamed step keeps its place',
   const steps = desk.memory.playbook('shop').steps, build = steps[2].id;
   const task = await desk.localTasks.create({ title: 'Fix the login', project: 'shop' });
   desk.localTasks.moveStep(task.id, build, { steps });
-  // Moving to an id that is not in the playbook sets none, never a guess.
   const none = desk.localTasks.moveStep(task.id, 'not-a-step', { steps });
   assert.equal(none.step, '');
   assert.equal(none.stepRound, 0);
-  // Put it back on Build, then rename Build in the playbook: the task keeps its place by id.
   const onBuild = desk.localTasks.moveStep(task.id, build, { steps });
   const renamed = desk.memory.setPlaybook('shop', steps.map(step => step.id === build ? { ...step, name: 'Make the change' } : step)).steps;
   const resolved = desk.localTasks.taskStep(onBuild, renamed);
   assert.equal(resolved.found, true);
   assert.equal(resolved.name, 'Make the change');
-  // A step dropped from the playbook reads as none.
   const shorter = renamed.filter(step => step.id !== build);
   assert.equal(desk.localTasks.taskStep(onBuild, shorter).found, false);
 });
@@ -83,13 +79,10 @@ test('parent loops and blocker loops are refused with a plain message', async ()
   const { desk } = setup();
   const a = await desk.localTasks.create({ title: 'A', project: 'shop' });
   const b = await desk.localTasks.create({ title: 'B', parentTaskId: a.id });
-  // A under B under A: setting A's parent to B closes the loop.
   assert.throws(() => desk.localTasks.update(a.id, { parentTaskId: b.id }), /loop/);
   const c = await desk.localTasks.create({ title: 'C', project: 'shop' });
   const d = await desk.localTasks.create({ title: 'D', blockedBy: [c.id] });
-  // C waits on D and D already waits on C.
   assert.throws(() => desk.localTasks.update(c.id, { blockedBy: [d.id] }), /loop/);
-  // A task still cannot block or parent itself.
   assert.throws(() => desk.localTasks.update(a.id, { parentTaskId: a.id }), /its own parent/);
   assert.throws(() => desk.localTasks.update(a.id, { blockedBy: [a.id] }), /loop/);
 });

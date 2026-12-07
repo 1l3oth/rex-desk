@@ -4,9 +4,7 @@ import http from 'node:http';
 import { createHash } from 'node:crypto';
 import { McpSignIn } from '../src/mcp-signin.js';
 
-// L480: a server like Vercel's MCP names only "openid" for itself, while its sign-in server lists "offline_access" and
-// hands out a refresh token only when that scope is asked for. Without it the sign-in ended when the access token ran out
-// and the person had to sign in again every few hours.
+// Vercel's MCP names only openid, but its sign-in server lists offline_access and issues a refresh token only when asked.
 async function vercelLike({ expiresIn = 3600 } = {}) {
   const seen = { granted: '', challenge: '', tokenCalls: [], refresh: 'refresh-0', access: 'access-0' };
   let base = '';
@@ -51,7 +49,6 @@ test('a server that offers offline_access is asked for it, so the sign-in renews
   try {
     const asked = await signInThrough(fake, signIn);
     assert.deepEqual(asked.get('scope').split(' ').sort(), ['offline_access', 'openid']);
-    // The access token runs out (the computer slept past it): the timer renews it, nobody signs in again.
     const [key, record] = [...store.records].find(([id]) => id.startsWith('mcpauth:'));
     store.records.set(key, { ...record, expiresAt: Date.now() - 60000 });
     await signIn.tick();
@@ -65,7 +62,6 @@ test('a server that offers offline_access is asked for it, so the sign-in renews
 test('offline_access is not added when the sign-in server does not list it', async () => {
   const fake = await vercelLike(), signIn = new McpSignIn(memoryStore(), { loopback: true });
   const original = signIn.fetcher;
-  // The same server, but its sign-in server metadata without offline_access.
   signIn.fetcher = async (target, init) => {
     const response = await original(target, init);
     if (!String(target).includes('oauth-authorization-server')) return response;

@@ -8,7 +8,6 @@ import { Store } from '../src/store.js';
 import { TursoSync } from '../src/turso.js';
 import { Desk } from '../src/coordinator.js';
 
-// Two computers of one account, both running, with one stand-in cloud database between them.
 const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-tasksync-${label}-`));
 function fakeTurso() {
   const remote = new DatabaseSync(':memory:');
@@ -36,7 +35,6 @@ async function account() {
   };
   const home = await make('home');
   const work = await make('work', home.directory);
-  // One look at the cloud, as the running loop does every few seconds (Peers.pullTurso).
   const sync = async () => { for (const side of [home, work]) await side.store.cloud.flush(); for (const side of [home, work]) await side.desk.peers.pullTurso(); };
   const close = async () => { for (const side of [home, work]) { side.desk.closed = true; side.desk.peers.stop?.(); await side.store.cloud.close(); side.store.close(); } };
   return { turso, home, work, sync, close };
@@ -58,7 +56,6 @@ test('a Rex Desk task added, changed, commented on or deleted on one running com
   assert.equal(there.status, 'in_progress'); assert.equal(there.title, 'Sync task A (edited at work)');
   assert.deepEqual(there.comments.map(item => item.text), ['comment from work']);
 
-  // A comment on each computer before either has seen the other's: both are kept on both.
   work.desk.localTasks.comment(made.id, 'second from work');
   await new Promise(resolve => setTimeout(resolve, 5));
   home.desk.localTasks.comment(made.id, 'comment from home');
@@ -71,7 +68,6 @@ test('a Rex Desk task added, changed, commented on or deleted on one running com
   await sync();
   assert.equal(home.store.get('task', made.id), undefined, 'a delete reaches the other computer');
 
-  // A tracker task is each computer's own copy of its tracker: it stays out of the shared records.
   home.store.put('task', 'flow:1', { id: 'flow:1', source: 'flow', title: 'From Flow' });
   await sync();
   assert.equal(work.store.get('task', 'flow:1'), undefined);
@@ -107,7 +103,6 @@ test('a number both computers gave out while offline is settled: the earlier tas
   assert.equal(moved.taskNumber, 'L2'); assert.equal(moved.renumberedFrom, 'L1');
   assert.match(moved.comments.at(-1).text, /Renumbered from L1 to L2/);
   assert.deepEqual(local(home.store), local(work.store));
-  // The next task anywhere does not take a settled number again.
   const next = await home.desk.localTasks.create({ title: 'After' });
   assert.equal(next.taskNumber, 'L3');
   await close();

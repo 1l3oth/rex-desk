@@ -11,7 +11,7 @@ test('a stuck server writes to the log how long it was stuck and what it was doi
   try {
     await new Promise(resolve => setTimeout(resolve, 300));
     doing('cloud sync: uploading everything');
-    const until = Date.now() + 1600; while (Date.now() < until) { /* the main thread is blocked, as a big disk read would */ }
+    const until = Date.now() + 1600; while (Date.now() < until) { }
     doing('GET /api/state');
     for (let i = 0; i < 40 && !(existsSync(logFile) && /was stuck/.test(readFileSync(logFile, 'utf8'))); i++) await new Promise(resolve => setTimeout(resolve, 100));
     const log = readFileSync(logFile, 'utf8');
@@ -22,11 +22,10 @@ test('a stuck server writes to the log how long it was stuck and what it was doi
 test('a freeze names the database step really running with its time, and a slow step is logged by name', async () => {
   const logFile = path.join(mkdtempSync(path.join(os.tmpdir(), 'rex-desk-stall-')), 'server-error.log');
   watchStalls({ logFile, threshold: 400, every: 50 });
-  const block = ms => { const until = Date.now() + ms; while (Date.now() < until) { /* a slow database call */ } };
+  const block = ms => { const until = Date.now() + ms; while (Date.now() < until) { } };
   try {
     await new Promise(resolve => setTimeout(resolve, 300));
     step('sync chat: applyChatEvents (500 rows, page 1)', () => block(80));
-    // A step that already ended is cleared: a later freeze is never blamed on it.
     step('sync chat: save read position', () => block(1600));
     for (let i = 0; i < 40 && !(existsSync(logFile) && /was stuck/.test(readFileSync(logFile, 'utf8'))); i++) await new Promise(resolve => setTimeout(resolve, 100));
     const log = readFileSync(logFile, 'utf8');

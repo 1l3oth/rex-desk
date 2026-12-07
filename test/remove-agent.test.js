@@ -9,13 +9,11 @@ import { Desk } from '../src/coordinator.js';
 import { createMcp, DEFERRED_TOOLS } from '../src/mcp.js';
 import { temporary } from './helpers.js';
 
-// L191: Rex Agent, or a manager agent, removes an agent when the person asks, the same way as Remove on its card.
 function setup() {
   const store = new Store(temporary('remove')), desk = new Desk(store, { root: temporary('remove-root'), memoryDirectory: temporary('remove-memory') });
   const make = (name, projectSlug, extra = {}) => { const agent = desk.specialists.create({ name, purpose: `${name} test agent` }); store.put('specialist', agent.id, { ...store.get('specialist', agent.id), projectSlug, ...extra }); return store.get('specialist', agent.id); };
   return { store, desk, make };
 }
-// Calls the tool as the agent whose chat run is runId.
 async function call(desk, scope, args) {
   const server = createMcp(desk, scope), client = new Client({ name: 'test', version: '1' });
   const [here, there] = InMemoryTransport.createLinkedPair();
@@ -60,7 +58,6 @@ test('a manager removes an agent of its own project; outside it, a plain agent, 
     await refused({ role: 'specialist', runId: bossChat }, { agent: 'Busy' }, /working right now\. Stop it first/);
     await refused({ role: 'worker', runId: '' }, { agent: 'QA' }, /Only Rex Agent or a manager agent/);
     assert.ok(desk.specialists.list().some(item => item.id === other.id) && desk.specialists.list().some(item => item.id === busy.id), 'nothing refused was removed');
-    // A manager may not skip the export: the soul and memory are never deleted with no copy on a manager's word.
     await refused({ role: 'specialist', runId: bossChat }, { agent: 'QA', exportFirst: false }, /Only Rex Agent can remove an agent without saving its soul and memory first/);
     assert.ok(desk.specialists.list().some(item => item.id === qa.id), 'QA is still there');
     const answer = await call(desk, { role: 'specialist', runId: bossChat }, { agent: '@' + qa.slug });
@@ -75,14 +72,12 @@ test('a manager\'s task run (it reads tracker text) can never remove an agent, w
   const { store, desk, make } = setup();
   try {
     const boss = make('Boss', 'shop', { manager: true }), qa = make('QA', 'shop');
-    // A real task run of the manager: stored with the manager's id, worker role and a task, as Rex Desk stores one.
     store.put('task', 'task-1', { id: 'task-1', title: 'Tracker issue', active: true });
     store.put('run', 'task-run', { id: 'task-run', role: 'worker', taskId: 'task-1', specialistId: boss.id, state: 'running', createdAt: now() });
     for (const args of [{ agent: 'QA' }, { agent: 'QA', exportFirst: false }]) {
       const answer = await call(desk, { role: 'worker', runId: 'task-run' }, args);
       assert.equal(answer.isError, true, JSON.stringify(args)); assert.match(text(answer), /A task run cannot remove agents/);
     }
-    // Its team session (reports from other agents land there) cannot either.
     store.put('run', 'team', { id: 'team', role: 'specialist', specialistId: boss.id, roomAgent: boss.id, teamOf: boss.id, state: 'done', createdAt: now() });
     assert.match(text(await call(desk, { role: 'specialist', runId: 'team' }, { agent: 'QA' })), /not from a team session/);
     assert.ok(desk.specialists.list().some(item => item.id === qa.id), 'nothing was removed');

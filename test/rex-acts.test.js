@@ -37,7 +37,6 @@ test('Rex Agent makes a group chat, talks in it and in an agent\'s personal chat
 
     const rooms = await result(client, 'desk_rooms_all', {});
     assert.ok(rooms.some(item => item.name === 'Launch'));
-    // The agents woken in the room and in the personal chat answer in the background: let them finish before closing.
     const quiet = () => app.desk.live.size === 0 && !app.store.list('run').some(run => ['queued', 'starting', 'running', 'verifying'].includes(run.state));
     // At most 10 seconds, so a test can never hang the whole run.
     for (let calm = 0, tries = 0; calm < 10 && tries < 100; tries++) { await new Promise(resolve => setTimeout(resolve, 100)); calm = quiet() ? calm + 1 : 0; }
@@ -50,15 +49,12 @@ test('a less-common Rex Desk tool is not loaded up front, but is found with desk
   try {
     app.store.put('run', 'rex', { id: 'rex', role: 'coordinator', main: true, state: 'finished', createdAt: now() });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${app.address}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${app.desk.scopeToken('rex')}` } } }));
-    // Deferred tools are not in the directly loaded list.
     const loaded = (await client.listTools()).tools.map(tool => tool.name);
     assert.ok(!loaded.includes('desk_monitor'), 'desk_monitor is not loaded up front');
     assert.ok(loaded.includes('desk_find') && loaded.includes('desk_run'), 'the search and run tools are loaded');
-    // desk_find offers the deferred tool by name, with its input shape.
     const found = await result(client, 'desk_find', { query: 'what is using my computer memory right now' });
     const hit = found.found.find(item => item.use === 'desk_monitor');
     assert.ok(hit && hit.kind === 'rex', 'desk_find offers desk_monitor');
-    // desk_run calls it on the agent's behalf and returns its answer.
     const ran = await result(client, 'desk_run', { use: 'desk_monitor', input: {} });
     assert.ok(typeof ran.text === 'string', 'desk_run returns the deferred tool\'s result');
   } finally { await client.close().catch(() => {}); await app.close(); }

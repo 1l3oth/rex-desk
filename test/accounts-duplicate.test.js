@@ -11,8 +11,6 @@ const base = path.resolve(process.env.REX_TEST_TMP || path.join(import.meta.dirn
 mkdirSync(base, { recursive: true });
 delete process.env.CLAUDE_CONFIG_DIR; delete process.env.CODEX_HOME;
 
-// A home with ~/.claude (the main account), ~/.config/claude-<name> folders added in Rex Desk, and Orca copies. who maps a
-// folder to the account its fake "claude auth status" reports ('' = never signed in).
 function setup(accounts, { orca = {}, selected } = {}) {
   const root = mkdtempSync(path.join(base, 'home-')), home = path.join(root, 'home'), appData = path.join(root, 'appdata');
   mkdirSync(path.join(home, '.claude'), { recursive: true });

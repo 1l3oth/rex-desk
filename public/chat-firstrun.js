@@ -1,26 +1,19 @@
 import { t } from './i18n.js';
 import { aiLogo } from '/ai-logos.js';
-// "Connect your AI": the last step of the first-run tour, and a gate. Nothing else opens until one AI is signed in. Three
-// steps, each with a short looping picture: pick the AI you pay for, sign in (Rex Desk installs it and runs the sign-in
-// hidden, so no terminal ever shows), done (a green tick, then Rex Agent opens).
 const AIS = [
   { id: 'codex', label: t('I use ChatGPT'), service: 'ChatGPT', plan: t('ChatGPT Plus or Pro'), plans: 'https://chatgpt.com/pricing' },
   { id: 'claude', label: t('I use Claude'), service: 'Claude', plan: t('Claude Pro or Max'), plans: 'https://claude.com/pricing' },
   { id: 'gemini', label: t('I use Gemini'), service: 'Gemini', plan: t('A Google account'), plans: 'https://gemini.google/subscriptions/' },
-  // OpenRouter has no sign-in: its API key is typed here, checked with OpenRouter, and kept encrypted on this computer.
   { id: 'openrouter', label: t('I use OpenRouter'), service: 'OpenRouter', plan: t('An OpenRouter API key'), plans: 'https://openrouter.ai/settings/keys', key: true },
-  // Ollama needs no plan or sign-in: Set up installs it, starts it and downloads a first model, then agents think with it.
   { id: 'local', logo: 'ollama', label: t('I use Ollama'), service: 'Ollama', plan: t('Free, runs on this computer'), plans: 'https://ollama.com/download', local: true },
 ];
 const TICK = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8.5 3.2 3L13 4.5"/></svg>';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-// Is this AI signed in on this computer, and as whom.
 export function aiReady(ui, id) {
   const list = ui.accounts?.[id];
   return list?.profiles?.find(item => item.profile === list.selected && item.loggedIn) || list?.profiles?.find(item => item.loggedIn) || null;
 }
-// The first local model that can use tools, on a running server: Ollama is ready when it has one.
 export function localReady(state) {
   for (const server of state.ai?.local?.servers || []) { const model = server.running && (server.models || []).find(item => item.tools); if (model) return { server: server.id, model: model.name }; }
   return null;
@@ -28,7 +21,6 @@ export function localReady(state) {
 const ready = (ui, state, ai) => ai.local ? localReady(state) : aiReady(ui, ai.id);
 const setupJob = state => (state.ai?.local?.pulls || []).find(item => item.setup) || null;
 
-// The looping pictures, one per step. Plain shapes in the accent colour; they move only when the person allows motion.
 function clip(step, ai) {
   const logo = ai ? aiLogo(ai.logo || ai.id, 18).replace('<svg ', '<svg x="51" y="17" ') : '';
   const pictures = {
@@ -43,10 +35,7 @@ function clip(step, ai) {
   return `<svg class="fr-clip fr-clip-${step}" viewBox="0 0 128 84" aria-hidden="true">${pictures[step]}</svg>`;
 }
 
-// Some sign-ins end with a code on the browser page instead of coming back by themselves: the hidden sign-in asks for it, and
-// this one field sends it there. It shows once the sign-in may ask for it, under the waiting line, so a sign-in that comes
-// back by itself just finishes. A code the AI turned down says so, with Start again. A paste the AI could not take (part of the
-// code, a web address) or one with no answer for a while brings the field back for the same sign-in, with a plain line.
+// Some sign-ins end with a code on the browser page; this field sends it to the hidden sign-in.
 const CODE_FAILED = 'The code may be wrong or too old. Start again to get a new code.';
 function codeBox(job) {
   if (job.state !== 'signing-in' || !(job.codeAsked || job.url) || (job.codeSent && !job.codeError)) return '';
@@ -68,7 +57,6 @@ export function firstRunHtml({ ui, esc }, state) {
       const on = state.ai?.loaded && ready(ui, state, item);
       return `<button type="button" class="fr-card" data-fr-pick="${item.id}"><span class="fr-mark">${aiLogo(item.logo || item.id, 26)}</span><b>${esc(item.label)}</b><small>${on ? `<span class="fr-good">${TICK}${t`Ready on this computer`}</span>` : esc(item.plan)}</small></button>`;
     };
-    // An AI that is already signed in here needs no step: one button carries on with it (the chosen one first).
     const have = state.ai?.loaded && [AIS.find(item => item.id === ui.snap.config?.provider), ...AIS].find(item => item && ready(ui, state, item));
     const go = have ? `<div class="fr-actions"><button type="button" class="btn primary" data-fr-pick="${have.id}">${t`Continue with ${have.service}`}</button></div>` : '';
     body = `<p>${have ? t`${have.service} is ready on this computer. Carry on with it, or pick another AI.` : t`Your agents think with the AI plan you already pay for. Which one do you use?`}</p>${go}<div class="fr-cards">${AIS.map(card).join('')}</div>
@@ -105,11 +93,10 @@ export function firstRunHtml({ ui, esc }, state) {
   return `<div class="fr"><h2>${t`Connect your AI`}</h2>${bar}<div class="fr-pane">${clip(fr.step, ai)}<div class="fr-main">${body}</div></div></div>`;
 }
 
-// The OpenRouter key form: checked by the server with OpenRouter, saved only when it works. The key never stays in the page.
+// The key is checked with OpenRouter and saved only when it works; it never stays in the page.
 export async function firstRunSubmit(ctx, state, form, draw, { load, finish }) {
   const fr = state.fr; if (!fr) return false;
   if (form.matches('[data-fr-codeform]')) {
-    // The code goes to the waiting sign-in; the look every few seconds (follow) then sees it finish or turn the code down.
     // A tab or line break picked up with the paste goes; a code has none.
     const input = form.querySelector('input[name=code]'), code = input.value.replace(/[\t\r\n]+/g, '').trim(); input.value = '';
     if (!code || !fr.job) return true;
@@ -126,7 +113,6 @@ export async function firstRunSubmit(ctx, state, form, draw, { load, finish }) {
   return true;
 }
 
-// Clicks on the connect screen. Returns true when the click was its own. finish() closes the tour and opens Rex Agent.
 export async function firstRunClick(ctx, state, target, draw, { load, finish, alive }) {
   const { ui, api } = ctx, fr = state.fr;
   if (!fr) return false;
@@ -146,7 +132,6 @@ export async function firstRunClick(ctx, state, target, draw, { load, finish, al
   if (target.closest('[data-fr-local]')) {
     fr.job = { state: 'starting' }; draw();
     try { await api('/local-ai/setup', { method: 'POST', data: {} }); fr.job = null; } catch (error) { fr.job = { state: 'failed', error: error.message }; draw(); return true; }
-    // Follow the steps (install, start, download) until a model is ready or the setup stops with a reason.
     const token = fr.token = (fr.token || 0) + 1, still = () => alive() && fr.token === token && fr.ai === 'local' && fr.step === 'signin';
     await load(); draw();
     for (let tries = 0; tries < 1800 && still(); tries++) {
@@ -159,7 +144,6 @@ export async function firstRunClick(ctx, state, target, draw, { load, finish, al
     return true;
   }
   if (target.closest('[data-fr-window]')) {
-    // The old way, for a computer where the hidden sign-in keeps failing: a window the person can see and type in.
     await api('/agents/login', { method: 'POST', data: { provider: fr.ai, profile: '' } });
     fr.job = { state: 'signing-in', url: '' }; draw(); await follow(ctx, state, draw, { load, finish, alive, hidden: false });
     return true;
@@ -176,8 +160,7 @@ export async function firstRunClick(ctx, state, target, draw, { load, finish, al
   if (fr.job.state !== 'failed') await follow(ctx, state, draw, { load, finish, alive, hidden: true });
   return true;
 }
-// A reload (or the app closed and opened again) forgets the screen, but the hidden sign-in on the server keeps waiting: ask the
-// server for one still running and go straight back to its waiting screen, with the paste field. Never starts a sign-in.
+// A reload forgets the screen but the hidden sign-in keeps waiting: go back to it. Never starts a sign-in.
 export async function firstRunResume(ctx, state, draw, { load, finish, alive, show }) {
   for (const item of AIS.filter(ai => !ai.key && !ai.local)) {
     const job = await ctx.api(`/agents/login?provider=${item.id}`).catch(() => null);
@@ -190,13 +173,11 @@ export async function firstRunResume(ctx, state, draw, { load, finish, alive, sh
   }
   return false;
 }
-// Stops following, and stops the hidden sign-in on the server with everything it started (no program is left waiting).
 function cancel(fr, api) {
   if (api && fr.ai && fr.job && !fr.job.checking) void api('/agents/login/cancel', { method: 'POST', data: { provider: fr.ai } }).catch(() => {});
   fr.job = null; fr.token = (fr.token || 0) + 1;
 }
 
-// Looks every few seconds until the AI is signed in, the hidden sign-in fails, or the person cancels.
 async function follow(ctx, state, draw, { load, finish, alive, hidden }) {
   const { api } = ctx, fr = state.fr, token = fr.token = (fr.token || 0) + 1, id = fr.ai, still = () => alive() && fr.token === token && fr.ai === id && fr.step === 'signin';
   let finishedChecks = 0; fr.shown = '';
@@ -222,7 +203,6 @@ async function follow(ctx, state, draw, { load, finish, alive, hidden }) {
   }
 }
 
-// Connected: the AI becomes the one new agents use, a moment for the green tick, then Rex Agent opens.
 async function connected(ctx, state, draw, finish) {
   const { ui, api, refresh } = ctx, id = state.fr.ai, local = id === 'local' ? localReady(state) : null;
   // Ollama runs through Claude Code's model list as "local:<server>/<model>", so agents get Claude as their AI and that model.

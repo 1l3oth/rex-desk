@@ -1,7 +1,5 @@
 import { askConfirm } from './confirm.js';
 import { t, locale } from './i18n.js';
-// The agent card's Soul and Memory tabs (L49). Soul: who the agent is; it only proposes changes, the person decides. Memory: the
-// agent's own notebook, 8 KB at most. Both keep their history (Restore) and can be exported as SOUL.md and MEMORY.md.
 const LIMIT = 8 * 1024;
 const when = at => at ? new Date(at).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
 const size = bytes => `${Math.round(bytes / 102.4) / 10} KB`;
@@ -35,7 +33,6 @@ export function exportNotes(ctx, agent) {
   const data = ctx.ui.notes?.[agent.id]; if (!data) return;
   download(`${agent.slug || agent.name}-SOUL.md`, data.soul?.text || ''); setTimeout(() => download(`${agent.slug || agent.name}-MEMORY.md`, data.memory?.text || ''), 300);
 }
-// The card's buttons. True when the action was one of these.
 export async function notesAction(ctx, action, target, agent) {
   const { ui, api, toast } = ctx, tab = ui.notesTab === 'memory' ? 'memory' : 'soul', base = `/specialists/${agent.id}/notes`;
   const reload = async () => { ui.notes[agent.id] = await api(base); ctx.renderAll(); };

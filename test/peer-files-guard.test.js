@@ -8,9 +8,6 @@ import { PhoneRelay } from '../src/phone-relay.js';
 import { relayFrame, readRelayFrame, RELAY_OP } from '../src/phone-relay-frame.js';
 import { PeerFiles, servableFile, openedInside } from '../src/peer-files.js';
 
-// L112 review: the computer that holds a file must never hand out anything outside its data folders (a link or a Windows
-// junction inside them included) nor a file over the relay limit; the computer that asks must count what arrives instead of
-// trusting the reported size, and must never overwrite a file made here while the copy was on its way. No AI runs.
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 const ACCOUNT = 'user-1', RUN = '96246b25-cf97-4d17-a70b-9b3e290bf160';
 const tempDir = name => mkdtempSync(path.join(process.env.TEMP || process.cwd(), name));
@@ -43,7 +40,6 @@ test('the holding computer serves only regular files inside its data folders, ne
     assert.equal((await ask(`data/artifacts/${RUN}/sub`)).status, 404, 'a folder is not a file');
     assert.equal(servableFile(desk.store, `data/artifacts/${RUN}/escape/secret.txt`), null);
 
-    // A junction at a media folder itself (uploads pointing out of the data folder) is refused too.
     const uploads = desk.store.media('uploads'); rmdirSync(uploads);
     mkdirSync(path.join(outside, RUN)); writeFileSync(path.join(outside, RUN, 'secret.txt'), 'not for other computers');
     link(outside, uploads, 'dir');
@@ -59,7 +55,7 @@ test('the holding computer serves only regular files inside its data folders, ne
   } finally {
     await desk?.close?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ }
+    try { rmSync(dir, { recursive: true, force: true }); } catch { }
   }
 });
 
@@ -77,7 +73,6 @@ test('a served file stops at the size checked on its opened handle, even when it
     await finished;
     assert.equal(head.status, 200); assert.equal(head.headers['Content-Length'], 10);
     assert.equal(Buffer.concat(sent).toString(), '0123456789', 'only the checked 10 bytes went out');
-    // Over max on the opened handle: refused before any byte.
     const big = []; let ended; const over = new Promise(resolve => { ended = resolve; });
     const refuse = { statusCode: 0, headers: {}, setHeader(name, value) { this.headers[name.toLowerCase()] = value; }, writeHead(status) { this.statusCode = status; }, end(body) { big.push(body); ended(); } };
     serveFile({ headers: {} }, refuse, file, { max: 5 }); await over;
@@ -85,7 +80,6 @@ test('a served file stops at the size checked on its opened handle, even when it
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-// A PeerFiles of a computer that has no files, asking one other computer through a fetcher the test plays.
 function asker(dir, fetcher, max) {
   const store = { nodeId: 'node-a', media: folder => path.join(dir, folder), get: () => null };
   return new PeerFiles({ store, peers: { settings: () => ({ peers: [{ id: 'node-b' }] }) }, net: { token: () => 'token' } }, { fetcher, max, base: 'https://relay.test' });
@@ -96,22 +90,18 @@ test('the asking computer counts the bytes that arrive and stops over the limit,
   const dir = tempDir('rex-peer-size-');
   try {
     const key = `data/artifacts/${RUN}/lie.png`, file = path.join(dir, 'artifacts', RUN, 'lie.png');
-    // Says 100 bytes, sends 5000: keep stops at its limit and leaves nothing behind.
     const kept = asker(dir, lying(5000, 100), 1000);
     assert.equal(await kept.keep(key), false); assert.equal(existsSync(file), false);
     assert.deepEqual(readdirSync(path.dirname(file)), [], 'no partial file is left');
-    // Streamed to a browser: no more than the limit passes, the answer is cut, and why says too large.
     const piped = asker(dir, lying(5000, 100), 1000), sent = [];
     const sink = new Writable({ write(chunk, _e, done) { sent.push(chunk); done(); } }); sink.writeHead = () => {};
     assert.equal(await piped.pipe(key, { headers: {}, method: 'GET' }, sink), true);
     assert.ok(Buffer.concat(sent).length <= 100, `only the bytes it said it sends passed (${Buffer.concat(sent).length})`);
     assert.equal(piped.why(key)?.reason, 'too-big');
-    // A whole-file answer with no size said still stops at the limit.
     const unsized = asker(dir, async () => new Response(new Uint8Array(5000), { status: 206, headers: { 'content-range': 'bytes 0-' } }), 1000), got = [];
     const sink2 = new Writable({ write(chunk, _e, done) { got.push(chunk); done(); } }); sink2.writeHead = () => {};
     await unsized.pipe(key, { headers: {}, method: 'GET' }, sink2);
     assert.ok(Buffer.concat(got).length <= 1000); assert.equal(unsized.why(key)?.reason, 'too-big');
-    // The holding computer refused it (413): said as too large.
     const refused = asker(dir, async () => new Response('{}', { status: 413, headers: { 'x-rex-file-size': '2000000000' } }), 1000);
     assert.equal(await refused.keep(key), false); assert.equal(refused.why(key)?.reason, 'too-big'); assert.match(refused.say(key), /too large/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -127,20 +117,16 @@ test('a copy that arrives after a file of the same name was made here never over
     const keeping = peer.keep(key);
     await answered; await new Promise(resolve => setTimeout(resolve, 20));
     controller.enqueue(new TextEncoder().encode('rem'));
-    // Meanwhile this computer makes its own file with that name.
     mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, 'made here');
     controller.enqueue(new TextEncoder().encode('ote')); controller.close();
     assert.equal(await keeping, true, 'the file is here');
     assert.equal(readFileSync(file, 'utf8'), 'made here', 'the local file wins');
     assert.deepEqual(readdirSync(path.dirname(file)), ['same.png'], 'the temp copy is gone');
-    // Only part of the file (a 206 for bytes 0-2 of 6) is never saved as the whole file.
     const part = asker(dir, async () => new Response('rem', { status: 206, headers: { 'content-range': 'bytes 0-2/6' } }), 1000);
     assert.equal(await part.keep(`data/uploads/${RUN}/part.png`), false); assert.equal(existsSync(path.join(path.dirname(file), 'part.png')), false);
-    // Says the whole 6 bytes, sends 3: the byte count does not match, nothing is published.
     const short = asker(dir, async () => new Response('rem', { status: 206, headers: { 'content-range': 'bytes 0-5/6' } }), 1000);
     assert.equal(await short.keep(`data/uploads/${RUN}/short.png`), false); assert.equal(existsSync(path.join(path.dirname(file), 'short.png')), false);
     assert.deepEqual(readdirSync(path.dirname(file)), ['same.png'], 'no partial or temp file is left');
-    // And with nothing in the way, the copy is published.
     const fresh = asker(dir, async () => new Response('remote', { status: 206, headers: { 'content-range': 'bytes 0-5/6' } }), 1000);
     assert.equal(await fresh.keep(`data/uploads/${RUN}/new.png`), true);
     assert.equal(readFileSync(path.join(path.dirname(file), 'new.png'), 'utf8'), 'remote');

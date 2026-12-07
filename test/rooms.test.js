@@ -299,14 +299,12 @@ test('away mode: the lead plans without the person, check-ins come on schedule, 
   assert.ok(desk.rooms.messages(room.id).some(item => item.from.type === 'system' && /Away mode on/.test(item.text)));
   assert.ok(!desk.rooms.messages(room.id).some(item => item.from.type === 'human'), 'nothing is posted as the person');
   await waitFor(() => turns.some(item => item.run.specialistId === vanna.id));
-  // A quiet room gets a check-in once its interval has passed.
   await waitFor(() => !['replying', 'busy'].includes(desk.rooms.member(dara.id).state) && !['replying', 'busy'].includes(desk.rooms.member(vanna.id).state));
   const before = turns.length;
   store.put('room', room.id, { ...desk.rooms.room(room.id), away: { ...desk.rooms.room(room.id).away, lastTick: Date.now() - 6 * 60000 } });
   await desk.rooms.awayTick();
   await waitFor(() => turns.length > before);
   assert.match(turns.at(-1).prompt, /Away check-in/);
-  // The person writes: away ends and the lead sums up.
   await desk.rooms.post(room.id, { text: 'I am back, what happened?' });
   await waitFor(() => desk.rooms.messages(room.id).some(item => item.from.type === 'system' && /writing what happened while you were away/.test(item.text)));
   assert.equal(desk.rooms.room(room.id).away.on, false);
@@ -408,30 +406,25 @@ test('the model on the agent card reaches a chat made before it was set (L68)', 
   await desk.specialistTurn(dara.id, { prompt: 'Hi' });
   await waitFor(() => seen.length === 1 && !desk.live.size);
   const runId = store.get('specialist', dara.id).runId;
-  // The chat kept Opus from before, and the card was changed to Sonnet on another computer (no update call here).
   store.put('run', runId, { ...store.get('run', runId), model: 'opus', cardModel: undefined });
   store.put('specialist', dara.id, { ...store.get('specialist', dara.id), model: 'sonnet' });
   await desk.say(runId, 'Next');
   await waitFor(() => seen.length === 2 && !desk.live.size);
   assert.equal(seen[1], 'sonnet', 'the turn starts on the card model, not the old one on the chat');
-  // Changing the card here moves the chat over at once, so the model picker under the message box shows it too.
   desk.specialists.update(dara.id, { model: 'haiku' });
   assert.equal(store.get('run', runId).model, store.get('specialist', dara.id).model);
   assert.match(store.get('run', runId).model, /haiku/);
-  // The card set back to Default on another computer: the chat goes back to the default model too.
   store.put('specialist', dara.id, { ...store.get('specialist', dara.id), model: '' });
   await desk.say(runId, 'Default now');
   await waitFor(() => seen.length === 3 && !desk.live.size);
   assert.doesNotMatch(String(seen[2] || ''), /haiku/, 'Default on the card is followed');
   assert.equal(store.get('run', runId).model, '');
-  // A model picked in the chat itself stays, even when the card changes later.
   await desk.say(runId, 'Use Opus here', { model: 'claude-opus-5-5' });
   await waitFor(() => seen.length === 4 && !desk.live.size);
   store.put('specialist', dara.id, { ...store.get('specialist', dara.id), model: 'sonnet' });
   await desk.say(runId, 'Still Opus?');
   await waitFor(() => seen.length === 5 && !desk.live.size);
   assert.equal(seen[3], 'claude-opus-5-5'); assert.equal(seen[4], 'claude-opus-5-5', 'the pick made in this chat is kept');
-  // A chat from before cardModel existed: a model picked there now is kept too.
   store.put('run', runId, { ...store.get('run', runId), cardModel: undefined, modelPicked: undefined });
   await desk.say(runId, 'Haiku here', { model: 'claude-haiku-5-5' });
   await waitFor(() => seen.length === 6 && !desk.live.size);
@@ -444,20 +437,17 @@ test('replies the agent gave on the other computer while the two were apart reac
   await waitFor(() => turns.length === 1 && !desk.live.size);
   const runId = store.get('specialist', dara.id).runId;
   const add = store.db.prepare('INSERT INTO events(run_id,kind,visible,value,created_at,uid) VALUES(?,?,1,?,?,?)'), at = new Date().toISOString();
-  // While apart, the person wrote on the other computer and the agent answered there. The question syncs first:
-  // the turn here starts before the reply comes in, so nothing is told yet and the question stays pending.
+  // The turn here starts before the reply comes in, so nothing is told yet and the question stays pending.
   add.run(runId, 'human-message', JSON.stringify({ text: 'WORK chat while OFF' }), at, 'far-node.2');
   await desk.say(runId, 'Second');
   await waitFor(() => turns.length === 2 && !desk.live.size);
   assert.doesNotMatch(turns[1].prompt, /out of touch/);
-  // The reply arrives later: the next turn gets it together with its question.
   add.run(runId, 'agent-text', JSON.stringify({ text: 'Answered on Work' }), at, 'far-node.3');
   await desk.say(runId, 'Third');
   await waitFor(() => turns.length === 3 && !desk.live.size);
   assert.match(turns[2].prompt, /out of touch with the other one/);
   assert.match(turns[2].prompt, /The person \(on [^)]+\): WORK chat while OFF/);
   assert.match(turns[2].prompt, /You \(on [^)]+\): Answered on Work/);
-  // Told once: the turn after that does not repeat them.
   await desk.say(runId, 'Fourth');
   await waitFor(() => turns.length === 4 && !desk.live.size);
   assert.doesNotMatch(turns[3].prompt, /out of touch/);
@@ -488,13 +478,11 @@ test('a question written there long ago that syncs only now still waits for its 
   const runId = store.get('specialist', dara.id).runId;
   const add = store.db.prepare('INSERT INTO events(run_id,kind,visible,value,created_at,uid) VALUES(?,?,1,?,?,?)');
   const old = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
-  // Written three hours ago on the other computer, seen here only now: the hour starts from now.
   add.run(runId, 'human-message', JSON.stringify({ text: 'Old question from Work' }), old, 'far-node.7');
   await desk.say(runId, 'Second');
   await waitFor(() => turns.length === 2 && !desk.live.size);
   assert.doesNotMatch(turns[1].prompt, /out of touch/);
   add.run(runId, 'agent-text', JSON.stringify({ text: 'Old answer on Work' }), old, 'far-node.8');
-  // The next turn fails before it starts: the context is not used up.
   const real = desk.runnerFactory;
   desk.runnerFactory = () => ({ start: async () => { throw new Error('could not start'); }, interrupt() {}, close() {} });
   await desk.say(runId, 'Third').catch(() => {});
@@ -699,12 +687,10 @@ test('meeting rooms: an agent calls one, invites others, only the host or the pe
   const ended = desk.rooms.endMeeting(room.id, dara.id, 'Dara does the API, Vanna the invoices.');
   assert.ok(ended.endedAt);
   assert.ok(desk.rooms.messages(room.id).some(item => item.from.type === 'system' && /ended the meeting: Dara does the API/.test(item.text)), 'the summary stays in the history');
-  // Leaving keeps the room; asking for it by name brings back the same room with its history.
   desk.rooms.removeMember(room.id, vanna.id);
   const again = await desk.rooms.startMeeting(vanna.id, { name: 'checkout plan', agents: [dara.id], message: '@dara one more thing' });
   assert.equal(again.room.id, room.id); assert.equal(again.reopened, true); assert.equal(again.room.host, vanna.id); assert.equal(again.room.endedAt, '');
   assert.ok(desk.rooms.messages(room.id).some(item => /ended the meeting/.test(item.text)), 'old history kept');
-  // The person writing in an ended meeting opens it again.
   desk.rooms.endMeeting(room.id, 'you');
   await desk.rooms.post(room.id, { text: '@dara status?' });
   assert.equal(desk.rooms.room(room.id).endedAt, '');
@@ -712,14 +698,12 @@ test('meeting rooms: an agent calls one, invites others, only the host or the pe
 
 test('evidence shared in a personal chat without a task is never filed on a task the agent had in a room (L44)', async () => {
   const { store, desk, dara, room } = setup();
-  // Dara worked on t1 in the room earlier; now it shares a recording in its personal chat about something else.
   store.put('task', 't1', { ...store.get('task', 't1'), roomWork: { agentId: dara.id, roomId: room.id, at: now() } });
   store.put('run', 'personal', { id: 'personal', role: 'specialist', specialistId: dara.id, state: 'finished', createdAt: now() });
   store.put('specialist', dara.id, { ...store.get('specialist', dara.id), runId: 'personal' });
   const shot = path.join(temporary('shot-personal'), 'slider.png'); writeFileSync(shot, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
   const shared = desk.shareEvidence('personal', { file: shot, title: 'Slider', result: 'passed' });
   assert.ok(!shared.taskId, 'not filed on the room task');
-  // A task it took in this personal chat is used.
   store.put('task', 't2', { id: 't2', local: true, title: 'Slider', status: 'in_progress', chatWork: { agentId: dara.id, at: now() } });
   assert.equal(desk.shareEvidence('personal', { file: shot, title: 'Slider again', result: 'passed' }).taskId, 't2');
 });
@@ -769,7 +753,6 @@ test('a message handed to an agent mid-turn does not post again the answer it al
   await new Promise(resolve => setTimeout(resolve, 20));
   const second = await desk.rooms.post(room.id, { text: '@vanna thanks, carry on' });
   await waitFor(() => (store.get('run', 'vanna-room').queued || []).length === 1);
-  // Queued, not read yet: the answer still coming belongs to the first message, and the second keeps its own target.
   assert.equal(store.get('run', 'vanna-room').roomTurn.messageId, first.id);
   assert.equal(desk.roomTarget('vanna-room', store.get('run', 'vanna-room').queued).messageId, second.id);
   desk.live.delete('vanna-room');

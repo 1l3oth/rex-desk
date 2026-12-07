@@ -1,5 +1,3 @@
-// L125 part 2, long chats: compact in place first, a fresh start only when the person picks it or a task is done, never on a
-// token count alone, never mid-turn, nothing carrying on afterwards, Off means never, and live notes a fresh start can work from.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -14,7 +12,6 @@ const waitFor = async (check, what) => { for (let i = 0; i < 300; i++) { const v
 const pause = (ms = 250) => new Promise(resolve => setTimeout(resolve, ms));
 const SID = '11111111-2222-4333-8444-555555555555';
 
-// A stand-in AI tool: a normal turn reports `size.now` tokens; /compact says it compacted, and the next turn is `size.after`.
 function harness(label, { provider = 'claude', size = { now: 150000, after: 30000 }, tokens = 120000, config = {}, during } = {}) {
   const store = new Store(temporary(label)), prompts = []; let interrupted = false;
   store.saveConfig({ ...store.publicConfig(), handoffTokens: tokens, ...config });

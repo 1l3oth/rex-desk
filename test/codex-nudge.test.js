@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CodexRunner, CODEX_RULE, CODEX_NUDGE, isPromise } from '../src/codex.js';
 
-// A fake app-server: each turn/start plays the next scripted turn (its agent messages and whether it used a tool).
 function fakeCodex(turns) {
   const calls = [];
   const clientFactory = options => ({

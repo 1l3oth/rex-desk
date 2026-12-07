@@ -1,16 +1,12 @@
 import { t } from './i18n.js';
-// The card that tells the person a new version is downloaded and checked. Nothing installs until they press Update now;
-// Later hides the card for a day, and the button in Settings stays.
 const LATER = 'rex-desk-update-later', SHOWN = 4;
-// The folder of an installer that Explorer could not open, kept for the card's version until the card is dismissed or a
-// later Install manually opens it: a card refresh (every few seconds) must not take the path away while the person reads it.
+// A card refresh (every few seconds) must not take the installer folder path away while the person reads it.
 let revealFailed = null, lastFailed = null;
 export const revealNote = version => revealFailed?.version === version ? revealFailed.text : '';
 const laterChoice = () => { try { return JSON.parse(localStorage.getItem(LATER) || '{}'); } catch { return {}; } };
 const ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M5 19h14"/></svg>';
 const CLOSE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 
-// Release notes arrive as one paragraph or as lines ("- item"). Each change becomes one list item.
 export function noteItems(text) {
   const lines = String(text || '').split(/\r?\n/).map(line => line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(Boolean);
   const items = lines.length > 1 ? lines : lines.flatMap(line => line.split(/(?<=[.!?])\s+(?=[A-Z0-9"“])/));
@@ -21,9 +17,6 @@ export function showUpdateCard(update) {
   let card = document.getElementById('update-card');
   // A split pane is the same app in an iframe (?embed=1): the card shows once, in the main window, never in each pane.
   if (document.documentElement.classList.contains('embed')) { card?.remove(); return; }
-  // Shown from the moment a new version starts downloading (with how much has arrived), then as ready to install.
-  // A new version that cannot download or install yet (the drive is full) shows too, with the reason, instead of nothing.
-  // An install that did not take shows first: what is known about it, and where the installer is to run it by hand.
   const failed = !update?.downloading && update?.installFailed?.version ? update.installFailed : null;
   const loading = !failed && !update?.ready && update?.downloading, blocked = !failed && !update?.ready && !loading && update?.problem && update?.available?.version;
   const version = failed ? failed.version : update?.ready ? update.available?.version : loading ? update.downloading.version : blocked ? update.available.version : '', later = laterChoice();
@@ -51,10 +44,7 @@ export function showUpdateCard(update) {
   document.body.append(card);
 }
 
-// What is known about an update that did not install, in the person's language. The installer's own stop reason (its log) is
-// shown as it wrote it.
 function failedText(failed) {
-  // Mac and Linux: the helper's own reason when it wrote one, else only that it did not install (it has no "did not start").
   if (failed.helper) return failed.stopped ? t`The update stopped: ${helperReason(failed.stopped)}` : failed.manual ? t('The update did not install. Press Install manually to download it and install it yourself.') : t('The update did not install. Check for updates to try again.');
   if (failed.why === 'gone') return t('The downloaded installer is gone, so the update could not run. Check for updates to download it again.');
   if (failed.why === 'not-started') return t('The installer did not start. Press Install manually to run it yourself.');
@@ -65,12 +55,10 @@ function failedText(failed) {
 
 // The Mac and Linux helpers write these fixed reasons in English; shown in the person's language, any other as written.
 const helperReason = text => ({ 'Rex Desk cannot write in the folder it is in.': t('Rex Desk cannot write in the folder it is in.'), 'The new version could not replace the old one.': t('The new version could not replace the old one.'), 'The downloaded update could not be unpacked or moved into place.': t('The downloaded update could not be unpacked or moved into place.'), 'The new AppImage could not replace the old one.': t('The new AppImage could not replace the old one.') })[text] || text;
-// How to install by hand on a Mac or Linux, under the card's buttons.
 const manualHint = failed => !failed?.manual ? '' : failed.helper === 'mac' ? t('Download the disk image, open it, and drag Rex Desk into Applications.') : t('Download the new AppImage and use it in place of the old one.');
 export const MOVE_APP = 'Rex Desk is running from the disk image or a temporary copy, so it cannot update itself. Move Rex Desk into your Applications folder, open it from there, then update.';
 const who = names => names.length === 1 ? names[0] : names.length === 2 ? t`${names[0]} and ${names[1]}` : t`${names[0]}, ${names[1]} and ${names.length - 2} more`;
-// The bottom of the card follows what is going on: free to update, agents working (updating would cut them off), or
-// waiting for them to finish. Only this part redraws, so an expanded list of changes stays open.
+// Only this part redraws, so an expanded list of changes stays open.
 function renderFoot(card, update) {
   const foot = card.querySelector('.uc-foot'), error = card.querySelector('.uc-error');
   if (card.dataset.failed === 'true' && update.installFailed) {
@@ -83,14 +71,12 @@ function renderFoot(card, update) {
     }
     return;
   }
-  // Why updating cannot go on (the drive is full, the last start could not move the data), said on the card from the server.
   if (update.problem) { error.textContent = update.problem; error.hidden = false; error.dataset.problem = '1'; }
   else if (error.dataset.problem) { error.hidden = true; delete error.dataset.problem; }
   if (!update.ready && !update.downloading) {
     if (foot.dataset.key !== 'blocked') { foot.dataset.key = 'blocked'; foot.innerHTML = `<p class="uc-hint">${t`It downloads by itself once there is room.`}</p><div class="uc-actions"><button type="button" class="btn quiet" data-action="update-later">${t`Later`}</button></div>`; }
     return;
   }
-  // Downloading: a bar with how much has arrived, and Later.
   if (!update.ready && update.downloading) {
     const { received = 0, total = 0 } = update.downloading, mb = bytes => (bytes / 1048576).toFixed(1), share = total ? Math.min(100, Math.round(received / total * 100)) : 0;
     if (!foot.querySelector('.uc-progress')) { foot.dataset.key = 'downloading'; foot.innerHTML = `<div class="uc-progress"><div class="uc-bar" role="progressbar" aria-label="${t`Download`}" aria-valuemin="0" aria-valuemax="100"><i></i></div><p class="uc-hint"></p></div><div class="uc-actions"><button type="button" class="btn quiet" data-action="update-later">${t`Later`}</button></div>`; }
@@ -110,7 +96,6 @@ function renderFoot(card, update) {
 }
 const esc = text => String(text).replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
 
-// "Update when it finishes" (or cancel it): the server installs by itself once no agent is working.
 export async function updateWhenIdle(api, wait = true) {
   const card = document.getElementById('update-card'), error = card?.querySelector('.uc-error');
   if (error) error.hidden = true;
@@ -118,8 +103,6 @@ export async function updateWhenIdle(api, wait = true) {
   catch (failure) { if (error) { error.textContent = failure.message; error.hidden = false; } }
 }
 
-// Coming back to Rex Desk (switching to its window, unlocking the computer) asks for an update check, at most every two
-// minutes, so a version published while the person was away shows at once. The server tells the page when it finds one.
 let watching = false, askedAt = Date.now();
 export function watchForUpdates(api) {
   if (watching) return; watching = true;
@@ -127,12 +110,10 @@ export function watchForUpdates(api) {
   document.addEventListener('visibilitychange', ask); addEventListener('focus', ask);
 }
 
-// The version whose card the person put off with Later, while it is still waiting: the window bar shows an Update button for it.
 export function updateDeferred(update) {
   const version = update?.ready ? update.available?.version : update?.downloading?.version || '', later = laterChoice();
   return version && later.version === version && later.until > Date.now() ? version : '';
 }
-// The Update button in the window bar brings the card back.
 export function updateShow(update) {
   try { localStorage.removeItem(LATER); } catch { /* private window */ }
   showUpdateCard(update);
@@ -145,8 +126,7 @@ export function updateLater() {
   card.remove();
 }
 
-// "Cannot reach your computer" says nothing about what to do. When the server did not answer, it is asked again for a few
-// seconds (a restart can hold it up), and the reason it gives (a full drive, a busy port) is shown instead.
+// When the server did not answer (a restart can hold it up), ask again for a few seconds and show the reason it gives.
 export async function whyUnreachable(api, failure, { tries = 4, pause = 2500 } = {}) {
   if (failure?.message !== t('Cannot reach your computer. Trying again.') && failure?.message !== t('Your computer answered too slowly. Trying again.')) return failure?.message || '';
   for (let index = 0; index < tries; index++) {
@@ -156,7 +136,6 @@ export async function whyUnreachable(api, failure, { tries = 4, pause = 2500 } =
   return t('Rex Desk is not answering. The drive may be full, or the old Rex Desk is still closing. Close Rex Desk, open it again, then press Update now.');
 }
 
-// Opens the folder of the installer that did not install, with the file selected, so the person can run it by hand.
 export async function revealInstaller(api) {
   const error = document.querySelector('#update-card .uc-error');
   const hint = document.querySelector('#update-card .uc-hint');
@@ -181,9 +160,7 @@ export async function installUpdate(api) {
   if (error) error.hidden = true;
   try { await api('/update/install', { method: 'POST', data: {} }); }
   catch (failure) {
-    // Agents still working, or the download went away: say why here and let the person try again.
     if (button) { button.disabled = false; button.textContent = t('Update now'); }
-    // The installer did not start: a button opens its folder with the file selected, to run it by hand.
     if (button && /installer did not start/i.test(failure.message) && !card.querySelector('[data-action="update-reveal"]')) { const manual = document.createElement('button'); manual.type = 'button'; manual.className = 'btn quiet'; manual.dataset.action = 'update-reveal'; manual.textContent = t('Install manually'); button.before(manual); }
     if (error) { error.textContent = failure.message === MOVE_APP ? t('Rex Desk is running from the disk image or a temporary copy, so it cannot update itself. Move Rex Desk into your Applications folder, open it from there, then update.') : await whyUnreachable(api, failure); error.hidden = false; return; }
     throw failure;
@@ -192,8 +169,6 @@ export async function installUpdate(api) {
   document.getElementById('app').innerHTML = `<div class="boot"><svg class="boot-mark" viewBox="0 0 64 64" width="44" height="44" aria-hidden="true"><defs><linearGradient id="rex-mark-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a97ff"/><stop offset="1" stop-color="#3a72e8"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="14" fill="url(#rex-mark-g)"/><g fill="#fff"><rect x="16" y="16" width="14" height="14" rx="3"/><rect x="34" y="16" width="14" height="14" rx="3"/><rect x="16" y="34" width="14" height="14" rx="3"/><rect x="34" y="34" width="14" height="14" rx="3" opacity=".47"/></g></svg><span>${t`Updating Rex Desk. It reopens by itself in about a minute.`}</span><i class="boot-bar"></i></div>`;
 }
 
-// Rex Desk opens from this computer's copy first; while it then syncs with the cloud backup (changes from your other
-// computers, and uploading what changed here), a small note at the bottom left says so. It goes away when the sync is done.
 export function showSyncNote(cloud) {
   let note = document.getElementById('sync-note');
   if (!cloud?.syncing) { note?.remove(); return; }

@@ -6,8 +6,7 @@ import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 import { thisComputer } from '../src/store.js';
 
-// L464: the copy icon under an agent's reply puts the reply on the clipboard as plain text (Markdown marks gone, lines kept),
-// says "Copied" for a moment, and works on a computer and a phone, in light and dark. COPY_SHOTS=<folder> saves screenshots.
+// COPY_SHOTS=<folder> saves screenshots.
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' };
 const DESKTOP = { viewport: { width: 1280, height: 800 } };
@@ -95,6 +94,6 @@ test('the copy icon copies an agent reply as plain text and says Copied, on a co
   } finally {
     await browser.close(); await app.close?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ }
+    try { rmSync(dir, { recursive: true, force: true }); } catch { }
   }
 });

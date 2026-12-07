@@ -3,9 +3,6 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
-// L127: the person orders work from the Tasks page like a manager does. Do now, Do next, a place in the line (drag) and a move
-// to another agent's line all go through POST /api/local-tasks/:id/lane, and the state carries each agent's line in order.
-// The agent card's Manager switch flips the manager mark through POST /api/specialists/:id/manager.
 async function start() {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-l127-'));
   process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
@@ -16,7 +13,7 @@ async function start() {
     const response = await fetch(base + url, { method, headers: { 'content-type': 'application/json', 'x-rex-desk': '1' }, ...(data ? { body: JSON.stringify(data) } : {}) });
     return { status: response.status, body: await response.json() };
   };
-  const close = async () => { await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ } };
+  const close = async () => { await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { } };
   return { app, call, close };
 }
 
@@ -75,7 +72,6 @@ test('the Manager switch on the agent card marks and unmarks a manager', async (
     await call(`/api/specialists/${helper.id}/manager`, { on: false });
     assert.equal(app.desk.store.get('specialist', helper.id).manager, false);
   } finally { await close(); }
-  // The switch is on the card's Work tab, and the Tasks page offers List, Lanes and Tree with Do now and Do next.
   const card = readFileSync(new URL('../public/chat-agents.js', import.meta.url), 'utf8');
   assert.match(card, /data-spec-manager/);
   assert.match(card, /\/manager`, \{ method: 'POST', data: \{ on \} \}/);

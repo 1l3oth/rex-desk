@@ -7,9 +7,7 @@ import { openrouterModels, openrouterEfforts } from '../src/openrouter.js';
 import { modesFor, defaultModeFor } from '../src/choices.js';
 import { createApp } from '../src/server.js';
 
-// OpenRouter shows its own choices: the models OpenRouter lists, effort only for a model that thinks (with the levels it has),
-// plain mode names with no Auto (it needs Anthropic's own safety check), and a switch counts on the next turn. Nothing reaches
-// OpenRouter: the model list is a fake answer and the agent's turn is a stub that keeps what it was given.
+// Nothing reaches OpenRouter: the model list is a fake answer.
 const LISTED = [
   { id: 'anthropic/claude-sonnet-5', name: 'Anthropic: Claude Sonnet 5', created: 3, pricing: { prompt: '0.000003', completion: '0.000015' }, supported_parameters: ['tools', 'reasoning'] },
   { id: 'openai/gpt-6-mini', name: 'OpenAI: GPT-6 Mini', created: 2, pricing: { prompt: '0.0000004', completion: '0.0000016' }, supported_parameters: ['tools', 'reasoning'] },
@@ -73,14 +71,12 @@ test('switching the OpenRouter model, effort and mode under the message box is w
     if (shots) await page.screenshot({ path: path.join(shots, 'openrouter-mode-menu.png') });
     await page.keyboard.press('Escape');
 
-    // A model that does not think: the effort picker goes, and no effort is sent.
     await pick('opt-model', 'Devstral');
     await page.waitForFunction(() => !document.querySelector('.composer [data-pick="opt-effort"] .pick2-btn'), null, { timeout: 5000 });
     await pick('opt-mode', 'Plan');
     const one = await send('First', 1);
     assert.deepEqual([one?.model, one?.effort, one?.permissionMode], ['mistral/devstral-free', undefined, 'plan']);
 
-    // A model that thinks with three levels: its effort picker offers only those, and the pick is sent.
     await pick('opt-model', 'GPT-6 Mini');
     await page.locator('.composer [data-pick="opt-effort"] .pick2-btn').click();
     const levels = await page.locator('.pop').innerText();

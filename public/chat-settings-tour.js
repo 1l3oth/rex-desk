@@ -1,7 +1,4 @@
 import { t } from './i18n.js';
-// Feature tours inside Settings, with Driver.js (MIT, served from node_modules): each step dims the page, circles one
-// real control and explains it in a small card, while Rex's own voice reads the Khmer line. "Show me" on a section runs
-// that section's tour; "Take the tour" runs every section in turn.
 import { driver } from '/vendor/driver/driver.js.mjs';
 import { TOURS, ORDER, INTRO, OUTRO } from '/guides/settings-tour-steps.js';
 
@@ -11,7 +8,6 @@ const muted = () => { try { return localStorage.getItem(MUTE) === '1'; } catch {
 const stop = () => { if (audio) { audio.pause(); audio = null; } };
 const play = id => { stop(); if (muted() || !id) return; audio = new Audio(`/guides/voice/${id}.m4a`); audio.play().catch(() => {}); };
 const esc = text => String(text).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]);
-// The card or row around a control, so the circle takes in its label and help text too.
 const around = selector => () => {
   const panel = document.querySelector('.settings-pop'); if (!panel || !selector) return undefined;
   const found = selector.split(',').map(one => panel.querySelector(one.trim())).find(Boolean);
@@ -21,7 +17,6 @@ const around = selector => () => {
   return box;
 };
 
-// goSection(id) opens a Settings section and resolves once its contents are on screen.
 export async function runSettingsTour(goSection, { section, all = false } = {}) {
   const sections = all ? ORDER : [section];
   let index = 0, next = false;

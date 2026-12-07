@@ -1,6 +1,3 @@
-// Task order with real sessions: every agent turn here is a real Rex Desk run (the runner is a stub that stays open until the
-// test ends it), and every handoff goes through the real tools (desk_assign_task, desk_team_task, desk_create_task,
-// desk_update_task, desk_take_task). No task record is set by hand.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -26,13 +23,10 @@ async function world() {
   desk.memory.scan({ roots: [projects] });
   const agents = {};
   for (const name of ['Builder', 'Boss', 'Peer', 'QA']) agents[name] = desk.specialists.create({ name, projectSlug: 'shop' });
-  // Boss is an agent that hands work out but is not marked as a manager.
   store.put('run', 'boss-run', { id: 'boss-run', state: 'finished', role: 'specialist', specialistId: agents.Boss.id, createdAt: new Date().toISOString() });
   const boss = { role: 'specialist', runId: 'boss-run' };
   const session = name => { const runId = store.get('specialist', agents[name].id).runId; assert.ok(runId, `${name} has a session`); return { role: 'specialist', runId }; };
-  // Starts an agent's own session (as when the person writes to it), so it can call tools.
   const open = async name => { if (!store.get('specialist', agents[name].id).runId) { await desk.specialistTurn(agents[name].id, { prompt: 'hello', quiet: true }); await pause(100); } return session(name); };
-  // Ends an agent's live turn, as when it sends its last reply.
   const end = async name => { await pause(150); const id = store.get('specialist', agents[name].id).runId; gates.get(id)?.(); gates.delete(id); await pause(400); };
   const call = async (scope, name, args) => {
     const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
@@ -76,7 +70,6 @@ test('blocker 1 and 2: a queued handoff waits, starts by itself at the front, re
     assert.ok(!w.store.get('specialist', w.agents.Builder.id).runId, 'nothing started yet');
     assert.match((await w.call(w.boss, 'desk_update_task', { taskId: made.taskNumber, status: 'done' })).error, /never started/, 'a giver cannot close work that never started');
     assert.equal(w.desk.localTasks.canTake(w.agents.Builder.id, made.id).ok, false, 'the waiting handoff does not let it skip the line');
-    // Survives a restart: the waiting handoff is a stored record that the watch picks up.
     assert.ok(w.store.get('team-task', waiting[0].id));
     w.desk.localTasks.update(old.id, { status: 'done' });
     await w.desk.team.check(); await pause(300);
@@ -126,7 +119,6 @@ test('blocker 4: a peer\'s team task on a later task waits its turn, is not a st
     assert.equal(w.desk.localTasks.canTake(w.agents.Builder.id, second.id).ok, false);
     assert.equal(w.desk.localTasks.startedBy(w.agents.Builder.id, w.task(second.id)), false);
     assert.match((await w.call(peer, 'desk_update_task', { taskId: second.taskNumber, status: 'done' })).error, /never started/);
-    // A peer's team task on the first task starts it (it is Builder's turn); as its handoff giver the peer may now send it on.
     assert.equal((await w.call(peer, 'desk_team_task', { agent: 'Builder', task: 'Do A', taskId: first.taskNumber })).data.state, 'working');
     assert.equal(w.task(first.id).giverKind, 'handoff');
     assert.ok((await w.call(peer, 'desk_update_task', { taskId: first.taskNumber, status: 'in_review' })).data, 'started work goes on to review');
@@ -144,7 +136,6 @@ test('blocker 5: an owner cannot unassign, give away or pass on its first ready 
     assert.match((await w.call(builder, 'desk_team_task', { agent: 'Peer', task: 'Take this', taskId: first.taskNumber })).error, /first task in your line/);
     assert.equal(w.task(first.id).assignee, w.agents.Builder.id, 'nothing was saved');
     assert.equal(w.desk.localTasks.canTake(w.agents.Builder.id, second.id).ok, false);
-    // A later task, or a started one, may still be given on.
     assert.equal((await w.call(builder, 'desk_update_task', { taskId: second.taskNumber, assignTo: 'peer' })).data.assignee, w.agents.Peer.id);
     assert.ok((await w.call(builder, 'desk_take_task', { taskId: first.taskNumber })).data);
     assert.equal((await w.call(builder, 'desk_team_task', { agent: 'Peer', task: 'Review A', taskId: first.taskNumber })).data.state, 'working', 'a started task goes to review');
@@ -165,7 +156,6 @@ test('blocker 6: giving someone the task their own task waits on places it just 
     await w.make('Peer waits', { assignee: 'peer', blockedBy: [second.id] });
     const updated = await w.call(w.boss, 'desk_update_task', { taskId: second.taskNumber, assignTo: 'peer' });
     assert.equal(updated.error, undefined); assert.equal(updated.data.assignee, w.agents.Peer.id);
-    // A refusal leaves the task as it was.
     const builder = await w.open('Builder');
     const before = w.task(waiting.id);
     assert.match((await w.call(builder, 'desk_update_task', { taskId: waiting.taskNumber, assignTo: 'qa', priority: 'urgent' })).error, /priority/);
@@ -215,7 +205,6 @@ test('review fix 1: a handoff from before givers were kept still counts, and a h
   const w = await world();
   try {
     await w.make('A first', { assignee: 'builder', priority: 'high' }); const task = await w.make('B second', { assignee: 'builder' });
-    // An old record: Boss handed B to its owner before the update, so the task has no giver.
     w.store.put('team-task', 'old', { id: 'old', managerId: w.agents.Boss.id, workerId: w.agents.Builder.id, workerName: 'Builder', deskTaskId: task.id, state: 'done', createdAt: new Date().toISOString() });
     const giver = w.desk.localTasks.giverOf(w.task(task.id)); assert.equal(giver.id, w.agents.Boss.id); assert.equal(giver.kind, 'handoff');
     assert.match((await w.call(w.boss, 'desk_team_task', { agent: 'Peer', task: 'Review it', taskId: task.taskNumber })).error, /not yours/, 'never started');
@@ -299,7 +288,6 @@ test('review 0.0.147, problem 1: a peer that hands over a task its owner already
     assert.match((await w.call(peer, 'desk_update_task', { taskId: task.taskNumber, assignTo: 'Peer' })).error || '', /not yours/, 'nor move it to its own line');
     assert.equal(w.desk.localTasks.laneOf(w.task(task.id)), w.agents.Builder.id);
     assert.match((await w.call(peer, 'desk_team_task', { agent: 'QA', task: 'Check it', taskId: task.taskNumber })).error || '', /not yours/, 'nor send it on');
-    // An old-style handoff record made after the start does not count either.
     w.store.put('task', task.id, { ...w.task(task.id), giver: undefined, giverKind: undefined, giverAt: undefined });
     w.store.put('team-task', 'late', { id: 'late', managerId: w.agents.Peer.id, workerId: w.agents.Builder.id, workerName: 'Builder', deskTaskId: task.id, state: 'done', createdAt: new Date(Date.now() + 1000).toISOString() });
     assert.match((await w.call(peer, 'desk_update_task', { taskId: task.taskNumber, status: 'done' })).error || '', /./);
@@ -316,7 +304,6 @@ test('review 0.0.147, problem 2: a failed change undoes only its own writes, and
     const pending = w.call(w.boss, 'desk_assign_task', { agent: 'Builder', task: loose.taskNumber });
     for (let i = 0; i < 50 && !w.task(loose.id).assignee; i++) await pause(20);
     assert.ok(w.task(loose.id).assignee, 'the change was saved before the failure');
-    // Another agent works at the same time: it makes a task and changes another one.
     const other = await w.make('Made meanwhile');
     w.store.put('task', shared.id, { ...w.task(shared.id), title: 'Shared, renamed', updatedAt: new Date().toISOString() });
     release();

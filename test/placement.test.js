@@ -18,7 +18,6 @@ async function checkout(parent, name, branches) {
   for (const branch of branches.slice(1)) await git(directory, ['branch', branch]);
   return directory;
 }
-// Answers each placement question with the option whose description mentions the wanted word.
 const aiPicking = (repositoryWord, branchWord, asked = []) => async (url, options) => {
   const { questions } = JSON.parse(options.body); asked.push(questions);
   const [name, question] = Object.entries(questions)[0], word = name === 'repository' ? repositoryWord : branchWord;

@@ -10,7 +10,6 @@ const temporary = label => mkdtempSync(path.join(process.env.REX_TEST_TMP || os.
 const waitFor = async (check, what) => { for (let i = 0; i < 300; i++) { const value = check(); if (value) return value; await new Promise(resolve => setTimeout(resolve, 20)); } throw new Error(`Timed out: ${what}`); };
 const SESSION = '33333333-3333-4333-8333-333333333333';
 
-// Five plain messages to one agent chat: what each one carries to the model (chars / 4 is close to tokens).
 async function five(label, edit = () => {}) {
   const store = new Store(temporary(label)), prompts = [];
   const desk = new Desk(store, { root: temporary(`${label}-root`), memoryDirectory: temporary(`${label}-memory`), runnerFactory: options => ({ async start(prompt) {

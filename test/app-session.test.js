@@ -10,7 +10,6 @@ const until = async (check, message) => {
   throw new Error(message);
 };
 
-// A stand-in for the Agent SDK: it answers every message it is given, and reports one written in the Claude app.
 function fakeSdk(calls) {
   return {
     query({ prompt }) {

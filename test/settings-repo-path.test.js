@@ -5,8 +5,6 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 
-// Settings, Projects: the folder box keeps what was typed when the page redraws by itself (GitHub accounts answering, or a
-// GitHub sign-in being waited on every 2 s), and is empty again after a successful Add.
 test('the project folder box keeps what was typed through redraws and empties after Add', async () => {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-st-repo-'));
   const folder = path.join(dir, 'my-app'); mkdirSync(folder);
@@ -40,13 +38,11 @@ test('the project folder box keeps what was typed through redraws and empties af
     assert.equal(await box.inputValue(), folder, 'GitHub answering after typing keeps the folder');
     assert.equal(await box.evaluate(input => document.activeElement === input), true, 'the box keeps focus');
     assert.deepEqual(await box.evaluate(input => [input.selectionStart, input.selectionEnd]), [folder.length - 2, folder.length - 2], 'the cursor stays where it was');
-    // A sign-in being waited on redraws every 2 s: typing more in between is kept too.
     await page.keyboard.press('End'); await page.keyboard.type('X');
     const before = await redraws();
     await page.waitForFunction(count => window.__redraws > count, before, { timeout: 10000 });
     assert.equal(await box.inputValue(), `${folder}X`, 'the 2 s sign-in wait keeps the folder');
     await page.keyboard.press('Backspace');
-    // Add uses the kept text, and the box is empty after it, through the next redraws as well.
     await page.locator('.settings-pop [data-st-repo-add]').click();
     await page.locator('.settings-pop .st-repo summary', { hasText: 'my-app' }).waitFor({ timeout: 30000 });
     assert.equal(app.store.config().repositories.length, 1);

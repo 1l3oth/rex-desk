@@ -9,7 +9,6 @@ const waitFor = async (check, what = 'it') => { for (let attempt = 0; attempt < 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const idle = (store, desk) => store.list('run').every(run => !desk.live.has(run.id));
 
-// A desk whose agents answer only when the test lets them: gates[word] holds the turn whose prompt has that word.
 async function setup({ quietMs = 120 } = {}) {
   const store = new Store(temporary('reports')), gates = {};
   const desk = new Desk(store, { root: temporary('reports-root'), memoryDirectory: temporary('reports-memory'), runnerFactory: options => ({ async start(prompt) {
@@ -80,7 +79,6 @@ test('two handoffs show in Work as queued, working and done, each on the board, 
     assert.ok(store.list('task').filter(task => task.handoff).every(task => task.statusName === 'Done'), 'the lane cards say so too');
     const notices = store.list('notice').filter(item => item.kind === 'work');
     assert.ok(notices.some(item => item.target.type === 'task' && item.target.id === coupon.taskId), 'a note opens its task');
-    // After a restart nothing already finished is told again.
     desk.reports.stop(); desk.reports.started = false; desk.reports.start();
     store.put('team-task', desk.team.tasks()[0].id, desk.team.tasks()[0]);
     await sleep(400);

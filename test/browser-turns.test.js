@@ -9,8 +9,7 @@ import { takeTurn, WAITING_TEXT } from '../src/browser-turns.js';
 
 const turnsModule = pathToFileURL(path.resolve('src/browser-turns.js')).href;
 
-// One browser check, as a separate process like a test file of another clone: waits its turn, opens a page, checks it, closes.
-// It loads Playwright when it runs, so this file itself is not taken for a browser test file that waits for a turn.
+// Loads Playwright only when it runs, so this file is not taken for a browser test file that waits for a turn.
 const check = `
 const { chromium } = await import('playwright');
 import { appendFileSync } from 'node:fs';
@@ -44,9 +43,7 @@ test('three browser checks started at once run one after another, and all pass',
   const runs = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line)).sort((a, b) => a.started - b.started);
   assert.equal(runs.length, 3);
   for (let index = 1; index < runs.length; index++) assert.ok(runs[index].started >= runs[index - 1].ended, `browser ${runs[index].name} started while ${runs[index - 1].name} was still open`);
-  // The two that queued were told why they wait instead of failing.
   assert.equal(results.filter(result => result.err.includes(WAITING_TEXT)).length, 2);
-  // Every browser closed and gave its turn back.
   assert.deepEqual(readdirSync(env.REXDESK_BROWSER_TURNS_DIR), []);
 });
 

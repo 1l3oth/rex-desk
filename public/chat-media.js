@@ -1,8 +1,5 @@
 import { t, locale } from './i18n.js';
 import { pinButton, pinnedHtml } from './chat-pins.js';
-// What was shared in a chat, like a messenger's chat info: pictures and videos, files, and links, newest first.
-// Built from the messages themselves: files attached through the + button, pictures and links written in messages,
-// file paths an agent mentioned, and the evidence (screenshots, recordings) an agent saved during the run.
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i, VIDEO = /\.(mp4|webm|mov)$/i;
 const URL_PATTERN = /\bhttps?:\/\/[^\s<>()"'`\]]+[^\s<>()"'`\].,;:!?]/g;
 const WINDOWS_PATH = /(?:^|[\s`'"(])([A-Za-z]:\\(?:[^\\/:*?"<>|\r\n`]+\\)*[^\\/:*?"<>|\r\n`\s]+\.[A-Za-z0-9]{1,6})(?=$|[\s`'").,;:])/g;
@@ -38,12 +35,10 @@ export function collectShared(entries, artifacts = []) {
 }
 
 // chat: the chat these belong to ("agent:<id>" or "room:<id>"), for the Pin buttons and the Pinned tab.
-// A message's "Attached files" list: pictures as small square thumbnails in a row above the text (top), a click opens the
-// full picture; videos and other files as cards under the text (html). Returns the text without the list, top and html.
 const FILE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>';
 export function attachedFiles(text, esc) {
   const source = String(text || ''), lined = /\n*Attached files \(read them from these paths\):\n((?:- .+\n?)+)/.exec(source);
-  // A message saved before L50 lost its line breaks: the list sits on one line ("...paths): - F:\a.png - F:\b.png").
+  // Older messages lost their line breaks: the list sits on one line ("...paths): - F:\a.png - F:\b.png").
   const flat = lined ? null : /\s*Attached files \(read them from these paths\):\s*-\s+(.+)$/s.exec(source), found = lined || flat;
   if (!found) return { text: source, top: '', html: '' };
   const files = (lined ? found[1].split('\n').map(line => line.replace(/^- /, '')) : found[1].split(/\s+-\s+(?=[A-Za-z]:[\\/]|\/)/)).map(line => line.trim()).filter(Boolean);

@@ -14,8 +14,7 @@ import { createApp } from '../src/server.js';
 import { ClaudeRunner } from '../src/runners.js';
 import { CodexRunner } from '../src/codex.js';
 
-// L30 review: a provider's token stays inside Rex Desk. A local server plays two signed-in MCP servers (a remote one and
-// the Orbit account). It echoes the Authorization header back, the way a careless server might.
+// A provider's token must stay inside Rex Desk. A local server echoes the Authorization header back, like a careless one.
 const TOKENS = ['flow-access-secret', 'flow-refresh-secret', 'orbit-account-secret'];
 const noToken = (value, what) => { const text = typeof value === 'string' ? value : JSON.stringify(value); for (const token of TOKENS) assert.ok(!text.includes(token), `${what} holds ${token}`); };
 async function provider() {
@@ -44,7 +43,6 @@ async function connect(config) {
   await client.connect(new StreamableHTTPClientTransport(new URL(config.url), { requestInit: { headers: config.headers } }));
   return client;
 }
-// What the agent's process would give Claude Code and Codex: their environment and MCP settings, from the launch file.
 async function claudeSees(options) {
   let seen;
   const sdk = { query: ({ options: given }) => { seen = { env: given.env, mcpServers: given.mcpServers }; return (async function* () {})(); } };
@@ -73,7 +71,6 @@ test('toolbox on or off: no launch file, run file or agent environment holds a p
     const { desk } = app, store = desk.store, specs = [];
     desk.agents.ensureSignedIn = async () => {};
     desk.toolbox.mcpConfig = () => ({ 'flow-mcp': { type: 'http', url: flow } });
-    // The agent's process is not started: its launch file is kept as it was written.
     desk.hostOptions = { pollMs: 25, spawner: (node, [, specFile]) => { specs.push({ specFile, text: readFileSync(specFile, 'utf8') }); return { pid: 0, unref() {} }; } };
     desk.mcpSignIn.save(flow, 'flow-mcp', { accessToken: TOKENS[0], refreshToken: TOKENS[1], expiresAt: 0 });
     store.put('secret', 'orbit-account', store.encrypt(JSON.stringify({ base: `${upstream.base}/orbit`, token: TOKENS[2] })));
@@ -82,7 +79,6 @@ test('toolbox on or off: no launch file, run file or agent environment holds a p
       const mode = `toolbox ${toolGateway ? 'on' : 'off'}`, config = store.config.bind(store);
       store.config = () => ({ ...config(), toolGateway });
       const count = specs.length;
-      // A plain agent chat: a web run gets only the browser server and Rex Desk now (L199), not the person's servers.
       const helper = desk.specialists.create({ name: `Looker ${toolGateway ? 1 : 2}`, purpose: 'Looks things up in tests' });
       await desk.specialistTurn(helper.id, { prompt: `look something up, ${mode}` });
       const spec = JSON.parse((await waitFor(() => specs[count], `the launch file, ${mode}`)).text);
@@ -94,7 +90,6 @@ test('toolbox on or off: no launch file, run file or agent environment holds a p
       noToken(claude, `Claude's environment and settings, ${mode}`); noToken(codex, `Codex's environment and settings, ${mode}`);
       for (const file of filesUnder(data)) noToken(readFileSync(file, 'latin1'), `${file}, ${mode}`);
 
-      // The agent reaches each server through Rex Desk with its run token, and nothing that comes back holds a token.
       for (const name of names) {
         const given = claude.mcpServers[name];
         assert.equal(new URL(given.url).pathname, `/mcp-signed/${name}`);
@@ -108,7 +103,6 @@ test('toolbox on or off: no launch file, run file or agent environment holds a p
         upstream.seen.broken = false; await client.close();
       }
       assert.ok(upstream.seen.auth.includes(`/mcp Bearer ${TOKENS[0]}`) || toolGateway, 'Rex Desk sent the token itself');
-      // With the toolbox, desk_run is scrubbed the same way.
       const ran = await desk.toolbox.run('flow-mcp/whoami', {}); assert.equal(ran.result, 'whoami saw Bearer [hidden]');
       noToken(await desk.toolbox.find('whoami'), 'desk_find');
 
@@ -131,7 +125,7 @@ test('toolbox on or off: no launch file, run file or agent environment holds a p
   }
 });
 
-// Sign-in errors: what a server writes can hold sensitive values, so only its OAuth error code picks Rex Desk's own words.
+// What a server writes can hold sensitive values, so only its OAuth error code picks Rex Desk's own words.
 async function signInServer({ register, token } = {}) {
   let base = '';
   const server = http.createServer(async (request, response) => {
@@ -190,7 +184,6 @@ test('a phone is told to finish sign-in on the computer running Rex Desk, and ge
     let started = 0; desk.mcpSignIn.start = async () => { started++; return { url: 'https://flow.example.test/authorize', done: Promise.resolve() }; };
     desk.mcpSignIn.waiting.set(flow, { link: 'https://flow.example.test/authorize', cancel: () => {} });
     const port = app.server.address().port;
-    // A request over Tailscale, the way a phone arrives.
     const phone = (route, { method = 'GET', data } = {}) => new Promise((resolve, reject) => {
       const request = http.request({ host: '127.0.0.1', port, path: route, method, headers: { Host: 'desk.tail1234.ts.net', 'x-rex-desk': '1', 'x-rex-peer-key': desk.peers.key(), 'Content-Type': 'application/json' } }, response => { let text = ''; response.on('data', part => { text += part; }); response.on('end', () => resolve({ status: response.statusCode, text })); });
       request.on('error', reject); request.end(data ? JSON.stringify(data) : undefined);
@@ -204,9 +197,8 @@ test('a phone is told to finish sign-in on the computer running Rex Desk, and ge
     }
     expired = JSON.parse((await phone('/api/state')).text).mcpExpired;
     assert.equal(expired[0].elsewhere, true);
+    // Needs you borrows pictures from page files that only run in a browser, so those two are stood in for.
 
-    // What the phone draws from that.
-    // Needs you borrows pictures from other page files that only run in a browser, so those two are stood in for.
     const stand = { '/chat-rooms.js': 'export const avatarHtml = () => "";', '/chat-devices.js': 'export const phoneAskHtml = () => "", ICON = {};' };
     registerHooks({ resolve: (specifier, context, next) => Object.hasOwn(stand, specifier) ? { url: `data:text/javascript,${encodeURIComponent(stand[specifier])}`, shortCircuit: true }
       : /^\/[\w-]+\.js$/.test(specifier) ? next(new URL(`../public${specifier}`, import.meta.url).href, context) : next(specifier, context) });

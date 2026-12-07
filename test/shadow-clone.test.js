@@ -8,7 +8,6 @@ import { Desk } from '../src/coordinator.js';
 import { brainOf, taskKind } from '../src/shadow-clone.js';
 import { temporary } from './helpers.js';
 
-// L199 Shadow Clone: clones of an agent, one per task, one shared memory, gone when their task is done. Stub runner only.
 const gitIn = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' });
 function setup({ on = true } = {}) {
   const root = temporary('shadow'), projects = path.join(root, 'projects'), repo = path.join(projects, 'shop');
@@ -23,12 +22,10 @@ function setup({ on = true } = {}) {
   if (on) delete process.env.REX_SHADOW_CLONE; else process.env.REX_SHADOW_CLONE = '0';
   const agent = desk.specialists.create({ name: 'Builder', projectSlug: 'shop' });
   store.put('specialist', agent.id, { ...store.get('specialist', agent.id), repositoryId: 'repo-shop' });
-  desk.shadow.freeMemory = () => 8 * 1024 ** 3; // the low-memory rule is tested on its own
+  desk.shadow.freeMemory = () => 8 * 1024 ** 3;
   return { root, repo, store, desk, agent, turns };
 }
-// Shadow Clone in the shop project's bug fix and plan or feature playbooks, after the guide.
-const on = () => {}; // nothing to turn on any more: clones start only when asked (0.0.158)
-// Waits until no chat is in a turn (the stub runner ends a turn almost at once).
+const on = () => {};
 const idle = async desk => { for (let i = 0; i < 200 && [...desk.live.keys()].length; i++) await new Promise(resolve => setTimeout(resolve, 20)); };
 const done = async desk => { await desk.shutdown?.(); desk.store.close(); delete process.env.REX_SHADOW_CLONE; };
 
@@ -67,7 +64,7 @@ test('clones left by 0.0.156 are stopped and removed once on the first start of 
 test('the hard limits hold even with an OK: at most 3 clones per agent, 5 on the computer, none while free memory is low; the rest wait', async () => {
   const { desk, agent } = setup();
   try {
-    desk.shadow.working = () => true; // these clones stay in their turn: only working clones count (L446)
+    desk.shadow.working = () => true;
     const tasks = [];
     for (let index = 1; index <= 5; index++) tasks.push(await desk.localTasks.create({ title: `Fix bug number ${index}`, project: 'shop', assignee: agent.id }));
     const first = await desk.shadow.startMany(agent.id, tasks.map(task => task.id));
@@ -88,7 +85,7 @@ test('the hard limits hold even with an OK: at most 3 clones per agent, 5 on the
 test('clone limits come from Settings > Agents: 3 and 5 by default, kept within 1 to 10 and 1 to 20, and a change counts on the next clone with no restart (L402)', async () => {
   const { desk, agent, store } = setup();
   try {
-    desk.shadow.working = () => true; // these clones stay in their turn: only working clones count (L446)
+    desk.shadow.working = () => true;
     assert.deepEqual([store.config().clonesPerAgent, store.config().clonesOnComputer], [3, 5], 'defaults');
     const save = values => store.saveConfig({ ...store.publicConfig(), ...values });
     save({ clonesPerAgent: 10, clonesOnComputer: 20 });
@@ -125,7 +122,7 @@ test('a manager proposes clones in Needs you with the cost; only the person\'s O
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js'), { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js'), { createMcp } = await import('../src/mcp.js');
   const { desk, agent, store } = setup();
   try {
-    desk.shadow.working = () => true; // these clones stay in their turn: only working clones count (L446)
+    desk.shadow.working = () => true;
     const boss = desk.specialists.create({ name: 'Boss', projectSlug: 'shop' }); desk.specialists.setManager(boss.id, true);
     const at = new Date().toISOString();
     store.put('run', 'boss-chat', { id: 'boss-chat', role: 'specialist', specialistId: boss.id, state: 'finished', createdAt: at });
@@ -150,10 +147,8 @@ test('a manager proposes clones in Needs you with the cost; only the person\'s O
     assert.ok(card, 'it is in Needs you'); assert.equal(card.kind, 'approval');
     assert.match(card.title, /Clone Builder 3 times/); assert.match(card.title, /about 4 times the tokens and memory/);
     assert.match(card.request.input, /Five small bugs/); assert.match(card.request.input, /Only 3 can start now/);
-    // No: nothing starts.
     desk.answer(card.id, { action: 'decline' }); await new Promise(resolve => setTimeout(resolve, 50));
     assert.equal(desk.shadow.clonesOf(agent.id).length, 0, 'a refusal means no clones');
-    // Again, and this time OK.
     await call('boss-chat', 'desk_clone', ask);
     const again = store.list('interaction').find(item => item.cloneOk && item.state === 'pending');
     desk.answer(again.id, { action: 'accept' });
@@ -211,7 +206,6 @@ test('an agent sees its clones live (task, step, last action, changed files) and
     assert.equal(view.clones.length, 1); assert.equal(view.clones[0].step, 'Fix'); assert.equal(view.clones[0].task, task.taskNumber);
     assert.match(view.clones[0].lastAction, /applied twice/); assert.deepEqual(view.clones[0].changedFiles, ['coupon.js']);
     const other = desk.specialists.create({ name: 'Other', projectSlug: 'shop' });
-    // A manager or Rex Agent that names no agent sees every clone it may see, not its own (none): the list was empty (L446).
     const boss = desk.specialists.create({ name: 'Boss', projectSlug: 'shop' }); store.put('specialist', boss.id, { ...store.get('specialist', boss.id), manager: true });
     const away = desk.specialists.create({ name: 'Away', projectSlug: 'shop' }); store.put('specialist', away.id, { ...store.get('specialist', away.id), projectSlug: 'blog', manager: true });
     store.put('run', 'boss-chat', { id: 'boss-chat', role: 'specialist', specialistId: boss.id, state: 'finished', createdAt: new Date().toISOString() });
@@ -300,7 +294,6 @@ test('the agent or any clone carries on from the step another reached, and a clo
     await idle(desk); const handed = await desk.shadow.handOver(task.id, agent.id);
     assert.equal(handed.step, 'review', 'nothing starts again from zero');
     assert.equal(store.get('task', task.id).chatWork.agentId, agent.id);
-    // Back to the clone, at the step named.
     await idle(desk); await desk.shadow.handOver(task.id, one.clone, { step: 'fix' });
     assert.equal(store.get('task', task.id).step, 'fix');
     desk.specialists.learn(one.clone, 'Coupons are stored in cents.');
@@ -314,7 +307,6 @@ test('the agent or any clone carries on from the step another reached, and a clo
     assert.equal(store.list('run').filter(run => run.specialistId === one.clone).length, 0, 'its chat is gone');
     assert.ok(!existsSync(clone.shadowFolder), 'a clean folder is removed');
     assert.match(desk.specialists.lessonsText(agent.id), /stored in cents/, 'what it learned stays');
-    // Work that was never committed is never thrown away.
     const next = await desk.localTasks.create({ title: 'Fix the tax bug', project: 'shop' });
     const two = await desk.shadow.clone(agent.id, next.id), folder = store.get('specialist', two.clone).shadowFolder;
     writeFileSync(path.join(folder, 'tax.js'), 'export const tax = 0.1;\n');
@@ -366,7 +358,6 @@ test('who may make or move clones: a task run or a team session never, a manager
     assert.throws(() => desk.shadow.callerFrom('task'), /task run cannot/);
     assert.throws(() => desk.shadow.callerFrom('worker'), /task run cannot/);
     assert.throws(() => desk.shadow.callerFrom('team'), /not from a team session/);
-    // A worker agent never clones, not even itself; it may only see and stop its own clones.
     assert.throws(() => desk.shadow.callerFrom('plain'), /Only a manager agent or Rex Agent/);
     assert.throws(() => desk.shadow.checkCaller(desk.shadow.chatCaller('plain'), agent), /only see or stop its own clones/);
     desk.shadow.checkCaller(desk.shadow.chatCaller('plain'), plain);
@@ -404,7 +395,6 @@ test('handing over brings the code: the folder and branch go with the task, so t
     assert.equal(store.get('specialist', first.clone).shadowFolder, '', 'the old clone let go of the folder');
     await desk.shadow.sweep();
     assert.ok(existsSync(path.join(folder, 'coupon.js')), 'the old clone going away did not remove the work');
-    // The agent's turn ends (the stub runner returns at once): then it is free to hand on again.
     for (let i = 0; i < 150 && desk.shadow.workingOn(store.get('task', task.id)); i++) await new Promise(resolve => setTimeout(resolve, 20));
     await assert.rejects(desk.shadow.clone(agent.id, task.id), /itself holds/, 'the agent holds it now');
     await idle(desk); const next = await desk.shadow.handOver(task.id, agent.id, { newClone: true });
@@ -456,7 +446,6 @@ test('a clone works in the task\'s folder as its real working folder, a new chat
     const sweep = desk.shadow.sweep; desk.shadow.sweep = async () => {};
     await idle(desk); await desk.shadow.handOver(task.id, agent.id); await wait();
     desk.shadow.sweep = sweep;
-    // The clone keeps its chat; the task comes back to it, and its chat now works in the task folder.
     store.put('run', chatOf(first.clone).id, { ...chatOf(first.clone), cwd: 'D:/somewhere/else' });
     await idle(desk); await desk.shadow.handOver(task.id, first.clone);
     assert.equal(chatOf(first.clone).cwd, folder); assert.equal(chatOf(first.clone).projectPath, folder);
@@ -484,7 +473,7 @@ test('a hand-over to a new clone that cannot start leaves the task with the clon
     const task = await desk.localTasks.create({ title: 'Fix the invoice bug', project: 'shop' });
     const first = await desk.shadow.clone(agent.id, task.id);
     await idle(desk);
-    desk.shadow.freeMemory = () => 0; // the new clone cannot start: no free memory
+    desk.shadow.freeMemory = () => 0;
     const stepBefore = store.get('task', task.id).step;
     await assert.rejects(desk.shadow.handOver(task.id, agent.id, { newClone: true, step: 'review' }), /low on free memory/);
     assert.equal(store.get('specialist', first.clone).shadowTask, task.id, 'the old clone still has the task');
@@ -514,7 +503,6 @@ test('a clone follows the agent model, also when the signed-in Claude lists it b
   const { desk, agent, store } = setup();
   try {
     on(desk);
-    // The list a real signed-in Claude Code reports: short names for the newest models.
     store.put('models', 'list', { id: 'list', items: [{ id: 'default', label: 'Default (recommended)' }, { id: 'opus', label: 'Opus 5.5' }, { id: 'sonnet', label: 'Sonnet 5.5' }, { id: 'haiku', label: 'Haiku 5.5' }, { id: 'claude-opus-4-8', label: 'Opus 4.8' }] });
     assert.equal(desk.specialists.cleanModel('claude-haiku-5-5'), 'haiku', 'a full id is the same model, not dropped');
     assert.equal(desk.specialists.cleanModel('claude-opus-4-8'), 'claude-opus-4-8');
@@ -553,17 +541,15 @@ test('each step of the playbook gets a skill when the clone starts: the best mat
   } finally { await done(desk); }
 });
 
-// L433: each clone has its own worktree on a short-lived branch from the agent's current branch, with node_modules linked; when
-// it is done its commits come back onto that branch. A conflict is never forced.
 const finish = (store, desk, ...made) => { for (const one of made) { for (const run of store.list('run').filter(item => item.specialistId === one.clone)) store.put('run', run.id, { ...run, state: 'finished' }); const task = store.list('task').find(item => item.chatWork?.agentId === one.clone); store.put('task', task.id, { ...task, status: 'done' }); } };
 const lines = count => Array.from({ length: count }, (_, index) => `line ${index + 1}`).join('\n') + '\n';
 function cloneRepo() {
   const setupResult = setup(), { repo, agent, store } = setupResult;
   gitIn(repo, 'config', 'core.autocrlf', 'false');
   writeFileSync(path.join(repo, 'cart.js'), lines(10)); gitIn(repo, 'add', 'cart.js'); gitIn(repo, 'commit', '-q', '-m', 'cart');
-  gitIn(repo, 'checkout', '-q', '-b', 'dev'); // the agent works on dev, not on the repository's base branch
+  gitIn(repo, 'checkout', '-q', '-b', 'dev');
   mkdirSync(path.join(repo, 'node_modules', 'left-pad'), { recursive: true }); writeFileSync(path.join(repo, 'node_modules', 'left-pad', 'index.js'), 'module.exports = 1;\n');
-  store.put('specialist', agent.id, { ...store.get('specialist', agent.id), repositoryId: 'gone-from-this-computer' }); // moved here: its id matches no repository
+  store.put('specialist', agent.id, { ...store.get('specialist', agent.id), repositoryId: 'gone-from-this-computer' });
   process.env.GIT_COMMITTER_NAME = 't'; process.env.GIT_COMMITTER_EMAIL = 't@t';
   return setupResult;
 }

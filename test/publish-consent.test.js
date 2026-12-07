@@ -6,7 +6,6 @@ import { handleA2aRpc } from '../src/a2a.js';
 import { AgentBots } from '../src/agent-bots.js';
 import { temporary } from './helpers.js';
 
-// Hotfix (audit 1 and 2): only the person's own words unlock a push, and "no" is never read as "yes".
 function setup() {
   const store = new Store(temporary('consent')), prompts = [];
   const desk = new Desk(store, { root: temporary('consent-root'), memoryDirectory: temporary('consent-memory'), runnerFactory: options => ({ async start(prompt) {
@@ -80,7 +79,6 @@ test('Telegram: a group member is not the owner, the owner is; in a synced room 
   await bots.handle('a1', { update_id: 3, message: { chat: { id: 7, type: 'private' }, from: { id: 7, first_name: 'Rex' }, text: 'push to main' } });
   assert.deepEqual(turns.map(turn => Boolean(turn.outside)), [true, false, false], 'a member is outside; the owner in the group or in private is the person');
 
-  // A synced group chat: a Telegram member's "push to main" posted in the room is not the person's.
   const real = setup();
   try {
     real.desk.agentBots = { record: () => ({ ownerChatId: '7' }) };

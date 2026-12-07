@@ -1,6 +1,4 @@
-// Languages. Every screen text goes through t('English text'): the English sentence is the key, so the code stays readable and a
-// text with no translation yet simply shows in English. A language is one file, /i18n/<code>.json: { "English text": "Translation" }.
-// {name} marks a value that is put in at that place, so a language can move it where its own word order needs it.
+// The English sentence is the key; a text with no translation shows in English. Catalogs: /i18n/<code>.json.
 // The catalog is loaded before any screen is drawn (top-level await below), so a module may call t() while it loads.
 export const LANGUAGES = [
   { code: 'en', name: 'English', native: 'English', locale: 'en-US' },
@@ -32,7 +30,6 @@ async function load(code) {
   } catch { return Object.create(null); }
 }
 
-// Chooses the language and its catalog (the page does it once at start; the tests do it to try a language without a page).
 export function useLanguage(code, map = {}) {
   current = code;
   catalog = Object.assign(Object.create(null), map);
@@ -47,9 +44,7 @@ if (typeof document !== 'undefined') {
 export const language = () => current;
 export const locale = () => (LANGUAGES.find(item => item.code === current) || LANGUAGES[0]).locale;
 
-// Two ways to call it, and both give back exactly the English text when there is no translation:
-//   t('Save')                          a plain text (add { name } values for a text with {name} in it)
-//   t`Moves to ${folder} on restart.`  a sentence with values in it; its key is "Moves to {0} on restart."
+// t('Save') or t`Moves to ${folder} on restart.` (key "Moves to {0} on restart."); both give English when untranslated.
 const squash = text => text.replace(/\s+/g, ' ').trim();
 const keys = new WeakMap();
 const keyOf = strings => {
@@ -71,14 +66,12 @@ export function t(first, ...rest) {
   return named ? out.replace(/\{(\w+)\}/g, (whole, name) => (name in named ? String(named[name]) : whole)) : out;
 }
 
-// Picks a language for good and redraws the page in it.
 export function setLanguage(code) {
   if (!known(code)) return;
   try { localStorage.setItem(KEY, code); } catch { /* the page still reloads in the browser's language */ }
   location.reload();
 }
 
-// A two-button choice, "English" and "ខ្មែរ" (each in its own language), for Settings, the welcome tour and the sign-in page.
 export function languagePicker(label) {
   return `<div class="lang-pick" role="radiogroup" aria-label="${label}">${LANGUAGES.map(item => `<button type="button" role="radio" class="${item.code === current ? 'on' : ''}" aria-checked="${item.code === current}" data-lang="${item.code}" lang="${item.code}">${item.native}</button>`).join('')}</div>`;
 }

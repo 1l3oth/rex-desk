@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { TelegramBridge } from '../src/telegram.js';
 import { AgentBots } from '../src/agent-bots.js';
 
-// L105: each agent owns its own Telegram bot. A tiny in-memory desk and a fake Telegram server, no network.
 function setup() {
   const records = new Map(), key = (kind, id) => `${kind}:${id}`;
   const store = {
@@ -49,7 +48,6 @@ test('only the chat that sends the code becomes the owner, and its message reach
   await agentBots.handle('a1', private1('Please fix the login'));
   assert.equal(turns.length, 1); assert.equal(turns[0].agentId, 'a1'); assert.match(turns[0].prompt, /Please fix the login/); assert.equal(turns[0].telegram.linkId, 'agentbot:a1');
   assert.equal(desk.telegram.inboxView().length, 1); assert.equal(desk.telegram.inboxView()[0].agentId, 'a1');
-  // The agent's final reply goes back through this agent's bot, not the personal one.
   await desk.telegram.onTurnResult('run-a1', 'Done, it works now.');
   assert.deepEqual(sent.at(-1), { token: T1, method: 'sendMessage', chat_id: '7', text: 'Done, it works now.' });
 });
@@ -112,7 +110,6 @@ test('a bot the personal bot or the bug bot already uses is refused, even with a
     await assert.rejects(() => agentBots.connect('a1', T1), error => words.test(error.message) && !/AAAA|ZZZZ/.test(error.message));
     assert.equal(agentBots.status('a1').connected, false); assert.equal(store.get('secret', 'agentbot:a1'), null, 'nothing was saved');
     assert.equal((await agentBots.connect('a2', T2)).connected, true, 'a bot of its own still connects');
-    // Removed there (its saved token gone), it is free for an agent.
     store.delete('secret', 'connector:other');
     assert.equal((await agentBots.connect('a1', T1)).connected, true);
   }
@@ -139,8 +136,6 @@ test('media gets a reply that only text works for now, once for an album, and no
   assert.equal(turns.length, 0, 'no media reached the agent');
 });
 
-// PR #30 review: a room linked to one allowed Telegram group. Only that group reaches the room, our own bot's messages and
-// messages that came from Telegram are never sent back (no loops), and a failed send never shows the token.
 function roomSetup() {
   const base = setup(), posted = [];
   const room = { id: 'r1', name: 'Team room', members: ['a1'] };
@@ -169,7 +164,6 @@ test('room sync: only the allowed group reaches the linked room, and the bot nev
   await agentBots.handle('a1', groupMessage('Is the build green?'));
   assert.equal(posted.length, 1); assert.equal(posted[0].text, 'Is the build green?'); assert.deepEqual(posted[0].to, ['you']);
   assert.equal(posted[0].telegramSender.label, 'Sam'); assert.equal(turns.length, 0);
-  // The same Telegram message delivered twice is posted once.
   agentBots.noteRoomMessage({ roomId: 'r1', roomMessageId: 'm1', agentId: 'a1', groupId: '-100123', telegramMessageId: '11' });
   await agentBots.handle('a1', groupMessage('Is the build green?', { messageId: 11 }));
   assert.equal(posted.length, 1);

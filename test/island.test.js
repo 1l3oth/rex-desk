@@ -48,7 +48,7 @@ test('the island hangs from the top edge like a notch, floats only on a phone, a
 
 test('a press outside or Esc folds the island even while a change is typed, keeps the text, and only a click or a new ask opens it again', () => {
   const island = read('chat-island.js').replace(/\r\n/g, '\n');
-  // The cause: with the Change box focused, the fold was noted as drawn before the box check returned, so it never drew.
+  // With the Change box focused, the fold was noted as drawn before the box check returned, so it never drew.
   const draw = island.slice(island.indexOf('export function syncIsland'), island.indexOf('function setOpen'));
   assert.ok(draw.indexOf("document.activeElement.tagName === 'TEXTAREA') return;") < draw.indexOf('state.sig = sig;'), 'the box check comes before the drawing is noted');
   assert.match(island, /if \(!open && island\.contains\(document\.activeElement\)\) document\.activeElement\.blur\(\);/, 'focus leaves the island when it folds');
@@ -65,7 +65,7 @@ test('a press outside or Esc folds the island even while a change is typed, keep
 
 test('a review ask shows its pictures as thumbnails from the same files Needs you shows, opens them large, and Esc closes the picture before it folds', () => {
   const island = read('chat-island.js').replace(/\r\n/g, '\n'), viewer = read('chat-viewer.js'), css = read('chat.css'), km = JSON.parse(read('i18n/km.json'));
-  // The cause: the island drew only the question for a review ask and never its request.pictures.
+  // The island drew only the question for a review ask, never its request.pictures.
   assert.match(island, /<p class="isl-q">\$\{esc\(plain\(item\.title\)\)\}<\/p>\$\{shots\(ctx, item\)\}\$\{actions\(/);
   assert.match(island, /pictures = \(item\.request\?\.pictures \|\| \[\]\)\.filter\(picture => picture\?\.url\)/, 'the same list and links Needs you uses');
   assert.doesNotMatch(island, /fetch\(|\/api\//, 'no new route: the pictures load from the same /artifacts links');

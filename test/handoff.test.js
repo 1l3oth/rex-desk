@@ -35,7 +35,6 @@ test('a working reply makes no hidden memory turn; the next real message carries
 
 test('every chat, the manager chat included, uses the person\'s own setting with no hidden cap, and Off stays off', () => {
   const store = new Store(temporary('handoff-limit')), desk = new Desk(store, { root: temporary('handoff-limit-root') });
-  // The default and a chosen number apply to the manager/main chat exactly, with no secret 80k cap.
   assert.equal(desk.handoffLimit({ role: 'coordinator', main: true }), 120000);
   assert.equal(desk.handoffLimit({ role: 'specialist' }), 120000);
   store.saveConfig({ ...store.publicConfig(), handoffTokens: 300000 });
@@ -45,8 +44,7 @@ test('every chat, the manager chat included, uses the person\'s own setting with
   assert.equal(desk.handoffLimit({ role: 'coordinator', main: true }), 0, 'Off is 0 for every chat');
 });
 
-// The idle limit follows the cache the chat really writes: the 1-hour cache stays warm for 50 minutes, the 5-minute one for 6.
-// Logs on Rex's PC showed only 1-hour cache writes, and reopening after 6 to 55 minutes still came mostly from the cache.
+// The 1-hour cache stays warm for 50 minutes, the 5-minute one for 6; the idle limit follows it.
 const idleHarness = label => {
   const store = new Store(temporary(label)), turns = [];
   const desk = new Desk(store, { root: temporary(`${label}-root`), memoryDirectory: temporary(`${label}-memory`), runnerFactory: options => ({ async start(prompt) {
@@ -58,14 +56,11 @@ const idleHarness = label => {
   const facts = desk.handoffFacts.bind(desk);
   desk.handoffFacts = async (...args) => { entered++; await gate; return facts(...args); };
   const hold = () => { gate = new Promise(resolve => { release = resolve; }); };
-  // An idle chat no longer starts fresh by itself (it is compacted instead), but a chat whose conversation is on another computer still
-  // does, through the same path. These tests drive that path (message saved first, one fresh session, replies kept) with that trigger.
   desk.sessionAway = run => run.sessionId === 'old-session' ? { reason: 'because its earlier conversation is on another computer', notice: 'This conversation started on another computer, so it continues here in a fresh session that first reads a handoff of this chat.', why: 'idle', minutes: 70, keep: true } : null;
   const settled = () => store.list('run').every(run => !desk.live.has(run.id) && run.state !== 'queued' && !(run.queued || []).length && !desk.starting?.has(run.id));
   const idleChat = (runId, minutes, cacheTtl, extra = {}) => { const at = new Date(Date.now() - minutes * 60000).toISOString(); store.put('run', runId, { ...store.get('run', runId), provider: 'claude', state: 'finished', sessionId: 'old-session', contextUsed: 130000, lastTokens: cacheTtl ? { cacheTtl, cacheWrite: 100, at } : undefined, cacheTtlSeen: undefined, updatedAt: at, endedAt: at, ...extra }); };
   return { store, desk, turns, hold, release: () => release(), entered: () => entered, settled, idleChat };
 };
-// What a turn was asked: the message part at the end of its prompt (a fresh chat's prompt also quotes the chat so far).
 const asked = prompt => prompt.split(/answer this:\n|The person's new message:\n/).at(-1);
 const freshTurns = (turns, text, runId) => turns.filter(turn => turn.runId === runId && turn.session !== 'old-session' && asked(turn.prompt).includes(text));
 
@@ -229,7 +224,6 @@ test('the fresh-start setting is read back exactly as saved: a number stays afte
     store.saveConfig({ ...store.publicConfig(), handoffTokens: 300000 }); assert.equal(store.config().handoffTokens, 300000);
     store.saveConfig({ ...store.publicConfig(), handoffTokens: 0 }); assert.equal(store.config().handoffTokens, 0, 'Off stays off');
     store.saveConfig({ ...store.publicConfig(), handoffTokens: 200000 }); assert.equal(store.config().handoffTokens, 200000, 'a 200000 chosen now stays');
-    // A fresh Store reading the same data gives the same value (a restart).
     const reopened = new Store(store.directory);
     assert.equal(reopened.config().handoffTokens, 200000, 'the value survives a reload'); reopened.close();
     const desk = new Desk(store, { root: temporary('handoff-old-default-root'), runnerFactory: () => ({ async start() {}, async interrupt() {} }) });
@@ -257,14 +251,12 @@ test('a new task starts a chat fresh past the setting once its last one is done,
   const desk = new Desk(store, { root: temporary('handoff-newtask-root'), runnerFactory: () => ({ async start() {}, async interrupt() {} }) });
   try {
     const at = new Date().toISOString();
-    // Setting 300k: a chat at 60k given a new task is NOT started fresh.
     store.saveConfig({ ...store.publicConfig(), handoffTokens: 300000 });
     const small = desk.specialists.create({ name: 'Small', purpose: 'Builds the shop.' });
     store.put('run', 'small', { id: 'small', role: 'specialist', specialistId: small.id, provider: 'claude', state: 'finished', sessionId: 's1', contextUsed: 60000, createdAt: at, updatedAt: at });
     store.put('team-task', 'old-small', { id: 'old-small', workerId: small.id, state: 'done' });
     await desk.freshForTask({ ...small, runId: 'small' });
     assert.ok(!store.events('small', { visible: true }).some(event => event.kind === 'chat-cleared'), 'a 60k chat is not started fresh when the setting is 300k');
-    // A chat past the setting is started fresh, and the message is about saving usage, not a full context.
     store.saveConfig({ ...store.publicConfig(), handoffTokens: 120000 });
     const big = desk.specialists.create({ name: 'Big', purpose: 'Builds the shop.' });
     store.put('run', 'chat', { id: 'chat', role: 'specialist', specialistId: big.id, provider: 'claude', state: 'finished', sessionId: 's2', contextUsed: 130000, createdAt: at, updatedAt: at });
@@ -275,7 +267,6 @@ test('a new task starts a chat fresh past the setting once its last one is done,
   } finally { await desk.shutdown(); store.close(); }
 });
 
-// L125: a quiet suggestion at about 65% of the model's own window, once; Not now hides it until about 85%. Never an automatic handoff.
 test('the handoff suggestion shows at 65% of the real window, once, and Not now moves it to 85%', () => {
   assert.equal(handoffHintNext('', 0.5), '');
   assert.equal(handoffHintNext('', 0.65), 'show');
@@ -319,7 +310,6 @@ test('with the handoff setting Off the suggestion never shows, and one already s
   } finally { await desk.shutdown(); store.close(); }
 });
 
-// L125: a heavy chat that rests about 55 minutes is compacted in place while its 1-hour cache is warm, never handed off.
 test('an idle heavy chat is compacted in place at about 55 minutes, once, and a light or recent one is left alone', async () => {
   const store = new Store(temporary('compact')), prompts = [], at = Date.now();
   const desk = new Desk(store, { root: temporary('compact-root'), runnerFactory: options => ({ async start(prompt) { prompts.push(prompt); options.event('context', { used: 30000 }); }, async interrupt() {} }) });

@@ -1,17 +1,12 @@
 import { askConfirm } from './confirm.js';
 import { t } from './i18n.js';
-// Settings, Connectors: every outside app this desk is linked to, grouped by kind (task trackers, chat, code hosts, docs).
-// Empty until the person adds one, so a desk that connects nothing shows no app names at all. The list of what can be
-// connected comes from the server (src/connectors.js), so a new connector needs no change here.
 
 const TYPE_NAMES = { tasks: t('Task trackers'), work: t('Project tools'), chat: t('Chat'), code: t('Code hosts'), docs: t('Docs and files'), tools: t('Developer tools') };
 const TRACKERS = ['orbit', 'flow', 'morningmate'];
 const NAMES = { orbit: 'Orbit', flow: 'Flow', morningmate: 'Morningmate' };
 export const connectorName = type => NAMES[type] || type;
 
-// The company's own logo. Colour marks (public/connectors/color/) show as pictures; dark brands (GitHub, Notion, Vercel,
-// Sentry) and the folder are drawn in the text colour through a CSS mask (chat.css, one rule per icon: the page allows no
-// inline styles), so they stay visible in dark mode. An old letter tile still works for a catalog that names one.
+// Dark brands are drawn in the text colour through a CSS mask (chat.css) because the page allows no inline styles.
 export const logoHtml = (item, esc) => {
   const icon = String(item?.icon || '');
   if (icon.startsWith('letter:')) return `<span class="cx-logo cx-letter" aria-hidden="true">${esc(icon.slice(7))}</span>`;
@@ -28,7 +23,6 @@ export async function loadConnectors(ctx, state, draw) {
 
 const ago = at => { const minutes = Math.round((Date.now() - new Date(at).getTime()) / 60000); return !at ? t('not synced yet') : minutes < 1 ? t('synced just now') : minutes < 60 ? t`synced ${minutes} min ago` : minutes < 1440 ? t`synced ${Math.round(minutes / 60)} h ago` : t`synced ${Math.round(minutes / 1440)} d ago`; };
 
-// Remote MCP servers Rex Desk signs in to itself (L30): how each stands, with its actions.
 export function signInParts({ esc }, item, signOutNote = null) {
   const name = esc(item.name);
   const email = item.accountEmail ? esc(item.accountEmail) : '';
@@ -51,7 +45,6 @@ export function signInParts({ esc }, item, signOutNote = null) {
   return { sub: item.error ? bad(esc(item.error)) : revokeNote || (again ? bad(expired, email) : `<span>${t`Not signed in`}</span>`), button: `<button type="button" class="btn small primary" data-mcp-start="${name}">${again ? t`Sign in again` : t`Sign in`}</button>` };
 }
 
-// One linked connection: its state line (or its failed sync, kept on its own row), then Sync, Change and Remove.
 function connectionRow({ ui, esc }, state, item, kind, tag) {
   const sync = (ui.snap.sync || []).find(entry => entry.sourceId === item.id), busy = state.extra.connectorBusy === item.id;
   const tasks = (ui.snap.tasks || []).filter(task => task.sourceId === item.id).length;
@@ -65,7 +58,6 @@ function connectionRow({ ui, esc }, state, item, kind, tag) {
       <button type="button" class="btn small quiet danger" data-cn-remove="${esc(item.id)}" aria-label="${esc(t`Remove ${item.name}`)}">${t`Remove`}</button></div></li>`;
 }
 
-// The page. trackers: the Flow and Morningmate cards (chat-trackers.js), which keep their own editor for now.
 export function connectorsHtml(ctx, state, cfg, { trackers = '', syncField = '' } = {}) {
   const { esc } = ctx, data = state.extra.connectors;
   if (!data) return `<h2>${t`Connectors`}</h2>`;
@@ -79,7 +71,6 @@ export function connectorsHtml(ctx, state, cfg, { trackers = '', syncField = '' 
     const kind = byId.get(item.connectorId);
     (rows[kind.type] ||= []).push(connectionRow(ctx, state, item, kind, item.connectorId === 'orbit' ? t('MCP') : t('API')));
   }
-  // Orbit (goals and account) shows here and in Market under MCP servers: both open the same Orbit page.
   for (const account of data.accounts || []) {
     const kind = byId.get(account.connectorId); if (!kind) continue;
     (rows[kind.type] ||= []).push(`<li class="tb-row cx-row">${logoHtml(kind, esc)}<div class="tb-text"><b>${t`${esc(kind.name)} account`}</b><span>${t`Every agent can search and read your Orbit goals, notes and knowledge.`}</span></div>
@@ -98,7 +89,6 @@ export function connectorsHtml(ctx, state, cfg, { trackers = '', syncField = '' 
     (rows[kind.group] ||= []).push(`<li class="tb-row cx-row">${logoHtml(kind, esc)}<div class="tb-text"><span class="mk-name"><b>${esc(link.name)}</b><span class="mk-tag">${esc(tagOf(kind))}</span></span>${sub}</div>
       <div class="cx-actions">${parts?.button || ''}${linkBtn}<button type="button" class="btn small quiet danger" data-cn-unlink="${esc(link.id)}" aria-label="${esc(t`Remove ${link.name}`)}">${t`Remove`}</button></div></li>`);
   }
-  // Servers added by hand (not from this list) that need a sign-in get a row of their own.
   const listed = new Set((data.links || []).filter(link => items.has(link.connectorId)).map(link => link.server));
   const others = (data.signIns || []).filter(item => !listed.has(item.name)).map(item => { const parts = signInParts(ctx, item, state.extra.signOutNotes?.[item.name]); return `<li class="tb-row cx-row"><div class="tb-text"><span class="mk-name"><b>${esc(item.name)}</b><span class="mk-tag">${t`MCP`}</span></span>${parts.sub}</div>${parts.button ? `<div class="cx-actions">${parts.button}</div>` : ''}</li>`; });
   const hasTrackers = Boolean(trackers);
@@ -114,7 +104,6 @@ export function connectorsHtml(ctx, state, cfg, { trackers = '', syncField = '' 
     <div class="st-actions"><button type="button" class="btn small${empty ? ' primary' : ''}" data-cn-add>${t`Add connector`}</button></div>`;
 }
 
-// How an item connects, in one line, from its catalog hint. after: the line under a connected row.
 function howLine(item, after = false) {
   const { kind, auth } = item.connect || {};
   if (kind === 'remote-mcp' && auth === 'oauth') return after ? t`Agents can use ${item.name} after you sign in.` : t`Sign in with ${item.name}`;
@@ -126,7 +115,6 @@ function howLine(item, after = false) {
   return after ? t('Key saved, locked on this computer.') : t('Paste a key');
 }
 
-// API: Rex Desk calls the app with a key you pasted and fetches its data. MCP: agents use the app's own MCP server.
 const tagOf = item => item?.id === 'orbit' || /mcp/.test(item?.connect?.kind || '') ? t('MCP') : t('API');
 
 function pickerHtml({ esc }, data) {
@@ -146,7 +134,6 @@ function pickerHtml({ esc }, data) {
 
 const FIELD_LABELS = () => ({ apiKey: t('API key'), token: t('Token'), botToken: t('Bot token'), webhookUrl: t('Webhook address'), folder: t('Folder'), host: t('Address') });
 const SECRET = ['apiKey', 'token', 'botToken', 'webhookUrl'];
-// One catalog item: its fields, where to find them, then one button: Check, then Add once the check passed.
 function catalogFormHtml({ esc }, state, data) {
   const item = (data.catalog?.items || []).find(entry => entry.id === state.extra.connectorPick); if (!item) return '';
   const values = state.extra.cnValues || {}, probe = state.extra.cnProbe, busy = state.extra.connectorBusy === 'catalog', labels = FIELD_LABELS();
@@ -167,7 +154,6 @@ function catalogFormHtml({ esc }, state, data) {
     <div class="st-actions">${button}<button type="button" class="btn small" data-cn-back>${t`Back`}</button></div>`;
 }
 
-// Orbit: one goal's tasks with a project key, or the account sign-in that gives every agent your goals and notes.
 function orbitFormHtml(ctx, state, cfg, kind) {
   const { esc } = ctx;
   const editing = state.extra.connectorEdit ? (cfg.sources || []).find(item => item.id === state.extra.connectorEdit) : null;
@@ -179,7 +165,6 @@ function orbitFormHtml(ctx, state, cfg, kind) {
   // Only the error of this very form: an add error never shows on a change form, nor the other way round.
   const formError = state.extra.connectorError?.form === (editing?.id || 'new') ? state.extra.connectorError.text : '';
   const goals = editing ? [] : (state.extra.connectors?.connections || []).filter(item => item.connectorId === 'orbit');
-  // Orbit speaks only MCP: Market lists it under MCP servers, and its Manage button opens this page.
   const top = editing ? '' : `<h2>Orbit <span class="mk-tag">${t`MCP`}</span></h2><p class="muted">${t`Orbit connects through its MCP server: agents use your goals, notes and knowledge, and a goal's tasks come into Tasks.`}</p>
     ${goals.length ? `<h3>${t`Goals`}</h3><ul class="tb-list">${goals.map(item => connectionRow(ctx, state, item, kind, t('MCP'))).join('')}</ul>` : ''}
     <h3>${t`Orbit account`}</h3><div class="cx-account">${account}</div>`;
@@ -195,13 +180,11 @@ function orbitFormHtml(ctx, state, cfg, kind) {
     <div class="st-actions"><button type="button" class="btn small primary" data-cn-orbit-save ${busy ? 'disabled' : ''}>${busy ? t('Checking the key…') : editing ? t('Save and sync') : t('Connect and sync')}</button><button type="button" class="btn small" data-cn-back>${t`Back`}</button></div>`;
 }
 
-// Starts Rex Desk's own sign-in for an MCP server and opens its page in the browser.
 export async function startMcpSignIn(ctx, name) {
   const { url } = await ctx.api('/mcp-sign-in/start', { method: 'POST', data: { name } });
   window.open(url, '_blank', 'noopener');
 }
 
-// Clicks on the page. Returns true when it handled the click.
 export async function connectorsClick(ctx, state, target, back, draw) {
   const { api, toast, refresh } = ctx, hit = name => target.closest(`[data-${name}]`);
   const reload = async () => { state.extra.connectors = await api('/connectors').catch(() => state.extra.connectors); await refresh({ full: true }); draw(); };
@@ -246,7 +229,6 @@ export async function connectorsClick(ctx, state, target, back, draw) {
   }
   if (hit('cn-add')) { state.extra.connectorPick = 'all'; state.extra.connectorError = ''; draw(); return true; }
   if (hit('cn-back')) { const toOrbit = state.extra.connectorPick === 'orbit' && Boolean(state.extra.connectorEdit); state.extra.cnProbe = null; state.extra.cnValues = {}; state.extra.connectorPick = ''; state.extra.connectorEdit = ''; state.extra.connectorError = ''; state.extra.orbitLogin = null; if (toOrbit) state.extra.connectorPick = 'orbit'; draw(); return true; }
-  // Flow and Morningmate open their card in the list (chat-trackers.js adds it); this just leaves the picker.
   if (hit('cn-picked')) { state.extra.connectorPick = ''; return false; }
   const picked = hit('cn-pick'); if (picked) { state.extra.connectorPick = picked.dataset.cnPick; state.extra.connectorEdit = ''; state.extra.connectorError = ''; state.extra.cnProbe = null; state.extra.cnValues = {}; draw(); return true; }
   const values = () => Object.fromEntries([...back.querySelectorAll('[data-cn-field]')].map(input => [input.dataset.cnField, input.value]));
@@ -309,7 +291,6 @@ export async function connectorsClick(ctx, state, target, back, draw) {
   return false;
 }
 
-// The "send report" box on a connected row saves at once.
 export async function connectorsChange(ctx, state, target, draw) {
   // Changing a checked box clears the check, so Add always matches what is in the boxes.
   const typed = target.closest?.('[data-cn-field]');

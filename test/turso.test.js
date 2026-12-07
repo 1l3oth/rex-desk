@@ -13,7 +13,6 @@ const until = async (check, message) => {
   for (let attempt = 0; attempt < 200; attempt++) { if (await check()) return; await new Promise(resolve => setTimeout(resolve, 25)); }
   throw new Error(message);
 };
-// An in-memory stand-in for the libsql web client: same batch/execute surface, and it can go offline.
 function fakeTurso() {
   const remote = new DatabaseSync(':memory:'), network = { online: false, clients: 0 };
   const guard = () => { if (!network.online) throw new Error('fetch failed: token secret-turso-token rejected'); };
@@ -48,7 +47,6 @@ test('an offline start queues every write, retries on its own, and verifies the 
   const verification = await store.cloud.verify();
   assert.equal(verification.matched, true);
   assert.equal(verification.localEvents, 1);
-  // Concurrent retries share one connection attempt instead of replacing the client mid-flush.
   const before = turso.network.clients;
   store.cloud.ready = false;
   await Promise.all([store.cloud.open(), store.cloud.open(), store.cloud.retry()]);
@@ -68,7 +66,6 @@ test('a fresh workspace restores records, events, and its access token from Turs
   await first.cloud.flush();
   const token = first.token;
   await first.cloud.close(); first.close();
-  // Restore needs the same workspace identity, vault key, and encrypted connection; nothing else is copied.
   for (const file of ['workspace.id', 'vault.key', 'turso.connection']) copyFileSync(path.join(original, file), path.join(restored, file));
   const second = new Store(restored);
   second.cloud = new TursoSync(second, { clientFactory: turso.clientFactory, retryMs: 1000 });
@@ -98,14 +95,12 @@ test('a backup to your own Turso database keeps no files in it, and a reinstall 
   first.unsendEvent('run-1', first.events('run-1').at(-1).sequence);
   await first.cloud.flush(); await first.cloud.files.run();
   assert.equal(turso.remote.prepare('SELECT COUNT(*) AS n FROM rex_files').get().n, 0, 'files never go into the database');
-  // Versions before this one did keep files in the database (sealed with the vault key): those still come back on a reinstall.
   const { readFileSync: read } = await import('node:fs');
   const older = [['data/uploads/u1/shot.png', path.join(original, 'uploads', 'u1', 'shot.png')], ['data/room-images/room-1.png', path.join(original, 'room-images', 'room-1.png')],
     ['data/artifacts/run-1/screen.png', path.join(original, 'artifacts', 'run-1', 'screen.png')], ['memory/user.md', path.join(memory, 'user.md')]];
   const workspace = first.cloud.workspace;
   for (const [key, file] of older) { const data = read(file); turso.remote.prepare('INSERT INTO rex_files(workspace,path,size,data,updated_at) VALUES(?,?,?,?,?)').run(workspace, key, data.length, first.encryptBytes(data), new Date().toISOString()); }
   await first.cloud.close(); first.close();
-  // Uninstall: the data folder and the memory folder are gone. Only the workspace identity and key come back (from the passphrase).
   rmSync(memory, { recursive: true, force: true });
   for (const file of ['workspace.id', 'vault.key']) copyFileSync(path.join(original, file), path.join(restored, file));
   const second = new Store(restored);
@@ -157,12 +152,10 @@ test('a restore on the same machine takes back its computer id; a second machine
     store.cloud = new TursoSync(store, { clientFactory: turso.clientFactory, retryMs: 1000 });
     await store.cloud.open(); return store;
   };
-  // A reinstall on this machine: the agents stay this computer's own.
   const again = await restore();
   assert.equal(again.nodeId, firstNode);
   assert.equal(again.get('peers', 'main').name, 'Work');
   await again.cloud.close(); again.close();
-  // Another machine while the first one is in use: its own id, its own name, messages numbered apart.
   turso.remote.prepare('UPDATE rex_presence SET host=? WHERE node=?').run('SOME-OTHER-PC', firstNode);
   const second = await restore();
   assert.notEqual(second.nodeId, firstNode);
@@ -235,7 +228,6 @@ test('signing in takes the cloud copy of records, and never overwrites messages 
   const workspace = store.cloud.workspace;
   turso.remote.prepare("UPDATE rex_records SET value=? WHERE workspace=? AND kind='task' AND id='shared'").run('{"id":"shared","title":"Renamed on the other computer"}', workspace);
   turso.remote.prepare('INSERT INTO rex_events(workspace,sequence,run_id,kind,visible,value,created_at) VALUES(?,?,?,?,?,?,?)').run(workspace, 5, 'run-2', 'message', 1, '{"text":"From the other computer"}', '');
-  // Messages are numbered per computer: the backup's numbers say nothing about this computer's own messages.
   let fetched = 0; const execute = store.cloud.client.execute.bind(store.cloud.client);
   store.cloud.client.execute = async query => { const result = await execute(query); if (/SELECT \* FROM rex_events/.test(query.sql)) fetched += result.rows.length; return result; };
   const result = await store.cloud.pullLatest();
@@ -297,7 +289,6 @@ test('a part left out of the backup is deleted from the cloud, skipped from then
   assert.equal(count('SELECT COUNT(*) n FROM rex_events'), 1);
   assert.deepEqual(store.cloud.status().parts, { chats: true, rooms: true, tasks: true, files: true });
 
-  // Off: the cloud copy goes, new ones are not sent, and the cloud check still passes.
   store.cloud.setParts({ tasks: false, chats: false }); await store.cloud.flush();
   assert.equal(count("SELECT COUNT(*) n FROM rex_records WHERE kind='task'"), 0);
   assert.equal(count('SELECT COUNT(*) n FROM rex_events'), 0);
@@ -309,7 +300,6 @@ test('a part left out of the backup is deleted from the cloud, skipped from then
   assert.equal((await store.cloud.verify()).matched, true);
   assert.equal(store.list('task').length, 2, 'nothing is deleted on this computer');
 
-  // On again: this computer's copy goes back up.
   store.cloud.setParts({ tasks: true, chats: true }); await store.cloud.flush();
   assert.equal(count("SELECT COUNT(*) n FROM rex_records WHERE kind='task'"), 2);
   assert.equal(count('SELECT COUNT(*) n FROM rex_events'), 2);
@@ -320,12 +310,10 @@ test('a full cloud space says so plainly, warns once at 80% and at 95%, and paus
   const store = new Store(mkdtempSync(path.join(os.tmpdir(), 'rex-desk-space-')));
   const sync = new TursoSync(store, { clientFactory: fakeTurso().clientFactory, retryMs: 1000 });
   try {
-    // The database hit its size limit: a plain message, the changes stay queued.
     sync.fail(new Error('SQLite error: database size limit exceeded'));
     assert.equal(sync.state, 'full'); assert.match(sync.error, /cloud space is full[\s\S]*stays on this computer/);
     sync.fail(new Error('fetch failed'));
     assert.equal(sync.state, 'offline', 'any other trouble is still offline');
-    // Warnings: once when crossing 80%, once when crossing 95%, again after it went back under.
     const heard = []; sync.onSpace = level => heard.push(level);
     let used = 0;
     sync.account = { summary: () => null, signedIn: true, saved: { token: 'k' }, fetcher: async () => ({ ok: true, status: 200, json: async () => ({ plan: 'cloud', space: { paid: true, packs: 0, files: { used, limit: 1000 } } }) }), base: 'https://api.example' };
@@ -333,7 +321,6 @@ test('a full cloud space says so plainly, warns once at 80% and at 95%, and paus
     await look(500); await look(850); await look(870); await look(960); await look(980); await look(100); await look(820);
     assert.deepEqual(heard, [80, 95, 80]);
     assert.equal(sync.status().space.files.used, 820);
-    // Files: full means stop uploading files and say why; going back under lets them go on.
     sync.files.full = true;
     sync.files.hosted = () => true;
     assert.match((await sync.files.backup()).skipped, /full/);
@@ -417,14 +404,12 @@ test('hidden agent records stay on this computer: only what the chat shows goes 
   store.event('run-1', 'session', { id: 'abc' });
   await store.cloud.flush();
   assert.equal(turso.remote.prepare('SELECT COUNT(*) n FROM rex_events').get().n, 1);
-  // The cloud check does not count the hidden ones as missing.
   const check = await store.cloud.verify();
   assert.equal(check.matched, true); assert.equal(check.localEvents, 1);
   await store.cloud.close(); store.close();
 });
 
-// Rows the stand-in database walks for a look by version: the (workspace, v) range in order, until LIMIT rows passed the whole
-// WHERE (the rows the look returned). Turso bills those rows, not the ones that come back (L88).
+// Turso bills the rows the database walks, not the rows that come back.
 function countScans(turso, store) {
   const counter = { rows: 0 }, execute = store.cloud.client.execute.bind(store.cloud.client);
   store.cloud.client.execute = async query => {
@@ -450,7 +435,6 @@ test("an idle computer reads its own cloud rows once, not on every look, and sti
   const stamp = (at, index, node) => `${at.toString(36).padStart(9, '0')}.${index.toString(36).padStart(4, '0')}.${node}`;
   const chat = (uid, v, node) => turso.remote.prepare('INSERT INTO rex_chat(workspace,uid,run_id,kind,visible,value,created_at,v,node,deleted) VALUES(?,?,?,?,?,?,?,?,?,0)').run(workspace, uid, 'chat-1', 'agent-text', 1, JSON.stringify({ text: uid }), new Date().toISOString(), v, node);
   const shared = (id, v, node) => turso.remote.prepare('INSERT INTO rex_shared(kind,id,value,deleted,v,node,workspace) VALUES(?,?,?,?,?,?,?)').run('roommsg', id, JSON.stringify({ id }), 0, v, node, workspace);
-  // An hour ago the other computer wrote one message; ten minutes ago this computer wrote 1,500 of its own, and 900 records.
   chat('theirs-old', stamp(written - 50 * 60000, 0, 'other-laptop'), 'other-laptop');
   for (let index = 0; index < 1500; index++) chat(`mine-${index}`, stamp(written, index, mine), mine);
   for (let index = 0; index < 900; index++) shared(`mine-${index}`, stamp(written, index, mine), mine);
@@ -467,7 +451,6 @@ test("an idle computer reads its own cloud rows once, not on every look, and sti
   const late = stamp(written - 60000, 0, 'other-laptop'); chat('theirs-late', late, 'other-laptop');
   await peers.pullChats({ from: late, overlap: 0 });
   assert.ok(got.includes('theirs-late'), "the note names the late row, so the look starts below it");
-  // Without the note (the line down), the daily look reads it.
   const lost = stamp(written - 2 * 60000, 1, 'other-laptop'); chat('theirs-lost', lost, 'other-laptop');
   peers.save({ chatDeepAt: 0 }); await peers.pullChats();
   assert.ok(got.includes('theirs-lost'), 'the daily second look reads a row stamped below the read position');

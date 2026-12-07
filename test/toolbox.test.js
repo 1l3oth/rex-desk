@@ -11,7 +11,6 @@ import { createMcp } from '../src/mcp.js';
 import { temporary } from './helpers.js';
 
 const sdk = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', '@modelcontextprotocol', 'sdk', 'dist', 'esm');
-// A real MCP server, started as its own process the way Claude Code would start one from ~/.claude.json.
 function fakeServer(folder) {
   const file = path.join(folder, 'bakery-server.mjs');
   writeFileSync(file, `import { McpServer } from ${JSON.stringify(`file://${sdk.replaceAll('\\', '/')}/server/mcp.js`)};
@@ -74,7 +73,6 @@ test('agents get desk_find and desk_run, and a tool that changes things waits fo
     const call = (name, input) => tools[name].handler(input, {});
     const found = JSON.parse((await call('desk_find', { query: 'birthday cake order', kind: 'any', limit: 8 })).content[0].text);
     assert.equal(found.found[0].use, 'bakery/order_cake');
-    // A read-only tool runs at once; one that changes things asks first.
     assert.match(JSON.parse((await call('desk_run', { use: 'bakery/list_bread', input: {} })).content[0].text).result, /sourdough/);
     const asking = call('desk_run', { use: 'bakery/order_cake', input: { name: 'Rex', size: 6 } });
     let card; for (let attempt = 0; attempt < 100 && !card; attempt++) { await new Promise(resolve => setTimeout(resolve, 20)); card = store.list('interaction').find(item => item.state === 'pending'); }
@@ -118,7 +116,6 @@ test('one install box takes the install lines people copy from a README', async 
   assert.deepEqual(parseInstall('npx skills add vercel-labs/agent-skills --skill web-design'), { kind: 'skill', source: 'https://github.com/vercel-labs/agent-skills', only: ['web-design'] });
   assert.throws(() => parseInstall('rm -rf /'), /does not know/);
 
-  // A repository with many skills: the ones asked for are installed, and agents find them with desk_find.
   const home = temporary('toolbox-install'), calls = [];
   const box = new Toolbox({ home, mcpConfig: () => ({}), cli: async args => { calls.push(args); return ''; }, clone: async (address, target) => {
     assert.equal(address, 'https://github.com/vercel-labs/agent-skills.git');
@@ -129,7 +126,6 @@ test('one install box takes the install lines people copy from a README', async 
   assert.deepEqual(box.skills().map(skill => skill.name), ['web-design']);
   assert.equal((await box.find('design review web pages')).found[0].use, 'skill:web-design');
   await assert.rejects(box.install('npx skills add vercel-labs/agent-skills --skill web-design'), /already there/);
-  // A server Claude Code did not take shows why instead of a silent "added".
   const server = await box.install('claude mcp add docs --transport http https://mcp.example.com/mcp');
   assert.deepEqual(calls, [['mcp', 'add', '--scope', 'user', 'docs', '--transport', 'http', 'https://mcp.example.com/mcp']]);
   assert.equal(server.check[0].ok, false);
@@ -144,13 +140,11 @@ test('every agent is told its MCP servers and skills up front, and a manual step
     const server = createMcp(desk, { role: 'specialist', runId: 'r1' }), call = (name, input) => server._registeredTools[name].handler(input, {});
     await call('desk_find', { query: 'cake', kind: 'any', limit: 8 });
     const text = desk.toolsText(store.get('run', 'r1'));
-    // L62: server names and a skill count only; the tools and skill details are one desk_find away.
     assert.match(text, /MCP servers bakery; \d+ skills\. Search them with desk_find/);
     assert.doesNotMatch(text, /list_bread|Build a Korean study unit/);
     assert.match(text, /search desk_find for a tool or skill that does it/);
     assert.doesNotMatch(text, /inputSchema|rex_desk/, 'names and one line only, never Rex Desk itself');
     assert.ok(desk.prompt(store.get('run', 'r1')).includes('MCP servers bakery;'), 'it is in the agent\'s instructions');
-    // Asking the person to do by hand what a tool does: the agent is shown the tool first, and nothing is asked yet.
     const hinted = JSON.parse((await call('desk_ask', { message: 'Please order the birthday cake by hand on the bakery page.', wait: false })).content[0].text);
     assert.equal(hinted.asked, false); assert.match(hinted.hint, /bakery\/order_cake/);
     assert.equal(store.list('interaction').length, 0);
@@ -175,7 +169,6 @@ test('an agent profile lists exactly the MCP servers and skills its instructions
     assert.deepEqual(profile.servers.map(item => item.name), ['bakery']); assert.deepEqual(profile.servers[0].tools, ['list_bread', 'order_cake']);
     for (const item of profile.servers) assert.ok(text.includes(item.name), `${item.name} is in the instructions too`);
     assert.match(text, new RegExp(`; ${profile.skills.length + profile.more.length} skills`), 'skills are counted, not listed');
-    // Past the skills named in the instructions, the rest are "found by search", in the profile and in the instructions alike.
     const short = box.inventory('', { skills: 1 });
     assert.equal(short.items.skills.length, 1); assert.equal(short.items.more.length, 1); assert.equal(short.moreSkills, 1);
   } finally { await box.closeAll(); desk.closed = true; }
@@ -193,7 +186,6 @@ test('Market adds a skill from one SKILL.md, a slash command and a hook, and kee
   mkdirSync(path.join(home, '.claude'), { recursive: true });
   writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ model: 'opus', hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo done' }] }] } }));
   const box = new Toolbox({ home, mcpConfig: () => ({}), bundled: '' });
-  // No front matter: the name and first line become it, so agents can find the skill.
   assert.deepEqual(box.addSkillFile({ name: 'Release Notes', text: '# Write short release notes\nRead the commits.' }), { added: 'release-notes' });
   const skill = box.skills().find(item => item.name === 'release-notes');
   assert.equal(skill.description, 'Write short release notes');
@@ -212,17 +204,14 @@ test('Market adds a skill from one SKILL.md, a slash command and a hook, and kee
   box.removeHook(hooks[1].id);
   assert.deepEqual(box.listHooks().map(hook => hook.event), ['Stop']);
   assert.equal(JSON.parse(readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8')).hooks.PostToolUse, undefined);
-  // A stale row: once the hooks list changed in any way (another window removed one), Remove from the old list is refused.
   box.addHook({ event: 'Stop', command: 'echo two' }); box.addHook({ event: 'Stop', command: 'echo two' });
   const [one, twin, survivor] = box.listHooks();
   box.removeHook(one.id);
   assert.throws(() => box.removeHook(survivor.id), /hooks changed since this list was shown/);
   assert.throws(() => box.removeHook(twin.id), /hooks changed since this list was shown/);
   assert.deepEqual(box.listHooks().map(hook => hook.command), ['echo two', 'echo two'], 'both identical copies stay');
-  // From the fresh list it works.
   box.removeHook(box.listHooks()[1].id);
   assert.deepEqual(box.listHooks().map(hook => hook.command), ['echo two']);
-  // A first line with a colon is quoted, so the skill's front matter stays valid YAML.
   box.addSkillFile({ name: 'notes', text: 'Purpose: Write "release" notes\nMore.' });
   assert.match(readFileSync(path.join(box.skillsHome, 'notes', 'SKILL.md'), 'utf8'), /^description: "Purpose: Write \\"release\\" notes"$/m);
   assert.equal(box.skills().find(item => item.name === 'notes').description, 'Purpose: Write "release" notes');

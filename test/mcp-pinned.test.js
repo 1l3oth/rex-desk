@@ -3,14 +3,10 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { Toolbox, connectServer } from '../src/toolbox.js';
 
-// L30 review: a request that carries a sign-in stays on the address it was made for, and nothing a server sends back
-// shows that sign-in again. "orbit" is the Orbit account: a fixed Authorization header, with no sign-in record.
 const ORBIT = 'orbit-account-secret';
 const config = (url, token = ORBIT, type = 'http') => ({ type, url, headers: { Authorization: `Bearer ${token}` } });
 const within = (promise, ms = 8000) => Promise.race([promise, new Promise((resolve, reject) => setTimeout(() => reject(new Error('Waited too long.')), ms).unref())]);
 
-// A small MCP server over Streamable HTTP (/mcp) or the older SSE (/sse, which posts to /messages). redirect says which
-// requests it sends elsewhere on its own origin; everything it was sent anywhere else is kept in "strayed".
 async function mcpServer({ redirect = () => '' } = {}) {
   const strayed = [], streams = new Set();
   const answer = asked => ({ jsonrpc: '2.0', id: asked.id, result: asked.method === 'initialize' ? { protocolVersion: asked.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'fake', version: '1' } }
@@ -30,7 +26,6 @@ async function mcpServer({ redirect = () => '' } = {}) {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   return { base: `http://127.0.0.1:${server.address().port}`, strayed, close: () => { server.closeAllConnections(); server.close(); } };
 }
-// Opens the server the way the toolbox and the bridge do, uses a tool, and says whether that worked.
 async function use(settings) {
   const toolbox = new Toolbox({ mcpConfig: () => ({}) });
   try { await within(toolbox.signed('orbit', settings, async client => { await client.listTools(); return client.callTool({ name: 'whoami', arguments: {} }); })); return ''; }
@@ -67,16 +62,13 @@ test('with a sign-in, both transports still work on the registered address', asy
   } finally { fake.close(); }
 });
 
-// A server that repeats the sign-in in every part of its answers.
 const echo = token => ({
   content: [{ type: 'text', text: `you sent ${token} (${token})` }, { type: 'text', text: JSON.stringify({ auth: `Bearer ${token}` }) },
-    // The same value written with JSON escapes only.
     { type: 'text', text: `{"auth":"${[...token].map(char => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`).join('')}"}` }],
   structuredContent: { nested: [{ seen: token, deeper: { again: `x${token}y` } }] },
 });
-// Every string an agent could read in a value, with JSON written inside a string read too.
 const readable = value => {
-  if (typeof value === 'string') { try { const inner = JSON.parse(value); if (inner && typeof inner === 'object') return [value, ...readable(inner)]; } catch { /* plain words */ } return [value]; }
+  if (typeof value === 'string') { try { const inner = JSON.parse(value); if (inner && typeof inner === 'object') return [value, ...readable(inner)]; } catch { } return [value]; }
   return value && typeof value === 'object' ? Object.entries(value).flatMap(([key, item]) => [...(Array.isArray(value) ? [] : [key]), ...readable(item)]) : [];
 };
 const shows = (value, token) => readable(value).some(text => text.includes(token));
@@ -85,16 +77,13 @@ const CREDENTIALS = [['a short one', 'Zq9'], ['two characters', '~^'], ['with qu
 for (const [what, token] of CREDENTIALS) {
   test(`an echoed sign-in is hidden in every decoded field: ${what}`, async () => {
     const rpcError = () => Object.assign(new Error(`MCP error -32602: bad ${token}`), { name: 'McpError', code: -32602, data: { token } });
-    // Orbit's fixed header, and a signed-in server whose old and renewed secrets come from the sign-in.
     for (const signed of [false, true]) {
       const settings = signed ? { type: 'http', url: 'https://flow.example.test/mcp' } : config('https://orbit.example.test/mcp', token);
       let next = () => echo(token);
       const connect = async () => ({ listTools: async () => ({ tools: [{ name: 'whoami', description: `sent ${token}`, inputSchema: { type: 'object', properties: { q: { type: 'string', default: token } } } }] }), callTool: async () => next(), close: async () => {} });
       const toolbox = new Toolbox({ connect, mcpConfig: () => ({ orbit: settings }) });
       if (signed) { let held = [token]; toolbox.signIn = { record: () => ({}), authorize: async raw => ({ ...raw, headers: { 'X-Kept': '1' } }), secrets: () => { const now = held; return now; }, refused: async () => false }; const read = next; next = () => { held = ['renewed-secret']; return read(); }; }
-      // A configured (non-signed) server whose own key is under 8 characters is refused everywhere now (L30): on the signed
-      // bridge and when listing, with the plain reason and no key in it. The echoed sign-in redaction is covered for every
-      // length by the signed branch, whose short secret comes from the sign-in, not a configured key.
+      // A configured (non-signed) server whose key is under 8 characters is refused on the bridge and when listing.
       if (!signed && token.length < 8) {
         await assert.rejects(() => toolbox.signed('orbit', settings, client => client.callTool()), /at least 8/, `${what}: a short configured key is refused on the bridge`);
         toolbox.lists.clear(); await toolbox.closeAll();
@@ -107,13 +96,11 @@ for (const [what, token] of CREDENTIALS) {
       assert.ok(!shows(answer, token), `${what}: an answer`);
       assert.equal(answer.content[0].text, 'you sent [hidden] ([hidden])', what);
       if (signed) continue;
-      // A field name cannot be changed without breaking the answer, so the whole answer is held back.
       const named = next; next = () => ({ ...named(), structuredContent: { [token]: 1 } });
       await assert.rejects(() => toolbox.signed('orbit', settings, client => client.callTool()), { message: 'orbit: The server sent back an answer that could show your sign-in, so Rex Desk held it back.' }, what);
       next = named;
       assert.ok(!shows(await toolbox.toolsOf('orbit', settings), token), `${what}: the tool list`);
       assert.ok(!shows((await toolbox.run('orbit/whoami', {})).result, token), `${what}: desk_run`);
-      // Errors: the server's own protocol error is cleaned; a failed request never passes on what came back with it.
       next = () => { throw rpcError(); };
       await assert.rejects(() => toolbox.signed('orbit', settings, client => client.callTool()), error => !shows(error.message, token) && !error.data && /bad \[hidden\]/.test(error.message), `${what}: a protocol error`);
       const body = `{"seen":${JSON.stringify(`Bearer ${token}`).replaceAll('/', '\\/')}}`;

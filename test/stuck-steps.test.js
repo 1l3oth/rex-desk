@@ -84,8 +84,6 @@ test('a stuck turn in a room keeps the room reply open, so the resumed answer re
   } finally { await desk.shutdown(); store.close(); }
 });
 
-// L117: helpers (sub-agents, background jobs) make Claude Code cancel the next step when they report back. Those cancels never
-// count as stuck, the turn does not end while a helper sub-agent works, and a real stuck gives one fresh start, then a stop.
 const started = (id, type = 'local_agent', tool = '') => ({ type: 'system', subtype: 'task_started', task_id: id, tool_use_id: tool, task_type: type, description: `helper ${id}` });
 const settled = (id, tool = '') => ({ type: 'system', subtype: 'task_notification', task_id: id, tool_use_id: tool, status: 'completed', output_file: '', summary: 'done' });
 const launch = id => ({ type: 'assistant', message: { model: 'claude', content: [{ type: 'tool_use', id, name: 'Agent', input: { description: 'research the handbook', prompt: 'go', run_in_background: true } }] } });
@@ -142,7 +140,6 @@ test('loop guard: a real stuck carries on once; stuck again soon after stops the
     assert.equal(prompts.length, 2, 'no silent restart after the second stuck');
     assert.match(stopped.text, /got stuck, so I stopped it/);
     assert.ok(store.get('run', run.id).stuckStopped);
-    // The person presses Continue: the agent goes on in the same chat.
     await desk.continueStuck(run.id);
     await waitFor(() => prompts.length === 3, 'Continue');
     assert.match(prompts[2], /The person pressed Continue/);
@@ -205,14 +202,12 @@ test('a dev server with repeated cancels carries on once, then the stop with Con
 
 test('a sub-agent that never reports back holds the turn at most 30 minutes after the reply, then the turn ends and says so (L117 review)', async () => {
   const events = [], timers = []; let closed = false;
-  // The stream gives the reply, then waits for ever: the helper's finish notice never comes.
   const messages = [launch('ag1'), launched('ag1'), result('I launched a helper.')];
   const sdk = { query: () => {
     let index = 0;
     const iterator = { next: () => index < messages.length ? Promise.resolve({ value: messages[index++], done: false }) : new Promise(() => {}), return: async () => ({ done: true }) };
     return { [Symbol.asyncIterator]: () => iterator, interrupt: async () => {}, close: () => { closed = true; } };
   } };
-  // A fake clock: the 30 minutes pass at once, and the wait asked for is recorded.
   const runner = new ClaudeRunner({ sdk, run: { id: 'r', provider: 'claude' }, cwd: os.tmpdir(), event: (kind, data) => events.push([kind, data]), requeue: () => {}, setTimer: (fire, ms) => { timers.push(ms); return setTimeout(fire, 0); }, clearTimer: clearTimeout });
   const answer = await runner.start('go');
   assert.equal(answer.status, 'completed');
@@ -305,7 +300,6 @@ test('a guard stop reads Stopped in the profile, the sidebar and the phone chat 
   assert.match(chat, /if \(agentStopped\(agent\)\) return \[t\('Stopped'\), where\]/, 'the sidebar line');
   assert.match(chat, /agentStopped\(agent\) \? t\('Stopped'\) : agent\.status\?\.label \|\| t\('Idle'\)/, 'the phone chat list');
   assert.match(chat, /esc\(guardStopped\(run\) \? t\('Stopped'\) : agent\.status\?\.label \|\| stateLabel\(run\)\)/, 'the profile header');
-  // Every action the header hides for room is still in the More menu, with its words.
   for (const action of ['app-on', 'chat-to-room', 'chat-info', 'handoff']) assert.match(chat, new RegExp(`hidden\\('${action}'\\)`), action);
 });
 
@@ -380,7 +374,6 @@ test('a stuck turn after 250 messages carries on once, and a greeting never coun
     await waitFor(() => prompts.length === 2, 'the next turn');
     assert.doesNotMatch(prompts[1], /Introduce yourself/);
     await waitFor(() => store.get('run', run.id).state === 'finished' && !desk.live.has(run.id), 'the fresh turn to end'); await new Promise(resolve => setTimeout(resolve, 100));
-    // Stuck again soon after with no new word from the person: the guard stops it, no second restart and no extra turn.
     assert.equal(await desk.recoverStuck(run.id), false);
     assert.ok(store.events(run.id, { visible: true }).some(event => event.kind === 'stuck-stopped'));
     await new Promise(resolve => setTimeout(resolve, 200));
@@ -394,7 +387,6 @@ test('a greeting newer than the person\'s request does not count as the person w
   try {
     const run = await desk.startMain({ prompt: 'look' });
     await waitFor(() => store.get('run', run.id).state === 'finished', 'the turn');
-    // The fresh start came after the request; only the greeting is newer than it.
     await new Promise(resolve => setTimeout(resolve, 30));
     store.put('run', run.id, { ...store.get('run', run.id), stuckFreshAt: new Date().toISOString() });
     await new Promise(resolve => setTimeout(resolve, 30));

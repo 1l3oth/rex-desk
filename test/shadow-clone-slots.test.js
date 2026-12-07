@@ -7,8 +7,6 @@ import { Store, defaults } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { temporary } from './helpers.js';
 
-// L446: four Shadow Clone bugs. Slots were counted from every clone record (finished ones too), a clone could not hand its own
-// task to a reviewer with the task link, and the original agent picked up tasks its clones were working on. Stub runner only.
 const gitIn = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' });
 function setup() {
   const root = temporary('clone-slots'), projects = path.join(root, 'projects'), repo = path.join(projects, 'shop');
@@ -29,7 +27,6 @@ function setup() {
   desk.shadow.freeMemory = () => 8 * 1024 ** 3;
   return { store, desk, agent, boss };
 }
-// A clone of the agent on a task, as clone() leaves it; its chat run is in the given state.
 function cloneOn(store, desk, agent, task, state) {
   const id = `clone-${task.taskNumber}`;
   store.put('specialist', id, { id, name: agent.name, slug: `builder-${id}`, shadowOf: agent.id, shadowTask: task.id, projectSlug: 'shop', createdAt: new Date().toISOString(), lessons: [] });
@@ -50,7 +47,6 @@ test('a proposal for 3 tasks offers 3 clones when a finished clone is left over;
     const offer = desk.shadow.propose('boss-chat', agent.id, tasks.map(task => task.id));
     assert.equal(offer.clones, 3, 'one clone per task');
     assert.match(store.get('interaction', offer.question).title, /Clone Builder 3 times/);
-    // The agent is in a turn on one of the tasks: it keeps that one, the proposal says so, and the OK clones only the others.
     const own = await desk.localTasks.create({ title: 'Fix the cart total', project: 'shop', assignee: agent.id });
     store.put('task', own.id, { ...store.get('task', own.id), chatWork: { agentId: agent.id, at: new Date().toISOString(), pickedAt: new Date().toISOString() } });
     store.put('run', 'builder-chat', { ...store.get('run', 'builder-chat'), state: 'running' });

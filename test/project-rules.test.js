@@ -7,7 +7,6 @@ import { Desk } from '../src/coordinator.js';
 import { ProjectRules } from '../src/project-rules.js';
 import { temporary } from './helpers.js';
 
-// A desk with one project folder on "this computer" and a cloud that only records what it is asked to write.
 function setup() {
   const store = new Store(temporary('rules')), project = temporary('rules-project');
   const desk = new Desk(store, { root: temporary('rules-root'), memoryDirectory: temporary('rules-memory'), runnerFactory: () => ({ start: async () => ({ status: 'completed' }), interrupt: async () => {}, close() {} }) });
@@ -78,7 +77,6 @@ test('an agent whose project folder is not on this computer does not start here'
   try {
     agent('lost', { projectSlug: 'gone', projectPath: path.join(os.tmpdir(), 'rex-desk-no-such-folder-xyz') });
     await assert.rejects(desk.specialistTurn('lost', { prompt: 'hi' }), /is not on this computer/);
-    // The same project in another folder here is used instead.
     agent('found', { projectPath: path.join(os.tmpdir(), 'rex-desk-shop-on-the-other-computer') });
     assert.equal(desk.specialists.folder(store.get('specialist', 'found')), project);
   } finally { await close(); }
@@ -111,7 +109,6 @@ test('a move saves the work first and shows each step; when saving fails the age
   const { store, desk, agent, close } = setup();
   try {
     desk.peers.statusOf = () => ({ state: 'idle', label: 'Idle' }); desk.peers.online = () => true;
-    // Saved and committed on the other computer, unpacked here into the agent's own worktree.
     agent('mv3', { node: 'work-pc', runId: 'r11' });
     store.put('run', 'r11', { id: 'r11', role: 'specialist', specialistId: 'mv3', state: 'finished', createdAt: new Date().toISOString() });
     const asked = [];
@@ -126,11 +123,9 @@ test('a move saves the work first and shows each step; when saving fails the age
     const record = store.get('specialist', 'mv3').move;
     assert.equal(record.state, 'done'); assert.equal(record.to, store.nodeId); assert.equal(record.from, 'work-pc');
     for (const key of ['saved', 'committed', 'moved', 'pickedUp']) assert.ok(record.steps[key], `${key} has its time`);
-    // The same steps live on the agent record (shared with the other computer) for the profile's chips.
     const done = store.get('specialist', 'mv3').move;
     assert.equal(done.state, 'done'); assert.deepEqual(done.steps, { saved: true, committed: true, moved: true, pickedUp: true }); assert.equal(done.error, '');
     assert.ok(Date.parse(done.at) > 0, 'at is the time of the last change');
-    // Saving fails there: nothing moves, and the chat says why in one line.
     agent('mv4', { node: 'work-pc', runId: 'r12' });
     store.put('run', 'r12', { id: 'r12', role: 'specialist', specialistId: 'mv4', state: 'finished', createdAt: new Date().toISOString() });
     desk.handover.request = async () => { throw new Error("Desky's worktree is on master, where work is never committed, so its unsaved changes stayed."); };
@@ -150,7 +145,6 @@ test('Send to an agent that moves here saves the message and answers at once, th
     desk.peers.statusOf = () => ({ state: 'idle', label: 'Idle' }); desk.peers.online = () => true;
     agent('mv5', { node: 'work-pc', runId: 'r13' });
     store.put('run', 'r13', { id: 'r13', role: 'specialist', specialistId: 'mv5', provider: 'claude', state: 'finished', createdAt: new Date().toISOString() });
-    // The other computer takes its time to save the work (a slow relay): the send does not wait for it.
     let release; const gate = new Promise(resolve => { release = resolve; }), asked = [];
     desk.handover.request = async moving => { asked.push(moving.id); await gate; return { nothing: true }; };
     const sent = () => store.events('r13', { visible: true, limit: 50 }).filter(event => event.kind === 'human-message').map(event => event.text);
@@ -159,7 +153,6 @@ test('Send to an agent that moves here saves the message and answers at once, th
     assert.deepEqual(sent(), ['fix the cart'], 'the message is saved before the move');
     assert.equal(store.get('specialist', 'mv5').move.state, 'running', 'the chat shows the agent moving here');
     assert.equal(desk.projectRules.movingHere('mv5'), true);
-    // A second message while it is on its way waits behind the same move: one move, nothing lost.
     desk.projectRules.sendHere('r13', store.get('specialist', 'mv5'), 'say', { text: 'and the checkout' });
     await new Promise(resolve => setTimeout(resolve, 20));
     assert.equal(asked.length, 1, 'the agent moves once');
@@ -171,7 +164,6 @@ test('Send to an agent that moves here saves the message and answers at once, th
     assert.deepEqual(run.queued, ['and the checkout'], 'the second message waits for the next turn, not a second start');
     assert.deepEqual(sent(), ['fix the cart', 'and the checkout'], 'each message shows once');
     assert.equal(desk.projectRules.movingHere('mv5'), false);
-    // The move fails: the message still goes to the agent on the other computer, shown here once.
     agent('mv6', { node: 'work-pc', runId: 'r14' });
     store.put('run', 'r14', { id: 'r14', role: 'specialist', specialistId: 'mv6', provider: 'claude', state: 'finished', createdAt: new Date().toISOString() });
     desk.handover.request = async () => { throw new Error('The relay did not answer.'); };
@@ -187,7 +179,6 @@ test('a chat whose conversation is on another computer shows the message first, 
   const { store, desk, close } = setup();
   try {
     store.put('run', 'r15', { id: 'r15', role: 'specialist', provider: 'claude', state: 'finished', sessionId: '0f3a8d71-d78d-409a-9a84-91fb162c1be4', createdAt: new Date().toISOString() });
-    // The real path runs only without a test runner (the session would be looked for on disk): it is cleared for this test.
     const runnerFactory = desk.runnerFactory; desk.runnerFactory = null;
     let release; const gate = new Promise(resolve => { release = resolve; });
     const facts = desk.handoffFacts.bind(desk); desk.handoffFacts = async (...args) => { await gate; return facts(...args); };
@@ -214,12 +205,10 @@ test('a message kept while an agent moves here is passed on once after Rex Desk 
     desk.peers.statusOf = () => ({ state: 'idle', label: 'Idle' }); desk.peers.online = () => true;
     agent('mv7', { node: 'work-pc', runId: 'r16' });
     store.put('run', 'r16', { id: 'r16', role: 'specialist', specialistId: 'mv7', provider: 'claude', state: 'finished', createdAt: new Date().toISOString() });
-    // The move never ends in this "session": Rex Desk closes while it waits.
     desk.handover.request = () => new Promise(() => {});
     desk.projectRules.sendHere('r16', store.get('specialist', 'mv7'), 'resume', { prompt: 'fix the cart' });
     desk.projectRules.sendHere('r16', store.get('specialist', 'mv7'), 'say', { text: 'and the checkout' });
     assert.equal(store.list('movesend').length, 2, 'both messages are kept on this computer');
-    // Opened again: a fresh ProjectRules (nothing in memory) finds them, moves the agent once and passes each on once.
     let asked = 0; desk.handover.request = async () => { asked++; return { nothing: true }; };
     const reopened = new ProjectRules(desk); desk.projectRules = reopened;
     reopened.recoverSends(); reopened.recoverSends();
@@ -247,7 +236,6 @@ test('a failed fresh start keeps the first message in front of the ones that wai
     assert.deepEqual(run.queued, ['fix the cart', 'and the checkout'], 'the first message is kept, in front');
     assert.equal(run.freshRetry, true); assert.notEqual(run.state, 'queued', 'nothing waits on a runner that never comes');
     assert.match(store.events('r17', { visible: true, limit: 50 }).filter(event => event.kind === 'error').at(-1).message, /kept: send again or press Resume/);
-    // Retried with the next send: the fresh start works now and the whole batch goes in one turn.
     desk.freshStart = fresh;
     await desk.resume('r17', { prompt: 'and the total' });
     for (let tries = 0; tries < 100 && store.get('run', 'r17').state !== 'queued'; tries++) await new Promise(resolve => setTimeout(resolve, 20));
@@ -263,13 +251,11 @@ test('Rex Desk that closes during a fresh start keeps the whole batch saved, and
   try {
     store.put('run', 'r18', { id: 'r18', role: 'specialist', provider: 'claude', state: 'finished', sessionId: '2f3a8d71-d78d-409a-9a84-91fb162c1be6', queued: ['fix the cart', 'and the checkout'], freshRetry: true, createdAt: new Date().toISOString() });
     const runnerFactory = desk.runnerFactory; desk.runnerFactory = null;
-    // The retry's fresh start never ends in this "session": Rex Desk closes while it runs.
     const fresh = desk.freshStart.bind(desk); desk.freshStart = () => new Promise(() => {});
     await desk.resume('r18', { prompt: 'and the total' });
     let run = store.get('run', 'r18');
     assert.deepEqual(run.freshBatch, ['fix the cart\nand the checkout\nand the total'], 'the batch is saved on the run while the fresh start runs');
     assert.deepEqual(run.queued, []); assert.equal(run.freshRetry, undefined);
-    // Opened again: nothing in memory says a fresh start runs, and the saved batch goes back in front, ready for a retry.
     desk.starting = new Set();
     desk.keepFreshBatches(); desk.keepFreshBatches();
     run = store.get('run', 'r18');
@@ -289,7 +275,6 @@ test('a kept message stays saved until the agent takes it in: a failed or cut-of
   const { store, desk, agent, close } = setup();
   try {
     desk.peers.statusOf = () => ({ state: 'idle', label: 'Idle' }); desk.peers.online = () => true;
-    // 1. Delivery throws: the message is not lost.
     agent('mv8', { node: store.nodeId, runId: 'r19' });
     store.put('run', 'r19', { id: 'r19', role: 'specialist', specialistId: 'mv8', provider: 'claude', state: 'finished', createdAt: new Date().toISOString() });
     const resume = desk.resume.bind(desk); let calls = 0;
@@ -303,7 +288,6 @@ test('a kept message stays saved until the agent takes it in: a failed or cut-of
     reopened.recoverSends(); await reopened.moving.get('mv8');
     let run = store.get('run', 'r19');
     assert.equal(calls, 1); assert.equal(run.state, 'queued'); assert.equal(run.followUp, 'fix the cart'); assert.equal(store.list('movesend').length, 0);
-    // 2. Rex Desk closes after the run took the message in but before the record was dropped: no second delivery.
     store.put('run', 'r19', { ...store.get('run', 'r19'), state: 'finished', followUp: '' });
     const id = 'kept-2';
     store.put('movesend', id, { id, runId: 'r19', agentId: 'mv8', action: 'resume', input: { prompt: 'and the checkout' }, text: 'and the checkout', shown: null, at: new Date().toISOString(), order: 1 });
@@ -315,7 +299,6 @@ test('a kept message stays saved until the agent takes it in: a failed or cut-of
     assert.equal(calls, 2, 'delivered once, not again after the restart'); assert.equal(run.followUp, 'and the checkout'); assert.deepEqual(run.queued || [], []);
     assert.equal(store.list('movesend').length, 0, 'the record is dropped');
     desk.resume = resume;
-    // 3. The other computer: the command keeps the message id, so a second try writes nothing new.
     store.put('run', 'r20', { id: 'r20', role: 'specialist', provider: 'claude', state: 'finished', createdAt: new Date().toISOString() });
     const copy = { id: 'r20', node: 'work-pc', agentId: 'mv8' };
     await desk.peers.chatAction(copy, 'say', { text: 'and the total' }, { sendId: 'kept-3' });
@@ -330,7 +313,6 @@ test('a message from the other computer is queued once when this computer restar
     store.put('run', 'r21', { id: 'r21', role: 'specialist', provider: 'claude', state: 'finished', createdAt: new Date().toISOString() });
     const command = { id: 'cmd-21', target: desk.peers.self.id, node: 'work-pc', action: 'chat-say', runId: 'r21', input: { text: 'fix the cart', files: [] }, at: new Date().toISOString(), done: false };
     store.put('peercmd', command.id, command);
-    // The computer stops right after the message is queued: the write that marks the command done never happens.
     const put = store.put.bind(store);
     store.put = (kind, id, value) => { if (kind === 'peercmd' && value?.done) throw new Error('closed'); return put(kind, id, value); };
     await desk.peers.runCommand(store.get('peercmd', command.id)).catch(() => {});
@@ -338,7 +320,6 @@ test('a message from the other computer is queued once when this computer restar
     let run = store.get('run', 'r21');
     assert.equal(run.state, 'queued'); assert.equal(run.followUp, 'fix the cart'); assert.ok(run.sentIds.includes('cmd-21'));
     assert.equal(store.get('peercmd', command.id).done, false, 'not marked done before the restart');
-    // Opened again: the command runs again, sees its id on the run and is only marked done.
     desk.peers.running = new Set();
     await desk.peers.runCommand(store.get('peercmd', command.id));
     run = store.get('run', 'r21');

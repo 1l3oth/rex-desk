@@ -7,9 +7,6 @@ import path from 'node:path';
 import { Store, defaults } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 
-// 0.0.158 hotfix: the manager proposed a clone of an agent for a task in that agent's own line (it held the task), the
-// person said OK, and nothing started: clone() refused a task the agent itself holds, and the refusal only went to the
-// manager's chat. Now an OK clones it, unless the agent is working on that very task; then the person is told why.
 const gitIn = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8' });
 function setup() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'rex-desk-clone-ok-')), projects = path.join(root, 'projects'), repo = path.join(projects, 'shop');
@@ -25,14 +22,12 @@ function setup() {
   const boss = desk.specialists.create({ name: 'Boss', projectSlug: 'shop' }); desk.specialists.setManager(boss.id, true);
   const at = new Date().toISOString();
   store.put('run', 'boss-chat', { id: 'boss-chat', role: 'specialist', specialistId: boss.id, state: 'finished', createdAt: at });
-  // The agent's own chat is in a turn (busy), as the App Agent was when the OK came.
   store.put('run', 'builder-chat', { id: 'builder-chat', role: 'specialist', specialistId: agent.id, state: 'running', createdAt: at });
   store.put('specialist', agent.id, { ...store.get('specialist', agent.id), repositoryId: 'repo-shop', runId: 'builder-chat' });
   desk.shadow.freeMemory = () => 8 * 1024 ** 3;
   const noticed = []; desk.notifier.notify = item => { noticed.push(item); };
   return { store, desk, agent, boss, noticed };
 }
-// A task in the agent's line that it holds (given to it and picked), the way desk_take_task or the manager's line leaves it.
 const hold = (store, task, agentId, minutesAgo) => { const at = new Date(Date.now() - minutesAgo * 60000).toISOString(); store.put('task', task.id, { ...store.get('task', task.id), chatWork: { agentId, at, pickedAt: at }, status: 'todo' }); };
 const settle = async desk => { for (let i = 0; i < 100; i++) { await new Promise(resolve => setTimeout(resolve, 20)); if (![...desk.live.keys()].some(id => id !== 'builder-chat')) break; } };
 const done = async desk => { await desk.shutdown?.(); desk.store.close(); };
@@ -64,9 +59,7 @@ test('an OK for the task the agent is working on right now starts no clone, and 
   try {
     const task = await desk.localTasks.create({ title: 'Fix the cart total', project: 'shop' });
     hold(store, task, agent.id, 1);
-    // L446: proposed while the agent works on that very task, the proposal itself says it keeps it, and nothing is asked.
     assert.throws(() => desk.shadow.propose('boss-chat', agent.id, [task.id]), /Builder is working on #\S+ right now and carries on with it, so no clone is needed/);
-    // Proposed while it is between turns, then it picks the task up again before the OK.
     const chat = store.get('run', 'builder-chat');
     store.put('run', 'builder-chat', { ...chat, state: 'finished' });
     const no = desk.shadow.propose('boss-chat', agent.id, [task.id]);

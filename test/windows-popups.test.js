@@ -1,6 +1,4 @@
-// No console window may appear on Windows unless the person asked for one. Measured on Windows 11: a console program
-// started by a process that has no console (anything started with detached: true) opens a new window unless it is started
-// with windowsHide: true, so every start in src/ says so, and every detached: true has a written reason.
+// Measured on Windows 11: a console program started by a process with no console (detached: true) opens a new window unless started with windowsHide: true.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -15,7 +13,6 @@ const src = new URL('../src/', import.meta.url);
 const STARTERS = ['spawn', 'spawnSync', 'execFile', 'execFileSync', 'exec', 'execSync', 'fork'];
 const HELD = ['spawner', 'spawnHidden', 'spawnProcess'];
 
-// Starts that need no windowsHide: [file, text found in the call, why].
 const NO_FLAG = [
   ['agents.js', "spawn('osascript'", 'macOS only: the sign-in terminal the person asked for'],
   ['agents.js', "spawn('x-terminal-emulator'", 'Linux only: the sign-in terminal the person asked for'],
@@ -30,14 +27,12 @@ const NO_FLAG = [
   ['updates.js', "'/bin/sh'", 'macOS and Linux only'],
   ['updates.js', '(this.spawner || spawn)(command, args', 'Explorer or Finder, a window the person asked for'],
 ];
-// The windows the person asked for: [file, text found in the call, why].
 const SHOWN = [
   ['agents.js', "'Rex Desk sign-in'", 'the sign-in terminal'],
   ['agents.js', "'Rex Desk sign-out'", 'the sign-out terminal'],
   ['coordinator.js', "'Rex Desk sign-in'", 'the sign-in or run terminal'],
   ['updates.js', '(this.spawner || spawn)(this.file', 'the installer and its progress bar'],
 ];
-// Detached on Windows: the program gets no console, so it must start nothing that would open one: [file, text, why].
 const DETACHED = [
   ['agents.js', "'Rex Desk sign-in'", 'opens the sign-in terminal on purpose'],
   ['agents.js', "'Rex Desk sign-out'", 'opens the sign-out terminal on purpose'],
@@ -67,7 +62,6 @@ function walk(node, visit) {
 }
 const property = (object, name) => object.properties.find(item => item.type === 'Property' && (item.key.name || item.key.value) === name);
 
-// Every place in a file that starts a process, with whether it hides the window and whether it is detached.
 export function processStarts(source) {
   const tree = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
   const names = new Set(), whole = new Set(), objects = new Map();

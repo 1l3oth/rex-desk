@@ -4,7 +4,6 @@ import { createECDH, createDecipheriv, hkdfSync } from 'node:crypto';
 import { encrypt, fitPayload, noticeTag, WebPush, PLAIN_BYTES, PUSH_BYTES, SIGN_IN_FIRST, HIDDEN_TEXT } from '../src/webpush.js';
 import { Notifier } from '../src/notify.js';
 
-// RFC 8291 Appendix A: the standard's sample values.
 const RFC = {
   plain: 'V2hlbiBJIGdyb3cgdXAsIEkgd2FudCB0byBiZSBhIHdhdGVybWVsb24',
   asPrivate: 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw',
@@ -16,7 +15,6 @@ const RFC = {
 };
 const b = text => Buffer.from(text, 'base64url');
 
-// The phone's side, written apart from src/webpush.js: unlock a notice with the phone's private key.
 function decrypt(body, uaPrivate, auth) {
   const salt = body.subarray(0, 16), idlen = body[20], asPublic = body.subarray(21, 21 + idlen), sealed = body.subarray(21 + idlen);
   const ecdh = createECDH('prime256v1'); ecdh.setPrivateKey(uaPrivate);
@@ -63,7 +61,6 @@ test('the same message gives the same tag on every computer', () => {
   assert.match(noticeTag('msg:42'), /^[A-Za-z0-9_-]{22}$/);
 });
 
-// A stand-in for the account service (rex-desk-api push routes): records calls and unlocks what it is sent.
 function standIn({ phones = [], send = () => ({ sent: [], gone: [], failed: [] }), status = 200 } = {}) {
   const calls = [];
   const fetcher = async (url, init) => {
@@ -128,7 +125,6 @@ test('a failed send is reported plainly, once, with no retry; a gone phone is dr
   assert.equal((await refused.send({ source: 's' })).sent, 0); assert.equal(refused.status, 'Server said no.');
 });
 
-// The notifier: web push sits next to ntfy and never replaces or breaks it.
 const memoryStore = () => { const rows = new Map(); const key = (k, id) => `${k}\n${id}`; return { get: (k, id) => rows.get(key(k, id)), put: (k, id, v) => { rows.set(key(k, id), v); return v; }, delete: (k, id) => rows.delete(key(k, id)), list: k => [...rows.entries()].filter(([name]) => name.startsWith(`${k}\n`)).map(([, v]) => v), on() {}, events: () => [] }; };
 
 test('the notifier sends web push next to ntfy, skips the chat being looked at, and a failure breaks neither', async () => {

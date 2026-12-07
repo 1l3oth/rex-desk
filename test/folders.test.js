@@ -145,11 +145,9 @@ test('a failed data move removes only its own staging copy: files added to the t
   assert.deepEqual(readdirSync(root).filter(name => name.includes('.moving-')), [], 'the staging copy is gone');
 });
 
-// Hotfix (audit 9): moving the files folder never loses a file.
 test('a file added while the files folder moves is in the new place afterwards, never deleted', async () => {
   const root = temp(), store = new Store(path.join(root, 'data')), to = path.join(root, 'Downloads', 'Rex Desk');
   mkdirSync(path.join(store.directory, 'uploads'), { recursive: true }); writeFileSync(path.join(store.directory, 'uploads', 'first.png'), 'one');
-  // The copy has run; an agent attaches a file in the old place just as the setting switches.
   const switchTo = store.setFilesFolder.bind(store);
   store.setFilesFolder = folder => { writeFileSync(path.join(store.directory, 'uploads', 'late.png'), 'late'); return switchTo(folder); };
   await moveMedia(store, to);

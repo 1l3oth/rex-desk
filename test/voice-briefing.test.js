@@ -86,7 +86,6 @@ test('a background job does the task on its own (Haiku), so the agent answers at
     const rex = await desk.startMain({ prompt: 'hello' });
     await waitFor(() => store.get('run', rex.id).state === 'finished', 'the first turn');
     store.put('run', rex.id, { ...store.get('run', rex.id), voice: { at: '', briefing: 'B', sent: true } });
-    // What the open window would say: only Rex's own chat is spoken (the job's chat is never open in Voice mode).
     const heard = []; store.on('partial', data => { if (data.done && data.runId === rex.id) heard.push(data.text); });
     const started = desk.startHelper(rex.id, { task: 'Check whether ReelHome rendered the stills', title: 'Check the stills' });
     assert.equal(started.started, true);
@@ -96,7 +95,6 @@ test('a background job does the task on its own (Haiku), so the agent answers at
     await waitFor(() => store.events(rex.id, { visible: true }).some(event => event.kind === 'message' && event.job === 'Check the stills'), "the job's report in the chat");
     assert.match(store.events(rex.id, { visible: true }).find(event => event.job).text, /^\*\*Background job: Check the stills\*\*[\s\S]*src\/render\.mjs/, 'marked as a background job, shown in full');
     assert.match(runs.find(item => item.run.role === 'helper').prompt, /quick background job for/);
-    // The agent is given the report and tells the person the outcome itself, short.
     await waitFor(() => heard.includes('All twelve stills are rendered.'), 'the agent to say the outcome');
     const told = runs.filter(item => item.run.id === rex.id).at(-1).prompt;
     assert.match(told, /Your background job "Check the stills" has finished[\s\S]*one or two short spoken sentences/);

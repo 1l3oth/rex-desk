@@ -15,10 +15,6 @@ import { runSettingsTour } from '/chat-settings-tour.js';
 import { loadLocalAi, localAiHtml, localAiClick } from '/chat-local-ai.js';
 import { loadTourAi, aiListHtml, tourAiClick } from '/chat-tour-ai.js';
 import { loadStorage, storageHtml, storageClick, storageInput } from '/chat-storage.js';
-// Settings, as a popup over the chat: the sections on the left, one section's settings on the right. Each section saves on its own,
-// so a change never waits for the rest. It replaces the old "Issues & settings" page.
-// The plan, bought and managed right here with the account this computer is signed in to: Stripe's payment page opens in the
-// browser, already knowing who pays, and the plan shows here by itself once it is paid.
 function planCard(database, state) {
   const billing = state.extra.billing; if (!billing) return '';
   const busy = state.extra.billingBusy ? 'disabled' : '';
@@ -26,7 +22,6 @@ function planCard(database, state) {
   const list = items => `<ul class="pl-feat">${items.map(item => `<li>${tick}<span>${item}</span></li>`).join('')}</ul>`;
   if (!billing.signedIn) return `<div class="pl-card"><div class="pl-head"><b>${t`Your plan`}</b></div><p class="pl-sub">${t`Sign in with your Rex Desk account to see your plan, buy cloud backup or add space.`}</p><button type="button" class="btn primary" data-st-plan-signin ${busy}>${t`Sign in with Rex Desk`}</button></div>`;
   const space = billing.space || database.space; if (!space) return '';
-  // Step 1: choose. Free and Cloud backup side by side, with a monthly or yearly switch, as on every big app's plan page.
   if (!space.paid) {
     const yearly = state.extra.billingCycle === 'year';
     const waiting = state.extra.billingWaiting ? `<div class="pl-wait" role="status"><span class="pl-spin" aria-hidden="true"></span><span><b>${t`Waiting for your payment`}</b><small>${t`Finish paying on the Stripe page in your browser. Cloud backup turns on here by itself.`}</small></span><button type="button" class="btn small" data-st-buy="${yearly ? 'year' : 'month'}" ${busy}>${t`Open the payment page again`}</button></div>` : '';
@@ -41,7 +36,6 @@ function planCard(database, state) {
         <details><summary>${t`Who handles my card?`}</summary><p class="pl-sub">${t`Stripe. Rex Desk never sees or keeps your card number.`}</p></details>
       </div>`;
   }
-  // Step 3: the plan you have. Name, status, next payment, space, and what you can do with it.
   const files = space.files || {}, share = files.limit ? Math.min(1, files.used / files.limit) : 0, gb = bytes => (bytes / 1024 ** 3).toFixed(bytes >= 1024 ** 3 ? 1 : 2);
   const yearly = space.interval === 'year', date = space.renews ? new Date(space.renews).toLocaleDateString(document.documentElement.lang || 'en', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const amount = space.interval ? (yearly ? 24 + 10 * (space.packs || 0) : 2.99 + (space.packs || 0)).toFixed(2).replace(/\.00$/, '') : '';
@@ -62,9 +56,7 @@ function planCard(database, state) {
   <div class="pl-card"><div class="pl-head"><b>${t`Billing history`}</b></div>
     ${(billing.invoices || []).length ? `<ul class="pl-bills">${billing.invoices.map(item => `<li><span>${new Date(item.date).toLocaleDateString(document.documentElement.lang || 'en', { day: 'numeric', month: 'short', year: 'numeric' })}</span><span>${'$' + Number(item.amount).toFixed(2)}</span><span class="pl-badge pl-${item.status === 'paid' ? 'good' : item.status === 'open' ? 'warn' : 'bad'}">${item.status === 'paid' ? t('Paid') : item.status === 'open' ? t('Due') : t('Not paid')}</span>${item.url ? `<a href="${item.url.replace(/"/g, '')}" target="_blank" rel="noopener">${t`Receipt`}</a>` : '<span></span>'}</li>`).join('')}</ul>` : `<p class="pl-sub">${t`No payments yet.`}</p>`}</div>`;
 }
-// Voice engine answers across every Settings window. A save always wins: a load counts only when no save started or was still out while it ran,
-// and only the newest save (or newest load) counts. show puts a kept answer on the Settings window that is open now.
-// saves: voice saves started; open: saves still out; loads: engine loads started; best: the newest save that worked; shown: the save on screen.
+// A save always wins over a load; only the newest save or load counts. show puts a kept answer on the open Settings window.
 const ttsRun = { saves: 0, open: 0, loads: 0, best: null, shown: 0, show: null };
 const SECTIONS = [
   ['general', t('General'), t('Name, language, look')],
@@ -78,7 +70,6 @@ const SECTIONS = [
   ['storage', t('Storage'), t('Space used and folders')],
   ['about', t('About'), t('Version and updates')],
 ];
-// Each section is one or more panels. The old section names still open the right page.
 const PARTS = { general: ['general'], notify: ['notify'], voice: ['voice'], ai: ['accounts', 'localai'], agents: ['agents'], projects: ['projects', 'signins'], connectors: ['sources', 'schedule'], backup: ['backup'], storage: ['storage', 'folders'], about: ['about'] };
 const ALIAS = { accounts: 'ai', localai: 'ai', signins: 'projects', tasks: 'connectors', sources: 'connectors', schedule: 'connectors', bugbot: 'connectors', plan: 'backup', devices: 'backup', folders: 'storage' };
 const SAVE_PARTS = ['general', 'agents', 'accounts', 'projects', 'sources', 'voice', 'schedule', 'signins'];
@@ -88,9 +79,7 @@ const GROUPS = [
   [t('Work'), ['projects', 'connectors']],
   [t('This computer'), ['backup', 'storage', 'about']],
 ];
-// The Settings gear: the phone's Settings tab and the General section use this one drawing.
 export const SETTINGS_GEAR = '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>';
-// An icon for each section, shown in the phone's list of sections.
 const ST_ICON = {
   tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L4 16.8V20h3.2l5.3-5.3a4 4 0 0 0 5.2-5.4l-2.4 2.4-2.6-.6-.6-2.6z"/>',
   about: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
@@ -115,8 +104,6 @@ const ST_ICON = {
   backup: '<path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 7.9"/><path d="M12 12v8M9 15l3-3 3 3"/>',
   connect: '<path d="M9 15l6-6M10 6l1-1a4.2 4.2 0 0 1 6 6l-1 1M14 18l-1 1a4.2 4.2 0 0 1-6-6l1-1"/>',
 };
-// Cloud backup, as a new person first meets it: a picture of what it does (one desk in the cloud, on a laptop and a
-// desktop), and why it is worth turning on.
 const CLOUD_ART = `<svg class="st-cloud-art" viewBox="0 0 220 96" width="220" height="96" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
   <path class="sca-line" d="M62 66c10-10 22-14 32-14M158 66c-10-10-22-14-32-14" stroke-dasharray="3 5"/>
   <path class="sca-cloud" d="M88 50a16 16 0 0 1 2-31.8A22 22 0 0 1 131 22a14 14 0 0 1 1 28z"/>
@@ -130,8 +117,7 @@ const CLOUD_WHY = [
   ['<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4.5v4h4"/><path d="M12 8v4.5l3 1.8"/>', t('Nothing lost'), t('After a reinstall, a broken drive or a new computer, everything comes back when you sign in.')],
   ['<rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2.5"/>', t('Private to you'), t('A database of your own that only your account can open. Nothing to set up: no address and no key.')],
 ];
-// What goes to the cloud backup, once it is on. Agents, rooms, projects and settings always go: they make the desk follow
-// the person. The rest can stay on this computer only; each switch saves at once.
+// Agents, rooms, projects and settings always go to the backup (they make the desk follow the person); the rest can stay local.
 const BACKUP_PARTS = [
   ['chats', t('Chat history'), t('Every message with your agents. Off: your other computers start these chats empty.')],
   ['rooms', t('Group chat messages'), t('Off: group chat messages stay on this computer, and your other computers do not see them.')],
@@ -147,8 +133,7 @@ const ASKS = { quit_app: t('Close an app'), hibernate: t('Hibernate'), shutdown:
 const LANGS = [['en', t('English')], ['km', t('Khmer')], ['ko', t('Korean')]];
 const DAYS = [t('Sun'), t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat')];
 
-// Settings > About, drawn like a product's About page: the mark and version first, then what this Rex Desk holds and
-// how much room it takes on this computer. No inline styles (the page rules forbid them): bar widths come from classes.
+// No inline styles (the page rules forbid them): bar widths come from classes.
 const ABOUT_MARK = '<svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="14" fill="#4b5563"/><g fill="#fff"><rect x="16" y="16" width="14" height="14" rx="3"/><rect x="34" y="16" width="14" height="14" rx="3"/><rect x="16" y="34" width="14" height="14" rx="3"/><rect x="34" y="34" width="14" height="14" rx="3" opacity=".47"/></g></svg>';
 const countText = value => Number(value || 0).toLocaleString();
 export function aboutHtml(about, update, checking) {
@@ -177,10 +162,8 @@ export function openSettings(ctx, section = 'general', extra = {}) {
   const has = part => (PARTS[state.section] || []).includes(part);
   const local = {};
   const config = () => ({ ...(ui.snap.config || {}), ...local });
-  // The AI new agents use: Default model lists its models and saves the pick for it, not always Claude's.
   const defaultAi = () => config().provider || 'claude';
   const field = (label, control, help = '') => `<label class="st-field"><span>${label}</span>${control}${help ? `<small>${help}</small>` : ''}</label>`;
-  // Spoken replies: which voice says Rex Desk's English lines. Microsoft's natural voices (free), or Fish Audio (online).
   const speechBlock = () => {
     const tts = state.extra.tts || { engine: 'standard' };
     const fish = tts.engine === 'fish', money = t`The free model costs nothing (Fish Audio's fair use). The best model costs about ${'$' + (tts.paidCostPerMinute || 0.02).toFixed(2)} for each minute of speech.`;
@@ -202,8 +185,6 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       ${details}
       ${['en', 'ko', 'km'].map(lang => field(t`Reading voice, ${{ en: t('English'), ko: t('Korean'), km: t('Khmer') }[lang]}`, `<select data-st-voice="${lang}"><option value="">${t`Natural voice (recommended)`}</option><optgroup label="${t`Natural voices`}">${(state.extra.neural?.[lang] || []).map(([id, label]) => `<option value="${esc(id)}" ${chosenVoice(lang) === id ? 'selected' : ''}>${esc(label)}</option>`).join('')}</optgroup>${(state.extra.voices?.[lang] || []).length ? `<optgroup label="${t`This computer's voices`}">${state.extra.voices[lang].map(voice => `<option value="${esc(voice.name)}" ${chosenVoice(lang) === voice.name ? 'selected' : ''}>${esc(voice.name)}</option>`).join('')}</optgroup>` : ''}</select>`, lang === 'en' ? t("For the speaker button on agent messages. Natural voices are Microsoft's Edge voices (the same studybook uses): the text is sent to Microsoft to be read. This computer's voices stay on this computer.") : '')).join('')}`;
   };
-  // The free on-computer voice, at the top of Voice and control: the place the voice messages send people to. Install starts here,
-  // with its progress; the engine choice and compare stay under Advanced.
   const voiceRow = () => {
     const info = state.extra.voiceEngines, local = info?.local || {};
     const p = local.progress;
@@ -227,19 +208,16 @@ export function openSettings(ctx, section = 'general', extra = {}) {
     }, 2000);
   };
   const check = (name, on, label, help = '') => `<label class="st-check"><input type="checkbox" name="${name}" ${on ? 'checked' : ''}><span><b>${label}</b>${help ? `<small>${help}</small>` : ''}</span></label>`;
-  // Shadow Clone limits (L402): two number boxes, and one note on memory and cost once either is above its default.
   const cloneRaised = (perAgent, onComputer) => Number(perAgent) > 3 || Number(onComputer) > 5;
   const cloneLimitsHtml = () => `<h3>${t`Shadow Clone`}</h3><p class="muted">${t`An agent can make copies of itself, one per task, so several tasks are worked at the same time.`}</p>
       ${field(t('Clones per agent'), `<span class="st-unit">${input('clonesPerAgent', config().clonesPerAgent ?? 3, 'type="number" min="1" max="10" step="1"')}</span>`, t('How many copies one agent may run at once, from 1 to 10. 3 suits most computers.'))}
       ${field(t('Clones on this computer'), `<span class="st-unit">${input('clonesOnComputer', config().clonesOnComputer ?? 5, 'type="number" min="1" max="20" step="1"')}</span>`, t('How many copies all your agents together may run on this computer at once, from 1 to 20. 5 suits most computers.'))}
       <div class="st-note" data-clone-note ${cloneRaised(config().clonesPerAgent, config().clonesOnComputer) ? '' : 'hidden'}>${t`Each clone uses about as much memory and AI usage as one more agent. Raise these only on a strong computer and a plan with room to spare.`}</div>`;
   const input = (name, value, attrs = '') => `<input name="${name}" value="${esc(value ?? '')}" ${attrs}>`;
-  // Flow, Morningmate and Orbit only matter once one is connected; until then their settings stay out of the way.
   const hasTracker = () => (config().sources || []).some(source => source.type === 'flow' || source.type === 'morningmate');
   const hasOrbit = () => (config().sources || []).some(source => source.type === 'orbit');
-  // A short "best use" note at the top of a section, with a button that walks through that section on the real controls.
   const tip = (id, text) => `<div class="st-tip"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></svg><span><b>${t`Best use`}</b> ${text}</span><button type="button" class="btn small quiet" data-st-show="${id}">${t`Show me`}</button></div>`;
-  // GitHub accounts come from the GitHub CLI. Signing in runs GitHub's device flow: approve the shown code on github.com.
+  // GitHub accounts come from the GitHub CLI; signing in runs GitHub's device flow.
   const githubHtml = () => {
     const github = state.extra.github;
     const head = `<h3>${t`GitHub`}</h3><p class="muted">${t`Pushes, pull requests and clones use the active account. Rex Desk uses the GitHub CLI sign-in and never keeps a GitHub token.`}</p>`;
@@ -273,7 +251,6 @@ export function openSettings(ctx, section = 'general', extra = {}) {
   // Test sign-ins are edited as a working copy: a new empty row has no user name yet, which the server would drop if saved at once.
   const signins = () => (state.signins ||= (config().testAccounts || []).map(account => ({ ...account, password: account.password || '' })));
   const readSignins = () => signins().forEach((account, index) => { for (const key of ['site', 'username', 'password']) { const input = back.querySelector(`[name="ta.${index}.${key}"]`); if (input) account[key] = input.value; } });
-  // The browser agents use to open web pages (src/agent-browser.js). Nothing is downloaded until an agent needs it and you say yes.
   const browserFieldHtml = () => {
     const status = ui.snap.agentBrowser || { choice: config().agentBrowser || 'obscura', tools: {} }, mb = bytes => Math.round((bytes || 0) / 1048576);
     const hint = id => { const tool = status.tools?.[id]; if (!tool) return ''; if (!tool.available) return t('Not available on this computer'); if (tool.installed) return t`Downloaded, version ${tool.version}`; if (tool.downloading) return t('Downloading now'); return t`${mb(tool.size)} MB download, asked first`; };
@@ -318,7 +295,6 @@ export function openSettings(ctx, section = 'general', extra = {}) {
     localai: () => `<h2>${t`Local AI`}</h2>${localAiHtml(ctx, state)}`,
     storage: () => storageHtml(ctx, state),
     projects: () => {
-      // Each project that has agents: where its agents may work, and whether their chats may go to the cloud.
       const projectRulesHtml = () => {
         const rules = ui.snap.projectRules || []; if (!rules.length) return '';
         const rule = item => `<div class="st-rule"><div class="st-rule-head"><b>${esc(item.slug)}</b><span class="muted">${(item.agents === 1 ? t`${item.agents} agent · ${esc(item.computers.join(', '))}` : t`${item.agents} agents · ${esc(item.computers.join(', '))}`) + (item.here ? '' : t` · not on this computer`)}</span></div>
@@ -344,11 +320,9 @@ export function openSettings(ctx, section = 'general', extra = {}) {
         <div class="st-add"><input data-st-repo-path placeholder="${t`A folder, like D:\\dev\\my-app, or owner/name on GitHub to clone`}" spellcheck="false" aria-label="${t`Folder of a project, or a GitHub project to copy here`}"><button type="button" class="btn small" data-st-repo-pick>${t`Browse…`}</button><button type="button" class="btn small primary" data-st-repo-add>${t`Add`}</button></div>
         ${githubHtml()}`;
     },
-    // Connectors (chat-connectors.js): empty until the person adds one; Flow and Morningmate keep their own cards under Task trackers.
     sources: () => connectorsHtml(ctx, state, config(), {
       trackers: (state.trackers || []).length ? trackersHtml(ctx, state, config()) : '',
       syncField: (config().sources || []).length ? field(t('Check for new tasks every'), `<span class="st-unit">${input('syncMinutes', config().syncMinutes, 'type="number" min="0" max="1440"')}<em>${t`minutes`}</em></span>`, t('0 checks only when you press Sync.')) : '' }),
-    // One switch on top turns voice typing, speech and computer control on or off; the spoken-reply engine and the reading voices wait under Advanced.
     voice: () => `<h2>${t`Voice and control`}</h2>
       ${check('control.enabled', config().control?.enabled !== false, t('Voice and control'), config().control?.enabled === false ? t('Off. Voice typing, spoken replies and computer control are off.') : '')}
       <h3>${t`Controlling this computer`}</h3>
@@ -380,7 +354,6 @@ export function openSettings(ctx, section = 'general', extra = {}) {
 
       ${database.configured && !hosted ? `<p class="muted">${t`Pictures and files stay on this computer: only a Rex Desk account backup keeps them in the cloud.`}</p>` : ''}${database.error ? `<p class="error-text" role="alert">${esc(database.error)}</p>` : ''}`; },
   };
-    // One section: its panels one after the other. A panel's own title becomes a plain heading under the section's title.
   const sectionHtml = () => {
     const parts = PARTS[state.section], label = (SECTIONS.find(([id]) => id === state.section) || [])[1] || '';
     if (parts.length === 1) return panels[parts[0]]();
@@ -389,14 +362,11 @@ export function openSettings(ctx, section = 'general', extra = {}) {
   const draw = () => {
     if (has('backup') && !state.extra.billing && !state.extra.billingLoading) { state.extra.billingLoading = true; void api('/billing').then(data => { state.extra.billing = data; state.extra.billingLoading = false; draw(); }).catch(() => { state.extra.billing = { signedIn: false }; state.extra.billingLoading = false; draw(); }); }
     if (has('sources') && !state.extra.connectors) void loadConnectors(ctx, state, draw);
-    // A redraw of the same section keeps the place the person scrolled to (ticking a box used to jump back to the top).
-    // The list of sections on the left always keeps its place: picking one lower down used to jump the list back to the top.
+    // A redraw keeps the scroll place of the section and of the sections list.
     const keep = back.dataset.section === state.section ? back.querySelector('.st-panel')?.scrollTop || 0 : 0, keepNav = back.querySelector('.st-nav')?.scrollTop || 0;
     queueMicrotask(() => { back.dataset.section = state.section; const panel = back.querySelector('.st-panel'); if (panel && keep) panel.scrollTop = keep; const nav = back.querySelector('.st-nav'); if (nav && keepNav) nav.scrollTop = keepNav; });
-    // A redraw of the same section keeps the details blocks the person opened.
     const openDetails = back.dataset.section === state.section ? [...back.querySelectorAll('.st-panel details')].map(item => item.open) : [];
-    // The project folder box keeps what was typed, with its cursor, through any redraw (GitHub answering, a sign-in being
-    // waited on every 2 s). A successful Add empties it before its redraw.
+    // The project folder box keeps its text and cursor through redraws (GitHub answering, sign-in polled every 2 s); Add empties it.
     const pathBox = back.querySelector('[data-st-repo-path]'), typed = pathBox?.value || '', typing = pathBox && document.activeElement === pathBox ? [pathBox.selectionStart, pathBox.selectionEnd, pathBox.selectionDirection] : null;
     const title = (SECTIONS.find(([id]) => id === state.section) || [])[1] || t('Settings');
     back.innerHTML = `<form class="settings-pop${state.list ? ' st-listing' : ' st-open'}" aria-label="${t`Settings`}"><nav class="st-nav"><div class="st-navhead"><h1>${t`Settings`}</h1><button type="button" class="st-done" data-st-close>${t`Done`}</button></div><button type="button" class="st-guide-btn" data-st-show-all><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg>${t`Take the tour`}</button>${GROUPS.map(([group, ids]) => `<div class="st-group" role="group" aria-label="${group}"><span class="st-glabel" aria-hidden="true">${group}</span>${ids.map(id => SECTIONS.find(([key]) => key === id)).filter(Boolean).map(([id, label, hint]) => `<button type="button" class="${state.section === id && !state.list ? 'on' : ''}" data-st-section="${id}">${stIcon(id)}<span class="st-nl"><b>${label}</b><small>${hint}</small></span><svg class="st-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`).join('')}</div>`).join('')}<div class="st-group"><button type="button" data-st-go="devices" data-st-section-link>${stIcon('devices')}<span class="st-nl"><b>${t`Devices`}</b></span></button></div></nav>
@@ -408,7 +378,6 @@ export function openSettings(ctx, section = 'general', extra = {}) {
     const newBox = typed || typing ? back.querySelector('[data-st-repo-path]') : null;
     if (newBox) { newBox.value = typed; if (typing) { newBox.focus({ preventScroll: true }); try { newBox.setSelectionRange(...typing); } catch { /* not a text box */ } } }
   };
-  // System Settings style: after each draw, the rows under a heading are wrapped in one rounded group, so rows read as a list with thin dividers.
   const groupPanel = panel => {
     if (!panel) return;
     let box = null;
@@ -424,8 +393,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
   const values = () => Object.fromEntries([...back.querySelectorAll('[name]')].filter(el => el.type !== 'checkbox' || el.name === 'schedule.days').map(el => [el.name, el.value]));
   const checked = name => Boolean(back.querySelector(`[name="${name}"]`)?.checked);
   let flushSave = () => {};
-  // One source of truth: `local` holds every edit that the server has not confirmed yet, and config() is the confirmed config with it laid on top.
-  // Every page renders from config(), every edit is written into `local` at once, and saves run one at a time, sending the keys still in `local` at send time.
+  // `local` holds edits the server has not confirmed; config() is the confirmed config with it on top. Saves run one at a time.
   // A key leaves `local` only when the server confirmed that same value, so a failed save leaves its keys dirty for the next one.
   let saveChain = Promise.resolve();
   const save = (quiet = false) => {
@@ -460,12 +428,10 @@ export function openSettings(ctx, section = 'general', extra = {}) {
     }
     await refresh(); if (quiet) return; if (sources) state.trackers = trackerDraft(ui, config()); state.signins = null; toast(t('Saved.')); draw();
   }
-  // Settings > About: asks the server for the version, counts and sizes, then draws them.
   async function loadAbout(fresh = false) {
     try { state.extra.about = await api(`/about${fresh ? '?fresh=1' : ''}`); } catch (error) { state.extra.about = { error: error.message }; }
     if (has('about') && document.body.contains(back)) draw();
   }
-  // Open one section and resolve once what it shows is loaded (the tours wait for it before circling its controls).
   async function goSection(requested) {
     const id = ALIAS[requested] || requested; if (!PARTS[id]) return;
     flushSave();
@@ -498,7 +464,6 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       if (has('storage') && await storageClick(ctx, state, target, draw)) return;
       if (has('accounts') && target.closest('[data-tai-local]')) { back.querySelector('[data-st-part-localai]')?.scrollIntoView({ block: 'start' }); return; }
       if (has('accounts') && await tourAiClick(ctx, state, target, () => { if (has('accounts') && document.body.contains(back)) draw(); }, () => has('accounts') && document.body.contains(back))) return;
-      // A feature tour circles the real controls of a section; "Take the tour" goes through every section.
       const show = target.closest('[data-st-show]'); if (show) { await runSettingsTour(goSection, { section: show.dataset.stShow }); return; }
       if (target.closest('[data-st-show-all]')) { await runSettingsTour(goSection, { all: true }); return; }
       if (target.closest('[data-st-tour]')) { flushSave(); back.remove(); startTour(ctx); return; }
@@ -524,10 +489,8 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       if (target.closest('[data-st-signout]')) { if (!await askConfirm(t('Sign out of Rex Desk on this computer? Running agents of this account stop.'))) return; await signOutPhone(api); await api('/auth/logout', { method: 'POST', data: {} }); location.href = '/signin'; return; }
       const allowOff = target.closest('[data-st-allow-off]'); if (allowOff) { const control = config().control || {}; await api('/config', { method: 'PUT', data: { ...config(), control: { ...control, allow: (control.allow || []).filter(action => action !== allowOff.dataset.stAllowOff) } } }); await refresh(); draw(); return; }
       if (target.closest('[data-st-account]')) {
-        // One click: the Rex Desk sign-in opens in the browser; the account service then makes the person's database and this computer connects to it.
         state.extra.account = t('Opening the Rex Desk sign-in…'); draw();
         try {
-          // Already signed in to Rex Desk when this workspace opened: no second trip to the browser.
           const { url } = await api('/database/account-start', { method: 'POST' }); if (url) window.open(url, '_blank', 'noopener');
           state.extra.account = url ? t('Waiting for you to sign in in the browser…') : t('Turning cloud backup on…'); draw();
           // Asked short and repeated: see waitForBrowserSignIn in chat-signin.js (a Mac's webview cuts one long request at about a minute).
@@ -601,7 +564,6 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       if (target.closest('[data-st-repo-pick]')) { const picked = await api('/repositories/pick', { method: 'POST', data: {} }).catch(() => null); if (picked?.path) back.querySelector('[data-st-repo-path]').value = picked.path; return; }
       if (target.closest('[data-st-repo-add]')) {
         let folder = back.querySelector('[data-st-repo-path]').value.trim(); if (!folder) return toast(t('Type or browse to a project folder first.'), true);
-        // owner/name or a github.com address is cloned next to Rex Desk with the active GitHub account, then added like a folder.
         if ((!/[\\:]/.test(folder) && /^[\w.-]+\/[\w.-]+$/.test(folder)) || /^https:\/\/github\.com\//.test(folder)) {
           const button = target.closest('[data-st-repo-add]'); button.disabled = true; button.textContent = t('Cloning…');
           try { folder = (await api('/repositories/clone', { method: 'POST', data: { repository: folder } })).path; } finally { button.disabled = false; button.textContent = t('Add'); }
@@ -613,7 +575,6 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       }
     } catch (error) { toast(error.message, true); }
   });
-  // Every field saves by itself: a change saves at once, typing saves a moment after the last key. There is no Save button.
   let autoTimer = 0, pendingSave = false, voiceLater = false;
   const afterSave = () => { if (voiceLater) { voiceLater = false; if (has('voice') && document.body.contains(back)) draw(); } };
   // Save a waiting edit now, before the page it belongs to is redrawn or closed (it reads the fields synchronously).
@@ -629,9 +590,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
   back.addEventListener('change', autoSave);
   back.addEventListener('keydown', event => { if (event.key === 'Escape' && !document.body.classList.contains('driver-active')) { flushSave(); back.remove(); } });
   back.addEventListener('input', event => {
-    // Shadow Clone limits: the memory and cost note shows as soon as either number goes above its default.
     if (event.target.matches?.('[name=clonesPerAgent],[name=clonesOnComputer]')) { const note = back.querySelector('[data-clone-note]'); if (note) note.hidden = !cloneRaised(back.querySelector('[name=clonesPerAgent]')?.value, back.querySelector('[name=clonesOnComputer]')?.value); return; }
-    // Tools and skills: the search box narrows the skill list as you type, with no redraw.
     if (has('storage') && storageInput(ctx, state, event, draw)) return;
     trackerInput(back, state, event, draw);
   });
@@ -645,7 +604,6 @@ export function openSettings(ctx, section = 'general', extra = {}) {
     try { const reply = await api('/database/parts', { method: 'PUT', data: { [part]: on } }); ui.snap.database = reply.status; toast(on ? t`${name} is backed up again. Uploading it now.` : t`${name} stays on this computer only. Its cloud copy is being deleted.`); draw(); }
     catch (error) { event.target.checked = !on; toast(error.message, true); }
   });
-  // A project's two rules save at once.
   back.addEventListener('change', async event => {
     const rule = event.target.dataset?.stRule; if (!rule) return;
     const slug = event.target.dataset.slug, on = event.target.checked;
@@ -653,13 +611,12 @@ export function openSettings(ctx, section = 'general', extra = {}) {
     try { await api(`/project-rules/${encodeURIComponent(slug)}`, { method: 'PUT', data: { [rule]: on } }); await refresh({ full: true }); toast(rule === 'pinned' ? (on ? t`${slug} now runs only on its computer.` : t`${slug}'s agents can be moved again.`) : (on ? t`${slug} is kept out of the cloud. Its cloud copy is being deleted.` : t`${slug} uses the cloud again. Its chats are being sent back.`)); draw(); }
     catch (error) { event.target.checked = !on; toast(error.message, true); }
   });
-  // The voices on this computer, for the reading voice choices.
   // Two caches with one writer each: the engine settings come only from a voice save or the newest engine answer, the voice lists only from the list answer.
   const SPEAK_CACHE = 'rex-desk-speak-cache', VOICE_LIST_CACHE = 'rex-desk-voice-list-cache';
   try {
     const cached = JSON.parse(localStorage.getItem(SPEAK_CACHE) || 'null');
     let lists = JSON.parse(localStorage.getItem(VOICE_LIST_CACHE) || 'null');
-    // Earlier builds kept the voice lists inside the engine cache: move them to their own cache once, before an engine answer rewrites that one.
+    // Move the voice lists out of the engine cache once, before an engine answer rewrites it.
     if (!lists && cached?.neural) { lists = cached.neural; localStorage.setItem(VOICE_LIST_CACHE, JSON.stringify(lists)); }
     if (cached?.tts) state.extra.tts ||= cached.tts; state.extra.neural ||= lists;
   } catch { /* private window */ }
@@ -668,8 +625,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
   const showTts = status => { keepSpeak(status); setSpeechEngine(status); ttsRun.show?.(status); };
   const takeTts = async (request, save = false) => {
     if (save) {
-      // Once no save is out any more, the newest save that worked is shown and cached; a failed save never touches either,
-      // so it cannot hide an earlier save that worked.
+      // Once no save is out, the newest save that worked is shown and cached; a failed save never hides an earlier good one.
       const mine = ++ttsRun.saves; ttsRun.open++;
       let status, failed = null;
       try { status = await request(); if (mine > (ttsRun.best?.n || 0)) ttsRun.best = { n: mine, status }; } catch (error) { failed = error; } finally { ttsRun.open--; }
@@ -677,8 +633,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       if (failed) throw failed;
       return status;
     }
-    // A load counts only when no save was out when it started, none started since, and it is the newest load:
-    // a load started during a save may have been answered before that save landed.
+    // A load counts only when no save was out or started since and it is the newest: an older answer may predate a save.
     const mine = ++ttsRun.loads, savesAtStart = ttsRun.saves, openAtStart = ttsRun.open;
     const status = await request();
     if (mine !== ttsRun.loads || openAtStart || savesAtStart !== ttsRun.saves || ttsRun.open) return null;
@@ -691,7 +646,6 @@ export function openSettings(ctx, section = 'general', extra = {}) {
   void takeTts(() => api('/speak/engine')).then(status => { if (status) voiceDraw(); }).catch(() => {});
   void api('/speak/voices').then(neural => { state.extra.neural = neural; keepVoiceLists(neural); voiceDraw(); }).catch(() => {});
   if ('speechSynthesis' in window) void Promise.all(['en', 'ko', 'km'].map(lang => voicesFor(lang).then(list => [lang, list.map(voice => ({ name: voice.name }))]))).then(pairs => { state.extra.voices = Object.fromEntries(pairs); voiceDraw(); });
-  // Spoken replies: each control saves at once.
   back.addEventListener('change', async event => {
     const name = event.target.dataset?.stTts; if (!name) return;
     try { await takeTts(() => api('/speak/engine', { method: 'POST', data: { [name]: event.target.value } }), true); toast(t('Saved.')); }
@@ -724,7 +678,6 @@ export function openSettings(ctx, section = 'general', extra = {}) {
   if (has('storage')) void loadStorage(ctx, state, { onUpdate: () => has('storage') && draw() }).then(() => has('storage') && draw());
   if (has('accounts')) void loadTourAi(ctx, state).then(() => has('accounts') && draw());
   if (has('general')) void api('/autostart').then(result => { state.extra.autostart = result; if (has('general') && document.body.contains(back)) draw(); }).catch(() => {});
-  // The Notifications tab saves on change; redraw it when its settings come back changed, keeping the scroll.
   let noticeHtml = '';
   window.__rexNoticeSettingsRedraw = () => {
     if (!document.body.contains(back)) { window.__rexNoticeSettingsRedraw = null; return; }

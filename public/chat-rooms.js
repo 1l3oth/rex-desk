@@ -16,11 +16,8 @@ import { toolLine, changeHtml, terminalHtml } from '/chat-activity.js';
 import { AVATARS } from '/avatars.js';
 import { taskTrack } from '/chat-playbook.js';
 import { tasksView, viewSwitch, chipsHtml, lanesHtml, treeHtml, piecesHtml, lineBoxHtml, laneMove } from '/chat-lanes.js';
-// Rooms (group chats with agents) and Tasks. Both are their own screens, apart from the main agent.
-// A round picture: the room's own image, or its initials on a colour taken from its name.
 const hashOf = text => [...String(text)].reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 7) % 8;
-// An agent's picture: the one it was given ("a:<number>" from public/avatars.js) or one the person uploaded. An agent with none
-// yet (made on another computer) gets one from its id, so it never shows as letters.
+// An agent made on another computer has no picture yet, so it gets one from its id and never shows as letters.
 const pictures = new Map();
 const spread = text => [...String(text)].reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 7);
 export function agentPicture(agent) {
@@ -30,18 +27,14 @@ export function agentPicture(agent) {
   if (!pictures.has(number)) pictures.set(number, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(AVATARS[number])}`);
   return pictures.get(number);
 }
-// Rex Agent's picture is Rex Desk's own mark.
 const REX_MARK = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#3a72e8"/><g fill="#fff"><rect x="16" y="16" width="14" height="14" rx="3"/><rect x="34" y="16" width="14" height="14" rx="3"/><rect x="16" y="34" width="14" height="14" rx="3"/><rect x="34" y="34" width="14" height="14" rx="3" opacity=".47"/></g></svg>');
 export function avatarHtml(ctx, { name, image = '', id = '', at = '', size = '', agent = null, members = null, plain = false }) {
   const { esc, initials, ui } = ctx;
-  // Whoever this is gets their own picture wherever it shows (group chat messages, cards, lists): an agent its avatar,
-  // the person their profile photo, Rex Agent the Rex Desk mark. Letters only for someone with no picture at all.
   if (!plain && !agent && !image && !members) {
     if (name === 'Rex Agent') return rexCore(size, (ui?.snap?.specialists || []).filter(item => item.kind !== 'main').length);
     if ((name === 'You' || (ui?.profile?.name && name === ui.profile.name)) && ui?.profile?.photo) return `<span class="av ${size}"><img src="/api/profile/photo?v=${encodeURIComponent(ui.profile.photo.updatedAt || '')}" alt=""></span>`;
     agent = (ui?.snap?.specialists || []).find(item => item.name === name) || null;
   }
-  // A group chat without its own picture shows two of its members together, the way messengers show a group.
   if (members && !image) {
     const faces = members.map(member => member === 'main' ? REX_MARK : (ui?.snap?.specialists || []).find(item => item.id === member)).filter(Boolean).slice(0, 2).map(face => typeof face === 'string' ? face : agentPicture(face));
     if (faces.length === 2) return `<span class="av av-pair ${size}" aria-hidden="true"><img src="${esc(faces[0])}" alt=""><img src="${esc(faces[1])}" alt=""></span>`;
@@ -55,17 +48,13 @@ const taskNumber = task => String(task.taskNumber || task.externalId || '');
 export const taskName = task => task.titleEn || task.title;
 const dotFor = state => ({ busy: 'working', replying: 'working', waiting: 'warn', idle: 'good', offline: 'off' })[state] || '';
 
-// ---------- rooms ----------
 export function roomStage(ctx) {
   const { ui, esc, bubble, note, typing, markdown, hhmm } = ctx, room = ui.snap.rooms.find(item => item.id === ui.view.id);
-  // The chat on screen, for the Pin button over pictures, files and links in its messages.
   ui.pinChat = room ? `room:${room.id}` : null;
   if (!room) return { title: t('Meeting room'), meta: '', feed: `<div class="empty"><h2>${t`That meeting room is gone.`}</h2></div>` };
   const handles = room.members.map(member => member.handle).filter(Boolean), tasks = Object.fromEntries((ui.snap.tasks || []).map(task => [taskNumber(task), taskName(task)]));
-  // Older messages loaded on demand ("Show in chat" of an old pin) join the newest ones the snapshot carries.
   const messages = [...new Map([...(ui.roomHistory?.[room.id] || []), ...(ui.snap.messages || []).filter(message => message.roomId === room.id)].map(message => [message.id, message])).values()].sort((left, right) => left.seq - right.seq);
   const names = new Map(room.members.map(member => [member.id, member.name]));
-  // Like a group chat: an agent's message has its picture and its name in its own colour; messages in a row from the same sender share one header.
   let previous = null;
   const byId = new Map(messages.map(message => [message.id, message]));
   const snippet = text => { const plain = String(text || '').replace(/\s+/g, ' ').trim(); return plain.length > 90 ? `${plain.slice(0, 90)}…` : plain; };
@@ -82,10 +71,8 @@ export function roomStage(ctx) {
     return `<div class="msg rmsg ${same ? 'cont' : ''}" data-msg="${esc(message.id)}"><div class="ravcol"${message.from.type === 'agent' ? ` data-agent-card="${esc(message.from.id)}" title="${t`${esc(message.from.label)}'s card`}"` : ''}>${av}</div><div class="bubble"><div class="who rwho"><strong class="nc${nameHash(message.from.label)}"${message.from.type === 'agent' ? ` data-agent-card="${esc(message.from.id)}"` : ''}>${esc(message.from.label)}</strong>${fromTelegram ? `<span class="rtg-tag">${t`Telegram`}</span>` : ''}<span>${esc(hhmm(message.at))}</span>${message.from.type === 'human' ? `<button type="button" class="rreply rdel" data-msg-delete="${esc(message.id)}" title="${t`Unsend`}" aria-label="${t`Unsend this message`}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}${message.from.type === 'agent' ? speakButton('rreply') + copyButton('rreply') : ''}<button type="button" class="rreply" data-reply="${esc(message.id)}" title="${t`Reply to ${esc(message.from.label)}`}" aria-label="${t`Reply to ${esc(message.from.label)}`}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 4L2 8l4 4M2 8h8a4 4 0 0 1 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${t`Reply`}</button></div>${quote(message)}<div class="md">${html}</div></div></div>`;
   };
   const empty = `<div class="empty"><h2>${esc(room.name)}</h2><p>${t`Mention an agent with @ to talk to it, and a task with #. Agents answer only when they are mentioned, and each one reads this room before it answers.`}</p></div>`;
-  // One typing line for everyone answering in the room, like a messenger; work on a task shows in the Activity tab instead.
   const replying = room.members.filter(member => member.state === 'replying').map(member => member.name);
   const doing = replying.length ? typing(replying[0], replying.length === 1 ? t`${replying[0]} is replying…` : replying.length === 2 ? t`${replying[0]} and ${replying[1]} are replying…` : t`${replying[0]} and ${replying.length - 1} others are replying…`) : '';
-  // Anyone working in the room can be stopped from here; a message sent while they work reaches them between steps.
   const working = room.members.filter(member => ['replying', 'busy'].includes(member.state) && member.runId);
   const stopBar = working.length ? `<div class="rstop">${working.map(member => `<button type="button" class="btn small danger" data-action="room-stop" data-run="${esc(member.runId)}" title="${t`Stop ${esc(member.name)} now`}">${t`Stop ${esc(member.name)}`}</button>`).join('')}<span class="muted small">${t`Or just write: they read new messages between steps.`}</span></div>` : '';
   const free = [{ id: 'main', name: t('Rex Agent'), projectSlug: 'all projects', status: { label: t('Knows every project') } }, ...(ui.snap.specialists || [])].filter(agent => !room.members.some(member => member.id === agent.id));
@@ -104,14 +91,11 @@ export function roomStage(ctx) {
     feed: `${messages.length ? messages.map(render).join('') : empty}${asks(ctx, room)}${doing}${stopBar}` };
 }
 
-// Questions and approvals from the members' sessions in this room show in the room, from the agent who asked.
 function asks(ctx, room) {
   const owner = new Map();
   for (const member of room.members) for (const id of roomRunIds(ctx.ui, { id: room.id, members: [member] })) owner.set(id, member.name);
   return ctx.pending().filter(item => owner.has(item.runId)).map(item => `<div class="msg rmsg"><div class="ravcol">${ctx.avatar({ name: owner.get(item.runId), size: 'sm' })}</div>${ctx.decisionCard(item)}</div>`).join('');
 }
-// The room's info on the right, like a messenger: picture, name, who is in it and what they are doing, and the tasks talked about.
-// The sessions whose work shows in a room's Activity tab: each member's room session, and the task run of a member who is busy on one.
 export function roomRunIds(ui, room) {
   const ids = [];
   for (const member of room.members) {
@@ -122,7 +106,6 @@ export function roomRunIds(ui, room) {
   }
   return [...new Set(ids)];
 }
-// The terminal of a group chat: every command any member ran, one line each, starting with the face of who ran it.
 function roomTerminalHtml(ctx, room) {
   const { ui, esc, hhmm } = ctx, entries = [];
   for (const member of room.members) for (const runId of roomRunIds(ui, { id: room.id, members: [member] })) {
@@ -132,14 +115,12 @@ function roomTerminalHtml(ctx, room) {
   entries.sort((left, right) => String(left.at).localeCompare(String(right.at)));
   return terminalHtml(entries, { esc, hhmm, who: item => `<span title="${esc(item.who)}">${avatarHtml(ctx, { name: item.who, size: 'xs' })}</span>` }).replace(/^<div class="side-head">[\s\S]*?<\/div>(?=<div class="tl-bar)/, '');
 }
-// Every sub-agent the members of this room started, from the events of their runs.
 function roomSubagents(ctx, room) {
   const subs = [];
   for (const member of room.members) for (const runId of roomRunIds(ctx.ui, { id: room.id, members: [member] })) subs.push(...subagentsFromEvents(ctx.ui.events.get(runId) || [], { who: member.name, runId }));
   return subs;
 }
 const HIDDEN_STEPS = ['desk_ask', 'desk_message', 'desk_elicit', 'desk_room_post'];
-// What everyone in the room is doing, newest at the bottom: their steps, the commands they ran (with output), and when they replied.
 function activityHtml(ctx, room) {
   const { ui, esc, hhmm } = ctx, owner = new Map();
   for (const member of room.members) for (const id of roomRunIds(ui, { id: room.id, members: [member] })) owner.set(id, member.name);
@@ -168,8 +149,6 @@ function activityHtml(ctx, room) {
   };
   return `<div class="side-body ractivity" id="side-body"><h3>${t`Now`}</h3>${now}<h3>${t`Recent`}</h3>${rows.length ? `<ul class="alist">${rows.slice(-80).map(row).join('')}</ul>` : `<p class="muted small">${t`Nothing yet. Mention an agent and its work shows here.`}</p>`}</div>`;
 }
-// The right side of a room: Activity and Chat info, as tabs.
-// Two tabs, like a messenger's chat info: Chat info (members, and the media, files and links shared here) and Activity (what the agents are doing).
 function roomSideHtml(ctx, room) {
   const trees = chatWorktrees(ctx.ui, { roomId: room.id }), subs = roomSubagents(ctx, room);
   const tab = ['activity', 'worktrees', 'team', 'terminal'].includes(ctx.ui.sideTab) ? ctx.ui.sideTab : ctx.ui.sideTab === 'subagents' ? 'team' : 'info', busy = room.members.filter(member => member.state === 'busy' || member.state === 'replying').length;
@@ -182,7 +161,6 @@ function roomSideHtml(ctx, room) {
     { id: 'terminal', label: t('Terminal'), group: 'code' }] });
   return `${tabs}${tab === 'info' ? roomInfoHtml(ctx, room) : tab === 'worktrees' ? worktreeSideHtml(ctx, trees) : tab === 'team' ? subagentsPanel(subs, ctx, { live: item => room.members.some(member => member.name === item.who && ['busy', 'replying', 'waiting'].includes(member.state)) }) : tab === 'terminal' ? roomTerminalHtml(ctx, room) : activityHtml(ctx, room)}`;
 }
-// The Agents tab: each member's AI and model, changed right here. Saved at once on the agent itself, so it holds in every chat.
 // Local AI, as in a personal chat: it runs as Claude Code with a model on this computer (a "local:" model id).
 const AIS = [...aiChoices().map(item => ({ value: item.id, label: item.label, hint: item.hint })), { value: 'local', label: t('Local AI'), hint: t('A model on this computer: free and private, no account needed') }];
 const isLocalId = id => String(id || '').startsWith('local:');
@@ -250,7 +228,6 @@ function roomInfoHtml(ctx, room) {
 
 export function newRoomDialog(ctx, from = null) {
   const { ui, esc, toast, api, refresh, open } = ctx;
-  // Everyone who can join: Rex Agent first, then the agents, the one this chat is with left out (it comes along).
   const people = [...(from?.id === 'main' ? [] : [{ id: 'main', name: t('Rex Agent'), projectSlug: 'every project', main: true }]), ...(ui.snap.specialists || []).filter(agent => agent.kind !== 'main' && agent.id !== from?.id)];
   pickAgentsDialog({ key: 'ra', esc, people, focus: 'find', chips: { fixed: from?.name || '' }, goNeedsPick: !from,
     title: from ? t('Add agents') : t('New meeting room'), intro: from ? t`${esc(from.name)} comes along with the last 20 messages, so everyone carries on with the same topic.` : t('Pick who joins. You can add more later.'),
@@ -263,9 +240,7 @@ export function newRoomDialog(ctx, from = null) {
     } });
 }
 
-// ---------- tasks ----------
 const requested = new Set();
-// Tasks written in another language get an English name the first time they are shown.
 export function ensureNames(ctx, tasks) {
   const missing = tasks.filter(task => !task.titleEn && !requested.has(task.id)).slice(0, 4);
   if (!missing.length) return;
@@ -277,7 +252,6 @@ const agentOnTask = (ui, task) => { const run = (ui.snap.runs || []).find(item =
 const STATUS = [['in_progress', t('In progress')], ['in_review', t('In review')], ['todo', t('To do')], ['blocked', t('Blocked')], ['backlog', t('Backlog')], ['done', t('Done')]];
 const STATUS_TONE = { in_progress: 'working', in_review: 'warn', blocked: 'bad', done: 'good' };
 const PRIORITY = [['urgent', t('Urgent')], ['high', t('High')], ['normal', t('Normal')], ['low', t('Low')]];
-// One task as a row of columns: state, number, title, where it comes from, its status, who works on it, and when it is due.
 function taskRow(ctx, task) {
   const { ui, esc } = ctx, on = agentOnTask(ui, task), assignee = task.assignee && (ui.snap.specialists || []).find(agent => agent.id === task.assignee);
   const source = task.local ? { type: 'local', name: t('Rex Desk') } : (ui.snap.config?.sources || []).find(item => item.id === task.sourceId) || { type: task.source || '', name: task.sourceName || '' };
@@ -303,14 +277,11 @@ export function tasksStage(ctx) {
   const shown = all.filter(task => !needle || `${taskNumber(task)} ${taskName(task)} ${task.title} ${task.statusName || task.status || ''} ${task.projectName || ''} ${(task.tags || []).join(' ')}`.toLowerCase().includes(needle));
   ensureNames(ctx, shown.filter(task => !task.local));
   const count = test => everything.filter(test).filter(inState).filter(inPicks).length;
-  // Left: where tasks come from.
   const item = (id, mark, name, number, extra = '') => `<button class="tk-source${pick === id ? ' on' : ''}" data-action="task-source" data-source="${esc(id)}" aria-pressed="${pick === id}"><span class="src-mark mini ${esc(mark)}" aria-hidden="true">${esc(name[0])}</span><span class="tk-sname">${esc(name)}</span>${extra}<span class="tk-count">${number}</span></button>`;
-  // Each tracker syncs on its own: the arrows beside it, with when it last synced.
   const ago = at => { const minutes = Math.round((Date.now() - new Date(at).getTime()) / 60000); return !at ? t('never synced') : minutes < 1 ? 'synced just now' : minutes < 60 ? t`synced ${minutes} min ago` : minutes < 1440 ? t`synced ${Math.round(minutes / 60)} h ago` : t`synced ${Math.round(minutes / 1440)} d ago`; };
   const connected = sources.map(source => { const sync = syncs.get(source.id), busy = ui.syncing === source.id; return `<div class="tk-srow">${item(source.id, source.type, source.name, count(task => task.sourceId === source.id), sync?.error ? `<span class="dot bad" title="${esc(sync.error)}"></span>` : '')}<button type="button" class="tk-sync${busy ? ' busy' : ''}" data-action="sync-source" data-source="${esc(source.id)}" title="${t`Sync ${esc(source.name)} now · ${esc(sync?.error ? t`last sync failed: ${sync.error}` : ago(sync?.at))}`}" aria-label="${t`Sync ${esc(source.name)}`}" ${busy ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/></svg></button></div>`; }).join('');
   const side = `<aside class="tk-side"><h3>${t`Sources`}</h3>${item('all', 'all', t('All tasks'), count(() => true))}${item('local', 'local', t('Rex Desk tasks'), count(task => task.local))}${connected}
     <button class="btn small tk-manage" data-action="task-connect">${sources.length ? t('Manage connectors') : t('Add connector')}</button></aside>`;
-  // Right: add, then the tasks, Rex Desk ones by status and tracker ones by source.
   const projects = ui.memory?.projects || [];
   const add = pick === 'all' || pick === 'local' ? `<form class="tadd" data-task-add><input name="title" type="text" maxlength="200" placeholder="${t`Add a task and press Enter`}" autocomplete="off" aria-label="${t`New task title`}">${projects.length ? pickerHtml(ctx, { id: 'task-add-project', label: t('Project'), value: ui.lastTaskProject || '', compact: true, items: [{ value: '', label: t('No project') }, ...projects.map(project => ({ value: project.slug, label: project.slug }))] }) : ''}<button class="btn primary small">${t`Add`}</button></form>` : '';
   const head = `<div class="tk-head" aria-hidden="true"><span></span><span>#</span><span>${t`Task`}</span><span>${t`Project`}</span><span>${t`Agent`}</span><span>${t`Due`}</span></div>`;
@@ -325,7 +296,6 @@ export function tasksStage(ctx) {
     + pickerHtml(ctx, { id: 'task-filter-agent', label: t('Agent'), value: agentPick, compact: true, searchable: agents.length > 6, items: [{ value: '', label: t('Any agent') }, { value: 'none', label: t('No agent') }, ...agents.map(agent => ({ value: agent.id, label: agent.name, hint: agent.projectSlug }))] })
     + pickerHtml(ctx, { id: 'task-filter-priority', label: t('Priority'), value: priorityPick, compact: true, items: [{ value: '', label: t('Any priority') }, ...PRIORITY.map(([value, label]) => ({ value, label }))] });
   const openEverything = everything.filter(task => task.status !== 'done').length, view = tasksView(ui);
-  // Lanes and Tree (L127): Rex Desk tasks only, full width, with their own status chips; the search box still narrows them.
   if (view !== 'list') {
     const every = (ui.snap.tasks || []).filter(task => task.local && !task.demo), slugs = [...new Set(every.map(task => task.projectSlug || '').filter(Boolean))].sort();
     const project = slugs.includes(ui.taskProject) ? ui.taskProject : '', only = !project && slugs.length === 1 && every.every(task => task.projectSlug) ? slugs[0] : '';
@@ -340,7 +310,6 @@ export function tasksStage(ctx) {
     feed: `<div class="page tk">${side}<div class="tk-main">${add}${shown.length ? `<div class="tk-list${shown.some(task => task.local ? task.projectSlug : task.projectName || task.sourceId) ? '' : ' no-project'}">${head}${groups}</div>` : empty}</div></div>` };
 }
 
-// The test evidence of one task: what agents shared and what their runs on it recorded, newest first.
 function evidenceHtml(ctx, task) {
   const { ui, esc } = ctx, runs = new Set((ui.snap.runs || []).filter(run => run.taskId === task.id).map(run => run.id));
   const items = (ui.snap.artifacts || []).filter(item => item.taskId === task.id || runs.has(item.runId)).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)));
@@ -387,7 +356,6 @@ export function taskStage(ctx) {
   return { title: `#${taskNumber(task)} ${taskName(task)}`, meta: task.statusName || task.status || '', top: true, feed: `<div class="page tp">${main}${side}</div>` };
 }
 
-// ---------- room info: name and picture ----------
 export function initRoomInfo(ctx) {
   document.addEventListener('change', async event => {
     const { ui, api, toast, refresh } = ctx;
@@ -405,7 +373,6 @@ export function initRoomInfo(ctx) {
     }
   });
   document.addEventListener('click', event => { if (ctx.ui.agentsPop && !event.target.closest('.agents-pop-host, .pop')) { ctx.ui.agentsPop = false; fillAgentsPop(ctx); } });
-  // The agents popup: an AI or model picked for a member is saved on that agent at once.
   document.addEventListener('change', async event => {
     const match = /^ra-(provider|model)-(.+)$/.exec(event.target.id || ''); if (!match) return;
     const [, field, id] = match, agent = id === 'main' ? ctx.ui.snap.mainAgent : (ctx.ui.snap.specialists || []).find(item => item.id === id); if (!agent) return;
@@ -425,8 +392,6 @@ export function initRoomInfo(ctx) {
   document.addEventListener('keydown', event => { if (event.target.id === 'room-name' && event.key === 'Enter') { event.preventDefault(); event.target.blur(); } });
 }
 
-// ---------- actions ----------
-// The AI and model of each member, in a popup above the message box. Filled when it opens, and again after a change is saved.
 function fillAgentsPop(ctx) {
   const pop = document.getElementById('agents-pop'), room = (ctx.ui.snap.rooms || []).find(item => item.id === ctx.ui.view.id); if (!pop || !room) return;
   pop.hidden = !ctx.ui.agentsPop; pop.innerHTML = ctx.ui.agentsPop ? roomAgentsHtml(ctx, room) : '';
@@ -465,7 +430,6 @@ export async function roomAction(ctx, action, target) {
   }
 }
 
-// ---------- a Rex Desk task, edited in place ----------
 function localTaskStage(ctx, task) {
   const { ui, esc, markdown } = ctx, agents = ui.snap.specialists || [], tasks = (ui.snap.tasks || []).filter(item => item.local);
   const on = agentOnTask(ui, task), parent = task.parentTaskId && tasks.find(item => item.id === task.parentTaskId);
@@ -482,7 +446,6 @@ function localTaskStage(ctx, task) {
     ${field(t('Tags'), `<input id="lt-tags" type="text" value="${esc((task.tags || []).join(', '))}" placeholder="${t`ui, bug`}" autocomplete="off" title="${t`Separate tags with commas`}">`)}
     <p class="lt-made">${t`Made by ${esc(task.createdBy || 'you')} · ${esc(when(task.createdAt))}`}</p>
   </aside>`;
-  // Delete sits on its own, below the fields on desktop and below the description on a phone, away from the everyday controls.
   const del = `<div class="lt-del"><button class="btn small danger" data-action="lt-delete" data-id="${esc(task.id)}">${t`Delete task`}</button></div>`;
   const checklist = `<section class="lt-sec"><h3>${t('Checklist')}${task.checklist?.length ? ` <span>${t`${task.checklist.filter(item => item.done).length} of ${task.checklist.length}`}</span>` : ''}</h3>
     <ul class="lt-check">${(task.checklist || []).map((item, index) => `<li><label><input type="checkbox" data-lt-check="${index}" ${item.done ? 'checked' : ''}><span>${esc(item.text)}</span></label><button class="ag-x" data-action="lt-check-remove" data-index="${index}" aria-label="${t`Remove this item`}" title="${t`Remove`}"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></li>`).join('')}</ul>
@@ -503,9 +466,7 @@ function localTaskStage(ctx, task) {
   const main = `<div class="lt-main">${taskTrack(ctx, task, 'steps')}${work}${lineBoxHtml(ctx, task)}${piecesHtml(ctx, task, tasks)}<section class="lt-sec"><h3>${t`Description`}</h3><textarea id="lt-desc" class="lt-desc" placeholder="${t`What needs doing, and how to tell it is done.`}">${esc(task.description || '')}</textarea></section>${checklist}${evidenceHtml(ctx, task)}${links}${comments}<details class="lt-sec tv-history"${ui.historyOpen?.[task.id] ? ' open' : ''} data-history="${esc(task.id)}"><summary>${t`History`}</summary>${taskTrack(ctx, task, 'events')}</details></div>`;
   return { title: task.title, meta: task.projectSlug || t('Rex Desk task'), back: 'tasks', top: true, feed: `<div class="page lt" data-lt="${esc(task.id)}">${main}${side}${del}</div>` };
 }
-// After an add box is redrawn, the new box gets the cursor and anything typed while the page was saving.
 const keepTyping = (old, selector) => { const box = document.querySelector(selector); if (!box) return; if (box !== old && old.value) box.value = old.value; box.focus(); };
-// Every change saves at once: pickers when chosen, text when you leave the field.
 export function initLocalTasks(ctx) {
   const { api, toast, refresh, ui } = ctx;
   const current = () => (ui.snap.tasks || []).find(item => item.id === ui.view.id && item.local);
@@ -579,16 +540,13 @@ export function initLocalTasks(ctx) {
   }, true);
 }
 
-// ---------- where tasks come from: Rex Desk (built in), and the connected apps (Settings, Connectors) ----------
 document.addEventListener('click', event => { const button = event.target.closest?.('[data-action="task-connect"]'); if (!button) return; event.stopPropagation(); const ctx = window.__rexCtx; if (ctx) ctx.openSettings('connectors'); }, true);
 
-// Media, Files and Links tabs, each with how many there are.
 export function sharedTabButtons(shared, tab, action = 'side-tab', pinned = 0) {
   const count = { ...sharedCount(shared), pinned };
   return [['media', t('Media')], ['files', t('Files')], ['links', t('Links')], ['pinned', t('Pinned')]].map(([key, label]) => `<button type="button" class="tab ${tab === key ? 'on' : ''}" data-action="${action}" data-tab="${key}">${label}${count[key] ? `<span class="tcount quiet">${count[key]}</span>` : ''}</button>`).join('');
 }
 
-// ---------- away mode: the agents keep going while you are away ----------
 function awayDialog(ctx, room) {
   const { esc, api, toast, refresh } = ctx;
   const back = document.createElement('div'); back.className = 'dialog-back';

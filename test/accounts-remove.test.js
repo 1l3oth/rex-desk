@@ -10,8 +10,6 @@ import { temporary } from './helpers.js';
 const read = name => readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8');
 const stub = () => ({ async start() {}, async interrupt() {} });
 
-// A home folder with the default ~/.claude, a shared history folder, and an added Claude account the way Rex Desk adds one:
-// signed in, "projects" a junction to the shared history, plus the person's own commands and skills.
 function fakeHome() {
   const home = temporary('acct-home');
   mkdirSync(path.join(home, '.claude'), { recursive: true }); writeFileSync(path.join(home, '.claude', '.credentials.json'), '{}');
@@ -22,7 +20,6 @@ function fakeHome() {
   symlinkSync(shared, path.join(work, 'projects'), 'junction');
   return { home, shared, work };
 }
-// Everything under a folder (names, sizes, change times, link targets), without following links.
 function snapshot(folder) {
   const out = [], walk = at => { for (const name of readdirSync(at).sort()) { const full = path.join(at, name), stat = lstatSync(full); out.push(`${path.relative(folder, full)}|${stat.isSymbolicLink() ? `link>${readlinkSync(full)}` : stat.isDirectory() ? 'dir' : `${stat.size}|${stat.mtimeMs}|${readFileSync(full, 'utf8')}`}`); if (stat.isDirectory() && !stat.isSymbolicLink()) walk(full); } };
   walk(folder); return out;
@@ -179,16 +176,13 @@ test('sign out is reported only when the CLI\'s sign-out worked and its status s
   const fake = respond => new AgentProfiles({ config: () => ({}) }, { run: async (command, args) => respond(args), found: () => true });
   const logoutOk = { code: 0, stdout: '', stderr: '' };
   await assert.rejects(fake(args => ({ code: 0, stdout: args.includes('--json') ? JSON.stringify({ loggedIn: true }) : '', stderr: '' })).signOut('claude', work), /did not sign out/);
-  // Sign-out and status both failing, or either alone, is never "Signed out".
   await assert.rejects(fake(() => ({ code: 1, stdout: '', stderr: 'network error' })).signOut('claude', work), /could not confirm the sign-out/);
   await assert.rejects(fake(() => ({ code: 1, stdout: '', stderr: 'network error' })).signOut('codex', work), /could not confirm the sign-out/);
   await assert.rejects(fake(() => { throw new Error('spawn failed'); }).signOut('claude', work), /could not confirm the sign-out/);
   await assert.rejects(fake(args => (args.includes('logout') ? logoutOk : { code: 1, stdout: '', stderr: 'timed out' })).signOut('claude', work), /could not confirm the sign-out/);
   await assert.rejects(fake(args => (args.includes('logout') ? { code: 1, stdout: '', stderr: 'denied' } : { code: 1, stdout: JSON.stringify({ loggedIn: false }), stderr: '' })).signOut('claude', work), /could not confirm the sign-out/);
-  // A status with no loggedIn field, or not a boolean, proves nothing.
   await assert.rejects(fake(args => (args.includes('logout') ? logoutOk : { code: 0, stdout: JSON.stringify({ authMethod: 'none' }), stderr: '' })).signOut('claude', work), /could not confirm the sign-out/);
   await assert.rejects(fake(args => (args.includes('logout') ? logoutOk : { code: 0, stdout: JSON.stringify({ loggedIn: 'false' }), stderr: '' })).signOut('claude', work), /could not confirm the sign-out/);
-  // Codex: an error that only mentions "not logged in" is not a signed-out status.
   await assert.rejects(fake(args => (args.includes('logout') ? logoutOk : { code: 1, stdout: '', stderr: 'Error: could not read auth.json, treating as not logged in' })).signOut('codex', work), /could not confirm the sign-out/);
 });
 

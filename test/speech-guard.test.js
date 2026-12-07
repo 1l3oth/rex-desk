@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 
-// Some phone browsers have no speechSynthesis at all; touching it there threw "Can't find variable: speechSynthesis" when a chat
-// opened. Node has none either, so the speech module is loaded here the same way.
+// Some phone browsers have no speechSynthesis; touching it threw on chat open. Node has none either, so the module is loaded the same way.
 test('a browser without speechSynthesis: the speech module answers quietly instead of throwing', async () => {
   assert.equal(typeof globalThis.speechSynthesis, 'undefined');
   globalThis.localStorage ||= { store: {}, getItem(key) { return this.store[key] ?? null; }, setItem(key, value) { this.store[key] = value; }, removeItem(key) { delete this.store[key]; } };
