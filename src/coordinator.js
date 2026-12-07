@@ -2556,6 +2556,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (wait && this.peers.isRemote(agent)) throw new Error(this.team.remoteWait(agent));
     // Given again by an agent while that agent still has it open: nothing new starts and the worker's chat is left alone (L484).
     const twin = giverRunId && !roomId && !pick ? this.team.twin(this.team.agentOf(giverRunId), agent.id, { deskTaskId: taskId }) : null;
+    if (twin) this.team.alsoTell(twin, this.team.agentOf(giverRunId), giverRunId);
     if (twin) return { inChat: true, agentId: agent.id, runId: twin.runId || '', taskId, state: twin.state, duplicate: true, note: `${agent.name} already has this task open (${twin.state}); nothing new was given. End your reply; the result reaches you by itself.` };
     if (wait && giverRunId) {
       const waiting = roomId ? this.team.waitFor(giverRunId, { workerId: agent.id, deskTaskId: taskId, room: { roomId, add: true, instructions, by: this.team.nameOf(this.team.agentOf(giverRunId)) } }) : null;

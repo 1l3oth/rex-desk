@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
+import { createMcp } from '../src/mcp.js';
 import { temporary } from './helpers.js';
 
 // L484: the person asks a manager to have another agent do something and walks away. When the worker is done, the manager's chat
@@ -26,6 +28,7 @@ function setup(reply) {
   return { store, desk: make(), turns, make };
 }
 const idle = (store, desk) => store.list('run').every(run => !desk.live.has(run.id) && !['queued', 'starting', 'running'].includes(run.state));
+const refused = (out, why) => { assert.ok(out.isError, 'refused'); assert.match(JSON.stringify(out), why); };
 const said = (store, runId) => store.events(runId, { visible: true }).filter(event => event.kind === 'agent-text').map(event => event.text);
 
 test('a finished handoff wakes the manager in the person\'s chat, and its reply lands there with no message from the person', async () => {
@@ -182,6 +185,100 @@ test('desk_job runs a long command apart from the turn, keeps its output and exi
     await desk.waits.check();
     await waitFor(() => said(store, rex.id).includes('Tests finished with exit code 3.'), 'the wake-up');
     assert.ok(turns.some(turn => turn.prompt.includes(job.exitCode)));
+    await waitFor(() => idle(store, desk), 'settle');
+  } finally { await desk.shutdown?.(); store.close(); }
+});
+
+test('desk_job runs only in the caller\'s own chat, never on another chat\'s Full access (L484 review 1)', async () => {
+  const { store, desk } = setup(() => 'Ok.');
+  try {
+    const full = await desk.startMain({ prompt: 'hi' });
+    await waitFor(() => idle(store, desk), 'the first reply');
+    const asking = { id: 'ask-chat' };
+    store.put('run', asking.id, { ...store.get('run', full.id), id: asking.id, permissionMode: 'manual', main: false });
+    const job = createMcp(desk, { role: 'coordinator', runId: asking.id })._registeredTools.desk_job.handler;
+    const folder = temporary('team-reports-own');
+    refused(await job({ command: 'node -e "1"', cwd: folder, runId: full.id }, {}), /only in your own chat/);
+    refused(await job({ command: 'node -e "1"', cwd: folder }, {}), /only for a chat in Full access/);
+    const outside = createMcp(desk, { role: 'external' })._registeredTools.desk_job.handler;
+    refused(await outside({ command: 'node -e "1"', cwd: folder, runId: full.id }, {}), /only for an agent chat/);
+    assert.equal(desk.waits.open(full.id).length, 0, 'nothing ran');
+  } finally { await desk.shutdown?.(); store.close(); }
+});
+
+test('a job gets the chat\'s own environment, without the API keys (L484 review 2)', async () => {
+  const { store, desk } = setup(() => 'Ok.');
+  const before = process.env.ANTHROPIC_API_KEY; process.env.ANTHROPIC_API_KEY = 'sk-test-not-real';
+  try {
+    const rex = await desk.startMain({ prompt: 'hi' });
+    await waitFor(() => idle(store, desk), 'the first reply');
+    store.put('run', rex.id, { ...store.get('run', rex.id), permissionMode: 'bypassPermissions' });
+    const folder = temporary('team-reports-env'); writeFileSync(path.join(folder, 'key.js'), "console.log('key=' + (process.env.ANTHROPIC_API_KEY || 'none'))");
+    const job = desk.waits.job(rex.id, { command: 'node key.js', cwd: folder, minutes: 5 });
+    await waitFor(() => existsSync(job.exitCode), 'the job to end');
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.match(readFileSync(job.output, 'utf8'), /key=none/);
+  } finally { if (before === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = before; await desk.shutdown?.(); store.close(); }
+});
+
+test('a job that runs past its limit is stopped, and the chat is told (L484 review 5)', async () => {
+  const { store, desk, turns } = setup(prompt => /Rex Desk stopped it/.test(prompt) ? 'The job hung, stopped.' : 'Started.');
+  try {
+    const rex = await desk.startMain({ prompt: 'hi' });
+    await waitFor(() => idle(store, desk), 'the first reply');
+    store.put('run', rex.id, { ...store.get('run', rex.id), permissionMode: 'bypassPermissions' });
+    const folder = temporary('team-reports-hang'); writeFileSync(path.join(folder, 'hang.js'), 'setTimeout(() => {}, 120000)');
+    const job = desk.waits.job(rex.id, { command: 'node hang.js', cwd: folder, minutes: 1 });
+    const pid = store.list('wait').find(item => item.id === job.exitCode)?.jobPid;
+    assert.ok(pid, 'the wait knows the job');
+    await new Promise(resolve => setTimeout(resolve, 300));
+    await desk.waits.check(Date.now() + 2 * 60000);
+
+    await waitFor(() => turns.some(turn => /Rex Desk stopped it/.test(turn.prompt)), 'the stop note');
+    await waitFor(() => { try { process.kill(pid, 0); return false; } catch { return true; } }, 'the job to be gone');
+    await waitFor(() => idle(store, desk), 'settle');
+  } finally { await desk.shutdown?.(); store.close(); }
+});
+
+test('the same card given by two managers is one handoff, and both get the result (L484 review 3)', async () => {
+  const work = gate();
+  const { store, desk, turns } = setup(async prompt => { if (/Audit the harness/.test(prompt) && !/ended/.test(prompt)) await work.shut; return 'Done.'; });
+  try {
+    const app = desk.specialists.create({ name: 'App', purpose: 'Builds' }), boss = desk.specialists.create({ name: 'Boss', purpose: 'Routes' });
+    const reviewer = desk.specialists.create({ name: 'Reviewer', purpose: 'Reviews' });
+    const appRun = await desk.specialistTurn(app.id, { prompt: 'hi', quiet: true });
+    const bossRun = await desk.specialistTurn(boss.id, { prompt: 'hi', quiet: true });
+    await waitFor(() => idle(store, desk), 'the first turns');
+    const card = await desk.localTasks.create({ title: 'Audit the harness', project: '' });
+    await desk.assignTask({ specialistId: reviewer.id, taskId: card.id, giverRunId: appRun.id });
+    await desk.assignTask({ specialistId: reviewer.id, taskId: card.id, giverRunId: bossRun.id });
+    assert.equal(desk.team.tasks().length, 1, 'one handoff');
+    work.open();
+    await waitFor(() => turns.some(turn => turn.run.specialistId === app.id && /that you gave Reviewer/.test(turn.prompt)), 'the first giver\'s report');
+    await waitFor(() => turns.some(turn => turn.run.specialistId === boss.id && /that you gave Reviewer/.test(turn.prompt)), 'the second giver\'s report');
+    await waitFor(() => idle(store, desk), 'settle');
+  } finally { await desk.shutdown?.(); store.close(); }
+});
+
+test('the person\'s waiting message goes in before the next queued handoff (L484 review 4)', async () => {
+  const work = gate();
+  const { store, desk, turns } = setup(async (prompt, run, taken) => {
+    if (taken) return 'Answered.';
+    if (/First job/.test(prompt)) { await work.shut; return 'First done.'; }
+    return 'Ok.';
+  });
+  try {
+    const dev = desk.specialists.create({ name: 'Dev', purpose: 'Builds' });
+    const rex = await desk.startMain({ prompt: 'hi' });
+    await waitFor(() => idle(store, desk), 'the first reply');
+    await desk.team.delegate(rex.id, { agent: 'Dev', task: 'First job, please.', title: 'First' });
+    await waitFor(() => turns.some(turn => turn.run.specialistId === dev.id && /First job/.test(turn.prompt)), 'the first handoff turn');
+    await desk.team.delegate(rex.id, { agent: 'Dev', task: 'Second job, please.', title: 'Second' });
+    await desk.specialistTurn(dev.id, { prompt: 'What colour is the sky?' });
+    work.open();
+    await waitFor(() => turns.some(turn => turn.run.specialistId === dev.id && /Second job/.test(turn.prompt)), 'the second handoff');
+    const order = turns.filter(turn => turn.run.specialistId === dev.id).map(turn => /colour is the sky/.test(turn.prompt) ? 'person' : /Second job/.test(turn.prompt) ? 'second' : 'other');
+    assert.ok(order.indexOf('person') >= 0 && order.indexOf('person') < order.indexOf('second'), `order was ${order.join(', ')}`);
     await waitFor(() => idle(store, desk), 'settle');
   } finally { await desk.shutdown?.(); store.close(); }
 });

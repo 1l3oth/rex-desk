@@ -9,6 +9,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { guardTool } from './app-guard.js';
 import { defaultModeFor } from './choices.js';
+import { subscriptionEnv } from './runners.js';
 
 export const WAIT_DEFAULT_MINUTES = 60;
 export const WAIT_MAX_MINUTES = 360;
@@ -25,6 +26,8 @@ export function githubRun({ id, repo = '', cwd = '' }) {
     try { resolve(JSON.parse(stdout)); } catch { reject(new Error('gh gave no run details.')); }
   }));
 }
+// Stops a job and everything it started (only that job's own process tree).
+const stopTree = pid => { try { if (process.platform === 'win32') execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => {}); else process.kill(-pid, 'SIGTERM'); } catch {} };
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
 
 // What an agent's last reply says it waits on, when it did not call desk_wait: a GitHub Actions run, named by its link or as
@@ -115,7 +118,8 @@ export class Waits {
   async look(item) {
     if (item.kind === 'process') return alive(Number(item.id)) ? '' : `Process ${item.id} has ended.`;
     if (item.kind === 'file') {
-      if (!existsSync(item.id)) return '';
+      // A job that is gone without its exit code (Rex Desk restarted under it on Windows) ends now, not at the time limit.
+      if (!existsSync(item.id)) return item.jobPid && !alive(Number(item.jobPid)) ? `The job stopped before it ended and wrote no exit code (Rex Desk probably restarted while it ran). Its output so far is in ${path.join(path.dirname(item.id), 'output.log')}. Run it again if you still need it.` : '';
       const stat = statSync(item.id); if (item.fileAt && stat.mtimeMs <= item.fileAt) return '';
       // Only that it is there: its contents are never copied into the turn, so a chat cannot read files through a wait.
       return `The file ${item.id} is there now. Read it for the result.`;
@@ -127,11 +131,15 @@ export class Waits {
   }
 
   end(item, state, result) {
+    if (state === 'timeout' && item.jobPid && alive(Number(item.jobPid))) { stopTree(Number(item.jobPid)); result = 'The job was stopped.'; }
     this.store.put('wait', item.key, { ...item, state, result, endedAt: now() });
     this.mark(item, false);
     const why = item.note ? ` (${item.note})` : '';
     const prompt = state === 'done'
       ? `What you were waiting on has ended${why}. ${result}\n\nCarry on from where you stopped: do the next step you said you would do after it, and report as you were asked.`
+      : result ? `The ${item.minutes}-minute limit of the job${why} ran out, so Rex Desk stopped it. Its output so far is in ${path.join(path.dirname(item.id), 'output.log')}.
+
+Check why it took so long, then run it again with a longer limit or report what is stuck.`
       : `The ${item.minutes}-minute wait on ${this.label(item)}${why} ran out and it has not ended yet.${item.lastError ? ` The last check said: ${item.lastError}` : ''}\n\nCheck it yourself now. Wait again with desk_wait if it is still going, or report what is stuck.`;
     this.wake(item.runId, prompt);
   }
@@ -170,10 +178,24 @@ export class Waits {
       ? ['@echo off', 'cmd /d /s /c "%REX_JOB_COMMAND%" > "%REX_JOB_OUTPUT%" 2>&1', '> "%REX_JOB_EXIT%" echo %ERRORLEVEL%', ''].join('\r\n')
       : ['sh -c "$REX_JOB_COMMAND" > "$REX_JOB_OUTPUT" 2>&1', 'echo $? > "$REX_JOB_EXIT"', ''].join('\n'));
     const child = launch(windows ? 'cmd.exe' : '/bin/sh', windows ? ['/d', '/c', script] : [script], { cwd: folder, detached: !windows, stdio: 'ignore', windowsHide: true,
-      env: { ...process.env, REX_JOB_COMMAND: line, REX_JOB_OUTPUT: output, REX_JOB_EXIT: exit } });
+      env: { ...this.jobEnv(run, folder), REX_JOB_COMMAND: line, REX_JOB_OUTPUT: output, REX_JOB_EXIT: exit } });
     child.on?.('error', error => writeFileSync(exit, `could not start: ${error.message}\n`)); child.unref?.();
     const wait = this.add(runId, { kind: 'file', id: exit, minutes, note: note || `job ${id}: ${line.slice(0, 120)}`, by: 'job' });
+    // The wait knows the job's process: it stops the job when the time runs out, and ends at once when the job died unfinished.
+    const open = this.open(runId).find(item => item.kind === 'file' && item.id === exit);
+    if (open && child.pid) this.store.put('wait', open.key, { ...open, jobPid: child.pid });
     return { job: id, pid: child.pid || null, output, exitCode: exit, ...wait, note: `The job runs on its own. End your turn now; Rex Desk wakes this chat when it ends. Then read ${exit} (the exit code) and ${output} (its output).` };
+  }
+
+  // The job's environment is the one the chat's own shell gets: its account, no API keys (a claude call inside a job then bills
+  // the right subscription, and the keys can never land in the output file), and the work folder's temp files.
+  jobEnv(run, folder) {
+    const desk = this.desk, provider = run.provider || 'claude';
+    let env = process.env;
+    try { env = desk.agents?.environmentOn ? desk.agents.environmentOn(provider, desk.agents.use?.(provider, desk.accountFor?.(run)) || '') : env; } catch { env = process.env; }
+    let extra = {};
+    try { extra = { ...(desk.javaEnv?.(run) || {}), ...(desk.workTemp?.(run.projectPath && existsSync(run.projectPath) ? run.projectPath : folder) || {}) }; } catch { extra = {}; }
+    return subscriptionEnv({ ...env, ...extra });
   }
 
   cancel(runId) { for (const item of this.open(runId)) { this.store.put('wait', item.key, { ...item, state: 'canceled', endedAt: now() }); this.mark(item, false); } }

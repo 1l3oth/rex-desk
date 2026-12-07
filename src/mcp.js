@@ -200,7 +200,12 @@ export function createMcp(desk, scope) {
     { command: z.string().min(1).max(4000).describe('One command line, like "npm test".'), cwd: z.string().max(500).optional().describe('Folder to run it in. Defaults to your working folder.'),
       minutes: z.number().int().min(1).max(360).default(60).describe('Time limit; you are woken when it runs out even if it has not ended.'),
       note: z.string().max(300).optional().describe('What you do once it ends, in a few words.'), runId: z.string().optional() },
-    input => desk.waits.job(resolveRun(input.runId), input));
+    input => {
+      // Only the calling chat's own run: another chat's id would borrow that chat's Full access (L484 review).
+      if (!scope?.runId) throw new Error('desk_job is only for an agent chat, on its own run.');
+      if (input.runId && input.runId !== scope.runId) throw new Error('desk_job runs only in your own chat: leave runId out.');
+      desk.authorize(scope, scope.runId); return desk.waits.job(scope.runId, input);
+    });
   tool('desk_categorize', 'Set an issue category after analysis. Does not change the source tracker.', { taskId: z.string(), category: z.string().min(1).max(80) }, ({ taskId: ref, category }) => {
     desk.authorize(scope, null, { coordinator: true }); const taskId = taskRef(ref), task = desk.task(taskId);
     desk.store.put('task', taskId, { ...task, category }); return { updated: true };

@@ -62,6 +62,7 @@ export class Team {
     this.precheck(managerId, worker, { waitTurn });
     // The same work given twice (a retry, a second message about it) is one handoff: the open one is kept and named (L484).
     const twin = this.twin(managerId, worker.id, { deskTaskId, text, title });
+    if (twin) this.alsoTell(twin, managerId, runId);
     if (twin) return { id: short(twin.id), agent: worker.name, state: twin.state, duplicate: true, note: `${worker.name} already has this task open as ${short(twin.id)} (${twin.state}); nothing new was given. End your reply; the result reaches you when it is done.` };
     const record = { id: crypto.randomUUID(), managerId, managerRunId: runId, workerId: worker.id, workerName: worker.name, title: clip(String(title || text).replace(/\s+/g, ' '), 80), text, ...(deskTaskId ? { deskTaskId } : {}), ...(waitTurn ? { waitTurn: true } : {}), state: 'queued', createdAt: now() };
     // A handoff with no task behind it gets a light one on the board, so the person sees it on the Tasks page and its timeline.
@@ -106,6 +107,11 @@ export class Team {
       ? item.deskTaskId === deskTaskId
       : item.managerId === managerId && !item.deskTaskId && (words(item.text) === words(clip(text, 8000)) || (title && words(item.title) === words(clip(String(title).replace(/\s+/g, ' '), 80))))) || null;
   }
+  // A second giver of the same open work is told the result too (L484 review): the handoff stays one, its result goes to both.
+  alsoTell(task, managerId, runId) {
+    if (!managerId || task.managerId === managerId || (task.alsoTo || []).some(item => item.managerId === managerId)) return;
+    this.store.put('team-task', task.id, { ...task, alsoTo: [...(task.alsoTo || []), { managerId, managerRunId: runId || '' }] });
+  }
   remoteWait(worker) { return `${worker.name} works on ${this.desk.peers.deviceName(worker.node)}, and this task is not its turn yet. A waiting handoff cannot travel to another computer; ask Rex Agent or a manager to move it up ${worker.name}'s line, or give it when it reaches the front.`; }
 
   // A task handed over another way (desk_assign_task, desk_create_task with assignTo) by an agent: it is tracked like a team task,
@@ -115,7 +121,7 @@ export class Team {
     const managerId = this.agentOf(giverRunId), worker = this.store.get('specialist', workerId);
     if (!managerId || !worker || managerId === workerId || this.desk.peers.isRemote(worker)) return null;
     // Given again while still open: the open handoff stays the one (L484), nothing new starts.
-    const twin = deskTaskId ? this.twin(managerId, workerId, { deskTaskId }) : null; if (twin) return twin;
+    const twin = deskTaskId ? this.twin(managerId, workerId, { deskTaskId }) : null; if (twin) { this.alsoTell(twin, managerId, giverRunId); return this.store.get('team-task', twin.id) || twin; }
     const desk = deskTaskId ? this.store.get('task', deskTaskId) : null;
     const record = { id: crypto.randomUUID(), managerId, managerRunId: giverRunId, workerId, workerName: worker.name, title: clip(String(title || '').replace(/\s+/g, ' '), 80), text: clip(prompt, 8000), prompt: String(prompt || ''), deskTaskId, deskStatus: desk?.status || '', via: 'assign', ...(waitTurn ? { waitTurn: true, deferred: true } : {}), state: 'queued', createdAt: now() };
     this.store.put('team-task', record.id, record);
@@ -169,6 +175,8 @@ export class Team {
     const worker = this.store.get('specialist', workerId), run = worker?.runId ? this.store.get('run', worker.runId) : null;
     // A handoff never joins a turn in progress (L484): it waits for the worker's chat to be free and starts a turn of its own.
     if (this.busy(run)) return;
+    // The person's own waiting messages go first (L484 review): the next handoff starts after the turn that takes them.
+    if (run?.queued?.length) return;
     const next = this.tasks(item => item.workerId === workerId && item.state === 'queued').find(item => this.store.get('team-task', item.id)?.state === 'queued' && (item.carryOn || this.turnReady(item))); if (!next) return;
     const manager = this.managerName(next);
     // An answered question whose worker was busy: it carries on now, in a turn of its own.
@@ -305,6 +313,11 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
   // was in. The person asked there and walked away; the manager's reply with the outcome lands there without them asking again.
   // It is kept in the store until it starts (team-report), so a busy chat, a restart or a new session never loses it.
   tell(task) {
+    // An open question goes to the first giver only (only it can answer); an end result to every giver.
+    const givers = [{ managerId: task.managerId, managerRunId: task.managerRunId }, ...(task.state === 'needs-manager' ? [] : task.alsoTo || [])];
+    for (const giver of givers) this.tellOne({ ...task, ...giver });
+  }
+  tellOne(task) {
     if (!task.managerId || (task.managerId !== 'main' && !this.store.get('specialist', task.managerId))) return;
     const head = task.state === 'done' ? 'done' : task.state === 'needs-manager' ? 'needs an answer' : task.state === 'canceled' ? 'canceled' : task.state === 'stalled' ? 'stalled' : 'failed';
     const prompt = task.state === 'stalled'
