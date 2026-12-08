@@ -2,11 +2,14 @@
 import { cpSync, rmSync, mkdirSync, existsSync, writeFileSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { execFileSync } from 'node:child_process';
 
 const desktop = path.dirname(fileURLToPath(import.meta.url)), project = path.resolve(desktop, '..');
 const payload = path.join(desktop, 'src-tauri', 'payload'), app = path.join(payload, 'app'), modules = path.join(app, 'node_modules');
 if (Number(process.versions.node.split('.')[0]) < 24) throw new Error(`Stage with Node.js 24 or newer; this is ${process.version}.`);
 if (!existsSync(path.join(project, 'node_modules', 'playwright'))) throw new Error('Run npm ci in the project folder first.');
+// The new look is built here, so an installer always carries public/app from the same source as the server.
+execFileSync(process.execPath, [path.join(project, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--config', 'ui/vite.config.ts', '--logLevel', 'warn'], { cwd: project, stdio: 'inherit' });
 
 rmSync(payload, { recursive: true, force: true });
 mkdirSync(path.join(payload, 'node'), { recursive: true });

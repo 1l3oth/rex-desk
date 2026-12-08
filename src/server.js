@@ -117,6 +117,9 @@ const jsonCached = (response, request, code, data) => {
 };
 // The service worker (public/sw.js) names its cache after the running build written in here, so a release drops the old cache; the worker itself is served no-cache.
 function buildToken() { return process.env.REX_DESK_VERSION || codeVersion() || 'dev'; }
+// The new look (ui/, built by npm run build:ui into public/app): hashed files, so they can be cached for good.
+const NEW_LOOK_ASSET = /^\/app\/assets\/[A-Za-z0-9_-]+\.(?:js|css|woff2|svg|png)$/;
+const NEW_LOOK_MISSING = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rex Desk</title></head><body><main><h1>The new look is not built yet</h1><p>Run <code>npm run build:ui</code> once, then reload. <a href="/?classic=1">Open the classic look</a>.</p></main></body></html>';
 // Pages and language files stay out of the phone's saved set (a page carries the sign-in state; a language file may be fixed mid-release).
 let appAssetList;
 function appAssets() {
@@ -126,6 +129,7 @@ function appAssets() {
   try { for (const name of readdirSync(path.join(root, 'public'))) if (/\.(?:js|css)$/.test(name) && name !== 'sw.js') files.add('/' + name); } catch {}
   try { for (const name of readdirSync(path.join(root, 'public', 'guides'))) if (/\.(?:js|css)$/.test(name)) files.add('/guides/' + name); } catch {}
   try { for (const name of readdirSync(path.join(root, 'public', 'fonts'))) if (name.endsWith('.woff2')) files.add('/fonts/' + name); } catch {}
+  try { for (const name of readdirSync(path.join(root, 'public', 'app', 'assets'))) if (NEW_LOOK_ASSET.test('/app/assets/' + name)) files.add('/app/assets/' + name); } catch {}
   appAssetList = [...files];
   return appAssetList;
 }
@@ -1498,6 +1502,19 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       // Always checked again, so a fix to a word shows at once.
       if (/^\/i18n\/[a-z]{2,3}\.json$/.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'no-cache' });
       if (/^\/connectors\/(?:color\/)?[a-z0-9-]+\.(?:svg|png|json)$/.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'public, max-age=86400' });
+      if (NEW_LOOK_ASSET.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'public, max-age=31536000, immutable' });
+      // /next always opens the new look; / opens it when Settings turned it on, unless ?classic asks for the classic page.
+      if (url.pathname === '/next' || (url.pathname === '/' && store.config().newLook === true && !url.searchParams.has('classic'))) {
+        const index = path.join(root, 'public', 'app', 'index.html');
+        if (existsSync(index)) {
+          let fresh = false;
+          try { fresh = existsSync(newInstallMarker); } catch {}
+          if (fresh) { try { unlinkSync(newInstallMarker); } catch {} }
+          response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+          return response.end(readFileSync(index, 'utf8').replace('<html lang="en"', `<html lang="en" data-rex-new="${fresh ? 'true' : 'false'}"`));
+        }
+        if (url.pathname === '/next') { response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); return response.end(NEW_LOOK_MISSING); }
+      }
       // A script or style added after start is served by name too, so a server waiting to restart does not leave the page on a missing file.
       const file = publicFiles[url.pathname] || (/^\/(?:guides\/)?[a-z0-9-]+\.(?:js|css)$/.test(url.pathname) || /^\/guides\/voice\/[a-z0-9-]+\.m4a$/.test(url.pathname) ? url.pathname.slice(1) : '');
       if (!file || !existsSync(path.join(root, 'public', file))) return json(response, 404, { error: 'Page not found.' });

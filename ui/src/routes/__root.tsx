@@ -1,0 +1,86 @@
+import { Link, Outlet, createRootRouteWithContext, useRouterState } from '@tanstack/react-router';
+import type { QueryClient } from '@tanstack/react-query';
+import { useIsRestoring } from '@tanstack/react-query';
+import { Icon, Mark, type IconName } from '../components/icons';
+import { Avatar, ErrorView, NotFound, PageSkeleton } from '../components/views';
+import { t, language, setLanguage } from '../lib/i18n';
+import { useSnapshot } from '../lib/query';
+import { useUi } from '../lib/ui-store';
+
+export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  component: Shell,
+  errorComponent: ({ error, reset }) => <Shell><ErrorView error={error} reset={reset} /></Shell>,
+  notFoundComponent: NotFound,
+  pendingComponent: () => <PageSkeleton />,
+});
+
+// The sections of the app. A section not ported yet opens its page in the classic look.
+export const SECTIONS: { to: string; icon: IconName; label: () => string; phone?: boolean }[] = [
+  { to: '/', icon: 'desk', label: () => t('Desk'), phone: true },
+  { to: '/agents', icon: 'agents', label: () => t('Agents'), phone: true },
+  { to: '/tasks', icon: 'tasks', label: () => t('Tasks'), phone: true },
+  { to: '/rooms', icon: 'rooms', label: () => t('Group chats'), phone: true },
+  { to: '/market', icon: 'market', label: () => t('Market') },
+  { to: '/files', icon: 'files', label: () => t('Files') },
+  { to: '/settings', icon: 'settings', label: () => t('Settings'), phone: true },
+];
+
+function titleFor(path: string) {
+  const match = SECTIONS.filter(item => item.to === '/' ? path === '/' : path.startsWith(item.to)).at(-1);
+  return match ? match.label() : t('Rex Desk');
+}
+
+function Shell({ children }: { children?: React.ReactNode }) {
+  const path = useRouterState({ select: state => state.location.pathname });
+  const { theme, setTheme, toast } = useUi();
+  const dark = document.documentElement.dataset.theme === 'dark';
+  return (
+    <div className="shell">
+      <aside className="side" aria-label={t('Rex Desk')}>
+        <Link to="/" className="brand"><Mark /><span>Rex Desk</span></Link>
+        <nav className="nav" aria-label={t('Pages')}>
+          {SECTIONS.map(item => <Link key={item.to} to={item.to} activeOptions={{ exact: item.to === '/' }}><Icon name={item.icon} />{item.label()}</Link>)}
+        </nav>
+        <SideAgents />
+        <div className="side-foot">
+          <button type="button" className="btn quiet" onClick={() => setLanguage(language() === 'km' ? 'en' : 'km')}>{language() === 'km' ? 'English' : 'ខ្មែរ'}</button>
+          <a className="btn quiet" href="/?classic=1">{t('Classic look')}</a>
+        </div>
+      </aside>
+      <div className="main">
+        <header className="topbar">
+          <h1>{titleFor(path)}</h1>
+          <button type="button" className="btn quiet icon" aria-label={dark ? t('Light mode') : t('Dark mode')} title={dark ? t('Light mode') : t('Dark mode')} onClick={() => setTheme(dark ? 'light' : 'dark')} data-theme-pref={theme}>
+            <Icon name={dark ? 'sun' : 'moon'} />
+          </button>
+        </header>
+        <Offline />
+        <main className="page" id="page">{children ?? <Outlet />}</main>
+      </div>
+      <nav className="tabbar" aria-label={t('Pages')}>
+        {SECTIONS.filter(item => item.phone).map(item => <Link key={item.to} to={item.to} activeOptions={{ exact: item.to === '/' }}><Icon name={item.icon} /><span>{item.label()}</span></Link>)}
+      </nav>
+      {toast ? <div className={`toast${toast.bad ? ' bad' : ''}`} role="status">{toast.text}</div> : null}
+    </div>
+  );
+}
+
+function SideAgents() {
+  const { data } = useSnapshot();
+  const agents = data?.specialists?.filter(agent => agent.kind !== 'main').slice(0, 12) || [];
+  if (!agents.length) return null;
+  return (
+    <div className="side-agents">
+      <p className="side-label">{t('Agents')}</p>
+      {agents.map(agent => <Link key={agent.id} to="/$section" params={{ section: 'agents' }} className="side-agent"><Avatar agent={agent} /><span className="row-title">{agent.name}</span></Link>)}
+    </div>
+  );
+}
+
+// When the computer stops answering, the last desk stays on screen with a quiet line, never a blank page.
+function Offline() {
+  const { isError, data } = useSnapshot();
+  const restoring = useIsRestoring();
+  if (restoring || !isError || !data) return null;
+  return <p className="offline" role="status">{t('Cannot reach your computer. Showing the last desk and trying again.')}</p>;
+}

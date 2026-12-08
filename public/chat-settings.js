@@ -264,6 +264,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
     about: () => aboutHtml(state.extra.about, ui.snap.update || {}, state.extra.checking),
     general: () => `<h2>${t`General`}</h2>
       ${field(t('Language'), languagePicker(t('Language')), t('Rex Desk shows in the language you pick.'))}
+      ${check('newLook', config().newLook === true, t('Try the new look'), t('Opens the rebuilt Rex Desk. It is a preview: a page not rebuilt yet opens in the classic look. Turn it off any time.'))}
       ${tip('general', t('Set your name so agents call you by it, and turn on "Start Rex Desk when I sign in" so schedules and your phone keep working.'))}
       ${ui.snap.account?.email ? `<div class="st-account"><span class="si-avatar">${esc(ui.snap.account.email[0].toUpperCase())}</span><span><b>${esc(ui.snap.account.email)}</b><small>${t`${ui.snap.account.role === 'superadmin' ? t('Superadmin') : t('Member')} · this computer`}</small></span><button type="button" class="btn small" data-st-signout>${t`Sign out`}</button></div>` : ''}
       ${field(t('Your name'), input('name', config().name, 'maxlength="60"'), t('Agents call you by this name.'))}
@@ -404,7 +405,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
   function collectSave() {
     const base = JSON.parse(JSON.stringify(config())), v = values(), next = { ...base };
     let autostart = null;
-    if (has('general')) { next.name = v.name; window.rexTheme?.set(v.theme); autostart = checked('autostart'); }
+    if (has('general')) { next.name = v.name; next.newLook = checked('newLook'); window.rexTheme?.set(v.theme); autostart = checked('autostart'); }
     if (has('agents')) Object.assign(next, { defaultMode: v.defaultMode, reportToOrbit: back.querySelector('[name="reportToOrbit"]') ? checked('reportToOrbit') : Boolean(base.reportToOrbit), saver: checked('saver'), showChanges: checked('showChanges'), showTaskProgress: checked('showTaskProgress'), handoffTokens: Number(v.handoffTokens ?? base.handoffTokens ?? 200000), clonesPerAgent: Number(v.clonesPerAgent ?? base.clonesPerAgent ?? 3), clonesOnComputer: Number(v.clonesOnComputer ?? base.clonesOnComputer ?? 5), autonomy: checked('autonomy'), agentBrowser: v.agentBrowser || base.agentBrowser || 'obscura', agentReach: Object.fromEntries(['youtube', 'github', 'reddit', 'web'].map(id => [id, back.querySelector(`[name="reach.${id}"]`) ? checked(`reach.${id}`) : (base.agentReach || {})[id] !== false])) });
     if (has('accounts') && back.querySelector('#st-model')) next.models = { ...base.models, [defaultAi()]: back.querySelector('#st-model').value };
     if (has('projects') && back.querySelector('[name="branchPrefix"]')) next.branchPrefix = v.branchPrefix;
@@ -423,6 +424,7 @@ export function openSettings(ctx, section = 'general', extra = {}) {
     const sent = JSON.parse(JSON.stringify(local));
     if (Object.keys(sent).length) {
       ui.snap.config = await api('/config', { method: 'PUT', data: { ...(ui.snap.config || {}), ...sent } });
+      if (sent.newLook === true) { location.assign('/'); return; }
       for (const [key, value] of Object.entries(sent)) if (JSON.stringify(local[key]) === JSON.stringify(value)) delete local[key];
     }
     await refresh(); if (quiet) return; if (sources) state.trackers = trackerDraft(ui, config()); state.signins = null; toast(t('Saved.')); draw();

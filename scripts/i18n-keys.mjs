@@ -37,7 +37,34 @@ export function collectKeys(directory = path.join(root, 'public')) {
       }
     });
   }
+  if (directory === path.join(root, 'public')) collectUiKeys(path.join(root, 'ui', 'src'), add);
   return keys;
+}
+
+// The new look (ui/src, TypeScript): t('...') and t`...${x}...` are read from the text, as acorn cannot parse types.
+function collectUiKeys(directory, add) {
+  if (!existsSync(directory)) return;
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const full = path.join(directory, entry.name);
+    if (entry.isDirectory()) { collectUiKeys(full, add); continue; }
+    if (!/\.(?:ts|tsx)$/.test(entry.name) || entry.name.endsWith('.gen.ts')) continue;
+    const source = readFileSync(full, 'utf8'), file = path.relative(root, full).replaceAll('\\', '/');
+    const lineAt = index => source.slice(0, index).split('\n').length;
+    for (const match of source.matchAll(/(?<![\w$.])t\(\s*(['"])((?:\\.|(?!\1).)*)\1\s*[,)]/g)) add(match[2].replace(/\\(.)/g, '$1'), file, lineAt(match.index));
+    for (const match of source.matchAll(/(?<![\w$.])t`/g)) {
+      let index = match.index + 2, text = '', slot = 0;
+      while (index < source.length && source[index] !== '`') {
+        if (source[index] === '\\') { text += source[index + 1]; index += 2; continue; }
+        if (source[index] === '$' && source[index + 1] === '{') {
+          let depth = 1; index += 2;
+          while (index < source.length && depth) { if (source[index] === '{') depth++; else if (source[index] === '}') depth--; index++; }
+          text += `{${slot++}}`; continue;
+        }
+        text += source[index++];
+      }
+      add(text, file, lineAt(match.index));
+    }
+  }
 }
 
 // A message the server sends is translated by the page with t(message), so it is in the catalog without a t() call in the page scripts.

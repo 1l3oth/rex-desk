@@ -489,6 +489,7 @@ export class Store extends EventEmitter {
       // A token size starts a fresh session whatever the window: 1M at 85% let chats reach 700k+ tokens re-sent each step. 0: off.
       handoffTokens: handoffTokens(input.handoffTokens), handoffTokensV2: true,
       autoContinue: input.autoContinue !== false,
+      newLook: input.newLook === true,
       schedule: scheduleSettings(input.schedule),
       clonesPerAgent: cloneLimit(input.clonesPerAgent, defaults.clonesPerAgent, 10), clonesOnComputer: cloneLimit(input.clonesOnComputer, defaults.clonesOnComputer, 20),
       control: { enabled: input.control?.enabled !== false, confirm: input.control?.confirm !== false, agents: input.control?.agents === true, language: ['km', 'en', 'ko'].includes(input.control?.language) ? input.control.language : 'en', allow: Array.isArray(input.control?.allow) ? [...new Set(input.control.allow.map(String).filter(item => /^[a-z_]{2,40}$/.test(item)))].slice(0, 60) : defaults.control.allow } };

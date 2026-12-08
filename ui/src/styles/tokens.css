@@ -1,0 +1,92 @@
+/* Rex Desk design tokens. Every colour, font, size, radius and motion value in the new UI comes from here. */
+@font-face { font-family: 'Kantumruy Pro'; src: url('/fonts/kantumruy-pro-latin.woff2') format('woff2'); font-weight: 100 700; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+@font-face { font-family: 'Kantumruy Pro'; src: url('/fonts/kantumruy-pro-khmer.woff2') format('woff2'); font-weight: 100 700; font-display: swap; unicode-range: U+1780-17FF, U+19E0-19FF, U+200C-200D, U+25CC; }
+
+:root {
+  --font: 'Kantumruy Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, monospace;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 26px;
+  --leading: 1.5;
+  --leading-tight: 1.25;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 16px;
+  --radius-full: 999px;
+
+  --sidebar: 248px;
+  --topbar: 52px;
+  --tabbar: 60px;
+  --measure: 760px;
+
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --fast: 120ms;
+  --normal: 200ms;
+
+  /* Light: warm paper, ink text, one blue accent. */
+  --bg: #f6f5f2;
+  --surface: #ffffff;
+  --surface-2: #efede8;
+  --surface-hover: #e9e7e1;
+  --line: #e1ded7;
+  --line-strong: #cfcbc2;
+  --ink: #1c1d20;
+  --ink-2: #4a4c52;
+  --ink-3: #75777e;
+  --accent: #3a6fe0;
+  --accent-ink: #ffffff;
+  --accent-soft: #e3ebfc;
+  --ok: #2e8b57;
+  --ok-soft: #e1f2e8;
+  --warn: #b7791f;
+  --warn-soft: #fbf0dc;
+  --bad: #c2403a;
+  --bad-soft: #fbe5e3;
+  --bad-ink: #ffffff;
+  --focus: #3a6fe0;
+  --shadow: 0 1px 2px rgb(20 20 25 / 6%), 0 4px 16px rgb(20 20 25 / 6%);
+  --scrim: rgb(20 20 25 / 40%);
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  /* Dark: deep graphite, never pure black, so a page is always visibly there. */
+  --bg: #141517;
+  --surface: #1b1c1f;
+  --surface-2: #222327;
+  --surface-hover: #2a2b30;
+  --line: #2c2e33;
+  --line-strong: #3a3c42;
+  --ink: #ecebe8;
+  --ink-2: #c2c1bd;
+  --ink-3: #8e9097;
+  --accent: #6f9bff;
+  --accent-ink: #0e1220;
+  --accent-soft: #1f2a44;
+  --ok: #5cc28a;
+  --ok-soft: #17301f;
+  --warn: #e0a84a;
+  --warn-soft: #33270f;
+  --bad: #f07a72;
+  --bad-soft: #3a1b19;
+  --bad-ink: #1a0c0b;
+  --focus: #8fb2ff;
+  --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 24px rgb(0 0 0 / 30%);
+  --scrim: rgb(0 0 0 / 55%);
+  color-scheme: dark;
+}

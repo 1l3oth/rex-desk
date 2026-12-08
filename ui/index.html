@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Rex Desk">
+  <meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141517" media="(prefers-color-scheme: dark)">
+  <title>Rex Desk</title>
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="./src/styles/boot.css">
+  <script type="module" src="./src/main.tsx"></script>
+</head>
+<body>
+  <div id="root"><div class="boot" role="status" aria-live="polite">
+    <svg class="boot-mark" viewBox="0 0 64 64" width="44" height="44" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="16" class="boot-mark-bg"/><g class="boot-mark-fg"><rect x="16" y="16" width="14" height="14" rx="3"/><rect x="34" y="16" width="14" height="14" rx="3"/><rect x="16" y="34" width="14" height="14" rx="3"/><rect x="34" y="34" width="14" height="14" rx="3" opacity=".45"/></g></svg>
+    <p class="boot-text">Opening Rex Desk</p>
+    <span class="boot-bar" aria-hidden="true"></span>
+    <p class="boot-slow">Still opening. <a href="/next">Reload</a> or <a href="/?classic=1">open the classic look</a>.</p>
+  </div></div>
+  <noscript><p class="boot-noscript">Rex Desk needs JavaScript. Turn it on, then reload.</p></noscript>
+</body>
+</html>
