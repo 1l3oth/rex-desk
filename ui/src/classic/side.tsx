@@ -1,15 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { connectorsPanel } from './connectors';
 import { live } from './live';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
-import { esc } from '../../../public/html.js';
-import { collectShared, sharedTabsHtml } from '../parts/media';
+import { SharedList, collectShared } from '../components/files/shared';
 import { Crew, SideEmpty, SideTabs, SubAgents, jumpToSub, saveSideTab, subagentsFromEvents } from '../components/chat/sidebits';
 import { Terminal } from '../components/chat/activity';
-import { whereLine } from '../parts/where';
 import { api } from '../lib/api';
 import { t } from '../lib/i18n';
 import { hhmm, provider } from '../lib/chat';
@@ -18,9 +15,10 @@ import { queryClient } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { Picker } from '../components/picker';
 import { openFile } from '../components/chat/viewer';
-import { chatPinsOf, pinClick } from '../components/chat/pins';
+import { PinnedList, chatPinsOf, pinClick } from '../components/chat/pins';
 import { WorktreeSide, chatWorktrees } from '../features/pages/worktrees';
 import { Av, avatarHtml } from './av';
+import { esc } from '../../../public/html.js';
 import { wireShadow } from '../parts/shadow';
 import { guardStopped, stateLabel, stateTone } from './rail';
 import { useClassicOpen } from './open';
@@ -49,7 +47,7 @@ export function useShadowClicks(snap: any) { useEffect(() => { if (shadowWired) 
 const TEAM_OPEN = new Set(['queued', 'working', 'needs-manager']);
 const aiKey = (value: string) => ['codex', 'gemini', 'openrouter'].includes(value) ? value : 'claude';
 const ago = (value: string) => { const minutes = Math.max(0, Math.round((Date.now() - Date.parse(value)) / 60000)); return minutes < 1 ? t('now') : minutes < 60 ? t`${minutes}m` : minutes < 1440 ? t`${Math.round(minutes / 60)}h` : t`${Math.round(minutes / 1440)}d`; };
-const OPEN_FULL = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-8.5 8.5M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+const OPEN_FULL = <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-8.5 8.5M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>;
 
 function teamOf(snap: any, agentId: string) {
   const tasks = (snap.teamTasks || []).filter((task: any) => task.managerId === agentId || task.workerId === agentId);
@@ -85,40 +83,48 @@ function TeamTasks({ agent, tasks }: { agent: { id: string; name: string }; task
   </>;
 }
 const TeamIcon = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3" /><path d="M3.5 19c.8-3 3-4.6 5.5-4.6s4.7 1.6 5.5 4.6" /><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.8c1.5.6 2.6 1.9 3 4.2" /></svg>;
-function sharedTabButtons(shared: any, tab: string, pinned = 0) {
-  const count: Record<string, number> = { media: shared.media.length, files: shared.files.length, links: shared.links.length, pinned };
-  return [['media', t('Media')], ['files', t('Files')], ['links', t('Links')], ['pinned', t('Pinned')]].map(([key, label]) => `<button type="button" class="tab ${tab === key ? 'on' : ''}" data-action="chat-shared" data-tab="${key}">${label}${count[key] ? `<span class="tcount quiet">${count[key]}</span>` : ''}</button>`).join('');
+const Row = ({ label, children }: { label: string; children: ReactNode }) => <div className="aps-row"><span>{label}</span><div>{children}</div></div>;
+const Sec = ({ title, count = 0, children }: { title: string; count?: number; children: ReactNode }) => <section className="aps-sec"><h3>{title}{count ? <> <span className="aps-count">{count}</span></> : null}</h3>{children}</section>;
+const SHARED_TABS = () => [['media', t('Media')], ['files', t('Files')], ['links', t('Links')], ['pinned', t('Pinned')]];
+
+// The MCP servers and skills an agent has; asked for once per agent.
+type ToolItem = { name: string; description?: string; error?: string; tools: string[] };
+function Tools({ id }: { id: string }) {
+  const { data } = useQuery({ queryKey: ['agent-tools', id], queryFn: () => api<{ servers?: ToolItem[]; skills?: ToolItem[]; more?: ToolItem[] }>(`/agents/tools?agent=${encodeURIComponent(id)}`), staleTime: Infinity });
+  if (!data) return <Sec title={t('Tools')}><p className="aps-faint">{t('Checking…')}</p></Sec>;
+  const servers = data.servers || [], skills = data.skills || [], more = data.more || [];
+  const skill = (item: ToolItem) => <li key={item.name}><b>{item.name}</b><small>{item.description || ''}</small></li>;
+  const none = <li className="muted small">{t('None.')}</li>;
+  return (
+    <details className="aps-tools"><summary><h3>{t('Tools')}</h3><span className="aps-faint">{more.length ? t`${servers.length} MCP · ${skills.length} skills + ${more.length} by search` : t`${servers.length} MCP · ${skills.length} skills`}</span></summary>
+      <h4 className="tl-h">{t('MCP servers')}</h4><ul className="tl-list">{servers.length ? servers.map(item => <li key={item.name} className={item.error ? 'tl-failed' : ''}><b>{item.name}</b><small>{item.error ? `${t('Could not connect')} · ${item.error}` : item.tools.length ? item.tools.join(', ') : t('Its tools are listed the first time it is used.')}</small></li>) : none}</ul>
+      <h4 className="tl-h">{t('Skills named in its instructions')}</h4><ul className="tl-list">{skills.length ? skills.map(skill) : none}</ul>
+      {more.length ? <details className="tl-more"><summary>{t`${more.length} more it can find with search`}</summary><ul className="tl-list">{more.map(skill)}</ul></details> : null}
+    </details>
+  );
 }
-function toolsHtml(id: string) {
-  const tools = memo.tools?.[id];
-  if (!tools || tools.loading) {
-    memo.tools ||= {};
-    if (!tools) { memo.tools[id] = { loading: true }; void api<any>(`/agents/tools?agent=${encodeURIComponent(id)}`).then(found => { memo.tools[id] = found; useTick.getState().bump(); }).catch(() => {}); }
-    return `<section class="aps-sec"><h3>${t('Tools')}</h3><p class="aps-faint">${t('Checking…')}</p></section>`;
-  }
-  const servers = tools.servers || [], skills = tools.skills || [], more = tools.more || [];
-  const server = (item: any) => `<li class="${item.error ? 'tl-failed' : ''}"><b>${esc(item.name)}</b><small>${item.error ? `${t('Could not connect')} · ${esc(item.error)}` : item.tools.length ? esc(item.tools.join(', ')) : t('Its tools are listed the first time it is used.')}</small></li>`;
-  const skill = (item: any) => `<li><b>${esc(item.name)}</b><small>${esc(item.description || '')}</small></li>`;
-  const count = more.length ? t`${servers.length} MCP · ${skills.length} skills + ${more.length} by search` : t`${servers.length} MCP · ${skills.length} skills`;
-  return `<details class="aps-tools"><summary><h3>${t('Tools')}</h3><span class="aps-faint">${count}</span></summary>
-    <h4 class="tl-h">${t('MCP servers')}</h4><ul class="tl-list">${servers.map(server).join('') || `<li class="muted small">${t('None.')}</li>`}</ul>
-    <h4 class="tl-h">${t('Skills named in its instructions')}</h4><ul class="tl-list">${skills.map(skill).join('') || `<li class="muted small">${t('None.')}</li>`}</ul>
-    ${more.length ? `<details class="tl-more"><summary>${t`${more.length} more it can find with search`}</summary><ul class="tl-list">${more.map(skill).join('')}</ul></details>` : ''}</details>`;
-}
-function earlierChats(snap: any, agent: any) {
+function EarlierChats({ snap, agent }: { snap: any; agent: any }) {
   const runs = (snap.runs || []).filter((run: any) => run.specialistId === agent.id && !run.roomAgent && !run.roomId && run.id !== agent.runId)
     .sort((left: any, right: any) => String(right.updatedAt || right.createdAt).localeCompare(String(left.updatedAt || left.createdAt))).slice(0, 12);
-  if (!runs.length) return '';
-  return `<section class="aps-sec"><h3>${t('Earlier chats')} <span class="aps-count">${runs.length}</span></h3><ul class="tl-list">${runs.map((run: any) => `<li><button type="button" class="link-btn" data-open="run" data-id="${esc(run.id)}"><b>${esc(run.title || run.taskTitle || t('Chat'))}</b></button><small>${esc(ago(run.updatedAt || run.createdAt))}</small></li>`).join('')}</ul></section>`;
+  if (!runs.length) return null;
+  return <Sec title={t('Earlier chats')} count={runs.length}><ul className="tl-list">{runs.map((run: any) => <li key={run.id}><button type="button" className="link-btn" data-open="run" data-id={run.id}><b>{run.title || run.taskTitle || t('Chat')}</b></button><small>{ago(run.updatedAt || run.createdAt)}</small></li>)}</ul></Sec>;
 }
 
-// A room's two faces (or its own picture), as the classic avatarHtml draws them in the xs size.
-function roomAvatar(room: any) {
-  const faces = (queryClient.getQueryData(['avatars']) as any)?.AVATARS, list = (memo.snap?.specialists || []);
-  if (room.image) return `<span class="av xs"><img src="/api/rooms/${encodeURIComponent(room.id)}/image?v=${encodeURIComponent(room.imageAt || '')}" alt=""></span>`;
-  const pics = (room.members || []).map((member: any) => list.find((agent: any) => agent.id === (member.id || member))).filter(Boolean).slice(0, 2).map((agent: any) => avatarHtml({ name: agent.name, agent }, faces).replace(/^<span[^>]*>|<\/span>$/g, ''));
-  return pics.length === 2 ? `<span class="av av-pair xs" aria-hidden="true">${pics.join('')}</span>` : avatarHtml({ name: room.name, size: 'xs' }, faces);
+// Where it works: the computer it runs on, and a switch between staying there and following you.
+const PIN_ICON = <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z" /><path d="M12 14v6" /></svg>;
+const FOLLOW_ICON = <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12h12M12 7l5 5-5 5" /><circle cx="20" cy="12" r="1.3" fill="currentColor" /></svg>;
+function WhereLine({ snap, agent }: { snap: any; agent: any }) {
+  const follows = agent.follows !== false && !agent.pinned, self = snap.devices?.self || {}, node = agent.node || self.id || 'here';
+  const place = agent.device || (node === (self.id || 'here') ? self.name || t('This computer') : (snap.devices?.peers || []).find((peer: any) => peer.id === node)?.name || t('Another computer'));
+  const flip = () => void import('../features/agents/actions').then(({ followAgent }) => followAgent(agent)).catch(error => useUi.getState().say((error as Error).message, true));
+  return (
+    <div className="aps-row wh-line"><span>{t`Where it works`}</span><div><small className="wh-place">{place}</small>
+      {agent.pinned ? <span className="wh-pill pin">{PIN_ICON}<span>{t`Pinned`}</span></span>
+        : <button type="button" className={`wh-pill${follows ? '' : ' pin'}`} onClick={flip} title={follows ? t('Switch to stay on this computer') : t('Switch to follow you')}>{follows ? FOLLOW_ICON : PIN_ICON}<span>{follows ? t('Follows you') : t('Pinned')}</span></button>}
+    </div></div>
+  );
 }
+
 const readTab = () => { try { return localStorage.getItem('rex-side-tab-chat') || 'profile'; } catch { return 'profile'; } };
 const readShared = () => { try { return localStorage.getItem('rex-side-shared-chat') || 'media'; } catch { return 'media'; } };
 export const useSideTab = create<{ tab: string; part: string; set: (tab: string) => void; setPart: (part: string) => void }>(set => ({
@@ -128,9 +134,8 @@ export const useSideTab = create<{ tab: string; part: string; set: (tab: string)
 }));
 
 // One click handler for everything drawn from classic HTML in the side panel.
-function useSideClicks(box: React.RefObject<HTMLElement | null>, { close, run, agent, events }: { close: () => void; run: any; agent: any; events: any[] }) {
+function useSideClicks(box: React.RefObject<HTMLElement | null>, { run, events }: { run: any; events: any[] }) {
   const open = useClassicOpen();
-  const { set, setPart } = useSideTab();
   useEffect(() => {
     const root = box.current; if (!root) return;
     const click = async (event: MouseEvent) => {
@@ -145,25 +150,12 @@ function useSideClicks(box: React.RefObject<HTMLElement | null>, { close, run, a
           open(kind, id);
           return;
         }
-        if (action === 'chat-tab') set(target.dataset.tab || 'profile');
-        else if (action === 'chat-shared') setPart(target.dataset.tab || 'media');
-        else if (action === 'chat-info-close') close();
-        else if (action.startsWith('pin-')) await pinClick(action, target);
-        else if (action === 'team-cancel' || action === 'team-answer') {
-          const text = action === 'team-answer' ? target.closest('.tm-task')?.querySelector<HTMLInputElement>('[name="tm-answer"]')?.value.trim() || '' : '';
-          if (action === 'team-answer' && !text) { ctx.toast(t('Write the answer first.'), true); return; }
-          await api(`/team/${encodeURIComponent(target.dataset.task || '')}`, { method: 'POST', data: { action: action === 'team-cancel' ? 'cancel' : 'answer', text } });
-          ctx.toast(action === 'team-cancel' ? t('Canceled.') : t('Sent.')); await ctx.refresh();
-        } else if (action === 'spec-follow') {
-          await api(`/specialists/${agent.id}/follow`, { method: 'POST', data: { on: agent.follows === false } });
-          ctx.toast(agent.follows !== false ? t('It stays on its own computer now.') : t('It now works on whichever computer you write to it from.')); await ctx.refresh();
-        } else if (action === 'avatar-pick') { const [{ ctxFor }, { openAvatarPicker }] = await Promise.all([import('../features/agents/actions'), import('../parts/avatar')]); openAvatarPicker(ctxFor(), agent); }
-        else if (action === 'spec-move') { const { moveAgent } = await import('../features/agents/actions'); await moveAgent(agent); }
+        if (action.startsWith('pin-')) await pinClick(action, target);
       } catch (error) { ctx.toast((error as Error).message, true); }
     };
     root.addEventListener('click', click);
     return () => root.removeEventListener('click', click);
-  }, [box, close, run, agent, events, open, set, setPart]);
+  }, [box, run, events, open]);
 }
 
 export function ClassicSide({ snap, run, agent, events, shells, close }: { snap: any; run: any; agent: any; events: any[]; shells: any[]; close: () => void }) {
@@ -171,9 +163,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
   const box = useRef<HTMLDivElement>(null);
   const { tab: saved, part: savedPart } = useSideTab();
   const accounts = useQuery({ queryKey: ['agents-accounts'], queryFn: () => api<any>('/agents'), staleTime: 60_000 });
-  useSideClicks(box, { close, run, agent, events });
-  const [slot, setSlot] = useState<Element | null>(null);
-  const ctx = classicCtx(snap, { accounts: accounts.data, view: { type: 'run', id: run.id } });
+  useSideClicks(box, { run, events });
 
   const trees = chatWorktrees(snap, { runId: run.id, agentId: agent.id });
   const subs = subagentsFromEvents(events, { runId: run.id });
@@ -193,34 +183,40 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
   const crew = tab === 'team' ? <Crew tasks={<TeamTasks agent={agent} tasks={team.tasks} />} taskCount={team.tasks.length} subs={<SubAgents subs={subs} live={() => working} onJump={jumpToSub} />} subCount={subs.length}
     empty={<SideEmpty icon={<TeamIcon />}>{t`No team work yet. When ${agent.name} hands work to another agent or runs a sub-agent, it shows here.`}</SideEmpty>} /> : null;
 
-  const entries = events.filter(event => ['human-message', 'app-message', 'message', 'agent-text'].includes(event.kind)).map(event => ({ from: event.kind === 'human-message' || event.kind === 'app-message' ? t('You') : agent.name, at: event.createdAt, text: event.text || event.message || '' }));
   const pinChat = `agent:${agent.id}`;
-  const shared = tab === 'profile' ? collectShared(entries, (snap.artifacts || []).filter((item: any) => item.runId === run.id).map((item: any) => ({ ...item, from: agent.name }))) : null;
+  const shared = tab === 'profile' ? collectShared(events, agent.name, (snap.artifacts || []).filter((item: any) => item.runId === run.id).map((item: any) => ({ ...item, from: agent.name }))) : null;
   const sources = (agent.taskSources || []).map((id: string) => id === 'local' ? t('Rex Desk tasks') : (snap.config?.sources || []).find((source: any) => source.id === id)?.name).filter(Boolean);
   const rooms = (snap.rooms || []).filter((room: any) => (room.members || []).some((member: any) => (member.id || member) === agent.id));
   const ai = aiKey(agent.provider);
   const model = agent.model ? ((snap.choices?.providers?.[ai] || snap.choices || {}).models || []).find((item: any) => item.id === agent.model)?.label || agent.model : t('Default');
-  const row = (label: string, value: string) => `<div class="aps-row"><span>${label}</span><div>${value}</div></div>`;
-  const sec = (title: string, inner: string, count = 0) => `<section class="aps-sec"><h3>${title}${count ? ` <span class="aps-count">${count}</span>` : ''}</h3>${inner}</section>`;
   const lessons = (agent.lessons || []).slice(-3).reverse();
-  const profileHtml = shared ? [
-    agent.purpose ? `<p class="aps-about">${esc(agent.purpose)}</p>` : '',
-    sec(t('Media, files and links'), `<div class="pshared"><div class="pseg">${sharedTabButtons(shared, part, chatPinsOf(snap, pinChat).length)}</div><div class="shared">${sharedTabsHtml(ctx, shared, part, pinChat)}</div></div>`),
-    agent.main ? '' : sec(t('Setup'), [row('AI', esc(provider(agent.provider || 'claude'))), row(t('Model'), esc(model)), row(t('Account'), '<span id="pp-slot"></span>'), whereLine(ctx, agent), row(t('Tasks from'), esc(sources.join(', ') || t('Not set yet')))].join('')
-      + (agent.remote && !agent.pinned ? `<button class="btn small aps-wide" data-action="spec-move">${t('Move to this computer')}</button>` : '')),
-    toolsHtml(agent.main ? 'main' : agent.id),
-    lessons.length ? sec(t('Lessons learned'), `<ul class="aps-list">${lessons.map((lesson: any) => `<li>${esc(lesson.text)}</li>`).join('')}</ul>`, agent.lessons.length) : '',
-    rooms.length ? sec(t('Meeting rooms'), `<ul class="rtasks">${rooms.map((room: any) => `<li><button class="rtask" data-open="room" data-id="${esc(room.id)}">${roomAvatar(room)}<span>${esc(room.name)}</span></button></li>`).join('')}</ul>`, rooms.length) : '',
-    agent.main ? '' : earlierChats(snap, agent),
-  ].join('') : '';
-  useLayoutEffect(() => { setSlot(box.current?.querySelector('#pp-slot') || null); }, [profileHtml]);
-
+  const counts: Record<string, number> = shared ? { media: shared.media.length, files: shared.files.length, links: shared.links.length, pinned: chatPinsOf(snap, pinChat).length } : {};
   const profiles = (accounts.data?.[ai === 'codex' ? 'codex' : 'claude']?.profiles || []).filter((item: any) => item.loggedIn && (!item.sameAs || item.profile === (agent.profile || '')));
   const pickAccount = async (value: string) => {
     try { await api(`/specialists/${agent.id}`, { method: 'PUT', data: { profile: value } }); useUi.getState().say(value ? t`${agent.name} now uses that Claude account.` : t`${agent.name} uses the same account as everyone.`); await queryClient.refetchQueries({ queryKey: ['state'] }); }
     catch (error) { useUi.getState().say((error as Error).message, true); }
   };
   const stopped = guardStopped(run);
+  const move = () => void import('../features/agents/actions').then(({ moveAgent }) => moveAgent(agent)).catch(error => useUi.getState().say((error as Error).message, true));
+  const profile = shared ? <span className="md-in">
+    {agent.purpose ? <p className="aps-about">{agent.purpose}</p> : null}
+    <Sec title={t('Media, files and links')}><div className="pshared">
+      <div className="pseg">{SHARED_TABS().map(([key, label]) => <button key={key} type="button" className={`tab ${part === key ? 'on' : ''}`} onClick={() => useSideTab.getState().setPart(key)}>{label}{counts[key] ? <span className="tcount quiet">{counts[key]}</span> : null}</button>)}</div>
+      <div className="shared">{part === 'pinned' ? <PinnedList chat={pinChat} /> : <SharedList shared={shared} tab={part as 'media' | 'files' | 'links'} pinChat={pinChat} />}</div>
+    </div></Sec>
+    {agent.main ? null : <Sec title={t('Setup')}>
+      <Row label="AI">{provider(agent.provider || 'claude')}</Row><Row label={t('Model')}>{model}</Row>
+      <Row label={t('Account')}><Picker id="pp-profile" compact label={t('Account')} value={agent.profile || ''} onChange={value => void pickAccount(value)}
+        items={[{ value: '', label: t('Same as everyone'), hint: t('The account chosen at the bottom left') }, ...profiles.map((item: any) => ({ value: item.profile, label: item.account || item.label, hint: [item.label, item.plan].filter(Boolean).join(' · ') }))]} /></Row>
+      <WhereLine snap={snap} agent={agent} />
+      <Row label={t('Tasks from')}>{sources.join(', ') || t('Not set yet')}</Row>
+      {agent.remote && !agent.pinned ? <button type="button" className="btn small aps-wide" onClick={move}>{t('Move to this computer')}</button> : null}
+    </Sec>}
+    <Tools id={agent.main ? 'main' : agent.id} />
+    {lessons.length ? <Sec title={t('Lessons learned')} count={agent.lessons.length}><ul className="aps-list">{lessons.map((lesson: any, index: number) => <li key={index}>{lesson.text}</li>)}</ul></Sec> : null}
+    {rooms.length ? <Sec title={t('Meeting rooms')} count={rooms.length}><ul className="rtasks">{rooms.map((room: any) => <li key={room.id}><button type="button" className="rtask" data-open="room" data-id={room.id}><Av name={room.name} size="xs" members={(room.members || []).map((member: any) => member.id || member)} agents={snap.specialists || []} image={room.image} roomId={room.id} at={room.imageAt} /><span>{room.name}</span></button></li>)}</ul></Sec> : null}
+    {agent.main ? null : <EarlierChats snap={snap} agent={agent} />}
+  </span> : null;
   return (
     <div ref={box} className="md-in">
       <SideTabs tabs={tabs} current={tab} onPick={useSideTab.getState().set} close={closeButton} />
@@ -229,11 +225,9 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
           <header className="aps-head">
             {agent.remote ? <Av name={agent.name} agent={agent} size="sm" /> : <button type="button" className="av-edit" data-action="avatar-pick" title={t`Change ${agent.name}'s avatar`} aria-label={t`Change ${agent.name}'s avatar`}><Av name={agent.name} agent={agent} size="sm" /></button>}
             <div className="aps-who"><h2>{agent.name}</h2><p><span className={`dot ${stopped ? 'warn' : stateTone(run) === 'working' ? 'working' : 'good'}`} />{stopped ? t('Stopped') : agent.status?.label || stateLabel(run)}{agent.main || !agent.projectSlug ? null : <> · <a href="#" data-open="project" data-id={agent.projectSlug}>{agent.projectSlug}</a></>}</p></div>
-            {agent.main ? null : <button type="button" className="aps-open" data-open="specialist" data-id={agent.id} data-profile="1" title={t('Open the full profile')} aria-label={t('Open the full profile')} dangerouslySetInnerHTML={{ __html: OPEN_FULL }} />}
+            {agent.main ? null : <button type="button" className="aps-open" data-open="specialist" data-id={agent.id} data-profile="1" title={t('Open the full profile')} aria-label={t('Open the full profile')}>{OPEN_FULL}</button>}
           </header>
-          <span className="md-in" dangerouslySetInnerHTML={{ __html: profileHtml }} />
-          {slot ? createPortal(<Picker id="pp-profile" compact label={t('Account')} value={agent.profile || ''} onChange={value => void pickAccount(value)}
-            items={[{ value: '', label: t('Same as everyone'), hint: t('The account chosen at the bottom left') }, ...profiles.map((item: any) => ({ value: item.profile, label: item.account || item.label, hint: [item.label, item.plan].filter(Boolean).join(' · ') }))]} />, slot) : null}
+          {profile}
         </div>
       ) : tab === 'worktrees' ? <WorktreeSide list={trees} /> : tab === 'terminal' ? <Terminal entries={shells} /> : tab === 'team' ? crew : <span className="md-in" dangerouslySetInnerHTML={{ __html: body }} />}
     </div>

@@ -11,12 +11,15 @@ const baseName = (file: string) => String(file).split(/[\\/]/).pop() || file;
 const isUpload = (file: string) => /[\\/]uploads[\\/][0-9a-f-]{36}[\\/]/i.test(file);
 const local = (url: string) => /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/(api|artifacts)\//.test(url);
 export type Shared = { name: string; path?: string; url: string; at: string; from: string; video?: boolean; host?: string };
-export function collectShared(events: ChatEvent[], agentName: string) {
+export type SharedEntry = { from: string; at: string; text: string };
+export type SharedArtifact = { runId: string; file: string; type?: string; createdAt?: string; from?: string };
+export const collectShared = (events: ChatEvent[], agentName: string, artifacts: SharedArtifact[] = []) => collectSharedEntries(events.filter(event => ['human-message', 'app-message', 'message', 'agent-text'].includes(event.kind))
+  .map(event => ({ from: event.kind === 'human-message' || event.kind === 'app-message' ? t('You') : agentName, at: String(event.createdAt || ''), text: String(event.text || event.message || '') })), artifacts);
+export function collectSharedEntries(entries: SharedEntry[], artifacts: SharedArtifact[] = []) {
   const media: Shared[] = [], files: Shared[] = [], links: Shared[] = [], seen = new Set<string>();
   const add = (list: Shared[], key: string, item: Shared) => { if (seen.has(key)) return; seen.add(key); list.push(item); };
-  for (const event of events) {
-    if (!['human-message', 'app-message', 'message', 'agent-text'].includes(event.kind)) continue;
-    const text = String(event.text || event.message || ''), meta = { from: event.kind === 'human-message' || event.kind === 'app-message' ? t('You') : agentName, at: String(event.createdAt || '') };
+  for (const entry of entries) {
+    const text = String(entry.text || ''), meta = { from: entry.from, at: String(entry.at || '') };
     const attached = /Attached files \(read them from these paths\):\n((?:- .+\n?)+)/.exec(text);
     for (const line of attached ? attached[1].split('\n') : []) {
       const file = line.replace(/^- /, '').trim(); if (!file) continue;
@@ -27,6 +30,12 @@ export function collectShared(events: ChatEvent[], agentName: string) {
     for (const match of text.matchAll(/!\[[^\]]*\]\((\/(?:artifacts|api\/uploads)\/[^)\s]+)\)/g)) add(media, `m:${match[1]}`, { ...meta, name: baseName(match[1].split('?')[0]), url: match[1], video: VIDEO.test(match[1].split('?')[0]) });
     for (const match of text.matchAll(URL_PATTERN)) { const url = match[0]; if (local(url)) continue; let host = url; try { host = new URL(url).host; } catch { /* kept whole */ } add(links, `l:${url}`, { ...meta, name: url, url, host }); }
     for (const match of (attached ? text.slice(0, attached.index) : text).matchAll(WINDOWS_PATH)) { const file = match[1]; add(files, `f:${file}`, { ...meta, name: baseName(file), path: file, url: isUpload(file) ? uploadUrl(file) : '' }); }
+  }
+  for (const artifact of artifacts) {
+    const url = `/artifacts/${artifact.runId}/${encodeURIComponent(artifact.file)}`, meta = { from: artifact.from || t('Agent'), at: artifact.createdAt || '' };
+    const video = /^video\//.test(artifact.type || '') || VIDEO.test(artifact.file);
+    if (/^image\//.test(artifact.type || '') || IMAGE.test(artifact.file) || video) add(media, `m:${url}`, { ...meta, name: artifact.file, url, video });
+    else add(files, `f:${url}`, { ...meta, name: artifact.file, path: '', url });
   }
   const newest = (left: Shared, right: Shared) => right.at.localeCompare(left.at);
   return { media: media.sort(newest), files: files.sort(newest), links: links.sort(newest) };

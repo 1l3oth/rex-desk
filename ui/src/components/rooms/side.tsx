@@ -5,7 +5,7 @@ import { aiId, aiName, aiChoices, confirmAiSwitch } from '../../../../public/ai-
 import { Change, Terminal, toolLine, type TermEntry } from '../chat/activity';
 import { SideTabs, SubAgents, saveSideTab, savedSideTab, subagentsFromEvents, type SubAgent } from '../chat/sidebits';
 import { WorktreeSide, chatWorktrees } from '../../features/pages/worktrees';
-import { collectShared, sharedTabsHtml, sharedCount } from '../../parts/media';
+import { SharedList, collectSharedEntries } from '../files/shared';
 import { api } from '../../lib/api';
 import { hhmm, type ChatEvent } from '../../lib/chat';
 import { t } from '../../lib/i18n';
@@ -14,7 +14,7 @@ import { useUi } from '../../lib/ui-store';
 import { Av } from '../../classic/av';
 import { Picker, type PickItem } from '../picker';
 import { PinnedList, chatPinsOf } from '../chat/pins';
-import { ctx, refresh, runIdsOf, startedOn, type AnyRoom } from './classic';
+import { refresh, runIdsOf, startedOn, type AnyRoom } from './classic';
 
 // The group chat's side panel (public/chat-rooms.js roomSideHtml): Chat info, Activity, Team, Worktrees and Terminal.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -22,7 +22,6 @@ const say = (text: string, bad = false) => useUi.getState().say(text, bad);
 const HIDDEN_STEPS = ['desk_ask', 'desk_message', 'desk_elicit', 'desk_room_post'];
 const TABS = ['info', 'activity', 'team', 'worktrees', 'terminal'];
 const taskNumber = (task: any) => String(task.taskNumber || task.externalId || '');
-const Raw = ({ html }: { html: string }) => <div style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: html }} />;
 
 type Props = { snap: Snapshot; room: AnyRoom; events: Map<string, ChatEvent[]>; close: () => void; onOpen: (kind: string, id: string) => void; onRemove: (id: string) => void; onAdd: (id: string) => void };
 
@@ -119,8 +118,8 @@ function RoomInfo({ snap, room, onOpen, onRemove, onAdd }: { snap: Snapshot; roo
   const mentioned = [...new Set(messages.flatMap(message => message.tasks || []))].map(id => ((snap.tasks || []) as any[]).find(task => task.id === id)).filter(Boolean);
   const free = [{ id: 'main', name: t('Rex Agent'), projectSlug: 'all projects', status: { label: t('Knows every project') } }, ...specialists].filter(agent => !room.members.some((member: any) => member.id === agent.id));
   const runs = new Set(runIdsOf(snap, room));
-  const found = collectShared(messages.filter(message => message.from.type !== 'system').map(message => ({ from: message.from.type === 'human' ? t('You') : message.from.label, at: message.at, text: message.text })), (((snap as any).artifacts || []) as any[]).filter(item => runs.has(item.runId)));
-  const chat = `room:${room.id}`, count: Record<string, number> = { ...sharedCount(found), pinned: chatPinsOf(snap as any, chat).length };
+  const found = collectSharedEntries(messages.filter(message => message.from.type !== 'system').map(message => ({ from: message.from.type === 'human' ? t('You') : message.from.label, at: message.at, text: message.text })), (((snap as any).artifacts || []) as any[]).filter(item => runs.has(item.runId)));
+  const chat = `room:${room.id}`, count: Record<string, number> = { media: found.media.length, files: found.files.length, links: found.links.length, pinned: chatPinsOf(snap as any, chat).length };
 
   const rename = async (name: string) => { if (name === room.name) return; try { await api(`/rooms/${room.id}`, { method: 'PUT', data: { name } }); } catch (error) { say((error as Error).message, true); } await refresh(); };
   const picture = async (file: File) => {
@@ -171,7 +170,7 @@ function RoomInfo({ snap, room, onOpen, onRemove, onAdd }: { snap: Snapshot; roo
       <h3>{t('Media, files and links')}</h3>
       <div className="pshared">
         <div className="pseg">{[['media', t('Media')], ['files', t('Files')], ['links', t('Links')], ['pinned', t('Pinned')]].map(([key, label]) => <button key={key} type="button" className={`tab ${shared === key ? 'on' : ''}`} onClick={() => setShared(key)}>{label}{count[key] ? <span className="tcount quiet">{count[key]}</span> : null}</button>)}</div>
-        <div className="shared">{shared === 'pinned' ? <PinnedList chat={chat} /> : <Raw html={sharedTabsHtml(ctx, found, shared, chat)} />}</div>
+        <div className="shared">{shared === 'pinned' ? <PinnedList chat={chat} /> : <SharedList shared={found} tab={shared as 'media' | 'files' | 'links'} pinChat={chat} />}</div>
       </div>
       <h3>{t('Tasks in this chat')} <span>{mentioned.length}</span></h3>
       {mentioned.length ? <ul className="rtasks">{mentioned.map((task: any) => <li key={task.id}><button type="button" className="rtask" onClick={() => onOpen('task', task.id)}><span className="tnum">#{taskNumber(task)}</span><span>{task.titleEn || task.title}</span></button></li>)}</ul> : <p className="muted small">{t('None yet. Type # in the message box to mention a task.')}</p>}

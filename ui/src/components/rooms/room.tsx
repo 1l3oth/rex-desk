@@ -17,8 +17,8 @@ import { DecisionCard } from '../chat/decision';
 import { SpeakButton } from '../chat/voice';
 import { Viewer, openFile } from '../chat/viewer';
 import { PinFloat } from '../chat/pins';
-import { attachedFiles } from '../../parts/media';
-import { esc } from '../../../../public/html.js';
+import { Files } from '../chat/items';
+import { attachedFiles } from '../../lib/chat';
 import { awayDialog, awayUntil, ctx, nameHash, refresh, roomMarkdown, runIdsOf, type AnyMessage, type AnyRoom } from './classic';
 import { RoomSkeleton } from '../skeletons';
 import { RoomAgents, RoomSide } from './side';
@@ -117,13 +117,13 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
     if (message.from.type === 'system') { previous = null; return <div key={message.id} className="note">{message.text}</div>; }
     const to = message.from.type === 'human' && message.to?.some((id: string) => id !== 'you') ? message.to.filter((id: string) => id !== 'you').map((id: string) => names.get(id)).filter(Boolean) : [];
     const shown = message.from.type === 'human' ? String(message.text).replace(/\s*\(Sent by voice: [^)]*\)\s*$/, '') : message.text;
-    const attached = attachedFiles(shown, esc);
-    const html = attached.top + roomMarkdown(attached.text, { mentions: ['you', ...handles], tasks }) + attached.html + (to.length ? `<div class="to">to ${esc(to.join(', '))}</div>` : '') + (message.tokens ? `<div class="tok" title="${esc(t('Tokens this reply used'))}">${esc(tokenText(message.tokens))}</div>` : '');
+    const body = <><Files text={shown} part="top" /><span style={{ display: 'contents' }} dangerouslySetInnerHTML={{ __html: roomMarkdown(attachedFiles(shown).text, { mentions: ['you', ...handles], tasks }) }} /><Files text={shown} part="cards" />
+      {to.length ? <div className="to">to {to.join(', ')}</div> : null}{message.tokens ? <div className="tok" title={t('Tokens this reply used')}>{tokenText(message.tokens)}</div> : null}</>;
     const same = previous && previous.from.type === message.from.type && previous.from.id === message.from.id && previous.from.label === message.from.label && Date.parse(message.at) - Date.parse(previous.at) < 5 * 60000; previous = message;
     if (message.from.type === 'human') return (
       <div key={message.id} data-msg={message.id} className="msg mine">
         <div className="avatar">{initials(t('You'))}</div>
-        <div className="bubble"><div className="who"><strong>{t('You')}</strong><span>{hhmm(message.at)}{shown !== message.text ? <> <span dangerouslySetInnerHTML={{ __html: MIC }} /></> : null}</span></div><div className="md">{quote(message)}<span dangerouslySetInnerHTML={{ __html: html }} /></div></div>
+        <div className="bubble"><div className="who"><strong>{t('You')}</strong><span>{hhmm(message.at)}{shown !== message.text ? <> <span dangerouslySetInnerHTML={{ __html: MIC }} /></> : null}</span></div><div className="md">{quote(message)}{body}</div></div>
       </div>
     );
     const agent = message.from.type === 'agent', telegram = message.from.type === 'telegram';
@@ -136,7 +136,7 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
             {agent ? <><SpeakButton text={message.text} /><button type="button" className="copy-reply rreply" data-copy-reply title={t('Copy')} aria-label={t('Copy this message')} dangerouslySetInnerHTML={{ __html: COPY_ICON }} /></> : null}
             <button type="button" className="rreply" onClick={() => { pick(message); document.getElementById('draft')?.focus(); }} title={t`Reply to ${message.from.label}`} aria-label={t`Reply to ${message.from.label}`}>{REPLY_ICON}{t('Reply')}</button>
           </div>
-          {quote(message)}<div className="md" dangerouslySetInnerHTML={{ __html: html }} />
+          {quote(message)}<div className="md">{body}</div>
         </div>
       </div>
     );

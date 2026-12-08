@@ -58,8 +58,8 @@ export function Bubble({ mine = false, name, time, html, voice = false, children
 }
 
 // Pictures sit above the text and other files under it, as in the classic chat (public/chat-media.js attachedFiles).
-const FILE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>';
-function Files({ text, part }: { text: string; part: 'top' | 'cards' }) {
+const FILE_ICON = <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4" /></svg>;
+export function Files({ text, part }: { text: string; part: 'top' | 'cards' }) {
   const { files } = attachedFiles(text);
   const chat = useContext(PinChat);
   const pictures = files.filter(file => file.picture).map(file => ({ src: file.url, alt: file.name }));
@@ -72,7 +72,7 @@ function Files({ text, part }: { text: string; part: 'top' | 'cards' }) {
   return (
     <div className="att-cards">
       {cards.map(file => file.video ? <video key={file.path} className="md-media" src={file.url} controls preload="metadata" aria-label={file.name} />
-        : <button key={file.path} type="button" className="att-card" title={file.path} onClick={() => void openFile(file.path)}><span dangerouslySetInnerHTML={{ __html: FILE_ICON }} /><span className="att-text"><b>{file.name}</b><small>{(file.name.split('.').pop() || '').slice(0, 4).toUpperCase()}</small></span></button>)}
+        : <button key={file.path} type="button" className="att-card" title={file.path} onClick={() => void openFile(file.path)}>{FILE_ICON}<span className="att-text"><b>{file.name}</b><small>{(file.name.split('.').pop() || '').slice(0, 4).toUpperCase()}</small></span></button>)}
     </div>
   );
 }
@@ -80,7 +80,7 @@ function Files({ text, part }: { text: string; part: 'top' | 'cards' }) {
 // A picture that no longer loads (moved or deleted) shows as a file card, never a broken image.
 function Thumb({ url, name, path, list, chat }: { url: string; name: string; path: string; list: { src: string; alt: string }[]; chat: string | null }) {
   const [broken, setBroken] = useState(false);
-  if (broken) return <button type="button" className="att-card" title={path} onClick={() => void openFile(path)}><span dangerouslySetInnerHTML={{ __html: FILE_ICON }} /><span className="att-text"><b>{name}</b><small>{t('Not found')}</small></span></button>;
+  if (broken) return <button type="button" className="att-card" title={path} onClick={() => void openFile(path)}>{FILE_ICON}<span className="att-text"><b>{name}</b><small>{t('Not found')}</small></span></button>;
   return <a className="att-thumb" href={url} title={name} onClick={event => { event.preventDefault(); openImage(url, list); }}><img src={url} alt={name} loading="lazy" onError={() => setBroken(true)} />{chat ? <PinButton chat={chat} kind="media" item={{ url, path, name }} /> : null}</a>;
 }
 
