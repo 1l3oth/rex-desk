@@ -11,6 +11,8 @@ import { SpeakButton } from './voice';
 
 // The pin key of the chat on screen, so a picture or file in any message can be pinned.
 export const PinChat = createContext<string | null>(null);
+// The id of the agent this chat is with, so its replies show its own picture.
+export const AgentId = createContext<string | undefined>(undefined);
 
 export type Row =
   | { key: string; kind: 'item'; item: Exclude<Item, Step> }
@@ -33,9 +35,10 @@ export function toRows(items: (Item | Answered)[]): Row[] {
 }
 
 export function Bubble({ mine = false, name, avatar, time, html, voice = false, children, onUnsend, eventId }: { mine?: boolean; name: string; avatar?: string; time?: string; html?: string; voice?: boolean; children?: React.ReactNode; onUnsend?: () => void; eventId?: string }) {
+  const agentId = useContext(AgentId);
   return (
     <div className={`msg${mine ? ' mine' : ''}`} data-event={eventId || undefined}>
-      {mine ? null : <Avatar agent={{ name, avatar }} />}
+      {mine ? null : <Avatar agent={{ id: agentId, name, avatar }} />}
       <div className="bubble">
         <div className="who"><strong>{name}</strong>{voice ? <span className="tag">{t('Spoken')}</span> : null}{time ? <time>{time}</time> : null}
           {onUnsend ? <button type="button" className="unsend" onClick={onUnsend} title={t('Unsend')} aria-label={t('Unsend this message')}>{t('Unsend')}</button> : null}

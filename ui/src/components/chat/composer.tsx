@@ -94,9 +94,6 @@ export function Composer({ chatKey, placeholder, working, disabled = false, comm
         </div>
       ) : null}
       <div className="composer-box">
-        <button type="button" className="btn quiet icon" aria-label={t('Attach files')} title={t('Attach files')} onClick={() => picker.current?.click()}>
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7L10.2 17.2a1.7 1.7 0 0 1-2.4-2.4L15.5 7" /></svg>
-        </button>
         <input ref={picker} type="file" multiple hidden onChange={event => { if (event.target.files) void add(event.target.files); event.target.value = ''; }} />
         <textarea ref={box} id="draft" rows={1} value={text} placeholder={hint || placeholder} disabled={disabled} aria-label={t('Message')}
           onChange={event => change(event.target.value)}
@@ -105,15 +102,19 @@ export function Composer({ chatKey, placeholder, working, disabled = false, comm
             if (matches.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); setPick(current => (current + (event.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length); return; }
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); }
           }} />
-        <MicButton onLive={live.onLive} onText={spoken} disabled={busy || disabled} />
-        {working && !text.trim() && !files.length
-          ? <button type="button" className="btn danger send" onClick={onStop}>{t('Stop')}</button>
-          : <button type="button" className="btn primary send" disabled={busy || disabled || (!text.trim() && !files.length)} onClick={() => void send()}>{t('Send')}</button>}
+        <div className="composer-tools">
+          <button type="button" className="btn quiet icon" aria-label={t('Attach files')} title={t('Attach files')} onClick={() => picker.current?.click()}>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7L10.2 17.2a1.7 1.7 0 0 1-2.4-2.4L15.5 7" /></svg>
+          </button>
+          {options ? <OptionPickers chatKey={chatKey} run={run} options={options} disabled={disabled} /> : null}
+          <span className="grow" />
+          <MicButton onLive={live.onLive} onText={spoken} disabled={busy || disabled} />
+          {working && !text.trim() && !files.length
+            ? <button type="button" className="round-btn stop" onClick={onStop} aria-label={t('Stop')} title={t('Stop')}><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /></svg></button>
+            : <button type="button" className="round-btn send" disabled={busy || disabled || (!text.trim() && !files.length)} onClick={() => void send()} aria-label={t('Send')} title={t('Send')}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg></button>}
+        </div>
       </div>
-      <div className="composer-foot">
-        <p className="composer-hint">{t('Type / for commands · hold Space to talk')}</p>
-        {options ? <OptionPickers chatKey={chatKey} run={run} options={options} disabled={disabled} /> : null}
-      </div>
+      <p className="composer-hint">{t('Type / for commands · hold Space to talk')}</p>
     </div>
   );
 }

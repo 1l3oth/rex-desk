@@ -13,7 +13,7 @@ import { Avatar, ErrorView } from '../views';
 import { Composer, type Command } from './composer';
 import { DecisionCard } from './decision';
 import { Island } from './island';
-import { Bubble, PinChat, RowView, toRows } from './items';
+import { AgentId, Bubble, PinChat, RowView, toRows } from './items';
 import { useChatOptions, type OptionRun } from './options';
 import { PinFloat, pinChatKey } from './pins';
 import { SetupChecklist, showSetup } from './setup';
@@ -167,7 +167,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
         </div>
       </header>
 
-      <PinChat.Provider value={pinChat}>
+      <PinChat.Provider value={pinChat}><AgentId.Provider value={agent?.id}>
       <div className="feed" ref={scroller} onScroll={onScroll} aria-busy={loading}>
         <div className="feed-inner" ref={content}>
           {run.main ? <SetupChecklist onAsk={text => void send(text, [])} onSettings={() => void go({ to: '/$section', params: { section: 'settings' } })} onAction={action => void go(action === 'new-room' ? { to: '/$section', params: { section: 'rooms' } } : { to: '/$section', params: { section: 'settings' } })} /> : null}
@@ -195,7 +195,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
             : live && !loading && !messages.isError ? <div className="msg" aria-live="polite" aria-label={t`${name} is typing`}><Avatar agent={{ id: agent?.id, name, avatar: agent?.avatar }} /><div className="bubble typing"><span className="dots"><i /><i /><i /></span>{run.state === 'starting' ? <span className="muted">{t('Preparing…')}</span> : null}</div></div> : null}
         </div>
       </div>
-      </PinChat.Provider>
+      </AgentId.Provider></PinChat.Provider>
       {atEnd ? null : <button type="button" className="to-end btn" onClick={toEnd} aria-label={t('Go to the newest messages')}>{t('Newest')}</button>}
 
       <Composer chatKey={run.id} placeholder={placeholder} working={live} commands={commands} onSend={(text, files) => send(text, files)} onStop={() => void stop()} options={options} run={run as OptionRun} />
