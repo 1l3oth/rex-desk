@@ -28,7 +28,7 @@ const MOVED = {
   'chat-markdown.js': ['ui/src/lib/markdown.ts'],
   'chat-media.js': ['ui/src/components/files/shared.tsx', 'ui/src/components/chat/items.tsx'],
   'chat-notices.js': ['ui/src/parts/notices.ts'],
-  'chat-palette.js': ['ui/src/parts/palette.ts'],
+  'chat-palette.js': ['ui/src/components/palette.tsx'],
   'chat-pick-agents.js': ['ui/src/components/pick-agents.tsx'],
   'chat-pick.js': ['ui/src/components/picker.tsx'],
   'chat-pins.js': ['ui/src/components/chat/pins.tsx'],

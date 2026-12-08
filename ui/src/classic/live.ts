@@ -10,7 +10,6 @@ import { noticesAction, watchNotices } from '../parts/notices';
 import { initGroups } from '../components/groups';
 import { showUpdateCard, updateLater, updateShow, installUpdate, revealInstaller, updateWhenIdle, watchForUpdates, showSyncNote } from '../parts/update';
 import { maybeInstallGuide } from '../../../public/install-guide.js';
-import '../parts/palette';
 import { api } from '../lib/api';
 import { hhmm } from '../lib/chat';
 import { markdown } from '../lib/rich';

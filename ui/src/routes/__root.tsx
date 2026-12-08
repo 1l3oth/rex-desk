@@ -13,6 +13,7 @@ import { usePaneKeys } from '../classic/panes';
 import { TourGate } from '../classic/tour';
 import { StarCard } from '../components/star';
 import { OverlayHost } from '../components/overlay';
+import { Palette } from '../components/palette';
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Shell,
@@ -62,6 +63,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
       <TourGate />
       {document.documentElement.classList.contains('embed') ? null : <StarCard />}
       <OverlayHost />
+      <Palette />
       <div id="toast" role="status" aria-live="polite" className={toast ? `on${toast.bad ? ' bad' : ''}` : ''}>{toast?.text || ''}</div>
     </>
   );
