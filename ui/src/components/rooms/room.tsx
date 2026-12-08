@@ -29,7 +29,7 @@ import { RoomAgents, RoomSide } from './side';
 type Reply = { id: string; name: string; text: string } | null;
 const DOT: Record<string, string> = { busy: 'working', replying: 'working', waiting: 'warn', idle: 'good', offline: 'off' };
 const REPLY_ICON = <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 4L2 8l4 4M2 8h8a4 4 0 0 1 4 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-const MIC = '<svg class="vmic" viewBox="0 0 16 16" width="12" height="12" role="img"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
+const MIC = <svg className="vmic" viewBox="0 0 16 16" width="12" height="12" role="img"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.4" /><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>;
 const snippet = (text: string, size = 90) => { const plain = String(text || '').replace(/\s+/g, ' ').trim(); return plain.length > size ? `${plain.slice(0, size)}…` : plain; };
 const taskNumber = (task: any) => String(task.taskNumber || task.externalId || '');
 const say = (text: string, bad = false) => useUi.getState().say(text, bad);
@@ -123,7 +123,7 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
     if (message.from.type === 'human') return (
       <div key={message.id} data-msg={message.id} className="msg mine">
         <div className="avatar">{initials(t('You'))}</div>
-        <div className="bubble"><div className="who"><strong>{t('You')}</strong><span>{hhmm(message.at)}{shown !== message.text ? <> <span dangerouslySetInnerHTML={{ __html: MIC }} /></> : null}</span></div><div className="md">{quote(message)}{body}</div></div>
+        <div className="bubble"><div className="who"><strong>{t('You')}</strong><span>{hhmm(message.at)}{shown !== message.text ? <> <span>{MIC}</span></> : null}</span></div><div className="md">{quote(message)}{body}</div></div>
       </div>
     );
     const agent = message.from.type === 'agent', telegram = message.from.type === 'telegram';

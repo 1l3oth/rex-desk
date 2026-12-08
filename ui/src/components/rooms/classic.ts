@@ -68,22 +68,7 @@ export async function newRoomDialog(snap: Snapshot, opened: (id: string) => void
     } });
 }
 
-export function awayDialog(room: AnyRoom) {
-  const back = document.createElement('div'); back.className = 'dialog-back';
-  back.innerHTML = `<form class="dialog away-dialog"><h2>${t`Away mode`}</h2>
-    <p class="muted">${t`The agents in ${esc(room.name)} find unfinished tasks, try to finish them, and work together with each other while you are away. ${esc(room.members.some((member: any) => member.id === 'main') ? t('Rex Agent') : room.members[0]?.name || t('The first agent'))} leads: it checks in on a schedule and hands out the next step. Risky things (push, merge, deleting data, production, messages to other people) wait for you. Writing in the room ends it, and you get a "While you were away" summary.`}</p>
-    <label>${t`What should they work on? (optional)`}<textarea name="goal" rows="2" maxlength="600" placeholder="${t`Leave empty to let them find unfinished tasks. Or: finish the database move, then test the login`}"></textarea></label>
-    <div class="away-row"><label>${t`For`}<select name="hours"><option value="0">${t`Until I am back`}</option><option value="1">${t`1 hour`}</option><option value="3">${t`3 hours`}</option><option value="8" selected>${t`8 hours`}</option><option value="24">${t`24 hours`}</option></select></label>
-    <label>${t`Check in every`}<select name="every"><option value="auto" selected>${t`Auto: the lead decides`}</option><option value="10">${t`10 minutes`}</option><option value="30">${t`30 minutes`}</option><option value="60">${t`1 hour`}</option><option value="120">${t`2 hours`}</option></select></label></div>
-    <div class="row"><button class="btn primary">${t`Start away mode`}</button><button type="button" class="btn" data-close>${t`Cancel`}</button></div></form>`;
-  document.body.append(back); back.querySelector('textarea')!.focus();
-  back.addEventListener('click', event => { if (event.target === back || (event.target as Element).closest('[data-close]')) back.remove(); });
-  back.querySelector('form')!.addEventListener('submit', async event => {
-    event.preventDefault(); const data = Object.fromEntries(new FormData(event.target as HTMLFormElement)) as Record<string, string>;
-    try { await api(`/rooms/${room.id}/away`, { method: 'PUT', data: { on: true, goal: data.goal, hours: Number(data.hours), every: data.every === 'auto' ? 'auto' : Number(data.every) } }); back.remove(); say(t('Away mode is on. See you later.')); await refresh(); }
-    catch (error) { say((error as Error).message, true); }
-  });
-}
+export const awayDialog = (room: AnyRoom) => void import('./away').then(module => module.openAway(room));
 
 export const startedOn = (at: string) => new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: 'numeric' });
 export const awayUntil = (at: string) => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });

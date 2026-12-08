@@ -15,8 +15,6 @@ import { markdown } from '../lib/rich';
 import { queryClient } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { nav } from './open';
-import { EXP_ICON, FOLDER, SVG } from './icons';
-import { t } from '../lib/i18n';
 
 const viewOf = (): { type: string; id: string } => {
   const [path, query = ''] = location.hash.replace(/^#/, '').split('?'), parts = path.split('/').filter(Boolean).map(decodeURIComponent);
@@ -80,35 +78,4 @@ export function wireLive() {
   }, true);
   // AI accounts (the phone menu's AI usage, the profile menu's AI provider, the setup list) open the classic accounts dialog.
   document.addEventListener('click', event => { if (!(event.target as Element).closest?.('[data-action="accounts"]')) return; event.stopPropagation(); void import('./accounts').then(module => module.accountsDialog()); }, true);
-  // The phone list's More button: the classic sheet (public/chat.js m-more), item for item.
-  const iconAv = (name: string) => `<span class="av sm icon">${SVG[name]}</span>`;
-  document.addEventListener('click', event => {
-    const target = event.target as Element;
-    const sheet = target.closest?.('.dialog-back.m-more-sheet');
-    if (sheet) {
-      const open = target.closest?.<HTMLElement>('[data-open]'), action = target.closest?.<HTMLElement>('[data-action]')?.dataset.action;
-      if (open) live.open(open.dataset.open, open.dataset.id || '');
-      else if (action === 'new-room') live.open('room-new');
-      else if (action === 'spec-new') live.open('agent-new');
-      else if (action === 'sync') { live.toast(t('Syncing issues…')); void api('/sync', { method: 'POST', data: {} }).then(() => { live.toast(t('Issues synced.')); return live.refresh(); }).catch((error: Error) => live.toast(error.message, true)); }
-      if (target === sheet || target.closest('.m-sheet-close') || target.closest('.m-sheet-item')) sheet.remove();
-      return;
-    }
-    if (!target.closest?.('[data-action="m-more"]')) return;
-    event.stopPropagation();
-    const back = document.createElement('div'); back.className = 'dialog-back m-more-sheet';
-    const item = (attrs: string, icon: string, label: string) => `<button type="button" class="m-sheet-item" ${attrs}>${icon}<span>${label}</span></button>`;
-    back.innerHTML = `<div class="dialog m-sheet" role="dialog" aria-label="${t('More')}">
-    ${item('data-action="new-room"', iconAv('main'), t('New meeting room'))}
-    ${item('data-action="spec-new"', iconAv('person'), t('New agent'))}
-    ${item('data-action="group-new"', `<span class="av sm icon">${FOLDER}</span>`, t('New group'))}
-    ${item('data-action="accounts"', iconAv('usage'), t('AI usage'))}
-    ${item('data-open="devices" data-id=""', iconAv('devices'), t('Devices'))}
-    ${item('data-open="playbooks" data-id=""', iconAv('tasks'), t('Playbooks'))}
-    ${item('data-open="monitor" data-id=""', iconAv('monitor'), t('Memory'))}
-    ${item('data-open="exp" data-id=""', `<span class="av sm icon">${EXP_ICON}</span>`, t('Experimental'))}
-    ${item('data-action="sync"', iconAv('tasks'), t('Sync tasks now'))}
-    <button type="button" class="btn m-sheet-close">${t('Close')}</button></div>`;
-    document.body.append(back);
-  }, true);
 }

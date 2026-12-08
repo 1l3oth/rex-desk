@@ -4,7 +4,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { t } from '../lib/i18n';
 import { useSnapshot } from '../lib/query';
 import { PF_CHEV, PF_ICON } from './icons';
-import { Raw } from './av';
+
 import { startTour } from './tour';
 
 // The classic account row and its menu (public/chat.js profileFoot and profileMenu): picture, name, plan,
@@ -49,8 +49,8 @@ export function Profile() {
     await signOutPhone(api); await api('/auth/logout', { method: 'POST', data: {} }); location.href = '/signin';
   };
   const page = (tab = '') => { setOpen(false); void go({ to: '/$section', params: { section: 'settings' }, search: tab ? { tab } : {} }); };
-  const item = (run: () => void, icon: string, label: string, extra: React.ReactNode = null, _same = false) => (
-    <button type="button" className="pf-item" role="menuitem" onClick={run}><Raw html={icon} /><span className="pf-label">{label}</span>{extra}</button>
+  const item = (run: () => void, icon: React.ReactNode, label: string, extra: React.ReactNode = null, _same = false) => (
+    <button type="button" className="pf-item" role="menuitem" onClick={run}><span>{icon}</span><span className="pf-label">{label}</span>{extra}</button>
   );
   const seg = (value: string, label: string) => <button type="button" className={`pf-seg${pref === value ? ' on' : ''}`} role="menuitemradio" aria-checked={pref === value} onClick={() => { themeApi()?.set?.(value); setPref(value); }}>{label}</button>;
 
@@ -61,7 +61,7 @@ export function Profile() {
         <button type="button" className={`pf-rowver${updateNew ? ' new' : ''}`} onClick={() => page('about')} title={t('About Rex Desk: version, storage and what it holds')}>{version}</button>
       </div>
       <div className="pf-menu" id="pf-menu" role="menu" aria-label={t('Account and settings')} hidden={!open}>
-        <button type="button" className="pf-item pf-acct" role="menuitem" onClick={() => page('backup')}><PfAvatar who={who} image={image} extra="lg" /><span className="pf-meta"><b>{name}</b>{plan ? <small>{plan}</small> : null}</span><Raw html={PF_CHEV} /></button>
+        <button type="button" className="pf-item pf-acct" role="menuitem" onClick={() => page('backup')}><PfAvatar who={who} image={image} extra="lg" /><span className="pf-meta"><b>{name}</b>{plan ? <small>{plan}</small> : null}</span><span>{PF_CHEV}</span></button>
         <div className="pf-div" />
         {free ? item(() => page('backup'), PF_ICON.up, t('Upgrade plan'), null, false) : null}
         {item(() => { setOpen(false); void go({ to: '/$section', params: { section: 'person' } }); }, PF_ICON.sliders, t('Personalization'), null, false)}

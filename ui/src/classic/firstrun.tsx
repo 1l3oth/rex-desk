@@ -1,8 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { api } from '../lib/api';
 import { t } from '../lib/i18n';
-import { aiLogo } from '../../../public/ai-logos.js';
-import { Raw } from './av';
+import { AiLogo, hasAiLogo } from '../components/ai-logo';
 import { Tick, aiReady, loadTourAi, localReady, putConfig, sleep, snapConfig, type TourCtx } from './tour-ai';
 
 // The classic "Connect your AI" step of the first run (public/chat-firstrun.js), same markup and classes.
@@ -19,17 +18,13 @@ const ready = (s: any, ai: Ai) => ai.local ? localReady(s) : aiReady(s, ai.id);
 const setupJob = (s: any) => (s.ai?.local?.pulls || []).find((item: any) => item.setup) || null;
 
 function clip(step: string, ai?: Ai) {
-  const logo = ai ? aiLogo(ai.logo || ai.id, 18).replace('<svg ', '<svg x="51" y="17" ') : '';
-  const pictures: Record<string, string> = {
-    pick: `<rect x="8" y="22" width="34" height="40" rx="6" class="fr-l"/><rect x="47" y="22" width="34" height="40" rx="6" class="fr-l fr-pickme"/><rect x="86" y="22" width="34" height="40" rx="6" class="fr-l"/>
-      <circle cx="25" cy="36" r="6" class="fr-f"/><circle cx="64" cy="36" r="6" class="fr-f"/><circle cx="103" cy="36" r="6" class="fr-f"/>
-      <path d="M17 50h16M56 50h16M95 50h16" class="fr-l"/><path class="fr-cursor" d="M0 0l0 14 4-4 3 7 3-1-3-7 6 0z"/>`,
-    signin: `<rect x="10" y="6" width="108" height="72" rx="6" class="fr-l"/><path d="M10 16h108" class="fr-l"/><circle cx="17" cy="11" r="1.6" class="fr-dot"/><circle cx="23" cy="11" r="1.6" class="fr-dot"/><circle cx="29" cy="11" r="1.6" class="fr-dot"/>
-      <rect x="38" y="8.5" width="62" height="5" rx="2.5" class="fr-bar"/>${logo || '<circle cx="60" cy="26" r="7" class="fr-f"/>'}
-      <rect x="38" y="40" width="52" height="8" rx="3" class="fr-l"/><rect x="38" y="53" width="52" height="9" rx="3" class="fr-btn"/><path class="fr-cursor fr-cursor2" d="M0 0l0 14 4-4 3 7 3-1-3-7 6 0z"/>`,
-    done: '<circle cx="64" cy="42" r="26" class="fr-ok"/><path d="M52 42l8 8 16-16" class="fr-tick"/>',
+  const logo = ai && hasAiLogo(ai.logo || ai.id) ? <AiLogo id={ai.logo || ai.id} size={18} x={51} y={17} /> : <circle cx="60" cy="26" r="7" className="fr-f" />;
+  const pictures: Record<string, React.ReactNode> = {
+    pick: <><rect x="8" y="22" width="34" height="40" rx="6" className="fr-l" /><rect x="47" y="22" width="34" height="40" rx="6" className="fr-l fr-pickme" /><rect x="86" y="22" width="34" height="40" rx="6" className="fr-l" /> <circle cx="25" cy="36" r="6" className="fr-f" /><circle cx="64" cy="36" r="6" className="fr-f" /><circle cx="103" cy="36" r="6" className="fr-f" /> <path d="M17 50h16M56 50h16M95 50h16" className="fr-l" /><path className="fr-cursor" d="M0 0l0 14 4-4 3 7 3-1-3-7 6 0z" /></>,
+    signin: <><rect x="10" y="6" width="108" height="72" rx="6" className="fr-l" /><path d="M10 16h108" className="fr-l" /><circle cx="17" cy="11" r="1.6" className="fr-dot" /><circle cx="23" cy="11" r="1.6" className="fr-dot" /><circle cx="29" cy="11" r="1.6" className="fr-dot" /> <rect x="38" y="8.5" width="62" height="5" rx="2.5" className="fr-bar" />{logo} <rect x="38" y="40" width="52" height="8" rx="3" className="fr-l" /><rect x="38" y="53" width="52" height="9" rx="3" className="fr-btn" /><path className="fr-cursor fr-cursor2" d="M0 0l0 14 4-4 3 7 3-1-3-7 6 0z" /></>,
+    done: <><circle cx="64" cy="42" r="26" className="fr-ok" /><path d="M52 42l8 8 16-16" className="fr-tick" /></>,
   };
-  return <svg className={`fr-clip fr-clip-${step}`} viewBox="0 0 128 84" aria-hidden="true" dangerouslySetInnerHTML={{ __html: pictures[step] }} />;
+  return <svg className={`fr-clip fr-clip-${step}`} viewBox="0 0 128 84" aria-hidden="true">{pictures[step]}</svg>;
 }
 
 function cancel(fr: any) {
@@ -159,7 +154,7 @@ export function FirstRun({ c }: { c: TourCtx }) {
       {have ? <div className="fr-actions"><button type="button" className="btn primary" data-fr-pick={have.id} onClick={() => pick(have.id)}>{t`Continue with ${have.service}`}</button></div> : null}
       <div className="fr-cards">{AIS.map(item => {
         const on = s.ai?.loaded && ready(s, item);
-        return <button key={item.id} type="button" className="fr-card" data-fr-pick={item.id} onClick={() => pick(item.id)}><Raw className="fr-mark" html={aiLogo(item.logo || item.id, 26)} /><b>{item.label}</b><small>{on ? <span className="fr-good"><Tick />{t`Ready on this computer`}</span> : item.plan}</small></button>;
+        return <button key={item.id} type="button" className="fr-card" data-fr-pick={item.id} onClick={() => pick(item.id)}><span className="fr-mark"><AiLogo id={item.logo || item.id} size={26} /></span><b>{item.label}</b><small>{on ? <span className="fr-good"><Tick />{t`Ready on this computer`}</span> : item.plan}</small></button>;
       })}</div>
       <p className="fr-plans"><button type="button" className="linkish" onClick={() => { fr.plans = !fr.plans; c.draw(); }}>{t`Don't have one? See plans`}</button>{fr.plans ? <span>{AIS.map(item => <a key={item.id} href={item.plans} target="_blank" rel="noopener">{item.service}</a>)}</span> : null}</p>
     </>;

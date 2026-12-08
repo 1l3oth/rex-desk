@@ -5,7 +5,6 @@ import { useUi } from '../../lib/ui-store';
 import { OptionPickers, type ChatOptions, type OptionRun } from './options';
 import { MicButton, endDictation, openVoiceSettings, useHoldToTalk, useLiveText, useVoiceHint } from './voice';
 import { useNavigate } from '@tanstack/react-router';
-import { Raw } from '../../classic/av';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
@@ -37,10 +36,10 @@ function HandoffHint({ run }: { run?: { id: string; handoffHint?: string } | nul
 export type Upload = { name: string; path: string; error?: boolean };
 // The classic box's own drawings (public/chat-composer.js).
 const ICON = {
-  plus: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
-  up: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
-  file: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
-  help: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.2 9a2.8 2.8 0 0 1 5.4 1c0 1.8-2.6 2.2-2.6 4"/><path d="M12 17h.01"/></svg>',
+  plus: <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>,
+  up: <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>,
+  file: <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></svg>,
+  help: <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M9.2 9a2.8 2.8 0 0 1 5.4 1c0 1.8-2.6 2.2-2.6 4" /><path d="M12 17h.01" /></svg>,
 };
 export type Command = { name: string; hint: string; run: () => void | Promise<void>; mark?: string; /** Puts this text in the box instead of running. */ fill?: string };
 export type Tag = { name: string; hint?: string };
@@ -153,7 +152,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
         <div className="attach-chips" id="attach-chips">
           {files.map((file, index) => (
             <span key={`${file.name}:${index}`} className={`attach ${file.error ? 'bad' : ''}`}>
-              {file.path && IMAGE.test(file.path) ? <img className="thumb" src={uploadUrl(file.path)} alt="" /> : <Raw html={ICON.file} />}
+              {file.path && IMAGE.test(file.path) ? <img className="thumb" src={uploadUrl(file.path)} alt="" /> : <span>{ICON.file}</span>}
               <span className="nm">{file.name}</span>{file.path ? null : <span className="sp" />}
               <button type="button" aria-label={t('Remove')} onClick={() => setFiles(current => current.filter((_, at) => at !== index))}>×</button>
             </span>
@@ -161,7 +160,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
         </div>
         <div className="box2">
           <div id="menu">{menu.length ? <div className="menu" role="listbox">{menu.map((command, index) => <button key={command.name} type="button" role="option" className={index === pick ? 'on' : ''} onMouseDown={event => event.preventDefault()} onClick={() => pickMenu(command)}><strong>{command.mark ?? '/'}{command.name}</strong>{command.hint ? <small>{command.hint}</small> : null}</button>)}</div> : null}</div>
-          <button type="button" className="icon-btn" data-action="plus" aria-label={t('Add')} title={t('Add')} onClick={() => { setPick(0); setPlusOpen(!plusOpen); }} dangerouslySetInnerHTML={{ __html: ICON.plus }} />
+          <button type="button" className="icon-btn" data-action="plus" aria-label={t('Add')} title={t('Add')} onClick={() => { setPick(0); setPlusOpen(!plusOpen); }}>{ICON.plus}</button>
           <textarea ref={box} id="draft" rows={1} value={text} placeholder={hint || placeholder} disabled={disabled}
             onChange={event => { change(event.target.value); setCaret(event.target.selectionStart); }}
             onSelect={event => setCaret(event.currentTarget.selectionStart)}
@@ -176,10 +175,10 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); }
             }} />
           <MicButton onStart={live.onStart} onLive={live.onLive} onText={spoken} disabled={busy || disabled} />
-          <button type="button" className="send-btn" data-action="send" disabled={busy || disabled} onClick={() => void send()} aria-label={t('Send')} title={t('Send')} dangerouslySetInnerHTML={{ __html: ICON.up }} />
+          <button type="button" className="send-btn" data-action="send" disabled={busy || disabled} onClick={() => void send()} aria-label={t('Send')} title={t('Send')}>{ICON.up}</button>
           <input ref={picker} type="file" id="file-input" multiple hidden onChange={event => { if (event.target.files) void add(event.target.files); event.target.value = ''; }} />
         </div>
-        <div className="foot"><button type="button" className="icon-btn help-btn" onClick={() => { change('/'); box.current?.focus(); }} aria-label={t('Help')} title={t('See everything you can type here')} dangerouslySetInnerHTML={{ __html: ICON.help }} /><span className="hint">{t('Type / for commands · hold Space to talk')}{mentions ? t(' · @ to mention · # for a task') : ''}</span><span className="spacer" />{foot}
+        <div className="foot"><button type="button" className="icon-btn help-btn" onClick={() => { change('/'); box.current?.focus(); }} aria-label={t('Help')} title={t('See everything you can type here')}>{ICON.help}</button><span className="hint">{t('Type / for commands · hold Space to talk')}{mentions ? t(' · @ to mention · # for a task') : ''}</span><span className="spacer" />{foot}
           {options ? <OptionPickers chatKey={chatKey} run={run} options={options} disabled={disabled} /> : null}
           {ring}
         </div>

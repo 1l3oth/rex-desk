@@ -2,9 +2,8 @@
 import { api } from '../lib/api';
 import { t } from '../lib/i18n';
 import { queryClient, stateQuery } from '../lib/query';
-import { aiLogo } from '../../../public/ai-logos.js';
+import { AiLogo, hasAiLogo } from '../components/ai-logo';
 import { Skeleton } from '../components/chat/sidebits';
-import { Raw } from './av';
 
 // The classic "Choose your AI" step (public/chat-tour-ai.js), same markup and classes.
 export type TourCtx = {
@@ -13,7 +12,7 @@ export type TourCtx = {
 };
 
 export const Tick = () => <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m3 8.5 3.2 3L13 4.5" /></svg>;
-const CHIP = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>';
+const CHIP = <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" /><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" /></svg>;
 export const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 export const snapConfig = () => (queryClient.getQueryData(stateQuery.queryKey) as any)?.config || {};
@@ -113,7 +112,7 @@ export function AiList({ c }: { c: TourCtx }) {
       : <button type="button" className="btn small primary" onClick={() => login(ai.id)}>{status.missing ? t('Set up') : t('Sign in')}</button>;
     return (
       <li key={ai.id} className={`tai-row${picked ? ' on' : ''}`}>
-        <Raw className="tai-mark" html={aiLogo(ai.id === 'local' ? 'ollama' : ai.id, 24) || CHIP} />
+        <span className="tai-mark">{hasAiLogo(ai.id === 'local' ? 'ollama' : ai.id) ? <AiLogo id={ai.id === 'local' ? 'ollama' : ai.id} size={24} /> : CHIP}</span>
         <span className="tai-text"><b>{ai.name}{ai.best ? <span className="tai-best">{ai.best}</span> : null}</b><small>{ai.needs}</small>
           <small className={`tai-status${status.ready ? ' good' : status.failed ? ' bad' : ''}`}>{status.ready ? <Tick /> : null}{status.text}{picked ? '. Your agents use this one.' : ''}</small></span>
         <span className="tai-action">{action}</span>

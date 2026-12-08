@@ -35,18 +35,18 @@ export function toRows(items: (Item | Answered)[]): Row[] {
 }
 
 // The classic message (public/chat.js bubble): initials, name and time, the text, and Listen and Copy under a reply.
-const UNSEND_ICON = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const MIC = '<svg class="vmic" viewBox="0 0 16 16" width="12" height="12" role="img"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
+const UNSEND_ICON = <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+const MIC = <svg className="vmic" viewBox="0 0 16 16" width="12" height="12" role="img"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.4" /><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>;
 const initials = (name: string) => String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase() || '?';
 
 export function Bubble({ mine = false, name, time, html, voice = false, children, onUnsend, eventId, text }: { mine?: boolean; name: string; avatar?: string; time?: string; html?: string; voice?: boolean; children?: React.ReactNode; onUnsend?: () => void; eventId?: string; text?: string }) {
   return (
     <div className={`msg ${mine ? 'mine' : ''}`} data-event={eventId || undefined}>
-      {onUnsend ? <button type="button" className="unsend" onClick={onUnsend} title={t('Unsend')} aria-label={t('Unsend this message')} dangerouslySetInnerHTML={{ __html: UNSEND_ICON }} /> : null}
+      {onUnsend ? <button type="button" className="unsend" onClick={onUnsend} title={t('Unsend')} aria-label={t('Unsend this message')}>{UNSEND_ICON}</button> : null}
       <div className="avatar">{initials(name)}</div>
       <div className="bubble">
-        <div className="who"><strong>{name}</strong><span>{time}{voice ? <> <span aria-label={t('Sent by voice')} dangerouslySetInnerHTML={{ __html: MIC }} /></> : null}</span></div>
-        <div className="md">{html ? <span className="md-in" dangerouslySetInnerHTML={{ __html: html }} /> : null}{children}</div>
+        <div className="who"><strong>{name}</strong><span>{time}{voice ? <> <span aria-label={t('Sent by voice')}>{MIC}</span></> : null}</span></div>
+        <div className="md">{html ? <span className="md-in">{html}</span> : null}{children}</div>
         {mine ? null : <div className="msg-acts">{text !== undefined ? <><SpeakButton text={text} /><CopyButton /></> : null}</div>}
       </div>
     </div>
