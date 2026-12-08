@@ -2,12 +2,15 @@ import { Link, Outlet, createRootRouteWithContext, useRouterState } from '@tanst
 import type { QueryClient } from '@tanstack/react-query';
 import { useIsRestoring } from '@tanstack/react-query';
 import { Icon, Mark, type IconName } from '../components/icons';
-import { Avatar, ErrorView, NotFound, PageSkeleton } from '../components/views';
+import { ErrorView, NotFound, PageSkeleton } from '../components/views';
 import { t, language, setLanguage } from '../lib/i18n';
 import { useSnapshot } from '../lib/query';
 import { useUi } from '../lib/ui-store';
-import { agentLink } from '../lib/links';
-import { QuickSwitch, openSwitch, useSwitchKey } from '../components/switch';
+import { QuickSwitch, useSwitchKey } from '../components/switch';
+import { ChatList } from '../components/chatlist';
+
+// Pages that show the chat list beside them, like a messenger: the desk and every chat.
+const listed = (path: string) => path === '/' || path.startsWith('/chat') || path.startsWith('/rooms');
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Shell,
@@ -45,19 +48,15 @@ function SignedIn({ path, children }: { path: string; children?: React.ReactNode
   const dark = document.documentElement.dataset.theme === 'dark';
   useSwitchKey();
   return (
-    <div className="shell">
-      <aside className="side" aria-label={t('Rex Desk')}>
-        <Link to="/" className="brand"><Mark /><span>Rex Desk</span></Link>
-        <button type="button" className="side-search" onClick={openSwitch} title={t('Find an agent, chat or task')}><Icon name="search" /><span>{t('Search')}</span><kbd>Ctrl K</kbd></button>
-        <nav className="nav" aria-label={t('Pages')}>
-          {SECTIONS.map(item => <Link key={item.to} to={item.to} activeOptions={{ exact: item.to === '/' }}><Icon name={item.icon} />{item.label()}</Link>)}
-        </nav>
-        <SideAgents />
-        <div className="side-foot">
-          <button type="button" className="btn quiet" onClick={() => setLanguage(language() === 'km' ? 'en' : 'km')}>{language() === 'km' ? 'English' : 'ខ្មែរ'}</button>
-          <a className="btn quiet" href="/?classic=1" title={t('Opens in the classic look')}>{t('Classic look')} ↗</a>
-        </div>
-      </aside>
+    <div className={`shell${listed(path) ? ' with-list' : ''}`}>
+      <nav className="rail" aria-label={t('Pages')}>
+        <Link to="/" className="rail-brand" title="Rex Desk" aria-label="Rex Desk"><Mark /></Link>
+        {SECTIONS.map(item => <Link key={item.to} to={item.to} className="rail-btn" activeOptions={{ exact: item.to === '/' }} title={item.label()} aria-label={item.label()}><Icon name={item.icon} /><span>{item.label()}</span></Link>)}
+        <span className="rail-gap" />
+        <button type="button" className="rail-btn" onClick={() => setLanguage(language() === 'km' ? 'en' : 'km')} title={language() === 'km' ? 'English' : 'ខ្មែរ'}><b className="rail-lang">{language() === 'km' ? 'EN' : 'ខ្មែរ'}</b></button>
+        <a className="rail-btn" href="/?classic=1" title={t('Opens in the classic look')} aria-label={t('Classic look')}><b className="rail-lang">↗</b><span>{t('Classic')}</span></a>
+      </nav>
+      {listed(path) ? <ChatList /> : null}
       <div className="main">
         <header className="topbar" onMouseDown={dragWindow}>
           <h1>{titleFor(path)}</h1>
@@ -83,24 +82,6 @@ function SignedIn({ path, children }: { path: string; children?: React.ReactNode
   );
 }
 
-function SideAgents() {
-  const { data } = useSnapshot();
-  // Each agent once; its clones working on tasks sit nested under it, never as agents of their own.
-  const all = data?.specialists?.filter(agent => agent.kind !== 'main') || [];
-  const agents = all.filter(agent => !agent.shadowOf).slice(0, 12);
-  if (!agents.length) return null;
-  return (
-    <div className="side-agents">
-      <p className="side-label">{t('Agents')}</p>
-      {agents.map(agent => (
-        <div key={agent.id} className="side-agent-group">
-          <Link {...agentLink(agent)} className="side-agent"><Avatar agent={agent} size="sm" state={presence(agent.status?.state)} /><span className="row-title">{agent.name}</span></Link>
-          {all.filter(clone => clone.shadowOf === agent.id).map(clone => <Link key={clone.id} {...agentLink(clone)} className="side-agent side-clone" title={t('A copy working on its own task')}><span className={`presence-dot ${presence(clone.status?.state)}`} aria-hidden="true" /><span className="row-sub">{clone.status?.label ? t(clone.status.label) : t('Copy')}</span></Link>)}
-        </div>
-      ))}
-    </div>
-  );
-}
 
 // Inside the desktop app the window has no frame of its own: the top bar moves it, and on Windows it carries the window buttons.
 const shell = () => (window as unknown as { __REX_SHELL?: string }).__REX_SHELL || '';

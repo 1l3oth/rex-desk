@@ -1,0 +1,104 @@
+import { useMemo, useState } from 'react';
+import { Link, useRouterState } from '@tanstack/react-router';
+import { t, language } from '../lib/i18n';
+import { agentLink } from '../lib/links';
+import { useSnapshot } from '../lib/query';
+import type { Agent, RoomMessage } from '../lib/types';
+import { Avatar } from './views';
+import { openSwitch } from './switch';
+import '../styles/chatlist.css';
+
+// The chat list beside the page, like a messenger: every agent and group chat with its picture, live dot,
+// last line, time and unread count, newest first. The main agent stays pinned on top.
+const presence = (state?: string) => ({ replying: 'busy', busy: 'busy', waiting: 'waiting', offline: 'off' } as Record<string, string>)[state || ''] || '';
+const ago = (at?: string) => {
+  const time = Date.parse(at || ''); if (!time) return '';
+  const minutes = Math.round((Date.now() - time) / 60000);
+  if (minutes < 1) return t('now');
+  if (minutes < 60) return t`${minutes} min`;
+  if (minutes < 1440) return t`${Math.round(minutes / 60)} h`;
+  return new Date(time).toLocaleDateString(language() === 'km' ? 'km-KH' : 'en', { month: 'short', day: 'numeric' });
+};
+const oneLine = (text?: string) => String(text || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+
+type Row = { key: string; at: string; name: string; sub: string; typing: boolean; unread: number; agent: Pick<Agent, 'name' | 'avatar'> & { id?: string }; dot: string; link?: ReturnType<typeof agentLink>; href?: string; runId?: string; copies: number };
+
+export function ChatList() {
+  const { data: snap } = useSnapshot();
+  const path = useRouterState({ select: state => state.location.pathname });
+  const [filter, setFilter] = useState('');
+  const { main, rows } = useMemo(() => {
+    const unread = (key: string) => snap?.notices?.byKey?.[key] || 0;
+    const runs = new Map((snap?.runs || []).map(run => [run.id, run]));
+    const all = snap?.specialists || [];
+    const mainAgent = all.find(agent => agent.kind === 'main');
+    const mainRun = (snap?.runs || []).find(run => run.main);
+    const main: Row = {
+      key: 'main', at: mainRun?.updatedAt || '', name: mainAgent?.name || t('Rex Agent'), sub: mainAgent?.status?.label ? t(mainAgent.status.label) : t('Your helper for everything'),
+      typing: ['replying', 'busy'].includes(mainAgent?.status?.state || ''), unread: unread('main:'), agent: mainAgent || { name: t('Rex Agent') }, dot: presence(mainAgent?.status?.state), link: { to: '/chat' as const }, runId: mainRun?.id, copies: 0,
+    };
+    const rows: Row[] = all.filter(agent => agent.kind !== 'main' && !agent.shadowOf).map(agent => {
+      const run = agent.runId ? runs.get(agent.runId) : undefined, state = agent.status?.state || '';
+      return {
+        key: `a:${agent.id}`, at: run?.updatedAt || agent.updatedAt || '', name: agent.name,
+        sub: state === 'replying' ? t('Typing…') : [agent.status?.label ? t(agent.status.label) : t('Idle'), agent.projectSlug].filter(Boolean).join(' · '),
+        typing: state === 'replying', unread: agent.runId ? unread(`run:${agent.runId}`) : 0, agent, dot: presence(state), link: agentLink(agent), runId: agent.runId,
+        copies: all.filter(clone => clone.shadowOf === agent.id).length,
+      };
+    });
+    const last = new Map<string, RoomMessage>();
+    for (const message of snap?.messages || []) if (message.from?.type !== 'system') last.set(message.roomId, message);
+    for (const room of snap?.rooms || []) {
+      const said = last.get(room.id), working = room.members.some(member => member.state === 'replying' || member.state === 'busy');
+      const who = said ? (said.from?.type === 'human' ? t('You') : said.from?.name || all.find(agent => agent.id === said.from?.id)?.name || t('Agent')) : '';
+      rows.push({
+        key: `r:${room.id}`, at: said?.at || room.createdAt || '', name: room.name,
+        sub: working ? t('Someone is typing…') : said ? `${who}: ${oneLine(said.text)}` : room.endedAt ? t('Ended') : room.members.length === 1 ? t('1 agent') : t`${room.members.length} agents`,
+        typing: working, unread: unread(`room:${room.id}`), agent: { id: room.id, name: room.name }, dot: working ? 'busy' : '', href: `/?classic=1#/room/${encodeURIComponent(room.id)}`, copies: 0,
+      });
+    }
+    rows.sort((left, right) => right.at.localeCompare(left.at));
+    return { main, rows };
+  }, [snap]);
+
+  const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = words.length ? [main, ...rows].filter(row => words.every(word => `${row.name} ${row.sub}`.toLowerCase().includes(word))) : rows;
+  const current = /^\/chat\/(.+)$/.exec(path)?.[1] || (path === '/chat' ? 'main' : '');
+  const isOn = (row: Row) => row.key === 'main' ? current === 'main' : Boolean(row.runId && row.runId === current);
+
+  return (
+    <aside className="chats" aria-label={t('Chats')}>
+      <div className="chats-head">
+        <h2>{t('Chats')}</h2>
+        <button type="button" className="btn quiet icon" onClick={openSwitch} title={t('Find an agent, chat or task (Ctrl K)')} aria-label={t('Find an agent, chat or task')}>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7M17 15l3 3-3 3" /></svg>
+        </button>
+      </div>
+      <label className="chats-search">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg>
+        <input type="search" value={filter} onChange={event => setFilter(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') setFilter(''); }} placeholder={t('Search chats')} aria-label={t('Search chats')} />
+      </label>
+      <div className="chats-list">
+        {words.length ? null : <ChatRow row={main} on={isOn(main)} pinned />}
+        {shown.map(row => <ChatRow key={row.key} row={row} on={isOn(row)} />)}
+        {words.length && !shown.length ? <p className="chats-none">{t('No chat matches.')} <button type="button" className="link-btn" onClick={() => setFilter('')}>{t('Clear')}</button></p> : null}
+      </div>
+    </aside>
+  );
+}
+
+function ChatRow({ row, on, pinned = false }: { row: Row; on: boolean; pinned?: boolean }) {
+  const inner = (
+    <>
+      <Avatar agent={row.agent} state={row.dot} />
+      <span className="chat-row-text">
+        <span className="chat-row-top"><b>{row.name}</b>{row.href ? <span className="classic-mark" aria-hidden="true">↗</span> : null}<time>{ago(row.at)}</time></span>
+        <span className="chat-row-sub"><span className={row.typing ? 'typing' : ''}>{row.sub}</span>{row.copies ? <span className="copies" title={t('Copies working on their own tasks')}>+{row.copies}</span> : null}{row.unread ? <span className="unread">{row.unread > 99 ? '99+' : row.unread}</span> : null}</span>
+      </span>
+    </>
+  );
+  const cls = `chat-row${pinned ? ' pinned' : ''}${on ? ' on' : ''}${row.unread ? ' has-unread' : ''}`;
+  return row.href
+    ? <a className={cls} href={row.href} title={t('Opens in the classic look')}>{inner}</a>
+    : <Link className={cls} {...row.link!} aria-current={on ? 'page' : undefined}>{inner}</Link>;
+}

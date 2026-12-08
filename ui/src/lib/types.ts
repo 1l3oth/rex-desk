@@ -16,6 +16,8 @@ export type Agent = {
   runId?: string;
   handle?: string;
   move?: { state?: string };
+  projectSlug?: string;
+  updatedAt?: string;
 };
 
 export type Run = {
@@ -36,13 +38,20 @@ export type Run = {
   stuckStopped?: boolean;
   contextUsed?: number;
   contextWindow?: number;
+  updatedAt?: string;
 };
+
+export type Room = { id: string; name: string; members: { id?: string; state?: string }[]; endedAt?: string; createdAt?: string };
+export type RoomMessage = { roomId: string; text?: string; at?: string; from?: { type?: string; id?: string; name?: string } };
 
 export type Snapshot = {
   computer?: string;
   mainAgent?: Agent;
   specialists?: Agent[];
   runs?: Run[];
+  rooms?: Room[];
+  messages?: RoomMessage[];
+  notices?: { unread?: number; byKey?: Record<string, number> };
   tasks?: { id: string; title: string; status?: string; taskNumber?: string; externalId?: string }[];
   interactions?: Interaction[];
   account?: { email?: string; role?: string };
