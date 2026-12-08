@@ -16,11 +16,11 @@ const long = Array.from({ length: 2000 }, (_, index) => index % 2
   ? { kind: 'agent-text', uid: `u${index}`, text: `Reply number ${index}`, createdAt: at(2000 - index) }
   : { kind: 'human-message', text: `Question number ${index}`, createdAt: at(2000 - index), sequence: index + 1 });
 
-async function open(t, { messages, say }) {
+async function open(t, { messages, say, phone }) {
   const app = await createApp({ dataDirectory: temporary('new-look-chat'), port: 0, requireAccount: false, runnerFactory: () => ({ run: async () => ({}) }) });
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); await app.close(); });
-  const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
+  const page = await browser.newPage({ viewport: phone ? { width: 390, height: 800 } : { width: 1100, height: 760 } });
   await page.route('**/api/state', route => route.fulfill({ json: state }));
   await page.route('**/api/runs/*/messages*', messages);
   if (say) await page.route('**/api/runs/*/resume', say);
@@ -60,4 +60,18 @@ test('loading shows message outlines, and a failed load shows Try again', { skip
   fail = false;
   await page.getByRole('button', { name: 'Try again' }).click();
   await page.getByText('Back again').waitFor({ timeout: 20000 });
+});
+
+test('on a phone the details sheet closes with a tap outside it or Escape', { skip: !built && 'npm run build:ui first' }, async t => {
+  const page = await open(t, { phone: true, messages: route => route.fulfill({ json: [{ kind: 'agent-text', uid: 'a', text: 'Hello', createdAt: at(1) }] }) });
+  await page.getByText('Hello').waitFor({ timeout: 20000 });
+  assert.equal(await page.locator('.chat-side').count(), 0, 'closed by default on a phone');
+  await page.getByRole('button', { name: 'Details' }).click();
+  await page.locator('.chat-side').waitFor();
+  await page.mouse.click(195, 120);
+  await page.locator('.chat-side').waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Details' }).click();
+  await page.locator('.chat-side').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.chat-side').waitFor({ state: 'detached' });
 });

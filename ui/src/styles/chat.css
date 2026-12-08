@@ -155,6 +155,7 @@
 .skel-bubble.mine { justify-self: end; height: 44px; }
 
 /* The details panel: a right column on desktop, a sheet over the chat on a phone. */
+.side-scrim { display: none; }
 .chat.with-side { grid-template-columns: minmax(0, 1fr) var(--side-panel, 340px); }
 .chat > :not(.chat-side) { grid-column: 1; }
 .chat-side { grid-column: 2; grid-row: 1 / span 3; display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; border-left: 1px solid var(--line); background: var(--surface-2); }
@@ -204,7 +205,8 @@
 
 @media (max-width: 760px) {
   .chat.with-side { grid-template-columns: minmax(0, 1fr); }
-  .chat-side { position: fixed; inset: auto 0 calc(var(--tabbar) + env(safe-area-inset-bottom)) 0; z-index: 7; height: min(78dvh, 640px); border: 1px solid var(--line); border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: 0 0 0 100vmax var(--scrim); }
+  .chat-side { position: fixed; inset: auto 0 calc(var(--tabbar) + env(safe-area-inset-bottom)) 0; z-index: 7; height: min(78dvh, 640px); border: 1px solid var(--line); border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--shadow-lg); animation: rise var(--slow, .3s) var(--spring, ease) both; }
+  .side-scrim { display: block; position: fixed; inset: 0; z-index: 6; border: 0; padding: 0; background: var(--scrim); cursor: default; }
   .with-side .to-end { right: var(--space-4); }
   .chat { height: calc(100dvh - var(--topbar) - env(safe-area-inset-top) - var(--tabbar) - env(safe-area-inset-bottom)); }
   .chat-head { padding: var(--space-2) var(--space-4); }

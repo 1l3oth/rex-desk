@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toolLine } from '../../../../public/chat-activity.js';
 import { t, locale } from '../../lib/i18n';
 import { hhmm, kilo, provider, uploadUrl, type ChatEvent, type Step } from '../../lib/chat';
@@ -113,7 +113,15 @@ function About({ agent, run, name }: { agent?: Agent; run: Run; name: string }) 
 
 export function SidePanel({ tab, setTab, close, agent, run, name, events, shells }: { tab: SideTab; setTab: (tab: SideTab) => void; close: () => void; agent?: Agent; run: Run; name: string; events: ChatEvent[]; shells: Step[] }) {
   const pick = (next: SideTab) => { setTab(next); try { localStorage.setItem(TAB_KEY, next); } catch { /* storage blocked */ } };
+  // On a phone the panel is a sheet over the chat: Escape or a tap outside it closes it, like any sheet.
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && matchMedia('(max-width: 760px)').matches && !document.querySelector('dialog[open]')) close(); };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [close]);
   return (
+    <>
+    <button type="button" className="side-scrim" aria-label={t('Close')} tabIndex={-1} onClick={close} />
     <aside className="chat-side" aria-label={t('Chat details')}>
       <div className="side-top">
         <div className="side-tabs" role="tablist">
@@ -125,5 +133,6 @@ export function SidePanel({ tab, setTab, close, agent, run, name, events, shells
         {tab === 'about' ? <About agent={agent} run={run} name={name} /> : tab === 'terminal' ? <Terminal shells={shells} /> : <SharedView events={events} agentName={name} />}
       </div>
     </aside>
+    </>
   );
 }
