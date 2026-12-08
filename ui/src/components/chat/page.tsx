@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { api } from '../../lib/api';
@@ -12,8 +12,14 @@ import { useUi } from '../../lib/ui-store';
 import { Avatar, ErrorView } from '../views';
 import { Composer, type Command } from './composer';
 import { DecisionCard } from './decision';
-import { Bubble, RowView, toRows } from './items';
+import { Island } from './island';
+import { Bubble, PinChat, RowView, toRows } from './items';
+import { useChatOptions, type OptionRun } from './options';
+import { PinFloat, pinChatKey } from './pins';
+import { SetupChecklist, showSetup } from './setup';
 import { SidePanel, savedTab, type SideTab } from './side';
+import { Viewer } from './viewer';
+import { ReadAloudButton, VoiceMode, VoiceModeButton, openVoiceSettings, useReadAloud, useSpeakLive, useVoiceMode } from './voice';
 
 const SIDE_KEY = 'rex-chat-side';
 import '../../styles/chat.css';
@@ -50,6 +56,9 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const working = WORKING.includes(run.state);
   const events = useMemo(() => (Array.isArray(messages.data) ? messages.data : []) as ChatEvent[], [messages.data]);
   const interactions = useMemo(() => (snap.interactions || []).filter(item => item.runId === run.id), [snap.interactions, run.id]);
+  const options = useChatOptions(run.id, run as OptionRun);
+  const pinChat = agent ? pinChatKey('agent', agent.id) : null;
+  const go = useNavigate();
 
   const { rows, hasEarlier, shells } = useMemo(() => {
     const { items, hasEarlier } = transcript(events, showEarlier);
@@ -59,6 +68,10 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
     return { rows: toRows(all), hasEarlier, shells: items.filter((item): item is Step => item.role === 'tool' && (item.tool === 'Bash' || item.tool === 'PowerShell') && Boolean(item.id)) };
   }, [events, interactions, showEarlier]);
   const pending = interactions.filter(item => item.state === 'pending');
+  const replies = useMemo(() => rows.flatMap(row => row.kind === 'item' && row.item.role === 'agent' ? [{ id: row.item.uid || String(row.item.at), text: row.item.text }] : []), [rows]);
+  const voiceMode = useVoiceMode(run.id);
+  const reads = useReadAloud(run.id, replies, { ready: !(!messages.data && messages.isPending), writing: live });
+  useSpeakLive(run.id, run.id);
 
   // A sent message shows at once with its state, and goes once the saved copy is in the chat.
   // One for one, oldest first: "ok" sent twice waits for two saved copies, not one.
@@ -84,18 +97,21 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
 
   const refresh = useCallback(() => Promise.all([client.invalidateQueries({ queryKey: ['state'] }), client.invalidateQueries({ queryKey: ['messages', run.id] })]), [client, run.id]);
 
-  async function send(typed: string, files: string[]) {
-    const text = `${typed || t('See the attached files.')}${attachmentText(files)}`;
+  async function send(typed: string, files: string[], voice = false) {
+    if (options.localNeedsSetup) { say(t('Open Settings, Local AI, and press Set up: it installs Ollama and a starter model.'), true); return false; }
+    const text = `${typed || t('See the attached files.')}${attachmentText(files)}`, picked = options.payload();
     const away: Outgoing = { text, at: new Date().toISOString(), sent: false };
     setOutbox(current => [...current, away]);
     try {
-      if (WORKING.includes(run.state)) await api(`/runs/${run.id}/say`, { method: 'POST', data: { text } });
-      else await api(`/runs/${run.id}/resume`, { method: 'POST', data: { prompt: text } });
+      if (voice || WORKING.includes(run.state)) await api(`/runs/${run.id}/say`, { method: 'POST', data: { text, ...picked, ...(voice ? { voice: true } : {}) } });
+      else await api(`/runs/${run.id}/resume`, { method: 'POST', data: { prompt: text, ...picked } });
     } catch (error) { setOutbox(current => current.filter(item => item !== away)); throw error; }
     setOutbox(current => current.map(item => item === away ? { ...item, sent: true } : item));
+    options.sent();
     void refresh();
     return true;
   }
+  const loadOlder = async (step: number) => { const before = events.length; setLimit(current => Math.max(current, step)); const result = await client.fetchQuery(messagesQuery(run.id, step)); return Array.isArray(result) && result.length > before; };
   const stop = async () => { try { await api(`/runs/${run.id}/stop`, { method: 'POST', data: {} }); await refresh(); } catch (error) { say((error as Error).message, true); } };
   const fresh = (text: string, ok: string, done: string) => setConfirm({ text, ok, run: async () => { await api(`/runs/${run.id}/fresh`, { method: 'POST', data: {} }); say(done); await refresh(); } });
   const handoff = () => fresh(working ? t('Hand off now? The agent stops, and a new chat starts with your next message and reads a summary of this one.') : t('Hand off to a new chat? The agent starts fresh with your next message and reads a summary of this one.'), t('Hand off'), t('Handed off. Your next message starts a fresh chat.'));
@@ -107,6 +123,8 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
     { name: 'stop', hint: t('Stop the agent'), run: stop },
     { name: 'clear', hint: t('Fresh start: the agent gets a summary of this chat and starts again'), run: () => fresh(t('Clear this conversation? The agent starts fresh with your next message and reads a summary of what was said. The messages stay on screen.'), t('Clear'), t('Cleared. Your next message starts a fresh session.')) },
     ...(agent && agent.kind !== 'main' ? [{ name: 'loop', hint: t('Check its own tasks now and start on one'), run: async () => { await api(`/specialists/${agent.id}/loop`, { method: 'POST', data: {} }); say(t('Checking its tasks now.')); await refresh(); } }] : []),
+    ...(run.main ? [{ name: 'setup', hint: t('Show the setup checklist'), run: () => showSetup() }] : []),
+    { name: 'voice', hint: t('Voice engine and language'), run: () => openVoiceSettings() },
     { name: 'sync', hint: t('Get the newest tasks from your task app'), run: async () => { say(t('Syncing issues…')); await api('/sync', { method: 'POST', data: {} }); say(t('Issues synced.')); await refresh(); } },
   ];
 
@@ -140,6 +158,8 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
           <p className="muted">{live ? t('Working…') : run.state === 'waiting' ? t('Waiting for you') : agent?.status?.label ? t(agent.status.label) : provider(run.provider)}</p>
         </div>
         <div className="chat-actions">
+          <ReadAloudButton on={reads.on} onClick={reads.toggle} />
+          <VoiceModeButton on={voiceMode.on} onClick={() => voiceMode.toggle()} />
           <button type="button" className="btn small quiet" aria-pressed={side} onClick={() => toggleSide(!side)} title={t('Show or hide the details')}>{t('Details')}</button>
           {!run.external && !run.inApp ? <button type="button" className="btn small" onClick={handoff} title={t('The agent starts fresh and reads a summary of this chat.')}>{t('Hand off')}</button> : null}
           {live ? null : run.state === 'waiting' ? <button type="button" className="btn small danger" onClick={() => void stop()}>{t('Stop')}</button>
@@ -147,8 +167,10 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
         </div>
       </header>
 
+      <PinChat.Provider value={pinChat}>
       <div className="feed" ref={scroller} onScroll={onScroll} aria-busy={loading}>
         <div className="feed-inner" ref={content}>
+          {run.main ? <SetupChecklist onAsk={text => void send(text, [])} onSettings={() => void go({ to: '/$section', params: { section: 'settings' } })} onAction={action => void go(action === 'new-room' ? { to: '/$section', params: { section: 'rooms' } } : { to: '/$section', params: { section: 'settings' } })} /> : null}
           {events.length >= limit ? <div className="earlier"><button type="button" className="btn small quiet" onClick={() => setLimit(limit + 200)} disabled={messages.isFetching}>{messages.isFetching ? t('Loading…') : t('Load earlier messages')}</button></div> : null}
           {loading ? <FeedSkeleton /> : messages.isError && !events.length ? <ErrorView error={messages.error} reset={() => void messages.refetch()} />
             : !rows.length && !waiting.length ? <div className="chat-empty"><h3>{agent?.name || name}</h3><p className="muted">{t('Nothing recorded yet.')}</p></div> : null}
@@ -170,13 +192,18 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
           })}
           {pending.map(item => <DecisionCard key={item.id} item={item} runTitle={agent?.name || name} onDone={() => void refresh()} />)}
           {liveText ? <Bubble name={name} avatar={agent?.avatar} html={markdown(liveText)}><span className="caret" aria-hidden="true" /></Bubble>
-            : live && !loading && !messages.isError ? <div className="msg" aria-live="polite" aria-label={t`${name} is typing`}><Avatar agent={{ name, avatar: agent?.avatar }} /><div className="bubble typing"><span className="dots"><i /><i /><i /></span>{run.state === 'starting' ? <span className="muted">{t('Preparing…')}</span> : null}</div></div> : null}
+            : live && !loading && !messages.isError ? <div className="msg" aria-live="polite" aria-label={t`${name} is typing`}><Avatar agent={{ id: agent?.id, name, avatar: agent?.avatar }} /><div className="bubble typing"><span className="dots"><i /><i /><i /></span>{run.state === 'starting' ? <span className="muted">{t('Preparing…')}</span> : null}</div></div> : null}
         </div>
       </div>
+      </PinChat.Provider>
       {atEnd ? null : <button type="button" className="to-end btn" onClick={toEnd} aria-label={t('Go to the newest messages')}>{t('Newest')}</button>}
 
-      <Composer chatKey={run.id} placeholder={placeholder} working={live} commands={commands} onSend={send} onStop={() => void stop()} />
-      {side ? <SidePanel tab={sideTab} setTab={setSideTab} close={() => toggleSide(false)} agent={agent} run={run} name={name} events={events} shells={shells} /> : null}
+      <Composer chatKey={run.id} placeholder={placeholder} working={live} commands={commands} onSend={(text, files) => send(text, files)} onStop={() => void stop()} options={options} run={run as OptionRun} />
+      {side ? <SidePanel tab={sideTab} setTab={setSideTab} close={() => toggleSide(false)} agent={agent} run={run} name={name} events={events} shells={shells} pinChat={pinChat} loadOlder={loadOlder} /> : null}
+      {voiceMode.on ? <VoiceMode chatKey={run.id} runId={run.id} agentWriting={live} onSend={async text => { await send(text, [], true); }} onExit={() => voiceMode.toggle(true)} /> : null}
+      <PinFloat chat={pinChat} />
+      <Island voice={{ on: reads.on, talking: false, onPress: reads.toggle }} />
+      <Viewer />
       {confirm ? <ConfirmDialog confirm={confirm} close={() => setConfirm(null)} /> : null}
     </div>
   );
@@ -202,15 +229,20 @@ function Welcome({ snap }: { snap: Snapshot }) {
   const client = useQueryClient();
   const main = snap.specialists?.find(item => item.kind === 'main');
   const name = main?.name || t('Rex Agent');
+  const options = useChatOptions('main', null);
+  const say = useUi(state => state.say);
   const start = async (text: string, files: string[]) => {
-    await api('/main', { method: 'POST', data: { prompt: `${text || t('See the attached files.')}${attachmentText(files)}` } });
+    if (options.localNeedsSetup) { say(t('Open Settings, Local AI, and press Set up: it installs Ollama and a starter model.'), true); return false; }
+    await api('/main', { method: 'POST', data: { prompt: `${text || t('See the attached files.')}${attachmentText(files)}`, ...options.payload() } });
+    options.sent();
     await client.invalidateQueries({ queryKey: ['state'] });
     return true;
   };
   return (
     <div className="chat">
       <div className="feed"><div className="feed-inner"><div className="chat-empty"><h3>{t`Say hello to ${name}`}</h3><p className="muted">{t('It plans your day, answers questions and hands work to your other agents.')}</p></div></div></div>
-      <Composer chatKey="main" placeholder={t`Message ${name}…`} working={false} commands={[]} onSend={start} onStop={() => {}} />
+      <Composer chatKey="main" placeholder={t`Message ${name}…`} working={false} commands={[]} onSend={start} onStop={() => {}} options={options} />
+      <Viewer />
     </div>
   );
 }

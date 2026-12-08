@@ -1,10 +1,16 @@
-import { memo, useState } from 'react';
+import { createContext, memo, useContext, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { toolLine } from '../../../../public/chat-activity.js';
 import { t } from '../../lib/i18n';
 import { anyTokens, attachedFiles, clearedText, hhmm, tokenText, type Answered, type Item, type Step, type Sub } from '../../lib/chat';
 import { markdown } from '../../lib/rich';
 import { Avatar } from '../views';
+import { PinButton } from './pins';
+import { openFile, openImage } from './viewer';
+import { SpeakButton } from './voice';
+
+// The pin key of the chat on screen, so a picture or file in any message can be pinned.
+export const PinChat = createContext<string | null>(null);
 
 export type Row =
   | { key: string; kind: 'item'; item: Exclude<Item, Step> }
@@ -43,22 +49,24 @@ export function Bubble({ mine = false, name, avatar, time, html, voice = false, 
 
 function Files({ text }: { text: string }) {
   const { files } = attachedFiles(text);
+  const chat = useContext(PinChat);
   if (!files.length) return null;
+  const pictures = files.filter(file => file.picture).map(file => ({ src: file.url, alt: file.name }));
   return (
     <div className="att">
       {files.map(file => file.picture
-        ? <Thumb key={file.path} url={file.url} name={file.name} path={file.path} />
+        ? <span key={file.path} className="att-item"><Thumb url={file.url} name={file.name} path={file.path} list={pictures} />{chat ? <PinButton chat={chat} kind="media" item={{ url: file.url, path: file.path, name: file.name }} /> : null}</span>
         : file.video ? <video key={file.path} className="md-media" src={file.url} controls preload="metadata" aria-label={file.name} />
-        : <span key={file.path} className="att-card" title={file.path}><b>{file.name}</b><small>{(file.name.split('.').pop() || '').slice(0, 4).toUpperCase()}</small></span>)}
+        : <span key={file.path} className="att-item"><button type="button" className="att-card" title={file.path} onClick={() => void openFile(file.path)}><b>{file.name}</b><small>{(file.name.split('.').pop() || '').slice(0, 4).toUpperCase()}</small></button>{chat ? <PinButton chat={chat} kind="file" item={{ url: file.url, path: file.path, name: file.name }} /> : null}</span>)}
     </div>
   );
 }
 
 // A picture that no longer loads (moved or deleted) shows as a file card, never a broken image.
-function Thumb({ url, name, path }: { url: string; name: string; path: string }) {
+function Thumb({ url, name, path, list }: { url: string; name: string; path: string; list: { src: string; alt: string }[] }) {
   const [broken, setBroken] = useState(false);
-  if (broken) return <span className="att-card" title={path}><b>{name}</b><small>{t('Not found')}</small></span>;
-  return <a className="att-thumb" href={url} target="_blank" rel="noopener noreferrer" title={name}><img src={url} alt={name} loading="lazy" onError={() => setBroken(true)} /></a>;
+  if (broken) return <button type="button" className="att-card" title={path} onClick={() => void openFile(path)}><b>{name}</b><small>{t('Not found')}</small></button>;
+  return <button type="button" className="att-thumb" title={name} onClick={() => openImage(url, list)}><img src={url} alt={name} loading="lazy" onError={() => setBroken(true)} /></button>;
 }
 
 export function Steps({ steps, open: startOpen }: { steps: Step[]; open: boolean }) {
@@ -125,7 +133,7 @@ export const RowView = memo(function RowView({ row, agentName, agentAvatar, live
       return <Bubble mine name={t('You')} time={hhmm(item.at)} voice={item.voice} html={markdown(text)} onUnsend={item.sequence ? () => onUnsend(item.sequence!) : undefined}><Files text={item.text} /></Bubble>;
     }
     case 'agent':
-      return <Bubble name={agentName} avatar={agentAvatar} time={hhmm(item.at)} html={markdown(item.text)} eventId={item.uid}>{item.tokens ? <div className="tok" title={t('Tokens this reply used')}>{tokenText(item.tokens)}</div> : null}</Bubble>;
+      return <Bubble name={agentName} avatar={agentAvatar} time={hhmm(item.at)} html={markdown(item.text)} eventId={item.uid}><div className="reply-tools"><SpeakButton text={item.text} />{item.tokens ? <span className="tok" title={t('Tokens this reply used')}>{tokenText(item.tokens)}</span> : null}</div></Bubble>;
     case 'cleared':
       return <div className="divider"><span>{item.keep ? t`Fresh session · ${clearedText(item)}` : t`Chat cleared · ${clearedText(item)}`}{item.tokens ? ` · ${anyTokens(item.tokens)}` : ''}</span>{item.earlier ? <button type="button" className="btn small quiet" onClick={onShowEarlier}>{t('Show earlier messages')}</button> : null}</div>;
     case 'stuck':

@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '../../lib/i18n';
-import { uploadUrl } from '../../lib/chat';
+import { VOICE_NOTE, uploadUrl } from '../../lib/chat';
 import { useUi } from '../../lib/ui-store';
+import { OptionPickers, type ChatOptions, type OptionRun } from './options';
+import { MicButton, endDictation, useHoldToTalk, useLiveText, useVoiceHint } from './voice';
 
 export type Upload = { name: string; path: string; error?: boolean };
 export type Command = { name: string; hint: string; run: () => void | Promise<void> };
@@ -17,12 +19,13 @@ async function upload(file: File): Promise<Upload> {
   return { name: body.name || file.name, path: body.path };
 }
 
-export function Composer({ chatKey, placeholder, working, disabled = false, commands, onSend, onStop }: {
+export function Composer({ chatKey, placeholder, working, disabled = false, commands, onSend, onStop, options, run }: {
   chatKey: string; placeholder: string; working: boolean; disabled?: boolean; commands: Command[];
   onSend: (text: string, files: string[]) => Promise<boolean>; onStop: () => void;
+  options?: ChatOptions; run?: OptionRun | null;
 }) {
   const say = useUi(state => state.say);
-  const box = useRef<HTMLTextAreaElement>(null), picker = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null), picker = useRef<HTMLInputElement>(null), shell = useRef<HTMLDivElement>(null);
   const [text, setText] = useState(() => drafts.get(chatKey) || '');
   const [files, setFiles] = useState<Upload[]>([]);
   const [busy, setBusy] = useState(false);
@@ -33,7 +36,13 @@ export function Composer({ chatKey, placeholder, working, disabled = false, comm
 
   const slash = /^\/(\w*)$/.exec(text.trim());
   const matches = slash ? commands.filter(command => command.name.startsWith(slash[1].toLowerCase())) : [];
-  const change = (value: string) => { setText(value); drafts.set(chatKey, value); setPick(0); };
+  const change = (value: string) => { setText(value); drafts.set(chatKey, value); setPick(0); if (!value) dictated.current = false; };
+  // Dictated words land in the box; a dictated message tells the agent speech-to-text may have misheard.
+  const dictated = useRef(false);
+  const live = useLiveText(text, change);
+  const spoken = (words: string) => { live.onText(words); if (words) dictated.current = true; };
+  const hint = useVoiceHint();
+  useHoldToTalk({ enabled: !text && !files.length && !disabled && !matches.length, box, anchor: shell, onLive: live.onLive, onText: spoken });
 
   async function add(list: FileList | File[]) {
     for (const file of Array.from(list)) {
@@ -51,15 +60,16 @@ export function Composer({ chatKey, placeholder, working, disabled = false, comm
     const typed = text.trim(), ready = files.filter(file => file.path);
     if (!typed && !ready.length) return;
     if (files.some(file => !file.path)) { say(t('Wait for the upload to finish.'), true); return; }
+    endDictation(); live.reset();
     setBusy(true);
-    const sent = await onSend(typed, ready.map(file => file.path)).catch(error => { say((error as Error).message, true); return false; });
+    const sent = await onSend(typed + (typed && dictated.current ? VOICE_NOTE : ''), ready.map(file => file.path)).catch(error => { say((error as Error).message, true); return false; });
     setBusy(false);
     if (sent) { change(''); setFiles([]); }
     box.current?.focus();
   }
 
   return (
-    <div className="composer"
+    <div className="composer" ref={shell}
       onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
       onDrop={event => { if (!event.dataTransfer.files.length) return; event.preventDefault(); void add(event.dataTransfer.files); }}>
       {matches.length ? (
@@ -88,18 +98,22 @@ export function Composer({ chatKey, placeholder, working, disabled = false, comm
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7L10.2 17.2a1.7 1.7 0 0 1-2.4-2.4L15.5 7" /></svg>
         </button>
         <input ref={picker} type="file" multiple hidden onChange={event => { if (event.target.files) void add(event.target.files); event.target.value = ''; }} />
-        <textarea ref={box} id="draft" rows={1} value={text} placeholder={placeholder} disabled={disabled} aria-label={t('Message')}
+        <textarea ref={box} id="draft" rows={1} value={text} placeholder={hint || placeholder} disabled={disabled} aria-label={t('Message')}
           onChange={event => change(event.target.value)}
           onPaste={event => { const pasted = Array.from(event.clipboardData.files); if (pasted.length) { event.preventDefault(); void add(pasted); } }}
           onKeyDown={event => {
             if (matches.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); setPick(current => (current + (event.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length); return; }
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); }
           }} />
+        <MicButton onLive={live.onLive} onText={spoken} disabled={busy || disabled} />
         {working && !text.trim() && !files.length
           ? <button type="button" className="btn danger send" onClick={onStop}>{t('Stop')}</button>
           : <button type="button" className="btn primary send" disabled={busy || disabled || (!text.trim() && !files.length)} onClick={() => void send()}>{t('Send')}</button>}
       </div>
-      <p className="composer-hint">{t('Enter to send, Shift+Enter for a new line, / for commands')}</p>
+      <div className="composer-foot">
+        <p className="composer-hint">{t('Type / for commands · hold Space to talk')}</p>
+        {options ? <OptionPickers chatKey={chatKey} run={run} options={options} disabled={disabled} /> : null}
+      </div>
     </div>
   );
 }

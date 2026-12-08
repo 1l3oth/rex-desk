@@ -1,0 +1,90 @@
+/* Voice: the mic button, hold-to-talk pill, speak button, dialogs and the voice-mode orb. All classes start with vx-. */
+
+.vx-mic, .vx-icon, .vx-speak { display: inline-grid; place-items: center; flex: none; border: 0; background: transparent; color: var(--ink-3); cursor: pointer; transition: color var(--fast) var(--ease), background var(--fast) var(--ease), transform var(--normal) var(--spring); }
+.vx-mic { width: 36px; height: 36px; border-radius: var(--radius-full); }
+.vx-icon { width: 32px; height: 32px; border-radius: var(--radius); }
+.vx-speak { width: 26px; height: 26px; border-radius: var(--radius-sm); }
+.vx-mic:hover:not(:disabled), .vx-icon:hover, .vx-speak:hover { color: var(--ink); background: var(--surface-hover); }
+.vx-mic:focus-visible, .vx-icon:focus-visible, .vx-speak:focus-visible, .vx-btn:focus-visible, .vx-exit:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.vx-mic:disabled { opacity: 0.45; cursor: default; }
+.vx-mic:active:not(:disabled) { transform: scale(0.92); }
+.vx-mic.rec { color: var(--bad-ink); background: var(--bad); box-shadow: var(--shadow-sm); }
+.vx-mic.busy { color: var(--accent); background: var(--accent-soft); animation: vx-fade 1s ease-in-out infinite; }
+.vx-mic.ptt { animation: vx-pulse 1s ease-in-out infinite; }
+.vx-icon.on { color: var(--accent); background: var(--accent-soft); }
+.vx-speak.on { color: var(--accent); background: var(--accent-soft); }
+.vx-speak.loading { animation: vx-fade 0.9s ease-in-out infinite; }
+@keyframes vx-fade { 50% { opacity: 0.55; } }
+@keyframes vx-pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--bad) 22%, transparent); } }
+
+/* Hold Space: a pill above the composer says what to do. */
+.vx-ptt { position: fixed; left: 50%; z-index: 60; transform: translateX(-50%); padding: 7px 16px; border-radius: var(--radius-full); background: var(--bad); color: var(--bad-ink); font-size: var(--text-sm); font-weight: 600; box-shadow: var(--shadow); pointer-events: none; animation: vx-rise var(--slow) var(--spring); }
+@keyframes vx-rise { from { opacity: 0; transform: translate(-50%, 8px); } }
+
+/* Dialogs: confirm, notice and voice settings. */
+.vx-back { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: var(--space-4); background: var(--scrim); animation: vx-appear var(--normal) var(--ease); }
+.vx-dialog { width: min(440px, 100%); max-height: 90vh; overflow: auto; display: grid; gap: var(--space-3); padding: var(--space-5); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-lg); animation: vx-pop var(--slow) var(--spring); }
+.vx-dialog.wide { width: min(560px, 100%); }
+.vx-dialog h2 { margin: 0; font-size: var(--text-xl); }
+.vx-dialog h3 { margin: 0; font-size: var(--text-md); }
+@keyframes vx-appear { from { opacity: 0; } }
+@keyframes vx-pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+.vx-text { margin: 0; white-space: pre-line; line-height: var(--leading); }
+.vx-muted { margin: 0; color: var(--ink-3); font-size: var(--text-sm); line-height: var(--leading); }
+.vx-row { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.vx-btn { padding: 8px 14px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-sm); cursor: pointer; transition: background var(--fast) var(--ease), transform var(--normal) var(--spring); }
+.vx-btn:hover:not(:disabled) { background: var(--surface-hover); }
+.vx-btn:active:not(:disabled) { transform: scale(0.97); }
+.vx-btn:disabled { opacity: 0.5; cursor: default; }
+.vx-btn.small { padding: 4px 10px; }
+.vx-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.vx-btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, black); }
+.vx-btn.danger { color: var(--bad); border-color: var(--bad); }
+.vx-btn.primary.danger, .vx-btn.danger.primary { background: var(--bad); color: var(--bad-ink); }
+
+.vx-lang { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.vx-lang > span { color: var(--ink-3); font-size: var(--text-sm); margin-right: var(--space-1); }
+.vx-lang button { padding: 5px 14px; border: 1px solid var(--line); border-radius: var(--radius-full); background: var(--surface); color: var(--ink-2); font: inherit; font-size: var(--text-sm); cursor: pointer; transition: background var(--fast) var(--ease); }
+.vx-lang button.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.vx-lang button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.vx-guide { font-size: var(--text-sm); color: var(--ink-2); }
+.vx-guide summary { cursor: pointer; }
+.vx-guide ol { margin: var(--space-2) 0 0; padding-left: var(--space-5); display: grid; gap: var(--space-1); line-height: var(--leading); }
+.vx-engines { display: grid; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
+.vx-engines legend { padding: 0; margin-bottom: var(--space-2); font-weight: 600; font-size: var(--text-sm); }
+.vx-engines label { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease); }
+.vx-engines label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.vx-engines label.off { opacity: 0.7; cursor: default; }
+.vx-engines label span { display: grid; gap: 2px; }
+.vx-engines small { color: var(--ink-3); font-size: var(--text-xs); line-height: var(--leading); }
+.vx-key { display: grid; gap: var(--space-1); font-size: var(--text-sm); font-weight: 600; }
+.vx-key span { display: flex; gap: var(--space-2); font-weight: 400; }
+.vx-key input { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-sm); }
+.vx-compare { display: grid; gap: var(--space-2); justify-items: start; padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.vx-results { width: 100%; margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); }
+.vx-results li { display: grid; gap: var(--space-1); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); }
+.vx-results li div { display: flex; gap: var(--space-2); align-items: baseline; }
+.vx-results small { color: var(--ink-3); }
+.vx-results p { margin: 0; line-height: var(--leading); }
+.vx-results p.bad { color: var(--bad); }
+.vx-results .vx-btn { justify-self: start; }
+
+/* Voice mode: Rex's body fills the chat area. The orb is always dark, so these colours are fixed, not themed. */
+.vx-stage { position: absolute; inset: 0; z-index: 40; overflow: hidden; background: #05030c; animation: vx-appear 0.6s ease-out; }
+.vx-stage .orb-canvas { position: absolute; inset: 0; z-index: 0; display: block; width: 100%; height: 100%; }
+.vx-exit { position: absolute; top: 14px; right: 14px; z-index: 2; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: rgb(214 200 255 / 45%); cursor: pointer; transition: color var(--normal) var(--ease), background var(--normal) var(--ease); }
+.vx-exit:hover { color: #efe8ff; background: rgb(160 130 255 / 14%); }
+.vx-cue { position: absolute; z-index: 2; left: 50%; bottom: 6%; transform: translateX(-50%); display: flex; align-items: center; gap: 9px; padding: 9px 16px 9px 13px; border: 1px solid rgb(190 170 255 / 18%); border-radius: var(--radius-full); background: rgb(16 10 34 / 62%); backdrop-filter: blur(8px); color: rgb(214 202 255 / 62%); font-size: var(--text-md); font-weight: 500; line-height: 1; pointer-events: none; transition: color var(--slow) var(--ease), border-color var(--slow) var(--ease), background var(--slow) var(--ease), box-shadow var(--slow) var(--ease); }
+.vx-dot { width: 9px; height: 9px; border-radius: 50%; background: rgb(206 190 255 / 40%); transition: background var(--slow) var(--ease), transform 80ms linear; }
+.vx-cue[data-state='listening'] { color: #d9ffe8; border-color: rgb(74 222 128 / 55%); background: rgb(6 40 24 / 66%); box-shadow: 0 0 0 1px rgb(74 222 128 / 12%), 0 0 28px rgb(74 222 128 / 22%); }
+.vx-cue[data-state='listening'] .vx-dot { background: #4ade80; transform: scale(calc(1 + var(--level, 0) * 1.4)); box-shadow: 0 0 12px #4ade80; animation: vx-beat 1.4s ease-in-out infinite; }
+.vx-cue[data-state='speaking'] { color: #efe8ff; border-color: rgb(190 160 255 / 45%); }
+.vx-cue[data-state='speaking'] .vx-dot { background: #b9a2ff; }
+.vx-cue[data-state='thinking'] .vx-dot { background: #f5c46b; animation: vx-beat 0.9s ease-in-out infinite; }
+@keyframes vx-beat { 50% { opacity: 0.55; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .vx-mic, .vx-icon, .vx-speak, .vx-btn, .vx-stage, .vx-back, .vx-dialog, .vx-ptt, .vx-dot { animation: none !important; transition: none !important; }
+  .vx-mic:active:not(:disabled), .vx-btn:active:not(:disabled) { transform: none; }
+  .vx-ptt { transform: translateX(-50%); }
+}

@@ -4,10 +4,12 @@ import { t, locale } from '../../lib/i18n';
 import { hhmm, kilo, provider, uploadUrl, type ChatEvent, type Step } from '../../lib/chat';
 import type { Agent, Run } from '../../lib/types';
 import { Avatar } from '../views';
+import { PinButton, PinnedList, useChatPins } from './pins';
+import { openFile, openImage } from './viewer';
 
-export type SideTab = 'about' | 'terminal' | 'shared';
+export type SideTab = 'about' | 'terminal' | 'shared' | 'pinned';
 const TAB_KEY = 'rex-chat-side-tab';
-export const savedTab = (): SideTab => { try { const value = localStorage.getItem(TAB_KEY); return value === 'terminal' || value === 'shared' ? value : 'about'; } catch { return 'about'; } };
+export const savedTab = (): SideTab => { try { const value = localStorage.getItem(TAB_KEY); return value === 'terminal' || value === 'shared' || value === 'pinned' ? value : 'about'; } catch { return 'about'; } };
 
 // Shared pictures, files and links, found in what was said in this chat (the classic collectShared, without pins).
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i, VIDEO = /\.(mp4|webm|mov)$/i;
@@ -72,7 +74,7 @@ function Terminal({ shells }: { shells: Step[] }) {
   );
 }
 
-function SharedView({ events, agentName }: { events: ChatEvent[]; agentName: string }) {
+function SharedView({ events, agentName, pinChat }: { events: ChatEvent[]; agentName: string; pinChat?: string | null }) {
   const shared = useMemo(() => collectShared(events, agentName), [events, agentName]);
   const [tab, setTab] = useState<'media' | 'files' | 'links'>('media');
   const counts = { media: shared.media.length, files: shared.files.length, links: shared.links.length };
@@ -83,9 +85,9 @@ function SharedView({ events, agentName }: { events: ChatEvent[]; agentName: str
         <button type="button" aria-pressed={tab === 'files'} onClick={() => setTab('files')}>{t('Files')} {counts.files || ''}</button>
         <button type="button" aria-pressed={tab === 'links'} onClick={() => setTab('links')}>{t('Links')} {counts.links || ''}</button>
       </div>
-      {tab === 'media' ? (shared.media.length ? <div className="sh-grid">{shared.media.map(item => <a key={item.url} className="sh-thumb" href={item.url} target="_blank" rel="noopener noreferrer" title={`${item.name} · ${item.from} · ${when(item.at)}`}>{item.video ? <video src={item.url} preload="metadata" muted /> : <img src={item.url} alt={item.name} loading="lazy" />}</a>)}</div> : <p className="side-empty muted">{t('Pictures and videos shared in this chat show here.')}</p>)
-        : tab === 'files' ? (shared.files.length ? <ul className="sh-list">{shared.files.map(item => <li key={item.path || item.url}><span className="sh-kind" aria-hidden="true">{(item.name.split('.').pop() || '').slice(0, 4).toUpperCase()}</span><span className="sh-text"><b title={item.path || item.name}>{item.url ? <a href={item.url} target="_blank" rel="noopener noreferrer">{item.name}</a> : item.name}</b><small>{item.from} · {when(item.at)}</small></span></li>)}</ul> : <p className="side-empty muted">{t('Files shared in this chat show here.')}</p>)
-        : (shared.links.length ? <ul className="sh-list">{shared.links.map(item => <li key={item.url}><span className="sh-kind" aria-hidden="true">URL</span><span className="sh-text"><b><a href={item.url} target="_blank" rel="noopener noreferrer">{item.host}</a></b><small title={item.url}>{item.url}</small></span></li>)}</ul> : <p className="side-empty muted">{t('Links shared in this chat show here.')}</p>)}
+      {tab === 'media' ? (shared.media.length ? <div className="sh-grid">{shared.media.map(item => <span key={item.url} className="sh-cell"><button type="button" className="sh-thumb" title={`${item.name} · ${item.from} · ${when(item.at)}`} onClick={() => item.video ? void openFile(item.url) : openImage(item.url, shared.media.filter(entry => !entry.video).map(entry => ({ src: entry.url, alt: entry.name })))}>{item.video ? <video src={item.url} preload="metadata" muted /> : <img src={item.url} alt={item.name} loading="lazy" />}</button>{pinChat ? <PinButton chat={pinChat} kind="media" item={item} /> : null}</span>)}</div> : <p className="side-empty muted">{t('Pictures and videos shared in this chat show here.')}</p>)
+        : tab === 'files' ? (shared.files.length ? <ul className="sh-list">{shared.files.map(item => <li key={item.path || item.url}><span className="sh-kind" aria-hidden="true">{(item.name.split('.').pop() || '').slice(0, 4).toUpperCase()}</span><span className="sh-text"><b title={item.path || item.name}><button type="button" className="link-btn" onClick={() => void openFile(item.path || item.url)}>{item.name}</button></b><small>{item.from} · {when(item.at)}</small></span>{pinChat ? <PinButton chat={pinChat} kind="file" item={item} /> : null}</li>)}</ul> : <p className="side-empty muted">{t('Files shared in this chat show here.')}</p>)
+        : (shared.links.length ? <ul className="sh-list">{shared.links.map(item => <li key={item.url}><span className="sh-kind" aria-hidden="true">URL</span><span className="sh-text"><b><a href={item.url} target="_blank" rel="noopener noreferrer">{item.host}</a></b><small title={item.url}>{item.url}</small></span>{pinChat ? <PinButton chat={pinChat} kind="link" item={item} /> : null}</li>)}</ul> : <p className="side-empty muted">{t('Links shared in this chat show here.')}</p>)}
     </>
   );
 }
@@ -111,7 +113,8 @@ function About({ agent, run, name }: { agent?: Agent; run: Run; name: string }) 
   );
 }
 
-export function SidePanel({ tab, setTab, close, agent, run, name, events, shells }: { tab: SideTab; setTab: (tab: SideTab) => void; close: () => void; agent?: Agent; run: Run; name: string; events: ChatEvent[]; shells: Step[] }) {
+export function SidePanel({ tab, setTab, close, agent, run, name, events, shells, pinChat, loadOlder }: { tab: SideTab; setTab: (tab: SideTab) => void; close: () => void; agent?: Agent; run: Run; name: string; events: ChatEvent[]; shells: Step[]; pinChat?: string | null; loadOlder?: (step: number) => Promise<boolean> }) {
+  const pins = useChatPins(pinChat);
   const pick = (next: SideTab) => { setTab(next); try { localStorage.setItem(TAB_KEY, next); } catch { /* storage blocked */ } };
   // On a phone the panel is a sheet over the chat: Escape or a tap outside it closes it, like any sheet.
   useEffect(() => {
@@ -126,11 +129,12 @@ export function SidePanel({ tab, setTab, close, agent, run, name, events, shells
       <div className="side-top">
         <div className="side-tabs" role="tablist">
           {([['about', t('About')], ['terminal', shells.length ? t`Terminal ${shells.length}` : t('Terminal')], ['shared', t('Shared')]] as const).map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => pick(key)}>{label}</button>)}
+          {pinChat ? <button type="button" role="tab" data-pin-tab aria-selected={tab === 'pinned'} onClick={() => pick('pinned')}>{t('Pinned')} <span className="tcount">{pins.length || ''}</span></button> : null}
         </div>
         <button type="button" className="btn quiet icon" aria-label={t('Close')} title={t('Close')} onClick={close}>×</button>
       </div>
       <div className="side-body">
-        {tab === 'about' ? <About agent={agent} run={run} name={name} /> : tab === 'terminal' ? <Terminal shells={shells} /> : <SharedView events={events} agentName={name} />}
+        {tab === 'about' ? <About agent={agent} run={run} name={name} /> : tab === 'terminal' ? <Terminal shells={shells} /> : tab === 'pinned' && pinChat ? <PinnedList chat={pinChat} loadOlder={loadOlder} /> : <SharedView events={events} agentName={name} pinChat={pinChat} />}
       </div>
     </aside>
     </>
