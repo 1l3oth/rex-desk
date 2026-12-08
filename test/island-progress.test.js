@@ -1,3 +1,4 @@
+import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
@@ -83,8 +84,8 @@ test('progress() leaves out a queued run: the island shows only work that has re
 });
 
 test('the island reuses the one track in its pill and card, and opens that agent chat', () => {
-  const island = readFileSync(new URL('../public/chat-island.js', import.meta.url), 'utf8');
-  assert.match(island, /import \{ renderTrack \} from '\/chat-playbook\.js'/, 'reuses the one track component');
+  const island = source('chat-island.js');
+  assert.match(island, /import \{ renderTrack \} from '[./]*public\/chat-playbook\.js'/, 'reuses the one track component');
   assert.match(island, /function progPill\(ctx, prog\)/);
   assert.match(island, /function progCard\(ctx, prog\)/);
   assert.match(island, /data-prog-open="\$\{esc\(entry\.agentId \|\| ''\)\}"/, 'Open chat names the agent');
@@ -98,7 +99,7 @@ test('every live activity verb has a Khmer translation, so the activity line is 
 });
 
 test('the read-aloud speaker stays on the progress pill and card when reading aloud is on', () => {
-  const island = readFileSync(new URL('../public/chat-island.js', import.meta.url), 'utf8');
+  const island = source('chat-island.js');
   assert.match(island, /isl-prog-pill">\$\{avatar\}<div class="isl-prog-mini">\$\{track\}<\/div>\$\{more\}\$\{speaker\(ctx\)\}/, 'the speaker is on the progress pill');
   assert.match(island, /const voice = speaker\(ctx\);\s*\n\s*return `<div class="isl-body isl-prog">\$\{rows\}\$\{voice \? `<div class="isl-prog-voice">\$\{voice\}<\/div>` : ''\}/, 'and on the progress card');
   assert.match(island, /if \(!list\.length\) \{ state\.change = ''; if \(!state\.userOpen\) state\.open = false; \}/, 'an ask that ends folds the island unless the person opened it');

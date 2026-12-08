@@ -1,3 +1,4 @@
+import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../public/i18n.js'; // loaded before the stand-in page, so it keeps English and asks for nothing
@@ -71,10 +72,10 @@ test('Reply out loud is one switch for the whole app: on in one chat reads new r
 
 test('the read-aloud switch, its message and the island all use the one app-wide value', async () => {
   const { readFileSync } = await import('node:fs');
-  const read = file => readFileSync(new URL(`../public/${file}`, import.meta.url), 'utf8');
+  const read = file => source(file);
   const chat = read('chat.js'), km = JSON.parse(read('i18n/km.json'));
-  assert.match(chat, /readNewReplies\(draftKey\(\), ui\.loadedKey === draftKey\(\)\)/, 'reading starts after the open chat\'s messages are in');
-  assert.match(chat, /Replies from all your agents are read aloud, with the name for chats you are not looking at./);
+  assert.match(read('chat-voice'), /if \(!ready\) \{ heard\.delete\(chatKey\); return; \}/, 'reading starts after the open chat\'s messages are in');
+  assert.match(read('chat-voice'), /Replies from all your agents are read aloud, with the name for chats you are not looking at./);
   assert.ok(km['Replies from all your agents are read aloud, with the name for chats you are not looking at.']);
   assert.match(read('chat-island.js'), /readAloudOn\(ctx\.draftKey\(\)\)/);
 });
@@ -126,5 +127,5 @@ test('the notices watcher hands each new reply from another personal chat over o
   has("item.kind === 'reply' && ['run', 'main'].includes(item.target?.type) && item.key !== key && !looking.has(item.key) && !mutes.includes(item.key)", 'personal chats only, not the open one, not muted');
   has('[...unseen].reverse()', 'oldest first');
   has('readOtherReply({ name: who(item), text, quiet: () => voiceOnScreen() || Boolean(ctx.micBusy?.()) })', 'with its name, quiet over the mic and Voice mode');
-  assert.ok(readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8').includes('micBusy: () => voiceBusy()'));
+  assert.match(source('chat.js'), /micBusy: \(\) => /, 'the page tells the watcher when the mic is busy');
 });

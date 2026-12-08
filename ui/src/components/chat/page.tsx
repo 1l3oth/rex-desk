@@ -15,7 +15,6 @@ import { useUi } from '../../lib/ui-store';
 import { ErrorView } from '../views';
 import { Composer, type Command } from './composer';
 import { DecisionCard } from './decision';
-import { Island } from './island';
 import { AgentId, Bubble, PinChat, RowView, toRows } from './items';
 import { useChatOptions, type OptionRun } from './options';
 import { PinFloat, pinChatKey } from './pins';
@@ -205,7 +204,6 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
       </Stage>
       {voiceMode.on ? <VoiceMode chatKey={run.id} runId={run.id} agentWriting={live} onSend={async text => { await send(text, [], true); }} onExit={() => voiceMode.toggle(true)} /> : null}
       <PinFloat chat={pinChat} />
-      <Island voice={{ on: reads.on, talking: false, onPress: reads.toggle }} />
       <Viewer />
       {confirm ? <ConfirmDialog confirm={confirm} close={() => setConfirm(null)} /> : null}
     </AgentId.Provider></PinChat.Provider>

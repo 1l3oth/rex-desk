@@ -143,13 +143,15 @@ function Detail({ snap, entry, back }: { snap: Snapshot; entry: Entry; back: () 
 
 export function InboxPage() {
   const { snap } = useDesk();
-  const { group, setGroup, picked, set } = useTaskUi();
+  const { group, setGroup, picked, nyOpen, set } = useTaskUi();
   const [open, setOpen] = useState(false);
   const seen = useRef(new Set<string>());
   const entries = snap ? inboxEntries(snap) : [];
   const current = entries.find(entry => entry.id === picked) || entries[0];
   const currentId = current?.id || '';
   useEffect(() => { if (currentId && currentId !== picked) { set({ picked: currentId }); setOpen(false); } }, [currentId, picked, set]);
+  // The island's Open picks its ask and shows it, on a phone too, scrolled into view.
+  useEffect(() => { if (!nyOpen) return; set({ nyOpen: false }); setOpen(true); requestAnimationFrame(() => document.querySelector(`.ny-item[data-ny-pick="${CSS.escape(picked)}"]`)?.scrollIntoView({ block: 'nearest' })); }, [nyOpen, picked, set]);
   // A Telegram message counts as read once it is the one on show, not only when picked.
   useEffect(() => { const tg = current?.tg; if (!tg || tg.read || seen.current.has(tg.id)) return; seen.current.add(tg.id); void markRead(tg.id).catch(() => {}); }, [current?.tg]);
   if (!snap) return null;
@@ -169,7 +171,7 @@ export function InboxPage() {
             <div key={section.label || 'all'} className="md-in">
               {section.label ? <h3 className="ny-sec">{section.label}<span>{section.entries.length}</span></h3> : null}
               {section.entries.map(entry => (
-                <button key={entry.id} type="button" className={`ny-item${entry === current ? ' on' : ''}${entry.unread ? ' unread' : ''}`} aria-current={entry === current} onClick={() => pick(entry)}>
+                <button key={entry.id} type="button" data-ny-pick={entry.id} className={`ny-item${entry === current ? ' on' : ''}${entry.unread ? ' unread' : ''}`} aria-current={entry === current} onClick={() => pick(entry)}>
                   <Face snap={snap} entry={entry} size="sm" />
                   <span className="ny-item-body">
                     <span className="ny-item-top"><b>{entry.who.name}</b><span className="ny-when"><time dateTime={entry.at}>{ago(entry.at)}</time>{entry.unread ? <i className="ny-dot" aria-hidden="true" /> : null}</span></span>

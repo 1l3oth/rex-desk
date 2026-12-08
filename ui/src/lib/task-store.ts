@@ -19,6 +19,7 @@ type TaskUi = {
   syncing: string;
   group: Grouping;
   picked: string;
+  nyOpen: boolean;
   setView: (view: TaskView) => void;
   setFilters: (change: Partial<ListFilters>) => void;
   set: (change: Partial<Omit<TaskUi, 'setView' | 'setFilters' | 'set' | 'setGroup' | 'fold'>>) => void;
@@ -40,6 +41,7 @@ export const useTaskUi = create<TaskUi>(set => ({
   syncing: '',
   group: read('rex-ny-group', ['time', 'agent', 'project'], 'time') as Grouping,
   picked: '',
+  nyOpen: false,
   setView: view => { keep('rex-tasks-view', view); set({ view }); },
   setFilters: change => set(state => ({ filters: { ...state.filters, ...change } })),
   set: change => set(change),

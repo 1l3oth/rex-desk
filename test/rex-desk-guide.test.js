@@ -4,18 +4,18 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Reads the real Settings map from public/chat-settings.js and fails if the guide misses a page id.
+// Reads the real Settings map from the React Settings (ui/src/features/settings) and fails if the guide misses a page id.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const settings = readFileSync(path.join(root, 'public', 'chat-settings.js'), 'utf8');
+const settings = ['ctx.ts', 'dialog.tsx'].map(name => readFileSync(path.join(root, 'ui', 'src', 'features', 'settings', name), 'utf8')).join('\n');
 const guide = readFileSync(path.join(root, 'skills', 'rex-desk-guide', 'SKILL.md'), 'utf8');
 
 function settingsPageIds() {
   const ids = new Set();
-  const parts = /const PARTS = \{([^}]*)\};/.exec(settings);
-  assert.ok(parts, 'PARTS not found in chat-settings.js; update this test if the Settings map moved.');
+  const parts = /const PARTS: [^=]*= \{([^}]*)\};/.exec(settings);
+  assert.ok(parts, 'PARTS not found in ui/src/features/settings; update this test if the Settings map moved.');
   for (const match of parts[1].matchAll(/'([a-z]+)'/g)) ids.add(match[1]);
-  const sections = /const SECTIONS = \[([\s\S]*?)\];/.exec(settings);
-  assert.ok(sections, 'SECTIONS not found in chat-settings.js.');
+  const sections = /const SECTIONS[^\n]*= \[([\s\S]*?)\n\];/.exec(settings);
+  assert.ok(sections, 'SECTIONS not found in ui/src/features/settings.');
   for (const match of sections[1].matchAll(/\[\s*'([a-z]+)'/g)) ids.add(match[1]);
   return [...ids].sort();
 }

@@ -2,6 +2,7 @@
 // The classic app's shared helpers that are not a page of their own: notifications (the bell's list, pop-ups and sounds)
 // and agent groups (New group, a group's menu, Move to group on a right click or long press). They are the classic
 // modules, given a ctx that reads the desk from React's cache and opens pages through the React router.
+import { syncIsland, wireIsland } from './island';
 import { openFile } from '../components/files/window';
 import { wireCopy } from '../../../public/chat-copy.js';
 import { esc } from '../../../public/html.js';
@@ -37,6 +38,16 @@ export const live: any = {
   open: (type: string, id = '') => nav.open?.(type, id),
   openSettings: (section = '') => nav.open?.('settings', section),
   avatar: (args: any) => avatarHtml(live, args),
+  // What the classic island reads (public/chat.js ctx).
+  pending: (runId = '') => (ui.snap?.interactions || []).filter((item: any) => item.state === 'pending' && (!runId || item.runId === runId)),
+  runById: (id: string) => (ui.snap?.runs || []).find((run: any) => run.id === id),
+  draftKey: () => { const view = viewOf(); return `${view.type}:${view.id || ''}`; },
+  openChatFor: (agentId: string) => {
+    if (!agentId || agentId === 'main') return nav.open?.('main', '');
+    const agent = (ui.snap?.specialists || []).find((item: any) => item.id === agentId); if (!agent) return;
+    if (!agent.remote && agent.runId && (ui.snap?.runs || []).some((run: any) => run.id === agent.runId)) return nav.open?.('run', agent.runId);
+    return nav.open?.('specialist', agent.id);
+  },
   micBusy: () => Boolean(document.querySelector('.composer .mic.on, .voice-stage')),
 };
 
@@ -49,11 +60,12 @@ export function wireLive() {
   let first = true;
   const seen = () => {
     const snap: any = queryClient.getQueryData(['state']); if (!snap) return; ui.snap = { ...snap }; // a copy: a classic module that sets ui.snap.sidebar must not change the cached state in place, or the redraw sees no change
-    for (const step of [() => watchNotices(live), () => showUpdateCard(snap.update), () => showSyncNote(snap.cloudSync), () => { if (snap.update?.supported) watchForUpdates(live.api); }]) { try { step(); } catch (error) { console.error(error); } }
+    for (const step of [() => watchNotices(live), () => showUpdateCard(snap.update), () => showSyncNote(snap.cloudSync), () => { if (snap.update?.supported) watchForUpdates(live.api); }, () => syncIsland(live)]) { try { step(); } catch (error) { console.error(error); } }
     if (first) { first = false; maybeInstallGuide(); if (!embed) watchForStar(); }
   };
   queryClient.getQueryCache().subscribe(event => { if (event.query.queryKey[0] === 'state' && event.type === 'updated') seen(); });
   seen();
+  wireIsland(live); addEventListener('hashchange', () => syncIsland(live));
   initGroups(live);
   wireCopy(live.toast);
   // A file link anywhere (a reply, a task, a card) opens in the file window, as classic wireFiles did.
