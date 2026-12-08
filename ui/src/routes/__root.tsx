@@ -84,14 +84,15 @@ function WinMiddle({ mac }: { mac: boolean }) {
     <button type="button" className="win-bell tile" data-action="nt-panel" aria-label={t('Notifications')} title={t('Notifications')}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></svg><b hidden={!unread}>{unread > 99 ? '99+' : unread}</b></button>
   </>;
 }
-function WinBar() {
+// bare: the sign-in page's bar, with no desk to read (the classic win-bar.js default middle).
+export function WinBar({ bare = false }: { bare?: boolean }) {
   const kind = (document.documentElement.classList.contains('embed') ? '' : shell());
   if (kind !== 'windows' && kind !== 'macos') return null;
   document.documentElement.classList.add('has-win-bar', `shell-${kind}`);
   return (
     <div className={`win-bar ${kind}`} role="toolbar" aria-label={t('Window')} onMouseDown={dragWindow} onDoubleClick={event => { if (!(event.target as Element).closest('button')) askWindow('maximize'); }}>
       <span className="win-brand"><img src="/favicon.svg" alt="" width="20" height="20" /><b>{t('Rex Desk')}</b></span><span className="win-fill" />
-      <WinMiddle mac={kind === 'macos'} />
+      {bare ? null : <WinMiddle mac={kind === 'macos'} />}
       {kind === 'windows' ? <>
         <button type="button" className="win-btn" onClick={() => askWindow('minimize')} aria-label={t('Minimize')} title={t('Minimize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 6.5h8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
         <button type="button" className="win-btn" onClick={() => askWindow('maximize')} aria-label={t('Maximize or restore')} title={t('Maximize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.8" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg></button>

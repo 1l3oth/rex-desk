@@ -147,7 +147,7 @@ test('every sign-out on a phone goes through signOutPhone first', async () => {
   assert.match(api, /module\.signOutPhone\(null\)\)\.catch\(\(\) => \{\}\); location\.hash = '#\/signin';/, 'an ended sign-in too');
   assert.match(settings, /await signOutPhone\(api\); await api\('\/auth\/logout'/);
   assert.match(settings, /const phone = await signOutPhone\(api\);\s*await api\('\/database\/account-signout'/);
-  const signin = await readFile(new URL('../public/chat-signin.js', import.meta.url), 'utf8');
+  const signin = await readFile(new URL('../ui/src/routes/signin.tsx', import.meta.url), 'utf8');
   assert.match(signin, /sessionStorage\.getItem\('rex-signout-note'\)/);
 });
 
