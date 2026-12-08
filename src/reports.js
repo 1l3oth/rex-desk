@@ -14,7 +14,6 @@ const WORD = { done: 'Done', failed: 'Failed', limit: 'Stopped on a usage limit'
 const clock = at => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
 export class Reports {
-  // quietMs: how long a burst waits for the next note; maxMs: the longest the first note of a burst waits.
   constructor(desk, { quietMs = 4000, maxMs = 15000 } = {}) {
     Object.assign(this, { desk, quietMs, maxMs, queue: [], timer: null, firstAt: 0, started: false, limited: new Set(), board: new Map(), runs: new Map(), noted: new Map() });
   }
@@ -25,7 +24,7 @@ export class Reports {
     for (const task of this.store.list('team-task')) if (!this.store.get('report-state', `team:${task.id}`) && !OPEN.has(task.state)) this.remember(`team:${task.id}`, this.outcome(task) || task.state, { quiet: true });
     for (const task of this.store.list('task')) if (task.local) this.board.set(task.id, task.status);
     for (const run of this.store.list('run')) { this.runs.set(run.id, run.state); if (run.resumeAt) this.limited.add(run.id); }
-    this.listener = event => { try { this.onChange(event); } catch { /* a report never breaks the app */ } };
+    this.listener = event => { try { this.onChange(event); } catch {} };
     this.store.on('change', this.listener);
     return this;
   }
@@ -40,7 +39,6 @@ export class Reports {
   remember(key, state, extra = {}) { this.store.put('report-state', key, { id: key, state, at: now(), ...extra }); }
 
   askOf(runId, since = '') { return runId ? this.store.list('interaction').find(item => item.runId === runId && item.state === 'pending' && String(item.createdAt || '') >= String(since || '')) || null : null; }
-  // '' while it is going; else how it ended. A turn that ended on a question to the person is waiting, not done.
   outcome(task) {
     if (task.state === 'done') return this.askOf(task.runId, task.startedAt) ? '' : 'done';
     return FAILED.has(task.state) ? 'failed' : task.state === 'canceled' ? 'canceled' : '';
@@ -88,7 +86,6 @@ export class Reports {
     const before = this.runs.get(run.id); this.runs.set(run.id, run.state);
     if (run.resumeAt && !this.limited.has(run.id)) {
       this.limited.add(run.id);
-      // Only the first wait is told: a retry that hits the limit again is the same stop (limitTries counts them).
       const work = (Number(run.limitTries) || 1) <= 1 ? this.workOf(run.id) : null;
       if (work) this.add({ ...work, state: 'limit', runId: run.id, line: `It carries on by itself at ${clock(run.resumeAt)}.`, until: run.resumeAt });
     } else if (!run.resumeAt) this.limited.delete(run.id);
@@ -98,7 +95,6 @@ export class Reports {
     }
   }
 
-  // The person's own changes are not told back to them; a team handoff's task is told by the handoff.
   boardChanged(task) {
     if (!task?.local) return;
     const before = this.board.get(task.id); this.board.set(task.id, task.status);
@@ -116,7 +112,6 @@ export class Reports {
     this.add({ state, title: task.title, agentId, agent: this.desk.team.nameOf(agentId), managerId: this.managerOf(task, agentId), taskId: task.id, runId, line });
   }
 
-  // True when a "replied"/"stopped" note would only repeat a report, or is a manager's team session.
   covers(run) {
     if (run.teamOf && run.state !== 'failed') return true;
     const noted = this.noted.get(run.id);

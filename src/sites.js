@@ -1,4 +1,3 @@
-// Host lists mirror Flow's getServerModeByHost, so production means what the product itself calls production.
 const testHosts = ['develop.flow.team', 'staging.flow.team', 'release.flow.team', 'hotfix.flow.team',
   'develop.morningmate.com', 'staging.morningmate.com', 'release.morningmate.com', 'hotfix.morningmate.com',
   'morningmate.info', 'flowdev.info', 'flowteam.info', 'flowtest.info'];
@@ -14,7 +13,6 @@ export function siteEnvironment(address) {
   if (testHosts.some(name => host === name || host.endsWith(`.${name}`))) return { ...site, environment: 'test' };
   const label = (match ? host.slice(0, Math.max(0, host.length - match[0].length - 1)) : host).split('.')[0];
   if (testLabel.test(label)) return { ...site, environment: 'test' };
-  // A customer's own subdomain such as seco.flow.team is still the live service holding that customer's real data.
   return { ...site, environment: match ? 'production' : 'unknown' };
 }
 export function accountForSite(accounts, address) {
@@ -24,9 +22,7 @@ export function accountForSite(accounts, address) {
   return (accounts || []).find(account => matches(account.site))
     || (accounts || []).find(account => !String(account.site || '').trim()) || null;
 }
-// Only a status that says the fix shipped puts it on production; "Development Completed" means it is on a test server.
 export const releasedToProduction = status => /releas|deploy|shipped|live|production|배포|출시|운영/i.test(String(status || ''));
-// A QA check tries development first (the saved test account lives there); a server that does not load is skipped.
 const environments = {
   Flow: [['development', 'https://flowdev.info'], ['development', 'https://develop.flow.team'], ['staging', 'https://staging.flow.team'],
     ['release', 'https://release.flow.team'], ['hotfix', 'https://hotfix.flow.team'], ['production', 'https://flow.team']],

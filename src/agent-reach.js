@@ -89,7 +89,6 @@ export class AgentReach {
     }
     const target = /^https?:/i.test(String(values.target || '')) ? (() => { try { return new URL(String(values.target)); } catch { return null; } })() : null;
     if (target && privateHost(target.hostname)) return { failed: true, result: 'Pages on this computer or its local network are blocked for agents.' };
-    // Sites that would need a sign-in are read from their public pages only: never the person's Chrome cookies.
     if (tool.publicOnly) args.push('--backend', 'public-web');
     const got = await this.ensure(runId); if (got.off) return { off: true, note: got.off };
     const done = await this.run(got.exe, args, { env: this.env(), cwd: this.home(), timeout: 3 * 60000 });

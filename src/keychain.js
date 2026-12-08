@@ -9,7 +9,6 @@ const NOT_FOUND = 44; // errSecItemNotFound: the item is gone (a reset or cleane
 
 export function createKeychain({ exec = (command, args) => run(command, args, { timeout: 20000 }) } = {}) {
   const account = id => `vault-key:${id}`;
-  // A missing item is marked, so the caller can tell "forget it" from "locked or busy: try again later".
   const failed = error => Object.assign(error, { missing: error?.code === NOT_FOUND });
   return {
     async set(id, data) {

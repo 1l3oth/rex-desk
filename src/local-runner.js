@@ -1,4 +1,3 @@
-// Light mode: Claude Code's ~24,000 tokens of instructions swamp a small local model, so it is driven directly with a short prompt.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
@@ -7,7 +6,6 @@ export const LIGHT_TOOLS = ['desk_specialists', 'desk_memory', 'desk_memory_note
   'desk_find', 'desk_run'];
 const ROUNDS = 6, CONTEXT = 12288;
 
-// desk_find searches skills only, desk_run loads only "skill:...".
 export function lightCall(name, args) {
   if (name === 'desk_find') return { args: { ...(args || {}), kind: 'skill' } };
   if (name === 'desk_run' && !String(args?.use || '').startsWith('skill:')) return { refused: 'Only skills can be loaded here (use "skill:name"). Other tools need an agent on Claude Code, Codex or Gemini.' };
@@ -15,7 +13,6 @@ export function lightCall(name, args) {
 }
 
 export class LocalRunner {
-  // options: run, model, local { server, model }, system, history, mcpUrl, token, event(kind, data), inbox(), signal.
   constructor(options) { Object.assign(this, options); this.event ||= () => {}; this.controller = new AbortController(); }
   async interrupt() { this.controller.abort(); }
   close() { this.controller.abort(); }
@@ -29,7 +26,6 @@ export class LocalRunner {
     const list = tools.filter(tool => LIGHT_TOOLS.includes(tool.name)).map(tool => ({ type: 'function', function: { name: tool.name, description: String(tool.description || '').slice(0, 600), parameters: tool.inputSchema || { type: 'object', properties: {} } } }));
     const call = async (name, args) => {
       if (!LIGHT_TOOLS.includes(name)) return `There is no tool called ${name}.`;
-      // A small model reads room and tracker text anyone may write, so through the toolbox it may only find and load skills.
       const guarded = lightCall(name, args);
       if (guarded.refused) return guarded.refused;
       args = guarded.args;
@@ -41,8 +37,6 @@ export class LocalRunner {
 
   async start(prompt) {
     const signal = AbortSignal.any ? AbortSignal.any([this.controller.signal, ...(this.signal ? [this.signal] : [])]) : this.controller.signal;
-    // A resumed turn wraps the person's message in long instructions a small model takes for the question: send the message alone.
-    // newMessage is handed over directly so a silent turn (a scheduled message) is not answered with the earlier chat message.
     const text = String(prompt || '').trim(), mine = String(this.lastPersonMessage || '').trim(), fresh = String(this.newMessage || '').trim();
     const input = fresh || (mine && text.includes(mine) ? mine : text.length <= 6000 ? text : (mine || text.slice(-2000)));
     const messages = [{ role: 'system', content: this.system }, ...(this.history || []),
@@ -107,7 +101,6 @@ export class LocalRunner {
       toolCalls: rawCalls.map(call => ({ id: call.id, name: call.function?.name, args: safeJson(call.function?.arguments) })) };
   }
 }
-// Earlier tries at the question asked now are dropped: a small model with tools repeats its old reply word for word.
 export function withoutRepeats(history, question) {
   const words = text => new Set(String(text).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
   const same = (left, right) => { const [small, large] = [words(left), words(right)].sort((a, b) => a.size - b.size); return small.size > 0 && [...small].filter(word => large.has(word)).length / small.size >= 0.8; };
@@ -120,7 +113,6 @@ export function withoutRepeats(history, question) {
 }
 const safeJson = text => { try { return typeof text === 'string' ? JSON.parse(text || '{}') : text || {}; } catch { return {}; } };
 
-// report: the turn carries a code-made report; a small model answers from given facts far more reliably than it looks them up.
 export function lightSystem({ name, about = '', person = '', voice = false, report = '', lean = '' }) {
   return [
     `You are ${name}, an assistant inside Rex Desk, running on a model on the person's own computer.${about ? ` ${about}` : ''}`,

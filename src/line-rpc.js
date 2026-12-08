@@ -14,7 +14,6 @@ export class LineRpcClient {
   listen(child) {
     this.child = child;
     child.stdin.on('error', error => { if (!this.closed) this.fail(error); });
-    // stderr may contain account or MCP details; errors shown to the person come from protocol responses.
     child.stderr.resume();
     this.lines = createInterface({ input: child.stdout });
     this.lines.on('line', line => {
@@ -36,7 +35,6 @@ export class LineRpcClient {
   }
   send(message) { if (this.closed) throw new Error(`${this.label} connection closed.`); this.child.stdin.write(`${JSON.stringify(message)}\n`); }
   notify(method, params = {}) { try { this.send({ ...this.envelope, method, params }); } catch {} }
-  // timeoutMs 0: no time limit (a prompt turn runs for as long as the agent works).
   request(method, params = {}, timeoutMs = this.timeoutMs) {
     return new Promise((resolve, reject) => {
       const id = ++this.nextId;

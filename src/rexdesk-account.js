@@ -3,12 +3,10 @@ import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
-// The service key expires after about 30 days, so the encrypted sign-in is kept to ask for a fresh key in time.
 export const ACCOUNT_API = (process.env.REX_DESK_API || 'https://api.rexdesk.dev').replace(/\/$/, '');
 const DONE_PAGE = '<!doctype html><meta charset="utf-8"><title>Rex Desk</title><body style="font:18px system-ui;padding:40px;background:#16181d;color:#e6e8eb">Signed in. You can close this tab and go back to Rex Desk.</body>';
 const BAD_PAGE = '<!doctype html><meta charset="utf-8"><body style="font:18px system-ui;padding:40px">This sign-in is not the one Rex Desk is waiting for. Start it again from Rex Desk.</body>';
 
-// One call to the Rex Desk account service: JSON in and out, a 20 s limit, plain errors (status and code kept).
 export async function callAccountApi(fetcher, base, method, pathname, { token, body } = {}) {
   let response;
   try {
@@ -20,7 +18,6 @@ export async function callAccountApi(fetcher, base, method, pathname, { token, b
   return data;
 }
 
-// The code is worthless without the verifier, which leaves this computer only to trade the code for the sign-in.
 export function accountSignIn({ timeoutMs = 270000, base = ACCOUNT_API, fetcher = fetch, provider = '' } = {}) {
   const state = randomBytes(16).toString('hex'), verifier = randomBytes(32).toString('base64url');
   const challenge = createHash('sha256').update(verifier).digest('base64url');
@@ -38,7 +35,6 @@ export function accountSignIn({ timeoutMs = 270000, base = ACCOUNT_API, fetcher 
     server.once('error', reject);
     server.listen(0, '127.0.0.1', () => {
       const url = `${base}/desktop/start?${new URLSearchParams({ port: String(server.address().port), state, challenge, ...(['google', 'github'].includes(provider) ? { provider } : {}) })}`;
-      // session: { token, expiresAt, user: { id, email, name, image } }
       resolve({ url, session: result, cancel: () => { fail(new Error('The Rex Desk sign-in was cancelled.')); } });
     });
   });
@@ -50,7 +46,6 @@ export const billingPortal = (token, { base = ACCOUNT_API, fetcher = fetch } = {
 export const billingDetails = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/billing/details', { token });
 export const billingPack = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/pack', { token, body: {} });
 export const accountMe = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/me', { token });
-// False only when the account service cannot be reached at all (no internet, or the service is down).
 export async function accountReachable({ base = ACCOUNT_API, fetcher = fetch } = {}) {
   try { await fetcher(`${base}/health`, { signal: AbortSignal.timeout(8000) }); return true; } catch { return false; }
 }
@@ -63,20 +58,16 @@ export class AccountLink {
   constructor(store, { fetcher = fetch, base = ACCOUNT_API } = {}) {
     this.store = store; this.fetcher = fetcher; this.base = base; this.lastTry = 0;
     this.file = path.join(store.directory, 'rexdesk.account');
-    // Cached as a data URI beside the data folder so it shows offline and never loads from a C: path.
     this.avatarFile = path.join(store.directory, 'account-avatar');
     this.avatar = '';
-    // Bumped when the cached picture is dropped, so a download in flight finishes into nowhere.
     this.avatarGen = 0;
     if (existsSync(this.file)) { try { this.saved = JSON.parse(store.decrypt(readFileSync(this.file, 'utf8'))); } catch { this.saved = null; } }
-    // Only use the cached picture when it belongs to the account signed in now, so a new account never sees the last one's.
     if (existsSync(this.avatarFile)) { try { const cached = JSON.parse(readFileSync(this.avatarFile, 'utf8')); if (cached?.id && cached.id === this.saved?.user?.id) this.avatar = cached.uri || ''; } catch { this.avatar = ''; } }
     if (this.saved?.user?.image) void this.refreshAvatar();
   }
   get signedIn() { return Boolean(this.saved?.token); }
   summary() { return this.signedIn ? { email: this.saved.user?.email || '', name: this.saved.user?.name || '', image: this.avatar || '', url: this.saved.url || '', keyExpiresAt: this.saved.keyExpiresAt || '' } : null; }
   save(session, database) {
-    // A different account signing in drops the last one's picture from memory at once, so the old face never lingers on the new row.
     const switched = (this.saved?.user?.id || '') !== (session.user?.id || '');
     this.saved = { token: session.token, expiresAt: session.expiresAt, user: session.user, url: database.url, keyExpiresAt: database.expiresAt };
     if (switched) this.clearAvatar();
@@ -93,16 +84,14 @@ export class AccountLink {
       if (!type.startsWith('image/')) return;
       const bytes = Buffer.from(await response.arrayBuffer());
       if (!bytes.length || bytes.length > 512 * 1024) return;
-      // Dropped if the account signed out or switched meanwhile (the generation check also covers closeSession's forget path).
       if (this.saved !== asked || this.avatarGen !== gen) return;
       this.avatar = `data:${type};base64,${bytes.toString('base64')}`;
       writeFileSync(this.avatarFile, JSON.stringify({ id, uri: this.avatar }), { mode: 0o600 });
-    } catch { /* keep whatever was cached */ }
+    } catch {}
   }
   clearAvatar() { this.avatar = ''; this.avatarGen++; rmSync(this.avatarFile, { force: true }); }
   clear() { this.saved = null; rmSync(this.file, { force: true }); this.clearAvatar(); }
   async fileCall(method, pathname, body) {
-    // The sign-in this request is for: a late 401 for an account that was switched meanwhile never clears the new one.
     const asked = this.saved;
     let response;
     try { response = await this.fetcher(`${this.base}/v1/files${pathname}`, { method, headers: { authorization: `Bearer ${asked?.token || ''}`, ...(body ? { 'content-type': 'application/octet-stream' } : {}) }, ...(body ? { body } : {}), signal: AbortSignal.timeout(120000) }); }
@@ -125,16 +114,13 @@ export class AccountLink {
     const token = this.saved?.token; this.clear();
     if (token) await accountSignOut(token, this).catch(() => {});
   }
-  // Asked at most once every ten minutes, so an outage is not a stream of requests.
   due(connection, { failing = false, now = Date.now() } = {}) {
     if (!this.signedIn || !connection || connection.url !== this.saved.url || now - this.lastTry < WAIT) return false;
     return failing || !this.saved.keyExpiresAt || new Date(this.saved.keyExpiresAt).getTime() - now < SOON;
   }
-  // A sign-in saved without its database is looked up once (at most every ten minutes) so files go to the account's folder.
   async adoptDatabase(connection, now = Date.now()) {
     if (!this.signedIn || this.saved.url || !connection?.url || now - (this.lastAdopt || 0) < WAIT) return false;
     this.lastAdopt = now;
-    // A lookup finishing after sign-out or switch belongs to the old account and is dropped.
     const asked = this.saved;
     try {
       const database = await accountDatabase(asked.token, this);
@@ -154,7 +140,6 @@ export class AccountLink {
       writeFileSync(this.file, this.store.encrypt(JSON.stringify(this.saved)), { mode: 0o600 });
       return database.authToken;
     } catch (error) {
-      // The sign-in itself ended (signed out everywhere, or the account was deleted): stop asking.
       if (error.status === 401 && this.saved === asked) { this.clear(); this.ended = 'Your Rex Desk account sign-in ended. Sign in again in Settings to keep cloud backup running.'; }
       return null;
     }

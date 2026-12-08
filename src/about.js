@@ -13,7 +13,7 @@ async function folderSize(root, limit = 200000) {
       const full = path.join(folder, entry.name);
       if (entry.isDirectory()) return walk(full);
       if (!entry.isFile()) return;
-      try { const size = (await stat(full)).size; bytes += size; files++; } catch { /* gone meanwhile */ }
+      try { const size = (await stat(full)).size; bytes += size; files++; } catch {}
     }));
   };
   await walk(root);
@@ -26,7 +26,7 @@ export async function aboutRexDesk({ store, rooms = [], update = {}, install = '
   const data = await folderSize(store.directory), files = path.resolve(media) !== path.resolve(store.directory) ? await folderSize(media) : null;
   const artifacts = store.list('artifact').length;
   let disk = null;
-  try { const info = await statfs(store.directory); disk = { free: info.bavail * info.bsize, total: info.blocks * info.bsize }; } catch { /* not available here */ }
+  try { const info = await statfs(store.directory); disk = { free: info.bavail * info.bsize, total: info.blocks * info.bsize }; } catch {}
   const value = {
     version: update.current || '', channel: update.stage || '', supported: Boolean(update.supported), latest: update.available?.version || '', ready: Boolean(update.ready),
     counts: {

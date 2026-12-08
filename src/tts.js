@@ -19,7 +19,6 @@ export const DEFAULTS = { engine: 'standard', voice: FISH_VOICES[0][0], speed: 1
 const SECRET = 'FISH_AUDIO_API_KEY', HOLD_MS = 10 * 60000;
 const today = () => new Date().toISOString().slice(0, 10);
 
-// Opt-in: the key is held in memory only and never logged or sent anywhere but Fish Audio; Rex Desk ships no key.
 export class Speaker {
   constructor(store, { fetcher = fetch, standard = speakStandard, env = process.env } = {}) {
     Object.assign(this, { store, fetcher, standard, env });
@@ -39,7 +38,7 @@ export class Speaker {
   model(settings = this.settings()) { return settings.model === 's2.1-pro' ? 's2.1-pro' : 's2.1-pro-free'; }
   async key() {
     const own = this.store.get('secret', 'fish-audio');
-    if (own) { try { return { key: this.store.decrypt(own), from: 'rex-desk' }; } catch { /* a key made under another vault falls through */ } }
+    if (own) { try { return { key: this.store.decrypt(own), from: 'rex-desk' }; } catch {} }
     if (this.env[SECRET]) return { key: String(this.env[SECRET]).trim(), from: 'environment' };
     return { key: '', from: '' };
   }
@@ -65,7 +64,6 @@ export class Speaker {
       costThisMonth: Math.round(used.monthBytes * (model === 's2.1-pro-free' ? 0 : PAID_PER_MILLION_BYTES / 1_000_000) * 100) / 100,
       capped: used.todayBytes >= cap, link: 'https://fish.audio/app/api-keys', holding: this.hold.until > Date.now() ? this.hold.reason : '', problem: this.lastError };
   }
-  // Fish Audio says it with every request; a refused key or no credit stops asking for a while.
   async fish(text, settings, onChunk) {
     const { key } = await this.key(); if (!key) throw Object.assign(new Error('Add your Fish Audio key to use its voice.'), { hard: true });
     const bytes = Buffer.byteLength(text);

@@ -106,7 +106,6 @@ export async function handleA2aHttp(desk, request, response, url, readBody) {
   return reply(200, await handleA2aRpc(desk, payload));
 }
 
-// No inbound port: the card and calls go through api.rexdesk.dev (src/net.js).
 const sha = value => crypto.createHash('sha256').update(String(value)).digest('hex');
 export class A2aRelay {
   constructor(desk, { everyMs = 3000, maxMs = 60000, waitMs = 30000 } = {}) { this.desk = desk; this.everyMs = everyMs; this.maxMs = maxMs; this.waitMs = waitMs; this.replies = []; this.busy = false; this.poller = null; }

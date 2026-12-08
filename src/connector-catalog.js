@@ -6,13 +6,11 @@ import { assertBotFree, botIdOf } from './bot-use.js';
 import { KEY_FLOOR, KEY_TOO_SHORT } from './mcp-guard.js';
 import { addressOf, discoveryFetch, preRegisteredOAuthClient, validatePreRegisteredOAuth } from './mcp-signin.js';
 
-// A secret field: a value too short to tell from ordinary text is refused; addresses, folders and webhooks are not length-checked.
 const SECRET_FIELD = /key|token|secret|passw/i;
 
 const FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'connectors', 'catalog.json');
 let cached = null;
 export function loadCatalog(file = FILE) { if (!cached || file !== FILE) { const raw = JSON.parse(readFileSync(file, 'utf8')), data = { ...raw, items: (raw.items || []).filter(item => !item.hidden) }; if (file !== FILE) return data; cached = data; } return cached; }
-// Ready when the Rex Desk server signs in for it or a developer set up their own OAuth client; otherwise it shows as Later.
 export function readyItem(item, { env = process.env, oauthClients = {} } = {}) {
   if (!item || item.phase === 1 || item.connect?.kind !== 'remote-mcp' || !item.connect?.oauth?.provider) return item;
   const pre = preRegisteredOAuthClient({ provider: item.connect.oauth.provider, url: item.connect.url, env, oauthClients });
@@ -42,7 +40,6 @@ export function readValues(item, input = {}) {
 }
 export const LABELS = { apiKey: 'the API key', token: 'the token', botToken: 'the bot token', webhookUrl: 'the webhook address', folder: 'the folder', host: 'the address' };
 const fill = (text, values) => String(text).replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '');
-// A token never shows up in an error the page gets back.
 const scrub = (text, values) => Object.values(values).filter(value => value && value.length > 5).reduce((out, value) => out.split(value).join('***'), String(text || ''));
 
 export function serverConfig(item, values = {}) {
@@ -57,7 +54,6 @@ export function serverConfig(item, values = {}) {
   return { type: 'http', url, ...(values.token ? { headers: { Authorization: `Bearer ${values.token}` } } : {}) };
 }
 
-// OAuth support is read from the server metadata through the same guarded, DNS-pinned transport as mcp-signin.
 async function signInWay(url, { fetcher, resolver, loopback = false } = {}) {
   const target = new URL(url);
   const guarded = discoveryFetch({ fetcher, resolver, loopback, ms: 8000, home: target.origin });
@@ -135,7 +131,6 @@ export async function probe(item, input = {}, { connect = connectServer, fetcher
         } finally { await client.close?.().catch(() => {}); }
       } catch (error) {
         const message = String(error?.message || error);
-        // No token and the server asks for a sign-in: fine when it lets a new app register or has a pre-registered client.
         if (kind === 'remote-mcp' && !values.token && (Number(error?.code) === 401 || /401|unauthori[sz]ed|unauthenticated|invalid_token|authenticat/i.test(message))) {
           return await probeOAuth(item, config, { fetcher, resolver, env, oauthClients });
         }
@@ -185,12 +180,11 @@ export async function saveConnector(item, input, { toolbox, store, probed }) {
 }
 
 export function catalogConnections({ toolbox, store }, catalog = loadCatalog()) {
-  let servers = {}; try { servers = toolbox.servers(); } catch { /* no config */ }
+  let servers = {}; try { servers = toolbox.servers(); } catch {}
   const mcp = catalog.items.filter(item => item.tier === 'mcp' && servers[item.id]).map(item => ({ id: item.id, connectorId: item.id, name: item.name, kind: 'mcp', server: item.id, error: toolbox.shownError?.(item.id) ?? (toolbox.failed.get(item.id)?.error || '') }));
   const links = (store.list('connector') || []).map(({ id, connectorId, name, kind }) => {
     const link = { id, connectorId, name, kind };
-    // The chat id stays in the encrypted secret and is never exposed; pairCode is the one-time code while one is waiting.
-    if (connectorId === 'telegram') { const secret = store.get('secret', `connector:${id}`); if (secret) { try { const values = JSON.parse(store.decrypt(secret)); link.linked = Boolean(values.chatId); link.linkedName = values.chatName || ''; link.pairCode = values.pairCode && Number(values.pairUntil) > Date.now() ? values.pairCode : ''; } catch { /* ignore */ } } }
+    if (connectorId === 'telegram') { const secret = store.get('secret', `connector:${id}`); if (secret) { try { const values = JSON.parse(store.decrypt(secret)); link.linked = Boolean(values.chatId); link.linkedName = values.chatName || ''; link.pairCode = values.pairCode && Number(values.pairUntil) > Date.now() ? values.pairCode : ''; } catch {} } }
     return link;
   });
   return [...mcp, ...links];

@@ -3,7 +3,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { existingMcpConnections } from './runners.js';
 
-// Only names, descriptions and addresses: never keys, headers or environment values.
 const frontmatter = text => {
   const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] || '';
   const value = key => (new RegExp(`^${key}:\\s*(.+)$`, 'mi').exec(block)?.[1] || '').trim().replace(/^["']|["']$/g, '');

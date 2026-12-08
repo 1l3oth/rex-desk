@@ -20,7 +20,6 @@ export async function inspectRepository(directory, { execute = run } = {}) {
   let root;
   try { root = await git(['rev-parse', '--show-toplevel']); }
   catch (error) {
-    // Only a clear "not a git repository" makes it a plain folder; a missing Git or a refused access stops here, so an agent never edits a real checkout directly.
     let folder = false; try { folder = statSync(directory).isDirectory(); } catch { /* missing */ }
     if (!folder) throw new Error('That folder was not found on this computer. Check the path and try again.');
     if (!/not a git repository/i.test(`${error?.stderr || ''} ${error?.message || ''}`)) throw error;
@@ -128,7 +127,6 @@ export async function cloneRepository(spec, parent) {
   return { path: target, existed: false };
 }
 
-// Only a real checkout counts: a .git directory, not the .git file of a linked worktree.
 const skipped = new Set(['node_modules', 'worktrees', '.local', '.git', '$RECYCLE.BIN', 'System Volume Information']);
 function checkoutDetails(directory) {
   try {

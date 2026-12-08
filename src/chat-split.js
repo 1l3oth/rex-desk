@@ -19,7 +19,6 @@ export class ChatSplits {
     for (const agent of this.store.list('specialist')) {
       if (agent.kind === 'main' || agent.id === 'main' || !agent.runId || !agent.node || agent.noCloud) continue;
       const answered = this.store.get('chatsplit', agent.id);
-      // Messages written here afterwards under another computer id (two laptops shared one id until 0.0.82) ask again.
       const split = answered?.open ? answered : null;
       if (answered && !split && agent.node === this.self) continue;
       if (agent.node === this.self) {
@@ -58,7 +57,6 @@ export class ChatSplits {
       const copy = this.store.db.prepare('INSERT OR IGNORE INTO events(run_id,kind,visible,value,created_at,uid) VALUES(?,?,?,?,?,?)');
       const remove = this.store.db.prepare('DELETE FROM events WHERE sequence=?');
       for (const row of rows) { copy.run(archive, row.kind, row.visible, row.value, row.created_at, `${row.uid}~archived`); remove.run(row.sequence); }
-      // Keeping this computer's chat: its own messages go out with the next push (pushChats).
       for (const row of rows) if (row.uid) this.store.cloud?.removeChatEvent?.(row.uid, runId);
     });
     this.store.put('chatsplit', agentId, { ...this.store.get('chatsplit', agentId), settled: [...(split.settled || []), this.self] });

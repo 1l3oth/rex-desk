@@ -1,5 +1,3 @@
-// The counting runs in a worker thread (src/storage-worker.js): on a big desk it took 50 s and froze every other page.
-// Only Rex Desk's own folders ("places") are listed for deletion; a deleted file also leaves the cloud backup.
 import { existsSync, readFileSync, statSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -7,7 +5,6 @@ import { Worker } from 'node:worker_threads';
 import * as scan from './storage-scan.js';
 import { sizeOf, inside } from './storage-scan.js';
 
-// The files folder holds the installed app on Windows too (D:\Rex Desk\rex-desk.exe): only these folders of it are Rex Desk data.
 const FILE_PLACES = [
   ['uploads', 'Files you attached', 'uploads'],
   ['artifacts', 'Agent files and evidence', 'artifacts'],
@@ -76,15 +73,14 @@ export class Storage {
   }
   close() { const worker = this.worker; this.worker = null; this.noWorker = true; void worker?.terminate().catch(() => {}); }
 
-  // wait: false answers at once with the last count, else counting: true; reading a big database can take a minute.
   async summary({ findDuplicates = false, fresh = false, wait = true } = {}) {
     const kept = path.join(this.store.directory, 'storage-count.json');
-    if (!this.cache) { try { const saved = JSON.parse(readFileSync(kept, 'utf8')); if (saved?.data?.usage) this.cache = { at: 0, data: saved.data }; } catch { /* first look */ } }
+    if (!this.cache) { try { const saved = JSON.parse(readFileSync(kept, 'utf8')); if (saved?.data?.usage) this.cache = { at: 0, data: saved.data }; } catch {} }
     const count = () => {
       if (this.counting) return this.counting;
       this.counting = this.run('summary', { now: Date.now() }).then(data => {
         this.cache = { at: Date.now(), data };
-        try { writeFileSync(kept, JSON.stringify({ at: new Date().toISOString(), data })); } catch { /* shown, just not kept */ }
+        try { writeFileSync(kept, JSON.stringify({ at: new Date().toISOString(), data })); } catch {}
         return data;
       }).finally(() => { this.counting = null; });
       return this.counting;
@@ -134,9 +130,7 @@ export class Storage {
       freed += size; removed += 1;
       const key = `${place.cloud || `local/${place.id}/`}${relative.split(path.sep).join('/')}${info.isDirectory() ? '/' : ''}`;
       if (place.cloud) keys.push(key);
-      // Remembered as deleted, so a copy in a chat or the backup is not brought back.
       this.store.put('storage-gone', key, { id: key, at: new Date().toISOString() });
-      // An agent's file was also listed as evidence: that record goes, so the chat shows "file removed" instead of a broken link.
       if (['artifacts', 'old-artifacts'].includes(place.id)) for (const artifact of this.store.list('artifact')) {
         const file = path.join(place.directory, artifact.runId || '', artifact.file || '');
         if (path.resolve(file) === path.resolve(full) || path.resolve(file).startsWith(path.resolve(full) + path.sep)) this.store.delete('artifact', artifact.id);
@@ -156,7 +150,6 @@ export class Storage {
 
   async clean(id, now = Date.now()) {
     if (!['raw-output', 'old-media', 'duplicates', 'old-backups', 'old-copies'].includes(id)) throw new Error('No such clean-up.');
-    // The total from the last count when there is one: counting a big desk again first took a minute.
     const before = this.cache?.data?.usage?.total ?? (await this.usage()).total;
     const database = () => { const file = name => { try { return statSync(path.join(this.store.directory, name)).size; } catch { return 0; } }; return file('desk.sqlite') + file('desk.sqlite-wal'); };
     let freed = 0;
@@ -164,11 +157,10 @@ export class Storage {
     else if (id === 'old-media') freed = this.remove(await this.run('oldMedia', { now })).freed;
     else if (id === 'duplicates') freed = this.remove(await this.run('duplicates')).freed;
     else if (id === 'old-backups') freed = this.remove(await this.run('oldBackups', { now })).freed;
-    else if (id === 'old-copies') { for (const item of await this.run('oldCopies')) { try { freed += this.remove([item]).freed; } catch { /* an agent still runs from it */ } } }
+    else if (id === 'old-copies') { for (const item of await this.run('oldCopies')) { try { freed += this.remove([item]).freed; } catch {} } }
     this.forget();
     return { id, before, after: Math.max(0, before - freed), freed };
   }
-  // Only chat messages are deleted, here and in the cloud copy: memory, lessons, tasks, pins and files stay.
   historyDays() { const days = Number(this.store.config().keepHistory) || 0; return HISTORY_DAYS.includes(days) ? days : 0; }
   setHistory(days) {
     const value = Number(days) || 0; if (!HISTORY_DAYS.includes(value)) throw new Error('Pick how long to keep chat history.');
@@ -184,11 +176,9 @@ export class Storage {
     const before = new Date(now - days * scan.DAY).toISOString(), cloud = this.store.cloud;
     let removed = 0;
     this.store.transaction(() => {
-      // Only chat messages: run steps, approvals, verification, tracker and other history stay.
       const kinds = CHAT_KINDS.map(() => '?').join(',');
       removed = Number(this.store.db.prepare(`DELETE FROM events WHERE created_at < ? AND kind IN (${kinds})`).run(before, ...CHAT_KINDS).changes) || 0;
       if (cloud?.enabled) cloud.enqueue(`DELETE FROM rex_events WHERE workspace=? AND created_at < ? AND kind IN (${kinds})`, [cloud.workspace, before, ...CHAT_KINDS]);
-      // The agents' shared chats in the cloud keep no more history than that either.
       if (cloud?.enabled) cloud.enqueue(`DELETE FROM rex_chat WHERE workspace=? AND created_at < ? AND kind IN (${kinds})`, [cloud.workspace, before, ...CHAT_KINDS]);
     });
     if (removed) { cloud?.schedule?.(); this.forget(); }
@@ -201,7 +191,6 @@ export class Storage {
       if (cloud?.enabled) cloud.enqueue('DELETE FROM rex_events WHERE workspace=? AND visible=0 AND created_at < ?', [cloud.workspace, before]);
     });
     cloud?.schedule?.();
-    // The database file gives the freed pages back to the disk.
-    try { this.store.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); this.store.db.exec('VACUUM'); this.store.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch { /* busy: the space is reused by new messages instead */ }
+    try { this.store.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); this.store.db.exec('VACUUM'); this.store.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch {}
   }
 }

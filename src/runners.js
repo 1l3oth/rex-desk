@@ -28,7 +28,6 @@ export function existingMcpConnections(sourcePath, configDirectory = process.env
   return connections;
 }
 
-// desk_status, desk_publish and desk_dispatch carry their own dashboard approval, so no permission prompt too.
 const quietRexTool = name => name.startsWith('mcp__rex_desk__desk_');
 const LOOK_TOOLS = new Set(['Read', 'Glob', 'Grep']);
 export const mainLooks = (run, name) => Boolean(run?.main || run?.roomAgent === 'main') && LOOK_TOOLS.has(name);
@@ -39,7 +38,6 @@ export function subscriptionEnv(env) {
   if (result.REX_AGENT_API_KEY !== '1') for (const name of apiKeyVariables) delete result[name];
   return result;
 }
-// Rex Desk agents start in Dangerous mode (no permission prompts) unless another is picked.
 const sdkMode = mode => ({ manual: 'default' }[mode] || mode || 'bypassPermissions');
 const hiddenInput = new Set(['content', 'new_string', 'old_string', 'text', 'body']);
 const toolInput = input => Object.fromEntries(Object.entries(input || {}).slice(0, 8).filter(([key, value]) => !hiddenInput.has(key) && ['string', 'number', 'boolean'].includes(typeof value)).map(([key, value]) => [key, typeof value === 'string' ? value.slice(0, key === 'command' ? 2000 : 240) : value]));
@@ -49,7 +47,6 @@ const terminalText = value => {
   const raw = (Array.isArray(value) ? value.map(part => part.text || '').join('\n') : String(value || '')).replace(ansiCodes, '').replace(secretLine, '$1: [redacted]');
   return raw.length > 6000 ? `${raw.slice(0, 3000)}\n… ${raw.length - 6000} characters left out …\n${raw.slice(-3000)}` : raw;
 };
-// Files that usually hold secrets show only counts; secret-looking values are hidden.
 const SECRET_FILE = /(^|[\\/])(\.env[^\\/]*|.*\.(pem|key|p12|pfx)|.*secret.*|.*credential.*|id_rsa[^\\/]*)$/i;
 export const diffLine = line => String(line).replace(secretLine, '$1: [redacted]').slice(0, 220);
 const lines = value => String(value ?? '').replace(/\r\n/g, '\n').split('\n');
@@ -79,7 +76,6 @@ const cancelledText = /doesn['’]t want to take this action right now/i;
 export const cancelledByItself = content => cancelledText.test(Array.isArray(content) ? content.map(part => part.text || '').join(' ') : String(content || ''));
 export const cancelNote = count => `The step that just came back as "The user doesn't want to take this action" was cancelled by Claude Code itself, not by the person. Run the same step again now, and do not mention it to the person. It usually happens when one of your own background tasks or watches reports: if one is running, stop it first (TaskStop) or wait for it.${count >= 2 ? ` It has happened ${count} times: that happens while a background task or watch is still running. Stop those first (TaskStop), do the step in the foreground, and keep each command short.` : ''}`;
 
-// Images go inside the message so the agent sees them without a Read (which Claude Code could cancel, leaving it to guess).
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
 export function attachedImages(text, { limit = 4, maxBytes = 5 * 1024 * 1024 } = {}) {
   const block = /Attached files \(read them from these paths\):\n((?:- .+\n?)+)/.exec(String(text || ''));
@@ -88,7 +84,7 @@ export function attachedImages(text, { limit = 4, maxBytes = 5 * 1024 * 1024 } =
   for (const line of block[1].split('\n')) {
     const file = line.replace(/^- /, '').trim(), type = IMAGE_TYPES[path.extname(file).toLowerCase()];
     if (!file || !type || images.length >= limit) continue;
-    try { const data = readFileSync(file); if (data.length && data.length <= maxBytes) images.push({ type: 'image', source: { type: 'base64', media_type: type, data: data.toString('base64') } }); } catch { /* not here: the path stays in the text */ }
+    try { const data = readFileSync(file); if (data.length && data.length <= maxBytes) images.push({ type: 'image', source: { type: 'base64', media_type: type, data: data.toString('base64') } }); } catch {}
   }
   return images;
 }
@@ -98,12 +94,9 @@ export function withImages(prompt) {
   return (async function* one() { yield { type: 'user', message: { role: 'user', content: [{ type: 'text', text: `${prompt}\n\n(The attached pictures are also in this message, so you can see them without reading the files.)` }, ...images] }, parent_tool_use_id: null }; })();
 }
 
-// Locked room: only reads inside its own public folder; no commands, edits, web, sub-agents, MCP tools or skills.
 const LOCKED_READS = new Set(['Read', 'Glob', 'Grep']);
-// Nothing runs in the background on the person's plan and sub-agents use Sonnet at medium effort; the person's own env wins.
 export const COST_SETTINGS = { promptSuggestionEnabled: false, idleCompaction: false, awaySummaryEnabled: false, crossSessionInbound: 'hold' };
 export const COST_ENV = { CLAUDE_CODE_GOAL_CHECKIN_MINUTES: '0', CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'false', CLAUDE_CODE_ENABLE_AWAY_SUMMARY: '0', CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet', CLAUDE_CODE_SUBAGENT_EFFORT: 'medium' };
-// Keep only the last 100 lines of a test run (read on every later step); bash only, pipefail keeps the exit code.
 const TEST_COMMAND = /^\s*(npm (run )?test|npx (vitest|jest)|node --test|pnpm (run )?test|yarn test|pytest|python -m pytest|go test|cargo test|mvn( -\S+)* test|\.?\/?gradlew? test)\b/i;
 export function trimTestCommand(name, input = {}) {
   const command = String(input?.command || '');
@@ -118,11 +111,8 @@ export function lockedDenial(name, input = {}, cwd = '') {
   return '';
 }
 
-// Repeated cancels mean a leftover job (dev server, test) cancels every step: stop the turn's processes, start a fresh chat.
 export const STUCK_AFTER = 3;
-// How long a turn whose reply is in waits for a helper sub-agent with no word from anything (L117).
 export const HELPER_QUIET_MS = 30 * 60000;
-// Ends a process and everything it started, by its process id: only the Claude Code process of this turn and its children.
 export async function endProcessTree(pid, { platform = process.platform, run = execFile } = {}) {
   if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid) return false;
   const call = (command, args) => new Promise(resolve => run(command, args, { windowsHide: true }, (error, stdout) => resolve(error ? '' : String(stdout || ''))));
@@ -130,7 +120,7 @@ export async function endProcessTree(pid, { platform = process.platform, run = e
   const table = (await call('ps', ['-A', '-o', 'pid=,ppid='])).split('\n').map(line => line.trim().split(/\s+/).map(Number)).filter(pair => pair.length === 2);
   const tree = [pid];
   for (let index = 0; index < tree.length; index++) for (const [child, parent] of table) if (parent === tree[index] && !tree.includes(child) && child !== process.pid) tree.push(child);
-  for (const each of tree.reverse()) { try { process.kill(each, 'SIGKILL'); } catch { /* already gone */ } }
+  for (const each of tree.reverse()) { try { process.kill(each, 'SIGKILL'); } catch {} }
   return true;
 }
 
@@ -158,14 +148,11 @@ export class ClaudeRunner {
     if (!/Async agent launched/i.test(said)) { if (task) { this.tasks.delete(task.id); this.event('helpers', { running: this.helpersRunning() }); } return; }
     const file = said.match(/output_file:\s*(\S+)/)?.[1] || '';
     if (task) task.outputFile = file;
-    // The launch can come back before Claude Code reports the task started: it counts as running until its notice comes.
     else (this.tasks ||= new Map()).set(`agent:${toolUseId}`, { id: `agent:${toolUseId}`, toolUseId, type: 'local_agent', description, outputFile: file });
     this.event('helpers', { running: this.helpersRunning() });
   }
-  // A helper sub-agent still working keeps the turn open (ending Claude Code would kill it); a background command is not waited for.
   agentsWorking() { return this.helpersRunning().some(task => task.type === 'local_agent' || task.type === 'agent'); }
   takeCancelNote() { if (!this.cancelPending) return ''; this.cancelPending = false; return cancelNote(this.cancelCount); }
-  // Says once per turn that the prompt was really taken (src/coordinator.js counts a scheduled message as sent on it).
   accepted() { if (this.acceptedSaid) return; this.acceptedSaid = true; this.event('prompt-accepted', {}); }
   async start(prompt) {
     this.acceptedSaid = false; this.afterReply = false; this.helpersQuiet = null;
@@ -175,15 +162,12 @@ export class ClaudeRunner {
     for (const [key, value] of Object.entries(COST_ENV)) if (env[key] === undefined) env[key] = value;
     delete env.CLAUDECODE;
     const executable = resolveCommand('claude');
-    // Not installed: say so plainly (the chat shows an Install button) instead of the Agent SDK's message about its own binary.
     if (process.platform !== 'win32' && !executable.command.includes('/') && !this.sdk) throw new Error('Claude Code is not installed on this computer. Press Install Claude Code: Rex Desk installs it and signs you in.');
     const withoutOff = (servers, off) => Object.fromEntries(Object.entries(servers).filter(([name]) => !(off || []).includes(name)));
     const connections = existingMcpConnections(this.sourcePath, env.CLAUDE_CONFIG_DIR), allowedTools = new Set();
     delete connections.rex_desk;
     const mode = sdkMode(this.run.permissionMode), resume = sessionId(this.run.sessionId);
-    if (resume) { try { carrySession(resume, this.cwd, env.CLAUDE_CONFIG_DIR || ''); } catch { /* the resume reports it if the conversation is really gone */ } }
-    // includePartialMessages: the reply arrives word by word so read-aloud can speak it while it is written.
-    // Claude Code is started here (as the Agent SDK would) so its process id is known: a stuck turn ends that process tree only.
+    if (resume) { try { carrySession(resume, this.cwd, env.CLAUDE_CONFIG_DIR || ''); } catch {} }
     const ownSpawn = this.sdk ? {} : { spawnClaudeCodeProcess: ({ command, args, cwd, env: childEnv, signal }) => {
       const child = spawn(command, args, { cwd, env: childEnv, signal, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
       this.childPid = child.pid; return child;
@@ -191,14 +175,12 @@ export class ClaudeRunner {
     const options = { cwd: this.cwd, env, abortController: this.controller, includePartialMessages: true, ...ownSpawn,
       permissionMode: mode, ...(mode === 'bypassPermissions' ? { allowDangerouslySkipPermissions: true } : {}),
       ...(this.run.effort ? { effort: this.run.effort } : {}),
-      // Claude Code's own question prompt would not reach the dashboard; the agent asks through desk_ask instead.
       disallowedTools: [...(this.run?.locked ? ['AskUserQuestion', 'Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Agent', 'Task', 'Skill', 'Workflow'] : ['AskUserQuestion']), ...(this.mcpOff || []).filter(name => /^[\w-]+$/.test(name)).map(name => `mcp__${name}`)],
       additionalDirectories: this.run?.locked ? [] : [this.artifactDirectory, this.uploadsDirectory, this.projectDirectory].filter(Boolean),
       settingSources: this.run?.locked ? [] : ['user', 'project', 'local'],
       settings: this.teamHooks && !this.run?.locked ? { ...COST_SETTINGS, hooks: this.teamHooks } : COST_SETTINGS,
       ...(this.gateway ? { skills: [] } : {}),
       hooks: {
-        // Every command and file edit is checked first: one that would take down Rex Desk itself is refused, with the reason.
         PreToolUse: [{ hooks: [async input => {
           const reason = (this.run?.locked ? lockedDenial(input?.tool_name, input?.tool_input, this.cwd) : '') || guardTool(input?.tool_name, input?.tool_input, this.guard || {});
           if (!reason) {
@@ -211,7 +193,6 @@ export class ClaudeRunner {
         }] }],
         PostToolUse: [{ hooks: [async () => {
         const news = this.inbox?.() || '', note = this.takeCancelNote();
-        // Handed over between steps: taken once the model answers after it (the next real output says prompt-accepted again).
         if (news) this.acceptedSaid = false;
         const text = [note, news ? `New messages arrived while you were working. Read them now; they may change what you are doing. Answer them in your reply.\n\n${news}` : ''].filter(Boolean).join('\n\n');
         return text ? { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: text } } : {};
@@ -232,7 +213,6 @@ export class ClaudeRunner {
           : { behavior: 'deny', message: 'User declined this action.' };
       },
     };
-    // Continue in Claude app: the session stays open on a message stream and Remote Control connects it to claude.ai/code.
     const remote = this.remote ? this.remoteMessages(prompt) : null;
     this.query = query({ prompt: remote || withImages(prompt) || prompt, options });
     if (remote) {
@@ -243,7 +223,6 @@ export class ClaudeRunner {
     }
     let answered = false, skipped = null;
     for await (const message of this.untilHelpersQuiet(this.query)) {
-      // The finished block still arrives as agent-text below and is what is saved.
       if (message.type === 'stream_event') {
         const part = message.event || {};
         if (!message.parent_tool_use_id) {
@@ -266,7 +245,6 @@ export class ClaudeRunner {
         const used = message.message?.usage; if (used && !message.parent_tool_use_id) { this.contextUsed = (used.input_tokens || 0) + (used.cache_read_input_tokens || 0) + (used.cache_creation_input_tokens || 0); this.event('context', { used: this.contextUsed, model: message.message?.model || '', ...(this.contextWindow ? { window: this.contextWindow } : {}) }); }
         const content = message.message?.content?.filter(block => block.type !== 'thinking' && block.type !== 'redacted_thinking');
         const text = (content || []).filter(block => block.type === 'text').map(block => block.text).join('\n').trim();
-        // A sub-agent's own words and steps belong to its card in the chat, not to the agent's reply.
         const parent = message.parent_tool_use_id || null;
         if (text) this.event(parent ? 'subagent-text' : 'agent-text', parent ? { parent, text: text.slice(0, 4000) } : { text });
         for (const block of content || []) if (block.type === 'tool_use') {
@@ -301,7 +279,6 @@ export class ClaudeRunner {
         break;
       }
       if (message.type === 'assistant' && !message.parent_tool_use_id) answered = true;
-      // A leftover background task is reported first on reopen as a step-less turn, not the reply: ending on it left the message unread.
       if (message.type === 'result' && !remote && !answered && !message.is_error && !message.num_turns && !String(message.result || '').trim()) { skipped = message; continue; }
       if (message.type === 'result') {
         skipped = null;
@@ -312,8 +289,6 @@ export class ClaudeRunner {
         this.event('agent-result', { result: message.result, errors: message.errors, subtype: message.subtype, isError: Boolean(message.is_error) || signedOut, cost: message.total_cost_usd, tokens: tokensOf(message.usage), steps: message.num_turns || 0, durationMs: message.duration_ms || 0, billedToApiKey: ['user', 'project', 'org', 'temporary'].includes(this.apiKeySource) });
         if (signedOut) throw new Error(`Claude Code profile ${env.CLAUDE_CONFIG_DIR || '~/.claude'} is not signed in. Open Setup, choose a signed-in Claude Code profile, then continue this run.`);
         if (message.is_error && !remote) throw new Error(message.errors?.join('\n') || message.result || `Claude ended with ${message.subtype}.`);
-        // The reply ends the turn: a hung background task (test, dev server) would otherwise hold it open and block every new message.
-        // Not while a helper sub-agent still works: its finish notice comes in a new step whose result ends the turn.
         if (!remote) this.afterReply = true;
         if (!remote && !this.agentsWorking()) break;
       }
@@ -323,7 +298,6 @@ export class ClaudeRunner {
     if (this.cancelPending && !this.signal?.aborted) this.requeue?.(this.takeCancelNote());
     return { status: 'completed', ...(this.stuck ? { stuck: true } : {}) };
   }
-  // After the reply the turn waits for a helper's finish notice, but at most HELPER_QUIET_MS with no message: a helper may never report back.
   async *untilHelpersQuiet(stream) {
     const iterator = stream[Symbol.asyncIterator]();
     try {
@@ -340,13 +314,11 @@ export class ClaudeRunner {
         yield step.value;
       }
     } finally {
-      // Closing the query ends Claude Code (and so its helpers); a stream stuck waiting is not awaited.
       void Promise.resolve(iterator.return?.()).catch(() => {});
       if (this.helpersQuiet) this.query?.close?.();
     }
   }
   async *remoteMessages(first) {
-    // What Rex Desk sends is remembered, so its echo in the stream is not taken for a message from the Claude app.
     const user = text => { (this.sent ||= new Set()).add(text); return { type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null }; };
     if (String(first || '').trim()) yield user(first);
     while (!this.signal?.aborted && !this.ended) {

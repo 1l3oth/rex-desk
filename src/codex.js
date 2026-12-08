@@ -17,12 +17,10 @@ export const profileKey = value => value === 'codex' ? 'CODEX_HOME' : value === 
 
 export function codexEnvironment(env = process.env) {
   const clean = { ...env };
-  // The run's own token goes back below under an unguessable per-run name, so nothing in a profile can grab it.
   for (const key of ['OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENAI_BASE_URL', 'CODEX_ACCESS_TOKEN', 'REX_DESK_TOKEN', 'REX_AGENT_TOKEN', 'REX_DESK_TOKEN_VAR']) delete clean[key];
   return clean;
 }
 
-// Stripping the per-run token var name left stdio.js without REX_DESK_TOKEN_VAR, so every Codex run failed at 'initialize response'.
 export function appServerEnvironment(env = process.env) {
   const clean = codexEnvironment(env), named = env.REX_DESK_TOKEN_VAR;
   if (/^REX_DESK_TOKEN_[0-9A-F]{18}$/.test(named || '') && env[named]) clean.REX_DESK_TOKEN_VAR = named;
@@ -37,12 +35,10 @@ export function codexDeskConnection({ agentEnv = {}, token = '', mcpUrl = '', no
   const serverName = `rex_desk_${uniqueId()}`;
   const env = { ...codexEnvironment(agentEnv), REX_DESK_URL: mcpUrl || '', REX_DESK_TOKEN_VAR: tokenVar, [tokenVar]: token || '' };
   const server = mcpUrl ? { command: node, args: [path.join(root, 'src', 'stdio.js')], env_vars: ['REX_DESK_URL', 'REX_DESK_TOKEN_VAR', tokenVar], required: true } : null;
-  // Only our own proxy may carry the token; shell/exec tools and any other subprocess never inherit it.
   const shellEnvironmentPolicy = { exclude: ['REX_DESK_TOKEN*', 'REX_AGENT_TOKEN', tokenVar] };
   return { tokenVar, serverName, server, env, shellEnvironmentPolicy };
 }
 
-// Extra servers first, the desk server last under its per-run name, so extraMcp cannot overwrite it.
 export function codexMcpServers({ serverName, server }, extraMcp = {}, env = {}) {
   const servers = {};
   for (const [name, item] of Object.entries(extraMcp || {})) {
@@ -75,14 +71,12 @@ export class CodexClient extends LineRpcClient {
   }
 }
 
-// acceptEdits (a Claude mode) reads as Workspace.
 export function codexPermissions(mode = 'bypassPermissions', roots = []) {
   if (mode === 'bypassPermissions') return { approvalPolicy: 'never', approvalsReviewer: 'user', sandbox: 'danger-full-access', sandboxPolicy: { type: 'dangerFullAccess' } };
   if (mode === 'plan') return { approvalPolicy: 'never', approvalsReviewer: 'user', sandbox: 'read-only', sandboxPolicy: { type: 'readOnly' } };
   if (['manual', 'auto', 'acceptEdits'].includes(mode)) return { approvalPolicy: 'on-request', approvalsReviewer: mode === 'auto' ? 'auto_review' : 'user', sandbox: 'workspace-write', sandboxPolicy: { type: 'workspaceWrite', writableRoots: roots, networkAccess: false } };
   throw new Error('Choose Workspace, Auto-review, Read only or Full access for Codex.');
 }
-// The effort sent is one the model really has (each Codex model lists its own): a pick it lacks goes to the nearest one below it.
 const EFFORT_ORDER = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 export function codexEffort(effort, efforts = []) {
   if (!effort || !efforts.length || efforts.includes(effort)) return effort || '';
@@ -108,7 +102,6 @@ export async function codexModels({ env, cwd, clientFactory = options => new Cod
 export const CODEX_RULE = 'Never promise later work. Do it now, finish, then reply. Reply only with the result or a question.';
 export const CODEX_NUDGE = "You said you'd do it. Do it now, don't reply until it's done.";
 export const CODEX_NUDGE_LIMIT = 1;
-// Match only a last sentence that opens with a promise, so words in instructions or UI labels do not count.
 const PROMISE = /^(?:(?:ok(?:ay)?|sure|great|got it|alright|right)[,.!]?\s+)?(?:i(?:'|’)ll|i will|i(?:'|’)m going to|i am going to|i(?:'|’)m (?:now |still )?(?:working on it|on it)|i am (?:now |still )?working on it|(?:still |now )?working on it|next,? i(?:'|’)ll|next,? i will)\b/i;
 const ASKS = /\?|\b(?:let me know|tell me|please (?:confirm|choose|pick|tell|send|share|say)|do you want|would you like|can you|could you|which (?:one|file|option|of)|confirm (?:which|whether|if))\b/i;
 const OFFER = /\b(?:if you need|if you want|if you(?:'|’)d like|whenever you(?:'|’)re ready|anything else|any(?:thing| other) (?:questions?|help)|i(?:'|’)ll be (?:here|around|happy|glad))\b/i;
@@ -169,12 +162,10 @@ export class CodexRunner {
       if (item.type === 'agentMessage' && item.text) { this.text = `${this.text || ''}${item.text}\n`; this.lastMessage = item.text; this.event('agent-text', { text: item.text }); }
       if (item.type === 'commandExecution') this.event('agent-tool-result', { id: item.id, text: String(item.aggregatedOutput || '').slice(-6000), failed: item.status === 'failed' || Boolean(item.exitCode) });
       if (item.type === 'mcpToolCall' && item.status === 'failed') this.event('agent-tool-result', { id: item.id, text: item.error?.message || 'MCP tool failed.', failed: true });
-      // The other tools end with their result too, so none stays "running" in the chat once Codex is done with it.
       if (item.type === 'mcpToolCall' && item.status === 'completed') this.event('agent-tool-result', { id: item.id, text: itemText(item.result).slice(-6000), failed: false });
       if (item.type === 'fileChange') this.event('agent-tool-result', { id: item.id, text: (item.changes || []).map(change => change.path).join('\n'), failed: item.status === 'failed' || item.status === 'declined' });
       if (item.type === 'webSearch') this.event('agent-tool-result', { id: item.id, text: '', failed: false });
       if (item.type === 'dynamicToolCall') this.event('agent-tool-result', { id: item.id, text: itemText({ content: item.contentItems }).slice(-6000), failed: item.success === false });
-      // One hand-over, with its handover: taken only once Codex accepts this steer; a refused one goes back to the queue for the next turn.
       const got = this.inbox?.({ withId: true }), news = typeof got === 'string' ? got : got?.text || '', handover = typeof got === 'string' ? null : got?.handover ?? null;
       if (news && this.turnId) void this.client.request('turn/steer', { threadId: this.threadId, expectedTurnId: this.turnId, input: [{ type: 'text', text: news }] })
         .then(() => this.event('prompt-accepted', { steer: true, handover }), error => { this.requeue?.(news, handover); this.event('error', { message: error.message }); });
@@ -225,7 +216,6 @@ export class CodexRunner {
       // Send model, effort and permission every turn: a reopened thread keeps the old ones otherwise.
       const effort = codexEffort(this.run.effort, this.efforts);
       this.turnOptions = { approvalPolicy: permissions.approvalPolicy, approvalsReviewer: permissions.approvalsReviewer, sandboxPolicy: permissions.sandboxPolicy, ...(this.model ? { model: this.model } : {}), ...(effort ? { effort } : {}) };
-      // /compact on a reopened thread is the app-server's own compact call; it answers at once.
       this.compacting = Boolean(session) && prompt.trim() === '/compact';
       if (this.compacting) {
         await this.client.request('thread/compact/start', { threadId: this.threadId });
@@ -236,7 +226,6 @@ export class CodexRunner {
       const text = session ? prompt : `${CODEX_RULE}\n\n${prompt}`;
       const started = await this.client.request('turn/start', { ...this.turnOptions, threadId: this.threadId, input: [{ type: 'text', text }] });
       this.turnId = started.turn.id;
-      // Only now is the prompt really submitted: the session above opened before it, and a failed submit throws before this.
       this.event('prompt-accepted', { turnId: this.turnId });
       return await completed;
     } finally { this.signal?.removeEventListener('abort', abort); this.client.close(); }

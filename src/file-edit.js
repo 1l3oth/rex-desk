@@ -21,7 +21,6 @@ export function readEditable(file) {
   const { path: location, exists } = checkEditable(file);
   return { path: location, exists, content: exists ? readFileSync(location, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n') : '' };
 }
-// Keeps the file's own line endings and byte-order mark, and writes through a temporary file so a crash never leaves half a file.
 export function writeEditable(file, content) {
   const { path: location, exists } = checkEditable(file);
   const text = String(content ?? '');

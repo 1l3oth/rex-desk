@@ -11,7 +11,6 @@ const now = () => new Date().toISOString();
 const NOTES_BEGIN = '<!-- notes:begin -->', NOTES_END = '<!-- notes:end -->';
 const SKIP = new Set(['node_modules', '.git', 'appdata', 'application data', 'windows', 'program files', 'program files (x86)', 'programdata', '$recycle.bin', 'system volume information',
   'dist', 'build', 'target', 'out', '.next', '.cache', '.gradle', '.m2', '.npm', '.nuget', 'venv', '.venv', '__pycache__', 'worktrees', 'library', 'applications', 'onedrive', 'scoop', '.rexdesk']);
-// Only these files are ever read from a project. Nothing like .env, keys, or credential files is on the list.
 const DOCS = ['CLAUDE.md', 'AGENTS.md', 'CLAUDE.local.md', 'README.md', 'README', 'readme.md', 'CONTRIBUTING.md'];
 const MANIFESTS = ['package.json', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'go.mod', 'Cargo.toml', 'pyproject.toml', 'requirements.txt', 'Gemfile', 'composer.json', 'pubspec.yaml'];
 const SECRET_LINE = /(api[_-]?key|secret|passw(or)?d|passphrase|token|authorization|bearer|private[_-]?key)\s*[:=]\s*\S+/gi;
@@ -30,11 +29,9 @@ export const memoryHome = (env = process.env) => memoryFolder(env);
 export const redactText = text => String(text).replace(SECRET_LINE, '$1: [redacted]');
 const read = (file, limit) => { try { return redactText(readFileSync(file, 'utf8').slice(0, limit)); } catch { return ''; } };
 const exists = target => { try { return statSync(target); } catch { return null; } };
-// How to explain comes first: every agent reads it before it answers.
 export const PERSON_SECTIONS = { explain: 'How to explain things to me', personality: 'Personality', likes: 'Likes', dislikes: 'Dislikes', works: 'How they work', about: 'About them' };
 const atomic = (file, text) => { mkdirSync(path.dirname(file), { recursive: true }); const temporary = `${file}.${process.pid}.tmp`; writeFileSync(temporary, text); renameSync(temporary, file); };
 
-// A step completes by a signal in src/coordinator.js applyStepSignal; 'owner' is the fallback (desk_step).
 export const STEP_SIGNALS = ['handoff', 'tests', 'review', 'answered', 'publish', 'owner'];
 export const STEP_SIGNAL_SET = new Set(STEP_SIGNALS);
 export const PLAYBOOK_TRACKS = {
@@ -83,7 +80,6 @@ PLAYBOOK_TRACKS.feature = [
 ];
 const playbookKind = kind => PLAYBOOK_KINDS.includes(String(kind || '')) ? String(kind) : 'task';
 export const PLAYBOOK_LIMITS = { min: 3, max: 8 };
-// A short, stable id for a step, made from its name, kept unique within one playbook, so a rename never loses a task's place.
 const stepId = (name, taken) => {
   const base = String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24) || 'step';
   let id = base, n = 2;
@@ -118,7 +114,6 @@ function stackOf(directory) {
 }
 
 export const USER_STARTER = '# About the person\n\n(Nothing recorded yet. Rex Desk fills this in only from what the person tells it.)\n';
-// A restore replaces a page still exactly as written on a new computer; a backup never uploads it over the saved one.
 export function starterPage(name, text) { return (name === 'user.md' && text === USER_STARTER) || (name === 'chat-style.md' && text === CHAT_STYLE); }
 export class Memory {
   constructor(directory = memoryHome()) { this.directory = directory; }
@@ -173,7 +168,6 @@ export class Memory {
     if (removed) atomic(this.file('user.md'), lines.join('\n'));
     return { removed };
   }
-  // Only real PNG, JPEG or WebP pictures are kept; an agent sets it only after the person said it is them.
   photo() {
     for (const extension of ['.jpg', '.png', '.webp']) { const file = this.file(`profile${extension}`); if (existsSync(file)) return { file, updatedAt: statSync(file).mtime.toISOString() }; }
     return null;
@@ -222,7 +216,6 @@ export class Memory {
     return [...new Set([...named, ...usual].map(item => path.resolve(item)))].filter(item => exists(path.join(item, 'wiki', 'index.md')) || exists(path.join(item, 'index.md'))).slice(0, 5);
   }
   person() { const text = read(this.file('user.md'), 4000).trim(); return /^- /m.test(text) ? text : ''; }
-  // Only how to explain and dislikes go in every chat; the rest is one desk_memory("user") away, so it is not re-sent each step.
   personBrief() {
     const text = this.person(); if (!text) return '';
     const keep = [PERSON_SECTIONS.explain, PERSON_SECTIONS.dislikes];
@@ -246,14 +239,12 @@ export class Memory {
     return readFileSync(file, 'utf8');
   }
 
-  // Nothing outside the allow-listed files is read.
   scan({ roots, folders = [], depth = 3, limit = 4000 } = {}) {
     this.ensure();
     const found = new Map(); let visited = 0;
     const walk = (directory, level) => {
       if (visited++ > limit || level > depth) return;
       let entries; try { entries = readdirSync(directory, { withFileTypes: true }); } catch { return; }
-      // A linked worktree has a .git file, not a folder: it is another copy of a project already found, not a project.
       const marker = exists(path.join(directory, '.git'));
       if (marker) { if (marker.isDirectory()) found.set(directory.toLowerCase(), directory); return; }
       for (const entry of entries) {
@@ -262,7 +253,6 @@ export class Memory {
       }
     };
     for (const root of new Set((roots || []).filter(Boolean).map(item => path.resolve(item)))) walk(root, 0);
-    // A folder that is not Git is a project when the person added it: it has no .git marker to find.
     for (const folder of (folders || []).filter(Boolean).map(item => path.resolve(item))) { const stat = exists(folder); if (stat?.isDirectory()) found.set(folder.toLowerCase(), folder); }
     const taken = new Map(), previous = this.state(), projects = {};
     for (const directory of [...found.values()].sort()) {
@@ -294,7 +284,6 @@ export class Memory {
     atomic(file, page);
     return { path: directory, purpose, remote: git.remote, stack, commands: Object.fromEntries(commands.map(([label, command]) => [label.toLowerCase(), command])), scannedAt: now() };
   }
-  // Only the notes section is changeable, and secrets are stripped.
   note(slug, text, by = 'agent') {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, ''), file = this.file('projects', `${name}.md`);
     if (!name || !exists(file)) throw new Error(`No project "${slug}" in memory.`);
@@ -385,11 +374,9 @@ export class Memory {
     atomic(this.playbookFile(name, kind), JSON.stringify(record, null, 2));
     return { saved: true, slug: name, kind, track: record.track, steps: finalSteps };
   }
-  // Shadow Clone belongs to a playbook, not one agent; kept beside the steps so turning it on never saves the steps.
   shadowFile(name, kind) { return this.file('playbooks', kind === 'task' ? `${name}.clone.json` : `${name}--${kind}.clone.json`); }
   shadowOn(slug, kind = 'task') {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, ''); if (!name) return false;
-    // No longer starts clones (they start only by the person or with their OK); kept off for old readers.
     return false;
   }
   setShadow(slug, kind = 'task', on = true, { by = 'you' } = {}) {
@@ -411,11 +398,9 @@ export class Memory {
     this.ensure();
     const keys = page => new Set([...parseNotes(page).sections.values()].flat().map(noteKey)), before = keys(read(this.file('user.md'), 20000)), value = redactText(String(text || '')).slice(0, 20000), after = keys(value);
     atomic(this.file('user.md'), value);
-    // A line the person deleted stays deleted on their other computers too; a line they typed back counts again.
     this.markNotes('user.md', [...before].filter(key => !after.has(key)), true); this.markNotes('user.md', [...after].filter(key => !before.has(key)), false);
     return { saved: true };
   }
-  // Learned notes removed here are remembered, so the merge with other computers never brings them back (src/notes-merge.js).
   forgotten() { try { return JSON.parse(readFileSync(this.file('forgotten.json'), 'utf8')) || {}; } catch { return {}; } }
   markNotes(name, lines, gone) {
     const list = lines.map(noteKey).filter(Boolean); if (!list.length) return;

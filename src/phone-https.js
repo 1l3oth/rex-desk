@@ -1,5 +1,4 @@
 // Private https address via tailscale serve (never Funnel): a phone's browser allows the microphone only over https.
-// Rex Desk only ever turns off the entry it made itself, and never one it did not make.
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
@@ -18,7 +17,6 @@ export const LINKS = {
   dns: 'https://login.tailscale.com/admin/dns',
   serve: 'https://tailscale.com/kb/1312/serve',
 };
-// The https ports Rex Desk may use: 443 gives an address with no port; 8443 only when 443 already serves something else.
 const PORTS = [443, 8443];
 const proxyTo = (entry, port) => /^http:\/\/(127\.0\.0\.1|localhost):(\d+)\/?$/.exec(String(entry?.Handlers?.['/']?.Proxy || ''))?.[2] === String(port);
 // A sign-in or consent link that "tailscale serve" prints when HTTPS still has to be allowed (only Tailscale's own pages).
@@ -29,7 +27,6 @@ export class PhoneHttps {
     this.store = store; this.port = port; this.run = run; this.onAddress = onAddress;
     this.state = { state: 'unknown' };
   }
-  // Kept per computer (a backed-up record from another computer never counts as made here).
   key() { return `node:${this.store.nodeId || 'local'}`; }
   made() { return this.store.get('phone-https', this.key()) || null; }
   view() { return { ...this.state, busy: Boolean(this.busy) }; }
@@ -62,7 +59,6 @@ export class PhoneHttps {
         next = free ? { state: 'ready', host: next.host } : { state: 'taken', link: LINKS.serve };
       }
     }
-    // An entry Rex Desk made that is gone (turned off in Tailscale) is forgotten, so Turn off never touches a later one.
     if (next.state === 'ready' && this.made()) this.store.delete('phone-https', this.key());
     this.state = next;
     this.onAddress(next.state === 'on' ? next.url : '');

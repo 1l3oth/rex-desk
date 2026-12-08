@@ -38,7 +38,6 @@ export class ProjectRules {
     return this.store.put('specialist', agent.id, { ...agent, pinned: rules.pinned, noCloud: rules.noCloud });
   }
   sweep() {
-    // An agent that moved to another computer (Follow me) stops here: only one computer runs it, and its chat goes on there.
     for (const agent of this.store.list('specialist')) {
       if (agent.kind === 'main' || !agent.runId || !this.desk.peers.isRemote(agent) || !this.desk.live?.has(agent.runId)) continue;
       const to = this.desk.peers.deviceName(agent.node);
@@ -57,10 +56,10 @@ export class ProjectRules {
     let timer = null;
     this.store.on?.('change', event => {
       if (event.kind !== 'specialist' || timer) return;
-      timer = setTimeout(() => { timer = null; try { this.sweep(); } catch { /* the next change tries again */ } }, 1500); timer.unref?.();
+      timer = setTimeout(() => { timer = null; try { this.sweep(); } catch {} }, 1500); timer.unref?.();
     });
-    try { this.sweep(); } catch { /* the cloud is not ready yet */ }
-    try { this.recoverSends(); } catch { /* tried at the next start */ }
+    try { this.sweep(); } catch {}
+    try { this.recoverSends(); } catch {}
   }
   guard(agent) {
     if (!agent || agent.kind === 'main') return;
@@ -69,7 +68,6 @@ export class ProjectRules {
     const folder = this.desk.specialists.folder(agent);
     if (agent.projectPath && !folder) throw new Error(`${agent.name}'s project (${agent.projectSlug || agent.projectPath}) is not on this computer, so it cannot work here. Add its folder in Settings, Projects.`);
   }
-  // A session cannot travel: the agent starts fresh and first reads a handoff of the chat.
   async move(agentId, { wait = 180000 } = {}) {
     const desk = this.desk, peers = desk.peers, agent = desk.specialists.get(agentId);
     if (agent.kind === 'main') throw new Error('Every computer has its own Rex Agent.');
@@ -79,7 +77,6 @@ export class ProjectRules {
     const folder = agent.projectSlug ? this.folderHere(agent.projectSlug) : '';
     if (agent.projectSlug && !folder) throw new Error(`The project "${agent.projectSlug}" is not on this computer. Add its folder in Settings, Projects, then move ${agent.name}.`);
     const runId = agent.runId || '';
-    // Steps before the chat is here wait for it, so they come after its earlier messages.
     const steps = [], write = (name, text, extra) => this.store.event(runId, 'move-step', { step: name, text, agentId: agent.id, from, to: peers.self.name, ...extra }, true);
     let arrived = false;
     const moveId = randomUUID(), keys = { saved: 'saved', committed: 'committed', moved: 'moved', 'picked-up': 'pickedUp' };
@@ -96,13 +93,11 @@ export class ProjectRules {
       if (Date.now() > until) { step('failed', `${agent.name} is still working on ${from}, so it stayed there.`); throw new Error(`${agent.name} is working on ${from} right now. Move it when it is done.`); }
       await new Promise(resolve => setTimeout(resolve, 1000));
     }
-    // A computer that is off cannot save: the agent still moves and the chat says the unsaved work stays there.
     let saved = { nothing: true }, picked = {};
     try {
       if (peers.online(agent.node)) {
         saved = await desk.handover.request(agent, { to: peers.self.name });
         step('saved', saved.branch ? `Work saved on ${from}.` : `Nothing unsaved on ${from}.`);
-        // Changes in the shared folder that are not this agent's never block the move; they stay where they are.
         if (saved.others) step('saved', saved.others === 1 ? `1 other change in the folder stays on ${from}, untouched.` : `${saved.others} other changes in the folder stay on ${from}, untouched.`, { others: saved.others });
         if (saved.mixed?.length) step('saved', `${saved.mixed.length === 1 ? '1 file' : `${saved.mixed.length} files`} ${agent.name} edited also ${saved.mixed.length === 1 ? 'holds' : 'hold'} someone else's changes, so ${saved.mixed.length === 1 ? 'it stays' : 'they stay'} on ${from}: ${saved.mixed.join(', ')}.`, { mixed: saved.mixed });
         if (saved.committed) step('committed', `Uncommitted changes committed on ${saved.branch} (WIP).`, { branch: saved.branch, commit: saved.committed });
@@ -118,7 +113,6 @@ export class ProjectRules {
     let carried = 0;
     if (local && WORKING.includes(local.state)) { step('failed', `${agent.name} is still working in its chat here.`); throw new Error(`${agent.name} is still working in its chat here. Stop it first.`); }
     if (copy?.run && copy.node !== peers.self.id) {
-      // Only what this computer lacks is added; a message saved here during the move is newer and does not count.
       const last = local ? this.store.events(runId, { visible: true, limit: 20 }).filter(event => !event.moving).at(-1)?.createdAt || '' : '';
       const events = (copy.events || []).filter(event => !last || String(event.createdAt || '') > last);
       const { remote, cloudCopy, host, reattach, queued, ...kept } = copy.run;
@@ -136,7 +130,6 @@ export class ProjectRules {
     } else step('picked-up', saved.branch ? `Carrying on on ${saved.branch}.` : `${agent.name} carries on here.`);
     return { moved: true, agent: moved.name, from, to: peers.self.name, folder, messages: carried, chat: Boolean(this.store.get('run', runId)), branch: picked.branch || saved.branch || '', worktree: picked.worktree || '' };
   }
-  // Kept messages (movesend) wait behind the move in order; recoverSends passes them on once after a restart.
   sendHere(runId, agent, action, input = {}) {
     const store = this.store, text = String((action === 'say' ? input.text : input.prompt) || '').trim();
     if (!text) throw new Error('Write a message first.');
@@ -147,7 +140,6 @@ export class ProjectRules {
     this.queueSend(pending);
     return { queued: true, moving: true };
   }
-  // A retry after a failure or restart sees the message id already arrived and only drops the record: passed on once.
   queueSend(pending) {
     const store = this.store, agentId = pending.agentId;
     this.moving ||= new Map();
@@ -159,7 +151,6 @@ export class ProjectRules {
       store.delete('movesend', pending.id);
       return null;
     }).catch(error => {
-      // Not taken in: the record stays for the next start. After three failed tries it is dropped and the chat says so.
       const kept = store.get('movesend', pending.id), tries = (kept?.tries || 0) + 1;
       if (kept && tries < 3) store.put('movesend', pending.id, { ...kept, tries });
       else if (kept) store.delete('movesend', pending.id);

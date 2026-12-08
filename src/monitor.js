@@ -33,7 +33,6 @@ export function classify(list, { selfPid = process.pid } = {}) {
   for (const item of list) {
     if (item.pid === selfPid) continue;
     const name = item.name.toLowerCase(), mine = under(item), claude = /^claude(\.exe)?$/.test(name);
-    // A Claude Code process counts once, with its tools (MCP servers, browsers) added to it.
     if (claude && !inAgent(item)) {
       const all = tree(item), total = { ...item, mb: all.reduce((sum, entry) => sum + entry.mb, 0), cpu: all.reduce((sum, entry) => sum + (entry.cpu || 0), 0), helpers: all.length - 1 };
       if (mine) groups.agents.push(total); else groups.terminals.push({ ...total, app: origin(item) });
@@ -97,7 +96,6 @@ export class Monitor {
     for (const runId of [...desk.evidence.previews.keys()]) if (!desk.live.has(runId)) { desk.evidence.stopPreview(runId); done.push(`preview of ${desk.store.get('run', runId)?.title || runId}`); }
     for (const runId of [...desk.evidence.sessions.keys()]) if (!desk.live.has(runId)) { await desk.evidence.close(runId).catch(() => {}); done.push(`browser of ${desk.store.get('run', runId)?.title || runId}`); }
     const value = await this.snapshot({ fresh: true });
-    // Servers are never ended automatically: "node src/server.js" may be another project or the other Rex Desk copy.
     for (const item of value.groups.leftovers) { await this.endTree(item.pid); done.push(`${item.label} (${item.mb} MB)`); }
     if (done.length) this.cleaned.push({ at: new Date().toISOString(), reason, what: done });
     this.cache = null; return { cleaned: done };

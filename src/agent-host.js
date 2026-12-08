@@ -1,4 +1,3 @@
-// The spec file holds the run's key, so it is deleted right after it is read.
 import http from 'node:http';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { appendFileSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -6,12 +5,11 @@ import { pathToFileURL } from 'node:url';
 
 const specPath = process.argv[2];
 const spec = JSON.parse(readFileSync(specPath, 'utf8'));
-try { unlinkSync(specPath); } catch { /* already gone */ }
+try { unlinkSync(specPath); } catch {}
 
 let seq = 0;
 const write = entry => appendFileSync(spec.journal, `${JSON.stringify({ seq: ++seq, at: Date.now(), ...entry })}\n`);
 const asks = new Map(), inbox = [], controller = new AbortController();
-// After the reply is over, new messages are refused so Rex Desk keeps them for the next turn.
 let finished = false;
 const keyOk = value => { const a = Buffer.from(String(value || '')), b = Buffer.from(spec.key); return a.length === b.length && timingSafeEqual(a, b); };
 const body = request => new Promise(resolve => { let text = ''; request.on('data', chunk => { text += chunk; }); request.on('end', () => { try { resolve(JSON.parse(text || '{}')); } catch { resolve({}); } }); });
@@ -46,10 +44,9 @@ async function main() {
       return withId ? { text, handover: items.length ? items.map(item => item.handover ?? { entries: [item.text], tickets: [] }) : null } : text;
     },
     requeue: (text, handover = null) => { if (String(text || '').trim()) inbox.push({ text: String(text), handover }); } });
-  // Messages that arrived after the agent's last step go back to Rex Desk to start the next turn.
   const handBack = () => { finished = true; if (inbox.length) { const items = inbox.splice(0); write({ type: 'unread', text: items.map(item => item.text).join('\n\n'), items }); } };
   try { await runner.start(spec.prompt); handBack(); write({ type: 'done' }); }
   catch (error) { handBack(); write({ type: 'error', message: String(error?.message || error), aborted: controller.signal.aborted }); }
 }
-main().catch(error => { try { write({ type: 'error', message: String(error?.message || error) }); } catch { /* journal folder gone */ } })
+main().catch(error => { try { write({ type: 'error', message: String(error?.message || error) }); } catch {} })
   .finally(() => { server.close(); setTimeout(() => process.exit(0), 200).unref(); });

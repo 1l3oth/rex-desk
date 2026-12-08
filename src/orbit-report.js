@@ -30,7 +30,6 @@ function attachmentsText(paths = [], uploaded = {}) {
   return (paths || []).map(file => uploaded[file] ? String(uploaded[file]) :`Screenshot: ${file}`).join('\n');
 }
 
-// Keys, tokens and passwords never go into Orbit. A report that seems to hold one is refused, so the agent removes it.
 const SECRET = /\b(?:dgm_(?:pat_)?[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})|-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:password|passwd|api[_ -]?key|secret|token)\s*[:=]\s*\S{6,}/i;
 export const holdsSecret = text => SECRET.test(String(text || ''));
 
@@ -51,7 +50,6 @@ export function searchRows(result) {
 const parsed = result => { if (result?.structuredContent) return result.structuredContent; try { return JSON.parse(textOf(result)); } catch { return null; } };
 
 export class OrbitReporter {
-  // account(): { token, base } or null (the person's Orbit sign-in); connect(account) gives an MCP client (tests pass a fake).
   constructor({ account, connect } = {}) { this.account = account; this.connect = connect || defaultConnect; }
 
   async report(input) {
@@ -86,7 +84,7 @@ export class OrbitReporter {
       const uploaded = {};
       if (tools.includes('upload_file')) for (const file of files) {
         if (statSync(file).size > 10 * 1024 * 1024) continue;
-        try { const line = textOf(await call('upload_file', { file_name: path.basename(file), content_base64: readFileSync(file).toString('base64') })).trim(); if (line) uploaded[file] = line; } catch { /* stays a local path */ }
+        try { const line = textOf(await call('upload_file', { file_name: path.basename(file), content_base64: readFileSync(file).toString('base64') })).trim(); if (line) uploaded[file] = line; } catch {}
       }
       const body = reportBody(kind, { ...input, attachments: files, uploaded });
       const target = input.commentOn ? String(input.commentOn) : '';

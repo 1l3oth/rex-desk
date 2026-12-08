@@ -1,4 +1,3 @@
-// An agent gets two tools (desk_find, desk_run) instead of every MCP tool and skill description, which would be re-read each turn.
 import { existsSync, readdirSync, readFileSync, statSync, cpSync, rmSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -21,13 +20,9 @@ export const wantsSignIn = error => {
   if (error?.isError) return SIGN_IN_TEXT.test(resultText(error));
   return SIGN_IN_TEXT.test(String(error?.message || ''));
 };
-// An address with a typed key of its own is the person's to fix; every other refused address needs a sign-in.
 const signsIn = (signIn, config) => { const url = addressOf(config); return Boolean(url && !carriesCredential(new URL(url)) && (signIn?.record(url) || !Object.keys(config.headers || {}).length)); };
-// A server's address as the screen shows it: no user, password, query or fragment, which may hold a key.
 export const shownAddress = value => { try { return new URL(String(value)).origin; } catch { return ''; } };
-// A command as shown: no flags, no value given to a key-like flag, nothing that looks like a key or name=value.
 export const shownCommand = (command, args = []) => [command, ...args.filter((item, index) => !String(item).startsWith('-') && !/^-.*(key|token|secret|passw|auth|cred)/i.test(String(args[index - 1] ?? '')) && !/[=:@]|key|token|secret|passw/i.test(String(item).replace(/^@[\w.-]+\//, '')))].join(' ').slice(0, 200);
-// Addresses inside a message the screen shows are cut to their origin, so a key in a path or query never shows.
 export const withoutAddresses = text => String(text || '').replace(/https?:\/\/[^\s"'<>)]+/g, found => shownAddress(found) || '[address]');
 export const SIGN_IN_SHOWN = 'Needs sign-in. Press Sign in for it in Settings, Connectors.';
 const IDLE_MS = 5 * 60000, LIST_MS = 10 * 60000, CALL_MS = 5 * 60000;
@@ -41,7 +36,7 @@ export function readSkill(file) {
     const lines = head.split(/\r?\n/), at = lines.findIndex(line => new RegExp(`^${name}:`, 'i').test(line)); if (at < 0) return '';
     const value = lines[at].replace(new RegExp(`^${name}:\\s*`, 'i'), '').trim();
     if (/^[>|][+-]?$/.test(value)) { const block = []; for (const line of lines.slice(at + 1)) { if (line.trim() && !/^\s/.test(line)) break; block.push(line.trim()); } return block.join(' ').replace(/\s+/g, ' ').trim(); }
-    if (/^".*"$/.test(value)) { try { return JSON.parse(value); } catch { /* not JSON-style escapes: strip the quotes */ } }
+    if (/^".*"$/.test(value)) { try { return JSON.parse(value); } catch {} }
     return value.replace(/^["']|["']$/g, '');
   };
   return { name: field('name') || path.basename(path.dirname(file)), description: field('description'), file, folder: path.dirname(file) };
@@ -54,7 +49,7 @@ export function listSkills(folders) {
   for (const folder of folders) for (const entry of readdirSync(folder)) {
     if (entry.startsWith('.')) continue;
     const file = path.join(folder, entry, 'SKILL.md');
-    let isFolder = false; try { isFolder = statSync(path.join(folder, entry)).isDirectory(); } catch { /* a broken link */ }
+    let isFolder = false; try { isFolder = statSync(path.join(folder, entry)).isDirectory(); } catch {}
     if (!isFolder) continue;
     if (!existsSync(file)) { if (!found.has(entry)) found.set(entry, { name: entry, description: '', file, folder: path.join(folder, entry), error: 'No SKILL.md in this folder.' }); continue; }
     try { const skill = readSkill(file); if (!skill.description) skill.error = 'Its SKILL.md has no description, so agents cannot find it.'; if (!found.has(skill.name)) found.set(skill.name, skill); }
@@ -72,7 +67,6 @@ export function rank(items, query, limit = 8) {
     .filter(entry => entry.score > 0).sort((a, b) => b.score - a.score).slice(0, limit).map(entry => entry.item);
 }
 
-// A hash of the whole hooks list, so a Remove from an old list is refused once anything in it changed.
 const hooksPrint = settings => createHash('sha256').update(JSON.stringify(settings?.hooks || {})).digest('hex').slice(0, 16);
 export class Toolbox {
   constructor({ connect, home = os.homedir(), bundled = '', configDirectory = () => process.env.CLAUDE_CONFIG_DIR, mcpConfig, cli, clone } = {}) {
@@ -87,12 +81,11 @@ export class Toolbox {
     return Object.fromEntries(Object.entries(all).filter(([, config]) => config && (config.command || config.url)));
   }
   skills(project = '') { return listSkills(skillFolders({ home: this.home, project, bundled: this.bundled })); }
-  // No input shapes and nothing connected: a server's tools are named only when already listed.
   inventory(project = '', { skills = 40, width = 70 } = {}) {
     const clip = text => { const line = String(text || '').replace(/\s+/g, ' ').trim(); return line.length > width ? `${line.slice(0, width - 1)}…` : line; };
-    let servers = {}; try { servers = this.servers(project); } catch { /* no config */ }
+    let servers = {}; try { servers = this.servers(project); } catch {}
     const serverLines = Object.keys(servers).sort().map(name => { const known = this.lists.get(name)?.tools || []; return `- ${name}${known.length ? `: ${clip(known.slice(0, 4).map(tool => tool.name).join(', '))}${known.length > 4 ? ` and ${known.length - 4} more` : ''}` : ''}`; });
-    let all = []; try { all = this.skills(project).filter(skill => !skill.error && skill.name); } catch { /* no skills */ }
+    let all = []; try { all = this.skills(project).filter(skill => !skill.error && skill.name); } catch {}
     const skillLines = all.slice(0, skills).map(skill => `- ${skill.name}${skill.description ? `: ${clip(skill.description)}` : ''}`);
     const items = {
       servers: Object.keys(servers).sort().map(name => ({ name, tools: (this.lists.get(name)?.tools || []).map(tool => tool.name), error: withoutAddresses(this.failed.get(name)?.error) })),
@@ -103,9 +96,7 @@ export class Toolbox {
   }
 
   async client(name, raw) {
-    // A configured key too short to tell from ordinary words is refused at connect time too (after variable expansion).
     if (shortKey(expand(raw))) throw Object.assign(new Error(KEY_TOO_SHORT), { own: true });
-    // The person's sign-in is put on fresh each time; a renewed token opens a new connection.
     const config = this.signIn ? await this.signIn.authorize(raw) : raw;
     const open = this.clients.get(name);
     if (open && JSON.stringify(open.config) === JSON.stringify(config)) { clearTimeout(open.timer); open.timer = setTimeout(() => void this.close(name), IDLE_MS); open.timer.unref?.(); return open.client; }
@@ -115,10 +106,8 @@ export class Toolbox {
     this.clients.set(name, { client, config, timer });
     return client;
   }
-  // A refused token is renewed once, then the person is asked to sign in again. The sign-in never leaves in the result or error.
   async signed(name, config, work, key = name) {
     const secrets = new Set(), note = used => this.secretsInto(secrets, config, used);
-    // Noted before and after the work: a token renewed on the way leaves both the old and the new one to hide.
     const call = async () => {
       note(); const client = await this.client(key, config); note(this.clients.get(key)?.config);
       const answer = await work(client);
@@ -152,7 +141,6 @@ export class Toolbox {
   async close(name) { const open = this.clients.get(name); if (!open) return; this.clients.delete(name); clearTimeout(open.timer); await open.client.close?.().catch(() => {}); }
   async closeAll() { await Promise.all([...this.clients.keys()].map(name => this.close(name))); }
   async toolsOf(name, config, again = true) {
-    // A key too short to tell from ordinary words is refused however it got here: it never connects and is never cached as working.
     if (shortKey(expand(config))) { this.lists.delete(name); this.failed.set(name, { at: Date.now(), error: KEY_TOO_SHORT }); return []; }
     const known = this.lists.get(name);
     if (known && Date.now() - known.at < LIST_MS && JSON.stringify(known.config) === JSON.stringify(config)) return known.tools;
@@ -163,7 +151,6 @@ export class Toolbox {
       let cursor;
       do { const page = await client.listTools(cursor ? { cursor } : {}); tools.push(...page.tools); cursor = page.nextCursor; } while (cursor && tools.length < 1000);
       const clean = redactor(this.secretsInto(secrets, config));
-      // A tool that shows a sign-in where it cannot be taken out (its name, a field name) is left out of the list.
       const list = tools.flatMap(tool => { try { return [clean(tool)]; } catch (error) { if (error instanceof Unsafe) return []; throw error; } }).map(tool => ({ server: name, name: tool.name, description: String(tool.description || '').trim(), inputSchema: tool.inputSchema || { type: 'object' }, readOnly: Boolean(tool.annotations?.readOnlyHint) }));
       this.lists.set(name, { at: Date.now(), config, tools: list }); this.failed.delete(name);
       return list;
@@ -202,7 +189,6 @@ export class Toolbox {
     const id = String(name || '').trim();
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw new Error('A name is letters, numbers, - or _.');
     if (!command.trim() && !/^https?:\/\//.test(url.trim())) throw new Error('Give the command that starts it, or its https address.');
-    // A too-short key is refused before anything is saved, so what was typed is not lost.
     if (shortKey(expand(url.trim() ? { url: url.trim() } : { args: splitCommand(command) }))) throw new Error(KEY_TOO_SHORT);
     const args = url.trim() ? ['mcp', 'add', '--scope', 'user', '--transport', 'http', id, url.trim()] : ['mcp', 'add', '--scope', 'user', id, '--', ...splitCommand(command)];
     await this.cli(args); this.lists.delete(id); await this.close(id);
@@ -215,7 +201,6 @@ export class Toolbox {
     if (/^(https?:\/\/|git@)/.test(from)) {
       const github = from.match(/^https:\/\/github\.com\/([^/]+)\/([^/#?]+?)(?:\.git)?(?:\/tree\/[^/]+\/(.+?))?\/?$/);
       const address = github ? `https://github.com/${github[1]}/${github[2]}.git` : from, inside = subfolder || github?.[3] || '';
-      // Downloaded inside the skills folder (same drive), then moved in; the dot keeps it out of the skill list meanwhile.
       const incoming = path.join(this.skillsHome, `.incoming-${process.pid}-${Date.now()}`);
       try {
         await this.clone(address, incoming);
@@ -235,7 +220,7 @@ export class Toolbox {
       const folderName = (skill.top ? fallbackName : path.basename(skill.folder)).replace(/[^A-Za-z0-9_.-]/g, '-') || skill.name;
       const target = path.join(this.skillsHome, folderName);
       if (existsSync(target)) { skipped.push(skill.name); continue; }
-      let moved = false; if (!copy) try { renameSync(skill.folder, target); moved = true; } catch { /* another drive: copy */ }
+      let moved = false; if (!copy) try { renameSync(skill.folder, target); moved = true; } catch {}
       if (!moved) cpSync(skill.folder, target, { recursive: true, filter: file => path.basename(file) !== '.git' });
       added.push(readSkill(path.join(target, 'SKILL.md')).name);
     }
@@ -254,7 +239,6 @@ export class Toolbox {
       }
       return { kind: 'skill', ...result, check };
     }
-    // Every install path is checked before a server is written, so a too-short key never reaches Claude Code's config.
     for (const args of plan.calls) if (shortKey(expand(installConfig(args)))) throw new Error(KEY_TOO_SHORT);
     for (const args of plan.calls) await this.cli(args);
     const servers = this.servers(), check = [];
@@ -271,7 +255,6 @@ export class Toolbox {
     if (!skill) throw new Error('Only skills in your own skills folder can be removed here.');
     rmSync(skill.folder, { recursive: true, force: true }); return { removed: name };
   }
-  // Front matter is added when the text has none, so agents can find it by name and first line.
   addSkillFile({ name, text }) {
     const id = String(name || '').trim().toLowerCase().replace(/\s+/g, '-');
     if (!/^[a-z0-9][a-z0-9_-]{0,59}$/.test(id)) throw new Error('A skill name is letters, numbers, - or _.');
@@ -280,7 +263,6 @@ export class Toolbox {
     const folder = path.join(this.skillsHome, id); if (existsSync(folder)) throw new Error(`A skill folder named ${id} is already there.`);
     if (!/^---\r?\n[\s\S]*?\r?\n---/.test(body)) {
       const first = body.split(/\r?\n/).map(line => line.replace(/^#+\s*/, '').trim()).find(Boolean) || id;
-      // Quoted (a JSON string is valid YAML), so a first line like "Purpose: ..." cannot break the front matter.
       body = `---\nname: ${id}\ndescription: ${JSON.stringify(first.slice(0, 200))}\n---\n\n${body}`;
     }
     mkdirSync(folder, { recursive: true }); writeFileSync(path.join(folder, 'SKILL.md'), `${body}\n`);
@@ -294,7 +276,6 @@ export class Toolbox {
     mkdirSync(this.commandsHome, { recursive: true }); writeFileSync(file, `${body}\n`);
     return { added: `/${id}` };
   }
-  // Only the hooks part of settings.json changes; every other setting stays.
   get settingsFile() { return path.join(this.home, '.claude', 'settings.json'); }
   readSettings() {
     if (!existsSync(this.settingsFile)) return {};
@@ -312,7 +293,6 @@ export class Toolbox {
     writeFileSync(this.settingsFile, `${JSON.stringify({ ...settings, hooks: { ...hooks, [event]: groups } }, null, 2)}\n`);
     return { added: event };
   }
-  // A hook is removed only when its list is still exactly as listHooks gave it; any change since refuses.
   removeHook(id) {
     const [event, group, index, list] = String(id || '').split(':'), settings = this.readSettings(), groups = settings.hooks?.[event];
     const hooks = Array.isArray(groups) ? groups[Number(group)]?.hooks : null;
@@ -338,7 +318,6 @@ export class Toolbox {
     return {
       found: hits.map((item, index) => item.kind === 'skill'
         ? { use: `skill:${item.name}`, kind: 'skill', description: clip(item.description, 400) }
-        // The full input shape only for the best few: enough to call them, without filling the context with the rest.
         : { use: `${item.server}/${item.name}`, kind: 'tool', description: clip(item.description, 400), ...(index < 4 ? { input: item.inputSchema } : { input: 'Search again with its name to see its input.' }), ...(item.readOnly ? { readOnly: true } : {}) }),
       computer: this.computer?.() || '',
       searched: `${tools.length} tools on ${new Set(tools.map(tool => tool.server)).size} servers and ${skills.length} skills, on this computer${this.computer?.() ? ` (${this.computer()})` : ''} only`,
@@ -379,7 +358,6 @@ export async function connectServer(name, config) {
     return client;
   }
   const headers = config.headers || {};
-  // A server given headers (a sign-in, a key) is reached at its registered address only (mcp-guard.js).
   const options = sse => ({ requestInit: { headers }, ...(Object.keys(headers).length ? { fetch: pinnedFetch(config.url, { sse }) } : {}) });
   // A transport that failed to connect is closed, or the SSE one goes on trying by itself.
   const open = async (opened, transport) => { try { await opened.connect(transport); return opened; } catch (error) { await transport.close().catch(() => {}); throw error; } };
@@ -458,7 +436,6 @@ function gitClone(address, target) {
 }
 
 export const splitCommand = text => [...String(text).matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map(match => match[1] ?? match[2] ?? match[3]);
-// The config an mcp add call would write, so a key in it can be checked before it is written.
 export function installConfig(args) {
   if (args[1] === 'add-json') { try { return JSON.parse(args[args.length - 1]); } catch { return {}; } }
   const url = args.find(part => /^https?:\/\//.test(part));

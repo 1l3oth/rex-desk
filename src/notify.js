@@ -11,7 +11,6 @@ export const TONES = ['chime', 'soft', 'pop', 'bell'];
 const DEFAULTS = { windows: true, inapp: true, sound: true, volume: 0.6, tone: 'chime', preview: true, roomGap: 60, dndUntil: 0, push: { on: false, server: 'https://ntfy.sh', topic: '', always: false },
   kinds: { ask: true, reply: true, room: 'all', failed: true }, report: { desktop: true, phone: false, telegram: false }, quiet: { on: false, from: '22:00', to: '08:00' } };
 
-// The text goes in through the environment, never into the script, so nothing in an agent's message can run as a command.
 const SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
   '[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null',
@@ -39,7 +38,6 @@ export function windowsToast(title, body, { sound = 'Default', target = null } =
     { windowsHide: true, timeout: 15000, env: { ...process.env, REX_TOAST_TITLE: clip(title, 100), REX_TOAST_BODY: clip(body, 220), REX_TOAST_APP: process.env.REX_DESK_EXE ? TOAST_APP : '', REX_TOAST_LINK: toastLink(target), REX_TOAST_SOUND: /^(Default|IM|Mail|Reminder|SMS)$/.test(sound) ? sound : '' } }, () => {});
 }
 
-// Title and text travel as arguments to a fixed script, so nothing in them runs.
 function macNotice(title, body, sound) {
   execFile('osascript', ['-e', 'on run argv', '-e', 'if item 3 of argv is "" then', '-e', 'display notification (item 2 of argv) with title (item 1 of argv)', '-e', 'else', '-e', 'display notification (item 2 of argv) with title (item 1 of argv) sound name "Glass"', '-e', 'end if', '-e', 'end run', clip(title, 100), clip(body, 220), sound ? 'on' : ''], { timeout: 15000 }, () => {});
 }
@@ -54,17 +52,15 @@ export class Notifier {
     for (const item of this.store.list('interaction')) this.seen.add(item.id);
     for (const item of this.store.list('roommsg')) this.seen.add(`msg:${item.id}`);
     for (const copy of this.store.list('chatcopy')) for (const ask of copy.asks || []) this.seen.add(ask.id);
-    this.store.on('change', event => { try { this.onChange(event); } catch { /* a notification never breaks the app */ } });
+    this.store.on('change', event => { try { this.onChange(event); } catch {} });
     return this;
   }
   prefs() {
     const saved = this.store.get('prefs', 'notify') || {};
     const prefs = { ...DEFAULTS, ...saved, kinds: { ...DEFAULTS.kinds, ...(saved.kinds || {}) }, quiet: { ...DEFAULTS.quiet, ...(saved.quiet || {}) }, report: { ...DEFAULTS.report, ...(saved.report || {}) }, push: { ...DEFAULTS.push, ...(saved.push || {}) }, mutes: saved.mutes || [] };
-    // A private topic name, made once: whoever knows it can read the pushes, so it is long and random.
     if (!prefs.push.topic) { prefs.push.topic = `rexdesk-${randomUUID().replaceAll('-', '').slice(0, 24)}`; this.store.put('prefs', 'notify', { ...saved, id: 'notify', push: prefs.push }); }
     return prefs;
   }
-  // Kept because a signed-out desk cannot look: a computer that had phones and now cannot send says so.
   rememberWebPhones(on) { const saved = this.store.get('prefs', 'notify') || {}; if (Boolean(saved.webPushSeen) !== on) this.store.put('prefs', 'notify', { ...saved, id: 'notify', webPushSeen: on }); }
   setPrefs(input = {}) {
     const prefs = this.prefs(), next = { ...prefs, id: 'notify' }, time = value => /^\d{2}:\d{2}$/.test(String(value)) ? String(value) : null;
@@ -108,7 +104,6 @@ export class Notifier {
       const about = this.reports?.taskTitle(item.runId);
       this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(item.kind) ? 'Needs your OK' : 'Needs your answer'} · ${this.runTitle(this.store.get('run', item.runId))}`, body: about ? `${about}: ${item.title}` : item.title, target: { type: 'inbox', id: '' }, source: `ask:${item.id}` });
     } else if (kind === 'chatcopy') {
-      // An agent on another computer asks: its question arrives only in the synced copy of its chat, so it needs its own pop-up.
       const copy = this.store.get('chatcopy', id);
       if (!copy || !(this.copyWins ? this.copyWins(copy) : !this.store.get('run', id))) return;
       for (const ask of copy.asks || []) {
@@ -121,9 +116,9 @@ export class Notifier {
       const run = this.store.get('run', id); if (!run) return;
       const before = this.states.get(id); this.states.set(id, run.state);
       if (!before || !working.has(before) || !settled.has(run.state)) return;
-      if (this.reports?.covers(run)) return; // the work report says it (reports.js)
-      if (run.reportTurn) return; // a manager telling the person a handoff's result: the work note already popped up
-      if (run.roomAgent) return; // a group chat turn is told by its messages
+      if (this.reports?.covers(run)) return;
+      if (run.reportTurn) return;
+      if (run.roomAgent) return;
       if (run.state === 'failed') return this.notify({ kind: 'failed', title: `${this.runTitle(run)} stopped`, body: run.error || 'The run failed.', target: this.targetOfRun(run), source: `run:${run.id}:failed:${run.updatedAt || ''}` });
       const last = this.store.events(id, { visible: true, limit: 20 }).filter(event => ['agent-text', 'message'].includes(event.kind)).at(-1);
       this.notify({ kind: 'reply', title: `${this.runTitle(run)} replied`, body: last?.text || last?.message || 'It finished its turn.', target: this.targetOfRun(run), source: `run:${run.id}:${last?.id || run.updatedAt || ''}` });
@@ -131,7 +126,7 @@ export class Notifier {
       const message = this.store.get('roommsg', id);
       if (!message || this.seen.has(`msg:${id}`)) return; this.seen.add(`msg:${id}`);
       if (!['agent', 'telegram'].includes(message.from?.type)) return;
-      const room = this.store.get('room', message.roomId), toYou = /(^|[^\w@])@you\b/i.test(String(message.text || '')); // only an explicit @you: an agent's ordinary reply is not a question to you
+      const room = this.store.get('room', message.roomId), toYou = /(^|[^\w@])@you\b/i.test(String(message.text || ''));
       const who = message.from.type === 'telegram' ? `${message.from.label} (Telegram)` : message.from.label;
       const gap = this.prefs().roomGap * 1000, quiet = !toYou && gap > 0 && Date.now() - (this.roomToast.get(message.roomId) || 0) < gap;
       if (!quiet) this.roomToast.set(message.roomId, Date.now());
@@ -142,18 +137,15 @@ export class Notifier {
   wanted(kind) { const kinds = this.prefs().kinds; if (kind === 'room') return kinds.room === 'all'; if (kind === 'mention') return kinds.room !== 'off'; return kinds[kind] !== false; }
   notify({ kind = 'reply', title, body, target = { type: 'inbox', id: '' }, toast = true, from = '', source = '' }) {
     const prefs = this.prefs(), key = this.keyOf(target), looking = this.focused() && this.viewing() === key, muted = this.muted(key), wanted = this.wanted(kind), quiet = this.quietNow();
-    // alert: the in-app pop-up and its sound may show it; toast: a Windows pop-up too.
     const alert = toast && wanted && !muted && !quiet && !looking;
     const notice = { id: randomUUID(), at: new Date().toISOString(), kind, title: clip(title, 120), body: clip(body, 400), target, key, from, read: looking || muted || !wanted, alert };
     this.store.put('notice', notice.id, notice); this.prune();
     if (alert && prefs.push.on && (prefs.push.always || !this.focused()) && this.enabled()) void this.push({ kind, title, body: prefs.preview ? body : 'Open Rex Desk to read it.' });
-    // Web push, locked here for each phone (webpush.js). The open chat never sends, and a failed send never touches ntfy.
     if (alert && this.webPush && (prefs.push.always || !this.focused()) && this.enabled()) void this.webPush.send({ source, kind, title, body, target, preview: prefs.preview }).catch(() => {});
     if (!alert || !prefs.windows || !this.enabled() || this.focused()) return notice;
     const now = Date.now(); if (now - this.lastAt < this.minGapMs) return notice; this.lastAt = now;
     this.show(title, prefs.preview ? body : 'Open Rex Desk to read it.', { target, sound: prefs.sound ? (kind === 'ask' || kind === 'mention' ? 'Reminder' : kind === 'failed' ? 'Default' : 'IM') : '' }); return notice;
   }
-  // Reports are grouped before they get here, so the pop-up gap does not apply: a second one is never dropped.
   report({ kind = 'work', title, body, target = { type: 'tasks', id: '' }, agentId = '', agentName = '', source = '' }) {
     const prefs = this.prefs(), key = this.keyOf(target), focused = this.focused(), looking = focused && this.viewing() === key, quiet = this.quietNow(), muted = this.muted(key);
     const alert = !muted && !quiet && !looking, text = prefs.preview ? body : 'Open Rex Desk to read it.';

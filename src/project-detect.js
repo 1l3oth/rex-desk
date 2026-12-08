@@ -31,7 +31,6 @@ const powershell = value => `'${String(value).replaceAll("'", "''")}'`;
 // POSIX only: repository .sh scripts assume Unix paths (flow-was's javac argfile breaks in Git Bash); on Windows the human approves a command.
 const shellScript = (script, javaHome) => `${javaHome ? `JAVA_HOME=${quote(javaHome)} PATH=${quote(path.join(javaHome, 'bin'))}:"$PATH" ` : ''}bash ${quote(script)}`;
 
-// Answers are reused for 30 seconds because the dashboard asks on every refresh.
 const recent = new Map();
 export function detectProject(root) {
   const hit = recent.get(root);
@@ -61,9 +60,7 @@ function scan(root) {
       found.flowRuntime = { templateBase, javaHome, catalinaHome, seedPath: root, maxHeapMb: 512, profiles: defaultProfiles(), defaultProfile: seed?.product || 'flow', seed };
       found.from.flowRuntime = `src/WEB-INF and ${templateBase}`;
     }
-    // flow-was has no runnable test suite; its developers compile the changed classes with JDK 8, so verification does the same.
     if (javaHome) set('testCommand', rexNode('war-check.mjs', javaHome), 'a Java 8 compile of the changed classes and a syntax check of changed scripts (no test suite in the repository)');
-    // Pages load gitignored dist/ bundles, so a new worktree builds the gulp frontend before its preview can work.
     if (has(root, 'src', 'flow-renewal', 'package.json')) set('setupCommand', rexNode('war-setup.mjs'), 'src/flow-renewal (installs and builds the frontend bundles the pages load)');
   }
   const script = ['run-tests.sh', 'test.sh', path.join('scripts', 'test.sh')].find(name => has(root, name));

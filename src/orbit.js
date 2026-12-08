@@ -1,4 +1,3 @@
-// The old Vercel address no longer answers; saved rows on it move here.
 export const ORBIT_URL = 'https://orbit.vongpichdaraboth.com';
 export const ORBIT_OLD_URLS = ['https://orbitkh.vercel.app'];
 const STATUS_NAMES = { backlog: 'Backlog', todo: 'To do', in_progress: 'In progress', in_review: 'In review', blocked: 'Blocked', done: 'Done' };

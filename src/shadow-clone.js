@@ -7,11 +7,10 @@ import { git, createWorktree, slug as slugOf } from './processes.js';
 import { workFolder } from './work-folder.js';
 import { rank } from './toolbox.js';
 
-// REX_SHADOW_CLONE=0 turns the whole feature off.
 
 export const PER_AGENT = 3, ON_COMPUTER = 5, LOW_MEMORY = 1024 ** 3;
 const now = () => new Date().toISOString();
-const STARTED = now(); // clones made before this start of Rex Desk came from an older version
+const STARTED = now();
 const ACTIVE = ['starting', 'running', 'waiting', 'queued', 'verifying'], ENDED = ['failed', 'stopped', 'canceled', 'cancelled'];
 
 export function brainOf(store, agentId) {
@@ -20,7 +19,6 @@ export function brainOf(store, agentId) {
   return id;
 }
 
-// The title decides first; the description only when the title says nothing (steps like "git add" do not make a feature).
 export function taskKind(task = {}) {
   const read = text => {
     const words = String(text || '').toLowerCase().replace(/\bgit (add|commit|push)\b/g, ' ');
@@ -39,10 +37,9 @@ export class ShadowClones {
       if (!['task', 'run', 'specialist'].includes(event?.kind) || this.sweepTimer || !this.store.list('specialist').some(item => item.shadowOf)) return;
       this.sweepTimer = setTimeout(() => { this.sweepTimer = null; void this.tick(); }, 1500); this.sweepTimer.unref?.();
     });
-    // Once on first start of this version: clones left by 0.0.156 (which cloned by itself) are stopped and removed, the task goes back.
     if (!this.store.get('shadow', 'manual-clones')) { const timer = setTimeout(() => void this.migrate().catch(() => {}), 0); timer.unref?.(); }
   }
-  async tick() { try { await this.sweep(); } catch { /* tried again on the next change */ } }
+  async tick() { try { await this.sweep(); } catch {} }
   async migrate() {
     if (this.store.get('shadow', 'manual-clones')) return { removed: [] };
     this.store.put('shadow', 'manual-clones', { id: 'manual-clones', at: now() });
@@ -54,7 +51,6 @@ export class ShadowClones {
   clonesOf(agentId) { return this.store.list('specialist').filter(item => item.shadowOf === agentId); }
   isClone(agentId) { return Boolean(agentId && this.store.get('specialist', agentId)?.shadowOf); }
   freeMemory() { return os.freemem(); }
-  // A clone runs on the computer that made it; other computers act on it only through shared commands (src/peers.js, action "shadow").
   here(agent) { return !agent?.node || agent.node === this.store.nodeId; }
   elsewhere(node, input) {
     const peers = this.desk.peers, id = randomUUID();
@@ -72,7 +68,6 @@ export class ShadowClones {
     }
     throw new Error('Unknown Shadow Clone command.');
   }
-  // A clone between turns that still holds an open task (in review, waiting on CI) keeps its slot; failed or stopped ones release it.
   working(clone) {
     const task = clone.shadowTask ? this.store.get('task', clone.shadowTask) : null;
     if (!task || task.status === 'done') return false;
@@ -91,7 +86,6 @@ export class ShadowClones {
     return '';
   }
 
-  // A worker agent, a task run (it reads tracker text) and a team session are refused; the person's own screen and /clone skip this.
   callerFrom(runId) {
     const caller = this.chatCaller(runId);
     if (caller.kind !== 'main' && !caller.manager) throw new Error('Only a manager agent or Rex Agent can propose clones, and only the person\'s OK starts them. Ask your manager, or the person can type /clone in your chat.');
@@ -125,7 +119,6 @@ export class ShadowClones {
       if (task.status === 'done') throw new Error(`#${task.taskNumber} is done.`);
       if (task.projectSlug && task.projectSlug !== parent.projectSlug) throw new Error(`#${task.taskNumber} is for ${task.projectSlug}, not ${parent.projectSlug}.`);
     }
-    // Slots count only clones that still hold an open task, so a done or failed leftover never shrinks the offer.
     const { perAgent, onComputer } = this.limits(), busy = this.busyClones();
     const free = Math.max(0, Math.min(perAgent - busy.filter(item => item.shadowOf === parent.id).length, onComputer - busy.length));
     const kept = tasks.filter(task => task.chatWork?.agentId === parent.id && this.agentOnTask(parent, task)), cloned = tasks.filter(task => !kept.includes(task));
@@ -145,10 +138,8 @@ export class ShadowClones {
     if (run) this.store.event(run.id, 'message', { message: `Shadow Clone: ${this.summary(result, 'start')}` }, true);
     return result;
   }
-  // Only the person (or their OK) gets here, so a task the agent holds goes to its clone too (takeOwn), unless its chat is on it now.
   async startMany(agentId, taskIds, { by = 'you' } = {}) {
     this.requireAvailable();
-    // An agent that lives on another computer is cloned there, where its project and folders are.
     const home = this.store.get('specialist', brainOf(this.store, agentId));
     if (home && !this.here(home)) return this.elsewhere(home.node, { op: 'start', agentId: home.id, tasks: taskIds.map(id => this.store.get('task', id)?.taskNumber || id), by });
     const made = [], waiting = [];
@@ -223,7 +214,6 @@ export class ShadowClones {
     }
     return { agent: parent.name, clones, limits: this.limits() };
   }
-  // takeOver false (Stop all): the task goes back and nothing starts.
   async kill(cloneId, { by = 'you', caller = null, takeOver = true } = {}) {
     const clone = this.store.get('specialist', cloneId);
     if (!clone?.shadowOf) throw new Error('That is not a clone.');
@@ -258,7 +248,7 @@ export class ShadowClones {
     const removed = [], root = agentId ? brainOf(this.store, agentId) : '', asked = new Set();
     for (const clone of this.store.list('specialist').filter(item => item.shadowOf && (!root || item.shadowOf === root) && (!before || String(item.createdAt || '') < before))) {
       if (!this.here(clone) && !(before && this.store.list('run').some(run => run.specialistId === clone.id))) { if (!before && !asked.has(clone.node)) { asked.add(clone.node); this.elsewhere(clone.node, { op: 'stopAll', agentId: root, by }); } continue; }
-      try { await this.kill(clone.id, { by, takeOver: false }); removed.push(clone.id); } catch { /* the next one still stops */ }
+      try { await this.kill(clone.id, { by, takeOver: false }); removed.push(clone.id); } catch {}
     }
     return { removed, ...(asked.size ? { asked: asked.size } : {}) };
   }
@@ -292,14 +282,12 @@ export class ShadowClones {
     const full = this.room(parent.id, replacing); if (full) throw new Error(full);
     const own = !handOver && task.chatWork?.agentId === parent.id;
     if (own && !takeOwn) throw new Error(`${parent.name} itself holds #${task.taskNumber}; it carries on with it. A clone takes it only when it is handed over.`);
-    // The agent busy on another task is the reason to clone; busy on this very task, it keeps it.
     if (own && this.agentOnTask(parent, task)) throw new Error(`${parent.name} is working on #${task.taskNumber} right now and carries on with it.`);
     const busy = this.workingOn(task, handOver || own ? parent.id : '');
     if (busy) throw new Error(`${busy} is working on #${task.taskNumber} right now. Hand it over with desk_clone_handover instead.`);
     const picked = want;
     const steps = this.desk.memory.playbook(parent.projectSlug, picked).steps;
     const id = randomUUID();
-    // Claimed before the first wait, so two starts never make two clones for one task.
     this.claimed ||= new Set();
     if (this.claimed.has(task.id)) throw new Error(`A clone is already on #${task.taskNumber}.`);
     this.claimed.add(task.id);
@@ -309,8 +297,7 @@ export class ShadowClones {
     const clone = { id, name: parent.name, slug: `${parent.slug}-clone-${id.slice(0, 6)}`, shadowOf: parent.id, shadowTask: task.id, avatar: parent.avatar || '', cover: parent.cover || '',
       projectSlug: parent.projectSlug, projectPath: folder || parent.projectPath, shadowFolder: folder, shadowBase: place.base || '', shadowHome: place.home || '', repositoryId: parent.repositoryId || '', purpose: parent.purpose || '', rules: parent.rules || '', unsure: [...(parent.unsure || [])],
       provider: parent.provider, model: parent.model || '', effort: parent.effort || '', profile: parent.profile || '', node: this.store.nodeId, noCloud: Boolean(parent.noCloud), createdBy: String(by).slice(0, 40), createdAt: now(), lessons: [] };
-    this.store.put('specialist', id, clone); this.claimed.delete(task.id); // from here the clone record itself says the task is taken
-    // The task keeps its step when it had one on this playbook.
+    this.store.put('specialist', id, clone); this.claimed.delete(task.id);
     const onPlaybook = (task.playbook || 'task') === picked && steps.some(step => step.id === task.step);
     this.store.put('task', task.id, { ...this.desk.localTasks.get(task.id), playbook: picked, ...where, updatedAt: now() });
     if (!onPlaybook) this.desk.localTasks.moveStep(task.id, steps[0]?.id || '', { by: `clone of ${parent.name}`, steps });
@@ -325,7 +312,6 @@ export class ShadowClones {
     if (newClone) {
       const parentId = brainOf(this.store, toAgentId), holder = this.store.list('specialist').find(item => item.shadowTask === taskId);
       const task = this.desk.localTasks.get(taskId), parent = this.desk.specialists.get(parentId);
-      // The agent itself in a turn on this task would share the folder with the new clone.
       const agentLive = task.chatWork?.agentId === parentId && this.store.list('run').some(run => run.specialistId === parentId && !run.roomOf && (ACTIVE.includes(run.state) || this.desk.live?.has?.(run.id)));
       if (agentLive) throw new Error(`${parent.name} is still working on #${task.taskNumber}. Stop it first (Stop in its chat, or desk_stop_run), then hand the task over.`);
       const steps = this.desk.memory.playbook(task.projectSlug, task.playbook || 'task').steps, before = task.step || '';
@@ -334,7 +320,6 @@ export class ShadowClones {
       let made;
       try { made = await this.clone(parentId, taskId, { by, caller, handOver: true, replacing: holder?.id || '' }); }
       catch (error) { if (step && (this.desk.localTasks.get(taskId).step || '') !== before) this.desk.localTasks.moveStep(taskId, before, { by, steps }); throw error; }
-      // Only now, with the new clone started, does the old one let go (its cleanup then never touches the folder).
       const still = holder && this.store.get('specialist', holder.id);
       if (still && still.shadowTask === taskId) this.store.put('specialist', still.id, { ...still, shadowTask: '', shadowFolder: '', updatedAt: now() });
       return made;
@@ -346,7 +331,6 @@ export class ShadowClones {
     if (holder && brainOf(this.store, holder.id) !== brainOf(this.store, target.id)) throw new Error('Only a clone of the same agent, or the agent itself, can take it over.');
     const steps = this.desk.memory.playbook(target.projectSlug, task.playbook || 'task').steps;
     if (step) { if (!steps.some(item => item.id === step)) throw new Error(`No step "${step}" in this playbook.`); this.desk.localTasks.moveStep(task.id, step, { by, steps }); }
-    // The old clone lets go of folder and branch so its cleanup never removes them; the new one works in them.
     const folder = task.cloneFolder && existsSync(task.cloneFolder) ? task.cloneFolder : '';
     if (holder && holder.id !== target.id) this.store.put('specialist', holder.id, { ...holder, shadowTask: '', shadowFolder: '', updatedAt: now() });
     if (target.shadowOf) this.store.put('specialist', target.id, { ...target, shadowTask: task.id, ...(folder ? { shadowFolder: folder, projectPath: folder, shadowBase: task.cloneBase || '', shadowHome: task.cloneHome || '' } : {}), updatedAt: now() });
@@ -356,7 +340,6 @@ export class ShadowClones {
     return { task: task.taskNumber, to: target.id, step: this.desk.localTasks.get(task.id).step };
   }
 
-  // A task moves only once the clone that has it is between turns: two clones never work in one folder at once.
   notWhileWorking(taskId, toAgentId) {
     const holder = this.store.list('specialist').find(item => item.shadowTask === taskId);
     if (!holder || holder.id === toAgentId) return;
@@ -372,7 +355,6 @@ export class ShadowClones {
     const fresh = this.desk.localTasks.get(task.id) || task, step = steps.find(item => item.id === fresh.step)?.name;
     return `${resumed ? 'Carry on with' : 'Work on'} #${fresh.taskNumber} ${fresh.title}${step ? `, from the ${step} step` : ''}.`;
   }
-  // Looked up once at start: the best matching skill per step; a step with no match gets none.
   stepSkills(projectSlug, steps) {
     let skills = []; try { skills = this.desk.toolbox?.skills?.(this.desk.memory.list?.().find(item => item.slug === projectSlug)?.path || '') || []; } catch { skills = []; }
     if (!skills.length) return {};
@@ -406,35 +388,32 @@ export class ShadowClones {
     ].filter(Boolean).join('\n');
   }
 
-  // Found by id, else by folder: an agent moved from another computer keeps an id whose path is not here; a miss once made clones share the agent's index.
   async home(parent) {
     const repository = this.desk.specialists.repository?.(parent.repositoryId, parent.projectPath) || this.store.config().repositories.find(item => item.id === parent.repositoryId) || null;
     if (repository?.plain) return null;
     for (const folder of [parent.projectPath, repository?.path]) {
       if (!folder || !existsSync(folder)) continue;
-      try { return { ...(repository || {}), path: path.resolve(await git(folder, ['rev-parse', '--show-toplevel'])) }; } catch { /* not a git checkout */ }
+      try { return { ...(repository || {}), path: path.resolve(await git(folder, ['rev-parse', '--show-toplevel'])) }; } catch {}
     }
     return null;
   }
-  // A worktree on a short-lived branch so clones never share files or an index; node_modules is linked, never copied or installed.
   async worktree(parent, task, id) {
     const home = await this.home(parent);
     if (!home) return {};
     let base = '';
-    try { base = await git(home.path, ['symbolic-ref', '--quiet', '--short', 'HEAD']); } catch { /* detached */ }
+    try { base = await git(home.path, ['symbolic-ref', '--quiet', '--short', 'HEAD']); } catch {}
     if (!base) throw new Error(`${parent.name}'s folder ${home.path} is not on a branch, so a clone would have nowhere to bring its work back to. Check out a branch there first.`);
     const root = path.join(workFolder(home.path, this.store.directory, this.store.config().repositories), 'clones');
     mkdirSync(root, { recursive: true });
     const branch = `temp/rex/${task.taskNumber || 'task'}/clone-${id.slice(0, 6)}`;
     const made = await createWorktree({ ...home, baseBranch: base }, root, branch, { name: `${task.taskNumber || 'task'}-${slugOf(parent.name, 30)}-${id.slice(0, 6)}` });
-    try { this.linkPackages(home.path, made.directory); } catch { /* the clone still works; it has no packages until it installs its own */ }
+    try { this.linkPackages(home.path, made.directory); } catch {}
     return { folder: made.directory, base, home: home.path };
   }
   linkPackages(home, folder) {
     const shared = path.join(home, 'node_modules'), link = path.join(folder, 'node_modules');
     if (existsSync(shared) && !existsSync(link)) symlinkSync(shared, link, 'junction');
   }
-  // Uncommitted work in a clone folder; the linked node_modules is not work.
   async dirty(folder) {
     const lines = (await git(folder, ['status', '--porcelain'])).split(/\r?\n/).filter(Boolean);
     return lines.some(line => line.slice(3).replace(/["/]+$/g, '').replace(/^"/, '') !== 'node_modules');
@@ -444,7 +423,6 @@ export class ShadowClones {
     const block = blocks.find(text => text.split(/\r?\n/).includes(`branch refs/heads/${branch}`));
     return block ? block.split(/\r?\n/)[0].replace(/^worktree /, '') : '';
   }
-  // One clone at a time, fast-forward only: a conflict or a change in the original's folder stops it and nothing is forced.
   bringBack(folder, base, home) {
     const next = (this.bringing || Promise.resolve()).then(() => this.bringBackNow(folder, base, home));
     this.bringing = next.catch(() => {});
@@ -469,14 +447,13 @@ export class ShadowClones {
         else await git(home, ['update-ref', `refs/heads/${base}`, head, old]);
         return { ok: true, branch, brought: count };
       } catch (error) {
-        if (await git(home, ['rev-parse', `refs/heads/${base}`]) !== old) continue; // the branch moved meanwhile: rebase again
+        if (await git(home, ['rev-parse', `refs/heads/${base}`]) !== old) continue;
         return { ok: false, why: 'blocked', branch, detail: String(error.stderr || error.message || '').split(/\r?\n/).find(line => line.trim()) || '' };
       }
     }
     return { ok: false, why: 'busy', branch };
   }
 
-  // One sweep at a time: two at once rebased the same clone together and saw each other's half-done rebase as unsaved work.
   sweep() {
     const next = (this.sweeping || Promise.resolve()).then(() => this.sweepNow());
     this.sweeping = next.catch(() => {});
@@ -493,7 +470,6 @@ export class ShadowClones {
       const own = task?.status === 'done' ? (task.cloneFolder || clone.shadowFolder) : clone.shadowFolder;
       const stillUsed = own && this.store.list('task').some(item => item.status !== 'done' && item.cloneFolder === own);
       const folder = own && !stillUsed && existsSync(own) ? own : '';
-      // Its commits come back onto the branch it was made from; a clone from before that (no base) is kept unless pushed.
       const base = task?.cloneBase || clone.shadowBase || '', home = task?.cloneHome || clone.shadowHome || '';
       const back = !folder ? { ok: true } : base && home && existsSync(home) ? await this.bringBack(folder, base, home).catch(error => ({ ok: false, why: 'blocked', detail: error.message }))
         : { ok: await this.workSaved(folder, clone), why: 'unsaved' };
@@ -524,14 +500,12 @@ export class ShadowClones {
   async dropWorktree(clone, folder, home = '', branch = '', base = '') {
     const repository = home || this.store.config().repositories.find(item => item.id === clone.repositoryId)?.path;
     if (!repository) return;
-    // The node_modules link goes first and removal stops if it is still there, so shared packages are never followed (emptied once on 12-01).
-    try { await safeRemoveWorktree(repository, folder); } catch { return; /* left for the worktree cleanup */ }
-    if (branch && base) { try { await git(repository, ['merge-base', '--is-ancestor', branch, base]); await git(repository, ['branch', '-D', branch]); } catch { /* not all on base: kept */ } }
+    try { await safeRemoveWorktree(repository, folder); } catch { return; }
+    if (branch && base) { try { await git(repository, ['merge-base', '--is-ancestor', branch, base]); await git(repository, ['branch', '-D', branch]); } catch {} }
   }
-  // Its chat goes everywhere (here, cloud, shared copy) so it disappears on the person's other computers and phone too.
   dropChat(clone) {
     const runs = this.store.list('run').filter(run => run.specialistId === clone.id);
-    if (!clone.noCloud) { try { this.store.cloud?.forget?.(clone.id); } catch { /* the cloud copy goes with the next upload */ } }
+    if (!clone.noCloud) { try { this.store.cloud?.forget?.(clone.id); } catch {} }
     this.store.transaction(() => {
       for (const run of runs) { this.store.db.prepare('DELETE FROM events WHERE run_id=?').run(run.id); this.store.delete('run', run.id); if (this.store.get('chatcopy', run.id)) this.store.delete('chatcopy', run.id); }
     });

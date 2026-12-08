@@ -32,7 +32,6 @@ export function setItemTeam(store, key, team = '') {
   return teams;
 }
 
-// Hooks kept for one team are not in Claude Code's shared settings file: each of that team's sessions gets them.
 export const teamHookList = store => store.list('teamhook').filter(hook => hook?.event && hook.command && hook.team);
 export function hooksForAgent(store, agentId) {
   const team = teamOf(store, agentId), out = {};
@@ -138,13 +137,12 @@ export function filterSlash(tools, off) {
 
 const onlyFile = folder => { try { return readdirSync(folder).filter(name => !name.startsWith('.')).length === 1; } catch { return false; } };
 export function marketList(desk) {
-  // First one wins: the toolbox reads folded YAML descriptions (description: >-) that the plain reader leaves as '>-'.
   const unique = list => { const seen = new Map(); for (const item of list) { const id = `${item.kind}:${item.name}`; if (!seen.has(id)) seen.set(id, item); } return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name)); };
   const text = value => { const line = String(value || '').replace(/\s+/g, ' ').trim(); if (/^[>|][-+]?$/.test(line)) return ''; if (line.length <= 200) return line; const cut = line.slice(0, 200), space = cut.lastIndexOf(' '); return `${(space > 120 ? cut.slice(0, space) : cut).replace(/[\s,.;:-]+$/, '')}…`; };
   let skills = [], servers = {}, account = { skills: [], commands: [] };
-  try { skills = desk.toolbox.skills('').filter(item => item.name); } catch { /* no skills folder */ }
-  try { servers = desk.toolbox.servers(''); } catch { /* no MCP config */ }
-  try { account = agentTools({ profile: desk.agents.selected('claude') || '' }); } catch { /* no profile */ }
+  try { skills = desk.toolbox.skills('').filter(item => item.name); } catch {}
+  try { servers = desk.toolbox.servers(''); } catch {}
+  try { account = agentTools({ profile: desk.agents.selected('claude') || '' }); } catch {}
   const items = unique([
     ...skills.map(item => ({ kind: 'skill', name: item.name, description: text(item.description), ...(onlyFile(item.folder) ? { file: true } : {}), ...(item.error ? { error: item.error } : {}) })),
     ...account.skills.map(item => ({ kind: 'skill', name: item.name, description: text(item.description) })),
@@ -155,11 +153,10 @@ export function marketList(desk) {
   // Orbit only speaks MCP, so its goals and account sign-in show once, as an MCP server.
   const linked = connections(desk.store.config()), goals = linked.filter(item => item.connectorId === 'orbit');
   const connectorsList = linked.filter(item => item.connectorId !== 'orbit').map(item => ({ kind: 'connector', name: item.name || connector(item.connectorId)?.name || item.connectorId, description: connector(item.connectorId)?.name || item.connectorId, enabled: item.enabled, id: item.id }));
-  let signedIn = false; try { signedIn = Boolean(desk.orbitAccount?.()?.token); } catch { /* no account */ }
+  let signedIn = false; try { signedIn = Boolean(desk.orbitAccount?.()?.token); } catch {}
   const orbitServers = [{ name: 'Goal', url: `${ORBIT_URL}/api/mcp` }, { name: 'Brain', url: `${ORBIT_URL}/api/mcp-server` }];
   const orbit = [{ kind: 'mcp', name: 'Orbit', orbit: { signedIn, goals: goals.length, servers: orbitServers }, fixed: true }];
-  // Flow and Morningmate are hidden for now: Rex Desk's MCP client cannot finish their OAuth yet.
-  let catalog = []; try { catalog = loadCatalog().items; } catch { /* no catalog */ }
+  let catalog = []; try { catalog = loadCatalog().items; } catch {}
   const remote = catalog.filter(item => ['flow-mcp', 'morningmate-mcp'].includes(item.id) && !servers[item.id])
     .map(item => ({ kind: 'mcp', name: item.name, description: item.connect.url, remote: item.id, fixed: true }));
   const hookName = hook => hook.matcher ? `${hook.event} · ${hook.matcher}` : hook.event;
@@ -168,7 +165,7 @@ export function marketList(desk) {
   const main = desk.store.get('specialist', 'main'), specialists = desk.specialists.list();
   const agents = [...(main ? [{ id: 'main', name: main.name || 'Rex Agent' }] : []), ...specialists.map(agent => ({ id: agent.id, name: agent.name }))]
     .map(agent => ({ ...agent, off: [...toolsOff(desk.store, agent.id)] }));
-  let projects = []; try { projects = desk.memory?.list?.() || []; } catch { /* no memory */ }
+  let projects = []; try { projects = desk.memory?.list?.() || []; } catch {}
   const slugs = [...new Set([...specialists.map(agent => String(agent.projectSlug || '').toLowerCase()), ...Object.values(itemTeams(desk.store))].filter(Boolean))];
   const teams = slugs.map(slug => ({ id: slug, name: projects.find(item => String(item.slug).toLowerCase() === slug)?.name || slug, agents: specialists.filter(agent => String(agent.projectSlug || '').toLowerCase() === slug).length }))
     .sort((a, b) => a.name.localeCompare(b.name));

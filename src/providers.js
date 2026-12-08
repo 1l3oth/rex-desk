@@ -97,7 +97,6 @@ export function matchesTaskStatus(task, filter = 'active', statuses = []) {
   const status = String(task.statusName || task.status).trim().toLowerCase().replace(/[_-]+/g, ' ');
   const completed = ['2', 'complete', 'completed', 'done'].includes(category) || /^(complete|completed|done|closed|완료)$/.test(status);
   if (filter === 'unfinished') return !completed;
-  // Trackers often file "Development Completed" or "Resolved" under In progress; by default those wait for QA, not for an agent.
   const finishedName = /(^|\s)(complete|completed|done|closed|resolved|finished|fixed)(\s|$)|완료|完了|해결/.test(status);
   return !completed && !finishedName && (['0', '1', 'request', 'progress'].includes(category) || /^(0|1|request|requested|in progress|progress|working|todo|to do|open|요청|진행)$/.test(status));
 }
@@ -111,7 +110,6 @@ export async function apiRequest(source, key, endpoint, { method = 'GET', body, 
     if ((response.status === 429 || response.status >= 500) && attempt < 3) {
       const retry = response.headers.get('retry-after');
       const delay = retry ? (/^\d+$/.test(retry) ? Number(retry) * 1000 : Math.max(0, Date.parse(retry) - Date.now())) : 500 * 2 ** attempt;
-      // Long provider backoff belongs to the next sync, not a stuck dashboard request.
       if (delay > 30000) throw new Error(`API rate limited. Retry after ${retry}.`);
       await new Promise(resolve => setTimeout(resolve, Math.max(100, delay)));
       continue;
@@ -169,7 +167,6 @@ export function normalizeTask(source, projectId, post, detail = {}, { names, con
     raw: { post: record, summary: post }, demo: false };
 }
 
-// One write of only the changed tasks: saving each one separately held the server for seconds on every sync.
 const comparable = ({ _v, node, syncedAt, ...rest } = {}) => JSON.stringify(rest);
 function saveTasks(store, sourceId, fetched, build) {
   store.transaction(() => {
@@ -300,7 +297,6 @@ export class Sources {
         cursor = page.lastCursor;
       }
     }
-    // Only retire cached tasks after every configured project completed successfully.
     saveTasks(this.store, source.id, fetched, (task, previous) => {
       const reusable = previous?.detailLoaded && task.detailLoaded === false && previous.postId === task.postId && (!task.updatedAt || previous.updatedAt === task.updatedAt);
       const detail = reusable ? Object.fromEntries(['description', 'contentImages', 'contentFiles', 'images', 'files', 'comments', 'url', 'detailLoadedAt'].map(key => [key, previous[key]])) : {};

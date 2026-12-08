@@ -25,7 +25,6 @@ function localToken() {
     return Buffer.concat([cipher.update(encrypted), cipher.final()]).toString('utf8');
   } finally { db.close(); }
 }
-// With REX_DESK_TOKEN_VAR the token comes from that variable alone and fails closed: never a wider shared credential.
 function resolveToken() {
   const named = process.env.REX_DESK_TOKEN_VAR;
   if (named) {

@@ -1,11 +1,9 @@
-// The bot token stays server-side (encrypted connector secret); agents never see it and it never appears in logs or chat.
 import { randomInt, randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { SKIPPED, botIdOf, botReader, endBotRead, noteBotAnswer, readBot, savedBot } from './bot-use.js';
 
 const API = 'https://api.telegram.org';
-// Only the chat that sends the code can be linked, so a stranger pressing Start is never linked; no look-alike letters, 10 minutes.
 const LINK_PAGES = 20;
 const INBOX_MAX = 50;
 const PAIR_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PAIR_LENGTH = 6, PAIR_TTL_MS = 10 * 60 * 1000;
@@ -26,17 +24,13 @@ export function splitReply(text, size = 3800, maxParts = 4) {
   return parts.filter(Boolean);
 }
 export const OWN_BOT = "Nothing was sent: this is a chat of an agent's own Telegram bot, and desk_telegram only uses the personal bot. If you are answering a message from your bot, just reply: your final answer is sent back to that chat by itself. To send your bot's owner another message, use desk_text_person.";
-// What Telegram gets when an answer sent from there cannot be used. Why stays in the app.
 export const ANSWER_FAILED = 'I could not use that answer. Please answer it in Rex Desk.';
-// What Telegram gets when a turn fails. The error itself stays in the app: it can hold account, request or file details.
 export const TURN_FAILED = "I couldn't answer just now. Please send your message again in a little while.";
-// The tag (tg:N) lets an agent text exactly that chat via desk_telegram; the app chat hides that line (hideTelegramTag).
 export const fromTelegram = (text, key, source = '') => source ? `[Telegram #${key}] ${source}\n${text}` : `[Telegram #${key}] ${text}`;
 export const hideTelegramTag = text => String(text ?? '').replace(/^(\[Telegram #[0-9a-f]{12}\]) Telegram, [^\n]*\(tg:\d+\)\n/gm, '$1 ');
 export const telegramKey = entry => String(entry ?? '').match(/^\[Telegram #([0-9a-f]{12})\]/)?.[1] || '';
 // Telegram lets a bot download files up to 20 MB.
 const MAX_DOWNLOAD = 20 * 1024 * 1024;
-// A turn started from Telegram sends its final reply back for this long; a turn that never ends does not hold the mark forever.
 const TURN_TTL_MS = 2 * 60 * 60 * 1000;
 const attachedBlock = files => (files.length ? `\n\nAttached files (read them from these paths):\n${files.map(file => `- ${file}`).join('\n')}` : '');
 export const BOT_COMMANDS = [
@@ -57,12 +51,10 @@ function saveValues(store, linkId, values) {
   store.put('secret', `connector:${linkId}`, store.encrypt(JSON.stringify(values)));
 }
 
-// The getUpdates offset belongs to one bot: a removed or replaced connection's offset is never reused.
 const offsetFor = (store, linkId) => { const state = store.get('telegram', 'state'); return state?.linkId === linkId ? Number(state.offset) || 0 : 0; };
 const saveOffset = (store, linkId, offset) => store.put('telegram', 'state', { id: 'state', linkId, offset });
 const PERSONAL = { connectorId: 'telegram' };
 const botOf = values => String(values.botId || botIdOf(values.botToken));
-// Telegram's own error code goes with the error, so a turned-down token (401, 404) is told apart from a network error.
 const failure = (data, method) => Object.assign(new Error(data.description || `Telegram ${method} failed`), { code: Number(data.error_code) || 0 });
 
 export class TelegramBridge {
@@ -81,13 +73,11 @@ export class TelegramBridge {
     return data.result;
   }
 
-  // A one-shot getUpdates looks for the code while no chat is linked (the poll idles, so no 409); on Relink the poll loop sees it.
   async link(linkId = '') {
     const found = telegramLink(this.store);
     if (!found) throw new Error('Connect the bot token first.');
     const { link } = found; let { values } = found;
     if (linkId && link.id !== linkId) throw new Error('That Telegram connection is gone.');
-    // The bot is read by another saved use (bot-use.js): its poll would take the code, so pairing waits for that one to go.
     const { readBy } = botReader(this.store, PERSONAL);
     if (readBy) throw new Error(`This bot is also saved as ${readBy.name ? `${readBy.name}'s own bot` : "another agent's own bot"}, which reads its messages. Disconnect it there, or make a separate bot in @BotFather.`);
     let code = pendingPairCode(values);
@@ -98,8 +88,6 @@ export class TelegramBridge {
       return waiting(code);
     }
     if (values.chatId) return waiting(code);
-    // Read batch by batch until the code or the queue end (capped pages); skipped messages go nowhere as nothing is linked.
-    // Each read waits for other reads of this bot (readBot), and the connection must still be waiting to pair.
     const still = () => { const now = telegramLink(this.store); return now?.link?.id === link.id && now.values.botToken === values.botToken && !now.values.chatId && !botReader(this.store, PERSONAL).readBy; };
     const once = (offset, bot) => readBot(this.store, bot, PERSONAL, new AbortController(), async signal => {
       try { const result = await this.callAbortable(values.botToken, 'getUpdates', { offset, timeout: 0, limit: 100 }, 10000, AbortSignal.any([signal, AbortSignal.timeout(10000)])); noteBotAnswer(this.store, PERSONAL, values.botToken); return result; }
@@ -111,7 +99,6 @@ export class TelegramBridge {
       if (updates === SKIPPED) throw new Error('The Telegram connection changed while it was pairing. Tap Link again.');
       if (!updates.length) break;
       const hit = updates.find(update => { const item = update.message || update.edited_message; return item?.chat?.type === 'private' && codeIn(item.text) === code; });
-      // Only up to the code is used up: what the person sent after it stays for the poll loop.
       offset = (hit || updates[updates.length - 1]).update_id + 1;
       saveOffset(this.store, link.id, offset);
       if (hit) {
@@ -133,11 +120,9 @@ export class TelegramBridge {
 
   linkedName() { return telegramLink(this.store)?.values?.chatName || ''; }
 
-  // The Telegram turn is marked answered only after Telegram took the message, so a failed send still gets the end-of-turn reply.
   async sendFromAgent(agentId, name, text, { runId = '', tag = '' } = {}) {
     const found = telegramLink(this.store);
     const wanted = String(tag || '').trim().toLowerCase(), chat = wanted ? this.store.list('tgchat').find(item => item.tag === wanted) : null;
-    // A chat with an agent's own bot (src/agent-bots.js), or a turn it started, never goes over to the personal bot.
     const turnNow = runId ? this.store.get('tgturn', runId) : null;
     if ([chat?.linkId, turnNow?.linkId].some(link => String(link || '').startsWith('agentbot:'))) throw new Error(OWN_BOT);
     if (tag) {
@@ -172,14 +157,12 @@ export class TelegramBridge {
     if (turn.sent || Date.now() - Date.parse(turn.at) > TURN_TTL_MS || !String(text || '').trim()) return;
     if (String(turn.linkId).startsWith('agentbot:')) { try { await this.desk.agentBots?.reply(turn, text); } catch (error) { this.store.event?.('', 'telegram-error', { message: `agent bot reply: ${error.message}` }, true); } return; }
     const found = telegramLink(this.store);
-    // Only to the chat the message came from: a Relink keeps the connection but may link another chat, which never gets it.
     if (!found?.values?.chatId || found.link.id !== turn.linkId || String(found.values.chatId) !== String(turn.chatId ?? '')) return;
     const name = turn.agentId === 'main' ? 'Rex Agent' : this.store.get('specialist', turn.agentId)?.name || 'Agent';
     try { await this.sendParts(found, turn.agentId, name, text); }
     catch (error) { this.store.event?.('', 'telegram-error', { message: `reply: ${error.message}` }, true); }
   }
 
-  // Best-effort: a failure never blocks the ask in the app.
   async onAsk(interaction) {
     try {
       const found = telegramLink(this.store);
@@ -197,7 +180,7 @@ export class TelegramBridge {
       });
       if (message?.message_id) this.store.put('tgmsg', String(message.message_id), { id: String(message.message_id), kind: 'ask', interactionId: interaction.id, agentId: who.id, field: this.answerField(schema), linkId: found.link.id, at: new Date().toISOString() });
       this.noteLastAgent(found, who.id);
-    } catch { /* the app's Needs you still has the question; Telegram is a bonus channel */ }
+    } catch {}
   }
 
   askButtons(interactionId, kind, schema) {
@@ -214,8 +197,7 @@ export class TelegramBridge {
 
   start() { if (this.running) return; this.running = true; this.loopDone = this.loop(); }
   async stop() { this.running = false; this.abort?.abort(); this.wake?.(); await this.loopDone; this.loopDone = null; }
-  kick() { /* wake an idling loop promptly after a link */ this.wake?.(); }
-  // A poll still out on the old token is cancelled, so a use that reads the same bot next never asks beside it.
+  kick() { this.wake?.(); }
   async interrupt() { await endBotRead(this.store, PERSONAL); this.wake?.(); }
 
   async loop() {
@@ -223,13 +205,11 @@ export class TelegramBridge {
       const found = telegramLink(this.store);
       // Idle (no getUpdates) until a chat is linked, so the Link button's one-shot getUpdates never hits a 409 conflict.
       if (!found?.values?.chatId) { await this.sleep(8000); continue; }
-      // Another use of the same bot reads it (bot-use.js botReader): wait, and read it once that one is disconnected.
       if (!botReader(this.store, PERSONAL).reads) { await this.sleep(this.waitMs ?? 3000); continue; }
       await this.ensureCommands(found);
       try {
         const offset = offsetFor(this.store, found.link.id);
         const abort = this.abort = new AbortController(), token = found.values.botToken;
-        // Once it holds the bot: still the same paired connection, and still this use's bot to read.
         const still = () => { const now = telegramLink(this.store); return now?.link?.id === found.link.id && now.values.botToken === token && Boolean(now.values.chatId) && botReader(this.store, PERSONAL).reads; };
         const updates = await readBot(this.store, botOf(found.values), PERSONAL, abort, async signal => {
           try { const result = await this.callAbortable(token, 'getUpdates', { offset, timeout: 45, allowed_updates: ['message', 'callback_query'] }, 55000, AbortSignal.any([signal, AbortSignal.timeout(55000)])); noteBotAnswer(this.store, PERSONAL, token); return result; }
@@ -238,7 +218,6 @@ export class TelegramBridge {
         if (updates === SKIPPED) continue;
         for (const update of updates) {
           if (!this.running) break;
-          // The link is read fresh per update (a Relink may land mid-poll); after a removal the rest of the batch is from the old bot: dropped.
           const current = telegramLink(this.store);
           if (current?.link?.id !== found.link.id) break;
           try { await this.handleUpdate(update, current); } catch (error) { this.store.event?.('', 'telegram-error', { message: error.message }, true); }
@@ -253,7 +232,6 @@ export class TelegramBridge {
     this.polling = false;
   }
 
-  // Set once per linked bot at start or link; a failure is retried next start, chatting works without it.
   async ensureCommands(found) {
     if (this.commandsFor === found.link.id) return;
     this.commandsFor = found.link.id;
@@ -269,7 +247,6 @@ export class TelegramBridge {
     return data.result;
   }
 
-  // Records from a removed or replaced connection never match: another bot reuses the same message numbers.
   sentMessage(found, messageId) {
     const record = messageId == null ? null : this.store.get('tgmsg', String(messageId));
     return record && record.linkId === found.link.id ? record : null;
@@ -291,7 +268,7 @@ export class TelegramBridge {
     if (!text) return;
     const context = this.sentMessage(found, message.reply_to_message?.message_id);
     if (context?.kind === 'ask') return this.answerAsk(context.interactionId, context.field, text, found, message.message_id);
-    if (text.startsWith('/')) return this.handleCommand(text, found); // commands are answered here, never routed to an agent
+    if (text.startsWith('/')) return this.handleCommand(text, found);
     return this.routeToAgent(this.targetFor(message, found), text, found);
   }
 
@@ -348,7 +325,6 @@ export class TelegramBridge {
     if (data.startsWith('agent=')) return this.pickAgent(query, found, data.slice(6), ack);
     const colon = data.indexOf(':'); if (colon < 0) return ack();
     const interactionId = data.slice(0, colon), rest = data.slice(colon + 1);
-    // The press must come from the linked chat, on the message that carried this question.
     const origin = query.message;
     if (!origin || String(origin.chat?.id) !== String(found.values.chatId)) return ack();
     const sentAsk = this.sentMessage(found, origin.message_id);
@@ -382,7 +358,6 @@ export class TelegramBridge {
   }
   answerError(error) { this.store.event?.('', 'telegram-error', { message: `answer: ${error.message}` }, true); }
 
-  // Each message gets its own id in its mark ([Telegram #id]) and a tgqueued record before the turn is asked, so identical words from two chats never mix.
   async routeToAgent(agentId, text, found = telegramLink(this.store), preview = text) {
     if (agentId === 'main') this.desk.specialists.ensureMain();
     const tag = found?.values?.chatId ? this.chatTag(found.link.id, found.values.chatId) : '';
@@ -421,12 +396,10 @@ export class TelegramBridge {
     this.store.put('tgchat', id, { id, tag: `tg:${next}`, linkId, chatId: String(chatId) });
     return `tg:${next}`;
   }
-  // Matched by the id in its mark, never by its words.
   queuedChat(runId, entry) {
     const key = telegramKey(entry), item = key ? this.store.get('tgqueued', key) : null;
     return item ? `${item.linkId}:${item.chatId}` : '';
   }
-  // The chat the run's current turn answers ('' for an app turn): a Telegram turn takes nothing in mid-turn.
   turnChat(runId) { const turn = this.store.get('tgturn', runId); return turn ? `${turn.linkId}:${turn.chatId}` : ''; }
   batchReplyTo(runId, entries = []) {
     const items = entries.map(telegramKey).filter(Boolean).map(key => this.store.get('tgqueued', key)).filter(Boolean);
@@ -434,7 +407,6 @@ export class TelegramBridge {
     const { agentId, linkId, chatId, at } = items[0];
     return { agentId, linkId, chatId, at, keys: items.map(item => item.id) };
   }
-  // The destination belongs to one turn: a turn without one (app message, resume) clears any left by a failed or stopped turn; attach keeps it.
   onTurnStart(runId, turnId, replyTo, { attach = false } = {}) {
     const old = this.store.get('tgturn', runId);
     if (attach) { if (old) this.store.put('tgturn', runId, { ...old, turnId }); return; }
@@ -448,7 +420,6 @@ export class TelegramBridge {
     return { agentId: turn.agentId, linkId: turn.linkId, chatId: turn.chatId, at: turn.at, keys: [] };
   }
 
-  // Tried three times so one network blip no longer loses a voice note.
   async download(found, fileId, name, size = 0) {
     if (size > MAX_DOWNLOAD) return { error: 'it is over 20 MB, which Telegram does not let a bot download' };
     let last = null;
@@ -462,7 +433,6 @@ export class TelegramBridge {
         return { path: this.saveFile(buffer, path.extname(base) ? base : `${base}${ext}`), buffer };
       } catch (error) { last = error; if (attempt < 2) await new Promise(resolve => setTimeout(resolve, this.retryMs * (attempt + 1))); }
     }
-    // The cause (like ECONNRESET) is kept; the token never is: it only sits in the URL, which is not part of the message.
     const reason = [last?.message, last?.cause?.code || last?.cause?.message].filter(Boolean).join(': ') || 'unknown error';
     this.store.event?.('', 'telegram-error', { message: `file download: ${reason}` }, true);
     return { error: `the download from Telegram failed (${reason})` };
@@ -487,7 +457,6 @@ export class TelegramBridge {
     return this.routeToAgent(agentId, prompt, found, caption ? `${label}: ${caption}` : label);
   }
 
-  // The agent always gets the file path; transcribed when a transcriber is ready, else told plainly why.
   async handleVoice(message, found) {
     const agentId = this.targetFor(message, found);
     const audio = message.voice || message.audio;

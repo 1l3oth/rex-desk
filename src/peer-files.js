@@ -6,14 +6,11 @@ import { pipeline } from 'node:stream/promises';
 import { ACCOUNT_API } from './rexdesk-account.js';
 import { chatFileId, evidenceId } from './peers.js';
 
-// Brought over and kept here in one go: pictures and pages for the Media grid, small recordings. Bigger is streamed.
 export const KEEP_BYTES = 8 * 1024 * 1024;
-// Never passed through the relay: past this the person opens it on the computer that has it.
 export const PEER_FILE_MAX = 1024 * 1024 * 1024;
 const FOLDERS = ['artifacts', 'uploads', 'room-images'];
 const PASS = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'last-modified', 'etag'];
 const MB = bytes => `${Math.round(bytes / 1048576)} MB`;
-// Counts the bytes as they arrive and stops the stream past max: the size the other computer reported is never trusted.
 function byteLimit(max) {
   const counter = new Transform({ transform(chunk, _encoding, done) { counter.seen += chunk.length; if (counter.seen > max) return done(Object.assign(new Error(`More than ${MB(max)} came.`), { code: 'TOO_BIG', seen: counter.seen })); done(null, chunk); } });
   counter.seen = 0; return counter;
@@ -35,7 +32,6 @@ export function dataFile(store, key) {
   return file.startsWith(root + path.sep) ? file : '';
 }
 const within = (root, full) => { const relative = path.relative(root, full); return Boolean(relative) && !relative.startsWith('..') && !path.isAbsolute(relative); };
-// Resolve links and junctions: the media folder and the file must stay inside the real data folder, regular files only.
 export function servableFile(store, key) {
   const file = dataFile(store, key); if (!file) return null;
   const folder = /^data\/([a-z-]+)\//.exec(key)[1], media = store.media(folder);
@@ -45,7 +41,6 @@ export function servableFile(store, key) {
   return { file: real, size: stat.size };
 }
 
-// Re-check the opened handle is that very file (same volume and id), so a swapped link never redirects it.
 export function openedInside(store, key, fd) {
   const found = servableFile(store, key); if (!found) return false;
   const opened = fstatSync(fd, { bigint: true }), inside = statSync(found.file, { bigint: true });
@@ -55,7 +50,6 @@ export function openedInside(store, key, fd) {
 export class PeerFiles {
   constructor(desk, { fetcher = (...args) => fetch(...args), base = ACCOUNT_API, max = PEER_FILE_MAX } = {}) { this.desk = desk; this.fetcher = fetcher; this.base = base; this.max = max; this.missing = new Map(); this.inflight = new Map(); }
   get store() { return this.desk.store; }
-  // Most likely holder first (the chat's computer); this computer is never asked.
   holders(key) {
     const self = this.store.nodeId, peers = this.desk.peers, hints = [];
     const artifact = /^data\/artifacts\/([^/]+)\/(.+)$/.exec(key);
@@ -87,9 +81,7 @@ export class PeerFiles {
       await response.body?.cancel?.().catch(() => {});
       if (response.status === 401) return this.miss(key, 'signed-out');
       if (response.status === 402) return this.miss(key, 'not-paid');
-      // 413: the computer that has it will not pass a file over the limit through the relay.
       if (response.status === 413) return this.miss(key, 'too-big', { holder: this.nameOf(node), size: Number(response.headers.get('x-rex-file-size')) || 0 });
-      // 503: that computer's relay line is not open (it is off, asleep, or Rex Desk is closed there).
       if (response.status === 503 || response.status === 504) { offline ||= node; continue; }
       if (response.status === 416) return response;
       if (response.status !== 404) lastError = `HTTP ${response.status}`;
@@ -104,14 +96,12 @@ export class PeerFiles {
     const work = (async () => {
       // Always as a range from the start: the relay drops Content-Length, and Content-Range still says how big the file is.
       const response = await this.ask(key, { range: 'bytes=0-' }); if (!response) return false;
-      // Kept only when the answer is the whole file (bytes 0 to its last byte): a part of it is never saved as the file.
       const span = /^bytes 0-(\d+)\/(\d+)$/.exec(response.headers.get('content-range') || ''), total = Number(span?.[2]);
       if (response.status !== 206 || !span || !total || Number(span[1]) !== total - 1 || total > limit) { await response.body?.cancel?.().catch(() => {}); return false; }
       return this.saveBody(file, response, limit, total);
     })().catch(error => { this.miss(key, 'failed', { detail: String(error.message || error).slice(0, 200) }); return false; }).finally(() => this.inflight.delete(key));
     this.inflight.set(key, work); return work;
   }
-  // Temp file first, published only if no file of that name appeared meanwhile; a body of the wrong length is dropped.
   async saveBody(file, response, limit = KEEP_BYTES, expected = 0) {
     mkdirSync(path.dirname(file), { recursive: true });
     const partial = `${file}.${randomBytes(4).toString('hex')}.tmp`;
@@ -146,13 +136,11 @@ export class PeerFiles {
     if (download) headers['Content-Disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(dataFile(this.store, key) || key))}`;
     response.writeHead(whole ? 200 : got.status, headers);
     if (!got.body || request.method === 'HEAD') { await got.body?.cancel?.().catch(() => {}); response.end(); return true; }
-    // Never more than the range it said it sends, and never more than the limit, whatever it reported.
     const span = /^bytes (\d+)-(\d+)\//.exec(got.headers.get('content-range') || ''), said = span ? Number(span[2]) - Number(span[1]) + 1 : 0;
     const source = Readable.fromWeb(got.body);
     request.once?.('close', () => { if (!response.writableEnded) source.destroy(); });
     try { await pipeline(source, byteLimit(said ? Math.min(said, this.max) : this.max), response); }
     catch (error) {
-      // The headers are out already: cut the answer short so the browser sees it broke, and say why next time.
       if (error.code === 'TOO_BIG') { this.miss(key, 'too-big', { holder: this.nameOf(got.holder), size: error.seen }); response.destroy?.(); }
     }
     return true;

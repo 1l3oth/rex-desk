@@ -38,7 +38,6 @@ class WindowsWorker {
       this.child.stdin.write(`${JSON.stringify({ id, script, args })}\n`);
     });
   }
-  // The worker holds about 60 MB, so it closes after ten quiet minutes and starts again on the next command.
   rest() { clearTimeout(this.idle); this.idle = setTimeout(() => this.stop(), 10 * 60000); this.idle.unref?.(); }
   stop() { clearTimeout(this.idle); const child = this.child; this.child = null; child?.stdin.end(); child?.kill(); }
 }
@@ -265,10 +264,8 @@ const folderOf = value => {
   if (!existsSync(full)) throw new Error(`${full} does not exist.`);
   return full;
 };
-// Rex Desk's own processes and the ones Windows or macOS needs to keep running.
 const protectedProcesses = new Set(['system', 'idle', 'csrss', 'wininit', 'winlogon', 'services', 'lsass', 'smss', 'svchost', 'dwm', 'fontdrvhost', 'registry', 'memcompression', 'kernel_task', 'launchd', 'windowserver', 'loginwindow', 'node', 'powershell', 'rex desk', 'rex-desk']);
 
-// `does` is what an agent reads to pick an action, so it says plainly what the action is for.
 export const actions = [
   { id: 'open_app', group: 'Apps & windows', title: 'Open an app', does: 'Open or start an installed application by its name, such as Chrome, Word, Calculator, Spotify, or File Explorer',
     params: { name: { type: 'string', required: true, describe: 'App name as the person said it' } },
@@ -465,7 +462,6 @@ export class Computer {
     if (!this.supported(action)) throw new Error(`${action.title} is not available on ${this.key === 'mac' ? 'macOS' : this.key === 'win' ? 'Windows' : this.platform}.${action.macNote ? ` ${action.macNote}` : ''}`);
     return action;
   }
-  // Sleep, lock and shutdown answer first and run a moment later so the reply reaches the screen.
   async run(id, input = {}) {
     const action = this.action(id), params = checkParams(action, input);
     const prepared = action.prepare ? await action.prepare(params, this) : undefined;

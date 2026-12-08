@@ -11,7 +11,6 @@ export function workFolder(project, dataDirectory, repositories = []) {
   if (project) { const resolved = path.resolve(project); return path.join(path.dirname(resolved), `${path.basename(resolved)}-work`); }
   return path.join(path.resolve(dataDirectory), 'work');
 }
-// The shared runtime copy goes on the drive with the most free space.
 export function runtimeFolder(dataDirectory, projects = [], { free = freeBytes, repositories = [] } = {}) {
   const root = folder => path.parse(path.resolve(folder)).root.toLowerCase();
   let best = { folder: path.join(path.resolve(dataDirectory), 'runtime'), left: free(dataDirectory) }, seen = new Set([root(dataDirectory)]);

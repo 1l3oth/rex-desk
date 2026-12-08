@@ -2,7 +2,6 @@ import path from 'node:path';
 
 export const PROTECT_RULE = 'Rex Desk is the app you run inside; keep it running. Never stop, kill or restart its processes: not Rex Desk itself, not every Node process at once (no "taskkill /IM node.exe", "Stop-Process -Name node", "pkill node"), and not its window. To stop one program of your own, stop it by its own process id. Never delete, move or edit Rex Desk\'s data folder, its database or keys, or the installed app\'s folder, and never start another Rex Desk server on its port (4317). If a task seems to need any of this, ask the person instead. Rex Desk refuses such commands.';
 
-// Keep in step with the Settings screen (public/chat-settings.js: SECTIONS and GROUPS).
 export const APP_GUIDE = `How Rex Desk works, for helping the person (tell them the steps; you never restart or update it yourself):
 - Restart: right-click the Rex Desk icon by the clock and choose "Restart Rex Desk server", or press Restart on the start screen. Agents keep working through a restart. If the window is black or stuck, that same Restart is the fix.
 - Updates: Rex Desk checks for a new version every 10 minutes and whenever its window comes back. A card at the bottom right shows what changed, with "Update now" and "Later". On Windows, agents keep working through an update (they run from a copy of Rex Desk beside its data), so it only offers "Update when it finishes" for an agent that started before that copy was ready. A small window shows the install's progress, and Rex Desk opens again by itself. To check now: Settings, About, Check for updates; the version shows next to Settings at the bottom of the list.
@@ -13,7 +12,6 @@ export const APP_GUIDE = `How Rex Desk works, for helping the person (tell them 
   This computer: Account and backup (your plan and payments, cloud backup with a Rex Desk account or Turso, upload now and check, other computers and the phone); Storage (what takes the space here and in the cloud, one-click clean-ups, and the folders for Rex Desk's data and agents' files); About (the version, counts, where everything lives, and Check for updates).
 - In the sidebar: drag agents and group chats to reorder them, use the pin (or drop on Pinned) to keep them on top, and click an agent's avatar on its page to change it. A chat's "Continue in Claude app" opens it in claude.ai/code and the Claude app.`;
 
-// Whole words only: "kill" inside "skills" (a skill's script path, like the code explainer's) is not a kill command.
 const KILL = String.raw`(?:\b(?:taskkill|stop-process|spps|kill|pkill|killall|tskill)\b|\bwmic\b[^|&;\n]*\b(?:delete|terminate)\b)`;
 const REMOVE = String.raw`(?:remove-item|\brm\b|\brmdir\b|\brd\b|\bdel\b|\berase\b|move-item|\bmv\b|\bmove\b|rename-item|\bren\b|clear-content|set-content|out-file)`;
 const DATA_FILES = new Set(['desk.sqlite', 'desk.sqlite-wal', 'desk.sqlite-shm', 'runtime.lock', 'accounts.json', 'vault.key', 'turso.connection', 'node.id', 'workspace.id', 'server.version']);
@@ -30,7 +28,6 @@ const spellings = folder => {
   return names;
 };
 
-// places: { data, install (empty for a source checkout, which agents may work on), serverPid }.
 export function guardTool(name, input = {}, places = {}) {
   const data = places.data ? normal(places.data) : '', install = places.install ? normal(places.install) : '';
   if (SHELL_TOOLS.has(name)) {

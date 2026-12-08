@@ -8,14 +8,12 @@ const ROLE_MODELS = {
   ANTHROPIC_DEFAULT_SONNET_MODEL: '~anthropic/claude-sonnet-latest',
   ANTHROPIC_DEFAULT_HAIKU_MODEL: '~anthropic/claude-haiku-latest',
 };
-// Its own Claude Code profile folder, so a Claude subscription signed in on this computer never takes over these turns.
 export const openrouterHome = dataDirectory => path.join(dataDirectory, 'openrouter-claude');
 
 export function openrouterEnvironment(env, key, home) {
   const result = { ...env, REX_AI_PROVIDER: 'openrouter', REX_AGENT_API_KEY: '1', ANTHROPIC_BASE_URL: OPENROUTER_API, ANTHROPIC_AUTH_TOKEN: key || '', ANTHROPIC_API_KEY: '' };
   if (home) result.CLAUDE_CONFIG_DIR = home;
   for (const [name, value] of Object.entries(ROLE_MODELS)) if (!result[name]) result[name] = value;
-  // No model picked: Sonnet, not Claude Code's own default (Opus), which costs far more per token.
   if (!result.ANTHROPIC_MODEL) result.ANTHROPIC_MODEL = ROLE_MODELS.ANTHROPIC_DEFAULT_SONNET_MODEL;
   delete result.REX_OPENROUTER_HOME;
   return result;
@@ -33,7 +31,6 @@ export async function checkOpenRouterKey(key, { fetcher = fetch, timeoutMs = 150
   } catch (error) { return { ok: false, error: `Could not reach OpenRouter: ${error.message}` }; }
 }
 
-// Claude models come first (Claude Code works best with them); a model that does not think gets no effort picker and none sent.
 export const openrouterEfforts = item => !(item.supported_parameters || []).includes('reasoning') ? [] : String(item.id).startsWith('anthropic/') ? ['low', 'medium', 'high', 'xhigh', 'max'] : ['low', 'medium', 'high'];
 const isFree = item => Number(item.pricing?.prompt) === 0 && Number(item.pricing?.completion) === 0;
 export async function openrouterModels({ fetcher = fetch, timeoutMs = 20000, limit = 80 } = {}) {

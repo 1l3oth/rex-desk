@@ -1,6 +1,5 @@
 import { codexText } from './codex.js';
 import { antigravityText } from './antigravity.js';
-// The model only fills a checked intent: it never sees an API key or calls the tracker, and its values are validated.
 import { execFile } from 'node:child_process';
 import { resolveCommand } from './processes.js';
 import { namingModel } from './naming.js';
@@ -113,7 +112,6 @@ export class TrackerQuery {
     const lists = { today: today.toISOString().slice(0, 10), sourceTypes: context.sources,
       projects: context.projects.sort((left, right) => Number(right.followed) - Number(left.followed)).slice(0, 80).map(project => `${project.name}${project.followed ? ' (followed)' : ''}`),
       statuses: context.statuses, fields: context.fields, people: context.people.slice(0, 200).map(person => `${person.id}: ${person.name}`) };
-    // The small model now and then answers in prose instead of JSON; one more try almost always returns the filter.
     let answer = '';
     for (let attempt = 0; attempt < 2; attempt++) {
       answer = await this.model(instructions, `Lists: ${JSON.stringify(lists)}\n\nRequest: ${String(text).slice(0, 500)}`, { apiKey: this.apiKey(), env: this.env(), cwd: this.cwd });
@@ -137,7 +135,6 @@ export class TrackerQuery {
       for (const project of projects.slice(0, 6)) {
         try {
           const columns = await this.definitions(source, project.id), names = columnNames(columns);
-          // Only filters the tracker is known to honour go to the API: the assignee and option columns. The rest is checked here.
           const worker = columns.find(column => /WORKER|ASSIGNEE/i.test(column.defaultColumnType || ''));
           const filters = Object.entries(intent.fields).map(([field, options]) => {
             const column = columns.find(item => item.columnType === 'OPTION' && fold(item.columnName) === fold(field));

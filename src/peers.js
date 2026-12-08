@@ -14,28 +14,15 @@ import { PhoneHttps } from './phone-https.js';
 
 const now = () => new Date().toISOString();
 const STALE_CHAT_MS = 24 * 3600000;
-// The second look at the last day of chat messages, done by a safety look at most this often (Peers.pullChats).
 const CHAT_DEEP_MS = 6 * 3600000, CHAT_DEEP_SPAN = 24 * 3600000;
-// Sync by note, not by polling; the cloud database stays the backup:
-// SAFETY_MS: with the line up, one safety look at the cloud this often (and once each time the line comes back).
-// FALLBACK_MS: with the line down (or another computer still on a version without notes), the cloud is looked at this often.
-// BEAT_MS: the note that says this computer is on, with what its agents do; a change goes at once.
-// CLOUD_BEAT_MS: this computer's heartbeat row in the cloud, for computers without the line; a change is written at once too.
-// NOTE_BYTES: a note bigger than this leaves its records and messages out, and the other computers read them instead.
-// SETTLE_MS: a safety look this long past the overlap after the newest row read settles it (see pullChats).
-// MORE_MS: a look that stopped at its page limit goes on from where it stopped this much later, not in a tight loop.
 const SAFETY_MS = 5 * 60000, SETTLE_MS = 60000, MORE_MS = 2000, FALLBACK_MS = 20000, BEAT_MS = 60000, CLOUD_BEAT_MS = 5 * 60000, NOTE_BYTES = 16000;
-// How often the other computers' agent states are read while one of them is on but sends no notes.
 const LOOK_MS = FALLBACK_MS;
 const older = (left, right) => !left ? right || '' : !right ? left : left < right ? left : right;
-// The cursor just below a version, so a look "after" it brings that version too.
 const justBelow = version => Math.max(0, (parseInt(String(version).split('.')[0], 36) || 0) - 1).toString(36).padStart(9, '0');
-// What an agent is doing, without what changes on its own (warm-cache times), so only a real change counts.
 const statusKey = agents => JSON.stringify(Object.entries(agents || {}).sort(([left], [right]) => left.localeCompare(right)).map(([id, item]) => [id, item?.state || '', item?.label || '', item?.runId || '', item?.taskId || '']));
 const STEP_MS = 30000, ONLINE_MS = 15000, CLOUD_MS = 90000, PAGE = 400, QUEUE_DAYS = 7, COPY_EVENTS = 400, COPY_KEEP = 160, COPY_TEXT = 6000, COPY_TOOL = 1500, REPEAT_MS = 10 * 60000, PICTURE_BYTES = 2 * 1024 * 1024, CARRY_BYTES = 8 * 1024 * 1024;
 const isPageArtifact = item => Boolean(item.page) || /\.html?$/i.test(item.file);
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp)$/i;
-// An attached file is known by upload folder and name, the same on Windows and macOS: hashing the whole path gave each computer its own id.
 const legacyFileId = file => createHash('sha1').update(path.resolve(String(file)).toLowerCase()).digest('hex');
 export const chatFileId = file => {
   const upload = /[\\/]uploads[\\/]([^\\/]+)[\\/]([^\\/]+)$/.exec(String(file || ''));
@@ -140,7 +127,7 @@ export class Peers {
   }
   sharedFiles() {
     const memory = this.desk.memory, names = ['forgotten.json', 'user.md', 'chat-style.md'];
-    try { for (const name of readdirSync(memory.file('workflows'))) if (name.endsWith('.md')) names.push(`workflows/${name}`); } catch { /* none yet */ }
+    try { for (const name of readdirSync(memory.file('workflows'))) if (name.endsWith('.md')) names.push(`workflows/${name}`); } catch {}
     return names;
   }
   filesSince(since) {
@@ -159,7 +146,6 @@ export class Peers {
   async pullFrom(peer) {
     doing('sync: reading another computer');
     if (!peer) return;
-    // The first sync after this update reads all learned notes once, to join notes an older newest-wins copy skipped.
     const settings = this.settings(), merged = Boolean(settings.notesMerged?.[peer.id]);
     let cursor = settings.cursors?.[peer.id] || 0, filesCursor = merged ? settings.files?.[peer.id] || 0 : 0, page;
     try {
@@ -204,7 +190,6 @@ export class Peers {
     for (const item of ordered) {
       if (!this.sharedFiles().includes(item.name) && !/^workflows\/[a-z0-9._-]+\.md$/.test(item.name)) continue;
       const file = this.desk.memory.file(...item.name.split('/'));
-      // Learned notes are joined line by line, whichever side is newer: a note saved on either computer is kept on both.
       if (item.name === 'forgotten.json' || MERGED_FILES(item.name)) { this.mergeFile(file, item); continue; }
       const local = existsSync(file) ? Math.floor(statSync(file).mtimeMs) : 0;
       if (item.mtime <= local) continue;
@@ -219,7 +204,6 @@ export class Peers {
       const forgotten = mergeForgotten(parse(before), parse(item.text));
       text = JSON.stringify(forgotten, null, 1);
       if (JSON.stringify(parse(before)) !== JSON.stringify(parse(text))) { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, text); }
-      // A removal that comes without the notes file is applied to the notes here at once, so the note leaves active memory now.
       this.dropForgotten(forgotten);
       return;
     } else {
@@ -235,7 +219,6 @@ export class Peers {
       const file = this.desk.memory.file(...name.split('/')); if (!existsSync(file)) continue;
       const before = readFileSync(file, 'utf8');
       if (!parseNotesHas(before, key => notes[key]?.gone === true)) continue;
-      // Only the removed note lines go; every other byte of the page (text under headings, spacing, line ends) stays.
       const after = before.split(/(?<=\n)/).filter(line => !(/^-\s+/.test(line) && notes[noteKey(line.trimEnd())]?.gone === true)).join('');
       if (after !== before) writeFileSync(file, after);
     }
@@ -259,7 +242,6 @@ export class Peers {
     return this.transport(peer, method, route, data);
   }
   async command(agent, action, input) {
-    // The same words to the same agent a moment ago are not sent again (a screen that kept retrying sent one greeting 100 times).
     const text = String(input?.text || '');
     const repeat = action === 'say' && text && this.store.list('peercmd').find(item => item.agentId === agent.id && item.action === 'say' && String(item.input?.text || '') === text && Date.now() - Date.parse(item.at || 0) < REPEAT_MS);
     if (repeat) return { queued: true, repeat: true, message: `${agent.name} already has this message.` };
@@ -280,17 +262,14 @@ export class Peers {
       else if (command.action === 'assign') result = await this.desk.assignTask({ specialistId: command.agentId, ...this.localTask(command.input) });
       else if (command.action === 'chat-stop') { result = await this.desk.stop(command.runId); const agentId = this.store.get('run', command.runId)?.specialistId; if (agentId && !this.desk.shadow.isClone(agentId) && this.desk.shadow.clonesOf(agentId).length) await this.desk.shadow.stopAll({ agentId, by: 'you on another computer' }); }
       else if (command.action === 'shadow') result = await this.desk.shadow.fromPeer(command.input || {});
-      // The other computer is taking this agent over: save its work here first.
       else if (command.action === 'handover-save') result = await this.desk.handover.serve(command);
       else if (String(command.action).startsWith('team-')) result = await this.desk.team.remote(command.action, command.input);
       else if (command.action === 'answer' && command.input?.answer?.sealed) result = this.desk.saveSealedFile(command.input.interactionId, command.input.answer.sealed);
       else if (command.action === 'answer') result = this.desk.answer(command.input?.interactionId, command.input?.answer || {});
       else if (command.action === 'chat-say') {
-        // A message that waited more than a day (this computer was off) is not acted on late; the chat says so.
         if (Date.now() - Date.parse(command.at || 0) > STALE_CHAT_MS) throw new Error('it waited more than a day while this computer was off, so it was not passed to the agent. Send it again if it still matters.');
         const run = this.store.get('run', command.runId), text = await this.unpackFiles(command.input);
         if (!run) throw new Error('That chat is no longer on this computer.');
-        // /clone typed by the person in this chat on another computer: their own command, run here, never text for the agent.
         if (/^\/clone(\s|$)/i.test(String(text).trim())) {
           let said; try { said = (await this.desk.shadow.command(run.id, String(text).trim())).said; } catch (failure) { said = failure.message; }
           if (command.input?.echo?.uid) this.store.applyChatEvents([{ ...command.input.echo, run_id: run.id, deleted: 0 }]);
@@ -298,19 +277,15 @@ export class Peers {
         } else {
         const echoed = Boolean(command.input?.uid);
         if (command.input?.echo?.uid) this.store.applyChatEvents([{ ...command.input.echo, run_id: run.id, deleted: 0 }]);
-        // The command's id goes on the run in the same write that queues the message, so a restart before it is marked done only marks it.
         if (run.sentIds?.includes(command.id)) result = run;
         else {
-          // A model, effort or mode picked for another AI never carries over, and one this computer does not list is left out.
           const picked = this.pickedHere(run, command.input);
           result = ['starting', 'running', 'queued', 'waiting', 'verifying'].includes(run.state) ? await this.desk.say(run.id, text, { ...picked, echoed, sendId: command.id }) : await this.desk.resume(run.id, { ...picked, prompt: text, silent: echoed, sendId: command.id });
         }
         }
       }
     } catch (failure) { error = failure.message; }
-    // An undeliverable message must show in the chat as failed, not silently mark the command done.
     if (error) { const runId = command.runId || result?.id; if (runId && this.store.get('run', runId)) this.store.event(runId, 'error', { message: `A message from ${this.deviceName(command.node) || 'your other computer'} could not be delivered: ${error}` }, true); }
-    // A locked file answer is not kept once it is used: only its question id stays.
     const sealed = command.action === 'answer' && command.input?.answer?.sealed;
     this.store.put('peercmd', command.id, { ...this.store.get('peercmd', command.id), ...(sealed ? { input: { interactionId: command.input.interactionId } } : {}), done: true, doneAt: now(), error, runId: result?.id || '' });
     this.running.delete(command.id);
@@ -321,45 +296,32 @@ export class Peers {
     return { ...(model && modelList(this.store, ai).some(item => item.id === model) ? { model } : {}), ...(effort && effortsFor(ai).includes(effort) ? { effort } : {}),
       ...(permissionMode && modesFor(ai).some(item => item.id === permissionMode) ? { permissionMode } : {}) };
   }
-  // A task is known by its number on every computer; its id can differ between them.
   localTask(input = {}) {
     if (this.store.get('task', input.taskId)) return input;
     const number = String(input.taskNumber || ''), task = number && this.store.list('task').find(item => String(item.taskNumber || '') === number || String(item.externalId || '') === number);
     if (!task) throw new Error(`Task #${number || input.taskId} is not on this computer yet. Sync its tracker here first.`);
     return { ...input, taskId: task.id };
   }
-  // Every tick, since a command can also arrive with the start-up copy of the cloud (TursoSync.pullLatest).
   pendingCommands() { for (const command of this.store.list('peercmd').filter(item => !item.done && item.target === this.self.id)) void this.runCommand(command); }
 
-  // A short overlap re-reads what clocks that differ may have stamped in the past; reading a message twice changes nothing.
-  // A safety look starts two minutes back (sometimes a day); a note's from starts there; after continues strictly after a page-limit stop.
   async pullChats({ from = '', after = '', overlap = 120000 } = {}) {
     if (!this.store.cloud?.ready || !this.store.cloud.pullChat) return false;
-    // chatRead 2: read everything once more, so messages dropped by an id clash (see Store.applyChatEvents) come in.
     const settings = step('sync chat: read peer settings', () => this.settings()), again = settings.chatNode !== this.self.id || settings.chatRead !== 2;
     let since = again ? '' : String(settings.chatAt || ''), newest = since, total = 0; const read = String(settings.chatAt || '');
-    // Hourly the last day is re-read: a message stamped below what was read (late upload, clock behind) would otherwise stay missing.
-    // A longer look keeps its place (chatDeepFrom) across pulls, so rows past the 40-page limit are never skipped.
     const safety = overlap > 0, going = safety && !again && settings.chatDeepFrom ? String(settings.chatDeepFrom) : '';
     const deep = safety && !again && (Boolean(going) || Date.now() - (Number(settings.chatDeepAt) || 0) > CHAT_DEEP_MS);
-    // The overlap is read only until a safety look ran a minute past it; measured from the last row, not now, or an idle computer re-read its own rows.
     const settled = safety && !again && !deep && Boolean(since) && String(settings.chatSettled || '') === since;
     if (going) since = going;
     else if (since && !settled) { const time = parseInt(since.split('.')[0], 36) || 0; since = Math.max(0, time - (deep ? CHAT_DEEP_SPAN : overlap)).toString(36).padStart(9, '0'); }
-    // Uploaded late, or by a computer whose clock is behind: the note names the oldest one, so it is read now, not lost.
     if (from && since && from <= since) since = justBelow(from);
-    // After a page limit, from the exact row it stopped at: restarting at that millisecond re-read shared rows forever.
     if (after) since = String(after);
     let finished = false;
     for (let page = 0; page < 40; page++) {
       const rows = await waitStep(`sync chat: cloud page ${page + 1}`, () => this.store.cloud.pullChat(since));
-      // No answer (the cloud closed or not reached) is not an empty page: nothing is saved, and the hint stays for the next look.
       if (!Array.isArray(rows)) return false;
-      // scanned and last count this computer's own rows too, so the read position moves past them and they are read once.
       const count = rows?.scanned ?? rows?.length ?? 0, last = rows?.last || (rows?.length ? String(rows.at(-1).v) : '');
       if (!count) { finished = true; break; }
       if (rows.length) total += step(`sync chat: applyChatEvents (${rows.length} rows, page ${page + 1})`, () => this.store.applyChatEvents(rows));
-      // Only a message newer than the last one read is a sign of life: counting the overlap's re-read rows kept an off computer "online".
       step('sync chat: mark computers heard', () => { for (const row of rows) { const [time, , ...node] = String(row.v).split('.'); if (String(row.v) <= read || Date.now() - (parseInt(time, 36) || 0) > CLOUD_MS) continue; this.hear(node.join('.')); } });
       newest = last > newest ? last : newest; since = last;
       if (count < 500) { finished = true; break; }
@@ -370,7 +332,6 @@ export class Peers {
     if (again || deep || newest !== String(settings.chatAt || '') || (safety && calm.chatSettled !== String(settings.chatSettled || ''))) step('sync chat: save read position', () => this.save({ chatAt: newest, chatNode: this.self.id, chatRead: 2, ...look, ...calm }));
     return finished ? { done: true, total } : { done: false, next: since, total };
   }
-  // Only the computer running the agent: another computer's unsent messages of that chat are settled by picking one chat (src/chat-split.js).
   pushChats() {
     const cloud = this.store.cloud; if (!cloud?.ready || !cloud.chatEvent) return 0;
     let sent = 0;
@@ -387,19 +348,16 @@ export class Peers {
 
   async pullTurso({ from = '', after = '', overlap = 120000 } = {}) {
     if (!this.store.cloud?.ready) return false;
-    // Under another computer id (a restore that got its own), what was skipped as "this computer's own" is read again from the start.
     const settings = step('sync shared: read peer settings', () => this.settings()), again = settings.tursoNode !== this.self.id, at = again ? 0 : settings.tursoAt || 0;
-    // tursoAt keeps only the time, so rows stamped in its last millisecond came back each look; settled looks start at the whole version (tursoSettled).
     const settled = overlap > 0 && !again && at > 0 && Boolean(settings.tursoSettled) && (parseInt(String(settings.tursoSettled).split('.')[0], 36) || 0) === at;
     let since = settled ? String(settings.tursoSettled) : `${Math.max(0, at - overlap).toString(36).padStart(9, '0')}`, newest = at, newestV = settled ? since : '';
     if (from && !again && from <= since) since = justBelow(from);
-    if (after) since = String(after); // on after a page limit, from the exact row it stopped at (see pullChats)
+    if (after) since = String(after);
     let finished = false;
     try {
-      // Page by the last version read: a first upload stamps everything at once and would re-read the first page on every poll.
       for (let page = 0; page < 50; page++) {
         const rows = await waitStep(`sync shared: cloud page ${page + 1}`, () => this.store.cloud.pullShared(since));
-        if (!Array.isArray(rows)) return false; // not reached: nothing saved, the hint stays
+        if (!Array.isArray(rows)) return false;
         if (rows?.length) step(`sync shared: applyAll (${rows.length} rows, page ${page + 1})`, () => this.applyAll(rows));
         for (const row of rows || []) { const [time, , ...node] = String(row.v).split('.'), stamp = parseInt(time, 36) || 0, from = node.join('.'); if (from && stamp > ((this.newestFrom ||= new Map()).get(from) || 0)) { if (this.newestFrom.has(from)) this.hear(from); this.newestFrom.set(from, stamp); } }
         const count = rows?.scanned ?? rows?.length ?? 0, last = rows?.last || (rows?.length ? String(rows.at(-1).v) : '');
@@ -410,13 +368,12 @@ export class Peers {
       const calm = overlap > 0 ? { tursoSettled: newestV && Date.now() >= (parseInt(newestV.split('.')[0], 36) || 0) + overlap + SETTLE_MS ? newestV : '' } : {};
       if (again || newest > at || (overlap > 0 && calm.tursoSettled !== String(settings.tursoSettled || ''))) step('sync shared: save read position', () => this.save({ tursoAt: newest, tursoNode: this.self.id, ...calm }));
       return finished ? true : { done: false, next: since };
-    } catch { /* Turso shows its own state in Settings */ return false; }
+    } catch { return false; }
   }
   mineStatus() {
     const mine = this.store.list('specialist').filter(agent => agent.kind !== 'main' && !this.isRemote(agent));
     return Object.fromEntries(mine.map(agent => [agent.id, this.desk.specialists.status(agent)]));
   }
-  // write: this computer's heartbeat goes up too (every 30 s, at once on change); read: false writes only this row.
   async presence({ write = true, read = true } = {}) {
     if (!this.store.cloud?.ready) return;
     try {
@@ -427,17 +384,15 @@ export class Peers {
       const before = new Set([...(this.cloudSeen || new Map())].filter(([node]) => this.seen(node)).map(([node]) => node));
       const was = new Map([...(this.cloudSeen || new Map())].map(([node, row]) => [node, statusKey(row.agents)]));
       for (const row of rows || []) { const before = this.cloudSeen?.get(row.node); if (!Number(row.at)) { this.heard?.delete(row.node); continue; } if (before ? before.at !== row.at : Math.abs(Date.now() - row.at) < CLOUD_MS) this.hear(row.node); }
-      // What a note said a moment ago is newer than the cloud row it also wrote: the note's copy stays.
       this.cloudSeen = new Map((rows || []).map(row => { const noted = this.cloudSeen?.get(row.node); return [row.node, noted?.noted && noted.at >= Number(row.at) ? noted : row]; }));
       if ([...this.cloudSeen.keys()].some(node => this.seen(node) !== before.has(node)) || rows.some(row => was.get(row.node) !== statusKey(row.agents))) this.store.emit?.('change', { kind: 'peers' });
-    } catch { /* Turso shows its own state in Settings */ }
+    } catch {}
   }
   copies(run) {
     if (!run || run.roomAgent || run.roomId || !run.specialistId) return false;
     const agent = this.store.get('specialist', run.specialistId);
     return Boolean(agent) && agent.kind !== 'main' && !this.isRemote(agent);
   }
-  // `artifacts`: the chat's artifact records when the caller already has them (the start-up pass reads them all once).
   copyChat(runId, artifacts = null) {
     const run = this.store.get('run', runId); if (!this.copies(run)) return;
     const trim = (value, max) => typeof value === 'string' && value.length > max ? `${value.slice(0, max)}…` : value;
@@ -452,12 +407,10 @@ export class Peers {
     const slim = Object.fromEntries(Object.entries(run).filter(([key, value]) => !['queued', 'mirror', 'prompt'].includes(key) && JSON.stringify(value ?? '').length < 4000));
     const asks = this.store.listBy('interaction', 'runId', runId).filter(item => item.state === 'pending')
       .map(item => Object.fromEntries(Object.entries(item).filter(([, value]) => JSON.stringify(value ?? '').length < 20000)));
-    // Saved (and sent to the cloud) only when the chat changed: saving the same copy again every few seconds kept the server busy.
     const body = JSON.stringify({ slim, events, asks });
     if ((this.copied ||= new Map()).get(runId) !== body) { this.copied.set(runId, body); this.store.put('chatcopy', runId, { id: runId, agentId: run.specialistId, run: slim, events, asks, at: now() }); }
     this.sharePictures(events, run.specialistId); this.shareEvidence(runId, run.specialistId, artifacts);
   }
-  // Up to 2 MB each, so they open on the other computers too.
   sharePictures(events, agentId = '') {
     const uploads = path.resolve(this.store.media('uploads')).toLowerCase();
     for (const event of events) {
@@ -470,7 +423,6 @@ export class Peers {
       }
     }
   }
-  // A file over 8 MB stays here and the message says so.
   packFiles(text, target, agentId = '') {
     const uploads = path.resolve(this.store.media('uploads')).toLowerCase(), files = [];
     let note = '';
@@ -491,10 +443,8 @@ export class Peers {
       let item;
       for (let attempt = 0; attempt < 40 && !(item = this.store.get('chatfile', file.id))?.data; attempt++) await new Promise(resolve => setTimeout(resolve, 750));
       if (!item?.data) { text = text.split(file.path).join(`${file.path} (this file did not arrive from the other computer)`); continue; }
-      // Saved under the same upload folder name as on the sending computer, so one shared chat names a file both computers find.
       const sent = /[\\/]uploads[\\/]([0-9a-f-]{36})[\\/][^\\/]+$/i.exec(String(file.path || ''));
       const folder = path.join(this.store.media('uploads'), sent ? sent[1] : randomUUID()), target = path.join(folder, path.basename(file.name).replace(/[^\p{L}\p{N}._ -]+/gu, '_') || 'file');
-      // A different file already under that name is never overwritten: the incoming one gets a folder of its own.
       const data = Buffer.from(item.data, 'base64'); let saved = target;
       if (existsSync(target) && !readFileSync(target).equals(data)) saved = path.join(this.store.media('uploads'), randomUUID(), path.basename(target));
       if (!existsSync(saved)) { mkdirSync(path.dirname(saved), { recursive: true }); writeFileSync(saved, data, { flag: 'wx' }); }
@@ -502,20 +452,16 @@ export class Peers {
     }
     return text;
   }
-  // Copied here as soon as it arrives in the shared database, so an agent here can open it; failed gets the reason if not saved.
   saveUpload(item, failed = {}) {
     const sent = /[\\/]uploads[\\/]([0-9a-f-]{36})[\\/][^\\/]+$/i.exec(String(item?.path || ''));
     if (!sent || !item.data) return '';
     const name = path.basename(String(item.name || '')).replace(/[^\p{L}\p{N}._ -]+/gu, '_') || 'file', data = Buffer.from(item.data, 'base64');
-    // A different file under that name is never handed out as this one: the incoming bytes get a folder named by their content.
     const same = file => { try { return readFileSync(file).equals(data); } catch { return false; } };
     let target = path.join(this.store.media('uploads'), sent[1], name);
     if (existsSync(target) && !same(target)) target = path.join(this.store.media('uploads'), `${sent[1]}-${createHash('sha256').update(data).digest('hex').slice(0, 12)}`, name);
     if (existsSync(target)) { if (same(target)) return target; failed.error = 'a different file is already in its place'; return ''; }
     try { mkdirSync(path.dirname(target), { recursive: true }); writeFileSync(target, data, { flag: 'wx' }); return target; } catch (error) { if (same(target)) return target; failed.error = error.code || error.message; return ''; }
   }
-  // Files not here yet are waited for (one shared deadline) so the agent never starts with the other computer's path only.
-  // remote: files are waited for by synced bytes only, since a file under that name here may be a different one.
   async arrivedFiles(text, { wait = 15000, step = 500, remote = false } = {}) {
     const missing = () => [...String(text ?? '').matchAll(/^- (.+)$/gm)].map(match => match[1].trim())
       .filter(file => /[\\/]uploads[\\/][0-9a-f-]{36}[\\/][^\\/]+$/i.test(file) && (remote || !existsSync(file)) && ![chatFileId(file), legacyFileId(file)].some(id => this.store.get('chatfile', id)?.data));
@@ -523,15 +469,12 @@ export class Peers {
     const late = new Set(missing());
     return this.localFiles(text, { remote }).replace(/^- (.+)$/gm, (line, named) => late.has(named.trim()) ? `${line} (this file did not arrive from the other computer)` : line);
   }
-  // A path that also exists here is used only when its bytes are the ones that arrived (saveUpload compares them);
-  // in a remote message a file whose bytes are not here is named without its path, so the agent never opens whatever sits at that path.
   localFiles(text, { remote = false } = {}) {
     return String(text ?? '').replace(/^- (.+)$/gm, (line, named) => {
       const file = named.trim();
       if (!/[\\/]uploads[\\/][0-9a-f-]{36}[\\/][^\\/]+$/i.test(file)) return line;
       const item = [chatFileId(file), legacyFileId(file)].map(id => this.store.get('chatfile', id)).find(found => found?.data);
       if (!item) return remote ? `- ${file.split(/[\\/]/).pop()} (this file did not arrive from the other computer; it is not on this one)` : line;
-      // A copy that could not be saved is named only by its file name and the reason: the path may hold other bytes here.
       const failed = {}, saved = this.saveUpload({ ...item, path: file }, failed);
       return saved ? `- ${saved}` : `- ${file.split(/[\\/]/).pop()} (this file came from the other computer but could not be saved on this one: ${failed.error || 'unknown error'})`;
     });
@@ -564,10 +507,9 @@ export class Peers {
     this.store.on?.('change', event => {
       const runId = event.kind === 'event' ? event.runId : event.kind === 'run' ? event.id : event.kind === 'interaction' ? this.store.get('interaction', event.id)?.runId || '' : '';
       if (!runId || waiting.has(runId)) return;
-      const timer = setTimeout(() => { waiting.delete(runId); try { this.copyChat(runId); } catch { /* the next change tries again */ } }, 4000);
+      const timer = setTimeout(() => { waiting.delete(runId); try { this.copyChat(runId); } catch {} }, 4000);
       timer.unref?.(); waiting.set(runId, timer);
     });
-    // Chats are read in the background, one at a time with a pause, and the artifact list once: in one go it held the server for minutes on a hard disk.
     const since = Date.now() - 30 * 86400000;
     const runs = this.store.list('run').filter(run => this.copies(run) && Date.parse(run.updatedAt || run.createdAt || 0) > since).map(run => run.id);
     if (!runs.length) return;
@@ -577,11 +519,10 @@ export class Peers {
       for (const runId of runs) {
         await new Promise(resolve => setTimeout(resolve, 50));
         if (this.stopped) return;
-        try { this.copyChat(runId, byRun.get(runId) || []); } catch { /* not a personal chat */ }
+        try { this.copyChat(runId, byRun.get(runId) || []); } catch {}
       }
     })();
   }
-  // A stale local run for a chat whose agent now lives on another computer loses to that computer's copy, so messages forward to the agent.
   copyWins(copy) {
     if (!copy || !copy.node || copy.node === this.self.id) return false;
     const local = this.store.get('run', copy.id);
@@ -608,7 +549,6 @@ export class Peers {
     if (this.store.get('interaction', interactionId) || this.interactionOwner(interactionId)) return null;
     return this.store.list('chatcopy').find(copy => copy.node && copy.node !== this.self.id && (copy.asks || []).some(item => item.id === interactionId)) || null;
   }
-  // Keys for a file on the computer the agent works on, typed here: locked with that request's one-time lock before they leave.
   sealFileAnswer(copy, interactionId, values = {}) {
     const ask = (copy.asks || []).find(item => item.id === interactionId);
     if (!ask || ask.kind !== 'file' || !ask.request?.lockKey) throw new Error(`Open this file on ${this.deviceName(copy.node)} to fill it in.`);
@@ -622,7 +562,6 @@ export class Peers {
     (this.answered ||= new Set()).add(interactionId);
     return { queued: true, message: this.online(copy.node) ? `Answer sent to ${this.deviceName(copy.node)}.` : `${this.deviceName(copy.node)} is off. The answer reaches it when it is back on.` };
   }
-  // sendId: a message kept while its agent moved here keeps its own id as the command's id, so a crash retry does not send it twice.
   async chatAction(copy, action, input = {}, { shown = null, sendId = '' } = {}) {
     if (!['say', 'resume', 'stop'].includes(action)) throw new Error(`Open this chat on ${this.deviceName(copy.node)} to do that.`);
     const text = String(input.text || input.prompt || '').slice(0, 20000);
@@ -630,10 +569,8 @@ export class Peers {
     if (sendId && this.store.get('peercmd', `send-${sendId}`)) return { queued: true };
     if (action !== 'stop' && this.store.get('chatsplit', copy.agentId)?.open) throw new Error('This agent has two different chats on your computers. Pick the one to keep first.');
     const id = sendId ? `send-${sendId}` : randomUUID(), packed = action === 'stop' ? { text, files: [] } : this.packFiles(text, copy.node, copy.agentId);
-    // The model, effort and mode go with the message: without them the agent's computer ran on its own values (a Codex agent set to Dangerous still asked).
     const options = action === 'stop' ? {} : Object.fromEntries(['model', 'effort', 'permissionMode'].filter(key => input[key]).map(key => [key, String(input[key])]));
     if (Object.keys(options).length) Object.assign(packed, options, { provider: String(input.provider || '') });
-    // The message shows in this computer's copy at once and reaches the others with its own id; the agent's computer does not rewrite it.
     if (action !== 'stop' && this.store.syncedChat(copy.id)) {
       if (!shown?.uid) this.store.event(copy.id, 'human-message', { text: keepLines(text), via: 'rex', from: this.self.id }, true);
       const row = shown?.uid ? shown : this.store.db.prepare('SELECT uid, kind, visible, value, created_at FROM events WHERE run_id=? ORDER BY sequence DESC LIMIT 1').get(copy.id);
@@ -645,7 +582,6 @@ export class Peers {
   }
 
   linked() { return Boolean(this.store.cloud?.ready && this.desk.phoneRelay?.online); }
-  // A note is sealed with the account's own key, so the relay and anyone else on the way can only pass it on.
   note(extra = {}) {
     const cloud = this.store.cloud; if (!cloud?.ready || !this.desk.phoneRelay?.online) return false;
     const body = { w: cloud.workspace, n: this.self.id, at: Date.now(), ...extra };
@@ -653,7 +589,6 @@ export class Peers {
     if (text.length > NOTE_BYTES) { delete body.rows; delete body.records; body.more = true; text = JSON.stringify(body); }
     return this.desk.phoneRelay.sync(this.store.encrypt(text));
   }
-  // With the line down, the oldest versions are kept and told when it is back, so late-uploaded rows are still read.
   uploaded({ shared = '', chat = '', rows = [], records = [] } = {}) {
     if (!shared && !chat) return;
     if (this.note({ shared, chat, rows, records })) return;
@@ -665,7 +600,7 @@ export class Peers {
     this.note({ shared: kept.shared || '', chat: kept.chat || '', p: { name: this.self.name, agents: this.mineStatus() } });
     this.catchUp = true; this.kick?.();
   }
-  goodbye() { try { this.note({ bye: true }); } catch { /* closing anyway */ } }
+  goodbye() { try { this.note({ bye: true }); } catch {} }
   onSync(text) {
     let body; try { body = JSON.parse(this.store.decrypt(String(text))); } catch { return; }
     if (!body || body.w !== this.store.cloud?.workspace || !body.n || body.n === this.self.id) return;
@@ -688,7 +623,6 @@ export class Peers {
     if (body.chat && (body.more || !Array.isArray(body.rows))) this.hint('chat', String(body.chat));
     if ('shared' in due || 'chat' in due) this.kick?.();
   }
-  // A look going on after its page limit keeps its exact place: only a hint below that place rewinds it; during a look the hint waits in lateHint.
   hint(part, at) {
     if ((this.reading || {})[part]) { const late = this.lateHint ||= {}; late[part] = older(late[part], at); return; }
     const due = this.due ||= {}, cursor = this.cursor ||= {};
@@ -702,7 +636,6 @@ export class Peers {
 
   start() {
     this.pendingCommands(); this.watchChats(); this.refreshSecure();
-    // An unanswered cloud call (dropped connection, laptop waking) once held the loop for good, so each step gets a time limit.
     const bounded = (step, ms = this.stepMs ?? STEP_MS) => Promise.race([Promise.resolve().then(step).catch(() => {}), new Promise(resolve => { const timer = setTimeout(resolve, ms); timer.unref?.(); })]);
     const tick = async () => {
       for (const peer of this.settings().peers) {
@@ -713,7 +646,6 @@ export class Peers {
       this.desk.phoneRelay?.ensure?.();
       const linked = this.linked(), safety = linked && !this.quietPeer() ? SAFETY_MS : FALLBACK_MS, due = this.due ||= {}, catchUp = this.catchUp; this.catchUp = false;
       for (const [part, pull] of [['shared', options => this.pullTurso(options)], ['chat', options => this.pullChats(options)]]) {
-        // A note's hint stays until a look read to the end: a failed or timed-out look must not lose a late row below the settled position.
         const timer = part === 'shared' ? 'turso' : 'chat', from = due[part], more = this.more ||= {}, cursor = this.cursor ||= {}, after = cursor[part];
         const read = async options => {
           const reading = this.reading ||= {}, late = this.lateHint ||= {};
@@ -731,7 +663,7 @@ export class Peers {
         else if ((part in due || after) && (more[part] || 0) <= Date.now()) await read({ ...options, overlap: 0 });
         else if ((this.timers.get(timer) || 0) > Date.now() + safety) this.timers.set(timer, Date.now() + safety);
       }
-      if ((this.timers.get('chatpush') || 0) <= Date.now()) { this.timers.set('chatpush', Date.now() + 60000); try { step('sync: settling split chats', () => this.desk.chatSplits?.settleAll()); step('sync: detecting split chats', () => this.desk.chatSplits?.detect()); step('sync: pushing chat messages', () => this.pushChats()); } catch { /* tried again in a minute */ } finally { doing(''); } }
+      if ((this.timers.get('chatpush') || 0) <= Date.now()) { this.timers.set('chatpush', Date.now() + 60000); try { step('sync: settling split chats', () => this.desk.chatSplits?.settleAll()); step('sync: detecting split chats', () => this.desk.chatSplits?.detect()); step('sync: pushing chat messages', () => this.pushChats()); } catch {} finally { doing(''); } }
       if (this.tasksArrived || (this.timers.get('tasks') || 0) <= Date.now()) { this.tasksArrived = false; this.timers.set('tasks', Date.now() + 60000); await bounded(() => this.desk.localTasks?.settle()); }
       if ((this.timers.get('commands') || 0) <= Date.now()) { this.timers.set('commands', Date.now() + 3000); this.pendingCommands(); }
       const cloud = this.store.cloud?.ready, changed = cloud && this.sentStatus !== undefined && statusKey(this.mineStatus()) !== this.sentStatus;

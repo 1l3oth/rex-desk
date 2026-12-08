@@ -5,7 +5,6 @@ export const NOTE_CAP = 8 * 1024;
 export const NOTE_KINDS = ['soul', 'memory'];
 const HISTORY = 30;
 const now = () => new Date().toISOString();
-// Text that looks like a key, token or password is refused: these notes travel to the cloud and into every session.
 const SECRET = [
   /\b(sk|rk|pk)_(live|test)_[A-Za-z0-9]{8,}/, /\bsk-[A-Za-z0-9_-]{20,}/, /\bgh[pousr]_[A-Za-z0-9]{20,}/, /\bxox[abprs]-[A-Za-z0-9-]{10,}/, /\bAKIA[0-9A-Z]{16}\b/,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /\beyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{10,}/, /\bAIza[0-9A-Za-z_-]{30,}/,
@@ -15,7 +14,6 @@ export const looksSecret = text => SECRET.some(pattern => pattern.test(String(te
 
 export class AgentNotes {
   constructor(desk) { this.desk = desk; this.store = desk.store; }
-  // A Shadow Clone reads and writes its original's soul and memory.
   key(agentId, kind) { if (!NOTE_KINDS.includes(kind)) throw new Error('Pick soul or memory.'); return `${brainOf(this.store, agentId)}:${kind}`; }
   agent(agentId) { agentId = brainOf(this.store, agentId); if (agentId === 'main') { this.desk.specialists.ensureMain(); return this.store.get('specialist', 'main') || { id: 'main', name: 'Rex Agent' }; } return this.desk.specialists.get(agentId); }
   seed(agent) {
@@ -76,7 +74,7 @@ export class AgentNotes {
     return accept ? this.put(agentId, 'soul', pending.text, { by: pending.by || by, why: `Accepted by the person${pending.reason ? `: ${pending.reason}` : ''}` }) : rest;
   }
   remove(agentId) {
-    if (this.store.get('specialist', agentId)?.shadowOf) return; // a clone going away never takes its original's memory with it
+    if (this.store.get('specialist', agentId)?.shadowOf) return;
     for (const kind of NOTE_KINDS) { const id = this.key(agentId, kind); if (this.store.get('agentnote', id)) this.store.delete('agentnote', id); for (const item of this.history(agentId, kind)) this.store.delete('agentnotehist', item.id); }
   }
   exported(agentId) { return { soul: this.text(agentId, 'soul'), memory: this.text(agentId, 'memory') }; }

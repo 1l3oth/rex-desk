@@ -28,7 +28,6 @@ const inside = (file, root) => { const relative = path.relative(root, file); ret
 
 export class Files {
   constructor(desk) { this.desk = desk; }
-  // The data folder holds encrypted keys and sign-ins: never open it, except shared evidence.
   check(file) {
     const full = path.resolve(file), store = path.resolve(this.desk.store.directory), shared = [this.desk.store.media('artifacts'), this.desk.store.media('uploads')];
     if (inside(full, store) && !shared.some(folder => inside(full, folder))) throw new Error('That file is part of Rex Desk\'s private data (keys and sign-ins), so it does not open here.');
@@ -42,17 +41,16 @@ export class Files {
     const own = mine.flatMap(run => [run.worktree, repos.find(repo => repo.id === run.repositoryId)?.path, run.projectPath]);
     return [...new Set([...own, ...repos.map(repo => repo.path), this.desk.memory?.directory].filter(Boolean).map(base => path.resolve(base)))];
   }
-  // Cached for a minute so a short path (`apiCall/task/index.js`) is found deep in a project.
   tracked(base) {
     this.cache ||= new Map(); const hit = this.cache.get(base);
     if (hit && Date.now() - hit.at < 60000) return hit.files;
     let files = [];
-    try { files = execFileSync('git', ['-C', base, 'ls-files', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true, timeout: 15000 }).split('\n').filter(Boolean); } catch { /* not a git folder */ }
+    try { files = execFileSync('git', ['-C', base, 'ls-files', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true, timeout: 15000 }).split('\n').filter(Boolean); } catch {}
     this.cache.set(base, { at: Date.now(), files }); return files;
   }
   resolve(input, runId = '', roomId = '') {
     let text = String(input || '').trim().replace(/^file:\/\/\/?/i, '').replace(/^["'`]|["'`]$/g, ''), line = 0, endLine = 0;
-    try { text = decodeURIComponent(text); } catch { /* keep as is */ }
+    try { text = decodeURIComponent(text); } catch {}
     const hash = text.match(/#L(\d+)(?:-L?(\d+))?$/); if (hash) { line = Number(hash[1]); endLine = Number(hash[2] || 0); text = text.slice(0, hash.index); }
     const colon = text.match(/:(\d+)(?:-(\d+)|:\d+)?$/); if (colon && !/^[A-Za-z]:$/.test(text.slice(0, colon.index))) { line = Number(colon[1]); endLine = Number(colon[2] || 0); text = text.slice(0, colon.index); }
     endLine = endLine > line ? endLine : 0;
@@ -85,7 +83,6 @@ export class Files {
       if (!inside(full, root) || full === root) continue;
       const key = `data/${folder}/${path.relative(root, full).split(path.sep).join('/')}`;
       await this.desk.store.cloud?.files?.fetchOne?.(key).catch(() => false);
-      // Not in the backup (over the 25 MB video limit, or not backed up yet): a small file comes from the computer that has it, through the relay.
       if (!existsSync(file)) await this.desk.peerFiles?.keep(key).catch(() => false);
       return existsSync(file);
     }
@@ -95,7 +92,6 @@ export class Files {
   async openFetched(input, runId, roomId) {
     const { file, line, endLine } = this.resolve(input, runId, roomId);
     if (!existsSync(file) && !(await this.fetchMissing(file)) && this.fromElsewhere(file)) {
-      // Too big to bring over: /api/files/raw streams it from the computer that has it.
       const key = dataKey(this.desk.store, file), kind = kindOf(file), peers = this.desk.peerFiles;
       const there = key && peers && ['image', 'video', 'audio', 'pdf'].includes(kind) && path.extname(file).toLowerCase() !== '.svg' ? await peers.peek(key).catch(() => null) : null;
       if (there) return { path: file, name: path.basename(file), ext: path.extname(file).toLowerCase(), kind, size: there.size, mtime: 0, line, endLine, formattable: false, editable: false, remote: true };
@@ -129,7 +125,6 @@ export class Files {
     const options = await prettier.resolveConfig(file).catch(() => null) || {};
     return { text: await prettier.format(String(text ?? readFileSync(file, 'utf8')), { ...options, filepath: file }) };
   }
-  // Capped so a huge workbook still opens fast.
   async sheet(input, { rows = 1000, cols = 60 } = {}) {
     const file = this.check(input), XLSX = (await import('xlsx')).default;
     const book = XLSX.read(readFileSync(file), { type: 'buffer', cellDates: true, sheetRows: rows + 1 });

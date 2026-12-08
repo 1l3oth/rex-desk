@@ -42,29 +42,23 @@ export class Schedules {
   toggle(id, on) {
     const item = this.store.get('schedmsg', id); if (!item) throw new Error('That scheduled message is gone.');
     const now = new Date(), next = on ? nextRun(item, now) : null;
-    // Like create: a once-message whose date is past cannot be turned back on, or it would fire at once for a time already gone.
     if (on && (!next || next <= now)) throw new Error('That time has already passed. Pick a new time.');
     const updated = { ...item, on: Boolean(on) && Boolean(next), ...(next ? { nextAt: next.toISOString() } : {}) };
     this.store.put('schedmsg', id, updated); return updated;
   }
-  // A message that came due while the computer was off is sent once, not once per missed day; it counts as sent only once the agent took it.
   async tick(at = new Date()) {
     for (const item of this.list().filter(entry => entry.pending)) this.settle(item);
-    // Only the computer the agent works on sends it, so two computers never send the same message twice.
     for (let item of this.list().filter(entry => entry.on && !entry.pending && entry.nextAt && Date.parse(entry.nextAt) <= at.getTime() && (entry.agentId === 'main' || this.desk.peers?.owns?.(entry.agentId) !== false))) {
       if (this.sending?.has(item.id)) continue;
       const agent = item.agentId === 'main' ? this.desk.specialists.ensureMain() : this.store.get('specialist', item.agentId);
       if (!agent) { this.store.delete('schedmsg', item.id); continue; }
-      // A message due off-shift waits until the shift is back.
       const hours = agent.loop?.hours;
       if (hours?.on && !inHours(hours, at)) continue;
       if (['busy', 'replying'].includes(this.desk.specialists.status(agent)?.state)) continue;
-      // Read again right before sending: it may have been turned off, deleted or changed since the list was read.
       const fresh = this.store.get('schedmsg', item.id);
       if (!fresh?.on || fresh.pending || !fresh.nextAt || Date.parse(fresh.nextAt) > at.getTime()) continue;
       item = fresh;
       (this.sending ||= new Set()).add(item.id);
-      // The ticket is marked taken only once the agent really took the prompt (src/coordinator.js deliveryState).
       const prompt = `${item.by === 'agent' ? 'Scheduled message you set for yourself' : 'Scheduled message from the person'} (set for ${item.time}):
 ${item.text}`, delivery = `${item.id}@${new Date().toISOString()}`;
       try {
@@ -76,7 +70,6 @@ ${item.text}`, delivery = `${item.id}@${new Date().toISOString()}`;
       } catch (error) { this.desk.forgetDelivery(delivery); this.failed(item.id, error); } finally { this.sending.delete(item.id); }
     }
   }
-  // Lost (failed start, sign-in error, failed submit, run stopped while queued) leaves it due for the next tick.
   settle(item) {
     const { runId, due, delivery } = item.pending || {}, state = this.desk.deliveryState(delivery, runId);
     if (state === 'waiting' || state === 'turn') return;
@@ -88,13 +81,11 @@ ${item.text}`, delivery = `${item.id}@${new Date().toISOString()}`;
     const current = this.store.get('schedmsg', id); if (!current) return;
     const next = current.repeat === 'once' ? null : nextRun(current, at);
     const { error, tries, pending, ...rest } = current;
-    // Read again after the turn: a message turned off while it was being sent stays off.
     this.store.put('schedmsg', id, { ...rest, lastAt: at.toISOString(), on: Boolean(current.on) && Boolean(next), nextAt: next ? next.toISOString() : current.nextAt });
   }
   failed(id, error) {
     const current = this.store.get('schedmsg', id); if (!current) return;
     const { pending, ...rest } = current;
-    // Kept due for the next tick; after three failed tries in a row it turns off and shows the error.
     const tries = (Number(current.tries) || 0) + 1;
     this.store.put('schedmsg', id, { ...rest, tries, on: Boolean(current.on) && tries < 3, error: String(error?.message || error).slice(0, 300) });
   }

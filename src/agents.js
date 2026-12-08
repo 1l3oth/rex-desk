@@ -21,7 +21,6 @@ const installCommands = {
   win32: { claude: 'irm https://claude.ai/install.ps1 | iex', codex: CODEX_WINDOWS_INSTALL, gemini: 'irm https://antigravity.google/cli/install.ps1 | iex' },
   other: { claude: 'curl -fsSL https://claude.ai/install.sh | bash', codex: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh', gemini: 'curl -fsSL https://antigravity.google/cli/install.sh | bash' }
 };
-// Matches "Logged in using ChatGPT" and the API key lines; the key itself is never kept or shown.
 export function codexStatus({ code = 0, stdout = '', stderr = '' } = {}) {
   const text = `${stdout}
 ${stderr}`, out = /not logged in/i.test(text);
@@ -29,7 +28,6 @@ ${stderr}`, out = /not logged in/i.test(text);
   return { loggedIn: code === 0 && (chatgpt || apiKey), method: chatgpt ? 'ChatGPT' : apiKey ? 'API key' : '', account: '', plan: '' };
 }
 const bareName = { claude: 'claude', codex: 'codex', gemini: 'agy' };
-// A CLI run as a script by Rex Desk's own node.exe (npm's codex.js) is only there when that script still is: node.exe always is.
 export const cliFound = ({ command, args = [] }, exists = existsSync) => {
   const script = args.find(arg => /\.(c|m)?js$/i.test(String(arg)));
   if (script && !exists(script)) return false;
@@ -43,10 +41,8 @@ const shQuote = value => `'${String(value).replace(/'/g, `'\\''`)}'`;
 const signedInLine = 'When the browser says you are signed in, close this window and go back to Rex Desk.';
 const notFoundLine = name => `${name} sign-in failed: ${name} was not found. Press Set up or Sign in in Rex Desk again to install it.`;
 const exitLine = name => `${name} sign-in failed. Read the message above, then press Sign in again in Rex Desk.`;
-// Checked again in the window, since the CLI can be gone by then (nvm4w switch, npm uninstall).
 const runFile = ({ command, args = [] }) => args.find(arg => /\.(c|m)?js$/i.test(String(arg))) || command;
 
-// Says "close this window" only when the CLI exited 0.
 export function signInWindowScript({ name, found, install, executable, bare, args }) {
   const call = found ? `& ${[executable.command, ...executable.args, ...args].map(psQuote).join(' ')}` : `& ${psQuote(bare)} ${args.map(psQuote).join(' ')}`;
   const file = found && runFile(executable), checked = file && path.isAbsolute(file);
@@ -73,7 +69,6 @@ export function signInShellLine({ name, found, install, executable, bare, args }
     + `if [ $rc -eq 0 ]; then echo ${shQuote(signedInLine)}; elif [ $rc -eq 127 ]; then echo ${shQuote(notFoundLine(name))}; echo 'Or run its official installer:'; echo ${shQuote(install)}; else echo ${shQuote(exitLine(name))}; fi`;
 }
 
-// Agent sign-in lives in each CLI profile. Rex Desk only reads status; it never reads or copies credentials.
 const home = os.homedir();
 const appData = process.env.APPDATA || path.join(home, 'AppData/Roaming');
 export const canonical = value => path.resolve(value).replaceAll('\\', '/').replace(/\/$/, '').toLowerCase();
@@ -190,7 +185,6 @@ const CODE_FAILED = 'The code may be wrong or too old. Start again to get a new 
 const CODE_PARTIAL = /doesn't look like the full code|not from this sign-in/i, CODE_WRONG_KIND = /that's a web address, not the code|looks like a verification code|that address only works in a browser on this machine/i;
 const CODE_AGAIN = 'That was only part of the code. Copy the whole code the browser page shows, including the # in the middle, and paste it again.';
 const CODE_NOT_IT = 'That is not the sign-in code. Copy the whole code the last browser page shows and paste it here.';
-// A sent code with no answer for this long: the field comes back, in case the paste never reached the sign-in.
 const CODE_QUIET_MS = 20000;
 const LOCAL_ADDRESS = /^(https?:\/\/)?(localhost|127(\.\d{1,3}){3}|\[::1\]|0\.0\.0\.0)([:/?#]|$)/i;
 const CODE_QUIET = 'Nothing came back yet. If the browser page still shows a code, paste the whole code again.';
@@ -201,7 +195,6 @@ export class AgentProfiles {
   constructor(store, { run = capture, ttl = 120000, spawnHidden = spawn, stopProcessTree = stopTree, checkKey = checkOpenRouterKey, openWindow = null, roots = { home }, found = cliFound } = {}) { this.openWindow = openWindow; this.roots = roots; this.found = found; this.store = store; this.run = run; this.spawnHidden = spawnHidden; this.stopTree = child => { try { stopProcessTree(child); } catch {} }; this.checkKey = checkKey; this.ttl = ttl; this.cache = new Map(); this.pending = new Map(); this.standIn = new Map(); }
   openrouterKey() { const saved = this.store.get?.('secret', 'openrouter'); try { return saved ? this.store.decrypt(saved) : process.env.OPENROUTER_API_KEY || ''; } catch { return ''; } }
   withKey(provider, env) { return provider === 'openrouter' ? openrouterEnvironment(env, this.openrouterKey(), this.store.directory ? openrouterHome(this.store.directory) : '') : env; }
-  // A profile folder exists only on the computer that made it; a folder not here counts as not chosen.
   here(profile) { return profile && directory(profile) ? profile : ''; }
   selected(provider) {
     const saved = this.store.config().agentProfiles?.[provider];
@@ -215,7 +208,6 @@ export class AgentProfiles {
   async alternative(provider, current) {
     if (provider === 'openrouter') return null;
     const record = this.store.get('accounts', 'limited') || {}, limited = record.until || {}, key = value => canonical(value || '');
-    // Another folder signed in to the same account shares its limit, so it is kept out too.
     const now = await this.status(provider, current).catch(() => null);
     const blocked = new Set([accountKey(now) || (!now || (!now.loggedIn && now.error) ? this.lastAccount(provider, current) : '')]);
     for (const [folder, until] of Object.entries(limited)) if (until > Date.now()) blocked.add(record.accounts?.[`${provider}:${folder}`] || '');
@@ -234,10 +226,8 @@ export class AgentProfiles {
     const record = this.store.get('accounts', 'known') || { id: 'known', of: {} };
     this.store.put('accounts', 'known', { ...record, of: { ...record.of, [`${provider}:${canonical(profile || '')}`]: account } });
   }
-  // The account at the time is saved with the limit: the folder may sign in to another account later.
   markLimited(profile, until = 0, provider = 'claude') {
     const record = this.store.get('accounts', 'limited') || { id: 'limited', until: {} }, key = canonical(profile || ''), account = this.lastAccount(provider, profile);
-    // guessed: the 5 hours were not told by Claude, so a chat waiting on this account backs off instead of waiting them out.
     this.store.put('accounts', 'limited', { ...record, until: { ...record.until, [key]: until > Date.now() ? until : Date.now() + 5 * 3600000 },
       guessed: { ...record.guessed, [key]: !(until > Date.now()) }, accounts: { ...record.accounts, [`${provider}:${key}`]: account } });
   }
@@ -279,8 +269,6 @@ export class AgentProfiles {
     const providers = await Promise.all(AI_PROVIDERS.map(async provider => {
       const selected = this.selected(provider), profiles = this.profiles(provider, { configured: selected });
       const statuses = await Promise.all(profiles.map(item => this.status(provider, item.profile, { refresh })));
-      // An Orca folder signed in to an account already listed shows once (the folder in use wins); other folders always show.
-      // A folder signed in to an account another row shows is marked sameAs; the in-use account is never the duplicate.
       const accountOf = index => accountKey(statuses[index]);
       const chosen = canonical(selected || ''), standIn = canonical(this.use(provider, selected) || ''), first = new Map();
       const using = item => [chosen, standIn].includes(canonical(item.profile || ''));
@@ -292,7 +280,6 @@ export class AgentProfiles {
       profiles.forEach((item, index) => { const key = accountOf(index); if (key && keep[index] && (!first.has(key) || rank(index) < rank(first.get(key)))) first.set(key, index); });
       const sameAs = index => { const at = first.get(accountOf(index)); return accountOf(index) && keep[index] && at !== index ? { profile: profiles[at].profile, label: profiles[at].label, account: statuses[at].account } : null; };
       const saved = this.store.config().agentProfiles?.[provider] ?? null;
-      // A saved profile whose folder disappeared stays in the config, but agents fall back to the default, so the tab says so.
       const savedMissing = Boolean(saved && typeof saved === 'string' && !directory(saved));
       return [provider, { selected, saved, savedMissing, inherited: inheritedProfile(provider), mcp: this.mcpInstalled(provider, selected),
         mcpEverywhere: profiles.every(item => this.mcpInstalled(provider, item.profile)),
@@ -313,7 +300,6 @@ export class AgentProfiles {
     throw new Error(fresh.error && !fresh.installed ? fresh.error
       : `${name} profile ${fresh.label} is not signed in. Open Setup and choose a signed-in ${name} profile, then continue this run. No agent turn was started.`);
   }
-  // background: hidden install and sign-in; loginJob() tells the page how far it got.
   login(provider, profile, { background = false } = {}) {
     if (provider === 'openrouter') throw new Error('OpenRouter has no sign-in: add your OpenRouter key instead.');
     const executable = cli(provider), env = profileEnvironment(provider, profile), found = cliFound(executable), name = providerTitle(provider);
@@ -336,7 +322,6 @@ export class AgentProfiles {
         ? spawn('osascript', ['-e', `tell application "Terminal" to do script ${JSON.stringify(line)}`, '-e', 'tell application "Terminal" to activate'], { env: terminalEnv, detached: true, stdio: 'ignore' })
         : spawn('x-terminal-emulator', ['-e', 'bash', '-lc', `${line}; exec bash`], { env: terminalEnv, detached: true, stdio: 'ignore' });
     }
-    // A sign-in window that cannot open must never stop Rex Desk: the failure is only remembered for the status.
     child.on('error', error => { this.loginError = { provider, message: `Rex Desk could not open the sign-in window: ${error.message}`, at: Date.now() }; this.invalidate(provider); });
     child.unref(); this.invalidate(provider);
     return { started: true, installing: !found, profile, label: profileLabel(provider, profile) };
@@ -365,14 +350,12 @@ export class AgentProfiles {
     this.jobs.set(provider, job);
     const fail = message => { if (job.done) return; job.done = true; job.state = 'failed'; job.error = message; clearTimeout(job.timer); this.invalidate(provider); };
     let child;
-    // stdin stays open for the code the page shows (sendLoginCode); own process group off Windows, so Cancel stops all of it.
     try { child = this.spawnHidden(command, commandArgs, { env, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] }); } catch (error) { fail(`Rex Desk could not start the ${name} sign-in: ${error.message}`); return { started: false, background: true, profile, ...this.loginJob(provider) }; }
     job.child = child;
     const read = chunk => {
       job.output = (job.output + String(chunk)).slice(-6000);
       if (job.state === 'installing' && job.output.includes(MARK)) job.state = 'signing-in';
       const after = job.output.split(MARK)[1];
-      // Only a page on this AI's own sign-in hosts, never any other link the output holds.
       if (after !== undefined && !job.url) {
         for (const [found] of after.matchAll(/https:\/\/[^\s"'<>]+/g)) {
           const link = found.replace(/[).,]+$/, '');
@@ -380,7 +363,6 @@ export class AgentProfiles {
           if ((SIGN_IN_HOSTS[provider] || []).some(known => host === known || host.endsWith(`.${known}`))) { job.url = link; break; }
         }
       }
-      // After a code was sent, a complaint about it means it was wrong or too old.
       if (after !== undefined) {
         const since = job.codeSent ? after.slice(job.codeMark) : after;
         if (CODE_ASKED.test(since)) job.codeAsked = true;
@@ -389,7 +371,6 @@ export class AgentProfiles {
       }
     };
     child.stdout?.on('data', read); child.stderr?.on('data', read);
-    // A sign-in that ended while a code was on its way: the write fails here instead of taking the server down; exit says why.
     child.stdin?.on?.('error', () => { job.stdinClosed = true; });
     child.on('error', error => fail(`Rex Desk could not start the ${name} sign-in: ${error.message}`));
     child.on('exit', code => {
@@ -404,14 +385,11 @@ export class AgentProfiles {
     this.invalidate(provider);
     return { started: true, installing: !found, background: true, profile, label: profileLabel(provider, profile) };
   }
-  // How far the hidden sign-in of one AI got, without its output (it can hold an account name or a code).
   loginJob(provider) {
     const job = this.jobs?.get(provider);
     return job ? { provider, state: job.state, url: job.url, error: job.error || (job.codeError && !job.done ? CODE_FAILED : ''), at: job.at, codeAsked: Boolean(job.codeAsked), codeSent: Boolean(job.codeSent), codeError: Boolean(job.codeError), codeProblem: job.codeProblem || '' } : { provider, state: 'none' };
   }
-  // The code the sign-in page shows, typed into the first-run screen, goes to the waiting sign-in. It is never kept or logged.
   sendLoginCode(provider, code) {
-    // A paste can pick up a tab or a line break (a code that wrapped where it was copied): a code has none, so they go.
     const job = this.jobs?.get(provider), text = String(code ?? '').replace(/[\t\r\n]+/g, '').trim();
     if (!job || job.done || job.stdinClosed || !job.child?.stdin?.writable) throw new Error('This sign-in has stopped. Start it again to get a new code.');
     if (!text || text.length > 2000 || /[\u0000-\u001f\u007f]/.test(text)) throw new Error('That does not look like a sign-in code. Copy the code the browser page shows and paste it here.');
@@ -434,7 +412,6 @@ export class AgentProfiles {
     const slug = String(name || '').trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
     if (!slug) throw new Error('Give the account a short name, like work or personal.');
     const folder = path.join(roots.home, '.config', `${aiProvider(provider)}-${slug}`);
-    // An account removed from Rex Desk earlier kept its folder: adding the same name brings it back, sign-in and all, and says so.
     if (existsSync(folder) && this.hidden(provider, folder)) { this.unhideProfile(provider, folder); return { profile: folder, label: profileLabel(provider, folder), restored: true }; }
     if (/shared-history/.test(slug)) throw new Error('That name is kept for the shared conversation history. Pick another name.');
     if (existsSync(folder)) {
@@ -449,13 +426,11 @@ export class AgentProfiles {
     if (provider === 'claude' && existsSync(shared)) { try { symlinkSync(shared, path.join(folder, 'projects'), 'junction'); } catch {} }
     return { profile: folder, label: profileLabel(provider, folder) };
   }
-  // Remove never touches a file: the folder, chats and sign-in stay; Rex Desk only stops listing and using it.
   hiddenRecord() { try { return this.store.get?.('accounts', 'hidden') || { id: 'hidden', folders: {} }; } catch { return { id: 'hidden', folders: {} }; } }
   hidden(provider, profile) { return Boolean(profile) && this.hiddenRecord().folders?.[canonical(profile)]?.provider === aiProvider(provider); }
   unhideProfile(provider, profile) { const record = this.hiddenRecord(), { [canonical(profile)]: _gone, ...rest } = record.folders || {}; this.store.put?.('accounts', 'hidden', { ...record, folders: rest }); this.invalidate(provider); }
   hideProfile(provider, profile) { const record = this.hiddenRecord(); this.store.put?.('accounts', 'hidden', { ...record, folders: { ...record.folders, [canonical(profile)]: { provider: aiProvider(provider), at: new Date().toISOString() } } }); this.invalidate(provider); }
   profiles(provider, options = {}) { return discoverProfiles(provider, { roots: { home, appData, ...this.roots }, ...options }).filter(item => !this.hidden(provider, item.profile)); }
-  // Only accounts Rex Desk added (~/.config/<provider>-<name>), never the default folders or the shared history.
   removable(provider, profile, { roots = this.roots } = {}) {
     if (!profile || provider === 'openrouter' || provider === 'gemini') return false;
     const config = canonical(path.join(roots.home, '.config')), folder = canonical(profile), name = folder.slice(config.length + 1);
@@ -469,7 +444,6 @@ export class AgentProfiles {
     if (provider === 'gemini') { this.openLogoutWindow(executable, env); this.invalidate(provider); return { window: true }; }
     const result = await this.run(executable.command, [...executable.args, ...logoutArgs[provider]], env, 30000).catch(error => ({ code: -1, stdout: '', stderr: '', error }));
     this.invalidate(provider);
-    // Signed out only when the sign-out worked and the CLI's own status says so; an unreadable status is never signed out.
     const check = await this.run(executable.command, [...executable.args, ...statusArgs[provider]], env, 30000).catch(error => ({ code: -1, stdout: '', stderr: '', error }));
     // Claude: the status JSON must say loggedIn: false outright (no field, or no JSON, proves nothing). Codex: its status must
     // answer with nothing but "Not logged in" (an error that mentions it does not count).

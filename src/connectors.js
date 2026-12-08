@@ -17,7 +17,6 @@ export const connector = id => CONNECTORS.find(item => item.id === id) || null;
 export const catalog = () => ({ types: CONNECTOR_TYPES, connectors: CONNECTORS.map(({ id, name, type, icon, auth, gives, ready, keyHint, keyUrl, account }) => ({ id, name, type, icon, auth, gives, ready, keyHint: keyHint || '', keyUrl: keyUrl || '', account: account || '', baseUrl: defaultBase(id) })) });
 
 const OPTION_KEYS = ['baseUrl', 'projectIds', 'userId', 'repositoryId', 'statusFilter', 'statuses', 'statusMap', 'sendReport'];
-// Old source rows have no sendReport: the global send-final-report switch decides.
 export function connectionOf(source, config = {}) {
   const options = Object.fromEntries(OPTION_KEYS.filter(key => source[key] !== undefined).map(key => [key, source[key]]));
   if (source.type === 'orbit' && options.sendReport === undefined) options.sendReport = Boolean(config.reportToOrbit);
@@ -42,7 +41,6 @@ export const connectorModule = id => MODULES[id] || null;
 // Flow and Morningmate share an open API, but a Flow key only works on Flow's own address.
 export const DEFAULT_BASES = { orbit: ORBIT_URL, flow: 'https://api.flow.team', morningmate: 'https://api.morningmate.com' };
 export const defaultBase = type => DEFAULT_BASES[type] || '';
-// Wrong saved addresses (old Orbit, Morningmate default on Flow cards) are read at the app's own address.
 const MOVED = { orbit: ORBIT_OLD_URLS, flow: ['https://api.morningmate.com'] };
 export const currentBase = (type, base) => { try { return MOVED[type]?.includes(new URL(base).origin) ? defaultBase(type) : base; } catch { return base; } };
 export const promptHints = (config, extra = {}) => [...new Set(connections(config).filter(item => item.enabled).map(item => connectorModule(item.connectorId)?.promptHint?.(item, extra) || '').filter(Boolean))];

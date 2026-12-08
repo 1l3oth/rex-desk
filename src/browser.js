@@ -15,7 +15,6 @@ const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;
 export class Evidence {
   constructor(store, getRun, emit, deskUrl = () => '') {
     Object.assign(this, { store, getRun, emit, deskUrl }); this.sessions = new Map();
-    // A paused recording keeps its preview server and its page and cookies, so the next action continues where it left off.
     this.previews = new Map(); this.resumes = new Map(); this.idleTimers = new Map(); this.idleMs = 60000;
   }
   directory(runId) { const directory = path.join(this.store.media('artifacts'), runId); mkdirSync(directory, { recursive: true }); return directory; }
@@ -56,12 +55,10 @@ export class Evidence {
     try { launch = await this.chromiumFor(runId); } catch (error) { stopTree(process.child); throw error; }
     if (launch.off) { stopTree(process.child); throw new Error(launch.off); }
     let browser;
-    // The browser takes its turn with every other test browser on this computer (other runs, clones and their test runs).
     try { browser = await inTurn(() => chromium.launch({ headless: true, ...(launch.exe ? { executablePath: launch.exe } : {}) }), this.turn(runId)); }
     catch (error) { stopTree(process.child); throw error.code === 'BROWSER_TURN_TIMEOUT' ? error : new Error(`The browser for agents could not start. ${error.message}`); }
-    // A fresh, in-memory profile per recording (closed with it), and no requests to this computer's network except the preview.
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, recordVideo: { dir: directory, size: { width: 1440, height: 900 } }, ...(resume?.state ? { storageState: resume.state } : {}) });
-    await context.route('**/*', route => { let target = null; try { target = new URL(route.request().url()); } catch { /* data: and the like */ } return target && /^https?:$/.test(target.protocol) && target.origin !== baseUrl && privateHost(target.hostname) ? route.abort('blockedbyclient') : route.continue(); });
+    await context.route('**/*', route => { let target = null; try { target = new URL(route.request().url()); } catch {} return target && /^https?:$/.test(target.protocol) && target.origin !== baseUrl && privateHost(target.hostname) ? route.abort('blockedbyclient') : route.continue(); });
     await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
     const page = await context.newPage();
     page.on('pageerror', error => this.emit(runId, 'browser-error', { message: error.message }));
@@ -71,7 +68,6 @@ export class Evidence {
     await page.goto(resume?.url && resume.url.startsWith(baseUrl) ? resume.url : baseUrl + repository.browserPath, { waitUntil: 'domcontentloaded', timeout: 30000 });
     return session;
   }
-  // With Obscura chosen, a Chromium already on this computer (Playwright's) still records; without one, the agent is told.
   async chromiumFor(runId) {
     const browsers = this.agentBrowser?.(); if (!browsers) return {};
     const choice = browsers.choice();
@@ -79,12 +75,11 @@ export class Evidence {
     if (choice === 'off') return { off: browsers.offText() };
     const ready = browsers.installed('chromium'); if (ready) return { exe: ready };
     const { chromium } = await import('playwright');
-    try { if (existsSync(chromium.executablePath())) return {}; } catch { /* none */ }
+    try { if (existsSync(chromium.executablePath())) return {}; } catch {}
     return { off: 'Recorded proof needs Chromium, and the browser for agents is Obscura. Use the Obscura browser tools through desk_find (no video), or tell the person in one line that Settings, Agents, Browser for agents can be set to Chromium.' };
   }
   turn(runId) { return { holder: `run-${runId}`, label: `recording for run ${runId}`, maxWaitMs: 10 * 60000, onWait: note => this.emit(runId, 'browser-waiting', { note }) }; }
   async proofPrint(runId) { const run = this.getRun(runId); return run.worktree ? fingerprint(run.worktree) : ''; }
-  // Desktop runs record the app's own window; its profile, logs, updater, and protocol handlers stay isolated per run.
   async startElectron(runId, run, repository, directory) {
     const { _electron } = await import('playwright');
     const { home, options } = electronLaunch(repository, run, this.store.directory, directory);
@@ -115,7 +110,6 @@ export class Evidence {
       case 'click': await page.locator(selector).click({ timeout: 15000 }); break;
       case 'fill': {
         const accounts = this.store.testAccounts(), account = accountForSite(accounts, page.url()), typed = String(value || '');
-        // A saved sign-in belongs to one test server: never send those credentials to the live service.
         const site = siteEnvironment(page.url());
         const placeholder = /\{\{test\.(username|password)\}\}/.test(typed);
         if (site.environment === 'production' && placeholder)
@@ -151,7 +145,6 @@ export class Evidence {
     if (!session.electron) this.armIdle(runId);
     const controls = await page.locator('button,input,textarea,select,a,[role="button"]').evaluateAll(nodes => nodes.slice(0, 100).map(node =>
       ({ tag: node.tagName.toLowerCase(), id: node.id, name: node.getAttribute('name'), label: node.getAttribute('aria-label') || node.textContent?.trim().slice(0, 100), type: node.getAttribute('type') })));
-    // The saved password never travels back to the agent, even if a page echoes it.
     const secrets = this.store.testAccounts().map(account => account.password).filter(Boolean);
     const hide = text => secrets.reduce((value, secret) => value.replaceAll(secret, '[test password]').replaceAll(encodeURIComponent(secret), '[test password]'), String(text));
     return { url: hide(page.url()), title: hide(await page.title()), text: hide((await page.locator('body').innerText()).slice(0, 14000)), controls };

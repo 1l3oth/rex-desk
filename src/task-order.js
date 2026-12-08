@@ -1,4 +1,3 @@
-// Every change to a task goes through here BEFORE anything is saved, so a refused change leaves the task as it was.
 export const MANAGER_ONLY = 'Only Rex Agent or a manager agent changes the task order.';
 export const NOT_AN_AGENT = 'The task order is changed inside Rex Desk. Ask Rex Agent there, or change it on the Tasks page.';
 
@@ -35,7 +34,7 @@ export function orderPlan(tasks, who, task, change = {}) {
     if (ownerChange || priority || next !== null || handTo.length || (status && owner)) throw refusal(me);
     return plan;
   }
-  if (!owner && !ownerChange && !handTo.length) return plan; // an unowned task that stays unowned reorders nothing
+  if (!owner && !ownerChange && !handTo.length) return plan;
 
   const isOwner = owner === me, isGiver = tasks.gaveHandoff(me, task), giver = tasks.giverOf(task);
   const started = tasks.startedBy(me, task), ever = tasks.everStarted(task);
@@ -44,7 +43,6 @@ export function orderPlan(tasks, who, task, change = {}) {
   const startedAfter = !giver.at || !task.startedAt || String(task.startedAt) >= String(giver.at);
   const mayMove = lineGiver || (isGiver && ever && startedAfter);
   const firstReady = isOwner && tasks.firstInLane(me)?.id === task.id;
-  // A Shadow Clone of the owner on this task counts as the owner at work on it.
   const ownerClone = Boolean(owner) && tasks.cloneOn(me, task) && tasks.store.get('specialist', me)?.shadowOf === owner;
   const notYours = () => refusal(me, `${number} is in ${nameOf(owner)}'s line, not yours; ask Rex Agent or a manager to give it.`);
 
@@ -81,7 +79,7 @@ export function orderPlan(tasks, who, task, change = {}) {
       const gate = tasks.canTake(me, task.id); if (!gate.ok) throw refusal(me, gate.reason);
       ok = true;
     } else if ((isOwner || lineGiver) && task.status === 'backlog' && target === 'todo') {
-      ok = true; plan.toEnd = newOwner; // scheduled at the END of the line, whatever its priority
+      ok = true; plan.toEnd = newOwner;
     }
     if (!ok) {
       if (isGiver && !ever) throw refusal(me, `${number} never started, so it cannot go to ${statusWord(target)}. It starts when it reaches the front of ${nameOf(owner)}'s line; Rex Agent or a manager can move it up.`);

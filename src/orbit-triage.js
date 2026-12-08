@@ -1,10 +1,8 @@
-// Daily triage of an Orbit goal: a cheap typed model (Jev) reads and sorts the open tasks, so the manager acts on a short ranked list.
 import { createHash } from 'node:crypto';
 import { askTypesafe, defaultTypesafeModel, severityQuestion, severityLabels } from './typesafe.js';
 import { FEEDBACK_GOAL, likeness, defaultConnect } from './orbit-report.js';
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-// Jev is asked about at most this many tasks per run; the rest come in the next run, and the result says how many wait.
 export const MAX_ASKED = 25;
 export const BUG_FIELDS = { version: 'the app version or which app (desktop or phone) and system', steps: 'steps to reproduce', expected: 'the expected result', actual: 'the actual result or error text', screenshot: 'a screenshot, recording or log' };
 export const NO_KEY = 'Bug sorting uses an OpenRouter key, and none is set. Ask the person to add one in Settings, AI, OpenRouter. Never ask for the key in chat and never handle it yourself.';
@@ -32,7 +30,6 @@ const hashOf = task => createHash('sha256').update(`${task.title}\n${task.status
 const yesNo = (instructions, yes, no) => ({ type: 'choice', instructions, criteria: { yes, no } });
 
 export class OrbitTriage {
-  // account(): the person's Orbit sign-in (never shown to agents); apiKey(): the OpenRouter key; connect and fetcher are fakes in tests.
   constructor({ store, account, apiKey, connect, fetcher = fetch, model = defaultTypesafeModel }) { Object.assign(this, { store, account, apiKey, connect: connect || defaultConnect, fetcher, model }); }
 
   async run({ goalId = FEEDBACK_GOAL, status = 'todo', today = new Date() } = {}) {

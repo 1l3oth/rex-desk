@@ -3,8 +3,8 @@ import { latestLocalMain } from './store.js';
 
 const now = () => new Date().toISOString();
 const open = new Set(['queued', 'working', 'needs-manager']);
-export const MAX_OPEN_TASKS = 30;  // per manager: more than this and the manager is flooding its team
-export const NUDGE_AFTER = 15 * 60000;   // an open task with no live turn this long gets a nudge, then is flagged to its manager
+export const MAX_OPEN_TASKS = 30;
+export const NUDGE_AFTER = 15 * 60000;
 const short = id => String(id).slice(0, 8);
 const clip = (text, size) => { const value = String(text || '').trim(); return value.length > size ? `${value.slice(0, size)}…` : value; };
 
@@ -61,18 +61,16 @@ export class Team {
     return { id: short(record.id), agent: worker.name, state, note: state === 'working' ? `${worker.name} is on it. End your reply; the result reaches you when it is done.` : `${worker.name} is busy; this starts when it is free. End your reply; the result reaches you when it is done.` };
   }
 
-  // No agent takes it by itself (local-tasks.js takeable).
   async boardEntry(managerId, worker, record) {
     try {
       const made = await this.desk.localTasks.create({ title: record.title, description: record.text, projectSlug: worker.projectSlug || '', status: 'todo', assignee: worker.id, tags: ['handoff'] }, { by: this.nameOf(managerId) });
       this.store.put('task', made.id, { ...this.store.get('task', made.id), handoff: record.id });
       return made.id;
-    } catch { return ''; } // the handoff itself never fails over its board entry
+    } catch { return ''; }
   }
 
   precheck(managerId, worker, { waitTurn = false } = {}) {
     if (worker.id === managerId) throw new Error('That is you. Do it yourself, or give it to another agent.');
-    // A worker mid-task from this agent does not hand work back up: two agents would end up waiting on each other.
     if (this.tasks(item => item.workerId === managerId && item.managerId === worker.id && open.has(item.state) && !(item.waitTurn && item.state === 'queued')).length) throw new Error(`${worker.name} gave you a task that is still open. Finish it, or ask with a line starting "NEED:".`);
     if (this.tasks(item => item.managerId === managerId && !item.foreign && open.has(item.state)).length >= MAX_OPEN_TASKS) throw new Error(`You already have ${MAX_OPEN_TASKS} tasks open. Wait for results, or cancel one.`);
     if (waitTurn && this.desk.peers.isRemote(worker)) throw new Error(this.remoteWait(worker));
@@ -137,7 +135,6 @@ export class Team {
     if (this.tasks(item => item.workerId === workerId && item.state === 'working').length) return;
     const worker = this.store.get('specialist', workerId), run = worker?.runId ? this.store.get('run', worker.runId) : null;
     if (this.busy(run)) return;
-    // The person's own waiting messages go first: the next handoff starts after the turn that takes them.
     if (run?.queued?.length) return;
     const next = this.tasks(item => item.workerId === workerId && item.state === 'queued').find(item => this.store.get('team-task', item.id)?.state === 'queued' && (item.carryOn || this.turnReady(item))); if (!next) return;
     const manager = this.managerName(next);
@@ -160,7 +157,6 @@ export class Team {
 
 This task came from ${manager}. Your last reply of this turn goes back to ${manager} as the result, so end with what you did and what you found, and move the task on (desk_update_task) when you finish or block. If you cannot go on without an answer, end your reply with a line that starts with "NEED:" and your question.` : `Task ${short(next.id)} from ${manager}, who is managing this work for the person: ${next.title}\n\n${next.text}\n\nDo it now. Your last reply of this turn goes back to ${manager} as the result, so end with what you did and what you found. If you cannot go on without an answer, end your reply with a line that starts with "NEED:" and your question; ${manager} answers it.`;
     this.store.put('team-task', next.id, { ...next, state: 'working', ownTurn: true, startedAt: now() });
-    // The worker's session becomes current on the linked task only as the work starts, not while it was queued.
     if (next.deskTaskId) {
       const linked = this.store.get('task', next.deskTaskId);
       if (linked && linked.status !== 'done') this.store.put('task', linked.id, { ...linked, team: [...new Set([...(linked.team || []), workerId])], chatWork: { agentId: workerId, at: now(), givenBy: next.managerId, pickedAt: now() },
@@ -194,7 +190,6 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
     return true;
   }
 
-  // Only the end of the handoff's own turn counts: a turn that answered the person leaves the handoff open.
   turnEnded(runId, failure = '') {
     const run = this.store.get('run', runId), mark = run?.teamTurn || '';
     if (mark || run?.reportTurn) this.store.put('run', runId, { ...run, teamTurn: undefined, reportTurn: undefined });
@@ -211,7 +206,6 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
     if (!last) return this.finish(task.id, 'stalled', 'It ended without an answer.');
     const question = last.match(/^\s*NEED:\s*([\s\S]+)$/m)?.[1]?.trim();
     if (question) return this.finish(task.id, 'needs-manager', last, clip(question, 2000));
-    // A real final reply is the result: reviews and audits often leave their task where it was, so it is not stalled.
     this.finish(task.id, 'done', this.untouched(task) ? `${last}\n\n(The task #${this.store.get('task', task.deskTaskId)?.taskNumber || ''} was not moved on; move it yourself if the work is finished.)` : last);
   }
   untouched(task) {
@@ -250,9 +244,7 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
     if (state !== 'needs-manager') void this.startNext(task.workerId).catch(() => {});
   }
 
-  // Kept in the store until it starts (team-report), so a busy chat, a restart or a new session never loses it.
   tell(task) {
-    // An open question goes to the first giver only (only it can answer); an end result to every giver.
     const givers = [{ managerId: task.managerId, managerRunId: task.managerRunId }, ...(task.state === 'needs-manager' ? [] : task.alsoTo || [])];
     for (const giver of givers) this.tellOne({ ...task, ...giver });
   }
@@ -286,7 +278,6 @@ Check on it: give it again with desk_team_task, do it another way, or tell the p
       if (report.roomId && !this.desk.rooms?.room?.(report.roomId)) { this.store.delete('team-report', report.id); this.deliver(managerId); return; }
       const chat = this.reportChat(report); if (this.busy(chat) || chat?.queued?.length) continue;
       this.store.delete('team-report', report.id);
-      // Its reply is not popped up again: the work note already told the person (reports.js).
       if (chat && !report.roomId) this.store.put('run', chat.id, { ...chat, reportTurn: true });
       void this.desk.specialistTurn(managerId, { prompt: report.prompt, quiet: true, ...(report.roomId ? { roomId: report.roomId } : {}) }).catch(error => {
         if (!this.store.get('team-report', report.id)) this.store.put('team-report', report.id, report);

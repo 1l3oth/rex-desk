@@ -13,7 +13,6 @@ export function pinnedFetch(address, { sse = false, fetcher = fetch } = {}) {
   };
 }
 
-// Split on separators and camelCase: api_key, X-Api-Key match; TOKENIZERS_PARALLELISM and monkey do not.
 const CREDENTIAL_WORDS = new Set(['auth', 'authorization', 'cookie', 'token', 'tokens', 'key', 'keys', 'apikey', 'secret', 'secrets', 'password', 'passwd', 'pwd', 'credential', 'credentials']);
 const wordsOf = name => String(name).replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[^A-Za-z0-9]+/).filter(Boolean).map(word => word.toLowerCase());
 export const isCredential = name => wordsOf(name).some(word => CREDENTIAL_WORDS.has(word));
@@ -25,7 +24,6 @@ export function headerSecrets(config) {
   });
 }
 
-// Shortest key told apart from ordinary words; shorter ones are refused on the way in so hiding one never garbles text.
 export const KEY_FLOOR = 8;
 export const KEY_TOO_SHORT = 'That key looks too short. A key is at least 8 characters, so paste the whole key.';
 const bareKey = value => String(value).trim().replace(/^(bearer|basic|token|apikey)\s+/i, '');
@@ -37,7 +35,7 @@ export function configSecrets(config) {
     const url = new URL(String(config?.url));
     if (url.password) out.push(decodeURIComponent(url.password));
     for (const [name, value] of url.searchParams) if (isCredential(name) && value) out.push(value);
-  } catch { /* no address, or not one that parses */ }
+  } catch {}
   for (const [name, value] of Object.entries(config?.env && typeof config.env === 'object' ? config.env : {})) out.push(pairSecret(name, value));
   const args = Array.isArray(config?.args) ? config.args.map(String) : [];
   for (let i = 0; i < args.length; i += 1) {
@@ -55,20 +53,16 @@ export function shortKey(config) {
   return configSecrets(config).find(secret => secret.length > 0 && secret.length < KEY_FLOOR) || '';
 }
 
-// A secret in a protocol field cannot be cut out without breaking the MCP message, so the whole answer is held back.
 export const UNSAFE = 'The server sent back an answer that could show your sign-in, so Rex Desk held it back.';
 export class Unsafe extends Error { constructor() { super(UNSAFE); this.own = true; } }
 const STRUCTURE = new Set(['type', 'mimeType', 'role', 'uri', 'uriTemplate', 'name', 'method', 'jsonrpc', 'id', 'nextCursor', 'cursor', 'progressToken', 'protocolVersion']);
 const SHORT = KEY_FLOOR;
 const WITHHELD = '[Rex Desk held this file back: it could show your sign-in.]';
 
-// JSON-looking strings are decoded too, so escapes cannot carry a secret through.
 export function redactor(secrets) {
   const raw = [...new Set([...secrets].filter(Boolean).map(String))];
   if (!raw.length) return value => value;
-  // A short credential matches in a protocol field only standing alone, so 'x' in 'text' never blocks a normal answer.
   const short = secret => secret.length < SHORT;
-  // A 1-char credential would garble prose (every 'x'), so in free text it matches only standing alone.
   const tiny = secret => secret.length < 2;
   const quote = form => form.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const bound = ([form, alone]) => alone ? `(?<![A-Za-z0-9])${quote(form)}(?![A-Za-z0-9])` : quote(form);
@@ -77,24 +71,20 @@ export function redactor(secrets) {
     const hex = Buffer.from(secret).toString('hex');
     return [secret, escaped, escaped.replaceAll('/', '\\/'), encodeURIComponent(secret.toWellFormed()), hex, hex.toUpperCase()];
   };
-  // Short credential in prose: plain text only (base64 is caught by the decoder); encoded forms collide with ordinary words.
   const textForms = secret => short(secret) ? [secret, JSON.stringify(secret).slice(1, -1)] : allForms(secret);
-  // Longest form first so a short form never eats a longer one.
   const build = (formsFn, aloneFn, flags) => {
     const map = new Map();
     for (const secret of raw) for (const form of formsFn(secret)) if (!map.has(form)) map.set(form, aloneFn(secret));
     const pairs = [...map.entries()].sort(([left], [right]) => right.length - left.length);
     return pairs.length ? new RegExp(pairs.map(bound).join('|'), flags) : null;
   };
-  const pattern = build(textForms, tiny, 'g');   // free prose: a lone 1-char only as a whole word, the rest anywhere
-  const field = build(allForms, short, '');      // a string the protocol passes on (an address, a name, a cursor)
-  // Only the plain number text counts: an encoded form landing on a number (hex 41 for key A) is coincidence.
+  const pattern = build(textForms, tiny, 'g');
+  const field = build(allForms, short, '');
   const number = build(secret => [secret], short, '');
   const showsField = value => Boolean(field && field.test(value));
   const showsNumber = value => Boolean(number && number.test(value));
   const bytes = raw.map(secret => Buffer.from(secret));
   const word = byte => (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122);
-  // A short secret counts only in a run that decodes from its start to readable text, with no letter or digit beside it.
   const readable = decoded => decoded.length > 0 && decoded.every(byte => (byte >= 32 && byte < 127) || byte === 9 || byte === 10 || byte === 13);
   const holds = (decoded, offset) => bytes.some(secret => {
     if (secret.length >= SHORT) return decoded.includes(secret);
@@ -103,9 +93,7 @@ export function redactor(secrets) {
       if (!word(decoded[at - 1] ?? 0) && !word(decoded[at + secret.length] ?? 0)) return true;
     return false;
   });
-  // A binary payload is withheld whenever its bytes carry any credential: a file holding the sign-in cannot be handed back.
   const carries = decoded => bytes.some(secret => decoded.includes(secret));
-  // Base64 of the shortest secret, unpadded, is the shortest run worth decoding.
   const shortest = Math.max(2, Math.min(...bytes.map(item => Math.ceil(item.length * 4 / 3))));
   const BASE64 = new RegExp(`[A-Za-z0-9+/_-]{${shortest},}={0,2}`, 'g');
   const atOffsets = (chunk, test) => {
@@ -114,7 +102,6 @@ export function redactor(secrets) {
   };
   const decodes = chunk => {
     if (atOffsets(chunk, holds)) return true;
-    // A short secret's base64 may sit between slashes or dashes, which the run above takes in: each piece is read on its own.
     if (bytes.some(secret => secret.length < SHORT)) for (const piece of chunk.split(/[+/_-]+/)) if (piece !== chunk && piece.length > 1 && holds(Buffer.from(piece, 'base64'), 0)) return true;
     return false;
   };
@@ -125,7 +112,7 @@ export function redactor(secrets) {
       try {
         const inner = JSON.parse(value), cleaned = loose(inner);
         if (JSON.stringify(cleaned) !== JSON.stringify(inner)) return JSON.stringify(cleaned);
-      } catch { /* plain words */ }
+      } catch {}
     }
     return plain(value);
   };
@@ -135,16 +122,14 @@ export function redactor(secrets) {
     : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [text(key), loose(item)]))
     : value;
   const binary = value => typeof value === 'string' && (showsField(value) || payloadDecodes(value.replace(/\s+/g, '')));
-  // A protocol field passes on as is, so it may hold no secret in any form, also after percent-decoding (data: or file address).
   const encoded = value => { BASE64.lastIndex = 0; return [...value.matchAll(BASE64)].some(([chunk]) => decodes(chunk)); };
-  const hides = value => { let open = value; try { open = decodeURIComponent(value); } catch { /* not percent-encoded */ } return showsField(value) || showsField(open) || encoded(value) || encoded(open); };
+  const hides = value => { let open = value; try { open = decodeURIComponent(value); } catch {} return showsField(value) || showsField(open) || encoded(value) || encoded(open); };
   const walk = (value, key = '') => {
     if (typeof value === 'string') { if (!STRUCTURE.has(key)) return text(value); if (hides(value)) throw new Unsafe(); return value; }
     if (typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean') { if (showsNumber(String(value))) throw new Unsafe(); return value; }
     if (Array.isArray(value)) return value.map(item => walk(item, key));
     if (!value || typeof value !== 'object') return value;
     for (const name of Object.keys(value)) if (hides(name)) throw new Unsafe();
-    // Image or audio content, and a resource's blob: withheld whole, in a form the protocol still accepts.
     if ((value.type === 'image' || value.type === 'audio') && binary(value.data)) return { type: 'text', text: WITHHELD };
     if (typeof value.blob === 'string' && binary(value.blob)) { const { blob, mimeType, ...rest } = value; return walk({ ...rest, mimeType: 'text/plain', text: WITHHELD }, key); }
     return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, walk(item, name)]));
@@ -152,7 +137,6 @@ export function redactor(secrets) {
   return walk;
 }
 
-// With a sign-in in play only the server's own protocol error keeps its words; a raw failed request may carry the answer.
 export function safeError(error, name, secrets) {
   const message = String(error?.message || ''), code = error?.code;
   if (message.includes(MOVED)) return new Error(`${name}: ${MOVED}`);

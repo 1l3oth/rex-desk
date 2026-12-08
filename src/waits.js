@@ -79,7 +79,6 @@ export class Waits {
     const run = this.store.get('run', runId); if (!run || run.state === 'failed' || run.state === 'stopped') return null;
     const text = this.store.events(runId, { visible: true, limit: 30 }).filter(event => event.kind === 'agent-text' && event.text).at(-1)?.text;
     const found = waitFromReply(text); if (!found) return null;
-    // A run this chat already waited on is never read from a reply again: it would wake the chat every 30 seconds.
     if (this.store.list('wait').some(item => item.runId === runId && item.kind === found.kind && item.id === found.id)) return null;
     try { return this.add(runId, { ...found, by: 'reply', note: 'Read from the reply' }); } catch { return null; }
   }
@@ -102,10 +101,8 @@ export class Waits {
   async look(item) {
     if (item.kind === 'process') return alive(Number(item.id)) ? '' : `Process ${item.id} has ended.`;
     if (item.kind === 'file') {
-      // A job gone without its exit code (Rex Desk restarted under it on Windows) ends now, not at the time limit.
       if (!existsSync(item.id)) return item.jobPid && !alive(Number(item.jobPid)) ? `The job stopped before it ended and wrote no exit code (Rex Desk probably restarted while it ran). Its output so far is in ${path.join(path.dirname(item.id), 'output.log')}. Run it again if you still need it.` : '';
       const stat = statSync(item.id); if (item.fileAt && stat.mtimeMs <= item.fileAt) return '';
-      // Only that it is there: its contents are never copied into the turn, so a chat cannot read files through a wait.
       return `The file ${item.id} is there now. Read it for the result.`;
     }
     const value = await this.checkRun({ id: item.id, repo: item.repo, cwd: item.cwd });
@@ -115,7 +112,6 @@ export class Waits {
   }
 
   end(item, state, result) {
-    // Only a job this Rex Desk started: after a restart the saved id may belong to another program.
     if (state === 'timeout' && item.jobPid && item.jobServer === process.pid && alive(Number(item.jobPid))) { stopTree(Number(item.jobPid)); result = 'The job was stopped.'; }
     this.store.put('wait', item.key, { ...item, state, result, endedAt: now() });
     this.mark(item, false);
@@ -136,7 +132,6 @@ Check why it took so long, then run it again with a longer limit or report what 
     void desk.resume(runId, { prompt, silent: true }).catch(error => this.store.event(runId, 'error', { message: `Could not wake the chat: ${error.message}` }, true));
   }
 
-  // Runs apart from the agent's turn so the turn ending never cuts it off; only for a chat that may already run any command unasked.
   job(runId, { command, cwd = '', minutes = WAIT_DEFAULT_MINUTES, note = '' }, { launch = spawn } = {}) {
     const run = this.desk.run(runId), line = String(command || '').trim();
     if (!line || line.length > 4000 || /[\r\n]/.test(line)) throw new Error('Give one command line (at most 4000 characters).');
@@ -163,7 +158,6 @@ Check why it took so long, then run it again with a longer limit or report what 
     return { job: id, pid: child.pid || null, output, exitCode: exit, ...wait, note: `The job runs on its own. End your turn now; Rex Desk wakes this chat when it ends. Then read ${exit} (the exit code) and ${output} (its output).` };
   }
 
-  // No API keys: a claude call inside a job would bill the wrong subscription, and keys could land in the output file.
   jobEnv(run, folder) {
     const desk = this.desk, provider = run.provider || 'claude';
     let env = process.env;

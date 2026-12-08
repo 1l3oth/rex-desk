@@ -18,12 +18,9 @@ export const deskStatuses = [['new', 'New'], ['investigating', 'Investigating'],
 export const deskStatusLabels = Object.fromEntries(deskStatuses);
 export const deskStatus = value => (deskStatusLabels[String(value || '').trim().toLowerCase()] ? String(value).trim().toLowerCase() : '');
 export const now = () => new Date().toISOString();
-// Each computer has its own main agent: its runs carry this computer's name.
 export const thisComputer = () => process.env.REX_COMPUTER_NAME || os.hostname();
 export const isLocalMain = run => run?.role === 'coordinator' && Boolean(run.main) && !run.roomAgent && run.computer === thisComputer();
 export const latestLocalMain = runs => runs.filter(isLocalMain).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)))[0];
-// Records every computer shares (see peers.js); Rex Agent's is each computer's own, and tracker tasks come from their tracker.
-// The person's message as written: line breaks kept, extra spaces trimmed.
 export const keepLines = text => String(text || '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim();
 export const SHARED = new Set(['room', 'roommsg', 'specialist', 'peercmd', 'chatcopy', 'chatfile', 'chatsplit', 'task', 'pin', 'agentnote', 'agentnotehist', 'handover']);
 export const BACKUP_PARTS = { chats: true, rooms: true, tasks: true, files: true };
@@ -60,8 +57,6 @@ function scheduleSettings(input = {}) {
   const maxRuns = Number.isInteger(Number(input.maxRuns)) ? Math.min(20, Math.max(1, Number(input.maxRuns))) : defaults.schedule.maxRuns;
   return { enabled: Boolean(input.enabled), time, days, fix: input.fix !== false, maxRuns };
 }
-// A missing folder is refused only when the person chooses it now; a profile saved earlier whose folder disappeared is kept as-is,
-// so it never blocks an unrelated save. Agents fall back to the default at launch.
 function agentProfile(value, name, previous) {
   if (value === undefined || value === null) return null;
   const folder = String(value).trim();
@@ -74,7 +69,6 @@ function agentProfile(value, name, previous) {
   return resolved;
 }
 
-// A counted or limited token is a size, not a credential, so a name such as max_tokens or token_count keeps its value.
 const sizeWords = new Set(['max', 'min', 'num', 'count', 'total', 'used', 'usage', 'budget', 'limit', 'remaining', 'input', 'output', 'cache', 'per', 'size', 'length']);
 const keyWords = key => String(key).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 const secretKey = key => /api.?key|secret|password|passphrase|authorization|credential|token/i.test(key)
@@ -118,18 +112,15 @@ export class Store extends EventEmitter {
     this.token = this.decrypt(token);
     this.migrateConfig();
     this.cloud = new TursoSync(this, cloud);
-    // An old data folder keeps its workspace id; a new one gets its own, so two restores of one account never share an id.
     const nodeFile = path.join(this.directory, 'node.id');
     if (!existsSync(nodeFile)) writeFileSync(nodeFile, this.fresh ? randomUUID() : this.cloud.workspace, { mode: 0o600 });
     this.nodeId = readFileSync(nodeFile, 'utf8').trim() || this.cloud.workspace; this.clock = 0;
     this.db.exec('CREATE TABLE IF NOT EXISTS changes (seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, id TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0)');
-    // A message has one id on every computer: <computer id>.<number>; bringing one in twice changes nothing.
     const columns = this.db.prepare('PRAGMA table_info(events)').all().map(column => column.name);
     if (!columns.includes('uid')) this.db.exec('ALTER TABLE events ADD COLUMN uid TEXT');
     if (!columns.includes('pushed')) this.db.exec('ALTER TABLE events ADD COLUMN pushed INTEGER');
     this.db.prepare("UPDATE events SET uid = ? || '.' || sequence WHERE uid IS NULL").run(this.nodeId);
     this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS event_uid ON events(uid)');
-    // uid and pushed sit after the large value in each row, so scanning for unsent messages read whole chats; this index holds only unsent ones.
     this.db.exec('CREATE INDEX IF NOT EXISTS event_unsent ON events(run_id, sequence, uid) WHERE visible=1 AND pushed IS NULL');
     if (!this.get('meta', 'changes-backfilled')) {
       this.transaction(() => {
@@ -142,14 +133,12 @@ export class Store extends EventEmitter {
         this.db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?)').run('meta', 'changes-backfilled', JSON.stringify({ at: now() }));
       });
     }
-    // Tasks that joined shared records later get a version once; without node they count as made here, settled by date (LocalTasks.settle).
     if (!this.get('meta', 'tasks-shared')) {
       this.transaction(() => {
         for (const task of this.list('task')) if (shared('task', task.id)) this.put('task', task.id, task);
         this.put('meta', 'tasks-shared', { at: now() });
       });
     }
-    // Running processes cannot be resurrected after a crash. Keep their history and make recovery explicit.
     const reattached = new Set();
     for (const run of this.list('run')) {
       if (!['running', 'queued', 'waiting', 'verifying', 'starting'].includes(run.state)) continue;
@@ -166,13 +155,10 @@ export class Store extends EventEmitter {
     const row = this.db.prepare('SELECT value FROM records WHERE kind=? AND id=?').get(kind, key);
     return row ? JSON.parse(row.value) : undefined;
   }
-  // Parsed rows are cached per kind, because rebuilding /state re-parsed every record. put/delete patch it (cacheSet/cacheDrop);
-  // a copy is returned so a caller sorting the list in place cannot disturb the cache.
   list(kind) {
     this.lists ??= new Map();
     let cached = this.lists.get(kind);
     if (!cached) { cached = { rows: new Map(this.db.prepare('SELECT id, value FROM records WHERE kind=?').all(kind).map(row => [row.id, JSON.parse(row.value)])), sorted: true }; this.lists.set(kind, cached); }
-    // The database returns records by id, so a record added since the read is put back in that order.
     if (!cached.sorted) { cached.rows = new Map([...cached.rows].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))); cached.sorted = true; }
     return [...cached.rows.values()];
   }
@@ -182,7 +168,6 @@ export class Store extends EventEmitter {
     cached.rows.set(key, JSON.parse(text));
   }
   cacheDrop(kind, key) { this.lists?.get(kind)?.rows.delete(key); }
-  // Code writing records with raw SQL (a cloud restore) must call this after, so a later list() is not stale.
   clearListCache() { this.lists?.clear(); }
   listBy(kind, field, value) { return this.db.prepare(`SELECT value FROM records WHERE kind=? AND json_extract(value, '$.' || ?)=?`).all(kind, field, value).map(row => JSON.parse(row.value)); }
   field(kind, key, field) { return this.db.prepare(`SELECT json_extract(value, '$.' || ?) AS field FROM records WHERE kind=? AND id=?`).get(field, kind, key)?.field; }
@@ -192,7 +177,6 @@ export class Store extends EventEmitter {
     try { const result = callback(); this.inTransaction = false; this.db.exec('COMMIT'); return result; }
     catch (error) { this.inTransaction = false; this.db.exec('ROLLBACK'); this.lists?.clear(); throw error; }
   }
-  // Never earlier than the last stamp: a clock set back would stamp messages below what other computers already read past.
   stamp() { this.clock = (this.clock + 1) % 1679616; this.stampAt = Math.max(Date.now(), this.stampAt || 0); return `${this.stampAt.toString(36).padStart(9, '0')}.${this.clock.toString(36).padStart(4, '0')}.${this.nodeId}`; }
   logChange(kind, key, deleted = false) {
     if (!shared(kind, key) || !this.nodeId) return;
@@ -207,7 +191,6 @@ export class Store extends EventEmitter {
       if (deleted) { if (local) this.delete(kind, key); return { changed: Boolean(local) }; }
       if (!value) return { changed: false };
       if (local && String(local._v || '') >= String(value._v || '')) {
-        // An older copy can still carry a comment written there at the same time as a change here: it is added, not lost.
         const merged = kind === 'task' && mergeComments(local, value);
         if (!merged) return { changed: false };
         this.remote = false; this.put(kind, key, { ...local, comments: merged }); return { changed: true };
@@ -218,22 +201,18 @@ export class Store extends EventEmitter {
       return { changed: true, isNew: !local };
     } finally { this.remote = false; }
   }
-  // The agent's card stays shared so every computer knows the rule; its chats and files skip the cloud.
   privateAgent(agentId) {
     if (!agentId || agentId === 'main') return false;
     if (!this.privateAgents) this.privateAgents = new Set(this.list('specialist').filter(agent => agent.noCloud).map(agent => agent.id));
     return this.privateAgents.has(agentId);
   }
-  // The one shared chat of an agent: not Rex Agent's, not a no-cloud agent, not when chats are left out or split.
   syncedChat(runId) {
     if (!runId || this.backupOff('chats')) return false;
     const run = this.get('run', runId);
     const agent = run?.specialistId ? this.get('specialist', run.specialistId) : this.list('specialist').find(item => item.runId === runId);
     return Boolean(agent && agent.kind !== 'main' && agent.id !== 'main' && agent.runId === runId && !agent.noCloud);
   }
-  // Only the computer running the agent writes its chat; another adds only what the person typed there (src/chat-split.js).
   sharesEvent(row) {
-    // Only what the chat shows travels: hidden records (raw output, sessions) were 3/4 of the rows and filled the cloud database.
     if (!row?.uid || !Number(row.visible) || !this.syncedChat(row.run_id)) return false;
     const run = this.get('run', row.run_id), agent = run?.specialistId ? this.get('specialist', run.specialistId) : this.list('specialist').find(item => item.runId === row.run_id);
     if (agent?.node === this.nodeId) return true;
@@ -248,18 +227,15 @@ export class Store extends EventEmitter {
   backupOff(part) { return this.get('backup', 'parts')?.[part] === false; }
   isPrivate(kind, value) {
     if (!value) return false;
-    // MCP sign-ins stay on the computer they were made on.
     if (kind === 'mcpauth') return true;
     if (BACKUP_PART[kind] && this.backupOff(BACKUP_PART[kind])) return true;
     if (kind === 'run') return this.privateAgent(value.specialistId) || this.privateAgent(value.roomAgent);
     if (kind === 'chatcopy' || kind === 'peercmd' || kind === 'chatfile') return this.privateAgent(value.agentId);
     if (kind === 'pin') return Boolean(value.agentId) && this.privateAgent(value.agentId);
-    // Rex Agent's soul and memory stay on this computer.
     if (kind === 'agentnote' || kind === 'agentnotehist') return value.agentId === 'main' || this.privateAgent(value.agentId);
     if (kind === 'interaction' || kind === 'artifact') return this.privateRun(value.runId);
     return false;
   }
-  // Notes only this caller's own writes, so it can undo just those.
   async trackWrites(kinds, work) { const log = { kinds: new Set(kinds), writes: new Map() }; return writeLog.run(log, () => work(log)); }
   noteWrite(kind, key) {
     const log = writeLog.getStore(); if (!log?.kinds.has(kind)) return null;
@@ -283,7 +259,6 @@ export class Store extends EventEmitter {
     return value;
   }
   delete(kind, key) { if (kind === 'specialist') this.privateAgents = null; const noted = this.noteWrite(kind, key); if (noted) noted.after = null; this.transaction(() => { this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, key); this.logChange(kind, key, true); this.cloud?.remove(kind, key); this.cacheDrop(kind, key); }); this.cloud?.schedule(); this.emit('change', { kind, id: key }); }
-  // A random part, so two computers that once shared an id (a restored copy) never write the same id again.
   newUid(sequence) { return `${this.nodeId}.${sequence}.${randomBytes(4).toString('hex')}`; }
   event(runId, kind, value, visible = false) {
     let uid = '';
@@ -323,8 +298,6 @@ export class Store extends EventEmitter {
     return this.db.prepare(`SELECT * FROM events WHERE run_id=? AND sequence>? ${visible ? 'AND visible=1' : ''} ORDER BY sequence DESC LIMIT ?`)
       .all(runId, after, limit).reverse().map(row => ({ sequence: row.sequence, uid: row.uid, kind: row.kind, visible: Boolean(row.visible), ...JSON.parse(row.value), createdAt: row.created_at }));
   }
-  // The newest event of one kind that passes a check, however far back it is (no window of recent events): read newest first, one
-  // row at a time, so a busy chat still finds the person's last real message.
   lastEvent(runId, kind, accept = () => true) {
     for (const row of this.db.prepare('SELECT * FROM events WHERE run_id=? AND kind=? ORDER BY sequence DESC').iterate(runId, kind)) {
       const event = { sequence: row.sequence, uid: row.uid, kind: row.kind, visible: Boolean(row.visible), ...JSON.parse(row.value), createdAt: row.created_at };
@@ -332,7 +305,6 @@ export class Store extends EventEmitter {
     }
     return null;
   }
-  // A computer that shared its id with another (src/turso.js presence) takes a new id; its messages go up again.
   reidentify() {
     const old = this.nodeId, fresh = randomUUID();
     this.transaction(() => { this.db.prepare("UPDATE events SET uid = ? || '.' || sequence, pushed = NULL WHERE uid LIKE ? || '.%'").run(fresh, old); });
@@ -343,10 +315,8 @@ export class Store extends EventEmitter {
   applyChatEvents(rows) {
     const touched = new Set();
     this.transaction(() => {
-      // A message this computer already has under another id (both computers once wrote under one id) is not added twice.
       const known = this.db.prepare('SELECT 1 FROM events WHERE run_id=? AND created_at=? AND kind=? AND value=? LIMIT 1');
       const add = this.db.prepare('INSERT OR IGNORE INTO events(run_id,kind,visible,value,created_at,uid) VALUES(?,?,?,?,?,?)');
-      // Computers that shared one id numbered alike, so the second message gets its own id instead of being dropped.
       const taken = this.db.prepare('SELECT run_id, created_at, kind FROM events WHERE uid=?');
       const ownId = (runId, kind, createdAt, uid) => { const other = taken.get(uid); return other && (other.run_id !== runId || other.created_at !== createdAt || other.kind !== kind) ? `${uid}~${createHash('sha1').update(`${runId}|${createdAt}|${kind}`).digest('hex').slice(0, 10)}` : uid; };
       const insert = { run: (runId, kind, visible, value, createdAt, uid) => known.get(runId, createdAt, kind, value) ? { changes: 0 } : add.run(runId, kind, visible, value, createdAt, ownId(runId, kind, createdAt, uid)) };
@@ -407,7 +377,6 @@ export class Store extends EventEmitter {
     return saved ? this.decrypt(saved) : '';
   }
   media(folder) { const full = path.join(this.filesFolder(), folder); mkdirSync(full, { recursive: true }); return full; }
-  // This computer's own choice, kept in a data-folder file: in shared settings a D: path broke laptops without a D: drive.
   filesFolder() {
     if (this.filesRoot === undefined) {
       const file = path.join(this.directory, 'files-folder.txt');
@@ -425,7 +394,6 @@ export class Store extends EventEmitter {
     writeFileSync(path.join(this.directory, 'files-folder.txt'), chosen);
     this.filesRoot = chosen;
   }
-  // A saved "Compact a chat at" number stays that number after a restart, never reset to a default.
   config() { const saved = this.get('config', 'main') || {}; return { ...defaults, ...saved, ...(Array.isArray(saved.sources) ? { sources: saved.sources.map(source => source.baseUrl ? { ...source, baseUrl: currentBase(source.type, source.baseUrl) } : source) } : {}), control: { ...defaults.control, ...(saved.control || {}) } }; }
   publicConfig() {
     const config = this.config();
@@ -460,10 +428,8 @@ export class Store extends EventEmitter {
       const commands = ['setupCommand', 'devCommand', 'testCommand'].reduce((result, key) => ({ ...result, [key]: String(repository[key] || '') }), {});
       if (repository.devCommand && !repository.devCommand.includes('{port}')) throw new Error('Dev command must contain {port}, so concurrent runs use separate ports.');
       const branchPattern = String(repository.branchPattern || '').trim();
-      // Where agents keep this project's worktrees, temp and test data; empty is the default, <project>-work beside it.
       const workFolder = String(repository.workFolder || '').trim();
       if (workFolder && !path.isAbsolute(workFolder)) throw new Error('Give the full path of the work folder, or leave it empty for the folder next to the project.');
-      // The work folder stays on the project's drive, so a project on D: never fills C: with worktrees and temp files.
       const drive = folder => path.parse(path.resolve(folder)).root.toLowerCase();
       if (workFolder && drive(workFolder) !== drive(repository.path)) throw new Error(`Put the work folder on the same drive as the project (${path.parse(path.resolve(repository.path)).root}).`);
       issueBranch(branchPattern, { prefix: String(input.branchPrefix || 'rex-desk').replace(/^\/+|\/+$/g, '') });
@@ -486,7 +452,6 @@ export class Store extends EventEmitter {
       defaultMode: ['bypassPermissions', 'auto', 'acceptEdits', 'manual', 'plan'].includes(input.defaultMode) ? input.defaultMode : 'auto',
       autoHandoff: input.autoHandoff === false ? false : Math.min(0.98, Math.max(0.5, Number(input.autoHandoff) || 0.85)),
       autoCompact: input.autoCompact === false ? false : true,
-      // A token size starts a fresh session whatever the window: 1M at 85% let chats reach 700k+ tokens re-sent each step. 0: off.
       handoffTokens: handoffTokens(input.handoffTokens), handoffTokensV2: true,
       autoContinue: input.autoContinue !== false,
       schedule: scheduleSettings(input.schedule),
@@ -496,7 +461,6 @@ export class Store extends EventEmitter {
       const password = String((input.testAccounts || []).find(item => item.id === account.id)?.password || '');
       if (password) this.put('secret', `test-account:${account.id}`, this.encrypt(password));
     }
-    // A sign-in removed in Settings takes its password with it; secrets are stored as plain strings, so ids come from the table.
     for (const row of this.db.prepare("SELECT id FROM records WHERE kind='secret' AND id LIKE 'test-account:%'").all())
       if (!accounts.some(account => `test-account:${account.id}` === row.id)) this.delete('secret', row.id);
     for (const update of secretUpdates) {
@@ -510,7 +474,6 @@ export class Store extends EventEmitter {
       this.delete('sync', source.id);
       for (const task of this.list('task').filter(task => task.sourceId === source.id)) this.put('task', task.id, { ...task, active: false });
     }
-    // Turning the schedule on after today's time passed starts tomorrow, not immediately.
     if (config.schedule.enabled && !this.config().schedule?.enabled) {
       const date = new Date(), [hour, minute] = config.schedule.time.split(':').map(Number);
       const today = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;

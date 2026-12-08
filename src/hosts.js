@@ -6,17 +6,15 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rea
 import { fileURLToPath } from 'node:url';
 
 const HOST_SCRIPT = fileURLToPath(new URL('./agent-host.js', import.meta.url));
-// Copy only the app's code and packages, never .git, worktrees or build output (a dev-folder copy once took 7 GB).
 const APP_PARTS = new Set(['src', 'public', 'node_modules', 'package.json']);
 const NEVER = new Set(['.git', '.cache', '.vite', '.parcel-cache', '.turbo', '.next', 'worktrees', '.local', 'dist', 'target', 'build', 'coverage']);
 export function runtimeSkip(appRoot) {
   let dev = [];
-  try { dev = Object.keys(JSON.parse(readFileSync(path.join(appRoot, 'package.json'), 'utf8')).devDependencies || {}); } catch { /* no package.json */ }
+  try { dev = Object.keys(JSON.parse(readFileSync(path.join(appRoot, 'package.json'), 'utf8')).devDependencies || {}); } catch {}
   const devModules = new Set(dev.map(name => path.join(appRoot, 'node_modules', name)));
   return source => {
     const relative = path.relative(appRoot, source), parts = relative.split(path.sep);
     if (parts.length === 1) return !APP_PARTS.has(parts[0]);
-    // Inside node_modules a package may have its own build or dist folder it needs; only caches and .git are dropped there.
     if (parts[0] === 'node_modules') return devModules.has(source) || ['.git', '.cache', '.vite'].includes(parts.at(-1));
     return NEVER.has(parts.at(-1));
   };
@@ -55,7 +53,7 @@ export async function prepareRuntime(directory, { version = process.env.REX_DESK
     await copyAll(appRoot, path.join(target, 'app'), appSkip);
     writeFileSync(ready, new Date().toISOString());
   }
-  for (const name of existsSync(directory) ? readdirSync(directory) : []) if (name !== version) { try { rmSync(path.join(directory, name), { recursive: true }); } catch { /* an agent still runs from it */ } }
+  for (const name of existsSync(directory) ? readdirSync(directory) : []) if (name !== version) { try { rmSync(path.join(directory, name), { recursive: true }); } catch {} }
   return paths;
 }
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
@@ -99,12 +97,11 @@ export class HostRunner {
     void Promise.resolve(this.options.ask(request)).then(answer => {
       this.save({ asks: (this.state.asks || []).filter(item => item.id !== id) });
       return this.post('/answer', { id, answer });
-    }).catch(() => { /* the agent ended, or was stopped, before the answer came */ });
+    }).catch(() => {});
   }
   follow() {
     return new Promise((resolve, reject) => {
       let buffer = '', quiet = 0, inboxAt = 0;
-      // The reply's end waits for hand-overs still on their way; one the process refuses goes back with its tickets.
       const sending = new Set();
       const finish = (fn, value) => { clearInterval(this.timer); this.timer = null; void Promise.allSettled([...sending]).then(() => { this.cleanup(); fn(value); }); };
       const handOver = (news, handover) => {
@@ -117,7 +114,6 @@ export class HostRunner {
       const read = () => {
         if (this.detached) { clearInterval(this.timer); return; }
         try {
-          // A message the process refuses or cannot take goes back to the run's queue with its handover for the next turn.
           if (Date.now() - inboxAt > 1000) { inboxAt = Date.now(); const got = this.options.inbox?.({ withId: true }), news = typeof got === 'string' ? got : got?.text || '', handover = typeof got === 'string' ? null : got?.handover ?? null; if (news) handOver(news, handover); }
           const size = existsSync(this.state.journal) ? statSync(this.state.journal).size : 0;
           if (size > this.state.offset) {
@@ -144,8 +140,7 @@ export class HostRunner {
       this.timer = setInterval(read, this.pollMs); read();
     });
   }
-  cleanup() { for (const file of [this.state?.journal, this.state?.stateFile]) { try { if (file) unlinkSync(file); } catch { /* gone */ } } }
-  // If the agent does not answer Stop (stuck in a long tool call) within 15 s, its process ends.
+  cleanup() { for (const file of [this.state?.journal, this.state?.stateFile]) { try { if (file) unlinkSync(file); } catch {} } }
   async interrupt() {
     this.stopped = true;
     const asked = await this.post('/stop').then(() => true, () => false), pid = Number(this.state?.pid);
@@ -153,7 +148,7 @@ export class HostRunner {
     const end = () => {
       if (!alive(pid)) return;
       if (process.platform === 'win32') spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => {});
-      else { try { process.kill(-pid, 'SIGTERM'); } catch { try { process.kill(pid, 'SIGTERM'); } catch { /* already gone */ } } }
+      else { try { process.kill(-pid, 'SIGTERM'); } catch { try { process.kill(pid, 'SIGTERM'); } catch {} } }
     };
     if (asked) setTimeout(end, 15000).unref(); else end();
   }

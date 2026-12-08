@@ -8,7 +8,6 @@ const real = file => { try { return realpathSync.native(file); } catch { try { r
 const inside = (child, parent) => { const relative = path.relative(parent, child); return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative)); };
 const isLink = file => { try { return lstatSync(file).isSymbolicLink(); } catch { return false; } };
 
-// Links whose target is outside the folder; .git is skipped and a real node_modules is checked one level deep.
 export function outsideLinks(folder, { depth = 8 } = {}) {
   const root = real(folder), found = [];
   const walk = (directory, level, inModules) => {
@@ -29,7 +28,6 @@ export function outsideLinks(folder, { depth = 8 } = {}) {
   return found;
 }
 
-// rmdir for a junction or folder symlink (never deletes the target), unlink for a file link.
 export function dropLink(file) {
   if (!isLink(file)) return false;
   try { rmdirSync(file); } catch { unlinkSync(file); }
@@ -37,7 +35,6 @@ export function dropLink(file) {
   return true;
 }
 
-// Throws if an outside link is still there, so nothing deletes through it.
 export function unlinkOutside(folder) {
   const links = outsideLinks(folder);
   for (const link of links) dropLink(link.path);
@@ -51,7 +48,6 @@ export async function safeRemoveWorktree(repository, folder, { force = false } =
   await git(repository, ['worktree', 'remove', ...(force ? ['--force'] : []), folder]);
 }
 
-// A node_modules that is a link is removed (never emptied), so the install makes a real folder.
 export function prepareForInstall(folder) {
   const removed = [];
   for (const link of outsideLinks(folder)) if (path.basename(link.path).toLowerCase() === 'node_modules') { dropLink(link.path); removed.push(link); }

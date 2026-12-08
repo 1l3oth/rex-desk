@@ -17,7 +17,6 @@ export async function worktreeList(repository) {
   }
   return items.slice(1);
 }
-// Ignored files (.env, local data, build output) are never in git, so removing the folder would lose them for good.
 export async function canRemove(directory, base) {
   if (!existsSync(directory)) return { ok: false, reason: 'the folder is missing' };
   const dirty = await git(directory, ['status', '--porcelain', '--ignored', '--untracked-files=all']).catch(() => null);
@@ -26,7 +25,6 @@ export async function canRemove(directory, base) {
   const head = await git(directory, ['rev-parse', 'HEAD']), tip = await git(directory, ['rev-parse', base]).catch(() => '');
   if (!tip) return { ok: false, reason: `${base} not found` };
   if (head === tip) return { ok: false, reason: `same commit as ${base}, no work merged yet` };
-  // A branch nobody committed on (its reflog holds only its creation) is a fresh worktree, even once base moved past it.
   const branch = await git(directory, ['rev-parse', '--abbrev-ref', 'HEAD']).catch(() => 'HEAD');
   const log = branch === 'HEAD' ? '' : await git(directory, ['reflog', 'show', '--format=%gs', branch]).catch(() => '');
   if (!log.split(/\r?\n/).some(line => /^(commit|merge|cherry-pick|rebase|pull|reset)/.test(line))) return { ok: false, reason: 'no work committed on this branch yet' };
@@ -37,8 +35,6 @@ export async function canRemove(directory, base) {
 export async function removeWorktree(repository, directory) {
   await safeRemoveWorktree(repository, directory);
 }
-// keep is asked before the Git checks and again under the lock, so it must read the live state each time.
-// The desk marks a run live before waiting for the lock and cleanup takes the lock before its last live check, so one sees the other.
 export async function removeMerged(repository, candidates, { base = 'origin/master', keep = () => false, dryRun = false } = {}) {
   const removed = [], kept = [], busy = 'an agent is still working in it';
   for (const item of candidates) {
@@ -55,12 +51,11 @@ export async function removeMerged(repository, candidates, { base = 'origin/mast
   }
   return { removed, kept };
 }
-// A <folder>.removing marker sits beside a worktree being removed (outside it, so Git never sees it); over 15 minutes old is a crash leftover.
 export const lockFile = directory => `${path.resolve(directory)}.removing`;
 const STALE_LOCK_MS = 15 * 60000;
 export function takeLock(directory) {
   const file = lockFile(directory);
-  try { if (Date.now() - statSync(file).mtimeMs > STALE_LOCK_MS) rmSync(file, { force: true }); } catch { /* no marker */ }
+  try { if (Date.now() - statSync(file).mtimeMs > STALE_LOCK_MS) rmSync(file, { force: true }); } catch {}
   try { closeSync(openSync(file, 'wx')); return () => rmSync(file, { force: true }); } catch { return null; }
 }
 export function lockedFolder(folder) {
@@ -85,7 +80,7 @@ export const usedBy = (busy, item) => { const folder = realPath(item.path).toLow
 export function realPath(folder) {
   const full = path.resolve(folder);
   for (let base = full, rest = ''; ;) {
-    try { return path.join(realpathSync.native(base), rest); } catch { /* not there yet: try its parent */ }
+    try { return path.join(realpathSync.native(base), rest); } catch {}
     const parent = path.dirname(base); if (parent === base) return full;
     rest = path.join(path.basename(base), rest); base = parent;
   }

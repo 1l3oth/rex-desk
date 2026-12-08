@@ -18,7 +18,6 @@ export function watchDisk(folders, { notify, min = WARN_FREE_BYTES, free = freeB
   const check = () => {
     for (const folder of folders.filter(Boolean)) {
       const name = driveName(folder), left = free(folder);
-      // A folder that is not there yet (the runtime copy before it is made) says nothing; it must not end a warning.
       if (!Number.isFinite(left)) continue;
       if (left >= min) { low.delete(name); continue; }
       if (low.has(name)) continue;
@@ -30,7 +29,6 @@ export function watchDisk(folders, { notify, min = WARN_FREE_BYTES, free = freeB
   const timer = setInterval(check, everyMs); timer.unref?.();
   return Object.assign(() => clearInterval(timer), { check });
 }
-// Only the installed app's server (run from its payload, REX_DESK_EXE and version set) owns the runtime copy and disk watch.
 export function installedServer(appRoot, dataDirectory, env = process.env) {
   if (dataDirectory || !env.REX_DESK_VERSION || !env.REX_DESK_EXE) return false;
   // On a Mac the program is in X.app/Contents/MacOS and the payload in X.app/Contents/Resources: the install folder is the bundle.

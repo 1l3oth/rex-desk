@@ -25,7 +25,6 @@ export function antigravityMcpInstalled(home = os.homedir(), profile = '') {
   try { return Boolean(JSON.parse(readFileSync(path.join(geminiDir, 'config', 'mcp_config.json'), 'utf8')).mcpServers?.rex_desk); } catch { return false; }
 }
 
-// Signed in when agy can list the account's models; nothing is read from the sign-in itself.
 export function parseAgyModels(output = '') {
   return String(output).split(/\r?\n/).map(line => line.split('\t')).filter(parts => parts.length >= 2 && /^[\w.-]+$/.test(parts[0].trim()))
     .map(([id, label]) => ({ id: id.trim(), label: label.trim(), hint: '' }));
@@ -48,7 +47,6 @@ export class AcpClient extends LineRpcClient {
 }
 
 export const antigravityMode = mode => ({ manual: 'default', acceptEdits: 'accept-edits', auto: 'auto', plan: 'plan' })[mode] || '';
-// Max (Claude only) asks for agy's highest level, xhigh.
 const thought = effort => effort === 'max' ? 'xhigh' : effort || '';
 const resultText = output => typeof output === 'string' ? output : output?.output ?? (output && Object.keys(output).length ? JSON.stringify(output) : '');
 
@@ -79,7 +77,6 @@ export class AntigravityRunner {
     const input = params.toolCall?.rawInput || params.toolCall?.args || {};
     const rexTool = input.ServerName === 'rex_desk' && /^desk_/.test(String(input.ToolName || ''));
     if (dangerous(this.run.permissionMode) || (rexTool && this.ask)) return { outcome: { outcome: 'selected', optionId: allow?.optionId } };
-    // A one-shot text answer has nobody to ask, so it never runs a tool.
     if (!this.ask) return { outcome: deny ? { outcome: 'selected', optionId: deny.optionId } : { outcome: 'cancelled' } };
     const call = params.toolCall || {};
     const answer = await this.ask({ kind: 'approval', title: call.title ? `Antigravity: ${call.title}` : 'Approve an Antigravity action', request: { tool: call.name, input: call.rawInput || call.args || {} }, method: 'antigravity-permission' });
@@ -138,7 +135,6 @@ export class AntigravityRunner {
     if (mode !== 'auto') return set('mode', mode);
     if (AntigravityRunner.autoRefused) return set('mode', 'accept-edits');
     try { return await set('mode', 'auto'); } catch (error) {
-      // Only agy's own "Auto is not available" answer is remembered; a timeout or other hiccup retries Auto.
       if (autoUnsupported(error)) AntigravityRunner.autoRefused = true;
       await set('mode', 'accept-edits');
       const id = 'auto-mode-fallback', reason = String(error?.message || error).slice(0, 300);
@@ -150,7 +146,6 @@ export class AntigravityRunner {
   close() { this.client?.close(); }
 }
 
-// Only a plain refusal counts; a passing failure ("Auto sandbox initialization failed") leaves Auto on.
 export const autoUnsupported = error => {
   const text = String(error?.message || error || '');
   return !/timed out|stopped|closed|exited/i.test(text) && /\bauto\b/i.test(text) && /not (available|supported|enabled|(yet )?rolled out)|unsupported|unavailable|unknown mode|invalid mode/i.test(text);

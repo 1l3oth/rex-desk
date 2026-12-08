@@ -18,7 +18,6 @@ export function taskImageUrls(task) {
   return new Set([...(task.images || []), ...(task.contentImages || []), ...(task.comments || []).flatMap(comment => comment.images || [])]
     .flatMap(item => [item.url, item.thumbnail]).filter(Boolean));
 }
-// Only image addresses already present in a stored task are fetched, so the dashboard cannot become a general proxy.
 export async function cachedTaskImage(store, taskId, address, { fetcher = fetch } = {}) {
   const task = store.get('task', taskId);
   if (!task) throw new Error('Task not found.');
@@ -45,7 +44,6 @@ export async function cachedTaskImage(store, taskId, address, { fetcher = fetch 
   return file;
 }
 
-// Videos are recognized by their container, never by the name the tracker gives them.
 export function mediaType(bytes) {
   const image = imageType(bytes);
   if (image) return image;
@@ -66,7 +64,6 @@ export async function cachedTaskMedia(store, taskId, address, { fetcher = fetch 
   mkdirSync(directory, { recursive: true });
   const cached = readdirSync(directory).find(name => name.startsWith(`${key}.`) && !name.endsWith('.part'));
   if (cached) return path.join(directory, cached);
-  // A video player asks for the same file several times at once; they share one download.
   if (!downloads.has(key)) downloads.set(key, downloadMedia(directory, key, address, fetcher).finally(() => downloads.delete(key)));
   return downloads.get(key);
 }

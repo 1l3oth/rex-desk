@@ -6,19 +6,15 @@ import path from 'node:path';
 
 const MOVED = 'moved-to.txt', PENDING = 'move-pending.json';
 export const MEDIA_FOLDERS = ['artifacts', 'uploads', 'room-images'];
-// Development (npm start, port 4318) is kept apart from the real app: own home folder and no cloud unless REX_DEV_CLOUD=1.
 export const development = (env = process.env) => !env.NODE_TEST_CONTEXT
   && Number(env.PORT || (env.REX_DESK_VERSION || env.REX_RESTART_AFTER ? 4317 : 4318)) !== 4317;
 
-// Pointer files live outside the moving folders; development keeps them in ~/.rexdesk-dev.
 export const pointerHome = (home = os.homedir(), env = process.env) => path.join(home, development(env) ? '.rexdesk-dev' : '.rexdesk');
 const readLine = file => { try { return readFileSync(file, 'utf8').split(/\r?\n/)[0].replace(/^\uFEFF/, '').trim(); } catch { return ''; } };
 const inside = (child, parent) => { const relative = path.relative(parent, child); return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative)); };
-// Nearest existing parent is used: the target of a move is often not made yet.
 export const freeOn = folder => { let at = path.resolve(folder); while (!existsSync(at) && path.dirname(at) !== at) at = path.dirname(at); try { const disk = statfsSync(at); return Number(disk.bavail) * Number(disk.bsize); } catch { return Infinity; } };
 const drive = folder => { const resolved = path.resolve(folder); return /^[a-z]:/i.test(resolved) ? resolved.slice(0, 2).toUpperCase() : resolved; };
 const mb = bytes => Math.max(0, Math.round(bytes / 1048576));
-// Room kept free on the drive after a move, so the database still has space to grow and Windows keeps working.
 const MOVE_SPARE = 200 * 1048576;
 const holdsWorkspace = folder => existsSync(path.join(folder, 'desk.sqlite')) || existsSync(path.join(folder, 'accounts.json'));
 
@@ -28,7 +24,6 @@ export function memoryFolder(env = process.env, home = os.homedir()) {
   return path.resolve(moved && existsSync(moved) ? moved : pointerHome(home, env));
 }
 
-// Must be absolute, outside the folder being moved, and empty or missing, so a move never mixes into something else.
 export function checkTarget(from, to) {
   if (!to || !path.isAbsolute(to)) throw new Error('Pick a full folder path, like C:\\Users\\you\\Rex Desk.');
   const target = path.resolve(to), source = path.resolve(from);
@@ -55,7 +50,6 @@ export async function copyAll(from, to, skip = () => false, progress = () => {},
   mkdirSync(to, { recursive: true });
   for (const folder of folders) mkdirSync(path.join(to, folder), { recursive: true });
   for (let index = 0; index < files.length; index++) {
-    // Copied in the background (not copyFileSync), so the server still answers while a large database file copies.
     await copyFile(path.join(from, files[index]), path.join(to, files[index]), constants.COPYFILE_EXCL);
     if (index % 20 === 0) progress(index, files.length);
   }
@@ -70,7 +64,6 @@ export async function uncompress(folder, platform = process.platform) {
   await new Promise(resolve => execFile('compact.exe', ['/u', '/s', '/i', '/q'], { cwd: folder, windowsHide: true, timeout: 600000 }, () => resolve()));
 }
 
-// People pick a folder like Documents, not an empty one: a non-empty pick gets a named folder inside it.
 const settle = (to, name) => { const target = path.resolve(String(to || '')); return path.isAbsolute(String(to || '')) && existsSync(target) && statSync(target).isDirectory() && readdirSync(target).length ? path.join(target, name) : to; };
 
 export function planDataMove(dataRoot, to) {
@@ -79,7 +72,6 @@ export function planDataMove(dataRoot, to) {
   return target;
 }
 
-// Runs before the database opens; any failure keeps the old folder so Rex Desk always opens.
 export async function followDataMove(dataRoot, { home = os.homedir(), waitForOld = async () => {}, log = () => {}, progress = () => {} } = {}) {
   const moved = readLine(path.join(dataRoot, MOVED));
   if (moved && holdsWorkspace(moved)) return moved;
@@ -88,17 +80,15 @@ export async function followDataMove(dataRoot, { home = os.homedir(), waitForOld
   let plan; try { plan = JSON.parse(readFileSync(pendingFile, 'utf8')); } catch { rmSync(pendingFile, { force: true }); return dataRoot; }
   let copying = null;
   try {
-    // A move that stopped the server partway (twice) is given up, so Rex Desk opens from the old folder instead of never opening.
     const tries = Number(plan.tries) || 0;
     if (tries >= 2) throw new Error('Rex Desk stopped while moving the data, so it stays in the old folder. Empty the new folder and try again.');
     writeFileSync(pendingFile, JSON.stringify({ ...plan, tries: tries + 1 }));
     await waitForOld();
     const target = checkTarget(dataRoot, plan.to);
-    // Copy goes to a staging folder this move owns; only it is removed on failure, and the target is published once whole.
     copying = path.join(path.dirname(target), `${path.basename(target)}.moving-${process.pid}-${Date.now()}`);
     await copyAll(dataRoot, copying, source => [PENDING, 'runtime.lock'].includes(path.basename(source)) && path.dirname(source) === dataRoot, progress);
     await uncompress(copying);
-    if (existsSync(target)) rmdirSync(target); // only an empty folder goes (rmdir refuses one that now holds files, which fails the move)
+    if (existsSync(target)) rmdirSync(target);
     renameSync(copying, target); copying = null;
     writeFileSync(path.join(dataRoot, MOVED), target);
     mkdirSync(pointerHome(home), { recursive: true }); writeFileSync(path.join(pointerHome(home), 'data-folder.txt'), target);
@@ -106,9 +96,8 @@ export async function followDataMove(dataRoot, { home = os.homedir(), waitForOld
     log(`Moved Rex Desk data from ${dataRoot} to ${target}. The old folder is kept as a backup.`);
     return target;
   } catch (error) {
-    // The half-made copy is removed so it does not hold the space (only this move's own staging folder).
     const message = error?.code === 'ENOSPC' || /ENOSPC/.test(String(error?.message)) ? `The ${drive(plan.to)} drive ran out of space while moving your data (${mb(freeOn(plan.to))} MB free). Free some space or pick another drive. Your data stays in the old folder.` : error.message;
-    if (copying) { try { rmSync(copying, { recursive: true, force: true }); } catch { /* best effort */ } }
+    if (copying) { try { rmSync(copying, { recursive: true, force: true }); } catch {} }
     writeFileSync(pendingFile.replace(/\.json$/, '.failed.json'), JSON.stringify({ ...plan, error: message }));
     rmSync(pendingFile, { force: true });
     log(`Could not move Rex Desk data: ${message}`);
@@ -129,7 +118,6 @@ export async function followMemoryMove({ env = process.env, home = os.homedir(),
   if (env.REX_DESK_MEMORY || !existsSync(file)) return memoryFolder(env, home);
   try {
     const plan = JSON.parse(readFileSync(file, 'utf8')), target = checkTarget(plan.from, plan.to);
-    // Moving out of ~/.rexdesk leaves the small pointer files behind; they are not memory.
     const pointers = new Set(['memory-move.json', 'memory-folder.txt', 'data-folder.txt']);
     await copyAll(plan.from, target, source => pointers.has(path.basename(source)) && path.dirname(source) === plan.from);
     writeFileSync(path.join(pointerHome(home, env), 'memory-folder.txt'), target);
@@ -139,14 +127,12 @@ export async function followMemoryMove({ env = process.env, home = os.homedir(),
   return memoryFolder(env, home);
 }
 
-// A file is never lost: the old folder is deleted only once every file in it is in the new place.
 export async function moveMedia(store, to) {
   to = settle(to, 'Rex Desk');
   const from = store.filesFolder(), target = path.resolve(String(to || ''));
   if (!to || !path.isAbsolute(String(to))) throw new Error('Pick a full folder path.');
   if (target.toLowerCase() === path.resolve(from).toLowerCase()) throw new Error('That is already where it is.');
   if (inside(target, store.directory) && target.toLowerCase() !== store.directory.toLowerCase()) throw new Error('Pick a folder outside Rex Desk\'s data folder.');
-  // A new place inside a moving folder would be deleted with it; an old folder inside the new one would copy into itself.
   for (const folder of MEDIA_FOLDERS) {
     const old = path.join(from, folder), next = path.join(target, folder);
     if (inside(target, old)) throw new Error(`That folder is inside the ${folder} folder being moved, so it would be removed with it. Pick a folder outside ${from}. Nothing was moved.`);
@@ -159,14 +145,12 @@ export async function moveMedia(store, to) {
   for (const folder of MEDIA_FOLDERS) {
     const old = path.join(from, folder), next = path.join(target, folder);
     if (!existsSync(old)) continue;
-    // Set aside first, so nothing new lands in it; a file open elsewhere keeps the old folder where it is (its files still come over).
-    let aside = old; try { const moved = `${old}.moved-${Date.now()}`; renameSync(old, moved); aside = moved; } catch { /* kept in place */ }
+    let aside = old; try { const moved = `${old}.moved-${Date.now()}`; renameSync(old, moved); aside = moved; } catch {}
     try {
       catchUp(aside, next);
       if (aside !== old && sameFiles(aside, next)) rmSync(aside, { recursive: true, force: true });
-    } catch { /* the old copy stays: harmless, and nothing is lost */ }
-    // Files written to the old place after the switch are brought over too.
-    if (aside !== old && existsSync(old)) { try { catchUp(old, next); } catch { /* stays where it is */ } }
+    } catch {}
+    if (aside !== old && existsSync(old)) { try { catchUp(old, next); } catch {} }
   }
   return target;
 }

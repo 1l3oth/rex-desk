@@ -87,7 +87,6 @@ export async function fingerprint(directory) {
   const [head, diff, names] = await Promise.all([git(directory, ['rev-parse', 'HEAD']), git(directory, ['diff', '--binary', 'HEAD']), git(directory, ['ls-files', '-z', '--others', '--exclude-standard'])]);
   const hash = createHash('sha256').update(head).update(diff);
   for (const name of names.split('\0').filter(Boolean).sort()) {
-    // Worktree proof concerns project files, not recordings and local runtime files.
     if (name.startsWith('.rex-desk/')) continue;
     const file = path.resolve(directory, name);
     if (existsSync(file)) { hash.update(name); hash.update(readFileSync(file)); }

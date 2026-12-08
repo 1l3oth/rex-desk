@@ -1,6 +1,4 @@
-// Notes merge line by line across computers; a forgotten note stays gone (forgotten.json, the newest word wins).
 
-// The words of a note without its "- ", its date mark and case, so the same note saved twice is one note.
 export const noteKey = line => String(line || '').replace(/^-\s+/, '').replace(/\s+\(\d{4}-\d{2}-\d{2}[^)]*\)\s*$/, '').replace(/\s+/g, ' ').trim().toLowerCase();
 
 export function parseNotes(text) {
@@ -15,7 +13,6 @@ export function parseNotes(text) {
   return { head, sections };
 }
 
-// This page stays byte for byte except forgotten lines; the other's new notes go after the last note of the same section.
 export function mergeNotes(local, remote, forgotten = {}) {
   const gone = key => forgotten[key]?.gone === true;
   const base = String(local || '') || String(remote || ''), eol = /\r\n/.test(base) ? '\r\n' : '\n';
@@ -39,7 +36,6 @@ export function mergeNotes(local, remote, forgotten = {}) {
   }
   if (!adds.size) return kept.join('');
   const ended = index => { if (index > 0 && !/\n$/.test(kept[index - 1])) kept[index - 1] += eol; };
-  // Bottom up so earlier places do not move.
   const inserts = [];
   for (const [name, lines] of adds) {
     if (after.has(name)) inserts.push([after.get(name), lines.map(line => line + eol)]);

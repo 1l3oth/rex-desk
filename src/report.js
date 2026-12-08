@@ -25,13 +25,11 @@ export async function weeklyReport(store, { from, to, log = gitLog, pullCommits 
   const cards = new Map();
   for (const run of runs.sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt)))) {
     let task = store.get('task', run.taskId) || { id: run.taskId, title: run.title };
-    // The tracker link arrives with the full issue, which a synced list row may not have loaded yet.
     if (!task.url && !cards.has(task.id) && task.postId) task = await detail(task.id).catch(() => null) || task;
     const card = cards.get(task.id) || { taskId: task.id, title: task.title, number: task.taskNumber || task.externalId || '', source: task.source || '', project: task.projectName || '',
       status: task.statusName || task.status || '', deskStatus: task.deskStatus || '', url: task.url || '', runs: [] };
     const repository = repositories.get(run.repositoryId);
     let commits = [], error = '';
-    // The local branch first, then its pushed copy; a branch deleted after its pull request opened is read from the pull request.
     if (repository?.path && run.branch) {
       for (const branch of [run.branch, `origin/${run.branch}`]) {
         try {

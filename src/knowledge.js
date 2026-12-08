@@ -7,7 +7,6 @@ const GROUPS = { 'How to explain things to me': 'explain', Personality: 'persona
 const clean = text => String(text || '').replace(/\s*\(\d{4}-\d{2}-\d{2}[^)]*\)\s*$/, '').trim();
 const short = (text, size = 46) => { const one = clean(text).replace(/\s+/g, ' '); return one.length > size ? `${one.slice(0, size - 1)}…` : one; };
 
-// Markdown files of the vault, the compiled wiki first, so a large vault shows its best pages when the limit is reached.
 function vaultFiles(root) {
   const found = [], walk = (folder, depth) => {
     if (found.length >= MAX_NOTES || depth > 8) return;
@@ -26,7 +25,6 @@ function vaultFiles(root) {
 }
 
 const cache = new Map();
-// Reading a large vault is slow: done in batches, cached a few minutes, and shared by concurrent callers.
 export function vaultGraph(root, { now = Date.now() } = {}) {
   if (!root) return Promise.resolve({ nodes: [], links: [], total: 0 });
   const cached = cache.get(root); if (cached && now - cached.at < KEEP_MS) return cached.graph;

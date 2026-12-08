@@ -1,7 +1,6 @@
 const NAMES = { km: 'Khmer', en: 'English', ko: 'Korean' };
 const ISO3 = { km: 'khm', en: 'eng', ko: 'kor' };
 
-// Looked up once a day so a retired model id never breaks voice.
 let cachedModel = { id: '', at: 0 };
 async function geminiModel(fetcher) {
   if (cachedModel.id && Date.now() - cachedModel.at < 86400000) return cachedModel.id;

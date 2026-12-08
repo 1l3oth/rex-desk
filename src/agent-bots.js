@@ -23,7 +23,6 @@ const splitTelegramText = value => {
   if (rest) chunks.push(rest);
   return chunks.length ? chunks : [' '];
 };
-// Strip local attachment blocks and upload images before sending to Telegram, so local paths never leak.
 function roomTextForTelegram(message) {
   let raw = String(message?.text || ''), hasMedia = false;
   if (message?.from?.type === 'human') raw = raw.replace(/\s*\(Sent by voice: [^)]*\)\s*$/, '');
@@ -42,7 +41,6 @@ const nameOf = from => [from?.first_name, from?.last_name].filter(Boolean).join(
 export class AgentBots {
   constructor(desk, { fetcher = fetch } = {}) { this.desk = desk; this.store = desk.store; this.fetcher = fetcher; this.running = false; this.loops = new Map(); this.roomQueues = new Map(); }
 
-  // Errors never carry Telegram's own text or the request address (both can hold the token): only a fixed message.
   async call(token, method, params = {}, timeoutMs = 15000) {
     let data;
     try {
@@ -167,7 +165,6 @@ export class AgentBots {
     this.ensureLoop(agentId);
     return this.status(agentId);
   }
-  // A different bot's token is refused: switching bots is Disconnect, then Connect.
   async replaceToken(agentId, botToken) {
     const record = this.record(agentId); if (!record) throw new Error('Connect the bot first.');
     const token = String(botToken || '').trim();
@@ -183,7 +180,6 @@ export class AgentBots {
     this.ensureLoop(agentId);
     return this.status(agentId);
   }
-  // Cancel the poll still out; the next use of the same bot waits for it to end (bot-use.js readBot).
   disconnect(agentId) {
     this.loops.get(agentId)?.abort?.abort(); this.loops.delete(agentId);
     this.store.delete('agentbot', agentId); this.store.delete('secret', linkOf(agentId));
@@ -219,7 +215,6 @@ export class AgentBots {
   async poll(agentId, loop) {
     while (this.running && this.loops.get(agentId) === loop) {
       const record = this.record(agentId), token = this.token(agentId); if (!record || !token) return;
-      // Another use of the same bot reads it (bot-use.js botReader): wait until that one is disconnected.
       if (!botReader(this.store, { agentId }).reads) { await new Promise(resolve => { const timer = setTimeout(resolve, this.waitMs ?? 3000); timer.unref?.(); }); continue; }
       try {
         const abort = loop.abort = new AbortController(), mine = { agentId };
@@ -256,7 +251,6 @@ export class AgentBots {
     const message = update.message; if (!message?.chat) return;
     const chat = message.chat, text = String(message.text || '').trim(), agentName = this.agent(agentId)?.name || 'this agent';
     if (chat.type === 'private') {
-      // Media and notices from anyone but the owner get no reply at all. Until an owner is linked, nobody is the owner.
       if (!text && String(chat.id) !== String(record.ownerChatId)) return;
       if (!record.ownerChatId) {
         if (record.pairCode && Number(record.pairUntil) > Date.now() && codeIn(text) === record.pairCode) {
@@ -282,7 +276,6 @@ export class AgentBots {
     const roomsList = this.desk.rooms?.list?.() || [];
     const groupRoom = roomsList.find(item => String(item.telegramSync?.groupId) === String(chat.id) && item.members.includes(item.telegramSync?.agentId));
     if (groupRoom) {
-      // One bot bridges a synced Telegram group; any other agent bot allowed in the same group stays quiet to avoid duplicates and loops.
       if (groupRoom.telegramSync.agentId !== agentId) return;
       const msgId = message.message_id != null ? String(message.message_id) : '';
       if (msgId && this.store.get('roomtgmsg', `${agentId}:${chat.id}:${msgId}`)) return;
@@ -314,7 +307,6 @@ export class AgentBots {
     if (!addressed) return;
     if (!text) return this.textOnly(agentId, message, say);
     const stripped = (mentionRe ? text.replace(mentionRe, '').trim() : text) || text;
-    // Only the owner's own words count as the person's: a group member's "push to main" is never their yes.
     return this.route(agentId, chat, stripped, `${nameOf(message.from) || 'Someone'} in ${chat.title || 'a group'}`, { outside: String(message.from?.id ?? '') !== String(record.ownerChatId ?? '') || !record.ownerChatId });
   }
   textOnly(agentId, message, say, { replyTo = '', text = TEXT_ONLY } = {}) {
@@ -337,7 +329,6 @@ export class AgentBots {
     const bridge = this.desk.telegram, link = linkOf(agentId);
     if (agentId === 'main') this.desk.specialists.ensureMain();
     const tag = bridge.chatTag(link, chat.id), key = randomUUID().replaceAll('-', '').slice(0, 12);
-    // Said on the hidden first line, so the agent does not look for a tool to answer with.
     const owner = String(chat.id) === String(this.record(agentId)?.ownerChatId);
     const how = `This came through your own bot: your final answer is sent back to this chat by itself, so do not send it with a tool.${owner ? ' Only for an extra message use desk_text_person, never desk_telegram.' : ''}`;
     const prompt = fromTelegram(text, key, `Telegram, ${String(who).replace(/\s+/g, ' ').slice(0, 40)}. ${how} (${tag})`);
@@ -349,7 +340,6 @@ export class AgentBots {
   async send(agentId, text, to = 'owner', { runId = '' } = {}) {
     const record = this.record(agentId), token = this.token(agentId);
     if (!record || !token) throw new Error('This agent has no Telegram bot. Connect one in its Connectors tab.');
-    // Only the owner can make the agent write first: a turn that a group or another chat started may only be answered in that chat.
     const turn = runId ? this.store.get('tgturn', runId) : null;
     if (turn && !(turn.linkId === linkOf(agentId) && record.ownerChatId && String(turn.chatId) === String(record.ownerChatId))) throw new Error("Only the bot owner can ask you to text someone. Answer in the chat the message came from.");
     const body = String(text ?? '').trim(); if (!body) throw new Error('Write the message first.');

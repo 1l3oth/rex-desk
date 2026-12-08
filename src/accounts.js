@@ -104,9 +104,7 @@ export class Accounts {
   async rememberedSession() {
     const entry = this.workspaces.filter(item => item.remembered).sort((left, right) => String(right.lastUsedAt || '').localeCompare(String(left.lastUsedAt || '')))[0];
     if (!entry) return null;
-    // A checkout has no program: keep the choice for the installed app.
     if (entry.remembered !== 'keychain' && !this.dpapi) return null;
-    // Only an OS refusal forgets the key; a slow program start or a locked Keychain is retried.
     const refused = error => entry.remembered === 'keychain' ? error?.missing === true : error?.refused === true;
     for (let attempt = 0; attempt < 2; attempt++) {
       try { return { entry, vaultKey: entry.remembered === 'keychain' ? await this.keychain.get(entry.id) : await this.dpapi.unseal(Buffer.from(entry.remembered, 'base64')) }; }

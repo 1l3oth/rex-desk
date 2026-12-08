@@ -1,10 +1,8 @@
 export function createSurvey({ store: current, token: signIn, base, fetcher = fetch }) {
   const call = (token, route, options = {}) => fetcher(`${base}/v1/survey${route}`, { ...options, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, signal: AbortSignal.timeout(15000) });
   let sending = null;
-  // Tried on every start, after every sign-in and every 5 minutes: an answer is never dropped.
   const send = () => sending ||= (async () => {
     const store = current(), saved = store?.get('survey', 'main');
-    // An answer saved before the "sent" mark existed goes once more (the service keeps one row per person and round).
     if (!saved || saved.sent === true) return false;
     const token = signIn();
     if (!token) return false;
@@ -29,7 +27,6 @@ export function createSurvey({ store: current, token: signIn, base, fetcher = fe
       const found = reply.ok ? await reply.json() : null, round = Number(found?.round) || 0;
       if (found?.needed !== true || !round) return { needed: false };
       const skipped = store.get('survey', 'skip');
-      // Left empty in the welcome tour, before the round was known: that counts as skipping the round that is on now.
       if (skipped && skipped.round === 0) { store.put('survey', 'skip', { round }); return { needed: false, round }; }
       return { needed: skipped?.round !== round, round };
     } catch { return { needed: false }; }

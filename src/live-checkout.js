@@ -1,7 +1,6 @@
 import path from 'node:path';
 import { git } from './processes.js';
 
-// Fast-forward only; never touches a checkout on another branch or with local changes.
 export async function pullLiveCheckout({ root, repositoryPath, target }) {
   if (!root || !repositoryPath || path.resolve(root).toLowerCase() !== path.resolve(repositoryPath).toLowerCase()) return '';
   try {

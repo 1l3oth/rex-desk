@@ -1,7 +1,6 @@
 import http from 'node:http';
 import { randomBytes } from 'node:crypto';
 
-// The Turso sign-in key is used once to make the database, then dropped; only the database's own key is kept (encrypted, by TursoSync).
 const API = 'https://api.turso.tech';
 const DONE_PAGE = '<!doctype html><meta charset="utf-8"><title>Rex Desk</title><body style="font:18px system-ui;padding:40px">Signed in to Turso. You can close this tab and go back to Rex Desk.</body>';
 
@@ -52,7 +51,6 @@ export async function provisionDatabase(platformToken, { fetcher = fetch, name =
     const names = list.map(item => item.slug).filter(Boolean).join(', ') || 'this account';
     throw new Error(`No Rex Desk backup in the Turso account you signed in with (${names}). Sign out of Turso in the browser and sign in with the Turso account your other computer uses, or turn on cloud backup there first.`);
   }
-  // A database lives in a group. A new account may have none yet, so one is made near this computer.
   const groups = await call(fetcher, platformToken, 'GET', `${at}/groups`);
   if (!groups.ok) throw failed('read your groups', groups);
   let group = (groups.data.groups || [])[0]?.name;

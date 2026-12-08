@@ -5,7 +5,6 @@ const exec = promisify(execFile);
 const options = { windowsHide: true, timeout: 20000, env: { ...process.env, GH_PROMPT_DISABLED: '1' } };
 let login = null;
 
-// Accounts come from the GitHub CLI's own keyring, so Rex Desk never sees or stores a GitHub token.
 export async function githubAccounts() {
   const result = await exec('gh', ['auth', 'status', '--hostname', 'github.com'], options).catch(error => error);
   if (result.code === 'ENOENT') return { installed: false, accounts: [], login: loginState() };

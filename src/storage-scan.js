@@ -1,4 +1,3 @@
-// Runs in a worker thread (src/storage-worker.js) so the desk's own thread keeps answering; takes plain inputs only.
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -13,7 +12,7 @@ export const walk = (folder, visit, depth = 0) => {
   for (const entry of entries) {
     const full = path.join(folder, entry.name);
     if (entry.isDirectory()) walk(full, visit, depth + 1);
-    else if (entry.isFile()) { try { const info = statSync(full); visit(full, info); } catch { /* gone meanwhile */ } }
+    else if (entry.isFile()) { try { const info = statSync(full); visit(full, info); } catch {} }
   }
 };
 export const sizeOf = folder => { let bytes = 0, files = 0; walk(folder, (_, info) => { bytes += info.size; files += 1; }); return { bytes, files }; };
@@ -35,7 +34,6 @@ export function usage(scope) {
   const models = scope.voiceDirectory && existsSync(scope.voiceDirectory) ? sizeOf(scope.voiceDirectory).bytes : 0;
   const files = places.filter(place => ['uploads', 'artifacts', 'room-images', 'old-artifacts', 'handoffs'].includes(place.id)).reduce((sum, place) => sum + place.bytes, 0);
   const backups = places.filter(place => ['backups', 'runtime'].includes(place.id)).reduce((sum, place) => sum + place.bytes, 0);
-  // The database file holds more than the events (records, free pages): what is not chat or raw output is "other records".
   const other = Math.max(0, database - chat - raw);
   const kinds = [
     { id: 'chat', label: 'Chat history', bytes: chat },
@@ -68,7 +66,6 @@ export function oldCopies(scope) {
   let entries = []; try { entries = readdirSync(place.directory, { withFileTypes: true }); } catch { return []; }
   return entries.filter(entry => entry.isDirectory() && entry.name !== scope.version).map(entry => ({ place: 'runtime', path: entry.name, size: sizeOf(path.join(place.directory, entry.name)).bytes }));
 }
-// Files are read in pieces, so a big video never sits in memory whole.
 const sameSizeGroups = scope => {
   const bySize = new Map();
   for (const item of filesIn(scope, ['uploads', 'artifacts', 'old-artifacts', 'room-images'], (_, info) => info.size >= 1024)) { const list = bySize.get(item.size) || []; list.push(item); bySize.set(item.size, list); }
@@ -90,7 +87,6 @@ export async function duplicates(scope) {
   return extra;
 }
 
-// Duplicates are only counted when asked: hashing every file is the slow part.
 export async function suggestions(scope, now = Date.now(), { findDuplicates = false } = {}) {
   const list = [], sum = items => items.reduce((total, item) => total + item.size, 0);
   const raw = rawOutput(scope, now);
@@ -110,7 +106,6 @@ export function list(scope, placeId, folder = '') {
   const directory = inside(directoryOf(scope, placeId), folder), root = directoryOf(scope, placeId);
   if (!root || !directory || !existsSync(directory)) throw new Error('That folder is gone.');
   const items = [];
-  // Each file you attach sits in a folder of its own with a code name: the files are listed by their own names instead.
   const entries = readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     if (placeId !== 'uploads' || folder || !entry.isDirectory()) return [{ entry, directory }];
     let inner = []; try { inner = readdirSync(path.join(directory, entry.name), { withFileTypes: true }); } catch { return [{ entry, directory }]; }
@@ -121,7 +116,7 @@ export function list(scope, placeId, folder = '') {
     try {
       if (entry.isDirectory()) { const { bytes, files } = sizeOf(full); items.push({ name: entry.name, path: relative, folder: true, size: bytes, files, modified: statSync(full).mtime.toISOString() }); }
       else if (entry.isFile()) { const info = statSync(full); items.push({ name: entry.name, path: relative, folder: false, size: info.size, modified: info.mtime.toISOString() }); }
-    } catch { /* gone meanwhile */ }
+    } catch {}
   }
   return items;
 }

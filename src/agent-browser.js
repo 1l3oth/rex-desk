@@ -4,7 +4,6 @@ import { execFile } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
 import { connectServer } from './toolbox.js';
-// Obscura v0.2.7's browser_* tool list, so desk_find can offer it before any download.
 export const OBSCURA_TOOLS = JSON.parse(readFileSync(new URL('./obscura-tools.json', import.meta.url), 'utf8'));
 
 export const BROWSER_CHOICES = ['obscura', 'chromium', 'off'];
@@ -12,7 +11,6 @@ export const browserChoice = store => BROWSER_CHOICES.includes(store.config().ag
 
 const OBSCURA = 'https://github.com/h4ckf0r0day/obscura/releases/download/v0.2.7';
 const CHROMIUM = 'https://storage.googleapis.com/chrome-for-testing-public/156.0.8078.4';
-// Pinned builds (size and sha256); normal Obscura builds, never the stealth ones.
 export const TOOLS = {
   obscura: {
     name: 'Obscura', version: '0.2.7', exe: process.platform === 'win32' ? 'obscura.exe' : 'obscura', onDisk: 'about 150 MB on disk',
@@ -36,7 +34,6 @@ export const TOOLS = {
 export const megabytes = bytes => `${Math.round(bytes / 1048576)} MB`;
 export const NO_BROWSER = 'No browser is on for agents on this computer. The person can turn one on in Settings, Agents, Browser for agents. Do not install one yourself; tell the person in one line if the task needs a browser.';
 
-// Loopback, RFC 1918, link-local and .local addresses are blocked unless a QA agent opens its own preview.
 export function privateHost(host) {
   const name = String(host || '').toLowerCase().replace(/^\[|\]$/g, '');
   if (!name || name === 'localhost' || name.endsWith('.localhost') || name.endsWith('.local') || name === '::1' || name === '0.0.0.0') return true;
@@ -45,7 +42,6 @@ export function privateHost(host) {
   return parts[0] === 127 || parts[0] === 10 || (parts[0] === 192 && parts[1] === 168) || (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) || (parts[0] === 169 && parts[1] === 254);
 }
 const loopback = host => ['localhost', '127.0.0.1', '::1', '[::1]'].includes(String(host || '').toLowerCase());
-// System fonts folders, so Khmer and other scripts render with real glyphs.
 export function fontFolders(platform = process.platform) {
   if (platform === 'win32') return [path.join(process.env.SystemRoot || 'C:\\Windows', 'Fonts')];
   if (platform === 'darwin') return ['/System/Library/Fonts', '/Library/Fonts', path.join(os.homedir(), 'Library', 'Fonts')].filter(existsSync);
@@ -110,7 +106,6 @@ export class AgentBrowser {
     }
     return { exe: await this.install(id, runId) };
   }
-  // One download at a time per browser, shared by every agent that needs it.
   install(id, runId = '') {
     if (!this.installs.has(id)) this.installs.set(id, this.download(id, runId).finally(() => this.installs.delete(id)));
     return this.installs.get(id);
@@ -141,7 +136,6 @@ export class AgentBrowser {
     const agent = this.store.get('specialist', run?.roomAgent || run?.specialistId || '');
     return /\bqa\b/i.test(`${agent?.name || ''} ${agent?.role || ''}`);
   }
-  // Never on C: for a project.
   storageFor(run, key) {
     const base = this.desk.workFolderOf ? this.desk.workFolderOf(run?.projectPath || '') : path.join(this.store.directory, 'work');
     return path.join(base, 'tmp', 'browser', key.replace(/[^\w.-]/g, '_'));

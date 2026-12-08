@@ -17,22 +17,18 @@ import { orderPlan, MANAGER_ONLY, NOT_AN_AGENT } from './task-order.js';
 
 const runId = z.string().optional().describe('Run ID. Omit when using a run-scoped agent connection.');
 const reply = value => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
-// Text that is mostly Korean, Japanese or Chinese goes back to the agent to rewrite: the human reads English.
 export function requireEnglish(text, what) {
   const unquoted = String(text || '').replace(/“[^”]*”|"[^"]*"|「[^」]*」|『[^』]*』|`[^`]*`/g, ' ');
-  // Japanese and Chinese have no spaces, so their characters count at about two per word; English counts by words.
   const foreign = (unquoted.match(/[\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/gu) || []).length / 2;
   const english = unquoted.split(/\s+/).filter(word => /\p{Script=Latin}/u.test(word) && !/[\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(word)).length;
   if (foreign + english >= 4 && foreign / (foreign + english) > 0.4) throw new Error(`Rewrite ${what} in English: the human reads English. Quote Korean or Japanese tracker text only where its exact wording matters.`);
 }
 
-// An `answer` field the form does not have would make the question impossible to submit.
 export function askSchema(input) {
   return { type: 'object', properties: input.fields || { answer: { type: 'string', title: 'Your answer' } },
     required: input.required || (input.fields ? [] : input.kind === 'question' ? ['answer'] : []) };
 }
 
-// Rarely needed tools are found through desk_find/desk_run, not loaded, to keep the agent's context small; unlisted tools stay loaded.
 export const DEFERRED_TOOLS = new Set([
   'desk_computer', 'desk_computer_actions', 'desk_computer_screenshot',
   'desk_net_contacts', 'desk_net_send', 'desk_setting',
@@ -90,12 +86,10 @@ export function createMcp(desk, scope) {
     desk.cancelQuestions(resolved); return desk.patchRun(resolved, { state: 'finished', endedAt: new Date().toISOString() });
   });
   const agentOf = () => { const run = scope.runId && desk.store.get('run', scope.runId), id = run?.roomAgent || run?.specialistId; return id && id !== 'main' ? desk.store.get('specialist', id) : null; };
-  // Who is calling comes from Rex Desk's own run records only; an unknown run or an outside connection is nobody and may not change any order.
   const orderCaller = () => {
     const run = scope.runId ? desk.store.get('run', scope.runId) : null; if (!run) return '';
     return String(run.roomAgent || run.specialistId || (run.role === 'coordinator' && run.main ? 'main' : ''));
   };
-  // Only the person (dashboard) or Rex Agent on the person's word sets the manager mark; an agent never sets it.
   const orderManager = id => id === 'main' || Boolean(id && desk.store.get('specialist', id)?.manager);
   const callerRun = () => (scope.runId ? desk.store.get('run', scope.runId) : null);
   const ownRunTask = task => { const run = callerRun(); return Boolean(run && run.role === 'worker' && (run.taskId === task.id || (run.taskIds || []).includes(task.id))); };
@@ -110,7 +104,6 @@ export function createMcp(desk, scope) {
     else if (Object.keys(patch).length) current = desk.store.put('task', current.id, { ...current, ...patch, updatedAt: new Date().toISOString() });
     return current;
   };
-  // All or nothing: a failure partway undoes this call's own writes only (Store.trackWrites); another agent's later change stays.
   const whole = async work => {
     let log = null;
     try { return await desk.store.trackWrites(['task', 'team-task'], current => { log = current; return work(); }); } catch (error) {
@@ -180,7 +173,6 @@ export function createMcp(desk, scope) {
       minutes: z.number().int().min(1).max(360).default(60).describe('Time limit; you are woken when it runs out even if it has not ended.'),
       note: z.string().max(300).optional().describe('What you do once it ends, in a few words.'), runId: z.string().optional() },
     input => {
-      // Only the calling chat's own run: another chat's id would borrow that chat's Full access.
       if (!scope?.runId) throw new Error('desk_job is only for an agent chat, on its own run.');
       if (input.runId && input.runId !== scope.runId) throw new Error('desk_job runs only in your own chat: leave runId out.');
       desk.authorize(scope, scope.runId); return desk.waits.job(scope.runId, input);
@@ -259,7 +251,6 @@ export function createMcp(desk, scope) {
     { taskId: z.string().describe('Task id or number (like L8 or 49760).'), instructions: z.string().max(4000).optional() }, input => {
       const agent = agentOf(); if (!agent) throw new Error('Only a project agent takes its own tasks.');
       input = { ...input, taskId: findTask(input.taskId).id };
-      // An empty line never refuses, so a fresh hand-off still works.
       const taking = desk.store.get('task', input.taskId);
       if (taking?.local) { const gate = desk.localTasks.canTake(agent.id, input.taskId); if (!gate.ok) throw new Error(gate.reason); }
       if (!desk.specialists.ownTasks(agent).some(task => task.id === input.taskId)) { const task = desk.store.get('task', input.taskId); if (!task) throw new Error('No task with that id. Read desk_tasks.'); desk.store.put('task', task.id, { ...task, team: [...new Set([...(task.team || []), agent.id])] }); }
@@ -310,7 +301,6 @@ export function createMcp(desk, scope) {
   tool('desk_publish', 'Request dashboard approval to push the verified branch and create a draft GitHub PR. Does not merge. Call it only once the run is ready for review: the preconditions are checked before the human is asked, so a refusal here is about this run, not about their answer. Set targetBranch for a pull request into another branch, for example a release branch: a run may open one pull request per target branch, and when that target does not hold the base commit of this branch, Rex Desk cuts a branch from the target and cherry-picks only the commits of this run onto it. This is the only route for a push or a pull request, including when the human asks for one in chat. When the person tells you in the chat to open the pull request or push, that is their yes: it goes out at once. In a group chat, where you worked in your own git worktree, pass worktree (that folder) and taskId. Otherwise it goes out on its own as a draft (the person lets agents act on their own); only when they turned that off does it wait for their answer in the dashboard. Nothing is ever merged.',
     { runId, title: z.string().optional(), body: z.string().optional(), targetBranch: z.string().optional(), direct: z.boolean().optional().describe('True when the person said no pull request ("no PR", "push to main"): the commits are pushed straight onto targetBranch instead.'), worktree: z.string().optional().describe('Group chat work only: the folder of the git worktree you worked in.'), taskId: z.string().optional().describe('Group chat work only: the task the work is for.') },
     input => desk.requestPublish(resolveRun(input.runId), input));
-  // Only after the person allows it in Settings; shutdown-like actions still ask first.
   const computerAllowed = () => {
     if (!desk.computer) throw new Error('Computer control is not available on this Rex Desk.');
     const control = desk.store.config().control || {};
@@ -441,7 +431,6 @@ export function createMcp(desk, scope) {
     { path: z.string().min(3).describe('Absolute folder of the Git checkout, for example D:\\dev\\products\\rex-desk.'), baseBranch: z.string().optional().describe('Branch new work starts from. Omit to use develop or the current branch.'), targetBranch: z.string().optional() },
     input => {
       desk.authorize(scope, null);
-      // Only the main agent, a manager or the project's own agent may change the branches of a project already there.
       const main = scope.role === 'coordinator', run = scope.runId ? desk.store.get('run', scope.runId) : null;
       const by = main ? 'main agent' : (run?.specialistId && desk.store.get('specialist', run.specialistId)?.name) || 'an agent';
       return desk.addProject(input.path, { ...input, by, change: main, agentId: main ? '' : run?.specialistId || '' });
@@ -525,7 +514,6 @@ export function createMcp(desk, scope) {
         ...(desk.localTasks.openBlockers(task).length ? { waitsOn: desk.localTasks.openBlockers(task).map(item => `#${item.taskNumber}`) } : {}) };
     }) };
   };
-  // Only a manager or Rex Agent in its own chat or room session: a task run reads tracker text and could be steered.
   const cloneCaller = () => desk.shadow.callerFrom(scope.runId || '');
   tool('desk_clone', 'Shadow Clone, manager agents and Rex Agent only: propose cloning an agent so its tasks are worked at the same time, one clone per task. It never starts anything by itself: the proposal goes to the person in Needs you with the cost, and clones start only after they say OK (a No starts nothing). Clones per agent and clones on this computer are capped by the person in Settings > Agents (3 and 5 unless changed). Propose only when the tasks are independent and the person would want them done at once. Worker agents cannot clone; the person can also type /clone in an agent\'s chat.',
     { agent: z.string().min(1).describe('Agent name or handle.'), tasks: z.array(z.string().min(1)).min(1).max(10).describe('Task numbers (like L204), one clone each.'), why: z.string().min(3).max(500).describe('Why cloning helps here, in plain words for the person.') },
@@ -564,7 +552,6 @@ export function createMcp(desk, scope) {
       const roomId = input.roomId || run?.roomTurn?.roomId || run?.roomOf || '';
       const who = me && me !== 'main' ? desk.store.get('specialist', me)?.name : 'Rex Agent';
       const task = findTask(input.task), add = (input.add || []).map(name => findAgent(name).id), pass = input.passTo ? findAgent(input.passTo).id : '';
-      // The pass target first: of an unowned task it becomes the owner (the end of its line), so a pass never jumps its line.
       const { manager, plan } = planFor(task, { handTo: [...(pass ? [pass] : []), ...add], via: 'room' });
       if (task.local) applyPlan(task, plan, me);
       const later = task.local ? [...add, pass].filter(id => id && mustWait(plan, manager, id, task.id)) : [];
@@ -590,7 +577,6 @@ export function createMcp(desk, scope) {
     { room: z.string().min(1).describe('The group chat\'s exact name or id, from desk_rooms_all.'), confirmInUse: z.boolean().default(false).describe('True only after the person heard the chat is in use and still wants it deleted.') },
     input => {
       desk.authorize(scope, null, { coordinator: true });
-      // Exact only: a delete never guesses from part of a name.
       const key = String(input.room).trim().toLowerCase(), matches = desk.rooms.list().filter(item => item.id === input.room || String(item.name || '').trim().toLowerCase() === key);
       if (!matches.length) throw new Error(`No group chat named exactly "${input.room}". Read desk_rooms_all and use its full name or id.`);
       if (matches.length > 1) throw new Error(`${matches.length} group chats are named "${input.room}". Use the id of the one the person means (desk_rooms_all).`);
@@ -724,7 +710,7 @@ export function createMcp(desk, scope) {
       if (!linked?.local) return desk.team.delegate(scope.runId, { ...input, deskTaskId: linked ? linked.id : '' });
       const { me, manager, plan } = planFor(linked, { handTo: [worker.id], via: 'team' });
       const from = desk.localTasks.laneOf(linked), giverId = desk.team.agentOf(scope.runId);
-      if (giverId) desk.team.precheck(giverId, worker); // its plain refusals come before the task order is applied
+      if (giverId) desk.team.precheck(giverId, worker);
       applyPlan(linked, plan, me);
       const waits = mustWait(plan, manager, worker.id, linked.id);
       const given = await desk.team.delegate(scope.runId, { ...input, deskTaskId: linked.id, waitTurn: waits });
@@ -739,7 +725,6 @@ export function createMcp(desk, scope) {
   tool('desk_text_person', 'Text someone through your own Telegram bot (set up in your Connectors tab): your owner by default, or one group the person allowed. Use it only when the person asked you to message them there or something needs their attention away from the app.',
     { text: z.string().min(1).max(3800), to: z.string().max(80).default('owner').describe('"owner", or the id or name of an allowed group.') }, input => { requireEnglish(input.text, 'this message'); return desk.agentBots.send(myAgent().id, input.text, input.to, { runId: scope.runId || '' }); });
   tool('desk_room_history', 'Read the recent messages of one of your group chats, as a person catching up on a chat would.', { roomId: z.string().optional().describe('Omit it when you are in one room.'), limit: z.number().int().min(1).max(100).default(30) }, input => {
-    // A group chat session reads only its own room: what is said in one group chat stays there.
     const agent = myAgent(), own = desk.store.get('run', scope.runId)?.roomOf, rooms = desk.rooms.roomsOf(agent.id).filter(item => !own || item.id === own);
     if (own && input.roomId && input.roomId !== own) throw new Error('You are answering in one group chat; you read only that one. What is said in other group chats stays there.');
     const room = own ? rooms[0] : input.roomId ? rooms.find(item => item.id === input.roomId) : rooms.length === 1 ? rooms[0] : null;

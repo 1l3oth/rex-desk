@@ -25,18 +25,14 @@ export async function saveWork({ worktree = '', project = '', agentName = 'The a
   return { ...await pack(own, branch, agentName, git), committed, worktree: own };
 }
 
-// No own worktree: commit only the files this agent edited, on its own branch via a separate index, so the shared folder stays untouched.
 async function saveShared({ project, agentName, to, ownFiles }, git) {
   if (!project || !existsSync(project)) return { nothing: true };
-  // NUL-separated so odd file names stay whole.
   const list = async args => (await git(project, args).catch(() => '')).split(String.fromCharCode(0)).filter(Boolean);
-  // Commit on the remote's main line, not this folder's branch, so others' unpushed commits never travel in the bundle.
   let base = '';
   for (const main of ['origin/HEAD', 'origin/master', 'origin/main']) { base = await git(project, ['merge-base', 'HEAD', main]).catch(() => ''); if (base) break; }
   base ||= 'HEAD';
   const changed = [...new Set([...await list(['diff', '--name-only', '--no-renames', '-z', base]), ...await list(['ls-files', '--others', '--exclude-standard', '-z'])])];
   if (!changed.length) return { nothing: true };
-  // A file travels only if it is byte for byte what the agent left: read once, hashed and committed from the same bytes.
   const key = file => path.resolve(project, file).toLowerCase();
   const mine = new Map(ownFiles.filter(item => item && typeof item === 'object' && item.file).map(item => [key(String(item.file)), String(item.sha || '')]));
   const branch = `rex-handover/${slug(agentName, 40)}`, index = path.join(os.tmpdir(), `rex-handover-${randomUUID()}.index`), env = { GIT_INDEX_FILE: index };
@@ -46,7 +42,7 @@ async function saveShared({ project, agentName, to, ownFiles }, git) {
     const files = [], mixed = [];
     for (const file of changed) {
       if (!mine.has(key(file))) continue;
-      let bytes = null; try { bytes = readFileSync(path.resolve(project, file)); } catch { /* deleted: never the agent's own edit */ }
+      let bytes = null; try { bytes = readFileSync(path.resolve(project, file)); } catch {}
       if (!bytes || !mine.get(key(file)) || createHash('sha256').update(bytes).digest('hex') !== mine.get(key(file))) { mixed.push(file); continue; }
       writeFileSync(temp, bytes);
       const blob = await git(project, ['hash-object', '-w', `--path=${file}`, temp]);
@@ -68,7 +64,7 @@ async function pack(cwd, branch, agentName, git) {
   const own = cwd, ref = `refs/heads/${branch}`;
   const head = await git(own, ['rev-parse', ref]);
   let base = '';
-  for (const main of ['origin/HEAD', 'origin/master', 'origin/main']) { try { base = await git(own, ['merge-base', ref, main]); if (base) break; } catch { /* no such remote branch */ } }
+  for (const main of ['origin/HEAD', 'origin/master', 'origin/main']) { try { base = await git(own, ['merge-base', ref, main]); if (base) break; } catch {} }
   if (base === head) return { branch, head, bundle: '' };
   const file = path.join(os.tmpdir(), `rex-handover-${randomUUID()}.bundle`);
   try {

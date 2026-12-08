@@ -29,7 +29,6 @@ export function encrypt(plain, { p256dh, auth }, { asPrivate, salt = randomBytes
   return Buffer.concat([head, asPublic, sealed]);
 }
 
-// Text cut by whole letters (a Khmer letter with its marks stays together) so the notice fits once locked.
 const graphemes = text => typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map(part => part.segment) : Array.from(text);
 export function fitPayload(notice) {
   const encode = value => Buffer.from(JSON.stringify(value));
@@ -45,7 +44,6 @@ export function fitPayload(notice) {
   return out;
 }
 
-// One id per message that every computer works out the same way, so two computers make one notice and a repeat replaces it (tag).
 export function noticeTag(source) { return createHash('sha256').update(String(source)).digest('base64url').slice(0, 22); }
 
 export class WebPush {
@@ -63,7 +61,6 @@ export class WebPush {
     if (!response.ok) throw Object.assign(new Error(data.error?.message || `The account service answered ${response.status}.`), { code: data.error?.code || String(response.status) });
     return data;
   }
-  // Asked at most every 10 minutes (also when none), so a notice makes no needless call; forget() makes the next one ask again.
   forget() { this.phones = null; this.phonesAt = 0; }
   async list() {
     if (this.phones && this.now() - this.phonesAt < PHONES_MS) return this.phones;
@@ -89,7 +86,6 @@ export class WebPush {
     finally { this.forget(); }
     return { removed: id };
   }
-  // Never throws or retries; a phone removed elsewhere makes the account service refuse the whole notice, so the list is re-asked and it is resent.
   async send(input, again = false) {
     const { source, kind = 'reply', title = 'Rex Desk', body = '', target = null, preview = true, only = '' } = input;
     if (!this.token()) { this.status = SIGN_IN_FIRST; return { sent: 0, reason: 'signed_out' }; }

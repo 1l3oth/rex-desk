@@ -1,11 +1,9 @@
-// One timer at a time, so a computer that slept does not fire a burst of missed polls; a long gap restarts from the slow end.
 export class BackoffPoll {
   constructor(tick, { minMs = 5000, maxMs = 60000, now = Date.now, timers = { setTimeout, clearTimeout } } = {}) {
     Object.assign(this, { tick, minMs, maxMs, now, timers, waitMs: minMs, timer: null, running: false, dueAt: 0, inFlight: false, woken: false });
   }
   start() { if (this.running) return; this.running = true; this.waitMs = this.minMs; this.schedule(); }
   stop() { this.running = false; if (this.timer) this.timers.clearTimeout(this.timer); this.timer = null; }
-  // While a poll is in flight, only note the wake; the finishing poll sets the single next timer.
   wake() { if (!this.running) return; this.waitMs = this.minMs; if (this.inFlight) { this.woken = true; return; } this.schedule(); }
   schedule() {
     if (this.timer) this.timers.clearTimeout(this.timer); this.timer = null;

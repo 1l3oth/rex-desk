@@ -14,7 +14,6 @@ export function autostartStatus() {
 export async function setAutostart(enabled, root, { run = exec } = {}) {
   if (!autostartStatus().supported) throw new Error('Starting at sign-in is available on Windows.');
   if (!enabled) { if (existsSync(link())) unlinkSync(link()); return autostartStatus(); }
-  // A checkout (development or test copy) must not repoint an existing entry at its own folder.
   if (!process.env.REX_DESK_EXE && existsSync(link())) return autostartStatus();
   await writeShortcut(root, run);
   return autostartStatus();

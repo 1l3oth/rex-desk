@@ -32,7 +32,6 @@ export class Worktrees {
     let common = ''; try { common = await git(directory, ['rev-parse', '--path-format=absolute', '--git-common-dir']); } catch { return null; }
     return this.store.config().repositories.find(item => item.path && sameDir(path.join(item.path, '.git'), common)) || null;
   }
-  // Tasks and who made it are only ever added, never dropped by a refresh.
   record({ path: directory, repositoryId = '', branch = '', head = '', taskId = '', by = '', base = '', chat = '' }) {
     const id = worktreeId(directory), old = this.store.get('worktree', id) || {}, at = now();
     const repository = this.store.config().repositories.find(item => item.id === (repositoryId || old.repositoryId)) || null;
@@ -83,7 +82,6 @@ export class Worktrees {
   addTask(id, taskId) {
     const item = this.store.get('worktree', id); if (!item) throw new Error('Worktree not found.');
     if (!this.store.get('task', taskId)) throw new Error('No task has that id. Read it from desk_tasks.');
-    // A task lives in one worktree at a time: adding it here takes it out of any other.
     for (const other of this.store.list('worktree')) if (other.id !== id && (other.tasks || []).includes(taskId)) this.store.put('worktree', other.id, { ...other, tasks: other.tasks.filter(entry => entry !== taskId) });
     return this.summary(this.store.put('worktree', id, { ...item, tasks: [...new Set([...(item.tasks || []), taskId])], lastUsedAt: now() }));
   }

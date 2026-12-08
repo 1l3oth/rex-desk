@@ -4,7 +4,6 @@ export const LOCAL_STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'b
 export const STATUS_NAMES = { backlog: 'Backlog', todo: 'To do', in_progress: 'In progress', in_review: 'In review', blocked: 'Blocked', done: 'Done' };
 export const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
 const PHASE_STATUS = { working: 'in_progress', review: 'in_review', done: 'done' };
-// How long adding a task waits for the cloud to hand out its number before counting on this computer.
 const CLAIM_MS = 5000;
 
 const now = () => new Date().toISOString();
@@ -19,7 +18,6 @@ export function findTask(store, ref) {
   return (number && store.list('task').find(task => task.local && task.taskNumber === number)) || null;
 }
 
-// A link code or id start that fits several tasks finds none.
 export function findAnyTask(store, ref) {
   const key = String(ref ?? '').trim().replace(/^#/, ''); if (!key) return null;
   const local = findTask(store, key); if (local) return local;
@@ -54,11 +52,9 @@ export class LocalTasks {
   checkLinks(task, { parentTaskId, blockedBy }) {
     if (parentTaskId) {
       if (parentTaskId === task.id) throw new Error('A task cannot be its own parent.');
-      // Walk up the parent chain; reaching this task means a loop (A under B under A).
       let cursor = parentTaskId, guard = 0;
       while (cursor && guard++ < 1000) { if (cursor === task.id) throw new Error('That parent would make a loop: this task is already above it.'); cursor = this.store.get('task', cursor)?.parentTaskId || ''; }
     }
-    // Walk the blocked-by graph; reaching this task means a loop (A waits on B and B waits on A).
     const seen = new Set(), stack = [...(blockedBy || [])];
     while (stack.length) {
       const current = stack.pop();
@@ -67,13 +63,11 @@ export class LocalTasks {
       stack.push(...(this.store.get('task', current)?.blockedBy || []));
     }
   }
-  // A removed step reads as none, a renamed one keeps its place (steps carry a stable id); this never guesses.
   taskStep(task, steps = []) {
     const id = String(task?.step || ''), index = steps.findIndex(step => step.id === id);
     if (!id || index < 0) return { id: '', name: '', index: -1, total: steps.length, round: 0, found: false };
     return { id, name: steps[index].name, index, total: steps.length, round: Number(task?.stepRound) || 1, found: true };
   }
-  // Re-entering a step (a rejected review back to Build) bumps its round; '' or an unknown id becomes none, never a guess.
   moveStep(id, to, { by = 'agent run', steps = null } = {}) {
     const task = this.get(id);
     let target = String(to || '');
@@ -87,9 +81,7 @@ export class LocalTasks {
     this.store.put('task', task.id, updated);
     return updated;
   }
-  // A new assignee set any way but a line move clears laneRank, so an old order never overrides a new owner.
   laneOf(task) { return String(task?.assignee || ''); }
-  // A task never sits before an open task it waits on in its line: it drops in just after that blocker.
   orderLane(tasks) {
     const rank = task => Number.isFinite(task?.laneRank) ? task.laneRank : Number.POSITIVE_INFINITY;
     const pr = task => PRIORITIES.indexOf(task?.priority || 'normal');
@@ -99,7 +91,7 @@ export class LocalTasks {
     const here = new Set(sorted.map(task => task.id)), placed = new Set(), ordered = [];
     while (sorted.length) {
       const ready = sorted.findIndex(task => (task.blockedBy || []).every(id => !here.has(id) || placed.has(id)));
-      const [next] = sorted.splice(ready < 0 ? 0 : ready, 1); // < 0 only for a loop, which checkLinks refuses
+      const [next] = sorted.splice(ready < 0 ? 0 : ready, 1);
       ordered.push(next); placed.add(next.id);
     }
     return ordered;
@@ -108,18 +100,14 @@ export class LocalTasks {
     const id = String(agentId || ''); if (!id) return [];
     return this.orderLane(this.all().filter(task => !['done', 'backlog'].includes(task.status) && this.laneOf(task) === id));
   }
-  // Backlog, Blocked and In review are not takeable, and the line goes on past them.
   takeable(task) {
-    // A team handoff's board entry is started by the handoff itself (team.js), never picked from the line.
     if (!task || task.handoff || !['todo', 'in_progress'].includes(task.status)) return false;
-    // A task a Shadow Clone holds is being worked on: the agent skips it and takes the next free one.
     if (this.cloneHolder(task)) return false;
     return !this.openBlockers(task).length;
   }
   cloneHolder(task) { return task?.id ? this.store.list('specialist').find(agent => agent.shadowOf && agent.shadowTask === task.id) || null : null; }
   firstInLane(agentId) { return this.laneList(agentId).find(task => this.takeable(task)) || null; }
   openBlockers(task) { return (task.blockedBy || []).map(id => this.store.get('task', id)).filter(blocker => blocker && blocker.status !== 'done'); }
-  // A mark with no recorded giver predates givers and counts as the person's.
   validGiver(task, giver) {
     if (giver === undefined) return true;
     const owner = this.laneOf(task);
@@ -127,7 +115,6 @@ export class LocalTasks {
   }
   handedTo(agentId, task) {
     if (!agentId) return false;
-    // A Shadow Clone made for this task holds it: a clone is only ever given its one task.
     if (this.cloneOn(agentId, task)) return true;
     const work = task.chatWork, room = task.roomWork;
     if (work?.agentId === agentId && !work.pickedAt && work.givenBy !== agentId && this.validGiver(task, work.givenBy)) return true;
@@ -137,7 +124,6 @@ export class LocalTasks {
   }
   cloneOn(agentId, task) { const agent = agentId && this.store.get('specialist', agentId); return Boolean(agent?.shadowOf && task?.id && agent.shadowTask === task.id); }
   gaveHandoff(agentId, task) { return Boolean(agentId) && this.giverOf(task).id === agentId && this.laneOf(task) !== agentId; }
-  // A handoff to anyone else is no giver: otherwise an agent could unlock a task in another agent's line for a friend.
   giverOf(task) {
     if (!task) return { id: '', kind: '', at: '' };
     if (task.giver) return { id: task.giver, kind: task.giverKind || 'line', at: task.giverAt || '' };
@@ -149,11 +135,9 @@ export class LocalTasks {
     if (owner && given && task.chatWork.agentId === owner && !['person', owner].includes(given)) return { id: given, kind: 'handoff', at: String(task.chatWork.givenAt || task.chatWork.at || '') };
     return { id: '', kind: '', at: '' };
   }
-  // Kept across owner changes; In review counts too, since older tasks have no other start mark.
   everStarted(task) { return Boolean(task?.startedAt) || Boolean((task?.takenBy || []).length) || task?.status === 'in_review'; }
   startedBy(agentId, task) {
     if (!agentId) return false;
-    // A running team job is a start too: the bot never called desk_take_task, so its card could not reach In review or Done.
     const working = this.store.list('team-task').some(item => item.deskTaskId === task.id && item.workerId === agentId && item.state === 'working') || this.cloneOn(agentId, task);
     const took = working || (task.takenBy || []).includes(agentId) || (task.chatWork?.agentId === agentId && Boolean(task.chatWork.pickedAt));
     return took && (this.laneOf(task) === agentId || this.handedTo(agentId, task));
@@ -209,7 +193,6 @@ export class LocalTasks {
       this.store.put('task', task.id, patch);
     });
   }
-  // With addToEnd, a task that another task in the line waits on goes just before that task.
   planPlace(id, agentId, position, { beforeWaiting = false } = {}) {
     const task = this.get(id);
     if (task.status === 'done') throw new Error(`#${task.taskNumber} is done; a finished task is not moved.`);
@@ -233,7 +216,6 @@ export class LocalTasks {
     this.resequence(lane, ordered, { moved: task.id, by, action: from && from !== lane ? `moved from ${from}'s line` : action, from, note, patch: { ...scheduled, ...patch } });
     return this.get(id);
   }
-  // Just after the last task the agent is really on, so a "do next" never cuts live work.
   nextPosition(lane, except = '') { const ordered = this.laneList(lane).filter(item => item.id !== except); return ordered.findLastIndex(item => item.status === 'in_progress') + 2; }
   putNext(id, { by = 'a manager', note = '' } = {}) {
     const task = this.get(id), lane = this.laneOf(task);
@@ -262,7 +244,6 @@ export class LocalTasks {
       playbook: pick('playbook', value => ['bug', 'feature', 'task'].includes(String(value)) ? String(value) : '') ?? '',
     };
   }
-  // The number comes from the cloud so two computers adding at once get different ones; a duplicate is settled later (settle).
   async number(id) {
     const floor = this.nextNumber(), cloud = this.store.cloud;
     if (!cloud?.ready || !cloud.claimNumber) return floor;
@@ -312,7 +293,6 @@ export class LocalTasks {
     for (const other of this.all().filter(item => item.blockedBy?.includes(task.id))) this.store.put('task', other.id, { ...other, blockedBy: other.blockedBy.filter(blocker => blocker !== task.id) });
     this.store.delete('task', task.id); return { removed: true };
   }
-  // Two tasks with one number: the cloud's holder (else the older) keeps it; only the computer that made the later one renumbers it.
   async settle() {
     if (this.settling) return this.settling;
     this.settling = (async () => {
@@ -320,7 +300,6 @@ export class LocalTasks {
       for (const task of this.all()) groups.set(task.taskNumber, [...(groups.get(task.taskNumber) || []), task]);
       const twice = [...groups.values()].filter(group => group.length > 1);
       const cloud = this.store.cloud;
-      // Numbers go to the cloud once each per start, so it also knows numbers given out without it.
       const claimed = this.claimed ||= new Set(), mine = this.all().filter(task => task.node === this.store.nodeId && !claimed.has(`${task.id} ${task.taskNumber}`));
       if (cloud?.ready && cloud.claimTaken && mine.length) await cloud.claimTaken('task', mine.map(task => ({ number: Number(String(task.taskNumber).replace(/^L/, '')) || 0, id: task.id })).filter(item => item.number))
         .then(() => { for (const task of mine) claimed.add(`${task.id} ${task.taskNumber}`); }, () => {});

@@ -1,7 +1,6 @@
 import path from 'node:path';
 import os from 'node:os';
 
-// Copyable setup instructions for another AI. Credentials are never embedded; remote setups use a placeholder.
 const quote = value => `"${String(value).replaceAll('"', '\\"')}"`;
 export function setupPrompt({ target = 'local', root, dataDirectory, mcpUrl, profiles = {}, node = process.execPath } = {}) {
   const proxy = path.join(root, 'src', 'stdio.js');

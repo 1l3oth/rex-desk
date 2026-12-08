@@ -27,7 +27,6 @@ export function runNative(program, args, input = Buffer.alloc(0), { timeout = 20
   });
 }
 
-// Same call older versions made through PowerShell, so keys sealed the old way open.
 export function createDpapi({ program = nativeProgram(), run = runNative } = {}) {
   if (!program) return null;
   return { seal: data => run(program, ['--rex-seal'], data), unseal: data => run(program, ['--rex-unseal'], data) };

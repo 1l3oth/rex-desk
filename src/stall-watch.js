@@ -1,4 +1,3 @@
-// A blocked server thread (large read on a slow disk) turns the window black; a watcher thread logs what the server was doing.
 import { Worker } from 'node:worker_threads';
 import { appendFileSync } from 'node:fs';
 
@@ -12,15 +11,13 @@ export function doing(text) {
   label.fill(0); label.set(bytes.subarray(0, 511)); began[0] = Date.now();
 }
 
-// Cleared after the step so a later freeze is never blamed on one that ended; over 0.5 s is logged with name and time.
 export function step(name, run) {
   doing(name); const start = performance.now();
   try { return run(); } finally {
     const ms = Math.round(performance.now() - start); doing('');
-    if (ms > SLOW_STEP_MS && slowLog) { try { appendFileSync(slowLog, `${new Date().toISOString()} Slow step: ${name} took ${ms} ms\n`); } catch { /* the log is best effort */ } }
+    if (ms > SLOW_STEP_MS && slowLog) { try { appendFileSync(slowLog, `${new Date().toISOString()} Slow step: ${name} took ${ms} ms\n`); } catch {} }
   }
 }
-// An awaited step (a network read): while it waits the server is free, so a freeze then is some other unmarked work, said so.
 export async function waitStep(name, run) {
   doing(`${name} (waiting; the server is free, so a freeze now is unmarked work)`);
   try { return await run(); } finally { doing(''); }

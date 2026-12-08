@@ -6,7 +6,6 @@ import path from 'node:path';
 import net from 'node:net';
 import os from 'node:os';
 
-// Audio never leaves the computer; each model's server starts on the first command and stops after five quiet minutes.
 export const engineRelease = 'b12189';
 export const voiceLanguages = { km: 'Khmer', en: 'English', ko: 'Korean' };
 const engineAsset = (platform = process.platform, arch = process.arch) =>
@@ -21,7 +20,6 @@ export const voiceThreads = (logical = os.cpus().length || 1) => Math.max(logica
 // Qwen3-ASR writes "language Korean<asr_text>" before the words; only the words are wanted.
 export const cleanTranscript = text => String(text || '').replace(/^[\s\S]*?<asr_text>/, '').replace(/<\/?asr_text>/g, '').trim();
 
-// A free port each time: a fixed port can still be held by an engine that was killed, and then nothing answers.
 const freePort = () => new Promise((resolve, reject) => { const probe = net.createServer(); probe.unref(); probe.on('error', reject); probe.listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => resolve(port)); }); });
 const systemTar = () => process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
 function findFile(directory, name) {
@@ -33,7 +31,6 @@ function findFile(directory, name) {
   return '';
 }
 
-// Five minutes let the model go between two messages, so the next press waited on a 1 GB load with no live words.
 export const VOICE_REST_MS = 30 * 60000;
 export class Voice {
   constructor(directory, { fetcher = fetch, platform = process.platform } = {}) {
@@ -86,10 +83,8 @@ export class Voice {
     if (running) { this.rest(key); return running.ready; }
     const executable = this.serverPath();
     if (!executable || !this.modelsReady(key)) return Promise.reject(new Error('Voice on this computer is not installed yet. Install it from the microphone menu → Voice.'));
-    // One model in memory at a time: each holds about 1 GB.
     for (const other of [...this.servers.keys()]) if (other !== key) this.stop(other);
     const entry = { child: null, url: '', log: '', since: Date.now(), up: false };
-    // The engine's own log (colour codes and all) goes to the server log only, never into a message for the person.
     const tail = lines => { const text = entry.log.replace(/\x1b\[[0-9;]*m/g, '').trim().split('\n').slice(-lines).join(' ').slice(-300); if (text) console.warn(`[voice] ${key}: ${text}`); };
     entry.ready = (async () => {
       const files = voiceModels[key], port = await freePort();
@@ -121,7 +116,6 @@ export class Voice {
   stop(key) { const entry = this.servers.get(key); if (!entry) return; clearTimeout(entry.idle); this.servers.delete(key); entry.stopped = true; entry.child?.kill(); }
   stopAll() { for (const key of [...this.servers.keys()]) this.stop(key); }
   prepare(language = 'en') { return this.server(modelFor(language)).then(() => true); }
-  // Past waitMs the answer is an error with starting set, so the server uses another engine while this one keeps loading.
   ready(key, waitMs) {
     const pending = this.server(key); if (!waitMs) return pending;
     let timer; const late = new Promise((resolve, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('The voice engine on this computer is still starting.'), { starting: true })), waitMs); timer.unref?.(); });
@@ -130,7 +124,6 @@ export class Voice {
   async transcribe(audio, language = 'en', { waitMs = 0 } = {}) {
     if (!voiceLanguages[language]) throw new Error('Voice understands Khmer (km), English (en), and Korean (ko).');
     if (!audio?.length) throw new Error('No sound was recorded.');
-    // If the Khmer model cannot start on this computer, the base model still tries, and the answer says so.
     let key = modelFor(language), fallback = '';
     let server = await this.ready(key, waitMs).catch(error => { if (key === 'base' || error.starting) throw error; fallback = error.message; return null; });
     if (!server) { key = 'base'; server = await this.ready(key, waitMs); }

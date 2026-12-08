@@ -3,7 +3,6 @@ import { createHash, createPublicKey, verify } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync, statfsSync } from 'node:fs';
 import os from 'node:os';
 
-// Free space an install needs on the temp drive: on a full drive the 0.0.15 install wrote an empty node.exe.
 const INSTALL_ROOM = 500 * 1024 * 1024;
 export const freeSpace = folder => { try { const disk = statfsSync(folder); return Number(disk.bavail) * Number(disk.bsize); } catch { return Infinity; } };
 export const driveOf = folder => { const resolved = path.resolve(String(folder || '.')); return /^[a-z]:/i.test(resolved) ? resolved.slice(0, 2).toUpperCase() : resolved; };
@@ -15,13 +14,11 @@ export function plainProblem(error, folder, free = freeSpace) {
 }
 import { spawn } from 'node:child_process';
 
-// Installers carry an Ed25519 signature; only the public keys below are trusted (the first sealed releases up to 0.2.1).
 const releaseKeys = ['MCowBQYDK2VwAyEAJmCa3mqqjlD4lVjyGWHafrS3Sye2kdJDtyPJ1WndQtw=', 'MCowBQYDK2VwAyEA6MpHcyNjV9KlhtbrEsVhnAh+xCmlLoOXY0bJduoeXjk=']
   .map(key => createPublicKey(`-----BEGIN PUBLIC KEY-----
 ${key}
 -----END PUBLIC KEY-----`));
 export const downloadsUrl = 'https://downloads.rexdesk.dev';
-// REX_UPDATE_CHANNEL=beta makes an installed app follow test releases; everyone else stays on stable.
 const manifestUrl = () => process.env.REX_UPDATE_MANIFEST || `${downloadsUrl}/${process.env.REX_UPDATE_CHANNEL || 'stable'}/latest.json`;
 
 export function newer(candidate, current) {
@@ -36,20 +33,17 @@ export function verifyInstaller(bytes, manifest, key = releaseKeys) {
 }
 
 // Keys are Node's platform and processor names, as in latest.json "platforms"; suffixes are lower case.
-// A Linux copy installed from the .deb has no entry: it lives in /usr and updates by installing the newer .deb.
 export const manualDownloads = { 'darwin-arm64': '.dmg', 'linux-x64': '.appimage' };
 // A Mac app run from a disk image or App Translocation cannot replace itself: it must be moved into Applications first.
 export const macAppNeedsMove = app => /^\/Volumes\//.test(String(app || '')) || /\/AppTranslocation\//.test(String(app || ''));
 export const updaters = { 'win32-x64': '-setup.exe', 'darwin-arm64': '.app.tar.gz', 'linux-x64': '.appimage' };
 export const appImageOf = (env = process.env) => String(env.APPIMAGE || '');
-// A Program Files copy came from the .msi (IT updates it): the per-user .exe installer must never run over it.
 export const fromMsi = (executable, env = process.env) => {
   const file = path.win32.resolve(String(executable || '')).toLowerCase();
   return [env.ProgramFiles, env.ProgramW6432, env['ProgramFiles(x86)']].filter(Boolean).some(folder => file.startsWith(path.win32.resolve(folder).toLowerCase() + path.win32.sep));
 };
 
 const quoted = value => `'${String(value).replaceAll("'", `'\\''`)}'`;
-// If anything fails the old app is put back and opened, so nobody is left without it.
 export function macInstallScript({ serverPid, archive, app, log }) {
   return `#!/bin/sh
 exec >${quoted(log)} 2>&1
@@ -65,7 +59,6 @@ open "$APP"
 `;
 }
 
-// If anything fails the old AppImage stays and is opened.
 export function appImageInstallScript({ serverPid, update, appImage, log }) {
   return `#!/bin/sh
 exec >${quoted(log)} 2>&1
@@ -87,17 +80,15 @@ export class Updates {
     this.state = { supported: Boolean(version && executable && updaters[platform]), current: version || '', stage: 'Beta', checkedAt: '', available: null, ready: false, error: '', installFailed: null };
     this.state.installFailed = this.lastInstall();
   }
-  // A started install still on an older version later did not take; only known causes are said, none guessed.
   lastInstall() {
     if (!this.state.supported) return null;
     const settingsFile = path.join(this.directory, 'install-update.json');
     let settings; try { settings = JSON.parse(readFileSync(settingsFile, 'utf8')); } catch { return null; }
     if (!settings?.version || !newer(settings.version, this.version)) { rmSync(settingsFile, { force: true }); return null; }
-    let log = ''; try { log = readFileSync(path.join(this.directory, 'install-update.log'), 'utf8'); } catch { /* never written */ }
+    let log = ''; try { log = readFileSync(path.join(this.directory, 'install-update.log'), 'utf8'); } catch {}
     const installer = String(settings.installer || ''), gone = !installer || !existsSync(installer);
     const helper = !this.platform.startsWith('win32'), mark = helper ? 'helper: stopped: ' : 'installer: stopped: ';
     const stopped = (log.match(new RegExp(`${mark}(.+)`, 'g')) || []).at(-1)?.slice(mark.length).trim() || '';
-    // The log is best effort, so a missing line proves nothing: "did not start" only when the launch error was written.
     const why = gone ? 'gone' : !helper && !stopped && /server: the installer did not start:/.test(log) ? 'not-started' : 'not-installed';
     const manual = helper && /^https:\/\//.test(String(settings.manual || '')) ? String(settings.manual) : '';
     const reason = why === 'gone' ? 'The downloaded installer is gone, so the update could not run. Check for updates to download it again.'
@@ -106,8 +97,7 @@ export class Updates {
     if (helper) return { version: String(settings.version), why: manual ? 'not-installed' : why, reason: stopped ? `The update stopped: ${stopped}` : 'The update did not install.', stopped, helper: this.platform.startsWith('darwin') ? 'mac' : 'linux', manual, installer: gone ? '' : installer, log: log.trim().split(/\r?\n/).slice(-6).join('\n') };
     return { version: String(settings.version), why, reason, stopped, installer: gone ? '' : installer, log: log.trim().split(/\r?\n/).slice(-6).join('\n') };
   }
-  // Written from this server so the log exists even when the installer never runs (antivirus stopped it once).
-  note(text) { try { mkdirSync(this.directory, { recursive: true }); appendFileSync(path.join(this.directory, 'install-update.log'), `${new Date().toISOString().slice(0, 19)} server: ${text}\r\n`); } catch { /* best effort */ } }
+  note(text) { try { mkdirSync(this.directory, { recursive: true }); appendFileSync(path.join(this.directory, 'install-update.log'), `${new Date().toISOString().slice(0, 19)} server: ${text}\r\n`); } catch {} }
   status() {
     const free = (this.freeSpace || freeSpace)(existsSync(this.directory) ? this.directory : path.dirname(this.directory));
     const disk = this.state.supported && free < INSTALL_ROOM ? `The ${driveOf(this.directory)} drive is almost full (${mb(free)} MB free). Rex Desk needs 500 MB to update. Free some space, then try again.` : '';
@@ -121,7 +111,6 @@ export class Updates {
       const headers = this.etag && this.state.checkedAt ? { 'If-None-Match': this.etag } : {};
       const response = await this.fetcher(manifestUrl(), { redirect: 'follow', signal: AbortSignal.timeout(20000), headers });
       if (response.status === 304) { Object.assign(this.state, { checkedAt: new Date().toISOString(), error: '' }); return this.status(); }
-      // Kept only once this answer is fully handled (a failed download must be tried again, not skipped as unchanged).
       const etag = response.headers?.get?.('etag') || ''; this.etag = '';
       if (response.status === 404) { Object.assign(this.state, { checkedAt: new Date().toISOString(), available: null, error: '' }); return this.status(); }
       if (!response.ok) throw new Error(`Update check failed (${response.status}).`);
@@ -143,7 +132,6 @@ export class Updates {
     const file = path.join(this.directory, `Rex-Desk-${String(version).replace(/[^0-9.]/g, '')}${updaters[this.platform]}`);
     if (this.file === file && this.state.ready) return;
     mkdirSync(this.directory, { recursive: true });
-    // Only the newest installer is kept: older ones took hundreds of MB on a nearly full drive.
     for (const name of readdirSync(this.directory)) if (/^Rex-Desk-.+-setup\.exe$|^Rex-Desk-.+\.app\.tar\.gz$|^Rex-Desk-.+\.appimage$/i.test(name) && path.join(this.directory, name) !== file) rmSync(path.join(this.directory, name), { force: true });
     let bytes = existsSync(file) ? readFileSync(file) : null;
     if (!bytes) {
@@ -165,7 +153,6 @@ export class Updates {
     try { writeFileSync(file, bytes); } catch (error) { rmSync(file, { force: true }); throw new Error(plainProblem(error, this.directory, this.freeSpace || freeSpace)); } this.file = file; this.state.ready = true;
   }
   // The installer is started detached by this server, never through a PowerShell/Task Scheduler helper (Kaspersky blocked it).
-  // One install at a time until this server ends: a second press would share the request files and start a second installer.
   async install() {
     if (this.installing) throw new Error('The update is already installing. Rex Desk restarts by itself when it is done.');
     this.installing = true;

@@ -77,7 +77,6 @@ export function seedFlowWorktree(repository, worktree, profileId) {
   if (!flow) return { files: [], profile: null };
   const profile = runtimeProfile(repository, profileId), seed = profile.seedPath || flow.seedPath;
   const copied = [];
-  // Copy only local JEX settings. Never share mutable files, build output, or node_modules between branches.
   for (const relative of ['src/WEB-INF/jex/config', 'src/WEB-INF/jex/license']) {
     const from = path.join(seed, relative), to = path.join(worktree, relative);
     const visit = (source, destination) => {

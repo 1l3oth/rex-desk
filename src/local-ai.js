@@ -56,7 +56,6 @@ export class LocalAi {
     const kept = this.store.get('models', 'local')?.items || [];
     this.store.put('models', 'local', { id: 'local', items: kept.filter(item => !item.id.startsWith(`local:${id}/`)) });
   }
-  // A model that cannot use tools cannot work as an agent, so it is listed but not offered.
   async serverModels(server) {
     const auth = server.apiKey ? { Authorization: `Bearer ${server.apiKey}` } : {};
     if (server.kind === 'ollama') {
@@ -74,7 +73,6 @@ export class LocalAi {
     const list = await getJson(`${server.url}/models`, { fetcher: this.fetcher, headers: auth });
     return (list.data || []).map(item => ({ name: String(item.id), size: 0, params: '', tools: true, context: 0 }));
   }
-  // A server that does not answer keeps its last known models, so an agent set to one is not reset.
   async status() {
     const previous = this.store.get('models', 'local')?.items || [];
     const servers = await Promise.all(this.servers().map(async server => {
@@ -181,7 +179,6 @@ export class LocalAi {
       ANTHROPIC_MODEL: model, ANTHROPIC_DEFAULT_OPUS_MODEL: model, ANTHROPIC_DEFAULT_SONNET_MODEL: model, ANTHROPIC_DEFAULT_HAIKU_MODEL: model,
       ANTHROPIC_SMALL_FAST_MODEL: model, CLAUDE_CODE_SUBAGENT_MODEL: model,
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_PROMPT_CACHING: '1',
-      // Local models answer slowly on an ordinary computer: wait for them instead of giving up after the usual minutes.
       API_TIMEOUT_MS: '3600000',
     } };
   }

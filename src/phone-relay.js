@@ -7,14 +7,12 @@ const PENDING_MS = 10 * 60000, MAX_PENDING = 5, MAX_BODY = 50 * 1024 * 1024, CHU
 const RETRY_MS = [2000, 5000, 15000, 30000, 60000];
 const REPLACED_MS = 30000, MAX_REPLACED = 3, STABLE_MS = 60000, REPLACED_SLOW_MS = 5 * 60000;
 const PING_MS = 20000, DEAD_MS = 70000, STALL_MS = 2000;
-// Headers that belong to one hop, or that only this desk may set on a relayed request.
 const HOP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'proxy-connection', 'te', 'trailer', 'content-length']);
 const OWN = /^x-rex-relay/i;
 const same = (left, right) => { const a = Buffer.from(String(left || '')), b = Buffer.from(String(right || '')); return a.length === b.length && a.length > 0 && timingSafeEqual(a, b); };
 const cleanId = value => String(value || '').replace(/[^\w.-]/g, '').slice(0, 80);
 const cleanName = value => String(value || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80) || 'A phone';
 const json = value => Buffer.from(JSON.stringify(value));
-// A phone id works like a key, so the desk keeps only its hash and screens see a short reference that cannot be sent back.
 const keyOf = id => createHash('sha256').update(`rex-phone:${id}`).digest('hex');
 const refOf = key => key.slice(0, 20);
 
@@ -27,7 +25,6 @@ export function relayProblem({ code, reason = '', error = '', opened = false } =
 export class PhoneRelay {
   constructor(desk, { url = RELAY_URL, socket = (target, token) => new WebSocket(target, { headers: { authorization: `Bearer ${token}` } }), port = () => desk.port } = {}) {
     this.desk = desk; this.url = url; this.makeSocket = socket; this.port = port;
-    // Only requests carrying this secret count as relayed. It never leaves this process.
     this.secret = randomBytes(24).toString('base64url');
     this.streams = new Map(); this.socket = null; this.state = 'off'; this.tries = 0; this.timer = null; this.publicUrl = ''; this.problem = null; this.account = ''; this.replacedTries = 0; this.timers = new Map();
   }
@@ -37,34 +34,27 @@ export class PhoneRelay {
 
   isRelayed(request) { return same(request.headers['x-rex-relay'], this.secret); }
   device(request) { return { id: cleanId(request.headers['x-rex-relay-device']), name: cleanName(decodeURIComponent(String(request.headers['x-rex-relay-name'] || ''))) }; }
-  // Both accounts come from the relay (WELCOME for the desk, the frame for the phone), never from the phone; its x-rex-relay-* headers are dropped.
   sameAccount(request) {
     const account = cleanId(request.headers['x-rex-relay-account']);
     return this.isRelayed(request) && Boolean(account) && account === this.account && !this.settings().askCode;
   }
-  // Name and account come from the relay's checked Bearer sign-in, never the caller; a phone id is random hex so it never reads as a desk.
   fromOwnDesk(request) {
     const account = cleanId(request.headers['x-rex-relay-account']);
     return this.isRelayed(request) && Boolean(account) && account === this.account && /^desk\.[\w-]+$/.test(cleanId(request.headers['x-rex-relay-device']));
   }
-  // The cookie id cannot be checked, so an approval also keeps the account seen then: another account needs a new code.
   approved(deviceId, account = '') {
     const key = deviceId ? keyOf(deviceId) : '', who = cleanId(account); if (!key || !who) return false;
     return this.settings().devices.some(item => item.key === key && Boolean(item.account) && item.account === who);
   }
-  // For the same account, trust rests on the relay's checked account alone, never on the phone's id.
   admit(request) {
     if (this.sameAccount(request)) return { ok: true };
     const phone = this.device(request), account = cleanId(request.headers['x-rex-relay-account']);
-    // Approvals are bound to an account, so a phone the relay names no account for can never be let in by a code.
     if (!phone.id || !account) return { ok: false, missing: true };
     if (this.approved(phone.id, account)) return { ok: true };
     return { ok: false, phone: { ...phone, account } };
   }
-  // The line stays up for sync with the switch off, so a phone request is refused here instead of closing the line.
   phonesOn() { return Boolean(this.settings().enabled); }
   setAskCode(on) { this.save({ askCode: Boolean(on) }); return this.view(); }
-  // The same id under another account gets its own code, never this one.
   pendingFor({ id, name, account = '' }) {
     const at = Date.now(), live = this.settings().pending.filter(item => item.until > at);
     const key = keyOf(id), who = cleanId(account); let item = live.find(entry => entry.key === key && (entry.account || '') === who);
@@ -83,7 +73,6 @@ export class PhoneRelay {
     return { approved: true };
   }
   deny(ref) { this.save({ pending: this.settings().pending.filter(entry => entry.ref !== ref) }); return { denied: true }; }
-  // A removed phone is cut off at once: its open requests (the live updates stay open) end too.
   forget(ref) {
     const gone = this.settings().devices.filter(entry => entry.ref === ref);
     this.save({ devices: this.settings().devices.filter(entry => entry.ref !== ref) });
@@ -92,19 +81,15 @@ export class PhoneRelay {
   }
   view() { const settings = this.settings(); return { enabled: Boolean(settings.enabled), askCode: Boolean(settings.askCode), state: this.state, problem: this.state === 'online' ? null : this.problem, url: this.publicUrl, devices: settings.devices.map(({ ref, name, at }) => ({ id: ref, name, at })), pending: this.pending() }; }
 
-  // The phone switch changes what HELLO says (phones or not), so an open line is dialled again; with sync still wanted it stays up.
   setEnabled(on) { this.save({ enabled: Boolean(on) }); this.stop(); if (this.wanted()) this.start(); return this.view(); }
-  // Wanted for phones and, for a paid account with cloud backup, to tell other computers at once instead of polling the cloud.
   syncWanted() { return Boolean(this.desk.store?.cloud?.ready); }
   wanted() { return this.phonesOn() || this.syncWanted(); }
-  // A "not paid" close stays closed until the switch or a new sign-in.
   ensure() {
     if (this.socket || this.timer || this.desk.closed || !this.wanted() || ['not-paid', 'replaced'].includes(this.state)) return;
     if (this.state === 'signed-out' && !this.desk.net?.token?.()) return;
     this.start();
   }
   get online() { return this.state === 'online' && this.socket?.readyState === 1; }
-  // Sealed with the account's own key before it gets here, so the relay only passes it on; false when the line is down.
   sync(payload) { if (!this.online) return false; this.send(RELAY_OP.SYNC, 0, Buffer.from(String(payload))); return true; }
   start() {
     if (this.socket || !this.wanted() || this.desk.closed) return;
@@ -121,28 +106,22 @@ export class PhoneRelay {
       try { this.onFrame(readRelayFrame(Buffer.from(event.data))); } catch (error) { this.store.event('', 'phone-relay-error', { message: error.message }); } });
     // 4001: a newer connection took over; 4002: plan has no relay; 4003: sign-in no longer good. Dialling again does not help.
     socket.addEventListener('close', event => { this.release(socket); if (this.socket !== socket) return; this.socket = null; this.account = ''; this.dropStreams(); this.failed({ code: event?.code, reason: event?.reason, error, opened }); const stay = STOP_CODES[event?.code]; this.state = stay || 'offline'; if (!stay) this.retry(); else if (event?.code === 4001) this.retryReplaced(); });
-    // The error itself is kept for the close that always follows it, which says what went wrong.
     socket.addEventListener('error', event => { error = String(event?.message || event?.error?.message || 'connection error'); });
   }
-  // When this desk's server froze, the relay's answers wait unread, so the late beat's stall after the last reply is added back before judging dead.
   keepAlive(socket) {
-    // Each socket owns its own timers, so an old socket closing late never stops the heartbeat of the one that replaced it.
     this.release(socket);
     let last = Date.now();
     const beat = setInterval(() => {
       if (this.socket !== socket) return this.release(socket);
       const now = Date.now(), late = now - last - PING_MS; last = now;
-      // Only the stall after the latest reply is credited, else the last-reply time would land in the future.
       if (late > STALL_MS) this.heard += Math.max(0, Math.min(late, now - this.heard));
       if (now - this.heard > DEAD_MS) { try { socket.close(); } catch {} return; }
-      // Text pings are free on an idle line; the old ping goes too until a relay answers one, for older relays.
       try { socket.send('ping'); } catch {}
       if (!this.timers.get(socket)?.textPong) this.send(RELAY_OP.PING, 0, json({ at: Date.now() }));
     }, PING_MS); beat.unref?.();
     this.timers.set(socket, { beat });
   }
   release(socket) { const own = this.timers.get(socket); if (!own) return; clearInterval(own.beat); clearTimeout(own.stable); this.timers.delete(socket); }
-  // The replaced budget returns only after STABLE_MS up, so two desks taking the line from each other cannot go on for ever.
   markStable(socket) {
     const own = this.timers.get(socket); if (!own) return; clearTimeout(own.stable);
     own.stable = setTimeout(() => { if (this.socket === socket) this.replacedTries = 0; }, STABLE_MS); own.stable.unref?.();
@@ -156,7 +135,6 @@ export class PhoneRelay {
     clearTimeout(this.timer); this.timer = null; const socket = this.socket; this.release(socket); this.socket = null; this.account = ''; this.dropStreams();
     try { socket?.close(); } catch {} this.state = 'off';
   }
-  // "replaced" is often this desk's own older link: a few quick redials, then one per REPLACED_SLOW_MS while the switch is on.
   retryReplaced() {
     if (!this.settings().enabled || this.desk.closed || this.timer) return;
     const wait = this.replacedTries < MAX_REPLACED ? REPLACED_MS : REPLACED_SLOW_MS;
@@ -178,7 +156,6 @@ export class PhoneRelay {
     if (op === RELAY_OP.REQ) return this.openStream(streamId, JSON.parse(payload.toString('utf8')));
     if (op === RELAY_OP.REQ_BODY) return this.bodyChunk(streamId, payload);
     if (op === RELAY_OP.ABORT) { this.streams.get(streamId)?.request?.destroy(); this.streams.delete(streamId); return; }
-    // The app's live updates use server-sent events over plain HTTP, so a WebSocket from the phone is refused.
     if (op === RELAY_OP.WS_OPEN) return this.send(RELAY_OP.WS_CLOSE, streamId, json({ code: 1003, reason: 'Not used by Rex Desk.' }));
   }
   dialUrl() {

@@ -10,12 +10,10 @@ import { findProjectLogo } from './project-logo.js';
 import { fileURLToPath } from 'node:url';
 export const SKILLS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills');
 const skillFile = name => path.join(SKILLS, name, 'SKILL.md');
-// The explainer page is rendered with the Node.js Rex Desk runs on: a computer may have no other.
 export const EXPLAIN_RENDER = `"${process.execPath}" "${path.join(SKILLS, 'rex-code-explainer', 'scripts', 'render.mjs')}"`;
 export const LOOP_EVERY = [15, 30, 60, 120, 240, 1440];
 const LOOP_DEFAULT = { on: true, every: 60, prompt: '', hours: { on: false, start: '08:00', end: '17:00', days: [1, 2, 3, 4, 5] } };
 const clock = (value, fallback) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || '')) ? String(value) : fallback;
-// Work hours: an end before the start runs past midnight.
 export const cleanHours = (hours = {}) => ({ on: Boolean(hours.on), start: clock(hours.start, '08:00'), end: clock(hours.end, '17:00'),
   days: [...new Set((Array.isArray(hours.days) ? hours.days : [1, 2, 3, 4, 5]).map(Number).filter(day => Number.isInteger(day) && day >= 0 && day <= 6))].sort() });
 const minutesOf = value => { const [hour, minute] = String(value).split(':').map(Number); return hour * 60 + minute; };
@@ -24,11 +22,9 @@ export function inHours(hours, date = new Date()) {
   const start = minutesOf(hours.start), end = minutesOf(hours.end), at = date.getHours() * 60 + date.getMinutes();
   if (start === end) return hours.days.includes(date.getDay());
   if (start < end) return hours.days.includes(date.getDay()) && at >= start && at < end;
-  // A night shift: the evening part belongs to today, the early-morning part to the day before.
   return at >= start ? hours.days.includes(date.getDay()) : at < end && hours.days.includes((date.getDay() + 6) % 7);
 }
 const cleanLoop = loop => ({ ...(loop.hours !== undefined ? { hours: cleanHours(loop.hours) } : {}), ...(loop.on !== undefined ? { on: Boolean(loop.on) } : {}), ...(loop.every !== undefined ? { every: LOOP_EVERY.includes(Number(loop.every)) ? Number(loop.every) : 60 } : {}), ...(loop.prompt !== undefined ? { prompt: String(loop.prompt || '').slice(0, 2000) } : {}) });
-// Kept short: it rides on every new chat.
 export const LEAN_RULE = 'Work lean: do only what was asked, no extra features. Prove a fix with a programmatic test and run only the tests it affects; no long manual click-through (one visual check at the end, only for a UI change). Keep the task status and step up to date. Report in 2 or 3 plain lines.';
 export const HANDOFF_RULE = 'Every task you hand to another agent states: the one goal, what done looks like (the test that proves it), what is out of scope, and a report back in 2 or 3 plain lines.';
 export const REPORT_RULE = `When the person reports a problem with Rex Desk or asks for a Rex Desk feature, or you hit a Rex Desk bug yourself, file it in Orbit with desk_report_to_orbit, in the format of the rex-report-to-orbit skill (${skillFile('rex-report-to-orbit')}). If Orbit is not connected, it tells you the steps to guide the person through, one at a time.`;
@@ -47,7 +43,6 @@ const now = () => new Date().toISOString();
 const slugOf = name => String(name).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 const atomic = (file, text) => { mkdirSync(path.dirname(file), { recursive: true }); const temporary = `${file}.${process.pid}.tmp`; writeFileSync(temporary, text); renameSync(temporary, file); };
 
-// The countdown stops early (10 min on the 1 h cache, 1 min on the 5 min one) so a message sent before it ends still finds it warm.
 export const warmFor = ttl => ttl >= 3600 ? ttl - 600 : Math.max(0, ttl - 60);
 const warmUntil = run => { const last = run?.lastTokens; if (!last?.at || !last.cacheTtl) return ''; const until = new Date(last.at).getTime() + warmFor(last.cacheTtl) * 1000; return until > Date.now() ? new Date(until).toISOString() : ''; };
 export class Specialists {
@@ -69,7 +64,6 @@ export class Specialists {
   list() { return this.store.list('specialist').filter(item => item.kind !== 'main').sort((left, right) => left.name.localeCompare(right.name) || Number(Boolean(left.shadowOf)) - Number(Boolean(right.shadowOf))); }
   ensureMain() {
     const existing = this.store.get('specialist', 'main');
-    // A record saved under the old name is renamed once.
     if (existing && existing.name === 'Main agent') { const renamed = { ...existing, name: 'Rex Agent', slug: 'rex' }; this.store.put('specialist', 'main', renamed); for (const run of this.store.list('run').filter(item => item.title === 'Main agent')) this.store.put('run', run.id, { ...run, title: 'Rex Agent' }); return renamed; }
     if (existing) return existing;
     const item = { id: 'main', kind: 'main', name: 'Rex Agent', slug: 'rex', projectSlug: 'all projects', projectPath: '', repositoryId: '', purpose: 'Knows every project and agent, and helps the person decide who does what.', rules: '', unsure: [], provider: this.store.config().provider, model: '', createdBy: 'Rex Desk', cloneOf: '', runId: '', roomSeen: {}, createdAt: now(), updatedAt: now() };
@@ -79,7 +73,6 @@ export class Specialists {
   cardFile(item) { return this.memory.file('agents', `${item.slug}.md`); }
 
   cleanEffort(value, provider = 'claude') { const text = String(value || '').trim().toLowerCase(); if (!text) return ''; if (!effortsFor(provider).includes(text)) throw new Error(`Choose ${effortsFor(provider).join(', ')} effort.`); return text; }
-  // An older hand-typed value ("Opus 5.5") is turned into the listed id, or dropped.
   cleanModel(value, { strict = false, provider = 'claude' } = {}) {
     const text = String(value || '').trim();
     if (!text) return '';
@@ -87,7 +80,6 @@ export class Specialists {
     if (list.some(item => item.id === text)) return text;
     if (list.some(item => item.id === id)) return id;
     const byName = list.find(item => item.label.toLowerCase() === text.toLowerCase()); if (byName) return byName.id;
-    // A full model id where the signed-in Claude Code lists the same model by short name is kept, not reset to the default.
     const full = /^claude-([a-z]+)-(\d+)-(\d+)$/.exec(text.toLowerCase());
     const sameModel = full && list.find(item => item.label.toLowerCase() === `${full[1]} ${full[2]}.${full[3]}`); if (sameModel) return sameModel.id;
     const word = text.toLowerCase(), family = /^[a-z]+$/.test(word) && list.find(item => item.id.toLowerCase().includes(word) || item.label.toLowerCase().includes(word));
@@ -100,11 +92,9 @@ export class Specialists {
     for (const agent of this.store.list('specialist')) {
       const model = this.cleanModel(agent.model, { provider: agent.provider }), fixed = model !== (agent.model || '') ? { ...agent, model } : agent;
       if (fixed !== agent) this.store.put('specialist', agent.id, fixed);
-      // The card's model wins over a chat made before it was set.
       this.syncRuns(fixed);
     }
   }
-  // A chat keeps its model unless it still follows the card (cardModel); a model picked in the chat (modelPicked) stays.
   syncRuns(agent) {
     const card = agent.model || '';
     for (const runId of [agent.runId, ...Object.values(agent.roomRuns || {})].filter(Boolean)) {
@@ -131,7 +121,6 @@ export class Specialists {
     if (!text) return '';
     const preset = /^a:(\d{1,3})$/.exec(text);
     if (preset && Number(preset[1]) < Specialists.AVATARS) return text;
-    // An SVG logo is shown through an image, where it cannot run anything.
     if (/^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(text) && text.length <= 82000) return text;
     throw new Error('Pick one of the avatars, or a PNG, JPEG or WebP picture under 60 KB.');
   }
@@ -147,7 +136,7 @@ export class Specialists {
     return `a:${Math.floor(Math.random() * Specialists.AVATARS)}`;
   }
   firstAvatar(projectPath, except = '') {
-    try { const logo = findProjectLogo(projectPath); if (logo) return this.cleanAvatar(logo.dataUrl); } catch { /* no usable logo */ }
+    try { const logo = findProjectLogo(projectPath); if (logo) return this.cleanAvatar(logo.dataUrl); } catch {}
     return this.nextAvatar(except);
   }
   ensureAvatars(nodeId = '') {
@@ -187,7 +176,6 @@ export class Specialists {
     if ((updated.profile || '') !== (item.profile || '') || updated.provider !== item.provider) void this.desk.accountChanged?.(updated.provider, id)?.catch?.(() => {});
     return updated;
   }
-  // Not part of update(): only the person (dashboard) or Rex Agent on their word sets the manager mark; Rex Agent is always one.
   setManager(id, on) {
     const item = this.get(id);
     if (item.kind === 'main') return item;
@@ -247,7 +235,6 @@ export class Specialists {
     if (active) return { state: 'replying', label: active.roomAgent ? 'Replying in a room…' : 'Replying…', runId: active.id };
     return { state: 'idle', label: 'Asleep', runId: personal?.id || sessions[0]?.id || '', warmUntil: warmUntil(personal || sessions[0]), warmTtl: warmFor((personal || sessions[0])?.lastTokens?.cacheTtl || 0) };
   }
-  // All writes go through this one process and are synchronous, so two clones saving at once never overwrite each other.
   learn(agentId, text, by = 'agent') {
     agentId = brainOf(this.store, agentId);
     if (agentId === 'main') this.ensureMain();
@@ -268,7 +255,6 @@ export class Specialists {
     const agent = agentId && this.store.get('specialist', brainOf(this.store, agentId)), lessons = agent?.lessons || [];
     return lessons.length ? `Lessons you learned from the person (follow them):\n${lessons.map(item => `- ${item.text}`).join('\n')}` : '';
   }
-  // The agent's own folder. It is named by id, so renaming the agent never loses its session.
   homeDirectory(agent) { return this.memory.file('agents', 'home', agent.id); }
   cleanSources(value) {
     const sources = this.store.config().sources;

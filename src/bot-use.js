@@ -1,13 +1,10 @@
-// One use per Telegram bot: its messages can have only one reader (personal or one agent's own bot).
 
 import { createHash } from 'node:crypto';
 
 const CONNECTIONS = { telegram: 'your personal Telegram bot' };
 
-// The number before ':' in a token is the bot's id, so a bot is known even when one side holds an older token of it.
 export const botIdOf = token => String(token || '').trim().split(':')[0];
 
-// Throws when another use holds this bot; mine is the use being set up, so it may save its own bot again.
 export function assertBotFree(store, botId, mine) {
   const refuse = words => { throw new Error(`That bot is already ${words}. Make a separate bot for this in @BotFather.`); };
   for (const link of store.list('connector')) {
@@ -36,30 +33,25 @@ export function botUses(store) {
   const agents = store.list('agentbot').sort((a, b) => String(a.id).localeCompare(String(b.id)));
   for (const item of agents) {
     const secret = store.get('secret', `agentbot:${item.id}`);
-    let token = ''; try { token = secret ? JSON.parse(store.decrypt(secret)).botToken || '' : ''; } catch { /* unreadable */ }
+    let token = ''; try { token = secret ? JSON.parse(store.decrypt(secret)).botToken || '' : ''; } catch {}
     const botId = String(item.botId || botIdOf(token)); if (!botId) continue;
     const use = { agentId: item.id };
-    // A missing or unreadable token cannot poll, so it never wins the bot.
     uses.push({ use, botId, paired: Boolean(token), lack: token ? '' : secret ? 'unreadable' : 'missing', failed: Boolean(token) && failed(store, use, token), reader: { kind: 'agent', name: item.id === 'main' ? 'Rex Agent' : store.get('specialist', item.id)?.name || '' } });
   }
   return uses;
 }
 const same = (left, right) => (left.connectorId || '') === (right.connectorId || '') && (left.agentId || '') === (right.agentId || '');
-// mine: { connectorId } or { agentId }. reads: true for the reader; otherwise readBy names it (null when none does).
 export function botReader(store, mine) {
   const uses = botUses(store), own = uses.find(item => same(item.use, mine));
   if (!own) return { reads: true, readBy: null };
   const able = uses.filter(item => item.botId === own.botId && item.paired);
   if (!own.paired && own.reader.kind === 'agent') return { reads: false, readBy: null, why: own.lack };
-  // A personal bot not paired yet never reads (TelegramBridge.link).
   if (!own.paired) return { reads: false, readBy: able.find(item => !item.failed)?.reader || null };
   const first = able.find(item => !item.failed) || able[0];
   if (!first) return { reads: false, readBy: null };
-  // A network error, a 409 or a 5xx never marks a token failed, so an outage never shows Not reading.
   const refused = own.failed && own.reader.kind === 'agent' ? { why: 'refused' } : {};
   return same(first.use, mine) ? { reads: true, readBy: null, ...refused } : { reads: false, readBy: first.reader, ...refused };
 }
-// 401 or 404 marks the token failed (the next use takes over), a good answer clears it; anything else changes nothing.
 export function noteBotAnswer(store, mine, token, error = null) {
   const code = Number(error?.code) || 0, key = useKey(mine);
   if (!error) { if (store.get('botfail', key)) store.delete('botfail', key); return; }
@@ -67,13 +59,11 @@ export function noteBotAnswer(store, mine, token, error = null) {
 }
 
 // A poll waits up to 45 s; a new reader must not ask while the old one still waits, or Telegram answers 409.
-// still: checked once this read holds the bot; when it says no, SKIPPED comes back and the caller looks again.
 const inFlight = new WeakMap();
 export const SKIPPED = Symbol('skipped');
 export async function readBot(store, botId, mine, abort, read, still = () => true) {
   let reads = inFlight.get(store); if (!reads) inFlight.set(store, reads = new Map());
   const key = String(botId);
-  // A stale waiter gives up before it cancels anyone: it must never end the poll of the use that owns the bot.
   for (let now = reads.get(key); now; now = reads.get(key)) {
     if (abort.signal.aborted || !still()) return SKIPPED;
     if (!same(now.use, mine)) now.abort.abort();
@@ -99,7 +89,6 @@ export function savedBot(store, connectorId) {
   return null;
 }
 
-// The bug report bot was removed: its saved token, groups and reports go too, so no setting of it is left.
 const BUG_BOT_KINDS = ['bugbot', 'bugreport', 'bugrate', 'bugpending', 'bugpick', 'bugmsg'];
 export function dropBugBot(store) {
   for (const link of store.list('connector').filter(item => item.connectorId === 'telegram-bugs')) {

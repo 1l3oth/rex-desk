@@ -6,7 +6,6 @@ export const MODELS = [
   { id: 'claude-fable-5-1', label: 'Fable 5.1' },
 ];
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-// Auto is what new agents start with; dontAsk is not offered.
 export const MODES = [
   { id: 'bypassPermissions', label: 'Dangerous' },
   { id: 'manual', label: 'Manual' },
@@ -26,7 +25,6 @@ export const GEMINI_MODES = [
   { id: 'plan', label: 'Plan', hint: 'Plans carefully before it does anything' },
 ];
 export const GEMINI_EFFORTS = ['low', 'medium', 'high', 'xhigh'];
-// The ids are Rex Desk shared ones so a chat keeps its pick; codexPermissions maps them.
 export const CODEX_MODES = [
   { id: 'manual', label: 'Workspace', hint: 'Edits files in its folder; asks you before going online or outside it' },
   { id: 'auto', label: 'Auto-review', hint: 'Like Workspace, but a Codex reviewer approves safe requests instead of asking you' },

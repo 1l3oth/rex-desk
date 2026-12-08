@@ -4,13 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 
 export const WAITING_TEXT = 'Waiting for a free test browser';
-// REXDESK_ (not REX_) names: the test setup clears every REX_ setting the live app hands an agent.
 export const turnsFolder = (env = process.env) => env.REXDESK_BROWSER_TURNS_DIR || path.join(os.homedir(), '.rexdesk', 'browser-turns');
 export const turnSlots = (env = process.env) => Math.max(1, Number.parseInt(env.REXDESK_BROWSER_SLOTS, 10) || 1);
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
-// Every browser of one holder shares its slot, so a second browser of a test file never waits on itself.
 const held = new Map();
 const inside = new AsyncLocalStorage();
 let cleanupArmed = false;
@@ -20,14 +18,12 @@ function armCleanup() {
   process.once('exit', () => { for (const entry of held.values()) if (entry.file) try { unlinkSync(entry.file); } catch { /* gone */ } });
 }
 
-// A slot file still being written (empty for a moment) counts as taken.
 function freeIfStale(file) {
   let text;
   try { text = readFileSync(file, 'utf8'); } catch { return; }
   let owner = null; try { owner = JSON.parse(text); } catch { /* being written */ }
   const stale = owner ? !alive(owner.pid) : (() => { try { return Date.now() - statSync(file).mtimeMs > 10000; } catch { return false; } })();
   if (!stale) return;
-  // Read again right before removing it, so a slot another process just took over is never removed.
   try { if (readFileSync(file, 'utf8') === text) unlinkSync(file); } catch { /* someone else took it back first */ }
 }
 
@@ -59,7 +55,6 @@ const forget = entry => { for (const [key, value] of held) if (value === entry) 
 export async function takeTurn(holder = `pid-${process.pid}`, options = {}) {
   const settings = { folder: turnsFolder(), slots: turnSlots(), pollMs: 250, maxWaitMs: 0, label: holder, ...options };
   armCleanup();
-  // A process holding its whole-process slot shares it with every browser it starts, or a nested browser waits on itself forever.
   let entry = held.get(holder) || held.get(`pid-${process.pid}`);
   if (entry && !held.has(holder)) held.set(holder, entry);
   if (!entry) { entry = { count: 0 }; entry.ready = claim(holder, settings).then(file => (entry.file = file)); held.set(holder, entry); }
@@ -75,7 +70,6 @@ export async function takeTurn(holder = `pid-${process.pid}`, options = {}) {
   };
 }
 
-// A start nested inside another one (a wrapped launch called from an already waiting caller) does not wait twice.
 export async function inTurn(start, { holder, ...options } = {}) {
   if (inside.getStore()) return start();
   const release = await takeTurn(holder, options);
