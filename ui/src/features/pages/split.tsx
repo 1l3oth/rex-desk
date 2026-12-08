@@ -42,7 +42,7 @@ function AddChat({ snap, panes, add }: { snap: Snap; panes: Pane[]; add: (pane: 
           {item.state ? <WithDot dot={item.state.dot}><Av name={item.label} agent={item.agent || null} size="sm" /></WithDot> : null}
           <span className="sp-ct"><b>{item.label}</b><small>{item.state ? <><span className={`sp-st ${item.state.dot}`}>{item.state.word}</span> · </> : null}{item.hint}</small></span>
         </button></li>
-      ))}</ul>
+      ))}{free.length ? null : <li className="muted">{t`Every chat is already open.`}</li>}</ul>
     </div>
   );
 }
