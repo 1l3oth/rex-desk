@@ -899,7 +899,7 @@ body.ptt::after{content:"Listening… let go of Space to stop";position:fixed;le
 .si-card input:focus{border-color:var(--accent);outline:0;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
 .si-brand{display:flex;align-items:center;gap:10px;margin-bottom:14px}.si-brand h1{margin:0;font-size:18px}
 .si-tabs{display:flex;gap:4px;padding:3px;margin-bottom:14px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
-.si-tabs button{flex:1;border:0;background:none;border-radius:8px;padding:6px 4px;font-size:12.5px;color:var(--muted)}.si-tabs button.on{background:var(--panel);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.si-tabs button{flex:1;white-space:nowrap;border:0;background:none;border-radius:8px;padding:6px 4px;font-size:12.5px;color:var(--muted)}.si-tabs button.on{background:var(--panel);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
 .si-known{display:grid;gap:6px}
 .si-account{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--raised);text-align:left}.si-account:hover{border-color:var(--accent)}
 .si-account span:last-child{display:flex;flex-direction:column}.si-account small{color:var(--muted);font-size:12px}
