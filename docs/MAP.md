@@ -15,7 +15,7 @@ Find the job in the first table, open that file, and search for the name given. 
 | Task fields, numbers, or lane order | `src/local-tasks.js`; checks in `src/task-order.js` `orderPlan` |
 | Clone limits, folders, or merge back | `src/shadow-clone.js` `ShadowClones` |
 | The message box | `ui/src/components/chat/composer.tsx` |
-| How a message looks | `ui/src/parts/markdown.ts` for text, `ui/src/parts/activity.ts` for steps, `public/chat.css` for style |
+| How a message looks | `ui/src/parts/markdown.ts` for text, `ui/src/components/chat/activity.tsx` for steps, `public/chat.css` for style |
 | A Settings page | `ui/src/features/settings/dialog.tsx` (frame, autosave) and one `tab-*.tsx` file per tab |
 | Needs you | `ui/src/components/tasks/inbox.tsx`; questions start in `src/coordinator.js` `ask`, `answer` |
 | Tasks pages in the new look | `ui/src/components/tasks/`: `list.tsx` List, `lanes.tsx` Lanes and Tree, `task.tsx` task page; data in `ui/src/lib/tasks.ts`, edits in `ui/src/lib/task-actions.ts` |
@@ -212,18 +212,15 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 ### Page and chat
 
 - `ui/src/parts/markdown.ts`: message text
-- `ui/src/parts/activity.ts`: agent steps and file changes
+- `ui/src/components/chat/activity.tsx`: agent steps, file changes and the terminal
 - `ui/src/parts/copy.ts`: copy button under a reply
 - `ui/src/parts/media.ts`: media, files, and links of a chat
 - `ui/src/parts/pins.ts`: pins
-- `ui/src/parts/work.ts`: finished report line
-- `ui/src/parts/subagents.ts`: sub-agent cards
-- `ui/src/parts/worktrees.ts`: worktree cards and tab
+- `ui/src/components/chat/sidebits.tsx`: side tabs, Team tab, sub-agent cards, finished report line, grey loading rows
+- `ui/src/features/pages/worktrees.tsx`: worktree cards and tab
 - `ui/src/parts/shadow.ts`: clones
 - `ui/src/parts/split.ts`: chats side by side
 - `ui/src/parts/groups.ts`: sidebar folders
-- `ui/src/parts/sidetabs.ts`: icon tabs on the right
-- `ui/src/parts/rooms.ts`: group chats and the task pages (classic look)
 - `ui/src/parts/lanes.ts`: Tasks: Lanes and Tree (classic look)
 - `ui/src/parts/playbook.ts`: playbook step row
 - `ui/src/parts/notices.ts`: notifications
@@ -281,7 +278,6 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/parts/pick.ts`: the app's own dropdown
 - `public/confirm.js`: the app's own "Are you sure?"
 - `public/layers.js`: which popup is on top
-- `ui/src/parts/skeleton.ts`: grey loading rows
 - `public/boot-watch.js`: notice when the page fails to load
 - `public/theme.js`: theme and text size
 - `public/see-through.js`: see-through window
