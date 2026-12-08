@@ -36,6 +36,22 @@ test('the new look opens at /next, and at / only once Settings turns it on; ?cla
   } finally { await app.close(); }
 });
 
+test('signed out with accounts on, the classic pages still open (no desk yet to read the switch from)', async () => {
+  const root = temporary('new-look-signed-out'), saved = { data: process.env.REX_DATA_DIR, memory: process.env.REX_DESK_MEMORY };
+  process.env.REX_DATA_DIR = root; process.env.REX_DESK_MEMORY = path.join(root, 'memory');
+  let app;
+  try { app = await createApp({ port: 0, requireAccount: false, runnerFactory: () => ({ async start() {}, async interrupt() {}, close() {} }) }); }
+  finally { for (const [key, name] of [['data', 'REX_DATA_DIR'], ['memory', 'REX_DESK_MEMORY']]) { if (saved[key] === undefined) delete process.env[name]; else process.env[name] = saved[key]; } }
+  try {
+    for (const address of ['/', '/signin']) {
+      const answer = await fetch(app.address + address);
+      assert.equal(answer.status, 200, address);
+      assert.match(await answer.text(), /<script/, address);
+    }
+    assert.equal((await fetch(app.address + '/next')).status, 200);
+  } finally { await app.close(); }
+});
+
 test('only hashed new-look files are served from /app/assets, cached for good', async () => {
   const app = await createApp({ dataDirectory: temporary('new-look-assets'), port: 0 });
   try {

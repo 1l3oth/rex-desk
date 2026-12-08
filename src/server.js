@@ -1504,7 +1504,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (/^\/connectors\/(?:color\/)?[a-z0-9-]+\.(?:svg|png|json)$/.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'public, max-age=86400' });
       if (NEW_LOOK_ASSET.test(url.pathname) && existsSync(path.join(root, 'public', url.pathname.slice(1)))) return serveFile(request, response, path.join(root, 'public', url.pathname.slice(1)), { cache: 'public, max-age=31536000, immutable' });
       // /next always opens the new look; / and /signin open it when Settings turned it on, unless ?classic asks for the classic page.
-      if (url.pathname === '/next' || (['/', '/signin'].includes(url.pathname) && store.config().newLook === true && !url.searchParams.has('classic'))) {
+      if (url.pathname === '/next' || (['/', '/signin'].includes(url.pathname) && store?.config().newLook === true && !url.searchParams.has('classic'))) {
         const index = path.join(root, 'public', 'app', 'index.html');
         if (existsSync(index)) {
           let fresh = false;
