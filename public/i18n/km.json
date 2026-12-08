@@ -3293,11 +3293,10 @@
  "Several agents talk it through with you": "ភ្នាក់ងារច្រើនពិភាក្សាជាមួយអ្នក",
  "Manage agents": "គ្រប់គ្រងភ្នាក់ងារ",
  "All group chats": "ការជជែកជាក្រុមទាំងអស់",
- "Chat options": "ជម្រើសការជជែក",
- "About, terminal, shared files, pins": "អំពី ទែមីណាល់ ឯកសារចែករំលែក ខ្ទាស់",
  "Search (Ctrl K)": "ស្វែងរក (Ctrl K)",
  "New": "ថ្មី",
- "No group chats yet.": "មិនទាន់មានការជជែកជាក្រុមនៅឡើយ។",
  "Now following your computer": "កំពុងតាមកុំព្យូទ័ររបស់អ្នក",
- "Agent options": "ជម្រើសភ្នាក់ងារ"
+ "Show or hide the details": "បង្ហាញ ឬលាក់ព័ត៌មានលម្អិត",
+ "A clone working on its own task": "ក្លូនមួយកំពុងធ្វើកិច្ចការរបស់ខ្លួន",
+ "Tasks: {0} being worked on": "កិច្ចការ៖ {0} កំពុងធ្វើ"
 }

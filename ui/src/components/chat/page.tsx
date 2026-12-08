@@ -20,7 +20,7 @@ import { PinFloat, pinChatKey } from './pins';
 import { SetupChecklist, showSetup } from './setup';
 import { SidePanel, savedTab, type SideTab } from './side';
 import { Viewer } from './viewer';
-import { VoiceMode, openVoiceSettings, useReadAloud, useSpeakLive, useVoiceMode } from './voice';
+import { ReadAloudButton, VoiceMode, VoiceModeButton, openVoiceSettings, useReadAloud, useSpeakLive, useVoiceMode } from './voice';
 import { MoreMenu } from '../menu';
 
 const SIDE_KEY = 'rex-chat-side';
@@ -170,14 +170,14 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
           <p className="muted">{live ? t('Working…') : run.state === 'waiting' ? t('Waiting for you') : agent?.status?.label ? t(agent.status.label) : provider(run.provider)}</p>
         </div>
         <div className="chat-actions">
-          <MoreMenu label={t('Chat options')} items={[
-            { label: t('Talk'), hint: t('Voice mode: talk with this agent'), on: voiceMode.on, run: () => voiceMode.toggle() },
-            { label: t('Read replies aloud'), on: reads.on, run: reads.toggle },
-            { label: t('Details'), hint: t('About, terminal, shared files, pins'), on: side, run: () => toggleSide(!side) },
-            'line',
-            ...(!run.external && !run.inApp ? [{ label: t('Hand off'), hint: t('The agent starts fresh and reads a summary of this chat.'), run: handoff }] : []),
+          <ReadAloudButton on={reads.on} onClick={reads.toggle} />
+          <VoiceModeButton on={voiceMode.on} onClick={() => voiceMode.toggle()} />
+          <MoreMenu label={t('More')} items={[
+            ...(!run.external && !run.inApp ? [{ label: t('Hand off to a new chat'), hint: t('The agent starts fresh and reads a summary of this chat.'), run: handoff }] : []),
             { label: t('Voice engine and language'), run: () => openVoiceSettings() },
           ]} />
+          {agent && agent.kind !== 'main' ? <button type="button" className="btn small quiet icon head-btn" onClick={() => void go({ to: '/$section', params: { section: 'rooms' } })} title={t('Add agents: start a meeting with this agent and others')} aria-label={t('Add agents')}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M19 8v6M22 11h-6" /></svg></button> : null}
+          <button type="button" className="btn small quiet icon head-btn" aria-pressed={side} onClick={() => toggleSide(!side)} title={t('Show or hide the details')} aria-label={t('Details')}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M15 4v16" /></svg></button>
           {live ? null : run.state === 'waiting' ? <button type="button" className="btn small danger" onClick={() => void stop()}>{t('Stop')}</button>
             : !FINISHED.includes(run.state) && !agent ? <button type="button" className="btn small danger" onClick={() => void stop()} title={t('This run is not working. Close it so the task can get a new run.')}>{t('Close run')}</button> : null}
         </div>

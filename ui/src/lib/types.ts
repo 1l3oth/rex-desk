@@ -52,6 +52,9 @@ export type Snapshot = {
   rooms?: Room[];
   messages?: RoomMessage[];
   notices?: { unread?: number; byKey?: Record<string, number> };
+  database?: { account?: { name?: string; email?: string; image?: string }; space?: { paid?: boolean } };
+  update?: { current?: string; ready?: boolean; available?: boolean };
+  taskCounts?: { open?: number; waiting?: number; done?: number };
   tasks?: { id: string; title: string; status?: string; taskNumber?: string; externalId?: string }[];
   interactions?: Interaction[];
   account?: { email?: string; role?: string };

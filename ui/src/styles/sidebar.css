@@ -65,12 +65,46 @@
 .sb-more .more-btn { width: 24px; height: 24px; opacity: 0; }
 .sb-sec:hover .sb-more .more-btn, .sb-more .more-btn.open, .sb-more .more-btn:focus-visible { opacity: 1; }
 .sb-more .more-btn svg { width: 15px; height: 15px; }
-/* Pages and tools are one row of icons with tooltips: the space goes to the agents. */
-.sb-places { display: flex; align-items: center; gap: 2px; padding: 2px 0 var(--space-2); border-bottom: 1px solid var(--line); flex: none; }
-.sb-place { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius); color: var(--ink-3); text-decoration: none; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
-.sb-place svg { width: 18px; height: 18px; }
-.sb-place:hover { background: var(--surface-hover); color: var(--ink); }
-.sb-place[data-status='active'] { background: var(--surface-hover); color: var(--ink); }
-.sb-place.out::after { content: '↗'; position: absolute; right: 1px; bottom: 0; font-size: 8px; line-height: 1; color: var(--ink-3); }
-.sb-dotcount { position: absolute; top: 1px; right: 0; min-width: 15px; height: 15px; padding: 0 4px; border-radius: var(--radius-full); background: var(--warn); color: #fff; font-size: 9.5px; font-weight: 700; line-height: 15px; text-align: center; }
-.sb-grow { flex: 1; }
+/* Places (top) and tools (bottom): rows of small icons with tooltips, the space goes to the agents. */
+.sb-places, .sb-tools { display: flex; align-items: center; gap: 2px; flex: none; }
+.sb-places { padding: 0 var(--space-1) var(--space-2); border-bottom: 1px solid var(--line); }
+.sb-tools { padding: var(--space-2) var(--space-1) var(--space-1); border-top: 1px solid var(--line); }
+.sb-tool { position: relative; display: grid; place-items: center; width: 34px; height: 32px; border-radius: var(--radius); color: var(--ink-3); text-decoration: none; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
+.sb-tool:hover, .sb-tool.on, .sb-tool[data-status='active'] { background: var(--surface-hover); color: var(--ink); }
+.sb-count-dot { position: absolute; top: 1px; right: 1px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: var(--radius-full); background: var(--accent); color: #fff; font-size: 9.5px; font-weight: 700; line-height: 15px; text-align: center; }
+.sb-count-dot.warn { background: var(--warn); }
+.sb-icon { position: relative; text-decoration: none; }
+.sb-icon .sb-count-dot { top: 0; right: -2px; }
+.out::after { content: '↗'; position: absolute; right: 2px; bottom: 1px; font-size: 8px; line-height: 1; color: var(--ink-3); opacity: 0.8; }
+.sb-mini { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-3); cursor: pointer; }
+.sb-mini:hover, .sb-mini.on { background: var(--surface-hover); color: var(--ink); }
+.sb-filter { display: flex; align-items: center; gap: 6px; margin: 2px var(--space-1) var(--space-2); padding: 0 var(--space-2); height: 30px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink-3); }
+.sb-filter input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 12.5px; color: var(--ink); }
+.sb-clonebar { display: flex; align-items: center; justify-content: space-between; margin: 2px var(--space-1) var(--space-2); padding: 4px var(--space-2); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; color: var(--ink-2); }
+.sb-link { padding: 2px 6px; border: 0; border-radius: var(--radius-sm); background: none; font: inherit; font-size: 12px; cursor: pointer; }
+.sb-link.danger { color: var(--bad); }
+.sb-link:hover { background: var(--surface-hover); }
+.sb-team-name { display: flex; align-items: center; gap: 6px; width: 100%; margin: var(--space-2) 0 2px; padding: 0 var(--space-2); border: 0; background: none; color: var(--ink-3); font: inherit; font-size: 11.5px; text-align: left; cursor: pointer; }
+.sb-team-name[aria-expanded='false'] .sb-chev { transform: none; }
+.sb-team-name .sb-count { margin-left: auto; }
+.sb-clones { display: flex; flex-wrap: wrap; gap: 4px; margin: -2px 0 4px 38px; }
+.sb-clone { display: inline-grid; border-radius: var(--radius-full); }
+.sb-clone .avatar { width: 20px; height: 20px; }
+.sb-row.ended { opacity: 0.6; }
+.sb-acct { position: relative; display: flex; align-items: center; gap: 2px; padding-top: var(--space-1); flex: none; }
+.sb-acct-btn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px var(--space-2); border: 0; border-radius: var(--radius); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sb-acct-btn:hover, .sb-acct-btn[aria-expanded='true'] { background: var(--surface-hover); }
+.sb-anon { background: var(--surface-2); color: var(--ink-3); }
+.sb-new { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.sb-ver { position: relative; padding: 4px 10px 4px 6px; border-radius: var(--radius-sm); color: var(--ink-3); font-size: 11.5px; text-decoration: none; }
+.sb-ver:hover { background: var(--surface-hover); color: var(--ink); }
+.sb-ver.new { color: var(--ok); }
+.sb-acct-menu { position: absolute; z-index: 40; left: 0; right: 0; bottom: calc(100% + 4px); display: grid; padding: var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-lg); animation: rise var(--fast) var(--ease); }
+.sb-acct-menu > button { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; padding: 4px var(--space-3); border: 0; border-radius: var(--radius); background: none; color: var(--ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.sb-acct-menu > button:hover { background: var(--surface-hover); }
+.sb-acct-head { min-height: 48px !important; }
+.sb-menu-ver { margin-left: auto; color: var(--ink-3); font-size: 12px; }
+.sb-acct-menu hr { width: 100%; margin: var(--space-1) 0; border: 0; border-top: 1px solid var(--line); }
+.sb-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; margin: 2px var(--space-2); padding: 2px; border-radius: var(--radius); background: var(--surface-hover); }
+.sb-seg button { min-height: 26px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer; }
+.sb-seg button.on { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
