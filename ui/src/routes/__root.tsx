@@ -56,6 +56,10 @@ function SignedIn({ path, children }: { path: string; children?: React.ReactNode
       <div className="main">
         <header className="topbar">
           <h1>{titleFor(path)}</h1>
+          <span className="phone-only top-extra">
+            <button type="button" className="btn quiet small" onClick={() => setLanguage(language() === 'km' ? 'en' : 'km')}>{language() === 'km' ? 'EN' : 'ខ្មែរ'}</button>
+            <a className="btn quiet small" href="/?classic=1">{t('Classic look')}</a>
+          </span>
           <button type="button" className="btn quiet icon" aria-label={dark ? t('Light mode') : t('Dark mode')} title={dark ? t('Light mode') : t('Dark mode')} onClick={() => setTheme(dark ? 'light' : 'dark')} data-theme-pref={theme}>
             <Icon name={dark ? 'sun' : 'moon'} />
           </button>
@@ -73,15 +77,18 @@ function SignedIn({ path, children }: { path: string; children?: React.ReactNode
 
 function SideAgents() {
   const { data } = useSnapshot();
-  const agents = data?.specialists?.filter(agent => agent.kind !== 'main').slice(0, 12) || [];
+  // People's own agents only: a clone working on a task shows on its agent's page, not here.
+  const agents = data?.specialists?.filter(agent => agent.kind !== 'main' && !agent.shadowOf).slice(0, 12) || [];
   if (!agents.length) return null;
   return (
     <div className="side-agents">
       <p className="side-label">{t('Agents')}</p>
-      {agents.map(agent => <Link key={agent.id} to="/$section" params={{ section: 'agents' }} className="side-agent"><Avatar agent={agent} /><span className="row-title">{agent.name}</span></Link>)}
+      {agents.map(agent => <Link key={agent.id} to="/$section" params={{ section: 'agents' }} className="side-agent"><Avatar agent={agent} size="sm" state={presence(agent.status?.state)} /><span className="row-title">{agent.name}</span></Link>)}
     </div>
   );
 }
+
+export const presence = (state?: string) => ({ replying: 'busy', busy: 'busy', waiting: 'waiting', offline: 'off' } as Record<string, string>)[state || ''] || '';
 
 // When the computer stops answering, the last desk stays on screen with a quiet line, never a blank page.
 function Offline() {

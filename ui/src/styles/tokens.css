@@ -35,8 +35,11 @@
   --measure: 760px;
 
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --spring: cubic-bezier(0.34, 1.4, 0.5, 1);
   --fast: 120ms;
   --normal: 200ms;
+  --slow: 360ms;
+  --blur: 18px;
 
   /* Light: warm paper, ink text, one blue accent. */
   --bg: #f6f5f2;
@@ -60,7 +63,15 @@
   --bad-ink: #ffffff;
   --focus: #3a6fe0;
   --shadow: 0 1px 2px rgb(20 20 25 / 6%), 0 4px 16px rgb(20 20 25 / 6%);
+  --shadow-sm: 0 1px 1px rgb(20 20 25 / 5%), 0 2px 6px rgb(20 20 25 / 5%);
+  --shadow-lg: 0 2px 4px rgb(20 20 25 / 6%), 0 18px 48px -8px rgb(30 40 80 / 18%);
   --scrim: rgb(20 20 25 / 40%);
+  /* Depth: a soft light behind the page, and glass panels over it. */
+  --glow: radial-gradient(1200px 600px at 12% -10%, rgb(58 111 224 / 12%), transparent 60%), radial-gradient(900px 500px at 100% 0%, rgb(230 170 90 / 10%), transparent 55%);
+  --glass: rgb(255 255 255 / 66%);
+  --glass-strong: rgb(255 255 255 / 82%);
+  --glass-line: rgb(255 255 255 / 70%);
+  --edge: inset 0 1px 0 rgb(255 255 255 / 70%);
   color-scheme: light;
 }
 
@@ -87,6 +98,13 @@
   --bad-ink: #1a0c0b;
   --focus: #8fb2ff;
   --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 24px rgb(0 0 0 / 30%);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%), 0 2px 8px rgb(0 0 0 / 20%);
+  --shadow-lg: 0 2px 6px rgb(0 0 0 / 35%), 0 24px 56px -10px rgb(0 0 0 / 55%);
   --scrim: rgb(0 0 0 / 55%);
+  --glow: radial-gradient(1200px 600px at 12% -10%, rgb(111 155 255 / 14%), transparent 60%), radial-gradient(900px 500px at 100% 0%, rgb(160 110 255 / 9%), transparent 55%);
+  --glass: rgb(32 33 38 / 62%);
+  --glass-strong: rgb(30 31 35 / 82%);
+  --glass-line: rgb(255 255 255 / 7%);
+  --edge: inset 0 1px 0 rgb(255 255 255 / 6%);
   color-scheme: dark;
 }

@@ -4,7 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createHashHistory, createRouter } from '@tanstack/react-router';
 import { listenForChanges, queryClient } from './lib/query';
 import { routeTree } from './routeTree.gen';
-import { PageSkeleton } from './components/views';
+import { AppErrorBoundary, PageSkeleton } from './components/views';
 import './styles/tokens.css';
 import './styles/app.css';
 
@@ -31,8 +31,10 @@ if (!location.hash.startsWith('#/signin')) listenForChanges(queryClient);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
+    <AppErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </AppErrorBoundary>
   </StrictMode>,
 );

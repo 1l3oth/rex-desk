@@ -3233,5 +3233,9 @@
  "Pages": "ទំព័រ",
  "Light mode": "ផ្ទៃភ្លឺ",
  "Dark mode": "ផ្ទៃងងឹត",
- "Cannot reach your computer. Showing the last desk and trying again.": "មិនអាចភ្ជាប់ទៅកុំព្យូទ័ររបស់អ្នកបានទេ។ កំពុងបង្ហាញ Desk ចុងក្រោយ ហើយព្យាយាមម្ដងទៀត។"
+ "Cannot reach your computer. Showing the last desk and trying again.": "មិនអាចភ្ជាប់ទៅកុំព្យូទ័ររបស់អ្នកបានទេ។ កំពុងបង្ហាញ Desk ចុងក្រោយ ហើយព្យាយាមម្ដងទៀត។",
+ "Rex Desk hit a problem": "Rex Desk ជួបបញ្ហា",
+ "Your desk and your chats are safe. Reload, or open the classic look.": "Desk និងការជជែករបស់អ្នកនៅមានសុវត្ថិភាព។ ផ្ទុកឡើងវិញ ឬបើករូបរាងចាស់។",
+ "Reload": "ផ្ទុកឡើងវិញ",
+ "All quiet. Message an agent to start something.": "ស្ងាត់ទាំងអស់។ ផ្ញើសារទៅភ្នាក់ងារដើម្បីចាប់ផ្ដើមអ្វីមួយ។"
 }

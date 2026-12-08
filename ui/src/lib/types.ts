@@ -10,6 +10,7 @@ export type Agent = {
   purpose?: string;
   device?: string;
   remote?: boolean;
+  shadowOf?: string;
 };
 
 export type Run = {
