@@ -8,6 +8,7 @@ import { useSnapshot } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { QuickSwitch, useSwitchKey } from '../components/switch';
 import { Sidebar } from '../components/sidebar';
+import { MoreMenu } from '../components/menu';
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Shell,
@@ -55,12 +56,13 @@ function SignedIn({ path, children }: { path: string; children?: React.ReactNode
           <h1>{titleFor(path)}</h1>
           <div className="top-slot" id="top-slot" />
           <span className="phone-only top-extra">
-            <button type="button" className="btn quiet small" onClick={() => setLanguage(language() === 'km' ? 'en' : 'km')}>{language() === 'km' ? 'EN' : 'ខ្មែរ'}</button>
-            <a className="btn quiet small" href="/?classic=1" title={t('Opens in the classic look')}>{t('Classic look')} ↗</a>
+            <MoreMenu label={t('More')} items={[
+              { label: dark ? t('Light mode') : t('Dark mode'), hint: theme === 'system' ? t('Now following your computer') : undefined, run: () => setTheme(dark ? 'light' : 'dark') },
+              { label: language() === 'km' ? 'English' : 'ខ្មែរ', run: () => setLanguage(language() === 'km' ? 'en' : 'km') },
+              'line',
+              { label: `${t('Classic look')} ↗`, hint: t('Opens in the classic look'), run: () => { location.href = '/?classic=1'; } },
+            ]} />
           </span>
-          <button type="button" className="btn quiet icon phone-only" aria-label={dark ? t('Light mode') : t('Dark mode')} title={dark ? t('Light mode') : t('Dark mode')} onClick={() => setTheme(dark ? 'light' : 'dark')} data-theme-pref={theme}>
-            <Icon name={dark ? 'sun' : 'moon'} />
-          </button>
           <WindowButtons />
         </header>
         <Offline />

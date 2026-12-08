@@ -188,10 +188,13 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
     <div className={`chat${side ? ' with-side' : ''}${slot ? ' head-up' : ''}`}>
       {slot ? createPortal(head, slot) : head}
 
+      <div className="chat-top">
+        {run.main ? <SetupChecklist onAsk={text => void send(text, [])} onSettings={() => void go({ to: '/$section', params: { section: 'settings' } })} onAction={action => void go(action === 'new-room' ? { to: '/$section', params: { section: 'rooms' } } : { to: '/$section', params: { section: 'settings' } })} /> : null}
+      </div>
+
       <PinChat.Provider value={pinChat}><AgentId.Provider value={agent?.id}>
       <div className="feed" ref={scroller} onScroll={onScroll} aria-busy={loading}>
         <div className="feed-inner" ref={content}>
-          {run.main ? <SetupChecklist onAsk={text => void send(text, [])} onSettings={() => void go({ to: '/$section', params: { section: 'settings' } })} onAction={action => void go(action === 'new-room' ? { to: '/$section', params: { section: 'rooms' } } : { to: '/$section', params: { section: 'settings' } })} /> : null}
           {events.length >= limit ? <div className="earlier"><button type="button" className="btn small quiet" onClick={() => setLimit(limit + 200)} disabled={messages.isFetching}>{messages.isFetching ? t('Loading…') : t('Load earlier messages')}</button></div> : null}
           {loading ? <FeedSkeleton /> : messages.isError && !events.length ? <ErrorView error={messages.error} reset={() => void messages.refetch()} />
             : !rows.length && !waiting.length ? <div className="chat-empty"><h3>{agent?.name || name}</h3><p className="muted">{t('Nothing recorded yet.')}</p></div> : null}

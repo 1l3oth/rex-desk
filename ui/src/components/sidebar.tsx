@@ -5,6 +5,8 @@ import { agentLink } from '../lib/links';
 import { useSnapshot } from '../lib/query';
 import type { Agent, RoomMessage } from '../lib/types';
 import { useUi } from '../lib/ui-store';
+import { api } from '../lib/api';
+import { useQueryClient } from '@tanstack/react-query';
 import { Icon, Mark, type IconName } from './icons';
 import { MoreMenu } from './menu';
 import { openSwitch } from './switch';
@@ -28,7 +30,8 @@ export function Sidebar() {
   const { data: snap } = useSnapshot();
   const path = useRouterState({ select: state => state.location.pathname });
   const go = useNavigate();
-  const { theme, setTheme } = useUi();
+  const { theme, setTheme, say } = useUi();
+  const client = useQueryClient();
   const [folded, setFolded] = useState<string[]>(readFolded);
   const fold = (key: string) => setFolded(current => { const next = current.includes(key) ? current.filter(item => item !== key) : [...current, key]; try { localStorage.setItem(FOLD_KEY, JSON.stringify(next)); } catch { /* storage blocked */ } return next; });
   const unread = (key: string) => snap?.notices?.byKey?.[key] || 0;
@@ -59,10 +62,17 @@ export function Sidebar() {
       </Link>
     );
   };
-  const section = (key: string, title: string, count: number, body: React.ReactNode, add?: { label: string; run: () => void }) => (
+  const asks = (snap?.interactions || []).filter(item => item.state === 'pending').length;
+  const clones = (snap?.specialists || []).filter(agent => agent.shadowOf).length;
+  const stopClones = async () => {
+    try { const done = await api<{ asked?: boolean; removed: string[] }>('/shadow/stop-all', { method: 'POST', data: { agent: '' } }); say(done.asked && !done.removed.length ? t('Asked the other computer to stop its clones.') : done.removed.length === 1 ? t('Stopped 1 clone.') : t`Stopped ${done.removed.length} clones.`); await client.invalidateQueries({ queryKey: ['state'] }); }
+    catch (error) { say((error as Error).message, true); }
+  };
+  const section = (key: string, title: string, count: number, body: React.ReactNode, add?: { label: string; run: () => void }, more?: React.ReactNode) => (
     <div className="sb-sec" key={key}>
       <div className="sb-sec-head">
         <button type="button" className="sb-sec-btn" aria-expanded={!folded.includes(key)} onClick={() => fold(key)}><span className="sb-chev" aria-hidden="true" />{title}<span className="sb-count">{count}</span></button>
+        {more}
         {add ? <button type="button" className="sb-add" onClick={add.run} title={add.label} aria-label={add.label}><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button> : null}
       </div>
       {folded.includes(key) ? null : body}
@@ -86,7 +96,8 @@ export function Sidebar() {
       </Link>
 
       <nav className="sb-pages" aria-label={t('Pages')}>
-        {PAGES.map(page => <Link key={page.to} to={page.to} className="sb-page" activeOptions={{ exact: page.to === '/' }}><Icon name={page.icon} /><span>{page.label()}</span></Link>)}
+        {PAGES.map(page => <Link key={page.to} to={page.to} className="sb-page" activeOptions={{ exact: page.to === '/' }}><Icon name={page.icon} /><span>{page.label()}</span></Link>).flatMap((link, index) => index === 0 ? [link,
+          <a key="inbox" className="sb-page" href="/?classic=1#/inbox" title={t('Opens in the classic look')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 13h4l1.5 3h5L16 13h4M5 6h14l1 7v5H4v-5z" /></svg><span>{t('Needs you')} <span className="sb-out" aria-hidden="true">↗</span></span>{asks ? <span className="sb-badge warn">{asks}</span> : null}</a>] : [link])}
       </nav>
 
       <div className="sb-scroll">
@@ -106,7 +117,7 @@ export function Sidebar() {
             {teams.length > 1 || slug ? <p className="sb-team-name">{slug ? teamName(slug) : t('Other agents')}</p> : null}
             {list.map(agentRow)}
           </div>
-        )), { label: t('New agent'), run: toSection('agents') })}
+        )), { label: t('New agent'), run: toSection('agents') }, clones ? <span className="sb-more"><MoreMenu label={t('Agent options')} items={[{ label: t('Stop all clones'), hint: clones === 1 ? t('1 clone') : t`${clones} clones`, danger: true, run: () => void stopClones() }, { label: t('Manage agents'), run: toSection('agents') }]} /></span> : null)}
         {away.length ? section('away', t('On other computers'), away.length, away.map(agentRow)) : null}
       </div>
 

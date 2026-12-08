@@ -60,3 +60,8 @@
 .more-text small { color: var(--ink-3); font-size: 11.5px; }
 .more-check { color: var(--accent); }
 .more-pop hr { width: 100%; margin: var(--space-1) 0; border: 0; border-top: 1px solid var(--line); }
+.sb-page > span:not(.sb-badge) { flex: 1; }
+.sb-badge.warn { background: var(--warn); }
+.sb-more .more-btn { width: 24px; height: 24px; opacity: 0; }
+.sb-sec:hover .sb-more .more-btn, .sb-more .more-btn.open, .sb-more .more-btn:focus-visible { opacity: 1; }
+.sb-more .more-btn svg { width: 15px; height: 15px; }

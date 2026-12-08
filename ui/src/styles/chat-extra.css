@@ -63,3 +63,10 @@
   .msg.flash { animation: none; background: var(--accent-soft); }
   .su-chev, .su progress::-webkit-progress-value, .cpin { transition: none; }
 }
+/* The setup bar sits above the chat as one quiet line, like the classic look; open, it shows the steps. */
+.chat-top .su { margin: var(--space-2) var(--space-8) 0; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); background: var(--surface); box-shadow: none; }
+.chat-top .su-head { display: flex; align-items: center; gap: var(--space-3); }
+.chat-top .su-toggle { flex: 1; flex-wrap: nowrap; align-items: center; overflow: hidden; }
+.chat-top .su-toggle b { flex: none; font-size: var(--text-sm); }
+.chat-top .su-head progress { flex: none; width: 72px; }
+@media (max-width: 760px) { .chat-top .su { margin: var(--space-2) var(--space-3) 0; } .chat-top .su-next, .chat-top .su-head progress { display: none; } }

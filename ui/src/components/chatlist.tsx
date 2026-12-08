@@ -71,10 +71,13 @@ export function ChatList({ page = false }: { page?: boolean }) {
         <h2>{t('Chats')}</h2>
         <NewMenu />
       </div>
+      <div className="chats-find">
       <label className="chats-search">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg>
         <input type="search" value={filter} onChange={event => setFilter(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') setFilter(''); }} placeholder={t('Search chats')} aria-label={t('Search chats')} />
       </label>
+      {page ? <NewMenu /> : null}
+      </div>
       <div className="chats-list">
         {words.length ? null : <ChatRow row={main} on={isOn(main)} pinned />}
         {shown.map(row => <ChatRow key={row.key} row={row} on={isOn(row)} />)}

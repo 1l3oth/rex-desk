@@ -43,4 +43,7 @@
   .chats.chats-page { display: grid; position: static; height: auto; border: 0; background: none; }
   .chats-page .chats-search { margin-top: var(--space-3); }
 }
-@media (max-width: 760px) { .shell:has(.chats-page) .topbar h1 { visibility: hidden; } }
+.chats-find { display: flex; align-items: center; gap: var(--space-1); padding-right: var(--space-2); }
+.chats-find .chats-search { flex: 1; }
+.chats-find .chats-search { margin-right: var(--space-1); }
+@media (max-width: 760px) { .chats-page .chats-head { display: none; } .chats-page .chats-find .chats-search { margin-bottom: var(--space-2); } }

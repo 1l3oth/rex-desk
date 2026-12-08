@@ -3,8 +3,11 @@
 .chat { position: relative; flex: 1; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: calc(100dvh - var(--topbar)); }
 
 .chat-head { display: flex; align-items: center; gap: var(--space-3); min-height: 52px; padding: var(--space-2) var(--space-8); background: var(--bg); }
-.chat.head-up { grid-template-rows: minmax(0, 1fr) auto; }
-.chat.head-up .chat-side { grid-row: 1 / span 2; }
+.chat.head-up { grid-template-rows: auto minmax(0, 1fr) auto; }
+.chat.head-up .chat-side { grid-row: 1 / span 3; }
+.chat-top { max-height: 50dvh; overflow-y: auto; }
+/* A short fade under the title bar, so a message scrolling away never looks cut off. */
+.feed { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px); mask-image: linear-gradient(to bottom, transparent 0, #000 18px); }
 .topbar .chat-head { flex: 1; min-width: 0; min-height: 0; gap: var(--space-2); padding: 0; background: none; }
 .topbar .chat-head .avatar { width: 26px; height: 26px; font-size: 11px; }
 .topbar .chat-title { display: flex; align-items: baseline; gap: var(--space-2); }
@@ -61,7 +64,7 @@
 .md-file { cursor: default; }
 
 .att { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--space-2); }
-.msg.mine .att { justify-content: flex-end; }
+.msg.mine .att { justify-content: flex-start; }
 .att-thumb img { display: block; width: 120px; height: 90px; object-fit: cover; border-radius: var(--radius-sm); }
 .att-card { display: grid; min-width: 0; max-width: 240px; padding: 6px 34px 6px var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); font-size: var(--text-sm); }
 .att-card small { color: var(--ink-3); }
