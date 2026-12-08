@@ -198,3 +198,6 @@
   .pbt-step.current .pbt-dot, .wk-pill i, .isl-wave i { animation: none; }
   .isl-tick { animation: none; stroke-dashoffset: 0; }
 }
+
+/* The title bar holds the chat's name and buttons, so the island hangs just under it, never over them. */
+.island-dock:not(.isl-camera):not(.isl-notch) { top: calc(var(--topbar) + env(safe-area-inset-top)); padding-top: 6px; }

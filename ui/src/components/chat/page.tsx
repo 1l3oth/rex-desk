@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -45,7 +46,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const [limit, setLimit] = useState(FIRST_PAGE);
   const [showEarlier, setShowEarlier] = useState(false);
   const [confirm, setConfirm] = useState<Confirm>(null);
-  const [side, setSide] = useState(() => { try { return localStorage.getItem(SIDE_KEY) !== 'off' && !matchMedia('(max-width: 760px)').matches; } catch { return true; } });
+  const [side, setSide] = useState(() => { try { return localStorage.getItem(SIDE_KEY) === 'on' && !matchMedia('(max-width: 760px)').matches; } catch { return true; } });
   const [sideTab, setSideTab] = useState<SideTab>(savedTab);
   const toggleSide = (on: boolean) => { setSide(on); try { localStorage.setItem(SIDE_KEY, on ? 'on' : 'off'); } catch { /* storage blocked */ } };
   const [outbox, setOutbox] = useState<Outgoing[]>(() => outboxes.get(run.id) || []);
@@ -148,9 +149,10 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const where = agent?.device || t('the other computer');
   const placeholder = working ? t`Message ${name}…` : t`Message ${name}. It picks up where it left off…`;
   const loading = !messages.data && messages.isPending;
-
-  return (
-    <div className={`chat${side ? ' with-side' : ''}`}>
+  // The agent's name and buttons sit in the window's title bar, one row like a desktop chat app.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => { setSlot(document.getElementById('top-slot')); }, []);
+  const head = (
       <header className="chat-head">
         <Avatar agent={agent || { name }} />
         <div className="chat-title">
@@ -166,6 +168,11 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
             : !FINISHED.includes(run.state) && !agent ? <button type="button" className="btn small danger" onClick={() => void stop()} title={t('This run is not working. Close it so the task can get a new run.')}>{t('Close run')}</button> : null}
         </div>
       </header>
+  );
+
+  return (
+    <div className={`chat${side ? ' with-side' : ''}${slot ? ' head-up' : ''}`}>
+      {slot ? createPortal(head, slot) : head}
 
       <PinChat.Provider value={pinChat}><AgentId.Provider value={agent?.id}>
       <div className="feed" ref={scroller} onScroll={onScroll} aria-busy={loading}>

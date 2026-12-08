@@ -7,6 +7,7 @@ import { t, language, setLanguage } from '../lib/i18n';
 import { useSnapshot } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { agentLink } from '../lib/links';
+import { QuickSwitch, openSwitch, useSwitchKey } from '../components/switch';
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Shell,
@@ -42,10 +43,12 @@ function Shell({ children }: { children?: React.ReactNode }) {
 function SignedIn({ path, children }: { path: string; children?: React.ReactNode }) {
   const { theme, setTheme, toast } = useUi();
   const dark = document.documentElement.dataset.theme === 'dark';
+  useSwitchKey();
   return (
     <div className="shell">
       <aside className="side" aria-label={t('Rex Desk')}>
         <Link to="/" className="brand"><Mark /><span>Rex Desk</span></Link>
+        <button type="button" className="side-search" onClick={openSwitch} title={t('Find an agent, chat or task')}><Icon name="search" /><span>{t('Search')}</span><kbd>Ctrl K</kbd></button>
         <nav className="nav" aria-label={t('Pages')}>
           {SECTIONS.map(item => <Link key={item.to} to={item.to} activeOptions={{ exact: item.to === '/' }}><Icon name={item.icon} />{item.label()}</Link>)}
         </nav>
@@ -58,6 +61,7 @@ function SignedIn({ path, children }: { path: string; children?: React.ReactNode
       <div className="main">
         <header className="topbar" onMouseDown={dragWindow}>
           <h1>{titleFor(path)}</h1>
+          <div className="top-slot" id="top-slot" />
           <span className="phone-only top-extra">
             <button type="button" className="btn quiet small" onClick={() => setLanguage(language() === 'km' ? 'en' : 'km')}>{language() === 'km' ? 'EN' : 'ខ្មែរ'}</button>
             <a className="btn quiet small" href="/?classic=1" title={t('Opens in the classic look')}>{t('Classic look')} ↗</a>
@@ -73,6 +77,7 @@ function SignedIn({ path, children }: { path: string; children?: React.ReactNode
       <nav className="tabbar" aria-label={t('Pages')}>
         {SECTIONS.filter(item => item.phone).map(item => <Link key={item.to} to={item.to} activeOptions={{ exact: item.to === '/' }}><Icon name={item.icon} /><span>{item.label()}</span></Link>)}
       </nav>
+      <QuickSwitch />
       {toast ? <div className={`toast${toast.bad ? ' bad' : ''}`} role="status">{toast.text}</div> : null}
     </div>
   );

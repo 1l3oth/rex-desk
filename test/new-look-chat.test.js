@@ -68,7 +68,7 @@ test('on a phone the details sheet closes with a tap outside it or Escape', { sk
   assert.equal(await page.locator('.chat-side').count(), 0, 'closed by default on a phone');
   await page.getByRole('button', { name: 'Details' }).click();
   await page.locator('.chat-side').waitFor();
-  await page.mouse.click(195, 120);
+  await page.mouse.click(30, 70);
   await page.locator('.chat-side').waitFor({ state: 'detached' });
   await page.getByRole('button', { name: 'Details' }).click();
   await page.locator('.chat-side').waitFor();

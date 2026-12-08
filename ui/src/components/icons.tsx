@@ -12,6 +12,7 @@ const paths = {
   moon: 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',
   back: 'M15 18l-6-6 6-6',
   refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
 } as const;
 
 export type IconName = keyof typeof paths;

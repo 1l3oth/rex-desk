@@ -3,6 +3,14 @@
 .chat { position: relative; flex: 1; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: calc(100dvh - var(--topbar)); }
 
 .chat-head { display: flex; align-items: center; gap: var(--space-3); min-height: 52px; padding: var(--space-2) var(--space-8); background: var(--bg); }
+.chat.head-up { grid-template-rows: minmax(0, 1fr) auto; }
+.chat.head-up .chat-side { grid-row: 1 / span 2; }
+.topbar .chat-head { flex: 1; min-width: 0; min-height: 0; gap: var(--space-2); padding: 0; background: none; }
+.topbar .chat-head .avatar { width: 26px; height: 26px; font-size: 11px; }
+.topbar .chat-title { display: flex; align-items: baseline; gap: var(--space-2); }
+.topbar .chat-title h2 { font-size: var(--text-sm); }
+.topbar .chat-title p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar .chat-actions { gap: var(--space-1); }
 .chat-title { flex: 1; min-width: 0; }
 .chat-title h2 { font-size: var(--text-md); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-title p { margin: 0; font-size: var(--text-xs); }
@@ -52,9 +60,10 @@
 .md img, .md video, .md-media { max-width: 100%; max-height: 360px; border-radius: var(--radius-sm); }
 .md-file { cursor: default; }
 
-.att { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.att { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--space-2); }
+.msg.mine .att { justify-content: flex-end; }
 .att-thumb img { display: block; width: 120px; height: 90px; object-fit: cover; border-radius: var(--radius-sm); }
-.att-card { display: grid; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); font-size: var(--text-sm); }
+.att-card { display: grid; min-width: 0; max-width: 240px; padding: 6px 34px 6px var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); font-size: var(--text-sm); }
 .att-card small { color: var(--ink-3); }
 .att-item, .sh-cell { position: relative; display: inline-flex; align-items: flex-start; gap: 2px; }
 .att-thumb, .sh-thumb, .att-card, .link-btn { font: inherit; color: inherit; cursor: pointer; text-align: left; }
@@ -65,7 +74,8 @@
 .link-btn:hover { color: var(--accent); text-decoration: underline; }
 .sh-cell { display: block; }
 .sh-cell .cpin { position: absolute; top: 4px; right: 4px; opacity: 0; transition: opacity var(--fast, .15s); background: var(--glass-strong); }
-.att-item .cpin { opacity: 0; transition: opacity var(--fast, .15s); }
+.att-item .cpin { position: absolute; top: 4px; right: 4px; opacity: 0; background: var(--glass-strong); transition: opacity var(--fast, .15s); }
+.att-card b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sh-cell:hover .cpin, .att-item:hover .cpin, .cpin.on, .cpin:focus-visible { opacity: 1; }
 .sh-list li { position: relative; }
 .sh-list li .cpin { position: static; opacity: .6; }
@@ -252,7 +262,9 @@
   .head-btn .lbl { display: none; }
   .head-btn { padding: 0 var(--space-2); }
   :root:has(.island-dock .isl-pill) .top-extra { visibility: hidden; }
-  .att-item .cpin, .sh-cell .cpin { opacity: 1; }
+  .sh-cell .cpin, .att-item .cpin { opacity: 1; }
+  .topbar .chat-title p { display: none; }
+  .topbar .chat-head .vx-talk .lbl, .topbar .chat-head .vx-talk span:not([aria-hidden]) { display: none; }
   .msg.mine .bubble { max-width: 88%; }
   .msg > .avatar { display: none; }
   .steps, .subagent, .report, .card.bad, .card.ask { margin-left: 0; max-width: 100%; }

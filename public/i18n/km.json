@@ -3276,5 +3276,11 @@
  "Only the first {0} lines show here. Open it in its program for all of it.": "មានតែ {0} បន្ទាត់ដំបូងប៉ុណ្ណោះដែលបង្ហាញនៅទីនេះ។ បើកវាក្នុងកម្មវិធីរបស់វាដើម្បីមើលទាំងអស់។",
  "Edit {0}": "កែសម្រួល {0}",
  "Show the setup checklist": "បង្ហាញបញ្ជីរៀបចំ",
- "Talk": "និយាយ"
+ "Talk": "និយាយ",
+ "Main chat": "ការជជែកមេ",
+ "Ask anything or hand out work": "សួរអ្វីក៏បាន ឬចែកការងារ",
+ "Find an agent, chat or task": "រកភ្នាក់ងារ ការជជែក ឬកិច្ចការ",
+ "to move": "ដើម្បីផ្លាស់ទី",
+ "to open": "ដើម្បីបើក",
+ "to close": "ដើម្បីបិទ"
 }

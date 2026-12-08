@@ -166,3 +166,16 @@ p { margin: 0; }
 .win-ctl button.close:hover { background: #c42b1c; color: #fff; }
 .shell-macos .side { padding-top: 40px; }
 .shell-macos .topbar { padding-left: var(--space-5); }
+
+/* Search in the sidebar opens the quick switcher (Ctrl+K). */
+.side-search { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink-3); font: inherit; font-size: 13.5px; cursor: pointer; }
+.side-search:hover { color: var(--ink); border-color: var(--line-strong); }
+.side-search svg { flex: none; width: 16px; height: 16px; }
+.side-search span { flex: 1; text-align: left; }
+.side-search kbd { min-width: auto; }
+/* A page can put its own header into the title bar (one row, like a desktop app); the plain title then steps aside. */
+.top-slot { display: contents; }
+.topbar:has(.top-slot > *) h1 { display: none; }
+.topbar:has(.top-slot > *) { padding-left: var(--space-3); }
+@media (max-width: 760px) { .topbar:has(.top-slot > *) .top-extra { display: none !important; } }
+@media (max-width: 760px) { .win-ctl { display: none; } }
