@@ -3253,5 +3253,19 @@
  "That chat is gone": "ការជជែកនោះលែងមានហើយ",
  "It was closed or moved. Your other chats are safe.": "វាត្រូវបានបិទ ឬផ្លាស់ទី។ ការជជែកផ្សេងទៀតរបស់អ្នកនៅមានសុវត្ថិភាព។",
  "Open the main chat": "បើកការជជែកមេ",
- "Say hello to {0}": "និយាយសួស្តីទៅ {0}"
+ "Say hello to {0}": "និយាយសួស្តីទៅ {0}",
+ "Show or hide the details": "បង្ហាញ ឬលាក់ព័ត៌មានលម្អិត",
+ "Details": "ព័ត៌មានលម្អិត",
+ "No commands yet. Commands the agent runs show here with their output.": "មិនទាន់មានពាក្យបញ្ជានៅឡើយ។ ពាក្យបញ្ជាដែលភ្នាក់ងារដំណើរការ នឹងបង្ហាញនៅទីនេះជាមួយលទ្ធផល។",
+ "Shared in this chat": "បានចែករំលែកក្នុងការជជែកនេះ",
+ "Pictures and videos shared in this chat show here.": "រូបភាព និងវីដេអូដែលបានចែករំលែកក្នុងការជជែកនេះ បង្ហាញនៅទីនេះ។",
+ "Files shared in this chat show here.": "ឯកសារដែលបានចែករំលែកក្នុងការជជែកនេះ បង្ហាញនៅទីនេះ។",
+ "Links shared in this chat show here.": "តំណដែលបានចែករំលែកក្នុងការជជែកនេះ បង្ហាញនៅទីនេះ។",
+ "Context": "បរិបទ",
+ "Empty. It fills as you talk.": "ទទេ។ វាពេញឡើងនៅពេលអ្នកនិយាយ។",
+ "Chat details": "ព័ត៌មានលម្អិតនៃការជជែក",
+ "Shared": "បានចែករំលែក",
+ "Running {0}": "កំពុងដំណើរការ {0}",
+ "Failed {0}": "បរាជ័យ {0}",
+ "Terminal {0}": "Terminal {0}"
 }

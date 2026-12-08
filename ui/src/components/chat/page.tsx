@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { api } from '../../lib/api';
 import { t } from '../../lib/i18n';
-import { FINISHED, FIRST_PAGE, WORKING, answeredItems, attachmentText, mainRun, personalAgent, provider, spokenText, transcript, type ChatEvent } from '../../lib/chat';
+import { FINISHED, FIRST_PAGE, WORKING, answeredItems, attachmentText, mainRun, personalAgent, provider, spokenText, transcript, type ChatEvent, type Step } from '../../lib/chat';
 import { messagesQuery, onPartial, useSnapshot, type LivePart } from '../../lib/query';
 import { markdown } from '../../lib/rich';
 import type { Run, Snapshot } from '../../lib/types';
@@ -13,6 +13,9 @@ import { Avatar, ErrorView } from '../views';
 import { Composer, type Command } from './composer';
 import { DecisionCard } from './decision';
 import { Bubble, RowView, toRows } from './items';
+import { SidePanel, savedTab, type SideTab } from './side';
+
+const SIDE_KEY = 'rex-chat-side';
 import '../../styles/chat.css';
 
 type Outgoing = { text: string; at: string; sent: boolean };
@@ -36,6 +39,9 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const [limit, setLimit] = useState(FIRST_PAGE);
   const [showEarlier, setShowEarlier] = useState(false);
   const [confirm, setConfirm] = useState<Confirm>(null);
+  const [side, setSide] = useState(() => { try { return localStorage.getItem(SIDE_KEY) !== 'off' && !matchMedia('(max-width: 760px)').matches; } catch { return true; } });
+  const [sideTab, setSideTab] = useState<SideTab>(savedTab);
+  const toggleSide = (on: boolean) => { setSide(on); try { localStorage.setItem(SIDE_KEY, on ? 'on' : 'off'); } catch { /* storage blocked */ } };
   const [outbox, setOutbox] = useState<Outgoing[]>(() => outboxes.get(run.id) || []);
   const messages = useQuery({ ...messagesQuery(run.id, limit), placeholderData: keepPreviousData });
   const agent = personalAgent(snap, run) || (run.main ? snap.specialists?.find(item => item.kind === 'main') : undefined);
@@ -45,12 +51,12 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const events = useMemo(() => (Array.isArray(messages.data) ? messages.data : []) as ChatEvent[], [messages.data]);
   const interactions = useMemo(() => (snap.interactions || []).filter(item => item.runId === run.id), [snap.interactions, run.id]);
 
-  const { rows, hasEarlier } = useMemo(() => {
+  const { rows, hasEarlier, shells } = useMemo(() => {
     const { items, hasEarlier } = transcript(events, showEarlier);
     const cleared = showEarlier ? '' : events.reduce((latest, event) => event.kind === 'chat-cleared' && !event.keep && String(event.createdAt || '') > latest ? String(event.createdAt) : latest, '');
     const answered = interactions.filter(item => item.state !== 'pending' && (!cleared || String(item.createdAt || '') >= cleared)).flatMap(answeredItems);
     const all = [...items, ...answered].sort((left, right) => String(left.at).localeCompare(String(right.at)));
-    return { rows: toRows(all), hasEarlier };
+    return { rows: toRows(all), hasEarlier, shells: items.filter((item): item is Step => item.role === 'tool' && (item.tool === 'Bash' || item.tool === 'PowerShell') && Boolean(item.id)) };
   }, [events, interactions, showEarlier]);
   const pending = interactions.filter(item => item.state === 'pending');
 
@@ -126,7 +132,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const loading = !messages.data && messages.isPending;
 
   return (
-    <div className="chat">
+    <div className={`chat${side ? ' with-side' : ''}`}>
       <header className="chat-head">
         <Avatar agent={agent || { name }} />
         <div className="chat-title">
@@ -134,6 +140,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
           <p className="muted">{live ? t('Working…') : run.state === 'waiting' ? t('Waiting for you') : agent?.status?.label ? t(agent.status.label) : provider(run.provider)}</p>
         </div>
         <div className="chat-actions">
+          <button type="button" className="btn small quiet" aria-pressed={side} onClick={() => toggleSide(!side)} title={t('Show or hide the details')}>{t('Details')}</button>
           {!run.external && !run.inApp ? <button type="button" className="btn small" onClick={handoff} title={t('The agent starts fresh and reads a summary of this chat.')}>{t('Hand off')}</button> : null}
           {live ? null : run.state === 'waiting' ? <button type="button" className="btn small danger" onClick={() => void stop()}>{t('Stop')}</button>
             : !FINISHED.includes(run.state) && !agent ? <button type="button" className="btn small danger" onClick={() => void stop()} title={t('This run is not working. Close it so the task can get a new run.')}>{t('Close run')}</button> : null}
@@ -169,6 +176,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
       {atEnd ? null : <button type="button" className="to-end btn" onClick={toEnd} aria-label={t('Go to the newest messages')}>{t('Newest')}</button>}
 
       <Composer chatKey={run.id} placeholder={placeholder} working={live} commands={commands} onSend={send} onStop={() => void stop()} />
+      {side ? <SidePanel tab={sideTab} setTab={setSideTab} close={() => toggleSide(false)} agent={agent} run={run} name={name} events={events} shells={shells} /> : null}
       {confirm ? <ConfirmDialog confirm={confirm} close={() => setConfirm(null)} /> : null}
     </div>
   );
