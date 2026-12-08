@@ -22,6 +22,7 @@ import { SidePanel, savedTab, type SideTab } from './side';
 import { Viewer } from './viewer';
 import { ReadAloudButton, VoiceMode, VoiceModeButton, openVoiceSettings, useReadAloud, useSpeakLive, useVoiceMode } from './voice';
 import { MoreMenu } from '../menu';
+import { useRail } from '../../lib/rail';
 
 const SIDE_KEY = 'rex-chat-side';
 import '../../styles/chat.css';
@@ -47,8 +48,18 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const [limit, setLimit] = useState(FIRST_PAGE);
   const [showEarlier, setShowEarlier] = useState(false);
   const [confirm, setConfirm] = useState<Confirm>(null);
-  const [side, setSide] = useState(() => { try { return localStorage.getItem(SIDE_KEY) === 'on' && !matchMedia('(max-width: 760px)').matches; } catch { return true; } });
+  const [side, setSide] = useState(() => { try { return localStorage.getItem(SIDE_KEY) !== 'off' && !matchMedia('(max-width: 1099px)').matches; } catch { return true; } });
   const [sideTab, setSideTab] = useState<SideTab>(savedTab);
+  // Like the classic: Ctrl+B hides the list on the left, Ctrl+. the side panel on the right.
+  const [rail, toggleRail] = useRail();
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() === 'b') { event.preventDefault(); toggleRail(); }
+      else if (event.key === '.') { event.preventDefault(); setSide(on => { try { localStorage.setItem(SIDE_KEY, on ? 'off' : 'on'); } catch { /* storage blocked */ } return !on; }); }
+    };
+    window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
+  }, [toggleRail]);
   const toggleSide = (on: boolean) => { setSide(on); try { localStorage.setItem(SIDE_KEY, on ? 'on' : 'off'); } catch { /* storage blocked */ } };
   const [outbox, setOutbox] = useState<Outgoing[]>(() => outboxes.get(run.id) || []);
   const messages = useQuery({ ...messagesQuery(run.id, limit), placeholderData: keepPreviousData });
@@ -153,21 +164,13 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   // The agent's name and buttons sit in the window's title bar, one row like a desktop chat app.
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => { setSlot(document.getElementById('top-slot')); }, []);
-  // The "needs you" pill sits in the title bar just left of these buttons, so it never covers the name or the chat.
-  useLayoutEffect(() => {
-    const actions = slot?.querySelector('.chat-actions'); if (!actions) return;
-    const place = () => document.documentElement.style.setProperty('--head-right', `${Math.round(window.innerWidth - actions.getBoundingClientRect().left + 12)}px`);
-    place();
-    const watch = new ResizeObserver(place); watch.observe(actions); window.addEventListener('resize', place);
-    return () => { watch.disconnect(); window.removeEventListener('resize', place); document.documentElement.style.removeProperty('--head-right'); };
-  }, [slot]);
   const head = (
       <header className="chat-head">
         <Link to="/chats" className="btn quiet icon phone-only chat-back" aria-label={t('All chats')} title={t('All chats')}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg></Link>
-        <Avatar agent={agent || { name }} />
+        <button type="button" className="pane-toggle desk-only" aria-pressed={rail} onClick={toggleRail} aria-label={t('Show or hide the list')} title={t('Show or hide the list (Ctrl+B)')}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><rect className="fill" x="3" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55" /><path d="M9.5 4v16" /></svg></button>
         <div className="chat-title">
           <h2>{agent?.name || run.title || name}</h2>
-          <p className="muted">{live ? t('Working…') : run.state === 'waiting' ? t('Waiting for you') : agent?.status?.label ? t(agent.status.label) : provider(run.provider)}</p>
+          {agent ? null : <span className="meta muted">{provider(run.provider)}</span>}
         </div>
         <div className="chat-actions">
           <ReadAloudButton on={reads.on} onClick={reads.toggle} />
@@ -176,11 +179,11 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
             ...(!run.external && !run.inApp ? [{ label: t('Hand off to a new chat'), hint: t('The agent starts fresh and reads a summary of this chat.'), run: handoff }] : []),
             { label: t('Voice engine and language'), run: () => openVoiceSettings() },
           ]} />
-          {agent && agent.kind !== 'main' ? <button type="button" className="btn small quiet icon head-btn" onClick={() => void go({ to: '/$section', params: { section: 'rooms' } })} title={t('Add agents: start a meeting with this agent and others')} aria-label={t('Add agents')}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M19 8v6M22 11h-6" /></svg></button> : null}
-          <button type="button" className="btn small quiet icon head-btn" aria-pressed={side} onClick={() => toggleSide(!side)} title={t('Show or hide the details')} aria-label={t('Details')}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M15 4v16" /></svg></button>
-          {live ? null : run.state === 'waiting' ? <button type="button" className="btn small danger" onClick={() => void stop()}>{t('Stop')}</button>
-            : !FINISHED.includes(run.state) && !agent ? <button type="button" className="btn small danger" onClick={() => void stop()} title={t('This run is not working. Close it so the task can get a new run.')}>{t('Close run')}</button> : null}
+          {agent ? <button type="button" className="icon-btn head-add" onClick={() => void go({ to: '/$section', params: { section: 'rooms' } })} title={t('Add agents: start a meeting with this agent and others')} aria-label={t('Add agents')}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M19 8v6M22 11h-6" /></svg></button> : null}
+          {live || run.state === 'waiting' ? <button type="button" className="btn small danger head-stop" onClick={() => void stop()}>{t('Stop')}</button>
+            : !FINISHED.includes(run.state) && !agent ? <button type="button" className="btn small danger head-stop" onClick={() => void stop()} title={t('This run is not working. Close it so the task can get a new run.')}>{t('Close run')}</button> : null}
         </div>
+        <button type="button" className="pane-toggle" aria-pressed={side} onClick={() => toggleSide(!side)} aria-label={t('Show or hide the side panel')} title={t('Show or hide the side panel (Ctrl+.)')}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><rect className="fill" x="14.5" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55" /><path d="M14.5 4v16" /></svg></button>
       </header>
   );
 

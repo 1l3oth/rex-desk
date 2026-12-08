@@ -902,7 +902,6 @@ export function VoiceModeButton({ on, onClick }: {
     <button type="button" className={`vx-icon vx-talk${on ? ' on' : ''}`} aria-pressed={on} aria-label={t`Voice mode`} onClick={onClick}
       title={on ? t('Voice mode is on: talk, and the reply is spoken as it is written. Press to end') : t('Voice mode: talk with this agent')}>
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" /></svg>
-      <span>{t('Talk')}</span>
     </button>
   );
 }

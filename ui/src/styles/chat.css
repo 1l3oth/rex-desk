@@ -8,18 +8,20 @@
 .chat-top { max-height: 50dvh; overflow-y: auto; }
 /* A short fade under the title bar, so a message scrolling away never looks cut off. */
 .feed { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px); mask-image: linear-gradient(to bottom, transparent 0, #000 18px); }
+/* The chat's header, the classic one: list toggle, name, then read aloud, talk, more, add agents, stop, side panel toggle. */
 .topbar .chat-head { flex: 1; min-width: 0; min-height: 0; gap: var(--space-2); padding: 0; background: none; }
-.topbar .chat-head .avatar { width: 26px; height: 26px; font-size: 11px; }
-.topbar .chat-title { display: flex; align-items: baseline; gap: var(--space-2); }
-.topbar .chat-title h2 { font-size: var(--text-sm); }
-.topbar .chat-title p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.topbar .chat-actions { gap: var(--space-1); }
-.chat-title { flex: 1; min-width: 0; }
-.chat-title h2 { font-size: var(--text-md); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chat-title p { margin: 0; font-size: var(--text-xs); }
-.chat-actions { display: flex; align-items: center; gap: var(--space-2); }
-.chat-actions .vx-icon { color: var(--ink); }
-.vx-talk { width: auto; gap: 6px; padding: 0 var(--space-3); grid-auto-flow: column; font: inherit; font-size: var(--text-sm); font-weight: 500; }
+.chat-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
+.chat-title h2 { margin: 0; font-size: var(--text-md); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-title .meta { font-size: var(--text-xs); white-space: nowrap; }
+.chat-actions { display: flex; align-items: center; gap: var(--space-1); flex: none; }
+.chat-actions .vx-icon, .chat-actions .more-btn, .icon-btn, .pane-toggle { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius); background: none; color: var(--ink-2); cursor: pointer; }
+.chat-actions .vx-icon:hover, .chat-actions .more-btn:hover, .icon-btn:hover, .pane-toggle:hover { background: var(--surface-hover); color: var(--ink); }
+.chat-actions .vx-icon.on { color: var(--accent); }
+.pane-toggle .fill { opacity: 0; }
+.pane-toggle[aria-pressed='true'] .fill { opacity: .55; }
+.head-stop { margin-left: var(--space-1); }
+:root.rail-off .shell { grid-template-columns: minmax(0, 1fr); }
+:root.rail-off .shell > .sb { display: none; }
 .head-btn { display: inline-flex; align-items: center; gap: 6px; }
 
 .feed { position: relative; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
@@ -262,12 +264,12 @@
   .opt-pickers { justify-content: flex-start; }
   .composer { padding: var(--space-2) var(--space-3) var(--space-3); }
   .composer-hint { display: none; }
+  .pane-toggle.desk-only { display: none; }
   .head-btn .lbl { display: none; }
   .head-btn { padding: 0 var(--space-2); }
   :root:has(.island-dock .isl-pill) .top-extra { visibility: hidden; }
   .sh-cell .cpin, .att-item .cpin { opacity: 1; }
   .topbar .chat-title p { display: none; }
-  .topbar .chat-head .vx-talk .lbl, .topbar .chat-head .vx-talk span:not([aria-hidden]) { display: none; }
   .msg.mine .bubble { max-width: 88%; }
   .msg > .avatar { display: none; }
   .steps, .subagent, .report, .card.bad, .card.ask { margin-left: 0; max-width: 100%; }
