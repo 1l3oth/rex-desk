@@ -66,7 +66,7 @@ function About({ survey, change }: { survey: Survey; change: (next: Survey) => v
     <fieldset className="tour-q"><legend>{t`Your age`}</legend><div className="tour-chips">{AGES.map(([age, shown]) => <label key={age} className="tour-chip"><input type="radio" name="tour-age" value={age} checked={survey.age === age} onChange={() => change({ ...survey, age })} /><span>{shown}</span></label>)}</div></fieldset>
     <fieldset className="tour-q"><legend>{t`Where did you hear about Rex Desk? Pick any that apply.`}</legend>
       <div className="tour-chips tour-heard">{HEARD.map(id => <label key={id} className="tour-chip"><input type="checkbox" name="tour-heard" value={id} checked={survey.heard.includes(id)} onChange={event => toggle(id, event.target.checked)} /><HeardIcon id={id} /><span>{(SOCIAL as any)[id]?.name || HEARD_NAME[id]}</span></label>)}</div>
-      <input ref={other} className="tour-other" maxLength={120} placeholder={t`Where? (optional)`} value={survey.other} onChange={event => change({ ...survey, other: event.target.value })} hidden={!survey.heard.includes('other')} aria-label={t`Where you heard about Rex Desk`} />
+      <input ref={other} className="tour-other" data-tour-other maxLength={120} placeholder={t`Where? (optional)`} value={survey.other} onChange={event => change({ ...survey, other: event.target.value })} hidden={!survey.heard.includes('other')} aria-label={t`Where you heard about Rex Desk`} />
     </fieldset>
   </>;
 }
@@ -158,7 +158,7 @@ function Tour({ firstRun }: { firstRun: boolean }) {
     welcome: () => <>
       <h2>{t`Welcome to Rex Desk`}</h2><p>{t`An agent is an AI teammate you hand a project to: it reads your code, does the work, and you chat with it like a colleague. A few short steps get you ready.`}</p>
       <div className="tour-lang" dangerouslySetInnerHTML={{ __html: languagePicker(t('Language')) }} />
-      <label className="st-field"><span>{t`What should agents call you?`}</span><input ref={nameBox} defaultValue="" placeholder={snapConfig().name || t('Your name')} maxLength={60} /></label>
+      <label className="st-field"><span>{t`What should agents call you?`}</span><input ref={nameBox} data-tour-name defaultValue="" placeholder={snapConfig().name || t('Your name')} maxLength={60} /></label>
     </>,
     about: () => <About survey={s.survey} change={next => { s.survey = next; c.draw(); }} />,
     ai: () => <TourAi c={c} />,

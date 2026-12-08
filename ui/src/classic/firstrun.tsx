@@ -156,10 +156,10 @@ export function FirstRun({ c }: { c: TourCtx }) {
     const have = s.ai?.loaded && [AIS.find(item => item.id === config.provider), ...AIS].find(item => item && ready(s, item));
     body = <>
       <p>{have ? t`${have.service} is ready on this computer. Carry on with it, or pick another AI.` : t`Your agents think with the AI plan you already pay for. Which one do you use?`}</p>
-      {have ? <div className="fr-actions"><button type="button" className="btn primary" onClick={() => pick(have.id)}>{t`Continue with ${have.service}`}</button></div> : null}
+      {have ? <div className="fr-actions"><button type="button" className="btn primary" data-fr-pick={have.id} onClick={() => pick(have.id)}>{t`Continue with ${have.service}`}</button></div> : null}
       <div className="fr-cards">{AIS.map(item => {
         const on = s.ai?.loaded && ready(s, item);
-        return <button key={item.id} type="button" className="fr-card" onClick={() => pick(item.id)}><Raw className="fr-mark" html={aiLogo(item.logo || item.id, 26)} /><b>{item.label}</b><small>{on ? <span className="fr-good"><Tick />{t`Ready on this computer`}</span> : item.plan}</small></button>;
+        return <button key={item.id} type="button" className="fr-card" data-fr-pick={item.id} onClick={() => pick(item.id)}><Raw className="fr-mark" html={aiLogo(item.logo || item.id, 26)} /><b>{item.label}</b><small>{on ? <span className="fr-good"><Tick />{t`Ready on this computer`}</span> : item.plan}</small></button>;
       })}</div>
       <p className="fr-plans"><button type="button" className="linkish" onClick={() => { fr.plans = !fr.plans; c.draw(); }}>{t`Don't have one? See plans`}</button>{fr.plans ? <span>{AIS.map(item => <a key={item.id} href={item.plans} target="_blank" rel="noopener">{item.service}</a>)}</span> : null}</p>
     </>;
