@@ -6,7 +6,6 @@ import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { esc } from '../../../../public/html.js';
 import { playbookView, kindLabel, centerTrack, wirePlaybook } from '../../parts/playbook';
-import { splitStage } from '../../parts/split';
 import '../../parts/graph';
 import { markdown } from '../../lib/rich';
 import { t } from '../../lib/i18n';
@@ -98,7 +97,6 @@ function wire() {
 }
 
 function model(type, id) {
-  if (type === 'split') return splitStage();
   if (type === 'person') { const graph = knowledgeView() === 'graph'; return { title: t('Knowledge'), meta: graph ? t('You, your agents and your second brain') : t('Your profile, from what the agents learned'), top: true,
     actions: `<div class="kg-switch" role="tablist" aria-label="${t`How to look at your knowledge`}"><button type="button" role="tab" aria-selected="${graph}" class="${graph ? 'on' : ''}" data-action="kg-view" data-view="graph">${t`Graph`}</button><button type="button" role="tab" aria-selected="${!graph}" class="${graph ? '' : 'on'}" data-action="kg-view" data-view="list">${t`List`}</button></div>`,
     feed: graph ? '<div class="kg" id="kg" data-keep="kg"></div>' : personPage() }; }

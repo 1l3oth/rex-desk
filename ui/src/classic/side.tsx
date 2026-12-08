@@ -223,7 +223,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
       {tab === 'profile' ? (
         <div className="side-body aps">
           <header className="aps-head">
-            {agent.remote ? <Av name={agent.name} agent={agent} size="sm" /> : <button type="button" className="av-edit" data-action="avatar-pick" title={t`Change ${agent.name}'s avatar`} aria-label={t`Change ${agent.name}'s avatar`}><Av name={agent.name} agent={agent} size="sm" /></button>}
+            {agent.remote ? <Av name={agent.name} agent={agent} size="sm" /> : <button type="button" className="av-edit" onClick={() => void import('../components/avatar-picker').then(module => module.openAvatarPicker(agent))} title={t`Change ${agent.name}'s avatar`} aria-label={t`Change ${agent.name}'s avatar`}><Av name={agent.name} agent={agent} size="sm" /></button>}
             <div className="aps-who"><h2>{agent.name}</h2><p><span className={`dot ${stopped ? 'warn' : stateTone(run) === 'working' ? 'working' : 'good'}`} />{stopped ? t('Stopped') : agent.status?.label || stateLabel(run)}{agent.main || !agent.projectSlug ? null : <> · <a href="#" data-open="project" data-id={agent.projectSlug}>{agent.projectSlug}</a></>}</p></div>
             {agent.main ? null : <button type="button" className="aps-open" data-open="specialist" data-id={agent.id} data-profile="1" title={t('Open the full profile')} aria-label={t('Open the full profile')}>{OPEN_FULL}</button>}
           </header>

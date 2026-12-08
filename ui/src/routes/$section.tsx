@@ -11,7 +11,8 @@ const LazyMarket = lazy(() => loadMarket().then(module => ({ default: module.Mar
 const LazySettings = lazy(() => loadSettings().then(module => ({ default: module.ClassicSettings })));
 const LazyTasks = lazy(() => import('../components/tasks/pages').then(module => ({ default: module.TaskSection })));
 const LazyClassic = lazy(() => import('../features/pages/classic'));
-const CLASSIC = new Set(['person', 'project', 'split']);
+const LazySplit = lazy(() => import('../features/pages/split'));
+const CLASSIC = new Set(['person', 'project']);
 const TASK_PAGES = new Set(['tasks', 'task', 'inbox']);
 
 const WAITING = new Set(['agents', 'rooms', 'files']);
@@ -36,6 +37,7 @@ function Section() {
   if (section === 'specialist' && id) return <Suspense fallback={<PageSkeleton />}><AgentPage id={id} /></Suspense>;
   if (section === 'market') return <Suspense fallback={<PageSkeleton />}><MarketPage /></Suspense>;
   if (TASK_PAGES.has(section)) return <Suspense fallback={<PageSkeleton />}><LazyTasks section={section} id={id} /></Suspense>;
+  if (section === 'split') return <Suspense fallback={<PageSkeleton />}><LazySplit /></Suspense>;
   if (CLASSIC.has(section)) return <Suspense fallback={<PageSkeleton />}><LazyClassic type={section} id={id} tab={tab} /></Suspense>;
   const Page = PAGES[section];
   if (Page) return <Suspense fallback={<PageSkeleton />}><Page /></Suspense>;

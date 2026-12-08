@@ -12,7 +12,7 @@ import { aiId, aiName, aiChoices, confirmAiSwitch } from '../../../../public/ai-
 const TRACKER_NAMES: Record<string, string> = { orbit: 'Orbit', flow: 'Flow', morningmate: 'Morningmate' };
 const connectorName = (type: string) => TRACKER_NAMES[type] || type;
 import { loopFindsNothing } from '../../../../public/agent-loop.js';
-import { answerQuestion, ctxFor, duplicateAgent, followAgent, moveAgent, openAgentChat, refresh, removeAgent, toast } from './actions';
+import { answerQuestion, duplicateAgent, followAgent, moveAgent, openAgentChat, refresh, removeAgent, toast } from './actions';
 import { NotesSection } from './notes';
 import { useAgentUi } from './store';
 
@@ -96,13 +96,13 @@ function Schedules({ agent, snap }: { agent: any; snap: any }) {
 function Cover({ agent, hue }: { agent: any; hue: number }) {
   const upload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]; event.target.value = '';
-    if (file) void import('../../parts/avatar').then(module => module.saveCover(ctxFor(), agent, file));
+    if (file) void import('../../components/avatar-picker').then(module => module.saveCover(agent, file));
   };
   return (
     <div className={`agp-cover agp-h${hue % 12}${agent.cover ? ' has' : ''}`}>
       {agent.cover ? <img src={agent.cover} alt="" /> : <svg viewBox="0 0 900 190" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><circle cx="760" cy="30" r="170" /><circle cx="560" cy="215" r="140" /><circle cx="130" cy="15" r="110" className="dk" /><path className="dk" d="M0 150C220 90 380 190 640 120S860 110 900 130V190H0Z" /></svg>}
       {agent.remote ? null : <span className="agp-cover-acts">
-        {agent.cover ? <button type="button" className="agp-cbtn" onClick={() => void import('../../parts/avatar').then(module => module.saveCover(ctxFor(), agent, null))}>{t('Remove cover')}</button> : null}
+        {agent.cover ? <button type="button" className="agp-cbtn" onClick={() => void import('../../components/avatar-picker').then(module => module.saveCover(agent, null))}>{t('Remove cover')}</button> : null}
         <label className="agp-cbtn">{t('Change cover')}<input type="file" accept="image/*" hidden onChange={upload} /></label>
       </span>}
     </div>
@@ -122,7 +122,7 @@ function Head({ agent, loop }: { agent: any; loop: any }) {
     void run(async () => { await api(`/specialists/${agent.id}/rename`, { method: 'POST', data: { name } }); toast(t('Renamed.')); await refresh(); });
   };
   const face = <Av name={agent.name} agent={agent} size="xl" />;
-  const pickAvatar = () => void import('../../parts/avatar').then(module => module.openAvatarPicker(ctxFor(), agent));
+  const pickAvatar = () => void import('../../components/avatar-picker').then(module => module.openAvatarPicker(agent));
   return <>
     <Cover agent={agent} hue={hue} />
     <header className="agp-head">

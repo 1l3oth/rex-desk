@@ -1,5 +1,3 @@
-import { initPickers } from '../parts/pick';
-import { esc } from '../../../public/html.js';
 import { useNavigate } from '@tanstack/react-router';
 import { queryClient } from '../lib/query';
 import { useUi } from '../lib/ui-store';
@@ -28,10 +26,6 @@ export function useClassicOpen() {
 }
 
 // The page drawing and Settings load on first use; once loaded (or warmed in the background) they draw at once, with no loading pause.
-// The classic picker listens on the whole page, so it is wired once for every screen that draws one.
-let pickersWired = false;
-export function wirePickers(ctx: unknown = { ui: {}, esc }) { if (pickersWired) return; pickersWired = true; initPickers(ctx); }
-
 export const loaded: { settings?: typeof import('./settings'); agent?: typeof import('../features/agents/page'); market?: typeof import('../features/market/page') } = {};
 export const loadAgent = () => import('../features/agents/page').then(module => (loaded.agent = module));
 export const loadMarket = () => import('../features/market/page').then(module => (loaded.market = module));

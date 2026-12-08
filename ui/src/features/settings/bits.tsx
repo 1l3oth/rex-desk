@@ -1,4 +1,5 @@
-import { Children, Fragment, isValidElement, type ReactElement, type ReactNode } from 'react';
+import { Children, Fragment, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Picker, type PickItem } from '../../components/picker';
 import { t } from '../../lib/i18n';
 
 export const ST_ICON: Record<string, string> = {
@@ -43,17 +44,13 @@ export const Select = ({ name, value, options, data }: { name?: string; value: s
   <select name={name} defaultValue={String(value)} {...data}>{options.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
 );
 
-export type PickItem = { value: string; label: string; hint?: string; meta?: string; disabled?: boolean };
-const CHEVRON = <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>;
-// The classic picker (public/chat-pick.js opens its list from this markup and writes the hidden input).
+export type { PickItem };
+// A picker inside a Settings form: the React picker, and a hidden field the form reads; a pick fires the field's change, so the form saves it.
 export function Pick({ id, name, label, value, items, placeholder = t('Choose…'), compact = false }: { id: string; name?: string; label: string; value: string; items: PickItem[]; placeholder?: string; compact?: boolean }) {
-  const current = items.find(item => item.value === value) || null;
-  return (
-    <span className={`pick2 ${compact ? 'compact' : ''}`} data-pick={id}>
-      <button type="button" className="pick2-btn" aria-haspopup="listbox" aria-expanded="false" aria-label={label || placeholder}><span className={`pick2-label ${current ? '' : 'ph'}`}>{current ? current.label : placeholder}</span>{CHEVRON}</button>
-      <input type="hidden" id={id} name={name} defaultValue={current?.value ?? ''} data-items={JSON.stringify(items)} data-searchable="0" data-action-name="" data-placeholder={placeholder} data-forget="1" />
-    </span>
-  );
+  const [chosen, setChosen] = useState(value), field = useRef<HTMLInputElement>(null);
+  useEffect(() => setChosen(value), [value]);
+  const change = (next: string) => { setChosen(next); const box = field.current; if (!box) return; box.value = next; box.dispatchEvent(new Event('change', { bubbles: true })); };
+  return <><Picker id={id} label={label || placeholder} value={chosen} items={items} placeholder={placeholder} compact={compact} onChange={change} /><input ref={field} type="hidden" id={id} name={name} defaultValue={value} /></>;
 }
 
 const isHead = (node: ReactElement) => {

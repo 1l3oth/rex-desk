@@ -1,22 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { pickerHtml } from '../ui/src/parts/pick.ts';
-
-const esc = value => String(value).replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
-const shown = html => /<input type="hidden" id="[^"]+"\s+(?:name="[^"]*"\s+)?value="([^"]*)"/.exec(html)[1];
-const accounts = [{ value: '', label: 'Same as everyone' }, { value: 'work', label: 'Work account' }, { value: 'home', label: 'Home account' }];
-
-test('an Account picked on one agent does not show on another agent, either way round', () => {
-  const ui = { picks: { 'pp-profile': 'work', 'sp-profile': 'work' } }, ctx = { ui, esc };
-  for (const id of ['pp-profile', 'sp-profile']) {
-    assert.equal(shown(pickerHtml(ctx, { id, remember: false, value: 'home', items: accounts })), 'home', `${id}: B keeps its own account`);
-    assert.equal(shown(pickerHtml(ctx, { id, remember: false, value: '', items: accounts })), '', `${id}: B keeps Same as everyone`);
-  }
-  ui.picks['pp-profile'] = '';
-  assert.equal(shown(pickerHtml(ctx, { id: 'pp-profile', remember: false, value: 'work', items: accounts })), 'work', 'Same as everyone picked on A does not show on B');
-  assert.equal(shown(pickerHtml(ctx, { id: 'sp-profile', value: 'home', items: accounts })), 'work');
-});
 
 test('every per-agent and per-task picker shows its own saved value, and Assign to and Tell this room are kept per task', () => {
   // React pickers take their value from the saved field each time they draw, so one agent's or task's pick never shows on another.
