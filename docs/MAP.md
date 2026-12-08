@@ -15,11 +15,11 @@ Find the job in the first table, open that file, and search for the name given. 
 | Task fields, numbers, or lane order | `src/local-tasks.js`; checks in `src/task-order.js` `orderPlan` |
 | Clone limits, folders, or merge back | `src/shadow-clone.js` `ShadowClones` |
 | The message box | `ui/src/components/chat/composer.tsx` |
-| How a message looks | `ui/src/parts/markdown.ts` for text, `ui/src/components/chat/activity.tsx` for steps, `public/chat.css` for style |
+| How a message looks | `ui/src/lib/markdown.ts` for text, `ui/src/components/chat/activity.tsx` for steps, `public/chat.css` for style |
 | A Settings page | `ui/src/features/settings/dialog.tsx` (frame, autosave) and one `tab-*.tsx` file per tab |
 | Needs you | `ui/src/components/tasks/inbox.tsx`; questions start in `src/coordinator.js` `ask`, `answer` |
 | Tasks pages in the new look | `ui/src/components/tasks/`: `list.tsx` List, `lanes.tsx` Lanes and Tree, `task.tsx` task page; data in `ui/src/lib/tasks.ts`, edits in `ui/src/lib/task-actions.ts` |
-| Sidebar | `ui/src/classic/rail.tsx`, groups in `ui/src/parts/groups.ts` (wired in `ui/src/classic/live.ts`) |
+| Sidebar | `ui/src/classic/rail.tsx`, groups in `ui/src/components/groups.tsx` (wired in `ui/src/classic/live.ts`) |
 | UI text or Khmer | `t('English text')` in the page, Khmer in `public/i18n/km.json`; run `node scripts/i18n-keys.mjs` |
 | Colors and themes | `public/themes.css`, `public/theme.js` |
 | A connector in the catalog | `public/connectors/catalog.json`; saving in `src/connector-catalog.js` |
@@ -48,7 +48,7 @@ Find the job in the first table, open that file, and search for the name given. 
 
 **Account sign-in.** `ui/src/routes/signin.tsx` calls `src/server.js`, which uses `accountSignIn` and `AccountLink` in `src/rexdesk-account.js`. Local passphrase accounts are in `src/accounts.js`. AI sign-ins are in `src/agents.js`.
 
-**Connector sign-in.** `startMcpSignIn` in `ui/src/parts/connectors.ts` reaches `McpSignIn` in `src/mcp-signin.js`. Agents then call the server through `src/mcp-bridge.js`, which never shows them the token.
+**Connector sign-in.** The Connectors tab in `ui/src/features/settings/tab-connectors.tsx` reaches `McpSignIn` in `src/mcp-signin.js`. Agents then call the server through `src/mcp-bridge.js`, which never shows them the token.
 
 **Cloud sync.** Every saved record in `src/store.js` goes to the outbox of `TursoSync` in `src/turso.js`; `flush` uploads and `pullShared` downloads. It runs after the local save and never delays it. `src/peers.js` carries chats and commands between computers, and `src/file-backup.js` carries files.
 
@@ -211,31 +211,31 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 
 ### Page and chat
 
-- `ui/src/parts/markdown.ts`: message text
+- `ui/src/lib/markdown.ts`: message text
 - `ui/src/components/chat/activity.tsx`: agent steps, file changes and the terminal
-- `ui/src/parts/copy.ts`: copy button under a reply
-- `ui/src/parts/media.ts`: media, files, and links of a chat
-- `ui/src/parts/pins.ts`: pins
+- `ui/src/components/chat/copy.tsx`: copy button under a reply
+- `ui/src/components/files/shared.tsx`: media, files, and links of a chat
+- `ui/src/components/chat/pins.tsx`: pins
 - `ui/src/components/chat/sidebits.tsx`: side tabs, Team tab, sub-agent cards, finished report line, grey loading rows
 - `ui/src/features/pages/worktrees.tsx`: worktree cards and tab
 - `ui/src/parts/shadow.ts`: clones
-- `ui/src/parts/split.ts`: chats side by side
-- `ui/src/parts/groups.ts`: sidebar folders
-- `ui/src/parts/lanes.ts`: Tasks: Lanes and Tree (classic look)
+- `ui/src/features/pages/split.tsx`: chats side by side
+- `ui/src/components/groups.tsx`: sidebar folders
+- `ui/src/components/tasks/lanes.tsx`: Tasks: Lanes and Tree (classic look)
 - `ui/src/parts/playbook.ts`: playbook step row
 - `ui/src/parts/notices.ts`: notifications
-- `ui/src/parts/palette.ts`: Ctrl+K search
+- `ui/src/components/palette.tsx`: Ctrl+K search
 - `ui/src/components/files/window.tsx`: file window in the app
 - `ui/src/components/files/window.tsx` (FilesAlone): file window on its own page (/files)
 
 ### Agents
 
-- `ui/src/parts/card.ts`: small agent card
-- `ui/src/parts/avatar.ts`: picture picker
+- `ui/src/lib/sign-in.ts`: small agent card
+- `ui/src/components/avatar-picker.tsx`: picture picker
 - `public/avatars.js`: built-in pictures
 - `public/rex-core.js`: Rex Agent's picture
-- `ui/src/parts/pick-agents.ts`: choose agents
-- `ui/src/parts/where.ts`: which computer an agent works on
+- `ui/src/components/pick-agents.tsx`: choose agents
+- `ui/src/classic/side.tsx`: which computer an agent works on
 - `public/agent-loop.js`: loop with no task source
 - `public/ai-names.js`: AI names
 - `public/ai-logos.js`: AI logos
@@ -244,13 +244,13 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 
 ### Settings and setup
 
-- `ui/src/parts/connectors.ts`: Settings, Connectors
+- `ui/src/features/settings/tab-connectors.tsx`: Settings, Connectors
 - `public/guides/settings-tour-steps.js`: their text
-- `ui/src/parts/setup.ts`: setup checklist
+- `ui/src/components/chat/setup.tsx`: setup checklist
 - `ui/src/routes/signin.tsx`: sign-in screen
 - `public/login-scene.js`: its backdrop
 - `public/social-icons.js`: brand icons in the survey
-- `ui/src/parts/star.ts`: GitHub star card
+- `ui/src/components/star.tsx`: GitHub star card
 - `ui/src/parts/update.ts`: update card
 
 ### Phone
@@ -263,7 +263,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 
 ### Voice
 
-- `ui/src/parts/speak.ts`: reads aloud, Voice mode speech
+- `ui/src/lib/speak.ts`: reads aloud, Voice mode speech
 - `public/recorder.js`: microphone
 - `public/voice-stream.js`: live dictation
 - `public/voice-live.js`: its decisions
@@ -275,7 +275,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/html.js`: escapes HTML
 - `public/i18n.js`: `t()` and languages
 - `public/i18n-static.js`: Khmer on small pages
-- `ui/src/parts/pick.ts`: the app's own dropdown
+- `ui/src/components/picker.tsx`: the app's own dropdown
 - `public/confirm.js`: the app's own "Are you sure?"
 - `public/layers.js`: which popup is on top
 - `public/boot-watch.js`: notice when the page fails to load
