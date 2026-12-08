@@ -3215,5 +3215,9 @@
  "From backup": "ពីការបម្រុងទុក",
  "If you forget your password, Rex Desk cannot get it back.": "ប្រសិនបើអ្នកភ្លេចពាក្យសម្ងាត់ Rex Desk មិនអាចយកវាមកវិញបានទេ។",
  "Your desk and your chats are safe. Reload to open it again.": "Desk និងការជជែករបស់អ្នកនៅមានសុវត្ថិភាព។ ផ្ទុកឡើងវិញដើម្បីបើកវាម្តងទៀត។",
- "This page is not here yet.": "ទំព័រនេះមិនទាន់មាននៅទីនេះទេ។"
+ "This page is not here yet.": "ទំព័រនេះមិនទាន់មាននៅទីនេះទេ។",
+ "Other chats": "ការជជែកផ្សេងទៀត",
+ "This chat is getting long.": "ការជជែកនេះកាន់តែវែង។",
+ "Start a fresh chat with a handoff": "ចាប់ផ្ដើមការជជែកថ្មីជាមួយការប្រគល់ការងារ",
+ "Start fresh": "ចាប់ផ្ដើមថ្មី"
 }

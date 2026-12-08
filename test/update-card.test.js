@@ -23,7 +23,7 @@ test('the update card has a state for an install antivirus blocked, with a butto
   const { readFileSync } = await import('node:fs');
   const code = readFileSync(new URL('../public/chat-update.js', import.meta.url), 'utf8'), chat = source('chat.js');
   assert.match(code, /did not install/); assert.match(code, /data-action="update-reveal"/); assert.match(code, /api\('\/update\/reveal'/);
-  assert.match(chat, /'update-reveal'\) await revealInstaller\(api\)/);
+  assert.match(chat, /'update-reveal': \(\) => revealInstaller\(live\.api\)/);
 });
 
 test('the folder path after Explorer could not open stays on the card until it is dismissed or Install manually works', async () => {

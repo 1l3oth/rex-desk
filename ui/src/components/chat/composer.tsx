@@ -90,10 +90,19 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   const matches = slash ? commands.filter(command => command.name.startsWith(slash[1].toLowerCase())) : [];
   // Dictated words land in the box; a dictated message tells the agent speech-to-text may have misheard.
   const dictated = useRef(false);
-  const live = useLiveText(text, change);
+  const live = useLiveText(text, change, chatKey, drafts);
+  // Each typed change tells the dictation exactly where it happened, as the classic page's beforeinput/input watch did.
+  useEffect(() => {
+    const area = box.current; if (!area) return;
+    let was: { value: string; from: number; to: number } | null = null;
+    const before = () => { was = { value: area.value, from: area.selectionStart, to: area.selectionEnd }; };
+    const input = () => { if (was) live.edit(was.value, was.from, was.to, area.value, area.selectionEnd); was = null; };
+    area.addEventListener('beforeinput', before); area.addEventListener('input', input);
+    return () => { area.removeEventListener('beforeinput', before); area.removeEventListener('input', input); };
+  }, [live]);
   const spoken = (words: string) => { live.onText(words); if (words) dictated.current = true; };
   const hint = useVoiceHint();
-  useHoldToTalk({ enabled: !text && !files.length && !disabled && !matches.length, box, anchor: shell, onLive: live.onLive, onText: spoken });
+  useHoldToTalk({ enabled: !text && !files.length && !disabled && !matches.length, box, anchor: shell, onStart: live.onStart, onLive: live.onLive, onText: spoken });
 
   async function add(list: FileList | File[]) {
     for (const file of Array.from(list)) {
@@ -166,7 +175,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
               if (plusOpen && event.key === 'Enter') { event.preventDefault(); pickMenu(menu[Math.min(pick, menu.length - 1)]); return; }
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); }
             }} />
-          <MicButton onLive={live.onLive} onText={spoken} disabled={busy || disabled} />
+          <MicButton onStart={live.onStart} onLive={live.onLive} onText={spoken} disabled={busy || disabled} />
           <button type="button" className="send-btn" data-action="send" disabled={busy || disabled} onClick={() => void send()} aria-label={t('Send')} title={t('Send')} dangerouslySetInnerHTML={{ __html: ICON.up }} />
           <input ref={picker} type="file" id="file-input" multiple hidden onChange={event => { if (event.target.files) void add(event.target.files); event.target.value = ''; }} />
         </div>

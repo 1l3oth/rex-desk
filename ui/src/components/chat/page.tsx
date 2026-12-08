@@ -213,12 +213,13 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
 // The classic "..." in the chat head: lists the head buttons the window is too narrow to show.
 const HANDOFF_ICON = <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 14h6M12.5 11.5 15 14l-2.5 2.5" /></svg>;
 function HeadMore({ personal, onHandoff, onAdd }: { personal: boolean; onHandoff: () => void; onAdd: () => void }) {
-  const [open, setOpen] = useState<{ hand: boolean; add: boolean; top: number; right: number } | null>(null);
+  const [open, setOpen] = useState<{ hand: boolean; add: boolean; app: HTMLElement | null; top: number; right: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const show = () => {
     const hidden = (selector: string) => { const found = document.querySelector(`.head-actions ${selector}`); return Boolean(found) && getComputedStyle(found!).display === 'none'; };
     const at = button.current!.getBoundingClientRect();
-    setOpen({ hand: hidden('.head-handoff'), add: hidden('[data-action="chat-to-room"]'), top: Math.round(at.bottom + 6), right: Math.max(8, Math.round(innerWidth - at.right)) });
+    const app = document.querySelector<HTMLElement>('.head-actions [data-action="app-on"]');
+    setOpen({ hand: hidden('.head-handoff'), add: hidden('[data-action="chat-to-room"]'), app: app && getComputedStyle(app).display === 'none' ? app : null, top: Math.round(at.bottom + 6), right: Math.max(8, Math.round(innerWidth - at.right)) });
   };
   const narrow = typeof matchMedia === 'function' && matchMedia('(max-width:760px)').matches;
   return (
@@ -228,6 +229,7 @@ function HeadMore({ personal, onHandoff, onAdd }: { personal: boolean; onHandoff
         <div className={`dialog-back m-more-sheet head-menu${narrow ? '' : ' head-menu-pop'}`} onClick={event => { if (event.target === event.currentTarget) setOpen(null); }}>
           <div className="dialog m-sheet" role="dialog" aria-label={t('More')} ref={node => { if (node && !narrow) { node.style.top = `${open.top}px`; node.style.right = `${open.right}px`; } }}>
             {open.hand ? <button type="button" className="m-sheet-item" onClick={() => { setOpen(null); onHandoff(); }}><span className="av sm icon">{HANDOFF_ICON}</span><span className="m-sheet-text"><span>{t('Hand off to a new chat')}</span><small>{t('The agent starts fresh and reads a summary of this chat.')}</small></span></button> : null}
+            {open.app ? <button type="button" className="m-sheet-item" onClick={() => { const app = open.app!; setOpen(null); app.click(); }}><span className="av sm icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2" /><path d="M8 21h8M12 18v3" /></svg></span><span>{t('Continue in Claude app')}</span></button> : null}
             {open.add ? <button type="button" className="m-sheet-item" onClick={() => { setOpen(null); onAdd(); }}><span className="av sm icon"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M19 8v6M22 11h-6" /></svg></span><span className="m-sheet-text"><span>{t('Add agents')}</span><small>{t('Start a meeting with this agent and others.')}</small></span></button> : null}
             <button type="button" className="m-sheet-item" onClick={() => { setOpen(null); openVoiceSettings(); }}><span className="av sm icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" /></svg></span><span>{t('Voice engine and language')}</span></button>
             <button type="button" className="btn m-sheet-close" onClick={() => setOpen(null)}>{t('Close')}</button>

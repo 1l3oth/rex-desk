@@ -48,17 +48,18 @@ export const useVoiceBusy = () => { const state = voiceState.use(); return state
 
 /* ---------- live words in the message box ---------- */
 
-type Seg = { written: string; start: number; length: number; lead: number; from: string; said: string };
-/** Writes dictated words into a text value. Only the dictated part ever changes; text typed before or after it stays. Pass the box value and its setter; give onLive and onText to MicButton and useHoldToTalk, and call reset() when a message is sent. */
-export function useLiveText(value: string, setValue: (next: string) => void) {
-  const latest = useRef(value), echo = useRef<string | null>(null), seg = useRef<Seg | null>(null), put = useRef(setValue);
-  put.current = setValue;
+type Seg = { key: string; written: string; start: number; length: number; lead: number; from: string; said: string };
+/** Writes dictated words into a text value. Only the dictated part ever changes; text typed before or after it stays. Pass the box value, its setter, the chat's key and the drafts of every chat: words still coming after a switch to another chat land in the draft of the chat they started in. Give onLive and onText to MicButton and useHoldToTalk, call edit() for each typed change with the caret, and reset() when a message is sent. */
+export function useLiveText(value: string, setValue: (next: string) => void, key = '', drafts?: Map<string, string>) {
+  const latest = useRef(value), echo = useRef<string | null>(null), seg = useRef<Seg | null>(null), put = useRef(setValue), here = useRef(key);
+  put.current = setValue; here.current = key;
   useLayoutEffect(() => { if (value !== echo.current) latest.current = value; }, [value]);
   return useMemo(() => {
+    const begin = () => { const current = latest.current, kept = current.replace(/\s+$/, ''); return (seg.current = { key: here.current, written: current, start: kept.length, length: current.length - kept.length, lead: current.length - kept.length, from: '', said: '' }); };
     const show = (text: string, final: boolean) => {
-      const words = String(text || '').trim(), current = latest.current;
-      let live = seg.current;
-      if (!live) { const kept = current.replace(/\s+$/, ''); live = seg.current = { written: current, start: kept.length, length: current.length - kept.length, lead: current.length - kept.length, from: '', said: '' }; }
+      const words = String(text || '').trim();
+      const live = seg.current || begin();
+      const open = live.key === here.current, current = open ? latest.current : String(drafts?.get(live.key) ?? live.written);
       // An edit before the dictated part moves it; after it, no change; inside it, the edit stays and newer words go after.
       if (current !== live.written) {
         const was = live.written; let same = 0, tail = 0;
@@ -74,23 +75,36 @@ export function useLiveText(value: string, setValue: (next: string) => void) {
       const pre = current.slice(0, live.start), post = current.slice(live.start + live.length);
       const lead = fresh && pre && !/\s$/.test(pre) ? ' ' : '', piece = fresh ? `${lead}${fresh}${post && !/^[\s,.;:!?)]/.test(post) ? ' ' : ''}` : '';
       const next = pre + piece + post; live.length = piece.length; live.lead = lead.length; live.written = next;
-      if (next !== current) { latest.current = echo.current = next; put.current(next); }
+      if (!open) drafts?.set(live.key, next);
+      else if (next !== current) { latest.current = echo.current = next; put.current(next); }
       if (final) seg.current = null;
     };
-    return { onLive: (text: string) => show(text, false), onText: (text: string) => show(text, true), reset: () => { seg.current = null; } };
-  }, []);
+    // A typed change with its exact place (the selection before it and the caret after it), so typed words that match the dictated ones are told apart.
+    const edit = (before: string, from: number, to: number, after: string, caret: number) => {
+      const live = seg.current; if (!live || live.key !== here.current || live.written !== before) return;
+      const at = Math.min(from, to, caret), added = caret - at, removed = added - (after.length - before.length), end = at + removed;
+      if (!(at >= 0 && added >= 0 && removed >= 0 && end <= before.length && before.slice(0, at) === after.slice(0, at) && before.slice(end) === after.slice(caret))) return;
+      const delta = after.length - before.length, stop = live.start + live.length;
+      // lead: the space the dictation put before its words; an edit touching only that space is typed before the words.
+      if (end <= live.start && (at < live.start || removed === 0)) live.start += delta; // before the words: they move along
+      else if (at >= live.start && end <= live.start + live.lead) { live.length = stop + delta - caret; live.start = caret; live.lead = 0; }
+      else if (at < stop) { live.start = end <= stop ? stop + delta : caret; live.length = 0; live.lead = 0; live.from = live.said; } // inside: kept as typed, newer words go after
+      live.written = after; latest.current = after;
+    };
+    return { onStart: () => { begin(); }, onLive: (text: string) => show(text, false), onText: (text: string) => show(text, true), edit, reset: () => { seg.current = null; } };
+  }, [drafts]);
 }
 
 /* ---------- dictation engine (the classic chat-composer.js logic) ---------- */
 
-type Sink = { live: (words: string) => void; text: (words: string) => void };
+type Sink = { live: (words: string) => void; text: (words: string) => void; start?: () => void };
 type Live = { ended: boolean; said: string };
 let sink: Sink | null = null, listening: Rec = null, transcribing = false, currentLive: Live | null = null;
 // Counts Sends: a mic still opening when Send ended the dictation stops as soon as it opens and never starts.
 let micStarts = 0, voiceTurns = 0;
 const setRec = (on: boolean) => voiceState.set({ listening: on });
 const setBusy = (on: boolean) => { transcribing = on; voiceState.set({ busy: on }); };
-const liveStart = (): Live => (currentLive = { ended: false, said: '' });
+const liveStart = (): Live => { sink?.start?.(); return (currentLive = { ended: false, said: '' }); }; // the box takes its chat now, so words that come after a switch go to the chat they started in
 const liveWaiting = (on: boolean, text = '') => voiceState.set({ hint: on ? text || t('Listening…') : '' });
 // The final words replace the live ones; an empty final puts the box back as it was.
 function liveShow(live: Live | null, text: string, final = false) {
@@ -407,18 +421,19 @@ async function startHold() {
 const holdable = (target: EventTarget | null, box?: HTMLElement | null) => target === box || !(target as HTMLElement | null)?.closest?.('input,textarea,select,[contenteditable="true"],[role="dialog"]');
 
 /** Hold Space for about a third of a second to talk; let go to stop. Use it only while the message box is empty. */
-export function useHoldToTalk({ enabled, box, anchor, onLive, onText }: {
+export function useHoldToTalk({ enabled, box, anchor, onLive, onText, onStart }: {
   /** Turn it on only when the message box is empty and no menu is open. */ enabled: boolean;
   /** The message box: Space held inside it also starts talking. */ box?: RefObject<HTMLTextAreaElement | null>;
   /** Element the "let go of Space" pill floats above (the composer). */ anchor?: RefObject<HTMLElement | null>;
   /** Words so far, replaced each time. */ onLive?: (words: string) => void;
   /** The final words (empty when nothing was said). */ onText: (words: string) => void;
+  /** The mic opened (the dictation starts in the open chat). */ onStart?: () => void;
 }) {
-  const props = useRef({ box, anchor, onLive, onText }); props.current = { box, anchor, onLive, onText };
+  const props = useRef({ box, anchor, onLive, onText, onStart }); props.current = { box, anchor, onLive, onText, onStart };
   const holding = voiceState.use().hold;
   useEffect(() => {
     if (!enabled || !micSupported()) return;
-    const mine: Sink = { live: words => props.current.onLive?.(words), text: words => props.current.onText(words) };
+    const mine: Sink = { live: words => props.current.onLive?.(words), text: words => props.current.onText(words), start: () => props.current.onStart?.() };
     const down = (event: KeyboardEvent) => {
       if (event.code !== 'Space') { if (hold.timer) { clearTimeout(hold.timer); hold.timer = 0; } return; }
       if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing || !holdable(event.target, props.current.box?.current)) return;
@@ -529,13 +544,14 @@ export function cancelVoiceTurn() { voiceTurns++; const turn = listening; if (!t
 const MicIcon = ({ size = 20 }: { size?: number }) => <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>;
 
 /** The mic button of the composer: click to dictate, right-click or long menu entry for voice settings. Shows nothing where there is no microphone. */
-export function MicButton({ onText, onLive, disabled = false }: {
+export function MicButton({ onText, onLive, onStart, disabled = false }: {
   /** Final words of a dictation (empty text when nothing was heard); put them in the message box. */ onText: (words: string) => void;
   /** Words so far, replacing the previous live words (optional; without it only onText fires). */ onLive?: (words: string) => void;
   /** Greys the button out (a message is being sent). */ disabled?: boolean;
+  /** The mic opened (the dictation starts in the open chat). */ onStart?: () => void;
 }) {
-  const state = voiceState.use(), props = useRef({ onText, onLive }); props.current = { onText, onLive };
-  const mine = useRef<Sink>({ live: words => props.current.onLive?.(words), text: words => props.current.onText(words) });
+  const state = voiceState.use(), props = useRef({ onText, onLive, onStart }); props.current = { onText, onLive, onStart };
+  const mine = useRef<Sink>({ live: words => props.current.onLive?.(words), text: words => props.current.onText(words), start: () => props.current.onStart?.() });
   // Warm the voice engine before the first word so the first recording does not wait for the model to load.
   useEffect(() => { try { if (localStorage.getItem('rex-voice-used')) { const timer = setTimeout(() => warmVoice(), 5000); return () => clearTimeout(timer); } } catch { /* private window */ } }, []);
   useEffect(() => () => { if (voiceBusy()) endDictation(); }, []);

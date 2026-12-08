@@ -96,7 +96,7 @@ function VoiceRow() {
     : local.supported === false ? <span className="muted">{t('Not available on this computer.')}</span>
       : info.available?.local ? <span>{t('Installed')}</span>
         : local.installing ? <span className="muted">{!p ? t('Downloading… You can keep working.') : p.sizeMB ? t`Downloading ${p.index} of ${p.total}: ${Math.round(p.receivedMB)} of ${Math.round(p.sizeMB)} MB… You can keep working.` : t`Downloading ${p.index} of ${p.total}… You can keep working.`}</span>
-          : <button type="button" className="btn small" onClick={event => void install(event)}>{t`Install (${local.downloadMB || 1900} MB download)`}</button>;
+          : <button type="button" className="btn small" data-st-voice-install onClick={event => void install(event)}>{t`Install (${local.downloadMB || 1900} MB download)`}</button>;
   const failed = info && !info.available?.local && !local.installing && local.error ? <span className="error-text">{t`Install failed: ${local.error}. `}</span> : null;
   return <div className="st-field st-voice"><span>{t('Voice on this computer')}</span><div className="st-voice-ctl">{value}</div><small>{failed}{t('Free and offline, Khmer included. Turns what you say into words for the mic and Voice mode.')}</small></div>;
 }

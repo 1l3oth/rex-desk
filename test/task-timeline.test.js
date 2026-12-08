@@ -1,6 +1,7 @@
 import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { useLanguage } from '../public/i18n.js';
 import { taskTrack, renderTrack, centerTrack, timelineEvents } from '../public/chat-playbook.js';
 
@@ -90,19 +91,19 @@ test('a team handoff linked to the task adds events, and an unlinked one does no
 
 test('the Playbooks page (every playbook) has its own entry in the rail and the phone More sheet, and Edit steps opens its Playbook tab', () => {
   const chat = read('chat.js');
-  assert.equal((chat.match(/data-open="playbooks" data-id=""/g) || []).length, 2, 'rail tool and More sheet open the list of every playbook (L199)');
-  assert.match(chat, /target\.dataset\.projectTabOpen/);
+  assert.match(chat, /onClick=\{\(\) => open\('playbooks'\)\}/, 'the rail tool opens the list of every playbook (L199)');
+  assert.match(chat, /data-open="playbooks" data-id=""/, 'and the phone More sheet');
+  assert.match(readFileSync(new URL('../ui/src/features/pages/classic.tsx', import.meta.url), 'utf8'), /target\.dataset\.projectTabOpen/, 'Edit steps opens its Playbook tab');
 });
 
 test('both task stages render the timeline, and the page loads and centers it', () => {
-  const rooms = read('chat-rooms.js');
-  assert.match(rooms, /import \{ taskTrack \} from '\/chat-playbook\.js'/);
-  assert.match(rooms, /\$\{taskTrack\(ctx, task, 'steps'\)\}/, 'the Rex Desk task page has the island track on top');
-  assert.match(rooms, /<summary>.{0,20}<\/summary>\$\{taskTrack\(ctx, task, 'events'\)\}/, 'and only the events under History, so the track shows once');
-  assert.equal((rooms.match(/\$\{taskTrack\(ctx, task\)\}/g) || []).length, 1, 'the tracker-task page shows the whole section');
-  const chat = read('chat.js');
-  assert.match(chat, /ui\.taskPlaybook = await api\(`\/playbook\?project=/, 'the task page loads its project playbook');
-  assert.match(chat, /ui\.view\.type === 'task' \|\|.*centerTrack/, 'the current step is centered on the task page too');
+  const page = readFileSync(new URL('../ui/src/components/tasks/task.tsx', import.meta.url), 'utf8');
+  assert.match(page, /import \{ taskTrack, centerTrack \} from '[./]*public\/chat-playbook\.js'/);
+  assert.match(page, /<Track snap=\{snap\} task=\{task\} book=\{book\} part="steps" \/>/, 'the Rex Desk task page has the island track on top');
+  assert.match(page, /<summary>\{t\('History'\)\}<\/summary><Track snap=\{snap\} task=\{task\} book=\{book\} part="events" \/>/, 'and only the events under History, so the track shows once');
+  assert.equal((page.match(/<Track snap=\{snap\} task=\{task\} book=\{book\} \/>/g) || []).length, 1, 'the tracker-task page shows the whole section');
+  assert.match(page, /api<Playbook>\(`\/playbook\?project=/, 'the task page loads its project playbook');
+  assert.match(page, /useEffect\(\(\) => \{ if \(box\.current\) centerTrack\(box\.current[^)]*\); \}, \[html\]\);/, 'the current step is centered on the task page too');
   assert.match(read('playbook.css'), /\.tp-track \.pbt\{border:1px solid var\(--line\)/, 'the card timeline is boxed in the native style');
 });
 

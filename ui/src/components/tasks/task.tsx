@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { t, locale } from '../../lib/i18n';
 import { markdown } from '../../lib/rich';
 import { esc } from '../../../../public/html.js';
-import { taskTrack } from '../../../../public/chat-playbook.js';
+import { taskTrack, centerTrack } from '../../../../public/chat-playbook.js';
 import { agentOnTask, canWaitFor, PRIORITIES, priorityWord, STATUSES, statusWord, taskName, taskNumber } from '../../lib/tasks';
 import { patchTask, saveTask, useDeskAction } from '../../lib/task-actions';
 import type { Playbook, Snapshot, Task } from '../../lib/task-types';
@@ -21,10 +21,12 @@ const Md = ({ text, className = 'md' }: { text: string; className?: string }) =>
 // The playbook track is drawn by the playbook page's own builder, so both show the same steps.
 function Track({ snap, task, book, part = 'all' }: { snap: Snapshot; task: Task; book: Playbook | null | undefined; part?: string }) {
   const { open } = useDesk();
-  const html = taskTrack({ esc, ui: { snap, taskPlaybook: book || null } }, task, part);
+  const html = taskTrack({ esc, ui: { snap, taskPlaybook: book || null } }, task, part), box = useRef<HTMLDivElement>(null);
+  // The current step is centered in its row, as on the project page (classic ui.view.type === 'task' centerTrack).
+  useEffect(() => { if (box.current) centerTrack(box.current as unknown as Document); }, [html]);
   if (!html) return null;
   const click = (event: React.MouseEvent) => { const link = (event.target as Element).closest<HTMLElement>('[data-open]'); if (!link) return; event.preventDefault(); open(link.dataset.open || '', link.dataset.id || ''); };
-  return <div className="md-in" onClick={click} dangerouslySetInnerHTML={{ __html: html }} />;
+  return <div ref={box} className="md-in" onClick={click} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 function Evidence({ snap, task }: { snap: Snapshot; task: Task }) {

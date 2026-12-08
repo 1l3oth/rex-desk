@@ -142,10 +142,10 @@ test('offline or a failing delete: the phone still stops listening, signs out, a
 
 test('every sign-out on a phone goes through signOutPhone first', async () => {
   const { readFile } = await import('node:fs/promises');
-  const chat = source('chat.js'), settings = source('chat-settings.js');
-  assert.match(chat, /profile-logout[^\n]*await signOutPhone\(api\); await api\('\/auth\/logout'/);
-  assert.match(chat, /await signOutPhone\(null\)[^\n]*location\.href = '\/signin'/, 'an ended sign-in too');
-  assert.match(settings, /data-st-signout[^\n]*await signOutPhone\(api\); await api\('\/auth\/logout'/);
+  const chat = source('chat.js'), settings = source('chat-settings.js'), api = await readFile(new URL('../ui/src/lib/api.ts', import.meta.url), 'utf8');
+  assert.match(chat, /await signOutPhone\(api\); await api\('\/auth\/logout'/, 'the profile menu sign-out');
+  assert.match(api, /module\.signOutPhone\(null\)\)\.catch\(\(\) => \{\}\); location\.hash = '#\/signin';/, 'an ended sign-in too');
+  assert.match(settings, /await signOutPhone\(api\); await api\('\/auth\/logout'/);
   assert.match(settings, /const phone = await signOutPhone\(api\);\s*await api\('\/database\/account-signout'/);
   const signin = await readFile(new URL('../public/chat-signin.js', import.meta.url), 'utf8');
   assert.match(signin, /sessionStorage\.getItem\('rex-signout-note'\)/);

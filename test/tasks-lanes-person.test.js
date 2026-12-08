@@ -74,7 +74,7 @@ test('the Manager switch on the agent card marks and unmarks a manager', async (
     assert.equal(app.desk.store.get('specialist', helper.id).manager, false);
   } finally { await close(); }
   const card = source('chat-agents.js');
-  assert.match(card, /data-spec-manager/);
+  assert.match(card, /<Row label=\{t\('Manager'\)\}/);
   assert.match(card, /\/manager`, \{ method: 'POST', data: \{ on \} \}/);
   const lanes = readFileSync(new URL('../public/chat-lanes.js', import.meta.url), 'utf8');
   for (const action of ['lane-now', 'lane-next', 'tasks-view']) assert.match(lanes, new RegExp(`data-action="${action}"`));

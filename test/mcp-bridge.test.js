@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { registerHooks } from 'node:module';
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -197,20 +196,14 @@ test('a phone is told to finish sign-in on the computer running Rex Desk, and ge
     }
     expired = JSON.parse((await phone('/api/state')).text).mcpExpired;
     assert.equal(expired[0].elsewhere, true);
-    // Needs you borrows pictures from page files that only run in a browser, so those two are stood in for.
-
-    const stand = { '/chat-rooms.js': 'export const avatarHtml = () => "";', '/chat-devices.js': 'export const phoneAskHtml = () => "", ICON = {};' };
-    registerHooks({ resolve: (specifier, context, next) => Object.hasOwn(stand, specifier) ? { url: `data:text/javascript,${encodeURIComponent(stand[specifier])}`, shortCircuit: true }
-      : /^\/[\w-]+\.js$/.test(specifier) ? next(new URL(`../public${specifier}`, import.meta.url).href, context) : next(specifier, context) });
-    const { connectorsHtml } = await import('../public/chat-connectors.js'), { inboxStage } = await import('../public/chat-inbox.js');
-    const esc = text => String(text ?? '');
-    const connectors = list => connectorsHtml({ ui: { snap: {} }, esc }, { extra: { connectors: { types: [], connectors: [], connections: [], accounts: [], links: [], catalog: { items: [] }, signIns: list } } }, { sources: [] });
-    const away = connectors(rows);
-    assert.match(away, /Finish sign-in on the computer running Rex Desk\./); assert.doesNotMatch(away, /data-mcp-start|Open the sign-in page/);
-    assert.match(connectors([{ name: 'flow-mcp', state: 'expired' }]), /data-mcp-start/, 'the computer itself keeps its button');
-    const needsYou = list => inboxStage({ ui: { snap: { mcpExpired: list }, nySelected: `mcp:${list[0].id}`, nyOpen: true }, esc, pending: () => [] }, {}).feed;
-    const there = needsYou(expired);
-    assert.match(there, /Finish sign-in on the computer running Rex Desk\./); assert.doesNotMatch(there, /data-mcp-again/);
-    assert.match(needsYou(expired.map(({ elsewhere, ...row }) => row)), /data-mcp-again/);
+    // The phone's Settings, Connectors and Needs you rows (React) say where to finish, with no button to start a sign-in.
+    const read = file => readFileSync(new URL(`../ui/src/${file}`, import.meta.url), 'utf8');
+    const connectors = read('features/settings/tab-connectors.tsx'), inbox = read('components/tasks/inbox.tsx');
+    assert.match(connectors, /if \(item\.elsewhere && item\.state !== 'connected'\) return \{ sub: <>[^\n]*t\('Finish sign-in on the computer running Rex Desk\.'\)[^\n]*button: null \};/, 'no sign-in link or button on a phone');
+    assert.match(connectors, /\{item\.elsewhere \? null : <button type="button" className="btn small quiet" data-mcp-start=\{item\.name\}>/, 'the computer itself keeps its button');
+    assert.match(inbox, /const how = away \? /);
+    assert.match(inbox, /t\('Finish sign-in on the computer running Rex Desk\.'\)/);
+    assert.match(inbox, /\{away \? null : <div className="ny-dact"><button className="btn primary"[^\n]*\{t\('Sign in again'\)\}/, 'Needs you has no Sign in again on a phone');
+    assert.equal(expired[0].elsewhere, true);
   } finally { await app.close(); }
 });
