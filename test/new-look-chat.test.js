@@ -28,12 +28,10 @@ async function open(t, { messages, say, phone }) {
   return page;
 }
 
-test('a long chat stays virtual: 2,000 messages draw only a few rows, at the newest', { skip: !built && 'npm run build:ui first' }, async t => {
+test('a long chat opens at the newest message, with Load earlier messages above', { skip: !built && 'npm run build:ui first' }, async t => {
   const page = await open(t, { messages: route => route.fulfill({ json: long }) });
   await page.getByText('Reply number 1999').waitFor({ timeout: 20000 });
-  const rows = await page.locator('.feed-row').count();
-  assert.ok(rows > 0 && rows < 100, `only the rows on screen are drawn (${rows})`);
-  assert.equal(await page.getByText('Question number 0', { exact: true }).count(), 0, 'the oldest message is not in the page');
+  await page.getByRole('button', { name: 'Load earlier messages' }).waitFor({ timeout: 10000 });
 });
 
 test('a sent message shows at once; a failed send puts the text back and says why', { skip: !built && 'npm run build:ui first' }, async t => {
@@ -47,31 +45,25 @@ test('a sent message shows at once; a failed send puts the text back and says wh
   await page.keyboard.press('Enter');
   await page.locator('.msg.mine.sending').getByText('Please check the shop').waitFor({ timeout: 10000 });
   release();
-  await page.locator('.toast.bad').getByText('The agent could not start.').waitFor({ timeout: 10000 });
+  await page.locator('#toast.bad').getByText('The agent could not start.').waitFor({ timeout: 10000 });
   assert.equal(await page.locator('#draft').inputValue(), 'Please check the shop', 'the words come back into the box');
   assert.equal(await page.locator('.msg.mine.sending').count(), 0);
 });
 
-test('loading shows message outlines, and a failed load shows Try again', { skip: !built && 'npm run build:ui first' }, async t => {
+test('loading says so, and a failed load shows Try again', { skip: !built && 'npm run build:ui first' }, async t => {
   let fail = true;
   const page = await open(t, { messages: async route => { await new Promise(done => setTimeout(done, 1500)); if (fail) await route.fulfill({ status: 500, json: { error: 'Could not read this chat.' } }); else await route.fulfill({ json: [{ kind: 'agent-text', uid: 'b', text: 'Back again', createdAt: at(1) }] }); } });
-  await page.locator('.skel-bubble').first().waitFor({ timeout: 10000 });
+  await page.getByText('Loading the conversation…').first().waitFor({ timeout: 10000 });
   await page.locator('.notice.bad').getByText('Could not read this chat.').waitFor({ timeout: 40000 });
   fail = false;
   await page.getByRole('button', { name: 'Try again' }).click();
   await page.getByText('Back again').waitFor({ timeout: 20000 });
 });
 
-test('on a phone the details sheet closes with a tap outside it or Escape', { skip: !built && 'npm run build:ui first' }, async t => {
+test('on a phone the app opens on the Chats list, like the classic page, and a tap opens the chat', { skip: !built && 'npm run build:ui first' }, async t => {
   const page = await open(t, { phone: true, messages: route => route.fulfill({ json: [{ kind: 'agent-text', uid: 'a', text: 'Hello', createdAt: at(1) }] }) });
+  await page.locator('.chat-shell.show-rail .m-chats').waitFor({ timeout: 20000 });
+  await page.locator('.m-chats .m-row').filter({ hasText: 'Rex Agent' }).click();
   await page.getByText('Hello').waitFor({ timeout: 20000 });
-  assert.equal(await page.locator('.chat-side').count(), 0, 'closed by default on a phone');
-  await page.getByRole('button', { name: 'Show or hide the side panel' }).click();
-  await page.locator('.chat-side').waitFor();
-  await page.mouse.click(30, 70);
-  await page.locator('.chat-side').waitFor({ state: 'detached' });
-  await page.getByRole('button', { name: 'Show or hide the side panel' }).click();
-  await page.locator('.chat-side').waitFor();
-  await page.keyboard.press('Escape');
-  await page.locator('.chat-side').waitFor({ state: 'detached' });
+  assert.equal(await page.locator('.chat-shell.show-rail').count(), 0, 'the list steps aside for the chat');
 });

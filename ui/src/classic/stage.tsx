@@ -22,16 +22,16 @@ export function StageHead({ title, meta = '', chips = null, actions = null, back
 
 export type StageProps = StageHeadProps & {
   members?: React.ReactNode; banner?: React.ReactNode; children?: React.ReactNode; composer?: React.ReactNode; side?: React.ReactNode;
-  sideClass?: string; top?: boolean; start?: boolean; feedClass?: string; feedRef?: React.Ref<HTMLDivElement>; onScroll?: React.UIEventHandler<HTMLDivElement>; toEnd?: React.ReactNode;
+  sideClass?: string; top?: boolean; start?: boolean; feedClass?: string; feedRef?: React.Ref<HTMLDivElement>; onScroll?: React.UIEventHandler<HTMLDivElement>; toEnd?: React.ReactNode; feedHtml?: string;
 };
 
-export function Stage({ members = null, banner = null, children, composer = null, side = null, sideClass = '', top = false, start = false, feedClass = '', feedRef, onScroll, toEnd = null, ...head }: StageProps) {
+export function Stage({ members = null, banner = null, children, composer = null, side = null, sideClass = '', top = false, start = false, feedClass = '', feedRef, onScroll, toEnd = null, feedHtml, ...head }: StageProps) {
   return (
     <>
       <div className={`stage-main${start ? ' start' : ''}`}>
         <div><div id="head"><StageHead {...head} /></div><div id="members">{members}</div></div>
         <div id="banner">{banner}</div>
-        <div className={`feed ${feedClass}`} id="feed" ref={feedRef} onScroll={onScroll}><div className="feed-inner" id="feed-inner">{children}</div></div>
+        <div className={`feed ${feedClass}`} id="feed" ref={feedRef} onScroll={onScroll}>{feedHtml !== undefined ? <div className="feed-inner" id="feed-inner" dangerouslySetInnerHTML={{ __html: feedHtml }} /> : <div className="feed-inner" id="feed-inner">{children}</div>}</div>
         {composer || <div />}
         {top ? null : toEnd}
       </div>

@@ -41,7 +41,7 @@ export function Profile() {
   const updateNew = snap.update?.ready || snap.update?.available;
   const version = snap.update?.current ? `v${snap.update.current}` : 'dev';
   const leave = (hash = '') => { setOpen(false); location.href = classicHref(hash); };
-  const page = (section: string) => { setOpen(false); void go({ to: '/$section', params: { section } }); };
+  const page = (tab = '') => { setOpen(false); void go({ to: '/$section', params: { section: 'settings' }, search: tab ? { tab } : {} }); };
   const item = (run: () => void, icon: string, label: string, extra: React.ReactNode = null, classic = true) => (
     <button type="button" className="pf-item" role="menuitem" onClick={run} title={classic ? t('Opens in the classic look') : undefined}><Raw html={icon} /><span className="pf-label">{label}</span>{extra}</button>
   );
@@ -51,19 +51,19 @@ export function Profile() {
     <div ref={foot} className="rail-foot">
       <div className="pf-row">
         <button type="button" className="pf-trigger" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title={t('Your account and settings')}><PfAvatar who={who} image={image} /><span className="pf-meta"><b>{name}</b>{plan ? <small>{plan}</small> : null}</span>{updateNew ? <span className="pf-new" title={t('Update ready')} /> : null}</button>
-        <button type="button" className={`pf-rowver${updateNew ? ' new' : ''}`} onClick={() => leave()} title={`${t('About Rex Desk: version, storage and what it holds')}. ${t('Opens in the classic look')}`}>{version}</button>
+        <button type="button" className={`pf-rowver${updateNew ? ' new' : ''}`} onClick={() => page('about')} title={t('About Rex Desk: version, storage and what it holds')}>{version}</button>
       </div>
       <div className="pf-menu" id="pf-menu" role="menu" aria-label={t('Account and settings')} hidden={!open}>
-        <button type="button" className="pf-item pf-acct" role="menuitem" onClick={() => leave()} title={t('Opens in the classic look')}><PfAvatar who={who} image={image} extra="lg" /><span className="pf-meta"><b>{name}</b>{plan ? <small>{plan}</small> : null}</span><Raw html={PF_CHEV} /></button>
+        <button type="button" className="pf-item pf-acct" role="menuitem" onClick={() => page('backup')}><PfAvatar who={who} image={image} extra="lg" /><span className="pf-meta"><b>{name}</b>{plan ? <small>{plan}</small> : null}</span><Raw html={PF_CHEV} /></button>
         <div className="pf-div" />
-        {free ? item(() => leave(), PF_ICON.up, t('Upgrade plan')) : null}
+        {free ? item(() => page('backup'), PF_ICON.up, t('Upgrade plan'), null, false) : null}
         {item(() => leave('#/person'), PF_ICON.sliders, t('Personalization'))}
-        {item(() => page('settings'), PF_ICON.chip, t('AI provider'), null, false)}
-        {item(() => page('settings'), PF_ICON.gear, t('Settings'), null, false)}
+        {item(() => page('ai'), PF_ICON.chip, t('AI provider'), null, false)}
+        {item(() => page(), PF_ICON.gear, t('Settings'), null, false)}
         <div className="pf-div" />
         <div className="pf-appear" role="group" aria-label={t('Appearance')}><span className="pf-seg-wrap">{seg('light', t('Light'))}{seg('system', t('System'))}{seg('dark', t('Dark'))}</span></div>
         <div className="pf-div" />
-        {item(() => leave(), PF_ICON.info, t('About Rex Desk'), <><span className="pf-ver">{version}</span>{updateNew ? <span className="pf-dot good" title={t('Update ready')} /> : null}</>)}
+        {item(() => page('about'), PF_ICON.info, t('About Rex Desk'), <><span className="pf-ver">{version}</span>{updateNew ? <span className="pf-dot good" title={t('Update ready')} /> : null}</>, false)}
         {item(() => leave(), PF_ICON.compass, t('Take the tour'))}
         {signedIn ? <><div className="pf-div" />{item(() => leave(), PF_ICON.logout, t('Log out'))}</> : null}
       </div>

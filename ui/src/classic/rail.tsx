@@ -8,6 +8,7 @@ import { useSnapshot } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { Av, Raw, RexCore, WithDot } from './av';
 import { Profile } from './profile';
+import { classicPages, useClassicOpen } from './view';
 import { EXP_ICON, FILTER_ICON, FOLDER, MORE, PIN, SEARCH_ICON, SETTINGS_GEAR, SVG } from './icons';
 
 // The classic sidebar (public/chat.js renderRail), item for item, as React. Same markup and class names,
@@ -70,13 +71,14 @@ export function Rail() {
   })();
 
   // Where a click goes: a React page when it has moved, otherwise the same place in the classic app.
+  const classicOpen = useClassicOpen();
   const open = (type: string, id = '') => {
-    if (type === 'main') return void go({ to: '/chat' });
-    if (type === 'specialist') { const agent = specialists.find(item => item.id === id); return void (agent?.runId ? go({ to: '/chat/$runId', params: { runId: agent.runId } }) : go({ to: '/$section', params: { section: 'agents' } })); }
-    if (type === 'tasks' || type === 'market') return void go({ to: '/$section', params: { section: type } });
-    location.href = classicHref(`#/${type}${id ? `/${encodeURIComponent(id)}` : ''}`);
+    if (type === 'specialist') { const agent = specialists.find(item => item.id === id); return agent?.runId ? classicOpen('run', agent.runId) : classicOpen('specialist', id); }
+    if (type === 'rooms') return classicOpen('room-new');
+    if (type === 'agents') return classicOpen('agent-new');
+    return classicOpen(type, id);
   };
-  const moved = (type: string) => ['main', 'specialist', 'tasks', 'market'].includes(type);
+  const moved = (type: string) => ['main', 'specialist', 'settings'].includes(type) || classicPages.has(type);
   const tip = (type: string, text: string) => moved(type) ? text : [text, CLASSIC_TIP()].filter(Boolean).join('. ');
 
   const item = (type: string, id: string, { avatar, name, sub = '', badge = 0, title = '', live = null as any, isStopped = false, active = false }: { avatar: React.ReactNode; name: string; sub?: string; badge?: number; title?: string; live?: any; isStopped?: boolean; active?: boolean }) => {
@@ -84,7 +86,7 @@ export function Rail() {
     return <button type="button" className={`item ${active ? 'active' : ''} ${mood}`} onClick={() => open(type, id)} title={tip(type, title) || undefined}>{avatar}<span className="name">{name}{sub ? <span className="sub">{sub}</span> : null}</span>{badge ? <span className="badge ">{badge}</span> : null}</button>;
   };
   const place = (type: string, icon: string, name: string, count = 0, warn = false, hint = '', sub = '') => {
-    const active = (type === 'tasks' && path.startsWith('/tasks'));
+    const active = path === `/${type}`;
     const label = [name, sub || hint].filter(Boolean).join(' · ');
     return <button key={type} type="button" className={`place${active ? ' active' : ''}`} onClick={() => open(type)} aria-current={active ? 'page' : undefined} title={tip(type, label)} aria-label={count ? `${label}, ${count}` : label}><Raw className={`av sm icon ${warn && count ? 'warn' : ''}`} html={SVG[icon]} />{count ? <b className={warn ? 'warn' : ''}>{count > 99 ? '99+' : count}</b> : null}</button>;
   };
@@ -174,7 +176,7 @@ export function Rail() {
   const ago = (value: string) => { const minutes = Math.max(0, Math.round((Date.now() - Date.parse(value)) / 60000)); return minutes < 1 ? t('now') : minutes < 60 ? t`${minutes}m` : minutes < 1440 ? t`${Math.round(minutes / 60)}h` : t`${Math.round(minutes / 1440)}d`; };
   const phoneRow = (type: string, id: string, avatar: React.ReactNode, name: string, sub: string, at: string, badge: number, state = '') => {
     const words = phoneFind.trim().toLowerCase(), shown = (!words || name.toLowerCase().includes(words)) && (!states.on || state === states.on);
-    return <button key={`${type}:${id}`} type="button" className={`m-row${badge ? ' unread' : ''}`} hidden={!shown} onClick={() => open(type, id)} title={moved(type) ? undefined : CLASSIC_TIP()} data-state={state}>{avatar}<span className="m-text"><span className="m-top"><b>{name}</b>{at ? <time>{ago(at)}</time> : null}</span><span className="m-sub"><span>{sub}</span>{badge ? <span className="m-badge">{badge}</span> : null}</span></span></button>;
+    return <button key={`${type}:${id}`} type="button" className={`m-row${badge ? ' unread' : ''}`} hidden={!shown} onClick={() => { document.querySelector('.chat-shell')?.classList.remove('show-rail'); open(type, id); }} title={moved(type) ? undefined : CLASSIC_TIP()} data-state={state}>{avatar}<span className="m-text"><span className="m-top"><b>{name}</b>{at ? <time>{ago(at)}</time> : null}</span><span className="m-sub"><span>{sub}</span>{badge ? <span className="m-badge">{badge}</span> : null}</span></span></button>;
   };
   const phoneChats = (() => {
     const last = new Map<string, any>();
@@ -215,7 +217,7 @@ export function Rail() {
   const phoneTab = (run: () => void, label: string, icon: string, on = false, badge = 0, classic = false) => <button type="button" className={on ? 'on' : ''} onClick={run} title={classic ? CLASSIC_TIP() : undefined}><Raw html={icon} />{badge ? <span className="tb-badge">{badge}</span> : null}<span>{label}</span></button>;
   const phoneTabs = <nav className="m-tabs" aria-label={t('Sections')}>
     {phoneTab(() => document.querySelector('.rail-scroll')?.scrollTo({ top: 0, behavior: 'smooth' }), t('Chats'), ic('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'), true)}
-    {phoneTab(() => open('inbox'), t('Needs you'), ic('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>'), false, asks + tgUnread, true)}
+    {phoneTab(() => open('inbox'), t('Needs you'), ic('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>'), false, asks + tgUnread)}
     {phoneTab(() => open('tasks'), t('Tasks'), ic('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>'))}
     {phoneTab(() => void go({ to: '/$section', params: { section: 'settings' } }), t('Settings'), ic(SETTINGS_GEAR))}
   </nav>;

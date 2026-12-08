@@ -2,14 +2,30 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
+const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
+
+// The classic page's modules import each other by site path ('/chat-rooms.js'); in the React build those are the files in public/.
+const classicModules = {
+  name: 'classic-modules',
+  enforce: 'pre' as const,
+  resolveId(id: string, importer?: string) {
+    if (!importer) return null;
+    // Big vendor files and guides stay on the server and load when needed, as in the classic page.
+    if (/^\/(vendor|guides)\/.*\.m?js$/.test(id)) return { id, external: true };
+    if (!/^\/[\w.-]+\.js$/.test(id) || !existsSync(`${publicDir}${id.slice(1)}`)) return null;
+    return `${publicDir}${id.slice(1)}`;
+  },
+};
 
 export default defineConfig({
   root: here,
   base: '/app/',
   plugins: [
-    tanstackRouter({ target: 'react', autoCodeSplitting: true, routesDirectory: `${here}src/routes`, generatedRouteTree: `${here}src/routeTree.gen.ts` }),
+    classicModules,
+    tanstackRouter({ target: 'react', autoCodeSplitting: false, routesDirectory: `${here}src/routes`, generatedRouteTree: `${here}src/routeTree.gen.ts` }),
     react(),
   ],
   build: {

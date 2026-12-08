@@ -1,17 +1,27 @@
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import { t } from '../lib/i18n';
 import { SECTIONS } from './__root';
+import { ClassicView, classicPages } from '../classic/view';
+import { ClassicSettings } from '../classic/settings';
 
-const WAITING = new Set(['agents', 'tasks', 'rooms', 'market', 'files', 'settings']);
+const WAITING = new Set(['agents', 'rooms', 'files']);
 
 export const Route = createFileRoute('/$section')({
-  beforeLoad: ({ params }) => { if (!WAITING.has(params.section)) throw notFound(); },
-  component: NotPortedYet,
+  validateSearch: (search: Record<string, unknown>): { id?: string; tab?: string } => ({ id: typeof search.id === 'string' ? search.id : undefined, tab: typeof search.tab === 'string' ? search.tab : undefined }),
+  beforeLoad: ({ params }) => { if (!WAITING.has(params.section) && !classicPages.has(params.section) && params.section !== 'settings') throw notFound(); },
+  component: Section,
 });
 
-// A section waiting for its new page: it says so and opens the same page in the classic look.
-function NotPortedYet() {
+function Section() {
   const { section } = Route.useParams();
+  const { id, tab } = Route.useSearch();
+  if (section === 'settings') return <ClassicSettings tab={tab} />;
+  if (classicPages.has(section)) return <ClassicView type={section} id={id} />;
+  return <NotPortedYet section={section} />;
+}
+
+// A section waiting for its page: it says so and opens the same page in the classic look.
+function NotPortedYet({ section }: { section: string }) {
   const label = SECTIONS.find(item => item.to === `/${section}`)?.label() || section;
   return (
     <div className="notice">

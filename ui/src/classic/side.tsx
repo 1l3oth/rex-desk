@@ -2,7 +2,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
 import { create } from 'zustand';
 import { esc } from '../../../public/html.js';
 import { collectShared, sharedTabsHtml } from '../../../public/chat-media.js';
@@ -23,6 +22,9 @@ import { openFile } from '../components/chat/viewer';
 import { Av, avatarHtml } from './av';
 import { wireShadow } from '../../../public/chat-shadow.js';
 import { classicHref, guardStopped, stateLabel, stateTone } from './rail';
+import { ctx as viewCtx, useClassicOpen } from './view';
+import { agentAction } from '../../../public/chat-agents.js';
+import { openAvatarPicker } from '../../../public/chat-avatar.js';
 
 // The classic side panel of a chat (public/chat.js personalSide): Profile, Connectors, Team, Worktrees and Terminal tabs,
 // drawn by the classic page's own helpers so it looks the same. What the classic page keeps in its ui object lives here.
@@ -115,7 +117,7 @@ export const useSideTab = create<{ tab: string; part: string; set: (tab: string)
 
 // One click handler for everything drawn from classic HTML in the side panel.
 function useSideClicks(box: React.RefObject<HTMLElement | null>, { close, run, agent, events }: { close: () => void; run: any; agent: any; events: any[] }) {
-  const go = useNavigate();
+  const open = useClassicOpen();
   const { set, setPart } = useSideTab();
   useEffect(() => {
     const root = box.current; if (!root) return;
@@ -137,8 +139,7 @@ function useSideClicks(box: React.RefObject<HTMLElement | null>, { close, run, a
         if (target.dataset.open) {
           event.preventDefault();
           const kind = target.dataset.open, id = target.dataset.id || '';
-          if (kind === 'run') void go({ to: '/chat/$runId', params: { runId: id } });
-          else location.href = classicHref(`#/${kind}/${encodeURIComponent(id)}`);
+          open(kind, id);
           return;
         }
         if (action === 'chat-tab') set(target.dataset.tab || 'profile');
@@ -153,12 +154,14 @@ function useSideClicks(box: React.RefObject<HTMLElement | null>, { close, run, a
         } else if (action === 'spec-follow') {
           await api(`/specialists/${agent.id}/follow`, { method: 'POST', data: { on: agent.follows === false } });
           ctx.toast(agent.follows !== false ? t('It stays on its own computer now.') : t('It now works on whichever computer you write to it from.')); await ctx.refresh();
-        } else if (action === 'spec-move' || action === 'avatar-pick' || action === 'connectors-classic') location.href = classicHref(`#/specialist/${encodeURIComponent(agent.id)}`);
+        } else if (action === 'avatar-pick') openAvatarPicker(viewCtx, agent);
+        else if (action === 'spec-move') { target.dataset.agentId = agent.id; await (agentAction as any)(viewCtx, 'spec-move', target); }
+        else if (action === 'connectors-classic') location.href = classicHref(`#/specialist/${encodeURIComponent(agent.id)}`);
       } catch (error) { ctx.toast((error as Error).message, true); }
     };
     root.addEventListener('click', click);
     return () => root.removeEventListener('click', click);
-  }, [box, close, run, agent, events, go, set, setPart]);
+  }, [box, close, run, agent, events, open, set, setPart]);
 }
 
 export function ClassicSide({ snap, run, agent, events, shells, close }: { snap: any; run: any; agent: any; events: any[]; shells: any[]; close: () => void }) {
@@ -203,7 +206,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
     agent.purpose ? `<p class="aps-about">${esc(agent.purpose)}</p>` : '',
     sec(t('Media, files and links'), `<div class="pshared"><div class="pseg">${sharedTabButtons(shared, part, chatPins(memo, pinChat).length)}</div><div class="shared">${sharedTabsHtml(ctx, shared, part, pinChat)}</div></div>`),
     agent.main ? '' : sec(t('Setup'), [row('AI', esc(provider(agent.provider || 'claude'))), row(t('Model'), esc(model)), row(t('Account'), '<span id="pp-slot"></span>'), whereLine(ctx, agent), row(t('Tasks from'), esc(sources.join(', ') || t('Not set yet')))].join('')
-      + (agent.remote && !agent.pinned ? `<button class="btn small aps-wide" data-action="spec-move" title="${t('Opens in the classic look')}">${t('Move to this computer')}</button>` : '')),
+      + (agent.remote && !agent.pinned ? `<button class="btn small aps-wide" data-action="spec-move">${t('Move to this computer')}</button>` : '')),
     toolsHtml(agent.main ? 'main' : agent.id),
     lessons.length ? sec(t('Lessons learned'), `<ul class="aps-list">${lessons.map((lesson: any) => `<li>${esc(lesson.text)}</li>`).join('')}</ul>`, agent.lessons.length) : '',
     rooms.length ? sec(t('Meeting rooms'), `<ul class="rtasks">${rooms.map((room: any) => `<li><button class="rtask" data-open="room" data-id="${esc(room.id)}" title="${t('Opens in the classic look')}">${roomAvatar(room)}<span>${esc(room.name)}</span></button></li>`).join('')}</ul>`, rooms.length) : '',
@@ -223,9 +226,9 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
       {tab === 'profile' ? (
         <div className="side-body aps">
           <header className="aps-head">
-            {agent.remote ? <Av name={agent.name} agent={agent} size="sm" /> : <button type="button" className="av-edit" data-action="avatar-pick" title={`${t`Change ${agent.name}'s avatar`}. ${t('Opens in the classic look')}`} aria-label={t`Change ${agent.name}'s avatar`}><Av name={agent.name} agent={agent} size="sm" /></button>}
+            {agent.remote ? <Av name={agent.name} agent={agent} size="sm" /> : <button type="button" className="av-edit" data-action="avatar-pick" title={t`Change ${agent.name}'s avatar`} aria-label={t`Change ${agent.name}'s avatar`}><Av name={agent.name} agent={agent} size="sm" /></button>}
             <div className="aps-who"><h2>{agent.name}</h2><p><span className={`dot ${stopped ? 'warn' : stateTone(run) === 'working' ? 'working' : 'good'}`} />{stopped ? t('Stopped') : agent.status?.label || stateLabel(run)}{agent.main || !agent.projectSlug ? null : <> · <a href="#" data-open="project" data-id={agent.projectSlug} title={t('Opens in the classic look')}>{agent.projectSlug}</a></>}</p></div>
-            {agent.main ? null : <button type="button" className="aps-open" data-open="specialist" data-id={agent.id} data-profile="1" title={`${t('Open the full profile')}. ${t('Opens in the classic look')}`} aria-label={t('Open the full profile')} dangerouslySetInnerHTML={{ __html: OPEN_FULL }} />}
+            {agent.main ? null : <button type="button" className="aps-open" data-open="specialist" data-id={agent.id} data-profile="1" title={t('Open the full profile')} aria-label={t('Open the full profile')} dangerouslySetInnerHTML={{ __html: OPEN_FULL }} />}
           </header>
           <span className="md-in" dangerouslySetInnerHTML={{ __html: profileHtml }} />
           {slot ? createPortal(<Picker id="pp-profile" compact label={t('Account')} value={agent.profile || ''} onChange={value => void pickAccount(value)}
