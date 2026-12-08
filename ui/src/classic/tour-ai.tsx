@@ -3,7 +3,7 @@ import { api } from '../lib/api';
 import { t } from '../lib/i18n';
 import { queryClient, stateQuery } from '../lib/query';
 import { aiLogo } from '../../../public/ai-logos.js';
-import { skeletonHtml } from '../parts/skeleton';
+import { Skeleton } from '../components/chat/sidebits';
 import { Raw } from './av';
 
 // The classic "Choose your AI" step (public/chat-tour-ai.js), same markup and classes.
@@ -69,7 +69,7 @@ export function TourAi({ c }: { c: TourCtx }) {
 
 export function AiList({ c }: { c: TourCtx }) {
   const { s } = c;
-  if (!s.ai?.loaded) return <div dangerouslySetInnerHTML={{ __html: skeletonHtml(3) }} />;
+  if (!s.ai?.loaded) return <Skeleton rows={3} />;
   const chosen = snapConfig().provider || 'claude', anyReady = AIS.some(ai => statusOf(s, ai).ready);
   const use = (id: string) => c.run(async () => {
     await putConfig({ ...snapConfig(), provider: id });

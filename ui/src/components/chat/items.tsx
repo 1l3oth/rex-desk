@@ -1,10 +1,8 @@
-import { createContext, memo, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, memo, useContext, useState } from 'react';
 import { Change, toolLine } from './activity';
-import { subagentHtml } from '../../parts/subagents';
-import { reportHtml } from '../../parts/work';
-import { esc } from '../../../../public/html.js';
+import { SubAgentCard, WorkReport, type WorkReportItem } from './sidebits';
 import { t } from '../../lib/i18n';
-import { anyTokens, attachedFiles, clearedText, hhmm, tokenText, type Answered, type Item, type Step, type Sub } from '../../lib/chat';
+import { anyTokens, attachedFiles, clearedText, hhmm, tokenText, type Answered, type Item, type Step } from '../../lib/chat';
 import { markdown } from '../../lib/rich';
 import { PinButton } from './pins';
 import { openFile, openImage } from './viewer';
@@ -107,17 +105,6 @@ export function Steps({ steps, open: startOpen, onTerm }: { steps: Step[]; open:
   );
 }
 
-// Sub-agent cards and finished-work notes are drawn by the classic look's own functions, so they match it exactly.
-const subOpen = new Set<string>();
-function SubAgent({ item, live }: { item: Sub; live: boolean }) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const host = box.current; if (!host) return;
-    const keep = (event: Event) => { const card = event.target as HTMLDetailsElement; if (!card.matches?.('details.subagent')) return; if (card.open) subOpen.add(card.dataset.sub || ''); else subOpen.delete(card.dataset.sub || ''); };
-    host.addEventListener('toggle', keep, true); return () => host.removeEventListener('toggle', keep, true);
-  }, []);
-  return <div className="raw-row" ref={box} dangerouslySetInnerHTML={{ __html: subagentHtml(item, live, { esc, markdown, openSubs: subOpen }) }} />;
-}
 
 export const RowView = memo(function RowView({ row, agentName, live, onUnsend, onShowEarlier, onTerm, onSignIn, provider = '' }: { row: Row; agentName: string; agentAvatar?: string; live: boolean; onUnsend: (sequence: number) => void; onShowEarlier: () => void; onTerm?: (id: string) => void; onSignIn?: () => void; provider?: string }) {
   if (row.kind === 'steps') return <Steps steps={row.steps} open={live && row.last} onTerm={onTerm} />;
@@ -142,9 +129,9 @@ export const RowView = memo(function RowView({ row, agentName, live, onUnsend, o
     case 'stuck':
       return <div className="stuck-note" role="status"><svg className="stuck-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M10 9v6M14 9v6" /></svg><span className="stuck-text">{t('This agent got stuck, so I stopped it. Your chat is kept.')}</span></div>;
     case 'subagent':
-      return <SubAgent item={item} live={live} />;
+      return <SubAgentCard item={item} live={live} />;
     case 'report':
-      return <div className="raw-row" dangerouslySetInnerHTML={{ __html: reportHtml(item, esc, hhmm) }} />;
+      return <WorkReport item={item as unknown as WorkReportItem} />;
     case 'error': {
       const needsSignIn = /is not installed|usage limit|limit reached|not signed in|not logged in|log ?in again|sign ?in again|unauthorized|401/i.test(item.text);
       return <div className="card bad"><h4>{t('Needs attention')}</h4><div className="md" dangerouslySetInnerHTML={{ __html: markdown(clearedText(item)) }} />{needsSignIn ? <button type="button" className="btn small primary" onClick={onSignIn} data-provider={provider || 'claude'}>{/is not installed/i.test(item.text) ? t('Install Claude Code') : t('Sign in again')}</button> : null}</div>;

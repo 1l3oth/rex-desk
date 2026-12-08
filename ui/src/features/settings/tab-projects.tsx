@@ -3,11 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { t } from '../../lib/i18n';
 import { askConfirm } from '../../../../public/confirm.js';
-import { skeletonHtml } from '../../parts/skeleton';
+import { Skeleton as Rows } from '../../components/chat/sidebits';
 import { api, refresh, toast, useSettings, useSt } from './ctx';
 import { Field, Panel, Tip } from './bits';
 
-export const Skeleton = ({ rows }: { rows: number }) => <div dangerouslySetInnerHTML={{ __html: skeletonHtml(rows) }} />;
+export const Skeleton = ({ rows }: { rows: number }) => <Rows rows={rows} />;
 
 function useGithub() {
   const client = useQueryClient();

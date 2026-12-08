@@ -7,10 +7,9 @@ import { useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
 import { esc } from '../../../public/html.js';
 import { collectShared, sharedTabsHtml } from '../parts/media';
-import { crewHtml, saveSideTab, sideTabsHtml } from '../parts/sidetabs';
+import { Crew, SideEmpty, SideTabs, SubAgents, jumpToSub, saveSideTab, subagentsFromEvents } from '../components/chat/sidebits';
 import { Terminal } from '../components/chat/activity';
 import { whereLine } from '../parts/where';
-import { subagentsFromEvents, subagentsPanel } from '../parts/subagents';
 import { api } from '../lib/api';
 import { t } from '../lib/i18n';
 import { hhmm, provider } from '../lib/chat';
@@ -50,29 +49,42 @@ export function useShadowClicks(snap: any) { useEffect(() => { if (shadowWired) 
 const TEAM_OPEN = new Set(['queued', 'working', 'needs-manager']);
 const aiKey = (value: string) => ['codex', 'gemini', 'openrouter'].includes(value) ? value : 'claude';
 const ago = (value: string) => { const minutes = Math.max(0, Math.round((Date.now() - Date.parse(value)) / 60000)); return minutes < 1 ? t('now') : minutes < 60 ? t`${minutes}m` : minutes < 1440 ? t`${Math.round(minutes / 60)}h` : t`${Math.round(minutes / 1440)}d`; };
-const TEAM_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.8-3 3-4.6 5.5-4.6s4.7 1.6 5.5 4.6"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.8c1.5.6 2.6 1.9 3 4.2"/></svg>';
-const CLOSE = () => `<button type="button" class="side-x" data-action="chat-info-close" aria-label="${t('Close the side panel')}" title="${t('Close')}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>`;
 const OPEN_FULL = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-8.5 8.5M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
 
 function teamOf(snap: any, agentId: string) {
   const tasks = (snap.teamTasks || []).filter((task: any) => task.managerId === agentId || task.workerId === agentId);
   return { tasks, open: tasks.filter((task: any) => TEAM_OPEN.has(task.state)).length, owed: tasks.some((task: any) => task.state === 'needs-manager' && task.managerId === agentId) };
 }
-function teamPanel(agent: any, team: any) {
-  const label: Record<string, string> = { queued: t('Waiting its turn'), working: t('Working'), 'needs-manager': t('Has a question'), done: t('Done'), failed: t('Failed'), stalled: t('Stalled'), canceled: t('Canceled') };
-  const tone: Record<string, string> = { working: 'live', 'needs-manager': 'owed', done: 'done', failed: 'bad', stalled: 'bad', queued: '', canceled: '' };
-  const row = (task: any) => {
-    const mine = task.managerId === agent.id, other = mine ? task.workerName : task.managerName || t('its manager'), when = hhmm(task.endedAt || task.createdAt);
-    return `<li class="tm-task ${tone[task.state] || ''}"><div class="tm-top"><span class="tm-dot ${tone[task.state] || ''}" aria-hidden="true"></span><b>${esc(task.title)}</b><span class="tm-when">${esc(when)}</span></div>
-      <p class="tm-who">${mine ? t`To ${esc(other)}` : t`From ${esc(other)}`}${task.remote ? ` · ${t('on your other computer')}` : ''} · <span class="tm-state">${label[task.state] || esc(task.state)}</span></p>
-      ${task.state === 'needs-manager' && task.question ? `<blockquote>${esc(task.question)}</blockquote>${mine ? `<div class="tm-answer"><input name="tm-answer" placeholder="${t`Answer for ${esc(agent.name)}`}" aria-label="${t('Answer')}"><button type="button" class="btn small primary" data-action="team-answer" data-task="${esc(task.id)}">${t('Send')}</button></div>` : ''}` : ''}
-      ${task.answer && ['done', 'failed'].includes(task.state) ? `<details class="tm-result"><summary>${t('Result')}</summary><p>${esc(task.answer)}</p></details>` : ''}
-      ${mine && TEAM_OPEN.has(task.state) ? `<button type="button" class="btn small tm-cancel" data-action="team-cancel" data-task="${esc(task.id)}">${t('Cancel')}</button>` : ''}</li>`;
+const TEAM_LABEL = (): Record<string, string> => ({ queued: t('Waiting its turn'), working: t('Working'), 'needs-manager': t('Has a question'), done: t('Done'), failed: t('Failed'), stalled: t('Stalled'), canceled: t('Canceled') });
+const TEAM_TONE: Record<string, string> = { working: 'live', 'needs-manager': 'owed', done: 'done', failed: 'bad', stalled: 'bad', queued: '', canceled: '' };
+type TeamTask = { id: string; title: string; state: string; managerId: string; workerId?: string; workerName?: string; managerName?: string; endedAt?: string; createdAt?: string; remote?: boolean; question?: string; answer?: string };
+function TeamRow({ agent, task }: { agent: { id: string; name: string }; task: TeamTask }) {
+  const [answer, setAnswer] = useState('');
+  const mine = task.managerId === agent.id, other = mine ? task.workerName : task.managerName || t('its manager'), tone = TEAM_TONE[task.state] || '';
+  const act = async (action: 'cancel' | 'answer') => {
+    const say = useUi.getState().say;
+    if (action === 'answer' && !answer.trim()) { say(t('Write the answer first.'), true); return; }
+    try { await api(`/team/${encodeURIComponent(task.id)}`, { method: 'POST', data: { action, text: action === 'answer' ? answer.trim() : '' } }); say(action === 'cancel' ? t('Canceled.') : t('Sent.')); await queryClient.refetchQueries({ queryKey: ['state'] }); }
+    catch (error) { say((error as Error).message, true); }
   };
-  const open = team.tasks.filter((task: any) => TEAM_OPEN.has(task.state)), past = team.tasks.filter((task: any) => !TEAM_OPEN.has(task.state));
-  if (!team.tasks.length) return '';
-  return `<div class="side-body tm">${open.length ? `<h3 class="tm-sec">${t('Now')}<span class="cnt">${open.length}</span></h3><ul class="tm-list">${open.map(row).join('')}</ul>` : ''}${past.length ? `<h3 class="tm-sec">${t('Finished')}<span class="cnt">${past.length}</span></h3><ul class="tm-list">${past.slice(0, 30).map(row).join('')}</ul>` : ''}</div>`;
+  return (
+    <li className={`tm-task ${tone}`}>
+      <div className="tm-top"><span className={`tm-dot ${tone}`} aria-hidden="true" /><b>{task.title}</b><span className="tm-when">{hhmm(task.endedAt || task.createdAt)}</span></div>
+      <p className="tm-who">{mine ? t`To ${other}` : t`From ${other}`}{task.remote ? ` · ${t('on your other computer')}` : ''} · <span className="tm-state">{TEAM_LABEL()[task.state] || task.state}</span></p>
+      {task.state === 'needs-manager' && task.question ? <><blockquote>{task.question}</blockquote>{mine ? <div className="tm-answer"><input name="tm-answer" placeholder={t`Answer for ${agent.name}`} aria-label={t('Answer')} value={answer} onChange={event => setAnswer(event.target.value)} /><button type="button" className="btn small primary" onClick={() => void act('answer')}>{t('Send')}</button></div> : null}</> : null}
+      {task.answer && ['done', 'failed'].includes(task.state) ? <details className="tm-result"><summary>{t('Result')}</summary><p>{task.answer}</p></details> : null}
+      {mine && TEAM_OPEN.has(task.state) ? <button type="button" className="btn small tm-cancel" onClick={() => void act('cancel')}>{t('Cancel')}</button> : null}
+    </li>
+  );
 }
+function TeamTasks({ agent, tasks }: { agent: { id: string; name: string }; tasks: TeamTask[] }) {
+  const open = tasks.filter(task => TEAM_OPEN.has(task.state)), past = tasks.filter(task => !TEAM_OPEN.has(task.state));
+  return <>
+    {open.length ? <><h3 className="tm-sec">{t('Now')}<span className="cnt">{open.length}</span></h3><ul className="tm-list">{open.map(task => <TeamRow key={task.id} agent={agent} task={task} />)}</ul></> : null}
+    {past.length ? <><h3 className="tm-sec">{t('Finished')}<span className="cnt">{past.length}</span></h3><ul className="tm-list">{past.slice(0, 30).map(task => <TeamRow key={task.id} agent={agent} task={task} />)}</ul></> : null}
+  </>;
+}
+const TeamIcon = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3" /><path d="M3.5 19c.8-3 3-4.6 5.5-4.6s4.7 1.6 5.5 4.6" /><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.8c1.5.6 2.6 1.9 3 4.2" /></svg>;
 function sharedTabButtons(shared: any, tab: string, pinned = 0) {
   const count: Record<string, number> = { media: shared.media.length, files: shared.files.length, links: shared.links.length, pinned };
   return [['media', t('Media')], ['files', t('Files')], ['links', t('Links')], ['pinned', t('Pinned')]].map(([key, label]) => `<button type="button" class="tab ${tab === key ? 'on' : ''}" data-action="chat-shared" data-tab="${key}">${label}${count[key] ? `<span class="tcount quiet">${count[key]}</span>` : ''}</button>`).join('');
@@ -168,18 +180,18 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
   const team = teamOf(snap, agent.id), working = stateTone(run) === 'working';
   const tab = saved === 'terminal' && shells.length ? 'terminal' : ['connectors', 'worktrees'].includes(saved) ? saved : saved === 'team' || saved === 'subagents' ? 'team' : 'profile';
   const part = ['media', 'files', 'links', 'pinned'].includes(savedPart) ? savedPart : 'media';
-  const tabs = sideTabsHtml(esc, { action: 'chat-tab', current: tab, close: CLOSE(), tabs: [
+  const tabs = [
     { id: 'profile', label: t('Profile'), group: 'about' },
     { id: 'connectors', label: t('Connectors'), group: 'about' },
-    { id: 'team', label: t('Team'), count: team.open + (working ? subs.filter((item: any) => !item.done).length : 0), owed: team.owed, group: 'work' },
+    { id: 'team', label: t('Team'), count: team.open + (working ? subs.filter(item => !item.done).length : 0), owed: team.owed, group: 'work' },
     { id: 'worktrees', label: t('Worktrees'), count: trees.length, group: 'code' },
-    ...(shells.length ? [{ id: 'terminal', label: t('Terminal'), count: shells.length, group: 'code' }] : [])] });
+    ...(shells.length ? [{ id: 'terminal', label: t('Terminal'), count: shells.length, group: 'code' }] : [])];
+  const closeButton = <button type="button" className="side-x" onClick={close} aria-label={t('Close the side panel')} title={t('Close')}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></button>;
 
-  let body = '';
   live.ui.chatTab = tab;
-  if (tab === 'connectors') body = connectorsPanel(agent);
-  else if (tab === 'team') body = crewHtml({ taskBody: teamPanel(agent, team), taskCount: team.tasks.length, subBody: subagentsPanel(subs, ctx, { live: (() => working) as () => false, jump: true }), subCount: subs.length, labels: { tasks: t('Team tasks'), subs: t('Sub-agents') },
-    empty: `<div class="side-body"><div class="side-empty">${TEAM_ICON}<p>${t`No team work yet. When ${esc(agent.name)} hands work to another agent or runs a sub-agent, it shows here.`}</p></div></div>` });
+  const body = tab === 'connectors' ? connectorsPanel(agent) : '';
+  const crew = tab === 'team' ? <Crew tasks={<TeamTasks agent={agent} tasks={team.tasks} />} taskCount={team.tasks.length} subs={<SubAgents subs={subs} live={() => working} onJump={jumpToSub} />} subCount={subs.length}
+    empty={<SideEmpty icon={<TeamIcon />}>{t`No team work yet. When ${agent.name} hands work to another agent or runs a sub-agent, it shows here.`}</SideEmpty>} /> : null;
 
   const entries = events.filter(event => ['human-message', 'app-message', 'message', 'agent-text'].includes(event.kind)).map(event => ({ from: event.kind === 'human-message' || event.kind === 'app-message' ? t('You') : agent.name, at: event.createdAt, text: event.text || event.message || '' }));
   const pinChat = `agent:${agent.id}`;
@@ -211,7 +223,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
   const stopped = guardStopped(run);
   return (
     <div ref={box} className="md-in">
-      <span className="md-in" dangerouslySetInnerHTML={{ __html: tabs }} />
+      <SideTabs tabs={tabs} current={tab} onPick={useSideTab.getState().set} close={closeButton} />
       {tab === 'profile' ? (
         <div className="side-body aps">
           <header className="aps-head">
@@ -223,7 +235,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
           {slot ? createPortal(<Picker id="pp-profile" compact label={t('Account')} value={agent.profile || ''} onChange={value => void pickAccount(value)}
             items={[{ value: '', label: t('Same as everyone'), hint: t('The account chosen at the bottom left') }, ...profiles.map((item: any) => ({ value: item.profile, label: item.account || item.label, hint: [item.label, item.plan].filter(Boolean).join(' · ') }))]} />, slot) : null}
         </div>
-      ) : tab === 'worktrees' ? <WorktreeSide list={trees} /> : tab === 'terminal' ? <Terminal entries={shells} /> : <span className="md-in" dangerouslySetInnerHTML={{ __html: body }} />}
+      ) : tab === 'worktrees' ? <WorktreeSide list={trees} /> : tab === 'terminal' ? <Terminal entries={shells} /> : tab === 'team' ? crew : <span className="md-in" dangerouslySetInnerHTML={{ __html: body }} />}
     </div>
   );
 }

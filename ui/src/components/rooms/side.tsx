@@ -3,11 +3,9 @@ import { useNavigate } from '@tanstack/react-router';
 import { askConfirm } from '../../../../public/confirm.js';
 import { aiId, aiName, aiChoices, confirmAiSwitch } from '../../../../public/ai-names.js';
 import { Change, Terminal, toolLine, type TermEntry } from '../chat/activity';
-import { subagentsFromEvents, subagentsPanel } from '../../parts/subagents';
+import { SideTabs, SubAgents, saveSideTab, savedSideTab, subagentsFromEvents, type SubAgent } from '../chat/sidebits';
 import { WorktreeSide, chatWorktrees } from '../../features/pages/worktrees';
-import { sideTabsHtml, saveSideTab, savedSideTab } from '../../parts/sidetabs';
 import { collectShared, sharedTabsHtml, sharedCount } from '../../parts/media';
-import { esc } from '../../../../public/html.js';
 import { api } from '../../lib/api';
 import { hhmm, type ChatEvent } from '../../lib/chat';
 import { t } from '../../lib/i18n';
@@ -31,31 +29,28 @@ type Props = { snap: Snapshot; room: AnyRoom; events: Map<string, ChatEvent[]>; 
 export function RoomSide({ snap, room, events, close, onOpen, onRemove, onAdd }: Props) {
   const [tab, setTab] = useState(() => { const saved = savedSideTab('room'); return TABS.includes(saved) ? saved : saved === 'subagents' ? 'team' : 'info'; });
   const owner = new Map<string, string>(); for (const member of room.members) for (const id of runIdsOf(snap, room, member)) owner.set(id, member.name);
-  const subs: any[] = []; for (const [runId, who] of owner) subs.push(...subagentsFromEvents(events.get(runId) || [], { who, runId }));
+  const subs: SubAgent[] = []; for (const [runId, who] of owner) subs.push(...subagentsFromEvents(events.get(runId) || [], { who, runId }));
   const trees = chatWorktrees(snap, { roomId: room.id });
   const busy = room.members.filter((member: any) => member.state === 'busy' || member.state === 'replying').length;
-  const closeButton = `<button type="button" class="side-x" data-action="info-toggle" aria-label="${esc(t('Close the side panel'))}" title="${esc(t('Close'))}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>`;
-  const tabs = sideTabsHtml(esc, { action: 'side-tab', current: tab, close: closeButton, tabs: [
+  const closeButton = <button type="button" className="side-x" onClick={close} aria-label={t('Close the side panel')} title={t('Close')}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></button>;
+  const tabs = [
     { id: 'info', label: t('Chat info'), group: 'about' },
     { id: 'activity', label: t('Activity'), count: busy, group: 'work' },
     { id: 'team', label: t('Team'), count: subs.length, group: 'work' },
     { id: 'worktrees', label: t('Worktrees'), count: trees.length, group: 'code' },
-    { id: 'terminal', label: t('Terminal'), group: 'code' }] });
-  const live = (item: any) => room.members.some((member: any) => member.name === item.who && ['busy', 'replying', 'waiting'].includes(member.state));
+    { id: 'terminal', label: t('Terminal'), group: 'code' }];
+  const live = (item: SubAgent) => room.members.some((member: any) => member.name === item.who && ['busy', 'replying', 'waiting'].includes(member.state));
   const onClick = (event: React.MouseEvent) => {
     const target = event.target as Element;
-    const action = target.closest<HTMLElement>('[data-action]');
-    if (action?.dataset.action === 'side-tab') { setTab(saveSideTab('room', action.dataset.tab)); return; }
-    if (action?.dataset.action === 'info-toggle') { close(); return; }
     const open = target.closest<HTMLElement>('[data-open]');
     if (open) { event.preventDefault(); onOpen(open.dataset.open!, open.dataset.id || ''); }
   };
   return (
     <div style={{ display: 'contents' }} onClick={onClick}>
-      <Raw html={tabs} />
+      <SideTabs tabs={tabs} current={tab} onPick={id => setTab(saveSideTab('room', id))} close={closeButton} />
       {tab === 'info' ? <RoomInfo snap={snap} room={room} onOpen={onOpen} onRemove={onRemove} onAdd={onAdd} />
         : tab === 'activity' ? <Activity room={room} owner={owner} events={events} />
-        : tab === 'team' ? <Raw html={subagentsPanel(subs, ctx, { live } as any)} />
+        : tab === 'team' ? <SubAgents subs={subs} live={live} />
         : tab === 'worktrees' ? <WorktreeSide list={trees} />
         : <Terminal entries={terminal(owner, events)} face={entry => <span title={entry.who}><Av name={entry.who || ''} size="xs" /></span>} />}
     </div>
