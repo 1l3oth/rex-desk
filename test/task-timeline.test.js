@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { useLanguage } from '../public/i18n.js';
-import { taskTrack, renderTrack, centerTrack, timelineEvents } from '../ui/src/parts/playbook.ts';
+import { centerTrack, timelineEvents } from '../ui/src/lib/playbook.ts';
+import { taskTrack, renderTrack } from './playbook-view.js';
 
 useLanguage('en', {});
 const read = file => source(file);
@@ -16,7 +17,7 @@ const steps = [
 ];
 const book = { slug: 'shop', source: 'default', steps };
 const localTask = extra => ({ id: 'local:1', taskNumber: 'L1', title: 'Fix the login', status: 'in_progress', projectSlug: 'shop', ...extra });
-const track = (task, playbook = book) => taskTrack({ esc, ui: { taskPlaybook: playbook } }, task);
+const track = (task, playbook = book) => taskTrack(task, playbook);
 
 test('a task page shows the one timeline: full step names, the current step and its plain done-when, never an id', () => {
   const html = track(localTask({ step: 'build', stepRound: 1 }));
@@ -51,16 +52,16 @@ test('a finished task says so and highlights no step', () => {
 });
 
 test('the island track marks one clear current step, checks the done ones, and draws no empty dots when the step is unknown', () => {
-  const known = renderTrack(book, { stepId: 'review' }, esc);
+  const known = renderTrack(book, { stepId: 'review' });
   assert.match(known, /pbt-step current" aria-current="step"[^<]*<span class="pbt-dot"[^>]*><\/span><span class="pbt-name">Review/, 'the current step is marked');
   assert.match(known, /pbt-step done" data-done="1"/, 'steps behind the current one are checked as done');
   assert.equal((known.match(/pbt-step /g) || []).length, steps.length, 'a known track draws every step');
 
-  const unknown = renderTrack(book, {}, esc);
+  const unknown = renderTrack(book, {});
   assert.match(unknown, /pbt-working">Working/, 'it says Working in plain words');
   assert.doesNotMatch(unknown, /pbt-step /, 'and draws no step dots at all');
 
-  const overview = renderTrack(book, { definition: true }, esc);
+  const overview = renderTrack(book, { definition: true });
   assert.equal((overview.match(/pbt-step /g) || []).length, steps.length);
   assert.doesNotMatch(overview, /aria-current|pbt-working/, 'the overview highlights nothing and shows no Working label');
 });
@@ -84,26 +85,26 @@ test('a team handoff linked to the task adds events, and an unlinked one does no
   const other = { deskTaskId: 'local:2', workerName: 'Bo', createdAt: '2026-11-30T01:00:00Z' };
   const events = timelineEvents(task, [handoff, other], Date.parse('2026-11-30T03:00:00Z')).map(event => event.text);
   assert.deepEqual(events, ['Handed to Ana by Max', 'Ana started', 'Ana stopped on a usage limit', 'Ana reported done']);
-  const html = taskTrack({ esc, ui: { taskPlaybook: book, snap: { teamTasks: [handoff, other] } } }, task);
+  const html = taskTrack(task, book, [handoff, other]);
   assert.match(html, /Handed to Ana by Max/); assert.doesNotMatch(html, /Bo/); assert.doesNotMatch(html, /No steps yet/);
-  assert.match(html, /data-open="project" data-id="shop"[^>]*>Edit steps</, 'Edit steps opens the project Playbook page');
+  assert.match(html, /data-project="shop"[^>]*>Edit steps</, 'Edit steps opens the project Playbook page');
 });
 
 test('the Playbooks page (every playbook) has its own entry in the rail and the phone More sheet, and Edit steps opens its Playbook tab', () => {
   const chat = read('chat.js');
   assert.match(chat, /onClick=\{\(\) => open\('playbooks'\)\}/, 'the rail tool opens the list of every playbook (L199)');
   assert.match(chat, /data-open="playbooks" data-id=""/, 'and the phone More sheet');
-  assert.match(readFileSync(new URL('../ui/src/features/pages/classic.tsx', import.meta.url), 'utf8'), /target\.dataset\.projectTabOpen/, 'Edit steps opens its Playbook tab');
+  assert.match(readFileSync(new URL('../ui/src/components/playbook.tsx', import.meta.url), 'utf8'), /onClick=\{\(\) => openProject\(view\.editSlug, 'playbook', task\.playbook \|\| 'task'\)\}>\{t`Edit steps`\}/, 'Edit steps opens its Playbook tab');
 });
 
 test('both task stages render the timeline, and the page loads and centers it', () => {
   const page = readFileSync(new URL('../ui/src/components/tasks/task.tsx', import.meta.url), 'utf8');
-  assert.match(page, /import \{ taskTrack, centerTrack \} from '[./]*parts\/playbook'/);
+  assert.match(page, /import \{ centerTrack \} from '[./]*lib\/playbook'/); assert.match(page, /<TaskTrack task=/);
   assert.match(page, /<Track snap=\{snap\} task=\{task\} book=\{book\} part="steps" \/>/, 'the Rex Desk task page has the island track on top');
   assert.match(page, /<summary>\{t\('History'\)\}<\/summary><Track snap=\{snap\} task=\{task\} book=\{book\} part="events" \/>/, 'and only the events under History, so the track shows once');
   assert.equal((page.match(/<Track snap=\{snap\} task=\{task\} book=\{book\} \/>/g) || []).length, 1, 'the tracker-task page shows the whole section');
   assert.match(page, /api<Playbook>\(`\/playbook\?project=/, 'the task page loads its project playbook');
-  assert.match(page, /useEffect\(\(\) => \{ if \(box\.current\) centerTrack\(box\.current[^)]*\); \}, \[html\]\);/, 'the current step is centered on the task page too');
+  assert.match(page, /useEffect\(\(\) => \{ if \(box\.current\) centerTrack\(box\.current\); \}\);/, 'the current step is centered on the task page too');
   assert.match(read('playbook.css'), /\.tp-track \.pbt\{border:1px solid var\(--line\)/, 'the card timeline is boxed in the native style');
 });
 
@@ -128,10 +129,10 @@ test('in Khmer the default step names and the status lines are translated', () =
 });
 
 test('on a Rex Desk task page the track shows once on top, and History holds only the events', () => {
-  const task = localTask({ step: 'build', stepRound: 1 }), ctx = { esc, ui: { taskPlaybook: book } };
-  const top = taskTrack(ctx, task, 'steps'), history = taskTrack(ctx, task, 'events');
+  const task = localTask({ step: 'build', stepRound: 1 });
+  const top = taskTrack(task, book, [], 'steps'), history = taskTrack(task, book, [], 'events');
   assert.match(top, /pbt-step current/); assert.match(top, /the tests pass/); assert.match(top, /Edit steps/);
   assert.doesNotMatch(top, /tp-events/, 'no events on top');
   assert.match(history, /No steps yet\. It fills in/); assert.doesNotMatch(history, /pbt-|Progress|Edit steps/, 'no second track');
-  assert.equal(taskTrack({ esc, ui: { taskPlaybook: null } }, task, 'steps'), '', 'nothing to draw without a playbook');
+  assert.equal(taskTrack(task, null, [], 'steps'), '', 'nothing to draw without a playbook');
 });

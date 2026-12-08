@@ -222,7 +222,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/features/pages/split.tsx`: chats side by side
 - `ui/src/components/groups.tsx`: sidebar folders
 - `ui/src/components/tasks/lanes.tsx`: Tasks: Lanes and Tree (classic look)
-- `ui/src/parts/playbook.ts`: playbook step row
+- `ui/src/components/playbook.tsx`: playbook step row and editor; `ui/src/features/pages/project.tsx`: project page
 - `ui/src/components/notices.tsx`: notifications
 - `ui/src/components/palette.tsx`: Ctrl+K search
 - `ui/src/components/files/window.tsx`: file window in the app
@@ -239,7 +239,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/agent-loop.js`: loop with no task source
 - `public/ai-names.js`: AI names
 - `public/ai-logos.js`: AI logos
-- `ui/src/parts/graph.ts`: knowledge graph
+- `ui/src/features/pages/knowledge.tsx` and `ui/src/lib/graph.ts`: Knowledge page and its graph
 - `public/graph-worker.js`: its physics
 
 ### Settings and setup

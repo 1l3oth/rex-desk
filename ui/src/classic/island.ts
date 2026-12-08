@@ -5,7 +5,9 @@ import { t } from '../lib/i18n';
 import { readAloudOn, toggleReadAloud, speakingNow, stopSpeaking } from '../lib/speak';
 import { openImage } from '../components/chat/viewer';
 import { useTaskUi } from '../lib/task-store';
-import { renderTrack } from '../parts/playbook';
+import { trackView } from '../lib/playbook';
+// The step row in the island's pill, from the same view as the React step row.
+const renderTrack = (playbook, state, esc) => { const view = trackView(playbook, state); return `<div class="pbt${view.known ? '' : ' unknown'}" role="group" aria-label="${esc(t`Task progress`)}" data-current="${view.known ? view.steps.findIndex(step => step.phase === 'current') : ''}">${view.working ? `<span class="pbt-working">${esc(view.working)}</span>` : ''}<ol class="pbt-steps">${view.steps.map(step => `<li class="pbt-step ${step.phase}"${step.phase === 'current' ? ' aria-current="step"' : ''}${step.phase === 'done' ? ' data-done="1"' : ''}><span class="pbt-dot" aria-hidden="true"></span><span class="pbt-name">${esc(step.name)}</span>${step.round ? `<span class="pbt-round">${esc(t`Round ${step.round}`)}</span>` : ''}${step.owner ? `<span class="pbt-av${step.you ? ' you' : ''}" title="${esc(step.owner)}" aria-label="${esc(step.owner)}">${esc(step.owner.trim().slice(0, 1).toUpperCase() || '?')}</span>` : ''}</li>`).join('')}</ol></div>`; };
 
 const plain = text => String(text || '').replace(/mcp__[a-z0-9_]+?__/gi, '').replace(/\s+/g, ' ').trim();
 const SPEAKER = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>';

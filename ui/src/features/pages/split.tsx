@@ -4,7 +4,7 @@ import { useSnapshot } from '../../lib/query';
 import type { Agent, Snapshot } from '../../lib/types';
 import { Av, WithDot } from '../../classic/av';
 import { nav } from '../../classic/open';
-import { StageHead } from '../../classic/stage';
+import { Stage } from '../../classic/stage';
 import { showOverlay } from '../../components/overlay';
 
 // Split view: up to four chats side by side, each in its own frame; drag a bar onto another pane to swap them.
@@ -62,10 +62,8 @@ export function SplitPage() {
   const drop = (to: number) => { if (dragging >= 0 && to !== dragging && panes[to] && panes[dragging]) { const next = [...panes]; [next[to], next[dragging]] = [next[dragging], next[to]]; keep(next); } setDragging(-1); setOver(-1); };
   const count = panes.length + (panes.length ? 0 : 1);
   return (
-    <div className="stage-main">
-      <div><div id="head"><StageHead title={t('Split view')} meta={panes.length ? t`${panes.length} of 4 chats` : t('Put chats side by side')}
-        actions={panes.length && panes.length < 4 ? <button type="button" className="btn small" onClick={popUp}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg> {t`Add a chat`}</button> : null} /></div></div>
-      <div className="feed" id="feed"><div className="feed-inner" id="feed-inner">
+    <div className="md-in"><Stage top title={t('Split view')} meta={panes.length ? t`${panes.length} of 4 chats` : t('Put chats side by side')}
+        actions={panes.length && panes.length < 4 ? <button type="button" className="btn small" onClick={popUp}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg> {t`Add a chat`}</button> : null}>
         <div className={`sp-grid sp-n${Math.max(1, count)}${dragging >= 0 ? ' sp-dragging' : ''}`} id="sp-grid">
           {panes.map((pane, index) => (
             <section key={`${pane.type}:${pane.id}`} className={`sp-pane${over === index && index !== dragging ? ' sp-over' : ''}`} data-sp={index}
@@ -81,8 +79,7 @@ export function SplitPage() {
           ))}
           {panes.length ? null : <section className="sp-pane sp-add"><AddChat snap={snap} panes={panes} add={add} /></section>}
         </div>
-      </div></div>
-    </div>
+    </Stage></div>
   );
 }
 export default SplitPage;
