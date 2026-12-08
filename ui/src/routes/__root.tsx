@@ -8,6 +8,7 @@ import { useSnapshot } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { Rail } from '../classic/rail';
 import { usePaneKeys } from '../classic/panes';
+import { TourGate } from '../classic/tour';
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Shell,
@@ -48,6 +49,7 @@ function SignedIn({ children }: { path: string; children?: React.ReactNode }) {
         <main className="stage" id="stage">{children ?? <Outlet />}</main>
       </div>
       <Offline />
+      <TourGate />
       <div id="toast" role="status" aria-live="polite" className={toast ? `on${toast.bad ? ' bad' : ''}` : ''}>{toast?.text || ''}</div>
     </>
   );
