@@ -55,21 +55,21 @@ export function RoomSide({ snap, room, events, close, onOpen, onRemove, onAdd }:
       <Raw html={tabs} />
       {tab === 'info' ? <RoomInfo snap={snap} room={room} onOpen={onOpen} onRemove={onRemove} onAdd={onAdd} />
         : tab === 'activity' ? <Activity room={room} owner={owner} events={events} />
-        : tab === 'team' ? <Raw html={subagentsPanel(subs, ctx, { live })} />
+        : tab === 'team' ? <Raw html={subagentsPanel(subs, ctx, { live } as any)} />
         : tab === 'worktrees' ? <Raw html={worktreeSideHtml(ctx, trees)} />
-        : <Raw html={terminal(room, owner, events)} />}
+        : <Raw html={terminal(owner, events)} />}
     </div>
   );
 }
 
-function terminal(room: AnyRoom, owner: Map<string, string>, events: Map<string, ChatEvent[]>) {
+function terminal(owner: Map<string, string>, events: Map<string, ChatEvent[]>) {
   const entries: any[] = [];
   for (const [runId, who] of owner) {
     const list = events.get(runId) || [], results = new Map(list.filter(event => event.kind === 'agent-tool-result').map(event => [event.id, event]));
     for (const event of list) if (event.kind === 'agent-tool' && (event.tool === 'Bash' || event.tool === 'PowerShell') && event.id) entries.push({ id: event.id, tool: event.tool, input: event.input, output: results.get(event.id), at: event.createdAt, who });
   }
   entries.sort((left, right) => String(left.at).localeCompare(String(right.at)));
-  return terminalHtml(entries, { esc, hhmm, who: (item: any) => `<span title="${esc(item.who)}">${avatarHtml(item.who, { size: 'xs' })}</span>` }).replace(/^<div class="side-head">[\s\S]*?<\/div>(?=<div class="tl-bar)/, '');
+  return terminalHtml(entries, { esc, hhmm, who: (item: any) => `<span title="${esc(item.who)}">${avatarHtml(item.who, { size: 'xs' })}</span>` } as any).replace(/^<div class="side-head">[\s\S]*?<\/div>(?=<div class="tl-bar)/, '');
 }
 
 function Activity({ room, owner, events }: { room: AnyRoom; owner: Map<string, string>; events: Map<string, ChatEvent[]> }) {

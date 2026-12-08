@@ -147,7 +147,7 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
   const replying = room.members.filter((member: any) => member.state === 'replying').map((member: any) => member.name);
   const working = room.members.filter((member: any) => ['replying', 'busy'].includes(member.state) && member.runId);
   const owner = new Map<string, string>(); for (const member of room.members) for (const id of runIdsOf(snap, room, member)) owner.set(id, member.name);
-  const asks = (snap.interactions || []).filter(item => item.state === 'pending' && owner.has(item.runId));
+  const asks = (snap.interactions || []).filter(item => item.state === 'pending' && owner.has(String(item.runId)));
   const hostName = room.host === 'you' ? t('you') : room.host ? (room.members.find((member: any) => member.id === room.host)?.name || '') : '';
   const telegram = room.telegramSync ? (room.telegramSyncState?.active === false ? t('Telegram paused') : t`Telegram: ${room.telegramSync.groupTitle || room.telegramSync.groupId}`) : '';
   const meta = [hostName ? t`Called by ${hostName}` : '', room.topic || '', t`${room.members.length} agents`, telegram].filter(Boolean).join(' · ');
@@ -191,7 +191,7 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
         <div className="feed-flow" onClick={event => { const file = (event.target as Element).closest<HTMLElement>('[data-file-open]'); if (file) { event.preventDefault(); void openFile(file.dataset.fileOpen!); } }}>
           {messages.length ? messages.map(render)
             : <div className="empty"><h2>{room.name}</h2><p>{t('Mention an agent with @ to talk to it, and a task with #. Agents answer only when they are mentioned, and each one reads this room before it answers.')}</p></div>}
-          {asks.map(item => <div key={item.id} className="msg rmsg"><div className="ravcol"><Av name={owner.get(item.runId)!} size="sm" /></div><DecisionCard item={item} runTitle={owner.get(item.runId)!} onDone={() => void refresh()} /></div>)}
+          {asks.map(item => <div key={item.id} className="msg rmsg"><div className="ravcol"><Av name={owner.get(String(item.runId))!} size="sm" /></div><DecisionCard item={item} runTitle={owner.get(String(item.runId))!} onDone={() => void refresh()} /></div>)}
           {replying.length ? <div className="msg" aria-live="polite"><div className="avatar">{initials(replying[0])}</div><div className="bubble typing"><span className="dots"><i /><i /><i /></span><span className="cap">{replying.length === 1 ? t`${replying[0]} is replying…` : replying.length === 2 ? t`${replying[0]} and ${replying[1]} are replying…` : t`${replying[0]} and ${replying.length - 1} others are replying…`}</span></div></div> : null}
           {working.length ? <div className="rstop">{working.map((member: any) => <button key={member.runId} type="button" className="btn small danger" onClick={() => void stopRun(member.runId)} title={t`Stop ${member.name} now`}>{t`Stop ${member.name}`}</button>)}<span className="muted small">{t('Or just write: they read new messages between steps.')}</span></div> : null}
         </div>

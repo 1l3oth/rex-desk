@@ -28,7 +28,7 @@ export function avatarHtml(name: string, { agent = null as any, size = 'sm' } = 
 }
 
 export function roomMarkdown(text: string, options: { mentions: string[]; tasks: Record<string, string> }) {
-  return DOMPurify.sanitize(classicMarkdown(String(text || ''), options), { ADD_ATTR: ['target'], FORBID_TAGS: ['style', 'form', 'input'] });
+  return DOMPurify.sanitize(classicMarkdown(String(text || ''), options as any), { ADD_ATTR: ['target'], FORBID_TAGS: ['style', 'form', 'input'] });
 }
 
 export const refresh = () => queryClient.invalidateQueries({ queryKey: ['state'] });
