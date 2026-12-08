@@ -3,11 +3,11 @@ import { createFileRoute, notFound } from '@tanstack/react-router';
 import { PageSkeleton } from '../components/views';
 import { t } from '../lib/i18n';
 import { SECTIONS } from './__root';
-import { classicPages } from '../classic/open';
+import { classicPages, loaded, loadSettings, loadView } from '../classic/open';
 
 // Settings and the classic pages load only when opened.
-const ClassicView = lazy(() => import('../classic/view').then(module => ({ default: module.ClassicView })));
-const ClassicSettings = lazy(() => import('../classic/settings').then(module => ({ default: module.ClassicSettings })));
+const LazyView = lazy(() => loadView().then(module => ({ default: module.ClassicView })));
+const LazySettings = lazy(() => loadSettings().then(module => ({ default: module.ClassicSettings })));
 
 const WAITING = new Set(['agents', 'rooms', 'files']);
 
@@ -20,6 +20,7 @@ export const Route = createFileRoute('/$section')({
 function Section() {
   const { section } = Route.useParams();
   const { id, tab } = Route.useSearch();
+  const ClassicView = loaded.view?.ClassicView || LazyView, ClassicSettings = loaded.settings?.ClassicSettings || LazySettings;
   if (section === 'settings') return <Suspense fallback={<PageSkeleton />}><ClassicSettings tab={tab} /></Suspense>;
   if (classicPages.has(section)) return <Suspense fallback={<PageSkeleton />}><ClassicView type={section} id={id} /></Suspense>;
   return <NotPortedYet section={section} />;

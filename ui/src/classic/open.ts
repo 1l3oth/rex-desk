@@ -19,3 +19,8 @@ export function useClassicOpen() {
   nav.open ||= open;
   return open;
 }
+
+// The page drawing and Settings load on first use; once loaded (or warmed in the background) they draw at once, with no loading pause.
+export const loaded: { view?: typeof import('./view'); settings?: typeof import('./settings') } = {};
+export const loadView = () => import('./view').then(module => (loaded.view = module));
+export const loadSettings = () => import('./settings').then(module => (loaded.settings = module));
