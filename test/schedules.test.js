@@ -21,7 +21,7 @@ function setup() {
   const sent = []; desk.specialistTurn = async (agentId, input) => { sent.push({ agentId, ...input }); accept(desk, input.prompt); return { id: `run-${sent.length}` }; };
   return { store, desk, agent, sent };
 }
-const at = (day, time) => { const date = new Date(2026, 10, 16 + day); const [hour, minute] = time.split(':').map(Number); date.setHours(hour, minute, 0, 0); return date; }; // day 0 = Monday 16 Nov 2026
+const at = (day, time) => { const date = new Date(2026, 10, 16 + day); const [hour, minute] = time.split(':').map(Number); date.setHours(hour, minute, 0, 0); return date; };
 
 test('work hours: inside the shift on a work day only, and a night shift runs past midnight', () => {
   const shift = cleanHours({ on: true, start: '08:00', end: '17:00', days: [1, 2, 3, 4, 5] });
@@ -502,7 +502,6 @@ test('path 14, an agent in its own process leaves a scheduled message unread: it
   });
   const journal = (index, entry) => appendFileSync(hosts[index].state.journal, `${JSON.stringify(entry)}\n`);
   const waitFor = async (check, label) => { for (let step = 0; step < 150 && !check(); step++) await new Promise(done => setTimeout(done, 20)); assert.ok(check(), label); };
-  // A failed check still ends every stand-in process, so the test fails instead of hanging.
   try { await hostTurns(); } finally { for (const host of hosts) { clearInterval(host.timer); host.detached = true; } t.desk.live.clear(); }
   async function hostTurns() {
   void t.desk.specialistTurn(t.agent.id, { prompt: 'Look at the logs' });
@@ -600,7 +599,7 @@ test('path 17, an agent in its own process took a scheduled message into its inb
   await waitFor(() => hosts[0]?.state?.journal, 'the agent process started');
   await t.desk.schedules.tick(at(0, '09:00'));
   await waitFor(() => posted.length, 'the message went over to the agent process');
-  await new Promise(done => setTimeout(done, 100)); // the process took it into its inbox
+  await new Promise(done => setTimeout(done, 100));
   journal(0, { type: 'event', kind: 'session', data: { sessionId: SESSION } }); journal(0, { type: 'event', kind: 'prompt-accepted', data: {} });
   await new Promise(done => setTimeout(done, 150));
   assert.notEqual(t.store.list('delivery')[0]?.state, 'taken', 'a general acknowledgment does not count the hand-over');

@@ -447,7 +447,6 @@ test("an idle computer reads its own cloud rows once, not on every look, and sti
   scans.rows = 0;
   for (let look = 0; look < 20; look++) { await peers.pullChats(); await peers.pullTurso(); }
   assert.ok(scans.rows <= 5, `20 safety looks on an idle computer read almost nothing (${scans.rows} rows)`);
-  // The other computer's clock is a minute behind: its new message is stamped below where this computer has read to.
   const late = stamp(written - 60000, 0, 'other-laptop'); chat('theirs-late', late, 'other-laptop');
   await peers.pullChats({ from: late, overlap: 0 });
   assert.ok(got.includes('theirs-late'), "the note names the late row, so the look starts below it");

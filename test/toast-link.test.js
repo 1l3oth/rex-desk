@@ -7,7 +7,6 @@ import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 import { toastLink } from '../src/notify.js';
 
-// The desktop app (desktop/src-tauri/src/link.rs) brings its window to the front and hands the screen to window.__rexOpenLink.
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const waitFor = async (check, what) => { for (let attempt = 0; attempt < 400; attempt++) { if (await check()) return; await sleep(25); } throw new Error(`timed out waiting for ${what}`); };
 
@@ -67,7 +66,6 @@ test('one report opens its task, a grouped note opens Tasks (the Work page is go
     await click(links[2]);
     await page.waitForFunction(() => location.hash === '#/inbox' && !document.querySelector('.dialog-back.settings'), null, { timeout: 30000 });
     await waitFor(() => desk.store.list('notice').filter(item => item.key === 'inbox:').every(item => item.read), 'the question to be marked read');
-    // Only the page itself is waited for: on a busy CI computer the full load did not finish within 30 s.
     await page.context().close();
     const fresh = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
     await fresh.goto(`http://127.0.0.1:${app.server.address().port}/#/work`, { waitUntil: 'domcontentloaded', timeout: 60000 });

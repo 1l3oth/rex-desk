@@ -6,7 +6,7 @@ import { temporary } from './helpers.js';
 
 function setup(role = 'worker') {
   const store = new Store(temporary('switch')), desk = new Desk(store, { root: temporary('root') });
-  desk.closed = true; // no agent is started in these tests
+  desk.closed = true;
   store.put('run', 'run-1', { id: 'run-1', title: 'Fix', state: 'finished', provider: 'codex', role, prompt: 'Dispatch the issues.', instructions: 'Investigate.', sessionId: 'orca:abc', createdAt: now() });
   store.event('run-1', 'message', { text: 'The cause is in PostHeader.js line 88.' }, true);
   store.event('run-1', 'human-message', { text: 'Fix it, keep tests green.' }, true);

@@ -53,7 +53,6 @@ test('the could not open screen waits while a script retry is still pending', ()
   added[0].onload();
   timers.at(-1).fn();
   assert.equal(boot.shown, 1, 'shown once the retry has finished and the page still did not start');
-  // Layout comes from a class, not a :has(h2) rule, which restyled the whole page on every redraw.
   assert.ok(boot.classes.has('boot-msg'));
 });
 

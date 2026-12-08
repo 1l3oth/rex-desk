@@ -41,7 +41,7 @@ test('a proposal for 3 tasks offers 3 clones when a finished clone is left over;
   try {
     const old = await desk.localTasks.create({ title: 'Fix the old coupon', project: 'shop', assignee: agent.id });
     cloneOn(store, desk, agent, old, 'finished');
-    store.put('task', old.id, { ...store.get('task', old.id), status: 'done' }); // its task is done; it waits only to be tidied away
+    store.put('task', old.id, { ...store.get('task', old.id), status: 'done' });
     const tasks = [];
     for (let index = 1; index <= 3; index++) tasks.push(await desk.localTasks.create({ title: `Fix bug number ${index}`, project: 'shop', assignee: agent.id }));
     const offer = desk.shadow.propose('boss-chat', agent.id, tasks.map(task => task.id));
@@ -81,7 +81,7 @@ test('a clone between turns that still holds an open task (in review, waiting on
     store.saveConfig({ ...store.config(), clonesPerAgent: 2, clonesOnComputer: 5 });
     const tasks = [];
     for (let index = 1; index <= 3; index++) tasks.push(await desk.localTasks.create({ title: `Fix bug number ${index}`, project: 'shop', assignee: agent.id }));
-    cloneOn(store, desk, agent, tasks[0], 'finished'); cloneOn(store, desk, agent, tasks[1], 'finished'); // both wait on a review
+    cloneOn(store, desk, agent, tasks[0], 'finished'); cloneOn(store, desk, agent, tasks[1], 'finished');
     store.put('task', tasks[0].id, { ...store.get('task', tasks[0].id), status: 'in_review' });
     assert.match(desk.shadow.room(agent.id), /already has 2 clones/, 'idle clones on open tasks still hold their slots');
     assert.throws(() => desk.shadow.propose('boss-chat', agent.id, [tasks[2].id]), /already has 2 clones/, 'no proposal goes over the limit');
@@ -95,7 +95,7 @@ test('a clone hands its own task to a reviewer with desk_team_task and the task 
     const reviewer = desk.specialists.create({ name: 'Reviewer', projectSlug: 'shop' });
     store.put('run', 'reviewer-chat', { id: 'reviewer-chat', role: 'specialist', specialistId: reviewer.id, state: 'finished', createdAt: new Date().toISOString() });
     store.put('specialist', reviewer.id, { ...store.get('specialist', reviewer.id), runId: 'reviewer-chat' });
-    await desk.localTasks.create({ title: 'Fix bug one first', project: 'shop', assignee: agent.id }); // the agent's own first task
+    await desk.localTasks.create({ title: 'Fix bug one first', project: 'shop', assignee: agent.id });
     const task = await desk.localTasks.create({ title: 'Fix the coupon', project: 'shop', assignee: agent.id });
     const clone = cloneOn(store, desk, agent, task, 'running');
     const server = createMcp(desk, { role: 'specialist', runId: `${clone}-chat` }), client = new Client({ name: 'test', version: '1' });
@@ -115,7 +115,7 @@ test('the original agent skips tasks its clones hold and takes the next free one
     const cloned = await desk.localTasks.create({ title: 'Fix bug one', project: 'shop', assignee: agent.id });
     const free = await desk.localTasks.create({ title: 'Fix bug two', project: 'shop', assignee: agent.id });
     cloneOn(store, desk, agent, cloned, 'running');
-    store.put('task', cloned.id, { ...store.get('task', cloned.id), takenBy: [...store.get('task', cloned.id).takenBy, agent.id] }); // it had started it before
+    store.put('task', cloned.id, { ...store.get('task', cloned.id), takenBy: [...store.get('task', cloned.id).takenBy, agent.id] });
     assert.equal(desk.localTasks.firstInLane(agent.id)?.id, free.id, 'the next free task is first');
     const gate = desk.localTasks.canTake(agent.id, cloned.id);
     assert.equal(gate.ok, false); assert.match(gate.reason, /A clone is working on/);

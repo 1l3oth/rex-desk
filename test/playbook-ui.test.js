@@ -93,7 +93,6 @@ test('the stylesheet is calm and respects reduced motion, and the page is wired 
   const css = read('playbook.css');
   assert.match(css, /prefers-reduced-motion:reduce\)\{[\s\S]*animation:none/);
   assert.match(css, /\.pbt-steps\{[^}]*overflow-x:auto/, 'the track scrolls sideways on a narrow pane');
-  // A mask that fades a clipped step row's edges is allowed; a gradient anyone can see as a colour is not.
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(?:-webkit-)?mask-image:[^;}]*/g, ''), /linear-gradient|radial-gradient/i, 'no gradients');
   assert.match(read('chat.html'), /href="\/playbook\.css"/);
   assert.match(read('../src/server.js'), /'\/playbook\.css': 'playbook\.css'/);

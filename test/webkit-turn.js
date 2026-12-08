@@ -2,7 +2,6 @@ import { mkdirSync, rmSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// Island WebKit tests starve each other of CPU, so they take turns across files; a turn wait counts toward a test's limit, hence 10 minutes.
 const shared = /^rex-desk-run-/.test(path.basename(os.tmpdir())) ? path.dirname(os.tmpdir()) : os.tmpdir();
 const LOCK = path.join(shared, 'rex-desk-webkit-turn');
 const STALE = 10 * 60 * 1000;
@@ -12,11 +11,11 @@ export async function webkitTurn() {
     try { mkdirSync(LOCK); break; }
     catch (error) {
       if (error.code !== 'EEXIST') throw error;
-      try { if (Date.now() - statSync(LOCK).mtimeMs > STALE) rmSync(LOCK, { recursive: true, force: true }); } catch { /* the other test just let go */ }
+      try { if (Date.now() - statSync(LOCK).mtimeMs > STALE) rmSync(LOCK, { recursive: true, force: true }); } catch {}
       await new Promise(resolve => setTimeout(resolve, 250));
     }
   }
-  return () => { try { rmSync(LOCK, { recursive: true, force: true }); } catch { /* already gone */ } };
+  return () => { try { rmSync(LOCK, { recursive: true, force: true }); } catch {} };
 }
 
 export const still = (page, { quiet = 500, timeout = 30000 } = {}) => page.evaluate(({ quiet, timeout }) => new Promise((resolve, reject) => {

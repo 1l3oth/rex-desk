@@ -5,7 +5,6 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 
-// ROOM_SHOTS=<folder> saves screenshots.
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' };
 const shots = process.env.ROOM_SHOTS || '';
@@ -76,6 +75,6 @@ test('a group chat is deleted from its sidebar menu after a confirm; Cancel keep
     await browser.close();
     await app.close?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { }
+    try { rmSync(dir, { recursive: true, force: true }); } catch {}
   }
 });

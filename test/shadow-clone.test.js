@@ -442,7 +442,6 @@ test('a clone works in the task\'s folder as its real working folder, a new chat
     assert.equal(chatOf(first.clone).cwd, folder, 'a new clone chat starts in the task folder');
     const wait = async () => { for (let i = 0; i < 150 && store.list('run').some(run => desk.live.has(run.id)); i++) await new Promise(resolve => setTimeout(resolve, 20)); };
     await wait();
-    // A clone with no task is tidied away a moment later; on a slow, busy machine that came before the task went back to it.
     const sweep = desk.shadow.sweep; desk.shadow.sweep = async () => {};
     await idle(desk); await desk.shadow.handOver(task.id, agent.id); await wait();
     desk.shadow.sweep = sweep;

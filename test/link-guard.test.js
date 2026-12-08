@@ -37,7 +37,7 @@ test('a link deeper in the worktree (an app folder\'s node_modules) is found and
   const folder = worktree('two', 'two');
   mkdirSync(path.join(folder, 'packages', 'app'), { recursive: true });
   symlinkSync(shared, path.join(folder, 'packages', 'app', 'node_modules'), 'junction');
-  gitIn(folder, 'add', '-A'); // nothing to add: node_modules is a link, and the folder holds only it
+  gitIn(folder, 'add', '-A');
   await removeWorktree(repo, folder).catch(() => gitIn(repo, 'worktree', 'remove', '--force', folder));
   assert.ok(intact(shared), 'the shared packages are untouched');
 });

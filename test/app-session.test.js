@@ -19,7 +19,7 @@ function fakeSdk(calls) {
         yield { type: 'user', message: { role: 'user', content: 'Hello from my phone' } };
         for await (const message of prompt) {
           if (closed) return;
-          yield message; // Claude Code echoes what it was given
+          yield message;
           yield { type: 'assistant', message: { content: [{ type: 'text', text: `Got: ${message.message.content}` }] } };
           yield { type: 'result', subtype: 'success', result: 'ok', usage: {} };
         }

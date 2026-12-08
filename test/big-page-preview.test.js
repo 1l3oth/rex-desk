@@ -17,7 +17,6 @@ test('an explanation page too big to edit still opens as its sandboxed preview, 
 
   const screen = readFileSync(new URL('../public/chat-files.js', import.meta.url), 'utf8');
   assert.match(screen, /\$\{tab\.kind === 'html' \? preview\(tab\) : viewer\(tab\)\}/, 'a page that cannot be edited is previewed, never the too-big message');
-  // The preview frame allows scripts only, no same-origin, so the page cannot reach Rex Desk's session.
   const frame = screen.split('\n').find(line => line.includes("if (tab.kind === 'html') return `<iframe class=\"fw-frame\""));
   assert.ok(frame && frame.includes('${tab.page ?') && frame.includes('sandbox="allow-scripts"'), 'sandboxed frame from the page link');
   assert.doesNotMatch(frame, /allow-same-origin/);

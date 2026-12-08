@@ -37,7 +37,6 @@ test('an existing install is never flagged new, with or without saved data', asy
   } finally { await app.close(); }
 });
 
-// theme.js reads the <html data-rex-new> attribute and a saved choice from localStorage.
 function runTheme({ rexNew, saved }) {
   const store = new Map(); if (saved) store.set('rex-desk-skin', saved);
   const root = { dataset: {}, classList: { add() {} } };

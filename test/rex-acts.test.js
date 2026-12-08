@@ -38,7 +38,6 @@ test('Rex Agent makes a group chat, talks in it and in an agent\'s personal chat
     const rooms = await result(client, 'desk_rooms_all', {});
     assert.ok(rooms.some(item => item.name === 'Launch'));
     const quiet = () => app.desk.live.size === 0 && !app.store.list('run').some(run => ['queued', 'starting', 'running', 'verifying'].includes(run.state));
-    // At most 10 seconds, so a test can never hang the whole run.
     for (let calm = 0, tries = 0; calm < 10 && tries < 100; tries++) { await new Promise(resolve => setTimeout(resolve, 100)); calm = quiet() ? calm + 1 : 0; }
   } finally { await client.close().catch(() => {}); await app.close(); }
 });

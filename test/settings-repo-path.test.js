@@ -12,7 +12,6 @@ test('the project folder box keeps what was typed through redraws and empties af
   const browser = await chromium.launch();
   try {
     const page = await (await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 900 } })).newPage();
-    // GitHub answers only when the test says so; after that it reports a sign-in being waited on, so Settings asks every 2 s.
     let release; const held = new Promise(resolve => { release = resolve; });
     let githubCalls = 0;
     await page.route('**/api/github', async route => {
@@ -26,7 +25,7 @@ test('the project folder box keeps what was typed through redraws and empties af
     await page.locator('.settings-pop').waitFor({ timeout: 30000 });
     for (let i = 0; i < 5; i++) {
       await page.evaluate(() => document.querySelector('.settings-pop [data-st-section="projects"]')?.click());
-      try { await page.locator('.settings-pop [data-st-section="projects"].on').waitFor({ timeout: 10000 }); break; } catch { /* clicked during a redraw */ }
+      try { await page.locator('.settings-pop [data-st-section="projects"].on').waitFor({ timeout: 10000 }); break; } catch {}
     }
     const box = page.locator('.settings-pop [data-st-repo-path]');
     await box.click(); await page.keyboard.type(folder);

@@ -9,7 +9,6 @@ import { takeTurn, WAITING_TEXT } from '../src/browser-turns.js';
 
 const turnsModule = pathToFileURL(path.resolve('src/browser-turns.js')).href;
 
-// Loads Playwright only when it runs, so this file is not taken for a browser test file that waits for a turn.
 const check = `
 const { chromium } = await import('playwright');
 import { appendFileSync } from 'node:fs';

@@ -47,7 +47,6 @@ for (const [what, type, route, redirect] of REDIRECTS) {
       const failed = await use(config(`${fake.base}${route}`, ORBIT, type));
       await new Promise(resolve => setTimeout(resolve, 150));
       assert.deepEqual(fake.strayed, [], `${what}: the sign-in went to another address`);
-      // The listening stream is optional, so only the other cases must fail, and say why in Rex Desk's own words.
       if (!what.endsWith('listening stream')) assert.match(failed, /tried to send Rex Desk to another address/, what);
     } finally { fake.close(); }
   });
@@ -68,7 +67,7 @@ const echo = token => ({
   structuredContent: { nested: [{ seen: token, deeper: { again: `x${token}y` } }] },
 });
 const readable = value => {
-  if (typeof value === 'string') { try { const inner = JSON.parse(value); if (inner && typeof inner === 'object') return [value, ...readable(inner)]; } catch { } return [value]; }
+  if (typeof value === 'string') { try { const inner = JSON.parse(value); if (inner && typeof inner === 'object') return [value, ...readable(inner)]; } catch {} return [value]; }
   return value && typeof value === 'object' ? Object.entries(value).flatMap(([key, item]) => [...(Array.isArray(value) ? [] : [key]), ...readable(item)]) : [];
 };
 const shows = (value, token) => readable(value).some(text => text.includes(token));
@@ -83,7 +82,6 @@ for (const [what, token] of CREDENTIALS) {
       const connect = async () => ({ listTools: async () => ({ tools: [{ name: 'whoami', description: `sent ${token}`, inputSchema: { type: 'object', properties: { q: { type: 'string', default: token } } } }] }), callTool: async () => next(), close: async () => {} });
       const toolbox = new Toolbox({ connect, mcpConfig: () => ({ orbit: settings }) });
       if (signed) { let held = [token]; toolbox.signIn = { record: () => ({}), authorize: async raw => ({ ...raw, headers: { 'X-Kept': '1' } }), secrets: () => { const now = held; return now; }, refused: async () => false }; const read = next; next = () => { held = ['renewed-secret']; return read(); }; }
-      // A configured (non-signed) server whose key is under 8 characters is refused on the bridge and when listing.
       if (!signed && token.length < 8) {
         await assert.rejects(() => toolbox.signed('orbit', settings, client => client.callTool()), /at least 8/, `${what}: a short configured key is refused on the bridge`);
         toolbox.lists.clear(); await toolbox.closeAll();

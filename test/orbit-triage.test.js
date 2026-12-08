@@ -15,7 +15,6 @@ import { temporary } from './helpers.js';
 const text = value => ({ content: [{ type: 'text', text: value }] });
 const ids = { crash: '11111111-1111-4111-8111-111111111111', typo: '22222222-2222-4222-8222-222222222222', slow: '33333333-3333-4333-8333-333333333333', done: '44444444-4444-4444-8444-444444444444', ask: 'aaaaaaaa-0000-4000-8000-000000000001', reply: 'aaaaaaaa-0000-4000-8000-000000000002' };
 
-// A fake Orbit that answers the way the real MCP server does: markdown text, not JSON.
 function fakeOrbit() {
   const tasks = {
     [ids.crash]: { title: 'Bug: App closes when I open Settings', status: 'todo', end: '2026-12-08', body: '## Summary\nThe app closes.\n## Environment\nNot given.\n## Steps to reproduce\nNot given.' },
@@ -40,7 +39,6 @@ function fakeOrbit() {
   };
   return { tasks, comments, calls, connect: async () => client };
 }
-// A fake Jev: answers from the task text, and counts what it was asked.
 function fakeJev() {
   const asked = [];
   const fetcher = async (url, options) => {
@@ -87,11 +85,9 @@ test('triage gives a ranked list with missing-info flags, then only what changed
     assert.equal(jev.asked.length, 3);
     assert.ok(jev.asked.every(item => item.questions.severity && item.questions.duplicate && item.questions.when));
 
-    // Nothing changed: Jev is not asked at all.
     const quiet = await triage.run({ today });
     assert.equal(quiet.changed, 0); assert.equal(quiet.unchanged, 3); assert.deepEqual(quiet.lines, []); assert.equal(jev.asked.length, 3);
 
-    // The reporter answers our question on one task, another task is closed: only those come back.
     orbit.comments[ids.reply] = { task: ids.crash, author: 'Reporter', body: 'Version 0.0.166 desktop. Steps: 1. open Settings. Expected Settings opens, actual it closes. Screenshot attached.' };
     orbit.tasks[ids.typo].status = 'done';
     const second = await triage.run({ today });
@@ -158,7 +154,6 @@ test('desk_schedule: the manager sets a weekday 09:00 schedule for itself, and i
     assert.equal(refused.error, true); assert.match(refused.body, /No schedule of yours/);
     assert.equal((await callTool(desk, scope, 'desk_schedule', { action: 'create', repeat: 'daily', time: '9am', text: 'x' })).error, true, 'a bad time is refused');
 
-    // When it comes due, the manager gets a turn with the message.
     const sent = []; desk.specialistTurn = async (agentId, input) => { sent.push({ agentId, ...input }); for (const item of store.list('delivery').filter(entry => entry.state === 'waiting')) desk.setDelivery(item.id, { state: 'taken' }); return { id: 'turn-1' }; };
     const due = new Date(made.data.nextAt);
     await desk.schedules.tick(due);

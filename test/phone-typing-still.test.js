@@ -38,7 +38,6 @@ test('typing on a phone while an agent replies keeps the message box and the mes
     let count = 0;
     ticker = setInterval(() => { app.store.event('chat', 'agent-text', { text: `Step ${++count} done.` }, true); }, 400);
     const text = 'This is a long message typed on the phone while the agent replies';
-    // Letters go in the way a phone's on-screen keyboard sends them (text input, no hardware key presses).
     for (const word of text.split(' ')) { for (const letter of `${word} `) { await page.keyboard.insertText(letter); await page.waitForTimeout(40); } await page.waitForTimeout(word.length > 4 ? 1400 : 200); }
     clearInterval(ticker); ticker = null;
     await page.waitForFunction(() => document.querySelector('#feed-inner')?.textContent.includes('Step 3 done.'), null, { timeout: 15000 });
@@ -59,6 +58,6 @@ test('typing on a phone while an agent replies keeps the message box and the mes
     if (ticker) clearInterval(ticker);
     await browser.close(); await app.close?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { }
+    try { rmSync(dir, { recursive: true, force: true }); } catch {}
   }
 });

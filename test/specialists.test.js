@@ -256,7 +256,7 @@ test('a copied agent whose record has no unsure list can still change its model'
   const { desk, store } = setup();
   const original = desk.specialists.create({ name: 'Shopkeeper', projectSlug: 'shop' });
   const copy = desk.specialists.duplicate(original.id, 'Shopkeeper Two');
-  const { unsure, ...bare } = store.get('specialist', copy.id); // copies made on another computer or as a clone arrive without it
+  const { unsure, ...bare } = store.get('specialist', copy.id);
   store.put('specialist', copy.id, bare);
   const updated = desk.specialists.update(copy.id, { model: 'sonnet' });
   assert.match(updated.model, /sonnet/);

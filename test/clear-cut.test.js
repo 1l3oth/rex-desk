@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-// The chat keeps events in arrival order, so transcript() must cut by time, not by list position.
 function loadTranscript(showEarlier = {}) {
   const source = readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8');
   const start = source.indexOf('function transcript(all, runId');

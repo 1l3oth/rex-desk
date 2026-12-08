@@ -10,7 +10,6 @@ const later = new Date(Date.now() + 30 * 86400000).toISOString();
 
 function service() {
   const seen = [];
-  // mode: ok, unreachable, fails (sessions kept), fails-after-sessions (the old order: sessions ended, then a later step failed), ended
   const state = { mode: 'ok', sessions: new Set(['session-1']) };
   const fetcher = async (url, init = {}) => {
     const { pathname } = new URL(String(url)), token = String(init.headers?.authorization || '').replace(/^Bearer /, '');

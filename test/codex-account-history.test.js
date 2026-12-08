@@ -7,7 +7,6 @@ import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { canonical, codexThreadHere } from '../src/agents.js';
 
-// Every folder here is a throwaway on D:, never a real Codex account.
 const base = path.join(path.resolve(import.meta.dirname, '..', '..', '..'), 'tmp', 'codex-account-tests');
 mkdirSync(base, { recursive: true });
 const temporary = label => mkdtempSync(path.join(base, `${label}-`));
@@ -25,7 +24,6 @@ function fakeCodex(turns, gate = null, reply = () => 'Done.') {
         options.event('session', { sessionId: run.sessionId });
       } else {
         const thread = randomUUID(), day = path.join(home, 'sessions', '2026', '11', '27');
-        // The main account (no CODEX_HOME) is ~/.codex: the pretend Codex never writes there.
         if (home) mkdirSync(day, { recursive: true });
         if (home) writeFileSync(path.join(day, `rollout-2026-11-27T10-00-00-${thread}.jsonl`), `{"thread":"${thread}"}\n`);
         options.event('session', { sessionId: thread });

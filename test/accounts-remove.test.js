@@ -119,7 +119,7 @@ test('removing the account Rex Desk was launched with does not fall back to it (
   const before = process.env.CLAUDE_CONFIG_DIR;
   try {
     await withDesk('acct-launch', async ({ desk, store, work }) => {
-      process.env.CLAUDE_CONFIG_DIR = work; // started with this account, nothing saved
+      process.env.CLAUDE_CONFIG_DIR = work;
       assert.equal(path.resolve(desk.agents.selected('claude')), path.resolve(work));
       assert.equal(desk.removeAccount('claude', work).switched, true);
       assert.equal(store.config().agentProfiles.claude, '');

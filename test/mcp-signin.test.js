@@ -115,7 +115,6 @@ test('a sign-in never goes into the cloud copy', () => {
   assert.equal(Store.prototype.isPrivate.call({}, 'mcpauth', { id: 'x', sealed: 'y' }), true);
 });
 
-// Mock Google Drive MCP + Google OIDC transport using the real production URLs and DNS pinning (no loopback bypass).
 function fakeJwt(payload) {
   return `${Buffer.from('{"alg":"RS256"}').toString('base64url')}.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.sig`;
 }

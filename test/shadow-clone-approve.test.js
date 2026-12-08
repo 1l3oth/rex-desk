@@ -37,7 +37,7 @@ test('an OK clones the agent for a task in its own line while it works on anothe
   try {
     const cleanup = await desk.localTasks.create({ title: 'Codebase cleanup', project: 'shop' });
     const other = await desk.localTasks.create({ title: 'Remove the old helper', project: 'shop' });
-    hold(store, cleanup, agent.id, 30); hold(store, other, agent.id, 1); // it picked the other task last: that is what it works on
+    hold(store, cleanup, agent.id, 30); hold(store, other, agent.id, 1);
     const proposed = desk.shadow.propose('boss-chat', agent.id, [cleanup.id], { why: 'Builder is busy on another task.' });
     assert.equal(desk.shadow.clonesOf(agent.id).length, 0, 'a proposal starts nothing');
     desk.answer(proposed.question, { action: 'accept' });

@@ -44,7 +44,6 @@ test('every chat, the manager chat included, uses the person\'s own setting with
   assert.equal(desk.handoffLimit({ role: 'coordinator', main: true }), 0, 'Off is 0 for every chat');
 });
 
-// The 1-hour cache stays warm for 50 minutes, the 5-minute one for 6; the idle limit follows it.
 const idleHarness = label => {
   const store = new Store(temporary(label)), turns = [];
   const desk = new Desk(store, { root: temporary(`${label}-root`), memoryDirectory: temporary(`${label}-memory`), runnerFactory: options => ({ async start(prompt) {

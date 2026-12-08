@@ -6,7 +6,6 @@ import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 import { thisComputer } from '../src/store.js';
 
-// REX_TEST_PUBLIC points at another public/ folder to run the same check against an older commit.
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: IPHONE };
@@ -62,7 +61,7 @@ test('a fresh page reaches the main screen and shows Rex Agent\'s chat', async (
   } finally {
     await browser.close(); await app.close?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { }
+    try { rmSync(dir, { recursive: true, force: true }); } catch {}
   }
   assert.deepEqual(failed, []);
 });

@@ -5,7 +5,6 @@ import { exchangeAuthorization, refreshAuthorization } from '@modelcontextprotoc
 import { McpSignIn, nodeFetch } from '../src/mcp-signin.js';
 import { Toolbox } from '../src/toolbox.js';
 
-// Force the pin to loopback so nodeFetch carries the SDK's Headers object and URLSearchParams body.
 const pinnedToLoopback = (target, init = {}) => nodeFetch(target, { ...init, pin: { address: '127.0.0.1', family: 4 } });
 
 function memoryStore() {
@@ -13,7 +12,6 @@ function memoryStore() {
   return { get: (kind, id) => records.get(id) ?? null, put: (kind, id, value) => records.set(id, value), delete: (kind, id) => records.delete(id), list: () => [...records.values()], encrypt: text => text, decrypt: text => text };
 }
 
-// Records what it actually received, so a transport that drops the Headers object or the form body is caught.
 async function tokenServer() {
   const seen = [];
   const server = http.createServer(async (request, response) => {
@@ -54,7 +52,6 @@ test('review 2aad6cb4 (1): token refresh through the real SDK sends the refresh 
   } finally { fake.close(); }
 });
 
-// A failed or empty DNS lookup must fail closed, never fall back to an unpinned fetch.
 test('review 2aad6cb4 (2): a pinned request whose host cannot be resolved is refused, not sent unchecked', async () => {
   let sent = false;
   const fetcher = async () => { sent = true; return { status: 200, headers: { get: () => null }, json: async () => ({}), body: { cancel: async () => {} } }; };

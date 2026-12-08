@@ -14,7 +14,6 @@ import { createApp } from '../src/server.js';
 import { ClaudeRunner } from '../src/runners.js';
 import { CodexRunner } from '../src/codex.js';
 
-// A provider's token must stay inside Rex Desk. A local server echoes the Authorization header back, like a careless one.
 const TOKENS = ['flow-access-secret', 'flow-refresh-secret', 'orbit-account-secret'];
 const noToken = (value, what) => { const text = typeof value === 'string' ? value : JSON.stringify(value); for (const token of TOKENS) assert.ok(!text.includes(token), `${what} holds ${token}`); };
 async function provider() {
@@ -125,7 +124,6 @@ test('toolbox on or off: no launch file, run file or agent environment holds a p
   }
 });
 
-// What a server writes can hold sensitive values, so only its OAuth error code picks Rex Desk's own words.
 async function signInServer({ register, token } = {}) {
   let base = '';
   const server = http.createServer(async (request, response) => {
@@ -172,7 +170,6 @@ test('sign-in errors show fixed words chosen by the OAuth error code, never what
   } finally { signIn.stop(); }
 });
 
-// The browser comes back to a one-time address on the computer running Rex Desk, which a phone cannot reach.
 test('a phone is told to finish sign-in on the computer running Rex Desk, and gets no sign-in link or button', async () => {
   const root = path.join(os.tmpdir(), `bridge-phone-${process.pid}`), flow = 'https://flow.example.test/mcp';
   const app = await createApp({ dataDirectory: path.join(root, 'data'), port: 0, requireAccount: false });
@@ -197,7 +194,6 @@ test('a phone is told to finish sign-in on the computer running Rex Desk, and ge
     }
     expired = JSON.parse((await phone('/api/state')).text).mcpExpired;
     assert.equal(expired[0].elsewhere, true);
-    // Needs you borrows pictures from page files that only run in a browser, so those two are stood in for.
 
     const stand = { '/chat-rooms.js': 'export const avatarHtml = () => "";', '/chat-devices.js': 'export const phoneAskHtml = () => "", ICON = {};' };
     registerHooks({ resolve: (specifier, context, next) => Object.hasOwn(stand, specifier) ? { url: `data:text/javascript,${encodeURIComponent(stand[specifier])}`, shortCircuit: true }

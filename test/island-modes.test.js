@@ -6,7 +6,6 @@ import { webkit } from 'playwright';
 import { createApp } from '../src/server.js';
 import { webkitTurn, still } from './webkit-turn.js';
 
-// ISLAND_SHOT_DIR saves screenshots with a drawn clock, battery and camera.
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36';
@@ -41,7 +40,6 @@ async function open(browser, base, { width = 393, height = 852, sat = 59, standa
   if (standalone) await context.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
   const page = await context.newPage();
   await page.goto(`${base}/#/run/chat`, { timeout: 90000 });
-  // A real phone's top inset is faked through the same --sat property the page reads.
   await page.addStyleTag({ content: `:has(>.tour-card){display:none!important}html{--sat:${sat}px!important}.stage-head{margin-top:${sat}px}` });
   await page.waitForSelector('#draft', { timeout: 30000 });
   await page.waitForFunction(() => document.querySelector('#feed-inner')?.textContent.includes('Looking at it now.'), null, { timeout: 30000 });
@@ -50,7 +48,6 @@ async function open(browser, base, { width = 393, height = 852, sat = 59, standa
   return page;
 }
 
-// Screenshots only: the parts the phone draws itself, painted over the page; not part of Rex Desk.
 async function shot(page, name, { camera = 'island' } = {}) {
   if (!SHOTS) return;
   await page.evaluate(kind => {
@@ -84,7 +81,6 @@ const look = page => page.evaluate(() => {
     focus: document.activeElement?.id || '', draft: document.getElementById('draft')?.value, feed: Math.round(document.getElementById('feed').getBoundingClientRect().top) };
 });
 const near = (actual, expected, label) => { for (const [key, value] of Object.entries(expected)) assert.ok(Math.abs(actual?.[key] - value) <= 1, `${label}: ${key} is ${actual?.[key]}, wanted ${value} (${JSON.stringify(actual)})`); };
-// Waits for the island to finish moving instead of a fixed time, which a busy computer overruns.
 const settle = page => still(page);
 const press = async (page, selector, hold) => { const r = await page.locator(selector).boundingBox(); await page.mouse.move(r.x + 12, r.y + r.height / 2); await page.mouse.down(); await page.waitForTimeout(hold); };
 
@@ -173,7 +169,6 @@ test('an iPhone with a Dynamic Island: compact and expanded grow from the camera
     });
     assert.deepEqual(pinned, ["0px 120px", true]);
 
-    // Keyboard open: there is no real keyboard here, so the screen is only made shorter by its height.
     await page.evaluate(() => { delete visualViewport.offsetTop; visualViewport.dispatchEvent(new Event('scroll')); });
     tasks(1); await page.waitForSelector('#island .isl-prog-pill', { timeout: 30000 });
     await page.setViewportSize({ width: 393, height: 516 }); await page.locator('#draft').tap(); await settle(page);

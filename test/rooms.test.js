@@ -207,7 +207,7 @@ test('each session of an agent is told what happened in the other one since it l
 test('an agent is told who else is answering in the room, with their handles, and to build on their replies', async () => {
   const { desk, store, turns, dara, vanna, room } = setup();
   store.put('run', 'busy-vanna', { id: 'busy-vanna', role: 'specialist', specialistId: vanna.id, roomAgent: vanna.id, state: 'running', createdAt: now() });
-  desk.rooms.quietLimit = 300; // Vanna never finishes here, so Dara waits only briefly
+  desk.rooms.quietLimit = 300;
   await desk.rooms.post(room.id, { text: '@dara what do you think?' });
   await waitFor(() => turns.some(item => item.run.specialistId === dara.id));
   const asked = turns.find(item => item.run.specialistId === dara.id).prompt;
@@ -437,7 +437,6 @@ test('replies the agent gave on the other computer while the two were apart reac
   await waitFor(() => turns.length === 1 && !desk.live.size);
   const runId = store.get('specialist', dara.id).runId;
   const add = store.db.prepare('INSERT INTO events(run_id,kind,visible,value,created_at,uid) VALUES(?,?,1,?,?,?)'), at = new Date().toISOString();
-  // The turn here starts before the reply comes in, so nothing is told yet and the question stays pending.
   add.run(runId, 'human-message', JSON.stringify({ text: 'WORK chat while OFF' }), at, 'far-node.2');
   await desk.say(runId, 'Second');
   await waitFor(() => turns.length === 2 && !desk.live.size);
@@ -821,9 +820,9 @@ test('an agent changed while its message waited for a file keeps that change, an
 
 test('an agent set to Local AI in a group chat answers there on the local model', async () => {
   const { store, desk, turns, dara, room } = setup();
-  desk.mcpUrl = 'http://127.0.0.1:4317/mcp'; // set by the server in the app
+  desk.mcpUrl = 'http://127.0.0.1:4317/mcp';
   store.put('models', 'local', { items: [{ id: 'local:ollama/qwen3:8b', label: 'qwen3:8b', hint: 'On this computer' }] });
-  desk.specialists.update(dara.id, { provider: 'claude', model: 'local:ollama/qwen3:8b' }); // what the group's AI picker saves for Local AI
+  desk.specialists.update(dara.id, { provider: 'claude', model: 'local:ollama/qwen3:8b' });
   await desk.rooms.post(room.id, { text: '@dara are you there?' });
   await waitFor(() => turns.some(item => item.run.specialistId === dara.id));
   const turn = turns.find(item => item.run.specialistId === dara.id);

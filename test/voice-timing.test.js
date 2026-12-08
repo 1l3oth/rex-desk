@@ -77,7 +77,6 @@ test('looksTruncated flags a tiny answer for a long voiced span, not slow or sho
 });
 
 test('looksTruncated judges a space-less script (Khmer) by characters, so a complete Khmer transcript is kept', () => {
-  // Khmer writes a phrase as one run with few spaces, so it is judged by character count, not by words.
   const complete = 'សូមបើកថតគម្រោង ទាញយកការផ្លាស់ប្ដូរចុងក្រោយ ដំឡើងកញ្ចប់ រួចរត់ការធ្វើតេស្តទាំងអស់';
   assert.equal(looksTruncated(complete, 12.8), false, 'a full Khmer transcript is not a single truncated word');
   assert.equal(looksTruncated('សូមបើក', 12.8), true, 'only the opening characters for a long span is truncated');
@@ -195,7 +194,6 @@ test('finalChunks cuts a long recording only at confirmed pauses, covering it wi
 });
 
 test('finalChunks never splits continuous speech: with no pause it is one window, and a too-short answer is flagged', () => {
-  // Cutting continuous speech at its quietest frame could split a word, so with no confirmed pause the recording stays one request.
   const rate = 22050, per = FRAME / rate, count = Math.round(13 / per);
   const rec = speaking(13, rate);
   assert.deepEqual(finalChunks(rec), [[0, count]], 'no confirmed pause: a single window, so no word is ever split');

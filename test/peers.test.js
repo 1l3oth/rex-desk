@@ -245,7 +245,6 @@ test('a computer whose clock runs behind still counts as on: "on" is judged by w
   const dara = a.desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
   b.desk.store.put('specialist', dara.id, { ...a.desk.store.get('specialist', dara.id) });
   const copy = b.desk.store.get('specialist', dara.id);
-  // Its clock is ten minutes behind: by comparing clocks it looked off for good.
   let beat = Date.now() - 10 * 60000;
   b.desk.store.cloud = { ready: true, record() {}, remove() {}, event() {}, schedule() {}, shared() {}, enqueue() {}, presence: async () => [{ node: a.desk.store.nodeId, name: 'Home laptop', at: beat, agents: { [dara.id]: { state: 'idle', label: 'Idle' } } }] };
   await b.desk.peers.presence();
@@ -479,7 +478,6 @@ test('notes learned about the person on two computers are merged, not replaced, 
   b.desk.memory.personNote('likes', 'Plain words.');
   await b.desk.peers.add('a');
   const toA = () => b.desk.peers.pullFrom(b.desk.peers.byNode(a.desk.store.nodeId)), toB = () => a.desk.peers.pullFrom({ id: b.desk.store.nodeId, url: 'http://b' });
-  // An older copy read a's files with newest-wins, so its file cursor is past a's notes; the first sync after the update reads them all once.
   a.desk.memory.personNote('about', 'Works on two laptops.');
   const settings = b.desk.store.get('peers', 'main');
   b.desk.store.put('peers', 'main', { ...settings, notesMerged: {}, files: { ...settings.files, [a.desk.store.nodeId]: Date.now() + 60000 } });

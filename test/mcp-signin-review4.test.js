@@ -33,9 +33,7 @@ test('review 731d387d (1): privateHost catches loopback, RFC 1918, link-local, I
 });
 
 test('review 731d387d (2): a short credential never blocks an ordinary number or garbles a word', () => {
-  // The hex of "A" is "41": an ordinary number 41 is not the credential and must pass through untouched.
   assert.equal(guard.redactor(['A'])({ structuredContent: { count: 41 } }).structuredContent.count, 41);
-  // A one-letter credential is taken out only where it stands alone, never inside a word.
   assert.equal(guard.redactor(['x'])({ content: [{ type: 'text', text: 'index' }] }).content[0].text, 'index');
   assert.equal(guard.redactor(['x'])({ content: [{ type: 'text', text: 'key is x ok' }] }).content[0].text, 'key is [hidden] ok');
   assert.throws(() => guard.redactor(['42'])({ structuredContent: { count: 42 } }), /held it back/);

@@ -7,7 +7,6 @@ import { openrouterModels, openrouterEfforts } from '../src/openrouter.js';
 import { modesFor, defaultModeFor } from '../src/choices.js';
 import { createApp } from '../src/server.js';
 
-// Nothing reaches OpenRouter: the model list is a fake answer.
 const LISTED = [
   { id: 'anthropic/claude-sonnet-5', name: 'Anthropic: Claude Sonnet 5', created: 3, pricing: { prompt: '0.000003', completion: '0.000015' }, supported_parameters: ['tools', 'reasoning'] },
   { id: 'openai/gpt-6-mini', name: 'OpenAI: GPT-6 Mini', created: 2, pricing: { prompt: '0.0000004', completion: '0.0000016' }, supported_parameters: ['tools', 'reasoning'] },

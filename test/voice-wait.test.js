@@ -30,7 +30,6 @@ test('Voice mode with no way to turn speech into words offers the free setup too
 
 test('the Voice dialog says plainly that browser dictation sends voice to the browser maker, and the chosen engine is used in the app', () => {
   const composer = readFileSync(new URL('../public/chat-composer.js', import.meta.url), 'utf8');
-  // In a browser the audio goes to the browser's own speech service, not the picked engine, so the dialog must say so.
   assert.match(composer, /browserSpeech !== 'no' \? `<p class="muted small">/, 'the note shows only when browser speech is actually in use');
   assert.match(composer, /sends your voice to the browser maker/, 'the dialog names where browser audio goes');
   assert.match(composer, /The engine you pick above is used in the Rex Desk app/, 'the dialog says the chosen engine wins in the app');
@@ -95,7 +94,6 @@ test('the whole-recording final is heard in short windows, and a still-truncated
   assert.match(composer, /const windows = finalChunks\(recording\);/, 'the windows come from the shared finalChunks');
   assert.match(composer, /if \(windows\.length <= 1\) return hearWavWithin\(ctx, recording\.wav\(\), deadline\);/, 'a short recording is still one request, and it goes through the shared deadline too');
   assert.match(composer, /wavFrom\(recording\.chunks\.slice\(from, to\), recording\.rate\), deadline\)/, 'each window is sent as its own short request, within the deadline');
-  // Fail closed: a spoken window that comes back empty fails the whole final, so a subset is never returned as complete.
   assert.match(voiceLive, /export async function joinWindows\(windows, voicedOf, hearOne\)/, 'the shared fail-closed window join');
   assert.match(voiceLive, /if \(voicedOf\(from, to\) <= 0\) continue;/, 'only a window with no speech at all is skipped, so a short word is never dropped');
   assert.match(voiceLive, /if \(!text\) throw Object\.assign\(new Error\([^)]*\), \{ busy: true \}\);/, 'a spoken window that comes back empty fails the whole final');
@@ -103,15 +101,12 @@ test('the whole-recording final is heard in short windows, and a still-truncated
   assert.match(voiceLive, /export function withinBudget\(promise, msLeft, expired\)/, 'a shared race that cuts an in-flight request at the time left');
   assert.match(composer, /return await joinWindows\(windows, voicedOf, hearOne\);/, 'the composer joins the windows fail-closed');
   assert.match(composer, /const tooBusy = \(\) => Object\.assign\(new Error\(t\('This computer is too busy[^']*'\)\), \{ truncated: true \}\);/, 'the failure says the computer is too busy and clears the box');
-  // One deadline for the whole final pass, shared by the tail, windows, single clip and retry.
   assert.match(composer, /async function hearWavWithin\(ctx, wav, deadline\) \{/, 'one helper hears a wav within the shared deadline');
   assert.match(composer, /await withinBudget\(hearWords\(ctx, wav\), left, tooBusy\)/, 'the in-flight request is raced against the time left in the budget, so a stalled one is cut off');
   assert.match(composer, /const deadline = Date\.now\(\) \+ WINDOWED_FINAL_BUDGET_MS;/, 'the deadline is computed once when the final pass starts');
   assert.match(composer, /retry = await hearInWindows\(ctx, recording, deadline\);/, 'the retry shares the same deadline, so it only gets the time left');
   const wholeBlock = composer.slice(composer.indexOf('} else {', composer.indexOf("if (pass.path === 'tail')")), composer.indexOf('const voiced = voicedSeconds(recording);'));
   assert.match(wholeBlock, /finalText = await hearInWindows\(ctx, recording, deadline\);/, 'the whole pass is heard in windows, never one long request');
-  // A suspiciously short final is re-heard once and the fuller kept; it is discarded only if it is STILL far too short
-  // for a long voiced span, so a complete or short transcript is never cleared, only a genuinely cut-off one.
   assert.match(composer, /const voiced = voicedSeconds\(recording\);/, 'the check is against voiced speech time, not the whole recording');
   assert.match(composer, /if \(looksTruncated\(finalText, voiced\)\) \{/, 'a short-looking answer enters the re-hear path');
   assert.match(composer, /retry = await hearInWindows\(ctx, recording, deadline\);/, 'the suspect answer is re-heard once, the engine warm by now, sharing the same deadline');
@@ -214,7 +209,7 @@ test('desktop live words are heard in short pieces cut at a quiet moment, so the
   const composer = readFileSync(new URL('../public/chat-composer.js', import.meta.url), 'utf8');
   const { livePieces } = await import('../public/voice-live.js');
   const per = 4096 / 48000, chunks = seconds => Array.from({ length: Math.round(seconds / per) }, () => 0);
-  const need = Math.max(2, Math.ceil(0.5 / per)); // a sustained pause is about half a second of chunks below the floor
+  const need = Math.max(2, Math.ceil(0.5 / per));
   const hush = (rec, at, count = need) => { for (let i = 0; i < count; i++) rec.levels[at + i] = 0.001; return rec; };
   const short = { rate: 48000, chunks: chunks(4), levels: chunks(4).map(() => 0.1) };
   assert.deepEqual(livePieces(short), { cut: 0, end: short.chunks.length }, 'under 5 seconds: the whole part is heard');
@@ -224,7 +219,6 @@ test('desktop live words are heard in short pieces cut at a quiet moment, so the
   assert.equal(livePieces(long, atPause).cut, 0, 'the next part starts at the cut and is short again');
   const talky = { rate: 48000, chunks: chunks(7), levels: chunks(7).map(() => 0.1) };
   assert.equal(livePieces(talky).cut, 0, 'no pause in the window means no mid-word commit');
-  // Quiet speech that dips below the floor for a single chunk is a soft syllable, not a pause: no commit (the reviewer's case).
   const oneDip = { rate: 48000, chunks: chunks(7), levels: chunks(7).map(() => 0.1) }; oneDip.levels[atPause] = 0.001;
   assert.equal(livePieces(oneDip).cut, 0, 'one low chunk in quiet speech is not a sustained pause and does not commit');
   const dip = hush({ rate: 48000, chunks: chunks(7), levels: chunks(7).map(() => 0.1) }, atPause); for (let i = 0; i < need; i++) dip.levels[atPause + i] = 0.02;

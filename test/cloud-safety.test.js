@@ -8,7 +8,6 @@ import { TursoSync } from '../src/turso.js';
 import { Memory, USER_STARTER } from '../src/memory.js';
 import { temporary } from './helpers.js';
 
-// A local in-memory stand-in for the cloud database: no real account or cloud data is touched.
 const URL_ = 'libsql://rex-test.example.invalid';
 function fakeTurso() {
   const remote = new DatabaseSync(':memory:'), network = { online: true, failRestore: false };
