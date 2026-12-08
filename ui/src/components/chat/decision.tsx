@@ -1,4 +1,4 @@
-import { fileCard, signInCard, useCards } from '../../classic/cards';
+import { FileCard, SignInCard, type CardItem } from './cards';
 import { useState } from 'react';
 import { api } from '../../lib/api';
 import { t } from '../../lib/i18n';
@@ -90,6 +90,5 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
 
 // A file to fill in, or a command to run or sign in with: the classic cards, redrawn when what they hold changes.
 function ClassicCard({ item }: { item: Interaction }) {
-  useCards((state: { n: number }) => state.n);
-  return <div className="md-in" dangerouslySetInnerHTML={{ __html: item.kind === 'file' ? fileCard(item) : signInCard(item) }} />;
+  return <div className="md-in">{item.kind === 'file' ? <FileCard item={item as CardItem} /> : <SignInCard item={item as CardItem} />}</div>;
 }
