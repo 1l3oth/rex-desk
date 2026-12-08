@@ -3,7 +3,7 @@
 // The classic AI accounts dialog (public/chat.js accountsDialog), copied as it is: AI usage, sign in and out, switch account, OpenRouter key.
 import { esc } from '../../../public/html.js';
 import { askConfirm } from '../../../public/confirm.js';
-import { signInDone } from '../parts/card';
+import { signInDone } from '../lib/sign-in';
 import { t, locale } from '../lib/i18n';
 import { live } from './live';
 

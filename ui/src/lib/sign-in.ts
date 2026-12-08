@@ -1,0 +1,2 @@
+// A sign-in counts as done when the account is now signed in, and is a different one than before. Codex and Antigravity name no account, so for them being signed in is enough.
+export const signInDone = ({ now = null, wasIn = false, was = '' }: { now?: { loggedIn?: boolean; account?: string } | null; wasIn?: boolean; was?: string }) => Boolean(now?.loggedIn && (!wasIn || (now.account || '') !== was));

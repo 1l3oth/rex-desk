@@ -19,7 +19,7 @@ const MOVED = {
   'ui-files-window': ['ui/src/components/files/window.tsx'],
   'chat-activity.js': ['ui/src/components/chat/activity.tsx'],
   'chat-avatar.js': ['ui/src/parts/avatar.ts'],
-  'chat-card.js': ['ui/src/parts/card.ts'],
+  'chat-card.js': ['ui/src/lib/sign-in.ts'],
   'chat-connectors.js': ['ui/src/parts/connectors.ts'],
   'chat-copy.js': ['ui/src/components/chat/copy.tsx'],
   'chat-graph.js': ['ui/src/parts/graph.ts'],
