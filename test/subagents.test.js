@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 
-const source = readFileSync(new URL('../ui/src/components/chat/sidebits.tsx', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../ui/src/components/chat/sidebits.tsx', import.meta.url), 'utf8').replace(/\r/g, '');
 // The event reader is plain TypeScript inside the component file: cut it out, strip its types and run it.
 const start = source.indexOf('export function subagentsFromEvents('), end = source.indexOf('\n}\n', start) + 2;
 const subagentsFromEvents = new Function('t', `${stripTypeScriptTypes(source.slice(start, end).replace('export function', 'function'))}; return subagentsFromEvents;`)(text => text);
