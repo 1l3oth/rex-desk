@@ -3,8 +3,8 @@ import { create } from 'zustand';
 import { api } from '../../lib/api';
 import { useSnapshot } from '../../lib/query';
 import type { Agent, Run, Snapshot } from '../../lib/types';
-import { setupHtml } from '../../parts/setup';
-import { esc } from '../../../../public/html.js';
+import { t } from '../../lib/i18n';
+import { ASK, setupShows, setupSteps, type SetupStep } from '../../lib/setup';
 
 // Local extension of the snapshot until the shared types gain these fields (see the notes).
 export type SetupSnap = Omit<Snapshot, 'specialists' | 'tasks' | 'runs'> & {
@@ -42,31 +42,38 @@ export const useSetupView = create<View>((set, get) => ({
 }));
 export const showSetup = () => useSetupView.getState().show();
 
-// Prompts for the agent stay in English.
-const ASK: Record<string, string> = {
-  work: 'Help me add my work to Rex Desk. Ask me whether it is a code project (a folder on this computer or a GitHub link) or other work, like writing or marketing. Add the project, or make a named workspace for the other work, yourself.',
-  agent: 'Create my first agent for the work I added. Ask me what it should help with, pick a short name, and create it yourself.',
-  task: 'Give my first agent a small first task that fits its work, so I can see how it works, and show me its report when it is done.',
-};
+const TICK = <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m3 8.5 3.2 3L13 4.5" /></svg>;
+const CHEVRON = <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>;
 
-// The first-run checklist above the main chat, drawn by the classic page's own setupHtml (public/chat-setup.js);
-// it hides itself once everything is done or the person hides it.
+// The first-run checklist above the main chat; it hides itself once everything is done or the person hides it.
 export function SetupChecklist({ onAsk, onSettings, onAction }: SetupHandlers) {
   const snap = useSnapshot().data as SetupSnap | undefined;
   const view = useSetupView();
   const accounts = useQuery({ queryKey: ['agents-accounts'], queryFn: () => api<Accounts>('/agents'), enabled: Boolean(snap) && !view.hidden, staleTime: 60_000 });
-  if (!snap || view.hidden) return null;
-  const html = setupHtml({ ui: { snap, accounts: accounts.data, setupShown: view.shown }, esc });
-  if (!html) return null;
-  const click = (event: React.MouseEvent) => {
-    const target = (event.target as Element).closest<HTMLElement>('[data-action]'); if (!target) return;
-    const action = target.dataset.action || '';
-    if (action === 'setup-toggle') view.toggle();
-    else if (action === 'setup-hide') view.hide();
-    else if (action === 'setup-settings') onSettings(target.dataset.section || '');
-    else if (action === 'setup-focus') document.getElementById('draft')?.focus();
-    else if (action === 'setup-ask') { const text = ASK[target.dataset.step || '']; if (text) void onAsk(text); }
-    else onAction(action);
-  };
-  return <div className="md-in" onClick={click} dangerouslySetInnerHTML={{ __html: html }} />;
+  if (!snap) return null;
+  const steps = setupSteps(snap, { accounts: accounts.data });
+  if (!setupShows(steps, view)) return null;
+  const done = steps.filter(step => step.done).length, open = view.open || view.shown, next = steps.find(step => !step.done);
+  const doIt = (step: SetupStep) => step.done ? null
+    : step.ask ? <button type="button" className="btn small" onClick={() => void onAsk(ASK[step.id])}>{t`Do it for me`}</button>
+    : step.action ? <button type="button" className="btn small" onClick={() => onAction(step.action!)}>{t`Do it for me`}</button>
+    : step.settings ? <button type="button" className="btn small" onClick={() => onSettings(step.settings!)}>{t`Open`}</button>
+    : step.focus ? <button type="button" className="btn small" onClick={() => document.getElementById('draft')?.focus()}>{t`Write it`}</button> : null;
+  const mark = (step: SetupStep, number: string | number) => <span className={`su-mark${step.done ? ' done' : ''}`} role="img" aria-label={step.done ? t('Done') : t('Not done yet')}>{step.done ? TICK : number}</span>;
+  return (
+    <section className={`su${open ? ' open' : ''}`} aria-label={t`Set up Rex Desk`}>
+      <div className="su-head">
+        <button type="button" className="su-toggle" onClick={view.toggle} aria-expanded={open}><b>{t`Set up Rex Desk`}</b><span className="su-count">{t`${done} of ${steps.length} done`}</span>{!open && next ? <span className="su-next">{t`Next:`} {next.title}</span> : null}<span className="su-chev">{CHEVRON}</span></button>
+        <progress max={steps.length} value={done} aria-hidden="true" />
+        <button type="button" className="icon-btn su-close" onClick={view.hide} aria-label={t`Hide the setup list`} title={t`Hide. Type /setup to open it again.`}><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg></button>
+      </div>
+      {open ? <ol className="su-list">{steps.map((step, index) => (
+        <li key={step.id} className={`su-row${step.done ? ' done' : ''}`}>{mark(step, index + 1)}
+          <div className="su-text"><b>{step.title}</b><span>{step.how}</span>
+            {step.extras ? <ul className="su-extras">{step.extras.map(item => <li key={item.id} className={item.done ? 'done' : ''}>{mark(item, '')}<span><b>{item.title}</b> {item.how}</span>{doIt(item)}</li>)}</ul> : null}
+          </div>{step.extras ? null : doIt(step)}
+        </li>
+      ))}</ol> : null}
+    </section>
+  );
 }
