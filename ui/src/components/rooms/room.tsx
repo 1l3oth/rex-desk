@@ -15,6 +15,7 @@ import { ErrorView } from '../views';
 import { Composer, type Tag } from '../chat/composer';
 import { DecisionCard } from '../chat/decision';
 import { SpeakButton } from '../chat/voice';
+import { CopyButton } from '../chat/copy';
 import { Viewer, openFile } from '../chat/viewer';
 import { PinFloat } from '../chat/pins';
 import { Files } from '../chat/items';
@@ -29,7 +30,6 @@ type Reply = { id: string; name: string; text: string } | null;
 const DOT: Record<string, string> = { busy: 'working', replying: 'working', waiting: 'warn', idle: 'good', offline: 'off' };
 const REPLY_ICON = <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 4L2 8l4 4M2 8h8a4 4 0 0 1 4 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 const MIC = '<svg class="vmic" viewBox="0 0 16 16" width="12" height="12" role="img"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
-const COPY_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.5 10.5h-.5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h6.5a1 1 0 0 1 1 1v.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
 const snippet = (text: string, size = 90) => { const plain = String(text || '').replace(/\s+/g, ' ').trim(); return plain.length > size ? `${plain.slice(0, size)}…` : plain; };
 const taskNumber = (task: any) => String(task.taskNumber || task.externalId || '');
 const say = (text: string, bad = false) => useUi.getState().say(text, bad);
@@ -133,7 +133,7 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
         <div className="ravcol" title={agent ? t`${message.from.label}'s card` : undefined}>{face}</div>
         <div className="bubble">
           <div className="who rwho"><strong className={`nc${nameHash(message.from.label)}`}>{message.from.label}</strong>{telegram ? <span className="rtg-tag">{t('Telegram')}</span> : null}<span>{hhmm(message.at)}</span>
-            {agent ? <><SpeakButton text={message.text} /><button type="button" className="copy-reply rreply" data-copy-reply title={t('Copy')} aria-label={t('Copy this message')} dangerouslySetInnerHTML={{ __html: COPY_ICON }} /></> : null}
+            {agent ? <><SpeakButton text={message.text} /><CopyButton className="rreply" /></> : null}
             <button type="button" className="rreply" onClick={() => { pick(message); document.getElementById('draft')?.focus(); }} title={t`Reply to ${message.from.label}`} aria-label={t`Reply to ${message.from.label}`}>{REPLY_ICON}{t('Reply')}</button>
           </div>
           {quote(message)}<div className="md">{body}</div>

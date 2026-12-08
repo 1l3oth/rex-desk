@@ -11,6 +11,7 @@ import { useUi } from '../lib/ui-store';
 import { Rail } from '../classic/rail';
 import { usePaneKeys } from '../classic/panes';
 import { TourGate } from '../classic/tour';
+import { StarCard } from '../components/star';
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Shell,
@@ -58,6 +59,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
       </div>
       <Offline />
       <TourGate />
+      {document.documentElement.classList.contains('embed') ? null : <StarCard />}
       <div id="toast" role="status" aria-live="polite" className={toast ? `on${toast.bad ? ' bad' : ''}` : ''}>{toast?.text || ''}</div>
     </>
   );

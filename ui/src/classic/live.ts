@@ -4,14 +4,12 @@
 // modules, given a ctx that reads the desk from React's cache and opens pages through the React router.
 import { syncIsland, wireIsland } from './island';
 import { openFile } from '../components/files/window';
-import { wireCopy } from '../parts/copy';
 import { esc } from '../../../public/html.js';
 import { avatarHtml } from './av';
 import { noticesAction, watchNotices } from '../parts/notices';
 import { initGroups } from '../parts/groups';
 import { showUpdateCard, updateLater, updateShow, installUpdate, revealInstaller, updateWhenIdle, watchForUpdates, showSyncNote } from '../parts/update';
 import { maybeInstallGuide } from '../../../public/install-guide.js';
-import { watchForStar } from '../parts/star';
 import '../parts/palette';
 import { api } from '../lib/api';
 import { hhmm } from '../lib/chat';
@@ -65,18 +63,16 @@ export function wireLive() {
   if (wired) return; wired = true;
   (window as any).__rexCtx = live; // the desktop app and a tapped phone notice open a chat through window.__rexOpenLink, which reads it
   // After each change of the desk, as the classic page did after each refresh: notices, the update card, the cloud sync note.
-  const embed = document.documentElement.classList.contains('embed');
   let first = true;
   const seen = () => {
     const snap: any = queryClient.getQueryData(['state']); if (!snap) return; ui.snap = { ...snap }; // a copy: a classic module that sets ui.snap.sidebar must not change the cached state in place, or the redraw sees no change
     for (const step of [() => watchNotices(live), () => showUpdateCard(snap.update), () => showSyncNote(snap.cloudSync), () => { if (snap.update?.supported) watchForUpdates(live.api); }, () => syncIsland(live)]) { try { step(); } catch (error) { console.error(error); } }
-    if (first) { first = false; maybeInstallGuide(); if (!embed) watchForStar(); }
+    if (first) { first = false; maybeInstallGuide(); }
   };
   queryClient.getQueryCache().subscribe(event => { if (event.query.queryKey[0] === 'state' && event.type === 'updated') seen(); });
   seen();
   wireIsland(live); addEventListener('hashchange', () => syncIsland(live));
   initGroups(live);
-  wireCopy(live.toast);
   // A file link anywhere (a reply, a task, a card) opens in the file window, as classic wireFiles did.
   document.addEventListener('click', event => {
     const target = (event.target as Element).closest?.<HTMLElement>('[data-file-open]'); if (!target) return;
