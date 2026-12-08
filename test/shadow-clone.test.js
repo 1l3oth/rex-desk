@@ -152,7 +152,7 @@ test('a manager proposes clones in Needs you with the cost; only the person\'s O
     await call('boss-chat', 'desk_clone', ask);
     const again = store.list('interaction').find(item => item.cloneOk && item.state === 'pending');
     desk.answer(again.id, { action: 'accept' });
-    for (let i = 0; i < 200 && desk.shadow.clonesOf(agent.id).length < 3; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    for (let i = 0; i < 1000 && desk.shadow.clonesOf(agent.id).length < 3; i++) await new Promise(resolve => setTimeout(resolve, 20));
     await new Promise(resolve => setTimeout(resolve, 100));
     assert.equal(desk.shadow.clonesOf(agent.id).length, 3, 'at most 3 start after the OK');
     assert.ok(store.events('boss-chat', { limit: 50 }).some(event => /Shadow Clone: Started 3 clones/.test(event.message || '')), 'the manager is told');

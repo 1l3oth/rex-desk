@@ -3,8 +3,10 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:f
 import os from 'node:os';
 import path from 'node:path';
 
-// Folders left by an earlier run are removed once old enough not to belong to a run in progress.
-for (const name of readdirSync(os.tmpdir())) {
+// Folders left by an earlier run are removed once old enough not to belong to a run in progress. Only a run that starts fresh does this:
+// inside a run, a test file's neighbours are its own run's folders, and one waiting its turn for the test browser for over 15 minutes is still in use.
+const insideRun = /^rex-desk-run-/.test(path.basename(os.tmpdir()));
+for (const name of insideRun ? [] : readdirSync(os.tmpdir())) {
   if (!/^rex-desk-run-/.test(name)) continue;
   const full = path.join(os.tmpdir(), name);
   try { if (Date.now() - statSync(full).mtimeMs > 15 * 60000) rmSync(full, { recursive: true, force: true }); } catch { /* in use */ }
