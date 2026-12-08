@@ -2,7 +2,7 @@ import { askConfirm } from './confirm.js';
 import { aiId, aiName, aiChoices, confirmAiSwitch } from './ai-names.js';
 import { t, locale } from './i18n.js';
 import { notesSection, notesAction, exportNotes } from './chat-notes.js';
-import { pickerHtml } from '/chat-pick.js';
+import { pickerHtml, initPickers } from '/chat-pick.js';
 import { whereHtml } from '/chat-where.js';
 import { connectorName } from '/chat-connectors.js';
 import { loopFindsNothing } from '/agent-loop.js';
@@ -226,6 +226,7 @@ Its chat comes along and it starts fresh from a summary of the chat. Code that w
 }
 
 export function initAgentCard(ctx) {
+  initPickers(ctx);
   document.addEventListener('submit', async event => {
     if (!event.target.matches?.('[data-agent-rename]')) return; event.preventDefault(); event.stopPropagation();
     const agent = (ctx.ui.snap.specialists || []).find(item => item.id === (ctx.ui.profileId || ctx.ui.view.id)), name = document.getElementById('sp-name').value.trim();

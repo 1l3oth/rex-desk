@@ -30,7 +30,7 @@ declare module '@tanstack/react-router' {
 if (!location.hash.startsWith('#/signin')) listenForChanges(queryClient);
 
 // Once the desk shows, the pages that were left out of the start file load quietly in the background, so moving to them stays instant.
-const warm = () => { void loadView(); void loadSettings(); void router.preloadRoute({ to: '/$section', params: { section: 'tasks' } }).catch(() => {}); };
+const warm = () => { void loadView(); void loadSettings(); void import('./components/tasks/pages'); void router.preloadRoute({ to: '/$section', params: { section: 'tasks' } }).catch(() => {}); };
 if (!location.hash.startsWith('#/signin')) addEventListener('load', () => setTimeout(() => (window.requestIdleCallback || ((run: () => void) => setTimeout(run, 0)))(warm), 3000), { once: true });
 
 createRoot(document.getElementById('root')!).render(

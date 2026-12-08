@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import { askConfirm } from './confirm.js';
 import { skeletonHtml } from './chat-skeleton.js';
-import { pickerHtml, setPickActions } from './chat-pick.js';
+import { pickerHtml, setPickActions, initPickers } from './chat-pick.js';
 
 const KINDS = [['', t('All')], ['pack', t('Team packs')], ['skill', t('Skills')], ['command', t('Commands')], ['hook', t('Hooks')], ['mcp', t('MCP')], ['connector', t('API')]];
 const TAG = item => item.kind === 'pack' ? t('Team pack') : item.kind === 'mcp' ? t('MCP') : item.kind === 'connector' ? t('API') : item.kind === 'skill' ? (item.file ? t('Skill file') : t('Skill')) : item.kind === 'command' ? t('Command') : t('Hook');
@@ -229,6 +229,7 @@ export async function marketAction(ctx, action, target) {
 }
 
 export function initMarket(ctx) {
+  initPickers(ctx);
   setPickActions({
     'mk-where': async (value, pickCtx) => {
       const { ui, api, toast, renderAll } = pickCtx || ctx;
