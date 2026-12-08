@@ -5,8 +5,7 @@ import { RouterProvider, createHashHistory, createRouter } from '@tanstack/react
 import { listenForChanges, queryClient } from './lib/query';
 import { routeTree } from './routeTree.gen';
 import { AppErrorBoundary, PageSkeleton } from './components/views';
-import './styles/tokens.css';
-import './styles/app.css';
+import './classic/compat.css';
 
 // /signin opened by the server (the new look is on) shows the sign-in route.
 if (location.pathname === '/signin' && !location.hash) history.replaceState(null, '', '/signin#/signin');

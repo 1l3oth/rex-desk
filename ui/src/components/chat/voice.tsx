@@ -543,7 +543,7 @@ export function MicButton({ onText, onLive, disabled = false }: {
   if (!micSupported()) return null;
   return (
     <>
-      <button type="button" className={`vx-mic${state.listening ? ' rec' : ''}${state.busy ? ' busy' : ''}${state.hold ? ' ptt' : ''}`} aria-pressed={state.listening} disabled={disabled}
+      <button type="button" className={`icon-btn${state.listening ? ' rec' : ''}${state.busy ? ' busy' : ''}${state.hold ? ' ptt' : ''}`} data-action="mic" aria-pressed={state.listening} disabled={disabled}
         aria-label={t`Dictate`} title={t`Dictate: click, or hold Space (Khmer, English or Korean, on this computer)`}
         onPointerEnter={() => warmVoice()} onFocus={() => warmVoice()} onClick={() => void toggleMic(mine.current)}
         onContextMenu={event => { event.preventDefault(); openVoiceSettings(); }}>
@@ -813,7 +813,7 @@ export function SpeakButton({ text }: {
   const [id] = useState(() => `speak-${Math.random().toString(36).slice(2)}`), state = speakStore.use(), on = state.id === id;
   useEffect(() => () => { if (playing?.id === id) stopSpeak(); }, [id]);
   return (
-    <button type="button" className={`vx-speak${on ? ' on' : ''}${on && state.loading ? ' loading' : ''}`} aria-pressed={on} aria-label={t`Listen to this message`} title={on ? t('Stop') : t('Listen')}
+    <button type="button" className={`speak${on ? ' on' : ''}${on && state.loading ? ' loading' : ''}`} aria-pressed={on} aria-label={t`Listen to this message`} title={on ? t('Stop') : t('Listen')}
       onClick={() => { if (on) { readGen++; stopSpeak(); } else void speakReply(text, id); }}>
       {on ? <StopIcon /> : <SpeakerIcon />}
     </button>
@@ -860,7 +860,7 @@ export function ReadAloudButton({ on, onClick }: {
   /** Whether read-aloud is on (from useReadAloud). */ on: boolean;
   /** Called when it is pressed (the toggle from useReadAloud). */ onClick: () => void;
 }) {
-  return <button type="button" className={`vx-icon${on ? ' on' : ''}`} aria-pressed={on} aria-label={t`Read replies aloud`} title={on ? t('Replies are read aloud. Press to stop') : t('Read replies aloud')} onClick={onClick}><SpeakerIcon /></button>;
+  return <button type="button" className={`icon-btn read-aloud${on ? ' on' : ''}`} data-action="read-aloud" aria-pressed={on} aria-label={t`Read replies aloud`} title={on ? t('Replies are read aloud. Press to stop') : t('Read replies aloud')} onClick={onClick}><SpeakerIcon /></button>;
 }
 
 /* ---------- voice mode: the orb ---------- */
@@ -899,7 +899,7 @@ export function VoiceModeButton({ on, onClick }: {
   /** Called when it is pressed (the toggle from useVoiceMode, called from the click). */ onClick: () => void;
 }) {
   return (
-    <button type="button" className={`vx-icon vx-talk${on ? ' on' : ''}`} aria-pressed={on} aria-label={t`Voice mode`} onClick={onClick}
+    <button type="button" className={`icon-btn voice-mode${on ? ' on' : ''}`} data-action="voice-mode" aria-pressed={on} aria-label={t`Voice mode`} onClick={onClick}
       title={on ? t('Voice mode is on: talk, and the reply is spoken as it is written. Press to end') : t('Voice mode: talk with this agent')}>
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" /></svg>
     </button>

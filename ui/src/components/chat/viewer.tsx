@@ -5,7 +5,6 @@ import { t } from '../../lib/i18n';
 import { markdown } from '../../lib/rich';
 import { useSnapshot } from '../../lib/query';
 import { useUi } from '../../lib/ui-store';
-import '../../styles/island.css';
 
 // The file viewer: a floating window of file tabs, a picture lightbox and a sandboxed page view.
 // Any part of the page opens a file with openFile(path), a picture with openImage(src, list) or a page with openPage(src).

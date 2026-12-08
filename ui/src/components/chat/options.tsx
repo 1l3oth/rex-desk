@@ -148,11 +148,11 @@ export function OptionPickers({ chatKey, run, options, disabled = false }: { cha
     if (value === 'bypassPermissions') say(provider === 'codex' ? t('Full access: Codex edits and runs anything, online too, without asking.') : provider === 'openrouter' ? t('Full access: the agent edits and runs anything without asking.') : t('Dangerous: the agent runs tools without asking.'), true);
   };
   return (
-    <span className="opt-pickers">
-      <Picker up label={t('AI')} value={provider} items={providers} onChange={changeProvider} disabled={disabled} />
-      {models.length ? <Picker up label={t('Model')} value={options.model} items={models} onChange={value => pickField(chatKey, 'model', value)} disabled={disabled} /> : null}
-      {efforts.length ? <Picker up label={t('Effort')} value={options.effort} items={efforts} onChange={value => pickField(chatKey, 'effort', value)} disabled={disabled} /> : null}
-      {modes.length ? <Picker up label={t('Mode')} value={options.permissionMode} items={modes} onChange={changeMode} disabled={disabled} /> : null}
+    <>
+      <Picker compact id="opt-provider" label="AI" value={provider} items={providers} onChange={changeProvider} disabled={disabled} />
+      {models.length ? <Picker compact id="opt-model" label={t('Model')} value={options.model} items={models} onChange={value => pickField(chatKey, 'model', value)} disabled={disabled} /> : null}
+      {efforts.length ? <Picker compact id="opt-effort" label={t('Effort')} value={options.effort} items={efforts} onChange={value => pickField(chatKey, 'effort', value)} disabled={disabled} /> : null}
+      {modes.length ? <Picker compact id="opt-mode" label={t('Mode')} value={options.permissionMode} items={modes} onChange={changeMode} disabled={disabled} /> : null}
       {ask ? (
         <span className="opt-switch" role="alertdialog" aria-label={t('Switch')}>
           <span className="opt-switch-text">{t`Switch ${run?.title || t('This chat')} to ${aiName(ask)}?
@@ -164,6 +164,6 @@ ${aiName(ask)} cannot continue the current session. It starts a new one and firs
           </span>
         </span>
       ) : null}
-    </span>
+    </>
   );
 }

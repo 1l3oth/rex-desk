@@ -1,14 +1,13 @@
-import { Link, Outlet, createRootRouteWithContext, useRouterState } from '@tanstack/react-router';
+import { Outlet, createRootRouteWithContext, useRouterState } from '@tanstack/react-router';
 import type { QueryClient } from '@tanstack/react-query';
 import { useIsRestoring } from '@tanstack/react-query';
-import { Icon, type IconName } from '../components/icons';
+import type { IconName } from '../components/icons';
 import { ErrorView, NotFound, PageSkeleton } from '../components/views';
-import { t, language, setLanguage } from '../lib/i18n';
+import { t } from '../lib/i18n';
 import { useSnapshot } from '../lib/query';
 import { useUi } from '../lib/ui-store';
-import { QuickSwitch, useSwitchKey } from '../components/switch';
-import { Sidebar } from '../components/sidebar';
-import { MoreMenu } from '../components/menu';
+import { Rail } from '../classic/rail';
+import { usePaneKeys } from '../classic/panes';
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Shell,
@@ -29,14 +28,6 @@ export const SECTIONS: { to: string; icon: IconName; label: () => string; short?
   { to: '/settings', icon: 'settings', label: () => t('Settings'), phone: true },
 ];
 
-// On a phone the Chats tab is the list of every agent and group chat.
-const PHONE_TABS = [SECTIONS[0], { to: '/chats', icon: 'chat' as IconName, label: () => t('Chats') }, ...SECTIONS.filter(item => item.phone && item.to !== '/')];
-
-function titleFor(path: string) {
-  const match = SECTIONS.filter(item => item.to === '/' ? path === '/' : path.startsWith(item.to)).at(-1);
-  return match ? match.label() : t('Rex Desk');
-}
-
 function Shell({ children }: { children?: React.ReactNode }) {
   const path = useRouterState({ select: state => state.location.pathname });
   // Pages for someone not signed in yet stand alone: no sidebar, and nothing that asks for the desk.
@@ -44,56 +35,45 @@ function Shell({ children }: { children?: React.ReactNode }) {
   return <SignedIn path={path}>{children}</SignedIn>;
 }
 
-function SignedIn({ path, children }: { path: string; children?: React.ReactNode }) {
-  const { theme, setTheme, toast } = useUi();
-  const dark = document.documentElement.dataset.theme === 'dark';
-  useSwitchKey();
+// The classic look's frame (public/chat.js): the list on the left and the stage on the right, same markup and classes,
+// so the classic styles draw it exactly as before. In the desktop app the classic window bar sits on top.
+function SignedIn({ children }: { path: string; children?: React.ReactNode }) {
+  const toast = useUi(state => state.toast);
+  usePaneKeys();
   return (
-    <div className="shell">
-      <Sidebar />
-      <div className="main">
-        <header className="topbar" onMouseDown={dragWindow}>
-          <h1>{titleFor(path)}</h1>
-          <div className="top-slot" id="top-slot" />
-          <span className="phone-only top-extra">
-            <MoreMenu label={t('More')} items={[
-              { label: dark ? t('Light mode') : t('Dark mode'), hint: theme === 'system' ? t('Now following your computer') : undefined, run: () => setTheme(dark ? 'light' : 'dark') },
-              { label: language() === 'km' ? 'English' : 'ខ្មែរ', run: () => setLanguage(language() === 'km' ? 'en' : 'km') },
-              'line',
-              { label: `${t('Classic look')} ↗`, hint: t('Opens in the classic look'), run: () => { location.href = '/?classic=1'; } },
-            ]} />
-          </span>
-          <WindowButtons />
-        </header>
-        <Offline />
-        <main className="page" id="page">{children ?? <Outlet />}</main>
+    <>
+      <WinBar />
+      <div className="chat-shell">
+        <aside className="rail" id="rail"><Rail /></aside>
+        <main className="stage" id="stage">{children ?? <Outlet />}</main>
       </div>
-      <nav className="tabbar" aria-label={t('Pages')}>
-        {PHONE_TABS.map(item => <Link key={item.to} to={item.to} activeOptions={{ exact: item.to === '/' }}><Icon name={item.icon} /><span>{item.label()}</span></Link>)}
-      </nav>
-      <QuickSwitch />
-      {toast ? <div className={`toast${toast.bad ? ' bad' : ''}`} role="status">{toast.text}</div> : null}
-    </div>
+      <Offline />
+      <div id="toast" role="status" aria-live="polite" className={toast ? `on${toast.bad ? ' bad' : ''}` : ''}>{toast?.text || ''}</div>
+    </>
   );
 }
-
 
 // Inside the desktop app the window has no frame of its own: the top bar moves it, and on Windows it carries the window buttons.
 const shell = () => (window as unknown as { __REX_SHELL?: string }).__REX_SHELL || '';
 const askWindow = (action: string) => { window.open(`https://rexdesk.window/${action}`, '_blank'); };
 if (shell()) document.documentElement.classList.add(`shell-${shell()}`);
 function dragWindow(event: React.MouseEvent) {
-  if (!shell() || event.button !== 0 || event.detail !== 1 || (event.target as Element).closest('button, a, input')) return;
+  if (!shell() || event.button !== 0 || event.detail !== 1 || (event.target as Element).closest('button, a, input, [data-solid-box]')) return;
   askWindow('drag');
 }
-function WindowButtons() {
-  if (shell() !== 'windows') return null;
+function WinBar() {
+  const kind = (document.documentElement.classList.contains('embed') ? '' : shell());
+  if (kind !== 'windows' && kind !== 'macos') return null;
+  document.documentElement.classList.add('has-win-bar', `shell-${kind}`);
   return (
-    <span className="win-ctl">
-      <button type="button" aria-label={t('Minimize')} title={t('Minimize')} onClick={() => askWindow('minimize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 6.5h8" stroke="currentColor" strokeWidth="1.2" /></svg></button>
-      <button type="button" aria-label={t('Maximize or restore')} title={t('Maximize')} onClick={() => askWindow('maximize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.2" /></svg></button>
-      <button type="button" className="close" aria-label={t('Close')} title={t('Close (Rex Desk keeps running in the tray)')} onClick={() => askWindow('close')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.2" /></svg></button>
-    </span>
+    <div className={`win-bar ${kind}`} role="toolbar" aria-label={t('Window')} onMouseDown={dragWindow} onDoubleClick={event => { if (!(event.target as Element).closest('button')) askWindow('maximize'); }}>
+      <span className="win-brand"><img src="/favicon.svg" alt="" width="20" height="20" /><b>{t('Rex Desk')}</b></span><span className="win-fill" />
+      {kind === 'windows' ? <>
+        <button type="button" className="win-btn" onClick={() => askWindow('minimize')} aria-label={t('Minimize')} title={t('Minimize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 6.5h8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
+        <button type="button" className="win-btn" onClick={() => askWindow('maximize')} aria-label={t('Maximize or restore')} title={t('Maximize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.8" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg></button>
+        <button type="button" className="win-btn close" onClick={() => askWindow('close')} aria-label={t('Close')} title={t('Close (Rex Desk keeps running in the tray)')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
+      </> : null}
+    </div>
   );
 }
 

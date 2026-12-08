@@ -8,7 +8,6 @@ import { useUi } from '../../lib/ui-store';
 import type { Agent, Run, Snapshot } from '../../lib/types';
 import { Avatar } from '../views';
 import { openImage, openPage } from './viewer';
-import '../../styles/island.css';
 
 // The island: a pill at the top of the page that grows into a card when an agent needs you (a question, an OK, a review) or while agents work.
 type Picture = { url?: string; title?: string; type?: string; page?: boolean };

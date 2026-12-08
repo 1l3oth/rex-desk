@@ -3,9 +3,18 @@ import { t } from '../../lib/i18n';
 import { VOICE_NOTE, uploadUrl } from '../../lib/chat';
 import { useUi } from '../../lib/ui-store';
 import { OptionPickers, type ChatOptions, type OptionRun } from './options';
-import { MicButton, endDictation, useHoldToTalk, useLiveText, useVoiceHint } from './voice';
+import { MicButton, endDictation, openVoiceSettings, useHoldToTalk, useLiveText, useVoiceHint } from './voice';
+import { useNavigate } from '@tanstack/react-router';
+import { Raw } from '../../classic/av';
 
 export type Upload = { name: string; path: string; error?: boolean };
+// The classic box's own drawings (public/chat-composer.js).
+const ICON = {
+  plus: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  up: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
+  file: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
+  help: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.2 9a2.8 2.8 0 0 1 5.4 1c0 1.8-2.6 2.2-2.6 4"/><path d="M12 17h.01"/></svg>',
+};
 export type Command = { name: string; hint: string; run: () => void | Promise<void> };
 
 // Drafts live per chat for the session, so switching chats never loses what was typed.
@@ -19,10 +28,10 @@ async function upload(file: File): Promise<Upload> {
   return { name: body.name || file.name, path: body.path };
 }
 
-export function Composer({ chatKey, placeholder, working, disabled = false, commands, onSend, onStop, options, run }: {
-  chatKey: string; placeholder: string; working: boolean; disabled?: boolean; commands: Command[];
-  onSend: (text: string, files: string[]) => Promise<boolean>; onStop: () => void;
-  options?: ChatOptions; run?: OptionRun | null;
+export function Composer({ chatKey, placeholder, disabled = false, commands, onSend, options, run, ring = null }: {
+  chatKey: string; placeholder: string; working?: boolean; disabled?: boolean; commands: Command[];
+  onSend: (text: string, files: string[]) => Promise<boolean>; onStop?: () => void;
+  options?: ChatOptions; run?: OptionRun | null; ring?: React.ReactNode;
 }) {
   const say = useUi(state => state.say);
   const box = useRef<HTMLTextAreaElement>(null), picker = useRef<HTMLInputElement>(null), shell = useRef<HTMLDivElement>(null);
@@ -30,6 +39,7 @@ export function Composer({ chatKey, placeholder, working, disabled = false, comm
   const [files, setFiles] = useState<Upload[]>([]);
   const [busy, setBusy] = useState(false);
   const [pick, setPick] = useState(0);
+  const [plusOpen, setPlusOpen] = useState(false);
 
   useEffect(() => { setText(drafts.get(chatKey) || ''); setFiles([]); }, [chatKey]);
   useLayoutEffect(() => { const area = box.current; if (!area) return; area.style.height = 'auto'; area.style.height = `${Math.min(area.scrollHeight, 240)}px`; }, [text]);
@@ -68,53 +78,58 @@ export function Composer({ chatKey, placeholder, working, disabled = false, comm
     box.current?.focus();
   }
 
+  // The + menu of the classic box: attach, start a room, create an agent, scan for projects, voice settings.
+  const go = useNavigate();
+  const plusItems: Command[] = [
+    { name: t('Attach a file or image'), hint: '', run: () => picker.current?.click() },
+    { name: t('Start a room'), hint: '', run: () => void go({ to: '/$section', params: { section: 'rooms' } }) },
+    { name: t('Create an agent'), hint: '', run: () => void go({ to: '/$section', params: { section: 'agents' } }) },
+    { name: t('Scan for projects'), hint: '', run: () => void go({ to: '/$section', params: { section: 'agents' } }) },
+    { name: t('Voice engine and language'), hint: '', run: () => openVoiceSettings() },
+  ];
+  const menu = matches.length ? matches : plusOpen ? plusItems : [];
+  const pickMenu = (command: Command) => { if (!plusOpen) change(''); setPlusOpen(false); void command.run(); };
+  useEffect(() => {
+    if (!plusOpen) return;
+    const away = (event: PointerEvent) => { if (!(event.target as Element).closest?.('.box2')) setPlusOpen(false); };
+    document.addEventListener('pointerdown', away); return () => document.removeEventListener('pointerdown', away);
+  }, [plusOpen]);
+
   return (
-    <div className="composer" ref={shell}
+    <div className="composer" id="composer" ref={shell}
       onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
       onDrop={event => { if (!event.dataTransfer.files.length) return; event.preventDefault(); void add(event.dataTransfer.files); }}>
-      {matches.length ? (
-        <ul className="commands" role="listbox" aria-label={t('Commands')}>
-          {matches.map((command, index) => (
-            <li key={command.name} role="option" aria-selected={index === pick}>
-              <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => { change(''); void command.run(); }}><b>/{command.name}</b><span>{command.hint}</span></button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {files.length ? (
-        <div className="chips">
+      <div className="composer-inner"><div id="handoff-hint" />
+        <div className="attach-chips" id="attach-chips">
           {files.map((file, index) => (
-            <span key={`${file.name}:${index}`} className="chip">
-              {file.path && IMAGE.test(file.path) ? <img src={uploadUrl(file.path)} alt="" /> : null}
-              <span className="chip-name">{file.name}</span>
-              {file.path ? null : <span className="spin" aria-label={t('Uploading')} />}
+            <span key={`${file.name}:${index}`} className={`attach ${file.error ? 'bad' : ''}`}>
+              {file.path && IMAGE.test(file.path) ? <img className="thumb" src={uploadUrl(file.path)} alt="" /> : <Raw html={ICON.file} />}
+              <span className="nm">{file.name}</span>{file.path ? null : <span className="sp" />}
               <button type="button" aria-label={t('Remove')} onClick={() => setFiles(current => current.filter((_, at) => at !== index))}>×</button>
             </span>
           ))}
         </div>
-      ) : null}
-      <div className="composer-box">
-        <input ref={picker} type="file" multiple hidden onChange={event => { if (event.target.files) void add(event.target.files); event.target.value = ''; }} />
-        <textarea ref={box} id="draft" rows={1} value={text} placeholder={hint || placeholder} disabled={disabled} aria-label={t('Message')}
-          onChange={event => change(event.target.value)}
-          onPaste={event => { const pasted = Array.from(event.clipboardData.files); if (pasted.length) { event.preventDefault(); void add(pasted); } }}
-          onKeyDown={event => {
-            if (matches.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); setPick(current => (current + (event.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length); return; }
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); }
-          }} />
-        <div className="composer-tools">
-          <button type="button" className="btn quiet icon" aria-label={t('Attach files')} title={t('Attach files')} onClick={() => picker.current?.click()}>
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7L10.2 17.2a1.7 1.7 0 0 1-2.4-2.4L15.5 7" /></svg>
-          </button>
-          {options ? <OptionPickers chatKey={chatKey} run={run} options={options} disabled={disabled} /> : null}
-          <span className="grow" />
+        <div className="box2">
+          <div id="menu">{menu.length ? <div className="menu" role="listbox">{menu.map((command, index) => <button key={command.name} type="button" role="option" className={index === pick ? 'on' : ''} onMouseDown={event => event.preventDefault()} onClick={() => pickMenu(command)}><strong>/{command.name}</strong>{command.hint ? <small>{command.hint}</small> : null}</button>)}</div> : null}</div>
+          <button type="button" className="icon-btn" data-action="plus" aria-label={t('Add')} title={t('Add')} onClick={() => { setPick(0); setPlusOpen(!plusOpen); }} dangerouslySetInnerHTML={{ __html: ICON.plus }} />
+          <textarea ref={box} id="draft" rows={1} value={text} placeholder={hint || placeholder} disabled={disabled}
+            onChange={event => change(event.target.value)}
+            onPaste={event => { const pasted = Array.from(event.clipboardData.files); if (pasted.length) { event.preventDefault(); void add(pasted); } }}
+            onKeyDown={event => {
+              if (menu.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); setPick(current => (current + (event.key === 'ArrowDown' ? 1 : menu.length - 1)) % menu.length); return; }
+              if (plusOpen && event.key === 'Escape') { event.preventDefault(); setPlusOpen(false); return; }
+              if (plusOpen && event.key === 'Enter') { event.preventDefault(); pickMenu(menu[Math.min(pick, menu.length - 1)]); return; }
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); }
+            }} />
           <MicButton onLive={live.onLive} onText={spoken} disabled={busy || disabled} />
-          {working && !text.trim() && !files.length
-            ? <button type="button" className="round-btn stop" onClick={onStop} aria-label={t('Stop')} title={t('Stop')}><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /></svg></button>
-            : <button type="button" className="round-btn send" disabled={busy || disabled || (!text.trim() && !files.length)} onClick={() => void send()} aria-label={t('Send')} title={t('Send')}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg></button>}
+          <button type="button" className="send-btn" data-action="send" disabled={busy || disabled} onClick={() => void send()} aria-label={t('Send')} title={t('Send')} dangerouslySetInnerHTML={{ __html: ICON.up }} />
+          <input ref={picker} type="file" id="file-input" multiple hidden onChange={event => { if (event.target.files) void add(event.target.files); event.target.value = ''; }} />
+        </div>
+        <div className="foot"><button type="button" className="icon-btn help-btn" onClick={() => { change('/'); box.current?.focus(); }} aria-label={t('Help')} title={t('See everything you can type here')} dangerouslySetInnerHTML={{ __html: ICON.help }} /><span className="hint">{t('Type / for commands · hold Space to talk')}</span><span className="spacer" />
+          {options ? <OptionPickers chatKey={chatKey} run={run} options={options} disabled={disabled} /> : null}
+          {ring}
         </div>
       </div>
-      <p className="composer-hint">{t('Type / for commands · hold Space to talk')}</p>
     </div>
   );
 }
