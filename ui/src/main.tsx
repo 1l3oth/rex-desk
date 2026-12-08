@@ -7,6 +7,7 @@ import { routeTree } from './routeTree.gen';
 import { AppErrorBoundary, PageSkeleton } from './components/views';
 import { loadAgent, loadMarket, loadSettings, nav } from './classic/open';
 import { wireNameComputer } from './features/pages/name-computer';
+import { wireSkins } from './classic/skins';
 import './classic/compat.css';
 
 // /signin opened by the server (the new look is on) shows the sign-in route.
@@ -35,6 +36,7 @@ const warm = () => { void loadSettings(); void loadAgent(); void loadMarket(); v
 if (!location.hash.startsWith('#/signin')) addEventListener('load', () => setTimeout(() => (window.requestIdleCallback || ((run: () => void) => setTimeout(run, 0)))(warm), 3000), { once: true });
 
 wireNameComputer((type, id) => nav.open?.(type, id));
+wireSkins();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
