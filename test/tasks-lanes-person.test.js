@@ -76,8 +76,9 @@ test('the Manager switch on the agent card marks and unmarks a manager', async (
   const card = source('chat-agents.js');
   assert.match(card, /<Row label=\{t\('Manager'\)\}/);
   assert.match(card, /\/manager`, \{ method: 'POST', data: \{ on \} \}/);
-  const lanes = readFileSync(new URL('../ui/src/parts/lanes.ts', import.meta.url), 'utf8');
-  for (const action of ['lane-now', 'lane-next', 'tasks-view']) assert.match(lanes, new RegExp(`data-action="${action}"`));
+  const lanes = readFileSync(new URL('../ui/src/components/tasks/lanes.tsx', import.meta.url), 'utf8');
+  assert.match(lanes, /move\(task\.id, \{ action: 'now' \}\)/, 'Do now');
+  assert.match(lanes, /export function ViewSwitch\(/, 'the Lanes and Tree switch');
   assert.match(lanes, /action: 'move', agent: to/);
   assert.match(lanes, /action: 'place', position/);
 });
@@ -95,8 +96,8 @@ test('the state carries each task\'s playbook step for the step dots, and Tree j
     await app.desk.localTasks.update(task.id, { status: 'done' });
     assert.equal((await call('/api/state')).body.taskSteps[task.id][2], 1, 'a done task shows every dot done');
   } finally { await close(); }
-  const lanes = readFileSync(new URL('../ui/src/parts/lanes.ts', import.meta.url), 'utf8');
-  assert.match(lanes, /data-action="tv-jump"/, 'a Tree row in a line jumps to Lanes');
-  assert.match(lanes, /data-action="lt-sub-remove"/, 'a piece keeps its unlink button');
-  assert.doesNotMatch(lanes, /<article[^>]*data-open="task"/, 'only the title opens the task page in Lanes, so drag and buttons never open it');
+  const lanes = readFileSync(new URL('../ui/src/components/tasks/lanes.tsx', import.meta.url), 'utf8');
+  assert.match(lanes, /className="tv-name"[^>]*onClick=\{jump\}/, 'a Tree row in a line jumps to Lanes');
+  assert.match(lanes, /aria-label=\{t\('Unlink this piece'\)\}/, 'a piece keeps its unlink button');
+  assert.doesNotMatch(lanes, /<article[^>]*onClick=/, 'only the title opens the task page in Lanes, so drag and buttons never open it');
 });
