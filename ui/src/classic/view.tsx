@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { nav, useClassicOpen } from './open';
+import { nav, useClassicOpen, wirePickers } from './open';
 import { create } from 'zustand';
 import { esc } from '../../../public/html.js';
 import { agentStage, agentAction, initAgentCard, wireLoop } from '../../../public/chat-agents.js';
@@ -18,7 +18,6 @@ import { inboxStage, wireInbox } from '../../../public/chat-inbox.js';
 import { DecisionCard } from '../components/chat/decision';
 import { t } from '../lib/i18n';
 import { stateLabel } from './rail';
-import { initPickers } from '../../../public/chat-pick.js';
 import { wireLanes } from '../../../public/chat-lanes.js';
 import { api } from '../lib/api';
 import { hhmm } from '../lib/chat';
@@ -79,7 +78,7 @@ let wired = false;
 function wireOnce() {
   if (wired) return; wired = true;
   // Each one on its own, so one that fails on this desk's data does not leave the others unwired.
-  for (const init of [initPickers, initRoomInfo, initAgentCard, wireLoop, initLocalTasks, wireLanes, initDevices, initMarket, wireWorktrees, wireInbox, wireNet, wirePlaybook]) { try { (init as any)?.(ctx); } catch (error) { console.error('Classic page setup failed:', init?.name, error); } }
+  for (const init of [wirePickers, initRoomInfo, initAgentCard, wireLoop, initLocalTasks, wireLanes, initDevices, initMarket, wireWorktrees, wireInbox, wireNet, wirePlaybook]) { try { (init as any)?.(ctx); } catch (error) { console.error('Classic page setup failed:', init?.name, error); } }
 }
 
 // A new group chat or agent, opened from the sidebar; it loads this module first.

@@ -1,3 +1,5 @@
+import { initPickers } from '../../../public/chat-pick.js';
+import { esc } from '../../../public/html.js';
 import { useNavigate } from '@tanstack/react-router';
 
 // Light on purpose: the sidebar needs these at start, while the page drawing (view.tsx) loads only when a page opens.
@@ -21,6 +23,10 @@ export function useClassicOpen() {
 }
 
 // The page drawing and Settings load on first use; once loaded (or warmed in the background) they draw at once, with no loading pause.
+// The classic picker listens on the whole page, so it is wired once for every screen that draws one.
+let pickersWired = false;
+export function wirePickers(ctx: unknown = { ui: {}, esc }) { if (pickersWired) return; pickersWired = true; initPickers(ctx); }
+
 export const loaded: { view?: typeof import('./view'); settings?: typeof import('./settings') } = {};
 export const loadView = () => import('./view').then(module => (loaded.view = module));
 export const loadSettings = () => import('./settings').then(module => (loaded.settings = module));
