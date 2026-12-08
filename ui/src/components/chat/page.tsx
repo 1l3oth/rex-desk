@@ -19,6 +19,7 @@ import { AgentId, Bubble, PinChat, RowView, toRows } from './items';
 import { useChatOptions, type OptionRun } from './options';
 import { PinFloat, pinChatKey } from './pins';
 import { SetupChecklist, showSetup } from './setup';
+import { PhoneCard } from '../webpush';
 import { ClassicSide, useSideTab } from '../../classic/side';
 import { Terminal } from './activity';
 import { CloneStrip } from './clones';
@@ -175,7 +176,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
     </> };
 
   const ring = <ContextRing run={run} working={working} />;
-  const banner = run.main ? <SetupChecklist onAsk={text => void send(text, [])} onSettings={() => void go({ to: '/$section', params: { section: 'settings' } })} onAction={action => void go(action === 'new-room' ? { to: '/$section', params: { section: 'rooms' } } : { to: '/$section', params: { section: 'settings' } })} /> : null;
+  const banner = run.main ? <><SetupChecklist onAsk={text => void send(text, [])} onSettings={() => void go({ to: '/$section', params: { section: 'settings' } })} onAction={action => void go(action === 'new-room' ? { to: '/$section', params: { section: 'rooms' } } : { to: '/$section', params: { section: 'settings' } })} /><PhoneCard /></> : null;
   const typingName = provider(run.provider);
 
   return (

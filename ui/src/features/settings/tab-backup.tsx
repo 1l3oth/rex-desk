@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { t } from '../../lib/i18n';
 import { askConfirm } from '../../../../public/confirm.js';
-import { signOutPhone } from '../../parts/webpush';
+import { signOutPhone } from '../../lib/webpush';
 import { api, put, refresh, toast, useSettings, useSt } from './ctx';
 import { Panel, Svg, Tip } from './bits';
 

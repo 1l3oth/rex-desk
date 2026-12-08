@@ -37,7 +37,7 @@ export async function api<T = unknown>(path: string, { method = 'GET', data, tim
       if (auth?.current) return api<T>(path, { method, data, timeout, etag, retried: true });
     }
     // An ended sign-in also stops this phone's notices first, as the classic page did (signOutPhone(null): no account call).
-    if (!location.hash.startsWith('#/signin')) { await import('../parts/webpush').then(module => module.signOutPhone(null)).catch(() => {}); location.hash = '#/signin'; }
+    if (!location.hash.startsWith('#/signin')) { await import('../lib/webpush').then(module => module.signOutPhone(null)).catch(() => {}); location.hash = '#/signin'; }
     throw new ApiError(t('Sign in to Rex Desk.'), 401);
   }
   if (!response.ok) throw new ApiError(typeof body.error === 'string' ? t(body.error) : t`Request failed (${response.status})`, response.status);

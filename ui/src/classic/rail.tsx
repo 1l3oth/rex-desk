@@ -11,6 +11,7 @@ import { Profile } from './profile';
 import { useClassicOpen } from './open';
 import { newRoomDialog } from '../components/rooms/classic';
 import { EXP_ICON, FILTER_ICON, FOLDER, MORE, PIN, SEARCH_ICON, SETTINGS_GEAR, SVG } from './icons';
+import { toggleNotices } from '../components/notices';
 
 // The classic sidebar (public/chat.js renderRail), item for item, as React. Same markup and class names,
 // so the classic styles draw it exactly as before.
@@ -223,7 +224,7 @@ export function Rail() {
     search: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   };
   const phoneHead = <div className="m-head"><div className="m-bar"><button type="button" className="m-me" onClick={() => open('person')} aria-label={t('About you')}><Raw className="av icon" html={SVG.person} /></button><h2>{t('Chats')}</h2>
-    <button type="button" className="m-round" data-action="nt-panel" aria-label={t('Notifications')}><Raw html={PH.bell} />{snap.notices?.unread ? <span className="tb-badge">{snap.notices.unread > 99 ? '99+' : snap.notices.unread}</span> : null}</button>
+    <button type="button" className="m-round" data-action="nt-panel" onClick={toggleNotices} aria-label={t('Notifications')}><Raw html={PH.bell} />{snap.notices?.unread ? <span className="tb-badge">{snap.notices.unread > 99 ? '99+' : snap.notices.unread}</span> : null}</button>
     <button type="button" className="m-round" data-action="m-more" aria-label={t('More')}><Raw html={PH.more} /></button></div>
     <label className="m-search"><Raw html={PH.search} /><input id="m-search" type="search" placeholder={t('Search')} autoComplete="off" value={phoneFind} onChange={event => setPhoneFind(event.target.value)} /></label>
     {agents.length > 3 || states.on ? <div className="rail-states" role="group" aria-label={t('Show agents')}>{chip('working', t('Working'))}{chip('waiting', t('Needs you'))}{chip('stopped', t('Stopped'))}</div> : null}</div>;
@@ -239,7 +240,7 @@ export function Rail() {
   return (
     <>
       <div className="rail-head"><span className="brand"><img className="brand-logo" src="/favicon.svg" alt="" width="26" height="26" /><strong>{t('Rex Desk')}</strong></span><span className="spacer" />
-        <button type="button" className="rail-bell tile" data-action="nt-panel" title={t('Notifications: what your agents did')} aria-label={t('Notifications')}><Raw html={SVG.bell} />{snap.notices?.unread ? <b>{snap.notices.unread > 99 ? '99+' : snap.notices.unread}</b> : null}</button>
+        <button type="button" className="rail-bell tile" data-action="nt-panel" onClick={toggleNotices} title={t('Notifications: what your agents did')} aria-label={t('Notifications')}><Raw html={SVG.bell} />{snap.notices?.unread ? <b>{snap.notices.unread > 99 ? '99+' : snap.notices.unread}</b> : null}</button>
       </div>{phoneHead}
       <div className="rail-scroll">{phoneChats}
         <div className="sec-body top">

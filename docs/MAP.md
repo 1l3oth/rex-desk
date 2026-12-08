@@ -223,7 +223,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/groups.tsx`: sidebar folders
 - `ui/src/components/tasks/lanes.tsx`: Tasks: Lanes and Tree (classic look)
 - `ui/src/parts/playbook.ts`: playbook step row
-- `ui/src/parts/notices.ts`: notifications
+- `ui/src/components/notices.tsx`: notifications
 - `ui/src/components/palette.tsx`: Ctrl+K search
 - `ui/src/components/files/window.tsx`: file window in the app
 - `ui/src/components/files/window.tsx` (FilesAlone): file window on its own page (/files)
@@ -257,7 +257,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 
 - `public/sw.js`: service worker: cached files, push notices
 - `public/pwa.js`: registers it
-- `ui/src/parts/webpush.ts`: turn on phone notifications
+- `ui/src/lib/webpush.ts`: turn on phone notifications
 - `public/install-guide.js`: install on a phone
 - `public/presence.js`: is this window in front
 

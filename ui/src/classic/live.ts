@@ -6,7 +6,6 @@ import { syncIsland, wireIsland } from './island';
 import { openFile } from '../components/files/window';
 import { esc } from '../../../public/html.js';
 import { avatarHtml } from './av';
-import { noticesAction, watchNotices } from '../parts/notices';
 import { initGroups } from '../components/groups';
 import { watchForUpdates } from '../lib/update';
 import { maybeInstallGuide } from '../../../public/install-guide.js';
@@ -65,7 +64,7 @@ export function wireLive() {
   let first = true;
   const seen = () => {
     const snap: any = queryClient.getQueryData(['state']); if (!snap) return; ui.snap = { ...snap }; // a copy: a classic module that sets ui.snap.sidebar must not change the cached state in place, or the redraw sees no change
-    for (const step of [() => watchNotices(live), () => { if (snap.update?.supported) watchForUpdates(live.api); }, () => syncIsland(live)]) { try { step(); } catch (error) { console.error(error); } }
+    for (const step of [() => { if (snap.update?.supported) watchForUpdates(live.api); }, () => syncIsland(live)]) { try { step(); } catch (error) { console.error(error); } }
     if (first) { first = false; maybeInstallGuide(); }
   };
   queryClient.getQueryCache().subscribe(event => { if (event.query.queryKey[0] === 'state' && event.type === 'updated') seen(); });
@@ -113,12 +112,4 @@ export function wireLive() {
     <button type="button" class="btn m-sheet-close">${t('Close')}</button></div>`;
     document.body.append(back);
   }, true);
-  // Clicks on the bell, inside its list, and on a pop-up; Settings answers its own notification switches.
-  document.addEventListener('click', event => {
-    const target = (event.target as Element).closest?.<HTMLElement>('[data-action^="nt-"]'); if (!target) return;
-    const action = target.dataset.action!;
-    if (action !== 'nt-panel' && !target.closest('.nt-pane, .nt-stack, .nt-pop')) return;
-    event.preventDefault();
-    void noticesAction(live, action, target).catch((error: Error) => live.toast(error.message, true));
-  });
 }
