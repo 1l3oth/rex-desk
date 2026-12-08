@@ -35,6 +35,7 @@ function clip(step, ai) {
   return `<svg class="fr-clip fr-clip-${step}" viewBox="0 0 128 84" aria-hidden="true">${pictures[step]}</svg>`;
 }
 
+// Some sign-ins end with a code on the browser page; this field sends it to the hidden sign-in.
 const CODE_FAILED = 'The code may be wrong or too old. Start again to get a new code.';
 function codeBox(job) {
   if (job.state !== 'signing-in' || !(job.codeAsked || job.url) || (job.codeSent && !job.codeError)) return '';
