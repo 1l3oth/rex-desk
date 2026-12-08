@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-// Renders a self-contained HTML page that explains code to a non-expert owner:
-// big-picture cards (ELI5), a read-only code editor with line numbers and diff marks,
-// numbered notes pinned to line ranges, and a double-check table.
-//
-//   node render.mjs <spec.json> [--out <file.html>]
-//
-// The page is written next to the spec unless --out names another file. Inside Rex Desk it is shown with desk_show_page,
-// so it is never opened in a browser, and never deleted: the task keeps it. (--open does nothing and --clean is refused.)
-// No dependencies. Code comes from git when a file has a "git" block, so line numbers are exact.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,9 +14,7 @@ const specPath = args.find((a, i) => !a.startsWith('--') && !(outIdx >= 0 && i =
 if (!specPath || (outIdx >= 0 && !args[outIdx + 1])) { console.error(usage); process.exit(2); }
 const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
 
-// ---------------------------------------------------------------- helpers
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-// tiny inline markdown: `code`, **bold**, line breaks
 const md = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
 const slug = (s) => String(s || 'page').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'page';
 const git = (repo, ...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -42,7 +31,7 @@ function loadFile(f) {
   if (all[all.length - 1] === '') all.pop();
   const end = Math.min(to || all.length, all.length);
   const added = new Set();
-  const removedAfter = new Map(); // new-line number after which removed lines appear
+  const removedAfter = new Map();
   if (base) {
     const diff = git(repo, 'diff', '-U0', base, rev, '--', p).split('\n');
     let newLine = 0;
@@ -62,7 +51,6 @@ function loadFile(f) {
   return { lines: out, total: all.length };
 }
 
-// ---------------------------------------------------------------- highlighter (C-like: js, ts, java, css, json)
 const KW = new Set(('abstract async await boolean break case catch class const continue default do else enum export extends false final finally for function if implements import in instanceof interface let new null private protected public return static super switch this throw true try typeof undefined var void while yield of from as').split(' '));
 function highlight(lines) {
   let inBlock = false; let inTpl = false;
@@ -96,7 +84,6 @@ function highlight(lines) {
   });
 }
 
-// ---------------------------------------------------------------- build
 const meta = spec.meta || {};
 const files = (spec.files || []).map((f, fi) => {
   const loaded = loadFile(f);
@@ -111,8 +98,6 @@ const kindLabel = { what: 'What it does', why: 'Why', risk: 'Watch out', check: 
 const statusLabel = { pass: 'Pass', warn: 'Note', fail: 'Fail' };
 
 const isChanged = (f) => f.lines.some((l) => l.kind !== 'ctx');
-// A changed file shows only the changed lines plus `context` lines around them (default 3);
-// the rest is hidden behind a "show all" button. Unchanged files go in a closed Background section.
 const renderPanel = (f) => {
   const display = f.path || f.git?.path || `file ${f.fi + 1}`;
   const changedIdx = f.lines.map((l, i) => (l.kind !== 'ctx' ? i : -1)).filter((i) => i >= 0);
@@ -161,7 +146,6 @@ const background = changedFiles.length && contextFiles.length
       <div class="bgbody">${renderPanel(f)}<div class="bgnotes">${notes.filter((n) => n.fi === f.fi).map(noteCard).join('')}</div></div></details>`).join('')
   : '';
 
-// ELI5 style check: big pictures, few words. Warn, do not fail.
 const words = (s) => String(s || '').trim().split(/\s+/).filter(Boolean).length;
 (spec.bigPicture || []).forEach((c, i) => {
   if (!c.svg) console.warn(`warn: bigPicture ${i + 1} "${c.title}" has no svg picture (ELI5 = big pictures)`);
@@ -171,7 +155,6 @@ const words = (s) => String(s || '').trim().split(/\s+/).filter(Boolean).length;
 
 const cards = (spec.bigPicture || []).map((c, i) => `<div class="card${c.svg ? ' haspic' : ''}">${c.svg ? `<div class="pic">${c.svg}</div>` : ''}<div class="words"><div class="cnum">Step ${i + 1}</div><h3>${md(c.title)}</h3><p>${md(c.text)}</p></div></div>`).join('');
 const checks = (spec.checks || []).map((c) => `<tr><td><span class="st ${esc(c.status)}">${esc(statusLabel[c.status] || c.status)}</span></td><td>${md(c.label)}</td><td>${md(c.detail)}</td></tr>`).join('');
-// Proof media: embedded as data URIs (self-contained page) up to EMBED_MAX; bigger files are linked.
 const EMBED_MAX = 30 * 1024 * 1024;
 const MIME = { '.webm': 'video/webm', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
 const proof = (spec.proof || []).map((m) => {

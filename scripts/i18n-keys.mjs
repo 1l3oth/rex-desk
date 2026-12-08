@@ -1,4 +1,3 @@
-// Finds every text the page scripts pass to t() (see public/i18n.js) and compares it with a language file.
 //   node scripts/i18n-keys.mjs [km]     lists what is missing from public/i18n/<code>.json and what is left over
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
@@ -18,7 +17,6 @@ function walk(node, visit) {
   }
 }
 
-// Every text a page script gives to t(): { "Moves to {0} on restart.": ["chat-tour.js:31"], ... }
 export function collectKeys(directory = path.join(root, 'public')) {
   const keys = new Map();
   const add = (key, file, line) => { key = squash(key); if (!key) return; if (!keys.has(key)) keys.set(key, []); keys.get(key).push(`${file}:${line}`); };
@@ -40,7 +38,6 @@ export function collectKeys(directory = path.join(root, 'public')) {
   return keys;
 }
 
-// A message the server sends is translated by the page with t(message), so it is in the catalog without a t() call in the page scripts.
 let serverSource = null;
 export function serverText(text) {
   serverSource ??= readdirSync(path.join(root, 'src')).filter(name => name.endsWith('.js')).map(name => readFileSync(path.join(root, 'src', name), 'utf8')).join(' ');

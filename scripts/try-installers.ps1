@@ -1,9 +1,3 @@
-# Tries the Windows installers the Desktop installers workflow just built, on a clean GitHub machine (never on a person's
-# computer: it installs, closes and uninstalls Rex Desk). For the .exe and then the .msi:
-#   1. install the version people have now (stable latest.json), open it, wait for its server, write a marker in its data
-#   2. install the new build over it, check the installed version, open it, wait for its server, check the marker is kept
-#   3. uninstall
-# When the new build is not newer than the live one (a build without a version), step 1 is skipped: a fresh install only.
 param([Parameter(Mandatory = $true)][string]$Built)
 $ErrorActionPreference = 'Stop'
 $work = Join-Path $env:RUNNER_TEMP 'try-installers'
@@ -24,7 +18,6 @@ Write-Host ("Live stable: {0}. {1}" -f $live.version, ($(if ($upgrade) { 'Testin
 
 $data = Join-Path $env:APPDATA 'Rex Desk'
 
-# Closes the window and its server: the server outlives the window on purpose, so it is stopped by the id it wrote.
 function Stop-RexDesk {
   Get-Process rex-desk -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   $lock = Join-Path $data 'runtime.lock'
@@ -60,7 +53,6 @@ function Assert-Version([string]$exe, [string]$label) {
 function Set-Marker { New-Item -ItemType Directory -Force $data | Out-Null; Set-Content (Join-Path $data 'try-marker.txt') 'kept' }
 function Assert-Marker([string]$label) { if (-not (Test-Path (Join-Path $data 'try-marker.txt'))) { throw "$label`: data written before the upgrade is gone." }; Write-Host "$label`: data kept" }
 
-# ----- the .exe (per user, %LOCALAPPDATA%\Rex Desk) -----
 $exeHome = Join-Path $env:LOCALAPPDATA 'Rex Desk\rex-desk.exe'
 if ($upgrade) {
   $old = Get-Live '-setup\.exe$'
@@ -80,7 +72,6 @@ if (Test-Path $exeHome) { throw 'exe: the uninstaller left rex-desk.exe behind.'
 Write-Host 'exe: uninstalled'
 Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue
 
-# ----- the .msi (per machine) -----
 # The MSI may take its folder from one a past install left in the registry, so where it lands is read from its own log.
 $msiHome = $null
 function Install-Msi([string]$file, [string]$label) {

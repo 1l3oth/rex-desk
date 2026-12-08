@@ -1,5 +1,3 @@
-// Loaded with `electron -r` before the app's main script. Each Rex Desk run gets its own profile folders,
-// and the app cannot update itself, register login startup, or claim URL protocols on this computer.
 const { app } = require('electron');
 const Module = require('node:module');
 const path = require('node:path');

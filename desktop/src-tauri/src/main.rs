@@ -46,7 +46,6 @@ fn fix_size(window: &tauri::WebviewWindow) {
 }
 
 const ADDRESS: &str = "127.0.0.1:4317";
-// A notification's link that arrived before Rex Desk's own page was on screen: it opens with that page.
 static PENDING_LINK: Mutex<Option<link::Target>> = Mutex::new(None);
 
 // A click on a Rex Desk notification starts the program with its link. The window comes to the front on that screen; while
@@ -64,7 +63,6 @@ fn open_from_args(app: &tauri::AppHandle, args: &[String]) {
     }
 }
 
-// Rex Desk's page, on the screen a waiting notification asked for.
 fn home_url(runtime: &Runtime) -> tauri::Url {
     let mut url = server_url(runtime);
     if let Some(target) = PENDING_LINK.lock().ok().and_then(|mut pending| pending.take()) {
@@ -73,7 +71,6 @@ fn home_url(runtime: &Runtime) -> tauri::Url {
     url
 }
 static OPENED: AtomicUsize = AtomicUsize::new(0);
-// How solid the window is, in percent (Settings, General: See-through window). Never below 20, so it never disappears.
 static SOLID: AtomicUsize = AtomicUsize::new(100);
 const LEAST_SOLID: usize = 20;
 
@@ -89,7 +86,6 @@ fn set_solid(window: &tauri::WebviewWindow, percent: usize) {
             unsafe {
                 let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
                 if percent >= 100 {
-                    // Solid again: no layered window at all, so drawing is exactly as before.
                     SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style & !(WS_EX_LAYERED as isize));
                 } else {
                     SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED as isize);
@@ -101,14 +97,11 @@ fn set_solid(window: &tauri::WebviewWindow, percent: usize) {
     #[cfg(not(target_os = "windows"))]
     let _ = window;
 }
-// The tray item and the shortcut make it solid at once; the page is told so its slider and saved setting match.
 fn make_solid(window: &tauri::WebviewWindow) {
     set_solid(window, 100);
     let _ = window.eval("window.__rexSolid && window.__rexSolid(100)");
 }
 static RESTARTING: AtomicBool = AtomicBool::new(false);
-// Why the server could not start, for the start page to show. The page asks for it (startup_error) instead of being told,
-// because a server that fails fast can fail before the page has loaded its script.
 static LAST_ERROR: Mutex<String> = Mutex::new(String::new());
 
 fn set_error(message: &str) {
@@ -122,8 +115,6 @@ fn startup_error() -> String {
     LAST_ERROR.lock().map(|last| last.clone()).unwrap_or_default()
 }
 
-// A link Rex Desk opens in a new window: its own pages open in a child window of the app (same sign-in);
-// anything else opens in the person's browser.
 // A red dot for the taskbar icon while something waits for the person. Drawn at 32 by 32 with smooth edges (each pixel
 // is sampled 16 times), so Windows scales it down cleanly at any display scale instead of showing jagged steps.
 #[cfg(target_os = "windows")]
@@ -135,7 +126,6 @@ fn badge_dot() -> &'static [u8] {
     DOT.get_or_init(|| {
         let size = DOT_SIZE as usize;
         let centre = size as f32 / 2.0;
-        // A thin white ring keeps the dot readable on any icon; the red fills the rest.
         let (outer, inner) = (centre - 1.0, centre - 3.2);
         let mut pixels = vec![0u8; size * size * 4];
         for y in 0..size {
@@ -177,7 +167,6 @@ fn allow_own_microphone(window: &tauri::WebviewWindow) {
         use windows::core::Interface;
         use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_ICONQUESTION, MB_SETFOREGROUND, MB_YESNO};
         let Ok(core) = webview.controller().CoreWebView2() else { return };
-        // The request and its deferral go back to the same UI thread after the callback returns; they never cross threads.
         struct Later(webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2PermissionRequestedEventArgs, webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Deferral);
         unsafe impl Send for Later {}
         impl Later { fn take(self) -> (webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2PermissionRequestedEventArgs, webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Deferral) { (self.0, self.1) } }
@@ -210,8 +199,6 @@ fn allow_own_microphone(window: &tauri::WebviewWindow) {
     });
 }
 fn open_link(app: &tauri::AppHandle, url: tauri::Url, features: tauri::webview::NewWindowFeatures) -> tauri::webview::NewWindowResponse<tauri::Wry> {
-    // Rex Desk draws its own window buttons: a button opens https://rexdesk.window/<action>, which never becomes a
-    // window; the action is done to the main window instead.
     if url.host_str() == Some("rexdesk.window") {
         if let Some(window) = app.get_webview_window("main") {
             match url.path() {
@@ -224,7 +211,6 @@ fn open_link(app: &tauri::AppHandle, url: tauri::Url, features: tauri::webview::
                     set_solid(&window, value);
                 }
                 "/badge" => {
-                    // How many things wait for the person: a dot on the taskbar icon (Windows), the number on the Dock (Mac).
                     let count = url.query_pairs().find(|(key, _)| key == "n").and_then(|(_, value)| value.parse::<i64>().ok()).unwrap_or(0);
                     #[cfg(target_os = "windows")]
                     { let _ = window.set_overlay_icon(if count > 0 { Some(tauri::image::Image::new(badge_dot(), DOT_SIZE, DOT_SIZE)) } else { None }); }
@@ -289,8 +275,6 @@ fn server_running() -> bool {
     stream.read_exact(&mut head).is_ok() && &head == b"HTTP/"
 }
 
-// Whether the server process named in runtime.lock is still alive. A living server that is slow to answer (busy, or still
-// opening) is waited for, never killed: killing it also ended the agents it was running.
 fn server_process_alive(runtime: &Runtime) -> bool {
     let Ok(text) = fs::read_to_string(runtime.data.join("runtime.lock")) else { return false };
     let Ok(pid) = text.trim().parse::<u32>() else { return false };
@@ -345,7 +329,6 @@ struct Runtime {
     bundled: bool,
 }
 
-// REX_DESK_HOME wins; otherwise the checkout this window was built from.
 fn checkout() -> Option<PathBuf> {
     let built = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
     std::env::var_os("REX_DESK_HOME")
@@ -355,8 +338,6 @@ fn checkout() -> Option<PathBuf> {
         .find(|root| root.join("src").join("server.js").is_file())
 }
 
-// Where the person's workspace lives is remembered in one small file outside the app, so a reinstall (or a new build that
-// would look in another folder) opens the same workspace instead of an empty one.
 fn pointer_file() -> Option<PathBuf> {
     #[cfg(windows)]
     let home = std::env::var_os("USERPROFILE");
@@ -382,11 +363,6 @@ fn holds_workspace(folder: &PathBuf) -> bool {
     folder.join("accounts.json").is_file() || folder.join("desk.sqlite").is_file()
 }
 
-// Turns the folder the person picked into the folder that holds the data. People pick the folder they think of (a drive,
-// their projects folder, a Rex Desk checkout), not the data folder itself, so look one level down for a workspace:
-// <picked>/.local, <picked>/Rex Desk, or the same inside each folder in it (a drive finds <drive>/rex-desk/.local). When
-// none is found, a new workspace goes into a "Rex Desk" folder inside a drive root or a folder that already holds other
-// things, so its files never spread over them.
 fn workspace_in(picked: &PathBuf) -> PathBuf {
     let inside = |folder: &PathBuf| -> Option<PathBuf> {
         [folder.clone(), folder.join(".local"), folder.join("Rex Desk")].into_iter().find(|candidate| holds_workspace(candidate))
@@ -401,13 +377,10 @@ fn workspace_in(picked: &PathBuf) -> PathBuf {
     if picked.parent().is_none() || !empty { picked.join("Rex Desk") } else { picked.clone() }
 }
 
-// Which folder holds the data: the remembered one; else the app's default folder when it already holds a workspace
-// (an upgrade); else the default folder, remembered for next time.
 fn choose_data(default: PathBuf, ask: bool) -> PathBuf {
     let saved = saved_folder();
     if let Some(saved) = &saved {
         if saved.is_dir() || !ask {
-            // An older pick may name a drive or a parent folder; settle it on the real data folder once.
             let found = if saved.is_dir() { workspace_in(saved) } else { saved.clone() };
             if &found != saved { remember_folder(&found); }
             return found;
@@ -417,16 +390,10 @@ fn choose_data(default: PathBuf, ask: bool) -> PathBuf {
         remember_folder(&default);
         return default;
     }
-    // A first install never asks where to keep things: a folder question before anything opens looked suspicious. The data
-    // goes to the default folder, and the person can move it later in Settings, Folders.
     if ask { remember_folder(&default); }
     default
 }
 
-// The installed app carries its own Node and server next to the executable and keeps data in %APPDATA%\Rex Desk
-// unless the person picked another folder. A development build falls back to a checkout and the system Node.
-// On a Mac the payload sits in Contents/Resources, and the data in ~/Library/Application Support/Rex Desk. On Linux the
-// payload sits in usr/lib/Rex Desk, and the data in ~/.local/share/Rex Desk.
 fn runtime() -> Result<Runtime, String> {
     runtime_with(false)
 }
@@ -436,9 +403,6 @@ const MISSING: &str = "Rex Desk files are missing. Reinstall Rex Desk.";
 fn runtime_with(ask: bool) -> Result<Runtime, String> {
     let exe = std::env::current_exe().map_err(|_| MISSING.to_string())?;
     let folder = exe.parent().ok_or(MISSING)?;
-    // An update the installer never finished: put the old payload back before looking for it (payload_swap.rs). While an
-    // installer is still writing, or when the old copy could not be put back, the payload may be half written, so Rex
-    // Desk does not start it.
     if cfg!(windows) {
         match payload_swap::recover(folder, NODE) {
             payload_swap::Outcome::Waiting => return Err("Rex Desk is being updated right now. Open it again once the update has finished.".into()),
@@ -446,8 +410,6 @@ fn runtime_with(ask: bool) -> Result<Runtime, String> {
             _ => {}
         }
     }
-    // Windows: beside the program. Mac: Contents/Resources. Linux (.deb and AppImage): the program is in usr/bin and its
-    // files in usr/lib/Rex Desk.
     for beside in [folder.join("payload"), folder.join("..").join("Resources").join("payload"), folder.join("..").join("lib").join("Rex Desk").join("payload")] {
         let (node, app) = (beside.join("node").join(NODE), beside.join("app"));
         if node.is_file() && app.join("src").join("server.js").is_file() {
@@ -466,11 +428,7 @@ fn hidden(command: &mut Command) -> &mut Command {
     command
 }
 
-// The server outlives the window so closing it never interrupts running agents.
 fn start_server(runtime: &Runtime) -> std::io::Result<Child> {
-    // A brand-new install is the launch that first creates this data folder. We drop a durable "new-install" marker then,
-    // before the folder exists, so the server opens the first UI on the Water Festival look. A folder that already exists
-    // is an existing person and never gets the marker. The server reads and consumes the marker on the first page.
     let fresh_install = !runtime.data.exists();
     fs::create_dir_all(&runtime.data)?;
     if fresh_install {
@@ -481,17 +439,14 @@ fn start_server(runtime: &Runtime) -> std::io::Result<Child> {
         .arg("src/server.js")
         .current_dir(&runtime.app)
         .env("REX_DATA_DIR", &runtime.data)
-        // The window talks to 4317. A checkout started by itself is development and would pick 4318.
         .env("PORT", "4317")
         .stdin(std::process::Stdio::null())
         .stdout(log_file(runtime, "server.log")?)
         .stderr(log_file(runtime, "server-error.log")?);
     if cfg!(windows) && runtime.bundled {
-        // The installer registers this link type (windows/hooks.nsh), so a notification may open a screen (src/notify.js).
         command.env("REX_DESK_LINKS", link::SCHEME);
     }
     if runtime.bundled {
-        // The server writes server.version itself once it listens, so the file always names the server that answers.
         command.env("REX_DESK_VERSION", env!("CARGO_PKG_VERSION"));
         if let Ok(executable) = std::env::current_exe() {
             command.env("REX_DESK_EXE", executable);
@@ -518,8 +473,6 @@ fn start_server(runtime: &Runtime) -> std::io::Result<Child> {
 
 const START_MARK: &str = "=== Rex Desk server starting";
 
-// Each start appends to the log after a marker line instead of emptying it, so an earlier crash is still there to read
-// and a second start never wipes the log of a server that is running. A log over 5 MB moves to *.old first.
 fn log_file(runtime: &Runtime, name: &str) -> std::io::Result<fs::File> {
     let path = runtime.data.join(name);
     if fs::metadata(&path).map(|meta| meta.len() > 5 * 1024 * 1024).unwrap_or(false) {
@@ -531,7 +484,6 @@ fn log_file(runtime: &Runtime, name: &str) -> std::io::Result<fs::File> {
     Ok(file)
 }
 
-// The last lines this start wrote to server-error.log, which say why a server that just started has stopped.
 fn crash_log(runtime: &Runtime) -> String {
     let text = fs::read_to_string(runtime.data.join("server-error.log")).unwrap_or_default();
     text.rsplit_once(START_MARK).map(|(_, last)| last.split_once('\n').map(|(_, rest)| rest).unwrap_or("").to_string()).unwrap_or(text)
@@ -544,8 +496,6 @@ fn crash_reason(runtime: &Runtime) -> String {
     if reason.is_empty() { format!("Rex Desk stopped while starting. See {}", runtime.data.join("server-error.log").display()) } else { format!("Rex Desk stopped while starting:\n{reason}") }
 }
 
-// Waits until the server answers. A server that stops while starting (a broken file, a missing module) ends the wait
-// at once with its error instead of leaving the window waiting minutes for a server that is no longer there.
 fn wait_for_start(runtime: &Runtime, child: &mut Child, seconds: u64) -> Result<(), String> {
     let deadline = Instant::now() + Duration::from_secs(seconds);
     loop {
@@ -553,8 +503,6 @@ fn wait_for_start(runtime: &Runtime, child: &mut Child, seconds: u64) -> Result<
             return Ok(());
         }
         if let Ok(Some(_)) = child.try_wait() {
-            // Another server (started at Windows sign-in, or by a second window) was already starting with this data folder:
-            // this one stops at once, and that one answers when it is ready, so keep waiting for it.
             if crash_log(runtime).contains("already running") {
                 return if wait_for_server(deadline.saturating_duration_since(Instant::now()).as_secs().max(2)) { Ok(()) } else { Err(crash_reason(runtime)) };
             }
@@ -567,7 +515,6 @@ fn wait_for_start(runtime: &Runtime, child: &mut Child, seconds: u64) -> Result<
     }
 }
 
-// Ends the running server (its process id is in runtime.lock) so a fresh one can start.
 fn stop_server(runtime: &Runtime) {
     let Ok(text) = fs::read_to_string(runtime.data.join("runtime.lock")) else { return };
     let Ok(pid) = text.trim().parse::<u32>() else { return };
@@ -578,8 +525,6 @@ fn stop_server(runtime: &Runtime) {
     let _ = hidden(&mut command).status();
 }
 
-// A server left running by an older version (an install over the top keeps it, as it outlives the window) runs the old
-// code: the installed app would show the old version and miss every fix. Such a server is replaced by one of this version.
 fn server_outdated(runtime: &Runtime) -> bool {
     runtime.bundled && fs::read_to_string(runtime.data.join("server.version")).map(|text| text.trim() != env!("CARGO_PKG_VERSION")).unwrap_or(true)
 }
@@ -595,7 +540,6 @@ fn wait_for_server(seconds: u64) -> bool {
     server_running()
 }
 
-// Stops the server if it still answers, starts a new one and waits until it is up. Used by the Restart button, the tray and the watchdog.
 fn restart(runtime: &Runtime) -> Result<(), String> {
     if RESTARTING.swap(true, Ordering::SeqCst) {
         return Err("Rex Desk is already restarting.".into());
@@ -620,7 +564,6 @@ async fn restart_server() -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || restart(&runtime)).await.map_err(|error| error.to_string())?
 }
 
-// Recorded checks need Playwright's Chromium; the installer cannot carry it, so it downloads once in the background.
 fn ensure_browser(runtime: &Runtime) {
     if !runtime.bundled {
         return;
@@ -636,12 +579,10 @@ fn ensure_browser(runtime: &Runtime) {
 }
 
 fn main() {
-    // A job the server asks of this signed program (sealing the sign-in, keeping the computer awake): do it and exit, no window.
     #[cfg(windows)]
     if let Some(code) = native::run(&std::env::args().collect::<Vec<_>>()) {
         std::process::exit(code);
     }
-    // Started at Windows sign-in: run the server without a window, then exit.
     if std::env::args().any(|arg| arg == "--background") {
         if let Ok(runtime) = runtime() {
             if server_running() && server_outdated(&runtime) {
@@ -653,7 +594,6 @@ fn main() {
         return;
     }
     tauri::Builder::default()
-        // Opening Rex Desk again brings the existing window back instead of starting a second copy.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| open_from_args(app, &args)))
         .invoke_handler(tauri::generate_handler![restart_server, startup_error])
         .setup(|app| {
@@ -663,15 +603,12 @@ fn main() {
                 .disable_drag_drop_handler()
                 .additional_browser_args(BROWSER_ARGS)
                 .on_new_window(move |url, features| open_link(&handle, url, features))
-                // Linux keeps the system's own title bar, so the page draws no window buttons of its own there.
                 .initialization_script(if cfg!(target_os = "macos") { "window.__REX_SHELL = 'macos';" } else if cfg!(target_os = "windows") { "window.__REX_SHELL = 'windows';" } else { "window.__REX_SHELL = 'linux';" })
-                // Dark before the first page paints, so the window never flashes white while Rex Desk starts.
                 .background_color(tauri::window::Color(10, 14, 25, 255))
                 .title("Rex Desk Beta")
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(480.0, 480.0)
                 .maximized(true);
-            // Windows: no system title bar, our own buttons instead. Mac: the three dots stay, floating over our bar.
             #[cfg(target_os = "windows")]
             let builder = builder.decorations(false).shadow(true);
             #[cfg(target_os = "macos")]
@@ -679,7 +616,6 @@ fn main() {
             let window = builder.build()?;
             #[cfg(windows)]
             allow_own_microphone(&window);
-            // Rex Desk lives in the system tray: closing the window hides it while the server keeps running agents.
             let open = MenuItem::with_id(app, "open", "Open Rex Desk", true, None::<&str>)?;
             let again = MenuItem::with_id(app, "restart", "Restart Rex Desk server", true, None::<&str>)?;
             let solid = MenuItem::with_id(app, "solid", "Make the window solid", true, None::<&str>)?;
@@ -716,13 +652,11 @@ fn main() {
                         api.prevent_close();
                         let _ = hide_on_close.hide();
                     }
-                    // Switching to the window checks its size too.
                     WindowEvent::Focused(true) => fix_size(&hide_on_close),
                     _ => {}
                 }
             });
             let home = window.url().ok();
-            // Started by a click on a notification while the window was not running.
             if let (Some(target), Ok(mut pending)) = (link::from_args(&std::env::args().collect::<Vec<_>>()), PENDING_LINK.lock()) {
                 *pending = Some(target);
             }
@@ -747,9 +681,6 @@ fn main() {
                     }
                 }
                 let _ = window.navigate(home_url(&runtime));
-                // Watchdog: when the server stops answering for about 8 seconds (longer than a self-update handover), the window
-                // shows the app's own page with a Restart button and the app starts the server again by itself. When the server
-                // answers again, the window goes back to Rex Desk.
                 let mut down = 0u32;
                 let mut away = false;
                 loop {
@@ -766,8 +697,6 @@ fn main() {
                     if down < 4 || RESTARTING.load(Ordering::SeqCst) {
                         continue;
                     }
-                    // A server whose process is alive is busy, not gone: wait for it (up to five minutes), and only then
-                    // restart it. A server whose process has ended is started again at once. The start page says which.
                     let alive = server_process_alive(&runtime);
                     if !away {
                         away = true;

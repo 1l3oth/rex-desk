@@ -1,5 +1,3 @@
-// Explain it simply: a spec (JSON) in, one self-contained picture page out. A few numbered steps, each with a simple
-// drawing and one or two plain sentences. Inline CSS and SVG only: the page works offline, in light and dark.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,14 +10,12 @@ export function cleanSvg(markup) {
   let svg = String(markup || '').trim();
   if (!/^<svg[\s>]/i.test(svg)) return '';
   svg = svg.replace(/<(script|style|foreignObject|iframe)\b[\s\S]*?<\/\1\s*>/gi, '').replace(/<\/?(script|style|foreignObject|iframe|image|use)\b[^>]*>/gi, '')
-    // A link keeps its drawing, without the link.
     .replace(/<\/?a\b[^>]*>/gi, '')
     .replace(/\s(on\w+|href|xlink:href|src|xmlns(:\w+)?)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
     .replace(/url\(\s*['"]?\s*(https?:|data:|\/\/)[^)]*\)/gi, 'none');
   return /https?:\/\//i.test(svg) ? '' : svg.replace(/^<svg/i, '<svg class="own"');
 }
 
-// 1 to 4 short labels in boxes, joined by arrows. mark colours the last box (good or bad).
 export function boxesSvg(labels, mark = '') {
   const items = (Array.isArray(labels) ? labels : [labels]).map(item => plain(item).trim()).filter(Boolean).slice(0, 4);
   if (!items.length) return '';

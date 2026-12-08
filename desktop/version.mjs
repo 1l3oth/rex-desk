@@ -1,5 +1,3 @@
-// Sets the desktop app's version in the three files that carry it, so a build can be given its version when it starts.
-// Usage: node desktop/version.mjs 0.3.0
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

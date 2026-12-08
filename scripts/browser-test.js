@@ -9,7 +9,6 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { createApp } from '../src/server.js';
 import { git } from '../src/processes.js';
 
-// This check's browser takes its turn with every other test browser on this computer.
 takeTurns(chromium, { onWait: text => console.error(text) });
 const workspace = mkdtempSync(path.join(os.tmpdir(), 'rex-desk-acceptance-'));
 const repository = path.join(workspace, 'source'); mkdirSync(repository);
@@ -68,7 +67,6 @@ const fetcher = async (value, options = {}) => {
   return new Response(JSON.stringify({ success: true, data }), { headers: { 'Content-Type': 'application/json' } });
 };
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGNgYGD4z8DAwMDAAAAEBQEAr8Q+0wAAAABJRU5ErkJggg==', 'base64');
-// A WebM container header is enough for the server's type check; the viewer then reports that it cannot play the clip.
 const webm = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86, 0x81, 0x01, 0x42, 0xf7, 0x81, 0x01, 0x42, 0xf2, 0x81, 0x04]);
 const imageFetcher = async value => String(value) === image ? new Response(png) : String(value) === clip ? new Response(webm) : new Response('', { status: 404 });
 const agentCommand = async () => ({ code: 0, stderr: '', stdout: JSON.stringify({ loggedIn: true, authMethod: 'synthetic', email: 'agent@example.invalid' }) });
@@ -81,7 +79,6 @@ const runnerFactory = options => ({
     await client.connect(new StreamableHTTPClientTransport(new URL(options.mcpUrl), { requestInit: { headers: { Authorization: `Bearer ${options.token}` } } }));
     const call = async (name, args = {}) => {
       const result = await client.callTool({ name, arguments: args }, undefined, { timeout: 120000 });
-      // desk_browser is one of Rex Desk's less-common tools, reached through desk_run.
       const text = result.content[0].text;
       if (result.isError) throw new Error(`${name}: ${(() => { try { return JSON.parse(text).error; } catch { return text; } })()}`);
       return JSON.parse(text);
@@ -122,34 +119,28 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   const errors = []; page.on('pageerror', error => errors.push(error.message));
-  // The old /classic page is gone; its address no longer serves the old dashboard.
   assert.notEqual((await fetch(`${app.address}/app.js`)).status, 200, 'The old dashboard script is removed');
   await page.goto(app.address, { timeout: 30000 });
   const settings = page.getByRole('form', { name: 'Settings' });
   const openSection = async name => {
-    // Settings opens from the profile menu (the rail no longer has its own Settings button).
     if (!(await settings.count())) { await page.locator('[data-action="profile-toggle"]:visible').first().click(); await page.locator('[data-action="settings-open"]:visible').first().click(); await settings.waitFor(); }
     const nav = { folders: 'storage', sources: 'connectors', signins: 'projects', schedule: 'connectors', accounts: 'ai', localai: 'ai', devices: 'backup', plan: 'backup' }[name] || name;
     await settings.locator(`[data-st-section="${nav}"]`).click();
   };
   const save = async () => { await page.keyboard.press('Tab'); await page.waitForTimeout(1500); };
 
-  // A new person gets the short first-run tour: name, two welcome questions, then "Connect your AI", which cannot be skipped.
   const tour = page.getByRole('dialog', { name: 'Set up Rex Desk' });
   await tour.getByRole('heading', { name: 'Welcome to Rex Desk' }).waitFor();
   await page.screenshot({ path: path.join(screenshots, 'tour-welcome.png') });
   assert.equal(await tour.locator('[data-tour-skip]').count(), 0, 'The first run cannot be skipped');
   await tour.locator('[data-tour-name]').fill('Synthetic Tester');
   await tour.getByRole('button', { name: 'Next', exact: true }).click();
-  // Two welcome questions, answered here: an age range and where the person heard about Rex Desk.
   await tour.getByRole('heading', { name: 'A little about you' }).waitFor();
   await tour.locator('.tour-chip', { hasText: '25 to 34' }).click();
   await tour.locator('.tour-chip', { hasText: 'YouTube' }).click(); await tour.locator('.tour-chip', { hasText: 'Somewhere else' }).click();
   await tour.locator('[data-tour-other]').fill('A meetup');
   await page.screenshot({ path: path.join(screenshots, 'tour-about.png') });
   await tour.getByRole('button', { name: 'Next', exact: true }).click();
-  // Connect your AI: Claude already says it is signed in here, so picking it goes straight to the green tick and Rex Agent opens.
-  // Its card and the Continue with Claude button above the cards both pick it; the card is the one clicked here.
   await tour.getByRole('heading', { name: 'Connect your AI' }).waitFor({ timeout: 30000 });
   await tour.locator('.fr-actions [data-fr-pick="claude"]').waitFor({ timeout: 30000 });
   const claudeCard = tour.locator('.fr-card[data-fr-pick="claude"]');
@@ -163,23 +154,19 @@ try {
   assert.equal(app.store.config().tourDismissed, true, 'The tour does not come back once finished');
   assert.deepEqual(((({ age, heard, other }) => ({ age, heard, other }))(app.store.get('survey', 'main') || {})), { age: '25 to 34', heard: ['youtube', 'other'], other: 'A meetup' }, 'the welcome answers are kept');
 
-  // The first project is added in Settings, Projects; its commands come from the project's own files.
   await openSection('projects');
   await settings.locator('[data-st-repo-path]').fill(repository);
   await settings.locator('[data-st-repo-add]').click();
   await settings.locator('.st-repo summary', { hasText: 'source' }).waitFor({ timeout: 30000 });
   assert.equal(app.store.config().repositories.length, 1);
 
-  // Settings, Projects lists it, with GitHub accounts below.
   await openSection('projects');
   await settings.locator('.st-repo summary', { hasText: 'source' }).waitFor();
   await settings.getByRole('heading', { name: 'GitHub', exact: true }).waitFor();
-  // Settings, Folders shows the three folders.
   await openSection('folders');
   await settings.locator('.st-folder').nth(2).waitFor();
   assert.equal(await settings.locator('.st-folder').count(), 3);
 
-  // Task sources: a Morningmate connection is made, its projects load, and people are added by name.
   await openSection('sources');
   await settings.locator('[data-cn-add]').click();
   await settings.locator('[data-tr-add="morningmate"]').click();
@@ -209,7 +196,6 @@ try {
   assert.equal(app.store.credential(source.id), 'synthetic-key-for-test-only');
   assert.equal(source.repositoryId, app.store.config().repositories[0].id, 'A single project becomes the connection default');
 
-  // Test sign-ins are saved, and secrets never come back to the page.
   await openSection('signins');
   await settings.locator('summary', { hasText: 'Test sign-ins' }).click();
   await settings.getByRole('button', { name: '+ Add a sign-in' }).click();
@@ -220,39 +206,30 @@ try {
   assert.equal(await settings.locator('input[name="ta.0.password"]').inputValue(), 'synthetic-test-password', 'Adding a second sign-in keeps the first password typed');
   await save();
   assert.equal(app.store.testAccounts().length, 1, 'An empty sign-in row is not saved');
-  // Leaving the section drops what was typed; the saved secrets must not come back with the next page.
   await openSection('voice');
   assert.ok(!/synthetic-key-|synthetic-test-password/.test(await page.content()), 'Saved secrets never return to the page');
   assert.equal(app.store.testAccounts()[0].password, 'synthetic-test-password');
 
-  // Run it now lives in Settings.
   await app.desk.sources.sync();
   assert.equal(app.store.list('task').filter(task => task.active && !task.local).length, 3, 'Feedback tasks stay out of the default Request and In progress sync');
   await openSection('schedule');
   await settings.getByRole('button', { name: 'Run it now', exact: true }).waitFor();
-  // App updates live in About now; a copy run from source says it updates with Git.
   await openSection('about');
   await settings.getByText('Development copy').waitFor();
   await page.screenshot({ path: path.join(screenshots, 'settings-desktop.png') });
 
-  // The phone layout of Settings does not overflow sideways.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: path.join(screenshots, 'settings-mobile.png') });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'Mobile settings must not overflow horizontally');
   await page.setViewportSize({ width: 1440, height: 1000 });
 
-  // One synthetic agent run, start to ready for review: it asks a question, gets the answer, fixes, verifies and records proof.
   const top = app.store.list('task').find(task => task.title === posts[0].title);
   await app.desk.startTask({ taskId: top.id, repositoryId: app.store.config().repositories[0].id });
   let question;
-  // Up to 2 minutes (it was 30 s and missed once on this laptop), stopping at once when the synthetic agent failed.
   for (const askBy = Date.now() + 2 * 60000; Date.now() < askBy && !question && !failures.length;) { question = app.store.list('interaction').find(item => item.state === 'pending'); if (!question) await new Promise(resolve => setTimeout(resolve, 250)); }
   assert.deepEqual(failures.map(error => error.message), []);
   assert.ok(question, 'The agent asked its question');
   app.desk.answer(question.id, { action: 'accept', content: { answer: 'Keep the current project selected' } });
-  // The run opens a browser, records video and runs the regression command: on a slow CI machine that took over the old 60 s,
-  // and the check failed with the run still 'running'. It waits up to 5 minutes for the run to settle, and stops at once when
-  // the synthetic agent itself failed; a run still working at the end fails with its last steps, so a real hang stays visible.
   let worker;
   const settleBy = Date.now() + 5 * 60000;
   while (Date.now() < settleBy) {
@@ -270,7 +247,6 @@ try {
   assert.ok(artifacts.some(artifact => artifact.type === 'text/html'));
   assert.ok(artifacts.some(artifact => artifact.type === 'text/plain'));
   assert.deepEqual(errors, []);
-  // Publishing must reject a post-verification edit before any network side effect.
   writeFileSync(path.join(worker.worktree, 'page.html'), 'Changed after verification');
   await assert.rejects(app.desk.publish(worker.id, { approved: true }), /not committed yet/);
   const result = { passed: true, syntheticAgents: true, realGitWorktrees: true, realBrowserVideo: true, actualRegressionCommand: true,
@@ -280,5 +256,5 @@ try {
 } finally {
   await context?.close(); await browser?.close(); await app?.close();
   // The fixture holds a git repository, whose files are read-only on Windows: clear that, then remove the folder, so a run leaves nothing behind.
-  try { const { execFileSync } = await import('node:child_process'); if (process.platform === 'win32') execFileSync('cmd', ['/c', 'rmdir', '/s', '/q', workspace], { stdio: 'ignore' }); else rmSync(workspace, { recursive: true, force: true }); } catch { /* left for the next cleanup */ }
+  try { const { execFileSync } = await import('node:child_process'); if (process.platform === 'win32') execFileSync('cmd', ['/c', 'rmdir', '/s', '/q', workspace], { stdio: 'ignore' }); else rmSync(workspace, { recursive: true, force: true }); } catch {}
 }

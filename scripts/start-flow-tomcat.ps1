@@ -28,7 +28,6 @@ if (!(Test-Path -LiteralPath (Join-Path $sourceRoot 'WEB-INF'))) { throw 'Select
 foreach ($folder in @('conf','logs','temp','work','webapps','conf/Catalina/localhost')) {
   New-Item -ItemType Directory -Path (Join-Path $runtimePath $folder) -Force | Out-Null
 }
-# Copy only configuration files and the root application descriptor. No existing deployment or logs are reused.
 Get-ChildItem -LiteralPath (Join-Path $templatePath 'conf') -File | ForEach-Object {
   Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $runtimePath 'conf') -Force
 }
