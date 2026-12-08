@@ -15,7 +15,8 @@ const ICON = {
   file: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
   help: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.2 9a2.8 2.8 0 0 1 5.4 1c0 1.8-2.6 2.2-2.6 4"/><path d="M12 17h.01"/></svg>',
 };
-export type Command = { name: string; hint: string; run: () => void | Promise<void> };
+export type Command = { name: string; hint: string; run: () => void | Promise<void>; mark?: string };
+export type Tag = { name: string; hint?: string };
 
 // Drafts live per chat for the session, so switching chats never loses what was typed.
 const drafts = new Map<string, string>();
@@ -28,10 +29,11 @@ async function upload(file: File): Promise<Upload> {
   return { name: body.name || file.name, path: body.path };
 }
 
-export function Composer({ chatKey, placeholder, disabled = false, commands, onSend, options, run, ring = null }: {
+export function Composer({ chatKey, placeholder, disabled = false, commands, onSend, options, run, ring = null, mentions, tasks, top = null, foot = null, onKey }: {
   chatKey: string; placeholder: string; working?: boolean; disabled?: boolean; commands: Command[];
   onSend: (text: string, files: string[]) => Promise<boolean>; onStop?: () => void;
   options?: ChatOptions; run?: OptionRun | null; ring?: React.ReactNode;
+  mentions?: Tag[]; tasks?: Tag[]; top?: React.ReactNode; foot?: React.ReactNode; onKey?: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
 }) {
   const say = useUi(state => state.say);
   const box = useRef<HTMLTextAreaElement>(null), picker = useRef<HTMLInputElement>(null), shell = useRef<HTMLDivElement>(null);
@@ -45,8 +47,19 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   useLayoutEffect(() => { const area = box.current; if (!area) return; area.style.height = 'auto'; area.style.height = `${Math.min(area.scrollHeight, 240)}px`; }, [text]);
 
   const slash = /^\/(\w*)$/.exec(text.trim());
-  const matches = slash ? commands.filter(command => command.name.startsWith(slash[1].toLowerCase())) : [];
   const change = (value: string) => { setText(value); drafts.set(chatKey, value); setPick(0); if (!value) dictated.current = false; };
+  // @ names a member and # a task (group chats), as in public/chat-composer.js menuItems.
+  const [caret, setCaret] = useState(0);
+  const before = text.slice(0, caret);
+  const at = mentions ? /(^|\s)@([\p{L}\p{N}_.-]*)$/u.exec(before) : null, hash = tasks ? /(^|\s)#(\d*)$/.exec(before) : null;
+  const insert = (mark: string, name: string, typed: number) => {
+    const from = caret - typed - 1, value = `${text.slice(0, from)}${mark}${name} ${text.slice(caret)}`, next = from + mark.length + name.length + 1;
+    change(value); setCaret(next);
+    requestAnimationFrame(() => { const area = box.current; if (area) { area.focus(); area.selectionStart = area.selectionEnd = next; } });
+  };
+  const tagged: Command[] = at ? mentions!.filter(item => item.name.toLowerCase().startsWith(at[2].toLowerCase())).map(item => ({ name: item.name, hint: item.hint || '', mark: '@', run: () => insert('@', item.name, at[2].length) }))
+    : hash ? tasks!.filter(item => item.name.startsWith(hash[2])).slice(0, 8).map(item => ({ name: item.name, hint: item.hint || '', mark: '#', run: () => insert('#', item.name, hash[2].length) })) : [];
+  const matches = slash ? commands.filter(command => command.name.startsWith(slash[1].toLowerCase())) : [];
   // Dictated words land in the box; a dictated message tells the agent speech-to-text may have misheard.
   const dictated = useRef(false);
   const live = useLiveText(text, change);
@@ -87,8 +100,8 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     { name: t('Scan for projects'), hint: '', run: () => void go({ to: '/$section', params: { section: 'agents' } }) },
     { name: t('Voice engine and language'), hint: '', run: () => openVoiceSettings() },
   ];
-  const menu = matches.length ? matches : plusOpen ? plusItems : [];
-  const pickMenu = (command: Command) => { if (!plusOpen) change(''); setPlusOpen(false); void command.run(); };
+  const menu = matches.length ? matches : tagged.length ? tagged : plusOpen ? plusItems : [];
+  const pickMenu = (command: Command) => { if (!plusOpen && !command.mark) change(''); setPlusOpen(false); void command.run(); };
   useEffect(() => {
     if (!plusOpen) return;
     const away = (event: PointerEvent) => { if (!(event.target as Element).closest?.('.box2')) setPlusOpen(false); };
@@ -99,7 +112,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     <div className="composer" id="composer" ref={shell}
       onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
       onDrop={event => { if (!event.dataTransfer.files.length) return; event.preventDefault(); void add(event.dataTransfer.files); }}>
-      <div className="composer-inner"><div id="handoff-hint" />
+      <div className="composer-inner">{top}<div id="handoff-hint" />
         <div className="attach-chips" id="attach-chips">
           {files.map((file, index) => (
             <span key={`${file.name}:${index}`} className={`attach ${file.error ? 'bad' : ''}`}>
@@ -110,12 +123,16 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
           ))}
         </div>
         <div className="box2">
-          <div id="menu">{menu.length ? <div className="menu" role="listbox">{menu.map((command, index) => <button key={command.name} type="button" role="option" className={index === pick ? 'on' : ''} onMouseDown={event => event.preventDefault()} onClick={() => pickMenu(command)}><strong>/{command.name}</strong>{command.hint ? <small>{command.hint}</small> : null}</button>)}</div> : null}</div>
+          <div id="menu">{menu.length ? <div className="menu" role="listbox">{menu.map((command, index) => <button key={command.name} type="button" role="option" className={index === pick ? 'on' : ''} onMouseDown={event => event.preventDefault()} onClick={() => pickMenu(command)}><strong>{command.mark ?? '/'}{command.name}</strong>{command.hint ? <small>{command.hint}</small> : null}</button>)}</div> : null}</div>
           <button type="button" className="icon-btn" data-action="plus" aria-label={t('Add')} title={t('Add')} onClick={() => { setPick(0); setPlusOpen(!plusOpen); }} dangerouslySetInnerHTML={{ __html: ICON.plus }} />
           <textarea ref={box} id="draft" rows={1} value={text} placeholder={hint || placeholder} disabled={disabled}
-            onChange={event => change(event.target.value)}
+            onChange={event => { change(event.target.value); setCaret(event.target.selectionStart); }}
+            onSelect={event => setCaret(event.currentTarget.selectionStart)}
             onPaste={event => { const pasted = Array.from(event.clipboardData.files); if (pasted.length) { event.preventDefault(); void add(pasted); } }}
             onKeyDown={event => {
+              onKey?.(event); if (event.defaultPrevented) return;
+              if (tagged.length && (event.key === 'Enter' || event.key === 'Tab') && !event.nativeEvent.isComposing) { event.preventDefault(); pickMenu(menu[Math.min(pick, menu.length - 1)]); return; }
+              if (tagged.length && event.key === 'Escape') { event.preventDefault(); setCaret(0); return; }
               if (menu.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); setPick(current => (current + (event.key === 'ArrowDown' ? 1 : menu.length - 1)) % menu.length); return; }
               if (plusOpen && event.key === 'Escape') { event.preventDefault(); setPlusOpen(false); return; }
               if (plusOpen && event.key === 'Enter') { event.preventDefault(); pickMenu(menu[Math.min(pick, menu.length - 1)]); return; }
@@ -125,7 +142,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
           <button type="button" className="send-btn" data-action="send" disabled={busy || disabled} onClick={() => void send()} aria-label={t('Send')} title={t('Send')} dangerouslySetInnerHTML={{ __html: ICON.up }} />
           <input ref={picker} type="file" id="file-input" multiple hidden onChange={event => { if (event.target.files) void add(event.target.files); event.target.value = ''; }} />
         </div>
-        <div className="foot"><button type="button" className="icon-btn help-btn" onClick={() => { change('/'); box.current?.focus(); }} aria-label={t('Help')} title={t('See everything you can type here')} dangerouslySetInnerHTML={{ __html: ICON.help }} /><span className="hint">{t('Type / for commands · hold Space to talk')}</span><span className="spacer" />
+        <div className="foot"><button type="button" className="icon-btn help-btn" onClick={() => { change('/'); box.current?.focus(); }} aria-label={t('Help')} title={t('See everything you can type here')} dangerouslySetInnerHTML={{ __html: ICON.help }} /><span className="hint">{t('Type / for commands · hold Space to talk')}{mentions ? t(' · @ to mention · # for a task') : ''}</span><span className="spacer" />{foot}
           {options ? <OptionPickers chatKey={chatKey} run={run} options={options} disabled={disabled} /> : null}
           {ring}
         </div>

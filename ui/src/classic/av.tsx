@@ -19,7 +19,7 @@ export function agentPicture(agent: Partial<Agent>, faces?: string[]) {
   if (!pictures.has(number)) pictures.set(number, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(faces[number])}`);
   return pictures.get(number)!;
 }
-export const initials = (name: string) => String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase() || '?';
+export const initials = (name: string) => (String(name).match(/[\p{L}\p{N}]/gu) || ['?']).slice(0, 2).join('').toUpperCase();
 
 type AvProps = { name: string; size?: string; agent?: Partial<Agent> | null; members?: string[] | null; image?: string; roomId?: string; at?: string; agents?: Partial<Agent>[] };
 export function Av({ name, size = '', agent = null, members = null, image = '', roomId = '', at = '', agents = [] }: AvProps) {
