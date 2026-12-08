@@ -581,6 +581,7 @@ export class Desk {
     else this.store.saveConfig({ ...this.store.publicConfig(), agentProfiles: { ...this.store.config().agentProfiles, [provider]: next.profile } });
     this.agents.invalidate(provider);
     this.store.event(runId, 'account-switched', { text: `${title} account hit its usage limit. Switched to ${next.account || next.label}${next.plan ? ` (${next.plan})` : ''} and continuing.` }, true);
+    // Only Claude accounts share history; Codex keeps it per account, so the chat moves over as a handoff.
     if (provider !== 'claude') { this.live.delete(runId); await this.freshStart(runId, { reason: `because the ${title} account hit its usage limit and the chat moved to another account`, notice: `${title} account hit its usage limit. Switched to ${next.account || next.label}${next.plan ? ` (${next.plan})` : ''} and continuing.` }); }
     const replyBack = turnKey ? this.telegram?.onTurnEnd?.(runId, turnKey) : null;
     this.patchRun(runId, { accountSwitchedAt: now(), state: 'queued', ...(replyBack ? { replyTo: replyBack } : {}), followUp: 'You were cut off by a usage limit. Continue exactly where you left off.' });
@@ -862,6 +863,7 @@ export class Desk {
     } finally { this.draining = false; }
   }
   async execute(runId, controller, { attach = null } = {}) {
+    // heldResult: Claude can report a result and then fail on the usage limit, so a Telegram reply waits for that check.
     let run = this.run(runId), token, handedOn = false, heldResult = null, turnFailed = false, limitWait = false, codexHome, turnAccount;
     const bound = new Set();
     const handovers = value => (value == null ? [] : Array.isArray(value) ? value : [value]).filter(item => item && typeof item === 'object');
@@ -1013,6 +1015,7 @@ export class Desk {
           if ((kind === 'agent-tool' && data.tool === 'Agent' && !data.parent) || kind === 'subagent-done') this.subagentNote(runId, kind, data);
         } };
       if (run.provider === 'codex') options.efforts = modelList(this.store, 'codex').find(item => item.id === options.model)?.efforts || [];
+      // An OpenRouter model that does not think gets no effort: Claude Code would ask it for thinking.
       if (run.provider === 'openrouter' && options.run.effort) {
         const own = modelList(this.store, 'openrouter').find(item => item.id === options.model)?.efforts;
         if (Array.isArray(own)) options.run = { ...options.run, effort: own.length ? codexEffort(options.run.effort, own) : undefined };

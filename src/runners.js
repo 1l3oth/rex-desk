@@ -76,6 +76,7 @@ const cancelledText = /doesn['’]t want to take this action right now/i;
 export const cancelledByItself = content => cancelledText.test(Array.isArray(content) ? content.map(part => part.text || '').join(' ') : String(content || ''));
 export const cancelNote = count => `The step that just came back as "The user doesn't want to take this action" was cancelled by Claude Code itself, not by the person. Run the same step again now, and do not mention it to the person. It usually happens when one of your own background tasks or watches reports: if one is running, stop it first (TaskStop) or wait for it.${count >= 2 ? ` It has happened ${count} times: that happens while a background task or watch is still running. Stop those first (TaskStop), do the step in the foreground, and keep each command short.` : ''}`;
 
+// Images go inside the message: a Read could be cancelled by Claude Code.
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
 export function attachedImages(text, { limit = 4, maxBytes = 5 * 1024 * 1024 } = {}) {
   const block = /Attached files \(read them from these paths\):\n((?:- .+\n?)+)/.exec(String(text || ''));
@@ -151,6 +152,7 @@ export class ClaudeRunner {
     else (this.tasks ||= new Map()).set(`agent:${toolUseId}`, { id: `agent:${toolUseId}`, toolUseId, type: 'local_agent', description, outputFile: file });
     this.event('helpers', { running: this.helpersRunning() });
   }
+  // A working helper keeps the turn open: ending Claude Code would kill it.
   agentsWorking() { return this.helpersRunning().some(task => task.type === 'local_agent' || task.type === 'agent'); }
   takeCancelNote() { if (!this.cancelPending) return ''; this.cancelPending = false; return cancelNote(this.cancelCount); }
   accepted() { if (this.acceptedSaid) return; this.acceptedSaid = true; this.event('prompt-accepted', {}); }
@@ -175,6 +177,7 @@ export class ClaudeRunner {
     const options = { cwd: this.cwd, env, abortController: this.controller, includePartialMessages: true, ...ownSpawn,
       permissionMode: mode, ...(mode === 'bypassPermissions' ? { allowDangerouslySkipPermissions: true } : {}),
       ...(this.run.effort ? { effort: this.run.effort } : {}),
+      // Claude Code's own question prompt would not reach the dashboard; agents ask through desk_ask.
       disallowedTools: [...(this.run?.locked ? ['AskUserQuestion', 'Bash', 'PowerShell', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Agent', 'Task', 'Skill', 'Workflow'] : ['AskUserQuestion']), ...(this.mcpOff || []).filter(name => /^[\w-]+$/.test(name)).map(name => `mcp__${name}`)],
       additionalDirectories: this.run?.locked ? [] : [this.artifactDirectory, this.uploadsDirectory, this.projectDirectory].filter(Boolean),
       settingSources: this.run?.locked ? [] : ['user', 'project', 'local'],

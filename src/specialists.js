@@ -43,6 +43,7 @@ const now = () => new Date().toISOString();
 const slugOf = name => String(name).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 const atomic = (file, text) => { mkdirSync(path.dirname(file), { recursive: true }); const temporary = `${file}.${process.pid}.tmp`; writeFileSync(temporary, text); renameSync(temporary, file); };
 
+// Ends early (10 min on the 1 h cache, 1 min on the 5 min one) so a message sent just before still finds it warm.
 export const warmFor = ttl => ttl >= 3600 ? ttl - 600 : Math.max(0, ttl - 60);
 const warmUntil = run => { const last = run?.lastTokens; if (!last?.at || !last.cacheTtl) return ''; const until = new Date(last.at).getTime() + warmFor(last.cacheTtl) * 1000; return until > Date.now() ? new Date(until).toISOString() : ''; };
 export class Specialists {

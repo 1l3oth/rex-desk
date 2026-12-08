@@ -1,3 +1,4 @@
+// Claude Code's ~24k tokens of instructions swamp a small local model, so it is driven directly with a short prompt.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 

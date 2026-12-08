@@ -53,6 +53,7 @@ export function shortKey(config) {
   return configSecrets(config).find(secret => secret.length > 0 && secret.length < KEY_FLOOR) || '';
 }
 
+// A secret in a protocol field cannot be cut out without breaking the MCP message, so the whole answer is held back.
 export const UNSAFE = 'The server sent back an answer that could show your sign-in, so Rex Desk held it back.';
 export class Unsafe extends Error { constructor() { super(UNSAFE); this.own = true; } }
 const STRUCTURE = new Set(['type', 'mimeType', 'role', 'uri', 'uriTemplate', 'name', 'method', 'jsonrpc', 'id', 'nextCursor', 'cursor', 'progressToken', 'protocolVersion']);

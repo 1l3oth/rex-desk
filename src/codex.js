@@ -77,6 +77,7 @@ export function codexPermissions(mode = 'bypassPermissions', roots = []) {
   if (['manual', 'auto', 'acceptEdits'].includes(mode)) return { approvalPolicy: 'on-request', approvalsReviewer: mode === 'auto' ? 'auto_review' : 'user', sandbox: 'workspace-write', sandboxPolicy: { type: 'workspaceWrite', writableRoots: roots, networkAccess: false } };
   throw new Error('Choose Workspace, Auto-review, Read only or Full access for Codex.');
 }
+// Each Codex model lists its own efforts: a pick it lacks goes to the nearest one below.
 const EFFORT_ORDER = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 export function codexEffort(effort, efforts = []) {
   if (!effort || !efforts.length || efforts.includes(effort)) return effort || '';
@@ -216,6 +217,7 @@ export class CodexRunner {
       // Send model, effort and permission every turn: a reopened thread keeps the old ones otherwise.
       const effort = codexEffort(this.run.effort, this.efforts);
       this.turnOptions = { approvalPolicy: permissions.approvalPolicy, approvalsReviewer: permissions.approvalsReviewer, sandboxPolicy: permissions.sandboxPolicy, ...(this.model ? { model: this.model } : {}), ...(effort ? { effort } : {}) };
+      // /compact on a reopened thread is the app-server's own compact call; it answers at once.
       this.compacting = Boolean(session) && prompt.trim() === '/compact';
       if (this.compacting) {
         await this.client.request('thread/compact/start', { threadId: this.threadId });

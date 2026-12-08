@@ -313,6 +313,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   // Lasts 30 days: a cookie with no lifetime is dropped when macOS restarts WebKit's network process, which signed the person out mid-work.
   const sessionCookie = value => `rex_session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`;
   const signedIn = request => Boolean(session) && (!accounts || cookieOf(request) === session.cookie);
+  // The window key file sits in their own data folder, which other Windows users cannot read.
   let windowKeyValue = '';
   const windowKey = () => {
     if (windowKeyValue) return windowKeyValue;

@@ -55,6 +55,7 @@ const offsetFor = (store, linkId) => { const state = store.get('telegram', 'stat
 const saveOffset = (store, linkId, offset) => store.put('telegram', 'state', { id: 'state', linkId, offset });
 const PERSONAL = { connectorId: 'telegram' };
 const botOf = values => String(values.botId || botIdOf(values.botToken));
+// Telegram's error code goes with the error, so a refused token (401, 404) is told apart from a network error.
 const failure = (data, method) => Object.assign(new Error(data.description || `Telegram ${method} failed`), { code: Number(data.error_code) || 0 });
 
 export class TelegramBridge {
@@ -73,6 +74,7 @@ export class TelegramBridge {
     return data.result;
   }
 
+  // A one-shot getUpdates while no chat is linked: the poll idles then, so Telegram gives no 409.
   async link(linkId = '') {
     const found = telegramLink(this.store);
     if (!found) throw new Error('Connect the bot token first.');
@@ -247,6 +249,7 @@ export class TelegramBridge {
     return data.result;
   }
 
+  // Another bot reuses the same message numbers, so records from a removed connection never match.
   sentMessage(found, messageId) {
     const record = messageId == null ? null : this.store.get('tgmsg', String(messageId));
     return record && record.linkId === found.link.id ? record : null;

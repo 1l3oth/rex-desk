@@ -88,6 +88,7 @@ export function emailFromIdToken(idToken) {
   } catch { return ''; }
 }
 
+// Only the OAuth error code picks the message: the server's text can hold sensitive values (RFC 6749, RFC 7591).
 const FAILED = 'The sign-in failed. Try again.';
 const BY_CODE = {
   access_denied: 'The sign-in was refused. Try again and allow Rex Desk.',
