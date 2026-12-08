@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { askConfirm } from '../../../../public/confirm.js';
 import { aiId, aiName, aiChoices, confirmAiSwitch } from '../../../../public/ai-names.js';
-import { toolLine, changeHtml, terminalHtml } from '../../parts/activity';
+import { Change, Terminal, toolLine, type TermEntry } from '../chat/activity';
 import { subagentsFromEvents, subagentsPanel } from '../../parts/subagents';
 import { WorktreeSide, chatWorktrees } from '../../features/pages/worktrees';
 import { sideTabsHtml, saveSideTab, savedSideTab } from '../../parts/sidetabs';
@@ -16,7 +16,7 @@ import { useUi } from '../../lib/ui-store';
 import { Av } from '../../classic/av';
 import { Picker, type PickItem } from '../picker';
 import { PinnedList, chatPinsOf } from '../chat/pins';
-import { avatarHtml, ctx, refresh, runIdsOf, startedOn, type AnyRoom } from './classic';
+import { ctx, refresh, runIdsOf, startedOn, type AnyRoom } from './classic';
 
 // The group chat's side panel (public/chat-rooms.js roomSideHtml): Chat info, Activity, Team, Worktrees and Terminal.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -57,19 +57,19 @@ export function RoomSide({ snap, room, events, close, onOpen, onRemove, onAdd }:
         : tab === 'activity' ? <Activity room={room} owner={owner} events={events} />
         : tab === 'team' ? <Raw html={subagentsPanel(subs, ctx, { live } as any)} />
         : tab === 'worktrees' ? <WorktreeSide list={trees} />
-        : <Raw html={terminal(owner, events)} />}
+        : <Terminal entries={terminal(owner, events)} face={entry => <span title={entry.who}><Av name={entry.who || ''} size="xs" /></span>} />}
     </div>
   );
 }
 
 function terminal(owner: Map<string, string>, events: Map<string, ChatEvent[]>) {
-  const entries: any[] = [];
+  const entries: TermEntry[] = [];
   for (const [runId, who] of owner) {
     const list = events.get(runId) || [], results = new Map(list.filter(event => event.kind === 'agent-tool-result').map(event => [event.id, event]));
-    for (const event of list) if (event.kind === 'agent-tool' && (event.tool === 'Bash' || event.tool === 'PowerShell') && event.id) entries.push({ id: event.id, tool: event.tool, input: event.input, output: results.get(event.id), at: event.createdAt, who });
+    for (const event of list) if (event.kind === 'agent-tool' && (event.tool === 'Bash' || event.tool === 'PowerShell') && event.id) entries.push({ id: event.id, tool: event.tool, input: event.input, output: results.get(event.id), at: event.createdAt || '', who });
   }
   entries.sort((left, right) => String(left.at).localeCompare(String(right.at)));
-  return terminalHtml(entries, { esc, hhmm, who: (item: any) => `<span title="${esc(item.who)}">${avatarHtml(item.who, { size: 'xs' })}</span>` } as any).replace(/^<div class="side-head">[\s\S]*?<\/div>(?=<div class="tl-bar)/, '');
+  return entries;
 }
 
 function Activity({ room, owner, events }: { room: AnyRoom; owner: Map<string, string>; events: Map<string, ChatEvent[]> }) {
@@ -90,7 +90,7 @@ function Activity({ room, owner, events }: { room: AnyRoom; owner: Map<string, s
     if (item.said) return <li key={index} className="arow">{head}<span className="atext">replied: {String(item.said).replace(/\s+/g, ' ').slice(0, 140)}</span></li>;
     const shell = item.event.tool === 'Bash' || item.event.tool === 'PowerShell';
     const line = <span className="atext">{toolLine({ tool: item.event.tool, input: item.event.input, failed: item.event.failed, text: item.event.text })}</span>;
-    if (item.event.change) return <li key={index} className="arow">{head}<Raw html={changeHtml(item.event.change, esc)} /></li>;
+    if (item.event.change) return <li key={index} className="arow">{head}<Change change={item.event.change} /></li>;
     if (!shell) return <li key={index} className={`arow ${item.event.failed ? 'bad' : ''}`}>{head}{line}</li>;
     const state = item.out ? (item.out.failed ? 'failed' : 'done') : 'running…';
     return <li key={index} className="arow">{head}<details className="aterm"><summary>{line}<span className={`tstate ${item.out ? (item.out.failed ? 'bad' : 'ok') : 'run'}`}>{state}</span></summary><pre className="tout">$ {String(item.event.input?.command || '')}{'\n'}{item.out?.text || ''}</pre></details></li>;

@@ -1,6 +1,6 @@
 import { askConfirm } from '../../../public/confirm.js';
 import { t, locale } from '../../../public/i18n.js';
-import { avatarHtml } from './rooms.ts';
+import { avatarHtml } from '../classic/av';
 import { readOtherReply } from './speak.ts';
 import { webPushHtml, checkWebPush, turnOnWebPush, testWebPush, webPushState, phonesHtml, loadPhones, removePhone, webPushList, hidePhoneCard } from './webpush.ts';
 const KIND = { work: [t('Done'), 'reply'], ask: [t('Needs you'), 'ask'], reply: [t('Replied'), 'reply'], room: [t('Group chat'), 'room'], mention: [t('To you'), 'ask'], failed: [t('Stopped'), 'failed'] };
@@ -52,7 +52,7 @@ function noticeListHtml(ctx: any) {
   const dnd = prefs.dndUntil && prefs.dndUntil > Date.now();
   const row = (item: any) => { const [kindLabel, tone] = (KIND as any)[item.kind] || [t('Update'), 'reply'], label = item.label ? t(item.label) : kindLabel, name = who(item);
     return `<li class="nt-row${item.read ? '' : ' unread'}"><button type="button" class="nt-open" data-action="nt-open" data-key="${esc(item.key)}" data-type="${esc(item.target.type)}" data-id="${esc(item.target.id || '')}">
-      ${avatarHtml(ctx, { name, size: 'sm' })}<span class="nt-text"><span class="nt-top"><b>${esc(item.title)}</b><span class="nt-kind ${tone}">${esc(label)}</span></span><small>${esc(item.body)}</small></span><span class="nt-when">${esc(when(item.at))}${item.read ? '' : '<i class="nt-dot"></i>'}</span></button></li>`; };
+      ${avatarHtml({ name, size: 'sm' })}<span class="nt-text"><span class="nt-top"><b>${esc(item.title)}</b><span class="nt-kind ${tone}">${esc(label)}</span></span><small>${esc(item.body)}</small></span><span class="nt-when">${esc(when(item.at))}${item.read ? '' : '<i class="nt-dot"></i>'}</span></button></li>`; };
   return `<div class="nt-pane-head"><h2>${t`Notifications`}</h2>${dnd ? `<span class="nt-kind">${t`Do not disturb`}</span>` : prefs.quietNow ? `<span class="nt-kind">${t`Quiet hours`}</span>` : ''}<span class="spacer"></span>
       <button type="button" class="nt-gear" data-action="nt-settings" title="${t`Notification settings`}" aria-label="${t`Notification settings`}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></button></div>
     <div class="nt-bar"><div class="pseg"><button type="button" class="tab ${filter === 'all' ? 'on' : ''}" data-action="nt-filter" data-tab="all">${t`All`}</button><button type="button" class="tab ${filter === 'unread' ? 'on' : ''}" data-action="nt-filter" data-tab="unread">${t('Unread')}${data.unread ? `<span class="tcount">${data.unread}</span>` : ''}</button></div><span class="spacer"></span>${data.unread ? `<button type="button" class="btn small quiet" data-action="nt-readall">${t`Mark all as read`}</button>` : ''}</div>
@@ -138,7 +138,7 @@ export function noticeSettingsHtml(ctx: any) {
       <div class="nt-chips"><button type="button" class="btn small" data-action="nt-hear">${t`Play`}</button><button type="button" class="btn small primary" data-action="nt-test">${t`Send a test notification`}</button></div>
       <p class="muted small">${t`Questions use a rising three-note sound, stops a falling one, so you can tell them apart without looking.`}</p></section>
     <section class="card nt-card"><h3>${t`Mute a chat`}</h3><p class="muted small">${t`No pop-ups, no sound and no unread count. Its messages stay in the list.`}</p>
-      <ul class="nt-mutes">${chats.map(chat => `<li>${avatarHtml(ctx, { name: chat.name, size: 'sm' })}<span class="nt-mname"><b>${esc(chat.name)}</b>${chat.sub ? `<small>${esc(chat.sub)}</small>` : ''}</span><button type="button" class="btn small${mutes.has(chat.key) ? ' on' : ' quiet'}" data-action="nt-mute" data-key="${esc(chat.key)}" data-on="${mutes.has(chat.key) ? '0' : '1'}">${mutes.has(chat.key) ? t('Muted') : t('Mute')}</button></li>`).join('')}</ul></section>
+      <ul class="nt-mutes">${chats.map(chat => `<li>${avatarHtml({ name: chat.name, size: 'sm' })}<span class="nt-mname"><b>${esc(chat.name)}</b>${chat.sub ? `<small>${esc(chat.sub)}</small>` : ''}</span><button type="button" class="btn small${mutes.has(chat.key) ? ' on' : ' quiet'}" data-action="nt-mute" data-key="${esc(chat.key)}" data-on="${mutes.has(chat.key) ? '0' : '1'}">${mutes.has(chat.key) ? t('Muted') : t('Mute')}</button></li>`).join('')}</ul></section>
   </div>`;
 }
 
@@ -210,7 +210,7 @@ function popUp(ctx: any, item: any, more: any) {
   const canReply = ['room', 'run', 'main'].includes(item.target.type);
   const card = document.createElement('div'); card.className = `nt-pop ${tone}`; card.setAttribute('role', 'status');
   const open = `data-action="nt-open" data-key="${esc(item.key)}" data-type="${esc(item.target.type)}" data-id="${esc(item.target.id || '')}"`;
-  card.innerHTML = `<div class="nt-pop-head">${avatarHtml(ctx, { name, size: 'sm' })}<span class="nt-pop-who"><b>${esc(name)}</b><small>${t`${esc([chat, label].filter(Boolean).join(' · '))} · now`}</small></span><button type="button" class="nt-pop-link" data-action="nt-read" data-key="${esc(item.key)}">${t`Mark read`}</button><button type="button" class="nt-pop-x" aria-label="${t`Dismiss`}" title="${t`Dismiss`}">×</button></div>
+  card.innerHTML = `<div class="nt-pop-head">${avatarHtml({ name, size: 'sm' })}<span class="nt-pop-who"><b>${esc(name)}</b><small>${t`${esc([chat, label].filter(Boolean).join(' · '))} · now`}</small></span><button type="button" class="nt-pop-link" data-action="nt-read" data-key="${esc(item.key)}">${t`Mark read`}</button><button type="button" class="nt-pop-x" aria-label="${t`Dismiss`}" title="${t`Dismiss`}">×</button></div>
     <button type="button" class="nt-pop-body" ${open}>${prefs.preview === false ? `<em>${t`New message`}</em>` : esc(String(item.body).replace(/\*\*/g, '').replace(/\s+/g, ' '))}${more ? `<span class="nt-more">${t`+${more} more`}</span>` : ''}</button>
     <div class="nt-pop-row">${canReply ? `<form class="nt-reply" data-key="${esc(item.key)}" data-type="${esc(item.target.type)}" data-id="${esc(item.target.id || '')}"><input type="text" placeholder="${t`Reply…`}" aria-label="${t`Reply`}" maxlength="4000"><button type="submit" class="btn small primary">${t`Send`}</button></form>` : ''}<button type="button" class="btn small" ${open}>${t`Open`}</button></div>
     <i class="nt-life" aria-hidden="true"></i>`;

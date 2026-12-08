@@ -13,7 +13,7 @@ export type ChatEvent = {
   sequence?: number;
   tool?: string;
   input?: Record<string, unknown>;
-  change?: unknown;
+  change?: FileChange;
   failed?: boolean;
   usage?: Tokens | number | null;
   tokens?: Tokens | number | null;
@@ -32,7 +32,8 @@ export type ChatEvent = {
 
 export type Tokens = { input?: number; output?: number; cacheRead?: number; cacheWrite?: number };
 
-export type Step = { role: 'tool'; id?: string; tool?: string; input?: Record<string, unknown>; change?: unknown; failed?: boolean; text?: string; output?: ChatEvent; at: string };
+export type FileChange = { file: string; added: number; removed: number; created?: boolean; hidden?: boolean; diff: string[]; more?: number };
+export type Step = { role: 'tool'; id?: string; tool?: string; input?: Record<string, unknown>; change?: FileChange; failed?: boolean; text?: string; output?: ChatEvent; at: string };
 export type Sub = { role: 'subagent'; id: string; input: Record<string, unknown>; steps: Partial<Step>[]; text: string; done: boolean; failed: boolean; result?: string; at: string; endedAt?: string };
 export type Item =
   | { role: 'human'; text: string; voice: boolean; at: string; sequence?: number }

@@ -1,5 +1,5 @@
 import { createContext, memo, useContext, useEffect, useRef, useState } from 'react';
-import { changeHtml, toolLine } from '../../parts/activity';
+import { Change, toolLine } from './activity';
 import { subagentHtml } from '../../parts/subagents';
 import { reportHtml } from '../../parts/work';
 import { esc } from '../../../../public/html.js';
@@ -99,7 +99,7 @@ export function Steps({ steps, open: startOpen, onTerm }: { steps: Step[]; open:
             const out = step.output;
             return <li key={key} className="step"><span className="when">{hhmm(step.at)}</span><span className="what">{toolLine(step)}</span><button type="button" className="linkish" onClick={() => onTerm?.(step.id!)}>{t('view')}</button><span className={`tstate ${out ? (out.failed ? 'bad' : 'ok') : 'run'}`}>{out ? (out.failed ? 'failed' : 'done') : 'running…'}</span></li>;
           }
-          if (step.change) return <li key={key} className="step"><span className="when">{hhmm(step.at)}</span><span className="what" dangerouslySetInnerHTML={{ __html: changeHtml(step.change, esc) }} /></li>;
+          if (step.change) return <li key={key} className="step"><span className="when">{hhmm(step.at)}</span><span className="what"><Change change={step.change} /></span></li>;
           return <li key={key} className={`step ${step.failed ? 'bad' : ''}`}><span className="when">{hhmm(step.at)}</span><span className="what">{toolLine(step)}</span></li>;
         })}
       </ul>

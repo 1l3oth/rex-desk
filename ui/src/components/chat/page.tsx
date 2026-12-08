@@ -7,7 +7,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { t } from '../../lib/i18n';
-import { FINISHED, FIRST_PAGE, WORKING, answeredItems, attachmentText, mainRun, hhmm, personalAgent, provider, spokenText, transcript, type ChatEvent, type Step } from '../../lib/chat';
+import { FINISHED, FIRST_PAGE, WORKING, answeredItems, attachmentText, mainRun, personalAgent, provider, spokenText, transcript, type ChatEvent, type Step } from '../../lib/chat';
 import { messagesQuery, onPartial, useSnapshot, type LivePart } from '../../lib/query';
 import { markdown } from '../../lib/rich';
 import type { Run, Snapshot } from '../../lib/types';
@@ -20,8 +20,8 @@ import { useChatOptions, type OptionRun } from './options';
 import { PinFloat, pinChatKey } from './pins';
 import { SetupChecklist, showSetup } from './setup';
 import { ClassicSide, classicCtx, useShadowClicks, useSideTab } from '../../classic/side';
+import { Terminal } from './activity';
 import { cloneStripHtml } from '../../parts/shadow';
-import { terminalHtml } from '../../parts/activity';
 import { esc } from '../../../../public/html.js';
 import { Viewer } from './viewer';
 import { ReadAloudButton, VoiceMode, VoiceModeButton, openVoiceSettings, useReadAloud, useSpeakLive, useVoiceMode } from './voice';
@@ -181,7 +181,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
     <PinChat.Provider value={pinChat}><AgentId.Provider value={agent?.id}>
       <Stage {...head} banner={banner} feedRef={scroller} onScroll={onScroll}
         composer={<Composer chatKey={run.id} placeholder={placeholder} working={live} commands={commands} onSend={(text, files) => send(text, files)} onStop={() => void stop()} options={options} run={run as OptionRun} ring={ring} />}
-        side={agent ? <ClassicSide snap={snap} run={run} agent={run.main ? { id: 'main', name: t('Rex Agent'), projectSlug: 'all projects', purpose: t('Knows every project and agent, and helps you decide who does what.'), main: true, status: { label: stateLabel(run) } } : agent} events={events} shells={shells} close={() => togglePane('side')} /> : shells.length ? <span className="md-in" dangerouslySetInnerHTML={{ __html: terminalHtml(shells, { esc, hhmm }) }} /> : null}
+        side={agent ? <ClassicSide snap={snap} run={run} agent={run.main ? { id: 'main', name: t('Rex Agent'), projectSlug: 'all projects', purpose: t('Knows every project and agent, and helps you decide who does what.'), main: true, status: { label: stateLabel(run) } } : agent} events={events} shells={shells} close={() => togglePane('side')} /> : shells.length ? <Terminal entries={shells} onClose={() => togglePane('side')} /> : null}
         sideClass={agent ? 'info' : ''}
         toEnd={<button type="button" className="to-end" id="to-end" hidden={atEnd} onClick={toEnd} aria-label={t('Go to the newest messages')}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7" /></svg><span className="to-end-new">{t('New messages')}</span></button>}>
         <div ref={content} className="feed-flow" aria-busy={loading}>

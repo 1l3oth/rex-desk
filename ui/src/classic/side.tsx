@@ -8,7 +8,7 @@ import { create } from 'zustand';
 import { esc } from '../../../public/html.js';
 import { collectShared, sharedTabsHtml } from '../parts/media';
 import { crewHtml, saveSideTab, sideTabsHtml } from '../parts/sidetabs';
-import { terminalHtml } from '../parts/activity';
+import { Terminal } from '../components/chat/activity';
 import { whereLine } from '../parts/where';
 import { subagentsFromEvents, subagentsPanel } from '../parts/subagents';
 import { api } from '../lib/api';
@@ -180,7 +180,6 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
   if (tab === 'connectors') body = connectorsPanel(agent);
   else if (tab === 'team') body = crewHtml({ taskBody: teamPanel(agent, team), taskCount: team.tasks.length, subBody: subagentsPanel(subs, ctx, { live: (() => working) as () => false, jump: true }), subCount: subs.length, labels: { tasks: t('Team tasks'), subs: t('Sub-agents') },
     empty: `<div class="side-body"><div class="side-empty">${TEAM_ICON}<p>${t`No team work yet. When ${esc(agent.name)} hands work to another agent or runs a sub-agent, it shows here.`}</p></div></div>` });
-  else if (tab === 'terminal') body = terminalHtml(shells, { esc, hhmm }).replace(/^<div class="side-head">[\s\S]*?<\/div>(?=<div class="tl-bar)/, '');
 
   const entries = events.filter(event => ['human-message', 'app-message', 'message', 'agent-text'].includes(event.kind)).map(event => ({ from: event.kind === 'human-message' || event.kind === 'app-message' ? t('You') : agent.name, at: event.createdAt, text: event.text || event.message || '' }));
   const pinChat = `agent:${agent.id}`;
@@ -224,7 +223,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
           {slot ? createPortal(<Picker id="pp-profile" compact label={t('Account')} value={agent.profile || ''} onChange={value => void pickAccount(value)}
             items={[{ value: '', label: t('Same as everyone'), hint: t('The account chosen at the bottom left') }, ...profiles.map((item: any) => ({ value: item.profile, label: item.account || item.label, hint: [item.label, item.plan].filter(Boolean).join(' · ') }))]} />, slot) : null}
         </div>
-      ) : tab === 'worktrees' ? <WorktreeSide list={trees} /> : <span className="md-in" dangerouslySetInnerHTML={{ __html: body }} />}
+      ) : tab === 'worktrees' ? <WorktreeSide list={trees} /> : tab === 'terminal' ? <Terminal entries={shells} /> : <span className="md-in" dangerouslySetInnerHTML={{ __html: body }} />}
     </div>
   );
 }

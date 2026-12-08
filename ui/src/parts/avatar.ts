@@ -1,6 +1,6 @@
 import { t } from '../../../public/i18n.js';
 import { AVATARS, AVATAR_GROUPS, AVATAR_CREDIT } from '../../../public/avatars.js';
-import { agentPicture } from './rooms.ts';
+import { agentPicture } from '../classic/av';
 
 const shrink = (file: any) => new Promise((resolve, reject) => {
   if (!/^image\//.test(file.type)) return reject(new Error(t('Pick a picture file (PNG, JPEG, WebP or GIF).')));

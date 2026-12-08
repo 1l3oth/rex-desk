@@ -1,6 +1,6 @@
 import { t } from '../../../public/i18n.js';
 import { esc } from '../../../public/html.js';
-import { avatarHtml } from './rooms.ts';
+import { avatarHtml } from '../classic/av';
 const KEY = 'rex-split';
 const read = () => { try { const saved = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(saved) ? saved.slice(0, 4) : []; } catch { return []; } };
 const save = (panes: any) => { try { localStorage.setItem(KEY, JSON.stringify(panes.slice(0, 4))); } catch {} };
@@ -22,7 +22,7 @@ const nameOf = (pane: any) => choices().find(item => item.type === pane.type && 
 function pickerHtml(panes: any) {
   const used = new Set(panes.map((item: any) => `${item.type}:${item.id}`));
   const free = choices().filter(item => !used.has(`${item.type}:${item.id}`)).map((item, order) => ({ item, order })).sort((a, b) => (a.item.state?.rank ?? 9) - (b.item.state?.rank ?? 9) || a.order - b.order).map(entry => entry.item);
-  const ctx = (window as any).__rexCtx, face = (item: any) => item.state && ctx ? `<span class="avwrap">${avatarHtml(ctx, { name: item.label, agent: item.agent || null, size: 'sm' })}<span class="sdot ${item.state.dot}"></span></span>` : '';
+  const ctx = (window as any).__rexCtx, face = (item: any) => item.state && ctx ? `<span class="avwrap">${avatarHtml({ name: item.label, agent: item.agent || null, size: 'sm' })}<span class="sdot ${item.state.dot}"></span></span>` : '';
   return `<div class="sp-add-in"><h3>${t`Add a chat`}</h3><p>${t`Put up to four chats side by side.`}</p>
       <div class="sp-find"><input type="search" placeholder="${t`Find an agent or a group chat`}" data-sp-find aria-label="${t`Find a chat`}"></div>
       <ul class="sp-choices">${free.map(item => `<li><button type="button" data-sp-add="${esc(item.type)}" data-sp-id="${esc(item.id)}" data-find="${esc(`${item.label} ${item.hint}`.toLowerCase())}">${face(item)}<span class="sp-ct"><b>${esc(item.label)}</b><small>${item.state ? `<span class="sp-st ${item.state.dot}">${esc(item.state.word)}</span> · ` : ''}${esc(item.hint)}</small></span></button></li>`).join('') || `<li class="muted">${t`Every chat is already open.`}</li>`}</ul></div>`;

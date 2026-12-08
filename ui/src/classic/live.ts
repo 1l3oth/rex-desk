@@ -6,7 +6,7 @@ import { syncIsland, wireIsland } from './island';
 import { openFile } from '../components/files/window';
 import { wireCopy } from '../parts/copy';
 import { esc } from '../../../public/html.js';
-import { avatarHtml } from '../parts/rooms';
+import { avatarHtml } from './av';
 import { noticesAction, watchNotices } from '../parts/notices';
 import { initGroups } from '../parts/groups';
 import { showUpdateCard, updateLater, updateShow, installUpdate, revealInstaller, updateWhenIdle, watchForUpdates, showSyncNote } from '../parts/update';
@@ -37,7 +37,7 @@ export const live: any = {
   renderAll: () => queryClient.setQueryData(['state'], { ...ui.snap }), render: () => queryClient.setQueryData(['state'], { ...ui.snap }),
   open: (type: string, id = '') => nav.open?.(type, id),
   openSettings: (section = '') => nav.open?.('settings', section),
-  avatar: (args: any) => avatarHtml(live, args),
+  avatar: (args: any) => avatarHtml(args, (queryClient.getQueryData(['avatars']) as { AVATARS?: string[] } | undefined)?.AVATARS),
   // What the classic modules read from the old page's ctx (public/chat.js).
   mainRun: () => (ui.snap?.runs || []).find((run: any) => run.role === 'coordinator' && run.main && !run.roomAgent && run.computer === ui.snap?.computer),
   currentRunId: () => { const view = viewOf(); return (view.type === 'main' ? live.mainRun()?.id : view.type === 'run' ? view.id : '') || ''; },
