@@ -1,48 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toolLine } from '../../../../public/chat-activity.js';
-import { t, locale } from '../../lib/i18n';
-import { hhmm, kilo, provider, uploadUrl, type ChatEvent, type Step } from '../../lib/chat';
+import { t } from '../../lib/i18n';
+import { hhmm, kilo, provider, type ChatEvent, type Step } from '../../lib/chat';
 import type { Agent, Run } from '../../lib/types';
 import { Avatar } from '../views';
-import { PinButton, PinnedList, useChatPins } from './pins';
-import { openFile, openImage } from './viewer';
+import { PinnedList, useChatPins } from './pins';
+import { SharedList, collectShared } from '../files/shared';
 
+export { collectShared };
 export type SideTab = 'about' | 'terminal' | 'shared' | 'pinned';
 const TAB_KEY = 'rex-chat-side-tab';
 export const savedTab = (): SideTab => { try { const value = localStorage.getItem(TAB_KEY); return value === 'terminal' || value === 'shared' || value === 'pinned' ? value : 'about'; } catch { return 'about'; } };
 
-// Shared pictures, files and links, found in what was said in this chat (the classic collectShared, without pins).
-const IMAGE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i, VIDEO = /\.(mp4|webm|mov)$/i;
-const URL_PATTERN = /\bhttps?:\/\/[^\s<>()"'`\]]+[^\s<>()"'`\].,;:!?]/g;
-const WINDOWS_PATH = /(?:^|[\s`'"(])([A-Za-z]:\\(?:[^\\/:*?"<>|\r\n`]+\\)*[^\\/:*?"<>|\r\n`\s]+\.[A-Za-z0-9]{1,6})(?=$|[\s`'").,;:])/g;
-const baseName = (file: string) => String(file).split(/[\\/]/).pop() || file;
-const isUpload = (file: string) => /[\\/]uploads[\\/][0-9a-f-]{36}[\\/]/i.test(file);
-const local = (url: string) => /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/(api|artifacts)\//.test(url);
-type Shared = { name: string; path?: string; url: string; at: string; from: string; video?: boolean; host?: string };
-export function collectShared(events: ChatEvent[], agentName: string) {
-  const media: Shared[] = [], files: Shared[] = [], links: Shared[] = [], seen = new Set<string>();
-  const add = (list: Shared[], key: string, item: Shared) => { if (seen.has(key)) return; seen.add(key); list.push(item); };
-  for (const event of events) {
-    if (!['human-message', 'app-message', 'message', 'agent-text'].includes(event.kind)) continue;
-    const text = String(event.text || event.message || ''), meta = { from: event.kind === 'human-message' || event.kind === 'app-message' ? t('You') : agentName, at: String(event.createdAt || '') };
-    const attached = /Attached files \(read them from these paths\):\n((?:- .+\n?)+)/.exec(text);
-    for (const line of attached ? attached[1].split('\n') : []) {
-      const file = line.replace(/^- /, '').trim(); if (!file) continue;
-      const item = { ...meta, name: baseName(file), path: file, url: isUpload(file) ? uploadUrl(file) : '' };
-      if ((IMAGE.test(file) || VIDEO.test(file)) && item.url) add(media, `m:${file}`, { ...item, video: VIDEO.test(file) });
-      add(files, `f:${file}`, item);
-    }
-    for (const match of text.matchAll(/!\[[^\]]*\]\((\/(?:artifacts|api\/uploads)\/[^)\s]+)\)/g)) add(media, `m:${match[1]}`, { ...meta, name: baseName(match[1].split('?')[0]), url: match[1], video: VIDEO.test(match[1].split('?')[0]) });
-    for (const match of text.matchAll(URL_PATTERN)) { const url = match[0]; if (local(url)) continue; let host = url; try { host = new URL(url).host; } catch { /* kept whole */ } add(links, `l:${url}`, { ...meta, name: url, url, host }); }
-    for (const match of (attached ? text.slice(0, attached.index) : text).matchAll(WINDOWS_PATH)) { const file = match[1]; add(files, `f:${file}`, { ...meta, name: baseName(file), path: file, url: isUpload(file) ? uploadUrl(file) : '' }); }
-  }
-  const newest = (left: Shared, right: Shared) => right.at.localeCompare(left.at);
-  return { media: media.sort(newest), files: files.sort(newest), links: links.sort(newest) };
-}
 
 const NOISE = /^(Shell cwd was reset to .*|\[This command modified .*)$/;
 const tone = (text: string) => /\b(fail(?:ed|s)?\s*[:=]?\s*0|0\s+fail(?:ed|ures?)?)\b/i.test(text) ? 'ok' : /(error|exception|denied|not found|exceeded|\bfail)/i.test(text) ? 'bad' : /(\bpass|\bok\b|done|success)/i.test(text) ? 'ok' : '';
-const when = (at: string) => at ? `${new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })} ${hhmm(at)}` : '';
 
 function Terminal({ shells }: { shells: Step[] }) {
   const [show, setShow] = useState<'all' | 'run' | 'bad'>('all');
@@ -85,9 +57,7 @@ function SharedView({ events, agentName, pinChat }: { events: ChatEvent[]; agent
         <button type="button" aria-pressed={tab === 'files'} onClick={() => setTab('files')}>{t('Files')} {counts.files || ''}</button>
         <button type="button" aria-pressed={tab === 'links'} onClick={() => setTab('links')}>{t('Links')} {counts.links || ''}</button>
       </div>
-      {tab === 'media' ? (shared.media.length ? <div className="sh-grid">{shared.media.map(item => <span key={item.url} className="sh-cell"><button type="button" className="sh-thumb" title={`${item.name} · ${item.from} · ${when(item.at)}`} onClick={() => item.video ? void openFile(item.url) : openImage(item.url, shared.media.filter(entry => !entry.video).map(entry => ({ src: entry.url, alt: entry.name })))}>{item.video ? <video src={item.url} preload="metadata" muted /> : <img src={item.url} alt={item.name} loading="lazy" />}</button>{pinChat ? <PinButton chat={pinChat} kind="media" item={item} /> : null}</span>)}</div> : <p className="side-empty muted">{t('Pictures and videos shared in this chat show here.')}</p>)
-        : tab === 'files' ? (shared.files.length ? <ul className="sh-list">{shared.files.map(item => <li key={item.path || item.url}><span className="sh-kind" aria-hidden="true">{(item.name.split('.').pop() || '').slice(0, 4).toUpperCase()}</span><span className="sh-text"><b title={item.path || item.name}><button type="button" className="link-btn" onClick={() => void openFile(item.path || item.url)}>{item.name}</button></b><small>{item.from} · {when(item.at)}</small></span>{pinChat ? <PinButton chat={pinChat} kind="file" item={item} /> : null}</li>)}</ul> : <p className="side-empty muted">{t('Files shared in this chat show here.')}</p>)
-        : (shared.links.length ? <ul className="sh-list">{shared.links.map(item => <li key={item.url}><span className="sh-kind" aria-hidden="true">URL</span><span className="sh-text"><b><a href={item.url} target="_blank" rel="noopener noreferrer">{item.host}</a></b><small title={item.url}>{item.url}</small></span>{pinChat ? <PinButton chat={pinChat} kind="link" item={item} /> : null}</li>)}</ul> : <p className="side-empty muted">{t('Links shared in this chat show here.')}</p>)}
+      <SharedList shared={shared} tab={tab} pinChat={pinChat} />
     </>
   );
 }
