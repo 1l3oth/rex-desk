@@ -6,7 +6,7 @@ import { queryClient, useSnapshot } from '../../lib/query';
 import { t } from '../../lib/i18n';
 import { useUi } from '../../lib/ui-store';
 import type { Agent, Run, Snapshot } from '../../lib/types';
-import { Avatar } from '../views';
+import { Av } from '../../classic/av';
 import { openImage, openPage } from './viewer';
 
 // The island: a pill at the top of the page that grows into a card when an agent needs you (a question, an OK, a review) or while agents work.
@@ -187,7 +187,7 @@ export function Island({ voice, onOpenAsk, onOpenChat, onOpenWork }: IslandProps
     return { name: agent?.name || run?.title || t('Agent'), agent };
   };
   const whoProg = (entry: Progress) => { const agent = entry.agentId === 'main' ? main : agents.find(candidate => candidate.id === entry.agentId); return { name: entry.agentId === 'main' ? t('Rex Agent') : agent?.name || t('Agent'), agent }; };
-  const face = (who: { name: string; agent?: Agent }) => <Avatar agent={who.agent || { name: who.name }} size="sm" />;
+  const face = (who: { name: string; agent?: Agent }) => <Av name={who.name} agent={who.agent || null} size="sm" />;
   const openChat = (entry: Progress) => { fold(); if (onOpenChat) onOpenChat(entry.agentId || '', entry.runId || ''); else go(hashForChat(entry.agentId === 'main' ? main : agents.find(agent => agent.id === entry.agentId), entry.runId || '')); };
 
   if (!show) return null;
@@ -285,7 +285,7 @@ export function WorkingMenu({ onOpen }: { onOpen?: (hash: string) => void }) {
       {open ? (
         <div className="wk-pop" role="menu" aria-label={t('Agents working right now')}>
           <div className="wk-title">{t('Working now')}</div>
-          {rows.map(row => <button key={row.key} type="button" className="wk-row" role="menuitem" onClick={() => pick(row.hash)}><Avatar agent={row.agent || { name: row.name }} size="sm" /><span className="wk-text"><b>{row.name}</b><span>{row.line}</span></span></button>)}
+          {rows.map(row => <button key={row.key} type="button" className="wk-row" role="menuitem" onClick={() => pick(row.hash)}><Av name={row.name} agent={row.agent || null} size="sm" /><span className="wk-text"><b>{row.name}</b><span>{row.line}</span></span></button>)}
           <button type="button" className="wk-row wk-all" role="menuitem" onClick={() => pick('#/tasks')}>{t('See all tasks')}</button>
         </div>
       ) : null}

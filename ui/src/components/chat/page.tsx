@@ -4,7 +4,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { t } from '../../lib/i18n';
-import { FINISHED, FIRST_PAGE, WORKING, answeredItems, attachmentText, mainRun, personalAgent, provider, spokenText, transcript, type ChatEvent, type Step } from '../../lib/chat';
+import { FINISHED, FIRST_PAGE, WORKING, answeredItems, attachmentText, mainRun, hhmm, personalAgent, provider, spokenText, transcript, type ChatEvent, type Step } from '../../lib/chat';
 import { messagesQuery, onPartial, useSnapshot, type LivePart } from '../../lib/query';
 import { markdown } from '../../lib/rich';
 import type { Run, Snapshot } from '../../lib/types';
@@ -17,7 +17,10 @@ import { AgentId, Bubble, PinChat, RowView, toRows } from './items';
 import { useChatOptions, type OptionRun } from './options';
 import { PinFloat, pinChatKey } from './pins';
 import { SetupChecklist, showSetup } from './setup';
-import { SidePanel, savedTab, type SideTab } from './side';
+import { ClassicSide, classicCtx, useShadowClicks, useSideTab } from '../../classic/side';
+import { cloneStripHtml } from '../../../../public/chat-shadow.js';
+import { terminalHtml } from '../../../../public/chat-activity.js';
+import { esc } from '../../../../public/html.js';
 import { Viewer } from './viewer';
 import { ReadAloudButton, VoiceMode, VoiceModeButton, openVoiceSettings, useReadAloud, useSpeakLive, useVoiceMode } from './voice';
 import { Stage } from '../../classic/stage';
@@ -47,7 +50,8 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const [limit, setLimit] = useState(FIRST_PAGE);
   const [showEarlier, setShowEarlier] = useState(false);
   const [confirm, setConfirm] = useState<Confirm>(null);
-  const [sideTab, setSideTab] = useState<SideTab>(savedTab);
+  const setSideTab = useSideTab(state => state.set);
+  useShadowClicks(snap);
   const sideOn = usePanes(state => state.side), togglePane = usePanes(state => state.toggle);
   const [outbox, setOutbox] = useState<Outgoing[]>(() => outboxes.get(run.id) || []);
   const messages = useQuery({ ...messagesQuery(run.id, limit), placeholderData: keepPreviousData });
@@ -112,7 +116,6 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
     void refresh();
     return true;
   }
-  const loadOlder = async (step: number) => { const before = events.length; setLimit(current => Math.max(current, step)); const result = await client.fetchQuery(messagesQuery(run.id, step)); return Array.isArray(result) && result.length > before; };
   const stop = async () => { try { await api(`/runs/${run.id}/stop`, { method: 'POST', data: {} }); await refresh(); } catch (error) { say((error as Error).message, true); } };
   const fresh = (text: string, ok: string, done: string) => setConfirm({ text, ok, run: async () => { await api(`/runs/${run.id}/fresh`, { method: 'POST', data: {} }); say(done); await refresh(); } });
   const handoff = () => fresh(working ? t('Hand off now? The agent stops, and a new chat starts with your next message and reads a summary of this one.') : t('Hand off to a new chat? The agent starts fresh with your next message and reads a summary of this one.'), t('Hand off'), t('Handed off. Your next message starts a fresh chat.'));
@@ -158,7 +161,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
         <button type="button" className="icon-btn head-add" data-action="chat-to-room" onClick={() => void go({ to: '/$section', params: { section: 'rooms' } })} title={t('Add agents: start a meeting with this agent and others')} aria-label={t('Add agents')}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M19 8v6M22 11h-6" /></svg></button>{' '}
         {live || run.state === 'waiting' ? <button type="button" className="btn small danger" onClick={() => void stop()}>{t('Stop')}</button> : null}
       </> : run.inApp ? null : <>
-        {shells.length && !sideOn ? <><button type="button" className="btn small" onClick={() => { setSideTab('terminal' as SideTab); togglePane('side'); }}>{t`Terminal (${shells.length})`}</button>{' '}</> : null}
+        {shells.length && !sideOn ? <><button type="button" className="btn small" onClick={() => { setSideTab('terminal'); togglePane('side'); }}>{t`Terminal (${shells.length})`}</button>{' '}</> : null}
         {live || run.state === 'waiting' ? <button type="button" className="btn small danger" onClick={() => void stop()}>{t('Stop')}</button>
           : !FINISHED.includes(run.state) ? <button type="button" className="btn small danger" onClick={() => void stop()} title={t('This run is not working. Close it so the task can get a new run.')}>{t('Close run')}</button> : null}
       </>}
@@ -172,14 +175,15 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
     <PinChat.Provider value={pinChat}><AgentId.Provider value={agent?.id}>
       <Stage {...head} banner={banner} feedRef={scroller} onScroll={onScroll}
         composer={<Composer chatKey={run.id} placeholder={placeholder} working={live} commands={commands} onSend={(text, files) => send(text, files)} onStop={() => void stop()} options={options} run={run as OptionRun} ring={ring} />}
-        side={<SidePanel tab={sideTab} setTab={setSideTab} close={() => togglePane('side')} agent={agent} run={run} name={name} events={events} shells={shells} pinChat={pinChat} loadOlder={loadOlder} />}
+        side={agent ? <ClassicSide snap={snap} run={run} agent={run.main ? { id: 'main', name: t('Rex Agent'), projectSlug: 'all projects', purpose: t('Knows every project and agent, and helps you decide who does what.'), main: true, status: { label: stateLabel(run) } } : agent} events={events} shells={shells} close={() => togglePane('side')} /> : shells.length ? <span className="md-in" dangerouslySetInnerHTML={{ __html: terminalHtml(shells, { esc, hhmm }) }} /> : null}
         sideClass={agent ? 'info' : ''}
         toEnd={<button type="button" className="to-end" id="to-end" hidden={atEnd} onClick={toEnd} aria-label={t('Go to the newest messages')}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7" /></svg><span className="to-end-new">{t('New messages')}</span></button>}>
         <div ref={content} className="feed-flow" aria-busy={loading}>
+          <span className="md-in" onClick={event => { const open = (event.target as Element).closest<HTMLElement>('[data-open]'); if (!open) return; event.preventDefault(); const clone = snap.specialists?.find(item => item.id === open.dataset.id); if (open.dataset.open === 'specialist' && clone?.runId) void go({ to: '/chat/$runId', params: { runId: clone.runId } }); else location.href = `/?classic=1#/${open.dataset.open}/${encodeURIComponent(open.dataset.id || '')}`; }} dangerouslySetInnerHTML={{ __html: cloneStripHtml(classicCtx(snap), run) }} />
           {events.length >= limit ? <div className="load-earlier"><button type="button" className="btn small quiet" onClick={() => setLimit(limit + 200)} disabled={messages.isFetching}>{messages.isFetching ? t('Loading…') : t('Load earlier messages')}</button></div> : null}
           {loading ? <div className="empty"><h2>{head.title}</h2><p>{t('Loading the conversation…')}</p></div> : messages.isError && !events.length ? <ErrorView error={messages.error} reset={() => void messages.refetch()} />
             : !rows.length && !waiting.length ? <div className="empty"><h2>{head.title}</h2><p>{t('Nothing recorded yet.')}</p></div> : null}
-          {rows.map(row => <RowView key={row.key} row={row} agentName={typingName} live={live} provider={run.provider} onUnsend={sequence => void unsend(sequence)} onShowEarlier={() => setShowEarlier(true)} onTerm={() => { setSideTab('terminal' as SideTab); if (!sideOn) togglePane('side'); }} onSignIn={() => { location.href = '/?classic=1'; }} />)}
+          {rows.map(row => <RowView key={row.key} row={row} agentName={typingName} live={live} provider={run.provider} onUnsend={sequence => void unsend(sequence)} onShowEarlier={() => setShowEarlier(true)} onTerm={() => { setSideTab('terminal'); if (!sideOn) togglePane('side'); }} onSignIn={() => { location.href = '/?classic=1'; }} />)}
           {hasEarlier && !rows.some(row => row.kind === 'item' && row.item.role === 'cleared') ? <div className="cleared"><span /><button type="button" className="btn small quiet" onClick={() => setShowEarlier(true)}>{t('Show earlier messages')}</button></div> : null}
           {waiting.map(item => {
             const old = Date.now() - Date.parse(item.at) > 20000, local = !run.remote, off = agent?.status?.state === 'offline';
@@ -187,7 +191,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
               : !item.sent ? t('Sending…') : off ? t`Waiting for ${where} to turn on` : Date.now() - Date.parse(item.at) > 45000 ? t`Still on its way to ${where}…` : t`Sending to ${where}…`;
             return <div key={item.at} className={`msg mine sending${local && old ? ' stuck' : ''}`}><div className="bubble"><div className="md" dangerouslySetInnerHTML={{ __html: markdown(words(item.text)) }} /><div className="send-state">{local && old ? null : <span className="spin" aria-hidden="true" />}{state}</div></div></div>;
           })}
-          {pending.map(item => <div key={item.id} className="msg qfloat"><div className="avatar">{initialsOf(typingName)}</div><DecisionCard item={item} runTitle={agent?.name || name} onDone={() => void refresh()} /></div>)}
+          {pending.map(item => <div key={item.id} className="msg qfloat"><div className="avatar">{initialsOf(typingName)}</div><DecisionCard item={item} runTitle={((snap.tasks || []).find(task => task.id === (run as any).taskId) as any)?.titleEn as string || run.title || (run as any).branch || t`Run ${String(run.id).slice(0, 8)}`} onDone={() => void refresh()} /></div>)}
           {liveText ? <Bubble name={typingName} html={markdown(liveText)} /> : live && !loading && !messages.isError ? <div className="msg" aria-live="polite" aria-label={t`${typingName} is typing`}><div className="avatar">{initialsOf(typingName)}</div><div className="bubble typing"><span className="dots"><i /><i /><i /></span>{run.state === 'starting' ? <span className="cap">{t('Preparing…')}</span> : null}</div></div> : null}
         </div>
       </Stage>

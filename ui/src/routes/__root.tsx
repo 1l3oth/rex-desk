@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { Outlet, createRootRouteWithContext, useRouterState } from '@tanstack/react-router';
 import type { QueryClient } from '@tanstack/react-query';
 import { useIsRestoring } from '@tanstack/react-query';
@@ -37,13 +38,19 @@ function Shell({ children }: { children?: React.ReactNode }) {
 
 // The classic look's frame (public/chat.js): the list on the left and the stage on the right, same markup and classes,
 // so the classic styles draw it exactly as before. In the desktop app the classic window bar sits on top.
-function SignedIn({ children }: { path: string; children?: React.ReactNode }) {
+// On a phone the list fills the screen when the app opens with no chat in the address, like the classic page;
+// opening any chat hides it again.
+const startsOnList = () => matchMedia('(max-width:760px)').matches && !/^#\/(chat\/|[a-z])/.test(location.hash.replace(/^#\/chat$/, ''));
+function SignedIn({ children, path }: { path: string; children?: React.ReactNode }) {
   const toast = useUi(state => state.toast);
   usePaneKeys();
+  const [listFirst] = useState(startsOnList);
+  const first = useRef(true);
+  useEffect(() => { if (first.current) { first.current = false; return; } document.querySelector('.chat-shell')?.classList.remove('show-rail'); }, [path]);
   return (
     <>
       <WinBar />
-      <div className="chat-shell">
+      <div className={`chat-shell${listFirst ? ' show-rail' : ''}`}>
         <aside className="rail" id="rail"><Rail /></aside>
         <main className="stage" id="stage">{children ?? <Outlet />}</main>
       </div>

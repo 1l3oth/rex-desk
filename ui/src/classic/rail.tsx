@@ -8,7 +8,7 @@ import { useSnapshot } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { Av, Raw, RexCore, WithDot } from './av';
 import { Profile } from './profile';
-import { EXP_ICON, FILTER_ICON, FOLDER, MORE, PIN, SEARCH_ICON, SVG } from './icons';
+import { EXP_ICON, FILTER_ICON, FOLDER, MORE, PIN, SEARCH_ICON, SETTINGS_GEAR, SVG } from './icons';
 
 // The classic sidebar (public/chat.js renderRail), item for item, as React. Same markup and class names,
 // so the classic styles draw it exactly as before. A place not moved to React yet opens in the classic app.
@@ -16,8 +16,8 @@ export const classicHref = (hash = '') => `/?classic=1${hash}`;
 const CLASSIC_TIP = () => t('Opens in the classic look');
 const WORKING = ['starting', 'running', 'queued', 'verifying'];
 const FINISHED = ['ready_for_review', 'needs_evidence', 'published', 'failed', 'interrupted', 'stopped', 'finished'];
-const guardStopped = (run: any) => Boolean(run?.stuckStopped) && FINISHED.includes(run?.state);
-const stateTone = (run: any) => guardStopped(run) ? 'warn' : WORKING.includes(run.state) || run.state === 'waiting' ? 'working' : ['ready_for_review', 'needs_evidence', 'published'].includes(run.state) ? 'warn' : ['failed', 'interrupted'].includes(run.state) ? 'bad' : 'good';
+export const guardStopped = (run: any) => Boolean(run?.stuckStopped) && FINISHED.includes(run?.state);
+export const stateTone = (run: any) => guardStopped(run) ? 'warn' : WORKING.includes(run.state) || run.state === 'waiting' ? 'working' : ['ready_for_review', 'needs_evidence', 'published'].includes(run.state) ? 'warn' : ['failed', 'interrupted'].includes(run.state) ? 'bad' : 'good';
 export const stateLabel = (run: any) => guardStopped(run) ? t('Stopped') : ({ starting: t('Preparing'), queued: t('Queued'), running: t('Working'), waiting: t('Needs you'), verifying: t('Checking'), ready_for_review: t('Ready for review'), needs_evidence: t('Needs proof'), published: t('PR created'), failed: t('Failed'), interrupted: t('Cut off'), stopped: t('Stopped'), finished: t('Finished') } as Record<string, string>)[run.state] || String(run.state || '').replaceAll('_', ' ');
 const agentDot = (agent: any, stopped: boolean) => stopped ? 'warn' : ({ busy: 'working', replying: 'working', waiting: 'warn', idle: 'good', offline: 'off' } as Record<string, string>)[agent.status?.state] || '';
 const teamName = (slug: string) => String(slug || '').split(/[-_\s]+/).filter(Boolean).map(word => word.length <= 3 && word === word.toUpperCase() ? word : word[0].toUpperCase() + word.slice(1)).join(' ');
@@ -169,12 +169,63 @@ export function Rail() {
     </>;
   })();
 
+  // The phone list (public/chat.js phoneHead, phoneChats, phoneTabs): the same chats as rows, newest first, with tabs at the bottom.
+  const [phoneFind, setPhoneFind] = useState('');
+  const ago = (value: string) => { const minutes = Math.max(0, Math.round((Date.now() - Date.parse(value)) / 60000)); return minutes < 1 ? t('now') : minutes < 60 ? t`${minutes}m` : minutes < 1440 ? t`${Math.round(minutes / 60)}h` : t`${Math.round(minutes / 1440)}d`; };
+  const phoneRow = (type: string, id: string, avatar: React.ReactNode, name: string, sub: string, at: string, badge: number, state = '') => {
+    const words = phoneFind.trim().toLowerCase(), shown = (!words || name.toLowerCase().includes(words)) && (!states.on || state === states.on);
+    return <button key={`${type}:${id}`} type="button" className={`m-row${badge ? ' unread' : ''}`} hidden={!shown} onClick={() => open(type, id)} title={moved(type) ? undefined : CLASSIC_TIP()} data-state={state}>{avatar}<span className="m-text"><span className="m-top"><b>{name}</b>{at ? <time>{ago(at)}</time> : null}</span><span className="m-sub"><span>{sub}</span>{badge ? <span className="m-badge">{badge}</span> : null}</span></span></button>;
+  };
+  const phoneChats = (() => {
+    const last = new Map<string, any>();
+    for (const message of snap.messages || []) if (message.from?.type !== 'system') last.set(message.roomId, message);
+    const rows: { at: string; node: React.ReactNode }[] = [];
+    for (const room of rooms) {
+      const said = last.get(room.id), who = said ? (said.from.type === 'human' ? t('You') : said.from.name || (said.from.id === 'main' ? t('Rex Agent') : specialists.find(agent => agent.id === said.from.id)?.name) || t('Agent')) : '';
+      const working = room.members.some((member: any) => member.state === 'replying' || member.state === 'busy');
+      rows.push({ at: said?.at || room.createdAt || '', node: phoneRow('room', room.id, <WithDot dot={working ? 'working' : ''}><Av name={room.name} image={room.image} roomId={room.id} members={(room.members || []).map((member: any) => member.id || member)} at={room.imageAt || ''} size="sm" agents={specialists} /></WithDot>, room.name,
+        working ? t('Someone is typing…') : said ? `${who}: ${String(said.text || '').replace(/\s+/g, ' ').slice(0, 90)}` : `${room.members.length} ${room.members.length === 1 ? 'agent' : 'agents'}`, said?.at || '', unread(`room:${room.id}`)) });
+    }
+    for (const agent of agents) {
+      const run = runs.find(item => item.id === agent.runId);
+      const node = phoneRow('specialist', agent.id, <WithDot dot={agentDot(agent, stopped(agent))}><Av name={agent.name} agent={agent} size="sm" /></WithDot>, agent.name,
+        [stopped(agent) ? t('Stopped') : agent.status?.label || t('Idle'), agent.projectSlug].filter(Boolean).join(' · '), run?.updatedAt || '', agent.runId ? unread(`run:${agent.runId}`) : 0, stateOf(agent));
+      const clones = specialists.filter(item => item.shadowOf === agent.id);
+      rows.push({ at: run?.updatedAt || agent.updatedAt || agent.createdAt || '', node: clones.length ? <div key={`tree:${agent.id}`} className="cl-tree">{node}<div className="cl-branch" role="group" aria-label={t('Clones')}>{clones.map(clone => <button key={clone.id} type="button" className={`mini${['busy', 'replying', 'waiting'].includes(clone?.status?.state) ? ' on' : ''}`} onClick={() => open('specialist', clone.id)} title={t`${clone.name}, clone`} aria-label={t`${clone.name}, clone`}><Av name={clone.name} agent={clone} size="xs" /></button>)}</div></div> : node });
+    }
+    rows.sort((left, right) => String(right.at).localeCompare(String(left.at)));
+    return <div className="m-chats">
+      {phoneRow('main', '', <WithDot dot={main ? stateTone(main) : ''}><RexCore size="sm" agents={specialists.filter(agent => agent.kind !== 'main').length} /></WithDot>, t('Rex Agent'), main ? stateLabel(main) : t('Your helper for everything'), main?.updatedAt || '', unread('main:'))}
+      {clonesCount ? <div className="cl-stopall"><span>{clonesCount === 1 ? t('1 clone') : t`${clonesCount} clones`}</span><button type="button" className="btn small danger" onClick={() => void stopClones()}>{t('Stop all clones')}</button></div> : null}
+      {agents.length ? <div className="group-new-row"><button type="button" className="group-new" onClick={() => { location.href = classicHref(); }} title={CLASSIC_TIP()}><Raw html={FOLDER} /><span>{t('New group')}</span></button>{groupsCount ? null : <p className="group-what">{t('A group is a folder in your agent list. Put any agents in it; it is not a chat.')}</p>}</div> : null}
+      {rows.map(item => item.node)}
+    </div>;
+  })();
+  const PH = {
+    bell: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>',
+    more: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
+    search: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  };
+  const phoneHead = <div className="m-head"><div className="m-bar"><button type="button" className="m-me" onClick={() => open('person')} title={CLASSIC_TIP()} aria-label={t('About you')}><Raw className="av icon" html={SVG.person} /></button><h2>{t('Chats')}</h2>
+    <button type="button" className="m-round" onClick={() => { location.href = classicHref(); }} title={CLASSIC_TIP()} aria-label={t('Notifications')}><Raw html={PH.bell} />{snap.notices?.unread ? <span className="tb-badge">{snap.notices.unread > 99 ? '99+' : snap.notices.unread}</span> : null}</button>
+    <button type="button" className="m-round" onClick={() => { location.href = classicHref(); }} title={CLASSIC_TIP()} aria-label={t('More')}><Raw html={PH.more} /></button></div>
+    <label className="m-search"><Raw html={PH.search} /><input id="m-search" type="search" placeholder={t('Search')} autoComplete="off" value={phoneFind} onChange={event => setPhoneFind(event.target.value)} /></label>
+    {agents.length > 3 || states.on ? <div className="rail-states" role="group" aria-label={t('Show agents')}>{chip('working', t('Working'))}{chip('waiting', t('Needs you'))}{chip('stopped', t('Stopped'))}</div> : null}</div>;
+  const ic = (d: string) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const phoneTab = (run: () => void, label: string, icon: string, on = false, badge = 0, classic = false) => <button type="button" className={on ? 'on' : ''} onClick={run} title={classic ? CLASSIC_TIP() : undefined}><Raw html={icon} />{badge ? <span className="tb-badge">{badge}</span> : null}<span>{label}</span></button>;
+  const phoneTabs = <nav className="m-tabs" aria-label={t('Sections')}>
+    {phoneTab(() => document.querySelector('.rail-scroll')?.scrollTo({ top: 0, behavior: 'smooth' }), t('Chats'), ic('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'), true)}
+    {phoneTab(() => open('inbox'), t('Needs you'), ic('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>'), false, asks + tgUnread, true)}
+    {phoneTab(() => open('tasks'), t('Tasks'), ic('<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>'))}
+    {phoneTab(() => void go({ to: '/$section', params: { section: 'settings' } }), t('Settings'), ic(SETTINGS_GEAR))}
+  </nav>;
+
   return (
     <>
       <div className="rail-head"><span className="brand"><img className="brand-logo" src="/favicon.svg" alt="" width="26" height="26" /><strong>{t('Rex Desk')}</strong></span><span className="spacer" />
         <button type="button" className="rail-bell tile" onClick={() => { location.href = classicHref(); }} title={`${t('Notifications: what your agents did')}. ${CLASSIC_TIP()}`} aria-label={t('Notifications')}><Raw html={SVG.bell} />{snap.notices?.unread ? <b>{snap.notices.unread > 99 ? '99+' : snap.notices.unread}</b> : null}</button>
-      </div>
-      <div className="rail-scroll">
+      </div>{phoneHead}
+      <div className="rail-scroll">{phoneChats}
         <div className="sec-body top">
           {item('main', '', { avatar: <WithDot dot={main ? stateTone(main) : ''}><RexCore size="sm" agents={specialists.filter(agent => agent.kind !== 'main').length} /></WithDot>, name: t('Rex Agent'), sub: guardStopped(main) ? t('Stopped') : mainLive.state === 'idle' ? t('Asleep') : main ? stateLabel(main) : t('Not started'), badge: unread('main:'), live: mainLive, isStopped: guardStopped(main), active: current === 'main' })}
           <nav className="places" aria-label={t('Places')}>
@@ -204,7 +255,7 @@ export function Rail() {
             {agentList.away.length ? <>{subhead('agents-away', t('On other computers'), agentList.away.length, true)}{folded('agents-away') ? null : <div className="drag-list away" data-list="agents">{agentList.away.map(agent => row('agents', agent, agentRow(agent), false, stateOf(agent)))}</div>}</> : null}
           </> : <p className="rail-empty">{t('No agents yet.')}</p>}
         </>)}
-      </div>
+      </div>{phoneTabs}
       <div className="rail-tools" role="toolbar" aria-label={t('Tools')}>
         <button type="button" className="tool" onClick={() => open('playbooks')} title={tip('playbooks', t('Playbooks: the steps each kind of task goes through'))} aria-label={t('Playbooks')}><Raw className="av sm icon" html={SVG.tasks} /></button>
         <button type="button" className="tool" onClick={() => open('monitor')} title={tip('monitor', t('Memory and what uses it'))} aria-label={t('Memory')}><Raw className="av sm icon" html={SVG.monitor} /></button>

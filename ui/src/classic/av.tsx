@@ -52,3 +52,10 @@ export function RexCore({ size = 'sm', agents = 3 }: { size?: string; agents?: n
 
 export const WithDot = ({ children, dot }: { children: React.ReactNode; dot?: string }) => <span className="avwrap">{children}{dot ? <span className={`sdot ${dot}`} /> : null}</span>;
 export const Raw = ({ html, className, tag = 'span' }: { html: string; className?: string; tag?: 'span' | 'i' }) => tag === 'i' ? <i className={className} dangerouslySetInnerHTML={{ __html: html }} /> : <span className={className} dangerouslySetInnerHTML={{ __html: html }} />;
+
+// The same pictures as HTML, for the classic helpers that take an avatar function (ctx.avatar).
+export function avatarHtml({ name, agent = null, size = '' }: { name: string; agent?: Partial<Agent> | null; size?: string }, faces?: string[]) {
+  const src = agent ? agentPicture(agent, faces) : '';
+  if (src) return `<span class="av av-agent ${size}"><img src="${src}" alt=""></span>`;
+  return `<span class="av av${hashOf(name) % 8} ${size}">${initials(name).replace(/[<>&"]/g, '')}</span>`;
+}

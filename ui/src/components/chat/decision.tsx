@@ -23,7 +23,7 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
   const set = (key: string, value: string) => setValues(current => ({ ...current, [key]: value }));
 
   if (item.kind === 'review' || item.kind === 'file' || item.kind === 'terminal') {
-    return <div className="card ask"><div className="ask-head"><i className="dot waiting" aria-hidden="true" />{t('Needs you')} · {runTitle}</div><div className="md" dangerouslySetInnerHTML={{ __html: markdown(item.title || '') }} /><div className="actions"><a className="btn small primary" href="/?classic=1#/inbox">{t('Open in the classic look')}</a></div></div>;
+    return <div className="qcard"><div className="qtitle">{item.title || ''}</div><div className="row"><a className="btn small primary" href="/?classic=1#/inbox" title={t('Opens in the classic look')}>{t('Open in Needs you')}</a></div></div>;
   }
 
   async function answer(decision: 'accept' | 'decline' | 'always') {
@@ -45,43 +45,42 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
     finally { setSending(false); }
   }
 
+  // The classic card (public/chat.js decisionCard): same markup and classes.
   const fieldView = ({ key, field }: Question) => {
     const options = (field.options || (field.enum || []).map(label => ({ label, description: '' }))).slice(0, 8);
     const value = values[key] || '';
     const picked = value.split(', ').filter(Boolean);
     const pick = (label: string) => set(key, field.multiSelect ? (picked.includes(label) ? picked.filter(item => item !== label) : [...picked, label]).join(', ') : label);
     return (
-      <div className="qfield" key={key}>
-        <span className="qlabel">{field.title || key}</span>
+      <label className="qfield" key={key}>
+        <span>{field.title || key}</span>
+        {options.length && field.type !== 'boolean' ? <div className="sugg" data-multi={field.multiSelect ? 1 : 0}>{options.map((option, index) => <button key={option.label} type="button" className={`sugg-chip${picked.includes(option.label) ? ' on' : ''}`} onClick={() => pick(option.label)}><span className="num">{index + 1}</span><span className="txt"><b>{option.label}</b>{option.description ? <small>{option.description}</small> : null}</span></button>)}<div className="sugg-other">{t('Or type your own answer below')}</div></div> : null}
         {field.type === 'boolean' ? (
-          <div className="seg" role="group">
-            <button type="button" aria-pressed={value === 'true'} onClick={() => set(key, 'true')}>{t('Yes')}</button>
-            <button type="button" aria-pressed={value === 'false'} onClick={() => set(key, 'false')}>{t('No')}</button>
+          <div className="seg">
+            <button type="button" className={value === 'true' ? 'on' : ''} onClick={() => set(key, 'true')}>{t('Yes')}</button>
+            <button type="button" className={value === 'false' ? 'on' : ''} onClick={() => set(key, 'false')}>No</button>
           </div>
         ) : (
-          <>
-            {options.length ? <div className="sugg">{options.map((option, index) => <button key={option.label} type="button" className={`sugg-chip${picked.includes(option.label) ? ' on' : ''}`} aria-pressed={picked.includes(option.label)} onClick={() => pick(option.label)}><span className="num">{index + 1}</span><span><b>{option.label}</b>{option.description ? <small>{option.description}</small> : null}</span></button>)}</div> : null}
-            <input className="input" type={['number', 'integer'].includes(field.type || '') ? 'number' : 'text'} value={options.some(option => picked.includes(option.label)) ? '' : value} placeholder={options.length ? t('Or type your own answer') : t('Type your answer…')} autoComplete="off" onChange={event => set(key, event.target.value)}
-              onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); if (slides && step < questions.length - 1) setStep(step + 1); else void answer('accept'); } }} />
-          </>
+          <input className="qinput" type={['number', 'integer'].includes(field.type || '') ? 'number' : 'text'} value={value} placeholder={t('Type your answer…')} autoComplete="off" onChange={event => set(key, event.target.value)}
+            onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); if (slides && step < questions.length - 1) setStep(step + 1); else void answer('accept'); } }} />
         )}
-      </div>
+      </label>
     );
   };
+  const progress = slides ? <><span className="qcount">{t`Question ${step + 1} of ${questions.length}`}</span><span className="qdots" aria-hidden="true">{questions.map((_, index) => <i key={index} className={index === step ? 'on' : index < step ? 'done' : ''} />)}</span></> : null;
 
   return (
-    <form className="card ask" onSubmit={event => { event.preventDefault(); void answer('accept'); }} aria-busy={sending}>
-      <div className="ask-head"><i className="dot waiting" aria-hidden="true" />{ask ? (slides ? t`Question ${step + 1} of ${questions.length}` : t('Question')) : t('Needs your OK')} · {runTitle}</div>
-      <div className="md" dangerouslySetInnerHTML={{ __html: markdown(String(item.title || '').replace(/mcp__[a-z0-9_]+?__/gi, '')) }} />
-      {detail ? <pre className="ask-detail">{typeof detail === 'string' ? detail : JSON.stringify(detail, null, 2).slice(0, 1500)}</pre> : null}
-      {slides ? fieldView(questions[step]) : questions.map(fieldView)}
-      <div className="actions">
-        {slides && step > 0 ? <button type="button" className="btn small" onClick={() => setStep(step - 1)}>{t('Back')}</button> : null}
-        {slides && step < questions.length - 1
-          ? <button type="button" className="btn small primary" onClick={() => setStep(step + 1)}>{t('Next')}</button>
-          : <button type="submit" className="btn small primary" disabled={sending}>{ask ? (questions.length > 1 ? t('Send answers') : t('Send')) : t('Approve once')}</button>}
+    <form className={`card ask qcard${slides ? ' sliding' : ''}`} onSubmit={event => { event.preventDefault(); void answer('accept'); }} aria-busy={sending} noValidate={slides}>
+      <div className="qhead"><span className="qdot" />{ask ? (slides ? progress : t('Question')) : t('Needs your OK')} · {runTitle}</div>
+      <div className="qtext md" dangerouslySetInnerHTML={{ __html: markdown(String(item.title || '').replace(/mcp__[a-z0-9_]+?__/gi, '')) }} />
+      {detail ? <pre>{typeof detail === 'string' ? detail : JSON.stringify(detail, null, 2).slice(0, 1500)}</pre> : null}
+      {slides ? <div className="qslider">{questions.map((question, index) => <div key={question.key} className={`qslide${index === step ? ' on' : ''}`}>{fieldView(question)}</div>)}</div> : questions.map(fieldView)}
+      <div className="row">
+        {slides ? <><button type="button" className="btn small qback" hidden={!step} onClick={() => setStep(step - 1)}>{t('Back')}</button><button type="button" className="send-btn wide qnext" hidden={step >= questions.length - 1} onClick={() => setStep(step + 1)}>{t('Next')}</button></> : null}
+        <button type="submit" className="send-btn wide qsend" hidden={slides && step < questions.length - 1} disabled={sending}>{ask ? (questions.length > 1 ? t('Send answers') : t('Send')) : t('Approve once')}</button>
         {request.allowAlways ? <button type="button" className="btn small" disabled={sending} onClick={() => void answer('always')}>{t('Always allow for this run')}</button> : null}
-        <button type="button" className="btn small quiet" disabled={sending} onClick={() => void answer('decline')}>{ask ? t('Skip') : t('Decline')}</button>
+        <button type="button" className="btn small" disabled={sending} onClick={() => void answer('decline')}>{ask ? t('Skip') : t('Decline')}</button>
+        {slides ? <small className="qhint">{t('Pick an answer or type one · Enter for next')}</small> : null}
       </div>
     </form>
   );

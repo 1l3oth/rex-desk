@@ -73,7 +73,7 @@ function Files({ text, part }: { text: string; part: 'top' | 'cards' }) {
   return (
     <div className="att-cards">
       {cards.map(file => file.video ? <video key={file.path} className="md-media" src={file.url} controls preload="metadata" aria-label={file.name} />
-        : <button key={file.path} type="button" className="att-card" title={file.path} onClick={() => void openFile(file.path)}><span dangerouslySetInnerHTML={{ __html: FILE_ICON }} /><span className="att-text"><b>{file.name}</b><small>{(file.name.split('.').pop() || '').slice(0, 4).toUpperCase()}</small></span>{chat ? <PinButton chat={chat} kind="file" item={{ url: file.url, path: file.path, name: file.name }} /> : null}</button>)}
+        : <button key={file.path} type="button" className="att-card" title={file.path} onClick={() => void openFile(file.path)}><span dangerouslySetInnerHTML={{ __html: FILE_ICON }} /><span className="att-text"><b>{file.name}</b><small>{(file.name.split('.').pop() || '').slice(0, 4).toUpperCase()}</small></span></button>)}
     </div>
   );
 }
