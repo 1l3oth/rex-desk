@@ -30,7 +30,7 @@ const viewOf = (): { type: string; id: string } => {
 };
 const ui: any = { snap: { ...(queryClient.getQueryData(['state']) || {}) }, events: new Map(), picks: {}, get view() { return viewOf(); } };
 export const live: any = {
-  ui, esc, hhmm, markdown, api: (path: string, options?: any) => api(path, options),
+  ui, esc, hhmm, markdown, initials: (text: string) => (String(text).match(/[\p{L}\p{N}]/gu) || ['?']).slice(0, 2).join('').toUpperCase(), api: (path: string, options?: any) => api(path, options),
   toast: (text: string, bad = false) => useUi.getState().say(text, bad),
   refresh: async () => { await queryClient.refetchQueries({ queryKey: ['state'] }); },
   // A classic module that changed ui.snap itself (a group saved) shows it at once.
@@ -38,7 +38,16 @@ export const live: any = {
   open: (type: string, id = '') => nav.open?.(type, id),
   openSettings: (section = '') => nav.open?.('settings', section),
   avatar: (args: any) => avatarHtml(live, args),
-  // What the classic island reads (public/chat.js ctx).
+  // What the classic modules read from the old page's ctx (public/chat.js).
+  mainRun: () => (ui.snap?.runs || []).find((run: any) => run.role === 'coordinator' && run.main && !run.roomAgent && run.computer === ui.snap?.computer),
+  currentRunId: () => { const view = viewOf(); return (view.type === 'main' ? live.mainRun()?.id : view.type === 'run' ? view.id : '') || ''; },
+  redraw: () => queryClient.setQueryData(['state'], { ...ui.snap }),
+  askMain: async (text: string) => {
+    const run = live.mainRun(), working = ['starting', 'running', 'queued', 'waiting', 'verifying'].includes(run?.state);
+    if (run) await api(`/runs/${run.id}/${working ? 'say' : 'resume'}`, { method: 'POST', data: working ? { text } : { prompt: text } });
+    else await api('/main', { method: 'POST', data: { prompt: text } });
+    nav.open?.('main', ''); await queryClient.refetchQueries({ queryKey: ['state'] });
+  },
   pending: (runId = '') => (ui.snap?.interactions || []).filter((item: any) => item.state === 'pending' && (!runId || item.runId === runId)),
   runById: (id: string) => (ui.snap?.runs || []).find((run: any) => run.id === id),
   draftKey: () => { const view = viewOf(); return `${view.type}:${view.id || ''}`; },

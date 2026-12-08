@@ -24,7 +24,7 @@
   addEventListener('error', event => { if (event.target?.tagName === 'SCRIPT' && event.target.src && retryScript(event.target)) return; reason ||= event.message ? `${event.message}${event.filename ? ` in ${event.filename.replace(location.origin, '')}${event.lineno ? `:${event.lineno}` : ''}` : ''}` : (event.target?.src ? `Could not load ${event.target.src.replace(location.origin, '')}` : ''); }, true);
   const showFailed = () => {
     // The page script started (chat.js marks the screen) and is only waiting for a slow first answer: that is not a broken page.
-    const boot = document.querySelector('#root > .boot, #app > .boot'); if (!boot || boot.querySelector('h2') || boot.dataset.started) return;
+    const boot = document.querySelector('#root > .boot'); if (!boot || boot.querySelector('h2') || boot.dataset.started) return;
     if (retrying) { setTimeout(showFailed, 500); return; }
     boot.classList.add('boot-msg'); boot.innerHTML = MARK + '<h2>' + L('Rex Desk could not open', 'Rex Desk មិនអាចបើកបានទេ') + '</h2><p class="boot-why"></p><p>' + L('A page file may be mid-edit, or the server may be updating.', 'ឯកសារទំព័រប្រហែលជាកំពុងត្រូវបានកែ ឬម៉ាស៊ីនមេកំពុងធ្វើបច្ចុប្បន្នភាព។') + '</p><div class="boot-actions"><button type="button" class="btn primary">' + L('Reload now', 'ផ្ទុកឡើងវិញឥឡូវនេះ') + '</button><span class="boot-count"></span></div>';
     boot.querySelector('.boot-why').textContent = reason || L('The page script did not start.', 'ស្គ្រីបទំព័រមិនបានចាប់ផ្ដើមទេ។');
@@ -32,7 +32,7 @@
     // Reload only when it can help; reloading into a stopped server leaves an error page that never retries.
     const count = boot.querySelector('.boot-count'), why = boot.querySelector('.boot-why');
     let left = 10;
-    const gone = () => document.querySelector('#root > .boot, #app > .boot') !== boot || boot.dataset.started;
+    const gone = () => document.querySelector('#root > .boot') !== boot || boot.dataset.started;
     const waitRetry = () => { count.textContent = L('Trying the page file again…', 'កំពុងសាកល្បងឯកសារទំព័រម្ដងទៀត…'); setTimeout(tick, 500); };
     const tick = async () => {
       if (gone()) return;
@@ -51,7 +51,7 @@
   };
   setTimeout(showFailed, 8000);
   const stageTimer = setInterval(async () => {
-    const label = document.querySelector('#app > .boot:not(.boot-failed) span'); if (!label) { clearInterval(stageTimer); return; }
+    const label = document.querySelector('#root > .boot:not(.boot-failed) span'); if (!label) { clearInterval(stageTimer); return; }
     try { const boot = await (await fetch('/api/boot', { cache: 'no-store' })).json(); if (boot.stage) label.textContent = `${boot.stage}…`; } catch { /* the server is still starting */ }
   }, 800);
   // Do not follow the relay's sign-in redirect: it fails like a stopped server and kept signed-out phones on "server stopped".
@@ -71,14 +71,14 @@
   };
   setInterval(async () => {
     // The first load failed (server restarting for an update): reload once it answers.
-    if (document.querySelector('#app > .boot-failed[data-retrying]')) return;
-    if (document.querySelector('#app > .boot-failed')) {
+    if (document.querySelector('#root > .boot-failed[data-retrying]')) return;
+    if (document.querySelector('#root > .boot-failed')) {
       // At most 5 tries in a row, so a server that answers but cannot open the page does not reload it forever.
       let tries = 0; try { tries = Number(sessionStorage.getItem('rex-boot-retries')) || 0; } catch {}
       if (tries < 5 && await deskState() !== 'down') { try { sessionStorage.setItem('rex-boot-retries', String(tries + 1)); } catch {} location.reload(); }
       return;
     }
-    if (document.querySelector('#root > .boot, #app > .boot')) return;
+    if (document.querySelector('#root > .boot')) return;
     try { sessionStorage.removeItem('rex-boot-retries'); } catch {}
     const state = await deskState();
     if (state === 'up') { misses = 0; if (cover) location.reload(); return; }

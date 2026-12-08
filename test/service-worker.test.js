@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import vm from 'node:vm';
 import { createApp } from '../src/server.js';
 import { temporary } from './helpers.js';
@@ -16,7 +17,8 @@ test('the phone service worker is served with the build written in and caches on
     assert.ok(!body.includes('__REX_PRECACHE__'), 'the precache list is filled in');
     assert.match(body, /rexdesk-app-/, 'the cache is named after the build');
     assert.match(body, /"\/chat\.css"/);
-    assert.match(body, /"\/chat\.js"/);
+    assert.match(body, /"\/rex-core\.js"/);
+    if (existsSync(new URL('../public/app/index.html', import.meta.url))) assert.match(body, /"\/app\/assets\/[^"]+\.js"/, 'the React app files are saved too');
     assert.ok(!body.includes('"/chat.html"'), 'pages are not precached');
     assert.match(body, /request\.mode === 'navigate'/);
     assert.match(body, /APP_FILES\.has\(url\.pathname\)/, 'only files on the list are ever saved');
@@ -47,15 +49,15 @@ test('the phone worker keeps only listed app files, never a redirect, and gives 
   let version = 'one';
   const world = workerWorld(source, url => url.pathname === '/chat.css' ? answer('signin page', { redirected: true }) : url.pathname === '/' ? answer('<html>', { build }) : answer(`${url.pathname} ${version}`));
   await world.install();
-  assert.ok(world.store.has('/chat.js'), 'an app file is saved at install');
+  assert.ok(world.store.has('/rex-core.js'), 'an app file is saved at install');
   assert.ok(!world.store.has('/chat.css'), 'a redirect is never saved in place of the file');
   // An image of an agent's chat ends in .png but is not an app file: the worker leaves it alone.
   assert.equal(world.event(asset('/artifacts/run-1/shot.png', 'page-1')), null);
   await world.event({ request: { method: 'GET', mode: 'navigate', url: 'http://desk.test/' }, resultingClientId: 'page-1' });
   version = 'two';
-  assert.equal((await world.event(asset('/chat.js', 'page-1'))).body, '/chat.js one');
+  assert.equal((await world.event(asset('/rex-core.js', 'page-1'))).body, '/rex-core.js one');
   const next = workerWorld(source, url => url.pathname === '/' ? answer('<html>', { build: 'next-build' }) : answer(`${url.pathname} ${version}`));
   await next.install(); version = 'three';
   await next.event({ request: { method: 'GET', mode: 'navigate', url: 'http://desk.test/' }, resultingClientId: 'page-2' });
-  assert.equal(next.event(asset('/chat.js', 'page-2')), null, 'not answered from the saved copy');
+  assert.equal(next.event(asset('/rex-core.js', 'page-2')), null, 'not answered from the saved copy');
 });

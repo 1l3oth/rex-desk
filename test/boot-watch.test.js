@@ -9,7 +9,7 @@ function run(boot = null) {
   const sandbox = {
     localStorage: { getItem: () => null }, navigator: { language: 'en' }, location: { origin: 'http://rex.test', href: 'http://rex.test/', reload: () => { reloads.count++; } },
     sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop }, fetch: async () => ({ ok: true, json: async () => ({}) }),
-    document: { querySelector: selector => (selector === '#app > .boot' ? boot : null), createElement: () => ({}), head: { append: el => added.push(el) }, body: { append: noop } },
+    document: { querySelector: selector => (selector === '#root > .boot' ? boot : null), createElement: () => ({}), head: { append: el => added.push(el) }, body: { append: noop } },
     addEventListener: (name, fn) => { handlers[name] = fn; },
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, setInterval: () => 0, clearInterval: noop, URL,
   };
