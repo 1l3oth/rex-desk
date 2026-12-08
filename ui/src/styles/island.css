@@ -201,3 +201,13 @@
 
 /* The title bar holds the chat's name and buttons, so the island hangs just under it, never over them. */
 .island-dock:not(.isl-camera):not(.isl-notch) { top: calc(var(--topbar) + env(safe-area-inset-top)); padding-top: 6px; }
+/* On a wide window the pill sits inside the title bar row, between the chat's name and its buttons. */
+@media (min-width: 1100px) {
+  .island-dock:not(.isl-camera):not(.isl-notch) { top: 0; height: var(--topbar); align-items: center; padding-top: 0; }
+  :root[style*='--head-right'] .island-dock:not(.isl-camera):not(.isl-notch) { justify-content: flex-end; padding-right: var(--head-right); }
+  :root[style*='--head-right'] .island-dock .island.open { align-self: flex-start; margin-top: 6px; }
+  .island-dock:not(.isl-camera):not(.isl-notch) .isl-pill { min-height: 32px; padding: 3px var(--space-3) 3px 4px; }
+  .island-dock:not(.isl-camera):not(.isl-notch) .isl-pill .avatar { width: 24px; height: 24px; }
+}
+/* On a narrower window it hangs under the title bar, and the chat starts below it. */
+@media (max-width: 1099px) { :root:has(.island-dock .isl-pill) .feed-inner { padding-top: 60px; } }

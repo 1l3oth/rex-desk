@@ -152,6 +152,14 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   // The agent's name and buttons sit in the window's title bar, one row like a desktop chat app.
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => { setSlot(document.getElementById('top-slot')); }, []);
+  // The "needs you" pill sits in the title bar just left of these buttons, so it never covers the name or the chat.
+  useLayoutEffect(() => {
+    const actions = slot?.querySelector('.chat-actions'); if (!actions) return;
+    const place = () => document.documentElement.style.setProperty('--head-right', `${Math.round(window.innerWidth - actions.getBoundingClientRect().left + 12)}px`);
+    place();
+    const watch = new ResizeObserver(place); watch.observe(actions); window.addEventListener('resize', place);
+    return () => { watch.disconnect(); window.removeEventListener('resize', place); document.documentElement.style.removeProperty('--head-right'); };
+  }, [slot]);
   const head = (
       <header className="chat-head">
         <Avatar agent={agent || { name }} />

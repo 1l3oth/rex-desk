@@ -20,12 +20,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 // The sections of the app. A section not ported yet opens its page in the classic look.
-export const SECTIONS: { to: string; icon: IconName; label: () => string; phone?: boolean }[] = [
+export const SECTIONS: { to: string; icon: IconName; label: () => string; short?: () => string; phone?: boolean }[] = [
   { to: '/', icon: 'desk', label: () => t('Desk'), phone: true },
   { to: '/chat', icon: 'chat', label: () => t('Chat'), phone: true },
   { to: '/agents', icon: 'agents', label: () => t('Agents') },
   { to: '/tasks', icon: 'tasks', label: () => t('Tasks'), phone: true },
-  { to: '/rooms', icon: 'rooms', label: () => t('Group chats'), phone: true },
+  { to: '/rooms', icon: 'rooms', label: () => t('Group chats'), short: () => t('Groups'), phone: true },
   { to: '/market', icon: 'market', label: () => t('Market') },
   { to: '/files', icon: 'files', label: () => t('Files') },
   { to: '/settings', icon: 'settings', label: () => t('Settings'), phone: true },
@@ -51,7 +51,7 @@ function SignedIn({ path, children }: { path: string; children?: React.ReactNode
     <div className={`shell${listed(path) ? ' with-list' : ''}`}>
       <nav className="rail" aria-label={t('Pages')}>
         <Link to="/" className="rail-brand" title="Rex Desk" aria-label="Rex Desk"><Mark /></Link>
-        {SECTIONS.map(item => <Link key={item.to} to={item.to} className="rail-btn" activeOptions={{ exact: item.to === '/' }} title={item.label()} aria-label={item.label()}><Icon name={item.icon} /><span>{item.label()}</span></Link>)}
+        {SECTIONS.map(item => <Link key={item.to} to={item.to} className="rail-btn" activeOptions={{ exact: item.to === '/' }} title={item.label()} aria-label={item.label()}><Icon name={item.icon} /><span>{(item.short || item.label)()}</span></Link>)}
         <span className="rail-gap" />
         <button type="button" className="rail-btn" onClick={() => setLanguage(language() === 'km' ? 'en' : 'km')} title={language() === 'km' ? 'English' : 'ខ្មែរ'}><b className="rail-lang">{language() === 'km' ? 'EN' : 'ខ្មែរ'}</b></button>
         <a className="rail-btn" href="/?classic=1" title={t('Opens in the classic look')} aria-label={t('Classic look')}><b className="rail-lang">↗</b><span>{t('Classic')}</span></a>

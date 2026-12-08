@@ -3286,5 +3286,8 @@
  "Find an agent, chat or task (Ctrl K)": "រកភ្នាក់ងារ ការជជែក ឬកិច្ចការ (Ctrl K)",
  "Search chats": "ស្វែងរកការជជែក",
  "Copies working on their own tasks": "ច្បាប់ចម្លងកំពុងធ្វើកិច្ចការរបស់ខ្លួន",
- "Classic": "បែបចាស់"
+ "Classic": "បែបចាស់",
+ "1 copy working": "ច្បាប់ចម្លង 1 កំពុងធ្វើការ",
+ "{0} copies working": "ច្បាប់ចម្លង {0} កំពុងធ្វើការ",
+ "Groups": "ក្រុម"
 }

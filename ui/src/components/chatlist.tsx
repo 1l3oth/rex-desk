@@ -21,7 +21,7 @@ const ago = (at?: string) => {
 };
 const oneLine = (text?: string) => String(text || '').replace(/\s+/g, ' ').trim().slice(0, 90);
 
-type Row = { key: string; at: string; name: string; sub: string; typing: boolean; unread: number; agent: Pick<Agent, 'name' | 'avatar'> & { id?: string }; dot: string; link?: ReturnType<typeof agentLink>; href?: string; runId?: string; copies: number };
+type Row = { needs?: boolean; key: string; at: string; name: string; sub: string; typing: boolean; unread: number; agent: Pick<Agent, 'name' | 'avatar'> & { id?: string }; dot: string; link?: ReturnType<typeof agentLink>; href?: string; runId?: string; copies: number };
 
 export function ChatList() {
   const { data: snap } = useSnapshot();
@@ -35,14 +35,14 @@ export function ChatList() {
     const mainRun = (snap?.runs || []).find(run => run.main);
     const main: Row = {
       key: 'main', at: mainRun?.updatedAt || '', name: mainAgent?.name || t('Rex Agent'), sub: mainAgent?.status?.label ? t(mainAgent.status.label) : t('Your helper for everything'),
-      typing: ['replying', 'busy'].includes(mainAgent?.status?.state || ''), unread: unread('main:'), agent: mainAgent || { name: t('Rex Agent') }, dot: presence(mainAgent?.status?.state), link: { to: '/chat' as const }, runId: mainRun?.id, copies: 0,
+      typing: ['replying', 'busy'].includes(mainAgent?.status?.state || ''), needs: mainAgent?.status?.state === 'waiting', unread: unread('main:'), agent: mainAgent || { name: t('Rex Agent') }, dot: presence(mainAgent?.status?.state), link: { to: '/chat' as const }, runId: mainRun?.id, copies: 0,
     };
     const rows: Row[] = all.filter(agent => agent.kind !== 'main' && !agent.shadowOf).map(agent => {
       const run = agent.runId ? runs.get(agent.runId) : undefined, state = agent.status?.state || '';
       return {
         key: `a:${agent.id}`, at: run?.updatedAt || agent.updatedAt || '', name: agent.name,
         sub: state === 'replying' ? t('Typing…') : [agent.status?.label ? t(agent.status.label) : t('Idle'), agent.projectSlug].filter(Boolean).join(' · '),
-        typing: state === 'replying', unread: agent.runId ? unread(`run:${agent.runId}`) : 0, agent, dot: presence(state), link: agentLink(agent), runId: agent.runId,
+        typing: state === 'replying', needs: state === 'waiting', unread: agent.runId ? unread(`run:${agent.runId}`) : 0, agent, dot: presence(state), link: agentLink(agent), runId: agent.runId,
         copies: all.filter(clone => clone.shadowOf === agent.id).length,
       };
     });
@@ -92,12 +92,12 @@ function ChatRow({ row, on, pinned = false }: { row: Row; on: boolean; pinned?: 
     <>
       <Avatar agent={row.agent} state={row.dot} />
       <span className="chat-row-text">
-        <span className="chat-row-top"><b>{row.name}</b>{row.href ? <span className="classic-mark" aria-hidden="true">↗</span> : null}<time>{ago(row.at)}</time></span>
-        <span className="chat-row-sub"><span className={row.typing ? 'typing' : ''}>{row.sub}</span>{row.copies ? <span className="copies" title={t('Copies working on their own tasks')}>+{row.copies}</span> : null}{row.unread ? <span className="unread">{row.unread > 99 ? '99+' : row.unread}</span> : null}</span>
+        <span className="chat-row-top"><b>{row.name}</b>{row.href ? <span className="classic-mark" aria-hidden="true">↗</span> : null}{pinned ? <span className="pin-mark" title={t('Pinned')} aria-label={t('Pinned')}><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 4h6l-1 6 3 3H7l3-3z" /><path d="M12 13v7" /></svg></span> : null}<time>{ago(row.at)}</time></span>
+        <span className="chat-row-sub"><span className={row.typing ? 'typing' : ''}>{row.sub}</span>{row.copies ? <span className="copies" title={t('Copies working on their own tasks')}>{row.copies === 1 ? t('1 copy working') : t`${row.copies} copies working`}</span> : null}{row.unread ? <span className="unread">{row.unread > 99 ? '99+' : row.unread}</span> : null}</span>
       </span>
     </>
   );
-  const cls = `chat-row${pinned ? ' pinned' : ''}${on ? ' on' : ''}${row.unread ? ' has-unread' : ''}`;
+  const cls = `chat-row${pinned ? ' pinned' : ''}${on ? ' on' : ''}${row.unread ? ' has-unread' : ''}${row.needs ? ' needs' : ''}`;
   return row.href
     ? <a className={cls} href={row.href} title={t('Opens in the classic look')}>{inner}</a>
     : <Link className={cls} {...row.link!} aria-current={on ? 'page' : undefined}>{inner}</Link>;
