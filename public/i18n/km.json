@@ -129,7 +129,6 @@
  "{0} h ago": "{0} ម៉ោងមុន",
  "{0} has a new avatar.": "{0} មានរូបតំណាងថ្មី។",
  "{0} has changes that are not saved. Close it anyway?": "{0} មានការផ្លាស់ប្ដូរដែលមិនទាន់បានរក្សាទុក។ បិទវាយ៉ាងណាក៏ដោយឬ?",
- "{0} If you forget your password, Rex Desk cannot get it back.": "{0} ប្រសិនបើអ្នកភ្លេចពាក្យសម្ងាត់ Rex Desk មិនអាចយកវាមកវិញបានទេ។",
  "{0} in use · {1} removed": "{0} កំពុងប្រើ · {1} បានដកចេញ",
  "{0} is backed up again. Uploading it now.": "{0} ត្រូវបានបម្រុងទុកម្ដងទៀត។ កំពុងផ្ទុកវាឡើងឥឡូវនេះ។",
  "{0} is checking its tasks.": "{0} កំពុងពិនិត្យកិច្ចការរបស់វា។",
@@ -364,7 +363,6 @@
  "Both": "ទាំងពីរ",
  "Bottom right, for chats you are not looking at.": "ខាងស្ដាំក្រោម សម្រាប់ការជជែកដែលអ្នកមិនកំពុងមើល។",
  "Branch names start with": "ឈ្មោះ branch ចាប់ផ្ដើមដោយ",
- "Bring back from backup": "ស្ដារពីការបម្រុងទុក",
  "Bring back my desk": "ស្ដារ Desk របស់ខ្ញុំ",
  "Bring in": "នាំចូល",
  "Brings one goal's tasks into Tasks. For your goals, notes and knowledge in every agent, use the Orbit account sign-in instead. One Orbit goal per connection. In Orbit open the goal, then Settings → API → Generate Project Key, and paste the key (it starts with dgm_).": "នាំចូលកិច្ចការរបស់គោលដៅមួយទៅក្នុងកិច្ចការ។ សម្រាប់គោលដៅ កំណត់ចំណាំ និងចំណេះដឹងរបស់អ្នកក្នុងភ្នាក់ងារនីមួយៗ សូមប្រើការចូលគណនី Orbit ជំនួស។ គោលដៅ Orbit មួយក្នុងមួយការតភ្ជាប់។ ក្នុង Orbit បើកគោលដៅ រួចការកំណត់ → API → Generate Project Key ហើយដាក់សោ (វាចាប់ផ្ដើមដោយ dgm_)។",
@@ -1233,7 +1231,6 @@
  "Recording is too long.": "ការថតវែងពេក។",
  "Reddit": "Reddit",
  "Refresh": "ផ្ទុកឡើងវិញ",
- "Reinstalled Rex Desk, or your chats are gone? {0} brings back your agents, chats, pictures and settings.": "បានដំឡើង Rex Desk ឡើងវិញ ឬការជជែករបស់អ្នកបាត់ហើយឬ? {0} ស្ដារភ្នាក់ងារ ការជជែក រូបភាព និងការកំណត់របស់អ្នកមកវិញ។",
  "Remind me later": "រំលឹកខ្ញុំពេលក្រោយ",
  "Remove": "ដកចេញ",
  "Remove {0}": "ដក {0} ចេញ",
@@ -1580,7 +1577,6 @@
  "The editor did not load.": "កម្មវិធីកែសម្រួលមិនបានផ្ទុកទេ។",
  "The email or password is wrong.": "អ៊ីមែល ឬពាក្យសម្ងាត់មិនត្រឹមត្រូវទេ។",
  "The file is larger than 500 MB. Open it in the tracker instead.": "ឯកសារធំជាង 500 MB។ បើកវាក្នុងកម្មវិធីកិច្ចការជំនួស។",
- "The first account on this computer becomes its owner.": "គណនីដំបូងលើកុំព្យូទ័រនេះនឹងក្លាយជាម្ចាស់របស់វា។",
  "The first agent": "ភ្នាក់ងារទីមួយ",
  "The GitHub CLI (gh) is not installed on this computer.": "GitHub CLI (gh) មិនត្រូវបានដំឡើងលើកុំព្យូទ័រនេះទេ។",
  "The graph could not load: {0}": "ក្រាហ្វមិនអាចផ្ទុកបានទេ: {0}",
@@ -1841,7 +1837,6 @@
  "You can also ask Rex Agent: \"what is using my memory?\" or \"free some memory\". It asks you before ending anything opened outside Rex Desk.": "អ្នកក៏អាចសួរ Rex Agent: \"តើអ្វីកំពុងប្រើអង្គចងចាំរបស់ខ្ញុំ?\" ឬ \"ដោះលែងអង្គចងចាំខ្លះ\"។ វានឹងសួរអ្នកមុននឹងបញ្ចប់អ្វីដែលបានបើកនៅក្រៅ Rex Desk។",
  "You can skip this and ask Rex Agent to add one later.": "អ្នកអាចរំលងរឿងនេះ ហើយសុំ Rex Agent បន្ថែមមួយនៅពេលក្រោយ។",
  "You, your agents and your second brain": "អ្នក ភ្នាក់ងាររបស់អ្នក និងខួរក្បាលទីពីររបស់អ្នក",
- "Your account gets its own desk: tasks, keys and history stay apart from other accounts on this computer.": "គណនីរបស់អ្នកមាន Desk ផ្ទាល់ខ្លួន: កិច្ចការ សោ និងប្រវត្តិនៅដាច់ពីគណនីផ្សេងៗលើកុំព្យូទ័រនេះ។",
  "Your age": "អាយុរបស់អ្នក",
  "Your agents don't know your second brain yet.": "ភ្នាក់ងាររបស់អ្នកមិនទាន់ស្គាល់ខួរក្បាលទីពីររបស់អ្នកទេ។",
  "Your agents need an AI to think with. Pick one you already pay for, or the free one. You can add more later in Settings.": "ភ្នាក់ងាររបស់អ្នកត្រូវការ AI សម្រាប់គិត។ ជ្រើសរើសមួយដែលអ្នកបានបង់ប្រាក់រួចហើយ ឬមួយដែលឥតគិតថ្លៃ។ អ្នកអាចបន្ថែមទៀតនៅពេលក្រោយក្នុងការកំណត់។",
@@ -3273,5 +3268,6 @@
  "A clone working on its own task": "ក្លូនមួយកំពុងធ្វើកិច្ចការរបស់ខ្លួន",
  "Tasks: {0} being worked on": "កិច្ចការ៖ {0} កំពុងធ្វើ",
  "Set up Telegram": "រៀបចំ Telegram",
- "From backup": "ពីការបម្រុងទុក"
+ "From backup": "ពីការបម្រុងទុក",
+ "If you forget your password, Rex Desk cannot get it back.": "ប្រសិនបើអ្នកភ្លេចពាក្យសម្ងាត់ Rex Desk មិនអាចយកវាមកវិញបានទេ។"
 }
