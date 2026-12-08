@@ -125,6 +125,13 @@ const pathOfUrl = (url?: string) => { const found = /[?&]path=([^&]+)/.exec(url 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 // Scrolls to the message holding a pin; loadOlder(step) may fetch earlier messages and say whether more arrived.
+// The pin buttons drawn as classic markup (data-action="pin-add", "pin-remove", "pin-show"), clicked anywhere in a side panel.
+export async function pinClick(action: string, target: HTMLElement, loadOlder?: (step: number) => Promise<boolean>) {
+  const data = target.dataset;
+  if (action === 'pin-add') { press(target); return addPin({ chat: data.pinChat!, kind: data.pinKind as Pin['kind'], url: data.pinUrl, path: data.pinPath, name: data.pinName, from: data.pinFrom, at: data.pinAt, video: data.pinVideo === '1' }, target.getBoundingClientRect()); }
+  if (action === 'pin-remove') { press(target); return removePin(data.pinId!); }
+  if (action === 'pin-show') { const pin = (queryClient.getQueryData<Snapshot & { pins?: Pin[] }>(['state'])?.pins || []).find(item => item.id === data.pinId); return showInChat(pin || ({ id: '', chat: '', kind: 'file', url: data.pinTarget } as Pin), loadOlder); }
+}
 async function showInChat(pin: Pin, loadOlder?: (step: number) => Promise<boolean>) {
   const say = useUi.getState().say;
   // A file attached with + shows as its plain path in the message, so the path is looked for in the text too.

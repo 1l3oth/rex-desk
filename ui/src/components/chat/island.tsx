@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { stepText } from '../../../../public/chat-playbook.js';
+import { stepText } from '../../lib/steps';
 import { api } from '../../lib/api';
 import type { Interaction } from '../../lib/chat';
 import { queryClient, useSnapshot } from '../../lib/query';

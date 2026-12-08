@@ -2,7 +2,6 @@ import DOMPurify from 'dompurify';
 import { esc } from '../../../../public/html.js';
 import { markdown as classicMarkdown } from '../../../../public/chat-markdown.js';
 import { pickAgentsDialog } from '../../../../public/chat-pick-agents.js';
-import { wireWorktrees } from '../../../../public/chat-worktrees.js';
 import { api } from '../../lib/api';
 import { hhmm, tokenText, type ChatEvent } from '../../lib/chat';
 import { t, locale } from '../../lib/i18n';
@@ -41,7 +40,6 @@ export const ctx: any = {
   markdown: (text: string) => roomMarkdown(text, { mentions: [], tasks: {} }),
   render: () => {},
 };
-wireWorktrees(ctx);
 
 export function runIdsOf(snap: Snapshot, room: AnyRoom, only?: AnyMessage) {
   const ids: string[] = [];
