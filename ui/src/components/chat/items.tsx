@@ -46,7 +46,7 @@ export function Bubble({ mine = false, name, time, html, voice = false, children
       <div className="avatar">{initials(name)}</div>
       <div className="bubble">
         <div className="who"><strong>{name}</strong><span>{time}{voice ? <> <span aria-label={t('Sent by voice')}>{MIC}</span></> : null}</span></div>
-        <div className="md">{html ? <span className="md-in">{html}</span> : null}{children}</div>
+        <div className="md">{html ? <span className="md-in" dangerouslySetInnerHTML={{ __html: html }} /> : null}{children}</div>
         {mine ? null : <div className="msg-acts">{text !== undefined ? <><SpeakButton text={text} /><CopyButton /></> : null}</div>}
       </div>
     </div>

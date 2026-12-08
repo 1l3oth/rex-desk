@@ -1,19 +1,18 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { LanguagePick } from '../components/language-pick';
 import { useEffect, useRef, useState } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
 import { t } from '../lib/i18n';
-import { languagePicker } from '../../../public/i18n.js';
 import { Picker } from '../components/picker';
 import { WinBar } from './__root';
 
 export const Route = createFileRoute('/signin')({ component: SignIn });
 
 // The sign-in page: the same box, tabs, Google and GitHub buttons and 3D scene as the classic sign-in page.
-const Html = ({ html, className }: { html: string; className?: string }) => <span className={className} dangerouslySetInnerHTML={{ __html: html }} />;
 const ICON = {
-  mail: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
-  google: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2z"/><path fill="#EA4335" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10C7.2 7.7 9.4 6 12 6z"/></svg>',
-  github: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.4-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.6.3-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5a3.9 3.9 0 0 1 1-2.7c-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7a3.9 3.9 0 0 1 1 2.7c0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg>',
+  mail: <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>,
+  google: <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z" /><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z" /><path fill="#FBBC05" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2z" /><path fill="#EA4335" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10C7.2 7.7 9.4 6 12 6z" /></svg>,
+  github: <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.4-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.6.3-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5a3.9 3.9 0 0 1 1-2.7c-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7a3.9 3.9 0 0 1 1 2.7c0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2z" /></svg>,
 };
 
 async function post(path: string, data: unknown) {
@@ -103,7 +102,7 @@ function SignIn() {
   const ErrorLine = () => <p className="si-error" role="alert">{s.error}</p>;
   const head = (id: string) => <>
     <div className="si-brand"><img src="/favicon.svg" alt="" width="28" height="28" /><h1 id={id}>{t('Rex Desk')}</h1></div>
-    <div className="si-lang" dangerouslySetInnerHTML={{ __html: languagePicker(t('Language')) }} />
+    <div className="si-lang"><LanguagePick label={t('Language')} /></div>
     {phoneNote ? <p className="si-note warn" role="status">{phoneNote}</p> : null}
   </>;
   const known = (auth.workspaces || []).filter((item: any) => item.claimed), unclaimed = (auth.workspaces || []).find((item: any) => !item.claimed);
@@ -119,7 +118,7 @@ function SignIn() {
           <button type="button" className="btn si-submit" onClick={() => set({ offline: false, error: '' })}>{t('Try the Rex Desk sign-in again')}</button><ErrorLine /></form></>;
     } else if (!account) {
       const waiting = s.account === 'waiting', occupied = auth.occupied && !s.switching;
-      const way = (provider: string, icon: string, label: string, primary = false) => <button type="button" className={`btn${primary ? ' primary' : ''} si-way`} data-account data-provider={provider} onClick={() => startAccount(provider)}><Html html={icon} />{label}</button>;
+      const way = (provider: string, icon: React.ReactNode, label: string, primary = false) => <button type="button" className={`btn${primary ? ' primary' : ''} si-way`} data-account data-provider={provider} onClick={() => startAccount(provider)}><span>{icon}</span>{label}</button>;
       const note = occupied ? <p className="si-note">{t`${auth.occupied} is signed in on this computer.`}</p>
         : s.switching ? <p className="si-note warn">{t('Switching accounts will close the current desk and stop its working agents.')}</p>
         : <p className="si-note">{t('A new window will open to finish signing in.')}</p>;

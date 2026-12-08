@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { LanguagePick } from '../components/language-pick';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { create } from 'zustand';
 import { api } from '../lib/api';
-import { t, languagePicker } from '../../../public/i18n.js';
+import { t } from '../../../public/i18n.js';
 import { askConfirm } from '../../../public/confirm.js';
 import { SOCIAL } from '../../../public/social-icons.js';
 import { useSnapshot } from '../lib/query';
@@ -18,42 +19,42 @@ const useTour = create<{ open: Open; finished: boolean; set: (open: Open, finish
 }));
 export const startTour = () => useTour.getState().set('tour');
 
-const svg = (body: string, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const svg = (body: React.ReactNode, size = 18) => <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{body}</svg>;
 const ROWS: [string, string, string, string][] = [
   ['data', t('Rex Desk data'), t('Chats, tasks, settings and saved keys.'), 'restart'],
   ['memory', t('AI memory'), t('What agents know about you and your projects. Every agent and every account on this computer reads it, so it stays in your home folder.'), 'fixed'],
   ['files', t('Files from agents'), t('Screenshots, recordings and files you attach.'), 'now'],
 ];
-const ICONS: Record<string, string> = {
-  data: svg('<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v6.5c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V5.5"/><path d="M4.5 12v6.5c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V12"/>'),
-  memory: svg('<path d="M12 6.5c-1.6-1.3-4-2-7.5-2v13c3.5 0 5.9.7 7.5 2 1.6-1.3 4-2 7.5-2v-13c-3.5 0-5.9.7-7.5 2Z"/><path d="M12 6.5v13"/>'),
-  files: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.7"/><path d="m20.5 16-4.5-4.5-8.5 8"/>'),
+const ICONS: Record<string, React.ReactNode> = {
+  data: svg(<><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8" /><path d="M4.5 5.5v6.5c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V5.5" /><path d="M4.5 12v6.5c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V12" /></>),
+  memory: svg(<><path d="M12 6.5c-1.6-1.3-4-2-7.5-2v13c3.5 0 5.9.7 7.5 2 1.6-1.3 4-2 7.5-2v-13c-3.5 0-5.9.7-7.5 2Z" /><path d="M12 6.5v13" /></>),
+  files: svg(<><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><circle cx="9" cy="10" r="1.7" /><path d="m20.5 16-4.5-4.5-8.5 8" /></>),
 };
-const FOLDER = svg('<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/>', 14);
+const FOLDER = svg(<><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z" /></>, 14);
 const PathText = ({ value }: { value: string }) => <>{String(value || '').split(/(?<=[\\/])/).map((part, index) => <span key={index}>{part}<wbr /></span>)}</>;
-const Html = ({ html, className }: { html: string; className?: string }) => <span className={className} dangerouslySetInnerHTML={{ __html: html }} />;
 
 const STEPS_TOUR = ['welcome', 'about', 'ai', 'folders', 'project', 'done'];
 const STEPS_FIRST = ['welcome', 'about', 'connect'];
 const AGES = [['Under 18', t('Under 18')], ['18 to 24', t('18 to 24')], ['25 to 34', t('25 to 34')], ['35 to 44', t('35 to 44')], ['45 to 54', t('45 to 54')], ['55 or older', t('55 or older')], ['Prefer not to say', t('Prefer not to say')]];
 const HEARD = ['tiktok', 'youtube', 'facebook', 'instagram', 'x', 'linkedin', 'reddit', 'github', 'telegram', 'discord', 'threads', 'friend', 'search', 'other'];
-const OTHER_ICON: Record<string, string> = {
-  friend: '<path d="M8 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20a6 6 0 0 1 12 0M16.5 11a3 3 0 1 0 0-6M18 20a5 5 0 0 0-3-4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-  search: '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4.8-4.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-  other: '<circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/>',
+const OTHER_ICON: Record<string, React.ReactNode> = {
+  friend: <><path d="M8 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20a6 6 0 0 1 12 0M16.5 11a3 3 0 1 0 0-6M18 20a5 5 0 0 0-3-4.6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></>,
+  search: <><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" strokeWidth="2" /><path d="m20 20-4.8-4.8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></>,
+  other: <><circle cx="5" cy="12" r="1.8" fill="currentColor" /><circle cx="12" cy="12" r="1.8" fill="currentColor" /><circle cx="19" cy="12" r="1.8" fill="currentColor" /></>,
 };
 const HEARD_NAME: Record<string, string> = { friend: t('A friend or colleague'), search: t('A search engine'), other: t('Somewhere else') };
-const PICTURES: Record<string, string> = {
-  welcome: '<rect x="14" y="14" width="92" height="52" rx="8" class="tp-line"/><circle cx="38" cy="40" r="10" class="tp-fill"/><path d="M58 34h34M58 46h22" class="tp-line"/>',
-  ai: '<circle cx="40" cy="40" r="16" class="tp-fill"/><path d="M62 40h20M74 32l8 8-8 8" class="tp-line"/><rect x="86" y="26" width="22" height="28" rx="5" class="tp-line"/>',
-  folders: '<path d="M14 26a5 5 0 0 1 5-5h18l6 6h40a5 5 0 0 1 5 5v30a5 5 0 0 1-5 5H19a5 5 0 0 1-5-5z" class="tp-line"/><rect x="30" y="38" width="16" height="16" rx="3" class="tp-fill"/><rect x="52" y="38" width="16" height="16" rx="3" class="tp-line"/><rect x="74" y="38" width="16" height="16" rx="3" class="tp-line"/>',
-  project: '<rect x="18" y="16" width="84" height="48" rx="6" class="tp-line"/><path d="M32 32l-8 8 8 8M88 32l8 8-8 8M66 28l-12 24" class="tp-line"/>',
-  done: '<circle cx="60" cy="40" r="24" class="tp-fill"/><path d="M48 40l8 8 16-16" class="tp-check"/>',
+const PICTURES: Record<string, React.ReactNode> = {
+  welcome: <><rect x="14" y="14" width="92" height="52" rx="8" className="tp-line" /><circle cx="38" cy="40" r="10" className="tp-fill" /><path d="M58 34h34M58 46h22" className="tp-line" /></>,
+  ai: <><circle cx="40" cy="40" r="16" className="tp-fill" /><path d="M62 40h20M74 32l8 8-8 8" className="tp-line" /><rect x="86" y="26" width="22" height="28" rx="5" className="tp-line" /></>,
+  folders: <><path d="M14 26a5 5 0 0 1 5-5h18l6 6h40a5 5 0 0 1 5 5v30a5 5 0 0 1-5 5H19a5 5 0 0 1-5-5z" className="tp-line" /><rect x="30" y="38" width="16" height="16" rx="3" className="tp-fill" /><rect x="52" y="38" width="16" height="16" rx="3" className="tp-line" /><rect x="74" y="38" width="16" height="16" rx="3" className="tp-line" /></>,
+  project: <><rect x="18" y="16" width="84" height="48" rx="6" className="tp-line" /><path d="M32 32l-8 8 8 8M88 32l8 8-8 8M66 28l-12 24" className="tp-line" /></>,
+  done: <><circle cx="60" cy="40" r="24" className="tp-fill" /><path d="M48 40l8 8 16-16" className="tp-check" /></>,
 };
 
 type Survey = { age: string; heard: string[]; other: string };
 const answered = (survey: Survey) => Boolean(survey.age || survey.heard.length);
-const HeardIcon = ({ id }: { id: string }) => { const brand = (SOCIAL as any)[id]; return <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" dangerouslySetInnerHTML={{ __html: brand ? brand.svg || `<path d="${brand.path}" fill="${brand.color}"/>` : OTHER_ICON[id] }} />; };
+const LINKEDIN = <><rect x="1" y="1" width="22" height="22" rx="4" fill="#0A66C2" /><text x="12" y="17" textAnchor="middle" fontFamily="Arial,Helvetica,sans-serif" fontWeight="700" fontSize="13" fill="#fff">in</text></>;
+const HeardIcon = ({ id }: { id: string }) => { const brand = (SOCIAL as unknown as Record<string, { path?: string; color: string } | undefined>)[id]; return <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">{id === 'linkedin' ? LINKEDIN : brand?.path ? <path d={brand.path} fill={brand.color} /> : OTHER_ICON[id]}</svg>; };
 
 function About({ survey, change }: { survey: Survey; change: (next: Survey) => void }) {
   const other = useRef<HTMLInputElement>(null);
@@ -90,8 +91,8 @@ function Folders({ c }: { c: TourCtx }) {
     location.reload();
   });
   return <div className="st-folders">{ROWS.map(([kind, label, help, when]) => (
-    <div key={kind} className="st-folder"><Html className={`st-folder-icon st-folder-${kind}`} html={ICONS[kind]} />
-      <div className="st-folder-text"><b>{label}</b><small>{help}</small><span className="st-folder-path" title={folders[kind]}><Html html={FOLDER} /><code><PathText value={folders[kind]} /></code></span>
+    <div key={kind} className="st-folder"><span className={`st-folder-icon st-folder-${kind}`}>{ICONS[kind]}</span>
+      <div className="st-folder-text"><b>{label}</b><small>{help}</small><span className="st-folder-path" title={folders[kind]}><span>{FOLDER}</span><code><PathText value={folders[kind]} /></code></span>
         {pending[kind] ? <small className="st-folder-note">{t`Moves to ${pending[kind]} when Rex Desk restarts.`}</small> : null}
         {kind === 'data' && folders.dataFailed ? <small className="error-text">{t`The last move did not happen: ${folders.dataFailed}`}</small> : null}
         {kind === 'files' && folders.filesInData ? <small className="st-folder-note">{t`Kept with your Rex Desk data, so they are backed up with it.`}</small> : null}</div>
@@ -157,7 +158,7 @@ function Tour({ firstRun }: { firstRun: boolean }) {
   const body: Record<string, () => React.ReactNode> = {
     welcome: () => <>
       <h2>{t`Welcome to Rex Desk`}</h2><p>{t`An agent is an AI teammate you hand a project to: it reads your code, does the work, and you chat with it like a colleague. A few short steps get you ready.`}</p>
-      <div className="tour-lang" dangerouslySetInnerHTML={{ __html: languagePicker(t('Language')) }} />
+      <div className="tour-lang"><LanguagePick label={t('Language')} /></div>
       <label className="st-field"><span>{t`What should agents call you?`}</span><input ref={nameBox} data-tour-name defaultValue="" placeholder={snapConfig().name || t('Your name')} maxLength={60} /></label>
     </>,
     about: () => <About survey={s.survey} change={next => { s.survey = next; c.draw(); }} />,
@@ -169,7 +170,7 @@ function Tour({ firstRun }: { firstRun: boolean }) {
       <div className="st-add"><input ref={repoBox} placeholder={t`A folder, or owner/name on GitHub`} spellCheck={false} aria-label={t`Project folder or GitHub project`} onKeyDown={event => { if (event.key === 'Enter') add(); }} /><button type="button" className="btn small" onClick={browse}>{t`Browse…`}</button><button type="button" className="btn small primary" disabled={adding} onClick={add}>{adding ? t('Adding…') : t`Add`}</button></div>
       {repositories.length ? <p className="tour-ok">Added: {repositories.map((repo: any, index: number) => <span key={repo.path}>{index ? ', ' : ''}<b>{repo.name}</b></span>)}</p> : <p className="muted">{t`You can skip this and ask Rex Agent to add one later.`}</p>}
     </>,
-    done: () => <><h2>{t`You are ready`}</h2><p dangerouslySetInnerHTML={{ __html: t`Talk to ${`<b>${t`Rex Agent`}</b>`} first. Tell it what you work on, and it sets up an agent for each project.` }} /><p className="muted">{t`Phone and other computers: Settings, Devices and phone. This tour is in Settings, General.`}</p></>,
+    done: () => <><h2>{t`You are ready`}</h2><p>{t`Talk to ${'\u0000'} first. Tell it what you work on, and it sets up an agent for each project.`.split('\u0000').map((part: string, index: number) => index ? <span key={index}><b>{t`Rex Agent`}</b>{part}</span> : part)}</p><p className="muted">{t`Phone and other computers: Settings, Devices and phone. This tour is in Settings, General.`}</p></>,
   };
   const back = () => { s.step = Math.max(0, s.step - 1); c.draw(); };
   const left = s.step && step !== 'done' ? (locked ? null : <button type="button" className="btn quiet" onClick={back}>{t`Back`}</button>) : firstRun ? null : <button type="button" className="btn quiet" onClick={() => c.run(finish)}>{t`Skip the tour`}</button>;
@@ -177,7 +178,7 @@ function Tour({ firstRun }: { firstRun: boolean }) {
     <div className="dialog-back tour-back">
       <div className={`tour-card${connecting ? ' tour-connect' : ''}`} role="dialog" aria-modal="true" aria-label={t`Set up Rex Desk`}>
         <div className="tour-dots">{STEPS.map((id, index) => <span key={id} className={index === s.step ? 'on' : index < s.step ? 'done' : ''} />)}</div>
-        {connecting ? null : <svg className="tour-pic" viewBox="0 0 120 80" aria-hidden="true" dangerouslySetInnerHTML={{ __html: PICTURES[step] || '' }} />}
+        {connecting ? null : <svg className="tour-pic" viewBox="0 0 120 80" aria-hidden="true">{PICTURES[step] || null}</svg>}
         <div className="tour-body">{body[step]()}</div>
         <div className="tour-foot">{left}<span className="spacer" />{connecting ? null : <button ref={nextButton} type="button" className="btn primary" onClick={next}>{step === 'done' ? t('Start') : step === 'project' && !repositories.length ? t('Skip for now') : t('Next')}</button>}</div>
       </div>
