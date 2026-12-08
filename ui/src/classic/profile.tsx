@@ -5,6 +5,7 @@ import { t } from '../lib/i18n';
 import { useSnapshot } from '../lib/query';
 import { PF_CHEV, PF_ICON } from './icons';
 import { Raw } from './av';
+import { startTour } from './tour';
 
 // The classic account row and its menu (public/chat.js profileFoot and profileMenu): picture, name, plan,
 // the version, and the menu with the account, plan, personalization, AI provider, settings, appearance, about and the tour.
@@ -64,7 +65,7 @@ export function Profile() {
         <div className="pf-appear" role="group" aria-label={t('Appearance')}><span className="pf-seg-wrap">{seg('light', t('Light'))}{seg('system', t('System'))}{seg('dark', t('Dark'))}</span></div>
         <div className="pf-div" />
         {item(() => page('about'), PF_ICON.info, t('About Rex Desk'), <><span className="pf-ver">{version}</span>{updateNew ? <span className="pf-dot good" title={t('Update ready')} /> : null}</>, false)}
-        {item(() => leave(), PF_ICON.compass, t('Take the tour'))}
+        {item(() => { setOpen(false); startTour(); }, PF_ICON.compass, t('Take the tour'), null, false)}
         {signedIn ? <><div className="pf-div" />{item(() => leave(), PF_ICON.logout, t('Log out'))}</> : null}
       </div>
     </div>
