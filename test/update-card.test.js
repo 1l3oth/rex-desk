@@ -1,7 +1,7 @@
-import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { noteItems, whyUnreachable } from '../ui/src/parts/update.ts';
+import { readFileSync } from 'node:fs';
+import { noteItems, whyUnreachable } from '../ui/src/lib/update.ts';
 
 test('release notes become one list item per change, from a paragraph or from lines', () => {
   assert.deepEqual(noteItems('Faster start. The app shows why it stopped! Version 2 of sync.'), ['Faster start', 'The app shows why it stopped!', 'Version 2 of sync']);
@@ -19,28 +19,26 @@ test('an update press that cannot reach the server shows the reason the server g
   assert.equal(await whyUnreachable(answers, new Error('Rex Agent is still working.')), 'Rex Agent is still working.', 'other errors stay as they are');
 });
 
-test('the update card has a state for an install antivirus blocked, with a button to the installer folder', async () => {
-  const { readFileSync } = await import('node:fs');
-  const code = readFileSync(new URL('../ui/src/parts/update.ts', import.meta.url), 'utf8'), chat = source('chat.js');
-  assert.match(code, /did not install/); assert.match(code, /data-action="update-reveal"/); assert.match(code, /api\('\/update\/reveal'/);
-  assert.match(chat, /'update-reveal': \(\) => revealInstaller\(live\.api\)/);
+test('the update card has a state for an install antivirus blocked, with a button to the installer folder', () => {
+  const card = readFileSync(new URL('../ui/src/components/update.tsx', import.meta.url), 'utf8'), lib = readFileSync(new URL('../ui/src/lib/update.ts', import.meta.url), 'utf8');
+  assert.match(card, /did not install/); assert.match(card, /onClick=\{\(\) => run\(\(\) => revealInstaller\(api, \{ version, failed: broke \}\)\)\}>\{t`Install manually`\}/);
+  assert.match(lib, /api<\{ opened\?: boolean; folder\?: string \}>\('\/update\/reveal'/);
 });
 
 test('the folder path after Explorer could not open stays on the card until it is dismissed or Install manually works', async () => {
-  const { revealInstaller, revealNote, updateLater } = await import('../ui/src/parts/update.ts');
-  const error = { textContent: '', hidden: true }, hint = { textContent: '' };
-  const card = { dataset: { version: '0.3.0', failed: 'true' }, removed: false, remove() { this.removed = true; } };
-  const saved = globalThis.document;
-  globalThis.document = { querySelector: q => q.endsWith('.uc-error') ? error : q.endsWith('.uc-hint') ? hint : null, getElementById: () => (card.removed ? null : card) };
+  const { revealInstaller, revealNote, updateLater, cardState } = await import('../ui/src/lib/update.ts');
+  const saved = globalThis.localStorage, store = new Map();
+  globalThis.localStorage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)), removeItem: key => store.delete(key) };
   try {
-    await revealInstaller(async () => ({ opened: false, folder: String.raw`D:\O'Brien\Rex Desk\updates` }));
-    assert.equal(error.textContent, String.raw`Rex Desk could not open the folder. Open it yourself: D:\O'Brien\Rex Desk\updates`);
-    assert.equal(revealNote('0.3.0'), error.textContent, 'kept for this version, so a card refresh shows it again');
+    await revealInstaller(async () => ({ opened: false, folder: String.raw`D:\O'Brien\Rex Desk\updates` }), { version: '0.3.0' });
+    assert.equal(cardState().error, String.raw`Rex Desk could not open the folder. Open it yourself: D:\O'Brien\Rex Desk\updates`);
+    assert.equal(revealNote('0.3.0'), cardState().error, 'kept for this version, so a card refresh shows it again');
     assert.equal(revealNote('0.4.0'), '', 'not for another version');
-    await revealInstaller(async () => ({ opened: true }));
+    await revealInstaller(async () => ({ opened: true }), { version: '0.3.0' });
     assert.equal(revealNote('0.3.0'), '', 'a retry that opened the folder clears it');
-    await revealInstaller(async () => ({ opened: false, folder: 'D:/x' }));
-    updateLater();
+    assert.match(cardState().hint, /The installer is selected in the window that opened/);
+    await revealInstaller(async () => ({ opened: false, folder: 'D:/x' }), { version: '0.3.0' });
+    updateLater('0.3.0');
     assert.equal(revealNote('0.3.0'), '', 'dismissing the card clears it');
-  } finally { globalThis.document = saved; }
+  } finally { globalThis.localStorage = saved; }
 });

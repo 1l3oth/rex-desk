@@ -42,7 +42,7 @@ const MOVED = {
   'chat-split.js': ['ui/src/features/pages/split.tsx'],
   'chat-star.js': ['ui/src/components/star.tsx'],
   'chat-subagents.js': ['ui/src/components/chat/sidebits.tsx'],
-  'chat-update.js': ['ui/src/parts/update.ts'],
+  'chat-update.js': ['ui/src/components/update.tsx', 'ui/src/lib/update.ts'],
   'chat-webpush.js': ['ui/src/parts/webpush.ts'],
   'chat-where.js': ['ui/src/classic/side.tsx', 'ui/src/features/agents/page.tsx'],
   'chat-work.js': ['ui/src/components/chat/sidebits.tsx'],

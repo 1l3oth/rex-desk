@@ -54,7 +54,7 @@ Find the job in the first table, open that file, and search for the name given. 
 
 **Billing.** The desk opens Stripe through `billingCheckout` and `billingPortal` in `src/rexdesk-account.js`. `ui/src/features/settings/tab-backup.tsx` draws the plan. Everything else is in `rex-desk-api`.
 
-**Release.** `.github/workflows/desktop.yml` stamps the version (`desktop/version.mjs`), packs Node and the server (`desktop/stage.mjs`), builds the Tauri app in `desktop/src-tauri/`, tries the installers, and publishes with `scripts/release-desktop.mjs`. Installed apps update through `src/updates.js` and `ui/src/parts/update.ts`.
+**Release.** `.github/workflows/desktop.yml` stamps the version (`desktop/version.mjs`), packs Node and the server (`desktop/stage.mjs`), builds the Tauri app in `desktop/src-tauri/`, tries the installers, and publishes with `scripts/release-desktop.mjs`. Installed apps update through `src/updates.js` and `ui/src/components/update.tsx`.
 
 ## Server: `src/`
 
@@ -251,7 +251,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/login-scene.js`: its backdrop
 - `public/social-icons.js`: brand icons in the survey
 - `ui/src/components/star.tsx`: GitHub star card
-- `ui/src/parts/update.ts`: update card
+- `ui/src/components/update.tsx`: update card
 
 ### Phone
 
