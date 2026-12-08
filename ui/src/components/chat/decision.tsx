@@ -1,3 +1,4 @@
+import { fileCard, signInCard, useCards } from '../../classic/cards';
 import { useState } from 'react';
 import { api } from '../../lib/api';
 import { t } from '../../lib/i18n';
@@ -22,7 +23,8 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
   const detail = ask ? null : request.command || request.input || null;
   const set = (key: string, value: string) => setValues(current => ({ ...current, [key]: value }));
 
-  if (item.kind === 'review' || item.kind === 'file' || item.kind === 'terminal') {
+  if (item.kind === 'file' || item.kind === 'terminal') return <ClassicCard item={item} />;
+  if (item.kind === 'review') {
     return <div className="qcard"><div className="qtitle">{item.title || ''}</div><div className="row"><a className="btn small primary" href="#/inbox">{t('Open in Needs you')}</a></div></div>;
   }
 
@@ -84,4 +86,10 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
       </div>
     </form>
   );
+}
+
+// A file to fill in, or a command to run or sign in with: the classic cards, redrawn when what they hold changes.
+function ClassicCard({ item }: { item: Interaction }) {
+  useCards((state: { n: number }) => state.n);
+  return <div className="md-in" dangerouslySetInnerHTML={{ __html: item.kind === 'file' ? fileCard(item) : signInCard(item) }} />;
 }

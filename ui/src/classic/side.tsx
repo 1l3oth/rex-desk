@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { connectorsPanel } from './connectors';
+import { live } from './live';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -145,7 +147,6 @@ function useSideClicks(box: React.RefObject<HTMLElement | null>, { close, run, a
           ctx.toast(agent.follows !== false ? t('It stays on its own computer now.') : t('It now works on whichever computer you write to it from.')); await ctx.refresh();
         } else if (action === 'avatar-pick') { const [{ ctxFor }, { openAvatarPicker }] = await Promise.all([import('../features/agents/actions'), import('../../../public/chat-avatar.js')]); openAvatarPicker(ctxFor(), agent); }
         else if (action === 'spec-move') { const { moveAgent } = await import('../features/agents/actions'); await moveAgent(agent); }
-        else if (action === 'connectors-classic') open('specialist', agent.id);
       } catch (error) { ctx.toast((error as Error).message, true); }
     };
     root.addEventListener('click', click);
@@ -175,7 +176,8 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
     ...(shells.length ? [{ id: 'terminal', label: t('Terminal'), count: shells.length, group: 'code' }] : [])] });
 
   let body = '';
-  if (tab === 'connectors') body = `<div class="side-body aps cn"><section class="aps-sec"><h3>${t('What this is')}</h3><p class="cn-note">${t`A connector gives ${esc(agent.name)} its own Telegram bot. People message the bot and ${esc(agent.name)} answers, like a chat in this app.`}</p><button type="button" class="btn small cn-wide" data-action="connectors-classic">${t('Set up Telegram')}</button></section></div>`;
+  live.ui.chatTab = tab;
+  if (tab === 'connectors') body = connectorsPanel(agent);
   else if (tab === 'team') body = crewHtml({ taskBody: teamPanel(agent, team), taskCount: team.tasks.length, subBody: subagentsPanel(subs, ctx, { live: (() => working) as () => false, jump: true }), subCount: subs.length, labels: { tasks: t('Team tasks'), subs: t('Sub-agents') },
     empty: `<div class="side-body"><div class="side-empty">${TEAM_ICON}<p>${t`No team work yet. When ${esc(agent.name)} hands work to another agent or runs a sub-agent, it shows here.`}</p></div></div>` });
   else if (tab === 'terminal') body = terminalHtml(shells, { esc, hhmm }).replace(/^<div class="side-head">[\s\S]*?<\/div>(?=<div class="tl-bar)/, '');

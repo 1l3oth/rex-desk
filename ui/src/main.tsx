@@ -10,6 +10,7 @@ import { wireNameComputer } from './features/pages/name-computer';
 import { wireSkins } from './classic/skins';
 import { wireLive } from './classic/live';
 import './classic/compat.css';
+import '../../public/layers.js';
 
 // /signin opened by the server (the new look is on) shows the sign-in route.
 if (location.pathname === '/signin' && !location.hash) history.replaceState(null, '', '/signin#/signin');

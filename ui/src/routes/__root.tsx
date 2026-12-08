@@ -1,3 +1,4 @@
+import { updateDeferred } from '../../../public/chat-update.js';
 import { useEffect, useRef, useState } from 'react';
 import { Outlet, createRootRouteWithContext, useRouterState } from '@tanstack/react-router';
 import type { QueryClient } from '@tanstack/react-query';
@@ -70,6 +71,17 @@ function dragWindow(event: React.MouseEvent) {
   if (!shell() || event.button !== 0 || event.detail !== 1 || (event.target as Element).closest('button, a, input, [data-solid-box]')) return;
   askWindow('drag');
 }
+// The middle of the window bar, as in the classic app (public/chat-glass.js): search (Ctrl K), a waiting update, and the bell.
+function WinMiddle({ mac }: { mac: boolean }) {
+  const { data: snap } = useSnapshot();
+  const key = mac ? '⌘ K' : t('Ctrl K'), unread = snap?.notices?.unread || 0, update = (snap as any)?.update; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const deferred = updateDeferred(update) && !document.getElementById('update-card') ? updateDeferred(update) : '';
+  return <>
+    <button type="button" className="win-search" data-palette-open title={t`Search or jump to anything (${key})`}><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg><span>{t('Search or jump to a chat, agent or task')}</span><kbd>{key}</kbd></button><span className="win-fill" />
+    <button type="button" className="win-update" data-action="update-show" hidden={!deferred} title={deferred ? t`Rex Desk ${deferred} is ${update?.ready ? 'ready to install' : 'downloading'}` : ''}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg><span>{t('Update')}</span></button>
+    <button type="button" className="win-bell tile" data-action="nt-panel" aria-label={t('Notifications')} title={t('Notifications')}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></svg><b hidden={!unread}>{unread > 99 ? '99+' : unread}</b></button>
+  </>;
+}
 function WinBar() {
   const kind = (document.documentElement.classList.contains('embed') ? '' : shell());
   if (kind !== 'windows' && kind !== 'macos') return null;
@@ -77,6 +89,7 @@ function WinBar() {
   return (
     <div className={`win-bar ${kind}`} role="toolbar" aria-label={t('Window')} onMouseDown={dragWindow} onDoubleClick={event => { if (!(event.target as Element).closest('button')) askWindow('maximize'); }}>
       <span className="win-brand"><img src="/favicon.svg" alt="" width="20" height="20" /><b>{t('Rex Desk')}</b></span><span className="win-fill" />
+      <WinMiddle mac={kind === 'macos'} />
       {kind === 'windows' ? <>
         <button type="button" className="win-btn" onClick={() => askWindow('minimize')} aria-label={t('Minimize')} title={t('Minimize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 6.5h8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
         <button type="button" className="win-btn" onClick={() => askWindow('maximize')} aria-label={t('Maximize or restore')} title={t('Maximize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.8" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg></button>

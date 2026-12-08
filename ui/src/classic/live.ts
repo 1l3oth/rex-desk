@@ -6,6 +6,10 @@ import { esc } from '../../../public/html.js';
 import { avatarHtml } from '../../../public/chat-rooms.js';
 import { noticesAction, watchNotices } from '../../../public/chat-notices.js';
 import { initGroups } from '../../../public/chat-groups.js';
+import { showUpdateCard, updateLater, updateShow, installUpdate, revealInstaller, updateWhenIdle, watchForUpdates, showSyncNote } from '../../../public/chat-update.js';
+import { maybeInstallGuide } from '../../../public/install-guide.js';
+import { watchForStar } from '../../../public/chat-star.js';
+import '../../../public/chat-palette.js';
 import { api } from '../lib/api';
 import { hhmm } from '../lib/chat';
 import { markdown } from '../lib/rich';
@@ -38,10 +42,18 @@ let wired = false;
 export function wireLive() {
   if (wired) return; wired = true;
   (window as any).__rexCtx = live; // the desktop app and a tapped phone notice open a chat through window.__rexOpenLink, which reads it
-  const seen = () => { const snap = queryClient.getQueryData(['state']); if (!snap) return; ui.snap = snap; try { watchNotices(live); } catch (error) { console.error(error); } };
+  // After each change of the desk, as the classic page did after each refresh: notices, the update card, the cloud sync note.
+  const embed = document.documentElement.classList.contains('embed');
+  let first = true;
+  const seen = () => {
+    const snap: any = queryClient.getQueryData(['state']); if (!snap) return; ui.snap = snap;
+    for (const step of [() => watchNotices(live), () => showUpdateCard(snap.update), () => showSyncNote(snap.cloudSync), () => { if (snap.update?.supported) watchForUpdates(live.api); }]) { try { step(); } catch (error) { console.error(error); } }
+    if (first) { first = false; maybeInstallGuide(); if (!embed) watchForStar(); }
+  };
   queryClient.getQueryCache().subscribe(event => { if (event.query.queryKey[0] === 'state' && event.type === 'updated') seen(); });
   seen();
   initGroups(live);
+  void import('./chat-extras').then(module => module.wireChatExtras());
   // AI accounts (the phone menu's AI usage, the profile menu's AI provider, the setup list) open the classic accounts dialog.
   document.addEventListener('click', event => { if (!(event.target as Element).closest?.('[data-action="accounts"]')) return; event.stopPropagation(); void import('./accounts').then(module => module.accountsDialog()); }, true);
   // The phone list's More button: the classic sheet (public/chat.js m-more), item for item.
@@ -75,6 +87,12 @@ export function wireLive() {
     <button type="button" class="btn m-sheet-close">${t('Close')}</button></div>`;
     document.body.append(back);
   }, true);
+  // The update card's buttons.
+  document.addEventListener('click', event => {
+    const action = (event.target as Element).closest?.<HTMLElement>('[data-action^="update-"]')?.dataset.action; if (!action) return;
+    const run = { 'update-install': () => installUpdate(live.api), 'update-reveal': () => revealInstaller(live.api), 'update-later': () => updateLater(), 'update-show': () => updateShow(ui.snap.update), 'update-when-idle': () => updateWhenIdle(live.api), 'update-cancel': () => updateWhenIdle(live.api, false) }[action];
+    if (run) void Promise.resolve(run()).catch((error: Error) => live.toast(error.message, true));
+  });
   // Clicks on the bell, inside its list, and on a pop-up; Settings answers its own notification switches.
   document.addEventListener('click', event => {
     const target = (event.target as Element).closest?.<HTMLElement>('[data-action^="nt-"]'); if (!target) return;

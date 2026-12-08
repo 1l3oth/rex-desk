@@ -1,5 +1,6 @@
 // The look settings of the classic app (public/chat-glass.js): skin, text size and glass, and the skins' moving effects.
 // Same saved keys and root attributes, so the classic styles draw them the same way.
+import { t } from '../lib/i18n';
 const root = document.documentElement;
 const save = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
 const pickOn = (selector: string, picked: Element) => { for (const button of document.querySelectorAll(selector)) { const on = button === picked; button.classList.toggle('on', on); button.setAttribute('aria-checked', String(on)); } };
@@ -63,4 +64,19 @@ export function wireSkins() {
     root.style.setProperty('--g', (Number(set.value) / 100).toFixed(2)); save('rex-glass', set.value);
     const out = set.closest('[data-glass-box]')?.querySelector('[data-glass-value]'); if (out) out.textContent = `${set.value}%`;
   });
+  // An asleep agent whose cache is still warm counts down in the list (public/chat-glass.js tickWarm). The text node React
+  // drew is changed in place, so React's next update still finds it.
+  const say = (sub: HTMLElement, text: string) => { const node = sub.firstChild; if (node?.nodeType === 3) { if (node.nodeValue !== text) node.nodeValue = text; } else sub.textContent = text; };
+  const tickWarm = () => {
+    for (const item of document.querySelectorAll<HTMLElement>('.item[data-warm]')) {
+      const left = Math.round((new Date(item.dataset.warm || '').getTime() - Date.now()) / 1000), sub = item.querySelector<HTMLElement>('.sub');
+      if (!sub) continue;
+      if (!sub.dataset.base) sub.dataset.base = (sub.firstChild?.nodeValue || sub.textContent || '').replace(/^Asleep · ?/, '');
+      if (left <= 0) { item.removeAttribute('data-warm'); say(sub, sub.dataset.base ? t`Asleep · ${sub.dataset.base}` : t('Asleep')); item.title = t('Asleep: not running and using no memory. Its cache has gone cold, so the next message starts from scratch.'); continue; }
+      say(sub, t`Warm ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
+      item.title = t`Asleep, cache still warm for ${Math.ceil(left / 60)} min: a message now is quicker and cheaper.`;
+      item.style.setProperty('--warm', String(Math.max(0, Math.min(1, left / Number(item.dataset.ttl || 300)))));
+    }
+  };
+  setInterval(() => { if (!document.hidden) tickWarm(); }, 1000);
 }

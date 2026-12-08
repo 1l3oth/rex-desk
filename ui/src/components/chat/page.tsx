@@ -1,3 +1,5 @@
+import { appControl, chatTakers, splitCard } from '../../classic/chat-extras';
+import { live as liveCtx } from '../../classic/live';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from '@tanstack/react-router';
@@ -155,6 +157,8 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const head = { title: run.main ? t('Rex Agent') : agent?.name || run.title || name, meta: agent ? '' : `${String(run.model || '').startsWith('local:') ? t('Local AI') : provider(run.provider)}${(run as { branch?: string }).branch ? ` · ${(run as { branch?: string }).branch}` : ''}`,
     chips: run.inApp ? <span className="chip working">{t('In Claude app')}</span> : agent ? (run.stuckStopped && FINISHED.includes(run.state) ? <span className="chip warn">{t('Stopped')}</span> : null) : <span className={`chip ${run.state === 'failed' || run.state === 'interrupted' ? 'bad' : WORKING.includes(run.state) ? 'working' : 'good'}`}>{stateLabel(run)}</span>,
     actions: <>
+      {!agent && !run.inApp && chatTakers(liveCtx, run).length ? <><button type="button" className="btn small" data-action="move-to-chat" title={t("Make this run an agent's personal chat: click the agent to see this work and keep talking")}>{t('Move to chat')}</button>{' '}</> : null}
+      {appControl(run, live) ? <span className="md-in" dangerouslySetInnerHTML={{ __html: appControl(run, live) }} /> : null}
       <ReadAloudButton on={reads.on} onClick={reads.toggle} />
       <VoiceModeButton on={voiceMode.on} onClick={() => voiceMode.toggle()} />
       {run.external || run.inApp ? null : <button type="button" className="btn small head-handoff" onClick={handoff} title={t('The agent starts fresh and reads a summary of this chat.')}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 14h6M12.5 11.5 15 14l-2.5 2.5" /></svg>{t('Hand off')}</button>}
@@ -194,6 +198,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
             return <div key={item.at} className={`msg mine sending${local && old ? ' stuck' : ''}`}><div className="bubble"><div className="md" dangerouslySetInnerHTML={{ __html: markdown(words(item.text)) }} /><div className="send-state">{local && old ? null : <span className="spin" aria-hidden="true" />}{state}</div></div></div>;
           })}
           {pending.map(item => <div key={item.id} className="msg qfloat"><div className="avatar">{initialsOf(typingName)}</div><DecisionCard item={item} runTitle={((snap.tasks || []).find(task => task.id === (run as any).taskId) as any)?.titleEn as string || run.title || (run as any).branch || t`Run ${String(run.id).slice(0, 8)}`} onDone={() => void refresh()} /></div>)}
+          {splitCard(run) ? <div dangerouslySetInnerHTML={{ __html: splitCard(run) }} /> : null}
           {liveText ? <Bubble name={typingName} html={markdown(liveText)} /> : live && !loading && !messages.isError ? <div className="msg" aria-live="polite" aria-label={t`${typingName} is typing`}><div className="avatar">{initialsOf(typingName)}</div><div className="bubble typing"><span className="dots"><i /><i /><i /></span>{run.state === 'starting' ? <span className="cap">{t('Preparing…')}</span> : null}</div></div> : null}
         </div>
       </Stage>
@@ -238,7 +243,10 @@ function ContextRing({ run, working }: { run: Run; working: boolean }) {
   const used = Number((run as { contextUsed?: number }).contextUsed || 0), size = Number((run as { contextWindow?: number }).contextWindow || 200000), share = Math.min(1, used / size), round = 2 * Math.PI * 7;
   const kilo = (value: number) => value >= 1000000 ? `${(value / 1000000).toFixed(1)}M` : value >= 1000 ? `${Math.round(value / 1000)}k` : String(value);
   const title = used ? t`Context: ${kilo(used)} of ${kilo(size)} (${Math.round(share * 100)}%). Click for details.${share > 0.7 ? ' Getting full: /clear starts fresh with a summary.' : ''}` : t('Context: empty. It fills as you talk. Click for details.');
-  return <button type="button" className={`ring ctx ${share > 0.85 ? 'full' : share > 0.6 ? 'mid' : ''} ${working ? 'busy' : ''}`} title={title} aria-label={title}><svg viewBox="0 0 18 18" width="18" height="18"><circle cx="9" cy="9" r="7" className="ring-bg" /><circle cx="9" cy="9" r="7" className="ring-fill" strokeDasharray={`${(share * round).toFixed(2)} ${round.toFixed(2)}`} transform="rotate(-90 9 9)" /></svg>{used ? <span className="ring-pct">{kilo(used)}</span> : null}</button>;
+  // Click for details (public/chat-composer.js contextDetailHtml): the window, the last reply and the whole chat.
+  const [open, setOpen] = useState(false), panel = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!open) return; const away = (event: PointerEvent) => { if (!panel.current?.contains(event.target as Node) && !(event.target as Element).closest?.('.ring.ctx')) setOpen(false); }; document.addEventListener('pointerdown', away); return () => document.removeEventListener('pointerdown', away); }, [open]);
+  return <><button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={`ring ctx ${share > 0.85 ? 'full' : share > 0.6 ? 'mid' : ''} ${working ? 'busy' : ''}`} title={title} aria-label={title}><svg viewBox="0 0 18 18" width="18" height="18"><circle cx="9" cy="9" r="7" className="ring-bg" /><circle cx="9" cy="9" r="7" className="ring-fill" strokeDasharray={`${(share * round).toFixed(2)} ${round.toFixed(2)}`} transform="rotate(-90 9 9)" /></svg>{used ? <span className="ring-pct">{kilo(used)}</span> : null}</button>{open ? <div className="ctx-panel" id="ctx-panel" ref={panel} dangerouslySetInnerHTML={{ __html: contextDetail(run) }} /> : null}</>;
 }
 
 function ConfirmDialog({ confirm, close }: { confirm: NonNullable<Confirm>; close: () => void }) {
@@ -289,4 +297,29 @@ function Gone() {
   );
 }
 
-
+function contextDetail(run: Run) {
+  const r = run as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const kilo = (value: number) => value >= 1e9 ? `${(value / 1e9).toFixed(2)}B` : value >= 1e6 ? `${(value / 1e6).toFixed(2)}M` : value >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(Math.round(value || 0));
+  const used = Number(r.contextUsed || 0), size = Number(r.contextWindow || 200000), share = size ? Math.min(1, used / size) : 0;
+  const last = r.lastTokens || {}, total = r.tokensTotal || {};
+  const row = (label: string, value: string) => `<div class="ctxd-row"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
+  return `<div class="ctxd">
+    <div class="ctxd-head"><strong>${t('Context in this chat')}</strong><span class="muted">${kilo(used)} / ${kilo(size)} · ${Math.round(share * 100)}%</span></div>
+    <div class="ctxd-bar"><i style="width:${Math.round(share * 100)}%" class="${share > 0.85 ? 'full' : share > 0.6 ? 'mid' : ''}"></i></div>
+    ${share > 0.7 ? `<p class="ctxd-warn">${t('Getting full. Type /clear to start fresh with a short summary.')}</p>` : ''}
+    <div class="ctxd-sec">${t('Right now in the window')}</div>
+    ${row(t("In the agent's mind"), kilo(used))}
+    ${row(t('Room left'), kilo(Math.max(0, size - used)))}
+    <div class="ctxd-sec">${t('Last reply')}</div>
+    ${row(t('Fresh input (billed)'), kilo(last.input || 0))}
+    ${row(t('Reused from cache (cheap)'), kilo(last.cacheRead || 0))}
+    ${row(t('Written to cache'), kilo(last.cacheWrite || 0))}
+    ${row(t("The agent's output"), kilo(last.output || 0))}
+    ${last.steps ? row(t('Tool steps'), String(last.steps)) : ''}
+    <div class="ctxd-sec">${t('This whole chat')}</div>
+    ${row(t('Total input'), kilo(total.input || 0))}
+    ${row(t('Total from cache'), kilo(total.cacheRead || 0))}
+    ${row(t('Total output'), kilo(total.output || 0))}
+    <p class="ctxd-foot muted">${t('A per-part split (system, tools, messages) is not shown: the AI engine reports only these totals.')}</p>
+  </div>`;
+}
