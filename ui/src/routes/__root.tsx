@@ -6,6 +6,7 @@ import { Avatar, ErrorView, NotFound, PageSkeleton } from '../components/views';
 import { t, language, setLanguage } from '../lib/i18n';
 import { useSnapshot } from '../lib/query';
 import { useUi } from '../lib/ui-store';
+import { agentLink } from '../lib/links';
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Shell,
@@ -17,7 +18,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 // The sections of the app. A section not ported yet opens its page in the classic look.
 export const SECTIONS: { to: string; icon: IconName; label: () => string; phone?: boolean }[] = [
   { to: '/', icon: 'desk', label: () => t('Desk'), phone: true },
-  { to: '/agents', icon: 'agents', label: () => t('Agents'), phone: true },
+  { to: '/chat', icon: 'chat', label: () => t('Chat'), phone: true },
+  { to: '/agents', icon: 'agents', label: () => t('Agents') },
   { to: '/tasks', icon: 'tasks', label: () => t('Tasks'), phone: true },
   { to: '/rooms', icon: 'rooms', label: () => t('Group chats'), phone: true },
   { to: '/market', icon: 'market', label: () => t('Market') },
@@ -87,8 +89,8 @@ function SideAgents() {
       <p className="side-label">{t('Agents')}</p>
       {agents.map(agent => (
         <div key={agent.id} className="side-agent-group">
-          <Link to="/$section" params={{ section: 'agents' }} className="side-agent"><Avatar agent={agent} size="sm" state={presence(agent.status?.state)} /><span className="row-title">{agent.name}</span></Link>
-          {all.filter(clone => clone.shadowOf === agent.id).map(clone => <Link key={clone.id} to="/$section" params={{ section: 'agents' }} className="side-agent side-clone" title={t('A copy working on its own task')}><span className={`presence-dot ${presence(clone.status?.state)}`} aria-hidden="true" /><span className="row-sub">{clone.status?.label ? t(clone.status.label) : t('Copy')}</span></Link>)}
+          <Link {...agentLink(agent)} className="side-agent"><Avatar agent={agent} size="sm" state={presence(agent.status?.state)} /><span className="row-title">{agent.name}</span></Link>
+          {all.filter(clone => clone.shadowOf === agent.id).map(clone => <Link key={clone.id} {...agentLink(clone)} className="side-agent side-clone" title={t('A copy working on its own task')}><span className={`presence-dot ${presence(clone.status?.state)}`} aria-hidden="true" /><span className="row-sub">{clone.status?.label ? t(clone.status.label) : t('Copy')}</span></Link>)}
         </div>
       ))}
     </div>

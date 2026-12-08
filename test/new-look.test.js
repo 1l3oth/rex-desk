@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from '../src/server.js';
 import { temporary } from './helpers.js';
 
-const built = existsSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'app', 'index.html'));
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const built = existsSync(path.join(root, 'public', 'app', 'index.html'));
 
 test('the new look opens at /next, and at / only once Settings turns it on; ?classic keeps the classic page', async () => {
   const app = await createApp({ dataDirectory: temporary('new-look'), port: 0 });
@@ -59,6 +60,11 @@ test('only hashed new-look files are served from /app/assets, cached for good', 
     assert.equal((await fetch(app.address + '/app/assets/notes.txt')).status, 404);
     assert.equal((await fetch(app.address + '/app/assets/rooms.%24id-abc.js')).status, 404, 'no encoded characters');
     assert.equal((await fetch(app.address + '/app/assets/..%2Fserver.js')).status, 404, 'no way out of the folder');
+    assert.equal((await fetch(app.address + '/app/assets/chat..x.js')).status, 404, 'a route chunk name may hold a dot, never two in a row');
+    if (built) {
+      const chunk = readdirSync(path.join(root, 'public', 'app', 'assets')).find(name => /^[^.]+\.[^.]+-[^.]+\.js$/.test(name));
+      if (chunk) assert.equal((await fetch(app.address + '/app/assets/' + chunk)).status, 200, 'route chunks like chat._runId-<hash>.js are served');
+    }
     assert.equal((await fetch(app.address + '/app/index.html')).status, 404, 'the page itself only opens through /next or /');
     if (built) {
       const sw = await (await fetch(app.address + '/sw.js')).text();

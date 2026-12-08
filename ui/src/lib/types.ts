@@ -1,3 +1,5 @@
+import type { Interaction } from './chat';
+
 // The parts of /api/state the new UI reads so far. Pages add fields here as they are ported.
 export type Agent = {
   id: string;
@@ -11,6 +13,9 @@ export type Agent = {
   device?: string;
   remote?: boolean;
   shadowOf?: string;
+  runId?: string;
+  handle?: string;
+  move?: { state?: string };
 };
 
 export type Run = {
@@ -19,15 +24,27 @@ export type Run = {
   specialistId?: string;
   title?: string;
   createdAt?: string;
+  role?: string;
+  main?: boolean;
+  roomAgent?: boolean;
+  computer?: string;
+  provider?: string;
+  model?: string;
+  remote?: boolean;
+  inApp?: boolean;
+  external?: boolean;
+  stuckStopped?: boolean;
+  contextUsed?: number;
+  contextWindow?: number;
 };
 
 export type Snapshot = {
-  computer?: { id?: string; name?: string };
+  computer?: string;
   mainAgent?: Agent;
   specialists?: Agent[];
   runs?: Run[];
-  tasks?: { id: string; title: string; status?: string }[];
-  interactions?: { id: string; status?: string; kind?: string }[];
+  tasks?: { id: string; title: string; status?: string; taskNumber?: string; externalId?: string }[];
+  interactions?: Interaction[];
   account?: { email?: string; role?: string };
   code?: string;
 };

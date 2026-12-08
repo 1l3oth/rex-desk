@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { Avatar, ErrorView, PageSkeleton } from '../components/views';
 import { t } from '../lib/i18n';
+import { agentLink } from '../lib/links';
 import { stateQuery, useSnapshot } from '../lib/query';
 import type { Agent } from '../lib/types';
 import { presence } from './__root';
@@ -20,7 +21,7 @@ function Desk() {
   const working = agents.filter(agent => ['replying', 'busy'].includes(agent.status?.state || ''));
   const free = agents.length - waiting.length - working.length;
   const card = (agent: Agent) => (
-    <Link key={agent.id} to="/$section" params={{ section: 'agents' }} className="desk-card">
+    <Link key={agent.id} {...agentLink(agent)} className="desk-card">
       <Avatar agent={agent} size="lg" state={presence(agent.status?.state)} />
       <span className="desk-card-text">
         <span className="row-title">{agent.name}</span>
@@ -46,7 +47,7 @@ function Desk() {
           {waiting.length ? <div className="desk-group"><h3>{t('Needs you')}</h3><div className="desk-cards">{waiting.map(card)}</div></div> : null}
           {working.length ? <div className="desk-group"><h3>{t('Working now')}</h3><div className="desk-cards">{working.map(card)}</div></div> : null}
           {!waiting.length && !working.length ? <div className="desk-quiet"><p>{t('All quiet. Message an agent to start something.')}</p></div> : null}
-          <div className="desk-group phone-only"><h3>{t('Your agents')}</h3><div className="desk-strip">{agents.map(agent => <Link key={agent.id} to="/$section" params={{ section: 'agents' }} className="strip-face"><Avatar agent={agent} size="lg" state={presence(agent.status?.state)} /><span>{agent.name}</span></Link>)}</div></div>
+          <div className="desk-group phone-only"><h3>{t('Your agents')}</h3><div className="desk-strip">{agents.map(agent => <Link key={agent.id} {...agentLink(agent)} className="strip-face"><Avatar agent={agent} size="lg" state={presence(agent.status?.state)} /><span>{agent.name}</span></Link>)}</div></div>
         </>
       )}
     </section>

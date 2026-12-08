@@ -1,6 +1,7 @@
 // A small fixed icon set, drawn inline (no icon font, no emoji). 24-unit grid, 1.75 stroke.
 const paths = {
   desk: 'M4 5h16v11H4zM9 20h6M12 16v4',
+  chat: 'M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8 9.5h8M8 12.5h5',
   agents: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 19c0-3 2.7-5 6-5s6 2 6 5M16 5.5a3 3 0 0 1 0 5.5M18 14c2 .6 3 2.3 3 5',
   tasks: 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2',
   rooms: 'M4 5h12v9H8l-4 3zM20 9v9l-3-2h-7',

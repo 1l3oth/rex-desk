@@ -3239,5 +3239,19 @@
  "Reload": "ផ្ទុកឡើងវិញ",
  "All quiet. Message an agent to start something.": "ស្ងាត់ទាំងអស់។ ផ្ញើសារទៅភ្នាក់ងារដើម្បីចាប់ផ្ដើមអ្វីមួយ។",
  "A copy working on its own task": "ច្បាប់ចម្លងដែលកំពុងធ្វើការលើកិច្ចការរបស់វា",
- "Opens in the classic look": "បើកក្នុងរូបរាងចាស់"
+ "Opens in the classic look": "បើកក្នុងរូបរាងចាស់",
+ "Uploading": "កំពុងផ្ទុកឡើង",
+ "Attach files": "ភ្ជាប់ឯកសារ",
+ "Enter to send, Shift+Enter for a new line, / for commands": "Enter ដើម្បីផ្ញើ, Shift+Enter សម្រាប់បន្ទាត់ថ្មី, / សម្រាប់ពាក្យបញ្ជា",
+ "No": "ទេ",
+ "Or type your own answer": "ឬវាយចម្លើយរបស់អ្នកផ្ទាល់",
+ "Spoken": "និយាយ",
+ "Not found": "រកមិនឃើញ",
+ "1 step": "១ ជំហាន",
+ "Question dropped": "សំណួរត្រូវបានបោះបង់",
+ "It plans your day, answers questions and hands work to your other agents.": "វារៀបចំផែនការថ្ងៃរបស់អ្នក ឆ្លើយសំណួរ និងប្រគល់ការងារទៅភ្នាក់ងារផ្សេងទៀតរបស់អ្នក។",
+ "That chat is gone": "ការជជែកនោះលែងមានហើយ",
+ "It was closed or moved. Your other chats are safe.": "វាត្រូវបានបិទ ឬផ្លាស់ទី។ ការជជែកផ្សេងទៀតរបស់អ្នកនៅមានសុវត្ថិភាព។",
+ "Open the main chat": "បើកការជជែកមេ",
+ "Say hello to {0}": "និយាយសួស្តីទៅ {0}"
 }

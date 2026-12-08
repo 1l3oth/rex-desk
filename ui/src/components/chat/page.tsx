@@ -1,0 +1,219 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Link } from '@tanstack/react-router';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { api } from '../../lib/api';
+import { t } from '../../lib/i18n';
+import { FINISHED, FIRST_PAGE, WORKING, answeredItems, attachmentText, mainRun, personalAgent, provider, spokenText, transcript, type ChatEvent } from '../../lib/chat';
+import { messagesQuery, onPartial, useSnapshot, type LivePart } from '../../lib/query';
+import { markdown } from '../../lib/rich';
+import type { Run, Snapshot } from '../../lib/types';
+import { useUi } from '../../lib/ui-store';
+import { Avatar, ErrorView } from '../views';
+import { Composer, type Command } from './composer';
+import { DecisionCard } from './decision';
+import { Bubble, RowView, toRows } from './items';
+import '../../styles/chat.css';
+
+type Outgoing = { text: string; at: string; sent: boolean };
+type Confirm = { text: string; ok: string; run: () => Promise<void> } | null;
+
+const words = (text: string) => spokenText(String(text || '').split(/\n*Attached files \(read them from these paths\):/)[0]).text.replace(/\s+/g, ' ').trim().slice(0, 200);
+const outboxes = new Map<string, Outgoing[]>();
+
+export function ChatPage({ runId }: { runId?: string }) {
+  const { data: snap } = useSnapshot();
+  const run = runId ? snap?.runs?.find(item => item.id === runId) : mainRun(snap);
+  if (!snap) return <ChatSkeleton />;
+  if (!run && runId) return <Gone />;
+  if (!run) return <Welcome snap={snap} />;
+  return <Chat key={run.id} snap={snap} run={run} />;
+}
+
+function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
+  const client = useQueryClient();
+  const say = useUi(state => state.say);
+  const [limit, setLimit] = useState(FIRST_PAGE);
+  const [showEarlier, setShowEarlier] = useState(false);
+  const [confirm, setConfirm] = useState<Confirm>(null);
+  const [outbox, setOutbox] = useState<Outgoing[]>(() => outboxes.get(run.id) || []);
+  const messages = useQuery({ ...messagesQuery(run.id, limit), placeholderData: keepPreviousData });
+  const agent = personalAgent(snap, run) || (run.main ? snap.specialists?.find(item => item.kind === 'main') : undefined);
+  const name = agent?.name || provider(run.provider);
+  const live = ['starting', 'running'].includes(run.state) && !run.inApp;
+  const working = WORKING.includes(run.state);
+  const events = useMemo(() => (Array.isArray(messages.data) ? messages.data : []) as ChatEvent[], [messages.data]);
+  const interactions = useMemo(() => (snap.interactions || []).filter(item => item.runId === run.id), [snap.interactions, run.id]);
+
+  const { rows, hasEarlier } = useMemo(() => {
+    const { items, hasEarlier } = transcript(events, showEarlier);
+    const cleared = showEarlier ? '' : events.reduce((latest, event) => event.kind === 'chat-cleared' && !event.keep && String(event.createdAt || '') > latest ? String(event.createdAt) : latest, '');
+    const answered = interactions.filter(item => item.state !== 'pending' && (!cleared || String(item.createdAt || '') >= cleared)).flatMap(answeredItems);
+    const all = [...items, ...answered].sort((left, right) => String(left.at).localeCompare(String(right.at)));
+    return { rows: toRows(all), hasEarlier };
+  }, [events, interactions, showEarlier]);
+  const pending = interactions.filter(item => item.state === 'pending');
+
+  // A sent message shows at once with its state, and goes once the saved copy is in the chat.
+  const waiting = useMemo(() => outbox.filter(item => !events.some(event => event.kind === 'human-message' && Date.parse(event.createdAt || '') > Date.parse(item.at) - 300000 && words(event.text || '').includes(words(item.text)))), [outbox, events]);
+  useEffect(() => { outboxes.set(run.id, waiting); }, [run.id, waiting]);
+
+  // The reply as it is written; it leaves when the saved message lands, or 4 s after it ends.
+  const [partial, setPartial] = useState<{ text: string; doneAt: number; eventId: string }>({ text: '', doneAt: 0, eventId: '' });
+  useEffect(() => onPartial((data: LivePart) => {
+    if (data.tool || data.voiceOnly || data.runId !== run.id) return;
+    setPartial(current => data.done ? (current.text ? { text: String(data.text || current.text), doneAt: Date.now(), eventId: String(data.eventId || '') } : current) : { text: String(data.text || ''), doneAt: 0, eventId: '' });
+  }), [run.id]);
+  const saved = partial.eventId && events.some(event => event.uid === partial.eventId);
+  useEffect(() => { if (!partial.doneAt) return; const timer = setTimeout(() => setPartial({ text: '', doneAt: 0, eventId: '' }), 4000); return () => clearTimeout(timer); }, [partial.doneAt]);
+  const liveText = partial.text.trim() && !saved ? partial.text : '';
+
+  const refresh = useCallback(() => Promise.all([client.invalidateQueries({ queryKey: ['state'] }), client.invalidateQueries({ queryKey: ['messages', run.id] })]), [client, run.id]);
+
+  async function send(typed: string, files: string[]) {
+    const text = `${typed || t('See the attached files.')}${attachmentText(files)}`;
+    const away: Outgoing = { text, at: new Date().toISOString(), sent: false };
+    setOutbox(current => [...current, away]);
+    try {
+      if (WORKING.includes(run.state)) await api(`/runs/${run.id}/say`, { method: 'POST', data: { text } });
+      else await api(`/runs/${run.id}/resume`, { method: 'POST', data: { prompt: text } });
+    } catch (error) { setOutbox(current => current.filter(item => item !== away)); throw error; }
+    setOutbox(current => current.map(item => item === away ? { ...item, sent: true } : item));
+    void refresh();
+    return true;
+  }
+  const stop = async () => { try { await api(`/runs/${run.id}/stop`, { method: 'POST', data: {} }); await refresh(); } catch (error) { say((error as Error).message, true); } };
+  const fresh = (text: string, ok: string, done: string) => setConfirm({ text, ok, run: async () => { await api(`/runs/${run.id}/fresh`, { method: 'POST', data: {} }); say(done); await refresh(); } });
+  const handoff = () => fresh(working ? t('Hand off now? The agent stops, and a new chat starts with your next message and reads a summary of this one.') : t('Hand off to a new chat? The agent starts fresh with your next message and reads a summary of this one.'), t('Hand off'), t('Handed off. Your next message starts a fresh chat.'));
+  const unsend = async (sequence: number) => {
+    try { const result = await api<{ seen?: boolean }>(`/runs/${run.id}/messages/${sequence}`, { method: 'DELETE' }); say(result.seen ? t('Unsent. The agent had already read it.') : t('Unsent before the agent read it.')); await refresh(); }
+    catch (error) { say((error as Error).message, true); }
+  };
+  const commands: Command[] = [
+    { name: 'stop', hint: t('Stop the agent'), run: stop },
+    { name: 'clear', hint: t('Fresh start: the agent gets a summary of this chat and starts again'), run: () => fresh(t('Clear this conversation? The agent starts fresh with your next message and reads a summary of what was said. The messages stay on screen.'), t('Clear'), t('Cleared. Your next message starts a fresh session.')) },
+    ...(agent && agent.kind !== 'main' ? [{ name: 'loop', hint: t('Check its own tasks now and start on one'), run: async () => { await api(`/specialists/${agent.id}/loop`, { method: 'POST', data: {} }); say(t('Checking its tasks now.')); await refresh(); } }] : []),
+    { name: 'sync', hint: t('Get the newest tasks from your task app'), run: async () => { say(t('Syncing issues…')); await api('/sync', { method: 'POST', data: {} }); say(t('Issues synced.')); await refresh(); } },
+  ];
+
+  // The feed: only the messages on screen are drawn (TanStack Virtual), and it follows the newest while you are at the end.
+  const scroller = useRef<HTMLDivElement>(null), content = useRef<HTMLDivElement>(null), stick = useRef(true);
+  const [atEnd, setAtEnd] = useState(true);
+  const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => scroller.current, estimateSize: () => 88, overscan: 8, getItemKey: index => rows[index].key });
+  useLayoutEffect(() => {
+    const box = scroller.current, inner = content.current; if (!box || !inner) return;
+    const follow = () => { if (stick.current) box.scrollTop = box.scrollHeight; };
+    follow();
+    const watch = new ResizeObserver(follow); watch.observe(inner);
+    return () => watch.disconnect();
+  }, []);
+  const onScroll = () => { const box = scroller.current!; const end = box.scrollHeight - box.scrollTop - box.clientHeight < 80; stick.current = end; if (end !== atEnd) setAtEnd(end); };
+  const toEnd = () => { stick.current = true; setAtEnd(true); const box = scroller.current; if (box) box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); };
+
+  const where = agent?.device || t('the other computer');
+  const placeholder = working ? t`Message ${name}…` : t`Message ${name}. It picks up where it left off…`;
+  const loading = !messages.data && messages.isPending;
+
+  return (
+    <div className="chat">
+      <header className="chat-head">
+        <Avatar agent={agent || { name }} />
+        <div className="chat-title">
+          <h2>{agent?.name || run.title || name}</h2>
+          <p className="muted">{live ? t('Working…') : run.state === 'waiting' ? t('Waiting for you') : agent?.status?.label ? t(agent.status.label) : provider(run.provider)}</p>
+        </div>
+        <div className="chat-actions">
+          {!run.external && !run.inApp ? <button type="button" className="btn small" onClick={handoff} title={t('The agent starts fresh and reads a summary of this chat.')}>{t('Hand off')}</button> : null}
+          {live || run.state === 'waiting' ? null
+            : !FINISHED.includes(run.state) && !agent ? <button type="button" className="btn small danger" onClick={() => void stop()} title={t('This run is not working. Close it so the task can get a new run.')}>{t('Close run')}</button> : null}
+        </div>
+      </header>
+
+      <div className="feed" ref={scroller} onScroll={onScroll} aria-busy={loading}>
+        <div className="feed-inner" ref={content}>
+          {events.length >= limit ? <div className="earlier"><button type="button" className="btn small quiet" onClick={() => setLimit(limit + 200)} disabled={messages.isFetching}>{messages.isFetching ? t('Loading…') : t('Load earlier messages')}</button></div> : null}
+          {loading ? <FeedSkeleton /> : messages.isError && !events.length ? <ErrorView error={messages.error} reset={() => void messages.refetch()} />
+            : !rows.length && !waiting.length ? <div className="chat-empty"><h3>{agent?.name || name}</h3><p className="muted">{t('Nothing recorded yet.')}</p></div> : null}
+          {rows.length ? (
+            <div className="feed-list" style={{ height: virtual.getTotalSize() }}>
+              {virtual.getVirtualItems().map(slot => (
+                <div key={slot.key} data-index={slot.index} ref={virtual.measureElement} className="feed-row" style={{ transform: `translateY(${slot.start}px)` }}>
+                  <RowView row={rows[slot.index]} agentName={name} agentAvatar={agent?.avatar} live={live} onUnsend={sequence => void unsend(sequence)} onShowEarlier={() => setShowEarlier(true)} />
+                </div>
+              ))}
+            </div>
+          ) : null}
+          {hasEarlier && !rows.some(row => row.kind === 'item' && row.item.role === 'cleared') ? <div className="earlier"><button type="button" className="btn small quiet" onClick={() => setShowEarlier(true)}>{t('Show earlier messages')}</button></div> : null}
+          {waiting.map(item => {
+            const old = Date.now() - Date.parse(item.at) > 20000, local = !run.remote, off = agent?.status?.state === 'offline';
+            const state = local ? (old ? t('Not picked up yet. Kept here; send again if needed.') : t('Starting the agent…'))
+              : !item.sent ? t('Sending…') : off ? t`Waiting for ${where} to turn on` : t`Sending to ${where}…`;
+            return <div key={item.at} className="msg mine sending"><div className="bubble"><div className="md" dangerouslySetInnerHTML={{ __html: markdown(words(item.text)) }} /><div className="send-state">{local && old ? null : <span className="spin" aria-hidden="true" />}{state}</div></div></div>;
+          })}
+          {pending.map(item => <DecisionCard key={item.id} item={item} runTitle={agent?.name || name} onDone={() => void refresh()} />)}
+          {liveText ? <Bubble name={name} avatar={agent?.avatar} html={markdown(liveText)}><span className="caret" aria-hidden="true" /></Bubble>
+            : live && !loading && !messages.isError ? <div className="msg" aria-live="polite" aria-label={t`${name} is typing`}><Avatar agent={{ name, avatar: agent?.avatar }} /><div className="bubble typing"><span className="dots"><i /><i /><i /></span>{run.state === 'starting' ? <span className="muted">{t('Preparing…')}</span> : null}</div></div> : null}
+        </div>
+      </div>
+      {atEnd ? null : <button type="button" className="to-end btn" onClick={toEnd} aria-label={t('Go to the newest messages')}>{t('Newest')}</button>}
+
+      <Composer chatKey={run.id} placeholder={placeholder} working={live || run.state === 'waiting'} commands={commands} onSend={send} onStop={() => void stop()} />
+      {confirm ? <ConfirmDialog confirm={confirm} close={() => setConfirm(null)} /> : null}
+    </div>
+  );
+}
+
+function ConfirmDialog({ confirm, close }: { confirm: NonNullable<Confirm>; close: () => void }) {
+  const say = useUi(state => state.say);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  return (
+    <dialog ref={dialog} className="confirm" onClose={close}>
+      <p>{confirm.text}</p>
+      <div className="actions">
+        <button type="button" className="btn" onClick={close}>{t('Cancel')}</button>
+        <button type="button" className="btn primary" autoFocus onClick={() => { close(); void confirm.run().catch(error => say((error as Error).message, true)); }}>{confirm.ok}</button>
+      </div>
+    </dialog>
+  );
+}
+
+// No main chat yet: say what Rex Agent does and let the first message start it.
+function Welcome({ snap }: { snap: Snapshot }) {
+  const client = useQueryClient();
+  const main = snap.specialists?.find(item => item.kind === 'main');
+  const name = main?.name || t('Rex Agent');
+  const start = async (text: string, files: string[]) => {
+    await api('/main', { method: 'POST', data: { prompt: `${text || t('See the attached files.')}${attachmentText(files)}` } });
+    await client.invalidateQueries({ queryKey: ['state'] });
+    return true;
+  };
+  return (
+    <div className="chat">
+      <div className="feed"><div className="feed-inner"><div className="chat-empty"><h3>{t`Say hello to ${name}`}</h3><p className="muted">{t('It plans your day, answers questions and hands work to your other agents.')}</p></div></div></div>
+      <Composer chatKey="main" placeholder={t`Message ${name}…`} working={false} commands={[]} onSend={start} onStop={() => {}} />
+    </div>
+  );
+}
+
+function Gone() {
+  return (
+    <div className="notice">
+      <h2>{t('That chat is gone')}</h2>
+      <p className="muted">{t('It was closed or moved. Your other chats are safe.')}</p>
+      <div className="actions"><Link to="/chat" className="btn primary">{t('Open the main chat')}</Link><Link to="/" className="btn">{t('Back to the desk')}</Link></div>
+    </div>
+  );
+}
+
+function FeedSkeleton() {
+  return (
+    <div className="feed-skel" aria-label={t('Loading the conversation…')}>
+      {[62, 38, 74, 46].map((width, index) => <div key={index} className={`skel skel-bubble${index % 2 ? ' mine' : ''}`} style={{ width: `${width}%` }} />)}
+    </div>
+  );
+}
+
+export function ChatSkeleton() {
+  return <div className="chat"><div className="chat-head"><div className="skel skel-line" style={{ width: 180 }} /></div><div className="feed"><div className="feed-inner"><FeedSkeleton /></div></div></div>;
+}

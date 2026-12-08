@@ -67,6 +67,9 @@ p { margin: 0; }
 .btn.icon { width: 34px; padding: 0; }
 .btn svg { width: 18px; height: 18px; }
 .btn:disabled { opacity: 0.5; cursor: default; }
+.btn.small { min-height: 28px; padding: 0 var(--space-3); font-size: var(--text-sm); }
+.btn.danger { border-color: color-mix(in srgb, var(--bad) 45%, var(--line-strong)); color: var(--bad); }
+.btn.danger:hover { background: var(--bad-soft); }
 
 /* Pieces */
 .avatar { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent); font-size: var(--text-xs); font-weight: 600; box-shadow: 0 0 0 1px var(--line), var(--shadow-sm); }
