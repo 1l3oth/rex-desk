@@ -5,10 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
 import { esc } from '../../../public/html.js';
 import { collectShared, sharedTabsHtml } from '../../../public/chat-media.js';
-import { chatPins, pinsAction } from '../../../public/chat-pins.js';
 import { crewHtml, saveSideTab, sideTabsHtml } from '../../../public/chat-sidetabs.js';
 import { terminalHtml } from '../../../public/chat-activity.js';
-import { chatWorktrees, worktreeSideHtml } from '../../../public/chat-worktrees.js';
 import { whereLine } from '../../../public/chat-where.js';
 import { subagentsFromEvents, subagentsPanel } from '../../../public/chat-subagents.js';
 import { api } from '../lib/api';
@@ -19,6 +17,8 @@ import { queryClient } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { Picker } from '../components/picker';
 import { openFile } from '../components/chat/viewer';
+import { chatPinsOf, pinClick } from '../components/chat/pins';
+import { WorktreeSide, chatWorktrees } from '../features/pages/worktrees';
 import { Av, avatarHtml } from './av';
 import { wireShadow } from '../../../public/chat-shadow.js';
 import { classicHref, guardStopped, stateLabel, stateTone } from './rail';
@@ -120,20 +120,11 @@ function useSideClicks(box: React.RefObject<HTMLElement | null>, { close, run, a
   useEffect(() => {
     const root = box.current; if (!root) return;
     const click = async (event: MouseEvent) => {
-      const target = (event.target as Element).closest<HTMLElement>('[data-action],[data-open],[data-file-open],[data-wt-act],[data-copy]'); if (!target || !root.contains(target)) return;
+      const target = (event.target as Element).closest<HTMLElement>('[data-action],[data-open],[data-file-open],[data-copy]'); if (!target || !root.contains(target)) return;
       const action = target.dataset.action || '', ctx = classicCtx(queryClient.getQueryData(['state']), { view: { type: 'run', id: run.id }, events: new Map([[run.id, events]]) });
       try {
         if (target.dataset.fileOpen !== undefined) { event.preventDefault(); void openFile(target.dataset.fileOpen); return; }
         if (target.dataset.copy !== undefined) { await navigator.clipboard?.writeText(target.dataset.copy); ctx.toast(t('Path copied.')); return; }
-        if (target.dataset.wtAct) {
-          event.preventDefault();
-          const act = target.dataset.wtAct;
-          if (act === 'copy') { await navigator.clipboard.writeText(target.dataset.path || ''); ctx.toast(t('Folder copied.')); }
-          else if (act === 'rescan') { await api('/worktrees'); await ctx.refresh(); ctx.toast(t('Worktrees refreshed.')); }
-          else if (act === 'changes') { memo.wtChanges?.delete(target.dataset.wt); ctx.render(); }
-          else if (act === 'remove') { await api(`/worktrees/${target.dataset.wt}/tasks`, { method: 'POST', data: { taskId: target.dataset.task, remove: true } }); await ctx.refresh(); }
-          return;
-        }
         if (target.dataset.open) {
           event.preventDefault();
           const kind = target.dataset.open, id = target.dataset.id || '';
@@ -143,7 +134,7 @@ function useSideClicks(box: React.RefObject<HTMLElement | null>, { close, run, a
         if (action === 'chat-tab') set(target.dataset.tab || 'profile');
         else if (action === 'chat-shared') setPart(target.dataset.tab || 'media');
         else if (action === 'chat-info-close') close();
-        else if (action.startsWith('pin-')) await pinsAction(ctx, action, target);
+        else if (action.startsWith('pin-')) await pinClick(action, target);
         else if (action === 'team-cancel' || action === 'team-answer') {
           const text = action === 'team-answer' ? target.closest('.tm-task')?.querySelector<HTMLInputElement>('[name="tm-answer"]')?.value.trim() || '' : '';
           if (action === 'team-answer' && !text) { ctx.toast(t('Write the answer first.'), true); return; }
@@ -171,7 +162,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
   const [slot, setSlot] = useState<Element | null>(null);
   const ctx = classicCtx(snap, { accounts: accounts.data, view: { type: 'run', id: run.id } });
 
-  const trees = chatWorktrees(memo, { runId: run.id, agentId: agent.id });
+  const trees = chatWorktrees(snap, { runId: run.id, agentId: agent.id });
   const subs = subagentsFromEvents(events, { runId: run.id });
   const team = teamOf(snap, agent.id), working = stateTone(run) === 'working';
   const tab = saved === 'terminal' && shells.length ? 'terminal' : ['connectors', 'worktrees'].includes(saved) ? saved : saved === 'team' || saved === 'subagents' ? 'team' : 'profile';
@@ -185,7 +176,6 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
 
   let body = '';
   if (tab === 'connectors') body = `<div class="side-body aps cn"><section class="aps-sec"><h3>${t('What this is')}</h3><p class="cn-note">${t`A connector gives ${esc(agent.name)} its own Telegram bot. People message the bot and ${esc(agent.name)} answers, like a chat in this app.`}</p><button type="button" class="btn small cn-wide" data-action="connectors-classic" title="${t('Opens in the classic look')}">${t('Set up Telegram')} ↗</button></section></div>`;
-  else if (tab === 'worktrees') body = worktreeSideHtml(ctx, trees);
   else if (tab === 'team') body = crewHtml({ taskBody: teamPanel(agent, team), taskCount: team.tasks.length, subBody: subagentsPanel(subs, ctx, { live: (() => working) as () => false, jump: true }), subCount: subs.length, labels: { tasks: t('Team tasks'), subs: t('Sub-agents') },
     empty: `<div class="side-body"><div class="side-empty">${TEAM_ICON}<p>${t`No team work yet. When ${esc(agent.name)} hands work to another agent or runs a sub-agent, it shows here.`}</p></div></div>` });
   else if (tab === 'terminal') body = terminalHtml(shells, { esc, hhmm }).replace(/^<div class="side-head">[\s\S]*?<\/div>(?=<div class="tl-bar)/, '');
@@ -202,7 +192,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
   const lessons = (agent.lessons || []).slice(-3).reverse();
   const profileHtml = shared ? [
     agent.purpose ? `<p class="aps-about">${esc(agent.purpose)}</p>` : '',
-    sec(t('Media, files and links'), `<div class="pshared"><div class="pseg">${sharedTabButtons(shared, part, chatPins(memo, pinChat).length)}</div><div class="shared">${sharedTabsHtml(ctx, shared, part, pinChat)}</div></div>`),
+    sec(t('Media, files and links'), `<div class="pshared"><div class="pseg">${sharedTabButtons(shared, part, chatPinsOf(snap, pinChat).length)}</div><div class="shared">${sharedTabsHtml(ctx, shared, part, pinChat)}</div></div>`),
     agent.main ? '' : sec(t('Setup'), [row('AI', esc(provider(agent.provider || 'claude'))), row(t('Model'), esc(model)), row(t('Account'), '<span id="pp-slot"></span>'), whereLine(ctx, agent), row(t('Tasks from'), esc(sources.join(', ') || t('Not set yet')))].join('')
       + (agent.remote && !agent.pinned ? `<button class="btn small aps-wide" data-action="spec-move">${t('Move to this computer')}</button>` : '')),
     toolsHtml(agent.main ? 'main' : agent.id),
@@ -232,7 +222,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
           {slot ? createPortal(<Picker id="pp-profile" compact label={t('Account')} value={agent.profile || ''} onChange={value => void pickAccount(value)}
             items={[{ value: '', label: t('Same as everyone'), hint: t('The account chosen at the bottom left') }, ...profiles.map((item: any) => ({ value: item.profile, label: item.account || item.label, hint: [item.label, item.plan].filter(Boolean).join(' · ') }))]} />, slot) : null}
         </div>
-      ) : <span className="md-in" dangerouslySetInnerHTML={{ __html: body }} />}
+      ) : tab === 'worktrees' ? <WorktreeSide list={trees} /> : <span className="md-in" dangerouslySetInnerHTML={{ __html: body }} />}
     </div>
   );
 }
