@@ -41,6 +41,7 @@ export function Rail() {
   const client = useQueryClient();
   const say = useUi(state => state.say);
   const path = useRouterState({ select: state => state.location.pathname });
+  const pageId = useRouterState({ select: state => String((state.location.search as { id?: string }).id || '') });
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [search, setSearch] = useState<{ open: boolean; text: string }>({ open: false, text: '' });
   const [states, setStates] = useState<{ open: boolean; on: string }>({ open: false, on: '' });
@@ -123,7 +124,7 @@ export function Rail() {
     const rowItem = item('specialist', agent.id, {
       avatar: <WithDot dot={agentDot(agent, isStopped)}><Av name={agent.name} agent={agent} size="sm" /></WithDot>, name: agent.name, sub,
       live: agent.device && state === 'offline' ? null : agent.status, title: [agent.device && t`Works on ${agent.device}`, agent.projectPath && `Folder: ${agent.projectPath}`].filter(Boolean).join(' · '),
-      badge: agent.runId ? unread(`run:${agent.runId}`) : 0, isStopped, active: Boolean(agent.runId && agent.runId === current),
+      badge: agent.runId ? unread(`run:${agent.runId}`) : 0, isStopped, active: Boolean(agent.runId && agent.runId === current) || (path === '/specialist' && pageId === agent.id),
     });
     const clones = specialists.filter(item => item.shadowOf === agent.id);
     if (!clones.length) return rowItem;

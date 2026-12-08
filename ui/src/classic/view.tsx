@@ -54,7 +54,7 @@ export const ctx: any = {
   askMain: async (text: string) => { const run = mainRun(); if (run) await api(`/runs/${run.id}/say`, { method: 'POST', data: { text } }); else await api('/main', { method: 'POST', data: { prompt: text } }); navigate?.('main'); },
   avatar: (args: any) => avatarHtml(ctx, args),
   mainRun, runById, isCollapsed: () => false, currentRunId: () => '', draftKey: () => `${classicUi.view.type}:${classicUi.view.id}`,
-  pending: (runId: string) => (classicUi.snap?.interactions || []).filter((item: any) => item.runId === runId && item.state === 'pending'),
+  pending: (runId: string) => (classicUi.snap?.interactions || []).filter((item: any) => item.state === 'pending' && (!runId || item.runId === runId)),
   bubble: () => '', note: (text: string) => `<div class="note">${text}</div>`, typing: () => '', tokenText: () => '',
   railItem: () => '', commands: {}, send: () => {}, micBusy: () => false,
 };
