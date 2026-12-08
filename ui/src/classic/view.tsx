@@ -80,7 +80,8 @@ export const classicPages = new Set(Object.keys(PAGES));
 let wired = false;
 function wireOnce() {
   if (wired) return; wired = true;
-  initPickers(ctx); initRoomInfo(ctx); initAgentCard(ctx); wireLoop(ctx); initLocalTasks(ctx); wireLanes(ctx); initDevices(ctx); initMarket(ctx); wireWorktrees(ctx); wireInbox(ctx); wireNet?.(ctx); wirePlaybook?.(ctx);
+  // Each one on its own, so one that fails on this desk's data does not leave the others unwired.
+  for (const init of [initPickers, initRoomInfo, initAgentCard, wireLoop, initLocalTasks, wireLanes, initDevices, initMarket, wireWorktrees, wireInbox, wireNet, wirePlaybook]) { try { (init as any)?.(ctx); } catch (error) { console.error('Classic page setup failed:', init?.name, error); } }
 }
 
 export function useClassicOpen() {
