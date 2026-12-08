@@ -277,10 +277,16 @@ function Welcome({ snap }: { snap: Snapshot }) {
     await client.invalidateQueries({ queryKey: ['state'] });
     return true;
   };
+  // The first chat has the same slash menu as any chat, minus what needs a chat to exist.
+  const commands: Command[] = [
+    { name: 'setup', hint: t('Show the setup checklist'), run: () => showSetup() },
+    { name: 'voice', hint: t('Voice engine and language'), run: () => openVoiceSettings() },
+    { name: 'sync', hint: t('Get the newest tasks from your task app'), run: async () => { say(t('Syncing issues…')); await api('/sync', { method: 'POST', data: {} }); say(t('Issues synced.')); await client.invalidateQueries({ queryKey: ['state'] }); } },
+  ];
   return (
     <>
       <Stage title={t('Rex')} meta={t('Rex Agent')} start feedHtml={`<div class="welcome">${rexCore('xl', (snap.specialists || []).filter(agent => agent.kind !== 'main').length)}<h2>${t('Hi, I am Rex')}</h2><p>${t('Tell me what you work on and I set everything up for you. Pick a start, or just type.')}</p><div class="starters">${STARTERS.map(starter).join('')}</div></div>`}
-        composer={<span className="md-in" onClick={event => { const quick = (event.target as Element).closest<HTMLElement>('[data-action="quick"]'); if (quick) void start(quick.dataset.text || '', []); }}><Composer chatKey="main" placeholder={t('Message Rex…')} working={false} commands={[]} onSend={start} onStop={() => {}} options={options} /></span>} />
+        composer={<span className="md-in" onClick={event => { const quick = (event.target as Element).closest<HTMLElement>('[data-action="quick"]'); if (quick) void start(quick.dataset.text || '', []); }}><Composer chatKey="main" placeholder={t('Message Rex…')} working={false} commands={commands} onSend={start} onStop={() => {}} options={options} /></span>} />
       <Viewer />
     </>
   );

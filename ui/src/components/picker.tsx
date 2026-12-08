@@ -48,6 +48,7 @@ export function Picker({ label, value, items, onChange, placeholder, searchable 
   };
   return (
     <span className={`pick2 ${compact ? 'compact' : ''}`} data-pick={id} ref={box} onKeyDown={keys}>
+      {id ? <input type="hidden" id={id} value={value} readOnly /> : null}
       <button ref={button} type="button" className="pick2-btn" aria-haspopup="listbox" aria-expanded={open} aria-label={label || placeholder} disabled={disabled} onClick={() => show(!open)}>
         <span className={`pick2-label ${current ? '' : 'ph'}`}>{current ? current.label : placeholder ?? t('Choose…')}</span>{CHEVRON}
       </button>

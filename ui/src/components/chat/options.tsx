@@ -159,8 +159,8 @@ export function OptionPickers({ chatKey, run, options, disabled = false }: { cha
 
 ${aiName(ask)} cannot continue the current session. It starts a new one and first rereads the whole conversation, which takes time and uses tokens on its account.`}</span>
           <span className="opt-switch-acts">
-            <button type="button" className="btn quiet" onClick={() => setAsk(null)}>{t('Cancel')}</button>
-            <button type="button" className="btn primary" onClick={() => choose(ask)}>{t('Switch')}</button>
+            <button type="button" className="btn quiet" data-confirm="no" onClick={() => setAsk(null)}>{t('Cancel')}</button>
+            <button type="button" className="btn primary" data-confirm="yes" onClick={() => choose(ask)}>{t('Switch')}</button>
           </span>
         </span>
       ) : null}

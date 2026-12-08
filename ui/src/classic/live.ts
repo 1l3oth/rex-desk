@@ -25,7 +25,7 @@ const viewOf = (): { type: string; id: string } => {
   if (parts[0] === 'room') return { type: 'room', id: parts[1] || '' };
   return { type: parts[0], id: new URLSearchParams(query).get('id') || '' };
 };
-const ui: any = { snap: queryClient.getQueryData(['state']) || {}, events: new Map(), picks: {}, get view() { return viewOf(); } };
+const ui: any = { snap: { ...(queryClient.getQueryData(['state']) || {}) }, events: new Map(), picks: {}, get view() { return viewOf(); } };
 export const live: any = {
   ui, esc, hhmm, markdown, api: (path: string, options?: any) => api(path, options),
   toast: (text: string, bad = false) => useUi.getState().say(text, bad),
@@ -46,7 +46,7 @@ export function wireLive() {
   const embed = document.documentElement.classList.contains('embed');
   let first = true;
   const seen = () => {
-    const snap: any = queryClient.getQueryData(['state']); if (!snap) return; ui.snap = snap;
+    const snap: any = queryClient.getQueryData(['state']); if (!snap) return; ui.snap = { ...snap }; // a copy: a classic module that sets ui.snap.sidebar must not change the cached state in place, or the redraw sees no change
     for (const step of [() => watchNotices(live), () => showUpdateCard(snap.update), () => showSyncNote(snap.cloudSync), () => { if (snap.update?.supported) watchForUpdates(live.api); }]) { try { step(); } catch (error) { console.error(error); } }
     if (first) { first = false; maybeInstallGuide(); if (!embed) watchForStar(); }
   };
