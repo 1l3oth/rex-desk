@@ -78,6 +78,7 @@ export function Sidebar() {
       {folded.includes(key) ? null : body}
     </div>
   );
+  const place = (page: typeof PAGES[number]) => <Link key={page.to} to={page.to} className="sb-place" activeOptions={{ exact: page.to === '/' }} title={page.label()} aria-label={page.label()}><Icon name={page.icon} /></Link>;
   const toSection = (section: string) => () => void go({ to: '/$section', params: { section } });
 
   return (
@@ -95,9 +96,12 @@ export function Sidebar() {
         {unread('main:') ? <span className="sb-badge">{unread('main:')}</span> : null}
       </Link>
 
-      <nav className="sb-pages" aria-label={t('Pages')}>
-        {PAGES.map(page => <Link key={page.to} to={page.to} className="sb-page" activeOptions={{ exact: page.to === '/' }}><Icon name={page.icon} /><span>{page.label()}</span></Link>).flatMap((link, index) => index === 0 ? [link,
-          <a key="inbox" className="sb-page" href="/?classic=1#/inbox" title={t('Opens in the classic look')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 13h4l1.5 3h5L16 13h4M5 6h14l1 7v5H4v-5z" /></svg><span>{t('Needs you')} <span className="sb-out" aria-hidden="true">↗</span></span>{asks ? <span className="sb-badge warn">{asks}</span> : null}</a>] : [link])}
+      <nav className="sb-places" aria-label={t('Pages')}>
+        {PAGES.slice(0, 1).map(place)}
+        <a className="sb-place out" href="/?classic=1#/inbox" title={`${t('Needs you')}: ${t('Opens in the classic look')}`} aria-label={t('Needs you')}><Icon name="inbox" />{asks ? <span className="sb-dotcount">{asks > 99 ? '99+' : asks}</span> : null}</a>
+        {PAGES.slice(1).map(place)}
+        <a className="sb-place out" href="/?classic=1#/person" title={`${t('Knowledge')}: ${t('Opens in the classic look')}`} aria-label={t('Knowledge')}><Icon name="person" /></a>
+        <a className="sb-place out" href="/?classic=1#/split" title={`${t('Split view')}: ${t('Opens in the classic look')}`} aria-label={t('Split view')}><Icon name="split" /></a>
       </nav>
 
       <div className="sb-scroll">
@@ -122,7 +126,8 @@ export function Sidebar() {
       </div>
 
       <div className="sb-foot">
-        <Link to="/$section" params={{ section: 'settings' }} className="sb-page"><Icon name="settings" /><span>{t('Settings')}</span></Link>
+        <Link to="/$section" params={{ section: 'settings' }} className="sb-place" title={t('Settings')} aria-label={t('Settings')}><Icon name="settings" /></Link>
+        <span className="sb-grow" />
         <MoreMenu label={t('More')} align="left" items={[
           { label: dark ? t('Light mode') : t('Dark mode'), hint: theme === 'system' ? t('Now following your computer') : undefined, run: () => setTheme(dark ? 'light' : 'dark') },
           { label: language() === 'km' ? 'English' : 'ខ្មែរ', run: () => setLanguage(language() === 'km' ? 'en' : 'km') },

@@ -12,6 +12,9 @@ const paths = {
   moon: 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',
   back: 'M15 18l-6-6 6-6',
   refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6',
+  inbox: 'M4 13h4l1.5 3h5L16 13h4M5 6h14l1 7v5H4v-5z',
+  person: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20c0-3.3 3.6-6 8-6s8 2.7 8 6',
+  split: 'M4 5h16v14H4zM12 5v14',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
 } as const;
 

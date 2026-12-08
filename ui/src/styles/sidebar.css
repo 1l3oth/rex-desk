@@ -65,3 +65,12 @@
 .sb-more .more-btn { width: 24px; height: 24px; opacity: 0; }
 .sb-sec:hover .sb-more .more-btn, .sb-more .more-btn.open, .sb-more .more-btn:focus-visible { opacity: 1; }
 .sb-more .more-btn svg { width: 15px; height: 15px; }
+/* Pages and tools are one row of icons with tooltips: the space goes to the agents. */
+.sb-places { display: flex; align-items: center; gap: 2px; padding: 2px 0 var(--space-2); border-bottom: 1px solid var(--line); flex: none; }
+.sb-place { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius); color: var(--ink-3); text-decoration: none; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
+.sb-place svg { width: 18px; height: 18px; }
+.sb-place:hover { background: var(--surface-hover); color: var(--ink); }
+.sb-place[data-status='active'] { background: var(--surface-hover); color: var(--ink); }
+.sb-place.out::after { content: '↗'; position: absolute; right: 1px; bottom: 0; font-size: 8px; line-height: 1; color: var(--ink-3); }
+.sb-dotcount { position: absolute; top: 1px; right: 0; min-width: 15px; height: 15px; padding: 0 4px; border-radius: var(--radius-full); background: var(--warn); color: #fff; font-size: 9.5px; font-weight: 700; line-height: 15px; text-align: center; }
+.sb-grow { flex: 1; }
