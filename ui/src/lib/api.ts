@@ -36,7 +36,7 @@ export async function api<T = unknown>(path: string, { method = 'GET', data, tim
       const auth = await fetch('/api/auth', { headers: { 'x-rex-desk': '1' } }).then(reply => reply.json()).catch(() => null);
       if (auth?.current) return api<T>(path, { method, data, timeout, etag, retried: true });
     }
-    location.href = '/signin';
+    if (!location.hash.startsWith('#/signin')) location.hash = '#/signin';
     throw new ApiError(t('Sign in to Rex Desk.'), 401);
   }
   if (!response.ok) throw new ApiError(typeof body.error === 'string' ? t(body.error) : t`Request failed (${response.status})`, response.status);

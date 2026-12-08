@@ -8,6 +8,9 @@ import { PageSkeleton } from './components/views';
 import './styles/tokens.css';
 import './styles/app.css';
 
+// /signin opened by the server (the new look is on) shows the sign-in route.
+if (location.pathname === '/signin' && !location.hash) history.replaceState(null, '', '/signin#/signin');
+
 // Hash addresses: the same app works at /, /next, inside the desktop window, the PWA and through the phone relay, with no server routes.
 const router = createRouter({
   routeTree,
@@ -24,7 +27,7 @@ declare module '@tanstack/react-router' {
   interface Register { router: typeof router }
 }
 
-listenForChanges(queryClient);
+if (!location.hash.startsWith('#/signin')) listenForChanges(queryClient);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

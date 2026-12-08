@@ -24,11 +24,14 @@ test('the new look opens at /next, and at / only once Settings turns it on; ?cla
 
     const classic = await (await fetch(app.address + '/')).text();
     assert.match(classic, /\/chat\.js/, 'the classic page stays the default');
+    assert.match(await (await fetch(app.address + '/signin')).text(), /chat-signin\.js/, 'and so does the classic sign-in');
 
     app.store.saveConfig({ ...app.store.publicConfig(), newLook: true });
     assert.equal(app.store.config().newLook, true, 'the switch is kept when Settings saves');
     const switched = await (await fetch(app.address + '/')).text();
     if (built) assert.match(switched, /<div id="root">/);
+    if (built) assert.match(await (await fetch(app.address + '/signin')).text(), /<div id="root">/, 'the sign-in page is the new look too once it is on');
+    assert.match(await (await fetch(app.address + '/signin?classic=1')).text(), /chat-signin\.js/);
     assert.match(await (await fetch(app.address + '/?classic=1')).text(), /\/chat\.js/, '?classic opens the classic page while the switch is on');
   } finally { await app.close(); }
 });

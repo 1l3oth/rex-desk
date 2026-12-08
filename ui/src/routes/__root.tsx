@@ -32,6 +32,12 @@ function titleFor(path: string) {
 
 function Shell({ children }: { children?: React.ReactNode }) {
   const path = useRouterState({ select: state => state.location.pathname });
+  // Pages for someone not signed in yet stand alone: no sidebar, and nothing that asks for the desk.
+  if (path === '/signin') return <>{children ?? <Outlet />}</>;
+  return <SignedIn path={path}>{children}</SignedIn>;
+}
+
+function SignedIn({ path, children }: { path: string; children?: React.ReactNode }) {
   const { theme, setTheme, toast } = useUi();
   const dark = document.documentElement.dataset.theme === 'dark';
   return (
