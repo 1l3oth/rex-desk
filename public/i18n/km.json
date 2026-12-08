@@ -3283,11 +3283,16 @@
  "to open": "ដើម្បីបើក",
  "to close": "ដើម្បីបិទ",
  "Typing…": "កំពុងវាយ…",
- "Find an agent, chat or task (Ctrl K)": "រកភ្នាក់ងារ ការជជែក ឬកិច្ចការ (Ctrl K)",
  "Search chats": "ស្វែងរកការជជែក",
  "Copies working on their own tasks": "ច្បាប់ចម្លងកំពុងធ្វើកិច្ចការរបស់ខ្លួន",
  "Classic": "បែបចាស់",
  "1 copy working": "ច្បាប់ចម្លង 1 កំពុងធ្វើការ",
  "{0} copies working": "ច្បាប់ចម្លង {0} កំពុងធ្វើការ",
- "Groups": "ក្រុម"
+ "All chats": "ការជជែកទាំងអស់",
+ "New agent or group chat": "ភ្នាក់ងារថ្មី ឬការជជែកជាក្រុម",
+ "A helper with its own job and folder": "ជំនួយការដែលមានការងារ និងថតផ្ទាល់ខ្លួន",
+ "New group chat": "ការជជែកជាក្រុមថ្មី",
+ "Several agents talk it through with you": "ភ្នាក់ងារច្រើនពិភាក្សាជាមួយអ្នក",
+ "Manage agents": "គ្រប់គ្រងភ្នាក់ងារ",
+ "All group chats": "ការជជែកជាក្រុមទាំងអស់"
 }

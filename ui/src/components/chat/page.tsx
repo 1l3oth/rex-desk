@@ -162,6 +162,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   }, [slot]);
   const head = (
       <header className="chat-head">
+        <Link to="/chats" className="btn quiet icon phone-only chat-back" aria-label={t('All chats')} title={t('All chats')}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg></Link>
         <Avatar agent={agent || { name }} />
         <div className="chat-title">
           <h2>{agent?.name || run.title || name}</h2>

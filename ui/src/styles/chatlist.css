@@ -30,3 +30,17 @@
 .classic-mark { flex: none; color: var(--ink-3); font-size: 11px; }
 .chats-none { padding: var(--space-6) var(--space-3); text-align: center; color: var(--ink-3); font-size: var(--text-sm); }
 @media (max-width: 1100px) { .shell.with-list { --list: 280px; } }
+
+.new-menu { position: relative; }
+.new-pop { position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; display: grid; min-width: 250px; padding: var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-lg); animation: rise var(--fast) var(--ease); }
+.new-pop button { display: grid; gap: 1px; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius); background: none; color: var(--ink); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; }
+.new-pop button:hover, .new-pop button:focus-visible { background: var(--surface-hover); }
+.new-pop small { color: var(--ink-3); font-size: var(--text-xs); }
+.new-pop hr { width: 100%; margin: var(--space-1) 0; border: 0; border-top: 1px solid var(--line); }
+/* On a phone the list is the Chats page itself. */
+@media (max-width: 760px) {
+  .page:has(> .chats-page) { padding: 0; }
+  .chats.chats-page { display: grid; position: static; height: auto; border: 0; background: none; }
+  .chats-page .chats-search { margin-top: var(--space-3); }
+}
+@media (max-width: 760px) { .shell:has(.chats-page) .topbar h1 { visibility: hidden; } }
