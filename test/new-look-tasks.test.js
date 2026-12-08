@@ -187,3 +187,130 @@ test('Needs you with nothing waiting says all clear', { skip }, async t => {
   const { page } = await open(t, { hash: '/inbox' });
   await page.getByText('All clear').waitFor({ timeout: 20000 });
 });
+
+test('Every other control on Lanes and Tree: Do next, dragging, pieces, done, and opening a card', { skip }, async t => {
+  const { page, sent, waitSent } = await open(t);
+  await page.locator('.tk-list').waitFor({ timeout: 20000 });
+  await page.getByRole('tab', { name: 'Lanes' }).click();
+  const card = name => page.locator('.tv-card', { has: page.locator('.tv-title', { hasText: name }) });
+  await card('Check the prices').getByRole('button', { name: 'Do next' }).click();
+  assert.deepEqual((await waitSent('POST', /\/local-tasks\/t3\/lane$/)).data, { action: 'next' });
+  sent.length = 0;
+  await card('Check the prices').dragTo(card('Write the shop guide'));
+  assert.deepEqual((await waitSent('POST', /\/local-tasks\/t3\/lane$/)).data, { action: 'place', position: 2 });
+  sent.length = 0;
+  await card('Write the shop guide').dragTo(page.locator('[data-lane-drop="a2"]'), { targetPosition: { x: 8, y: 8 } });
+  const moved = (await waitSent('POST', /\/local-tasks\/t2\/lane$/)).data;
+  assert.equal(moved.action, 'move');
+  assert.equal(moved.agent, 'a2');
+  await page.locator('.tv-chip', { hasText: 'Show done' }).click();
+  assert.equal(await page.locator('.tv-chip', { hasText: 'Show done' }).getAttribute('aria-pressed'), 'true');
+  await page.getByRole('button', { name: 'See the 1 piece' }).click();
+  await page.locator('.page.lt[data-lt="t1"]').waitFor();
+  await page.goBack();
+  await card('Check the prices').locator('.tv-title').click();
+  await page.locator('.page.lt[data-lt="t3"]').waitFor();
+});
+
+test('Every other control on a Rex Desk task page', { skip }, async t => {
+  const state = desk({ artifacts: [{ runId: 'r1', taskId: 't2', file: 'report.html', title: 'Test page', type: 'text/html', page: true, createdAt: at(1) }] });
+  Object.assign(state.tasks[1], { blockedBy: ['t3'], parentTaskId: 't1', checklist: [{ text: 'One', done: false }, { text: 'Two', done: false }] });
+  state.tasks[2].blockedBy = [];
+  const { page, sent, waitSent } = await open(t, { state, hash: '/task?id=t2', routes: {
+    'PUT /local-tasks/t2$': (route, call) => call.data.status === 'done' && !call.data.force ? route.fulfill({ status: 400, json: { error: 'Still open: #L3. Finish those first, or pass force.' } }) : route.fulfill({ json: {} }),
+  } });
+  await page.locator('.page.lt').waitFor({ timeout: 20000 });
+  const saves = async (act, want) => { sent.length = 0; await act(); assert.deepEqual((await waitSent('PUT', /\/local-tasks\/t2$/))?.data, want); await page.waitForTimeout(150); };
+  const pick = (label, option) => async () => { await page.locator('.lt-side').getByRole('button', { name: label, exact: true }).click(); await page.getByRole('option', { name: option }).first().click(); };
+  await saves(pick('Status', 'In review'), { status: 'in_review' });
+  await saves(pick('Agent', 'Nobody yet'), { assignee: '' });
+  await saves(pick('Project', 'No project'), { project: '' });
+  await saves(() => page.locator('#lt-due').fill('2030-01-02'), { dueDate: '2030-01-02' });
+  await saves(async () => { await page.locator('#lt-tags').fill('ui, bug'); await page.keyboard.press('Enter'); }, { tags: 'ui, bug' });
+  await saves(async () => { await page.locator('#lt-desc').fill('New words'); await page.locator('#lt-desc').blur(); }, { description: 'New words' });
+  await saves(() => page.locator('.lt-check').getByRole('button', { name: 'Remove' }).first().click(), { checklist: [{ text: 'Two', done: false }] });
+  await saves(() => page.getByRole('button', { name: 'Unlink from this task' }).click(), { parentTaskId: '' });
+  await saves(() => page.getByRole('button', { name: 'Stop waiting for this task' }).click(), { blockedBy: [] });
+  sent.length = 0;
+  await pick('Status', 'Done')();
+  await page.locator('.confirm [data-confirm="yes"]').click();
+  for (let i = 0; i < 100 && !sent.some(call => call.data?.force); i++) await page.waitForTimeout(50);
+  assert.deepEqual(sent.find(call => call.data?.force)?.data, { status: 'done', force: true });
+  sent.length = 0;
+  await pick('Agent', 'Checker')();
+  assert.deepEqual((await waitSent('POST', /\/local-tasks\/t2\/lane$/)).data, { action: 'move', agent: 'a2' });
+  sent.length = 0;
+  await page.locator('.lt-main').getByRole('button', { name: 'Do now' }).first().click();
+  assert.deepEqual((await waitSent('POST', /\/local-tasks\/t2\/lane$/)).data, { action: 'now' });
+  await page.getByRole('button', { name: 'Start Builder on this' }).click();
+  assert.deepEqual((await waitSent('POST', /\/specialists\/a1\/assign$/)).data, { taskId: 't2', roomId: '' });
+  await page.locator('.tv-history summary').click();
+  assert.equal(await page.locator('.tv-history').evaluate(box => box.open), true);
+  await page.locator('.tp-ev a').click();
+  await page.locator('iframe[src*="report.html"]').waitFor({ state: 'attached' });
+  await page.locator('.pv').getByRole('button', { name: 'Close' }).click();
+  await page.locator('.lt-links a', { hasText: 'Check the prices' }).click();
+  await page.locator('.page.lt[data-lt="t3"]').waitFor();
+});
+
+test('A tracker task tells the picked room, and a task being worked on opens the work', { skip }, async t => {
+  const rooms = [{ id: 'room1', name: 'Shop room', members: ['a1'] }];
+  const first = await open(t, { state: desk({ rooms }), hash: '/task?id=x1' });
+  await first.page.getByRole('button', { name: 'Assign to', exact: true }).click({ timeout: 20000 });
+  await first.page.getByRole('option', { name: 'Checker' }).click();
+  await first.page.getByRole('button', { name: 'Tell this room', exact: true }).click();
+  await first.page.getByRole('option', { name: 'Shop room' }).click();
+  await first.page.getByRole('button', { name: 'Assign', exact: true }).click();
+  assert.deepEqual((await first.waitSent('POST', /\/specialists\/a2\/assign$/)).data, { taskId: 'x1', roomId: 'room1' });
+  const busy = await open(t, { state: desk({ runs: [{ id: 'r9', specialistId: 'a1', taskId: 'x1', state: 'working', title: 'Work' }] }), hash: '/task?id=x1' });
+  await busy.page.getByRole('button', { name: 'Open the work' }).click({ timeout: 20000 });
+  await busy.page.waitForURL(/r9/);
+});
+
+test('Needs you: deny, always allow, typed answers, skip, reviews, phones, sign-ins, Telegram and dismiss', { skip }, async t => {
+  const ask = (id, minutes, fields) => ({ id, runId: 'r1', state: 'pending', createdAt: at(minutes), ...fields });
+  const words = { requestedSchema: { properties: { answer: { type: 'string' } } } };
+  const state = desk({
+    interactions: [
+      ask('q1', 1, { kind: 'approval', title: 'Deny me', request: { command: 'x' } }),
+      ask('q2', 2, { kind: 'approval', title: 'Always me', request: { command: 'x', allowAlways: true } }),
+      ask('q3', 3, { kind: 'question', title: 'Type here', request: words }),
+      ask('q4', 4, { kind: 'question', title: 'Skip me', request: words }),
+      ask('q5', 5, { kind: 'review', title: 'OK this', request: { pictures: [{ type: 'image/png', url: '/icon.svg', title: 'Shot' }, { type: 'text/html', url: '/artifacts/r1/page.html', title: 'Page', page: true }] } }),
+      ask('q6', 6, { kind: 'review', title: 'Change this', request: { pictures: [] } }),
+    ],
+    wakes: [{ id: 'w1', runId: 'r1', roomId: 'room1', from: 'Checker', text: 'Dismiss me', at: at(7) }],
+    phones: { pending: [{ id: 'p1', name: 'Phone one', code: '123456', createdAt: at(8) }, { id: 'p2', name: 'Phone two', code: '654321', createdAt: at(9) }] },
+    mcpExpired: [{ id: 'm1', name: 'tool', label: 'Tool', at: at(10) }],
+    telegramInbox: [{ id: 'g1', chatName: 'Chat', text: 'Hello there', at: at(11), runId: 'r1', agentId: 'a1' }],
+  });
+  const { page, sent, waitSent } = await open(t, { state, hash: '/inbox', routes: { 'POST /mcp-sign-in/start': route => route.fulfill({ json: { url: 'about:blank' } }) } });
+  await page.locator('.ny-list').waitFor({ timeout: 20000 });
+  const pane = page.locator('.ny-pane');
+  const press = async (item, button, prepare) => { await page.locator('.ny-item', { hasText: item }).click(); await pane.getByText(item).first().waitFor(); await prepare?.(); sent.length = 0; await pane.getByRole('button', { name: button, exact: true }).click(); };
+  const answered = async (id, want) => assert.deepEqual((await waitSent('POST', new RegExp(`/interactions/${id}/answer$`)))?.data, want);
+  await press('Deny me', 'Deny'); await answered('q1', { action: 'decline', content: {} });
+  await press('Always me', 'Always allow'); await answered('q2', { action: 'accept', content: { always: true } });
+  await press('Type here', 'Send', () => pane.locator('.ny-answer').fill('My words')); await answered('q3', { action: 'accept', content: { answer: 'My words' } });
+  await press('Skip me', 'Skip'); await answered('q4', { action: 'decline', content: {} });
+  await press('OK this', 'Open Page');
+  await page.locator('.pv iframe[src*="page.html"]').waitFor({ state: 'attached' });
+  await page.locator('.pv').getByRole('button', { name: 'Close' }).click();
+  await pane.locator('img.md-media').dispatchEvent('click');
+  await page.locator('#img-viewer[open], dialog[open]').first().waitFor();
+  await page.keyboard.press('Escape');
+  await press('OK this', 'OK'); await answered('q5', { action: 'accept', content: {} });
+  await press('Change this', 'Ask for changes', () => pane.locator('.ny-answer').fill('Bigger')); await answered('q6', { action: 'accept', content: { change: 'Bigger' } });
+  await press('Dismiss me', 'Dismiss'); assert.ok(await waitSent('DELETE', /\/rooms\/x\/wakes\/w1$/));
+  await press('Phone one', 'Deny'); assert.deepEqual((await waitSent('POST', /\/phone-relay$/)).data, { action: 'deny', device: 'p1' });
+  await press('Phone two', 'Approve'); assert.deepEqual((await waitSent('POST', /\/phone-relay$/)).data, { action: 'approve', device: 'p2', code: '654321' });
+  await press('sign-in expired', 'Sign in again'); assert.deepEqual((await waitSent('POST', /\/mcp-sign-in\/start$/)).data, { name: 'tool' });
+  await page.getByRole('radio', { name: 'Project' }).click();
+  assert.equal(await page.getByRole('radio', { name: 'Project' }).getAttribute('aria-checked'), 'true');
+  await page.setViewportSize({ width: 400, height: 800 });
+  await page.getByRole('button', { name: 'Back to the list' }).click();
+  await page.locator('.ny:not(.open)').waitFor();
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await press('Hello there', 'Open chat');
+  await page.waitForURL(/r1/);
+});
