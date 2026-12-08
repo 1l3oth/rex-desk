@@ -23,6 +23,9 @@ function Toggle({ name, on, label, help }: { name: string; on: boolean; label: s
 }
 const Sel = ({ name, value, options }: { name: string; value: unknown; options: [string | number, string][] }) => <select data-nt-pref={name} defaultValue={String(value)}>{options.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>;
 
+// A sentence with one word in bold where the mark sits (the words come translated; the bold word is a name).
+const MARK = '\u0000';
+const withBold = (text: string, bold: string) => text.split(MARK).map((part, index) => index ? <span key={index}><b>{bold}</b>{part}</span> : part);
 const Card = ({ title, children, className = '' }: { title: string; children: ReactNode; className?: string }) => <section className={`card nt-card${className}`}><h3>{title}</h3>{children}</section>;
 
 export default function Notify() {
@@ -55,8 +58,8 @@ export default function Notify() {
         {['', 'off', 'on', 'error', 'computer'].includes(webPushState.name) ? <Toggle name="push.always" on={Boolean(push.always)} label={t('Also while I am at this computer')} help={t('Off: the phone gets it only when Rex Desk is not the window in front.')} /> : null}
         <details className="nt-adv nt-other"><summary>{t('Other ways: the ntfy app')}</summary>
           <Toggle name="push.on" on={Boolean(push.on)} label={t('Push to my phone')} help={t('Through the free ntfy app. Arrives even when Rex Desk is closed on the phone.')} />
-          <ol className="nt-steps"><li dangerouslySetInnerHTML={{ __html: t`Install ${'<b>ntfy</b>'} from the App Store or Google Play.` }} /><li dangerouslySetInnerHTML={{ __html: t`In ntfy press ${'<b>+</b>'}, then scan this code or paste the topic.` }} /><li dangerouslySetInnerHTML={{ __html: t`Press ${`<b>${t('Send a test push')}</b>`}.` }} /></ol>
-          <div className="nt-qr">{qr.data?.svg ? <span dangerouslySetInnerHTML={{ __html: qr.data.svg }} /> : <span className="muted small">{t('Making the code…')}</span>}</div>
+          <ol className="nt-steps"><li>{withBold(t`Install ${MARK} from the App Store or Google Play.`, 'ntfy')}</li><li>{withBold(t`In ntfy press ${MARK}, then scan this code or paste the topic.`, '+')}</li><li>{withBold(t`Press ${MARK}.`, t('Send a test push'))}</li></ol>
+          <div className="nt-qr">{qr.data?.svg ? <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qr.data.svg)}`} alt={t('QR code for the ntfy topic')} width={160} height={160} /> : <span className="muted small">{t('Making the code…')}</span>}</div>
           <div className="nt-topic"><code>{push.topic || ''}</code><button type="button" className="btn small" data-action="nt-copy-topic">{t('Copy')}</button></div>
           <div className="nt-chips"><button type="button" className="btn small primary" data-action="nt-push-test">{t('Send a test push')}</button><button type="button" className="btn small quiet" data-action="nt-new-topic" title={t('Use if someone else got this topic')}>{t('New private topic')}</button></div>
           {prefs.pushError ? <p className="small warn-text">{t`Last push failed: ${prefs.pushError}`}</p> : null}

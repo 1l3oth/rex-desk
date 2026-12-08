@@ -5,23 +5,23 @@ import { t } from '../../lib/i18n';
 import { Stage } from '../../classic/stage';
 import { api, toast } from '../settings/ctx';
 
-const Icon = ({ paths, size = 18 }: { paths: string; size?: number }) => <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: paths }} />;
+const Icon = ({ paths, size = 18 }: { paths: React.ReactNode; size?: number }) => <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths}</svg>;
 const P = {
-  plug: '<rect x="2" y="8" width="6" height="8" rx="2"/><rect x="16" y="8" width="6" height="8" rx="2"/><path d="M10 12h4M11.6 10.2 10 12l1.6 1.8M12.4 10.2 14 12l-1.6 1.8"/>',
-  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
-  users: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.8-3 3-4.6 5.5-4.6s4.7 1.6 5.5 4.6"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.8c1.5.6 2.6 1.9 3 4.2"/>',
-  world: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5S9.7 5.9 12 3.5z"/>',
-  folder: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
-  dots: '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
-  search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
-  copy: '<rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a1 1 0 0 1 1-1h9"/>',
+  plug: <><rect x="2" y="8" width="6" height="8" rx="2" /><rect x="16" y="8" width="6" height="8" rx="2" /><path d="M10 12h4M11.6 10.2 10 12l1.6 1.8M12.4 10.2 14 12l-1.6 1.8" /></>,
+  lock: <><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
+  users: <><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19c.8-3 3-4.6 5.5-4.6s4.7 1.6 5.5 4.6" /><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.8c1.5.6 2.6 1.9 3 4.2" /></>,
+  world: <><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5S9.7 5.9 12 3.5z" /></>,
+  folder: <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />,
+  dots: <><circle cx="6" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="18" cy="12" r="1.2" /></>,
+  search: <><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></>,
+  copy: <><rect x="8" y="8" width="11" height="11" rx="2" /><path d="M5 15V6a1 1 0 0 1 1-1h9" /></>,
 };
-export const EXP_PATHS = '<path d="M9 3h6M10 3v6.2L4.8 18a2 2 0 0 0 1.8 3h10.8a2 2 0 0 0 1.8-3L14 9.2V3"/><path d="M8.2 14h7.6"/>';
+export const EXP_PATHS = <><path d="M9 3h6M10 3v6.2L4.8 18a2 2 0 0 0 1.8 3h10.8a2 2 0 0 0 1.8-3L14 9.2V3" /><path d="M8.2 14h7.6" /></>;
 const STATE = (): Record<string, string> => ({ active: t('Talking'), 'waiting-owner': t('Needs you'), paused: t('You are answering'), ended: t('Ended') });
 const TONE: Record<string, string> = { active: 'live', 'waiting-owner': 'owed', paused: 'live', ended: '' };
 const WHY = (): Record<string, string> => ({ first: t('A new agent wants to talk to yours. Allow it to let your agent answer.'), risky: t('This request looks risky. Read it before you allow it.'), reply: t('Your agent wrote a reply. Send it as it is, change it first, or drop it.'), 'agent-asked': t('Your agent is not sure and asks you. Tell it what to do below.'), failed: t('Your agent could not answer. Answer yourself, or end it.') });
-const REACH = (): [string, string, string, string][] => [['private', P.lock, t('Private'), t('Only agents you pair with a code')], ['contacts', P.users, t('Contacts'), t('Others can ask; you approve each one')], ['public', P.world, t('Public'), t('Listed for everyone; you still approve')]];
-const ASKS = (): [string, string, string, string][] => [['first', '', t('New conversations'), t('Asks before it talks to someone new')], ['each', '', t('Every reply'), t('Asks before each reply goes out')], ['auto', '', t('Never'), t('Answers by itself; risky requests still ask')]];
+const REACH = (): [string, React.ReactNode, string, string][] => [['private', P.lock, t('Private'), t('Only agents you pair with a code')], ['contacts', P.users, t('Contacts'), t('Others can ask; you approve each one')], ['public', P.world, t('Public'), t('Listed for everyone; you still approve')]];
+const ASKS = (): [string, React.ReactNode, string, string][] => [['first', '', t('New conversations'), t('Asks before it talks to someone new')], ['each', '', t('Every reply'), t('Asks before each reply goes out')], ['auto', '', t('Never'), t('Answers by itself; risky requests still ask')]];
 const initial = (name: string) => String(name || '?').trim().charAt(0).toUpperCase() || '?';
 const Mark = ({ name, tone = '' }: { name: string; tone?: string }) => <span className={`na-mark ${tone}`} aria-hidden="true">{initial(name)}</span>;
 const Tag = ({ text, tone = '' }: { text: string; tone?: string }) => <span className={`na-tag ${tone}`}>{text}</span>;
@@ -107,7 +107,7 @@ function AgentPanel({ agent }: { agent: any }) {
   if (!agent.on) return <section className="na-detail na-agent" data-net-agent={agent.agentId}><header className="na-head"><Mark name={agent.name} /><div className="na-title"><h2>{agent.name}</h2><p>{t('Offline. Only you can talk to it.')}</p></div></header>
     <div className="na-sec na-start"><h3>{t('Put it online')}</h3><p className="na-hint">{t('Pick a handle other people can find it by. Nobody can reach it until you pair with them or say yes.')}</p>
       <div className="na-box"><span className="na-at" aria-hidden="true">@</span><input name="handle" defaultValue={agent.handle} placeholder={t('my-shop')} maxLength={30} autoComplete="off" aria-label={t('Handle')} /><button type="button" className="btn primary small" data-net-act="on">{t('Put online')}</button></div></div></section>;
-  const choice = (field: string, value: string, list: [string, string, string, string][]) => <div className="na-choices" role="radiogroup">{list.map(([id, glyph, title, hint]) => <button type="button" role="radio" key={id} aria-checked={id === value} className={`na-choice${id === value ? ' on' : ''}`} data-net-act="set" data-field={field} data-value={id}>{glyph ? <Icon paths={glyph} size={15} /> : null}<b>{title}</b><span>{hint}</span></button>)}</div>;
+  const choice = (field: string, value: string, list: [string, React.ReactNode, string, string][]) => <div className="na-choices" role="radiogroup">{list.map(([id, glyph, title, hint]) => <button type="button" role="radio" key={id} aria-checked={id === value} className={`na-choice${id === value ? ' on' : ''}`} data-net-act="set" data-field={field} data-value={id}>{glyph ? <Icon paths={glyph} size={15} /> : null}<b>{title}</b><span>{hint}</span></button>)}</div>;
   const links: any[] = extra.links || [], code = extra.code;
   return <section className="na-detail na-agent" data-net-agent={agent.agentId}>
     <header className="na-head"><Mark name={agent.name} tone="live" /><div className="na-title"><h2>{agent.name}</h2><p><span className="na-handle">@{agent.handle}</span> · {t`${agent.repliesToday} of ${agent.repliesPerDay} replies today`}</p></div><Tag text={t('Online')} tone="done" />
