@@ -21,7 +21,7 @@ import { chatPinsOf, pinClick } from '../components/chat/pins';
 import { WorktreeSide, chatWorktrees } from '../features/pages/worktrees';
 import { Av, avatarHtml } from './av';
 import { wireShadow } from '../../../public/chat-shadow.js';
-import { classicHref, guardStopped, stateLabel, stateTone } from './rail';
+import { guardStopped, stateLabel, stateTone } from './rail';
 import { useClassicOpen } from './open';
 
 // The classic side panel of a chat (public/chat.js personalSide): Profile, Connectors, Team, Worktrees and Terminal tabs,
@@ -145,7 +145,7 @@ function useSideClicks(box: React.RefObject<HTMLElement | null>, { close, run, a
           ctx.toast(agent.follows !== false ? t('It stays on its own computer now.') : t('It now works on whichever computer you write to it from.')); await ctx.refresh();
         } else if (action === 'avatar-pick') { const [{ ctxFor }, { openAvatarPicker }] = await Promise.all([import('../features/agents/actions'), import('../../../public/chat-avatar.js')]); openAvatarPicker(ctxFor(), agent); }
         else if (action === 'spec-move') { const { moveAgent } = await import('../features/agents/actions'); await moveAgent(agent); }
-        else if (action === 'connectors-classic') location.href = classicHref(`#/specialist/${encodeURIComponent(agent.id)}`);
+        else if (action === 'connectors-classic') open('specialist', agent.id);
       } catch (error) { ctx.toast((error as Error).message, true); }
     };
     root.addEventListener('click', click);
@@ -175,7 +175,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
     ...(shells.length ? [{ id: 'terminal', label: t('Terminal'), count: shells.length, group: 'code' }] : [])] });
 
   let body = '';
-  if (tab === 'connectors') body = `<div class="side-body aps cn"><section class="aps-sec"><h3>${t('What this is')}</h3><p class="cn-note">${t`A connector gives ${esc(agent.name)} its own Telegram bot. People message the bot and ${esc(agent.name)} answers, like a chat in this app.`}</p><button type="button" class="btn small cn-wide" data-action="connectors-classic" title="${t('Opens in the classic look')}">${t('Set up Telegram')} ↗</button></section></div>`;
+  if (tab === 'connectors') body = `<div class="side-body aps cn"><section class="aps-sec"><h3>${t('What this is')}</h3><p class="cn-note">${t`A connector gives ${esc(agent.name)} its own Telegram bot. People message the bot and ${esc(agent.name)} answers, like a chat in this app.`}</p><button type="button" class="btn small cn-wide" data-action="connectors-classic">${t('Set up Telegram')}</button></section></div>`;
   else if (tab === 'team') body = crewHtml({ taskBody: teamPanel(agent, team), taskCount: team.tasks.length, subBody: subagentsPanel(subs, ctx, { live: (() => working) as () => false, jump: true }), subCount: subs.length, labels: { tasks: t('Team tasks'), subs: t('Sub-agents') },
     empty: `<div class="side-body"><div class="side-empty">${TEAM_ICON}<p>${t`No team work yet. When ${esc(agent.name)} hands work to another agent or runs a sub-agent, it shows here.`}</p></div></div>` });
   else if (tab === 'terminal') body = terminalHtml(shells, { esc, hhmm }).replace(/^<div class="side-head">[\s\S]*?<\/div>(?=<div class="tl-bar)/, '');
@@ -197,7 +197,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
       + (agent.remote && !agent.pinned ? `<button class="btn small aps-wide" data-action="spec-move">${t('Move to this computer')}</button>` : '')),
     toolsHtml(agent.main ? 'main' : agent.id),
     lessons.length ? sec(t('Lessons learned'), `<ul class="aps-list">${lessons.map((lesson: any) => `<li>${esc(lesson.text)}</li>`).join('')}</ul>`, agent.lessons.length) : '',
-    rooms.length ? sec(t('Meeting rooms'), `<ul class="rtasks">${rooms.map((room: any) => `<li><button class="rtask" data-open="room" data-id="${esc(room.id)}" title="${t('Opens in the classic look')}">${roomAvatar(room)}<span>${esc(room.name)}</span></button></li>`).join('')}</ul>`, rooms.length) : '',
+    rooms.length ? sec(t('Meeting rooms'), `<ul class="rtasks">${rooms.map((room: any) => `<li><button class="rtask" data-open="room" data-id="${esc(room.id)}">${roomAvatar(room)}<span>${esc(room.name)}</span></button></li>`).join('')}</ul>`, rooms.length) : '',
     agent.main ? '' : earlierChats(snap, agent),
   ].join('') : '';
   useLayoutEffect(() => { setSlot(box.current?.querySelector('#pp-slot') || null); }, [profileHtml]);
@@ -215,7 +215,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
         <div className="side-body aps">
           <header className="aps-head">
             {agent.remote ? <Av name={agent.name} agent={agent} size="sm" /> : <button type="button" className="av-edit" data-action="avatar-pick" title={t`Change ${agent.name}'s avatar`} aria-label={t`Change ${agent.name}'s avatar`}><Av name={agent.name} agent={agent} size="sm" /></button>}
-            <div className="aps-who"><h2>{agent.name}</h2><p><span className={`dot ${stopped ? 'warn' : stateTone(run) === 'working' ? 'working' : 'good'}`} />{stopped ? t('Stopped') : agent.status?.label || stateLabel(run)}{agent.main || !agent.projectSlug ? null : <> · <a href="#" data-open="project" data-id={agent.projectSlug} title={t('Opens in the classic look')}>{agent.projectSlug}</a></>}</p></div>
+            <div className="aps-who"><h2>{agent.name}</h2><p><span className={`dot ${stopped ? 'warn' : stateTone(run) === 'working' ? 'working' : 'good'}`} />{stopped ? t('Stopped') : agent.status?.label || stateLabel(run)}{agent.main || !agent.projectSlug ? null : <> · <a href="#" data-open="project" data-id={agent.projectSlug}>{agent.projectSlug}</a></>}</p></div>
             {agent.main ? null : <button type="button" className="aps-open" data-open="specialist" data-id={agent.id} data-profile="1" title={t('Open the full profile')} aria-label={t('Open the full profile')} dangerouslySetInnerHTML={{ __html: OPEN_FULL }} />}
           </header>
           <span className="md-in" dangerouslySetInnerHTML={{ __html: profileHtml }} />

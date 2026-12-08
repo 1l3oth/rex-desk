@@ -8,10 +8,20 @@ import { AppErrorBoundary, PageSkeleton } from './components/views';
 import { loadAgent, loadMarket, loadSettings, nav } from './classic/open';
 import { wireNameComputer } from './features/pages/name-computer';
 import { wireSkins } from './classic/skins';
+import { wireLive } from './classic/live';
 import './classic/compat.css';
 
 // /signin opened by the server (the new look is on) shows the sign-in route.
 if (location.pathname === '/signin' && !location.hash) history.replaceState(null, '', '/signin#/signin');
+
+// An address in the classic form (#/main, #/run/<id>, #/task/<id>) still comes from a tapped notice, the phone or the desktop app.
+const legacy = () => {
+  const match = /^#\/([a-z]+)(?:\/([^?]+))?$/.exec(location.hash); if (!match) return;
+  const [, type, id = ''] = match;
+  const next = type === 'main' ? '#/chat' : type === 'run' ? `#/chat/${id}` : type === 'work' ? '#/tasks' : ['room', 'chat'].includes(type) || !id ? '' : `#/${type}?id=${id}`;
+  if (next && next !== location.hash) location.replace(next);
+};
+legacy(); addEventListener('hashchange', legacy);
 
 // Hash addresses: the same app works at /, /next, inside the desktop window, the PWA and through the phone relay, with no server routes.
 const router = createRouter({
@@ -37,6 +47,7 @@ if (!location.hash.startsWith('#/signin')) addEventListener('load', () => setTim
 
 wireNameComputer((type, id) => nav.open?.(type, id));
 wireSkins();
+if (!location.hash.startsWith('#/signin')) wireLive();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

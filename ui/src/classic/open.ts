@@ -6,7 +6,7 @@ import { useUi } from '../lib/ui-store';
 import type { Snapshot } from '../lib/types';
 
 // Light on purpose: the sidebar needs these at start, while the page drawing (view.tsx) loads only when a page opens.
-export const classicPages = new Set(['inbox', 'market', 'tasks', 'task', 'specialist', 'devices', 'monitor', 'worktrees', 'net', 'exp', 'playbooks']);
+export const classicPages = new Set(['inbox', 'market', 'tasks', 'task', 'specialist', 'devices', 'monitor', 'worktrees', 'net', 'exp', 'playbooks', 'person', 'project', 'split']);
 export const nav: { open: ((type: string, id?: string) => void) | null } = { open: null };
 
 export function useClassicOpen() {
@@ -20,7 +20,8 @@ export function useClassicOpen() {
     if (type === 'specialist' && !id) return open('agent-new');
     if (type === 'settings') return void go({ to: '/$section', params: { section: 'settings' }, search: id ? { tab: id } as any : undefined }); // eslint-disable-line @typescript-eslint/no-explicit-any
     if (classicPages.has(type)) return void go({ to: '/$section', params: { section: type }, search: id ? { id } as any : undefined }); // eslint-disable-line @typescript-eslint/no-explicit-any
-    location.href = `/?classic=1#/${type}${id ? `/${encodeURIComponent(id)}` : ''}`;
+    if (type === 'notices') return void document.querySelector<HTMLElement>('[data-action="nt-panel"]')?.click();
+    void go({ to: '/chat' });
   };
   nav.open ||= open;
   return open;

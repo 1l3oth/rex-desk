@@ -9,7 +9,9 @@ import { startTour } from './tour';
 
 // The classic account row and its menu (public/chat.js profileFoot and profileMenu): picture, name, plan,
 // the version, and the menu with the account, plan, personalization, AI provider, settings, appearance, about and the tour.
-const classicHref = (hash = '') => `/?classic=1${hash}`;
+import { askConfirm } from '../../../public/confirm.js';
+import { signOutPhone } from '../../../public/chat-webpush.js';
+import { api } from '../lib/api';
 type ThemeApi = { preference?: string; set?: (value: string) => void };
 const themeApi = () => (window as unknown as { rexTheme?: ThemeApi }).rexTheme;
 
@@ -41,10 +43,14 @@ export function Profile() {
   const image = account?.image || '', name = signedIn ? who : t('Sign in to Rex Desk');
   const updateNew = snap.update?.ready || snap.update?.available;
   const version = snap.update?.current ? `v${snap.update.current}` : 'dev';
-  const leave = (hash = '') => { setOpen(false); location.href = classicHref(hash); };
+  const logOut = async () => {
+    setOpen(false);
+    if (!await askConfirm(t('Sign out of Rex Desk on this computer? Running agents of this account stop.'))) return;
+    await signOutPhone(api); await api('/auth/logout', { method: 'POST', data: {} }); location.href = '/signin';
+  };
   const page = (tab = '') => { setOpen(false); void go({ to: '/$section', params: { section: 'settings' }, search: tab ? { tab } : {} }); };
-  const item = (run: () => void, icon: string, label: string, extra: React.ReactNode = null, classic = true) => (
-    <button type="button" className="pf-item" role="menuitem" onClick={run} title={classic ? t('Opens in the classic look') : undefined}><Raw html={icon} /><span className="pf-label">{label}</span>{extra}</button>
+  const item = (run: () => void, icon: string, label: string, extra: React.ReactNode = null, _same = false) => (
+    <button type="button" className="pf-item" role="menuitem" onClick={run}><Raw html={icon} /><span className="pf-label">{label}</span>{extra}</button>
   );
   const seg = (value: string, label: string) => <button type="button" className={`pf-seg${pref === value ? ' on' : ''}`} role="menuitemradio" aria-checked={pref === value} onClick={() => { themeApi()?.set?.(value); setPref(value); }}>{label}</button>;
 
@@ -58,15 +64,15 @@ export function Profile() {
         <button type="button" className="pf-item pf-acct" role="menuitem" onClick={() => page('backup')}><PfAvatar who={who} image={image} extra="lg" /><span className="pf-meta"><b>{name}</b>{plan ? <small>{plan}</small> : null}</span><Raw html={PF_CHEV} /></button>
         <div className="pf-div" />
         {free ? item(() => page('backup'), PF_ICON.up, t('Upgrade plan'), null, false) : null}
-        {item(() => leave('#/person'), PF_ICON.sliders, t('Personalization'))}
-        {item(() => page('ai'), PF_ICON.chip, t('AI provider'), null, false)}
+        {item(() => { setOpen(false); void go({ to: '/$section', params: { section: 'person' } }); }, PF_ICON.sliders, t('Personalization'), null, false)}
+        {item(() => { setOpen(false); void import('./accounts').then(module => module.accountsDialog()); }, PF_ICON.chip, t('AI provider'), null, false)}
         {item(() => page(), PF_ICON.gear, t('Settings'), null, false)}
         <div className="pf-div" />
         <div className="pf-appear" role="group" aria-label={t('Appearance')}><span className="pf-seg-wrap">{seg('light', t('Light'))}{seg('system', t('System'))}{seg('dark', t('Dark'))}</span></div>
         <div className="pf-div" />
         {item(() => page('about'), PF_ICON.info, t('About Rex Desk'), <><span className="pf-ver">{version}</span>{updateNew ? <span className="pf-dot good" title={t('Update ready')} /> : null}</>, false)}
         {item(() => { setOpen(false); startTour(); }, PF_ICON.compass, t('Take the tour'), null, false)}
-        {signedIn ? <><div className="pf-div" />{item(() => leave(), PF_ICON.logout, t('Log out'))}</> : null}
+        {signedIn ? <><div className="pf-div" />{item(() => void logOut(), PF_ICON.logout, t('Log out'), null, false)}</> : null}
       </div>
     </div>
   );

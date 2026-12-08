@@ -26,13 +26,12 @@ export function ErrorView({ error, reset }: { error: unknown; reset?: () => void
       <div className="actions">
         <button type="button" className="btn primary" onClick={() => { reset?.(); void router.invalidate(); }}>{t('Try again')}</button>
         <Link to="/" className="btn">{t('Back to the desk')}</Link>
-        <a className="btn quiet" href="/?classic=1" title={t('Opens in the classic look')}>{t('Classic look')} ↗</a>
       </div>
     </div>
   );
 }
 
-// The last net under the whole app: if the shell itself fails, a plain page with a reload and the classic look, never a blank window.
+// The last net under the whole app: if the shell itself fails, a plain page with a reload, never a blank window.
 export class AppErrorBoundary extends Component<{ children: React.ReactNode }, { error: unknown }> {
   state = { error: null as unknown };
   static getDerivedStateFromError(error: unknown) { return { error }; }
@@ -42,11 +41,10 @@ export class AppErrorBoundary extends Component<{ children: React.ReactNode }, {
     return (
       <div className="notice bad app-crash" role="alert">
         <h2>{t('Rex Desk hit a problem')}</h2>
-        <p className="muted">{t('Your desk and your chats are safe. Reload, or open the classic look.')}</p>
+        <p className="muted">{t('Your desk and your chats are safe. Reload to open it again.')}</p>
         {message ? <p className="muted notice-why">{message}</p> : null}
         <div className="actions">
           <button type="button" className="btn primary" onClick={() => location.reload()}>{t('Reload')}</button>
-          <a className="btn" href="/?classic=1" title={t('Opens in the classic look')}>{t('Classic look')} ↗</a>
         </div>
       </div>
     );

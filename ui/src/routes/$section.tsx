@@ -10,6 +10,8 @@ const LazyAgent = lazy(() => loadAgent().then(module => ({ default: module.Agent
 const LazyMarket = lazy(() => loadMarket().then(module => ({ default: module.MarketPage })));
 const LazySettings = lazy(() => loadSettings().then(module => ({ default: module.ClassicSettings })));
 const LazyTasks = lazy(() => import('../components/tasks/pages').then(module => ({ default: module.TaskSection })));
+const LazyClassic = lazy(() => import('../features/pages/classic'));
+const CLASSIC = new Set(['person', 'project', 'split']);
 const TASK_PAGES = new Set(['tasks', 'task', 'inbox']);
 
 const WAITING = new Set(['agents', 'rooms', 'files']);
@@ -34,19 +36,19 @@ function Section() {
   if (section === 'specialist' && id) return <Suspense fallback={<PageSkeleton />}><AgentPage id={id} /></Suspense>;
   if (section === 'market') return <Suspense fallback={<PageSkeleton />}><MarketPage /></Suspense>;
   if (TASK_PAGES.has(section)) return <Suspense fallback={<PageSkeleton />}><LazyTasks section={section} id={id} /></Suspense>;
+  if (CLASSIC.has(section)) return <Suspense fallback={<PageSkeleton />}><LazyClassic type={section} id={id} tab={tab} /></Suspense>;
   const Page = PAGES[section];
   if (Page) return <Suspense fallback={<PageSkeleton />}><Page /></Suspense>;
   return <NotPortedYet section={section} />;
 }
 
-// A section waiting for its page: it says so and opens the same page in the classic look.
+// A section with no page of its own.
 function NotPortedYet({ section }: { section: string }) {
   const label = SECTIONS.find(item => item.to === `/${section}`)?.label() || section;
   return (
     <div className="notice">
       <h2>{label}</h2>
-      <p className="muted">{t('This page is still being rebuilt for the new look. It works as before in the classic look.')}</p>
-      <div className="actions"><a className="btn primary" href="/?classic=1">{t('Open in the classic look')}</a></div>
+      <p className="muted">{t('This page is not here yet.')}</p>
     </div>
   );
 }

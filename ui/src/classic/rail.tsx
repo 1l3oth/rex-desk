@@ -8,14 +8,12 @@ import { useSnapshot } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { Av, Raw, RexCore, WithDot } from './av';
 import { Profile } from './profile';
-import { classicPages, useClassicOpen } from './open';
+import { useClassicOpen } from './open';
 import { newRoomDialog } from '../components/rooms/classic';
 import { EXP_ICON, FILTER_ICON, FOLDER, MORE, PIN, SEARCH_ICON, SETTINGS_GEAR, SVG } from './icons';
 
 // The classic sidebar (public/chat.js renderRail), item for item, as React. Same markup and class names,
-// so the classic styles draw it exactly as before. A place not moved to React yet opens in the classic app.
-export const classicHref = (hash = '') => `/?classic=1${hash}`;
-const CLASSIC_TIP = () => t('Opens in the classic look');
+// so the classic styles draw it exactly as before.
 const WORKING = ['starting', 'running', 'queued', 'verifying'];
 const FINISHED = ['ready_for_review', 'needs_evidence', 'published', 'failed', 'interrupted', 'stopped', 'finished'];
 export const guardStopped = (run: any) => Boolean(run?.stuckStopped) && FINISHED.includes(run?.state);
@@ -72,7 +70,7 @@ export function Rail() {
     return { state: 'idle' };
   })();
 
-  // Where a click goes: a React page when it has moved, otherwise the same place in the classic app.
+  // Where a click goes.
   const classicOpen = useClassicOpen();
   const open = (type: string, id = '') => {
     if (type === 'room') return void go({ to: '/room/$roomId', params: { roomId: id } });
@@ -81,8 +79,7 @@ export function Rail() {
     if (type === 'agents') return classicOpen('agent-new');
     return classicOpen(type, id);
   };
-  const moved = (type: string) => ['main', 'specialist', 'settings', 'room', 'rooms'].includes(type) || classicPages.has(type);
-  const tip = (type: string, text: string) => moved(type) ? text : [text, CLASSIC_TIP()].filter(Boolean).join('. ');
+  const tip = (_type: string, text: string) => text;
 
   const item = (type: string, id: string, { avatar, name, sub = '', badge = 0, title = '', live = null as any, isStopped = false, active = false }: { avatar: React.ReactNode; name: string; sub?: string; badge?: number; title?: string; live?: any; isStopped?: boolean; active?: boolean }) => {
     const mood = isStopped ? 'is-stopped' : live ? (['busy', 'replying'].includes(live.state) ? 'is-working' : live.state === 'waiting' ? 'is-waiting' : live.state === 'idle' || !live.state ? 'is-asleep' : '') : '';
@@ -179,7 +176,7 @@ export function Rail() {
   const ago = (value: string) => { const minutes = Math.max(0, Math.round((Date.now() - Date.parse(value)) / 60000)); return minutes < 1 ? t('now') : minutes < 60 ? t`${minutes}m` : minutes < 1440 ? t`${Math.round(minutes / 60)}h` : t`${Math.round(minutes / 1440)}d`; };
   const phoneRow = (type: string, id: string, avatar: React.ReactNode, name: string, sub: string, at: string, badge: number, state = '') => {
     const words = phoneFind.trim().toLowerCase(), shown = (!words || name.toLowerCase().includes(words)) && (!states.on || state === states.on);
-    return <button key={`${type}:${id}`} type="button" className={`m-row${badge ? ' unread' : ''}`} hidden={!shown} onClick={() => { document.querySelector('.chat-shell')?.classList.remove('show-rail'); open(type, id); }} title={moved(type) ? undefined : CLASSIC_TIP()} data-state={state}>{avatar}<span className="m-text"><span className="m-top"><b>{name}</b>{at ? <time>{ago(at)}</time> : null}</span><span className="m-sub"><span>{sub}</span>{badge ? <span className="m-badge">{badge}</span> : null}</span></span></button>;
+    return <button key={`${type}:${id}`} type="button" className={`m-row${badge ? ' unread' : ''}`} hidden={!shown} onClick={() => { document.querySelector('.chat-shell')?.classList.remove('show-rail'); open(type, id); }} data-state={state}>{avatar}<span className="m-text"><span className="m-top"><b>{name}</b>{at ? <time>{ago(at)}</time> : null}</span><span className="m-sub"><span>{sub}</span>{badge ? <span className="m-badge">{badge}</span> : null}</span></span></button>;
   };
   const phoneChats = (() => {
     const last = new Map<string, any>();
@@ -202,7 +199,7 @@ export function Rail() {
     return <div className="m-chats">
       {phoneRow('main', '', <WithDot dot={main ? stateTone(main) : ''}><RexCore size="sm" agents={specialists.filter(agent => agent.kind !== 'main').length} /></WithDot>, t('Rex Agent'), main ? stateLabel(main) : t('Your helper for everything'), main?.updatedAt || '', unread('main:'))}
       {clonesCount ? <div className="cl-stopall"><span>{clonesCount === 1 ? t('1 clone') : t`${clonesCount} clones`}</span><button type="button" className="btn small danger" onClick={() => void stopClones()}>{t('Stop all clones')}</button></div> : null}
-      {agents.length ? <div className="group-new-row"><button type="button" className="group-new" onClick={() => { location.href = classicHref(); }} title={CLASSIC_TIP()}><Raw html={FOLDER} /><span>{t('New group')}</span></button>{groupsCount ? null : <p className="group-what">{t('A group is a folder in your agent list. Put any agents in it; it is not a chat.')}</p>}</div> : null}
+      {agents.length ? <div className="group-new-row"><button type="button" className="group-new" data-action="group-new"><Raw html={FOLDER} /><span>{t('New group')}</span></button>{groupsCount ? null : <p className="group-what">{t('A group is a folder in your agent list. Put any agents in it; it is not a chat.')}</p>}</div> : null}
       {rows.map(item => item.node)}
     </div>;
   })();
@@ -211,13 +208,13 @@ export function Rail() {
     more: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
     search: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   };
-  const phoneHead = <div className="m-head"><div className="m-bar"><button type="button" className="m-me" onClick={() => open('person')} title={CLASSIC_TIP()} aria-label={t('About you')}><Raw className="av icon" html={SVG.person} /></button><h2>{t('Chats')}</h2>
-    <button type="button" className="m-round" onClick={() => { location.href = classicHref(); }} title={CLASSIC_TIP()} aria-label={t('Notifications')}><Raw html={PH.bell} />{snap.notices?.unread ? <span className="tb-badge">{snap.notices.unread > 99 ? '99+' : snap.notices.unread}</span> : null}</button>
-    <button type="button" className="m-round" onClick={() => { location.href = classicHref(); }} title={CLASSIC_TIP()} aria-label={t('More')}><Raw html={PH.more} /></button></div>
+  const phoneHead = <div className="m-head"><div className="m-bar"><button type="button" className="m-me" onClick={() => open('person')} aria-label={t('About you')}><Raw className="av icon" html={SVG.person} /></button><h2>{t('Chats')}</h2>
+    <button type="button" className="m-round" data-action="nt-panel" aria-label={t('Notifications')}><Raw html={PH.bell} />{snap.notices?.unread ? <span className="tb-badge">{snap.notices.unread > 99 ? '99+' : snap.notices.unread}</span> : null}</button>
+    <button type="button" className="m-round" data-action="m-more" aria-label={t('More')}><Raw html={PH.more} /></button></div>
     <label className="m-search"><Raw html={PH.search} /><input id="m-search" type="search" placeholder={t('Search')} autoComplete="off" value={phoneFind} onChange={event => setPhoneFind(event.target.value)} /></label>
     {agents.length > 3 || states.on ? <div className="rail-states" role="group" aria-label={t('Show agents')}>{chip('working', t('Working'))}{chip('waiting', t('Needs you'))}{chip('stopped', t('Stopped'))}</div> : null}</div>;
   const ic = (d: string) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-  const phoneTab = (run: () => void, label: string, icon: string, on = false, badge = 0, classic = false) => <button type="button" className={on ? 'on' : ''} onClick={run} title={classic ? CLASSIC_TIP() : undefined}><Raw html={icon} />{badge ? <span className="tb-badge">{badge}</span> : null}<span>{label}</span></button>;
+  const phoneTab = (run: () => void, label: string, icon: string, on = false, badge = 0) => <button type="button" className={on ? 'on' : ''} onClick={run}><Raw html={icon} />{badge ? <span className="tb-badge">{badge}</span> : null}<span>{label}</span></button>;
   const phoneTabs = <nav className="m-tabs" aria-label={t('Sections')}>
     {phoneTab(() => document.querySelector('.rail-scroll')?.scrollTo({ top: 0, behavior: 'smooth' }), t('Chats'), ic('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>'), true)}
     {phoneTab(() => open('inbox'), t('Needs you'), ic('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>'), false, asks + tgUnread)}
@@ -228,7 +225,7 @@ export function Rail() {
   return (
     <>
       <div className="rail-head"><span className="brand"><img className="brand-logo" src="/favicon.svg" alt="" width="26" height="26" /><strong>{t('Rex Desk')}</strong></span><span className="spacer" />
-        <button type="button" className="rail-bell tile" onClick={() => { location.href = classicHref(); }} title={`${t('Notifications: what your agents did')}. ${CLASSIC_TIP()}`} aria-label={t('Notifications')}><Raw html={SVG.bell} />{snap.notices?.unread ? <b>{snap.notices.unread > 99 ? '99+' : snap.notices.unread}</b> : null}</button>
+        <button type="button" className="rail-bell tile" data-action="nt-panel" title={t('Notifications: what your agents did')} aria-label={t('Notifications')}><Raw html={SVG.bell} />{snap.notices?.unread ? <b>{snap.notices.unread > 99 ? '99+' : snap.notices.unread}</b> : null}</button>
       </div>{phoneHead}
       <div className="rail-scroll">{phoneChats}
         <div className="sec-body top">
@@ -247,12 +244,12 @@ export function Rail() {
         </>, <>
           {clonesCount ? <div className="cl-stopall"><span>{clonesCount === 1 ? t('1 clone') : t`${clonesCount} clones`}</span><button type="button" className="btn small danger" onClick={() => void stopClones()}>{t('Stop all clones')}</button></div> : null}
           {agents.length ? <>
-            <div className="group-new-row"><button type="button" className="group-new" onClick={() => { location.href = classicHref(); }} title={CLASSIC_TIP()}><Raw html={FOLDER} /><span>{t('New group')}</span></button>{groupsCount ? null : <p className="group-what">{t('A group is a folder in your agent list. Put any agents in it; it is not a chat.')}</p>}</div>
+            <div className="group-new-row"><button type="button" className="group-new" data-action="group-new"><Raw html={FOLDER} /><span>{t('New group')}</span></button>{groupsCount ? null : <p className="group-what">{t('A group is a folder in your agent list. Put any agents in it; it is not a chat.')}</p>}</div>
             {search.open || search.text ? <label className="rail-filter"><Raw html={SEARCH_ICON} /><input type="search" autoFocus value={search.text} onChange={event => setSearch({ open: true, text: event.target.value })} onKeyDown={event => { if (event.key === 'Escape') setSearch({ open: false, text: '' }); }} placeholder={t('Filter agents or projects')} aria-label={t('Filter agents or projects')} /></label> : null}
             {states.open || states.on ? <div className="rail-states" role="group" aria-label={t('Show agents')}>{chip('working', t('Working'))}{chip('waiting', t('Needs you'))}{chip('stopped', t('Stopped'))}</div> : null}
             {agentList.pinned.length ? <>{subhead('pinned-agents', t('Pinned'), agentList.pinned.length, false)}{list(agentList.pinned, true)}</> : null}
             {agentList.grouped.map((group: any) => { const key = `group-${group.id}`, shut = folded(key); return <div key={key}>
-              <div className="group-head"><button type="button" className={`sub-sec group-sec${shut ? ' shut' : ''}`} onClick={() => toggle(key)} aria-expanded={!shut}><span className="chev" aria-hidden="true">▾</span><Raw className="group-icon" html={FOLDER} /><span className="group-name">{group.name}</span><span className="cnt">{group.list.length}</span></button><button type="button" className="group-more" onClick={() => { location.href = classicHref(); }} title={`${t('Group options')}. ${CLASSIC_TIP()}`} aria-label={t`Options for the group ${group.name}`} dangerouslySetInnerHTML={{ __html: MORE }} /></div>
+              <div className="group-head"><button type="button" className={`sub-sec group-sec${shut ? ' shut' : ''}`} onClick={() => toggle(key)} aria-expanded={!shut}><span className="chev" aria-hidden="true">▾</span><Raw className="group-icon" html={FOLDER} /><span className="group-name">{group.name}</span><span className="cnt">{group.list.length}</span></button><button type="button" className="group-more" data-action="group-menu" data-group={group.id} title={t('Group options')} aria-label={t`Options for the group ${group.name}`} dangerouslySetInnerHTML={{ __html: MORE }} /></div>
               {shut ? null : group.list.length ? list(group.list) : <p className="rail-empty group-empty">{t("No agents in this group yet. Use Move to group in an agent's menu, or Edit group.")}</p>}
             </div>; })}
             {agentList.teams.map(([slug, members]) => { const key = `team-${slug || 'none'}`; return <div key={key} className="team">{subhead(key, slug ? t`Team ${teamName(slug)}` : t('Other agents'), members.length, true)}{folded(key) ? null : list(members)}</div>; })}

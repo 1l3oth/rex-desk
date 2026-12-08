@@ -23,7 +23,7 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
   const set = (key: string, value: string) => setValues(current => ({ ...current, [key]: value }));
 
   if (item.kind === 'review' || item.kind === 'file' || item.kind === 'terminal') {
-    return <div className="qcard"><div className="qtitle">{item.title || ''}</div><div className="row"><a className="btn small primary" href="/?classic=1#/inbox" title={t('Opens in the classic look')}>{t('Open in Needs you')}</a></div></div>;
+    return <div className="qcard"><div className="qtitle">{item.title || ''}</div><div className="row"><a className="btn small primary" href="#/inbox">{t('Open in Needs you')}</a></div></div>;
   }
 
   async function answer(decision: 'accept' | 'decline' | 'always') {

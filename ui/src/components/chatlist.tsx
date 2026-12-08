@@ -53,7 +53,7 @@ export function ChatList({ page = false }: { page?: boolean }) {
       rows.push({
         key: `r:${room.id}`, at: said?.at || room.createdAt || '', name: room.name,
         sub: working ? t('Someone is typing…') : said ? `${who}: ${oneLine(said.text)}` : room.endedAt ? t('Ended') : room.members.length === 1 ? t('1 agent') : t`${room.members.length} agents`,
-        typing: working, unread: unread(`room:${room.id}`), agent: { id: room.id, name: room.name }, dot: working ? 'busy' : '', href: `/?classic=1#/room/${encodeURIComponent(room.id)}`, copies: 0,
+        typing: working, unread: unread(`room:${room.id}`), agent: { id: room.id, name: room.name }, dot: working ? 'busy' : '', href: `#/room/${encodeURIComponent(room.id)}`, copies: 0,
       });
     }
     rows.sort((left, right) => right.at.localeCompare(left.at));
@@ -130,6 +130,6 @@ function ChatRow({ row, on, pinned = false }: { row: Row; on: boolean; pinned?: 
   );
   const cls = `chat-row${pinned ? ' pinned' : ''}${on ? ' on' : ''}${row.unread ? ' has-unread' : ''}${row.needs ? ' needs' : ''}`;
   return row.href
-    ? <a className={cls} href={row.href} title={t('Opens in the classic look')}>{inner}</a>
+    ? <a className={cls} href={row.href}>{inner}</a>
     : <Link className={cls} {...row.link!} aria-current={on ? 'page' : undefined}>{inner}</Link>;
 }
