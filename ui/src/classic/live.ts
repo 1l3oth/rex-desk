@@ -7,7 +7,7 @@ import { openFile } from '../components/files/window';
 import { esc } from '../../../public/html.js';
 import { avatarHtml } from './av';
 import { noticesAction, watchNotices } from '../parts/notices';
-import { initGroups } from '../parts/groups';
+import { initGroups } from '../components/groups';
 import { showUpdateCard, updateLater, updateShow, installUpdate, revealInstaller, updateWhenIdle, watchForUpdates, showSyncNote } from '../parts/update';
 import { maybeInstallGuide } from '../../../public/install-guide.js';
 import '../parts/palette';
@@ -72,7 +72,7 @@ export function wireLive() {
   queryClient.getQueryCache().subscribe(event => { if (event.query.queryKey[0] === 'state' && event.type === 'updated') seen(); });
   seen();
   wireIsland(live); addEventListener('hashchange', () => syncIsland(live));
-  initGroups(live);
+  initGroups();
   // A file link anywhere (a reply, a task, a card) opens in the file window, as classic wireFiles did.
   document.addEventListener('click', event => {
     const target = (event.target as Element).closest?.<HTMLElement>('[data-file-open]'); if (!target) return;

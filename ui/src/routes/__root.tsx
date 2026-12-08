@@ -12,6 +12,7 @@ import { Rail } from '../classic/rail';
 import { usePaneKeys } from '../classic/panes';
 import { TourGate } from '../classic/tour';
 import { StarCard } from '../components/star';
+import { OverlayHost } from '../components/overlay';
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Shell,
@@ -60,6 +61,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
       <Offline />
       <TourGate />
       {document.documentElement.classList.contains('embed') ? null : <StarCard />}
+      <OverlayHost />
       <div id="toast" role="status" aria-live="polite" className={toast ? `on${toast.bad ? ' bad' : ''}` : ''}>{toast?.text || ''}</div>
     </>
   );

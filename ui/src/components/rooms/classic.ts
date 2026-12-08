@@ -1,14 +1,16 @@
 import DOMPurify from 'dompurify';
 import { esc } from '../../../../public/html.js';
 import { markdown as classicMarkdown } from '../../lib/markdown';
-import { pickAgentsDialog } from '../../parts/pick-agents';
+import { createElement } from 'react';
+import { pickAgentsDialog } from '../pick-agents';
+import { Av } from '../../classic/av';
 import { api } from '../../lib/api';
 import { hhmm, tokenText, type ChatEvent } from '../../lib/chat';
 import { t, locale } from '../../lib/i18n';
 import { queryClient } from '../../lib/query';
 import { useUi } from '../../lib/ui-store';
 import { agentPicture, initials } from '../../classic/av';
-import type { Snapshot } from '../../lib/types';
+import type { Agent, Snapshot } from '../../lib/types';
 
 // The classic group chat's helpers (public/chat-rooms.js), for the parts drawn by the classic HTML builders.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -54,13 +56,13 @@ export function runIdsOf(snap: Snapshot, room: AnyRoom, only?: AnyMessage) {
 
 export async function newRoomDialog(snap: Snapshot, opened: (id: string) => void) {
   await loadFaces();
-  const people = [{ id: 'main', name: t('Rex Agent'), projectSlug: 'every project', main: true }, ...(snap.specialists || []).filter(agent => agent.kind !== 'main')];
-  pickAgentsDialog({ key: 'ra', esc, people, focus: 'find', chips: { fixed: '' }, goNeedsPick: true,
+  const people: (Partial<Agent> & { id: string; name: string; main?: boolean })[] = [{ id: 'main', name: t('Rex Agent'), projectSlug: 'every project', main: true }, ...(snap.specialists || []).filter(agent => agent.kind !== 'main')];
+  pickAgentsDialog({ key: 'ra', people, focus: 'find', chips: { fixed: '' }, goNeedsPick: true,
     title: t('New meeting room'), intro: t('Pick who joins. You can add more later.'),
     name: { value: '', placeholder: t`Checkout bug`, maxlength: 80 },
-    avatar: (person: any) => avatarHtml(person.name, { agent: person.main ? null : person }), sub: (person: any) => person.projectSlug || '',
+    avatar: person => createElement(Av, { name: person.name, agent: person.main ? null : person, size: 'sm' }), sub: person => person.projectSlug || '',
     countText: (size: number) => t`${size} picked`, goText: t('Create'),
-    submit: async ({ name, members, close }: { name: string; members: string[]; close: () => void }) => {
+    submit: async ({ name, members, close }) => {
       try { const room = await api<{ id: string }>('/rooms', { method: 'POST', data: { name, members } }); close(); await refresh(); opened(room.id); }
       catch (error) { say((error as Error).message, true); }
     } });
