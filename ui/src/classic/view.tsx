@@ -91,6 +91,7 @@ export function useClassicOpen() {
     if (type === 'room-new') { wireOnce(); return void newRoomDialog(ctx); }
     if (type === 'agent-new') { wireOnce(); return void agentAction(ctx, 'spec-new').catch((error: Error) => ctx.toast(error.message, true)); }
     if (type === 'run') return void go({ to: '/chat/$runId', params: { runId: id } });
+    if (type === 'room' && id) return void go({ to: '/room/$roomId', params: { roomId: id } });
     if (type === 'specialist' && !id) return open('agent-new');
     if (type === 'settings') return void go({ to: '/$section', params: { section: 'settings' }, search: id ? { tab: id } as any : undefined });
     if (classicPages.has(type)) return void go({ to: '/$section', params: { section: type }, search: id ? { id } as any : undefined });
