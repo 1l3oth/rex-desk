@@ -117,12 +117,12 @@ test('a new reply from another agent\'s chat is read with its name, one at a tim
 });
 
 test('the notices watcher hands each new reply from another personal chat over once, never old ones, the open chat, group chats or muted chats', async () => {
-  // chat-notices.js imports page modules by their web path, so it is checked by reading it.
+  // The notices module needs the page around it, so it is checked by reading it.
   const { readFileSync } = await import('node:fs');
   const notices = readFileSync(new URL('../ui/src/parts/notices.ts', import.meta.url), 'utf8');
   const has = (text, why) => assert.ok(notices.includes(text), why);
-  has('if (!seen) { seen = new Set(recent.map(item => item.id)); return; }', 'what was there when the app loaded is never read');
-  has('const unseen = recent.filter(item => !seen.has(item.id));', 'each notice once');
+  has('if (!seen) { seen = new Set(recent.map((item: any) => item.id)); return; }', 'what was there when the app loaded is never read');
+  has('const unseen: any = recent.filter((item: any) => !seen.has(item.id));', 'each notice once');
   has("item.kind === 'reply' && ['run', 'main'].includes(item.target?.type) && item.key !== key && !looking.has(item.key) && !mutes.includes(item.key)", 'personal chats only, not the open one, not muted');
   has('[...unseen].reverse()', 'oldest first');
   has('readOtherReply({ name: who(item), text, quiet: () => voiceOnScreen() || Boolean(ctx.micBusy?.()) })', 'with its name, quiet over the mic and Voice mode');

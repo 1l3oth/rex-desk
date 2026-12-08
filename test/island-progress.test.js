@@ -85,7 +85,7 @@ test('progress() leaves out a queued run: the island shows only work that has re
 
 test('the island reuses the one track in its pill and card, and opens that agent chat', () => {
   const island = source('chat-island.js');
-  assert.match(island, /import \{ renderTrack \} from '[./]*public\/chat-playbook\.js'/, 'reuses the one track component');
+  assert.match(island, /import \{ renderTrack \} from '[./]*parts\/playbook'/, 'reuses the one track component');
   assert.match(island, /function progPill\(ctx, prog\)/);
   assert.match(island, /function progCard\(ctx, prog\)/);
   assert.match(island, /data-prog-open="\$\{esc\(entry\.agentId \|\| ''\)\}"/, 'Open chat names the agent');

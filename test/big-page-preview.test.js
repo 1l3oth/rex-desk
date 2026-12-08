@@ -16,10 +16,10 @@ test('an explanation page too big to edit still opens as its sandboxed preview, 
   assert.equal(opened.kind, 'html'); assert.equal(opened.editable, false, 'editing keeps its limit'); assert.equal(opened.text, undefined, 'the contents are not sent');
 
   const screen = readFileSync(new URL('../ui/src/components/files/window.tsx', import.meta.url), 'utf8');
-  assert.match(screen, /\$\{tab\.kind === 'html' \? preview\(tab\) : viewer\(tab\)\}/, 'a page that cannot be edited is previewed, never the too-big message');
+  assert.match(screen, /\{tab\.kind === 'html' \? <Preview tab=\{tab\} \/> : <Viewer tab=\{tab\} \/>\}/, 'a page that cannot be edited is previewed, never the too-big message');
   // The preview frame allows scripts only, no same-origin, so the page cannot reach Rex Desk's session.
-  const frame = screen.split('\n').find(line => line.includes("if (tab.kind === 'html') return `<iframe class=\"fw-frame\""));
-  assert.ok(frame && frame.includes('${tab.page ?') && frame.includes('sandbox="allow-scripts"'), 'sandboxed frame from the page link');
+  const frame = screen.split('\n').find(line => line.includes("if (tab.kind === 'html') return <><iframe className=\"fw-frame\""));
+  assert.ok(frame && frame.includes('tab.page ?') && frame.includes('sandbox="allow-scripts"'), 'sandboxed frame from the page link');
   assert.doesNotMatch(frame, /allow-same-origin/);
   const server = readFileSync(new URL('../src/server.js', import.meta.url), 'utf8');
   assert.match(server, /sandbox: artifact\.type === 'text\/html' \? \(artifact\.page \? 'scripts' : true\) : false/, 'shared pages are served sandboxed');

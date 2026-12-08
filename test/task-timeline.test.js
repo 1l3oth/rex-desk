@@ -98,7 +98,7 @@ test('the Playbooks page (every playbook) has its own entry in the rail and the 
 
 test('both task stages render the timeline, and the page loads and centers it', () => {
   const page = readFileSync(new URL('../ui/src/components/tasks/task.tsx', import.meta.url), 'utf8');
-  assert.match(page, /import \{ taskTrack, centerTrack \} from '[./]*public\/chat-playbook\.js'/);
+  assert.match(page, /import \{ taskTrack, centerTrack \} from '[./]*parts\/playbook'/);
   assert.match(page, /<Track snap=\{snap\} task=\{task\} book=\{book\} part="steps" \/>/, 'the Rex Desk task page has the island track on top');
   assert.match(page, /<summary>\{t\('History'\)\}<\/summary><Track snap=\{snap\} task=\{task\} book=\{book\} part="events" \/>/, 'and only the events under History, so the track shows once');
   assert.equal((page.match(/<Track snap=\{snap\} task=\{task\} book=\{book\} \/>/g) || []).length, 1, 'the tracker-task page shows the whole section');
