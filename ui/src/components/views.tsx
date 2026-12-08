@@ -26,7 +26,7 @@ export function ErrorView({ error, reset }: { error: unknown; reset?: () => void
       <div className="actions">
         <button type="button" className="btn primary" onClick={() => { reset?.(); void router.invalidate(); }}>{t('Try again')}</button>
         <Link to="/" className="btn">{t('Back to the desk')}</Link>
-        <a className="btn quiet" href="/?classic=1">{t('Classic look')}</a>
+        <a className="btn quiet" href="/?classic=1" title={t('Opens in the classic look')}>{t('Classic look')} ↗</a>
       </div>
     </div>
   );
@@ -46,7 +46,7 @@ export class AppErrorBoundary extends Component<{ children: React.ReactNode }, {
         {message ? <p className="muted notice-why">{message}</p> : null}
         <div className="actions">
           <button type="button" className="btn primary" onClick={() => location.reload()}>{t('Reload')}</button>
-          <a className="btn" href="/?classic=1">{t('Classic look')}</a>
+          <a className="btn" href="/?classic=1" title={t('Opens in the classic look')}>{t('Classic look')} ↗</a>
         </div>
       </div>
     );

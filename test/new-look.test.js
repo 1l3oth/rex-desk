@@ -57,6 +57,8 @@ test('only hashed new-look files are served from /app/assets, cached for good', 
   try {
     assert.equal((await fetch(app.address + '/app/assets/missing-abc.js')).status, 404);
     assert.equal((await fetch(app.address + '/app/assets/notes.txt')).status, 404);
+    assert.equal((await fetch(app.address + '/app/assets/rooms.%24id-abc.js')).status, 404, 'no encoded characters');
+    assert.equal((await fetch(app.address + '/app/assets/..%2Fserver.js')).status, 404, 'no way out of the folder');
     assert.equal((await fetch(app.address + '/app/index.html')).status, 404, 'the page itself only opens through /next or /');
     if (built) {
       const sw = await (await fetch(app.address + '/sw.js')).text();

@@ -118,7 +118,7 @@ const jsonCached = (response, request, code, data) => {
 // The service worker (public/sw.js) names its cache after the running build written in here, so a release drops the old cache; the worker itself is served no-cache.
 function buildToken() { return process.env.REX_DESK_VERSION || codeVersion() || 'dev'; }
 // The new look (ui/, built by npm run build:ui into public/app): hashed files, so they can be cached for good.
-const NEW_LOOK_ASSET = /^\/app\/assets\/[A-Za-z0-9_-]+\.(?:js|css|woff2|svg|png)$/;
+const NEW_LOOK_ASSET = /^\/app\/assets\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(?:js|css|woff2|svg|png)$/;
 const NEW_LOOK_MISSING = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Rex Desk</title></head><body><main><h1>The new look is not built yet</h1><p>Run <code>npm run build:ui</code> once, then reload. <a href="/?classic=1">Open the classic look</a>.</p></main></body></html>';
 // Pages and language files stay out of the phone's saved set (a page carries the sign-in state; a language file may be fixed mid-release).
 let appAssetList;

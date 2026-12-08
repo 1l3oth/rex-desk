@@ -40,7 +40,7 @@ function Desk() {
         </div>
       </div>
       {!agents.length ? (
-        <div className="notice"><h2>{t('No agents yet')}</h2><p className="muted">{t('Make your first agent in the classic look for now.')}</p><div className="actions"><a className="btn primary" href="/?classic=1">{t('Classic look')}</a></div></div>
+        <div className="notice"><h2>{t('No agents yet')}</h2><p className="muted">{t('Make your first agent in the classic look for now.')}</p><div className="actions"><a className="btn primary" href="/?classic=1" title={t('Opens in the classic look')}>{t('Classic look')} ↗</a></div></div>
       ) : (
         <>
           {waiting.length ? <div className="desk-group"><h3>{t('Needs you')}</h3><div className="desk-cards">{waiting.map(card)}</div></div> : null}
