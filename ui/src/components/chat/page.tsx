@@ -1,4 +1,4 @@
-import { rexCore } from '../../../../public/rex-core.js';
+import { RexCore } from '../../classic/av';
 import { AppControl, MoveToChat, SplitCard } from './extras';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -23,7 +23,6 @@ import { ClassicSide, useSideTab } from '../../classic/side';
 import { Terminal } from './activity';
 import { CloneStrip } from './clones';
 import { cloneSlash } from '../../lib/clones';
-import { esc } from '../../../../public/html.js';
 import { Viewer } from './viewer';
 import { ReadAloudButton, VoiceMode, VoiceModeButton, openVoiceSettings, useReadAloud, useSpeakLive, useVoiceMode } from './voice';
 import { Stage } from '../../classic/stage';
@@ -248,7 +247,7 @@ function ContextRing({ run, working }: { run: Run; working: boolean }) {
   // Click for details (public/chat-composer.js contextDetailHtml): the window, the last reply and the whole chat.
   const [open, setOpen] = useState(false), panel = useRef<HTMLDivElement>(null);
   useEffect(() => { if (!open) return; const away = (event: PointerEvent) => { if (!panel.current?.contains(event.target as Node) && !(event.target as Element).closest?.('.ring.ctx')) setOpen(false); }; document.addEventListener('pointerdown', away); return () => document.removeEventListener('pointerdown', away); }, [open]);
-  return <><button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={`ring ctx ${share > 0.85 ? 'full' : share > 0.6 ? 'mid' : ''} ${working ? 'busy' : ''}`} title={title} aria-label={title}><svg viewBox="0 0 18 18" width="18" height="18"><circle cx="9" cy="9" r="7" className="ring-bg" /><circle cx="9" cy="9" r="7" className="ring-fill" strokeDasharray={`${(share * round).toFixed(2)} ${round.toFixed(2)}`} transform="rotate(-90 9 9)" /></svg>{used ? <span className="ring-pct">{kilo(used)}</span> : null}</button>{open ? <div className="ctx-panel" id="ctx-panel" ref={panel} dangerouslySetInnerHTML={{ __html: contextDetail(run) }} /> : null}</>;
+  return <><button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={`ring ctx ${share > 0.85 ? 'full' : share > 0.6 ? 'mid' : ''} ${working ? 'busy' : ''}`} title={title} aria-label={title}><svg viewBox="0 0 18 18" width="18" height="18"><circle cx="9" cy="9" r="7" className="ring-bg" /><circle cx="9" cy="9" r="7" className="ring-fill" strokeDasharray={`${(share * round).toFixed(2)} ${round.toFixed(2)}`} transform="rotate(-90 9 9)" /></svg>{used ? <span className="ring-pct">{kilo(used)}</span> : null}</button>{open ? <div className="ctx-panel" id="ctx-panel" ref={panel}><ContextDetail run={run} /></div> : null}</>;
 }
 
 function ConfirmDialog({ confirm, close }: { confirm: NonNullable<Confirm>; close: () => void }) {
@@ -286,8 +285,10 @@ function Welcome({ snap }: { snap: Snapshot }) {
   ];
   return (
     <>
-      <Stage title={t('Rex')} meta={t('Rex Agent')} start feedHtml={`<div class="welcome">${rexCore('xl', (snap.specialists || []).filter(agent => agent.kind !== 'main').length)}<h2>${t('Hi, I am Rex')}</h2><p>${t('Tell me what you work on and I set everything up for you. Pick a start, or just type.')}</p><div class="starters">${STARTERS.map(starter).join('')}</div></div>`}
-        composer={<span className="md-in" onClick={event => { const quick = (event.target as Element).closest<HTMLElement>('[data-action="quick"]'); if (quick) void start(quick.dataset.text || '', []); }}><Composer chatKey="main" placeholder={t('Message Rex…')} working={false} commands={commands} onSend={start} onStop={() => {}} options={options} /></span>} />
+      <Stage title={t('Rex')} meta={t('Rex Agent')} start composer={<span className="md-in"><Composer chatKey="main" placeholder={t('Message Rex…')} working={false} commands={commands} onSend={start} onStop={() => {}} options={options} /></span>}>
+        <div className="welcome"><RexCore size="xl" agents={(snap.specialists || []).filter(agent => agent.kind !== 'main').length} /><h2>{t('Hi, I am Rex')}</h2><p>{t('Tell me what you work on and I set everything up for you. Pick a start, or just type.')}</p>
+          <div className="starters">{STARTERS.map(item => <Starter key={item.label} item={item} go={text => void start(text, [])} />)}</div></div>
+      </Stage>
       <Viewer />
     </>
   );
@@ -303,40 +304,44 @@ function Gone() {
   );
 }
 
-function contextDetail(run: Run) {
-  const r = run as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+function ContextDetail({ run }: { run: Run }) {
+  const r = run as Run & { contextUsed?: number; contextWindow?: number; lastTokens?: Record<string, number>; tokensTotal?: Record<string, number> };
   const kilo = (value: number) => value >= 1e9 ? `${(value / 1e9).toFixed(2)}B` : value >= 1e6 ? `${(value / 1e6).toFixed(2)}M` : value >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(Math.round(value || 0));
   const used = Number(r.contextUsed || 0), size = Number(r.contextWindow || 200000), share = size ? Math.min(1, used / size) : 0;
   const last = r.lastTokens || {}, total = r.tokensTotal || {};
-  const row = (label: string, value: string) => `<div class="ctxd-row"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
-  return `<div class="ctxd">
-    <div class="ctxd-head"><strong>${t('Context in this chat')}</strong><span class="muted">${kilo(used)} / ${kilo(size)} · ${Math.round(share * 100)}%</span></div>
-    <div class="ctxd-bar"><i style="width:${Math.round(share * 100)}%" class="${share > 0.85 ? 'full' : share > 0.6 ? 'mid' : ''}"></i></div>
-    ${share > 0.7 ? `<p class="ctxd-warn">${t('Getting full. Type /clear to start fresh with a short summary.')}</p>` : ''}
-    <div class="ctxd-sec">${t('Right now in the window')}</div>
-    ${row(t("In the agent's mind"), kilo(used))}
-    ${row(t('Room left'), kilo(Math.max(0, size - used)))}
-    <div class="ctxd-sec">${t('Last reply')}</div>
-    ${row(t('Fresh input (billed)'), kilo(last.input || 0))}
-    ${row(t('Reused from cache (cheap)'), kilo(last.cacheRead || 0))}
-    ${row(t('Written to cache'), kilo(last.cacheWrite || 0))}
-    ${row(t("The agent's output"), kilo(last.output || 0))}
-    ${last.steps ? row(t('Tool steps'), String(last.steps)) : ''}
-    <div class="ctxd-sec">${t('This whole chat')}</div>
-    ${row(t('Total input'), kilo(total.input || 0))}
-    ${row(t('Total from cache'), kilo(total.cacheRead || 0))}
-    ${row(t('Total output'), kilo(total.output || 0))}
-    <p class="ctxd-foot muted">${t('A per-part split (system, tools, messages) is not shown: the AI engine reports only these totals.')}</p>
-  </div>`;
+  const row = (label: string, value: string) => <div className="ctxd-row" key={label}><span>{label}</span><b>{value}</b></div>;
+  return (
+    <div className="ctxd">
+      <div className="ctxd-head"><strong>{t('Context in this chat')}</strong><span className="muted">{kilo(used)} / {kilo(size)} · {Math.round(share * 100)}%</span></div>
+      <div className="ctxd-bar"><i style={{ width: `${Math.round(share * 100)}%` }} className={share > 0.85 ? 'full' : share > 0.6 ? 'mid' : ''} /></div>
+      {share > 0.7 ? <p className="ctxd-warn">{t('Getting full. Type /clear to start fresh with a short summary.')}</p> : null}
+      <div className="ctxd-sec">{t('Right now in the window')}</div>
+      {row(t("In the agent's mind"), kilo(used))}
+      {row(t('Room left'), kilo(Math.max(0, size - used)))}
+      <div className="ctxd-sec">{t('Last reply')}</div>
+      {row(t('Fresh input (billed)'), kilo(last.input || 0))}
+      {row(t('Reused from cache (cheap)'), kilo(last.cacheRead || 0))}
+      {row(t('Written to cache'), kilo(last.cacheWrite || 0))}
+      {row(t("The agent's output"), kilo(last.output || 0))}
+      {last.steps ? row(t('Tool steps'), String(last.steps)) : null}
+      <div className="ctxd-sec">{t('This whole chat')}</div>
+      {row(t('Total input'), kilo(total.input || 0))}
+      {row(t('Total from cache'), kilo(total.cacheRead || 0))}
+      {row(t('Total output'), kilo(total.output || 0))}
+      <p className="ctxd-foot muted">{t('A per-part split (system, tools, messages) is not shown: the AI engine reports only these totals.')}</p>
+    </div>
+  );
 }
 
 // The first start of the main chat (public/chat.js welcomeStage): Rex and three ways to begin. The messages stay in English: they are prompts for the agent.
 const STARTERS = [
-  { label: t('Developer'), example: t('Connect my code project and fix a bug'), icon: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>',
+  { label: t('Developer'), example: t('Connect my code project and fix a bug'), icon: <><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" /></>,
     text: 'I am a developer. Help me connect my code project and fix a bug. Ask me where the project is (a folder on this computer or a GitHub link), add it to Rex Desk, set up an agent for it, then let us find and fix the bug together.' },
-  { label: t('Media and marketing'), example: t('Video editing, images, social posts, a campaign'), icon: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m10 9.5 5 2.5-5 2.5z"/>',
+  { label: t('Media and marketing'), example: t('Video editing, images, social posts, a campaign'), icon: <><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m10 9.5 5 2.5-5 2.5z" /></>,
     text: 'I work in media and marketing: video editing, images, social posts and campaigns. Ask me a few short questions about my work, set up the agents and folders I need here yourself, then help me with my first piece of work.' },
-  { label: t('Other work'), example: t('HR, admin, finance or sales: "draft a job post", "organize my week"'), icon: '<rect x="3.5" y="7" width="17" height="12.5" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3.5 12.5h17"/>',
+  { label: t('Other work'), example: t('HR, admin, finance or sales: "draft a job post", "organize my week"'), icon: <><rect x="3.5" y="7" width="17" height="12.5" rx="2.5" /><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3.5 12.5h17" /></>,
     text: 'My work is outside IT (for example HR, admin, finance or sales). Ask me what I do, set up an agent that helps with it yourself, then help me with a first job, like drafting a job post or organizing my week.' },
 ];
-const starter = (item: { label: string; example: string; icon: string; text: string }) => `<button type="button" class="starter" data-action="quick" data-text="${esc(item.text)}"><span class="starter-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${item.icon}</svg></span><span class="starter-text"><b>${esc(item.label)}</b><small>${esc(item.example)}</small></span><svg class="starter-go" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`;
+const Starter = ({ item, go }: { item: { label: string; example: string; icon: React.ReactNode; text: string }; go: (text: string) => void }) => (
+  <button type="button" className="starter" onClick={() => go(item.text)}><span className="starter-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{item.icon}</svg></span><span className="starter-text"><b>{item.label}</b><small>{item.example}</small></span><svg className="starter-go" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></button>
+);

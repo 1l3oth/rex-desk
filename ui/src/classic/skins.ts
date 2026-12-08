@@ -1,5 +1,6 @@
 // The look settings of the classic app (public/chat-glass.js): skin, text size and glass, and the skins' moving effects.
 // Same saved keys and root attributes, so the classic styles draw them the same way.
+import { svgEl } from '../lib/svg-el';
 import { t } from '../lib/i18n';
 const root = document.documentElement;
 const save = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
@@ -39,7 +40,7 @@ export function wireSkins() {
   // Crayon needs a small SVG filter that makes lines look drawn by hand.
   const rough = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   rough.setAttribute('width', '0'); rough.setAttribute('height', '0'); rough.setAttribute('aria-hidden', 'true');
-  rough.innerHTML = '<filter id="crayon-rough"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="4"/></filter>';
+  rough.append(svgEl('filter', { id: 'crayon-rough' }, [svgEl('feTurbulence', { type: 'fractalNoise', baseFrequency: 0.035, numOctaves: 2, seed: 3 }), svgEl('feDisplacementMap', { in: 'SourceGraphic', scale: 4 })]));
   document.body.append(rough);
   dressSkin(fx);
   new MutationObserver(() => dressSkin(fx)).observe(root, { attributes: true, attributeFilter: ['data-skin'] });

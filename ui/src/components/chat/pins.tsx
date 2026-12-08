@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { svgEl } from '../../lib/svg-el';
 import { api } from '../../lib/api';
 import { locale, t } from '../../lib/i18n';
 import { queryClient, useSnapshot } from '../../lib/query';
@@ -61,7 +62,7 @@ function fly(from: DOMRect | null, target: Element | null) {
   const to = target.getBoundingClientRect(); if (!onScreen(to)) return Promise.resolve();
   if (reduced()) { bump(target); return Promise.resolve(); }
   const dot = document.createElement('span'); dot.className = 'pin-fly'; dot.setAttribute('aria-hidden', 'true');
-  dot.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z"/><path d="M12 14v6"/></svg>';
+  dot.append(svgEl('svg', { viewBox: '0 0 24 24', width: 13, height: 13, fill: 'none', stroke: 'currentColor', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, [svgEl('path', { d: 'M9 4h6l-1 5 3 3v2H7v-2l3-3z' }), svgEl('path', { d: 'M12 14v6' })]));
   const size = 24, startX = from.left + from.width / 2 - size / 2, startY = from.top + from.height / 2 - size / 2;
   dot.style.left = `${startX}px`; dot.style.top = `${startY}px`; document.body.append(dot);
   const dx = to.left + to.width / 2 - size / 2 - startX, dy = to.top + to.height / 2 - size / 2 - startY, lift = Math.min(60, Math.abs(dx) / 4 + 18);
