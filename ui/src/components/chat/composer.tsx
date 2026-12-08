@@ -6,6 +6,33 @@ import { OptionPickers, type ChatOptions, type OptionRun } from './options';
 import { MicButton, endDictation, openVoiceSettings, useHoldToTalk, useLiveText, useVoiceHint } from './voice';
 import { useNavigate } from '@tanstack/react-router';
 import { Raw } from '../../classic/av';
+import { useQueryClient } from '@tanstack/react-query';
+import { api } from '../../lib/api';
+
+// A hint, not a card: it never hands off by itself (public/chat-composer.js handoffHintHtml).
+function HandoffHint({ run }: { run?: { id: string; handoffHint?: string } | null }) {
+  const client = useQueryClient(), say = useUi(state => state.say);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setBusy(false), [run?.id, run?.handoffHint]);
+  const shown = Boolean(run && ['show', 'late'].includes(run.handoffHint || ''));
+  // The line makes the box taller: a chat read to its end stays at its end.
+  useLayoutEffect(() => {
+    const feed = document.getElementById('feed'), line = document.querySelector<HTMLElement>('.handoff-hint'); if (!feed) return;
+    if (feed.scrollHeight - feed.scrollTop - feed.clientHeight < 40 + (line?.offsetHeight || 0)) feed.scrollTop = feed.scrollHeight;
+  }, [shown]);
+  if (!run || !['show', 'late'].includes(run.handoffHint || '')) return <div id="handoff-hint" />;
+  const act = async (fresh: boolean) => {
+    setBusy(true);
+    try {
+      if (fresh) { await api(`/runs/${run.id}/fresh`, { method: 'POST', data: {} }); say(t('Handed off. Your next message starts a fresh chat.')); }
+      else await api(`/runs/${run.id}/handoff-hint`, { method: 'POST', data: {} });
+    } catch (error) { say((error as Error).message, true); }
+    await client.invalidateQueries({ queryKey: ['state'] });
+  };
+  return <div id="handoff-hint" data-run={run.id}><div className="handoff-hint" role="status"><span className="hh-text">{t('This chat is getting long.')}</span>
+    <button type="button" className="hh-btn" data-hint="fresh" disabled={busy} title={t('Start a fresh chat with a handoff')} onClick={() => void act(true)}>{t('Start fresh')}</button>
+    <button type="button" className="hh-btn quiet" data-hint="later" disabled={busy} onClick={() => void act(false)}>{t('Not now')}</button></div></div>;
+}
 
 export type Upload = { name: string; path: string; error?: boolean };
 // The classic box's own drawings (public/chat-composer.js).
@@ -113,7 +140,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     <div className="composer" id="composer" ref={shell}
       onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
       onDrop={event => { if (!event.dataTransfer.files.length) return; event.preventDefault(); void add(event.dataTransfer.files); }}>
-      <div className="composer-inner">{top}<div id="handoff-hint" />
+      <div className="composer-inner">{top}<HandoffHint run={run as any} />
         <div className="attach-chips" id="attach-chips">
           {files.map((file, index) => (
             <span key={`${file.name}:${index}`} className={`attach ${file.error ? 'bad' : ''}`}>
