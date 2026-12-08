@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { setupSteps, setupHtml, showSetup } from '../public/chat-setup.js';
+import { setupSteps, setupHtml, showSetup } from '../ui/src/parts/setup.ts';
 
 const store = new Map();
 globalThis.localStorage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)), removeItem: key => store.delete(key) };

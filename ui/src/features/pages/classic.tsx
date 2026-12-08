@@ -5,9 +5,9 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { esc } from '../../../../public/html.js';
-import { playbookView, kindLabel, centerTrack, wirePlaybook } from '../../../../public/chat-playbook.js';
-import { splitStage } from '../../../../public/chat-split.js';
-import '../../../../public/chat-graph.js';
+import { playbookView, kindLabel, centerTrack, wirePlaybook } from '../../parts/playbook';
+import { splitStage } from '../../parts/split';
+import '../../parts/graph';
 import { markdown } from '../../lib/rich';
 import { t } from '../../lib/i18n';
 import { useSnapshot } from '../../lib/query';

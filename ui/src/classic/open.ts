@@ -1,4 +1,4 @@
-import { initPickers } from '../../../public/chat-pick.js';
+import { initPickers } from '../parts/pick';
 import { esc } from '../../../public/html.js';
 import { useNavigate } from '@tanstack/react-router';
 import { queryClient } from '../lib/query';

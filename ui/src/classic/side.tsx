@@ -6,11 +6,11 @@ import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
 import { esc } from '../../../public/html.js';
-import { collectShared, sharedTabsHtml } from '../../../public/chat-media.js';
-import { crewHtml, saveSideTab, sideTabsHtml } from '../../../public/chat-sidetabs.js';
-import { terminalHtml } from '../../../public/chat-activity.js';
-import { whereLine } from '../../../public/chat-where.js';
-import { subagentsFromEvents, subagentsPanel } from '../../../public/chat-subagents.js';
+import { collectShared, sharedTabsHtml } from '../parts/media';
+import { crewHtml, saveSideTab, sideTabsHtml } from '../parts/sidetabs';
+import { terminalHtml } from '../parts/activity';
+import { whereLine } from '../parts/where';
+import { subagentsFromEvents, subagentsPanel } from '../parts/subagents';
 import { api } from '../lib/api';
 import { t } from '../lib/i18n';
 import { hhmm, provider } from '../lib/chat';
@@ -22,7 +22,7 @@ import { openFile } from '../components/chat/viewer';
 import { chatPinsOf, pinClick } from '../components/chat/pins';
 import { WorktreeSide, chatWorktrees } from '../features/pages/worktrees';
 import { Av, avatarHtml } from './av';
-import { wireShadow } from '../../../public/chat-shadow.js';
+import { wireShadow } from '../parts/shadow';
 import { guardStopped, stateLabel, stateTone } from './rail';
 import { useClassicOpen } from './open';
 
@@ -145,7 +145,7 @@ function useSideClicks(box: React.RefObject<HTMLElement | null>, { close, run, a
         } else if (action === 'spec-follow') {
           await api(`/specialists/${agent.id}/follow`, { method: 'POST', data: { on: agent.follows === false } });
           ctx.toast(agent.follows !== false ? t('It stays on its own computer now.') : t('It now works on whichever computer you write to it from.')); await ctx.refresh();
-        } else if (action === 'avatar-pick') { const [{ ctxFor }, { openAvatarPicker }] = await Promise.all([import('../features/agents/actions'), import('../../../public/chat-avatar.js')]); openAvatarPicker(ctxFor(), agent); }
+        } else if (action === 'avatar-pick') { const [{ ctxFor }, { openAvatarPicker }] = await Promise.all([import('../features/agents/actions'), import('../parts/avatar')]); openAvatarPicker(ctxFor(), agent); }
         else if (action === 'spec-move') { const { moveAgent } = await import('../features/agents/actions'); await moveAgent(agent); }
       } catch (error) { ctx.toast((error as Error).message, true); }
     };

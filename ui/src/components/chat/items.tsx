@@ -1,7 +1,7 @@
 import { createContext, memo, useContext, useEffect, useRef, useState } from 'react';
-import { changeHtml, toolLine } from '../../../../public/chat-activity.js';
-import { subagentHtml } from '../../../../public/chat-subagents.js';
-import { reportHtml } from '../../../../public/chat-work.js';
+import { changeHtml, toolLine } from '../../parts/activity';
+import { subagentHtml } from '../../parts/subagents';
+import { reportHtml } from '../../parts/work';
 import { esc } from '../../../../public/html.js';
 import { t } from '../../lib/i18n';
 import { anyTokens, attachedFiles, clearedText, hhmm, tokenText, type Answered, type Item, type Step, type Sub } from '../../lib/chat';

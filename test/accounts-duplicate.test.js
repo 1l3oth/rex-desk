@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { AgentProfiles, canonical } from '../src/agents.js';
-import { signInDone } from '../public/chat-card.js';
+import { signInDone } from '../ui/src/parts/card.ts';
 
 // Test data on D: next to the project (never C:), one folder per test.
 const base = path.resolve(process.env.REX_TEST_TMP || path.join(import.meta.dirname, '..', '..', '..', 'tmp', 'accounts-test'));

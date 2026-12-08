@@ -30,7 +30,7 @@ test('Reply out loud is one switch for the whole app: on in one chat reads new r
   };
   globalThis.Audio = class { play() { if (!hang) setTimeout(() => this.onended?.(), 2); return Promise.resolve(); } pause() {} };
   const view = page();
-  const { readAloudOn, toggleReadAloud, readNewReplies, stopSpeaking, wireSpeak } = await import('../public/chat-speak.js?switch');
+  const { readAloudOn, toggleReadAloud, readNewReplies, stopSpeaking, wireSpeak } = await import('../ui/src/parts/speak.ts?switch');
   wireSpeak(() => {});
 
   assert.equal(readAloudOn('run:b'), true, 'someone who had it on in one chat has it on everywhere');
@@ -38,7 +38,7 @@ test('Reply out loud is one switch for the whole app: on in one chat reads new r
   assert.equal(localStorage.getItem('rex-read-aloud'), null, 'the old per-chat list is gone');
   assert.equal(toggleReadAloud('run:b'), false, 'turning it off in another chat turns the one switch off');
   assert.equal(readAloudOn('run:a'), false);
-  const reloaded = await import('../public/chat-speak.js?switch-reload');
+  const reloaded = await import('../ui/src/parts/speak.ts?switch-reload');
   assert.equal(reloaded.readAloudOn('run:a'), false, 'off stays off after a reload');
 
   view.show(['a1', 'Old reply in A.']);
@@ -89,7 +89,7 @@ test('a new reply from another agent\'s chat is read with its name, one at a tim
   };
   globalThis.Audio = class { play() { if (!hang) setTimeout(() => this.onended?.(), 5); return Promise.resolve(); } pause() {} };
   page();
-  const { readOtherReply, stopSpeaking, toggleReadAloud, wireSpeak } = await import('../public/chat-speak.js?others');
+  const { readOtherReply, stopSpeaking, toggleReadAloud, wireSpeak } = await import('../ui/src/parts/speak.ts?others');
   wireSpeak(() => {});
   const words = () => spoken.map(([text]) => text);
 
@@ -119,7 +119,7 @@ test('a new reply from another agent\'s chat is read with its name, one at a tim
 test('the notices watcher hands each new reply from another personal chat over once, never old ones, the open chat, group chats or muted chats', async () => {
   // chat-notices.js imports page modules by their web path, so it is checked by reading it.
   const { readFileSync } = await import('node:fs');
-  const notices = readFileSync(new URL('../public/chat-notices.js', import.meta.url), 'utf8');
+  const notices = readFileSync(new URL('../ui/src/parts/notices.ts', import.meta.url), 'utf8');
   const has = (text, why) => assert.ok(notices.includes(text), why);
   has('if (!seen) { seen = new Set(recent.map(item => item.id)); return; }', 'what was there when the app loaded is never read');
   has('const unseen = recent.filter(item => !seen.has(item.id));', 'each notice once');

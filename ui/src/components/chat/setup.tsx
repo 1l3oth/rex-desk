@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { api } from '../../lib/api';
 import { useSnapshot } from '../../lib/query';
 import type { Agent, Run, Snapshot } from '../../lib/types';
-import { setupHtml } from '../../../../public/chat-setup.js';
+import { setupHtml } from '../../parts/setup';
 import { esc } from '../../../../public/html.js';
 
 // Local extension of the snapshot until the shared types gain these fields (see the notes).

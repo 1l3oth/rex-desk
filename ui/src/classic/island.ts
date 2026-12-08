@@ -2,10 +2,10 @@
 /* eslint-disable */
 // The classic Needs you island (public/chat-island.js), copied as it was: the React app draws it outside its own tree and calls syncIsland on every state change.
 import { t } from '../lib/i18n';
-import { readAloudOn, toggleReadAloud, speakingNow, stopSpeaking } from '../../../public/chat-speak.js';
+import { readAloudOn, toggleReadAloud, speakingNow, stopSpeaking } from '../parts/speak';
 import { openImage } from '../components/chat/viewer';
 import { useTaskUi } from '../lib/task-store';
-import { renderTrack } from '../../../public/chat-playbook.js';
+import { renderTrack } from '../parts/playbook';
 
 const plain = text => String(text || '').replace(/mcp__[a-z0-9_]+?__/gi, '').replace(/\s+/g, ' ').trim();
 const SPEAKER = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>';

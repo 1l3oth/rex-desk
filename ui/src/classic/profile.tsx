@@ -10,7 +10,7 @@ import { startTour } from './tour';
 // The classic account row and its menu (public/chat.js profileFoot and profileMenu): picture, name, plan,
 // the version, and the menu with the account, plan, personalization, AI provider, settings, appearance, about and the tour.
 import { askConfirm } from '../../../public/confirm.js';
-import { signOutPhone } from '../../../public/chat-webpush.js';
+import { signOutPhone } from '../parts/webpush';
 import { api } from '../lib/api';
 type ThemeApi = { preference?: string; set?: (value: string) => void };
 const themeApi = () => (window as unknown as { rexTheme?: ThemeApi }).rexTheme;

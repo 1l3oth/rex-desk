@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { t } from '../../lib/i18n';
-import { installUpdate } from '../../../../public/chat-update.js';
+import { installUpdate } from '../../parts/update';
 import { api, put, refresh, toast, useSettings, useSt } from './ctx';
 
 const MARK = <svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="14" fill="#4b5563" /><g fill="#fff"><rect x="16" y="16" width="14" height="14" rx="3" /><rect x="34" y="16" width="14" height="14" rx="3" /><rect x="16" y="34" width="14" height="14" rx="3" /><rect x="34" y="34" width="14" height="14" rx="3" opacity=".47" /></g></svg>;

@@ -9,6 +9,7 @@ import { loadAgent, loadMarket, loadSettings, nav } from './classic/open';
 import { wireNameComputer } from './features/pages/name-computer';
 import { wireSkins } from './classic/skins';
 import { wireLive } from './classic/live';
+import { FilesAlone } from './components/files/window';
 import './classic/compat.css';
 import '../../public/layers.js';
 
@@ -22,7 +23,7 @@ const legacy = () => {
   const next = type === 'main' ? '#/chat' : type === 'run' ? `#/chat/${id}` : type === 'work' ? '#/tasks' : ['room', 'chat'].includes(type) || !id ? '' : `#/${type}?id=${id}`;
   if (next && next !== location.hash) location.replace(next);
 };
-legacy(); addEventListener('hashchange', legacy);
+if (location.pathname !== '/files') { legacy(); addEventListener('hashchange', legacy); }
 
 // Hash addresses: the same app works at /, /next, inside the desktop window, the PWA and through the phone relay, with no server routes.
 const router = createRouter({
@@ -40,17 +41,20 @@ declare module '@tanstack/react-router' {
   interface Register { router: typeof router }
 }
 
-if (!location.hash.startsWith('#/signin')) listenForChanges(queryClient);
+if (location.pathname !== '/files' && !location.hash.startsWith('#/signin')) listenForChanges(queryClient);
 
 // Once the desk shows, the pages that were left out of the start file load quietly in the background, so moving to them stays instant.
 const warm = () => { void loadSettings(); void loadAgent(); void loadMarket(); void import('./components/tasks/pages'); void router.preloadRoute({ to: '/$section', params: { section: 'tasks' } }).catch(() => {}); };
-if (!location.hash.startsWith('#/signin')) addEventListener('load', () => setTimeout(() => (window.requestIdleCallback || ((run: () => void) => setTimeout(run, 0)))(warm), 3000), { once: true });
+if (location.pathname !== '/files' && !location.hash.startsWith('#/signin')) addEventListener('load', () => setTimeout(() => (window.requestIdleCallback || ((run: () => void) => setTimeout(run, 0)))(warm), 3000), { once: true });
 
-wireNameComputer((type, id) => nav.open?.(type, id));
+const alone = location.pathname === '/files';
+if (!alone) wireNameComputer((type, id) => nav.open?.(type, id));
 wireSkins();
-if (!location.hash.startsWith('#/signin')) wireLive();
+if (!alone && !location.hash.startsWith('#/signin')) wireLive();
 
-createRoot(document.getElementById('root')!).render(
+// /files is the file window popped out into a window of its own: only that window, no desk around it.
+if (location.pathname === '/files') createRoot(document.getElementById('root')!).render(<StrictMode><AppErrorBoundary><FilesAlone /></AppErrorBoundary></StrictMode>);
+else createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AppErrorBoundary>
       <QueryClientProvider client={queryClient}>

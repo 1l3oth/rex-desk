@@ -2,7 +2,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { t, LANGUAGES, language } from '../../lib/i18n';
 import { askConfirm } from '../../../../public/confirm.js';
-import { signOutPhone } from '../../../../public/chat-webpush.js';
+import { signOutPhone } from '../../parts/webpush';
 import { LEAST, savedSolid, seeThroughHere } from '../../../../public/see-through.js';
 import { api, useSt } from './ctx';
 import { Check, Field, Panel, Tip } from './bits';

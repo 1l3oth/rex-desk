@@ -4,7 +4,7 @@ import { api } from '../../lib/api';
 import { t, locale } from '../../lib/i18n';
 import { markdown } from '../../lib/rich';
 import { esc } from '../../../../public/html.js';
-import { taskTrack, centerTrack } from '../../../../public/chat-playbook.js';
+import { taskTrack, centerTrack } from '../../parts/playbook';
 import { agentOnTask, canWaitFor, PRIORITIES, priorityWord, STATUSES, statusWord, taskName, taskNumber } from '../../lib/tasks';
 import { patchTask, saveTask, useDeskAction } from '../../lib/task-actions';
 import type { Playbook, Snapshot, Task } from '../../lib/task-types';

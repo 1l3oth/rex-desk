@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { pickerHtml } from '../public/chat-pick.js';
+import { pickerHtml } from '../ui/src/parts/pick.ts';
 
 const esc = value => String(value).replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
 const shown = html => /<input type="hidden" id="[^"]+"\s+(?:name="[^"]*"\s+)?value="([^"]*)"/.exec(html)[1];

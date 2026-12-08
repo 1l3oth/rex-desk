@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { t } from '../../lib/i18n';
 import { askConfirm } from '../../../../public/confirm.js';
-import { skeletonHtml } from '../../../../public/chat-skeleton.js';
+import { skeletonHtml } from '../../parts/skeleton';
 import { api, refresh, toast, useSettings, useSt } from './ctx';
 import { Field, Panel, Tip } from './bits';
 

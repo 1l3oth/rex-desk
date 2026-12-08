@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { attachedFiles } from '../public/chat-media.js';
+import { attachedFiles } from '../ui/src/parts/media.ts';
 
 const esc = value => String(value).replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
 

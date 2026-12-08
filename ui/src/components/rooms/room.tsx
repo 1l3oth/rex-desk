@@ -17,7 +17,7 @@ import { DecisionCard } from '../chat/decision';
 import { SpeakButton } from '../chat/voice';
 import { Viewer, openFile } from '../chat/viewer';
 import { PinFloat } from '../chat/pins';
-import { attachedFiles } from '../../../../public/chat-media.js';
+import { attachedFiles } from '../../parts/media';
 import { esc } from '../../../../public/html.js';
 import { awayDialog, awayUntil, ctx, nameHash, refresh, roomMarkdown, runIdsOf, type AnyMessage, type AnyRoom } from './classic';
 import { RoomSkeleton } from '../skeletons';

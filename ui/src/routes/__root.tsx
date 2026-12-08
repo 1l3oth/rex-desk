@@ -1,4 +1,4 @@
-import { updateDeferred } from '../../../public/chat-update.js';
+import { updateDeferred } from '../parts/update';
 import { useEffect, useRef, useState } from 'react';
 import { Outlet, createRootRouteWithContext, useRouterState } from '@tanstack/react-router';
 import type { QueryClient } from '@tanstack/react-query';

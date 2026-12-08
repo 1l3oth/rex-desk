@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { toolLine } from '../../../../public/chat-activity.js';
+import { toolLine } from '../../parts/activity';
 import { t } from '../../lib/i18n';
 import { hhmm, provider, type ChatEvent, type Step } from '../../lib/chat';
 import type { Agent, Run } from '../../lib/types';

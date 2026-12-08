@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createECDH } from 'node:crypto';
 import { createApp } from '../src/server.js';
 import { WebPush } from '../src/webpush.js';
-import { webPushState, webPushList, checkWebPush, turnOnWebPush, loadPhones, removePhone, signOutPhone, phonesHtml, webPushHtml } from '../public/chat-webpush.js';
+import { webPushState, webPushList, checkWebPush, turnOnWebPush, loadPhones, removePhone, signOutPhone, phonesHtml, webPushHtml } from '../ui/src/parts/webpush.ts';
 import { temporary } from './helpers.js';
 
 const esc = text => String(text).replace(/[&<>"]/g, ch => `&#${ch.charCodeAt(0)};`);

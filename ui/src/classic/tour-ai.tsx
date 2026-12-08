@@ -3,7 +3,7 @@ import { api } from '../lib/api';
 import { t } from '../lib/i18n';
 import { queryClient, stateQuery } from '../lib/query';
 import { aiLogo } from '../../../public/ai-logos.js';
-import { skeletonHtml } from '../../../public/chat-skeleton.js';
+import { skeletonHtml } from '../parts/skeleton';
 import { Raw } from './av';
 
 // The classic "Choose your AI" step (public/chat-tour-ai.js), same markup and classes.

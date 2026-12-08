@@ -5,7 +5,7 @@ import { LIVE_EVERY_MS, livePieces, finalPass, finalChunks, voicedSeconds, looks
 import { VoiceStream, streamSupported } from '../../../../public/voice-stream.js';
 import { welcomeLine, STILL_THERE, GOODBYE } from '../../../../public/voice-phrases.js';
 import { mountOrb } from '../../../../public/voice-orb.js';
-import { speakLive, stopLive, toggleVoiceMode, voiceModeOn, speechIdle, speechPlaying, outputLevel, welcome, wireSpeak, setSpeechEngine, synth, chosenVoice, voicesFor, toggleReadAloud, readAloudOn } from '../../../../public/chat-speak.js';
+import { speakLive, stopLive, toggleVoiceMode, voiceModeOn, speechIdle, speechPlaying, outputLevel, welcome, wireSpeak, setSpeechEngine, synth, chosenVoice, voicesFor, toggleReadAloud, readAloudOn } from '../../parts/speak';
 import { t, language } from '../../lib/i18n';
 import { api } from '../../lib/api';
 import { onPartial } from '../../lib/query';

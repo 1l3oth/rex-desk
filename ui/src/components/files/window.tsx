@@ -40,15 +40,22 @@ const SAVED = 'rex-desk-files', GEO = 'rex-desk-files-geo', DODGE = 'rex-desk-fi
 const dirty = (tab: Tab) => { const cm = editors.get(tab.path)?.cm; return Boolean(cm && tab.editable && cm.getValue() !== tab.saved); };
 const textOf = (tab: Tab) => editors.get(tab.path)?.cm?.getValue() ?? tab.text ?? '';
 const shortName = (name: string) => name.replace(/^[0-9]{10,}-/, '');
-const remember = () => { const { tabs, active, shown } = st(); try { localStorage.setItem(SAVED, JSON.stringify({ paths: tabs.map(tab => tab.path), active, shown })); } catch { /* private window */ } };
+// The popped-out window (/files) keeps its own tabs: it never writes the main window's saved list.
+let alone = false;
+const remember = () => { if (alone) return; const { tabs, active, shown } = st(); try { localStorage.setItem(SAVED, JSON.stringify({ paths: tabs.map(tab => tab.path), active, shown })); } catch { /* private window */ } };
 const asTab = (info: FileInfo, view: Mode | '', page = ''): Tab => ({ ...info, saved: info.text ?? '', page, sheet: 0, line: 0, endLine: 0, view: view || (page || info.kind === 'markdown' ? 'preview' : 'code') });
 const refreshActive = () => editors.get(st().tabs[st().active]?.path)?.cm?.refresh();
 
 // Once popped out, new files go to that one window; it pings every 2 s, and 5 s of silence means closed.
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('rex-files') : null;
 let poppedAt = 0, popWindow: Window | null = null;
-const popped = () => Date.now() - poppedAt < 5000;
-channel?.addEventListener('message', event => { const data = event.data || {}; if (data.type === 'here') poppedAt = data.open ? Date.now() : 0; });
+const popped = () => !alone && Date.now() - poppedAt < 5000;
+channel?.addEventListener('message', event => {
+  const data = event.data || {};
+  if (data.type === 'here') poppedAt = data.open ? Date.now() : 0;
+  else if (data.type === 'open' && alone) { window.focus(); void openFile(data.path, data.options || {}); }
+  else if (data.type === 'ask' && alone) channel!.postMessage({ type: 'here', open: true });
+});
 channel?.postMessage({ type: 'ask' });
 
 export async function openFile(input: string, { line = 0, endLine = 0, run = '', room = '', view = '' }: OpenOptions = {}) {
@@ -89,7 +96,7 @@ async function closeTab(index: number) {
   if (second > index) second -= 1;
   if (active > index) active -= 1;
   if (active >= tabs.length) active = tabs.length - 1;
-  if (!tabs.length) shown = false;
+  if (!tabs.length) { shown = false; if (alone) { window.close(); return; } }
   put({ active, second, focusRight, shown }); remember(); redraw();
 }
 function clearAll() { editors.clear(); put({ tabs: [], active: -1, second: -1, focusRight: false, shown: false }); remember(); }
@@ -223,14 +230,14 @@ let dodged: { big: boolean; at: Geo; hid: boolean } | null = null;
 const box = () => document.querySelector<HTMLElement>('section.fw');
 const loadGeo = (): Geo | null => { try { return JSON.parse(localStorage.getItem(GEO) || 'null'); } catch { return null; } };
 const saveGeo = (geo: Geo) => { try { localStorage.setItem(GEO, JSON.stringify(geo)); } catch { /* private window */ } };
-const topEdge = () => document.documentElement.classList.contains('has-win-bar') ? 44 : 0;
+const topEdge = () => !alone && document.documentElement.classList.contains('has-win-bar') ? 44 : 0;
 const setStyle = (node: HTMLElement, at: Geo) => Object.assign(node.style, { left: `${at.x}px`, top: `${at.y}px`, width: `${at.w}px`, height: `${at.h}px`, right: 'auto', bottom: 'auto' });
 function fit(geo: Geo): Geo {
   const top = topEdge(), w = Math.min(Math.max(geo.w, MIN_W), innerWidth - 16), h = Math.min(Math.max(geo.h, MIN_H), innerHeight - 16 - top);
   return { w, h, x: Math.min(Math.max(geo.x, 8 - w + 120), innerWidth - 120), y: Math.min(Math.max(geo.y, top), innerHeight - 40) };
 }
 function place() {
-  const node = box(); if (!node) return;
+  const node = box(); if (!node || alone) return;
   const geo = st().big || innerWidth < 640 ? null : loadGeo();
   for (const key of ['left', 'top', 'width', 'height', 'right', 'bottom'] as const) node.style[key] = '';
   if (geo) setStyle(node, fit(geo));
@@ -248,7 +255,7 @@ function layout() {
   return { main, side, composer: document.getElementById('composer')?.getBoundingClientRect(), W: innerWidth, H: innerHeight };
 }
 export function placeWindow(where: Place) {
-  dodged = null;
+  dodged = null; if (alone) return;
   if (where === 'big') { put({ big: true }); place(); return; }
   const { main, side, composer, W, H } = layout(), pad = 8;
   const geo = {
@@ -264,7 +271,7 @@ export function placeWindow(where: Place) {
 const dodgeOn = () => { try { return localStorage.getItem(DODGE) !== 'off'; } catch { return true; } };
 const overlap = (a: DOMRect, b: { left: number; right: number; top: number; bottom: number }) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 function dodge() {
-  if (!st().shown || dodged || !dodgeOn()) return;
+  if (alone || !st().shown || dodged || !dodgeOn()) return;
   const node = box(); if (!node || node.classList.contains('hidden')) return;
   const rect = node.getBoundingClientRect(), { main, side, composer } = layout(); if (!main) return;
   const chat = { left: main.left, right: side ? side.left : main.right, top: main.top, bottom: main.bottom };
@@ -335,6 +342,7 @@ async function popout() {
 async function closeAll() {
   const unsaved = st().tabs.filter(dirty);
   if (unsaved.length && !await askConfirm(t`${unsaved.map(item => item.name).join(', ')} not saved. Close all anyway?`)) return;
+  if (alone) { window.close(); return; }
   clearAll();
 }
 const toggleBig = () => { dodged = null; put({ big: !st().big }); place(); refreshActive(); };
@@ -455,4 +463,27 @@ export function fileWindowOrder({ action, place: where, file }: { action?: strin
     for (let index = tabs.length - 1; index >= 0; index--) if (match(tabs[index]) && !dirty(tabs[index])) void closeTab(index);
   }
   if (where) { placeWindow(where); if (action === 'move' && !st().shown && st().tabs.length) { put({ shown: true }); remember(); } }
+}
+
+// The file window in a window of its own (/files): the files it was given arrive in the address (#{"paths":[...],"active":...}).
+// It tells the main window every 2 s that it is open, so new files come here instead.
+export function FilesAlone() {
+  const { tabs, active } = useFiles();
+  useEffect(() => {
+    alone = true; document.body.classList.add('fw-alone'); put({ big: true });
+    let wanted: { paths?: string[]; active?: string } = {};
+    try { wanted = JSON.parse(decodeURIComponent(location.hash.slice(1)) || '{}'); } catch { wanted = {}; }
+    const here = (open: boolean) => channel?.postMessage({ type: 'here', open });
+    here(true); const timer = setInterval(() => here(true), 2000);
+    const gone = () => here(false);
+    const guard = (event: BeforeUnloadEvent) => { if (st().tabs.some(dirty)) { event.preventDefault(); event.returnValue = ''; } };
+    addEventListener('pagehide', gone); addEventListener('beforeunload', guard);
+    void (async () => {
+      for (const path of wanted.paths || []) await openFile(path, /^\/artifacts\//.test(path) ? { view: 'preview' } : {});
+      const index = st().tabs.findIndex(tab => (tab.page || tab.path) === wanted.active); if (index >= 0) { show(index); redraw(); }
+    })();
+    return () => { clearInterval(timer); removeEventListener('pagehide', gone); removeEventListener('beforeunload', guard); };
+  }, []);
+  useEffect(() => { const tab = tabs[active]; document.title = tab ? t`${shortName(tab.name)} · Rex Desk` : t('Files · Rex Desk'); }, [tabs, active]);
+  return <FileWindow />;
 }

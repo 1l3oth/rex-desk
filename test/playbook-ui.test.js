@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { useLanguage } from '../public/i18n.js';
-import { renderTrack, playbookView } from '../public/chat-playbook.js';
+import { renderTrack, playbookView } from '../ui/src/parts/playbook.ts';
 
 useLanguage('en', {});
 const read = file => source(file);

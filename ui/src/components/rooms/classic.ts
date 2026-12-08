@@ -1,7 +1,7 @@
 import DOMPurify from 'dompurify';
 import { esc } from '../../../../public/html.js';
-import { markdown as classicMarkdown } from '../../../../public/chat-markdown.js';
-import { pickAgentsDialog } from '../../../../public/chat-pick-agents.js';
+import { markdown as classicMarkdown } from '../../parts/markdown';
+import { pickAgentsDialog } from '../../parts/pick-agents';
 import { api } from '../../lib/api';
 import { hhmm, tokenText, type ChatEvent } from '../../lib/chat';
 import { t, locale } from '../../lib/i18n';

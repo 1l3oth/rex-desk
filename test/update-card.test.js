@@ -1,7 +1,7 @@
 import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { noteItems, whyUnreachable } from '../public/chat-update.js';
+import { noteItems, whyUnreachable } from '../ui/src/parts/update.ts';
 
 test('release notes become one list item per change, from a paragraph or from lines', () => {
   assert.deepEqual(noteItems('Faster start. The app shows why it stopped! Version 2 of sync.'), ['Faster start', 'The app shows why it stopped!', 'Version 2 of sync']);
@@ -21,13 +21,13 @@ test('an update press that cannot reach the server shows the reason the server g
 
 test('the update card has a state for an install antivirus blocked, with a button to the installer folder', async () => {
   const { readFileSync } = await import('node:fs');
-  const code = readFileSync(new URL('../public/chat-update.js', import.meta.url), 'utf8'), chat = source('chat.js');
+  const code = readFileSync(new URL('../ui/src/parts/update.ts', import.meta.url), 'utf8'), chat = source('chat.js');
   assert.match(code, /did not install/); assert.match(code, /data-action="update-reveal"/); assert.match(code, /api\('\/update\/reveal'/);
   assert.match(chat, /'update-reveal': \(\) => revealInstaller\(live\.api\)/);
 });
 
 test('the folder path after Explorer could not open stays on the card until it is dismissed or Install manually works', async () => {
-  const { revealInstaller, revealNote, updateLater } = await import('../public/chat-update.js');
+  const { revealInstaller, revealNote, updateLater } = await import('../ui/src/parts/update.ts');
   const error = { textContent: '', hidden: true }, hint = { textContent: '' };
   const card = { dataset: { version: '0.3.0', failed: 'true' }, removed: false, remove() { this.removed = true; } };
   const saved = globalThis.document;

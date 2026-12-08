@@ -4,15 +4,15 @@
 // modules, given a ctx that reads the desk from React's cache and opens pages through the React router.
 import { syncIsland, wireIsland } from './island';
 import { openFile } from '../components/files/window';
-import { wireCopy } from '../../../public/chat-copy.js';
+import { wireCopy } from '../parts/copy';
 import { esc } from '../../../public/html.js';
-import { avatarHtml } from '../../../public/chat-rooms.js';
-import { noticesAction, watchNotices } from '../../../public/chat-notices.js';
-import { initGroups } from '../../../public/chat-groups.js';
-import { showUpdateCard, updateLater, updateShow, installUpdate, revealInstaller, updateWhenIdle, watchForUpdates, showSyncNote } from '../../../public/chat-update.js';
+import { avatarHtml } from '../parts/rooms';
+import { noticesAction, watchNotices } from '../parts/notices';
+import { initGroups } from '../parts/groups';
+import { showUpdateCard, updateLater, updateShow, installUpdate, revealInstaller, updateWhenIdle, watchForUpdates, showSyncNote } from '../parts/update';
 import { maybeInstallGuide } from '../../../public/install-guide.js';
-import { watchForStar } from '../../../public/chat-star.js';
-import '../../../public/chat-palette.js';
+import { watchForStar } from '../parts/star';
+import '../parts/palette';
 import { api } from '../lib/api';
 import { hhmm } from '../lib/chat';
 import { markdown } from '../lib/rich';
