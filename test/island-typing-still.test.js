@@ -61,7 +61,7 @@ test('typing on a phone while the island changes step and activity keeps focus, 
       window.__avatar = window.__pill.querySelector('.av'); window.__blur = 0; window.__replaced = []; window.__rootStyle = 0;
       new MutationObserver(list => {
         for (const record of list) {
-          if (!outside(record.target)) continue;
+          if (!outside(record.target) || record.target === document.head) continue; // the app's lazy files add preload links to <head>, not to the page
           if (record.type === 'attributes') { if (record.target === document.documentElement && record.attributeName === 'style') window.__rootStyle++; continue; }
           for (const node of [...record.addedNodes, ...record.removedNodes]) if (node.nodeType === 1) window.__replaced.push(`${record.target.id || record.target.className}: ${node.outerHTML.slice(0, 80)}`);
         }
