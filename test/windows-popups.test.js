@@ -72,7 +72,6 @@ export function processStarts(source) {
     || (node.type === 'MemberExpression' && ((whole.has(node.object.name) && STARTERS.includes(node.property.name)) || HELD.includes(node.property.name)))
     || (node.type === 'LogicalExpression' && (starter(node.left) || starter(node.right)))
     || (node.type === 'CallExpression' && node.callee.name === 'promisify' && starter(node.arguments[0])));
-  // Other names for them: const exec = promisify(execFile), and defaults such as { spawner = spawn } or { run = exec }.
   for (let round = 0; round < 3; round++) walk(tree, node => {
     if (node.type === 'VariableDeclarator' && node.id.type === 'Identifier' && starter(node.init)) names.add(node.id.name);
     if (node.type === 'AssignmentPattern' && node.left.type === 'Identifier' && starter(node.right)) names.add(node.left.name);

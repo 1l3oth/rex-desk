@@ -39,11 +39,10 @@ test('Tasks and Market show at once on a phone while the desk is slow to answer'
   } finally {
     await browser.close(); app.server.close(); await app.desk?.shutdown?.().catch(() => {});
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { }
+    try { rmSync(dir, { recursive: true, force: true }); } catch {}
   }
 });
 
-// A :has() rule whose subject is every child made the browser restyle the whole page on each heading change.
 test('no stylesheet has a :has(h2) rule', () => {
   const folder = new URL('../public/', import.meta.url);
   for (const name of readdirSync(folder).filter(file => file.endsWith('.css'))) assert.ok(!/:has\(\s*h2\s*\)/.test(readFileSync(new URL(name, folder), 'utf8')), name);

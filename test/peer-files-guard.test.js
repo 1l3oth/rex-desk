@@ -55,7 +55,7 @@ test('the holding computer serves only regular files inside its data folders, ne
   } finally {
     await desk?.close?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { }
+    try { rmSync(dir, { recursive: true, force: true }); } catch {}
   }
 });
 
@@ -68,7 +68,6 @@ test('a served file stops at the size checked on its opened handle, even when it
     const sink = new Writable({ write(chunk, _e, next) { sent.push(chunk); next(); }, final(next) { next(); done(); } });
     sink.writeHead = (status, headers) => Object.assign(head, { status, headers });
     serveFile({ headers: {} }, sink, file, { max: 1000 });
-    // The file grows right after the check, before the stream has read anything.
     appendFileSync(file, 'MORE BYTES THAT WERE NEVER CHECKED');
     await finished;
     assert.equal(head.status, 200); assert.equal(head.headers['Content-Length'], 10);
@@ -147,7 +146,6 @@ test('the file opened for another computer is checked itself: a link swapped in 
       sink.setHeader = () => {}; const end = sink.end.bind(sink); sink.end = (...args) => { if (typeof args[0] === 'string') { sent.push(Buffer.from(args[0])); return end(); } return end(...args); };
       serveFile({ headers: {} }, sink, file, { max: 1000, verify });
     });
-    // The path checked was ok.txt, but the open landed on a file outside (a swap between the check and the open).
     const swapped = await serve(path.join(dir, 'outside', 'secret.txt'));
     assert.notEqual(swapped.status, 200); assert.doesNotMatch(swapped.body, /not for other computers/);
     const fine = await serve(path.join(folder, 'ok.txt'));

@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Reads the real Settings map from public/chat-settings.js and fails if the guide misses a page id.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const settings = readFileSync(path.join(root, 'public', 'chat-settings.js'), 'utf8');
 const guide = readFileSync(path.join(root, 'skills', 'rex-desk-guide', 'SKILL.md'), 'utf8');
@@ -23,7 +22,6 @@ function settingsPageIds() {
 test('the rex-desk-guide skill names every Settings page and tab', () => {
   const ids = settingsPageIds();
   assert.ok(ids.length >= 10, `expected the Settings map to have many pages, found ${ids.length}`);
-  // Each id must appear as a backticked token, so the match is exact and not a chance substring.
   const missing = ids.filter(id => !guide.includes('`' + id + '`'));
   assert.deepEqual(missing, [], `the rex-desk-guide skill is missing these Settings pages: ${missing.join(', ')}. Add each (as \`id\`) to skills/rex-desk-guide/SKILL.md.`);
 });

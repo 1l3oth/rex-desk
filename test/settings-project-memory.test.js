@@ -4,7 +4,6 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-// The New agent picker lists only memory's projects, so a project saved through PUT /api/config must land in memory too.
 test('a project added in Settings shows in the New agent list at once, without a drive scan', async () => {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-l84-'));
   process.env.REX_DESK_MEMORY = path.join(dir, 'memory');

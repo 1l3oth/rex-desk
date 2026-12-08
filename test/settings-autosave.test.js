@@ -12,7 +12,6 @@ test('Settings saves a waiting edit at once when it is closed or the section cha
   const browser = await chromium.launch();
   try {
     const page = await (await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 900 } })).newPage();
-    // A busy machine can make a section slow to show, so each step waits for what it needs, not a fixed pause.
     await page.goto(`${base}/`); await page.locator('.pf-trigger').waitFor({ timeout: 60000 });
     await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
     const saver = async () => (await (await fetch(`${base}/api/state`)).json()).config.saver;
@@ -20,7 +19,7 @@ test('Settings saves a waiting edit at once when it is closed or the section cha
     const go = async id => {
       for (let i = 0; i < 5; i++) {
         await page.evaluate(section => document.querySelector(`.settings-pop [data-st-section="${section}"]`)?.click(), id);
-        try { await page.locator(`.settings-pop [data-st-section="${id}"].on`).waitFor({ timeout: 10000 }); return; } catch { }
+        try { await page.locator(`.settings-pop [data-st-section="${id}"].on`).waitFor({ timeout: 10000 }); return; } catch {}
       }
       throw new Error(`Settings did not open ${id}`);
     };
@@ -35,7 +34,7 @@ test('Settings saves a waiting edit at once when it is closed or the section cha
     await saverBox.evaluate(box => box.click());
     await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
     assert.equal(await saverIs(true), true, 'closing saves the waiting edit');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { } }
+  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
 test('Settings stays open while typing and closes on Escape', async () => {
@@ -52,7 +51,7 @@ test('Settings stays open while typing and closes on Escape', async () => {
     assert.equal(await page.locator('.settings-pop').count(), 1, 'typing keeps Settings open');
     await page.keyboard.press('Escape'); await page.waitForTimeout(300);
     assert.equal(await page.locator('.settings-pop').count(), 0, 'Escape closes Settings');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { } }
+  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
 test('removing a test sign-in or a connection is saved', async () => {
@@ -84,7 +83,7 @@ test('removing a test sign-in or a connection is saved', async () => {
     if (await confirmButton.count()) await confirmButton.click();
     await page.waitForTimeout(800);
     assert.equal((await config()).sources.length, 0, 'the removed connection is gone from the saved config');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { } }
+  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
 test('a slow first save cannot overwrite a newer edit', async () => {
@@ -114,7 +113,7 @@ test('a slow first save cannot overwrite a newer edit', async () => {
     const saved = await config();
     assert.equal(saved.saver, !saverBefore, 'the newer edit survives');
     assert.equal(saved.name, 'First Name', 'the first edit is kept too');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { } }
+  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
 test('an edit reverted while the first save waits ends as the reverted value', async () => {
@@ -141,7 +140,7 @@ test('an edit reverted while the first save waits ends as the reverted value', a
     release();
     await page.waitForTimeout(3000);
     assert.equal((await config()).name, original, 'the reverted value is the stored one');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { } }
+  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
 test('an edit stays visible and stored after leaving and returning while its save is pending', async () => {
@@ -171,7 +170,7 @@ test('an edit stays visible and stored after leaving and returning while its sav
     for (let i = 0; i < 100 && (await config()).name !== 'Pending Name'; i++) await page.waitForTimeout(100);
     await page.waitForTimeout(2000);
     assert.equal((await config()).name, 'Pending Name', 'the name survives the theme change');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { } }
+  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
 test('a removed task app stays removed after leaving and returning while the save is pending', async () => {
@@ -212,7 +211,7 @@ test('a removed task app stays removed after leaving and returning while the sav
     const saved = await config();
     assert.equal(saved.syncMinutes, 7, 'the interval was saved');
     assert.equal(saved.sources.length, 1, 'the removal survives the interval change');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { } }
+  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
 test('the Market page opens from the sidebar, lists what agents can use, and Settings has no Tools section', async () => {
@@ -230,7 +229,7 @@ test('the Market page opens from the sidebar, lists what agents can use, and Set
     assert.ok(await page.locator('.page.mk .mk-card .mk-tag').count() >= 1, 'every card says what it is');
     await page.evaluate(() => { document.querySelector('[data-action="profile-toggle"]')?.click(); document.querySelector('[data-action="settings-open"]')?.click(); }); await page.waitForTimeout(600);
     assert.equal(await page.locator('[data-st-section="tools"]').count(), 0, 'no Tools and skills section in Settings');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { } }
+  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
 test('a Voice and control switch change keeps the allowed actions and survives a slow background redraw', async () => {
@@ -257,7 +256,7 @@ test('a Voice and control switch change keeps the allowed actions and survives a
     assert.equal(saved.agents, true, 'the switch change was saved');
     assert.deepEqual(saved.allow, ['close_app'], 'the allowed actions are kept');
     assert.equal(await page.locator('.settings-pop [name="control.agents"]').isChecked(), true, 'the switch still shows on after the redraw');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { } }
+  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
 async function openVoice(page) {
@@ -266,7 +265,6 @@ async function openVoice(page) {
   await page.evaluate(() => document.querySelector('.settings-pop [data-st-section="voice"]').click());
   await page.locator('.settings-pop [data-st-tts="engine"]').waitFor({ state: 'attached', timeout: 30000 });
 }
-// Pick on the select on screen in one in-page step: a locator's two steps could hit a select a redraw removed.
 const pickEngine = (page, value) => page.waitForFunction(next => {
   const select = document.querySelector('.settings-pop [data-st-tts="engine"]'); if (!select) return false;
   select.value = next; select.dispatchEvent(new Event('change', { bubbles: true })); return true;
@@ -293,7 +291,7 @@ test('a voice save answering during a pending switch change keeps the switch', a
     for (let i = 0; i < 50 && (await config()).control?.agents !== true; i++) await page.waitForTimeout(100);
     assert.equal((await config()).control?.agents, true, 'the switch change was saved');
     assert.equal(await page.locator('.settings-pop [name="control.agents"]').isChecked(), true, 'the switch still shows on');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { } }
+  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
 test('a slow voice engine load cannot overwrite a newer voice save in the cache', async () => {
@@ -314,7 +312,6 @@ test('a slow voice engine load cannot overwrite a newer voice save in the cache'
     await openVoice(page);
     for (let i = 0; i < 100 && !held; i++) await page.waitForTimeout(50);
     assert.ok(held, 'test setup: the first load holds an old answer');
-    // Wait on real events, not fixed times: a slow CI runner outlasted the old 5 s and 1 s sleeps.
     const saved = page.waitForResponse(response => response.url().endsWith('/api/speak/engine') && response.request().method() === 'POST', { timeout: 30000 });
     await pickEngine(page, 'fish');
     assert.equal((await (await saved).json()).engine, 'fish', 'test setup: the newer save answered');
@@ -330,7 +327,7 @@ test('a slow voice engine load cannot overwrite a newer voice save in the cache'
     await page.route('**/api/speak/engine', route => route.abort());
     await openVoice(page);
     assert.equal(await page.locator('.settings-pop [data-st-tts="engine"]').inputValue(), 'fish', 'the tab shows the saved engine');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { } }
+  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
 test('a slow voice engine load from a closed Settings window cannot overwrite a save in the reopened one', async () => {
@@ -363,7 +360,7 @@ test('a slow voice engine load from a closed Settings window cannot overwrite a 
     await page.route('**/api/speak/engine', route => route.abort());
     await openVoice(page);
     assert.equal(await page.locator('.settings-pop [data-st-tts="engine"]').inputValue(), 'fish', 'the tab shows the saved engine');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { } }
+  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
 test('a late voice list answer from a closed Settings window cannot bring back the old engine', async () => {
@@ -394,7 +391,7 @@ test('a late voice list answer from a closed Settings window cannot bring back t
     await page.route('**/api/speak/engine', route => route.abort());
     await openVoice(page);
     assert.equal(await page.locator('.settings-pop [data-st-tts="engine"]').inputValue(), 'fish', 'the tab shows the saved engine');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { } }
+  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
 test('a voice save still out when Settings is reopened wins over the reopened window load', async () => {
@@ -421,7 +418,7 @@ test('a voice save still out when Settings is reopened wins over the reopened wi
     await page.waitForTimeout(500);
     assert.equal(await cachedEngine(), 'fish', 'the cache holds the saved engine');
     assert.equal(await page.locator('.settings-pop [data-st-tts="engine"]').inputValue(), 'fish', 'the reopened window shows the saved engine');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { } }
+  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
 test('voice lists cached by an earlier build are kept after an engine refresh', async () => {
@@ -445,7 +442,7 @@ test('voice lists cached by an earlier build are kept after an engine refresh', 
     await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
     await openVoice(page);
     assert.equal(await page.locator('.settings-pop [data-st-voice="en"] option[value="old-build-voice"]').count(), 1, 'the old cached voice list still shows');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { } }
+  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
 test('a failed Orbit sync stays on its row, Paste a new key opens that connection, and the add form shows only add errors', async () => {
@@ -499,7 +496,7 @@ test('a failed Orbit sync stays on its row, Paste a new key opens that connectio
     assert.match(await page.locator('.settings-pop [data-st-panel]').innerText(), /Change Goal X/, 'Paste a new key opens that connection');
     assert.equal(await page.locator('.settings-pop .error-text').count(), 0, 'the change form does not carry over the add error');
     assert.equal(await page.locator('.settings-pop [data-cn-field="apiKey"]').count(), 1, 'the change form has the key field');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { } }
+  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
 test('a voice engine load started during a save cannot bring the old engine back after the save', async () => {
@@ -532,7 +529,7 @@ test('a voice engine load started during a save cannot bring the old engine back
     releaseLoad(); await page.waitForTimeout(1000);
     assert.equal(await cachedEngine(), 'fish', 'the cache keeps the save');
     assert.equal(await page.locator('.settings-pop [data-st-tts="engine"]').inputValue(), 'fish', 'the screen keeps the save');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { } }
+  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
 test('a failed newer voice save does not hide an earlier save that worked', async () => {
@@ -561,5 +558,5 @@ test('a failed newer voice save does not hide an earlier save that worked', asyn
     const cachedEngine = await page.evaluate(() => JSON.parse(localStorage.getItem('rex-desk-speak-cache') || '{}').tts?.engine);
     assert.equal(cachedEngine, 'fish', 'the save that worked is kept in the cache');
     assert.equal(await page.locator('.settings-pop [data-st-tts="engine"]').inputValue(), 'fish', 'and shown');
-  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { } }
+  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });

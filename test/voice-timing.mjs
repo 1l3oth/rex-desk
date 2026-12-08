@@ -76,11 +76,8 @@ export async function runTiming({ chunks, rate, transcribe, now = () => performa
       clearInterval(waitStop); clearInterval(timer);
       while (busy) await new Promise(r => setTimeout(r, 20));
       const finalStart = now();
-      // The whole pass is heard in short windows cut only at confirmed pauses: one long request turns very slow under load and can hit the request timeout.
       const pass = finalPass({ rate, chunks, levels, liveFrom, liveKept });
-      // Windows join fail-closed: a spoken window that comes back empty fails the whole final, so a subset is never joined as complete.
       const busyError = () => Object.assign(new Error('too busy'), { busy: true });
-      // One deadline for the whole final pass, shared by tail, windows and retry, so the total never passes budgetMs.
       const deadline = Date.now() + budgetMs;
       const hearWithin = (from, to) => { const left = deadline - Date.now(); return left <= 0 ? Promise.reject(busyError()) : withinBudget(hear(from, to), left, busyError); };
       const hearWindowed = async () => {

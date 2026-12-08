@@ -7,7 +7,6 @@ import { configSecrets, shortKey, KEY_FLOOR, KEY_TOO_SHORT } from '../src/mcp-gu
 import { Toolbox, parseInstall } from '../src/toolbox.js';
 import { readValues, catalogItem } from '../src/connector-catalog.js';
 
-// A tool key shorter than 8 characters is refused wherever a key gets in; the message never shows the key.
 const tmp = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 
 test('shortKey: 7 characters is refused, 8 is accepted, across every way a key gets in', () => {

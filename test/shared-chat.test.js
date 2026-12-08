@@ -73,9 +73,7 @@ test('the mode picked on the other computer reaches the agent: a Codex chat set 
   await a.desk.specialistTurn(dara.id, { prompt: 'Fix the refund bug' });
   const runId = a.store.get('specialist', dara.id).runId;
   await idle(a.desk, runId);
-  // No mode kept, so the agent's computer falls back to its own default.
   a.store.put('run', runId, { ...a.store.get('run', runId), provider: 'codex', permissionMode: '', sessionId: '' });
-  // The AI check before a turn reads the real Codex history; it is not what this test is about.
   a.desk.codexThread = () => 'here';
   const modes = [], make = a.desk.runnerFactory;
   a.desk.runnerFactory = options => { modes.push(options.run.permissionMode); return make(options); };
@@ -193,7 +191,6 @@ test('a reply written after the other computer read past it still arrives: a clo
   await idle(a.desk, runId);
   records(b, a); await b.desk.peers.pullChats();
   assert.deepEqual(texts(b.store, runId), texts(a.store, runId));
-  // The laptop's clock goes back ten minutes (it woke from sleep and synced its time): its next reply is stamped no lower.
   const realNow = Date.now; Date.now = () => realNow() - 600000;
   try { a.store.event(runId, 'agent-text', { text: 'Fixed after the clock went back.' }, true); } finally { Date.now = realNow; }
   await b.desk.peers.pullChats();

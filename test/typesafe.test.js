@@ -31,7 +31,6 @@ test('agents type the saved test account through placeholders and never read the
   const desk = new Desk(store, { root: temporary('account-root'), runnerFactory: idle });
   store.put('task', 't', { id: 't', title: 'Login check', active: true });
   store.put('run', 'w', { id: 'w', role: 'worker', taskId: 't', state: 'running', createdAt: now() });
-  // The preview a run starts is the browser here; this test is about the placeholders, so the page is opened directly.
   const { chromium } = await import('playwright');
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext();

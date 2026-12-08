@@ -81,7 +81,6 @@ test('Storage counts in a worker thread, so the desk keeps answering while a big
   const uploads = store.media('uploads');
   for (let index = 0; index < 600; index += 1) write(path.join(uploads, `u${index % 60}`, `f${index}.bin`), 2048);
   for (let index = 0; index < 300; index += 1) store.event('run-busy', 'agent-raw', { text: 'y'.repeat(40000) }, false);
-  // The longest gap between timer ticks on this thread while the page counts.
   let last = Date.now(), worst = 0; const tick = setInterval(() => { const now = Date.now(); worst = Math.max(worst, now - last); last = now; }, 5);
   const page = await desk.storage.summary({ findDuplicates: true });
   clearInterval(tick);

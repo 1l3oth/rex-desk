@@ -44,7 +44,7 @@ test('a bot handed a job by a manager moves its own card with desk_step and send
   try {
     const steps = w.desk.memory.playbook('shop').steps;
     const card = await w.desk.localTasks.create({ title: 'Fix checkout', project: 'shop', assignee: 'boss' });
-    w.desk.localTasks.moveStep(card.id, steps[0].id, { steps }); // Plan
+    w.desk.localTasks.moveStep(card.id, steps[0].id, { steps });
     const given = await w.call(w.boss, 'desk_team_task', { agent: 'Builder', task: 'Fix the checkout bug', taskId: card.taskNumber });
     assert.equal(given.data.state, 'working');
     const bot = w.session('Builder');
@@ -68,7 +68,7 @@ test('a Shadow Clone moves its own task card and status after another agent beca
   try {
     const steps = w.desk.memory.playbook('shop').steps;
     const card = await w.desk.localTasks.create({ title: 'Upload bug', project: 'shop', assignee: 'boss', status: 'in_progress' });
-    w.desk.localTasks.moveStep(card.id, steps[2].id, { steps }); // Build
+    w.desk.localTasks.moveStep(card.id, steps[2].id, { steps });
     w.store.put('specialist', 'clone-1', { id: 'clone-1', name: 'Builder', slug: 'builder-clone-1', shadowOf: w.agents.Builder.id, shadowTask: card.id, projectSlug: 'shop' });
     w.store.put('run', 'clone-run', { id: 'clone-run', role: 'specialist', specialistId: 'clone-1', state: 'running', createdAt: new Date().toISOString() });
     w.store.put('task', card.id, { ...w.store.get('task', card.id), chatWork: { agentId: w.agents.Peer.id, at: new Date().toISOString(), pickedAt: new Date().toISOString() } });

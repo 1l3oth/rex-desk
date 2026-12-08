@@ -21,7 +21,6 @@ function setup({ context = () => 1000 } = {}) {
     await new Promise(resolve => setTimeout(resolve, 30));
     options.event('agent-text', { text: 'ok' });
   }, async interrupt() {} }) });
-  // The fresh start is held half-way (while it gathers the handoff facts) so messages land inside it; the rest is the real code.
   let release = () => {}, entered = 0, gate = Promise.resolve();
   const facts = desk.handoffFacts.bind(desk);
   desk.handoffFacts = async (...args) => { entered++; await gate; return facts(...args); };

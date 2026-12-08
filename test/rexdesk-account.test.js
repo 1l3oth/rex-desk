@@ -282,7 +282,6 @@ test('a sign-in picture still downloading when the person logs out is thrown awa
   const dir = temporary('avatar-logout');
   const store = { directory: dir, encrypt: text => text, decrypt: text => text };
   const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
-  // A download the test holds open, so it can log out mid-flight and then let it finish.
   let release; const gate = new Promise(resolve => { release = resolve; });
   const fetcher = async () => { await gate; return { ok: true, headers: { get: () => 'image/png' }, arrayBuffer: async () => pngBytes.buffer.slice(0) }; };
   const link = new AccountLink(store, { fetcher });
@@ -324,7 +323,7 @@ test('a plan the owner grants in the admin is noticed by a signed-in desk, which
     assert.equal((await person('/api/billing')).body.space.paid, false);
     assert.equal(service.keys, 0);
     service.needsPlan = false;
-    await person('/api/billing/portal', { method: 'POST' }).catch(() => {}); // any billing action drops the minute-long cache
+    await person('/api/billing/portal', { method: 'POST' }).catch(() => {});
     assert.equal((await person('/api/billing')).body.space.paid, true);
     await new Promise(resolve => setTimeout(resolve, 100));
     assert.equal(app.store.cloud.enabled, false, 'opening Backup did not turn cloud backup on');
@@ -369,7 +368,6 @@ test('a picture and a 10 MB recording an agent shared on one computer open on th
   } finally { await home.close(); await work?.close(); }
 });
 
-// The installed app passes no address for the account service, so the built-in one must be used (every other test passes one).
 test('with no address passed in, the welcome answers go to the built-in account service', async () => {
   const sent = [];
   const app = await accountApp(temporary('survey-built-in'), { cloudClientFactory: fakeTurso().clientFactory, accountFetcher: async (url, options) => { sent.push(`${options?.method || 'GET'} ${url}`); return new Response('{}', { status: 200 }); } });

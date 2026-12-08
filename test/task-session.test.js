@@ -89,7 +89,6 @@ test('a queued team task becomes the worker current task only when it starts; tw
     await waitFor(() => store.get('run', rex.id).state === 'finished', 'the first turn');
     const one = await desk.localTasks.create({ title: 'Login', project: 'shop' });
     const two = await desk.localTasks.create({ title: 'README', project: 'shop' });
-    // The current task is set synchronously as the first starts, before its turn runs, so it can be read right away.
     await desk.team.delegate(rex.id, { agent: 'Dev', task: 'Fix the login page.', title: 'Login', deskTaskId: one.id });
     const second = await desk.team.delegate(rex.id, { agent: 'Dev', task: 'Update the README.', title: 'README', deskTaskId: two.id });
     assert.equal(second.state, 'queued', 'one at a time');

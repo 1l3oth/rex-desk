@@ -5,7 +5,6 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 
-// A theme must never clip the composer box itself, or the slash menu is cut off (the Cyberpunk clip-path on .composer .box2).
 const SKINS = ['midnight', 'cyberpunk', 'sakura', 'gojo', 'crayon', 'forest', 'sunset'];
 
 test('the slash menu is visible and not clipped in every theme', async () => {
@@ -27,7 +26,6 @@ test('the slash menu is visible and not clipped in every theme', async () => {
         const box2 = document.querySelector('.composer .box2');
         const menu = document.querySelector('#menu .menu');
         const r = menu.getBoundingClientRect();
-        // A point just inside the menu's top edge: if an ancestor clips the box, this pixel is cut and hits something else.
         const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + 4);
         const hit = document.elementFromPoint(x, y);
         return { clip: getComputedStyle(box2).clipPath, width: r.width, height: r.height, onTop: !!(hit && menu.contains(hit)) };

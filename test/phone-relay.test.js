@@ -17,7 +17,6 @@ function fakeSocket() {
   socket.play = (op, streamId, payload) => socket.emit('message', { data: relayFrame(op, streamId, payload) });
   return socket;
 }
-// Mocked tick() moves the clock to its end before any timer runs, which looks like a freeze; this runs one heartbeat at a time.
 const beats = ms => { for (let left = ms; left > 0; left -= 20000) mock.timers.tick(Math.min(20000, left)); };
 const waitFor = async check => { for (let i = 0; i < 100; i++) { if (check()) return; await new Promise(resolve => setTimeout(resolve, 10)); } throw new Error('timed out'); };
 
@@ -42,7 +41,6 @@ test('the relay connection says hello with the account and plays phone requests 
     socket.play(RELAY_OP.WELCOME, 0, Buffer.from(JSON.stringify({ url: 'https://web.rexdesk.app/d/node-1' })));
     assert.equal(relay.view().state, 'online');
 
-    // The phone cannot pass itself off as relayed: its own x-rex-relay headers are replaced by the desk's.
     socket.play(RELAY_OP.REQ, 7, Buffer.from(JSON.stringify({ method: 'POST', path: '/api/x?a=1', headers: { 'x-rex-relay': 'forged', 'content-type': 'text/plain', connection: 'close' }, device: { id: 'phone-1', name: 'Pixel' } })));
     socket.play(RELAY_OP.REQ_BODY, 7, Buffer.from('hi '));
     socket.play(RELAY_OP.REQ_BODY, 7, Buffer.from('desk'));
@@ -69,7 +67,6 @@ test('a new phone gets one 6-digit code and comes in only after the person appro
   const first = relay.pendingFor(phone), again = relay.pendingFor(phone);
   assert.match(first.code, /^\d{6}$/); assert.equal(again.code, first.code);
   assert.equal(events.filter(([, kind]) => kind === 'phone-approval').length, 1);
-  // The screens and the snapshot get a short reference, never the phone's own id (which works like its key).
   const [waiting] = relay.view().pending, ref = waiting.id;
   assert.notEqual(ref, 'phone-1'); assert.ok(!JSON.stringify(relay.view()).includes('phone-1')); assert.ok(!JSON.stringify(desk.store.get('phone-relay', 'main')).includes('phone-1'));
   assert.throws(() => relay.approve('phone-1', first.code), /no longer waiting/);
@@ -168,7 +165,6 @@ test('a phone signed in to the desk\'s own account comes in with no code; anothe
   assert.equal(relay.sameAccount({ headers: { 'x-rex-relay': 'forged', 'x-rex-relay-account': 'user-1' } }), false, 'only requests the relay played count');
   relay.save({ askCode: true }); assert.equal(relay.sameAccount(ask('user-1')), false, 'the person can still ask for the code');
   relay.save({ askCode: false });
-  // Same-account trust rests on the relay's account alone: no phone id is needed, and an approval cannot stand in for it.
   assert.deepEqual(relay.admit({ headers: { 'x-rex-relay': relay.secret, 'x-rex-relay-account': 'user-1' } }), { ok: true }, 'same account with no phone id');
   assert.equal(relay.admit({ headers: { 'x-rex-relay': relay.secret, 'x-rex-relay-account': 'user-2' } }).missing, true, 'another account still needs a phone id');
   const waiting = relay.pendingFor({ id: 'their-phone', name: 'Pixel', account: 'user-2' }); relay.approve(waiting.ref, waiting.code);

@@ -54,7 +54,6 @@ test('the bundled code explainer has its four files, and SKILL.md and the agent 
   const folder = path.join(SKILLS, 'rex-code-explainer');
   for (const file of ['SKILL.md', 'scripts/render.mjs', 'examples/mm43949.json', 'examples/record-proof-video.mjs']) assert.ok(existsSync(path.join(folder, file)), file);
   const skill = readFileSync(path.join(folder, 'SKILL.md'), 'utf8');
-  // From the skill's folder, three up is the desktop payload that holds node/ (desktop/stage.mjs puts skills/ in payload/app).
   assert.ok(skill.includes('"<skill folder>/../../../node/node.exe" "<skill folder>/scripts/render.mjs"'));
   assert.match(skill, /desk_show_page.*needsOk: true/);
   assert.ok(!skill.includes('~/.agents') && !skill.includes('--open'), 'nothing left from the copy it came from');
@@ -68,7 +67,7 @@ test('rex-code-explainer renders the worked example into a self-contained page t
   const made = run('--out', out, path.join(folder, 'examples', 'mm43949.json'), '--open');
   assert.equal(made.status, 0, made.stderr); assert.equal(made.stderr, '', 'the example has no style warnings'); assert.equal(made.stdout.trim(), out);
   const html = readFileSync(out, 'utf8');
-  const outside = html.replaceAll('http://www.w3.org/2000/svg', ''); // the name of the SVG format, not a link
+  const outside = html.replaceAll('http://www.w3.org/2000/svg', '');
   assert.doesNotMatch(outside, new RegExp('https?:|<link|<script src|@import|--clean', 'i'), 'nothing loaded from outside');
   assert.match(html, /<tr class="ln add"/); assert.match(html, /class="badge/); assert.match(html, /prefers-color-scheme:dark/);
   const clean = run('--clean', out);

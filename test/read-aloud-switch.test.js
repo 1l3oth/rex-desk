@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import '../public/i18n.js'; // loaded before the stand-in page, so it keeps English and asks for nothing
+import '../public/i18n.js';
 
 function page() {
   const listeners = {}, feed = { replies: [] };
@@ -117,7 +117,6 @@ test('a new reply from another agent\'s chat is read with its name, one at a tim
 });
 
 test('the notices watcher hands each new reply from another personal chat over once, never old ones, the open chat, group chats or muted chats', async () => {
-  // chat-notices.js imports page modules by their web path, so it is checked by reading it.
   const { readFileSync } = await import('node:fs');
   const notices = readFileSync(new URL('../public/chat-notices.js', import.meta.url), 'utf8');
   const has = (text, why) => assert.ok(notices.includes(text), why);

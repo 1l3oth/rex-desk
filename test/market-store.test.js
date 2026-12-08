@@ -11,7 +11,6 @@ import { skillCall } from '../src/coordinator.js';
 import { LIGHT_TOOLS, lightCall } from '../src/local-runner.js';
 import { createApp } from '../src/server.js';
 
-// No AI runs here: installs are stubbed.
 const temp = name => mkdtempSync(path.join(os.tmpdir(), `rex-mk-${name}-`));
 const team = (db, id, slug) => db.put('specialist', id, { id, name: id, projectSlug: slug });
 
@@ -91,7 +90,6 @@ test('the Market is a store: team packs, installed cards with their team, one-cl
     desk.memory.scan({ roots: [], folders: [shop, blog] });
     const dara = desk.specialists.create({ name: 'Dara', projectSlug: 'shop' }); desk.specialists.create({ name: 'Sophea', projectSlug: 'blog' });
     desk.store.saveConfig({ ...desk.store.publicConfig(), tourDismissed: true });
-    // The download is stubbed; only the skill folder is written.
     const installs = [];
     desk.toolbox.install = async text => {
       installs.push(text); const name = text.split('--skill ')[1];
@@ -132,7 +130,6 @@ test('the Market is a store: team packs, installed cards with their team, one-cl
         assert.ok(toolsOff(desk.store, desk.specialists.list().find(item => item.name === 'Sophea').id).has('skill:pdf'), 'the blog agent does not get it');
         assert.ok(!toolsOff(desk.store, dara.id).has('skill:pdf'), 'the shop agent does');
         assert.match(await page.locator('.mk-sec[data-sec="installed"] .mk-card', { hasText: 'pdf' }).innerText(), /Only shop/);
-        // A redraw after the install can close the menu: open it again until the choice is there.
         for (let attempt = 0; attempt < 5; attempt++) {
           await page.locator('.mk-sec[data-sec="installed"] .mk-card', { hasText: 'pdf' }).locator('.mk-where .pick2-btn').click();
           const item = page.locator('.pop .pop-item', { hasText: 'All teams' }).first();

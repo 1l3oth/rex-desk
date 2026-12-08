@@ -167,7 +167,6 @@ test('an update that did not take is told on the next start with only what is kn
   settings('0.3.0'); write(path.join(folder, 'install-update.log'), '2026-11-25T10:00:00 server: installing 0.3.0\r\n');
   let failed = open('0.2.0').status().installFailed;
   assert.equal(failed.version, '0.3.0'); assert.equal(failed.installer, installerFile);
-  // Logging is best effort, so a missing line is no proof the installer never started.
   assert.equal(failed.why, 'not-installed'); assert.equal(failed.reason, 'The update did not install. Press Install manually to run the installer yourself.');
   write(path.join(folder, 'install-update.log'), '');
   assert.equal(open('0.2.0').status().installFailed.why, 'not-installed', 'an empty log claims nothing');

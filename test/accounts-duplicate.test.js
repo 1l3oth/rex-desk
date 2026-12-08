@@ -6,7 +6,6 @@ import { readFileSync } from 'node:fs';
 import { AgentProfiles, canonical } from '../src/agents.js';
 import { signInDone } from '../public/chat-card.js';
 
-// Test data on D: next to the project (never C:), one folder per test.
 const base = path.resolve(process.env.REX_TEST_TMP || path.join(import.meta.dirname, '..', '..', '..', 'tmp', 'accounts-test'));
 mkdirSync(base, { recursive: true });
 delete process.env.CLAUDE_CONFIG_DIR; delete process.env.CODEX_HOME;

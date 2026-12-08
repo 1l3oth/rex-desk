@@ -49,7 +49,6 @@ test('the phone worker keeps only listed app files, never a redirect, and gives 
   await world.install();
   assert.ok(world.store.has('/chat.js'), 'an app file is saved at install');
   assert.ok(!world.store.has('/chat.css'), 'a redirect is never saved in place of the file');
-  // An image of an agent's chat ends in .png but is not an app file: the worker leaves it alone.
   assert.equal(world.event(asset('/artifacts/run-1/shot.png', 'page-1')), null);
   await world.event({ request: { method: 'GET', mode: 'navigate', url: 'http://desk.test/' }, resultingClientId: 'page-1' });
   version = 'two';

@@ -4,11 +4,10 @@ import http from 'node:http';
 import { McpSignIn, nodeFetch } from '../src/mcp-signin.js';
 import { Toolbox } from '../src/toolbox.js';
 
-// A connection that drops after the headers must fail, not hang.
 test('review 4941d45c (1): nodeFetch rejects when the server cuts the body', async () => {
   const server = http.createServer((request, response) => {
     response.writeHead(200, { 'content-type': 'application/json', 'content-length': '100' });
-    response.write('{"partial":'); // headers and a partial body, then the socket is destroyed
+    response.write('{"partial":');
     response.socket.destroy();
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));

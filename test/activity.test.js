@@ -70,7 +70,7 @@ test('the one read gives the verb and how long it has run, and nothing once the 
 });
 
 test('an AI that sends no tool and no partial text gets no activity line', async () => {
-  const { store, desk, seen } = setup([]); // the runner still sends only the final agent-text
+  const { store, desk, seen } = setup([]);
   const rex = await desk.startMain({ prompt: 'hi' });
   await waitFor(() => store.get('run', rex.id).state === 'finished', 'finish');
   assert.deepEqual(seen.filter(v => v), [], 'nothing was ever shown');

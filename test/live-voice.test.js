@@ -26,7 +26,7 @@ test('Voice mode speaks each finished phrase while the agent is still writing, i
   globalThis.Audio = class { play() { played.push(this.src); setTimeout(() => this.onended?.(), 5); return Promise.resolve(); } pause() {} };
   const { speakLive, toggleVoiceMode } = await import('../public/chat-speak.js');
   toggleVoiceMode('main:');
-  played.length = 0; // the moment of silence that unlocks sound on the click is not a sentence
+  played.length = 0;
   const say = (text, done = false) => speakLive({ runId: 'r1', text, done }, 'main:', 'r1');
   say('Hello');
   assert.deepEqual(fetched, [], 'half a phrase waits');

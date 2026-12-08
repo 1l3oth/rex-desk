@@ -198,7 +198,7 @@ test('after a phone is added or removed the next notice asks for the list again,
   acc.phones.push({ id: 'p3', name: 'Phone', keys: realKeys() });
   const other = new WebPush({ token: () => 'k', base: 'https://api.test', fetcher: acc.fetcher, now: () => now });
   await other.list();
-  acc.phones.splice(acc.phones.findIndex(p => p.id === 'p1'), 1); // removed from this computer meanwhile
+  acc.phones.splice(acc.phones.findIndex(p => p.id === 'p1'), 1);
   acc.calls.length = 0;
   const result = await other.send({ source: 'd', body: 'four' });
   assert.deepEqual(acc.calls, ['POST /v1/push/send', 'GET /v1/push/phones', 'POST /v1/push/send'], 'refused once, list asked again, sent once more');

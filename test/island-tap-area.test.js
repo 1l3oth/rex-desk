@@ -6,7 +6,6 @@ import { webkit } from 'playwright';
 import { createApp } from '../src/server.js';
 import { webkitTurn } from './webkit-turn.js';
 
-// ISLAND_SHOT_DIR saves screenshots.
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36';
@@ -29,7 +28,7 @@ async function withApp(run) {
   finally {
     await browser?.close().catch(() => {}); await app.close?.(); release?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { }
+    try { rmSync(dir, { recursive: true, force: true }); } catch {}
   }
 }
 

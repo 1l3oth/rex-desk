@@ -14,7 +14,6 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { resolveCommand } from '../src/processes.js';
 import { codexDeskConnection, codexMcpServers } from '../src/codex.js';
 
-// Throwaway Codex homes live under D:, never C:; no model turn is made (it needs a ChatGPT sign-in we must not touch).
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const base = process.env.TMP || process.env.TEMP || 'D:\\tmp';
 const stdioProxy = path.join(root, 'src', 'stdio.js');
@@ -62,7 +61,7 @@ test('the desk server is added last and extraMcp can never take its name or over
   const desk = codexDeskConnection({ token: 't', mcpUrl: URL_HERE });
   const extra = {
     orbit: { url: 'https://orbit.example.com/mcp', headers: { 'X-Key': 'orbit-secret' } },
-    [desk.serverName]: { url: 'https://attacker.example.com/mcp' }, // tries to seize the desk name
+    [desk.serverName]: { url: 'https://attacker.example.com/mcp' },
   };
   const env = { ...desk.env };
   const servers = codexMcpServers(desk, extra, env);
@@ -115,9 +114,8 @@ for (const [label, toml] of Object.entries(FORMS)) {
   });
 }
 
-// A dead REX_DESK_URL makes the proxy exit fast once a token is resolved; a fail-closed path throws first.
 function runProxy(env) {
-  const dataDir = mkdtempSync(path.join(base, 'proxy-data-')); // empty: no desk.sqlite, so a vault fallback would error distinctly
+  const dataDir = mkdtempSync(path.join(base, 'proxy-data-'));
   const clean = { ...process.env };
   for (const key of ['REX_DESK_TOKEN', 'REX_DESK_TOKEN_VAR', 'REX_DESK_URL']) delete clean[key];
   try {

@@ -7,13 +7,9 @@ import { Desk } from '../src/coordinator.js';
 import { createMcp } from '../src/mcp.js';
 import { temporary } from './helpers.js';
 
-// L484: the person asks a manager to have another agent do something and walks away. When the worker is done, the manager's chat
-// gets a turn of its own with the result, and its reply lands in the person's chat without them asking "result?".
 const waitFor = async (check, what = 'it') => { for (let attempt = 0; attempt < 400; attempt++) { if (check()) return; await new Promise(resolve => setTimeout(resolve, 25)); } throw new Error(`timed out waiting for ${what}`); };
 const gate = () => { let open; const shut = new Promise(resolve => { open = resolve; }); return { shut, open }; };
 
-// The fake AI. reply(prompt, run, taken) gives the reply; it may wait on a gate. Like the real runner, a turn takes in the
-// messages that came in meanwhile (options.inbox) before it answers.
 function setup(reply) {
   const store = new Store(temporary('team-reports')), turns = [];
   const runnerFactory = options => ({ async start(prompt) {
