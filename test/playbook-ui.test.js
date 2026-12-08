@@ -1,11 +1,12 @@
+import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { useLanguage } from '../public/i18n.js';
-import { renderTrack, playbookView } from '../public/chat-playbook.js';
+import { renderTrack, playbookView } from '../ui/src/parts/playbook.ts';
 
 useLanguage('en', {});
-const read = file => readFileSync(new URL(`../public/${file}`, import.meta.url), 'utf8');
+const read = file => source(file);
 const esc = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const track = { steps: [
   { id: 'plan', name: 'Plan', owner: 'agent', doneWhen: 'the plan is agreed' },
@@ -94,9 +95,9 @@ test('the stylesheet is calm and respects reduced motion, and the page is wired 
   assert.match(css, /prefers-reduced-motion:reduce\)\{[\s\S]*animation:none/);
   assert.match(css, /\.pbt-steps\{[^}]*overflow-x:auto/, 'the track scrolls sideways on a narrow pane');
   assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(?:-webkit-)?mask-image:[^;}]*/g, ''), /linear-gradient|radial-gradient/i, 'no gradients');
-  assert.match(read('chat.html'), /href="\/playbook\.css"/);
+  assert.match(readFileSync(new URL('../ui/index.html', import.meta.url), 'utf8'), /href="\/playbook\.css"/);
   assert.match(read('../src/server.js'), /'\/playbook\.css': 'playbook\.css'/);
-  assert.match(read('chat.js'), /wirePlaybook\(ctx\)/);
+  assert.match(readFileSync(new URL('../ui/src/features/pages/classic.tsx', import.meta.url), 'utf8'), /wirePlaybook\(live\)/);
 });
 
 test('the Experimental page has no Playbook tab, and the example team sits on the real Playbook page', () => {

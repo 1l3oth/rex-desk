@@ -1,0 +1,114 @@
+/* Rex Desk design tokens. Every colour, font, size, radius and motion value in the new UI comes from here. */
+@font-face { font-family: 'Kantumruy Pro'; src: url('/fonts/kantumruy-pro-latin.woff2') format('woff2'); font-weight: 100 700; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+@font-face { font-family: 'Kantumruy Pro'; src: url('/fonts/kantumruy-pro-khmer.woff2') format('woff2'); font-weight: 100 700; font-display: swap; unicode-range: U+1780-17FF, U+19E0-19FF, U+200C-200D, U+25CC; }
+
+:root {
+  --font: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Kantumruy Pro', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, monospace;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 26px;
+  --leading: 1.5;
+  --leading-tight: 1.25;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 14px;
+  --radius-full: 999px;
+
+  --sidebar: 260px;
+  --topbar: 44px;
+  --tabbar: 60px;
+  --measure: 760px;
+
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --spring: cubic-bezier(0.34, 1.4, 0.5, 1);
+  --fast: 120ms;
+  --normal: 200ms;
+  --slow: 360ms;
+  --blur: 18px;
+
+  /* Light: warm paper, ink text, one blue accent. */
+  --bg: #fbfbfa;
+  --surface: #ffffff;
+  --surface-2: #f2f2f0;
+  --surface-hover: #ececea;
+  --line: #e6e6e3;
+  --line-strong: #d6d6d2;
+  --ink: #18181b;
+  --ink-2: #52525b;
+  --ink-3: #8a8a93;
+  --accent: #3a6fe0;
+  --accent-ink: #ffffff;
+  --accent-soft: #e3ebfc;
+  --ok: #2e8b57;
+  --ok-soft: #e1f2e8;
+  --warn: #b7791f;
+  --warn-soft: #fbf0dc;
+  --bad: #c2403a;
+  --bad-soft: #fbe5e3;
+  --bad-ink: #ffffff;
+  --focus: #3a6fe0;
+  --shadow: 0 1px 2px rgb(20 20 25 / 6%), 0 4px 16px rgb(20 20 25 / 6%);
+  --shadow-sm: 0 1px 1px rgb(20 20 25 / 5%), 0 2px 6px rgb(20 20 25 / 5%);
+  --shadow-lg: 0 2px 4px rgb(20 20 25 / 6%), 0 18px 48px -8px rgb(30 40 80 / 18%);
+  --scrim: rgb(20 20 25 / 40%);
+  /* Depth: a soft light behind the page, and glass panels over it. */
+  --glow: none;
+  --side-bg: #f3f3f1;
+  --title-bg: #fbfbfa;
+  --glass: rgb(255 255 255 / 80%);
+  --glass-strong: rgb(255 255 255 / 92%);
+  --glass-line: rgb(0 0 0 / 6%);
+  --edge: inset 0 1px 0 rgb(255 255 255 / 70%);
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  /* Dark: deep graphite, never pure black, so a page is always visibly there. */
+  --bg: #121214;
+  --surface: #19191c;
+  --surface-2: #202024;
+  --surface-hover: #27272c;
+  --line: #26262b;
+  --line-strong: #34343a;
+  --ink: #ededf0;
+  --ink-2: #b8b8c0;
+  --ink-3: #80808a;
+  --accent: #6f9bff;
+  --accent-ink: #0e1220;
+  --accent-soft: #1f2a44;
+  --ok: #5cc28a;
+  --ok-soft: #17301f;
+  --warn: #e0a84a;
+  --warn-soft: #33270f;
+  --bad: #f07a72;
+  --bad-soft: #3a1b19;
+  --bad-ink: #1a0c0b;
+  --focus: #8fb2ff;
+  --shadow: 0 0 0 1px rgb(255 255 255 / 4%), 0 1px 2px rgb(0 0 0 / 40%), 0 10px 30px rgb(0 0 0 / 45%);
+  --shadow-sm: 0 0 0 1px rgb(255 255 255 / 4%), 0 1px 2px rgb(0 0 0 / 40%), 0 4px 14px rgb(0 0 0 / 35%);
+  --shadow-lg: 0 0 0 1px rgb(255 255 255 / 6%), 0 2px 6px rgb(0 0 0 / 45%), 0 28px 64px -10px rgb(0 0 0 / 70%), 0 0 40px -12px rgb(111 155 255 / 25%);
+  --scrim: rgb(0 0 0 / 55%);
+  --glow: none;
+  --side-bg: #0d0d0f;
+  --title-bg: #121214;
+  --glass: rgb(30 30 34 / 78%);
+  --glass-strong: rgb(28 28 32 / 92%);
+  --glass-line: rgb(255 255 255 / 8%);
+  --edge: inset 0 1px 0 rgb(255 255 255 / 14%);
+  color-scheme: dark;
+}

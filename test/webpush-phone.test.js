@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { createApp } from '../src/server.js';
-import { baseState, webPushHtml, webPushState, turnOnWebPush, testWebPush, checkWebPush, phoneCardHtml, hidePhoneCard } from '../public/chat-webpush.js';
+import { baseState, webPushHtml, webPushState, turnOnWebPush, testWebPush, checkWebPush, phoneCardHtml, hidePhoneCard } from '../ui/src/parts/webpush.ts';
 import { temporary } from './helpers.js';
 
 const esc = text => String(text).replace(/[&<>"]/g, ch => `&#${ch.charCodeAt(0)};`);

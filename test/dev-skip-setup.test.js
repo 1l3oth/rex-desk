@@ -1,6 +1,7 @@
+import { source as uiSource } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { devSkipSetup } from '../src/dev-setup.js';
@@ -33,8 +34,9 @@ test('the page is told setup is skipped only while the switch is on, and nothing
 });
 
 test('the first-run tour stops before opening when the page says setup is skipped', () => {
-  const source = readFileSync(new URL('../public/chat-tour.js', import.meta.url), 'utf8');
-  const start = source.indexOf('export function maybeStartTour'), body = source.slice(start, source.indexOf('\n}', start));
-  assert.ok(body.indexOf('devSkipSetup') > 0 && body.indexOf('devSkipSetup') < body.indexOf('startTour(ctx'), 'the switch is checked before the tour starts');
+  const source = uiSource('chat-tour.js');
+  const start = source.indexOf('export function TourGate('), body = source.slice(start, source.indexOf("set('first');", start));
+  assert.ok(start > 0 && body.includes('snap.devSkipSetup'), 'the switch is checked before the tour starts');
   assert.match(body, /tourDismissed/, 'without the switch the old rule still opens it');
+  assert.match(source, /if \(snap\?\.devSkipSetup\) return <div className="dev-skip-note">/);
 });

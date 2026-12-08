@@ -1,3 +1,4 @@
+import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -7,7 +8,7 @@ import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { temporary } from './helpers.js';
 
-const read = name => readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8');
+const read = name => source(name);
 const stub = () => ({ async start() {}, async interrupt() {} });
 
 function fakeHome() {

@@ -1,0 +1,43 @@
+/* Shown by the HTML alone, before any script runs, so the window is never blank. */
+:root {
+  --boot-bg: #f6f5f2;
+  --boot-ink: #1c1d20;
+  --boot-dim: #6b6d73;
+  --boot-accent: #3a6fe0;
+  --boot-track: #e4e2dc;
+  --boot-font: 'Kantumruy Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color-scheme: light dark;
+}
+:root[data-theme='dark'] {
+  --boot-bg: #141517;
+  --boot-ink: #ecebe8;
+  --boot-dim: #9a9ca3;
+  --boot-accent: #6f9bff;
+  --boot-track: #26282c;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --boot-bg: #141517;
+    --boot-ink: #ecebe8;
+    --boot-dim: #9a9ca3;
+    --boot-accent: #6f9bff;
+    --boot-track: #26282c;
+  }
+}
+html, body { margin: 0; min-height: 100%; background: var(--boot-bg); color: var(--boot-ink); font-family: var(--boot-font); overflow-x: clip; }
+#root { min-height: 100dvh; }
+.boot { min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; }
+.boot-mark-bg { fill: var(--boot-accent); }
+.boot-mark-fg { fill: var(--boot-bg); }
+.boot-text { margin: 0; font-size: 15px; color: var(--boot-dim); }
+.boot-bar { position: relative; width: 120px; height: 3px; border-radius: 3px; background: var(--boot-track); overflow: hidden; }
+.boot-bar::after { content: ''; position: absolute; inset: 0; width: 40%; border-radius: 3px; background: var(--boot-accent); animation: boot-slide 1.2s ease-in-out infinite; }
+.boot-slow { margin: 6px 0 0; font-size: 13px; color: var(--boot-dim); opacity: 0; animation: boot-show 0.3s ease 9s forwards; }
+.boot-slow a, .boot-noscript a { color: var(--boot-accent); }
+.boot-noscript { position: fixed; inset: auto 0 24px; text-align: center; color: var(--boot-dim); font-family: var(--boot-font); }
+@keyframes boot-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@keyframes boot-show { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .boot-bar::after { animation: none; width: 100%; opacity: 0.5; }
+  .boot-slow { animation-duration: 0s; }
+}

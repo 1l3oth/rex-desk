@@ -1,0 +1,119 @@
+import { t } from './i18n';
+import type { Agent, Snapshot, Task } from './task-types';
+
+export const STATUSES = ['in_progress', 'in_review', 'todo', 'blocked', 'backlog', 'done'] as const;
+export const PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
+export const statusWord = (status = '') => ({ in_progress: t('In progress'), in_review: t('In review'), todo: t('To do'), blocked: t('Blocked'), backlog: t('Backlog'), done: t('Done') } as Record<string, string>)[status] || status;
+export const priorityWord = (priority = '') => ({ urgent: t('Urgent'), high: t('High'), normal: t('Normal'), low: t('Low') } as Record<string, string>)[priority] || priority;
+export const tone = (status = '') => ({ in_progress: 'busy', in_review: 'warn', blocked: 'bad', done: 'ok' } as Record<string, string>)[status] || '';
+
+export const taskNumber = (task: Task) => String(task.taskNumber || task.externalId || '');
+export const taskName = (task: Task) => task.titleEn || task.title;
+const numeric = (task: Task) => Number(String(task.taskNumber || '').replace(/^L/, '')) || 0;
+
+const ENDED = new Set(['finished', 'failed', 'stopped', 'interrupted', 'published', 'ready_for_review', 'needs_evidence']);
+export function agentOnTask(snap: Snapshot, task: Task) {
+  const run = (snap.runs || []).find(item => item.taskId === task.id && item.specialistId && !ENDED.has(item.state));
+  return run ? { run, agent: (snap.specialists || []).find(agent => agent.id === run.specialistId) } : null;
+}
+export const cloneOnTask = (snap: Snapshot, task: Task) => (snap.specialists || []).find(agent => agent.shadowOf && agent.shadowTask === task.id) || null;
+
+export function agentsById(snap: Snapshot) {
+  const main: Agent = snap.mainAgent || { id: 'main', name: 'Rex Agent', kind: 'main' };
+  return new Map<string, Agent>([['main', main], ...(snap.specialists || []).map(agent => [agent.id, agent] as [string, Agent])]);
+}
+
+export type ListFilters = { text: string; source: string; state: 'open' | 'done' | 'all'; agent: string; priority: string };
+export const NO_FILTERS: ListFilters = { text: '', source: 'all', state: 'open', agent: '', priority: '' };
+export const isFiltering = (filters: ListFilters) => Boolean(filters.text || filters.agent || filters.priority || filters.state !== 'open');
+
+// The List view: which tasks show, in which groups. Rex Desk tasks group by status, tracker tasks by their source.
+export function listView(snap: Snapshot, filters: ListFilters) {
+  const everything = (snap.tasks || []).filter(task => !task.demo && (task.active || task.local));
+  const inSource = (task: Task) => filters.source === 'all' || (filters.source === 'local' ? task.local : task.sourceId === filters.source);
+  const inState = (task: Task) => filters.state === 'all' || (filters.state === 'done' ? task.status === 'done' : task.status !== 'done');
+  const agentOf = (task: Task) => agentOnTask(snap, task)?.agent?.id || task.assignee || '';
+  const inPicks = (task: Task) => (!filters.agent || (filters.agent === 'none' ? !agentOf(task) : agentOf(task) === filters.agent)) && (!filters.priority || (task.priority || 'normal') === filters.priority);
+  const needle = filters.text.toLowerCase().replace(/#/g, '').trim();
+  const shown = everything.filter(inSource).filter(inState).filter(inPicks)
+    .filter(task => !needle || `${taskNumber(task)} ${taskName(task)} ${task.title} ${task.statusName || task.status || ''} ${task.projectName || ''} ${task.projectSlug || ''} ${(task.tags || []).join(' ')}`.toLowerCase().includes(needle));
+  const count = (test: (task: Task) => boolean) => everything.filter(test).filter(inState).filter(inPicks).length;
+  const byPriority = (a: Task, b: Task) => PRIORITIES.indexOf((a.priority || 'normal') as never) - PRIORITIES.indexOf((b.priority || 'normal') as never);
+  const local = shown.filter(task => task.local);
+  const groups: { key: string; label: string; tasks: Task[] }[] = [
+    ...STATUSES.map(status => ({ key: status, label: statusWord(status), tasks: local.filter(task => task.status === status).sort(byPriority) })),
+    { key: 'other', label: t('Other'), tasks: local.filter(task => !STATUSES.includes(task.status as never)) },
+    ...(snap.config?.sources || []).map(source => ({ key: source.id, label: source.name, tasks: shown.filter(task => !task.local && task.sourceId === source.id) })),
+  ].filter(group => group.tasks.length);
+  const sources = [
+    { id: 'all', type: 'all', name: t('All tasks'), count: count(() => true) },
+    { id: 'local', type: 'local', name: t('Rex Desk tasks'), count: count(task => Boolean(task.local)) },
+    ...(snap.config?.sources || []).map(source => ({ id: source.id, type: source.type, name: source.name, count: count(task => task.sourceId === source.id) })),
+  ];
+  return { groups, shown, sources, open: everything.filter(task => task.status !== 'done').length };
+}
+
+export const piecesOf = (all: Task[], task: Task) => all.filter(item => item.parentTaskId === task.id).sort((a, b) => numeric(a) - numeric(b));
+export const doneCount = (list: Task[]) => list.filter(item => item.status === 'done').length;
+
+const laneSort = (agents: Map<string, Agent>) => (a: string, b: string) => (a === 'main' ? -1 : b === 'main' ? 1 : String(agents.get(a)?.name || '').localeCompare(String(agents.get(b)?.name || '')));
+
+// The Lanes view: one line per agent with work, in its saved order, plus the tasks no line holds.
+export function lanesView(snap: Snapshot, local: Task[], { backlog }: { backlog: boolean }) {
+  const lanes = snap.lanes || {}, agents = agentsById(snap), byId = new Map(local.map(task => [task.id, task]));
+  const rows = Object.keys(lanes).filter(id => (lanes[id] || []).some(taskId => byId.has(taskId))).sort(laneSort(agents)).map(id => {
+    const tasks = lanes[id].map(taskId => byId.get(taskId)).filter((task): task is Task => Boolean(task));
+    const first = tasks.find(task => task.status === 'todo' || task.status === 'in_progress');
+    const nextAt = Math.max(1, tasks.findLastIndex(task => task.status === 'in_progress') + 1);
+    return { id, agent: agents.get(id), tasks, nextAt, line: first?.status === 'in_progress' ? t`on #${first.taskNumber}` : t('takes the first in line') };
+  });
+  const loose = backlog ? local.filter(task => task.status !== 'done' && (task.status === 'backlog' || !task.assignee)) : [];
+  return { rows, loose };
+}
+
+export type TreeRow = { task: Task; depth: number; number: number; pieces: number; done: number; open: boolean };
+
+// The Tree view as flat rows: roots in lane order, then age; pieces under their parent unless folded.
+export function treeRows(snap: Snapshot, local: Task[], { status, done, backlog, folded }: { status: string; done: boolean; backlog: boolean; folded: Set<string> }) {
+  const agents = agentsById(snap), lanes = snap.lanes || {}, ids = new Set(local.map(task => task.id));
+  const place = new Map<string, number>(); let at = 0;
+  for (const id of Object.keys(lanes).sort(laneSort(agents))) for (const taskId of lanes[id]) place.set(taskId, at++);
+  const roots = local.filter(task => !task.parentTaskId || !ids.has(task.parentTaskId))
+    .filter(task => (task.status !== 'done' || done) && (task.status !== 'backlog' || backlog) && (!status || task.status === status))
+    .sort((a, b) => (place.get(a.id) ?? 1e9) - (place.get(b.id) ?? 1e9) || String(a.createdAt).localeCompare(String(b.createdAt)));
+  return walkRows(local, roots, folded);
+}
+
+export function walkRows(local: Task[], roots: Task[], folded: Set<string>) {
+  const out: TreeRow[] = [];
+  const walk = (task: Task, depth: number, number: number) => {
+    const pieces = piecesOf(local, task), open = pieces.length > 0 && !folded.has(task.id);
+    out.push({ task, depth, number, pieces: pieces.length, done: doneCount(pieces), open });
+    if (open && depth < 12) pieces.forEach((piece, index) => walk(piece, depth + 1, index + 1));
+  };
+  roots.forEach((task, index) => walk(task, 0, index + 1));
+  return out;
+}
+
+// A task's place in its agent's line: Now, Next, or "3 of 5".
+export function linePlace(snap: Snapshot, task: Task) {
+  const lane = (task.assignee && snap.lanes?.[task.assignee]) || [], index = lane.indexOf(task.id);
+  if (!task.assignee || index < 0) return null;
+  return { agent: agentsById(snap).get(task.assignee), index, where: index === 0 ? t('Now') : index === 1 ? t('Next') : t`${index + 1} of ${lane.length}` };
+}
+
+export type StepDots = { total: number; index: number; done: boolean; label: string };
+export function stepDots(snap: Snapshot, task: Task): StepDots | null {
+  const info = snap.taskSteps?.[task.id]; if (!info) return null;
+  const [total, index, done] = info;
+  return { total, index, done: Boolean(done), label: done ? t('Done') : index >= 0 ? t`Step ${index + 1} of ${total}` : t('Not on a step yet.') };
+}
+
+export const isLate = (task: Task, today = new Date().toISOString().slice(0, 10)) => Boolean(task.dueDate && task.dueDate < today && task.status !== 'done');
+
+// Tasks that may be added to "Waits for": not itself, not already linked either way, not finished.
+export function canWaitFor(local: Task[], task: Task) {
+  const family = new Set([task.id, ...(task.blockedBy || []), ...local.filter(item => item.blockedBy?.includes(task.id)).map(item => item.id)]);
+  return local.filter(item => !family.has(item.id) && item.status !== 'done');
+}
+

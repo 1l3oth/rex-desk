@@ -14,11 +14,12 @@ Find the job in the first table, open that file, and search for the name given. 
 | Playbook steps or their default text | `src/memory.js` `PLAYBOOK_TRACKS`; moves in `src/coordinator.js` `applyStepSignal` |
 | Task fields, numbers, or lane order | `src/local-tasks.js`; checks in `src/task-order.js` `orderPlan` |
 | Clone limits, folders, or merge back | `src/shadow-clone.js` `ShadowClones` |
-| The message box | `public/chat-composer.js` |
-| How a message looks | `public/chat-markdown.js` for text, `public/chat-activity.js` for steps, `public/chat.css` for style |
-| A Settings page | `public/chat-settings.js` `SECTIONS`; Connectors, Storage, and Local AI have their own `chat-*.js` file |
-| Needs you | `public/chat-inbox.js`; questions start in `src/coordinator.js` `ask`, `answer` |
-| Sidebar | `public/chat-sidebar.js`, groups in `public/chat-groups.js` |
+| The message box | `ui/src/components/chat/composer.tsx` |
+| How a message looks | `ui/src/parts/markdown.ts` for text, `ui/src/parts/activity.ts` for steps, `public/chat.css` for style |
+| A Settings page | `ui/src/features/settings/dialog.tsx` (frame, autosave) and one `tab-*.tsx` file per tab |
+| Needs you | `ui/src/components/tasks/inbox.tsx`; questions start in `src/coordinator.js` `ask`, `answer` |
+| Tasks pages in the new look | `ui/src/components/tasks/`: `list.tsx` List, `lanes.tsx` Lanes and Tree, `task.tsx` task page; data in `ui/src/lib/tasks.ts`, edits in `ui/src/lib/task-actions.ts` |
+| Sidebar | `ui/src/classic/rail.tsx`, groups in `ui/src/parts/groups.ts` (wired in `ui/src/classic/live.ts`) |
 | UI text or Khmer | `t('English text')` in the page, Khmer in `public/i18n/km.json`; run `node scripts/i18n-keys.mjs` |
 | Colors and themes | `public/themes.css`, `public/theme.js` |
 | A connector in the catalog | `public/connectors/catalog.json`; saving in `src/connector-catalog.js` |
@@ -31,7 +32,7 @@ Find the job in the first table, open that file, and search for the name given. 
 
 ## Flows
 
-**Agent turn.** `public/chat-composer.js` sends the message to `src/server.js`. `Desk.say` in `src/coordinator.js` queues it, and `Desk.execute` runs the turn. The runner depends on the AI: `src/runners.js` (Claude Code), `src/codex.js`, `src/antigravity.js` (Gemini), or `src/local-runner.js`. `src/hosts.js` can run it in its own process (`src/agent-host.js`) so it survives a restart. When the turn ends, `execute` calls `waits.turnEnded` and `team.turnEnded`.
+**Agent turn.** `ui/src/components/chat/composer.tsx` sends the message to `src/server.js`. `Desk.say` in `src/coordinator.js` queues it, and `Desk.execute` runs the turn. The runner depends on the AI: `src/runners.js` (Claude Code), `src/codex.js`, `src/antigravity.js` (Gemini), or `src/local-runner.js`. `src/hosts.js` can run it in its own process (`src/agent-host.js`) so it survives a restart. When the turn ends, `execute` calls `waits.turnEnded` and `team.turnEnded`.
 
 **Fresh start.** `Desk.freshStart` writes the handoff file with `handoffFacts`, then starts a new session. `compactSweep` and `compactAtLimit` compact a long chat in place.
 
@@ -45,15 +46,15 @@ Find the job in the first table, open that file, and search for the name given. 
 
 **Phone.** The desk keeps one socket to `api.rexdesk.dev` (`PhoneRelay` in `src/phone-relay.js`, frames in `src/phone-relay-frame.js`). Each request is replayed on the local server, so the phone shows the same `public/` files. The other end is `rex-desk-api/src/relay.ts`.
 
-**Account sign-in.** `public/chat-signin.js` calls `src/server.js`, which uses `accountSignIn` and `AccountLink` in `src/rexdesk-account.js`. Local passphrase accounts are in `src/accounts.js`. AI sign-ins are in `src/agents.js`.
+**Account sign-in.** `ui/src/routes/signin.tsx` calls `src/server.js`, which uses `accountSignIn` and `AccountLink` in `src/rexdesk-account.js`. Local passphrase accounts are in `src/accounts.js`. AI sign-ins are in `src/agents.js`.
 
-**Connector sign-in.** `startMcpSignIn` in `public/chat-connectors.js` reaches `McpSignIn` in `src/mcp-signin.js`. Agents then call the server through `src/mcp-bridge.js`, which never shows them the token.
+**Connector sign-in.** `startMcpSignIn` in `ui/src/parts/connectors.ts` reaches `McpSignIn` in `src/mcp-signin.js`. Agents then call the server through `src/mcp-bridge.js`, which never shows them the token.
 
 **Cloud sync.** Every saved record in `src/store.js` goes to the outbox of `TursoSync` in `src/turso.js`; `flush` uploads and `pullShared` downloads. It runs after the local save and never delays it. `src/peers.js` carries chats and commands between computers, and `src/file-backup.js` carries files.
 
-**Billing.** The desk opens Stripe through `billingCheckout` and `billingPortal` in `src/rexdesk-account.js`. `public/chat-settings.js` draws the plan. Everything else is in `rex-desk-api`.
+**Billing.** The desk opens Stripe through `billingCheckout` and `billingPortal` in `src/rexdesk-account.js`. `ui/src/features/settings/tab-backup.tsx` draws the plan. Everything else is in `rex-desk-api`.
 
-**Release.** `.github/workflows/desktop.yml` stamps the version (`desktop/version.mjs`), packs Node and the server (`desktop/stage.mjs`), builds the Tauri app in `desktop/src-tauri/`, tries the installers, and publishes with `scripts/release-desktop.mjs`. Installed apps update through `src/updates.js` and `public/chat-update.js`.
+**Release.** `.github/workflows/desktop.yml` stamps the version (`desktop/version.mjs`), packs Node and the server (`desktop/stage.mjs`), builds the Tauri app in `desktop/src-tauri/`, tries the installers, and publishes with `scripts/release-desktop.mjs`. Installed apps update through `src/updates.js` and `ui/src/parts/update.ts`.
 
 ## Server: `src/`
 
@@ -206,87 +207,66 @@ Tool lists read as data: `src/agent-reach-tools.json`, `src/obscura-tools.json`.
 
 ## Page: `public/`
 
-Plain HTML, CSS, and JavaScript with no build step. `public/chat.html` is the app. The phone shows the same files.
+The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm run build:ui` into `public/app`; the server opens it at `/` and `/signin`. It draws the classic markup with the styles in `public/*.css`, and reuses the helper scripts below. The phone shows the same app.
 
 ### Page and chat
 
-- `public/chat.js`: main page: routing, refresh, chat feed, Team tab, accounts menu
-- `public/chat-composer.js`: message box, pickers, slash and @ menus, dictation
-- `public/chat-markdown.js`: message text
-- `public/chat-activity.js`: agent steps and file changes
-- `public/chat-copy.js`: copy button under a reply
-- `public/chat-media.js`: media, files, and links of a chat
-- `public/chat-pins.js`: pins
-- `public/chat-work.js`: finished report line
-- `public/chat-subagents.js`: sub-agent cards
-- `public/chat-worktrees.js`: worktree cards and tab
-- `public/chat-shadow.js`: clones
-- `public/chat-split.js`: chats side by side
-- `public/chat-sidebar.js`: agent and group lists
-- `public/chat-groups.js`: sidebar folders
-- `public/chat-sidetabs.js`: icon tabs on the right
-- `public/chat-rooms.js`: group chats and the task pages
-- `public/chat-lanes.js`: Tasks: Lanes and Tree
-- `public/chat-playbook.js`: playbook step row
-- `public/chat-inbox.js`: Needs you
-- `public/chat-island.js`: pill at the top
-- `public/chat-notices.js`: notifications
-- `public/chat-palette.js`: Ctrl+K search
-- `public/chat-viewer.js`: picture viewer
-- `public/chat-files.js`: file window in the app
-- `public/files-window.js`: file window on its own page
+- `ui/src/parts/markdown.ts`: message text
+- `ui/src/parts/activity.ts`: agent steps and file changes
+- `ui/src/parts/copy.ts`: copy button under a reply
+- `ui/src/parts/media.ts`: media, files, and links of a chat
+- `ui/src/parts/pins.ts`: pins
+- `ui/src/parts/work.ts`: finished report line
+- `ui/src/parts/subagents.ts`: sub-agent cards
+- `ui/src/parts/worktrees.ts`: worktree cards and tab
+- `ui/src/parts/shadow.ts`: clones
+- `ui/src/parts/split.ts`: chats side by side
+- `ui/src/parts/groups.ts`: sidebar folders
+- `ui/src/parts/sidetabs.ts`: icon tabs on the right
+- `ui/src/parts/rooms.ts`: group chats and the task pages (classic look)
+- `ui/src/parts/lanes.ts`: Tasks: Lanes and Tree (classic look)
+- `ui/src/parts/playbook.ts`: playbook step row
+- `ui/src/parts/notices.ts`: notifications
+- `ui/src/parts/palette.ts`: Ctrl+K search
+- `ui/src/components/files/window.tsx`: file window in the app
+- `ui/src/components/files/window.tsx` (FilesAlone): file window on its own page (/files)
 
 ### Agents
 
-- `public/chat-agents.js`: agent profile page
-- `public/chat-card.js`: small agent card
-- `public/chat-notes.js`: Soul and Memory tabs
-- `public/chat-avatar.js`: picture picker
+- `ui/src/parts/card.ts`: small agent card
+- `ui/src/parts/avatar.ts`: picture picker
 - `public/avatars.js`: built-in pictures
 - `public/rex-core.js`: Rex Agent's picture
-- `public/chat-pick-agents.js`: choose agents
-- `public/chat-where.js`: which computer an agent works on
+- `ui/src/parts/pick-agents.ts`: choose agents
+- `ui/src/parts/where.ts`: which computer an agent works on
 - `public/agent-loop.js`: loop with no task source
 - `public/ai-names.js`: AI names
 - `public/ai-logos.js`: AI logos
-- `public/chat-graph.js`: knowledge graph
+- `ui/src/parts/graph.ts`: knowledge graph
 - `public/graph-worker.js`: its physics
-- `public/chat-market.js`: Market
-- `public/chat-net.js`: agents online, A2A
-- `public/chat-exp.js`: Experimental
 
 ### Settings and setup
 
-- `public/chat-settings.js`: Settings: plan, voice, backup, projects, About
-- `public/chat-connectors.js`: Settings, Connectors
-- `public/chat-trackers.js`: Flow and Morningmate cards
-- `public/chat-local-ai.js`: Settings, Local AI
-- `public/chat-storage.js`: Settings, Storage
-- `public/chat-devices.js`: Devices
-- `public/chat-monitor.js`: Memory page
-- `public/chat-settings-tour.js`: Settings tours
+- `ui/src/parts/connectors.ts`: Settings, Connectors
 - `public/guides/settings-tour-steps.js`: their text
-- `public/chat-setup.js`: setup checklist
-- `public/chat-tour.js`: setup tour, survey, folders list
-- `public/chat-tour-ai.js`: choose your AI
-- `public/chat-firstrun.js`: connect your AI
-- `public/chat-signin.js`: sign-in screen
+- `ui/src/parts/setup.ts`: setup checklist
+- `ui/src/routes/signin.tsx`: sign-in screen
 - `public/login-scene.js`: its backdrop
 - `public/social-icons.js`: brand icons in the survey
-- `public/chat-star.js`: GitHub star card
-- `public/chat-update.js`: update card
+- `ui/src/parts/star.ts`: GitHub star card
+- `ui/src/parts/update.ts`: update card
 
 ### Phone
 
 - `public/sw.js`: service worker: cached files, push notices
 - `public/pwa.js`: registers it
-- `public/chat-webpush.js`: turn on phone notifications
+- `ui/src/parts/webpush.ts`: turn on phone notifications
 - `public/install-guide.js`: install on a phone
 - `public/presence.js`: is this window in front
 
 ### Voice
 
-- `public/chat-speak.js`: reads aloud, Voice mode speech
+- `ui/src/parts/speak.ts`: reads aloud, Voice mode speech
 - `public/recorder.js`: microphone
 - `public/voice-stream.js`: live dictation
 - `public/voice-live.js`: its decisions
@@ -298,13 +278,12 @@ Plain HTML, CSS, and JavaScript with no build step. `public/chat.html` is the ap
 - `public/html.js`: escapes HTML
 - `public/i18n.js`: `t()` and languages
 - `public/i18n-static.js`: Khmer on small pages
-- `public/chat-pick.js`: the app's own dropdown
+- `ui/src/parts/pick.ts`: the app's own dropdown
 - `public/confirm.js`: the app's own "Are you sure?"
 - `public/layers.js`: which popup is on top
-- `public/chat-skeleton.js`: grey loading rows
+- `ui/src/parts/skeleton.ts`: grey loading rows
 - `public/boot-watch.js`: notice when the page fails to load
 - `public/theme.js`: theme and text size
-- `public/chat-glass.js`: glass look
 - `public/see-through.js`: see-through window
 - `public/win-bar.js`: desktop window bar
 - `public/waterfest-scene.js`: Water Festival scene

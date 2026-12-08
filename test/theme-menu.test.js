@@ -20,7 +20,7 @@ test('the slash menu is visible and not clipped in every theme', async () => {
     for (const skin of SKINS) {
       await page.evaluate(s => { window.rexSkin ? window.rexSkin.set(s) : (document.documentElement.dataset.skin = s); }, skin);
       await page.waitForTimeout(150);
-      await page.evaluate(() => { const box = document.getElementById('draft'); box.focus(); box.value = '/'; box.dispatchEvent(new Event('input', { bubbles: true })); });
+      await page.locator('#draft').fill('/');
       await page.waitForSelector('#menu .menu', { state: 'visible', timeout: 4000 });
       const check = await page.evaluate(() => {
         const box2 = document.querySelector('.composer .box2');
@@ -33,7 +33,7 @@ test('the slash menu is visible and not clipped in every theme', async () => {
       assert.equal(check.clip, 'none', `${skin}: the composer box must not clip (it would cut the menu)`);
       assert.ok(check.width > 0 && check.height > 0, `${skin}: the menu has a real size`);
       assert.ok(check.onTop, `${skin}: the top of the menu is visible, not clipped away`);
-      await page.evaluate(() => { const box = document.getElementById('draft'); box.value = ''; box.dispatchEvent(new Event('input', { bubbles: true })); box.blur(); });
+      await page.locator('#draft').fill(''); await page.evaluate(() => document.getElementById('draft').blur());
       await page.keyboard.press('Escape'); await page.waitForTimeout(100);
     }
   } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch { /* still locked on Windows */ } }

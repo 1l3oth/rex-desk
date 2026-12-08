@@ -1,0 +1,87 @@
+import { esc } from '../../../public/html.js';
+// Markdown for chat messages. The text is escaped first, so nothing in a message can become markup; only what is built here is.
+const LINK = 'target="_blank" rel="noopener noreferrer"';
+const CODE = '\u0000';
+const FILE_PATH = /^(?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|\/)?(?:[\w@.()+-]+[\\/])*[\w@()+-][\w@.()+-]*\.[A-Za-z][A-Za-z0-9]{0,7}(?::\d+(?:-\d+|:\d+)?|#L\d+(?:-L?\d+)?)?$/;
+const isFile = (code: any) => FILE_PATH.test(code) && !/^\d+(\.\d+)+$/.test(code) && !/^[\w-]+\.(com|org|net|io|dev|ai|app|kr)$/i.test(code);
+
+function inline(text: any, mentions: any[] = [], tasks: any = {}) {
+  const codes: any = [];
+  let html = esc(text).replace(/`([^`\n]+)`/g, (_, code) => { codes.push(code); return `${CODE}${codes.length - 1}${CODE}`; });
+  html = html.replace(/!\[([^\]\n]*)\]\((\/(?:artifacts|api\/uploads)\/[^\s)"'<>]+)\)/g, (_, alt, src) => /\.(webm|mp4|mov)$/i.test(src.split('?')[0])
+    ? `<video class="md-media" src="${src}" controls preload="metadata" aria-label="${alt}"></video>` : `<a class="md-media-link" href="${src}" ${LINK}><img class="md-media" src="${src}" alt="${alt}" loading="lazy"></a>`);
+  html = html.replace(/\[([^\]\n]+)\]\((\/artifacts\/[^\s)"'<>]+\.html?)\)/gi, '<button type="button" class="md-page" data-page-open="$2"><span class="md-page-icon" aria-hidden="true"></span>$1</button>');
+  html = html.replace(/\[([^\]\n]+)\]\((\/(?:artifacts|api\/uploads)\/[^\s)"'<>]+)\)/g, `<a href="$2" ${LINK}>$1</a>`);
+  html = html.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, `<a href="$2" ${LINK}>$1</a>`);
+  html = html.replace(/(^|[\s(])(https?:\/\/[^\s<)]*[^\s<).,;:!?])/g, `$1<a href="$2" ${LINK}>$2</a>`);
+  html = html.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
+  html = html.replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?!\*)/g, '$1<em>$2</em>').replace(/(^|[^_\w])_([^_\s][^_\n]*?)_(?![_\w])/g, '$1<em>$2</em>');
+  html = html.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
+  // Highlighted wherever the mention sits (in bold, after a bracket) and when a full stop or colon follows it.
+  for (const name of mentions) html = html.replace(new RegExp(`(^|[^\\p{L}\\p{N}_@])@${(name as any).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])`, 'giu'), `$1<span class="mention">@${esc(name)}</span>`);
+  html = html.replace(/(^|[\s(])#(\d{2,})(?![\w])/g, (match, before, number) => ((tasks as any)[number] ? `${before}<span class="taskref" title="${esc((tasks as any)[number])}">#${number} ${esc((tasks as any)[number])}</span>` : match));
+  return html.replace(new RegExp(`${CODE}(\\d+)${CODE}`, 'g'), (_, index) => { const code: any = codes[Number(index)]; return isFile(code) ? `<code class="md-file" data-file-open="${code}" role="button" tabindex="0" title="Open in the file window">${code}</code>` : `<code>${code}</code>`; });
+}
+
+const cells = (row: any) => row.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map((cell: any) => cell.trim().replace(/\\\|/g, '|'));
+const isDivider = (line: any) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(line) && line.includes('-');
+const isRule = (line: any) => /^\s*([-*_])(\s*\1){2,}\s*$/.test(line);
+const listMarker = (line: any) => /^(\s*)([-*+•]|\d+[.)])\s+(.*)$/.exec(line);
+const blockStart = (line: any) => /^\s*\[\[worktree:[\w-]+\]\]\s*$/.test(line) || /^\s*```/.test(line) || /^#{1,6}\s/.test(line) || /^\s*>/.test(line) || isRule(line) || listMarker(line);
+
+function renderList(items: any) {
+  let index = 0;
+  const build = (indent: any) => {
+    const ordered = items[index].ordered; let html = '';
+    while (index < items.length && items[index].indent >= indent) {
+      if (items[index].indent > indent && html) { const nested = build(items[index].indent); html = html.replace(/<\/li>$/, `${nested}</li>`); continue; }
+      html += `<li>${items[index].html}</li>`; index += 1;
+    }
+    return `<${ordered ? 'ol' : 'ul'}>${html}</${ordered ? 'ol' : 'ul'}>`;
+  };
+  return build(items[0].indent);
+}
+
+export function markdown(source: any, { mentions = [] as any[], tasks = {} as any } = {}): string {
+  const lines = String(source ?? '').replace(/\r\n?/g, '\n').split('\n'), out = [];
+  const inl = (text: any) => inline(text, mentions, tasks);
+  for (let i = 0; i < lines.length;) {
+    const line = lines[i];
+    if (!line.trim()) { i += 1; continue; }
+    const worktree = /^\s*\[\[worktree:([\w-]{6,64})\]\]\s*$/.exec(line);
+    if (worktree) { out.push(`<div class="wt-embed" data-worktree="${worktree[1]}"></div>`); i += 1; continue; }
+    if (/^\s*```/.test(line)) {
+      const code = []; i += 1;
+      while (i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i++]);
+      i += 1; out.push(`<pre class="md-code"><code>${esc(code.join('\n'))}</code></pre>`); continue;
+    }
+    if (line.includes('|') && i + 1 < lines.length && isDivider(lines[i + 1])) {
+      const head = cells(line), align = cells(lines[i + 1]).map((cell: any) => (cell.startsWith(':') && cell.endsWith(':') ? 'center' : cell.endsWith(':') ? 'right' : ''));
+      const rows = []; i += 2;
+      while (i < lines.length && lines[i].trim() && lines[i].includes('|')) rows.push(cells(lines[i++]));
+      const cell = (tag: any, text: any, column: any) => `<${tag}${align[column] ? ` class="a-${align[column]}"` : ''}>${inl(text)}</${tag}>`;
+      out.push(`<div class="md-table"><table><thead><tr>${head.map((text: any, column: any) => cell('th', text, column)).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${head.map((_: any, column: any) => cell('td', row[column] ?? '', column)).join('')}</tr>`).join('')}</tbody></table></div>`); continue;
+    }
+    const heading = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+    if (heading) { const level = Math.min(6, heading[1].length + 2); out.push(`<h${level} class="md-h">${inl(heading[2])}</h${level}>`); i += 1; continue; }
+    if (isRule(line)) { out.push('<hr>'); i += 1; continue; }
+    if (/^\s*>/.test(line)) {
+      const quote = []; while (i < lines.length && /^\s*>/.test(lines[i])) quote.push(lines[i++].replace(/^\s*>\s?/, ''));
+      out.push(`<blockquote>${markdown(quote.join('\n'), { mentions, tasks })}</blockquote>`); continue;
+    }
+    if (listMarker(line)) {
+      const items = [];
+      while (i < lines.length) {
+        const match = listMarker(lines[i]);
+        if (match) { items.push({ indent: match[1].replace(/\t/g, '  ').length, ordered: /\d/.test(match[2]), html: inl(match[3]) }); i += 1; }
+        else if (lines[i].trim() && /^\s{2,}\S/.test(lines[i]) && items.length) { (items.at(-1) as any).html += `<br>${inl(lines[i].trim())}`; i += 1; }
+        else break;
+      }
+      out.push(renderList(items)); continue;
+    }
+    const paragraph = [line]; i += 1;
+    while (i < lines.length && lines[i].trim() && !blockStart(lines[i]) && !(lines[i].includes('|') && i + 1 < lines.length && isDivider(lines[i + 1]))) paragraph.push(lines[i++]);
+    out.push(`<p>${paragraph.map(inl).join('<br>')}</p>`);
+  }
+  return out.join('');
+}

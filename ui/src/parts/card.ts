@@ -1,0 +1,83 @@
+import { t } from '../../../public/i18n.js';
+import { aiId, aiName, aiChoices, confirmAiSwitch } from '../../../public/ai-names.js';
+import { esc } from '../../../public/html.js';
+let card: any = null, current = '';
+
+function close() { card?.remove(); card = null; current = ''; }
+function place(anchor: any) {
+  const box = anchor.getBoundingClientRect(), width = 320, height: any = card.offsetHeight || 380;
+  const left = Math.min(Math.max(8, box.left), window.innerWidth - width - 8);
+  const below = box.bottom + 8 + height < window.innerHeight;
+  card.style.left = `${left}px`; card.style.top = `${below ? box.bottom + 6 : Math.max(8, box.top - height - 6)}px`;
+}
+function html(ctx: any, agent: any) {
+  const { ui } = ctx, provider = aiId(agent.provider);
+  const models = ui.snap.choices?.providers?.[provider]?.models || ui.snap.choices?.models || [], efforts = ui.snap.choices?.providers?.[provider]?.efforts || [];
+  // A folder on the same account as another row is not offered, unless the agent already uses it.
+  const accounts = (ui.accounts?.[provider]?.profiles || []).filter((item: any) => item.loggedIn && (!item.sameAs || item.profile === (agent.profile || '')));
+  const status = agent.status || {};
+  const select = (name: any, value: any, options: any) => `<select data-card="${name}">${options.map(([key, label]: any) => `<option value="${esc(key)}" ${String(value ?? '') === String(key) ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
+  return `<div class="pc-head">${ctx.avatar({ name: agent.name })}<div class="pc-who"><div class="pc-name"><b>${esc(agent.name)}</b><button type="button" class="pc-edit" data-card-act="rename" title="${t`Rename`}" aria-label="${t`Rename ${esc(agent.name)}`}">&#9998;</button></div><small>@${esc(agent.slug || '')}${agent.projectSlug ? ` · ${esc(agent.projectSlug)}` : ''}${agent.device ? ` · ${esc(agent.device)}` : ''}</small>${agent.projectPath ? `<small class="pc-path" title="${esc(agent.projectPath)}">${esc(agent.projectPath)}</small>` : ''}<span class="pc-state ${esc(status.state || '')}"><i></i>${esc(status.label || t('Idle'))}</span></div><button type="button" class="pc-x" data-card-act="close" aria-label="${t`Close`}">&#215;</button></div>
+    ${agent.purpose ? `<p class="pc-about">${esc(agent.purpose)}</p>` : ''}
+    <div class="pc-rows">
+      <label><span>AI</span>${select('provider', provider, aiChoices().map(item => [item.id, item.label]))}</label>
+      <label><span>${t`Model`}</span>${select('model', agent.model || '', [['', t('Default')], ...models.map((model: any) => [model.id, model.label])])}</label>
+      ${String(agent.model || '').startsWith('local:') ? '' : `<label><span>${t`Effort`}</span>${select('effort', agent.effort || '', [['', t('Chat picks')], ...efforts.map((level: any) => [level, (({ low: t('Low'), medium: t('Medium'), high: t('High'), xhigh: t('Extra high'), max: t('Max') }) as any)[level] || level])])}</label>`}
+      <label><span>${t`Account`}</span>${select('profile', agent.profile || '', [['', t('Same as everyone')], ...accounts.map((item: any) => [item.profile, item.account || item.label])])}</label>
+    </div>
+    <div class="pc-acts"><button type="button" class="btn small primary" data-card-act="chat">${t`Message`}</button><button type="button" class="btn small" data-card-act="card">${t`Full card`}</button></div>`;
+}
+async function save(ctx: any, agent: any, field: any, value: any) {
+  const { api, toast, refresh } = ctx;
+  const data = field === 'model' ? { rules: agent.rules, unsure: agent.unsure || [], model: value } : { [field]: value };
+  try {
+    await api(`/specialists/${agent.id}`, { method: 'PUT', data });
+    toast(({ provider: t`${agent.name} now runs on ${aiName(value)}.`, model: t('Model saved.'), effort: t('Effort saved.'), profile: value ? t`${agent.name} now uses that account.` : t`${agent.name} uses the same account as everyone.` } as any)[field]);
+    await refresh({ full: true }); redraw(ctx);
+  } catch (error) { toast((error as any).message, true); }
+}
+function redraw(ctx: any) {
+  if (!card) return; const agent = (ctx.ui.snap.specialists || []).find((item: any) => item.id === current); if (!agent) return close();
+  card.innerHTML = html(ctx, agent);
+}
+// Codex and Antigravity name no account, so for them being signed in is enough.
+export const signInDone = ({ now = null, wasIn = false, was = '' }) => Boolean((now as any)?.loggedIn && (!wasIn || ((now as any).account || '') !== was));
+
+export function openAgentCard(ctx: any, agentId: any, anchor: any) {
+  const agent = (ctx.ui.snap.specialists || []).find((item: any) => item.id === agentId);
+  if (!agent) return false;
+  if (card && current === agentId) { close(); return true; }
+  close(); current = agentId;
+  card = document.createElement('div'); card.className = 'pcard'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', `${agent.name}'s card`);
+  card.innerHTML = html(ctx, agent); document.body.append(card); place(anchor);
+  card.addEventListener('change', (event: any) => { const field = (event.target as any).dataset.card; if (field) { const fresh = (ctx.ui.snap.specialists || []).find((item: any) => item.id === current); if (!fresh) return; const value = (event.target as any).value;
+    if (field === 'provider' && aiId(fresh.provider) !== value) { void confirmAiSwitch(fresh.name, value).then(yes => yes ? save(ctx, fresh, field, value) : redraw(ctx)); return; }
+    void save(ctx, fresh, field, value); } });
+  card.addEventListener('click', async (event: any) => {
+    const act = (event.target as any).closest('[data-card-act]')?.dataset.cardAct; if (!act) return;
+    const fresh = (ctx.ui.snap.specialists || []).find((item: any) => item.id === current); if (!fresh) return close();
+    if (act === 'close') return close();
+    if (act === 'chat') { close(); document.body.insertAdjacentHTML('beforeend', `<button hidden id="pc-open" data-open="specialist" data-id="${esc(fresh.id)}"></button>`); (document.getElementById('pc-open') as any).click(); document.getElementById('pc-open')?.remove(); return; }
+    if (act === 'card') { close(); document.body.insertAdjacentHTML('beforeend', `<button hidden id="pc-open" data-open="specialist" data-id="${esc(fresh.id)}" data-profile="1"></button>`); (document.getElementById('pc-open') as any).click(); document.getElementById('pc-open')?.remove(); return; }
+    if (act === 'rename') {
+      const name: any = card.querySelector('.pc-name'); name.innerHTML = `<input type="text" value="${esc(fresh.name)}" maxlength="40" aria-label="${t`New name`}"><button type="button" class="btn small primary" data-card-act="rename-save">${t`Save`}</button>`;
+      const input = name.querySelector('input'); input.focus(); input.select();
+      input.addEventListener('keydown', (key: any) => { if (key.key === 'Enter') { key.preventDefault(); name.querySelector('[data-card-act="rename-save"]').click(); } if (key.key === 'Escape') { key.stopPropagation(); redraw(ctx); } });
+      return;
+    }
+    if (act === 'rename-save') {
+      const value: any = card.querySelector('.pc-name input')?.value.trim(); if (!value || value === fresh.name) return redraw(ctx);
+      try { await ctx.api(`/specialists/${fresh.id}/rename`, { method: 'POST', data: { name: value } }); ctx.toast(t`Renamed to ${value}.`); await ctx.refresh({ full: true }); redraw(ctx); } catch (error) { ctx.toast((error as any).message, true); }
+    }
+  });
+  return true;
+}
+export function wireAgentCards(ctx: any) {
+  document.addEventListener('click', event => {
+    const anchor = (event.target as any).closest?.('[data-agent-card]');
+    if (anchor) { if (openAgentCard(ctx, anchor.dataset.agentCard, anchor)) { event.preventDefault(); event.stopPropagation(); } return; }
+    if (card && !(event.target as any).closest?.('.pcard')) close();
+  }, true);
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && card && !(event.target as any).closest?.('.pc-name')) close(); });
+  window.addEventListener('resize', close);
+}

@@ -59,7 +59,7 @@ test('one report opens its task, a grouped note opens Tasks (the Work page is go
     const click = link => page.evaluate(([screen, id]) => window.__rexOpenLink(screen, id || ''), link.replace('rexdesk://open/', '').split('/'));
     await click(links[0]);
     await page.waitForSelector('.page.lt', { timeout: 30000 });
-    assert.equal(await page.evaluate(() => decodeURIComponent(location.hash)), `#/task/${task.id}`);
+    assert.equal(await page.evaluate(() => decodeURIComponent(location.hash)), `#/task?id=${task.id}`);
     await click(links[1]);
     await page.waitForSelector('.page.tk', { timeout: 30000 });
     await page.evaluate(() => { const back = document.createElement('div'); back.className = 'dialog-back settings'; document.body.append(back); });

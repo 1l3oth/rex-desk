@@ -191,7 +191,7 @@ export class Specialists {
   }
   duplicate(id, name) {
     const item = this.get(id);
-    return this.create({ name, projectSlug: item.projectSlug, rules: item.rules, unsure: item.unsure, provider: item.provider, model: item.model, by: 'you', cloneOf: item.id });
+    return this.create({ name, projectSlug: item.projectSlug, purpose: item.purpose, rules: item.rules, unsure: item.unsure, provider: item.provider, model: item.model, by: 'you', cloneOf: item.id });
   }
   remove(id) {
     const item = this.get(id);

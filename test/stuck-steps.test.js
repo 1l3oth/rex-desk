@@ -1,3 +1,4 @@
+import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -286,32 +287,31 @@ test('a new message clears the guard stop, so the chat no longer shows Stopped (
     await desk.say(run.id, 'try again');
     await waitFor(() => prompts.length === 2 && store.get('run', run.id).state === 'finished', 'the next turn');
     assert.equal(store.get('run', run.id).stuckStopped, undefined);
-    const chat = readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8');
-    assert.match(chat, /const guardStopped = run => Boolean\(run\?\.stuckStopped\) && FINISHED\.includes\(run\.state\)/, 'Stopped only while the guard stop is on');
-    assert.match(chat, /const stateLabel = run => guardStopped\(run\) \? t\('Stopped'\)/, 'a run chat reads Stopped');
-    assert.match(chat, /: personal \? \(guardStopped\(run\) \? `<span class="chip warn">\$\{t\('Stopped'\)\}<\/span>` : ''\)/, "an agent's own chat shows the amber Stopped chip, and no chip otherwise");
+    const chat = source('chat.js');
+    assert.match(chat, /export const guardStopped = \(run: any\) => Boolean\(run\?\.stuckStopped\) && FINISHED\.includes\(run\?\.state\)/, 'Stopped only while the guard stop is on');
+    assert.match(chat, /export const stateLabel = \(run: any\) => guardStopped\(run\) \? t\('Stopped'\)/, 'a run chat reads Stopped');
+    assert.match(chat, /agent \? \(run\.stuckStopped && FINISHED\.includes\(run\.state\) \? <span className="chip warn">\{t\('Stopped'\)\}<\/span> : null\)/, "an agent's own chat shows the amber Stopped chip, and no chip otherwise");
   } finally { await desk.shutdown(); store.close(); }
 });
 
 test('a guard stop reads Stopped in the profile, the sidebar and the phone chat list too, never Asleep beside it (L117 review)', () => {
-  const chat = readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8');
-  assert.match(chat, /const agentStopped = agent => Boolean\(agent\?\.runId\) && guardStopped\(/);
-  assert.match(chat, /const agentDot = \(state, agent\) => agentStopped\(agent\) \? 'warn'/, 'amber dot in the lists');
-  assert.match(chat, /if \(agentStopped\(agent\)\) return \[t\('Stopped'\), where\]/, 'the sidebar line');
-  assert.match(chat, /agentStopped\(agent\) \? t\('Stopped'\) : agent\.status\?\.label \|\| t\('Idle'\)/, 'the phone chat list');
-  assert.match(chat, /esc\(guardStopped\(run\) \? t\('Stopped'\) : agent\.status\?\.label \|\| stateLabel\(run\)\)/, 'the profile header');
-  for (const action of ['app-on', 'chat-to-room', 'chat-info', 'handoff']) assert.match(chat, new RegExp(`hidden\\('${action}'\\)`), action);
+  const chat = source('chat.js');
+  assert.match(chat, /const stopped = \(agent: any\) => Boolean\(agent\?\.runId\) && guardStopped\(/);
+  assert.match(chat, /<WithDot dot=\{agentDot\(agent, isStopped\)\}>/, 'amber dot in the lists');
+  assert.match(chat, /const sub = isStopped \? \[t\('Stopped'\), where\]/, 'the sidebar line');
+  assert.match(chat, /stopped\(agent\) \? t\('Stopped'\) : agent\.status\?\.label \|\| t\('Idle'\)/, 'the phone chat list');
+  assert.match(chat, /const stopped = guardStopped\(run\);/, 'the profile header');
+  for (const selector of ["'.head-handoff'", `'[data-action="chat-to-room"]'`, `'.head-actions [data-action="app-on"]'`]) assert.ok(chat.includes(selector), `${selector} folds into More when narrow`);
 });
 
 test('a More sheet closes before its item opens, a guard stop wins over the sleep moon, and only personal chats fold buttons when narrow (L117 review 2)', () => {
-  const chat = readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../public/glass.css', import.meta.url), 'utf8');
-  assert.match(chat, /const back = event\.target\.closest\?\.\('\.dialog-back\.m-more-sheet'\); if \(!back\) return;[\s\S]{0,200}back\.remove\(\);\n\}, true\);/, 'the sheet closes from a capture listener of its own');
-  assert.doesNotMatch(chat, /back\.addEventListener\('click', inner =>/, 'no sheet listener the item handlers would starve');
-  assert.match(chat, /const mood = stopped \? 'is-stopped' :/, 'stopped wins over idle in the list');
-  assert.match(chat, /sub: guardStopped\(main\) \? t\('Stopped'\) : mainLive\(\)\.state === 'idle' \? t\('Asleep'\)/, 'Rex Agent row');
-  assert.match(chat, /railItem\('specialist', agent\.id, \{[^\n]*stopped: agentStopped\(agent\) \}\)/, 'agent rows pass the guard stop to their row');
+  const chat = source('chat.js'), css = readFileSync(new URL('../public/glass.css', import.meta.url), 'utf8');
+  assert.match(chat, /onClick=\{\(\) => \{ setOpen\(null\); onHandoff\(\); \}\}/, 'the sheet closes before its item opens');
+  assert.match(chat, /const mood = isStopped \? 'is-stopped' :/, 'stopped wins over idle in the list');
+  assert.match(chat, /sub: guardStopped\(main\) \? t\('Stopped'\) : mainLive\.state === 'idle' \? t\('Asleep'\)/, 'Rex Agent row');
+  assert.match(chat, /badge: agent\.runId \? unread\(`run:\$\{agent\.runId\}`\) : 0, isStopped,/, 'agent rows pass the guard stop to their row');
   assert.match(css, /@container \(max-width:880px\)\{\.head-actions:has\(\.head-more\[data-personal\]\) \.head-handoff/, 'narrow fold only for personal chats');
-  assert.match(chat, /head-more"\$\{personal \? ' data-personal' : ''\}/);
+  assert.match(chat, /className="icon-btn head-add head-more" data-personal=\{personal \|\| undefined\}/);
 });
 
 test('after a stuck turn the next turn runs in the same chat, and the chat says it carries on', async () => {

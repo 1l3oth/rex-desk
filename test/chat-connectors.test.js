@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { connectorsHtml, connectorsClick, signInParts } from '../public/chat-connectors.js';
+import { connectorsHtml, connectorsClick, signInParts } from '../ui/src/parts/connectors.ts';
 import { useLanguage } from '../public/i18n.js';
 import { loadLanguage } from '../scripts/i18n-keys.mjs';
 

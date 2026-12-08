@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['node_modules/**', 'worktrees/**', '.local/**', '.local-dev/**', 'coverage/**', 'desktop/src-tauri/**'] },
+  { ignores: ['node_modules/**', 'public/app/**', 'worktrees/**', '.local/**', '.local-dev/**', 'coverage/**', 'desktop/src-tauri/**'] },
   js.configs.recommended,
   {
     files: ['**/*.js', '**/*.mjs', '**/*.cjs'],

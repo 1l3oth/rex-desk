@@ -1,0 +1,62 @@
+import type { Interaction } from './chat';
+
+// The parts of /api/state the new UI reads so far. Pages add fields here as they are ported.
+export type Agent = {
+  id: string;
+  name: string;
+  provider?: string;
+  model?: string;
+  kind?: string;
+  status?: { state?: string; label?: string };
+  avatar?: string;
+  purpose?: string;
+  device?: string;
+  remote?: boolean;
+  shadowOf?: string;
+  runId?: string;
+  handle?: string;
+  move?: { state?: string };
+  projectSlug?: string;
+  updatedAt?: string;
+};
+
+export type Run = {
+  id: string;
+  state: string;
+  specialistId?: string;
+  title?: string;
+  createdAt?: string;
+  role?: string;
+  main?: boolean;
+  roomAgent?: boolean;
+  computer?: string;
+  provider?: string;
+  model?: string;
+  remote?: boolean;
+  inApp?: boolean;
+  external?: boolean;
+  stuckStopped?: boolean;
+  contextUsed?: number;
+  contextWindow?: number;
+  updatedAt?: string;
+};
+
+export type Room = { id: string; name: string; members: { id?: string; state?: string }[]; endedAt?: string; createdAt?: string };
+export type RoomMessage = { roomId: string; text?: string; at?: string; from?: { type?: string; id?: string; name?: string } };
+
+export type Snapshot = {
+  computer?: string;
+  mainAgent?: Agent;
+  specialists?: Agent[];
+  runs?: Run[];
+  rooms?: Room[];
+  messages?: RoomMessage[];
+  notices?: { unread?: number; byKey?: Record<string, number> };
+  database?: { account?: { name?: string; email?: string; image?: string }; space?: { paid?: boolean } };
+  update?: { current?: string; ready?: boolean; available?: boolean };
+  taskCounts?: { open?: number; waiting?: number; done?: number };
+  tasks?: { id: string; title: string; status?: string; taskNumber?: string; externalId?: string }[];
+  interactions?: Interaction[];
+  account?: { email?: string; role?: string };
+  code?: string;
+};

@@ -87,16 +87,14 @@ test('an older Tailscale without --yes gets the same command without it', async 
   assert.deepEqual(tool.calls.at(-1), ['serve', '--bg', '--https=443', `http://127.0.0.1:${PORT}`]);
 });
 
-test('the Devices page shows the button, a reason with its link and Check again, and Turn off only for its own address', async () => {
-  const { httpsHtml } = await import('../public/chat-devices.js');
-  const ctx = { esc: value => String(value) };
-  assert.match(httpsHtml(ctx, { state: 'ready' }), /data-action="dev-https-on"/);
-  const missing = httpsHtml(ctx, { state: 'no-https', link: LINKS.dns });
-  assert.match(missing, /Enable HTTPS/);
-  assert.match(missing, /href="https:\/\/login\.tailscale\.com\/admin\/dns"/);
-  assert.match(missing, /dev-https-check/);
-  assert.doesNotMatch(httpsHtml(ctx, { state: 'allow', link: 'https://evil.example.com/' }), /href=/);
-  assert.match(httpsHtml(ctx, { state: 'on', ours: true }), /dev-https-off/);
-  assert.equal(httpsHtml(ctx, { state: 'on', ours: false }), '');
+test('the Devices page shows the button, a reason with its link and Check again, and Turn off only for its own address', () => {
+  const page = readFileSync(new URL('../ui/src/features/pages/devices.tsx', import.meta.url), 'utf8');
+  const https = page.slice(page.indexOf('export function Https('), page.indexOf('\n}', page.indexOf('export function Https(')));
+  assert.match(https, /if \(state === 'ready'\) return [^\n]*data-action="dev-https-on"/);
+  assert.match(https, /'no-https': \[t\('HTTPS certificates are off for your Tailscale network\. In the DNS settings press Enable HTTPS, then press Check again\.'\)/);
+  assert.match(https, /\/\^https:\\\/\\\/\(\[a-z0-9-\]\+\\\.\)\*tailscale\\\.com\\\/\/i\.test\(https\.link \|\| ''\) \? <a className="btn small" href=\{https\.link\}/, 'only a Tailscale link is shown, never another address');
+  assert.match(https, /data-action="dev-https-check"/);
+  assert.match(https, /if \(state === 'on'\) return https\.ours \? [^\n]*data-action="dev-https-off"[^\n]*: null;/, 'Turn off only for its own address');
+  assert.match(LINKS.dns, /^https:\/\/login\.tailscale\.com\/admin\/dns$/);
   assert.doesNotMatch(readFileSync(new URL('../src/phone-https.js', import.meta.url), 'utf8'), /'funnel'/i, 'never runs tailscale funnel');
 });

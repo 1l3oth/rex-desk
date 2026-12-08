@@ -1,0 +1,35 @@
+import { useEffect } from 'react';
+import { create } from 'zustand';
+
+// The two pane toggles of the classic look (public/chat-glass.js): the list on the left (Ctrl+B) and the side panel
+// on the right (Ctrl+.). Same saved keys and the same root classes, so the classic styles hide them the same way.
+const read = (key: string) => { try { return localStorage.getItem(key) || ''; } catch { return ''; } };
+const save = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
+type Pane = 'rail' | 'side';
+const apply = (pane: Pane, off: boolean) => document.documentElement.classList.toggle(`${pane}-off`, off);
+
+export const usePanes = create<{ rail: boolean; side: boolean; toggle: (pane: Pane) => void }>(set => ({
+  rail: read('rex-rail-off') !== '1',
+  side: read('rex-side-off') !== '1',
+  toggle: pane => set(state => { const on = !state[pane]; apply(pane, !on); save(`rex-${pane}-off`, on ? '' : '1'); return { [pane]: on } as Pick<typeof state, Pane>; }),
+}));
+
+// The glass level the classic look keeps (Settings, Transparency); 72 when never set.
+function glass() {
+  const saved = Number(read('rex-glass') || 72);
+  document.documentElement.style.setProperty('--g', ((Number.isFinite(saved) ? Math.min(100, Math.max(0, saved)) : 72) / 100).toFixed(2));
+}
+
+export function usePaneKeys() {
+  useEffect(() => {
+    glass();
+    apply('rail', !usePanes.getState().rail); apply('side', !usePanes.getState().side);
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() === 'b') { event.preventDefault(); usePanes.getState().toggle('rail'); }
+      else if (event.key === '.') { event.preventDefault(); usePanes.getState().toggle('side'); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}

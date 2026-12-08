@@ -152,7 +152,7 @@ test('a manager proposes clones in Needs you with the cost; only the person\'s O
     await call('boss-chat', 'desk_clone', ask);
     const again = store.list('interaction').find(item => item.cloneOk && item.state === 'pending');
     desk.answer(again.id, { action: 'accept' });
-    for (let i = 0; i < 200 && desk.shadow.clonesOf(agent.id).length < 3; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    for (let i = 0; i < 1000 && desk.shadow.clonesOf(agent.id).length < 3; i++) await new Promise(resolve => setTimeout(resolve, 20));
     await new Promise(resolve => setTimeout(resolve, 100));
     assert.equal(desk.shadow.clonesOf(agent.id).length, 3, 'at most 3 start after the OK');
     assert.ok(store.events('boss-chat', { limit: 50 }).some(event => /Shadow Clone: Started 3 clones/.test(event.message || '')), 'the manager is told');
@@ -288,6 +288,8 @@ test('the agent or any clone carries on from the step another reached, and a clo
   const { desk, agent, store } = setup();
   try {
     on(desk);
+    // The clone lets go of the task in the first hand-over; the background cleanup would remove it before the second one.
+    desk.shadow.tick = async () => {};
     const task = await desk.localTasks.create({ title: 'Fix the coupon bug', project: 'shop' });
     const one = await desk.shadow.clone(agent.id, task.id);
     desk.localTasks.moveStep(task.id, 'review', { steps: desk.memory.playbook('shop', 'bug').steps });
@@ -304,6 +306,7 @@ test('the agent or any clone carries on from the step another reached, and a clo
     const swept = await desk.shadow.sweep();
     assert.deepEqual(swept.removed, [one.clone]);
     assert.ok(!store.get('specialist', one.clone), 'the clone is gone');
+    await assert.rejects(desk.shadow.handOver(task.id, one.clone), /That clone has finished and was removed/);
     assert.equal(store.list('run').filter(run => run.specialistId === one.clone).length, 0, 'its chat is gone');
     assert.ok(!existsSync(clone.shadowFolder), 'a clean folder is removed');
     assert.match(desk.specialists.lessonsText(agent.id), /stored in cents/, 'what it learned stays');

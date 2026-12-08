@@ -1,0 +1,78 @@
+import { Children, Fragment, isValidElement, type ReactElement, type ReactNode } from 'react';
+import { t } from '../../lib/i18n';
+
+export const ST_ICON: Record<string, string> = {
+  tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L4 16.8V20h3.2l5.3-5.3a4 4 0 0 0 5.2-5.4l-2.4 2.4-2.6-.6-.6-2.6z"/>',
+  about: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  storage: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
+  general: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  folders: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5 12 16l2.5-2.5"/>',
+  notify: '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+  agents: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17.5" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 5"/>',
+  projects: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  sources: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/>',
+  voice: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  schedule: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  signins: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+  devices: '<rect x="2" y="4" width="14" height="10" rx="1.5"/><path d="M6 18h6M9 14v4"/><rect x="17" y="8" width="5" height="12" rx="1"/>',
+  plan: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6.5 15h4"/>',
+  backup: '<path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 7.9"/><path d="M12 12v8M9 15l3-3 3 3"/>',
+  connect: '<path d="M9 15l6-6M10 6l1-1a4.2 4.2 0 0 1 6 6l-1 1M14 18l-1 1a4.2 4.2 0 0 1-6-6l1-1"/>',
+};
+ST_ICON.ai = ST_ICON.tools; ST_ICON.connectors = ST_ICON.connect;
+
+export const Svg = ({ inner, size = 18, width = 2, className }: { inner: string; size?: number; width?: number; className?: string }) => (
+  <svg className={className} viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: inner }} />
+);
+export const StIcon = ({ id }: { id: string }) => <span className={`st-ic st-ic-${id}`} aria-hidden="true"><Svg inner={ST_ICON[id] || ''} /></span>;
+export const Chev = () => <svg className="st-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+
+export function Field({ label, help, children }: { label: ReactNode; help?: ReactNode; children: ReactNode }) {
+  return <label className="st-field"><span>{label}</span>{children}{help ? <small>{help}</small> : null}</label>;
+}
+export function Check({ name, on, label, help, data }: { name?: string; on: boolean; label: ReactNode; help?: ReactNode; data?: Record<string, string> }) {
+  return <label className="st-check"><input type="checkbox" name={name} defaultChecked={on} {...data} /><span><b>{label}</b>{help ? <small>{help}</small> : null}</span></label>;
+}
+export function Tip({ id, text }: { id: string; text: string }) {
+  return (
+    <div className="st-tip"><Svg size={16} inner={'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/>'} />
+      <span><b>{t('Best use')}</b> {text}</span><button type="button" className="btn small quiet" data-st-show={id}>{t('Show me')}</button></div>
+  );
+}
+export const Select = ({ name, value, options, data }: { name?: string; value: string | number; options: [string | number, string][]; data?: Record<string, string> }) => (
+  <select name={name} defaultValue={String(value)} {...data}>{options.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
+);
+
+export type PickItem = { value: string; label: string; hint?: string; meta?: string; disabled?: boolean };
+const CHEVRON = <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>;
+// The classic picker (public/chat-pick.js opens its list from this markup and writes the hidden input).
+export function Pick({ id, name, label, value, items, placeholder = t('Choose…'), compact = false }: { id: string; name?: string; label: string; value: string; items: PickItem[]; placeholder?: string; compact?: boolean }) {
+  const current = items.find(item => item.value === value) || null;
+  return (
+    <span className={`pick2 ${compact ? 'compact' : ''}`} data-pick={id}>
+      <button type="button" className="pick2-btn" aria-haspopup="listbox" aria-expanded="false" aria-label={label || placeholder}><span className={`pick2-label ${current ? '' : 'ph'}`}>{current ? current.label : placeholder}</span>{CHEVRON}</button>
+      <input type="hidden" id={id} name={name} defaultValue={current?.value ?? ''} data-items={JSON.stringify(items)} data-searchable="0" data-action-name="" data-placeholder={placeholder} data-forget="1" />
+    </span>
+  );
+}
+
+const isHead = (node: ReactElement) => {
+  const type = typeof node.type === 'string' ? node.type : '';
+  const cls = String((node.props as { className?: string }).className || '');
+  return ['h2', 'h3', 'p', 'small'].includes(type) || /(^|\s)(muted|error-text)(\s|$)/.test(cls);
+};
+const flat = (children: ReactNode): ReactNode[] => Children.toArray(children).flatMap(child => isValidElement(child) && child.type === Fragment ? flat((child.props as { children?: ReactNode }).children) : [child]);
+// Fields between headings sit in one rounded box, as in the classic panel.
+export function Panel({ children }: { children: ReactNode }) {
+  const out: ReactNode[] = []; let box: ReactNode[] | null = null;
+  for (const node of flat(children)) {
+    if (!isValidElement(node)) { if (node) out.push(node); continue; }
+    const cls = String((node.props as { className?: string }).className || '');
+    if (/\bst-tip\b/.test(cls)) { out.push(node); continue; }
+    if (/\bst-adv-top\b/.test(cls) || /\bst-box\b/.test(cls) || isHead(node) || node.type === Group) { box = null; out.push(node); continue; }
+    if (!box) { box = []; out.push(<div className="st-box" key={`box-${out.length}`}>{box}</div>); }
+    box.push(node);
+  }
+  return <>{out}</>;
+}
+export const Group = ({ children }: { children: ReactNode }) => <div className="st-box">{children}</div>;

@@ -1,0 +1,70 @@
+/* Spacing, type and motion values the React parts of the chat (voice, setup, pins, file window) use, which the classic styles do not define.
+   Only names the classic look does not have, so nothing in the classic look changes. */
+:root {
+  --font-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, monospace;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --leading: 1.5;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 14px;
+  --radius-full: 999px;
+  --topbar: 44px;
+  --tabbar: 60px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --spring: cubic-bezier(0.34, 1.4, 0.5, 1);
+  --fast: 120ms;
+  --normal: 200ms;
+  --slow: 360ms;
+  --surface: #ffffff;
+  --surface-2: #f2f2f0;
+  --surface-hover: #ececea;
+  --line-strong: #d6d6d2;
+  --ink-2: #52525b;
+  --ink-3: #8a8a93;
+  --accent-soft: #e3ebfc;
+  --ok: #2e8b57;
+  --ok-soft: #e1f2e8;
+  --warn-soft: #fbf0dc;
+  --bad-ink: #ffffff;
+  --focus: #3a6fe0;
+  --shadow: 0 1px 2px rgb(20 20 25 / 6%), 0 4px 16px rgb(20 20 25 / 6%);
+  --shadow-sm: 0 1px 1px rgb(20 20 25 / 5%), 0 2px 6px rgb(20 20 25 / 5%);
+  --shadow-lg: 0 2px 4px rgb(20 20 25 / 6%), 0 18px 48px -8px rgb(30 40 80 / 18%);
+  --scrim: rgb(20 20 25 / 40%);
+  --glass-strong: rgb(255 255 255 / 92%);
+  --glass-line: rgb(0 0 0 / 6%);
+  --edge: inset 0 1px 0 rgb(255 255 255 / 70%);
+}
+:root[data-theme='dark'] {
+  --surface: #19191c;
+  --surface-2: #202024;
+  --surface-hover: #27272c;
+  --line-strong: #34343a;
+  --ink-2: #b8b8c0;
+  --ink-3: #80808a;
+  --accent-soft: #1f2a44;
+  --ok: #5cc28a;
+  --ok-soft: #17301f;
+  --warn-soft: #33270f;
+  --bad-ink: #1a0c0b;
+  --focus: #8fb2ff;
+  --shadow: 0 0 0 1px rgb(255 255 255 / 4%), 0 1px 2px rgb(0 0 0 / 40%), 0 10px 30px rgb(0 0 0 / 45%);
+  --shadow-sm: 0 0 0 1px rgb(255 255 255 / 4%), 0 1px 2px rgb(0 0 0 / 40%), 0 4px 14px rgb(0 0 0 / 35%);
+  --shadow-lg: 0 0 0 1px rgb(255 255 255 / 6%), 0 2px 6px rgb(0 0 0 / 45%), 0 28px 64px -10px rgb(0 0 0 / 70%), 0 0 40px -12px rgb(111 155 255 / 25%);
+  --scrim: rgb(0 0 0 / 55%);
+  --glass-strong: rgb(28 28 32 / 92%);
+  --glass-line: rgb(255 255 255 / 8%);
+  --edge: inset 0 1px 0 rgb(255 255 255 / 14%);
+}
+.md-in, .feed-flow { display: contents; }

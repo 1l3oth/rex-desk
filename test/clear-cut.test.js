@@ -1,14 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 
 function loadTranscript(showEarlier = {}) {
-  const source = readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8');
-  const start = source.indexOf('function transcript(all, runId');
-  const body = source.slice(start, source.indexOf('\n}', start) + 2);
-  const stubs = "const t = text => text, provider = () => 'Agent', tokenText = () => '', lastReply = () => null;"
+  const source = readFileSync(new URL('../ui/src/lib/chat.ts', import.meta.url), 'utf8').replace(/\r/g, '');
+  const start = source.indexOf('const at = (event'), end = source.indexOf('\n}', source.indexOf('export function transcript(')) + 2;
+  const body = stripTypeScriptTypes(source.slice(start, end)).replace('export function', 'function');
+  const stubs = "const t = (text, ...rest) => Array.isArray(text) ? String.raw(text, ...rest) : text, provider = () => 'Agent', tokenText = () => '', limitWaitText = () => '';"
     + " const spokenText = text => ({ text: String(text || ''), voice: false });";
-  return new Function('ui', `${stubs}\n${body}\nreturn transcript;`)({ showEarlier });
+  const read = new Function(`${stubs}\n${body}\nreturn transcript;`)();
+  return (all, runId) => read(all, Boolean(showEarlier[runId])).items;
 }
 
 const order = items => items.map(item => item.text).filter(Boolean);

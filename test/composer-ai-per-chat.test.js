@@ -128,11 +128,15 @@ test('a confirmed AI switch uses the new AI\'s defaults and lands on the chat it
     const first = await sendOn('Hello A', 1);
     assert.equal(first?.provider, 'codex'); assert.notEqual(first?.permissionMode, 'bypassPermissions'); assert.notEqual(first?.effort, 'max');
 
+    // The switch question sits under the message box of the chat it was asked in: leaving that chat drops it, so it never switches another chat.
     await go('chat-c'); await pickCodex();
-    await go('chat-d'); await page.locator('[data-confirm="yes"]').click(); await page.waitForTimeout(300);
+    await go('chat-d'); await page.waitForTimeout(300);
+    assert.equal(await page.locator('[data-confirm="yes"]').count(), 0, 'the question does not follow to chat D');
     assert.equal(await value('opt-provider'), 'claude', 'the open chat D is not switched');
     assert.equal((await sendOn('Hello D', 2))?.provider, 'claude');
     await go('chat-c');
+    assert.equal(await value('opt-provider'), 'claude', 'chat C is not switched without a yes');
+    await pickCodex(); await page.locator('[data-confirm="yes"]').click(); await page.waitForTimeout(300);
     assert.equal(await value('opt-provider'), 'codex', 'chat C, where it was picked, is switched');
     const third = await sendOn('Hello C', 3);
     assert.equal(third?.run, 'chat-c'); assert.equal(third?.provider, 'codex');

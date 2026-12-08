@@ -324,6 +324,7 @@ export class ShadowClones {
       if (still && still.shadowTask === taskId) this.store.put('specialist', still.id, { ...still, shadowTask: '', shadowFolder: '', updatedAt: now() });
       return made;
     }
+    if (!this.store.get('specialist', toAgentId)) throw new Error('That clone has finished and was removed. Hand the task to its agent or to a new clone.');
     const task = this.desk.localTasks.get(taskId), target = this.desk.specialists.get(toAgentId);
     this.checkCaller(caller, target);
     if (target.shadowOf && target.shadowTask && target.shadowTask !== task.id) throw new Error(`That clone is on another task. Hand it to a free clone or to the agent.`);

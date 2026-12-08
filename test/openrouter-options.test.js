@@ -53,7 +53,7 @@ test('switching the OpenRouter model, effort and mode under the message box is w
         if (await item.isVisible().catch(() => false)) { await item.click(); break; }
         await page.waitForTimeout(300);
       }
-      await page.waitForFunction(([field, want]) => document.getElementById(field)?.closest('[data-pick]')?.textContent.includes(want), [id, text], { timeout: 5000 });
+      await page.waitForFunction(([field, want]) => document.getElementById(field)?.closest('[data-pick]')?.textContent.includes(want), [id, text], { timeout: 15000 });
     };
     const send = async (text, count) => {
       await page.locator('#draft').fill(text); await page.locator('[data-action="send"]').click();

@@ -1,30 +1,38 @@
+// Every test file gets its own temp folder, removed when the run ends, so a full run leaves nothing behind.
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-for (const name of readdirSync(os.tmpdir())) {
+// Folders left by an earlier run are removed once old enough not to belong to a run in progress. Only a run that starts fresh does this:
+// inside a run, a test file's neighbours are its own run's folders, and one waiting its turn for the test browser for over 15 minutes is still in use.
+const insideRun = /^rex-desk-run-/.test(path.basename(os.tmpdir()));
+for (const name of insideRun ? [] : readdirSync(os.tmpdir())) {
   if (!/^rex-desk-run-/.test(name)) continue;
   const full = path.join(os.tmpdir(), name);
-  try { if (Date.now() - statSync(full).mtimeMs > 15 * 60000) rmSync(full, { recursive: true, force: true }); } catch {}
+  try { if (Date.now() - statSync(full).mtimeMs > 15 * 60000) rmSync(full, { recursive: true, force: true }); } catch { /* in use */ }
 }
 
+// Tests must not inherit the live app's settings (REX_DESK_VERSION, REX_DATA_DIR and the rest): a desk took itself for the installed app and copied the whole checkout into temp.
 for (const name of Object.keys(process.env)) if (/^REX_/i.test(name)) delete process.env[name];
 
 const mine = mkdtempSync(path.join(os.tmpdir(), 'rex-desk-run-'));
 for (const name of ['TMPDIR', 'TMP', 'TEMP']) process.env[name] = mine;
+// 'Start at sign-in' is a file under APPDATA: tests must never touch the person's own.
 process.env.APPDATA = mine;
-process.on('exit', () => { try { rmSync(mine, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch {} });
+process.on('exit', () => { try { rmSync(mine, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch { /* a file still in use: the next run's cleanup takes it */ } });
 
 // The default theme's 3D scene draws every frame and a test browser has no graphics card, so test browsers ask for reduced motion unless a test picks motion.
 try {
   const { chromium, webkit, firefox } = await import('playwright');
   const still = options => ({ reducedMotion: 'reduce', ...(options || {}) });
+  // Test browsers take turns with other test runs and agents on this computer, so several clones do not hold the processor at 100%.
   const { takeTurns, takeTurn } = await import('../src/browser-turns.js');
   const onWait = text => process.stderr.write(`${text} (test file ${path.basename(process.argv[1] || '')})
 `);
   for (const type of [chromium, webkit, firefox]) takeTurns(type, { onWait });
+  // A browser test file waits for its turn before its tests start: a wait inside a test would count toward that test's time limit.
   let browserFile = false;
-  try { browserFile = /^import .+ from 'playwright';?\s*$/m.test(readFileSync(process.argv[1], 'utf8')); } catch {}
+  try { browserFile = /^import .+ from 'playwright';?\s*$/m.test(readFileSync(process.argv[1], 'utf8')); } catch { /* not a file */ }
   if (browserFile) await takeTurn(undefined, { onWait });
   for (const type of [chromium, webkit, firefox]) {
     const launch = type.launch.bind(type);
@@ -35,4 +43,4 @@ try {
       return browser;
     };
   }
-} catch {}
+} catch { /* tests without a browser */ }

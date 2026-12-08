@@ -1,0 +1,123 @@
+/* The island, the file window, the picture lightbox and the page view of the chat. Tokens only; see tokens.css. */
+
+/* Island ---------------------------------------------------------------- */
+.island-dock { position: fixed; z-index: 70; top: 0; left: 0; right: 0; display: flex; justify-content: center; padding: max(8px, env(safe-area-inset-top)) var(--space-3) 0; pointer-events: none; }
+.island { pointer-events: auto; overflow: hidden; max-width: calc(100vw - 24px); border: 1px solid var(--line); border-radius: var(--radius-full); background: var(--glass-strong); color: var(--ink); box-shadow: var(--shadow-lg), var(--edge); -webkit-backdrop-filter: blur(var(--blur)) saturate(1.4); backdrop-filter: blur(var(--blur)) saturate(1.4); cursor: pointer; animation: isl-in var(--slow) var(--spring); transition: width var(--slow) var(--spring), height var(--slow) var(--spring), border-radius var(--slow) var(--spring), border-color var(--normal) var(--ease); }
+.island.open { border-radius: var(--radius-lg); cursor: default; }
+.island.asking { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.island.progress:not(.open) { border-color: var(--line); }
+.isl-inner { width: max-content; max-width: calc(100vw - 24px); }
+.island.open .isl-inner { width: min(380px, calc(100vw - 24px)); }
+@keyframes isl-in { from { opacity: 0; transform: translateY(-12px) scale(0.92); } to { opacity: 1; transform: none; } }
+/* A phone with a Dynamic Island: the pill grows out of the camera shape. */
+.island-dock.isl-camera { padding-top: 11px; }
+.island-dock.isl-camera .island { animation: isl-grow var(--slow) var(--spring); background: var(--ink); color: var(--bg); border-color: transparent; }
+.island-dock.isl-camera .island.open { background: var(--glass-strong); color: var(--ink); border-color: var(--line); }
+@keyframes isl-grow { from { clip-path: inset(0 calc(50% - 63px) calc(100% - 37px) calc(50% - 63px) round 999px); } to { clip-path: inset(0 0 0 0 round 999px); } }
+.island-dock.isl-notch { padding-top: calc(env(safe-area-inset-top) + 4px); }
+
+.isl-pill { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 6px var(--space-3) 6px 8px; font-size: var(--text-sm); white-space: nowrap; }
+.isl-label { overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+.isl-label b { font-weight: 600; }
+.isl-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-full); background: var(--accent); color: var(--accent-ink); font-size: var(--text-xs); font-weight: 600; }
+.isl-count.isl-one { display: none; }
+.isl-prog-pill { max-width: min(360px, calc(100vw - 24px)); }
+.isl-prog-mini { min-width: 0; flex: 1; }
+.only-voice { padding-left: 6px; }
+
+.isl-body { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4) var(--space-4); }
+.isl-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.isl-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.isl-step { display: inline-flex; align-items: center; gap: 2px; color: var(--ink-3); font-size: var(--text-xs); }
+.isl-nav { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-full); background: transparent; color: var(--ink-2); cursor: pointer; }
+.isl-nav:hover:not(:disabled) { background: var(--surface-hover); }
+.isl-nav:disabled { opacity: 0.35; cursor: default; }
+.isl-q { margin: 0; max-height: 8.5em; overflow: auto; font-size: var(--text-md); line-height: var(--leading); overflow-wrap: anywhere; }
+
+.isl-act { display: flex; gap: var(--space-2); justify-content: flex-end; }
+.isl-act.col { flex-direction: column; }
+.isl-row { display: flex; gap: var(--space-2); justify-content: flex-end; }
+.isl-btn { min-height: 34px; padding: 0 var(--space-4); border: 1px solid var(--line-strong); border-radius: var(--radius-full); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-sm); cursor: pointer; transition: background-color var(--fast) var(--ease), transform var(--fast) var(--ease); }
+.isl-btn:hover:not(:disabled) { background: var(--surface-hover); }
+.isl-btn:active:not(:disabled) { transform: scale(0.96); }
+.isl-btn:disabled { opacity: 0.55; cursor: default; }
+.isl-btn.primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.isl-btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
+.isl-text { width: 100%; resize: vertical; min-height: 56px; max-height: 160px; padding: var(--space-2) var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--text-sm); }
+.island :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.isl-shots { display: flex; gap: var(--space-2); }
+.isl-shot { position: relative; flex: 1; min-width: 0; aspect-ratio: 4 / 3; overflow: hidden; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); color: var(--ink-2); cursor: zoom-in; display: grid; place-items: center; font: inherit; font-size: var(--text-sm); }
+.isl-shot img { width: 100%; height: 100%; object-fit: cover; transition: transform var(--normal) var(--ease); }
+.isl-shot:hover img { transform: scale(1.04); }
+.isl-more { font-weight: 600; font-size: var(--text-lg); }
+.isl-gone { cursor: default; padding: var(--space-2); text-align: center; font-size: var(--text-xs); color: var(--ink-3); }
+.isl-side { position: absolute; left: 6px; top: 6px; padding: 1px 8px; border-radius: var(--radius-full); background: var(--glass-strong); color: var(--ink); font-size: 11px; font-weight: 600; -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur)); }
+.isl-files { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.isl-file { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-full); background: var(--surface-2); color: var(--accent); font: inherit; font-size: var(--text-xs); cursor: pointer; }
+
+.isl-done { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 6px var(--space-4); color: var(--ok); font-size: var(--text-sm); font-weight: 600; }
+.isl-tick { stroke-dasharray: 24; stroke-dashoffset: 24; animation: isl-draw var(--slow) var(--ease) forwards; }
+@keyframes isl-draw { to { stroke-dashoffset: 0; } }
+
+.isl-voice { display: inline-flex; align-items: center; gap: 4px; flex: none; height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent); cursor: pointer; }
+.isl-wave { display: none; align-items: center; gap: 2px; height: 12px; }
+.isl-voice.talking .isl-wave { display: inline-flex; }
+.isl-wave i { width: 2px; height: 4px; border-radius: 2px; background: currentColor; animation: isl-wave 0.9s ease-in-out infinite; }
+.isl-wave i:nth-child(2) { animation-delay: 0.15s; }
+.isl-wave i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes isl-wave { 0%, 100% { height: 3px; } 50% { height: 12px; } }
+
+/* Work in progress */
+.isl-prog { gap: var(--space-4); }
+.isl-prog-row { display: flex; flex-direction: column; gap: var(--space-2); }
+.isl-prog-top { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.isl-prog-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: var(--text-sm); }
+.isl-prog-act { color: var(--ink-3); font-size: var(--text-xs); }
+.isl-prog-voice { display: flex; }
+.isl-prog-all { align-self: flex-end; }
+.pbt { min-width: 0; }
+.pbt-steps { display: flex; align-items: center; gap: var(--space-1); margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; }
+.pbt-steps::-webkit-scrollbar { display: none; }
+.pbt-step { display: inline-flex; align-items: center; flex: none; gap: 6px; padding: 3px 8px; border-radius: var(--radius-full); color: var(--ink-3); font-size: var(--text-xs); white-space: nowrap; }
+.pbt-dot { width: 8px; height: 8px; border-radius: var(--radius-full); border: 1.5px solid var(--line-strong); }
+.pbt-step.done { color: var(--ink-2); }
+.pbt-step.done .pbt-dot { border-color: var(--ok); background: var(--ok); }
+.pbt-step.current { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.pbt-step.current .pbt-dot { border-color: var(--accent); background: var(--accent); animation: isl-pulse 1.6s ease-in-out infinite; }
+.pbt-round, .pbt-owner { display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-full); background: var(--surface); color: var(--ink-2); font-size: 10px; }
+.pbt-working { color: var(--ink-2); font-size: var(--text-xs); }
+.island:not(.open) .pbt-name { max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
+@keyframes isl-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); } }
+
+/* The "N working" top bar pill and its menu */
+.wk { position: relative; }
+.wk-pill { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 30px; padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-full); background: var(--glass); color: var(--ink); font: inherit; font-size: var(--text-xs); cursor: pointer; }
+.wk-pill i { width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--accent); animation: isl-pulse 1.6s ease-in-out infinite; }
+.wk-pop { position: absolute; z-index: 75; top: calc(100% + 6px); left: 50%; translate: -50% 0; width: min(300px, calc(100vw - 16px)); padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius); background: var(--glass-strong); box-shadow: var(--shadow-lg); -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur)); animation: isl-in var(--normal) var(--spring); }
+.wk-title { padding: var(--space-1) var(--space-2); color: var(--ink-3); font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.wk-row { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-2); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.wk-row:hover { background: var(--surface-hover); }
+.wk-text { display: flex; flex-direction: column; min-width: 0; font-size: var(--text-sm); }
+.wk-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); font-size: var(--text-xs); }
+.wk-all { justify-content: center; margin-top: var(--space-1); color: var(--accent); font-size: var(--text-sm); }
+
+
+@media (prefers-reduced-motion: reduce) {
+  .island, .fw, .fw-pill, .wk-pop, .iv[open], .pv, .island-dock.isl-camera .island { animation: none; }
+  .island, .isl-btn, .isl-shot img, .iv-stage img, .iv-btn, .iv-nav { transition: none; }
+  .pbt-step.current .pbt-dot, .wk-pill i, .isl-wave i { animation: none; }
+  .isl-tick { animation: none; stroke-dashoffset: 0; }
+}
+
+/* The title bar holds the chat's name and buttons, so the island hangs just under it, never over them. */
+.island-dock:not(.isl-camera):not(.isl-notch) { top: calc(var(--topbar) + env(safe-area-inset-top)); padding-top: 6px; }
+/* On a wide window the pill sits in the middle of the title bar, like the classic look. */
+@media (min-width: 1100px) {
+  .island-dock:not(.isl-camera):not(.isl-notch) { top: 0; height: var(--topbar); align-items: center; padding-top: 0; }
+  .island-dock:not(.isl-camera):not(.isl-notch) .island.open { align-self: flex-start; margin-top: 6px; }
+  .island-dock:not(.isl-camera):not(.isl-notch) .isl-pill { min-height: 32px; padding: 3px var(--space-3) 3px 4px; }
+  .island-dock:not(.isl-camera):not(.isl-notch) .isl-pill .avatar { width: 24px; height: 24px; }
+}
+/* On a narrower window it hangs under the title bar, and the chat starts below it. */
+@media (max-width: 1099px) { :root:has(.island-dock .isl-pill) .feed-inner { padding-top: 60px; } }

@@ -11,3 +11,7 @@ desktop/src-tauri/gen/
 .playwright-mcp/
 desktop/src-tauri/payload/
 .local-dev/
+
+# Built new UI (npm run build:ui)
+/public/app/
+/ui/src/routeTree.gen.ts

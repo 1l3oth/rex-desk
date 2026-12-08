@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { subagentsFromEvents, subagentsPanel } from '../public/chat-subagents.js';
+import { subagentsFromEvents, subagentsPanel } from '../ui/src/parts/subagents.ts';
 
 const at = n => `2026-11-16T09:0${n}:00.000Z`;
 const events = [

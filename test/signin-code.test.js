@@ -1,3 +1,4 @@
+import { source as uiSource } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -144,16 +145,16 @@ test('a code turned down while the sign-in still runs, a sign-in that comes back
 
 test('the first-run screen sends the code, cancels on the server, and looks at the accounts anew when an AI is picked', () => {
   const read = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-  const screen = read('public/chat-firstrun.js'), server = read('src/server.js'), km = JSON.parse(read('public/i18n/km.json'));
-  assert.match(screen, /data-fr-codeform/);
-  assert.match(screen, /api\('\/agents\/login\/code', \{ method: 'POST', data: \{ provider: fr\.ai, code \} \}\)/);
+  const screen = uiSource('chat-firstrun.js'), server = read('src/server.js'), km = JSON.parse(read('public/i18n/km.json'));
+  assert.match(screen, /<form className="fr-code" onSubmit=\{send\}>/);
+  assert.match(screen, /api<any>\('\/agents\/login\/code', \{ method: 'POST', data: \{ provider: fr\.ai, code \} \}\)/);
   assert.match(screen, /api\('\/agents\/login\/cancel', \{ method: 'POST', data: \{ provider: fr\.ai \} \}\)/);
-  assert.match(screen, /if \(target\.closest\('\[data-fr-back\]'\)\) \{ cancel\(fr, api\);/);
-  assert.match(screen, /if \(target\.closest\('\[data-fr-cancel\]'\)\) \{ cancel\(fr, api\);/);
-  assert.match(screen, /await load\(\)\.catch\(\(\) => \{\}\); if \(!alive\(\) \|\| fr\.token !== token\) return true;/, 'a pick looks again, and Back or Cancel during the look wins');
-  assert.match(screen, /catch \(error\) \{ fr\.job = \{ \.\.\.fr\.job, codeSent: false, sendError: error\.message \}; \}/, 'a failed Send keeps the running sign-in and shows the field with why');
-  assert.match(screen, /if \(api && fr\.ai && fr\.job && !fr\.job\.checking\) void api\('\/agents\/login\/cancel'/, 'Back and Cancel always stop the sign-in on the server');
-  assert.match(screen, /fr\.shown = ''; draw\(\); return true;/, 'the next look draws the server answer after a Send');
+  assert.match(screen, /const back = \(\) => \{ cancel\(fr\);/);
+  assert.match(screen, /const stop = \(\) => \{ cancel\(fr\);/);
+  assert.match(screen, /await loadTourAi\(s\)\.catch\(\(\) => \{\}\); if \(!c\.alive\(\) \|\| fr\.token !== token\) return;/, 'a pick looks again, and Back or Cancel during the look wins');
+  assert.match(screen, /catch \(error\) \{ fr\.job = \{ \.\.\.fr\.job, codeSent: false, sendError: \(error as Error\)\.message \}; \}/, 'a failed Send keeps the running sign-in and shows the field with why');
+  assert.match(screen, /if \(fr\.ai && fr\.job && !fr\.job\.checking\) void api\('\/agents\/login\/cancel'/, 'Back and Cancel always stop the sign-in on the server');
+  assert.match(screen, /sendError: job\.codeSent \|\| job\.state !== 'signing-in' \? '' : fr\.job\.sendError/, 'the next look draws the server answer after a Send');
   assert.match(screen, /input\.value\.replace\(\/\[\\t\\r\\n\]\+\/g, ''\)\.trim\(\)/, 'a tab or line break from the paste goes');
   assert.match(server, /\/api\/agents\/login\/code/); assert.match(server, /\/api\/agents\/login\/cancel/);
   for (const text of ['Paste the code here', 'If the browser page shows a code, copy it and paste it here.', 'The code may be wrong or too old. Start again to get a new code.', 'That code did not work', 'Checking the code…', 'Start again', 'Checking this computer…', 'Paste the code again', 'That was only part of the code. Copy the whole code the browser page shows, including the # in the middle, and paste it again.', 'That is not the sign-in code. Copy the whole code the last browser page shows and paste it here.', 'Nothing came back yet. If the browser page still shows a code, paste the whole code again.']) assert.ok(km[text], text);
@@ -178,13 +179,13 @@ test('a pasted local address is never sent: the field comes back at once for the
 
 test('after a reload the first-run screen finds the running sign-in and goes back to its waiting screen, never starting one', () => {
   const read = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-  const screen = read('public/chat-firstrun.js'), tour = read('public/chat-tour.js'), km = JSON.parse(read('public/i18n/km.json'));
-  const resume = screen.slice(screen.indexOf('export async function firstRunResume'), screen.indexOf('function cancel('));
-  assert.match(resume, /ctx\.api\(`\/agents\/login\?provider=\$\{item\.id\}`\)/, 'asks the server with GET');
+  const screen = uiSource('chat-firstrun.js'), tour = uiSource('chat-tour.js'), km = JSON.parse(read('public/i18n/km.json'));
+  const resume = screen.slice(screen.indexOf('export async function firstRunResume'), screen.indexOf('function CodeBox('));
+  assert.match(resume, /api\(`\/agents\/login\?provider=\$\{item\.id\}`\)/, 'asks the server with GET');
   assert.match(resume, /\['installing', 'signing-in'\]\.includes\(job\.state\)/, 'only a sign-in still waiting');
-  assert.match(resume, /step: 'signin'/); assert.match(resume, /hidden: true/);
+  assert.match(resume, /step: 'signin'/); assert.match(resume, /await follow\(c, true\)/, 'it follows the hidden sign-in');
   assert.doesNotMatch(resume, /method: 'POST'/, 'never starts or sends anything');
-  assert.match(tour, /if \(firstRun\) void firstRunResume\(/); assert.match(tour, /state\.step = STEPS\.indexOf\('connect'\)/);
+  assert.match(tour, /if \(firstRun\) void firstRunResume\(/); assert.match(tour, /s\.step = STEPS\.indexOf\('connect'\)/);
   assert.match(screen, /If the page says Too soon, wait a few seconds and press Authorize again\./);
   assert.ok(km['If the page says Too soon, wait a few seconds and press Authorize again.']);
 });

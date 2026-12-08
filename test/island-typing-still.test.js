@@ -36,11 +36,13 @@ async function openChat(browser, base, { width = 393, height = 852, sat = 0, sta
   if (standalone) await context.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
   const page = await context.newPage();
   await page.goto(`${base}/#/run/chat`, { timeout: 90000 });
+  // A real phone's top inset is faked through the same --sat property the page reads.
   await page.addStyleTag({ content: `:has(>.tour-card){display:none!important}html{--sat:${sat}px!important}.stage-head{margin-top:${sat}px}` });
   await page.waitForSelector('#draft', { timeout: 30000 });
   await page.waitForFunction(() => document.querySelector('#feed-inner')?.textContent.includes('Looking at it now.'), null, { timeout: 30000 });
   await page.waitForSelector('.isl-prog-pill', { timeout: 30000 });
-  await page.waitForFunction(() => window.__rexCtx?.ui.accounts, null, { timeout: 90000 });
+  // The page's first loads (the desk state the island reads) are in before the test starts watching.
+  await page.waitForFunction(() => window.__rexCtx?.ui.snap?.runs, null, { timeout: 90000 });
   await page.evaluate(() => dispatchEvent(new Event('resize')));
   await settled(page);
   return page;
@@ -51,6 +53,7 @@ test('typing on a phone while the island changes step and activity keeps focus, 
     const page = await openChat(browser, base);
     await page.locator('#draft').tap();
     await page.keyboard.insertText('Start. ');
+    // The page finishes its first loads before watching starts, so only what the island does is counted.
     await settled(page, { quiet: 1500 });
     await page.evaluate(() => {
       const outside = node => !(node.nodeType === 1 ? node : node.parentElement)?.closest('.island-dock');
@@ -58,7 +61,7 @@ test('typing on a phone while the island changes step and activity keeps focus, 
       window.__avatar = window.__pill.querySelector('.av'); window.__blur = 0; window.__replaced = []; window.__rootStyle = 0;
       new MutationObserver(list => {
         for (const record of list) {
-          if (!outside(record.target)) continue;
+          if (!outside(record.target) || record.target === document.head) continue; // the app's lazy files add preload links to <head>, not to the page
           if (record.type === 'attributes') { if (record.target === document.documentElement && record.attributeName === 'style') window.__rootStyle++; continue; }
           for (const node of [...record.addedNodes, ...record.removedNodes]) if (node.nodeType === 1) window.__replaced.push(`${record.target.id || record.target.className}: ${node.outerHTML.slice(0, 80)}`);
         }
