@@ -1,10 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect } from 'react';
 import { nav, useClassicOpen } from './open';
 import { create } from 'zustand';
 import { esc } from '../../../public/html.js';
-import { tasksStage, taskStage, roomAction, initRoomInfo, initLocalTasks, avatarHtml, newRoomDialog } from '../../../public/chat-rooms.js';
+import { initRoomInfo, avatarHtml, newRoomDialog } from '../../../public/chat-rooms.js';
 import { devicesStage, devicesAction, initDevices } from '../../../public/chat-devices.js';
 import { monitorStage, monitorAction } from '../../../public/chat-monitor.js';
 import { netStage, loadNet, wireNet } from '../../../public/chat-net.js';
@@ -12,12 +11,8 @@ import { expStage } from '../../../public/chat-exp.js';
 import { playbooksStage, wirePlaybook } from '../../../public/chat-playbook.js';
 import { worktreesStage, wireWorktrees } from '../../../public/chat-worktrees.js';
 import { pinsAction } from '../../../public/chat-pins.js';
-import { inboxStage, wireInbox } from '../../../public/chat-inbox.js';
-import { DecisionCard } from '../components/chat/decision';
 import { t } from '../lib/i18n';
 import { stateLabel } from './rail';
-import { initPickers } from '../../../public/chat-pick.js';
-import { wireLanes } from '../../../public/chat-lanes.js';
 import { api } from '../lib/api';
 import { hhmm } from '../lib/chat';
 import { markdown } from '../lib/rich';
@@ -58,10 +53,6 @@ export const ctx: any = {
 
 // Each page: how it is drawn, what it loads first, and which clicks it answers.
 const PAGES: Record<string, { stage: (ctx: any) => any; load?: (id: string) => Promise<unknown>; acts?: (action: string) => boolean; run?: (ctx: any, action: string, target: HTMLElement) => unknown }> = {
-  // A question or an OK in Needs you is the chat's own card, put into the classic page where the classic one sat.
-  inbox: { stage: c => inboxStage(c, { decisionCard: (item: any) => `<div class="dc-slot" data-dc="${esc(item.id)}"></div>`, personalAgent, runTitle }) },
-  tasks: { stage: tasksStage, acts: action => action === 'task-assign', run: roomAction },
-  task: { stage: taskStage, load: async id => { const task = (classicUi.snap?.tasks || []).find((item: any) => item.id === id); classicUi.taskPlaybook = await api(`/playbook?project=${encodeURIComponent(task?.projectSlug || '')}&kind=${encodeURIComponent(task?.playbook || 'task')}`).catch(() => null); }, acts: action => action === 'task-assign', run: roomAction },
   devices: { stage: devicesStage, acts: action => action.startsWith('dev-'), run: devicesAction },
   monitor: { stage: monitorStage, load: async () => { classicUi.monitor = await api('/monitor'); }, acts: action => action.startsWith('mo-'), run: monitorAction },
   worktrees: { stage: worktreesStage, load: () => api('/worktrees') },
@@ -75,7 +66,7 @@ let wired = false;
 function wireOnce() {
   if (wired) return; wired = true;
   // Each one on its own, so one that fails on this desk's data does not leave the others unwired.
-  for (const init of [initPickers, initRoomInfo, initLocalTasks, wireLanes, initDevices, wireWorktrees, wireInbox, wireNet, wirePlaybook]) { try { (init as any)?.(ctx); } catch (error) { console.error('Classic page setup failed:', init?.name, error); } }
+  for (const init of [initRoomInfo, initDevices, wireWorktrees, wireNet, wirePlaybook]) { try { (init as any)?.(ctx); } catch (error) { console.error('Classic page setup failed:', init?.name, error); } }
 }
 
 // A new group chat or agent, opened from the sidebar; it loads this module first.
@@ -92,9 +83,6 @@ export function ClassicView({ type, id = '' }: { type: string; id?: string }) {
   classicUi.snap = data;
   if (classicUi.view.type !== type || classicUi.view.id !== id) classicUi.view = { type, id };
   const page = PAGES[type];
-  const box = useRef<HTMLDivElement>(null);
-  const [slots, setSlots] = useState<HTMLElement[]>([]);
-  useLayoutEffect(() => { const found = [...(box.current?.querySelectorAll<HTMLElement>('[data-dc]') || [])]; setSlots(current => current.length === found.length && current.every((slot, index) => slot === found[index]) ? current : found); });
   useEffect(() => { wireOnce(); }, []);
   useEffect(() => { if (data && page?.load) void page.load(id).catch(() => {}).finally(redraw); }, [type, id, Boolean(data)]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!data || !page) return null;
@@ -120,10 +108,9 @@ export function ClassicView({ type, id = '' }: { type: string; id?: string }) {
   };
   const html = (value?: string) => value ? <span className="md-in" dangerouslySetInnerHTML={{ __html: value }} /> : null;
   return (
-    <div className="md-in" ref={box} onClick={event => void click(event)}>
+    <div className="md-in" onClick={event => void click(event)}>
       <Stage title={model.title || ''} meta={model.meta || ''} chips={html(model.chips)} actions={html(model.actions)} back={model.back ? () => open(model.back) : undefined}
         members={html(model.members)} banner={html(model.banner)} side={html(model.side)} sideClass={model.sideClass || ''} top={model.top} start={model.start} feedClass={model.feedClass || ''} feedHtml={model.feed || ''} />
-      {slots.map(slot => { const item = ((data as any).interactions || []).find((entry: any) => entry.id === slot.dataset.dc); return item ? createPortal(<DecisionCard item={item} runTitle={runTitle(runById(item.runId))} onDone={() => void ctx.refresh()} />, slot, item.id) : null; })}
     </div>
   );
 }

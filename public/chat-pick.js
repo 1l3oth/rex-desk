@@ -49,10 +49,14 @@ function choose(ctx, item) {
   input.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
+let wired = false;
 export function initPickers(ctx) {
   ctx.ui.picks = ctx.ui.picks || {};
+  if (wired) return; wired = true;
   document.addEventListener('click', event => {
     const button = event.target.closest('.pick2-btn');
+    // A React picker has the same classes but no item list input; it opens itself.
+    if (button && !button.closest('.pick2')?.querySelector('input[data-items]')) return;
     if (button) { event.preventDefault(); const wrapper = button.closest('.pick2'); if (state?.wrapper === wrapper) closePicker(); else openPicker(ctx, wrapper); return; }
     const item = event.target.closest('.pop-item'); if (item && state) { choose(ctx, state.shown[Number(item.dataset.i)]); return; }
     if (state && !event.target.closest('.pop')) closePicker();

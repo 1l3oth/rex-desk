@@ -17,7 +17,8 @@ Find the job in the first table, open that file, and search for the name given. 
 | The message box | `public/chat-composer.js` |
 | How a message looks | `public/chat-markdown.js` for text, `public/chat-activity.js` for steps, `public/chat.css` for style |
 | A Settings page | `public/chat-settings.js` `SECTIONS`; Connectors, Storage, and Local AI have their own `chat-*.js` file |
-| Needs you | `public/chat-inbox.js`; questions start in `src/coordinator.js` `ask`, `answer` |
+| Needs you | `public/chat-inbox.js` (classic), `ui/src/components/tasks/inbox.tsx` (new look); questions start in `src/coordinator.js` `ask`, `answer` |
+| Tasks pages in the new look | `ui/src/components/tasks/`: `list.tsx` List, `lanes.tsx` Lanes and Tree, `task.tsx` task page; data in `ui/src/lib/tasks.ts`, edits in `ui/src/lib/task-actions.ts` |
 | Sidebar | `public/chat-sidebar.js`, groups in `public/chat-groups.js` |
 | UI text or Khmer | `t('English text')` in the page, Khmer in `public/i18n/km.json`; run `node scripts/i18n-keys.mjs` |
 | Colors and themes | `public/themes.css`, `public/theme.js` |
@@ -225,10 +226,10 @@ Plain HTML, CSS, and JavaScript with no build step. `public/chat.html` is the ap
 - `public/chat-sidebar.js`: agent and group lists
 - `public/chat-groups.js`: sidebar folders
 - `public/chat-sidetabs.js`: icon tabs on the right
-- `public/chat-rooms.js`: group chats and the task pages
-- `public/chat-lanes.js`: Tasks: Lanes and Tree
+- `public/chat-rooms.js`: group chats and the task pages (classic look)
+- `public/chat-lanes.js`: Tasks: Lanes and Tree (classic look)
 - `public/chat-playbook.js`: playbook step row
-- `public/chat-inbox.js`: Needs you
+- `public/chat-inbox.js`: Needs you (classic look)
 - `public/chat-island.js`: pill at the top
 - `public/chat-notices.js`: notifications
 - `public/chat-palette.js`: Ctrl+K search

@@ -10,6 +10,8 @@ const LazyView = lazy(() => loadView().then(module => ({ default: module.Classic
 const LazyAgent = lazy(() => loadAgent().then(module => ({ default: module.AgentPage })));
 const LazyMarket = lazy(() => loadMarket().then(module => ({ default: module.MarketPage })));
 const LazySettings = lazy(() => loadSettings().then(module => ({ default: module.ClassicSettings })));
+const LazyTasks = lazy(() => import('../components/tasks/pages').then(module => ({ default: module.TaskSection })));
+const TASK_PAGES = new Set(['tasks', 'task', 'inbox']);
 
 const WAITING = new Set(['agents', 'rooms', 'files']);
 
@@ -27,6 +29,7 @@ function Section() {
   if (section === 'settings') return <Suspense fallback={<PageSkeleton />}><ClassicSettings tab={tab} /></Suspense>;
   if (section === 'specialist' && id) return <Suspense fallback={<PageSkeleton />}><AgentPage id={id} /></Suspense>;
   if (section === 'market') return <Suspense fallback={<PageSkeleton />}><MarketPage /></Suspense>;
+  if (TASK_PAGES.has(section)) return <Suspense fallback={<PageSkeleton />}><LazyTasks section={section} id={id} /></Suspense>;
   if (classicPages.has(section)) return <Suspense fallback={<PageSkeleton />}><ClassicView type={section} id={id} /></Suspense>;
   return <NotPortedYet section={section} />;
 }
