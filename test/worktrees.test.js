@@ -6,7 +6,7 @@ import { Store, defaults } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { git } from '../src/processes.js';
 import { parseWorktreeList, worktreeId } from '../src/worktrees.js';
-import { markdown } from '../ui/src/parts/markdown.ts';
+import { markdown } from '../ui/src/lib/markdown.ts';
 import { temporary } from './helpers.js';
 
 test('reads git worktree list output, main checkout first', () => {

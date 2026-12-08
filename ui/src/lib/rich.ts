@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify';
-import { markdown as classicMarkdown } from '../parts/markdown';
+import { markdown as classicMarkdown } from './markdown';
 
 // The classic chat's Markdown (it escapes the text first), passed through DOMPurify as well, since agent words are never trusted.
 const cache = new Map<string, string>();

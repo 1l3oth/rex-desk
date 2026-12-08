@@ -1,7 +1,7 @@
 import { askConfirm } from '../../../public/confirm.js';
 import { t, locale } from '../../../public/i18n.js';
 import { avatarHtml } from '../classic/av';
-import { readOtherReply } from './speak.ts';
+import { readOtherReply } from '../lib/speak.ts';
 import { webPushHtml, checkWebPush, turnOnWebPush, testWebPush, webPushState, phonesHtml, loadPhones, removePhone, webPushList, hidePhoneCard } from './webpush.ts';
 const KIND = { work: [t('Done'), 'reply'], ask: [t('Needs you'), 'ask'], reply: [t('Replied'), 'reply'], room: [t('Group chat'), 'room'], mention: [t('To you'), 'ask'], failed: [t('Stopped'), 'failed'] };
 const TONES = [['chime', t('Chime')], ['soft', t('Soft')], ['pop', t('Pop')], ['bell', t('Bell')]];

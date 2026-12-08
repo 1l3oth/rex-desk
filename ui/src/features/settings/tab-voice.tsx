@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { t } from '../../lib/i18n';
 import { queryClient } from '../../lib/query';
-import { chosenVoice, setSpeechEngine, voicesFor } from '../../parts/speak';
+import { chosenVoice, setSpeechEngine, voicesFor } from '../../lib/speak';
 import { api, fire, put, refresh, toast, useSettings, useSt } from './ctx';
 import { Check, Field, Panel } from './bits';
 

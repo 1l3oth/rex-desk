@@ -2,7 +2,7 @@
 /* eslint-disable */
 // The classic Needs you island (public/chat-island.js), copied as it was: the React app draws it outside its own tree and calls syncIsland on every state change.
 import { t } from '../lib/i18n';
-import { readAloudOn, toggleReadAloud, speakingNow, stopSpeaking } from '../parts/speak';
+import { readAloudOn, toggleReadAloud, speakingNow, stopSpeaking } from '../lib/speak';
 import { openImage } from '../components/chat/viewer';
 import { useTaskUi } from '../lib/task-store';
 import { renderTrack } from '../parts/playbook';

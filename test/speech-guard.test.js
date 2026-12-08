@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 test('a browser without speechSynthesis: the speech module answers quietly instead of throwing', async () => {
   assert.equal(typeof globalThis.speechSynthesis, 'undefined');
   globalThis.localStorage ||= { store: {}, getItem(key) { return this.store[key] ?? null; }, setItem(key, value) { this.store[key] = value; }, removeItem(key) { delete this.store[key]; } };
-  const speak = await import('../ui/src/parts/speak.ts?no-voices');
+  const speak = await import('../ui/src/lib/speak.ts?no-voices');
   assert.equal(speak.synth?.() ?? null, null);
   assert.doesNotThrow(() => speak.stopLive());
   assert.equal(speak.speechPlaying(), false);

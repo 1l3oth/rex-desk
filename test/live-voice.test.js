@@ -24,7 +24,7 @@ test('Voice mode speaks each finished phrase while the agent is still writing, i
   globalThis.localStorage = { store: { 'rex-read-aloud': JSON.stringify(['main:']) }, getItem(key) { return this.store[key] ?? null; }, setItem(key, value) { this.store[key] = value; }, removeItem(key) { delete this.store[key]; } };
   globalThis.fetch = async (url, { body }) => { const { text } = JSON.parse(body); fetched.push(text); return { ok: true, blob: async () => new Blob([text]) }; };
   globalThis.Audio = class { play() { played.push(this.src); setTimeout(() => this.onended?.(), 5); return Promise.resolve(); } pause() {} };
-  const { speakLive, toggleVoiceMode } = await import('../ui/src/parts/speak.ts');
+  const { speakLive, toggleVoiceMode } = await import('../ui/src/lib/speak.ts');
   toggleVoiceMode('main:');
   played.length = 0;
   const say = (text, done = false) => speakLive({ runId: 'r1', text, done }, 'main:', 'r1');
@@ -47,7 +47,7 @@ test('Voice mode says in a few words what the agent is doing while it works, wit
   globalThis.localStorage = { store: { 'rex-voice-mode': JSON.stringify(['main:']) }, getItem(key) { return this.store[key] ?? null; }, setItem(key, value) { this.store[key] = value; }, removeItem(key) { delete this.store[key]; } };
   globalThis.fetch = async (url, { body }) => { fetched.push(JSON.parse(body).text); return { ok: true, blob: async () => new Blob(['x']) }; };
   globalThis.Audio = class { play() { setTimeout(() => this.onended?.(), 1); return Promise.resolve(); } pause() {} };
-  const { speakLive, toggleVoiceMode } = await import('../ui/src/parts/speak.ts?tools');
+  const { speakLive, toggleVoiceMode } = await import('../ui/src/lib/speak.ts?tools');
   toggleVoiceMode('main:');
   speakLive({ runId: 'r1', tool: 'Grep' }, 'main:', 'r1');
   speakLive({ runId: 'r1', tool: 'Read' }, 'main:', 'r1');

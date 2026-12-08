@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { markdown } from '../ui/src/parts/markdown.ts';
+import { markdown } from '../ui/src/lib/markdown.ts';
 
 test('tables, headings, lists, quotes and rules render as real elements', () => {
   const html = markdown('## Plan\n\n| Project | Agent |\n|---|:---:|\n| flow-was | Sokha |\n| polyglot | Mealea |\n\n- one\n  - nested\n- two\n\n1. first\n2. second\n\n> note\n\n---');
