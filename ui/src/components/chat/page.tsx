@@ -25,6 +25,7 @@ import { Viewer } from './viewer';
 import { ReadAloudButton, VoiceMode, VoiceModeButton, openVoiceSettings, useReadAloud, useSpeakLive, useVoiceMode } from './voice';
 import { Stage } from '../../classic/stage';
 import { usePanes } from '../../classic/panes';
+import { ChatSkeleton } from '../skeletons';
 import { stateLabel } from '../../classic/rail';
 
 
@@ -287,14 +288,4 @@ function Gone() {
   );
 }
 
-function FeedSkeleton() {
-  return (
-    <div className="feed-skel" aria-label={t('Loading the conversation…')}>
-      {[62, 38, 74, 46].map((width, index) => <div key={index} className={`skel skel-bubble${index % 2 ? ' mine' : ''}`} style={{ width: `${width}%` }} />)}
-    </div>
-  );
-}
 
-export function ChatSkeleton() {
-  return <div className="chat"><div className="chat-head"><div className="skel skel-line" style={{ width: 180 }} /></div><div className="feed"><div className="feed-inner"><FeedSkeleton /></div></div></div>;
-}

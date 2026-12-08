@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate } from '@tanstack/react-router';
+import { nav, useClassicOpen } from './open';
 import { create } from 'zustand';
 import { esc } from '../../../public/html.js';
 import { agentStage, agentAction, initAgentCard, wireLoop } from '../../../public/chat-agents.js';
@@ -32,7 +32,6 @@ import { Stage } from './stage';
 export const classicUi: any = { view: { type: '', id: '' }, events: new Map(), picks: {}, outbox: new Map() };
 const useTick = create<{ n: number; bump: () => void }>(set => ({ n: 0, bump: () => set(state => ({ n: state.n + 1 })) }));
 const redraw = () => useTick.getState().bump();
-let navigate: ((type: string, id?: string) => void) | null = null;
 
 const mainRun = () => (classicUi.snap?.runs || []).find((run: any) => run.role === 'coordinator' && run.main && !run.roomAgent && run.computer === classicUi.snap?.computer) || (classicUi.snap?.runs || []).find((run: any) => run.main);
 export const runTitle = (run: any) => { const task = run?.taskId ? (classicUi.snap?.tasks || []).find((item: any) => item.id === run.taskId) : null; return task?.titleEn || run?.title || run?.branch || t`Run ${String(run?.id || '').slice(0, 8)}`; };
@@ -48,10 +47,10 @@ export const ctx: any = {
   toast: (text: string, bad = false) => useUi.getState().say(text, bad),
   refresh: async () => { await queryClient.refetchQueries({ queryKey: ['state'] }); classicUi.snap = queryClient.getQueryData(['state']); redraw(); },
   render: redraw, renderAll: redraw,
-  open: (type: string, id = '') => navigate?.(type, id),
-  openChatFor: (agentId: string) => { const agent = (classicUi.snap?.specialists || []).find((item: any) => item.id === agentId); navigate?.(agent?.runId ? 'run' : agentId === 'main' || !agentId ? 'main' : 'specialist', agent?.runId || agentId); },
-  openSettings: (section = '') => navigate?.('settings', section),
-  askMain: async (text: string) => { const run = mainRun(); if (run) await api(`/runs/${run.id}/say`, { method: 'POST', data: { text } }); else await api('/main', { method: 'POST', data: { prompt: text } }); navigate?.('main'); },
+  open: (type: string, id = '') => nav.open?.(type, id),
+  openChatFor: (agentId: string) => { const agent = (classicUi.snap?.specialists || []).find((item: any) => item.id === agentId); nav.open?.(agent?.runId ? 'run' : agentId === 'main' || !agentId ? 'main' : 'specialist', agent?.runId || agentId); },
+  openSettings: (section = '') => nav.open?.('settings', section),
+  askMain: async (text: string) => { const run = mainRun(); if (run) await api(`/runs/${run.id}/say`, { method: 'POST', data: { text } }); else await api('/main', { method: 'POST', data: { prompt: text } }); nav.open?.('main'); },
   avatar: (args: any) => avatarHtml(ctx, args),
   mainRun, runById, isCollapsed: () => false, currentRunId: () => '', draftKey: () => `${classicUi.view.type}:${classicUi.view.id}`,
   pending: (runId: string) => (classicUi.snap?.interactions || []).filter((item: any) => item.state === 'pending' && (!runId || item.runId === runId)),
@@ -74,7 +73,6 @@ const PAGES: Record<string, { stage: (ctx: any) => any; load?: (id: string) => P
   exp: { stage: expStage, load: () => loadNet(ctx) },
   playbooks: { stage: playbooksStage, load: async () => { classicUi.playbooksList = (await api<any>('/playbooks')).playbooks || []; } },
 };
-export const classicPages = new Set(Object.keys(PAGES));
 
 // The classic modules' own listeners (pickers, forms, typing boxes) are set up once, with the shared ctx.
 let wired = false;
@@ -84,28 +82,18 @@ function wireOnce() {
   for (const init of [initPickers, initRoomInfo, initAgentCard, wireLoop, initLocalTasks, wireLanes, initDevices, initMarket, wireWorktrees, wireInbox, wireNet, wirePlaybook]) { try { (init as any)?.(ctx); } catch (error) { console.error('Classic page setup failed:', init?.name, error); } }
 }
 
-export function useClassicOpen() {
-  const go = useNavigate();
-  navigate ||= (type: string, id = '') => open(type, id);
-  const open = (type: string, id = '') => {
-    if (type === 'main') return void go({ to: '/chat' });
-    if (type === 'room-new') { wireOnce(); return void newRoomDialog(ctx); }
-    if (type === 'agent-new') { wireOnce(); return void agentAction(ctx, 'spec-new').catch((error: Error) => ctx.toast(error.message, true)); }
-    if (type === 'run') return void go({ to: '/chat/$runId', params: { runId: id } });
-    if (type === 'room' && id) return void go({ to: '/room/$roomId', params: { roomId: id } });
-    if (type === 'specialist' && !id) return open('agent-new');
-    if (type === 'settings') return void go({ to: '/$section', params: { section: 'settings' }, search: id ? { tab: id } as any : undefined });
-    if (classicPages.has(type)) return void go({ to: '/$section', params: { section: type }, search: id ? { id } as any : undefined });
-    location.href = `/?classic=1#/${type}${id ? `/${encodeURIComponent(id)}` : ''}`;
-  };
-  return open;
+// A new group chat or agent, opened from the sidebar; it loads this module first.
+export function openNew(type: string) {
+  wireOnce();
+  if (type === 'room-new') return void newRoomDialog(ctx);
+  void agentAction(ctx, 'spec-new').catch((error: Error) => ctx.toast(error.message, true));
 }
 
 export function ClassicView({ type, id = '' }: { type: string; id?: string }) {
   useTick(state => state.n);
   const { data } = useSnapshot();
   const open = useClassicOpen();
-  navigate = open;
+  nav.open = open;
   classicUi.snap = data;
   if (classicUi.view.type !== type || classicUi.view.id !== id) classicUi.view = { type, id };
   const page = PAGES[type];

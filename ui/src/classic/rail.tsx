@@ -8,7 +8,7 @@ import { useSnapshot } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { Av, Raw, RexCore, WithDot } from './av';
 import { Profile } from './profile';
-import { classicPages, useClassicOpen } from './view';
+import { classicPages, useClassicOpen } from './open';
 import { newRoomDialog } from '../components/rooms/classic';
 import { EXP_ICON, FILTER_ICON, FOLDER, MORE, PIN, SEARCH_ICON, SETTINGS_GEAR, SVG } from './icons';
 

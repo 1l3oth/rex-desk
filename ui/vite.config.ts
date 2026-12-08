@@ -25,7 +25,7 @@ export default defineConfig({
   base: '/app/',
   plugins: [
     classicModules,
-    tanstackRouter({ target: 'react', autoCodeSplitting: false, routesDirectory: `${here}src/routes`, generatedRouteTree: `${here}src/routeTree.gen.ts` }),
+    tanstackRouter({ target: 'react', autoCodeSplitting: true, routesDirectory: `${here}src/routes`, generatedRouteTree: `${here}src/routeTree.gen.ts` }),
     react(),
   ],
   build: {

@@ -20,6 +20,7 @@ import { PinFloat } from '../chat/pins';
 import { attachedFiles } from '../../../../public/chat-media.js';
 import { esc } from '../../../../public/html.js';
 import { awayDialog, awayUntil, ctx, nameHash, refresh, roomMarkdown, runIdsOf, type AnyMessage, type AnyRoom } from './classic';
+import { RoomSkeleton } from '../skeletons';
 import { RoomAgents, RoomSide } from './side';
 
 // A group chat (public/chat-rooms.js roomStage) in the same markup and classes, so the classic styles draw it as before.
@@ -41,9 +42,6 @@ export function RoomPage({ roomId }: { roomId: string }) {
   return <Room key={room.id} snap={snap} room={room} />;
 }
 
-export function RoomSkeleton() {
-  return <Stage title={t('Meeting room')}><div className="feed-skel" aria-label={t('Loading…')}>{[62, 38, 74, 46].map((width, index) => <div key={index} className={`skel skel-bubble${index % 2 ? ' mine' : ''}`} style={{ width: `${width}%` }} />)}</div></Stage>;
-}
 
 function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
   const go = useNavigate();

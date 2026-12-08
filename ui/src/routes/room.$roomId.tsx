@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { RoomPage, RoomSkeleton } from '../components/rooms/room';
+import { RoomPage } from '../components/rooms/room';
+import { RoomSkeleton } from '../components/skeletons';
 import { ErrorView } from '../components/views';
 import { stateQuery } from '../lib/query';
 

@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { ChatPage, ChatSkeleton } from '../components/chat/page';
+import { ChatPage } from '../components/chat/page';
+import { ChatSkeleton } from '../components/skeletons';
 import { ErrorView } from '../components/views';
 import { stateQuery } from '../lib/query';
 
