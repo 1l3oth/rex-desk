@@ -54,7 +54,7 @@ function collectUiKeys(directory, add) {
     for (const match of source.matchAll(/(?<![\w$.])t`/g)) {
       let index = match.index + 2, text = '', slot = 0;
       while (index < source.length && source[index] !== '`') {
-        if (source[index] === '\\') { text += source[index + 1]; index += 2; continue; }
+        if (source[index] === '\\') { const next = source[index + 1]; text += next === 'n' ? '\n' : next === 't' ? '\t' : next; index += 2; continue; }
         if (source[index] === '$' && source[index + 1] === '{') {
           let depth = 1; index += 2;
           while (index < source.length && depth) { if (source[index] === '{') depth++; else if (source[index] === '}') depth--; index++; }
