@@ -78,7 +78,6 @@ export function wireLive() {
     const view = viewOf();
     void openFile(target.dataset.fileOpen || '', { run: target.dataset.fileRun || (view.type === 'run' ? view.id : ''), room: view.type === 'room' ? view.id : '' });
   }, true);
-  void import('./chat-extras').then(module => module.wireChatExtras());
   // AI accounts (the phone menu's AI usage, the profile menu's AI provider, the setup list) open the classic accounts dialog.
   document.addEventListener('click', event => { if (!(event.target as Element).closest?.('[data-action="accounts"]')) return; event.stopPropagation(); void import('./accounts').then(module => module.accountsDialog()); }, true);
   // The phone list's More button: the classic sheet (public/chat.js m-more), item for item.

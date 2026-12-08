@@ -1,6 +1,5 @@
 import { rexCore } from '../../../../public/rex-core.js';
-import { appControl, chatTakers, splitCard } from '../../classic/chat-extras';
-import { live as liveCtx } from '../../classic/live';
+import { AppControl, MoveToChat, SplitCard } from './extras';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from '@tanstack/react-router';
@@ -159,8 +158,8 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const head = { title: run.main ? t('Rex Agent') : agent?.name || run.title || name, meta: agent ? '' : `${String(run.model || '').startsWith('local:') ? t('Local AI') : provider(run.provider)}${(run as { branch?: string }).branch ? ` · ${(run as { branch?: string }).branch}` : ''}`,
     chips: run.inApp ? <span className="chip working">{t('In Claude app')}</span> : agent ? (run.stuckStopped && FINISHED.includes(run.state) ? <span className="chip warn">{t('Stopped')}</span> : null) : <span className={`chip ${run.state === 'failed' || run.state === 'interrupted' ? 'bad' : WORKING.includes(run.state) ? 'working' : 'good'}`}>{stateLabel(run)}</span>,
     actions: <>
-      {!agent && !run.inApp && chatTakers(liveCtx, run).length ? <><button type="button" className="btn small" data-action="move-to-chat" title={t("Make this run an agent's personal chat: click the agent to see this work and keep talking")}>{t('Move to chat')}</button>{' '}</> : null}
-      {appControl(run, live) ? <span className="md-in" dangerouslySetInnerHTML={{ __html: appControl(run, live) }} /> : null}
+      {!agent && !run.inApp ? <MoveToChat run={run} /> : null}
+      <AppControl run={run} live={Boolean(live)} />
       <ReadAloudButton on={reads.on} onClick={reads.toggle} />
       <VoiceModeButton on={voiceMode.on} onClick={() => voiceMode.toggle()} />
       {run.external || run.inApp ? null : <button type="button" className="btn small head-handoff" onClick={handoff} title={t('The agent starts fresh and reads a summary of this chat.')}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 14h6M12.5 11.5 15 14l-2.5 2.5" /></svg>{t('Hand off')}</button>}
@@ -200,7 +199,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
             return <div key={item.at} className={`msg mine sending${local && old ? ' stuck' : ''}`}><div className="bubble"><div className="md" dangerouslySetInnerHTML={{ __html: markdown(words(item.text)) }} /><div className="send-state">{local && old ? null : <span className="spin" aria-hidden="true" />}{state}</div></div></div>;
           })}
           {pending.map(item => <div key={item.id} className="msg qfloat"><div className="avatar">{initialsOf(typingName)}</div><DecisionCard item={item} runTitle={((snap.tasks || []).find(task => task.id === (run as any).taskId) as any)?.titleEn as string || run.title || (run as any).branch || t`Run ${String(run.id).slice(0, 8)}`} onDone={() => void refresh()} /></div>)}
-          {splitCard(run) ? <div dangerouslySetInnerHTML={{ __html: splitCard(run) }} /> : null}
+          <SplitCard run={run} />
           {liveText ? <Bubble name={typingName} html={markdown(liveText)} /> : live && !loading && !messages.isError ? <div className="msg" aria-live="polite" aria-label={t`${typingName} is typing`}><div className="avatar">{initialsOf(typingName)}</div><div className="bubble typing"><span className="dots"><i /><i /><i /></span>{run.state === 'starting' ? <span className="cap">{t('Preparing…')}</span> : null}</div></div> : null}
         </div>
       </Stage>
