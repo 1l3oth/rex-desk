@@ -2,6 +2,7 @@
 // The classic app's shared helpers that are not a page of their own: notifications (the bell's list, pop-ups and sounds)
 // and agent groups (New group, a group's menu, Move to group on a right click or long press). They are the classic
 // modules, given a ctx that reads the desk from React's cache and opens pages through the React router.
+import { openFile } from '../components/files/window';
 import { wireCopy } from '../../../public/chat-copy.js';
 import { esc } from '../../../public/html.js';
 import { avatarHtml } from '../../../public/chat-rooms.js';
@@ -55,6 +56,13 @@ export function wireLive() {
   seen();
   initGroups(live);
   wireCopy(live.toast);
+  // A file link anywhere (a reply, a task, a card) opens in the file window, as classic wireFiles did.
+  document.addEventListener('click', event => {
+    const target = (event.target as Element).closest?.<HTMLElement>('[data-file-open]'); if (!target) return;
+    event.preventDefault(); event.stopPropagation();
+    const view = viewOf();
+    void openFile(target.dataset.fileOpen || '', { run: target.dataset.fileRun || (view.type === 'run' ? view.id : ''), room: view.type === 'room' ? view.id : '' });
+  }, true);
   void import('./chat-extras').then(module => module.wireChatExtras());
   // AI accounts (the phone menu's AI usage, the profile menu's AI provider, the setup list) open the classic accounts dialog.
   document.addEventListener('click', event => { if (!(event.target as Element).closest?.('[data-action="accounts"]')) return; event.stopPropagation(); void import('./accounts').then(module => module.accountsDialog()); }, true);

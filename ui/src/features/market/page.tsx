@@ -207,8 +207,8 @@ function AddOwn({ teams }: { teams: any[] }) {
   );
 }
 
-const Section = ({ title, count, hint, children }: { title: string; count?: number; hint?: React.ReactNode; children: React.ReactNode }) => (
-  <section className="mk-sec"><h3><span>{title}{count === undefined ? null : <> <span className="cnt">{count}</span></>}</span>{hint}</h3>{children}</section>
+const Section = ({ id, title, count, hint, children }: { id: string; title: string; count?: number; hint?: React.ReactNode; children: React.ReactNode }) => (
+  <section className="mk-sec" data-sec={id}><h3><span>{title}{count === undefined ? null : <> <span className="cnt">{count}</span></>}</span>{hint}</h3>{children}</section>
 );
 
 export function MarketPage() {
@@ -223,18 +223,18 @@ export function MarketPage() {
   return (
     <Stage {...head} meta={data.computer ? t`On ${data.computer}. Each of your computers has its own list.` : head.meta}>
       <div className="page mk">
-        <div className="mk-bar"><input type="search" className="mk-search" placeholder={t('Search skills, commands, apps and more')} aria-label={t('Search the market')} value={typed} autoComplete="off" onChange={event => set({ query: event.target.value })} /></div>
-        <div className="mk-filters"><div className="mk-seg" role="tablist" aria-label={t('Show')}>{KINDS().map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={kind === id} className={kind === id ? 'on' : ''} onClick={() => set({ kind: id })}>{label}</button>)}</div>
+        <div className="mk-bar"><input type="search" className="mk-search" data-mk-search placeholder={t('Search skills, commands, apps and more')} aria-label={t('Search the market')} value={typed} autoComplete="off" onChange={event => set({ query: event.target.value })} /></div>
+        <div className="mk-filters"><div className="mk-seg" role="tablist" aria-label={t('Show')}>{KINDS().map(([id, label]) => <button key={id} type="button" role="tab" data-action="mk-kind" data-kind={id} aria-selected={kind === id} className={kind === id ? 'on' : ''} onClick={() => set({ kind: id })}>{label}</button>)}</div>
           {kind ? <button type="button" className="mk-link" onClick={() => explain(kind)}>{WHAT()[kind]}</button> : null}</div>
         <div className="mk-secs">
-          {packsShown.length ? <Section title={t('Team packs')} hint={<span className="mk-sub">{t('Ready-made AI teams: agents, a playbook, skills and setup')}</span>}>
+          {packsShown.length ? <Section id="packs" title={t('Team packs')} hint={<span className="mk-sub">{t('Ready-made AI teams: agents, a playbook, skills and setup')}</span>}>
             <ul className="mk-grid">{packsShown.map((pack: any) => <Card key={pack.name} item={pack} about={t(pack.description)} open={openPack === pack.name} foot={<>
-              <div className="mk-foot-main"><button type="button" className="btn small" aria-expanded={openPack === pack.name} onClick={() => set({ pack: openPack === pack.name ? '' : pack.name })}>{openPack === pack.name ? t('Hide details') : t('See what is inside')}</button></div>
+              <div className="mk-foot-main"><button type="button" className="btn small" data-action="mk-pack" aria-expanded={openPack === pack.name} onClick={() => set({ pack: openPack === pack.name ? '' : pack.name })}>{openPack === pack.name ? t('Hide details') : t('See what is inside')}</button></div>
               <div className="mk-foot-side"><span className="mk-soon">{t('Coming soon')}</span></div></>} />)}</ul>
             {open ? <PackDetail pack={open} /> : null}
           </Section> : null}
-          {itemsShown.length ? <Section title={t('Installed')} count={items.length}><ul className="mk-grid">{itemsShown.map((item: any) => <Installed key={itemKey(item)} item={item} teams={teams} box={box} />)}</ul></Section> : null}
-          {picksShown.length ? <Section title={t('Get more')} count={picks.length} hint={<span className="mk-sub">{t('One click to add it')}</span>}><ul className="mk-grid">{picksShown.map((item: any) => <Pick key={item.name} item={item} teams={teams} />)}</ul></Section> : null}
+          {itemsShown.length ? <Section id="installed" title={t('Installed')} count={items.length}><ul className="mk-grid">{itemsShown.map((item: any) => <Installed key={itemKey(item)} item={item} teams={teams} box={box} />)}</ul></Section> : null}
+          {picksShown.length ? <Section id="get" title={t('Get more')} count={picks.length} hint={<span className="mk-sub">{t('One click to add it')}</span>}><ul className="mk-grid">{picksShown.map((item: any) => <Pick key={item.name} item={item} teams={teams} />)}</ul></Section> : null}
         </div>
         {packsShown.length || itemsShown.length || picksShown.length ? null : <p className="muted mk-none">{t('Nothing matches.')}</p>}
         <AddOwn teams={teams} />
