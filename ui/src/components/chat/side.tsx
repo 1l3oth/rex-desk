@@ -1,48 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { toolLine } from '../../../../public/chat-activity.js';
-import { t, locale } from '../../lib/i18n';
-import { hhmm, kilo, provider, uploadUrl, type ChatEvent, type Step } from '../../lib/chat';
+import { t } from '../../lib/i18n';
+import { hhmm, provider, type ChatEvent, type Step } from '../../lib/chat';
 import type { Agent, Run } from '../../lib/types';
-import { Avatar } from '../views';
-import { PinButton, PinnedList, useChatPins } from './pins';
-import { openFile, openImage } from './viewer';
+import { Av } from '../../classic/av';
+import { PinnedList, useChatPins } from './pins';
+import { SharedList, collectShared } from '../files/shared';
 
+export { collectShared };
 export type SideTab = 'about' | 'terminal' | 'shared' | 'pinned';
 const TAB_KEY = 'rex-chat-side-tab';
 export const savedTab = (): SideTab => { try { const value = localStorage.getItem(TAB_KEY); return value === 'terminal' || value === 'shared' || value === 'pinned' ? value : 'about'; } catch { return 'about'; } };
 
-// Shared pictures, files and links, found in what was said in this chat (the classic collectShared, without pins).
-const IMAGE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i, VIDEO = /\.(mp4|webm|mov)$/i;
-const URL_PATTERN = /\bhttps?:\/\/[^\s<>()"'`\]]+[^\s<>()"'`\].,;:!?]/g;
-const WINDOWS_PATH = /(?:^|[\s`'"(])([A-Za-z]:\\(?:[^\\/:*?"<>|\r\n`]+\\)*[^\\/:*?"<>|\r\n`\s]+\.[A-Za-z0-9]{1,6})(?=$|[\s`'").,;:])/g;
-const baseName = (file: string) => String(file).split(/[\\/]/).pop() || file;
-const isUpload = (file: string) => /[\\/]uploads[\\/][0-9a-f-]{36}[\\/]/i.test(file);
-const local = (url: string) => /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/(api|artifacts)\//.test(url);
-type Shared = { name: string; path?: string; url: string; at: string; from: string; video?: boolean; host?: string };
-export function collectShared(events: ChatEvent[], agentName: string) {
-  const media: Shared[] = [], files: Shared[] = [], links: Shared[] = [], seen = new Set<string>();
-  const add = (list: Shared[], key: string, item: Shared) => { if (seen.has(key)) return; seen.add(key); list.push(item); };
-  for (const event of events) {
-    if (!['human-message', 'app-message', 'message', 'agent-text'].includes(event.kind)) continue;
-    const text = String(event.text || event.message || ''), meta = { from: event.kind === 'human-message' || event.kind === 'app-message' ? t('You') : agentName, at: String(event.createdAt || '') };
-    const attached = /Attached files \(read them from these paths\):\n((?:- .+\n?)+)/.exec(text);
-    for (const line of attached ? attached[1].split('\n') : []) {
-      const file = line.replace(/^- /, '').trim(); if (!file) continue;
-      const item = { ...meta, name: baseName(file), path: file, url: isUpload(file) ? uploadUrl(file) : '' };
-      if ((IMAGE.test(file) || VIDEO.test(file)) && item.url) add(media, `m:${file}`, { ...item, video: VIDEO.test(file) });
-      add(files, `f:${file}`, item);
-    }
-    for (const match of text.matchAll(/!\[[^\]]*\]\((\/(?:artifacts|api\/uploads)\/[^)\s]+)\)/g)) add(media, `m:${match[1]}`, { ...meta, name: baseName(match[1].split('?')[0]), url: match[1], video: VIDEO.test(match[1].split('?')[0]) });
-    for (const match of text.matchAll(URL_PATTERN)) { const url = match[0]; if (local(url)) continue; let host = url; try { host = new URL(url).host; } catch { /* kept whole */ } add(links, `l:${url}`, { ...meta, name: url, url, host }); }
-    for (const match of (attached ? text.slice(0, attached.index) : text).matchAll(WINDOWS_PATH)) { const file = match[1]; add(files, `f:${file}`, { ...meta, name: baseName(file), path: file, url: isUpload(file) ? uploadUrl(file) : '' }); }
-  }
-  const newest = (left: Shared, right: Shared) => right.at.localeCompare(left.at);
-  return { media: media.sort(newest), files: files.sort(newest), links: links.sort(newest) };
-}
 
 const NOISE = /^(Shell cwd was reset to .*|\[This command modified .*)$/;
 const tone = (text: string) => /\b(fail(?:ed|s)?\s*[:=]?\s*0|0\s+fail(?:ed|ures?)?)\b/i.test(text) ? 'ok' : /(error|exception|denied|not found|exceeded|\bfail)/i.test(text) ? 'bad' : /(\bpass|\bok\b|done|success)/i.test(text) ? 'ok' : '';
-const when = (at: string) => at ? `${new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })} ${hhmm(at)}` : '';
 
 function Terminal({ shells }: { shells: Step[] }) {
   const [show, setShow] = useState<'all' | 'run' | 'bad'>('all');
@@ -74,42 +46,40 @@ function Terminal({ shells }: { shells: Step[] }) {
   );
 }
 
-function SharedView({ events, agentName, pinChat }: { events: ChatEvent[]; agentName: string; pinChat?: string | null }) {
+function SharedSection({ events, agentName, pinChat, pins, loadOlder }: { events: ChatEvent[]; agentName: string; pinChat?: string | null; pins: number; loadOlder?: (step: number) => Promise<boolean> }) {
   const shared = useMemo(() => collectShared(events, agentName), [events, agentName]);
-  const [tab, setTab] = useState<'media' | 'files' | 'links'>('media');
-  const counts = { media: shared.media.length, files: shared.files.length, links: shared.links.length };
+  const [part, setPart] = useState<'media' | 'files' | 'links' | 'pinned'>('media');
+  const count = { media: shared.media.length, files: shared.files.length, links: shared.links.length, pinned: pins };
+  const parts = [['media', t('Media')], ['files', t('Files')], ['links', t('Links')], ...(pinChat ? [['pinned', t('Pinned')]] : [])] as [typeof part, string][];
   return (
-    <>
-      <div className="seg side-filter" role="group" aria-label={t('Shared in this chat')}>
-        <button type="button" aria-pressed={tab === 'media'} onClick={() => setTab('media')}>{t('Media')} {counts.media || ''}</button>
-        <button type="button" aria-pressed={tab === 'files'} onClick={() => setTab('files')}>{t('Files')} {counts.files || ''}</button>
-        <button type="button" aria-pressed={tab === 'links'} onClick={() => setTab('links')}>{t('Links')} {counts.links || ''}</button>
+    <section className="aps-sec"><h3>{t('Media, files and links')}</h3>
+      <div className="pshared">
+        <div className="pseg">{parts.map(([key, label]) => <button key={key} type="button" className={`tab ${part === key ? 'on' : ''}`} onClick={() => setPart(key)}>{label}{count[key] ? <span className="tcount quiet">{count[key]}</span> : null}</button>)}</div>
+        <div className="shared">{part === 'pinned' && pinChat ? <PinnedList chat={pinChat} loadOlder={loadOlder} /> : <SharedList shared={shared} tab={part === 'pinned' ? 'media' : part} pinChat={pinChat} />}</div>
       </div>
-      {tab === 'media' ? (shared.media.length ? <div className="sh-grid">{shared.media.map(item => <span key={item.url} className="sh-cell"><button type="button" className="sh-thumb" title={`${item.name} · ${item.from} · ${when(item.at)}`} onClick={() => item.video ? void openFile(item.url) : openImage(item.url, shared.media.filter(entry => !entry.video).map(entry => ({ src: entry.url, alt: entry.name })))}>{item.video ? <video src={item.url} preload="metadata" muted /> : <img src={item.url} alt={item.name} loading="lazy" />}</button>{pinChat ? <PinButton chat={pinChat} kind="media" item={item} /> : null}</span>)}</div> : <p className="side-empty muted">{t('Pictures and videos shared in this chat show here.')}</p>)
-        : tab === 'files' ? (shared.files.length ? <ul className="sh-list">{shared.files.map(item => <li key={item.path || item.url}><span className="sh-kind" aria-hidden="true">{(item.name.split('.').pop() || '').slice(0, 4).toUpperCase()}</span><span className="sh-text"><b title={item.path || item.name}><button type="button" className="link-btn" onClick={() => void openFile(item.path || item.url)}>{item.name}</button></b><small>{item.from} · {when(item.at)}</small></span>{pinChat ? <PinButton chat={pinChat} kind="file" item={item} /> : null}</li>)}</ul> : <p className="side-empty muted">{t('Files shared in this chat show here.')}</p>)
-        : (shared.links.length ? <ul className="sh-list">{shared.links.map(item => <li key={item.url}><span className="sh-kind" aria-hidden="true">URL</span><span className="sh-text"><b><a href={item.url} target="_blank" rel="noopener noreferrer">{item.host}</a></b><small title={item.url}>{item.url}</small></span>{pinChat ? <PinButton chat={pinChat} kind="link" item={item} /> : null}</li>)}</ul> : <p className="side-empty muted">{t('Links shared in this chat show here.')}</p>)}
-    </>
+    </section>
   );
 }
 
-function About({ agent, run, name }: { agent?: Agent; run: Run; name: string }) {
-  const used = Number(run.contextUsed || 0), size = Number(run.contextWindow || 200000), share = Math.min(1, used / size);
+const TAB_ICON = {
+  profile: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20c1-3.6 3.8-5.5 7-5.5s6 1.9 7 5.5" /></>,
+  terminal: <><rect x="3" y="4.5" width="18" height="15" rx="2.5" /><path d="M7.5 10l3 2.5-3 2.5M13 15h4" /></>,
+};
+const working = (agent?: Agent) => ['replying', 'busy', 'working'].includes(String(agent?.status?.state || ''));
+
+function Profile({ agent, run, name }: { agent?: Agent; run: Run; name: string }) {
   return (
-    <div className="about">
-      <div className="about-head"><Avatar agent={agent || { name }} large /><div><h3>{agent?.name || name}</h3><p className="muted">{agent?.status?.label ? t(agent.status.label) : provider(run.provider)}</p></div></div>
-      {agent?.purpose ? <p>{agent.purpose}</p> : null}
-      <dl className="facts">
-        <dt>{t('AI')}</dt><dd>{provider(run.provider)}</dd>
-        {run.model || agent?.model ? <><dt>{t('Model')}</dt><dd>{run.model || agent?.model}</dd></> : null}
-        {agent?.device ? <><dt>{t('Computer')}</dt><dd>{agent.device}</dd></> : null}
-        <dt>{t('Context')}</dt>
-        <dd>
-          <span className="meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)} aria-label={t('Context')}><i style={{ width: `${Math.round(share * 100)}%` }} className={share > 0.7 ? 'full' : ''} /></span>
-          <small className="muted">{used ? t`${kilo(used)} of ${kilo(size)}` : t('Empty. It fills as you talk.')}</small>
-          {share > 0.7 ? <small className="warn-text">{t('Getting full. Type /clear to start fresh with a short summary.')}</small> : null}
-        </dd>
-      </dl>
-    </div>
+    <>
+      <header className="aps-head">
+        <Av name={agent?.name || name} agent={agent || null} size="sm" />
+        <div className="aps-who"><h2>{agent?.name || name}</h2><p><span className={`dot ${working(agent) ? 'working' : 'good'}`} />{agent?.status?.label ? t(agent.status.label) : ''}{agent && agent.kind !== 'main' && agent.projectSlug ? <> · <a href={`/?classic=1#/project/${encodeURIComponent(agent.projectSlug)}`}>{agent.projectSlug}</a></> : null}</p></div>
+      </header>
+      {agent?.purpose ? <p className="aps-about">{agent.purpose}</p> : null}
+      {agent && agent.kind !== 'main' ? <section className="aps-sec"><h3>{t('Setup')}</h3>
+        <div className="aps-row"><span>AI</span><div>{provider(agent.provider || run.provider || 'claude')}</div></div>
+        <div className="aps-row"><span>{t('Model')}</span><div>{agent.model || run.model || t('Default')}</div></div>
+      </section> : null}
+    </>
   );
 }
 
@@ -122,21 +92,24 @@ export function SidePanel({ tab, setTab, close, agent, run, name, events, shells
     document.addEventListener('keydown', escape);
     return () => document.removeEventListener('keydown', escape);
   }, [close]);
+  const current = tab === 'terminal' && shells.length ? 'terminal' : 'profile';
+  const tabs = [{ id: 'profile', label: t('Profile') }, ...(shells.length ? [{ id: 'terminal', label: t('Terminal'), count: shells.length }] : [])] as { id: 'profile' | 'terminal'; label: string; count?: number }[];
   return (
     <>
-    <button type="button" className="side-scrim" aria-label={t('Close')} tabIndex={-1} onClick={close} />
-    <aside className="chat-side" aria-label={t('Chat details')}>
-      <div className="side-top">
-        <div className="side-tabs" role="tablist">
-          {([['about', t('About'), 0], ['terminal', t('Terminal'), shells.length], ['shared', t('Shared'), 0]] as const).map(([key, label, count]) => <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => pick(key)}>{label}{count ? <span className="tcount">{count}</span> : null}</button>)}
-          {pinChat ? <button type="button" role="tab" data-pin-tab aria-selected={tab === 'pinned'} onClick={() => pick('pinned')}>{t('Pinned')}{pins.length ? <span className="tcount">{pins.length}</span> : <span className="tcount" hidden />}</button> : null}
+      <div className="side-head stabs" role="toolbar">
+        {tabs.map((item, index) => <Fragment key={item.id}>{index ? <span className="stab-sep" aria-hidden="true" /> : null}<button type="button" className={`stab${item.id === current ? ' on' : ''}`} title={item.label} aria-label={item.label} aria-pressed={item.id === current} onClick={() => pick(item.id === 'terminal' ? 'terminal' : 'about')}>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{TAB_ICON[item.id]}</svg>
+          {item.id === current ? <span className="stab-l">{item.label}</span> : null}{item.count ? <span className="stab-n">{item.count > 99 ? '99+' : item.count}</span> : null}
+        </button></Fragment>)}
+        <span className="spacer" />
+        <button type="button" className="side-x" aria-label={t('Close the side panel')} title={t('Close')} onClick={close}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></button>
+      </div>
+      {current === 'terminal' ? <div className="side-body"><Terminal shells={shells} /></div> : (
+        <div className="side-body aps">
+          <Profile agent={agent} run={run} name={name} />
+          <SharedSection events={events} agentName={name} pinChat={pinChat} pins={pins.length} loadOlder={loadOlder} />
         </div>
-        <button type="button" className="btn quiet icon" aria-label={t('Close')} title={t('Close')} onClick={close}>×</button>
-      </div>
-      <div className="side-body">
-        {tab === 'about' ? <About agent={agent} run={run} name={name} /> : tab === 'terminal' ? <Terminal shells={shells} /> : tab === 'pinned' && pinChat ? <PinnedList chat={pinChat} loadOlder={loadOlder} /> : <SharedView events={events} agentName={name} pinChat={pinChat} />}
-      </div>
-    </aside>
+      )}
     </>
   );
 }
