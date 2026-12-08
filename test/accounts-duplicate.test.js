@@ -1,3 +1,4 @@
+import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync, symlinkSync } from 'node:fs';
@@ -130,7 +131,7 @@ test('the automatic switch remembers which account a folder was on when its stat
 });
 
 test('Sign in again starts the same visible sign-in as on master: never a sign-out, never a hidden sign-in', () => {
-  const page = readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8');
+  const page = source('chat.js');
   const flow = page.slice(page.indexOf("const login = event.target.closest('[data-acct-login]')"), page.indexOf("back.addEventListener('keydown'"));
   assert.ok(flow.length > 500);
   assert.ok(!flow.includes('/agents/signout'), 'nothing is signed out');

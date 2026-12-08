@@ -1,3 +1,4 @@
+import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { noteItems, whyUnreachable } from '../public/chat-update.js';
@@ -20,7 +21,7 @@ test('an update press that cannot reach the server shows the reason the server g
 
 test('the update card has a state for an install antivirus blocked, with a button to the installer folder', async () => {
   const { readFileSync } = await import('node:fs');
-  const code = readFileSync(new URL('../public/chat-update.js', import.meta.url), 'utf8'), chat = readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8');
+  const code = readFileSync(new URL('../public/chat-update.js', import.meta.url), 'utf8'), chat = source('chat.js');
   assert.match(code, /did not install/); assert.match(code, /data-action="update-reveal"/); assert.match(code, /api\('\/update\/reveal'/);
   assert.match(chat, /'update-reveal'\) await revealInstaller\(api\)/);
 });

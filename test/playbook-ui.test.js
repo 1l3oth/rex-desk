@@ -1,3 +1,4 @@
+import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -5,7 +6,7 @@ import { useLanguage } from '../public/i18n.js';
 import { renderTrack, playbookView } from '../public/chat-playbook.js';
 
 useLanguage('en', {});
-const read = file => readFileSync(new URL(`../public/${file}`, import.meta.url), 'utf8');
+const read = file => source(file);
 const esc = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const track = { steps: [
   { id: 'plan', name: 'Plan', owner: 'agent', doneWhen: 'the plan is agreed' },

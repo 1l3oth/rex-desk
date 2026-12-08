@@ -1,3 +1,4 @@
+import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -286,7 +287,7 @@ test('a new message clears the guard stop, so the chat no longer shows Stopped (
     await desk.say(run.id, 'try again');
     await waitFor(() => prompts.length === 2 && store.get('run', run.id).state === 'finished', 'the next turn');
     assert.equal(store.get('run', run.id).stuckStopped, undefined);
-    const chat = readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8');
+    const chat = source('chat.js');
     assert.match(chat, /const guardStopped = run => Boolean\(run\?\.stuckStopped\) && FINISHED\.includes\(run\.state\)/, 'Stopped only while the guard stop is on');
     assert.match(chat, /const stateLabel = run => guardStopped\(run\) \? t\('Stopped'\)/, 'a run chat reads Stopped');
     assert.match(chat, /: personal \? \(guardStopped\(run\) \? `<span class="chip warn">\$\{t\('Stopped'\)\}<\/span>` : ''\)/, "an agent's own chat shows the amber Stopped chip, and no chip otherwise");
@@ -294,7 +295,7 @@ test('a new message clears the guard stop, so the chat no longer shows Stopped (
 });
 
 test('a guard stop reads Stopped in the profile, the sidebar and the phone chat list too, never Asleep beside it (L117 review)', () => {
-  const chat = readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8');
+  const chat = source('chat.js');
   assert.match(chat, /const agentStopped = agent => Boolean\(agent\?\.runId\) && guardStopped\(/);
   assert.match(chat, /const agentDot = \(state, agent\) => agentStopped\(agent\) \? 'warn'/, 'amber dot in the lists');
   assert.match(chat, /if \(agentStopped\(agent\)\) return \[t\('Stopped'\), where\]/, 'the sidebar line');
@@ -304,7 +305,7 @@ test('a guard stop reads Stopped in the profile, the sidebar and the phone chat 
 });
 
 test('a More sheet closes before its item opens, a guard stop wins over the sleep moon, and only personal chats fold buttons when narrow (L117 review 2)', () => {
-  const chat = readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8'), css = readFileSync(new URL('../public/glass.css', import.meta.url), 'utf8');
+  const chat = source('chat.js'), css = readFileSync(new URL('../public/glass.css', import.meta.url), 'utf8');
   assert.match(chat, /const back = event\.target\.closest\?\.\('\.dialog-back\.m-more-sheet'\); if \(!back\) return;[\s\S]{0,200}back\.remove\(\);\n\}, true\);/, 'the sheet closes from a capture listener of its own');
   assert.doesNotMatch(chat, /back\.addEventListener\('click', inner =>/, 'no sheet listener the item handlers would starve');
   assert.match(chat, /const mood = stopped \? 'is-stopped' :/, 'stopped wins over idle in the list');

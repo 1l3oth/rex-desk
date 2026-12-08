@@ -1,3 +1,4 @@
+import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -19,7 +20,7 @@ test('an Account picked on one agent does not show on another agent, either way 
 });
 
 test('every per-agent and per-task picker shows its own saved value, and Assign to and Tell this room are kept per task', () => {
-  const read = file => readFileSync(new URL(`../public/${file}`, import.meta.url), 'utf8');
+  const read = file => source(file);
   const files = { 'chat.js': ['pp-profile'], 'chat-agents.js': ['sp-profile', 'newagent-project'], 'chat-rooms.js': ['lt-status', 'lt-priority', 'lt-assignee', 'lt-project', 'lt-block-add', 'assign-agent', 'assign-room'] };
   for (const [file, ids] of Object.entries(files)) {
     const text = read(file);

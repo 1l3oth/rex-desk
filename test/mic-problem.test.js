@@ -1,3 +1,4 @@
+import { source } from './ui-source.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -50,7 +51,7 @@ test('the Mac message, its button and the real-reason line are in Khmer', () => 
 });
 
 test('every mic failure toast carries its Mac button, and the desktop shell opens only the Microphone settings page', () => {
-  const composer = readFileSync(new URL('../public/chat-composer.js', import.meta.url), 'utf8');
+  const composer = source('chat-composer.js');
   assert.equal((composer.match(/toast\(micProblem\(/g) || []).length, (composer.match(/toast\(micProblem\(([\w.]+)\), true, micAction\(\1\)\)/g) || []).length);
   const shell = readFileSync(new URL('../desktop/src-tauri/src/main.rs', import.meta.url), 'utf8');
   assert.match(shell, /url\.as_str\(\)\.starts_with\("x-apple\.systempreferences:com\.apple\.preference\.security"\)/);

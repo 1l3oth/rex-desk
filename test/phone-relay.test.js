@@ -1,3 +1,4 @@
+import { source } from './ui-source.js';
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -151,7 +152,7 @@ test('a failed relay connect says why: not signed in, plan, server unreachable, 
   const signedOut = fakeDesk(1), gone = fakeSocket(), other = new PhoneRelay(signedOut.desk, { socket: () => gone });
   other.setEnabled(true); gone.emit('open'); gone.emit('close', { code: 4003 });
   assert.equal(other.view().state, 'signed-out'); assert.equal(other.view().problem.reason, 'signed-out');
-  const page = readFileSync(new URL('../public/chat-devices.js', import.meta.url), 'utf8');
+  const page = source('chat-devices.js');
   assert.match(page, /web\.rexdesk\.app/); assert.doesNotMatch(page, /app\.rexdesk\.dev/);
   assert.match(page, /problem\?\.reason === 'unreachable'/, 'the status line shows the reason');
 });

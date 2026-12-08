@@ -1,3 +1,4 @@
+import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -72,7 +73,7 @@ test('the Manager switch on the agent card marks and unmarks a manager', async (
     await call(`/api/specialists/${helper.id}/manager`, { on: false });
     assert.equal(app.desk.store.get('specialist', helper.id).manager, false);
   } finally { await close(); }
-  const card = readFileSync(new URL('../public/chat-agents.js', import.meta.url), 'utf8');
+  const card = source('chat-agents.js');
   assert.match(card, /data-spec-manager/);
   assert.match(card, /\/manager`, \{ method: 'POST', data: \{ on \} \}/);
   const lanes = readFileSync(new URL('../public/chat-lanes.js', import.meta.url), 'utf8');

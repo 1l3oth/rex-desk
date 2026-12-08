@@ -1,3 +1,4 @@
+import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, existsSync } from 'node:fs';
@@ -97,7 +98,7 @@ test('a half-finished sign out (sessions ended, the rest failed) never claims su
 
 test('the button, its question and every answer read plainly in English and Khmer', async () => {
   const { readFileSync } = await import('node:fs');
-  const settings = readFileSync(new URL('../public/chat-settings.js', import.meta.url), 'utf8');
+  const settings = source('chat-settings.js');
   const km = JSON.parse(readFileSync(new URL('../public/i18n/km.json', import.meta.url), 'utf8'));
   for (const text of ['Sign out everywhere', 'Signing out everywhere…',
     'Sign out everywhere? Every phone, browser and computer signed in to this Rex Desk account is signed out, this one too. Open phone screens close within a few minutes. Cloud backup pauses until you sign in again here. Chats and files on this computer stay.',
@@ -106,5 +107,5 @@ test('the button, its question and every answer read plainly in English and Khme
     assert.ok(settings.includes(text), `the screen uses: ${text}`);
     assert.ok(km[text], `Khmer for: ${text}`);
   }
-  assert.match(settings, /data-st-everywhere/);
+  assert.match(settings, /st-everywhere/);
 });

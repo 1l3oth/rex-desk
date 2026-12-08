@@ -1,3 +1,4 @@
+import { source as uiSource } from './ui-source.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
@@ -6,7 +7,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { Voice, voiceThreads } from '../src/voice.js';
 
 test('when the free on-computer voice is not set up, the mic offers to set it up here (no silent wait, no "go to Settings" dead end)', () => {
-  const composer = readFileSync(new URL('../public/chat-composer.js', import.meta.url), 'utf8');
+  const composer = uiSource('chat-composer.js');
   assert.match(composer, /async function offerInstallVoice\(ctx\)/);
   assert.match(composer, /ctx\.api\('\/voice\/install', \{ method: 'POST' \}\)/, 'the mic starts the install itself');
   assert.match(composer, /if \(\/not installed\|\\binstall\\b\/i\.test\(error\.message\) && await offerInstallVoice\(ctx\)\) return;/, 'a not-installed error offers the free setup before anything else');
@@ -16,12 +17,12 @@ test('when the free on-computer voice is not set up, the mic offers to set it up
 });
 
 test('Voice mode with no way to turn speech into words offers the free setup too, and Settings, Voice and control has the install at the top', () => {
-  const composer = readFileSync(new URL('../public/chat-composer.js', import.meta.url), 'utf8');
+  const composer = uiSource('chat-composer.js');
   const turn = composer.slice(composer.indexOf('export async function voiceTurn('), composer.indexOf('export function endDictation('));
   assert.match(turn, /const missing = \/no voice engine\|not installed\|install\/i\.test\(error\.message\);/);
   assert.match(turn, /if \(missing && await offerInstallVoice\(ctx\)\) return;/, 'Voice mode offers the install like the mic');
   assert.doesNotMatch(composer, /add an OpenRouter key \(or install the voice model\) in Settings/, 'the old message that pointed at a place with no install is gone');
-  const settings = readFileSync(new URL('../public/chat-settings.js', import.meta.url), 'utf8');
+  const settings = uiSource('chat-settings.js');
   const voice = settings.slice(settings.indexOf('voice: () =>'), settings.indexOf('schedule: () =>'));
   assert.ok(voice.indexOf('${voiceRow()}') > 0 && voice.indexOf('${voiceRow()}') < voice.indexOf('st-adv-top'), 'the install row sits above Advanced');
   assert.match(settings, /data-st-voice-install/);
@@ -29,7 +30,7 @@ test('Voice mode with no way to turn speech into words offers the free setup too
 });
 
 test('the Voice dialog says plainly that browser dictation sends voice to the browser maker, and the chosen engine is used in the app', () => {
-  const composer = readFileSync(new URL('../public/chat-composer.js', import.meta.url), 'utf8');
+  const composer = uiSource('chat-composer.js');
   // In a browser the audio goes to the browser's own speech service, not the picked engine, so the dialog must say so.
   assert.match(composer, /browserSpeech !== 'no' \? `<p class="muted small">/, 'the note shows only when browser speech is actually in use');
   assert.match(composer, /sends your voice to the browser maker/, 'the dialog names where browser audio goes');
@@ -68,7 +69,7 @@ test('the on-computer voice engine is pinned to half the logical CPUs, so it nev
 });
 
 test('the final pass only re-hears the uncommitted tail, not the whole recording, so a long dictation finishes in a few seconds', () => {
-  const composer = readFileSync(new URL('../public/chat-composer.js', import.meta.url), 'utf8');
+  const composer = uiSource('chat-composer.js');
   const voiceLive = readFileSync(new URL('../public/voice-live.js', import.meta.url), 'utf8');
   assert.match(composer, /recording\.liveKept = kept; recording\.liveFrom = from;/, 'each committed cut advances the live cursor on the recording');
   assert.match(composer, /import \{ LIVE_EVERY_MS, livePieces, finalPass, finalChunks, voicedSeconds, looksTruncated, pickFinal, joinWindows, withinBudget, WINDOWED_FINAL_BUDGET_MS, needsWarm \} from '\/voice-live\.js';/, 'the composer uses the shared cut, final-pass and truncation logic');
@@ -85,7 +86,7 @@ test('the final pass only re-hears the uncommitted tail, not the whole recording
 });
 
 test('the whole-recording final is heard in short windows, and a still-truncated final errors without saving partial text', () => {
-  const composer = readFileSync(new URL('../public/chat-composer.js', import.meta.url), 'utf8');
+  const composer = uiSource('chat-composer.js');
   const voiceLive = readFileSync(new URL('../public/voice-live.js', import.meta.url), 'utf8');
   assert.match(voiceLive, /export function finalChunks\(recording/, 'the shared windowing for the final pass');
   assert.match(voiceLive, /export function looksTruncated\(text, voicedSeconds\)/, 'a shared check for a suspiciously short answer, judged against voiced speech time');
@@ -123,12 +124,12 @@ test('the whole-recording final is heard in short windows, and a still-truncated
 test('microphone errors keep their real name', async () => {
   const source = readFileSync(new URL('../public/recorder.js', import.meta.url), 'utf8');
   for (const name of ['NotAllowedError', 'NotFoundError', 'NotReadableError']) assert.match(source, new RegExp(`name === '${name}'`));
-  const composer = readFileSync(new URL('../public/chat-composer.js', import.meta.url), 'utf8');
+  const composer = uiSource('chat-composer.js');
   assert.doesNotMatch(composer, /catch \{[^}]*could not use the microphone/);
 });
 
 test('the voice guide has the same steps in English, Khmer and Korean, and recordings stay on this computer unless an online engine was chosen', () => {
-  const composer = readFileSync(new URL('../public/chat-composer.js', import.meta.url), 'utf8');
+  const composer = uiSource('chat-composer.js');
   const guide = /VOICE_GUIDE = \{([\s\S]*?)\n\};/.exec(composer)[1];
   for (const language of ["en", "km", "ko"]) assert.ok(guide.includes(`  ${language}: [`), language);
   assert.doesNotMatch(composer, /<select data-v-language/);
@@ -138,7 +139,7 @@ test('the voice guide has the same steps in English, Khmer and Korean, and recor
 });
 
 function liveHarness() {
-  const composer = readFileSync(new URL('../public/chat-composer.js', import.meta.url), 'utf8');
+  const composer = uiSource('chat-composer.js');
   const block = start => { const at = composer.indexOf(start); return composer.slice(at, composer.indexOf(start.startsWith('const') ? '\n' : '\n}', at) + (start.startsWith('const') ? 0 : 2)); };
   const code = ['let liveNow = null, liveTyping = null, listening = null, micStarts = 0; const micButton = () => null, hold = {}, t = text => text;', ...['function liveStart', 'function liveWatch', 'function liveEdit', 'function liveShow', 'function liveWaiting', 'export function endDictation'].map(block)].join('\n').replace('export function', 'function');
   const box = { value: '', getAttribute: () => '', setAttribute() {}, classList: { toggle() {} }, focus() {}, dispatchEvent() {} }; let key = 'a';
@@ -180,7 +181,7 @@ test('live words follow the exact place the person typed, even when the typed wo
 });
 
 test('a Voice mode turn sends only into the chat it started in, and a cancelled one sends nothing', () => {
-  const composer = readFileSync(new URL('../public/chat-composer.js', import.meta.url), 'utf8');
+  const composer = uiSource('chat-composer.js');
   assert.match(composer, /if \(!said \|\| !alive\(\)\) \{ onState\('idle'\); return; \}/, 'browser Voice mode drops words after a chat switch');
   assert.ok(composer.indexOf('const turnOf = voiceTurns') < composer.indexOf('await browserTurn(ctx, onState, alive)'), 'the chat is taken before the mic opens');
   assert.match(composer, /if \(!alive\(\)\) \{ stream\.getTracks\(\)\.forEach\(track => track\.stop\(\)\); return 'cancelled'; \}/);
@@ -200,9 +201,9 @@ test('Send ends a dictation, so its later words never bring the sent message bac
   liveShow(ctx, live, 'fix the login button'); liveShow(ctx, live, 'fix the login button', { final: true });
   assert.equal(box.value, '', 'the box stays empty after Send'); assert.equal(ctx.ui.drafts.has('a'), false, 'no draft is made again');
   assert.equal(stopped, 1, 'the mic stops'); assert.equal(listening(), null);
-  const chat = readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8'), at = chat.indexOf('endDictation();');
+  const chat = uiSource('chat.js'), at = chat.indexOf('endDictation();');
   assert.ok(at > chat.indexOf('async function send()') && at < chat.indexOf("box.value = ''; box.style.height = ''"), 'send() ends the dictation before clearing the box');
-  const composer = readFileSync(new URL('../public/chat-composer.js', import.meta.url), 'utf8');
+  const composer = uiSource('chat-composer.js');
   assert.match(composer, /const turn = \{ voiceTurn: true, stop:/, 'browser Voice mode is marked like the desktop one');
   assert.match(composer, /export function endDictation\(\) \{\n {2}micStarts\+\+;/);
   assert.equal(composer.match(/if \(start !== micStarts\)/g)?.length, 6, 'every mic start (browser dictation, mic button, held Space twice, and the live stream for the mic button and held Space) checks for a Send while it opened');
@@ -211,7 +212,7 @@ test('Send ends a dictation, so its later words never bring the sent message bac
 });
 
 test('desktop live words are heard in short pieces cut at a quiet moment, so they keep coming however long the person talks', async () => {
-  const composer = readFileSync(new URL('../public/chat-composer.js', import.meta.url), 'utf8');
+  const composer = uiSource('chat-composer.js');
   const { livePieces } = await import('../public/voice-live.js');
   const per = 4096 / 48000, chunks = seconds => Array.from({ length: Math.round(seconds / per) }, () => 0);
   const need = Math.max(2, Math.ceil(0.5 / per)); // a sustained pause is about half a second of chunks below the floor

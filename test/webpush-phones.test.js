@@ -1,3 +1,4 @@
+import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createECDH } from 'node:crypto';
@@ -141,7 +142,7 @@ test('offline or a failing delete: the phone still stops listening, signs out, a
 
 test('every sign-out on a phone goes through signOutPhone first', async () => {
   const { readFile } = await import('node:fs/promises');
-  const chat = await readFile(new URL('../public/chat.js', import.meta.url), 'utf8'), settings = await readFile(new URL('../public/chat-settings.js', import.meta.url), 'utf8');
+  const chat = source('chat.js'), settings = source('chat-settings.js');
   assert.match(chat, /profile-logout[^\n]*await signOutPhone\(api\); await api\('\/auth\/logout'/);
   assert.match(chat, /await signOutPhone\(null\)[^\n]*location\.href = '\/signin'/, 'an ended sign-in too');
   assert.match(settings, /data-st-signout[^\n]*await signOutPhone\(api\); await api\('\/auth\/logout'/);

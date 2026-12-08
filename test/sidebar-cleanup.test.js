@@ -1,8 +1,9 @@
+import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const read = name => readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8');
+const read = name => source(name);
 
 test('a sidebar redraw keeps an open profile menu, its focus, and draws what changed once it closes (L122)', () => {
   const chat = read('chat.js');
@@ -102,7 +103,7 @@ test('a search or state filter shows matching agents inside folded teams, and cl
   }
   assert.doesNotMatch(html({ agentFilter: '' }), /Writer/, 'cleared: folded again');
   assert.deepEqual([...saved], ['team-site', 'team-none'], 'the saved folds are untouched');
-  const sidebar = readFileSync(new URL('../public/chat-sidebar.js', import.meta.url), 'utf8');
+  const sidebar = source('chat-sidebar.js');
   assert.match(sidebar, /if \(was !== filtering\(ctx\.ui\)\) \{ ctx\.ui\.filterFocused = true; ctx\.renderAll\(\); \}/, 'the first letter typed draws the list again');
-  assert.match(readFileSync(new URL('../public/chat.js', import.meta.url), 'utf8'), /collapsed\.has\(key\) && !\(key === 'agents' && agentFiltering\(ui\)\)/);
+  assert.match(source('chat.js'), /collapsed\.has\(key\) && !\(key === 'agents' && agentFiltering\(ui\)\)/);
 });

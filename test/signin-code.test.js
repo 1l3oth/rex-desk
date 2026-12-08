@@ -1,3 +1,4 @@
+import { source as uiSource } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -144,7 +145,7 @@ test('a code turned down while the sign-in still runs, a sign-in that comes back
 
 test('the first-run screen sends the code, cancels on the server, and looks at the accounts anew when an AI is picked', () => {
   const read = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-  const screen = read('public/chat-firstrun.js'), server = read('src/server.js'), km = JSON.parse(read('public/i18n/km.json'));
+  const screen = uiSource('chat-firstrun.js'), server = read('src/server.js'), km = JSON.parse(read('public/i18n/km.json'));
   assert.match(screen, /data-fr-codeform/);
   assert.match(screen, /api\('\/agents\/login\/code', \{ method: 'POST', data: \{ provider: fr\.ai, code \} \}\)/);
   assert.match(screen, /api\('\/agents\/login\/cancel', \{ method: 'POST', data: \{ provider: fr\.ai \} \}\)/);
@@ -178,7 +179,7 @@ test('a pasted local address is never sent: the field comes back at once for the
 
 test('after a reload the first-run screen finds the running sign-in and goes back to its waiting screen, never starting one', () => {
   const read = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-  const screen = read('public/chat-firstrun.js'), tour = read('public/chat-tour.js'), km = JSON.parse(read('public/i18n/km.json'));
+  const screen = uiSource('chat-firstrun.js'), tour = uiSource('chat-tour.js'), km = JSON.parse(read('public/i18n/km.json'));
   const resume = screen.slice(screen.indexOf('export async function firstRunResume'), screen.indexOf('function cancel('));
   assert.match(resume, /ctx\.api\(`\/agents\/login\?provider=\$\{item\.id\}`\)/, 'asks the server with GET');
   assert.match(resume, /\['installing', 'signing-in'\]\.includes\(job\.state\)/, 'only a sign-in still waiting');
