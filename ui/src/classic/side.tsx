@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { connectorsPanel } from './connectors';
-import { live } from './live';
+import { AgentBot } from '../components/chat/agent-bot';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
@@ -174,8 +173,6 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
     ...(shells.length ? [{ id: 'terminal', label: t('Terminal'), count: shells.length, group: 'code' }] : [])];
   const closeButton = <button type="button" className="side-x" onClick={close} aria-label={t('Close the side panel')} title={t('Close')}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></button>;
 
-  live.ui.chatTab = tab;
-  const body = tab === 'connectors' ? connectorsPanel(agent) : '';
   const crew = tab === 'team' ? <Crew tasks={<TeamTasks agent={agent} tasks={team.tasks} />} taskCount={team.tasks.length} subs={<SubAgents subs={subs} live={() => working} onJump={jumpToSub} />} subCount={subs.length}
     empty={<SideEmpty icon={<TeamIcon />}>{t`No team work yet. When ${agent.name} hands work to another agent or runs a sub-agent, it shows here.`}</SideEmpty>} /> : null;
 
@@ -225,7 +222,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
           </header>
           {profile}
         </div>
-      ) : tab === 'worktrees' ? <WorktreeSide list={trees} /> : tab === 'terminal' ? <Terminal entries={shells} /> : tab === 'team' ? crew : <span className="md-in" dangerouslySetInnerHTML={{ __html: body }} />}
+      ) : tab === 'worktrees' ? <WorktreeSide list={trees} /> : tab === 'terminal' ? <Terminal entries={shells} /> : tab === 'team' ? crew : <AgentBot agent={agent} />}
     </div>
   );
 }
