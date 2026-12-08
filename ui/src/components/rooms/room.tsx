@@ -133,7 +133,7 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
         <div className="ravcol" title={agent ? t`${message.from.label}'s card` : undefined}>{face}</div>
         <div className="bubble">
           <div className="who rwho"><strong className={`nc${nameHash(message.from.label)}`}>{message.from.label}</strong>{telegram ? <span className="rtg-tag">{t('Telegram')}</span> : null}<span>{hhmm(message.at)}</span>
-            {agent ? <><SpeakButton text={message.text} /><button type="button" className="copy-reply rreply" title={t('Copy')} aria-label={t('Copy this message')} onClick={event => { void navigator.clipboard?.writeText(message.text); const button = event.currentTarget; button.classList.add('done'); setTimeout(() => button.classList.remove('done'), 1200); }} dangerouslySetInnerHTML={{ __html: COPY_ICON }} /></> : null}
+            {agent ? <><SpeakButton text={message.text} /><button type="button" className="copy-reply rreply" data-copy-reply title={t('Copy')} aria-label={t('Copy this message')} dangerouslySetInnerHTML={{ __html: COPY_ICON }} /></> : null}
             <button type="button" className="rreply" onClick={() => { pick(message); document.getElementById('draft')?.focus(); }} title={t`Reply to ${message.from.label}`} aria-label={t`Reply to ${message.from.label}`}>{REPLY_ICON}{t('Reply')}</button>
           </div>
           {quote(message)}<div className="md" dangerouslySetInnerHTML={{ __html: html }} />

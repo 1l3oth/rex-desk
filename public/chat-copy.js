@@ -39,7 +39,8 @@ function list(node, depth) {
     return [`${'  '.repeat(depth)}${node.nodeName === 'OL' ? `${number}.` : '-'} ${text}`, ...nested].join('\n');
   }).join('\n');
 }
-export const plainText = md => (md ? inline(md).trim() : '');
+// The React chat wraps a reply in span.md-in (it fades in): read inside it, or a nested list loses its indent.
+export const plainText = md => (md ? inline(md.querySelector(':scope > .md-in') || md).trim() : '');
 
 let shown = null;
 function copied(button) {

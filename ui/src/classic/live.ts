@@ -2,6 +2,7 @@
 // The classic app's shared helpers that are not a page of their own: notifications (the bell's list, pop-ups and sounds)
 // and agent groups (New group, a group's menu, Move to group on a right click or long press). They are the classic
 // modules, given a ctx that reads the desk from React's cache and opens pages through the React router.
+import { wireCopy } from '../../../public/chat-copy.js';
 import { esc } from '../../../public/html.js';
 import { avatarHtml } from '../../../public/chat-rooms.js';
 import { noticesAction, watchNotices } from '../../../public/chat-notices.js';
@@ -53,6 +54,7 @@ export function wireLive() {
   queryClient.getQueryCache().subscribe(event => { if (event.query.queryKey[0] === 'state' && event.type === 'updated') seen(); });
   seen();
   initGroups(live);
+  wireCopy(live.toast);
   void import('./chat-extras').then(module => module.wireChatExtras());
   // AI accounts (the phone menu's AI usage, the profile menu's AI provider, the setup list) open the classic accounts dialog.
   document.addEventListener('click', event => { if (!(event.target as Element).closest?.('[data-action="accounts"]')) return; event.stopPropagation(); void import('./accounts').then(module => module.accountsDialog()); }, true);

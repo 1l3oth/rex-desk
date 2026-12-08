@@ -40,8 +40,9 @@ const UNSEND_ICON = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden
 const COPY = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.5 10.5h-.5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h6.5a1 1 0 0 1 1 1v.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
 const MIC = '<svg class="vmic" viewBox="0 0 16 16" width="12" height="12" role="img"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
 const initials = (name: string) => String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase() || '?';
-function CopyButton({ text }: { text: string }) {
-  return <button type="button" className="copy-reply" title={t('Copy')} aria-label={t('Copy this message')} onClick={event => { void navigator.clipboard?.writeText(text); const button = event.currentTarget; button.classList.add('done'); setTimeout(() => button.classList.remove('done'), 1200); }} dangerouslySetInnerHTML={{ __html: COPY }} />;
+// The classic copy icon (public/chat-copy.js): its click is wired once for the page and copies the reply as plain text, then says Copied.
+function CopyButton(_props: { text: string }) {
+  return <button type="button" className="copy-reply" data-copy-reply title={t('Copy')} aria-label={t('Copy this message')} dangerouslySetInnerHTML={{ __html: COPY }} />;
 }
 
 export function Bubble({ mine = false, name, time, html, voice = false, children, onUnsend, eventId, text }: { mine?: boolean; name: string; avatar?: string; time?: string; html?: string; voice?: boolean; children?: React.ReactNode; onUnsend?: () => void; eventId?: string; text?: string }) {
