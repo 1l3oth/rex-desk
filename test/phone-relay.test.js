@@ -3,7 +3,6 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { PhoneRelay, relayProblem } from '../src/phone-relay.js';
 import { relayFrame, readRelayFrame, RELAY_OP } from '../src/phone-relay-frame.js';
 

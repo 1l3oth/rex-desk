@@ -1,7 +1,7 @@
 import { source as uiSource } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { devSkipSetup } from '../src/dev-setup.js';

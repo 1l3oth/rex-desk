@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { source } from './ui-source.js';
-import { readFileSync } from 'node:fs';
 
 const read = file => source(file);
 

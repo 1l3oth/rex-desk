@@ -1,7 +1,6 @@
 import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { useLanguage } from '../public/i18n.js';
 import { renderTrack, playbookView } from '../public/chat-playbook.js';
 

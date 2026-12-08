@@ -3,7 +3,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
-import { readFileSync } from 'node:fs';
 import { AgentProfiles, canonical } from '../src/agents.js';
 import { signInDone } from '../public/chat-card.js';
 

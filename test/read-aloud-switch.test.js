@@ -71,9 +71,8 @@ test('Reply out loud is one switch for the whole app: on in one chat reads new r
 });
 
 test('the read-aloud switch, its message and the island all use the one app-wide value', async () => {
-  const { readFileSync } = await import('node:fs');
   const read = file => source(file);
-  const chat = read('chat.js'), km = JSON.parse(read('i18n/km.json'));
+  const km = JSON.parse(read('i18n/km.json'));
   assert.match(read('chat-voice'), /if \(!ready\) \{ heard\.delete\(chatKey\); return; \}/, 'reading starts after the open chat\'s messages are in');
   assert.match(read('chat-voice'), /Replies from all your agents are read aloud, with the name for chats you are not looking at./);
   assert.ok(km['Replies from all your agents are read aloud, with the name for chats you are not looking at.']);
