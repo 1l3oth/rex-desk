@@ -1,5 +1,4 @@
 import { esc } from './html.js';
-// Markdown for chat messages. The text is escaped first, so nothing in a message can become markup; only what is built here is.
 const LINK = 'target="_blank" rel="noopener noreferrer"';
 const CODE = '\u0000';
 const FILE_PATH = /^(?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|\/)?(?:[\w@.()+-]+[\\/])*[\w@()+-][\w@.()+-]*\.[A-Za-z][A-Za-z0-9]{0,7}(?::\d+(?:-\d+|:\d+)?|#L\d+(?:-L?\d+)?)?$/;
@@ -17,7 +16,6 @@ function inline(text, mentions = [], tasks = {}) {
   html = html.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
   html = html.replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?!\*)/g, '$1<em>$2</em>').replace(/(^|[^_\w])_([^_\s][^_\n]*?)_(?![_\w])/g, '$1<em>$2</em>');
   html = html.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
-  // Highlighted wherever the mention sits (in bold, after a bracket) and when a full stop or colon follows it.
   for (const name of mentions) html = html.replace(new RegExp(`(^|[^\\p{L}\\p{N}_@])@${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])`, 'giu'), `$1<span class="mention">@${esc(name)}</span>`);
   html = html.replace(/(^|[\s(])#(\d{2,})(?![\w])/g, (match, before, number) => (tasks[number] ? `${before}<span class="taskref" title="${esc(tasks[number])}">#${number} ${esc(tasks[number])}</span>` : match));
   return html.replace(new RegExp(`${CODE}(\\d+)${CODE}`, 'g'), (_, index) => { const code = codes[Number(index)]; return isFile(code) ? `<code class="md-file" data-file-open="${code}" role="button" tabindex="0" title="Open in the file window">${code}</code>` : `<code>${code}</code>`; });

@@ -7,14 +7,12 @@ const ownerName = owner => {
   if (key === 'reviewer') return t`Reviewer`;
   return String(owner || '');
 };
-// The editor shows a role in words; typing those words (or the plain role word) saves the role again, never the shown text.
 const ownerKey = value => {
   const text = String(value || '').trim(), low = text.toLowerCase();
   for (const role of ['you', 'agent', 'reviewer']) if (low === role || text === ownerName(role)) return role;
   return text || 'agent';
 };
 
-// Default tracks (src/memory.js PLAYBOOK_TRACKS) are saved in English and shown translated; typed text stays as typed.
 const defaultText = () => ({
   'Plan': t`Plan`, 'Do': t`Do`, 'Check': t`Check`, 'Your OK': t`Your OK`, 'Done': t`Done`, 'Find cause': t`Find cause`,
   'Build': t`Build`, 'Review': t`Review`, 'Ship': t`Ship`, 'Draft': t`Draft`, 'Deliver': t`Deliver`,
@@ -39,12 +37,10 @@ function ownerAvatar(owner, esc) {
   return `<span class="pbt-av${you ? ' you' : ''}" title="${esc(name)}" aria-label="${esc(name)}">${esc(initial)}</span>`;
 }
 
-// playbook: { steps:[{id,name,owner,doneWhen}] }. state: { stepId, round, activity } for the task shown (all optional).
 export function renderTrack(playbook, state = {}, esc = value => value) {
   const steps = (playbook && playbook.steps) || [];
   const index = state.stepId ? steps.findIndex(step => step.id === state.stepId) : -1;
   const known = index >= 0;
-  // No dots are drawn for an unknown step (an empty row reads as "nowhere"); only "Working" shows, nothing highlighted.
   const draw = known || state.definition;
   const row = draw ? steps.map((step, i) => {
     const phase = !known ? 'todo' : i < index ? 'done' : i === index ? 'current' : 'todo';
@@ -100,7 +96,6 @@ export function taskTrack(ctx, task, part = 'all') {
   return part === 'steps' && !track ? '' : `<section class="tp-sec tp-track">${body}</section>`;
 }
 
-// Center the current step by scrolling only the step row: scrollIntoView would also move the page.
 export function centerTrack(root = document) {
   for (const track of root.querySelectorAll('.pbt .pbt-step.current')) {
     const steps = track.closest('.pbt-steps');
@@ -139,7 +134,6 @@ export function playbooksStage(ctx) {
 export function playbookView(ctx, slug, playbook, rulesHtml = '') {
   const esc = ctx.esc, ui = ctx.ui, editing = ui.pbEdit === slug;
   const steps = (playbook && playbook.steps) || [];
-  // A default track is stored in English and translated; once the person saves their own steps, names show as typed.
   const translate = (playbook && playbook.source) ? playbook.source === 'default' : true;
   const tr = value => translate ? stepText(value) : String(value || '');
   const hint = seenHint() ? '' : `<p class="pbp-hint">${esc(t`This is your project's playbook. Each dot is a step.`)} <button type="button" class="pbp-hint-x" data-pb-act="hint-ok" aria-label="${t`Dismiss`}">${t`Got it`}</button></p>`;
@@ -165,7 +159,6 @@ export function playbookView(ctx, slug, playbook, rulesHtml = '') {
   </div>`;
 }
 
-// Save sends the whole list to PUT /api/playbook; each step's hidden signal is kept so editing text never changes tracking.
 function editor(ctx, slug, draft, translate = true) {
   const esc = ctx.esc, tr = value => translate ? stepText(value) : String(value || '');
   const row = (step, i) => `<li class="pbe-row" data-i="${i}">
@@ -199,7 +192,6 @@ function readDraft(ctx) {
   return [...list.querySelectorAll('.pbe-row')].map((rowEl, i) => {
     const base = (ctx.ui.pbDraft || [])[Number(rowEl.dataset.i)] || {};
     const value = name => rowEl.querySelector(`[data-pb-field="${name}"]`)?.value ?? '';
-    // A default name or line left as shown keeps its saved English, so it stays translatable; typed text is saved as typed.
     const kept = (name, saved) => { const typed = value(name); return saved && typed === stepText(saved) ? saved : typed; };
     return { ...base, name: kept('name', base.name), owner: ownerKey(value('owner')), doneWhen: kept('doneWhen', base.doneWhen) };
   });

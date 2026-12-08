@@ -17,7 +17,6 @@ import { AVATARS } from '/avatars.js';
 import { taskTrack } from '/chat-playbook.js';
 import { tasksView, viewSwitch, chipsHtml, lanesHtml, treeHtml, piecesHtml, lineBoxHtml, laneMove } from '/chat-lanes.js';
 const hashOf = text => [...String(text)].reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 7) % 8;
-// An agent made on another computer has no picture yet, so it gets one from its id and never shows as letters.
 const pictures = new Map();
 const spread = text => [...String(text)].reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 7);
 export function agentPicture(agent) {
@@ -161,7 +160,6 @@ function roomSideHtml(ctx, room) {
     { id: 'terminal', label: t('Terminal'), group: 'code' }] });
   return `${tabs}${tab === 'info' ? roomInfoHtml(ctx, room) : tab === 'worktrees' ? worktreeSideHtml(ctx, trees) : tab === 'team' ? subagentsPanel(subs, ctx, { live: item => room.members.some(member => member.name === item.who && ['busy', 'replying', 'waiting'].includes(member.state)) }) : tab === 'terminal' ? roomTerminalHtml(ctx, room) : activityHtml(ctx, room)}`;
 }
-// Local AI, as in a personal chat: it runs as Claude Code with a model on this computer (a "local:" model id).
 const AIS = [...aiChoices().map(item => ({ value: item.id, label: item.label, hint: item.hint })), { value: 'local', label: t('Local AI'), hint: t('A model on this computer: free and private, no account needed') }];
 const isLocalId = id => String(id || '').startsWith('local:');
 const agentAi = agent => (aiId(agent.provider) === 'claude' && isLocalId(agent.model) ? 'local' : aiId(agent.provider));
@@ -378,7 +376,6 @@ export function initRoomInfo(ctx) {
     const [, field, id] = match, agent = id === 'main' ? ctx.ui.snap.mainAgent : (ctx.ui.snap.specialists || []).find(item => item.id === id); if (!agent) return;
     const value = event.target.value, local = value === 'local', was = agentAi(agent);
     if (field === 'provider' && was === value) return;
-    // Local AI is Claude Code with the first model on this computer; leaving it for Claude Code goes back to the default model.
     const firstLocal = (ctx.ui.snap.choices?.providers?.claude || ctx.ui.snap.choices || {}).models?.find(model => isLocalId(model.id) && !model.disabled)?.id;
     if (field === 'provider' && local && !firstLocal) { delete ctx.ui.picks?.[`ra-provider-${id}`]; fillAgentsPop(ctx); ctx.toast(t('Open Settings, Local AI, and press Set up: it installs Ollama and a starter model.'), true); return; }
     if (field === 'provider' && aiId(agent.provider) !== (local ? 'claude' : value) && !await confirmAiSwitch(agent.name, local ? 'claude' : value)) { delete ctx.ui.picks?.[`ra-provider-${id}`]; fillAgentsPop(ctx); return; }

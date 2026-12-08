@@ -123,7 +123,6 @@ export function initGroups(ctx) {
   const cancel = () => { if (hold) { clearTimeout(hold); hold = null; } };
   document.addEventListener('pointerup', cancel); document.addEventListener('pointercancel', cancel);
   document.addEventListener('pointermove', event => { if (hold && (Math.abs(event.movementX) > 6 || Math.abs(event.movementY) > 6)) cancel(); });
-  // The tap that ended a long press does not also open the chat.
   document.addEventListener('click', event => { if (held && (agentRow(event.target) || roomRow(event.target))) { held = false; event.preventDefault(); event.stopPropagation(); } }, true);
   document.addEventListener('click', event => {
     const more = event.target.closest?.('[data-action="group-menu"]'), add = event.target.closest?.('[data-action="group-new"]');

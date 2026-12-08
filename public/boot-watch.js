@@ -1,12 +1,9 @@
 // Loaded as a file: the page CSP (script-src 'self') blocks inline scripts.
-// The logo is drawn here, not loaded: these screens show when the server is down.
 (() => {
-  // Runs before the page loads its words, and while the server is away, so the texts are inline in both languages.
   let km = false; try { km = (localStorage.getItem('rex-lang') || (navigator.language || '').slice(0, 2)) === 'km'; } catch { km = /^km/i.test(navigator.language || ''); }
   const L = (english, khmer) => (km ? khmer : english);
   const MARK = '<svg class="boot-mark" viewBox="0 0 64 64" width="44" height="44" aria-hidden="true"><defs><linearGradient id="rex-mark-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a97ff"/><stop offset="1" stop-color="#3a72e8"/></linearGradient></defs><rect x="2" y="2" width="60" height="60" rx="14" fill="url(#rex-mark-g)"/><g fill="#fff"><rect x="16" y="16" width="14" height="14" rx="3"/><rect x="34" y="16" width="14" height="14" rx="3"/><rect x="16" y="34" width="14" height="14" rx="3"/><rect x="34" y="34" width="14" height="14" rx="3" opacity=".47"/></g></svg>';
   let reason = '';
-  // Failed page scripts retry twice (1 s, 3 s) under a new address so a slow first answer is not cached as a failure.
   const RETRY_AFTER = [1000, 3000];
   let retrying = 0;
   function retryScript(el) {
@@ -23,13 +20,11 @@
   }
   addEventListener('error', event => { if (event.target?.tagName === 'SCRIPT' && event.target.src && retryScript(event.target)) return; reason ||= event.message ? `${event.message}${event.filename ? ` in ${event.filename.replace(location.origin, '')}${event.lineno ? `:${event.lineno}` : ''}` : ''}` : (event.target?.src ? `Could not load ${event.target.src.replace(location.origin, '')}` : ''); }, true);
   const showFailed = () => {
-    // The page script started (chat.js marks the screen) and is only waiting for a slow first answer: that is not a broken page.
     const boot = document.querySelector('#app > .boot'); if (!boot || boot.querySelector('h2') || boot.dataset.started) return;
     if (retrying) { setTimeout(showFailed, 500); return; }
     boot.classList.add('boot-msg'); boot.innerHTML = MARK + '<h2>' + L('Rex Desk could not open', 'Rex Desk មិនអាចបើកបានទេ') + '</h2><p class="boot-why"></p><p>' + L('A page file may be mid-edit, or the server may be updating.', 'ឯកសារទំព័រប្រហែលជាកំពុងត្រូវបានកែ ឬម៉ាស៊ីនមេកំពុងធ្វើបច្ចុប្បន្នភាព។') + '</p><div class="boot-actions"><button type="button" class="btn primary">' + L('Reload now', 'ផ្ទុកឡើងវិញឥឡូវនេះ') + '</button><span class="boot-count"></span></div>';
     boot.querySelector('.boot-why').textContent = reason || L('The page script did not start.', 'ស្គ្រីបទំព័រមិនបានចាប់ផ្ដើមទេ។');
     boot.querySelector('button').onclick = () => location.reload();
-    // Reload only when it can help; reloading into a stopped server leaves an error page that never retries.
     const count = boot.querySelector('.boot-count'), why = boot.querySelector('.boot-why');
     let left = 10;
     const gone = () => document.querySelector('#app > .boot') !== boot || boot.dataset.started;
@@ -41,9 +36,7 @@
       count.textContent = L('Checking…', 'កំពុងពិនិត្យ…');
       const state = await deskState();
       if (gone()) return;
-      // A retry may have been planned while the server was being asked: never reload over it.
       if (retrying) { left = 0; return waitRetry(); }
-      // Signed out: a reload is sent on to the sign-in page by the relay.
       if (state !== 'down') location.reload();
       else { why.textContent = L('The Rex Desk server is not running. The desktop app starts it again by itself; in a browser, run Start-RexDesk.ps1.', 'ម៉ាស៊ីនមេ Rex Desk មិនកំពុងដំណើរការទេ។ កម្មវិធីលើកុំព្យូទ័របើកវាម្ដងទៀតដោយខ្លួនឯង។ ក្នុងកម្មវិធីរុករក សូមដំណើរការ Start-RexDesk.ps1។'); left = 5; setTimeout(tick, 1000); }
     };
@@ -52,9 +45,8 @@
   setTimeout(showFailed, 8000);
   const stageTimer = setInterval(async () => {
     const label = document.querySelector('#app > .boot:not(.boot-failed) span'); if (!label) { clearInterval(stageTimer); return; }
-    try { const boot = await (await fetch('/api/boot', { cache: 'no-store' })).json(); if (boot.stage) label.textContent = `${boot.stage}…`; } catch { /* the server is still starting */ }
+    try { const boot = await (await fetch('/api/boot', { cache: 'no-store' })).json(); if (boot.stage) label.textContent = `${boot.stage}…`; } catch { }
   }, 800);
-  // Do not follow the relay's sign-in redirect: it fails like a stopped server and kept signed-out phones on "server stopped".
   async function deskState() {
     try {
       const reply = await fetch('/api/auth', { cache: 'no-store', redirect: 'manual' });
@@ -63,17 +55,14 @@
     } catch { return 'down'; }
   }
   let misses = 0, cover = null;
-  // Over every window of the app, but under the strip that keeps an iPhone's clock readable (chat.css, 94).
   const showCover = (kind, html) => {
     if (cover?.dataset.kind === kind) return;
     if (!cover) { cover = document.createElement('div'); cover.className = 'boot boot-msg'; cover.style.zIndex = '93'; document.body.append(cover); }
     cover.dataset.kind = kind; cover.innerHTML = MARK + html;
   };
   setInterval(async () => {
-    // The first load failed (server restarting for an update): reload once it answers.
     if (document.querySelector('#app > .boot-failed[data-retrying]')) return;
     if (document.querySelector('#app > .boot-failed')) {
-      // At most 5 tries in a row, so a server that answers but cannot open the page does not reload it forever.
       let tries = 0; try { tries = Number(sessionStorage.getItem('rex-boot-retries')) || 0; } catch {}
       if (tries < 5 && await deskState() !== 'down') { try { sessionStorage.setItem('rex-boot-retries', String(tries + 1)); } catch {} location.reload(); }
       return;

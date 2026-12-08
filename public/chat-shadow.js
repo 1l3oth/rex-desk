@@ -1,7 +1,6 @@
 import { t } from './i18n.js';
 
 export const clonesOf = (snap, agentId) => (snap?.specialists || []).filter(item => item.shadowOf === agentId);
-// Only in an agent's own chat (Rex Agent and rooms cannot be cloned); never starts clones by itself.
 export function cloneSlash(snap, view, put) {
   if (view?.type !== 'run' || snap?.config?.shadowClone === false) return null;
   const run = (snap?.runs || []).find(item => item.id === view.id);

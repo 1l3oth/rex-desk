@@ -29,4 +29,4 @@ export function crewHtml({ taskBody, taskCount, subBody, subCount, empty, labels
 }
 
 export const savedSideTab = key => { try { return localStorage.getItem(`rex-side-tab-${key}`) || ''; } catch { return ''; } };
-export const saveSideTab = (key, tab) => { try { localStorage.setItem(`rex-side-tab-${key}`, String(tab || '')); } catch { /* private window */ } return tab; };
+export const saveSideTab = (key, tab) => { try { localStorage.setItem(`rex-side-tab-${key}`, String(tab || '')); } catch { } return tab; };

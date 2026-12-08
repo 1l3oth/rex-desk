@@ -34,13 +34,11 @@ function detail(ctx, helpers, entry) {
   const head = `<header class="ny-dhead"><button type="button" class="ny-back" data-ny-back aria-label="${t`Back to the list`}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>${entry.tg ? `<span class="av icon" aria-hidden="true">${TG_ICON}</span>` : entry.phone ? `<span class="av ny-device" aria-hidden="true">${DEVICE_ICON.phone}</span>` : avatarHtml(ctx, { name: who.name, agent: who.agent || null })}<div class="ny-dwho"><b>${esc(who.name)}</b><span>${esc([entry.sub, ago(entry.at)].filter(Boolean).join(' · '))}</span></div></header>`;
   const question = `<div class="ny-dq">${esc(entry.text)}</div>`;
   if (entry.phone) return `<div class="ny-detail">${head}<div class="ny-dcard">${phoneAskHtml(ctx, entry.phone)}</div></div>`;
-  // A Telegram message shows with a button that opens the agent's chat, where a reply goes back to Telegram.
   if (entry.tg) {
     const target = entry.tg.roomId ? `data-nyc-type="room" data-nyc-id="${esc(entry.tg.roomId)}"` : entry.tg.agentId === 'main' ? 'data-nyc-type="main" data-nyc-id=""' : `data-nyc-type="run" data-nyc-id="${esc(entry.tg.runId)}"`;
     return `<div class="ny-detail">${head}${question}<div class="ny-dact"><button type="button" class="btn primary" data-ny-open-chat ${target} data-tg="${esc(entry.tg.id)}">${t`Open chat`}</button></div></div>`;
   }
   if (entry.mcp) {
-    // A phone or another computer cannot finish the sign-in, so it gets the words and no button.
     const name = entry.mcp.label || entry.mcp.name, away = entry.mcp.elsewhere;
     const how = away ? `${t`Agents cannot use ${name} until you sign in again.`} ${t`Finish sign-in on the computer running Rex Desk.`}` : t`Agents cannot use ${name} until you sign in again. Rex Desk opens your browser and does the rest. Do this on the computer that runs Rex Desk.`;
     return `<div class="ny-detail">${head}${question}<p class="muted">${how}</p>${away ? '' : `<div class="ny-dact"><button class="btn primary" data-mcp-again="${esc(entry.mcp.name)}">${t`Sign in again`}</button></div>`}</div>`;
@@ -88,7 +86,6 @@ export function inboxStage(ctx, helpers) {
   let current = entries.find(entry => entry.item.id === ui.nySelected);
   if (!current) { current = entries[0]; ui.nyOpen = false; }
   ui.nySelected = current.item.id;
-  // A Telegram message is counted read as soon as it is the one on show, not only when picked, so it does not stay unread.
   if (current.tg && !current.tg.read) {
     ui.tgSeen ||= new Set();
     if (!ui.tgSeen.has(current.tg.id)) { ui.tgSeen.add(current.tg.id); ctx.api('/telegram/inbox/read', { method: 'POST', data: { id: current.tg.id } }).then(() => ctx.refresh?.()).catch(() => {}); }
@@ -100,7 +97,6 @@ export function inboxStage(ctx, helpers) {
   }
   const seg = `<div class="kg-switch ny-seg" role="radiogroup" aria-label="${t`Group by`}">${GROUPS().map(([value, label]) => `<button type="button" role="radio" aria-checked="${group === value}" class="${group === value ? 'on' : ''}" data-ny-group="${value}">${esc(label)}</button>`).join('')}</div>`;
   const list = [...sections].map(([label, rows]) => `${label ? `<h3 class="ny-sec">${esc(label)}<span>${rows.length}</span></h3>` : ''}${rows.join('')}`).join('');
-  // A pane with pictures or videos stays as it is while the same question shows them, so a playing video is not restarted.
   const pictures = (current.item.request?.pictures || []).map(picture => picture.url).filter(Boolean);
   const keep = pictures.length ? ` data-keep="${esc(`${current.item.id}:${pictures.join(',')}`)}"` : '';
   return { title: t('Needs you'), meta: t`${count} waiting`, top: true, actions: seg, feedClass: 'ny-feed',

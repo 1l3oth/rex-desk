@@ -1,6 +1,5 @@
 import { t } from './i18n.js';
 const LATER = 'rex-desk-update-later', SHOWN = 4;
-// A card refresh (every few seconds) must not take the installer folder path away while the person reads it.
 let revealFailed = null, lastFailed = null;
 export const revealNote = version => revealFailed?.version === version ? revealFailed.text : '';
 const laterChoice = () => { try { return JSON.parse(localStorage.getItem(LATER) || '{}'); } catch { return {}; } };
@@ -15,7 +14,6 @@ export function noteItems(text) {
 
 export function showUpdateCard(update) {
   let card = document.getElementById('update-card');
-  // A split pane is the same app in an iframe (?embed=1): the card shows once, in the main window, never in each pane.
   if (document.documentElement.classList.contains('embed')) { card?.remove(); return; }
   const failed = !update?.downloading && update?.installFailed?.version ? update.installFailed : null;
   const loading = !failed && !update?.ready && update?.downloading, blocked = !failed && !update?.ready && !loading && update?.problem && update?.available?.version;
@@ -53,12 +51,10 @@ function failedText(failed) {
   return failed.reason || '';
 }
 
-// The Mac and Linux helpers write these fixed reasons in English; shown in the person's language, any other as written.
 const helperReason = text => ({ 'Rex Desk cannot write in the folder it is in.': t('Rex Desk cannot write in the folder it is in.'), 'The new version could not replace the old one.': t('The new version could not replace the old one.'), 'The downloaded update could not be unpacked or moved into place.': t('The downloaded update could not be unpacked or moved into place.'), 'The new AppImage could not replace the old one.': t('The new AppImage could not replace the old one.') })[text] || text;
 const manualHint = failed => !failed?.manual ? '' : failed.helper === 'mac' ? t('Download the disk image, open it, and drag Rex Desk into Applications.') : t('Download the new AppImage and use it in place of the old one.');
 export const MOVE_APP = 'Rex Desk is running from the disk image or a temporary copy, so it cannot update itself. Move Rex Desk into your Applications folder, open it from there, then update.';
 const who = names => names.length === 1 ? names[0] : names.length === 2 ? t`${names[0]} and ${names[1]}` : t`${names[0]}, ${names[1]} and ${names.length - 2} more`;
-// Only this part redraws, so an expanded list of changes stays open.
 function renderFoot(card, update) {
   const foot = card.querySelector('.uc-foot'), error = card.querySelector('.uc-error');
   if (card.dataset.failed === 'true' && update.installFailed) {
@@ -126,12 +122,11 @@ export function updateLater() {
   card.remove();
 }
 
-// When the server did not answer (a restart can hold it up), ask again for a few seconds and show the reason it gives.
 export async function whyUnreachable(api, failure, { tries = 4, pause = 2500 } = {}) {
   if (failure?.message !== t('Cannot reach your computer. Trying again.') && failure?.message !== t('Your computer answered too slowly. Trying again.')) return failure?.message || '';
   for (let index = 0; index < tries; index++) {
     await new Promise(resolve => setTimeout(resolve, pause));
-    try { const state = await api('/state', { timeout: 5000 }); return state?.update?.problem || t('Rex Desk was busy for a moment. Press Update now again.'); } catch { /* still not answering */ }
+    try { const state = await api('/state', { timeout: 5000 }); return state?.update?.problem || t('Rex Desk was busy for a moment. Press Update now again.'); } catch { }
   }
   return t('Rex Desk is not answering. The drive may be full, or the old Rex Desk is still closing. Close Rex Desk, open it again, then press Update now.');
 }
@@ -139,7 +134,6 @@ export async function whyUnreachable(api, failure, { tries = 4, pause = 2500 } =
 export async function revealInstaller(api) {
   const error = document.querySelector('#update-card .uc-error');
   const hint = document.querySelector('#update-card .uc-hint');
-  // Mac and Linux: the disk image or AppImage opens in the browser to download; the hint under the buttons says what to do.
   if (lastFailed?.helper && /^https:\/\//.test(lastFailed.manual || '')) { window.open(lastFailed.manual, '_blank', 'noopener'); return; }
   try {
     const shown = await api('/update/reveal', { method: 'POST' });

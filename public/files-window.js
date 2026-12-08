@@ -1,6 +1,5 @@
 import { t } from './i18n.js';
 import { esc } from './html.js';
-// The file window in a window of its own: the files it was given arrive in the address (#{"paths":[…],"active":…}).
 import { standaloneFiles } from '/chat-files.js';
 
 async function api(path, { method = 'GET', data } = {}) {

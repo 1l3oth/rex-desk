@@ -18,7 +18,6 @@ const EFFORT_HINT = { low: t('Fast, light thinking'), medium: t('Balanced'), hig
 const MODE_HINT = { bypassPermissions: t('Runs tools without asking'), manual: t('Asks you for each tool, in the chat'), auto: t('A checker decides what is safe'), plan: t('Plans only, runs nothing'), acceptEdits: t('Edits files freely, asks for the rest') };
 const DEFAULT_MODE = 'auto';
 
-// A chat on a local model shows "Local AI" but its message goes out as Claude Code.
 const LOCAL = 'local';
 const isLocalId = id => String(id || '').startsWith('local:');
 function providerOf(ctx, run) {
@@ -31,25 +30,20 @@ function choicesFor(ctx, provider) {
   if (provider !== LOCAL && provider !== 'claude') return all.providers?.[provider] || all;
   const claude = all.providers?.claude || all, local = provider === LOCAL;
   const models = claude.models.filter(item => isLocalId(item.id) === local);
-  // A local model in light mode gets only Rex Desk's own tools: no effort levels or permission modes, so no pickers.
   const own = local ? { efforts: [], modes: ctx.ui.snap?.config?.localLight === false ? claude.modes : [] } : {};
   return { ...claude, ...own, models: models.length || !local ? models : [{ id: '', label: t('No models yet'), hint: t('Open Settings, Local AI, and press Set up: it installs Ollama and a starter model.'), disabled: true }] };
 }
-// A Codex model lists its own effort levels (one has Max, another stops at Extra high).
 const effortsOf = (choices, model) => { const own = choices.models.find(item => item.id === model)?.efforts; return Array.isArray(own) ? choices.efforts.filter(id => own.includes(id)).concat(own.filter(id => !choices.efforts.includes(id))) : choices.efforts; };
 const sentProvider = provider => (provider === LOCAL ? 'claude' : provider);
 export function currentOptions(ctx) {
   const { ui } = ctx, run = ui.view.type === 'main' ? ctx.mainRun() : ui.view.type === 'run' ? ctx.runById(ui.view.id) : null, provider = providerOf(ctx, run), choices = choicesFor(ctx, provider);
   const configured = ui.snap?.config?.models?.[sentProvider(provider)], mine = settledPick(ctx, run);
-  // A chat switched to another AI starts on that AI's defaults: the old model, effort and mode never carry over.
   const own = run && sentProvider(provider) === (run.provider || ui.snap?.config?.provider || 'claude') ? run : null;
-  // Only a model on the current list is shown and sent; anything else falls back to the first (recommended) one.
   const ids = choices.models.filter(item => !item.disabled).map(item => item.id), model = [mine.model, own?.model, configured].find(value => value && ids.includes(value)) || ids[0] || '';
   const modeIds = choices.modes.map(item => item.id), wanted = ui.snap?.config?.defaultMode || DEFAULT_MODE, mode = [mine.permissionMode, own?.permissionMode, wanted].find(value => value && modeIds.includes(value)) || (modeIds.includes('manual') ? 'manual' : modeIds[0]);
   const efforts = effortsOf(choices, model), effort = [mine.effort, own?.effort, 'medium'].find(value => value && efforts.includes(value)) || efforts[0];
   return { provider, model, effort, permissionMode: mode };
 }
-// A pick sent from this device shows only until the chat has it, so a change from the phone or another computer shows here too.
 const SENT_PICK_MS = 120000;
 function settledPick(ctx, run) {
   const key = ctx.draftKey(), mine = ctx.ui.composerPick?.[key]; if (!mine) return {};
@@ -66,22 +60,17 @@ export function pickSent(ctx, key, run) {
 }
 export function pickedOptions(ctx) {
   const read = id => document.getElementById(id)?.value || '';
-  // In an existing chat the model goes out only when picked there: sending the shown default pinned the chat to it for good.
   const run = ctx.ui.view.type === 'main' ? ctx.mainRun() : ctx.ui.view.type === 'run' ? ctx.runById(ctx.ui.view.id) : null, shown = read('opt-model');
   const key = ctx.draftKey(), model = !run || ctx.ui.modelPick?.[key] === shown || ctx.ui.providerPick?.[key] || isLocalId(shown) ? shown : '';
   return { provider: sentProvider(read('opt-provider')) || undefined, model: model || undefined, effort: read('opt-effort') || undefined, permissionMode: read('opt-mode') || undefined };
 }
 
-// Pickers use the chat's own pick, never a page-wide one: a global pick made Gemini show in every chat.
 function optionPickers(ctx) {
   const now = currentOptions(ctx), choices = choicesFor(ctx, now.provider);
-  // A picker the AI has no choices for is left out; its empty spot stays so switching back can restore it.
   const select = (id, label, items, value) => !items.length ? `<span data-pick="${id}" hidden></span>` : pickerHtml(ctx, { id, label, compact: true, value, remember: false, items: items.map(item => ({ value: item.id, label: item.label, hint: item.hint, disabled: item.disabled })) });
-  // Each AI's modes in its own words, never Claude's names on another AI.
   const modes = choices.modes.map(item => ({ ...item, label: t(item.label), hint: item.hint ? t(item.hint) : MODE_HINT[item.id] }));
   return `${select('opt-provider', 'AI', [{ id: 'claude', label: t('Claude Code'), hint: t('Your Claude plan') }, { id: 'codex', label: t('Codex'), hint: t('Your ChatGPT plan') }, { id: 'gemini', label: t('Gemini'), hint: t('Your Google account, through Antigravity') }, { id: 'openrouter', label: t('OpenRouter'), hint: t('Your OpenRouter key, any model it offers') }, { id: LOCAL, label: t('Local AI'), hint: t('A model on this computer: free and private, no account needed') }], now.provider)}${select('opt-model', t('Model'), choices.models, now.model)}${select('opt-effort', t('Effort'), effortsOf(choices, now.model).map(id => ({ id, label: EFFORT_LABEL[id] || id, hint: EFFORT_HINT[id] })), now.effort)}${select('opt-mode', t('Mode'), modes, now.permissionMode)}`;
 }
-// The message box is not redrawn on chat updates (typed text would be lost), so only the pickers redraw.
 function redrawOptionPickers(ctx) {
   const ids = ['opt-provider', 'opt-model', 'opt-effort', 'opt-mode'];
   const fresh = document.createElement('div'); fresh.innerHTML = optionPickers(ctx);
@@ -132,11 +121,9 @@ function contextRing(ctx, working) {
   const used = Number(run?.contextUsed || 0), window = Number(run?.contextWindow || 200000), share = Math.min(1, used / window), round = 2 * Math.PI * 7;
   const kilo = value => value >= 1000000 ? `${(value / 1000000).toFixed(1)}M` : value >= 1000 ? `${Math.round(value / 1000)}k` : String(value);
   const title = run ? (used ? t`Context: ${kilo(used)} of ${kilo(window)} (${Math.round(share * 100)}%). Click for details.${share > 0.7 ? ' Getting full: /clear starts fresh with a summary.' : ''}` : t('Context: empty. It fills as you talk. Click for details.')) : t('Context shows in a chat with one agent.');
-  // Tokens, not a share: on a 1M window 20% is already 200k, which the share hides.
   const pct = used ? `<span class="ring-pct">${kilo(used)}</span>` : '';
   return `<button type="button" class="ring ctx ${share > 0.85 ? 'full' : share > 0.6 ? 'mid' : ''} ${working ? 'busy' : ''}" data-action="ctx-detail" title="${ctx.esc(title)}" aria-label="${ctx.esc(title)}"><svg viewBox="0 0 18 18" width="18" height="18"><circle cx="9" cy="9" r="7" class="ring-bg"/><circle cx="9" cy="9" r="7" class="ring-fill" stroke-dasharray="${(share * round).toFixed(2)} ${round.toFixed(2)}" transform="rotate(-90 9 9)"/></svg>${pct}</button><div id="ctx-panel" class="ctx-panel" hidden></div>`;
 }
-// No per-part split (system, tools, messages): the engine reports only totals.
 export function contextDetailHtml(ctx) {
   const { ui, esc } = ctx, view = ui.view, run = view.type === 'main' ? ctx.mainRun() : view.type === 'run' ? ctx.runById(view.id) : null;
   if (!run) return `<div class="ctxd"><p class="muted small">${t`Open a chat with one agent to see its context.`}</p></div>`;
@@ -165,7 +152,6 @@ export function contextDetailHtml(ctx) {
   </div>`;
 }
 
-// A hint, not a card: it never hands off by itself.
 function handoffHintHtml(run, ctx) {
   if (!run || !['show', 'late'].includes(run.handoffHint)) return '';
   return `<div class="handoff-hint" role="status"><span class="hh-text">${ctx.esc(t('This chat is getting long.'))}</span><button type="button" class="hh-btn" data-hint="fresh" title="${ctx.esc(t('Start a fresh chat with a handoff'))}">${ctx.esc(t('Start fresh'))}</button><button type="button" class="hh-btn quiet" data-hint="later">${ctx.esc(t('Not now'))}</button></div>`;
@@ -214,7 +200,6 @@ function putCommand(ctx, name) { const box = document.getElementById('draft'); i
 function toolsAgent(ctx) {
   const { ui } = ctx, view = ui.view;
   if (view.type === 'main') return 'main';
-  // A room has many agents, so its / menu shows Rex Agent's list: every skill and command on this computer.
   if (view.type === 'room') return 'main';
   if (view.type === 'run') { const run = (ui.snap?.runs || []).find(item => item.id === view.id); return run?.specialistId || (run?.main ? 'main' : ''); }
   return '';
@@ -264,21 +249,16 @@ function menuItems(ctx, box) {
 
 // Browser speech does not work inside the desktop app, so dictation uses Rex Desk's own speech model.
 let listening = null, transcribing = false;
-// Counts Sends: a mic still opening when Send ended the dictation stops as soon as it opens and never starts.
 let micStarts = 0;
 const micButton = () => document.querySelector('[data-action="mic"]');
 const voiceLanguage = ctx => { try { return localStorage.getItem('jev-language') || ctx.ui.snap?.config?.control?.language || 'en'; } catch { return ctx.ui.snap?.config?.control?.language || 'en'; } };
-// Where browser recognition cannot be used (desktop app window, no network) Rex Desk's own engine records instead.
-// Text typed before or while speaking is never touched; when nothing was said it is put back.
 function liveStart(ctx) {
   const box = document.getElementById('draft'); if (!box) return null;
-  // start and length: the exact part of the box the dictation wrote (with its spaces). Only that part ever changes.
   const kept = box.value.replace(/\s+$/, '');
   const live = { key: ctx.draftKey(), placeholder: box.getAttribute('placeholder') || '', written: box.value, start: kept.length, length: box.value.length - kept.length, lead: box.value.length - kept.length, said: '', from: '' };
   liveWatch(ctx, live);
   return live;
 }
-// Each edit moves the dictated part by the range it touched, so typing the same words beside it is not mistaken for it.
 let liveNow = null, liveTyping = null;
 function liveWatch(ctx, live) {
   liveNow = { ctx, live };
@@ -294,10 +274,9 @@ function liveEdit(live, before, from, to, after, caret) {
   const at = Math.min(from, to, caret), added = caret - at, removed = added - (after.length - before.length), end = at + removed;
   if (!(at >= 0 && added >= 0 && removed >= 0 && end <= before.length && before.slice(0, at) === after.slice(0, at) && before.slice(end) === after.slice(caret))) return;
   const delta = after.length - before.length, stop = live.start + live.length;
-  // lead: the space the dictation put before its words; an edit touching only that space is typed before the words.
-  if (end <= live.start && (at < live.start || removed === 0)) live.start += delta; // before the words: they move along
+  if (end <= live.start && (at < live.start || removed === 0)) live.start += delta;
   else if (at >= live.start && end <= live.start + live.lead) { live.length = stop + delta - caret; live.start = caret; live.lead = 0; }
-  else if (at < stop) { live.start = end <= stop ? stop + delta : caret; live.length = 0; live.lead = 0; live.from = live.said; } // inside: kept as typed, newer words go after
+  else if (at < stop) { live.start = end <= stop ? stop + delta : caret; live.length = 0; live.lead = 0; live.from = live.said; }
   live.written = after;
 }
 function liveShow(ctx, live, text, { final = false } = {}) {
@@ -305,7 +284,6 @@ function liveShow(ctx, live, text, { final = false } = {}) {
   const box = document.getElementById('draft'), here = box && ctx.draftKey() === live.key;
   const current = here ? box.value : String(ctx.ui.drafts.get(live.key) ?? live.written);
   const words = String(text || '').trim();
-  // An edit before the dictated part moves it; after it, no change; inside it, the edit stays and newer words go after.
   if (current !== live.written) {
     const was = live.written; let same = 0, tail = 0;
     while (same < was.length && same < current.length && was[same] === current[same]) same++;
@@ -331,7 +309,6 @@ function liveWaiting(live, on, text) {
   const box = document.getElementById('draft'); if (!live || !box) return;
   box.setAttribute('placeholder', on ? (text || t('Listening…')) : live.placeholder); box.classList.toggle('listening', on);
 }
-// No live results from the on-computer engine: every LIVE_EVERY_MS only the part since the last finished piece is sent.
 function liveLocal(ctx, recording) {
   const live = liveStart(ctx); recording.live = live; if (!live) return;
   if (!live.written.trim()) liveWaiting(live, true);
@@ -343,7 +320,6 @@ function liveLocal(ctx, recording) {
       recording.notReady = false;
       return heard ? String(heard.text || '').trim() : null;
     } catch (error) {
-      // The model is still loading, or not installed: keep this piece for the next try and let the box say so.
       if (error.starting || /not installed|starting|\binstall\b/i.test(error.message || '')) recording.notReady = true;
       return null;
     }
@@ -366,21 +342,21 @@ function liveLocal(ctx, recording) {
 // The browser's microphone choice can be a muted virtual one (iVCam), so recognition gets the mic Rex Desk found working.
 function startOn(recognition, stream) {
   const track = stream?.getAudioTracks?.()[0];
-  if (track) { try { recognition.start(track); return; } catch { /* an older browser: its own microphone */ } }
+  if (track) { try { recognition.start(track); return; } catch { } }
   recognition.start();
 }
 async function browserDictate(ctx, { untilRelease = false } = {}) {
   if (browserSpeech === 'no') return false;
   let recognition; try { recognition = new Recognition(); } catch { browserSpeech = 'no'; return false; }
   const start = micStarts;
-  let stream = null; try { stream = await openMicrophone(); } catch { /* the browser asks for the microphone itself */ }
+  let stream = null; try { stream = await openMicrophone(); } catch { }
   const release = () => stream?.getTracks().forEach(track => track.stop());
-  if (start !== micStarts) { release(); return true; } // Send came while the mic opened
+  if (start !== micStarts) { release(); return true; }
   // Continuous: on its own recognition stops at the first breath.
   recognition.lang = SPEECH_LANG[voiceLanguage(ctx)] || 'en-US'; recognition.interimResults = true; recognition.continuous = true;
   let said = '', lastWords = 0; const live = liveStart(ctx);
   const watch = untilRelease ? 0 : setInterval(() => { if (said && performance.now() - lastWords > 2000) turn.stop(); }, 200);
-  const turn = { browser: true, live, stop: () => { clearInterval(watch); try { recognition.stop(); } catch { /* already over */ } } };
+  const turn = { browser: true, live, stop: () => { clearInterval(watch); try { recognition.stop(); } catch { } } };
   recognition.onresult = event => { said = [...event.results].map(result => result[0].transcript).join(' ').replace(/\s+/g, ' ').trim(); lastWords = performance.now(); liveShow(ctx, live, said); };
   recognition.onerror = event => { turn.failed = event.error; if (['network', 'not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported'].includes(event.error)) browserSpeech = 'no'; };
   recognition.onend = () => {
@@ -395,20 +371,17 @@ async function browserDictate(ctx, { untilRelease = false } = {}) {
   listening = turn; micButton()?.classList.add('rec');
   return true;
 }
-// The on-computer engine can still be loading after a restart: the recording is kept and re-sent until it is up.
 let warmed = null;
 export function warmVoice(ctx) {
   loadVoiceEngine(ctx);
   const language = voiceLanguage(ctx), now = Date.now(); if (!needsWarm(warmed, now, language)) return; warmed = { language, at: now };
-  try { localStorage.setItem('rex-voice-used', '1'); } catch { /* private window */ }
+  try { localStorage.setItem('rex-voice-used', '1'); } catch { }
   void fetch(`/api/voice/prepare?language=${language}`, { method: 'POST', headers: { 'x-rex-desk': '1' } }).catch(() => { warmed = null; });
 }
-// Cached so pressing the mic can choose the live stream without a round trip.
 let voiceEngine = '';
 export function loadVoiceEngine(ctx) { void ctx.api('/voice/engines').then(info => { voiceEngine = info?.engine || ''; }).catch(() => {}); }
 export function setVoiceEngine(engine) { voiceEngine = engine || ''; }
 const STARTING_TRIES = 12, STARTING_WAIT_MS = 5000;
-// alive: false once the turn is cancelled (Voice mode closed), so a retry for a still-starting engine stops there.
 async function hearWords(ctx, wav, { alive = () => true } = {}) {
   for (let attempt = 0; ; attempt++) {
     try { return await transcribe(wav, voiceLanguage(ctx)); }
@@ -421,10 +394,9 @@ async function hearWords(ctx, wav, { alive = () => true } = {}) {
   }
 }
 // The desktop webview has no browser speech: offer a connected online voice while the local model is missing or loading.
-// Nothing is sent online until this tap.
 async function onlineVoice(ctx) {
   let info; try { info = await ctx.api('/voice/engines'); } catch { return ''; }
-  if (info?.engine && info.engine !== 'local') return ''; // already on an online engine
+  if (info?.engine && info.engine !== 'local') return '';
   return info?.available?.gemini ? 'gemini' : info?.available?.elevenlabs ? 'elevenlabs' : '';
 }
 async function offerOnlineVoice(ctx, error, recording, live) {
@@ -447,7 +419,6 @@ Use ${name} instead? It turns speech into words online in a moment, and your voi
   finally { liveWaiting(live, false); }
   return true;
 }
-// The local voice needs a one-time download (about 1.9 GB), so the mic offers setup in place with progress, not a silent wait.
 let voiceWatch = null;
 function watchInstallVoice(ctx) {
   if (voiceWatch) return;
@@ -459,7 +430,7 @@ function watchInstallVoice(ctx) {
 }
 async function offerInstallVoice(ctx) {
   let info; try { info = await ctx.api('/voice/engines'); } catch { return false; }
-  if (info?.available?.local || info?.local?.supported === false) return false; // already set up, or not a platform it runs on
+  if (info?.available?.local || info?.local?.supported === false) return false;
   if (!info?.local?.installing) {
     const yes = await askConfirm(
       t`Set up voice on this computer?
@@ -475,16 +446,13 @@ Or use an online voice instead: add an OpenRouter key in Settings → AI.`,
   watchInstallVoice(ctx);
   return true;
 }
-// Truncated so the box is cleared and nothing partial is sent when the machine is too loaded.
 const tooBusy = () => Object.assign(new Error(t('This computer is too busy right now to turn all of your speech into words. Press the mic and try again in a moment.')), { truncated: true });
-// Capped at the time left before `deadline`, shared by the whole final pass; a stalled request surfaces tooBusy.
 async function hearWavWithin(ctx, wav, deadline) {
   const left = deadline - Date.now();
-  if (left <= 0) throw tooBusy(); // the shared budget is already spent
+  if (left <= 0) throw tooBusy();
   try { return String((await withinBudget(hearWords(ctx, wav), left, tooBusy)).text || '').trim(); }
   catch (error) { if (error.truncated || error.starting || /not installed|\binstall\b/i.test(error.message || '')) throw error; throw tooBusy(); }
 }
-// One request per window stays short enough under a loaded machine; any failed or empty window fails the whole final (tooBusy).
 async function hearInWindows(ctx, recording, deadline) {
   const windows = finalChunks(recording);
   if (windows.length <= 1) return hearWavWithin(ctx, recording.wav(), deadline);
@@ -493,7 +461,6 @@ async function hearInWindows(ctx, recording, deadline) {
   try { return await joinWindows(windows, voicedOf, hearOne); }
   catch (error) { throw error.busy ? tooBusy() : error; }
 }
-// Live dictation straight to ElevenLabs; returns false when streaming is off or the token or socket fails, so callers fall back.
 async function streamDictate(ctx, stream, { untilRelease = false } = {}) {
   if (voiceEngine !== 'elevenlabs' || !streamSupported()) return false;
   let token, model;
@@ -503,7 +470,6 @@ async function streamDictate(ctx, stream, { untilRelease = false } = {}) {
   const stub = new VoiceStream({ token, model, language: voiceLanguage(ctx),
     onText: text => { liveWaiting(live, false); liveShow(ctx, live, text); }, onError: () => {} });
   try { await stub.opened; } catch { stub.cancel(); return false; }
-  // While Space is held, a pause does not end it (only letting go does); a mic-button dictation ends on a pause.
   const recording = startRecorder(stream, { onQuiet: () => { if (!untilRelease || performance.now() - recording.started > 60000) void finishMic(ctx); } });
   recording.live = live; recording.streaming = stub; recording.sentChunks = 0;
   recording.streamTimer = setInterval(() => {
@@ -530,12 +496,10 @@ async function finishStreaming(ctx) {
     liveShow(ctx, live, text, { final: true });
     if (!text.trim()) ctx.toast(t('Nothing was heard. Hold Space (or press the mic) and speak.'), true);
   } catch (error) {
-    // The stream dropped: fall back to one batch pass of the whole recording through the chosen online engine.
     try { const heard = await transcribe(recording.wav(), voiceLanguage(ctx)); liveShow(ctx, live, heard.text, { final: true }); }
     catch (failed) { liveShow(ctx, live, live?.said || ''); ctx.toast(t`Voice input: ${failed.message}`, true); }
   } finally { liveWaiting(live, false); transcribing = false; micButton()?.classList.remove('busy'); }
 }
-// Returns true when it took over (streaming, or the mic press was cancelled meanwhile), false to fall back.
 async function tryStream(ctx, { untilRelease = false } = {}) {
   if (voiceEngine !== 'elevenlabs' || !streamSupported()) return false;
   const start = micStarts; let stream;
@@ -555,36 +519,30 @@ async function finishMic(ctx) {
   transcribing = true; micButton()?.classList.add('busy');
   const slow = setTimeout(() => ctx.toast(t('Loading the voice model. The first time after a restart takes a minute or two.')), 4000);
   try {
-    // finalPass (voice-live.js) hears only the uncommitted tail when pieces were committed, so a long dictation finishes in seconds.
     const pass = finalPass(recording);
-    // One deadline for the whole final pass, retry included, so it never passes WINDOWED_FINAL_BUDGET_MS.
     const deadline = Date.now() + WINDOWED_FINAL_BUDGET_MS;
     let finalText;
     if (pass.path === 'tail') {
       let tailText;
       try { tailText = await hearWavWithin(ctx, wavFrom(pass.tail, recording.rate), deadline); }
       catch (error) {
-        // Any failure other than model-not-ready must not finalize only the committed words: hear the whole recording.
         if (error.starting || /not installed|\binstall\b/i.test(error.message || '')) throw error;
         finalText = await hearInWindows(ctx, recording, deadline);
       }
       if (finalText === undefined) finalText = [pass.kept, tailText].filter(Boolean).join(' ');
     } else {
-      // On a loaded machine one long request can time out and leave only the opening words; hearInWindows sends short ones.
       finalText = await hearInWindows(ctx, recording, deadline);
     }
-    // Guard against a cold engine's cut-off answer, measured against voicedSeconds, so a short phrase in long silence is not suspected.
     const voiced = voicedSeconds(recording);
     if (looksTruncated(finalText, voiced)) {
       let retry = '';
-      try { retry = await hearInWindows(ctx, recording, deadline); } // the SAME deadline: the retry only gets the time left
+      try { retry = await hearInWindows(ctx, recording, deadline); }
       catch (error) { if (error.starting || /not installed|\binstall\b/i.test(error.message || '')) throw error; }
       finalText = pickFinal(finalText, retry, voiced);
       if (looksTruncated(finalText, voiced)) throw Object.assign(new Error(t('The voice model returned only part of what was said. Press the mic and try again in a moment.')), { truncated: true });
     }
     liveShow(ctx, live, finalText, { final: true });
   } catch (error) {
-    // A failed final pass must not leave partial dictation in the box to be sent: clear it and show the error.
     liveShow(ctx, live, '');
     clearTimeout(slow);
     if (/not installed|\binstall\b/i.test(error.message) && await offerInstallVoice(ctx)) return;
@@ -606,9 +564,7 @@ async function toggleMic(ctx) {
   micButton()?.classList.add('rec');
 }
 
-// Returns false when it could not start (already listening, the microphone is blocked).
 export const voiceBusy = () => Boolean(listening || transcribing);
-// heardAt: last moment the voice was loud enough to be talking, so Voice mode never treats them as silent while they talk.
 let micLevel = 0, heardAt = 0;
 const hearLevel = level => { micLevel = level; if (level > 0.12) heardAt = Date.now(); };
 export const voiceListening = () => ({ listening: Boolean(listening), transcribing, level: micLevel, heardAt });
@@ -617,7 +573,6 @@ async function sendSpoken(ctx, text) {
   box.value = (box.value.trim() ? `${box.value.trim()} ` : '') + text; ctx.ui.drafts.set(ctx.draftKey(), box.value);
   box.dispatchEvent(new Event('input', { bubbles: true })); ctx.ui.voiceNext = true; await ctx.send();
 }
-// A browser whose recognition fails (no network, blocked) is not asked again; Rex Desk's own engines take over.
 const Recognition = typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
 let browserSpeech = Recognition && !window.__REX_SHELL ? 'try' : 'no';
 const SPEECH_LANG = { en: 'en-US', km: 'km-KH', ko: 'ko-KR' };
@@ -631,7 +586,7 @@ function listenLevel(stream) {
 }
 async function browserTurn(ctx, onState, alive) {
   let stream; try { stream = await openMicrophone(); } catch (error) { return { blocked: error }; }
-  if (!alive()) { stream.getTracks().forEach(track => track.stop()); return 'cancelled'; } // switched chats or left Voice mode while the mic opened
+  if (!alive()) { stream.getTracks().forEach(track => track.stop()); return 'cancelled'; }
   const stopLevel = listenLevel(stream), recognition = new Recognition();
   // Continuous: recognition alone cuts the person off at the first breath; end on PAUSE_MS of quiet instead.
   recognition.lang = SPEECH_LANG[voiceLanguage(ctx)] || 'en-US'; recognition.interimResults = true; recognition.continuous = true; recognition.maxAlternatives = 1;
@@ -639,13 +594,13 @@ async function browserTurn(ctx, onState, alive) {
   const PAUSE_MS = 1800, LONGEST_MS = 90000, started = performance.now();
   recognition.onresult = event => { said = [...event.results].map(result => result[0].transcript).join(' ').replace(/\s+/g, ' ').trim(); lastWords = performance.now(); };
   recognition.onerror = event => { failed = event.error || 'error'; if (['network', 'not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported'].includes(failed)) browserSpeech = 'no'; };
-  const finish = () => { if (ended) return; ended = true; clearInterval(watch); try { recognition.stop(); } catch { /* already over */ } };
+  const finish = () => { if (ended) return; ended = true; clearInterval(watch); try { recognition.stop(); } catch { } };
   const watch = setInterval(() => {
     const now = performance.now();
     if (said && now - lastWords > PAUSE_MS && micLevel < 0.08) finish();
     else if (now - started > LONGEST_MS) finish();
   }, 150);
-  const turn = { voiceTurn: true, stop: () => { ended = true; clearInterval(watch); try { recognition.abort(); } catch { /* already over */ } } };
+  const turn = { voiceTurn: true, stop: () => { ended = true; clearInterval(watch); try { recognition.abort(); } catch { } } };
   recognition.onend = async () => {
     clearInterval(watch); stopLevel(); if (listening !== turn) return;
     listening = null; micButton()?.classList.remove('rec');
@@ -660,12 +615,11 @@ async function browserTurn(ctx, onState, alive) {
 }
 export async function voiceTurn(ctx, { onState = () => {} } = {}) {
   if (listening || transcribing) return false;
-  // Words go to the chat the turn started in, taken before the mic opens so a switch while it opens counts.
   const turnOf = voiceTurns, chat = ctx.draftKey(), alive = () => voiceTurns === turnOf && ctx.draftKey() === chat;
   if (browserSpeech !== 'no') {
     const started = await browserTurn(ctx, onState, alive);
     if (started === 'started' || started === 'cancelled') return true;
-    if (started?.blocked) { if (!alive()) return true; ctx.toast(micProblem(started.blocked), true, micAction(started.blocked)); return false; } // a failure after a switch is a cancel
+    if (started?.blocked) { if (!alive()) return true; ctx.toast(micProblem(started.blocked), true, micAction(started.blocked)); return false; }
   }
   warmVoice(ctx);
   let stream;
@@ -691,7 +645,6 @@ export async function voiceTurn(ctx, { onState = () => {} } = {}) {
   return true;
 }
 let voiceTurns = 0;
-// Send stops the mic and drops words still on their way, so they never write the sent message back into the cleared box.
 export function endDictation() {
   micStarts++;
   const turn = listening, live = turn?.live || liveNow?.live;
@@ -701,7 +654,6 @@ export function endDictation() {
 }
 export function cancelVoiceTurn() { voiceTurns++; const turn = listening; if (!turn) return; listening = null; micLevel = 0; turn.stop(); micButton()?.classList.remove('rec'); }
 
-// A quick tap still types a space; hold past the hold time to talk.
 const HOLD_MS = 320;
 const hold = { timer: 0, active: false, pending: false, releasedEarly: false };
 const holdable = target => target?.id === 'draft' || !(target?.closest?.('input,textarea,select,[contenteditable="true"],.dialog,.dialog-back'));
@@ -739,7 +691,6 @@ function initPushToTalk(ctx) {
     if (event.code !== 'Space' || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || !holdable(event.target) || ctx.ui.menu) return;
     if (event.repeat || hold.timer || hold.active) { event.preventDefault(); return; }
     if (!micButton() || transcribing) return;
-    // In the message box the space is typed at once so fast typing never reorders ("explaint he"); it is taken back if held.
     const box = event.target.id === 'draft' ? event.target : null;
     if (!box) event.preventDefault();
     const at = box ? (box.selectionStart ?? box.value.length) : -1;
@@ -766,10 +717,9 @@ function initPushToTalk(ctx) {
 
 export function initComposer(ctx) {
   initPushToTalk(ctx);
-  // Warm the voice engine before the first word so the first recording does not wait for the model to load.
   document.addEventListener('pointerover', event => { if (event.target.closest?.('[data-action="mic"]')) warmVoice(ctx); }, { passive: true });
   document.addEventListener('focusin', event => { if (event.target.closest?.('[data-action="mic"]')) warmVoice(ctx); });
-  try { if (localStorage.getItem('rex-voice-used')) setTimeout(() => { try { warmVoice(ctx); } catch { /* not loaded yet */ } }, 5000); } catch { /* private window */ }
+  try { if (localStorage.getItem('rex-voice-used')) setTimeout(() => { try { warmVoice(ctx); } catch { } }, 5000); } catch { }
   document.addEventListener('click', event => { if (event.target.closest?.('[data-action="st-voice"]')) { event.stopPropagation(); void voiceDialog(ctx); } }, true);
   document.addEventListener('click', event => {
     const ctxBtn = event.target.closest('[data-action="ctx-detail"]');
@@ -794,7 +744,6 @@ export function initComposer(ctx) {
     if (event.target.id === 'file-input') { for (const file of event.target.files) void upload(ctx, file); event.target.value = ''; return; }
     if (event.target.id === 'opt-provider') {
       const value = event.target.value, run = ctx.ui.view.type === 'main' ? ctx.mainRun() : ctx.ui.view.type === 'run' ? ctx.runById(ctx.ui.view.id) : null;
-      // The switch belongs to the chat it was picked in (key, read now): the person may open another chat while the warning is up.
       const key = ctx.draftKey(), here = () => ctx.draftKey() === key;
       const pick = () => {
         ctx.ui.providerPick = { ...(ctx.ui.providerPick || {}), [key]: value }; delete ctx.ui.composerPick?.[key]; delete ctx.ui.modelPick?.[key];
@@ -825,7 +774,6 @@ export function initComposer(ctx) {
     const box = event.target; ctx.ui.drafts.set(ctx.draftKey(), box.value); box.style.height = 'auto'; box.style.height = `${Math.min(200, box.scrollHeight)}px`;
     ctx.ui.menu = menuItems(ctx, box); drawMenu(ctx);
   });
-  // A text box other than the message box keeps its own paste; anything else pasted in a chat is attached.
   const field = target => target?.closest?.('input:not([type]),input[type="text"],input[type="url"],input[type="search"],textarea');
   document.addEventListener('paste', event => {
     if (!document.getElementById('draft')) return;
@@ -833,7 +781,6 @@ export function initComposer(ctx) {
     const files = [...(event.clipboardData?.files || [])]; if (!files.length) return;
     event.preventDefault(); for (const file of files) void upload(ctx, file);
   });
-  // A file dropped anywhere in Rex Desk is attached to the one message box; it never makes the page leave Rex Desk.
   const carriesFiles = event => [...(event.dataTransfer?.types || [])].includes('Files');
   const lastChat = () => { try { const view = JSON.parse(localStorage.getItem('rex-last-chat') || 'null'); return view?.type ? view : null; } catch { return null; } };
   let hide = 0;
@@ -861,7 +808,6 @@ export const redrawAttachments = drawChips;
 
 const ENGINE = { local: [t('On this computer'), t('Private and free. Weak on Khmer.')], gemini: [t('Gemini (online)'), t('Uses your OpenRouter key. Good with Khmer.')], elevenlabs: [t('ElevenLabs Scribe (online)'), t('Its own key. Strong across languages.')] };
 const LANG = [['km', t('Khmer')], ['en', t('English')], ['ko', t('Korean')]];
-// In the language the person speaks, not the screen language (Korean has no screen language yet).
 export const VOICE_GUIDE = {
   en: ['Press the microphone and allow it when asked. On Windows, also open Settings > Privacy > Microphone and turn on "Let desktop apps access your microphone".', 'Pick the language you speak above.', 'Speak, then pause. Your words appear in the message box: check them, then send.', 'Voice stays on this computer: install "On this computer" below. To use an online voice instead, choose it below; your recordings are then sent to that service.'],
   km: ['ចុចមីក្រូហ្វូន ហើយអនុញ្ញាតវានៅពេលវាសួរ។ នៅលើ Windows សូមបើក Settings > Privacy > Microphone ហើយបើក "Let desktop apps access your microphone"។', 'ជ្រើសភាសាដែលអ្នកនិយាយនៅខាងលើ។', 'និយាយ រួចឈប់បន្តិច។ ពាក្យរបស់អ្នកនឹងបង្ហាញក្នុងប្រអប់សារ៖ ពិនិត្យវា រួចផ្ញើ។', 'សំឡេងនៅលើកុំព្យូទ័រនេះ៖ ដំឡើង "On this computer" នៅខាងក្រោម។ ចង់ប្រើសំឡេងតាមអ៊ីនធឺណិតជំនួសវិញ? ជ្រើសវានៅខាងក្រោម នោះការថតសំឡេងរបស់អ្នកនឹងត្រូវផ្ញើទៅសេវានោះ។'],

@@ -34,11 +34,9 @@ export function collectShared(entries, artifacts = []) {
   return { media: media.sort(newest), files: files.sort(newest), links: links.sort(newest) };
 }
 
-// chat: the chat these belong to ("agent:<id>" or "room:<id>"), for the Pin buttons and the Pinned tab.
 const FILE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>';
 export function attachedFiles(text, esc) {
   const source = String(text || ''), lined = /\n*Attached files \(read them from these paths\):\n((?:- .+\n?)+)/.exec(source);
-  // Older messages lost their line breaks: the list sits on one line ("...paths): - F:\a.png - F:\b.png").
   const flat = lined ? null : /\s*Attached files \(read them from these paths\):\s*-\s+(.+)$/s.exec(source), found = lined || flat;
   if (!found) return { text: source, top: '', html: '' };
   const files = (lined ? found[1].split('\n').map(line => line.replace(/^- /, '')) : found[1].split(/\s+-\s+(?=[A-Za-z]:[\\/]|\/)/)).map(line => line.trim()).filter(Boolean);

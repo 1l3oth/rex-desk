@@ -13,7 +13,6 @@ function place(anchor) {
 function html(ctx, agent) {
   const { ui } = ctx, provider = aiId(agent.provider);
   const models = ui.snap.choices?.providers?.[provider]?.models || ui.snap.choices?.models || [], efforts = ui.snap.choices?.providers?.[provider]?.efforts || [];
-  // A folder on the same account as another row is not offered, unless the agent already uses it.
   const accounts = (ui.accounts?.[provider]?.profiles || []).filter(item => item.loggedIn && (!item.sameAs || item.profile === (agent.profile || '')));
   const status = agent.status || {};
   const select = (name, value, options) => `<select data-card="${name}">${options.map(([key, label]) => `<option value="${esc(key)}" ${String(value ?? '') === String(key) ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
@@ -40,7 +39,6 @@ function redraw(ctx) {
   if (!card) return; const agent = (ctx.ui.snap.specialists || []).find(item => item.id === current); if (!agent) return close();
   card.innerHTML = html(ctx, agent);
 }
-// Codex and Antigravity name no account, so for them being signed in is enough.
 export const signInDone = ({ now = null, wasIn = false, was = '' }) => Boolean(now?.loggedIn && (!wasIn || (now.account || '') !== was));
 
 export function openAgentCard(ctx, agentId, anchor) {

@@ -53,7 +53,6 @@ export function terminalHtml(entries, { esc, hhmm, who = null }) {
     const lines = String(out?.text || '').split(/\r?\n/).filter(text => text.trim() && !NOISE.test(text.trim())), shown = lines.slice(-6);
     const open = closedTerm.has(item.id) ? false : openTerm.has(item.id) || state === 'bad' || state === 'run';
     const face = who ? who(item) : '';
-    // "fail 0" and "0 failed" are good news.
     const tone = text => /\b(fail(?:ed|s)?\s*[:=]?\s*0|0\s+fail(?:ed|ures?)?)\b/i.test(text) ? 'ok' : /(error|exception|denied|not found|exceeded|✖|✗|\bfail)/i.test(text) ? 'bad' : /(\bpass|\bok\b|done|success|✔|✓)/i.test(text) ? 'ok' : '';
     return `<details class="tl ${state}" id="term-${esc(item.id)}" data-entry="${esc(item.id)}" data-state="${state}" data-find="${esc(`${said} ${item.input?.command || ''} ${lines.join(' ')}`.toLowerCase().slice(0, 4000))}" ${open ? 'open' : ''}>
       <summary>${face ? `<span class="tl-face">${face}<i class="tl-dot ${state}"></i></span>` : `<span class="tl-st ${state}" aria-label="${state === 'ok' ? t('Passed') : state === 'bad' ? t('Failed') : t('Running')}">${state === 'ok' ? '✓' : state === 'bad' ? '!' : ''}</span>`}<span class="tl-what" title="${esc(said)}">${esc(said)}</span><span class="tl-time">${state === 'run' ? '…' : esc(took(item.at, out?.createdAt || out?.at) || hhmm(item.at))}</span></summary>

@@ -1,6 +1,5 @@
 import { t } from './i18n.js';
 import { solidSlider, wireSeeThrough } from './see-through.js';
-// A button asks the app by opening https://rexdesk.window/<action>; the app does it and no window opens.
 export const windowShell = () => document.documentElement.classList.contains('embed') ? '' : (window.__REX_SHELL || '');
 
 export function windowBar(middle = '<span class="win-fill"></span>') {

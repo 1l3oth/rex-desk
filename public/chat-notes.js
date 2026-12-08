@@ -4,7 +4,6 @@ const LIMIT = 8 * 1024;
 const when = at => at ? new Date(at).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
 const size = bytes => `${Math.round(bytes / 102.4) / 10} KB`;
 
-// The notes are fetched once per agent, then drawn from this cache, so a screen refresh never loses them.
 function load(ctx, agentId) {
   const { ui, api } = ctx; ui.notes ||= {}; ui.notesLoading ||= {};
   if (ui.notesLoading[agentId]) return;

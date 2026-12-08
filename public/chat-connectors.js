@@ -6,7 +6,6 @@ const TRACKERS = ['orbit', 'flow', 'morningmate'];
 const NAMES = { orbit: 'Orbit', flow: 'Flow', morningmate: 'Morningmate' };
 export const connectorName = type => NAMES[type] || type;
 
-// Dark brands are drawn in the text colour through a CSS mask (chat.css) because the page allows no inline styles.
 export const logoHtml = (item, esc) => {
   const icon = String(item?.icon || '');
   if (icon.startsWith('letter:')) return `<span class="cx-logo cx-letter" aria-hidden="true">${esc(icon.slice(7))}</span>`;
@@ -28,7 +27,6 @@ export function signInParts({ esc }, item, signOutNote = null) {
   const email = item.accountEmail ? esc(item.accountEmail) : '';
   const bad = (text, title = '') => `<span class="tb-status bad"${title ? ` title="${title}"` : ''}><i aria-hidden="true"></i>${text}</span>`;
   const expired = email ? t`Sign-in expired (${email})` : t`Sign-in expired`;
-  // On a phone or another computer: the sign-in can only be finished where Rex Desk runs.
   if (item.elsewhere && item.state !== 'connected') return { sub: `${item.state === 'expired' ? bad(expired, email) : ''}<span>${t`Finish sign-in on the computer running Rex Desk.`}</span>`, button: '' };
   if (item.waiting && item.link) return { sub: `<span>${t`Finish signing in in your browser.`} <a href="${esc(item.link)}" target="_blank" rel="noopener noreferrer">${t`Open the sign-in page`}</a></span>`, button: `<button type="button" class="btn small quiet" data-mcp-cancel="${name}">${t`Cancel`}</button>` };
   const again = item.state === 'expired';
@@ -48,7 +46,6 @@ export function signInParts({ esc }, item, signOutNote = null) {
 function connectionRow({ ui, esc }, state, item, kind, tag) {
   const sync = (ui.snap.sync || []).find(entry => entry.sourceId === item.id), busy = state.extra.connectorBusy === item.id;
   const tasks = (ui.snap.tasks || []).filter(task => task.sourceId === item.id).length;
-  // A failed sync stays on its own row (a Sync click or a save that synced), never on the add form.
   const failed = state.extra.syncErrors?.[item.id] ?? sync?.error;
   const sub = failed ? `<span class="tb-status bad"><i aria-hidden="true"></i>${esc(failed)}</span>` : `<span>${esc(kind.name)} · ${tasks === 1 ? t('1 task') : t`${tasks} tasks`} · ${ago(sync?.at)}${item.enabled ? '' : ` · ${t('Off')}`}</span>`;
   const report = kind.gives.includes('report') ? `<label class="cx-opt"><input type="checkbox" data-cn-report="${esc(item.id)}" ${item.options.sendReport ? 'checked' : ''}> ${t`Agents send their final report here`}</label>` : '';
@@ -79,7 +76,6 @@ export function connectorsHtml(ctx, state, cfg, { trackers = '', syncField = '' 
   const items = new Map((data.catalog?.items || []).map(item => [item.id, item]));
   for (const link of data.links || []) {
     const kind = items.get(link.connectorId); if (!kind) continue;
-    // Telegram needs a second step after the token: the person presses Start in the bot, then links that one chat.
     const tg = link.connectorId === 'telegram';
     const signIn = link.server ? (data.signIns || []).find(item => item.name === link.server) : null, parts = signIn ? signInParts(ctx, signIn, state.extra.signOutNotes?.[signIn.name]) : null;
     const sub = parts ? parts.sub : link.error ? `<span class="tb-status bad"><i aria-hidden="true"></i>${esc(link.error)}</span>`
@@ -162,7 +158,6 @@ function orbitFormHtml(ctx, state, cfg, kind) {
       <button type="button" class="btn small quiet danger" data-cn-signout="orbit">${t`Disconnect`}</button></li></ul>` : login ? `<p>${t`Open Orbit and approve this code:`}</p><p class="orbit-code">${esc(login.userCode)}</p><p><a class="btn small primary" href="${esc(login.url)}" target="_blank" rel="noopener noreferrer">${t`Open Orbit to approve`}</a> <span class="muted small">${t`Waiting for you to approve…`}</span></p>`
     : `<p class="muted">${t`Give every agent your Orbit goals, notes and knowledge (search, read, add notes). You approve it once in Orbit; no key to copy.`}</p><div class="st-actions"><button type="button" class="btn small" data-cn-signin="orbit">${t`Sign in to Orbit`}</button></div>`;
   const busy = state.extra.connectorBusy === 'orbit-form';
-  // Only the error of this very form: an add error never shows on a change form, nor the other way round.
   const formError = state.extra.connectorError?.form === (editing?.id || 'new') ? state.extra.connectorError.text : '';
   const goals = editing ? [] : (state.extra.connectors?.connections || []).filter(item => item.connectorId === 'orbit');
   const top = editing ? '' : `<h2>Orbit <span class="mk-tag">${t`MCP`}</span></h2><p class="muted">${t`Orbit connects through its MCP server: agents use your goals, notes and knowledge, and a goal's tasks come into Tasks.`}</p>
@@ -207,7 +202,6 @@ export async function connectorsClick(ctx, state, target, back, draw) {
         const outcome = await api('/mcp-sign-in/sign-out', { method: 'POST', data: { name: mcpSignOut } });
         const notes = state.extra.signOutNotes ||= {};
         if (outcome?.revocation === 'kept') {
-          // Another service still uses this Google account: only this one's sign-in was removed here, Google access stays on.
           delete notes[mcpSignOut];
           toast(t`Signed out of ${signOutLabel} here. ${(outcome.keptFor || []).join(', ')} still uses this Google account, so its access at Google stays on.`);
         } else if (outcome?.revocation === 'failed') {
@@ -219,7 +213,6 @@ export async function connectorsClick(ctx, state, target, back, draw) {
       }
     } catch (error) { toast(error.message, true); }
     await reload();
-    // The browser comes back on its own: the row is looked at again until it does, while this page stays open.
     while (mcpStart && back.isConnected && (state.extra.connectors?.signIns || []).some(item => item.name === mcpStart && item.waiting && item.link)) {
       await new Promise(resolve => setTimeout(resolve, 2000));
       const next = await api('/connectors').catch(() => null); if (!next) break;
@@ -281,7 +274,6 @@ export async function connectorsClick(ctx, state, target, back, draw) {
     state.extra.connectorBusy = 'orbit-form'; state.extra.connectorError = ''; draw();
     try {
       const result = await api('/connectors/orbit', { method: 'POST', data }), errors = state.extra.syncErrors ||= {};
-      // Saved: a sync that then fails belongs on the connection's row, not on the form.
       if (result.sync?.error) errors[result.source.id] = result.sync.error; else delete errors[result.source.id];
       toast(result.sync?.error ? t`Connected, but the sync failed: ${result.sync.error}` : t`${result.source.name}: ${result.sync?.count ?? 0} tasks brought in.`, Boolean(result.sync?.error));
       state.extra.connectorPick = 'orbit'; state.extra.connectorEdit = '';
@@ -292,7 +284,6 @@ export async function connectorsClick(ctx, state, target, back, draw) {
 }
 
 export async function connectorsChange(ctx, state, target, draw) {
-  // Changing a checked box clears the check, so Add always matches what is in the boxes.
   const typed = target.closest?.('[data-cn-field]');
   if (typed && state.extra.cnProbe && state.extra.connectorPick && state.extra.connectorPick !== 'orbit') { state.extra.cnValues = { ...(state.extra.cnValues || {}), [typed.dataset.cnField]: typed.value }; state.extra.cnProbe = null; draw(); return true; }
   const box = target.closest?.('[data-cn-report]'); if (!box) return false;

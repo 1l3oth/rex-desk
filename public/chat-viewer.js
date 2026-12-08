@@ -33,7 +33,6 @@ export function openImage(src, scope = document) {
 }
 function step(by) { if (state.list.length > 1) { state.index = (state.index + by + state.list.length) % state.list.length; state.actual = false; state.view = { k: 1, x: 0, y: 0 }; draw(); } }
 
-// The picture moves by transform, so the page never scrolls under the finger.
 const MAX = 8;
 function actualSize() { const image = document.querySelector('#img-viewer .iv-stage img'); const k = image?.naturalWidth && image.clientWidth ? image.naturalWidth / image.clientWidth : 0; return k > 1.01 ? k : 2; }
 function apply(smooth = true) {
@@ -53,7 +52,6 @@ function wireGestures(dialog) {
   dialog.addEventListener('pointerdown', event => {
     const stage = event.target.closest('.iv-stage'); if (!stage) return;
     state.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY }); state.moved = false;
-    // The stage captures the pointer, so the click lands on the stage even when it started on the picture: remember where it began.
     state.onImage = Boolean(event.target.closest('[data-iv="image"]'));
     if (state.pointers.size === 2) { const [a, b] = [...state.pointers.values()]; state.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), k: state.view.k, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, x: state.view.x, y: state.view.y }; }
     stage.setPointerCapture?.(event.pointerId);
@@ -78,7 +76,6 @@ function wireGestures(dialog) {
 }
 
 export function wireImageViewer() {
-  // Runs on window so it comes before the file window's own click.
   window.addEventListener('click', event => {
     const image = event.target.closest?.('a.att-thumb, a.sh-thumb')?.querySelector('img'); if (!image || image.closest('#img-viewer')) return;
     event.preventDefault(); event.stopPropagation();
@@ -100,7 +97,6 @@ export function wireImageViewer() {
     else if (act === 'file') { const src = state.list[state.index].src; dialog.close(); window.rexOpenFile?.(src, { view: 'preview' }); }
   });
   document.addEventListener('dblclick', event => {
-    // The stage holds the pointer while it is down, so the double-click lands on it, not on the picture: either one zooms.
     const dialog = document.getElementById('img-viewer'), stage = event.target.closest?.('.iv-stage'); if (!dialog?.open || !stage || !dialog.contains(stage)) return;
     const [px, py] = fromCentre(stage, event); zoomAt(state.view.k > 1.01 ? 1 : actualSize(), px, py);
   });

@@ -1,6 +1,3 @@
-// km is shown and read aloud; say, when given, is what the voice reads instead; en is the English line.
-// One idea per sentence, ending in ។ so the voice pauses. Common tech words stay in Latin letters.
-// After changing a line, run scripts/make-tour-voice.js to voice it again.
 export const INTRO = { id: 'intro', km: 'នេះគឺ Rex Desk។ ខ្ញុំនឹងបង្ហាញ Settings ម្តងមួយផ្នែក។', en: 'This is Rex Desk. I will show you Settings, one part at a time.' };
 export const OUTRO = { id: 'outro', target: '.st-tip', km: 'ផ្នែកនីមួយៗមាន Best use នៅខាងលើ។ ចុច Show me ដើម្បីមើលម្តងទៀត។', en: 'Every section has a Best use note at the top. Press Show me to see its tour again.' };
 

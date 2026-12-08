@@ -1,6 +1,5 @@
 import { t } from './i18n.js';
 import { esc } from './html.js';
-// Per kind: [hue, size, mass]
 const KINDS = { you: [212, 24, 7], agent: [268, 15, 3.6], project: [158, 9.5, 2.6], brain: [38, 13, 5], branch: [200, 8.5, 2.2], fact: [200, 4, 1], lesson: [268, 4, 1], note: [226, 2.3, 0.8] };
 const NAMED = new Set(['you', 'agent', 'project', 'brain', 'branch']);
 const BRANCH_HUE = { explain: 190, personality: 320, likes: 150, dislikes: 2, works: 48, about: 222 };
@@ -77,7 +76,6 @@ function mount(host) {
     }
     for (let i = 0; i < total; i++) if (depth[i] < 0) hang(i, root);
     order.sort((a, b) => depth[a] - depth[b]);
-    // A branch's share of the circle grows with what it carries, but slowly, so one huge branch does not squeeze the rest.
     const leaves = new Float32Array(total); for (let at = order.length - 1; at >= 0; at--) { const i = order[at]; leaves[i] = (kids[i].length ? Math.pow(kids[i].reduce((sum, kid) => sum + leaves[kid], 0), 0.82) : 1) + (state.nodes[i].size >= 8 ? 2.5 : 0); }
     const perRing = []; for (const i of order) perRing[depth[i]] = (perRing[depth[i]] || 0) + 1;
     const from = new Float32Array(total), to = new Float32Array(total); to[root] = 6.2832;
@@ -103,7 +101,6 @@ function mount(host) {
     state.shown.set(state.positions);
     if (seconds > 0.25 + last * wait + 0.8) state.tree.done = true;
   }
-  // Colours are set from script: the page's safety rules do not allow style written into the markup.
   function tint(scope) { for (const element of scope.querySelectorAll('[data-h]')) element.style.setProperty('--h', element.dataset.h); }
   function fit() {
     if (state.touched || !state.nodes.length) return;
@@ -145,11 +142,8 @@ function mount(host) {
       const travel = (now / 1400) % 1; context.fillStyle = dark ? '#fff' : `hsl(${nodes[focus].hue},90%,40%)`;
       for (const other of state.near[focus].slice(0, 60)) { const sx = shown[focus * 2] + (shown[other * 2] - shown[focus * 2]) * travel, sy = shown[focus * 2 + 1] + (shown[other * 2 + 1] - shown[focus * 2 + 1]) * travel; context.beginPath(); context.arc(sx, sy, 1.6 / view.k, 0, 6.2832); context.fill(); }
     }
-    // Lights: a soft halo, a glass body, and a small highlight. They grow slower than the zoom, so coming closer
-    // spreads them apart instead of blowing them up.
     const zoomed = Math.pow(view.k, -0.5);
     const left = -view.x - width / 2 / view.k - 40, right = -view.x + width / 2 / view.k + 40, top = -view.y - height / 2 / view.k - 40, bottom = -view.y + height / 2 / view.k + 40;
-    // The vault's notes are by far the most: all of one brightness are drawn as a single shape, not one by one.
     for (const bright of [true, false]) {
       context.beginPath(); let any = false;
       for (let i = 0; i < nodes.length; i++) {
@@ -181,7 +175,6 @@ function mount(host) {
       } else if (!note && radius * view.k > 5) { context.fillStyle = 'rgba(255,255,255,.45)'; context.beginPath(); context.arc(x - radius * 0.3, y - radius * 0.34, radius * 0.3, 0, 6.2832); context.fill(); }
     }
     context.textAlign = 'center'; context.textBaseline = 'top';
-    // The biggest lights are named first; a name that would land on another one is left out, and at most 140 are drawn.
     const taken = new Set(); let written = 0;
     for (const i of state.order || []) {
       if (written >= 140) break;
@@ -217,10 +210,9 @@ function mount(host) {
   const fingers = new Map();
   const pinchStart = () => { const [a, b] = [...fingers.values()], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, [wx, wy] = toWorld(mx, my); state.pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, k: state.target.k, wx, wy }; state.drag = null; };
   canvas.addEventListener('pointerdown', event => {
-    // A gesture's first contact means no other finger is down; stale entries were presses that never reported lifting and broke clicks.
     if (event.isPrimary) { fingers.clear(); state.pinch = null; state.lifted = false; }
     const [px, py] = point(event); fingers.set(event.pointerId, [px, py]); state.touched = true;
-    try { canvas.setPointerCapture(event.pointerId); } catch { /* the pointer is already gone: nothing to follow */ }
+    try { canvas.setPointerCapture(event.pointerId); } catch { }
     if (fingers.size === 2) { pinchStart(); return; }
     if (fingers.size > 2) return;
     const index = nodeAt(px, py); state.drag = { index, px, py, moved: false, x: state.target.x, y: state.target.y };

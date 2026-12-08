@@ -95,7 +95,6 @@ function dialog(ctx, { title, nameValue = '', projects = null, submit }) {
   });
 }
 
-// Same rule as the server's inHours.
 const minutesOf = value => { const [hour, minute] = String(value).split(':').map(Number); return hour * 60 + minute; };
 function onShift(hours, date = new Date()) {
   const start = minutesOf(hours.start), end = minutesOf(hours.end), at = date.getHours() * 60 + date.getMinutes(), days = hours.days || [];
@@ -122,7 +121,6 @@ export function wireLoop(ctx) {
     if (event.target.matches?.('[data-loop-on]')) void save({ on: event.target.checked });
     else if (event.target.matches?.('[data-loop-every]')) void save({ every: Number(event.target.value) });
     else if (event.target.matches?.('[data-loop-hours-on], [data-loop-hours], [data-loop-day]')) {
-      // Time and day controls are hidden while Work hours is off, so keep their saved values instead of clearing them.
       const box = event.target.closest('.agp-grp') || document, saved = (ctx.ui.snap.specialists || []).find(item => item.id === (ctx.ui.profileId || ctx.ui.view.id))?.loop?.hours || {}, value = name => box.querySelector(`[data-loop-hours="${name}"]`)?.value || '';
       const shownDays = box.querySelectorAll('[data-loop-day]'), days = shownDays.length ? [...box.querySelectorAll('[data-loop-day]:checked')].map(input => Number(input.dataset.loopDay)) : (Array.isArray(saved.days) ? saved.days : [1, 2, 3, 4, 5]);
       void save({ hours: { on: box.querySelector('[data-loop-hours-on]').checked, start: value('start') || saved.start || '08:00', end: value('end') || saved.end || '17:00', days } });
@@ -137,18 +135,15 @@ export function wireLoop(ctx) {
   });
   document.addEventListener('focusout', event => { if (event.target.matches?.('[data-loop-prompt]')) { const agent = (ctx.ui.snap.specialists || []).find(item => item.id === (ctx.ui.profileId || ctx.ui.view.id)); if (agent && event.target.value !== (agent.loop?.prompt || '')) void save({ prompt: event.target.value }); } });
 }
-// Starts a new chat once, even when the screen redraws meanwhile.
 const starting = new Set(), introduced = new Set();
 export const savedChatGone = (ctx, agent) => Boolean(agent?.runId) && !ctx.runById(agent.runId);
 export async function openAgentChat(ctx, agent) {
   const { ui, api, toast, refresh, open } = ctx;
   if (agent.remote && agent.status?.state === 'offline' && !(agent.runId && ctx.runById(agent.runId))) { toast(t`${agent.name} is offline: ${agent.device} is off. Its chat opens when it is back; messages in rooms wait for it.`); return; }
   let runId = agent.runId && ctx.runById(agent.runId) ? agent.runId : '';
-  // Starting a chat here on every redraw sent the same greeting dozens of times, so the card opens instead.
   if (!runId && agent.remote) { open('specialist', agent.id); if (!introduced.has(agent.id)) { introduced.add(agent.id); toast(t`${agent.name}'s chat is on ${agent.device || t('its computer')}. It shows here once that computer shares it; or write to ${agent.name} from its card.`); } return; }
   if (!runId) {
     if (starting.has(agent.id) || introduced.has(agent.id)) { open('specialist', agent.id); return; } starting.add(agent.id); introduced.add(agent.id);
-    // On failure the card opens so a screen left on the deleted chat does not retry on every redraw.
     try { await api(`/specialists/${agent.id}/say`, { method: 'POST', data: { text: 'Introduce yourself in one or two lines: who you are and which project you look after.', greeting: true } }); await refresh(); }
     catch (error) { toast(t`${agent.name} could not start a chat: ${error.message}`, true); open('specialist', agent.id); return; }
     finally { starting.delete(agent.id); }

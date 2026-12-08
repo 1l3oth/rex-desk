@@ -1,5 +1,4 @@
 import { t } from './i18n.js';
-// Windows desktop app only; never below 20%, so the window never disappears.
 export const LEAST = 20;
 const KEY = 'rex-solid';
 export const seeThroughHere = () => window.__REX_SHELL === 'windows' && !document.documentElement.classList.contains('embed');
@@ -12,7 +11,7 @@ function apply(value) {
   if (sent !== null) return;
   sent = requestAnimationFrame(() => { sent = null; window.open(`https://rexdesk.window/solid?v=${pending}`, '_blank'); });
 }
-function save(value) { try { localStorage.setItem(KEY, String(clean(value))); } catch { /* private mode */ } }
+function save(value) { try { localStorage.setItem(KEY, String(clean(value))); } catch { } }
 function showAll(value) {
   for (const slider of document.querySelectorAll('[data-solid]')) { slider.value = String(value); slider.closest('[data-solid-box]')?.style.setProperty('--solid', `${value}%`); }
   for (const label of document.querySelectorAll('[data-solid-value]')) label.textContent = value >= 100 ? t('Solid') : `${value}%`;
@@ -29,7 +28,6 @@ export function solidSlider({ compact = false } = {}) {
 let wired = false;
 export function wireSeeThrough() {
   if (wired || !seeThroughHere()) return; wired = true;
-  // The page blocks inline styles, so a slider's fill is painted from code whenever one is drawn (it showed empty at 100%).
   let painting = 0;
   const paint = () => { painting = 0; for (const box of document.querySelectorAll('[data-solid-box]')) { const slider = box.querySelector('[data-solid]'); if (slider) box.style.setProperty('--solid', `${slider.value}%`); } };
   new MutationObserver(() => { if (!painting) painting = requestAnimationFrame(paint); }).observe(document.body, { childList: true, subtree: true });

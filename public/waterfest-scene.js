@@ -1,4 +1,3 @@
-// Water Festival night scene behind the app, built only from boxes and canvas textures, so nothing is downloaded.
 import * as THREE from '/vendor/three/three.module.js';
 
 const GOLD = '#e9b949', AMBER = '#ff9d4d', RIVER = '#122b44', HULL = '#241a12', HULL2 = '#3a2a18', NAGA = '#c9962f', PADDLE = '#d8c08a';
@@ -184,7 +183,6 @@ export function mountWaterFestival(canvas) {
     camera.position.set(0, wide ? 7.5 : 9, wide ? 34 : 40);
     camera.lookAt(0, wide ? 4 : 5, -30);
     camera.updateProjectionMatrix();
-    // With less motion the loop is off, so a resize would leave a blank canvas: redraw the still frame.
     if (reduced) renderer.render(scene, camera);
   };
   const observer = new ResizeObserver(resize); observer.observe(canvas); resize();
@@ -195,7 +193,6 @@ export function mountWaterFestival(canvas) {
   addEventListener('pointermove', wake, { passive: true });
 
   const frame = now => {
-    // 30 fps normally; drop to ~15 fps when the window has been still for a while.
     idle = (now - lastActive) > 12000 ? 66 : 33;
     if (now && now - lastFrame < idle) return;
     lastFrame = now || 0;

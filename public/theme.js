@@ -7,7 +7,6 @@
     document.documentElement.dataset.theme = preference === 'system' ? system.matches ? 'dark' : 'light' : preference;
     window.dispatchEvent(new Event('rex-theme'));
   };
-  // A brand-new install is read from <html data-rex-new> (the CSP blocks inline script), so an existing person on a fresh browser keeps Midnight.
   let skin = null; try { skin = localStorage.getItem('rex-desk-skin'); } catch {}
   if (!skin) {
     if (document.documentElement.dataset.rexNew === 'true') { skin = 'waterfest'; try { localStorage.setItem('rex-desk-skin', 'waterfest'); } catch {} }

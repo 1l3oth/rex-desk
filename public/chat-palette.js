@@ -22,7 +22,6 @@ function everything() {
   for (const [section, label] of SETTINGS) out.push({ kind: 'setting', label, hint: t('Settings'), setting: section });
   return out;
 }
-// Words in any order; the name counts more than the hint, and a match at the start counts most.
 function score(item, words) {
   const name = item.label.toLowerCase(), hint = (item.hint || '').toLowerCase();
   let total = 0;

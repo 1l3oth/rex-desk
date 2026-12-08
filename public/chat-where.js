@@ -1,5 +1,4 @@
 import { t } from './i18n.js';
-// Only computers are places: a phone or browser window is where the person chats from, never where an agent runs.
 
 const PIN = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z"/><path d="M12 14v6"/></svg>';
 const FOLLOW = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h12M12 7l5 5-5 5"/><circle cx="20" cy="12" r="1.3" fill="currentColor"/></svg>';

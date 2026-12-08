@@ -1,5 +1,3 @@
-/* Agent groups: the person's own folders in the agent list. Same quiet headings as Pinned and the project teams, a folder mark,
-   and a ⋯ that shows on hover (always on a phone). New group is a plain text action at the top of the list. */
 .group-head{position:relative;display:flex;align-items:center}
 .group-head .group-sec{padding-right:34px}
 .group-sec .group-icon{display:inline-grid;place-items:center;color:var(--muted)}
@@ -20,7 +18,6 @@
 .group-menu .group-tick{margin-left:auto;color:var(--accent);font-weight:600}
 .head-menu-pop.group-menu .m-sheet-close{display:none}
 .head-menu-pop.group-menu .m-sheet-item small{display:block;color:var(--muted);font-size:11.5px}
-/* The phone chat list: a group is a quiet heading above its chats. */
 .m-chats .group-new-row{margin:6px 8px 2px}
 .m-chats .group-new{font-size:14px;padding:8px 10px}
 .m-chats .group-what{margin-left:36px;font-size:12.5px}

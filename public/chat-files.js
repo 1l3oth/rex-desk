@@ -3,8 +3,6 @@ import { t } from './i18n.js';
 import { esc } from './html.js';
 import { markdown } from '/chat-markdown.js';
 
-// second: the tab in the other pane when the window is split (-1: one pane); focusRight: the active tab is in the right pane.
-// dodged: where the window was before it moved out of the way of the chat; lastOrder: the last desk_file_window order carried out.
 const state = { tabs: [], active: -1, second: -1, focusRight: false, shown: false, big: false, ctx: null, lastShown: null, standalone: false, dodged: null, lastOrder: undefined };
 const editors = new Map();
 const PREVIEW = new Set(['markdown', 'html', 'csv']);
@@ -43,7 +41,6 @@ async function codeMirror(ext) {
 
 const extOf = name => { const lower = name.toLowerCase(); return lower === 'dockerfile' ? 'dockerfile' : lower.includes('.') ? lower.split('.').pop() : ''; };
 const remember = () => { if (state.standalone) return; try { localStorage.setItem('rex-desk-files', JSON.stringify({ paths: state.tabs.map(tab => tab.path), active: state.active, shown: state.shown })); } catch { /* private window */ } };
-// Once popped out, new files go to that one window; it pings every 2 s, and 5 s of silence means closed.
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('rex-files') : null;
 let poppedAt = 0, popWindow = null;
 const popped = () => !state.standalone && Date.now() - poppedAt < 5000;
@@ -75,7 +72,6 @@ function show(index) {
 async function closeTab(index) {
   const tab = state.tabs[index]; if (!tab) return;
   if (dirty(tab) && !await askConfirm(t`${tab.name} has changes that are not saved. Close it anyway?`)) return;
-  // Other tabs may have opened or closed while the box was up, so find this tab again.
   index = state.tabs.indexOf(tab); if (index < 0) return;
   editors.get(tab.path)?.wrap.remove(); editors.delete(tab.path);
   state.tabs.splice(index, 1);
@@ -130,7 +126,6 @@ function shell() {
   box.addEventListener('pointerdown', () => undodge(), true);
   box.addEventListener('pointerdown', startMove);
   box.addEventListener('pointerdown', focusPane);
-  // Scrolling over the window scrolls the window: when the part under the mouse cannot scroll further, the page behind stays still.
   box.addEventListener('wheel', event => {
     for (let node = event.target; node && node !== box; node = node.parentElement) {
       const style = getComputedStyle(node), down = event.deltaY > 0, right = event.deltaX > 0;
@@ -153,7 +148,6 @@ function shell() {
 const MIN_W = 420, MIN_H = 260;
 function loadGeo() { try { return JSON.parse(localStorage.getItem('rex-desk-files-geo') || 'null'); } catch { return null; } }
 function saveGeo(geo) { try { localStorage.setItem('rex-desk-files-geo', JSON.stringify(geo)); } catch { /* private window */ } }
-// In the desktop app the top of the window is Rex Desk's own bar (search, minimize, maximize, close): the file window stays under it.
 const topEdge = () => !state.standalone && document.documentElement.classList.contains('has-win-bar') ? 44 : 0;
 function fit(geo) {
   const top = topEdge(), width = Math.min(Math.max(geo.w, MIN_W), window.innerWidth - 16), height = Math.min(Math.max(geo.h, MIN_H), window.innerHeight - 16 - top);
@@ -201,7 +195,6 @@ function layout() {
   return { main, side, composer, W: window.innerWidth, H: window.innerHeight };
 }
 function setBox(geo, { keep = true, minW = MIN_W } = {}) {
-  // The file window in a window of its own stays full size; places are for the window inside the chat.
   if (state.standalone) return;
   const box = shell(); state.big = false; box.classList.remove('big');
   const top = topEdge(), width = Math.min(Math.max(geo.w, minW), window.innerWidth - 16), height = Math.min(Math.max(geo.h, MIN_H), window.innerHeight - 16 - top);
@@ -254,7 +247,6 @@ export function watchFileWindow(ctx) {
   if (action === 'show' && state.tabs.length) { state.dodged = null; state.shown = true; remember(); draw(); }
   else if (action === 'hide') { state.dodged = null; state.shown = false; remember(); draw(); }
   else if (action === 'close' || action === 'close_all') {
-    // A file with changes that are not saved stays open: the person decides about their own edits.
     const match = tab => action === 'close_all' || (file ? tab.path.toLowerCase().endsWith(String(file).replace(/\//g, '\\').toLowerCase()) || tab.path.toLowerCase().endsWith(String(file).toLowerCase()) || tab.name === file : state.tabs.indexOf(tab) === state.active);
     for (let index = state.tabs.length - 1; index >= 0; index--) if (match(state.tabs[index]) && !dirty(state.tabs[index])) closeTab(index);
   }
@@ -302,7 +294,6 @@ function drawBody() {
   body.classList.toggle('two', Boolean(split));
   left.classList.toggle('on', Boolean(split) && !state.focusRight); right.classList.toggle('on', Boolean(split) && state.focusRight);
   right.classList.toggle('hidden', !split);
-  // An editor not shown in any pane is parked out of sight, kept with its undo history.
   const shown = new Set([leftTab.path, rightTab?.path].filter(Boolean));
   for (const [file, item] of editors) if (!shown.has(file)) item.wrap.classList.add('hidden');
   drawPane(left, leftTab);
@@ -319,7 +310,6 @@ function drawPane(pane, tab) {
     if (tab.view !== 'preview') void editorFor(tab, pane);
     return;
   }
-  // A page too big to edit still shows in the sandboxed preview; only editing has the size limit.
   pane.insertAdjacentHTML('beforeend', `<div class="fw-view">${tab.kind === 'html' ? preview(tab) : viewer(tab)}</div>`);
   if (tab.kind === 'sheet') void drawSheet(tab, pane.querySelector(':scope > .fw-view'));
 }
@@ -372,7 +362,6 @@ async function editorFor(tab, pane) {
     item.cm.on('change', () => { drawChrome(); pill(); if (tab.view === 'split') { const view = wrap.parentElement?.querySelector(':scope > .fw-view'); if (view && tab.kind === 'markdown') view.innerHTML = preview(tab); } });
   }
   if (!item.cm) return;
-  // The editor may finish loading after the person moved on to another tab: then it stays out of sight.
   const holder = item.wrap.parentElement;
   if (!holder || holder.dataset.path !== tab.path || tab.view === 'preview') { item.wrap.classList.add('hidden'); return; }
   item.wrap.classList.remove('hidden'); item.cm.refresh();
@@ -451,7 +440,6 @@ export function wireFiles(ctx) {
 }
 export function watchShownFile(ctx) {
   const shown = ctx.ui.snap?.shownFile;
-  // The first look only notes what was shown before this window opened.
   if (state.lastShown === null) { state.lastShown = shown?.id || ''; return; }
   if (!shown?.id) return;
   if (shown.id === state.lastShown) return;

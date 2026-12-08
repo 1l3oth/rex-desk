@@ -1,4 +1,3 @@
-// For pages that cannot load /i18n.js (the offline page has no server): data-km text shows when Khmer was chosen, data-km-placeholder likewise.
 (function () {
   var km = false;
   try { km = (localStorage.getItem('rex-lang') || (navigator.language || '').slice(0, 2)) === 'km'; } catch (e) { km = /^km/i.test(navigator.language || ''); }
