@@ -35,7 +35,7 @@ const MOVED = {
   'chat-playbook.js': ['ui/src/parts/playbook.ts'],
   'chat-rooms.js': ['ui/src/components/rooms/side.tsx', 'ui/src/components/rooms/room.tsx', 'ui/src/classic/av.tsx'],
   'chat-setup.js': ['ui/src/components/chat/setup.tsx', 'ui/src/lib/setup.ts'],
-  'chat-shadow.js': ['ui/src/parts/shadow.ts'],
+  'chat-shadow.js': ['ui/src/components/chat/clones.tsx', 'ui/src/lib/clones.ts'],
   'chat-sidetabs.js': ['ui/src/components/chat/sidebits.tsx'],
   'chat-skeleton.js': ['ui/src/components/chat/sidebits.tsx'],
   'chat-speak.js': ['ui/src/lib/speak.ts'],

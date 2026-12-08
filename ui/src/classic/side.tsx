@@ -19,7 +19,6 @@ import { PinnedList, chatPinsOf, pinClick } from '../components/chat/pins';
 import { WorktreeSide, chatWorktrees } from '../features/pages/worktrees';
 import { Av, avatarHtml } from './av';
 import { esc } from '../../../public/html.js';
-import { wireShadow } from '../parts/shadow';
 import { guardStopped, stateLabel, stateTone } from './rail';
 import { useClassicOpen } from './open';
 
@@ -40,9 +39,6 @@ export function classicCtx(snap: any, extra: Record<string, unknown> = {}) {
   };
 }
 
-// The classic clone buttons (Kill, Stop all clones, Hand back) answer clicks anywhere on the page, once.
-let shadowWired = false;
-export function useShadowClicks(snap: any) { useEffect(() => { if (shadowWired) return; shadowWired = true; wireShadow(classicCtx(snap)); }, [snap]); }
 
 const TEAM_OPEN = new Set(['queued', 'working', 'needs-manager']);
 const aiKey = (value: string) => ['codex', 'gemini', 'openrouter'].includes(value) ? value : 'claude';

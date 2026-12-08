@@ -42,7 +42,7 @@ const ICON = {
   file: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
   help: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.2 9a2.8 2.8 0 0 1 5.4 1c0 1.8-2.6 2.2-2.6 4"/><path d="M12 17h.01"/></svg>',
 };
-export type Command = { name: string; hint: string; run: () => void | Promise<void>; mark?: string };
+export type Command = { name: string; hint: string; run: () => void | Promise<void>; mark?: string; /** Puts this text in the box instead of running. */ fill?: string };
 export type Tag = { name: string; hint?: string };
 
 // Drafts live per chat for the session, so switching chats never loses what was typed.
@@ -116,7 +116,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   async function send() {
     if (busy) return;
     const command = slash && matches.length ? matches[Math.min(pick, matches.length - 1)] : null;
-    if (command) { change(''); await command.run(); return; }
+    if (command) { change(command.fill || ''); if (!command.fill) await command.run(); return; }
     const typed = text.trim(), ready = files.filter(file => file.path);
     if (!typed && !ready.length) return;
     if (files.some(file => !file.path)) { say(t('Wait for the upload to finish.'), true); return; }
@@ -138,7 +138,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     { name: t('Voice engine and language'), hint: '', run: () => openVoiceSettings() },
   ];
   const menu = matches.length ? matches : tagged.length ? tagged : plusOpen ? plusItems : [];
-  const pickMenu = (command: Command) => { if (!plusOpen && !command.mark) change(''); setPlusOpen(false); void command.run(); };
+  const pickMenu = (command: Command) => { if (command.fill) { change(command.fill); setPlusOpen(false); return; } if (!plusOpen && !command.mark) change(''); setPlusOpen(false); void command.run(); };
   useEffect(() => {
     if (!plusOpen) return;
     const away = (event: PointerEvent) => { if (!(event.target as Element).closest?.('.box2')) setPlusOpen(false); };

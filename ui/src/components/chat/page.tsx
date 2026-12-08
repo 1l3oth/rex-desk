@@ -19,9 +19,10 @@ import { AgentId, Bubble, PinChat, RowView, toRows } from './items';
 import { useChatOptions, type OptionRun } from './options';
 import { PinFloat, pinChatKey } from './pins';
 import { SetupChecklist, showSetup } from './setup';
-import { ClassicSide, classicCtx, useShadowClicks, useSideTab } from '../../classic/side';
+import { ClassicSide, useSideTab } from '../../classic/side';
 import { Terminal } from './activity';
-import { cloneStripHtml } from '../../parts/shadow';
+import { CloneStrip } from './clones';
+import { cloneSlash } from '../../lib/clones';
 import { esc } from '../../../../public/html.js';
 import { Viewer } from './viewer';
 import { ReadAloudButton, VoiceMode, VoiceModeButton, openVoiceSettings, useReadAloud, useSpeakLive, useVoiceMode } from './voice';
@@ -55,7 +56,6 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const [showEarlier, setShowEarlier] = useState(false);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const setSideTab = useSideTab(state => state.set);
-  useShadowClicks(snap);
   const sideOn = usePanes(state => state.side), togglePane = usePanes(state => state.toggle);
   const [outbox, setOutbox] = useState<Outgoing[]>(() => outboxes.get(run.id) || []);
   const messages = useQuery({ ...messagesQuery(run.id, limit), placeholderData: keepPreviousData });
@@ -132,6 +132,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
     { name: 'clear', hint: t('Fresh start: the agent gets a summary of this chat and starts again'), run: () => fresh(t('Clear this conversation? The agent starts fresh with your next message and reads a summary of what was said. The messages stay on screen.'), t('Clear'), t('Cleared. Your next message starts a fresh session.')) },
     ...(agent && agent.kind !== 'main' ? [{ name: 'loop', hint: t('Check its own tasks now and start on one'), run: async () => { await api(`/specialists/${agent.id}/loop`, { method: 'POST', data: {} }); say(t('Checking its tasks now.')); await refresh(); } }] : []),
     ...(run.main ? [{ name: 'setup', hint: t('Show the setup checklist'), run: () => showSetup() }] : []),
+    ...[cloneSlash(snap, { type: 'run', id: run.id }, () => {})].filter(item => item !== null),
     { name: 'voice', hint: t('Voice engine and language'), run: () => openVoiceSettings() },
     { name: 'sync', hint: t('Get the newest tasks from your task app'), run: async () => { say(t('Syncing issues…')); await api('/sync', { method: 'POST', data: {} }); say(t('Issues synced.')); await refresh(); } },
   ];
@@ -185,7 +186,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
         sideClass={agent ? 'info' : ''}
         toEnd={<button type="button" className="to-end" id="to-end" hidden={atEnd} onClick={toEnd} aria-label={t('Go to the newest messages')}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7" /></svg><span className="to-end-new">{t('New messages')}</span></button>}>
         <div ref={content} className="feed-flow" aria-busy={loading}>
-          <span className="md-in" onClick={event => { const open = (event.target as Element).closest<HTMLElement>('[data-open]'); if (!open) return; event.preventDefault(); const clone = snap.specialists?.find(item => item.id === open.dataset.id); if (open.dataset.open === 'specialist' && clone?.runId) void go({ to: '/chat/$runId', params: { runId: clone.runId } }); else nav.open?.(open.dataset.open || '', open.dataset.id || ''); }} dangerouslySetInnerHTML={{ __html: cloneStripHtml(classicCtx(snap), run) }} />
+          <span className="md-in" onClick={event => { const open = (event.target as Element).closest<HTMLElement>('[data-open]'); if (!open) return; event.preventDefault(); const clone = snap.specialists?.find(item => item.id === open.dataset.id); if (open.dataset.open === 'specialist' && clone?.runId) void go({ to: '/chat/$runId', params: { runId: clone.runId } }); else nav.open?.(open.dataset.open || '', open.dataset.id || ''); }}><CloneStrip snap={snap} run={run} /></span>
           {events.length >= limit ? <div className="load-earlier"><button type="button" className="btn small quiet" onClick={() => setLimit(limit + 200)} disabled={messages.isFetching}>{messages.isFetching ? t('Loading…') : t('Load earlier messages')}</button></div> : null}
           {loading ? <div className="empty"><h2>{head.title}</h2><p>{t('Loading the conversation…')}</p></div> : messages.isError && !events.length ? <ErrorView error={messages.error} reset={() => void messages.refetch()} />
             : !rows.length && !waiting.length ? <div className="empty"><h2>{head.title}</h2><p>{t('Nothing recorded yet.')}</p></div> : null}

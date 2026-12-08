@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cloneSlash } from '../ui/src/parts/shadow.ts';
+import { cloneSlash } from '../ui/src/lib/clones.ts';
 
 const snap = { runs: [{ id: 'r1', specialistId: 'a1' }, { id: 'm', main: true }, { id: 'r2' }] };
 
