@@ -1,3 +1,4 @@
+import { rexCore } from '../../../../public/rex-core.js';
 import { appControl, chatTakers, splitCard } from '../../classic/chat-extras';
 import { live as liveCtx } from '../../classic/live';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -267,8 +268,6 @@ function ConfirmDialog({ confirm, close }: { confirm: NonNullable<Confirm>; clos
 // No main chat yet: say what Rex Agent does and let the first message start it.
 function Welcome({ snap }: { snap: Snapshot }) {
   const client = useQueryClient();
-  const main = snap.specialists?.find(item => item.kind === 'main');
-  const name = main?.name || t('Rex Agent');
   const options = useChatOptions('main', null);
   const say = useUi(state => state.say);
   const start = async (text: string, files: string[]) => {
@@ -279,11 +278,11 @@ function Welcome({ snap }: { snap: Snapshot }) {
     return true;
   };
   return (
-    <div className="chat">
-      <div className="feed"><div className="feed-inner"><div className="chat-empty"><h3>{t`Say hello to ${name}`}</h3><p className="muted">{t('It plans your day, answers questions and hands work to your other agents.')}</p></div></div></div>
-      <Composer chatKey="main" placeholder={t`Message ${name}…`} working={false} commands={[]} onSend={start} onStop={() => {}} options={options} />
+    <>
+      <Stage title={t('Rex')} meta={t('Rex Agent')} start feedHtml={`<div class="welcome">${rexCore('xl', (snap.specialists || []).filter(agent => agent.kind !== 'main').length)}<h2>${t('Hi, I am Rex')}</h2><p>${t('Tell me what you work on and I set everything up for you. Pick a start, or just type.')}</p><div class="starters">${STARTERS.map(starter).join('')}</div></div>`}
+        composer={<span className="md-in" onClick={event => { const quick = (event.target as Element).closest<HTMLElement>('[data-action="quick"]'); if (quick) void start(quick.dataset.text || '', []); }}><Composer chatKey="main" placeholder={t('Message Rex…')} working={false} commands={[]} onSend={start} onStop={() => {}} options={options} /></span>} />
       <Viewer />
-    </div>
+    </>
   );
 }
 
@@ -323,3 +322,14 @@ function contextDetail(run: Run) {
     <p class="ctxd-foot muted">${t('A per-part split (system, tools, messages) is not shown: the AI engine reports only these totals.')}</p>
   </div>`;
 }
+
+// The first start of the main chat (public/chat.js welcomeStage): Rex and three ways to begin. The messages stay in English: they are prompts for the agent.
+const STARTERS = [
+  { label: t('Developer'), example: t('Connect my code project and fix a bug'), icon: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>',
+    text: 'I am a developer. Help me connect my code project and fix a bug. Ask me where the project is (a folder on this computer or a GitHub link), add it to Rex Desk, set up an agent for it, then let us find and fix the bug together.' },
+  { label: t('Media and marketing'), example: t('Video editing, images, social posts, a campaign'), icon: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m10 9.5 5 2.5-5 2.5z"/>',
+    text: 'I work in media and marketing: video editing, images, social posts and campaigns. Ask me a few short questions about my work, set up the agents and folders I need here yourself, then help me with my first piece of work.' },
+  { label: t('Other work'), example: t('HR, admin, finance or sales: "draft a job post", "organize my week"'), icon: '<rect x="3.5" y="7" width="17" height="12.5" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3.5 12.5h17"/>',
+    text: 'My work is outside IT (for example HR, admin, finance or sales). Ask me what I do, set up an agent that helps with it yourself, then help me with a first job, like drafting a job post or organizing my week.' },
+];
+const starter = (item: { label: string; example: string; icon: string; text: string }) => `<button type="button" class="starter" data-action="quick" data-text="${esc(item.text)}"><span class="starter-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${item.icon}</svg></span><span class="starter-text"><b>${esc(item.label)}</b><small>${esc(item.example)}</small></span><svg class="starter-go" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`;
