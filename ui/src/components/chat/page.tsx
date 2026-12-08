@@ -160,8 +160,8 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
         <div className="chat-actions">
           <ReadAloudButton on={reads.on} onClick={reads.toggle} />
           <VoiceModeButton on={voiceMode.on} onClick={() => voiceMode.toggle()} />
-          <button type="button" className="btn small quiet" aria-pressed={side} onClick={() => toggleSide(!side)} title={t('Show or hide the details')}>{t('Details')}</button>
-          {!run.external && !run.inApp ? <button type="button" className="btn small" onClick={handoff} title={t('The agent starts fresh and reads a summary of this chat.')}>{t('Hand off')}</button> : null}
+          <button type="button" className="btn small quiet head-btn" aria-pressed={side} onClick={() => toggleSide(!side)} title={t('Show or hide the details')} aria-label={t('Details')}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M15 4v16" /></svg><span className="lbl">{t('Details')}</span></button>
+          {!run.external && !run.inApp ? <button type="button" className="btn small head-btn" onClick={handoff} title={t('The agent starts fresh and reads a summary of this chat.')} aria-label={t('Hand off')}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12h13M13 7l5 5-5 5M20 5v14" /></svg><span className="lbl">{t('Hand off')}</span></button> : null}
           {live ? null : run.state === 'waiting' ? <button type="button" className="btn small danger" onClick={() => void stop()}>{t('Stop')}</button>
             : !FINISHED.includes(run.state) && !agent ? <button type="button" className="btn small danger" onClick={() => void stop()} title={t('This run is not working. Close it so the task can get a new run.')}>{t('Close run')}</button> : null}
         </div>

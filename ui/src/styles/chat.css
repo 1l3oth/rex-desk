@@ -6,7 +6,10 @@
 .chat-title { flex: 1; min-width: 0; }
 .chat-title h2 { font-size: var(--text-lg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-title p { margin: 0; font-size: var(--text-xs); }
-.chat-actions { display: flex; gap: var(--space-2); }
+.chat-actions { display: flex; align-items: center; gap: var(--space-2); }
+.chat-actions .vx-icon { color: var(--ink); }
+.vx-talk { width: auto; gap: 6px; padding: 0 var(--space-3); grid-auto-flow: column; font: inherit; font-size: var(--text-sm); font-weight: 500; }
+.head-btn { display: inline-flex; align-items: center; gap: 6px; }
 
 .feed { position: relative; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .feed-inner { display: grid; gap: var(--space-3); padding: var(--space-6) var(--space-6) var(--space-4); }
@@ -176,9 +179,12 @@
 .chat.with-side { grid-template-columns: minmax(0, 1fr) var(--side-panel, 340px); }
 .chat > :not(.chat-side) { grid-column: 1; }
 .chat-side { grid-column: 2; grid-row: 1 / span 3; display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; border-left: 1px solid var(--line); background: var(--surface-2); }
-.side-top { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); }
-.side-tabs { display: flex; flex: 1; gap: var(--space-1); }
-.side-tabs button { min-height: 30px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-2); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.side-top { min-width: 0; display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2); border-bottom: 1px solid var(--line); }
+.side-tabs { display: flex; flex: 1; min-width: 0; gap: 0; overflow-x: auto; scrollbar-width: none; }
+.side-tabs button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; min-height: 30px; padding: 0 7px; gap: 5px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-2); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.side-tabs .tcount { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-full); background: var(--surface-hover); color: var(--ink-2); font-size: 11px; font-weight: 600; }
+.side-tabs .tcount[hidden] { display: none; }
+.side-top > .btn { flex: none; }
 .side-tabs button[aria-selected='true'] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
 .side-body { overflow-y: auto; display: grid; align-content: start; gap: var(--space-3); padding: var(--space-4); }
 .side-empty { margin: var(--space-4) 0; text-align: center; font-size: var(--text-sm); }
@@ -230,6 +236,8 @@
   .feed-inner { padding: var(--space-4); }
   .composer { padding: var(--space-2) var(--space-3) var(--space-3); }
   .composer-hint { display: none; }
+  .head-btn .lbl { display: none; }
+  .head-btn { padding: 0 var(--space-2); }
   .composer-foot { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   :root:has(.island-dock .isl-pill) .top-extra { visibility: hidden; }
   .att-item .cpin, .sh-cell .cpin { opacity: 1; }

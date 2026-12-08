@@ -128,8 +128,8 @@ export function SidePanel({ tab, setTab, close, agent, run, name, events, shells
     <aside className="chat-side" aria-label={t('Chat details')}>
       <div className="side-top">
         <div className="side-tabs" role="tablist">
-          {([['about', t('About')], ['terminal', shells.length ? t`Terminal ${shells.length}` : t('Terminal')], ['shared', t('Shared')]] as const).map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => pick(key)}>{label}</button>)}
-          {pinChat ? <button type="button" role="tab" data-pin-tab aria-selected={tab === 'pinned'} onClick={() => pick('pinned')}>{t('Pinned')} <span className="tcount">{pins.length || ''}</span></button> : null}
+          {([['about', t('About'), 0], ['terminal', t('Terminal'), shells.length], ['shared', t('Shared'), 0]] as const).map(([key, label, count]) => <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => pick(key)}>{label}{count ? <span className="tcount">{count}</span> : null}</button>)}
+          {pinChat ? <button type="button" role="tab" data-pin-tab aria-selected={tab === 'pinned'} onClick={() => pick('pinned')}>{t('Pinned')}{pins.length ? <span className="tcount">{pins.length}</span> : <span className="tcount" hidden />}</button> : null}
         </div>
         <button type="button" className="btn quiet icon" aria-label={t('Close')} title={t('Close')} onClick={close}>×</button>
       </div>

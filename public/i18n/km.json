@@ -3266,7 +3266,6 @@
  "Shared": "បានចែករំលែក",
  "Running {0}": "កំពុងដំណើរការ {0}",
  "Failed {0}": "បរាជ័យ {0}",
- "Terminal {0}": "Terminal {0}",
  "(nothing heard)": "(មិនបានឮអ្វីទេ)",
  "Listening… let go of Space to stop": "កំពុងស្តាប់… លែង Space ដើម្បីបញ្ឈប់",
  "Sheets": "សន្លឹកកិច្ចការ",
@@ -3276,5 +3275,6 @@
  "View": "ទិដ្ឋភាព",
  "Only the first {0} lines show here. Open it in its program for all of it.": "មានតែ {0} បន្ទាត់ដំបូងប៉ុណ្ណោះដែលបង្ហាញនៅទីនេះ។ បើកវាក្នុងកម្មវិធីរបស់វាដើម្បីមើលទាំងអស់។",
  "Edit {0}": "កែសម្រួល {0}",
- "Show the setup checklist": "បង្ហាញបញ្ជីរៀបចំ"
+ "Show the setup checklist": "បង្ហាញបញ្ជីរៀបចំ",
+ "Talk": "និយាយ"
 }
