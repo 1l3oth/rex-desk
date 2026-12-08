@@ -53,13 +53,13 @@ function personPage() {
     ${profile.projects.length ? `<h3>${t`Projects`}</h3><div class="kl-chips">${profile.projects.map(project => `<button type="button" data-open="project" data-id="${esc(project.slug)}" title="${esc(plain(project.purpose))}">${esc(project.slug)}</button>`).join('')}</div>` : ''}
     ${profile.agents.length ? `<h3>${t`Agents`}</h3><div class="kl-chips">${profile.agents.map(agent => `<button type="button" data-open="specialist" data-id="${esc(agent.id)}">${esc(agent.name)}</button>`).join('')}</div>` : ''}
     <p class="kl-file">${t`Kept in .rexdesk/user.md. Every agent reads it before it answers you.`}</p></aside>`;
+  return `<div class="page kl">${brainBanner()}<div class="kl-body">${side}<div class="kl-main">${tabs}${panel}</div></div></div>`;
+}
 
 let wired = false;
 function wire() {
   if (wired) return; wired = true;
   wirePlaybook(live);
-    return `<div class="page kl">${brainBanner()}<div class="kl-body">${side}<div class="kl-main">${tabs}${panel}</div></div></div>`;
-  }
   document.addEventListener('change', async event => {
     if (!event.target.matches?.('[data-photo-upload]')) return;
     const file = event.target.files?.[0]; if (!file) return;
