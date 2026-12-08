@@ -21,6 +21,8 @@ export function useClassicOpen() {
 }
 
 // The page drawing and Settings load on first use; once loaded (or warmed in the background) they draw at once, with no loading pause.
-export const loaded: { view?: typeof import('./view'); settings?: typeof import('./settings') } = {};
+export const loaded: { view?: typeof import('./view'); settings?: typeof import('./settings'); agent?: typeof import('../features/agents/page'); market?: typeof import('../features/market/page') } = {};
 export const loadView = () => import('./view').then(module => (loaded.view = module));
+export const loadAgent = () => import('../features/agents/page').then(module => (loaded.agent = module));
+export const loadMarket = () => import('../features/market/page').then(module => (loaded.market = module));
 export const loadSettings = () => import('./settings').then(module => (loaded.settings = module));

@@ -4,10 +4,8 @@ import { createPortal } from 'react-dom';
 import { nav, useClassicOpen } from './open';
 import { create } from 'zustand';
 import { esc } from '../../../public/html.js';
-import { agentStage, agentAction, initAgentCard, wireLoop } from '../../../public/chat-agents.js';
 import { tasksStage, taskStage, roomAction, initRoomInfo, initLocalTasks, avatarHtml, newRoomDialog } from '../../../public/chat-rooms.js';
 import { devicesStage, devicesAction, initDevices } from '../../../public/chat-devices.js';
-import { marketStage, marketAction, loadMarket, initMarket } from '../../../public/chat-market.js';
 import { monitorStage, monitorAction } from '../../../public/chat-monitor.js';
 import { netStage, loadNet, wireNet } from '../../../public/chat-net.js';
 import { expStage } from '../../../public/chat-exp.js';
@@ -62,10 +60,8 @@ export const ctx: any = {
 const PAGES: Record<string, { stage: (ctx: any) => any; load?: (id: string) => Promise<unknown>; acts?: (action: string) => boolean; run?: (ctx: any, action: string, target: HTMLElement) => unknown }> = {
   // A question or an OK in Needs you is the chat's own card, put into the classic page where the classic one sat.
   inbox: { stage: c => inboxStage(c, { decisionCard: (item: any) => `<div class="dc-slot" data-dc="${esc(item.id)}"></div>`, personalAgent, runTitle }) },
-  market: { stage: marketStage, load: () => loadMarket(ctx), acts: action => action.startsWith('mk-'), run: marketAction },
   tasks: { stage: tasksStage, acts: action => action === 'task-assign', run: roomAction },
   task: { stage: taskStage, load: async id => { const task = (classicUi.snap?.tasks || []).find((item: any) => item.id === id); classicUi.taskPlaybook = await api(`/playbook?project=${encodeURIComponent(task?.projectSlug || '')}&kind=${encodeURIComponent(task?.playbook || 'task')}`).catch(() => null); }, acts: action => action === 'task-assign', run: roomAction },
-  specialist: { stage: agentStage, acts: action => action.startsWith('spec-') || action === 'chat-pick', run: agentAction as any },
   devices: { stage: devicesStage, acts: action => action.startsWith('dev-'), run: devicesAction },
   monitor: { stage: monitorStage, load: async () => { classicUi.monitor = await api('/monitor'); }, acts: action => action.startsWith('mo-'), run: monitorAction },
   worktrees: { stage: worktreesStage, load: () => api('/worktrees') },
@@ -79,14 +75,13 @@ let wired = false;
 function wireOnce() {
   if (wired) return; wired = true;
   // Each one on its own, so one that fails on this desk's data does not leave the others unwired.
-  for (const init of [initPickers, initRoomInfo, initAgentCard, wireLoop, initLocalTasks, wireLanes, initDevices, initMarket, wireWorktrees, wireInbox, wireNet, wirePlaybook]) { try { (init as any)?.(ctx); } catch (error) { console.error('Classic page setup failed:', init?.name, error); } }
+  for (const init of [initPickers, initRoomInfo, initLocalTasks, wireLanes, initDevices, wireWorktrees, wireInbox, wireNet, wirePlaybook]) { try { (init as any)?.(ctx); } catch (error) { console.error('Classic page setup failed:', init?.name, error); } }
 }
 
 // A new group chat or agent, opened from the sidebar; it loads this module first.
 export function openNew(type: string) {
-  wireOnce();
-  if (type === 'room-new') return void newRoomDialog(ctx);
-  void agentAction(ctx, 'spec-new').catch((error: Error) => ctx.toast(error.message, true));
+  if (type === 'room-new') { classicUi.snap = queryClient.getQueryData(['state']); wireOnce(); return void newRoomDialog(ctx); }
+  void import('../features/agents/actions').then(module => module.newAgent()).catch((error: Error) => ctx.toast(error.message, true));
 }
 
 export function ClassicView({ type, id = '' }: { type: string; id?: string }) {
@@ -117,7 +112,6 @@ export function ClassicView({ type, id = '' }: { type: string; id?: string }) {
     try {
       if (page.acts?.(action)) await page.run?.(ctx, action, target);
       else if (action.startsWith('pin-')) await pinsAction(ctx, action, target);
-      else if (action.startsWith('spec-')) await (agentAction as any)(ctx, action, target);
       else if (action === 'new-room') newRoomDialog(ctx);
       else if (action === 'settings-open') open('settings');
       else return;

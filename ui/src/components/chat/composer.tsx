@@ -20,6 +20,7 @@ export type Tag = { name: string; hint?: string };
 
 // Drafts live per chat for the session, so switching chats never loses what was typed.
 const drafts = new Map<string, string>();
+export const setDraft = (chatKey: string, text: string) => { drafts.set(chatKey, text); };
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 
 async function upload(file: File): Promise<Upload> {

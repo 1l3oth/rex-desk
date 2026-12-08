@@ -191,6 +191,7 @@ test('an agent can be made for anything, with no code project: only a name and w
   const coder = desk.specialists.create({ name: 'Shopkeeper', projectSlug: 'shop' });
   assert.match(desk.specialists.identity(coder), /the specialist agent for the project "shop"/);
   assert.equal(desk.snapshot().specialists.length, 2);
+  assert.equal(desk.specialists.duplicate(agent.id, 'Writer Two').purpose, agent.purpose, 'a copy keeps what it is for');
 });
 
 test('a task run moves into an agent personal chat; the old chat stays under earlier chats', () => {

@@ -153,7 +153,7 @@ function useSideClicks(box: React.RefObject<HTMLElement | null>, { close, run, a
           await api(`/specialists/${agent.id}/follow`, { method: 'POST', data: { on: agent.follows === false } });
           ctx.toast(agent.follows !== false ? t('It stays on its own computer now.') : t('It now works on whichever computer you write to it from.')); await ctx.refresh();
         } else if (action === 'avatar-pick') { const [{ ctx: viewCtx }, { openAvatarPicker }] = await Promise.all([import('./view'), import('../../../public/chat-avatar.js')]); openAvatarPicker(viewCtx, agent); }
-        else if (action === 'spec-move') { target.dataset.agentId = agent.id; const [{ ctx: viewCtx }, { agentAction }] = await Promise.all([import('./view'), import('../../../public/chat-agents.js')]); await (agentAction as any)(viewCtx, 'spec-move', target); }
+        else if (action === 'spec-move') { const { moveAgent } = await import('../features/agents/actions'); await moveAgent(agent); }
         else if (action === 'connectors-classic') location.href = classicHref(`#/specialist/${encodeURIComponent(agent.id)}`);
       } catch (error) { ctx.toast((error as Error).message, true); }
     };

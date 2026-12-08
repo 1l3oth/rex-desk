@@ -5,7 +5,7 @@ import { RouterProvider, createHashHistory, createRouter } from '@tanstack/react
 import { listenForChanges, queryClient } from './lib/query';
 import { routeTree } from './routeTree.gen';
 import { AppErrorBoundary, PageSkeleton } from './components/views';
-import { loadSettings, loadView } from './classic/open';
+import { loadAgent, loadMarket, loadSettings, loadView } from './classic/open';
 import './classic/compat.css';
 
 // /signin opened by the server (the new look is on) shows the sign-in route.
@@ -30,7 +30,7 @@ declare module '@tanstack/react-router' {
 if (!location.hash.startsWith('#/signin')) listenForChanges(queryClient);
 
 // Once the desk shows, the pages that were left out of the start file load quietly in the background, so moving to them stays instant.
-const warm = () => { void loadView(); void loadSettings(); void router.preloadRoute({ to: '/$section', params: { section: 'tasks' } }).catch(() => {}); };
+const warm = () => { void loadView(); void loadSettings(); void loadAgent(); void loadMarket(); void router.preloadRoute({ to: '/$section', params: { section: 'tasks' } }).catch(() => {}); };
 if (!location.hash.startsWith('#/signin')) addEventListener('load', () => setTimeout(() => (window.requestIdleCallback || ((run: () => void) => setTimeout(run, 0)))(warm), 3000), { once: true });
 
 createRoot(document.getElementById('root')!).render(
