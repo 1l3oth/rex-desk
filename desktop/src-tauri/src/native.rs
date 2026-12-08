@@ -1,11 +1,6 @@
-// Small Windows jobs the Node server asks this signed program to do, so it never starts PowerShell for them. Company
-// antivirus (Microsoft Defender for Endpoint) reads PowerShell loading System.Security to call ProtectedData as a program
+// Company antivirus (Microsoft Defender for Endpoint) reads PowerShell loading System.Security to call ProtectedData as a program
 // stealing saved browser passwords, and PowerShell compiling kernel32 calls (OpenProcess, working set) as process
 // tampering. The same Windows calls made by the app itself are what every browser and password manager does.
-//   rex-desk.exe --rex-seal | --rex-unseal   the bytes on stdin, sealed or opened with DPAPI for this Windows user, on stdout
-//   rex-desk.exe --rex-awake <pid>           keeps the computer from sleeping until that process ends (or this one is ended)
-//   rex-desk.exe --rex-memory <pid> <bytes>  gives that process a hard minimum working set, so Windows keeps it in RAM
-// Exit codes: 0 done, 2 bad use, 3 Windows refused to open the sealed key (another Windows user, a reset profile).
 use std::io::{Read, Write};
 use windows_sys::Win32::Foundation::{CloseHandle, LocalFree};
 use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPT_INTEGER_BLOB};
@@ -22,7 +17,6 @@ const PROCESS_QUERY_INFORMATION: u32 = 0x0400;
 const QUOTA_LIMITS_HARDWS_MIN_ENABLE: u32 = 0x1;
 const QUOTA_LIMITS_HARDWS_MAX_DISABLE: u32 = 0x8;
 
-// Some(exit code) when the arguments ask for one of these jobs; None starts the app as usual.
 pub fn run(args: &[String]) -> Option<i32> {
     let number = |index: usize| args.get(index).and_then(|value| value.parse::<u64>().ok());
     Some(match args.get(1).map(String::as_str)? {

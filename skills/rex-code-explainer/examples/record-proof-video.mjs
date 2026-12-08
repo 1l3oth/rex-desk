@@ -1,10 +1,5 @@
-// OPTIONAL example, not part of rendering: records a short proof video of one page with a caption bar.
 // It uses the Playwright that ships with Rex Desk and needs a Chromium on this computer (Playwright's own,
 // or Chrome or Edge). Copy it into your work folder and adapt the steps.
-//
-//   node record-proof-video.mjs <skill folder> <url> <output folder> <before|after> [css selector]
-//
-// Never put sign-in details in this file or print them.
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +9,6 @@ if (!skill || !url || !out || !['before', 'after'].includes(label)) {
   console.error('usage: node record-proof-video.mjs <skill folder> <url> <output folder> <before|after> [selector]');
   process.exit(2);
 }
-// The skill sits in <Rex Desk app>/skills/rex-code-explainer, and Playwright in <Rex Desk app>/node_modules.
 const { chromium } = createRequire(path.resolve(skill, '..', '..', 'package.json'))('playwright');
 
 const launch = async () => {
@@ -41,7 +35,6 @@ const caption = (text) => page.evaluate((text) => {
 
 await page.goto(url);
 await page.waitForSelector(selector, { timeout: 30000 });
-// Your steps go here: the same ones for before and after. Measure something and say it in the caption.
 const box = await page.locator(selector).first().boundingBox();
 await caption(`${label.toUpperCase()}: ${selector} is ${box ? `${Math.round(box.width)} x ${Math.round(box.height)} px` : 'not visible'}`);
 await page.waitForTimeout(4000);

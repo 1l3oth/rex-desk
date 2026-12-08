@@ -1,24 +1,9 @@
-// The Windows installer moves the working payload to payload.old before it writes the new one (windows/hooks.nsh). Once
-// every file of the new copy is checked against the list the build wrote (.rex-desk-files), the installer writes the
-// completion marker and drops the backup. When the installer dies partway (an antivirus lock, a power cut) nothing runs
-// that last step, so the app checks at start: a backup next to a payload without the marker means the install never
-// finished, and the backup goes back so Rex Desk opens on the version that worked.
-// The installer holds a named lock (LOCK) from before it touches the payload until it is done; the app only looks while
-// it holds the same lock, so it never swaps folders under a running installer, and the installer waits for a swap the
-// app has started. Windows frees the lock when the installer dies, so a dead install is put back on the next start.
-// The app takes the lock on every start, also when there is no backup: a first install has none, and its payload can
-// already hold Node and the server before the installer has checked it. The installer leaves payload.pending next to the
-// payload from before the new files go in until the copy is checked (or the last version is back), so a payload without
-// the marker but with payload.pending is an install that never finished and is not started. A payload with neither
-// comes from a version older than the marker and still starts.
-// No dependencies, so it is tested on its own: rustc --edition 2021 --test src/payload_swap.rs
+// Windows frees the lock when the installer dies, so a dead install is put back on the next start.
 use std::{fs, path::Path};
 
 pub const BACKUP: &str = "payload.old";
 pub const BROKEN: &str = "payload.broken";
-// Written by the installer, and only after the new copy matched the file list. Never part of the build itself.
 pub const FINISHED: &str = ".rex-desk-complete";
-// Written by the installer before the new files go in, removed once the copy is checked or the last version is back.
 pub const PENDING: &str = "payload.pending";
 pub const LOCK: &str = "Local\\RexDeskPayloadSwap";
 
@@ -31,13 +16,10 @@ pub enum Outcome {
     Failed(String),
 }
 
-// A copy the installer finished and checked.
 pub fn finished(payload: &Path) -> bool {
     payload.join(FINISHED).is_file()
 }
 
-// A backup worth putting back: one the installer finished, or one from a version older than the marker that has its Node
-// and its server (it was the copy that ran).
 pub fn usable(payload: &Path, node: &str) -> bool {
     finished(payload) || (payload.join("node").join(node).is_file() && payload.join("app").join("src").join("server.js").is_file())
 }
@@ -47,14 +29,12 @@ pub fn recover(folder: &Path, node: &str) -> Outcome {
 }
 
 pub fn recover_with(folder: &Path, node: &str, lock: &str) -> Outcome {
-    // An installer is still writing (or the lock cannot be checked): leave everything as it is, with or without a backup.
     let Some(_held) = lock::take(lock) else {
         return Outcome::Waiting;
     };
     recover_now(folder, node, &mut || false)
 }
 
-// exit_here: tests return true to stop at that point, as if the app were closed between two steps.
 pub(crate) fn recover_now(folder: &Path, node: &str, exit_here: &mut dyn FnMut() -> bool) -> Outcome {
     let (payload, backup) = (folder.join("payload"), folder.join(BACKUP));
     if !backup.is_dir() {
@@ -63,20 +43,15 @@ pub(crate) fn recover_now(folder: &Path, node: &str, exit_here: &mut dyn FnMut()
             return Outcome::Nothing;
         }
         if finished(&payload) {
-            // Only the clean-up after the check was lost.
             let _ = fs::remove_file(&pending);
             return Outcome::Nothing;
         }
         if !payload.exists() {
-            // Nothing to start; the missing files message follows.
             return Outcome::Nothing;
         }
         return Outcome::Failed("the last install did not finish".into());
     }
     if finished(&payload) {
-        // The copy finished and only the clean-up was lost: keep the new version. A backup that cannot be removed yet (a
-        // file in it held open) does not stop Rex Desk, since the copy in use is the checked one; the next start or the
-        // next installer removes it.
         let _ = fs::remove_dir_all(&backup);
         let _ = fs::remove_file(folder.join(PENDING));
         return Outcome::KeptNew;
@@ -84,9 +59,6 @@ pub(crate) fn recover_now(folder: &Path, node: &str, exit_here: &mut dyn FnMut()
     if !usable(&backup, node) {
         return Outcome::Failed("neither the new nor the old payload is complete".into());
     }
-    // payload.pending goes before anything moves. While the backup is there it decides on its own, so dropping it early
-    // loses nothing; dropping it after the swap would leave, on an exit in between, a restored copy from before the marker
-    // next to payload.pending, which looks like an unfinished first install and the next installer would delete it.
     let pending = folder.join(PENDING);
     if pending.exists() && fs::remove_file(&pending).is_err() {
         return Outcome::Failed("could not clear payload.pending".into());
@@ -94,8 +66,6 @@ pub(crate) fn recover_now(folder: &Path, node: &str, exit_here: &mut dyn FnMut()
     if exit_here() {
         return Outcome::Waiting;
     }
-    // The broken copy is moved out of the way first, so the swap itself is one rename. Nothing is deleted until the old
-    // copy is back in place; when a rename fails, the backup stays where it is for the next try.
     let broken = folder.join(BROKEN);
     let _ = fs::remove_dir_all(&broken);
     if payload.exists() {
@@ -117,8 +87,7 @@ pub(crate) fn recover_now(folder: &Path, node: &str, exit_here: &mut dyn FnMut()
     Outcome::Restored
 }
 
-// The same named mutex the installer takes with CreateMutexW and WaitForSingleObject. Windows releases it when its owner
-// exits, so a lock left by a dead installer is taken here as abandoned, which is fine.
+// Windows releases it when its owner exits, so a lock left by a dead installer is taken here as abandoned, which is fine.
 #[cfg(windows)]
 mod lock {
     use std::ffi::c_void;
@@ -186,7 +155,6 @@ mod tests {
     fn lock_name(name: &str) -> String {
         format!("Local\\RexDeskPayloadSwapTest-{name}-{}", std::process::id())
     }
-    // whole: Node and server there. marked: the installer wrote its completion marker.
     fn payload(dir: &Path, version: &str, whole: bool, marked: bool) {
         fs::create_dir_all(dir.join("node")).unwrap();
         fs::create_dir_all(dir.join("app").join("src")).unwrap();
@@ -223,7 +191,6 @@ mod tests {
     #[test]
     fn an_unfinished_first_install_is_not_started() {
         let dir = folder("fresh");
-        // Node and the server are already there, but the installer never checked the copy.
         payload(&dir.join("payload"), "new", true, false);
         fs::write(dir.join(PENDING), "").unwrap();
         assert!(matches!(recover_with(&dir, NODE, &lock_name("fresh")), Outcome::Failed(_)));
@@ -241,7 +208,6 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
-    // What the installer (hooks.nsh, NSIS_HOOK_PREINSTALL) deletes as an unfinished first install.
     fn installer_would_delete(dir: &Path) -> bool {
         dir.join(PENDING).exists() && !dir.join(BACKUP).exists() && !finished(&dir.join("payload"))
     }
@@ -364,7 +330,6 @@ mod tests {
         let dir = folder("stuck");
         payload(&dir.join(BACKUP), "old", true, true);
         payload(&dir.join("payload"), "new", true, true);
-        // A file in the backup held open with no sharing, as a virus scanner may.
         let held = fs::OpenOptions::new().read(true).share_mode(0).open(dir.join(BACKUP).join("app").join("version.txt")).unwrap();
         assert_eq!(recover_with(&dir, NODE, &lock_name("stuck")), Outcome::KeptNew);
         assert_eq!(version(&dir), "new");
@@ -393,7 +358,6 @@ mod tests {
         payload(&dir.join(BACKUP), "old", true, true);
         payload(&dir.join("payload"), "new", false, false);
         let name = lock_name("locked");
-        // The installer: another thread that holds the lock until told to stop, like the NSIS install thread.
         let (held_tx, held_rx) = mpsc::channel();
         let (stop_tx, stop_rx) = mpsc::channel::<()>();
         let holder = {

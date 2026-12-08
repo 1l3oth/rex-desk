@@ -1,7 +1,3 @@
-# Rex Desk computer control worker for Windows.
-# One long-lived PowerShell process: the native helpers below compile once, then every command arrives as a JSON line
-# {"id":1,"script":"param($a) ...","args":{...}} on stdin and its answer leaves as one JSON line on stdout.
-# Only Rex Desk's own server writes to stdin; the scripts come from src/computer.js, never from a person or a model.
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding $false
 [Console]::InputEncoding = $utf8
@@ -90,7 +86,6 @@ namespace RexDesk {
       }
       if (inputs.Count > 0) Send(inputs.ToArray());
     }
-    // Presses the keys in order and releases them in reverse, so ctrl+shift+s works like a person's chord.
     public static void Chord(ushort[] keys) {
       var inputs = new List<INPUT>();
       foreach (var vk in keys) inputs.Add(Key(vk, 0, Extended(vk) ? 1u : 0u));
@@ -107,7 +102,6 @@ namespace RexDesk {
 
 $script:elements = @()
 
-# Await a WinRT IAsyncOperation from Windows PowerShell 5.1.
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
 function Await-WinRt($operation, [Type]$type) {

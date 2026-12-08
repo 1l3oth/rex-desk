@@ -1,6 +1,4 @@
-// Verification for Java WAR repositories without a runnable test suite (such as flow-was): compile every Java file the branch
-// changed with JDK 8 against the checked-in classes and libraries, confirm Java 8 bytecode, and syntax-check changed JavaScript.
-// Output goes to a temporary folder, so the worktree is unchanged. Run from the worktree root; REX_BASE_COMMIT names the base.
+// Run from the worktree root; REX_BASE_COMMIT names the base.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, existsSync } from 'node:fs';
 import os from 'node:os';

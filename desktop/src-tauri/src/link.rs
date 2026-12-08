@@ -1,21 +1,15 @@
-// The link a Rex Desk notification opens (src/notify.js toastLink): rexdesk://open/<screen>[/<id>].
-//
 // Any program or web page can start a rexdesk:// link, so a link can only ever move the window to one of these screens.
-// Only a fixed list of screen names and an id made of URL-safe characters get through: nothing else reaches the page.
 pub const SCHEME: &str = "rexdesk";
 const SCREENS: [&str; 7] = ["task", "work", "inbox", "main", "run", "room", "notices"];
 const LONGEST_ID: usize = 300;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Target {
-    // Empty: only bring the window to the front.
     pub screen: String,
-    // Still URL encoded, as it arrived.
     pub id: String,
 }
 
 impl Target {
-    // The page's own address of the screen (public/chat.js hashOf), without the leading '#'.
     pub fn fragment(&self) -> Option<String> {
         match (self.screen.as_str(), self.id.as_str()) {
             ("", _) => None,
@@ -24,7 +18,6 @@ impl Target {
         }
     }
 
-    // What the page on screen runs: its own way to that screen (public/chat-notices.js), else just the address.
     pub fn script(&self) -> Option<String> {
         let fragment = self.fragment()?;
         Some(format!("window.__rexOpenLink ? window.__rexOpenLink({:?}, {:?}) : (location.hash = {:?})", self.screen, self.id, format!("#{fragment}")))
@@ -48,7 +41,6 @@ pub fn parse(link: &str) -> Option<Target> {
     Some(Target { screen: screen.to_string(), id: id.to_string() })
 }
 
-// The link among a start's arguments, if there is one. The first argument is the program itself.
 pub fn from_args(args: &[String]) -> Option<Target> {
     args.iter().skip(1).find_map(|arg| parse(arg))
 }

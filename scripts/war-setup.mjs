@@ -1,6 +1,3 @@
-// Worktree setup for Java WAR repositories with a gulp frontend (such as flow-was): pages load bundles from a gitignored dist/
-// folder, so a fresh worktree must build them before its preview works. The build also rewrites some tracked CSS and SVG files;
-// those are restored afterwards so the worktree starts with no changes of its own.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';

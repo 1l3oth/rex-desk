@@ -8,7 +8,6 @@ let call;
 try { call = JSON.parse(input); } catch { process.exit(0); }
 const refuse = why => { console.error(why); process.exit(2); };
 
-// Text that is only written or searched (heredocs, quotes) is not a command.
 const command = String(call.tool_input?.command || '')
   .replace(/<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2(?=\s|\)|$)/g, '$3')
   .replace(/@(['"])\r?\n[\s\S]*?\n\1@/g, 'Q')
@@ -21,6 +20,6 @@ const install = new RegExp(start + String.raw`npm(?:\.cmd)?((?:\s+--?[\w-]+(?:[=
 if (install && !/\s(-g|--global)\b/.test(install[1] + install[2])) {
   const prefix = /\s(?:--prefix|-C)[= ](\S+)/.exec(install[1] + install[2])?.[1] || '.';
   let linked = false;
-  try { linked = lstatSync(path.resolve(call.cwd || process.cwd(), prefix, 'node_modules')).isSymbolicLink(); } catch { /* no packages here */ }
+  try { linked = lstatSync(path.resolve(call.cwd || process.cwd(), prefix, 'node_modules')).isSymbolicLink(); } catch {}
   if (linked) refuse('node_modules here is a link to the shared packages: npm would empty them for every agent. Do not install in this folder.');
 }
