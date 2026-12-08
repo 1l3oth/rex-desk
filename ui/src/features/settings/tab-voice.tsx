@@ -34,8 +34,8 @@ async function loadTts() {
 }
 
 function useSpeech() {
-  const ttsQuery = useQuery({ queryKey: ['speak-engine'], queryFn: loadTts, initialData: () => readCache(SPEAK_CACHE)?.tts, initialDataUpdatedAt: 0 });
-  const neural = useQuery({ queryKey: ['speak-voices'], queryFn: async () => { const lists = await api<any>('/speak/voices'); keep(VOICE_LIST_CACHE, lists); return lists; }, initialData: cachedLists, initialDataUpdatedAt: 0 });
+  const ttsQuery = useQuery({ queryKey: ['speak-engine'], queryFn: loadTts, initialData: () => readCache(SPEAK_CACHE)?.tts, initialDataUpdatedAt: 0, staleTime: 0 });
+  const neural = useQuery({ queryKey: ['speak-voices'], queryFn: async () => { const lists = await api<any>('/speak/voices'); keep(VOICE_LIST_CACHE, lists); return lists; }, initialData: cachedLists, initialDataUpdatedAt: 0, staleTime: 0 });
   const local = useQuery({ queryKey: ['browser-voices'], enabled: 'speechSynthesis' in window, queryFn: async () => Object.fromEntries(await Promise.all(['en', 'ko', 'km'].map(async lang => [lang, (await voicesFor(lang)).map((voice: any) => ({ name: voice.name }))]))) });
   const testing = useSettings(state => state.extra.ttsTesting);
   const status = ttsQuery.data || { engine: 'standard' }, fish = status.engine === 'fish';

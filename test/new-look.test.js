@@ -9,35 +9,28 @@ import { temporary } from './helpers.js';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const built = existsSync(path.join(root, 'public', 'app', 'index.html'));
 
-test('the new look opens at /next, and at / only once Settings turns it on; ?classic keeps the classic page', async () => {
+test('the React app is the only page: / and /signin open it, and the old /next, ?classic and newLook switch are gone', async () => {
   const app = await createApp({ dataDirectory: temporary('new-look'), port: 0 });
   try {
-    const next = await fetch(app.address + '/next');
-    assert.equal(next.status, 200);
-    assert.equal(next.headers.get('cache-control'), 'no-store');
-    const page = await next.text();
-    if (built) {
+    for (const address of ['/', '/signin', '/?classic=1', '/signin?classic=1']) {
+      const answer = await fetch(app.address + address);
+      const page = await answer.text();
+      if (!built) { assert.match(page, /not built yet/, address); continue; }
+      assert.equal(answer.status, 200, address);
+      assert.equal(answer.headers.get('cache-control'), 'no-store');
       assert.match(page, /<div id="root"><div class="boot"/, 'the loading view is in the HTML itself, before any script');
-      assert.match(page, /data-rex-new="(true|false)"/);
+      assert.doesNotMatch(page, /chat\.js|chat-signin\.js/, `${address} loads no old page code`);
       assert.doesNotMatch(page, /<script>(?!<\/)/, 'no inline script (the page CSP allows none)');
-      assert.match(next.headers.get('content-security-policy') || '', /script-src 'self'/);
-    } else assert.match(page, /not built yet/);
-
-    const classic = await (await fetch(app.address + '/')).text();
-    assert.match(classic, /\/chat\.js/, 'the classic page stays the default');
-    assert.match(await (await fetch(app.address + '/signin')).text(), /chat-signin\.js/, 'and so does the classic sign-in');
-
+      assert.match(answer.headers.get('content-security-policy') || '', /script-src 'self'/);
+    }
+    assert.notEqual((await fetch(app.address + '/next')).status, 200, '/next is gone');
+    for (const old of ['/chat.js', '/chat.html', '/signin.html', '/chat-settings.js']) assert.notEqual((await fetch(app.address + old)).status, 200, old);
     app.store.saveConfig({ ...app.store.publicConfig(), newLook: true });
-    assert.equal(app.store.config().newLook, true, 'the switch is kept when Settings saves');
-    const switched = await (await fetch(app.address + '/')).text();
-    if (built) assert.match(switched, /<div id="root">/);
-    if (built) assert.match(await (await fetch(app.address + '/signin')).text(), /<div id="root">/, 'the sign-in page is the new look too once it is on');
-    assert.match(await (await fetch(app.address + '/signin?classic=1')).text(), /chat-signin\.js/);
-    assert.match(await (await fetch(app.address + '/?classic=1')).text(), /\/chat\.js/, '?classic opens the classic page while the switch is on');
+    assert.equal(app.store.config().newLook, undefined, 'the old switch is not kept');
   } finally { await app.close(); }
 });
 
-test('signed out with accounts on, the classic pages still open (no desk yet to read the switch from)', async () => {
+test('signed out with accounts on, / and /signin open the React sign-in', async () => {
   const root = temporary('new-look-signed-out'), saved = { data: process.env.REX_DATA_DIR, memory: process.env.REX_DESK_MEMORY };
   process.env.REX_DATA_DIR = root; process.env.REX_DESK_MEMORY = path.join(root, 'memory');
   let app;
@@ -49,7 +42,6 @@ test('signed out with accounts on, the classic pages still open (no desk yet to 
       assert.equal(answer.status, 200, address);
       assert.match(await answer.text(), /<script/, address);
     }
-    assert.equal((await fetch(app.address + '/next')).status, 200);
   } finally { await app.close(); }
 });
 
@@ -65,7 +57,7 @@ test('only hashed new-look files are served from /app/assets, cached for good', 
       const chunk = readdirSync(path.join(root, 'public', 'app', 'assets')).find(name => /^[^.]+\.[^.]+-[^.]+\.js$/.test(name));
       if (chunk) assert.equal((await fetch(app.address + '/app/assets/' + chunk)).status, 200, 'route chunks like chat._runId-<hash>.js are served');
     }
-    assert.equal((await fetch(app.address + '/app/index.html')).status, 404, 'the page itself only opens through /next or /');
+    assert.equal((await fetch(app.address + '/app/index.html')).status, 404, 'the page itself only opens through / and /signin');
     if (built) {
       const sw = await (await fetch(app.address + '/sw.js')).text();
       const asset = sw.match(/"(\/app\/assets\/[^"]+\.js)"/)?.[1];

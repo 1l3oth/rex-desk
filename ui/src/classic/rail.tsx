@@ -262,7 +262,7 @@ export function Rail() {
         <button type="button" className="tool" onClick={() => open('playbooks')} title={tip('playbooks', t('Playbooks: the steps each kind of task goes through'))} aria-label={t('Playbooks')}><Raw className="av sm icon" html={SVG.tasks} /></button>
         <button type="button" className="tool" onClick={() => open('monitor')} title={tip('monitor', t('Memory and what uses it'))} aria-label={t('Memory')}><Raw className="av sm icon" html={SVG.monitor} /></button>
         <button type="button" className={`tool${snap.devices?.self?.named === false ? ' needs-name' : ''}`} onClick={() => open('devices')} title={tip('devices', snap.devices?.self?.named === false ? t('Name this computer') : t('Devices: your other computers and phone'))} aria-label={t('Devices')}><Raw className="av sm icon" html={SVG.devices} /></button>
-        <button type="button" className="tool" onClick={() => open('market')} title={t('Market: skills, commands and MCP servers')} aria-label={t('Market')}><Raw className="av sm icon" html={SVG.market} /></button>
+        <button type="button" className="tool" data-open="market" onClick={() => open('market')} title={t('Market: skills, commands and MCP servers')} aria-label={t('Market')}><Raw className="av sm icon" html={SVG.market} /></button>
         <button type="button" className="tool" onClick={() => open('exp')} title={tip('exp', t('Experimental'))} aria-label={t('Experimental')}><Raw className="av sm icon" html={EXP_ICON} /></button>
       </div>
       <Profile />

@@ -24,7 +24,7 @@ async function open(t, { messages, say, phone }) {
   await page.route('**/api/state', route => route.fulfill({ json: state }));
   await page.route('**/api/runs/*/messages*', messages);
   if (say) await page.route('**/api/runs/*/resume', say);
-  await page.goto(`${app.address}/next#/chat`);
+  await page.goto(`${app.address}/#/chat`);
   return page;
 }
 

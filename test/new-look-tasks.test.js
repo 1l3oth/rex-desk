@@ -48,7 +48,7 @@ async function open(t, { state = desk(), hash = '/tasks', routes = {} } = {}) {
     if (own) return own[1](route, call);
     return route.fulfill({ json: call.path === '/sync' ? [{ name: 'Team tracker' }] : {} });
   });
-  await page.goto(`${app.address}/next#${hash}`);
+  await page.goto(`${app.address}/#${hash}`);
   const posted = (method, pattern) => sent.find(call => call.method === method && pattern.test(call.path));
   const waitSent = async (method, pattern) => { for (let i = 0; i < 100 && !posted(method, pattern); i++) await page.waitForTimeout(50); return posted(method, pattern); };
   return { page, sent, waitSent };
