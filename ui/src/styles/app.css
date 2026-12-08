@@ -167,12 +167,6 @@ p { margin: 0; }
 .shell-macos .side { padding-top: 40px; }
 .shell-macos .topbar { padding-left: var(--space-5); }
 
-/* Search in the sidebar opens the quick switcher (Ctrl+K). */
-.side-search { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink-3); font: inherit; font-size: 13.5px; cursor: pointer; }
-.side-search:hover { color: var(--ink); border-color: var(--line-strong); }
-.side-search svg { flex: none; width: 16px; height: 16px; }
-.side-search span { flex: 1; text-align: left; }
-.side-search kbd { min-width: auto; }
 /* A page can put its own header into the title bar (one row, like a desktop app); the plain title then steps aside. */
 .top-slot { display: contents; }
 .topbar:has(.top-slot > *) h1 { display: none; }
@@ -180,21 +174,4 @@ p { margin: 0; }
 @media (max-width: 760px) { .topbar:has(.top-slot > *) .top-extra { display: none !important; } }
 @media (max-width: 760px) { .win-ctl { display: none; } }
 
-/* Messenger-style frame: a slim rail of page icons, then the chat list on chat pages, then the page. */
-.shell { grid-template-columns: 68px minmax(0, 1fr); }
-.shell.with-list { grid-template-columns: 68px var(--list, 320px) minmax(0, 1fr); }
-.rail { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: var(--space-2) 0 var(--space-3); border-right: 1px solid var(--line); background: var(--side-bg); overflow-y: auto; scrollbar-width: none; }
-.rail-brand { display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: var(--space-2); }
-.rail-brand svg rect:first-child { fill: var(--accent); }
-.rail-brand svg g { fill: var(--surface-2); }
-.rail-btn { display: grid; justify-items: center; align-content: center; gap: 2px; width: 56px; min-height: 50px; padding: 4px 0; border: 0; border-radius: var(--radius); background: none; color: var(--ink-3); font: inherit; font-size: 10.5px; text-decoration: none; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
-.rail-btn span { max-width: 58px; line-height: 1.15; text-align: center; overflow-wrap: anywhere; }
-.rail-btn svg { width: 22px; height: 22px; }
-.rail-btn:hover { background: var(--surface-hover); color: var(--ink); }
-.rail-btn[data-status='active'] { color: var(--accent); }
-.rail-btn[data-status='active'] svg { padding: 3px 10px; width: 42px; height: 28px; border-radius: var(--radius-full); background: var(--accent-soft); box-sizing: border-box; }
-.rail-gap { flex: 1; }
-.rail-lang { font-size: 12px; font-weight: 600; }
-.shell-macos .rail { padding-top: 40px; }
-.shell-macos .chats-head { padding-top: 0; }
-@media (max-width: 760px) { .shell, .shell.with-list { grid-template-columns: minmax(0, 1fr); } .rail, .chats { display: none; } }
+@media (max-width: 760px) { .sb { display: none; } }

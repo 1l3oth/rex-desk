@@ -1,16 +1,13 @@
 import { Link, Outlet, createRootRouteWithContext, useRouterState } from '@tanstack/react-router';
 import type { QueryClient } from '@tanstack/react-query';
 import { useIsRestoring } from '@tanstack/react-query';
-import { Icon, Mark, type IconName } from '../components/icons';
+import { Icon, type IconName } from '../components/icons';
 import { ErrorView, NotFound, PageSkeleton } from '../components/views';
 import { t, language, setLanguage } from '../lib/i18n';
 import { useSnapshot } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { QuickSwitch, useSwitchKey } from '../components/switch';
-import { ChatList } from '../components/chatlist';
-
-// Pages that show the chat list beside them, like a messenger: the desk and every chat.
-const listed = (path: string) => path === '/' || path.startsWith('/chat/') || path === '/chat' || path.startsWith('/rooms') || path.startsWith('/agents');
+import { Sidebar } from '../components/sidebar';
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Shell,
@@ -31,7 +28,7 @@ export const SECTIONS: { to: string; icon: IconName; label: () => string; short?
   { to: '/settings', icon: 'settings', label: () => t('Settings'), phone: true },
 ];
 
-// Agents and group chats live in the chat list, so they have no button of their own (their pages open from the list's + menu).
+// On a phone the Chats tab is the list of every agent and group chat.
 const PHONE_TABS = [SECTIONS[0], { to: '/chats', icon: 'chat' as IconName, label: () => t('Chats') }, ...SECTIONS.filter(item => item.phone && item.to !== '/')];
 
 function titleFor(path: string) {
@@ -51,15 +48,8 @@ function SignedIn({ path, children }: { path: string; children?: React.ReactNode
   const dark = document.documentElement.dataset.theme === 'dark';
   useSwitchKey();
   return (
-    <div className={`shell${listed(path) ? ' with-list' : ''}`}>
-      <nav className="rail" aria-label={t('Pages')}>
-        <Link to="/" className="rail-brand" title="Rex Desk" aria-label="Rex Desk"><Mark /></Link>
-        {SECTIONS.filter(item => !item.inList).map(item => <Link key={item.to} to={item.to} className="rail-btn" activeOptions={{ exact: item.to === '/' }} title={item.label()} aria-label={item.label()}><Icon name={item.icon} /><span>{(item.short || item.label)()}</span></Link>)}
-        <span className="rail-gap" />
-        <button type="button" className="rail-btn" onClick={() => setLanguage(language() === 'km' ? 'en' : 'km')} title={language() === 'km' ? 'English' : 'ខ្មែរ'}><b className="rail-lang">{language() === 'km' ? 'EN' : 'ខ្មែរ'}</b></button>
-        <a className="rail-btn" href="/?classic=1" title={t('Opens in the classic look')} aria-label={t('Classic look')}><b className="rail-lang">↗</b><span>{t('Classic')}</span></a>
-      </nav>
-      {listed(path) ? <ChatList /> : null}
+    <div className="shell">
+      <Sidebar />
       <div className="main">
         <header className="topbar" onMouseDown={dragWindow}>
           <h1>{titleFor(path)}</h1>
@@ -68,7 +58,7 @@ function SignedIn({ path, children }: { path: string; children?: React.ReactNode
             <button type="button" className="btn quiet small" onClick={() => setLanguage(language() === 'km' ? 'en' : 'km')}>{language() === 'km' ? 'EN' : 'ខ្មែរ'}</button>
             <a className="btn quiet small" href="/?classic=1" title={t('Opens in the classic look')}>{t('Classic look')} ↗</a>
           </span>
-          <button type="button" className="btn quiet icon" aria-label={dark ? t('Light mode') : t('Dark mode')} title={dark ? t('Light mode') : t('Dark mode')} onClick={() => setTheme(dark ? 'light' : 'dark')} data-theme-pref={theme}>
+          <button type="button" className="btn quiet icon phone-only" aria-label={dark ? t('Light mode') : t('Dark mode')} title={dark ? t('Light mode') : t('Dark mode')} onClick={() => setTheme(dark ? 'light' : 'dark')} data-theme-pref={theme}>
             <Icon name={dark ? 'sun' : 'moon'} />
           </button>
           <WindowButtons />

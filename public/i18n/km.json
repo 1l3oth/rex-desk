@@ -3252,7 +3252,6 @@
  "It was closed or moved. Your other chats are safe.": "វាត្រូវបានបិទ ឬផ្លាស់ទី។ ការជជែកផ្សេងទៀតរបស់អ្នកនៅមានសុវត្ថិភាព។",
  "Open the main chat": "បើកការជជែកមេ",
  "Say hello to {0}": "និយាយសួស្តីទៅ {0}",
- "Show or hide the details": "បង្ហាញ ឬលាក់ព័ត៌មានលម្អិត",
  "Details": "ព័ត៌មានលម្អិត",
  "No commands yet. Commands the agent runs show here with their output.": "មិនទាន់មានពាក្យបញ្ជានៅឡើយ។ ពាក្យបញ្ជាដែលភ្នាក់ងារដំណើរការ នឹងបង្ហាញនៅទីនេះជាមួយលទ្ធផល។",
  "Shared in this chat": "បានចែករំលែកក្នុងការជជែកនេះ",
@@ -3285,7 +3284,6 @@
  "Typing…": "កំពុងវាយ…",
  "Search chats": "ស្វែងរកការជជែក",
  "Copies working on their own tasks": "ច្បាប់ចម្លងកំពុងធ្វើកិច្ចការរបស់ខ្លួន",
- "Classic": "បែបចាស់",
  "1 copy working": "ច្បាប់ចម្លង 1 កំពុងធ្វើការ",
  "{0} copies working": "ច្បាប់ចម្លង {0} កំពុងធ្វើការ",
  "All chats": "ការជជែកទាំងអស់",
@@ -3294,5 +3292,11 @@
  "New group chat": "ការជជែកជាក្រុមថ្មី",
  "Several agents talk it through with you": "ភ្នាក់ងារច្រើនពិភាក្សាជាមួយអ្នក",
  "Manage agents": "គ្រប់គ្រងភ្នាក់ងារ",
- "All group chats": "ការជជែកជាក្រុមទាំងអស់"
+ "All group chats": "ការជជែកជាក្រុមទាំងអស់",
+ "Chat options": "ជម្រើសការជជែក",
+ "About, terminal, shared files, pins": "អំពី ទែមីណាល់ ឯកសារចែករំលែក ខ្ទាស់",
+ "Search (Ctrl K)": "ស្វែងរក (Ctrl K)",
+ "New": "ថ្មី",
+ "No group chats yet.": "មិនទាន់មានការជជែកជាក្រុមនៅឡើយ។",
+ "Now following your computer": "កំពុងតាមកុំព្យូទ័ររបស់អ្នក"
 }
