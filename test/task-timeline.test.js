@@ -8,7 +8,6 @@ import { taskTrack, renderTrack } from './playbook-view.js';
 
 useLanguage('en', {});
 const read = file => source(file);
-const esc = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const steps = [
   { id: 'plan', name: 'Plan', owner: 'agent', doneWhen: 'the plan is agreed' },
   { id: 'build', name: 'Build', owner: 'agent', doneWhen: 'the tests pass' },
