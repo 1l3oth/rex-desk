@@ -887,6 +887,7 @@ body.ptt::after{content:"Listening… let go of Space to stop";position:fixed;le
 .si-scene{position:fixed;inset:0;z-index:0;width:100vw;height:100dvh;display:block;pointer-events:none}
 .signin{position:relative;z-index:1;min-height:100dvh;display:grid;place-items:center;padding:24px 16px}
 @media(max-width:700px){.signin{padding:16px}}
+@media(min-width:900px){.signin{place-items:center start;padding-left:max(48px,9vw)}}
 /* Sign-in: a quiet native card, not the app's lit glass. No glow backdrop, flat buttons. */
 .signin-body::before{display:none}
 .signin-body .btn.primary{background:var(--accent);border:1px solid var(--accent);box-shadow:none;isolation:auto}

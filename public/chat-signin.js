@@ -3,7 +3,7 @@ import { esc } from './html.js';
 import { windowBar } from '/win-bar.js';
 windowBar();
 const root = document.getElementById('signin');
-const TABS = [['signin', t('Sign in')], ['create', t('New account')], ['cloud', t('Restore')]];
+const TABS = [['signin', t('Sign in')], ['create', t('New account')], ['cloud', t('From backup')]];
 const state = { auth: null, tab: '', error: '', email: '', scene: undefined, account: '', offline: false, switching: false, provider: '', authUrl: '' };
 let phoneNote = '';
 try { const left = sessionStorage.getItem('rex-signout-note'); if (left) { sessionStorage.removeItem('rex-signout-note'); phoneNote = `<p class="si-note warn" role="status">${esc(left)}</p>`; } } catch { /* private mode */ }

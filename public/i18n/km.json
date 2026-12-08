@@ -3272,5 +3272,6 @@
  "New": "ថ្មី",
  "A clone working on its own task": "ក្លូនមួយកំពុងធ្វើកិច្ចការរបស់ខ្លួន",
  "Tasks: {0} being worked on": "កិច្ចការ៖ {0} កំពុងធ្វើ",
- "Set up Telegram": "រៀបចំ Telegram"
+ "Set up Telegram": "រៀបចំ Telegram",
+ "From backup": "ពីការបម្រុងទុក"
 }
