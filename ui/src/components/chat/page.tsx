@@ -55,7 +55,15 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const pending = interactions.filter(item => item.state === 'pending');
 
   // A sent message shows at once with its state, and goes once the saved copy is in the chat.
-  const waiting = useMemo(() => outbox.filter(item => !events.some(event => event.kind === 'human-message' && Date.parse(event.createdAt || '') > Date.parse(item.at) - 300000 && words(event.text || '').includes(words(item.text)))), [outbox, events]);
+  // One for one, oldest first: "ok" sent twice waits for two saved copies, not one.
+  const waiting = useMemo(() => {
+    const used = new Set<number>();
+    return outbox.filter(item => {
+      const found = events.findIndex((event, index) => !used.has(index) && event.kind === 'human-message' && Date.parse(event.createdAt || '') > Date.parse(item.at) - 300000 && words(event.text || '').includes(words(item.text)));
+      if (found < 0) return true;
+      used.add(found); return false;
+    });
+  }, [outbox, events]);
   useEffect(() => { outboxes.set(run.id, waiting); }, [run.id, waiting]);
 
   // The reply as it is written; it leaves when the saved message lands, or 4 s after it ends.
@@ -99,7 +107,10 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   // The feed: only the messages on screen are drawn (TanStack Virtual), and it follows the newest while you are at the end.
   const scroller = useRef<HTMLDivElement>(null), content = useRef<HTMLDivElement>(null), stick = useRef(true);
   const [atEnd, setAtEnd] = useState(true);
-  const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => scroller.current, estimateSize: () => 88, overscan: 8, getItemKey: index => rows[index].key });
+  const list = useRef<HTMLDivElement>(null), [margin, setMargin] = useState(0);
+  // The list starts below "Load earlier", so the visible range counts from there.
+  useLayoutEffect(() => { const top = list.current?.offsetTop || 0; if (top !== margin) setMargin(top); });
+  const virtual = useVirtualizer({ count: rows.length, getScrollElement: () => scroller.current, estimateSize: () => 88, overscan: 8, scrollMargin: margin, getItemKey: index => rows[index].key });
   useLayoutEffect(() => {
     const box = scroller.current, inner = content.current; if (!box || !inner) return;
     const follow = () => { if (stick.current) box.scrollTop = box.scrollHeight; };
@@ -124,7 +135,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
         </div>
         <div className="chat-actions">
           {!run.external && !run.inApp ? <button type="button" className="btn small" onClick={handoff} title={t('The agent starts fresh and reads a summary of this chat.')}>{t('Hand off')}</button> : null}
-          {live || run.state === 'waiting' ? null
+          {live ? null : run.state === 'waiting' ? <button type="button" className="btn small danger" onClick={() => void stop()}>{t('Stop')}</button>
             : !FINISHED.includes(run.state) && !agent ? <button type="button" className="btn small danger" onClick={() => void stop()} title={t('This run is not working. Close it so the task can get a new run.')}>{t('Close run')}</button> : null}
         </div>
       </header>
@@ -135,9 +146,9 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
           {loading ? <FeedSkeleton /> : messages.isError && !events.length ? <ErrorView error={messages.error} reset={() => void messages.refetch()} />
             : !rows.length && !waiting.length ? <div className="chat-empty"><h3>{agent?.name || name}</h3><p className="muted">{t('Nothing recorded yet.')}</p></div> : null}
           {rows.length ? (
-            <div className="feed-list" style={{ height: virtual.getTotalSize() }}>
+            <div className="feed-list" ref={list} style={{ height: virtual.getTotalSize() }}>
               {virtual.getVirtualItems().map(slot => (
-                <div key={slot.key} data-index={slot.index} ref={virtual.measureElement} className="feed-row" style={{ transform: `translateY(${slot.start}px)` }}>
+                <div key={slot.key} data-index={slot.index} ref={virtual.measureElement} className="feed-row" style={{ transform: `translateY(${slot.start - margin}px)` }}>
                   <RowView row={rows[slot.index]} agentName={name} agentAvatar={agent?.avatar} live={live} onUnsend={sequence => void unsend(sequence)} onShowEarlier={() => setShowEarlier(true)} />
                 </div>
               ))}
@@ -157,7 +168,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
       </div>
       {atEnd ? null : <button type="button" className="to-end btn" onClick={toEnd} aria-label={t('Go to the newest messages')}>{t('Newest')}</button>}
 
-      <Composer chatKey={run.id} placeholder={placeholder} working={live || run.state === 'waiting'} commands={commands} onSend={send} onStop={() => void stop()} />
+      <Composer chatKey={run.id} placeholder={placeholder} working={live} commands={commands} onSend={send} onStop={() => void stop()} />
       {confirm ? <ConfirmDialog confirm={confirm} close={() => setConfirm(null)} /> : null}
     </div>
   );
