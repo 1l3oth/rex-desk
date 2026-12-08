@@ -8,6 +8,7 @@ import { useSnapshot } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { Av, Raw, RexCore, WithDot } from './av';
 import { Profile } from './profile';
+import { newRoomDialog } from '../components/rooms/classic';
 import { EXP_ICON, FILTER_ICON, FOLDER, MORE, PIN, SEARCH_ICON, SETTINGS_GEAR, SVG } from './icons';
 
 // The classic sidebar (public/chat.js renderRail), item for item, as React. Same markup and class names,
@@ -74,9 +75,11 @@ export function Rail() {
     if (type === 'main') return void go({ to: '/chat' });
     if (type === 'specialist') { const agent = specialists.find(item => item.id === id); return void (agent?.runId ? go({ to: '/chat/$runId', params: { runId: agent.runId } }) : go({ to: '/$section', params: { section: 'agents' } })); }
     if (type === 'tasks' || type === 'market') return void go({ to: '/$section', params: { section: type } });
+    if (type === 'room') return void go({ to: '/room/$roomId', params: { roomId: id } });
+    if (type === 'rooms') return void newRoomDialog(snap, roomId => void go({ to: '/room/$roomId', params: { roomId } }));
     location.href = classicHref(`#/${type}${id ? `/${encodeURIComponent(id)}` : ''}`);
   };
-  const moved = (type: string) => ['main', 'specialist', 'tasks', 'market'].includes(type);
+  const moved = (type: string) => ['main', 'specialist', 'tasks', 'market', 'room', 'rooms'].includes(type);
   const tip = (type: string, text: string) => moved(type) ? text : [text, CLASSIC_TIP()].filter(Boolean).join('. ');
 
   const item = (type: string, id: string, { avatar, name, sub = '', badge = 0, title = '', live = null as any, isStopped = false, active = false }: { avatar: React.ReactNode; name: string; sub?: string; badge?: number; title?: string; live?: any; isStopped?: boolean; active?: boolean }) => {
@@ -158,7 +161,7 @@ export function Rail() {
     const { pinned, rest } = arrange(rooms, snap.sidebar?.rooms || {});
     const roomItem = (room: any) => item('room', room.id, {
       avatar: <WithDot dot={room.members.some((member: any) => member.state === 'replying' || member.state === 'busy') ? 'working' : ''}><Av name={room.name} image={room.image} roomId={room.id} members={(room.members || []).map((member: any) => member.id || member)} at={room.imageAt || ''} size="sm" agents={specialists} /></WithDot>,
-      name: room.name, sub: room.endedAt ? t('Ended') : room.members.length === 1 ? t`${room.members.length} agent` : t`${room.members.length} agents`, badge: unread(`room:${room.id}`),
+      active: path === `/room/${room.id}`, name: room.name, sub: room.endedAt ? t('Ended') : room.members.length === 1 ? t`${room.members.length} agent` : t`${room.members.length} agents`, badge: unread(`room:${room.id}`),
     });
     const rows = (entries: any[], isPinned: boolean) => entries.map(room => row('rooms', room, roomItem(room), isPinned));
     const live = rest.filter(room => !room.endedAt), ended = rest.filter(room => room.endedAt);
