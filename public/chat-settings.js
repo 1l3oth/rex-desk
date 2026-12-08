@@ -56,7 +56,6 @@ function planCard(database, state) {
   <div class="pl-card"><div class="pl-head"><b>${t`Billing history`}</b></div>
     ${(billing.invoices || []).length ? `<ul class="pl-bills">${billing.invoices.map(item => `<li><span>${new Date(item.date).toLocaleDateString(document.documentElement.lang || 'en', { day: 'numeric', month: 'short', year: 'numeric' })}</span><span>${'$' + Number(item.amount).toFixed(2)}</span><span class="pl-badge pl-${item.status === 'paid' ? 'good' : item.status === 'open' ? 'warn' : 'bad'}">${item.status === 'paid' ? t('Paid') : item.status === 'open' ? t('Due') : t('Not paid')}</span>${item.url ? `<a href="${item.url.replace(/"/g, '')}" target="_blank" rel="noopener">${t`Receipt`}</a>` : '<span></span>'}</li>`).join('')}</ul>` : `<p class="pl-sub">${t`No payments yet.`}</p>`}</div>`;
 }
-// A save always wins over a load; only the newest save or load counts. show puts a kept answer on the open Settings window.
 const ttsRun = { saves: 0, open: 0, loads: 0, best: null, shown: 0, show: null };
 const SECTIONS = [
   ['general', t('General'), t('Name, language, look')],
@@ -116,7 +115,6 @@ const CLOUD_WHY = [
   ['<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4.5v4h4"/><path d="M12 8v4.5l3 1.8"/>', t('Nothing lost'), t('After a reinstall, a broken drive or a new computer, everything comes back when you sign in.')],
   ['<rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2.5"/>', t('Private to you'), t('A database of your own that only your account can open. Nothing to set up: no address and no key.')],
 ];
-// Agents, rooms, projects and settings always go to the backup (they make the desk follow the person); the rest can stay local.
 const BACKUP_PARTS = [
   ['chats', t('Chat history'), t('Every message with your agents. Off: your other computers start these chats empty.')],
   ['rooms', t('Group chat messages'), t('Off: group chat messages stay on this computer, and your other computers do not see them.')],
@@ -132,7 +130,6 @@ const ASKS = { quit_app: t('Close an app'), hibernate: t('Hibernate'), shutdown:
 const LANGS = [['en', t('English')], ['km', t('Khmer')], ['ko', t('Korean')]];
 const DAYS = [t('Sun'), t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat')];
 
-// No inline styles (the page rules forbid them): bar widths come from classes.
 const ABOUT_MARK = '<svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="14" fill="#4b5563"/><g fill="#fff"><rect x="16" y="16" width="14" height="14" rx="3"/><rect x="34" y="16" width="14" height="14" rx="3"/><rect x="16" y="34" width="14" height="14" rx="3"/><rect x="34" y="34" width="14" height="14" rx="3" opacity=".47"/></g></svg>';
 const countText = value => Number(value || 0).toLocaleString();
 export function aboutHtml(about, update, checking) {
@@ -216,7 +213,6 @@ export function openSettings(ctx, section = 'general', extra = {}) {
   const hasTracker = () => (config().sources || []).some(source => source.type === 'flow' || source.type === 'morningmate');
   const hasOrbit = () => (config().sources || []).some(source => source.type === 'orbit');
   const tip = (id, text) => `<div class="st-tip"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></svg><span><b>${t`Best use`}</b> ${text}</span><button type="button" class="btn small quiet" data-st-show="${id}">${t`Show me`}</button></div>`;
-  // GitHub accounts come from the GitHub CLI; signing in runs GitHub's device flow.
   const githubHtml = () => {
     const github = state.extra.github;
     const head = `<h3>${t`GitHub`}</h3><p class="muted">${t`Pushes, pull requests and clones use the active account. Rex Desk uses the GitHub CLI sign-in and never keeps a GitHub token.`}</p>`;
@@ -234,7 +230,6 @@ export function openSettings(ctx, section = 'general', extra = {}) {
     const before = state.extra.github?.login?.state;
     try { state.extra.github = await api('/github'); } catch (error) { state.extra.github = { installed: true, accounts: [], login: { state: 'failed', error: error.message } }; }
     if (!document.body.contains(back)) return;
-    // Keep what is typed in Test sign-ins: this redraw comes whenever GitHub answers, often mid-typing.
     if (has('projects')) { readSignins(); draw(); }
     const now = state.extra.github.login?.state;
     clearTimeout(githubTimer); if (['waiting', 'starting'].includes(now)) githubTimer = setTimeout(loadGithub, 2000);
@@ -247,7 +242,6 @@ export function openSettings(ctx, section = 'general', extra = {}) {
     const copy = target.closest('[data-st-gh-copy]'); if (copy) { await navigator.clipboard.writeText(copy.dataset.stGhCopy); toast(t('Copied.')); return true; }
     return false;
   };
-  // Test sign-ins are edited as a working copy: a new empty row has no user name yet, which the server would drop if saved at once.
   const signins = () => (state.signins ||= (config().testAccounts || []).map(account => ({ ...account, password: account.password || '' })));
   const readSignins = () => signins().forEach((account, index) => { for (const key of ['site', 'username', 'password']) { const input = back.querySelector(`[name="ta.${index}.${key}"]`); if (input) account[key] = input.value; } });
   const browserFieldHtml = () => {
@@ -361,11 +355,9 @@ export function openSettings(ctx, section = 'general', extra = {}) {
   const draw = () => {
     if (has('backup') && !state.extra.billing && !state.extra.billingLoading) { state.extra.billingLoading = true; void api('/billing').then(data => { state.extra.billing = data; state.extra.billingLoading = false; draw(); }).catch(() => { state.extra.billing = { signedIn: false }; state.extra.billingLoading = false; draw(); }); }
     if (has('sources') && !state.extra.connectors) void loadConnectors(ctx, state, draw);
-    // A redraw keeps the scroll place of the section and of the sections list.
     const keep = back.dataset.section === state.section ? back.querySelector('.st-panel')?.scrollTop || 0 : 0, keepNav = back.querySelector('.st-nav')?.scrollTop || 0;
     queueMicrotask(() => { back.dataset.section = state.section; const panel = back.querySelector('.st-panel'); if (panel && keep) panel.scrollTop = keep; const nav = back.querySelector('.st-nav'); if (nav && keepNav) nav.scrollTop = keepNav; });
     const openDetails = back.dataset.section === state.section ? [...back.querySelectorAll('.st-panel details')].map(item => item.open) : [];
-    // The project folder box keeps its text and cursor through redraws (GitHub answering, sign-in polled every 2 s); Add empties it.
     const pathBox = back.querySelector('[data-st-repo-path]'), typed = pathBox?.value || '', typing = pathBox && document.activeElement === pathBox ? [pathBox.selectionStart, pathBox.selectionEnd, pathBox.selectionDirection] : null;
     const title = (SECTIONS.find(([id]) => id === state.section) || [])[1] || t('Settings');
     back.innerHTML = `<form class="settings-pop${state.list ? ' st-listing' : ' st-open'}" aria-label="${t`Settings`}"><nav class="st-nav"><div class="st-navhead"><h1>${t`Settings`}</h1><button type="button" class="st-done" data-st-close>${t`Done`}</button></div><button type="button" class="st-guide-btn" data-st-show-all><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg>${t`Take the tour`}</button>${GROUPS.map(([group, ids]) => `<div class="st-group" role="group" aria-label="${group}"><span class="st-glabel" aria-hidden="true">${group}</span>${ids.map(id => SECTIONS.find(([key]) => key === id)).filter(Boolean).map(([id, label, hint]) => `<button type="button" class="${state.section === id && !state.list ? 'on' : ''}" data-st-section="${id}">${stIcon(id)}<span class="st-nl"><b>${label}</b><small>${hint}</small></span><svg class="st-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`).join('')}</div>`).join('')}<div class="st-group"><button type="button" data-st-go="devices" data-st-section-link>${stIcon('devices')}<span class="st-nl"><b>${t`Devices`}</b></span></button></div></nav>
@@ -392,8 +384,6 @@ export function openSettings(ctx, section = 'general', extra = {}) {
   const values = () => Object.fromEntries([...back.querySelectorAll('[name]')].filter(el => el.type !== 'checkbox' || el.name === 'schedule.days').map(el => [el.name, el.value]));
   const checked = name => Boolean(back.querySelector(`[name="${name}"]`)?.checked);
   let flushSave = () => {};
-  // `local` holds edits the server has not confirmed; config() is the confirmed config with it on top. Saves run one at a time.
-  // A key leaves `local` only when the server confirmed that same value, so a failed save leaves its keys dirty for the next one.
   let saveChain = Promise.resolve();
   const save = (quiet = false) => {
     const job = collectSave();
@@ -576,7 +566,6 @@ export function openSettings(ctx, section = 'general', extra = {}) {
   });
   let autoTimer = 0, pendingSave = false, voiceLater = false;
   const afterSave = () => { if (voiceLater) { voiceLater = false; if (has('voice') && document.body.contains(back)) draw(); } };
-  // Save a waiting edit now, before the page it belongs to is redrawn or closed (it reads the fields synchronously).
   flushSave = () => { if (!pendingSave) return; clearTimeout(autoTimer); pendingSave = false; save(true).catch(error => toast(error.message, true)); voiceLater = false; };
   const ownSave = el => el.matches?.('[data-st-part],[data-st-rule],[data-st-tts],[data-st-voice],[data-st-fish-key]') || el.closest?.('[data-st-fish]');
   const autoSave = event => {
@@ -595,7 +584,6 @@ export function openSettings(ctx, section = 'general', extra = {}) {
   });
   back.addEventListener('change', event => { if (event.target.closest?.('[data-cn-report], [data-cn-field]')) { void connectorsChange(ctx, state, event.target, draw); return; } trackerInput(back, state, event, draw); });
   back.addEventListener('toggle', event => { const card = event.target.dataset?.trCard; if (card && event.target.open) state.openTracker = card; }, true);
-  // A backup part saves at once; turning one off asks first, because it deletes that part from the cloud.
   back.addEventListener('change', async event => {
     const part = event.target.dataset?.stPart; if (!part) return;
     const on = event.target.checked, name = event.target.closest('label').querySelector('b').textContent;
@@ -610,12 +598,10 @@ export function openSettings(ctx, section = 'general', extra = {}) {
     try { await api(`/project-rules/${encodeURIComponent(slug)}`, { method: 'PUT', data: { [rule]: on } }); await refresh({ full: true }); toast(rule === 'pinned' ? (on ? t`${slug} now runs only on its computer.` : t`${slug}'s agents can be moved again.`) : (on ? t`${slug} is kept out of the cloud. Its cloud copy is being deleted.` : t`${slug} uses the cloud again. Its chats are being sent back.`)); draw(); }
     catch (error) { event.target.checked = !on; toast(error.message, true); }
   });
-  // Two caches with one writer each: the engine settings come only from a voice save or the newest engine answer, the voice lists only from the list answer.
   const SPEAK_CACHE = 'rex-desk-speak-cache', VOICE_LIST_CACHE = 'rex-desk-voice-list-cache';
   try {
     const cached = JSON.parse(localStorage.getItem(SPEAK_CACHE) || 'null');
     let lists = JSON.parse(localStorage.getItem(VOICE_LIST_CACHE) || 'null');
-    // Move the voice lists out of the engine cache once, before an engine answer rewrites it.
     if (!lists && cached?.neural) { lists = cached.neural; localStorage.setItem(VOICE_LIST_CACHE, JSON.stringify(lists)); }
     if (cached?.tts) state.extra.tts ||= cached.tts; state.extra.neural ||= lists;
   } catch { /* private window */ }
@@ -624,7 +610,6 @@ export function openSettings(ctx, section = 'general', extra = {}) {
   const showTts = status => { keepSpeak(status); setSpeechEngine(status); ttsRun.show?.(status); };
   const takeTts = async (request, save = false) => {
     if (save) {
-      // Once no save is out, the newest save that worked is shown and cached; a failed save never hides an earlier good one.
       const mine = ++ttsRun.saves; ttsRun.open++;
       let status, failed = null;
       try { status = await request(); if (mine > (ttsRun.best?.n || 0)) ttsRun.best = { n: mine, status }; } catch (error) { failed = error; } finally { ttsRun.open--; }
@@ -632,14 +617,12 @@ export function openSettings(ctx, section = 'general', extra = {}) {
       if (failed) throw failed;
       return status;
     }
-    // A load counts only when no save was out or started since and it is the newest: an older answer may predate a save.
     const mine = ++ttsRun.loads, savesAtStart = ttsRun.saves, openAtStart = ttsRun.open;
     const status = await request();
     if (mine !== ttsRun.loads || openAtStart || savesAtStart !== ttsRun.saves || ttsRun.open) return null;
     showTts(status); return status;
   };
   ttsRun.show = status => { state.extra.tts = status; voiceDraw(); };
-  // A background answer redraws the Voice and control tab only when no edit is waiting to save; otherwise the redraw waits until that save has read the fields.
   const voiceDraw = () => { if (!has('voice') || !document.body.contains(back)) return; if (pendingSave) { voiceLater = true; return; } draw(); };
   void api('/voice/engines').then(info => { state.extra.voiceEngines = info; if (info?.local?.installing) watchVoice(); voiceDraw(); }).catch(() => {});
   void takeTts(() => api('/speak/engine')).then(status => { if (status) voiceDraw(); }).catch(() => {});

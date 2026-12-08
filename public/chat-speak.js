@@ -1,6 +1,5 @@
 import { t } from './i18n.js';
 let playing = null;
-// With Fish Audio on, every English line goes to the server whatever voice was picked here, so one voice says everything.
 let engine = { engine: 'standard', hasKey: false };
 export const setSpeechEngine = status => { if (status && typeof status === 'object') engine = status; };
 export const loadSpeechEngine = () => fetch('/api/speak/engine', { headers: { 'x-rex-desk': '1' } }).then(response => (response.ok ? response.json() : null)).then(setSpeechEngine).catch(() => {});
@@ -13,11 +12,9 @@ export const speakButton = (extraClass = '') => (`<button type="button" class="s
 function spokenText(message) {
   const copy = message.cloneNode(true);
   copy.querySelectorAll('.tok,.to,.rquote,.md-code,pre,.speak,button').forEach(node => node.replaceWith(node.matches?.('.md-code,pre') ? ' (code) ' : ''));
-  // A copy outside the page has no layout, so its lines are joined by hand: each paragraph, list item and heading ends with a pause.
   copy.querySelectorAll('p,li,h1,h2,h3,h4,h5,h6,tr,div,br').forEach(node => node.append('\n'));
   return copy.textContent.replace(/https?:\/\/\S+/g, 'a link').replace(/[*_`#>|]+/g, ' ').replace(/\s+\n/g, '\n').replace(/[ \t]+/g, ' ').trim();
 }
-// The language with the most letters wins, so a Korean name in an English reply is still read in English.
 function language(text) {
   const count = pattern => (text.match(pattern) || []).length;
   const counts = { km: count(/[ក-៿]/g), ko: count(/[가-힯ᄀ-ᇿ㄰-㆏]/g), en: count(/[A-Za-z]/g) };
@@ -35,7 +32,6 @@ export const chosenVoice = lang => { try { return localStorage.getItem(`rex-desk
 export async function voicesFor(lang) { return (await voices()).filter(voice => voice.lang.toLowerCase().replace('_', '-').startsWith(lang)); }
 async function voiceFor(lang) {
   const list = await voicesFor(lang), picked = chosenVoice(lang);
-  // The natural voice (Ava) is a woman's, so a woman's stand-in voice sounds like the same Rex.
   const female = voice => /zira|aria|jenny|ava|emma|michelle|samantha|susan|hazel|heami|sunhi|sreymom|female/i.test(voice.name);
   return list.find(voice => voice.name === picked) || list.find(voice => /natural|online|neural/i.test(voice.name) && /en-us|ko-kr|km-kh/i.test(voice.lang) && female(voice)) || list.find(voice => /natural|online|neural/i.test(voice.name) && /en-us|ko-kr|km-kh/i.test(voice.lang)) || list.find(voice => /natural|online|neural/i.test(voice.name)) || list.find(voice => /en-us/i.test(voice.lang) && female(voice)) || list.find(voice => /en-us/i.test(voice.lang)) || list[0] || null;
 }
@@ -51,15 +47,14 @@ let player = null;
 const SILENCE = Uint8Array.from(atob('UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='), char => char.charCodeAt(0));
 function unlockSound() {
   player ||= new Audio();
-  try { player.src = URL.createObjectURL(new Blob([SILENCE], { type: 'audio/wav' })); const started = player.play(); started?.catch?.(() => {}); } catch { /* the voice still tries */ }
+  try { player.src = URL.createObjectURL(new Blob([SILENCE], { type: 'audio/wav' })); const started = player.play(); started?.catch?.(() => {}); } catch { }
   // The computer's own voices on a phone need the same first touch.
-  try { synth()?.speak(new SpeechSynthesisUtterance(' ')); } catch { /* no voices */ }
+  try { synth()?.speak(new SpeechSynthesisUtterance(' ')); } catch { }
 }
 function stop() {
   synth()?.cancel?.();
   if (playing?.audio) { playing.audio.pause(); playing.audio.onended = null; playing.audio.onerror = null; URL.revokeObjectURL(playing.audio.src); }
   if (playing) { playing.button.innerHTML = SPEAKER; playing.button.classList.remove('on', 'loading'); playing.button.title = t('Listen'); }
-  // A reply stopped part way ends its wait too: otherwise the next reply read aloud waited behind it until another chat was opened.
   const finish = playing?.finish; playing = null; finish?.();
 }
 async function playLocal(text, lang, mine) {
@@ -83,7 +78,6 @@ async function play(button) {
   const text = spokenText(message); if (!text) return;
   return speakText(text, language(text), button);
 }
-// button: the message's play button; other: true is a reply from a chat that is not open, which opening another chat does not cut off.
 const NO_BUTTON = () => ({ innerHTML: '', title: '', classList: { add() {}, remove() {} } });
 async function speakText(text, lang, button = null) {
   const other = !button; button ||= NO_BUTTON();
@@ -92,7 +86,6 @@ async function speakText(text, lang, button = null) {
   playing = { button, other }; button.innerHTML = STOP; button.classList.add('on', 'loading'); button.title = t('Stop');
   const mine = playing;
   if (viaServer(lang, chosen)) {
-    // Short pieces, so the first one plays within a moment while the next is fetched behind it.
     const parts = [];
     for (const piece of pieces(text)) { const last = parts.at(-1); if (last && (last + piece).length < 380) parts[parts.length - 1] = `${last} ${piece}`; else parts.push(piece); }
     const fetchPart = part => fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rex-desk': '1' }, body: JSON.stringify({ text: part, lang, voice: chosen }) })
@@ -112,15 +105,13 @@ async function speakText(text, lang, button = null) {
   button.classList.remove('loading');
   if (synth()) await playLocal(text, lang, mine); else stop();
 }
-// Replies present when it was switched on or the chat was opened are not read.
 const AUTO = 'rex-read-aloud-on', OLD = 'rex-read-aloud', heard = new Map();
-// One queue for everything read aloud so replies never overlap; opening another chat drops only what waited from the chat that was open.
 let reading = Promise.resolve(), allGen = 0, openGen = 0;
 const clearQueue = () => { allGen += 1; openGen += 1; };
 function autoOn() {
   try {
     const saved = localStorage.getItem(AUTO); if (saved !== null) return saved === '1';
-    let old = []; try { old = JSON.parse(localStorage.getItem(OLD) || '[]'); } catch { /* unreadable: off */ }
+    let old = []; try { old = JSON.parse(localStorage.getItem(OLD) || '[]'); } catch { }
     const on = Array.isArray(old) && old.length > 0; localStorage.setItem(AUTO, on ? '1' : '0'); localStorage.removeItem(OLD); return on;
   } catch { return false; }
 }
@@ -131,13 +122,11 @@ const markAll = key => heard.set(key, new Set(replies().map(replyId)));
 export function toggleReadAloud(key) {
   const on = !autoOn();
   if (on) { unlockSound(); markAll(key); } else { clearQueue(); stop(); stopLive(); }
-  try { localStorage.setItem(AUTO, on ? '1' : '0'); } catch { /* private window */ }
+  try { localStorage.setItem(AUTO, on ? '1' : '0'); } catch { }
   return on;
 }
-// ready: the open chat's messages have come from the server; until then the feed may be stale, so nothing old is read.
 export function readNewReplies(key, ready = true) {
   if (!ready) { heard.delete(key); return; }
-  // In Voice mode, Voice mode alone decides what is said (never a written report or code), so read-aloud stays quiet.
   if (!heard.has(key) || !readAloudOn() || voiceModeOn(key)) { markAll(key); return; }
   if (document.querySelector('#feed-inner .bubble.typing')) return;
   const seen = heard.get(key);
@@ -149,7 +138,6 @@ export function readNewReplies(key, ready = true) {
     reading = reading.then(() => (all === allGen && open === openGen && readAloudOn() && document.body.contains(button) ? play(button) : null)).catch(() => {});
   }
 }
-// quiet(): the microphone is in use or Voice mode is on screen, so nothing is said over it.
 const SAYS = { en: name => `${name} says:`, km: name => `${name} និយាយថា៖`, ko: name => `${name}님의 답장입니다.` };
 const speechOf = raw => sayable(raw).split(/\n+/).map(cleanPhrase).filter(Boolean).join('\n');
 export function readOtherReply({ name = '', text = '', quiet = () => false } = {}) {
@@ -165,7 +153,7 @@ export function readOtherReply({ name = '', text = '', quiet = () => false } = {
 
 // Never saved: a Voice mode that came back after a reload could make no sound (browsers block sound without a click) and open the mic unasked.
 const voiceOnIn = new Set();
-try { localStorage.removeItem('rex-voice-mode'); } catch { /* private window */ }
+try { localStorage.removeItem('rex-voice-mode'); } catch { }
 export const voiceModeOn = key => voiceOnIn.has(key);
 export function toggleVoiceMode(key) {
   const on = !voiceOnIn.has(key);
@@ -184,7 +172,7 @@ function measure(audio) {
     meter ||= (() => { const context = new (window.AudioContext || window.webkitAudioContext)(), analyser = context.createAnalyser(); analyser.fftSize = 512; return { context, analyser, data: new Float32Array(analyser.fftSize), source: null }; })();
     const stream = audio.captureStream(); if (!stream.getAudioTracks().length) return;
     meter.source?.disconnect(); meter.source = meter.context.createMediaStreamSource(stream); meter.source.connect(meter.analyser);
-  } catch { /* the made-up rhythm stands in */ }
+  } catch { }
 }
 const rhythm = () => 0.18 + 0.12 * Math.abs(Math.sin(performance.now() / 160));
 export function outputLevel() {
@@ -215,14 +203,12 @@ function phraseEnd(pending, finished) {
   return end;
 }
 const streamable = () => typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported?.('audio/mpeg');
-// A line that gets no sound at all is asked once more after a moment.
 function streamSound(text, lang) {
   const sound = { chunks: [], done: false, failed: false, waiters: [], controller: new AbortController(), cancel() { this.controller.abort(); } };
   const wake = () => sound.waiters.splice(0).forEach(resolve => resolve());
   const attempt = async () => {
     const response = await fetch('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rex-desk': '1' }, body: JSON.stringify({ text, lang }), signal: sound.controller.signal });
     if (!response.ok) throw new Error('no sound');
-    // Fish Audio could not say it, so the natural voice did: ask the server how things stand, so the person's own voice takes over.
     if (response.headers.get('X-Rex-Voice') === 'standard') void loadSpeechEngine();
     const reader = response.body.getReader();
     for (;;) { const { done, value } = await reader.read(); if (done) break; sound.chunks.push(value); wake(); }
@@ -260,7 +246,6 @@ async function playStreamed(sound, token) {
   } catch { if (live.playing) return true; if (sound.done && sound.chunks.length) { try { audio.src = URL.createObjectURL(new Blob(sound.chunks, { type: 'audio/mpeg' })); await audio.play(); return await ended; } catch { return false; } } return false; }
   finally { if (url) setTimeout(() => URL.revokeObjectURL(url), 5000); }
 }
-// notBefore: a performance.now() time the phrase must not start before; its sound is still fetched at once.
 function sayPhrase(phrase, token, notBefore = 0) {
   const text = cleanPhrase(phrase); if (!/[\p{L}\p{N}]/u.test(text)) return;
   const lang = language(text), chosen = chosenVoice(lang);
@@ -269,7 +254,6 @@ function sayPhrase(phrase, token, notBefore = 0) {
     void Promise.all([voiceFor(lang), due()]).then(([voice]) => { if (token !== live.token || !synth()) return; const utterance = new SpeechSynthesisUtterance(text); utterance.lang = voice?.lang || { en: 'en-US', ko: 'ko-KR', km: 'km-KH' }[lang]; if (voice) utterance.voice = voice; utterance.rate = 1.05; synth().speak(utterance); });
     return;
   }
-  // A different voice mid-conversation sounds like another person, so the computer's voice is last resort: wait up to 30 s, ask once more.
   if (fishSpeaks(lang) && streamable()) {
     const sound = streamSound(text, lang);
     live.pending += 1;
@@ -288,7 +272,6 @@ function sayPhrase(phrase, token, notBefore = 0) {
   live.queue = live.queue.then(async () => {
     await due();
     const url = await sound; if (token !== live.token) { if (url) URL.revokeObjectURL(url); return; }
-    // The online voice did not answer (no network, the service down): this computer's own voice says it instead of silence.
     if (!url) { await sayHere(text, lang, token); return; }
     player ||= new Audio(); const audio = player; audio.src = url;
     const played = await new Promise(resolve => {
@@ -336,7 +319,6 @@ export function speakLive({ runId, text = '', done = false, tool = '', input = {
   if (runId !== live.runId || !said.startsWith(live.text.slice(0, live.said))) { live.runId = runId; live.said = 0; }
   live.text = said;
   const pending = said.slice(live.said), end = phraseEnd(pending, done);
-  // One sentence at a time, made side by side: a whole paragraph took the voice service so long the computer's voice stood in.
   if (end > 0) {
     for (const sentence of pending.slice(0, end).split(/(?<=[.!?。…])\s+|\n+/)) if (sentence.trim()) sayPhrase(sentence, live.token);
     live.said += end; live.spokenAt = Date.now();
@@ -344,7 +326,7 @@ export function speakLive({ runId, text = '', done = false, tool = '', input = {
   if (done) { live.spoken.add(fingerprint(cleanPhrase(text))); if (live.spoken.size > 50) live.spoken.delete(live.spoken.values().next().value); live.said = 0; live.text = ''; }
 }
 export function welcome(text, at) { sayPhrase(text, live.token, at); }
-export function stopLive() { live.token += 1; live.queue = Promise.resolve(); live.pending = 0; live.playing = false; live.said = 0; live.text = ''; live.runId = ''; try { synth()?.cancel(); } catch { /* no voices */ } if (player) { try { player.pause(); } catch { /* not playing */ } } }
+export function stopLive() { live.token += 1; live.queue = Promise.resolve(); live.pending = 0; live.playing = false; live.said = 0; live.text = ''; live.runId = ''; try { synth()?.cancel(); } catch { } if (player) { try { player.pause(); } catch { } } }
 export const speakingNow = () => Boolean(playing) || live.pending > 0 || speechPlaying();
 export function stopSpeaking() { clearQueue(); stop(); stopLive(); }
 export const readAloudButton = () => { const on = readAloudOn(); return `<button type="button" class="icon-btn read-aloud${on ? ' on' : ''}" data-action="read-aloud" aria-pressed="${on}" title="${on ? t('Replies are read aloud. Press to stop') : t('Read replies aloud')}" aria-label="${t`Read replies aloud`}">${SPEAKER}</button>`; };
@@ -357,6 +339,5 @@ export function wireSpeak(toast) {
     event.preventDefault(); event.stopPropagation();
     if (playing?.button === button) { clearQueue(); stop(); } else play(button);
   }, true);
-  // Leaving the chat stops its voice; a reply from another agent's chat (read by name) goes on.
   window.addEventListener('hashchange', () => { openGen += 1; if (playing && !playing.other) stop(); heard.clear(); stopLive(); });
 }

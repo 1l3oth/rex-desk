@@ -1,5 +1,3 @@
-// The English sentence is the key; a text with no translation shows in English. Catalogs: /i18n/<code>.json.
-// The catalog is loaded before any screen is drawn (top-level await below), so a module may call t() while it loads.
 export const LANGUAGES = [
   { code: 'en', name: 'English', native: 'English', locale: 'en-US' },
   { code: 'km', name: 'Khmer', native: 'ខ្មែរ', locale: 'km-KH' },
@@ -13,7 +11,7 @@ function choose() {
     if (known(asked)) { localStorage.setItem(KEY, asked); return asked; }
     const saved = localStorage.getItem(KEY);
     if (known(saved)) return saved;
-  } catch { /* storage blocked: fall through to the browser's language */ }
+  } catch { }
   const browser = String((typeof navigator !== 'undefined' && navigator.language) || 'en').slice(0, 2).toLowerCase();
   return known(browser) ? browser : 'en';
 }
@@ -68,7 +66,7 @@ export function t(first, ...rest) {
 
 export function setLanguage(code) {
   if (!known(code)) return;
-  try { localStorage.setItem(KEY, code); } catch { /* the page still reloads in the browser's language */ }
+  try { localStorage.setItem(KEY, code); } catch { }
   location.reload();
 }
 

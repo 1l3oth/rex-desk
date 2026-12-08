@@ -79,7 +79,6 @@ export async function trackerClick({ ui, api, toast, refresh }, state, target, b
     try {
       const result = await api(agent ? '/sources/setup-agent' : '/sources/connect', { method: 'POST', data: agent ? { source, provider: 'claude' } : source });
       Object.assign(source, { hasKey: result.source.hasKey, apiKey: '', clearKey: false });
-      // A refresh already on its way carries the old state, and the card stayed on 'Load the projects'.
       if (result.directory) (state.directories ||= {})[id] = result.directory;
       await refresh();
       const directory = directoryOf(ui, state, id);
@@ -98,7 +97,6 @@ export function trackerInput(back, state, event, draw) {
   if (personFor && event.type === 'change' && event.target.value.trim()) {
     readTrackers(back, state); const source = state.trackers.find(item => item.id === personFor);
     source.userId = [...accounts(source.userId), event.target.value.trim()].join(', '); state.openTracker = personFor;
-    // A change can fire as the box loses focus; redrawing inside that blur breaks the page, so redraw just after.
     setTimeout(draw); return true;
   }
   return false;

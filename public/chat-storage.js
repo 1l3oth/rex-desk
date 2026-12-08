@@ -42,7 +42,7 @@ function waitForCount(ctx, state, tries = 0) {
   const box = state.storage; if (!box?.data?.counting || tries > 200) return;
   countTimer = setTimeout(async () => {
     if (state.section !== 'storage' || !document.querySelector('[data-sg-page]')) return;
-    try { const data = await ctx.api('/storage'); box.data = data; if (!data.counting) box.onUpdate?.(); } catch { /* asked again below */ }
+    try { const data = await ctx.api('/storage'); box.data = data; if (!data.counting) box.onUpdate?.(); } catch { }
     waitForCount(ctx, state, tries + 1);
   }, 3000);
 }
@@ -54,7 +54,6 @@ async function listFolder(ctx, state) {
 
 function usageHtml(ctx, box) {
   const usage = box.data.usage, labels = KIND_LABELS(), total = usage?.total || 1;
-  // Drawn with SVG attributes: the app's security rules do not allow style="" on elements.
   let x = 0;
   const bar = (usage?.kinds || []).filter(kind => kind.bytes > 0).map(kind => { const width = Math.max(kind.bytes / total * 1000, 4), rect = `<rect x="${x.toFixed(1)}" y="0" width="${Math.max(width - 3, 1).toFixed(1)}" height="14" fill="${KIND_COLORS[kind.id]}"><title>${ctx.esc(labels[kind.id])} · ${size(kind.bytes)}</title></rect>`; x += width; return rect; }).join('');
   const legend = (usage?.kinds || []).map(kind => `<li><svg width="10" height="10" aria-hidden="true"><rect width="10" height="10" rx="3" fill="${KIND_COLORS[kind.id]}"/></svg><span>${ctx.esc(labels[kind.id])}</span><b>${size(kind.bytes)}</b></li>`).join('');
@@ -159,7 +158,6 @@ export async function storageClick(ctx, state, target, draw) {
     catch (error) { ctx.toast(error.message, true); }
     await loadStorage(ctx, state); draw(); return true;
   }
-  // Duplicates are looked for only on request: it reads every file of the same size, which takes a while on a big desk.
   if (action === 'twins') {
     box.busy = 'twins'; draw();
     try { box.data = { ...box.data, ...(await ctx.api('/storage/duplicates', { method: 'POST', data: {}, timeout: 600000 })) }; }

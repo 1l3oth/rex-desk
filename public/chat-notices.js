@@ -23,7 +23,7 @@ export function playTone(tone = 'chime', kind = 'reply', volume = 0.6) {
     // A sound started while the context is still suspended was lost: play only once resume() has finished.
     if (audio.state === 'suspended') { audio.resume().then(() => playNotes(tone, kind, volume), () => {}); return; }
     playNotes(tone, kind, volume);
-  } catch { /* no sound on this device */ }
+  } catch { }
 }
 function playNotes(tone, kind, volume) {
   try {
@@ -36,12 +36,12 @@ function playNotes(tone, kind, volume) {
       gain.gain.setValueAtTime(0.0001, start + offset); gain.gain.exponentialRampToValueAtTime(1, start + offset + 0.012); gain.gain.exponentialRampToValueAtTime(0.0001, start + offset + length);
       osc.connect(gain); gain.connect(master); osc.start(start + offset); osc.stop(start + offset + length + 0.05);
     }
-  } catch { /* no sound on this device */ }
+  } catch { }
 }
 
 // Page sound stays locked until the first click or key: unlock then so a later chime is heard.
 if (typeof window !== 'undefined') {
-  const unlock = () => { try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') void audio.resume().catch(() => {}); } catch { /* no sound */ } };
+  const unlock = () => { try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') void audio.resume().catch(() => {}); } catch { } };
   window.addEventListener('pointerdown', unlock, { once: true, capture: true });
   window.addEventListener('keydown', unlock, { once: true, capture: true });
 }
@@ -63,7 +63,6 @@ const onPhone = () => Boolean(window.matchMedia?.('(max-width:760px)').matches);
 function placePane() {
   if (!pane) return;
   const bell = [...document.querySelectorAll('.tile[data-action="nt-panel"]')].find(item => item.getClientRects().length), box = bell?.getBoundingClientRect(), narrow = window.innerWidth < 640;
-  // Under the window bar's bell, right-aligned; otherwise beside the list, level with the bell row, never past the bottom.
   if (bell?.closest('.win-bar') && !narrow) { pane.style.left = `${Math.round(Math.max(8, box.right - pane.offsetWidth))}px`; pane.style.top = `${Math.round(box.bottom + 8)}px`; return; }
   pane.style.left = narrow || !box ? '8px' : `${Math.round(box.right + 14)}px`;
   pane.style.top = narrow || !box ? '56px' : `${Math.round(Math.max(8, Math.min(box.top - 12, window.innerHeight - pane.offsetHeight - 12)))}px`;
@@ -95,7 +94,6 @@ export function noticeSettingsHtml(ctx) {
   const kinds = prefs.kinds || {}, quiet = prefs.quiet || {}, dnd = prefs.dndUntil && prefs.dndUntil > Date.now();
   const push = prefs.push || {};
   if (!ui.pushQr && !ui.pushQrLoading && push.topic) { ui.pushQrLoading = true; ctx.api('/notices/push-qr').then(result => { ui.pushQr = result; ui.pushQrLoading = false; window.__rexNoticeSettingsRedraw?.(); }).catch(() => { ui.pushQrLoading = false; }); }
-  // Phone notifications are turned on from the phone itself (chat-webpush.js); ntfy stays under Other ways.
   const wpCtx = { api: ctx.api, redraw: () => window.__rexNoticeSettingsRedraw?.() };
   if (!webPushState.checked) void checkWebPush(wpCtx);
   if (!webPushList.asked) void loadPhones(wpCtx);
@@ -146,7 +144,6 @@ async function savePref(ctx, name, value) {
   const [group, key] = name.split('.'), data = key ? { [group]: { [key]: value } } : { [group]: value };
   try { await ctx.api('/notices/prefs', { method: 'POST', data }); await ctx.refresh(); } catch (error) { ctx.toast(error.message, true); }
 }
-// A click on the desktop notification calls window.__rexOpenLink with what it named; it only ever moves to a screen.
 async function goTo(ctx, type, id = '') {
   if (type === 'notices') { if (!pane) toggleNoticePane(ctx); await ctx.refresh(); return; }
   closeNoticePane(); ctx.open(type, id);
@@ -154,7 +151,6 @@ async function goTo(ctx, type, id = '') {
 export async function openFromLink(ctx, type, encoded = '') {
   if (!ctx || !/^(task|tasks|work|inbox|main|run|room|notices)$/.test(type)) return;
   let id = ''; try { id = decodeURIComponent(encoded); } catch { return; }
-  // Settings or the list would cover the screen asked for.
   document.querySelector('.dialog-back.settings')?.remove(); document.querySelector('.nt-stack')?.replaceChildren();
   void ctx.api('/notices/read', { method: 'POST', data: { key: `${type}:${id}` } }).catch(() => {});
   await goTo(ctx, type, id);
@@ -171,7 +167,6 @@ export async function noticesAction(ctx, action, target) {
   if (action === 'nt-hear') { playTone(prefs.tone, 'reply', prefs.volume ?? 0.6); return; }
   if (action === 'nt-wp-card-hide') { hidePhoneCard(); ctx.renderAll?.(); return; }
   if (action === 'nt-wp-on' || action === 'nt-wp-test' || action === 'nt-wp-check') {
-    // The same row shows in Settings and on the phone's one-time card, so both are redrawn.
     const wpCtx = { api, redraw: () => { window.__rexNoticeSettingsRedraw?.(); ctx.renderAll?.(); } };
     if (action === 'nt-wp-on') await turnOnWebPush(wpCtx); else if (action === 'nt-wp-test') await testWebPush(wpCtx); else { webPushState.checked = false; webPushState.note = ''; await checkWebPush(wpCtx); }
     return;
@@ -231,7 +226,6 @@ function popUp(ctx, item, more) {
   });
   arm();
 }
-// The chats open in the split view's panes (each pane is an embedded page): the person is looking at them already.
 function openInPanes() {
   const keys = new Set();
   for (const frame of document.querySelectorAll('.sp-frame')) {
@@ -240,10 +234,8 @@ function openInPanes() {
   }
   return keys;
 }
-// Voice mode is on screen somewhere in this window (its body writes this every few seconds): no pop-ups, no sounds.
 const voiceOnScreen = () => { try { return Date.now() - Number(localStorage.getItem('rex-voice-live') || 0) < 5000; } catch { return false; } };
 const embedded = new URLSearchParams(location.search).has('embed');
-// The notice holds only the start of the reply: the whole of it is read, from the chat's own messages.
 function readOther(ctx, item) {
   const runId = item.target.type === 'main' ? ctx.mainRun?.()?.id : item.target.id;
   const text = !runId ? Promise.resolve(item.body) : ctx.api(`/runs/${runId}/messages?limit=40`)
@@ -260,12 +252,10 @@ export function watchNotices(ctx) {
   const unseen = recent.filter(item => !seen.has(item.id));
   const fresh = unseen.filter(item => item.alert && !item.read && item.key !== key && !looking.has(item.key));
   for (const item of recent) seen.add(item.id);
-  // A finished reply from an unopened personal chat is read too; the open chat reads its own (chat-speak.js).
   if (!embedded) {
     const mutes = ui.snap?.notices?.mutes || [];
     for (const item of [...unseen].reverse()) if (item.kind === 'reply' && ['run', 'main'].includes(item.target?.type) && item.key !== key && !looking.has(item.key) && !mutes.includes(item.key)) readOther(ctx, item);
   }
-  // A pane of the split view is a page of its own: only the window around it pops up, once, not every pane.
   if (embedded || voiceOnScreen()) return;
   if (!fresh.length || prefs.inapp === false) return;
   popUp(ctx, fresh[0], fresh.length - 1);

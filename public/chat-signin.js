@@ -38,7 +38,6 @@ function drawAccount() {
   const stay = `<label class="st-check"><input type="checkbox" name="staySignedIn" checked><span><b>${t`Stay signed in on this computer`}</b></span></label>`;
   let body;
   if (!account && state.offline) {
-    // The account service cannot be reached: a workspace already on this computer still opens with its passphrase.
     body = `<h2 class="si-title">${t`You are offline`}</h2><p class="si-note">${t`Rex Desk cannot reach its account service. A desk already on this computer opens with its password; sign in to your Rex Desk account again when you are back online.`}</p>
       <form id="si-form" data-mode="offline">${known.length ? `<label class="st-field"><span>${t`Desk`}</span><select name="email">${known.map(item => `<option>${esc(item.email)}</option>`).join('')}</select></label>${secret(t('Password'))}${stay}<button class="btn primary si-submit" type="submit">${t`Open my desk`}</button>` : `<p class="si-note warn">${t`This computer has no desk yet, so the first sign-in needs the internet.`}</p>`}
       <button type="button" class="btn si-submit" data-retry>${t`Try the Rex Desk sign-in again`}</button><p class="si-error" role="alert">${esc(state.error)}</p></form>`;
@@ -124,7 +123,7 @@ root.addEventListener('click', event => {
       try {
         const { url } = await post('/auth/account-start', { provider }); state.authUrl = url; window.open(url, '_blank', 'noopener');
         const found = await waitForBrowserSignIn('/auth/account-finish', () => state.account === 'waiting');
-        if (!found) return; // cancelled meanwhile: the Cancel button already drew the screen
+        if (!found) return;
         if (state.auth.requireAccount) { state.auth.account = found; state.account = ''; }
         else { state.account = 'found'; state.email ||= found?.email || ''; }
       }
@@ -156,7 +155,6 @@ root.addEventListener('submit', async event => {
     await state.scene?.celebrate?.();
     location.href = '/';
   } catch (error) {
-    // No copy of the account here yet: go straight to the restore, with the email kept.
     if (mode === 'signin' && !state.auth.requireAccount && /no account for that email on this computer/i.test(error.message)) state.tab = 'cloud';
     if (/sign in with rex desk first/i.test(error.message)) state.auth.account = null;
     state.error = error.message; draw();

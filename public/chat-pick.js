@@ -66,6 +66,5 @@ export function initPickers(ctx) {
   }, true);
   document.addEventListener('input', event => { if (state && event.target.classList?.contains('pop-search')) { state.query = event.target.value; state.index = 0; draw(ctx); } });
   window.addEventListener('resize', closePicker);
-  // A scroll that lands just after the click (the page still settling from scrolling the button into view) leaves it open.
   document.addEventListener('scroll', event => { if (state && Date.now() - state.opened > 250 && !event.target.closest?.('.pop')) closePicker(); }, true);
 }

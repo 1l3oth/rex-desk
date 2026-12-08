@@ -1,9 +1,7 @@
-// Realtime dictation through ElevenLabs Scribe, used only when the person picked ElevenLabs; any failure falls back to the batch path.
 const ISO3 = { km: 'khm', en: 'eng', ko: 'kor' };
 export const SCRIBE_MODEL = 'scribe_v3_live';
 const TARGET_RATE = 16000;
 
-// This browser can stream (every modern one can). Guarded so a very old webview falls back instead of throwing.
 export function streamSupported() { return typeof WebSocket === 'function' && typeof btoa === 'function'; }
 
 // The realtime socket URL. The single-use token rides in the query because a browser cannot set a WebSocket header.
@@ -28,7 +26,6 @@ export function base64Of(int16) {
 export function audioChunkMessage(int16) { return JSON.stringify({ message_type: 'input_audio_chunk', audio_base_64: base64Of(int16), commit: false, sample_rate: TARGET_RATE }); }
 export const commitMessage = () => JSON.stringify({ message_type: 'input_audio_chunk', audio_base_64: '', commit: true, sample_rate: TARGET_RATE });
 
-// kind: 'session' (ready), 'partial' (live, replaced later), 'committed' (stable), 'error', or 'other' (ignored).
 export function parseScribeMessage(raw) {
   let data; try { data = JSON.parse(raw); } catch { return { kind: 'other' }; }
   const type = data.message_type;
@@ -39,7 +36,6 @@ export function parseScribeMessage(raw) {
   return { kind: 'other' };
 }
 
-// makeSocket is injectable for tests; in the browser it is a real WebSocket.
 export class VoiceStream {
   constructor({ token, language, model = SCRIBE_MODEL, onText = () => {}, onError = () => {}, makeSocket } = {}) {
     this.onText = onText; this.onError = onError;
@@ -77,8 +73,8 @@ export class VoiceStream {
     if (this.closed) return this.text();
     this.committing = true;
     const final = new Promise(resolve => { this._finalResolve = resolve; setTimeout(() => resolve(this.text()), waitMs); });
-    try { if (this.ws.readyState === 1) this.ws.send(commitMessage()); } catch { /* socket already gone */ }
+    try { if (this.ws.readyState === 1) this.ws.send(commitMessage()); } catch { }
     const text = await final; this.cancel(); return text;
   }
-  cancel() { this.closed = true; this._finalResolve = null; this._clearOpenTimer?.(); try { this.ws.close(); } catch { /* already closed */ } }
+  cancel() { this.closed = true; this._finalResolve = null; this._clearOpenTimer?.(); try { this.ws.close(); } catch { } }
 }

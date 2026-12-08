@@ -1,4 +1,3 @@
-// Drawn every frame on a canvas with additive light (no CSS filters), so it stays smooth.
 // mountOrb(element, read) starts it; read() returns { state: 'idle'|'listening'|'thinking'|'speaking', level: 0..1 }.
 
 const TAU = Math.PI * 2;
@@ -38,7 +37,6 @@ export function mountOrb(element, read) {
   const canvas = document.createElement('canvas'); canvas.className = 'orb-canvas'; canvas.setAttribute('aria-hidden', 'true');
   element.append(canvas);
   const draw = canvas.getContext('2d');
-  // The glow is drawn at a third of the size and stretched up (blurs it for free); wide strokes at full size cost a laptop most frames.
   const soft = document.createElement('canvas'), glow = soft.getContext('2d'), SOFT = 0.34;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const now = { speed: 0.6, bend: 0.8, glow: 0.75, energy: 0.1 };

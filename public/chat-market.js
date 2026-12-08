@@ -34,11 +34,9 @@ export const MARKET_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill
 export async function loadMarket(ctx) {
   const { ui, api } = ctx;
   ui.market = await api('/market');
-  // The toolbox check also asks each MCP server for its tools; once done, the list again so each server shows its tools.
   if (!ui.marketBox) void api('/toolbox').then(async box => { ui.marketBox = box; ui.market = await api('/market').catch(() => ui.market); ctx.renderAll(); }).catch(() => { ui.marketBox = { servers: [], skills: [], commands: [] }; });
 }
 
-// Said only when some AI cannot use it (hooks, MCP tools for Local AI).
 function aiLine(item) {
   const list = item.ai || [];
   const names = list.map(id => AI_NAMES[id] || id);
@@ -164,7 +162,6 @@ export function marketStage(ctx) {
     feed: `<div class="page mk">${bar}<div class="mk-secs">${sections}</div><p class="muted mk-none"${none ? '' : ' hidden'}>${t`Nothing matches.`}</p>${addHtml(ctx, teams)}</div>` };
 }
 
-// Search and the kind chips filter the cards in place, so the box keeps focus while the person types.
 export function filterMarket(ctx) {
   const query = String(ctx.ui.marketQuery || '').trim().toLowerCase(), kind = ctx.ui.marketKind || '', page = document.querySelector('.page.mk'); if (!page) return;
   for (const item of page.querySelectorAll('.mk-card')) item.hidden = (Boolean(kind) && item.dataset.kind !== kind) || (Boolean(query) && !item.dataset.mk.includes(query));
@@ -239,7 +236,6 @@ export function initMarket(ctx) {
     'mk-get': async value => { try { const [install, team, name] = JSON.parse(value); await getItem(ctx, install, team, name); } catch (error) { ctx.toast(error.message, true); } },
   });
   document.addEventListener('input', event => {
-    // What the person types in the add box is kept, so a redraw (a save, a new message) does not wipe it.
     if (event.target.closest?.('.mk-add-body') && /^mk-(name|text|matcher)$/.test(event.target.name || '')) { (ctx.ui.marketDraft ||= {})[event.target.name] = event.target.value; return; }
     if (!event.target.matches?.('[data-mk-search]')) return;
     ctx.ui.marketQuery = event.target.value; filterMarket(ctx);

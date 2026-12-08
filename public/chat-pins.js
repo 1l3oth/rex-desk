@@ -127,7 +127,6 @@ export async function pinsAction(ctx, action, target) {
   }
   if (action === 'pin-remove') { press(target); return unpin(ctx, target.dataset.pinId); }
   if (action === 'pin-show') {
-    // A file attached with + shows as its plain path in the message, so the path is looked for in the text too.
     const pin = (ctx.ui.snap?.pins || []).find(item => item.id === target.dataset.pinId) || {};
     const wants = [target.dataset.pinTarget, pin.url, pin.path].filter(Boolean);
     const path = pin.path || (/[?&]path=([^&]+)/.exec(pin.url || '') ? decodeURIComponent(/[?&]path=([^&]+)/.exec(pin.url)[1]) : '');

@@ -19,7 +19,7 @@ async function workingMicrophone() {
     if (tried.has(deviceId)) return null; tried.add(deviceId);
     let stream; try { stream = await open(deviceId); } catch { return null; }
     const track = stream.getAudioTracks()[0];
-    if (track && !track.muted && track.readyState === 'live') { try { const id = track.getSettings?.().deviceId; if (id && id !== 'default') localStorage.setItem(MIC, id); } catch { /* private window */ } return stream; }
+    if (track && !track.muted && track.readyState === 'live') { try { const id = track.getSettings?.().deviceId; if (id && id !== 'default') localStorage.setItem(MIC, id); } catch { } return stream; }
     stream.getTracks().forEach(item => item.stop()); return null;
   };
   for (const deviceId of [remembered(), 'default']) { if (deviceId) { const stream = await attempt(deviceId); if (stream) return stream; } }
@@ -27,11 +27,8 @@ async function workingMicrophone() {
   const inputs = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter(device => device.kind === 'audioinput' && device.deviceId && !['default', 'communications'].includes(device.deviceId));
   const virtual = device => /ivcam|virtual|cable|voicemeeter|obs|droidcam|vb-audio|camo/i.test(device.label);
   for (const device of [...inputs.filter(item => !virtual(item)), ...inputs.filter(virtual)]) { const stream = await attempt(device.deviceId); if (stream) return stream; }
-  // None opened unmuted: the browser's own choice, so the person still gets its error or its silence.
   return open('');
 }
-// longest: how long a recording may go on in all (Voice mode lets the person talk for longer than a dictation).
-// pause: how long a silence after speech ends it.
 export function startRecorder(stream, { onQuiet = () => {}, onLevel = () => {}, longest = 20000, pause = 1500 } = {}) {
   const context = primed && primed.state !== 'closed' ? primed : new (AudioContextClass())(); primed = null;
   if (context.state !== 'running') void context.resume?.().catch(() => {});
@@ -72,7 +69,6 @@ export async function transcribe(wav, language) {
   if (!result.text) throw new Error(t('No words were recognized. Try again a little closer to the microphone.'));
   return result;
 }
-// The error name is logged too, so a report says NotAllowedError or NotFoundError; device is navigator (tests pass one).
 export const MAC_MIC_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone';
 // A Mac computer, not an iPad (iPadOS says Macintosh too, but has a touch screen).
 const onMac = device => /Macintosh/i.test(device?.userAgent || '') && !(device?.maxTouchPoints > 1);

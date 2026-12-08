@@ -41,7 +41,6 @@ const opened = (kind, secure, app) => app ? t('Open Rex Desk from your home scre
   : secure ? t('Open Rex Desk from your home screen. It is a shortcut, so it opens in Chrome.')
   : t('Open Rex Desk from your home screen. It is a shortcut to this page, so it opens in the browser and needs a connection to your computer.');
 
-// alt: a second way the phone may show, with a button that follows it (go: the step it jumps to; shortcut: Android's Create shortcut path).
 // iPhone (Safari, iOS 26 and later): the compact bar hides Share behind More; the bottom and top bars show Share directly.
 // Open as Web App shows only for some pages, so it is named as "if you see it", and not drawn on plain http.
 // Android Chrome: Install or Create shortcut (the only choice on plain http), then Add; see Chrome Help 9658361 and 15085120.
@@ -85,11 +84,10 @@ export function closeGuide() {
 export function showInstallGuide({ kind = phoneKind() || 'ios', secure = secureHere() } = {}) {
   document.querySelector('.ig')?.remove();
   const before = document.activeElement; if (before && before !== document.body) returnFocus = before;
-  try { localStorage.setItem(SEEN, '1'); } catch { /* private window */ }
+  try { localStorage.setItem(SEEN, '1'); } catch { }
   const state = { kind, step: 0, shortcut: false };
   const root = document.createElement('div'); root.className = 'ig'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', t('Install Rex Desk'));
   document.body.append(root);
-  // Every redraw replaces the buttons, so focus returns to the same control, else Next or Done: it never lands outside the dialog.
   const draw = (keep = '') => {
     const steps = STEPS[state.kind](secure, state.shortcut); const step = steps[state.step]; const last = state.step === steps.length - 1;
     const quick = state.kind === 'android' && secure && offer;
@@ -109,7 +107,6 @@ export function showInstallGuide({ kind = phoneKind() || 'ios', secure = secureH
     const phone = root.querySelector('.ig-phone'); const target = root.querySelector('.ig-tap'); const finger = root.querySelector('.ig-finger');
     if (!phone || !finger) return;
     if (!target) { finger.hidden = true; return; }
-    // Layout offsets, not on-screen boxes: the menu or sheet may be mid-animation (scaled or slid) when this runs.
     let x = target.offsetWidth / 2; let y = target.offsetHeight / 2;
     for (let node = target; node && node !== phone; node = node.offsetParent) { x += node.offsetLeft; y += node.offsetTop; }
     finger.style.setProperty('--x', `${x}px`); finger.style.setProperty('--y', `${y}px`);
@@ -142,7 +139,6 @@ export function showInstallGuide({ kind = phoneKind() || 'ios', secure = secureH
   return root;
 }
 
-// The app calls this on every refresh, so one plan waits at a time; it waits while the tour or a dialog is open.
 let planned = false;
 export function maybeInstallGuide({ delay = 4000 } = {}) {
   if (planned || installed() || !phoneKind() || document.querySelector('[data-newpc]')) return;

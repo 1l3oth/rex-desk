@@ -153,7 +153,6 @@ export function mountLoginScene(canvas) {
 
   const timer = new THREE.Timer(); let tick = 0, lastTick = -1, celebrating = null, lastFrame = 0;
   const position = new THREE.Vector3(), from = new THREE.Vector3(-2.1, 3.2, -0.15);
-  // A backdrop does not need 60 fps: 30 halves the CPU and GPU work. The sign-in fly-in still runs every frame.
   const frame = now => {
     if (now && !celebrating && now - lastFrame < 32) return;
     lastFrame = now || 0;

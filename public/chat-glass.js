@@ -22,7 +22,6 @@ setLevel(level(), false);
 setPane('rail', read('rex-rail-off', '') === '1', false);
 setPane('side', read('rex-side-off', '') === '1', false);
 
-// Dragging changes one CSS variable and nothing else.
 export function glassSlider() {
   const value = level();
   return `<div class="st-glass" data-glass-box>
@@ -77,7 +76,6 @@ if (shell === 'windows' || shell === 'macos') {
   windowBar(middle);
 }
 
-// Crayon also needs a small SVG filter that makes lines look drawn by hand.
 const fx = document.createElement('div'); fx.className = 'skin-fx'; fx.setAttribute('aria-hidden', 'true');
 document.body.prepend(fx);
 const rough = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -89,12 +87,11 @@ function dressSkin() {
   if (waterfest) { waterfest.dispose?.(); waterfest = null; }
   fx.replaceChildren();
   const skin = root.dataset.skin, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // Water Festival handles its own pausing and still frame, so it mounts even with reduced motion.
   if (skin === 'waterfest') {
     const canvas = document.createElement('canvas'); canvas.className = 'wf-canvas'; canvas.setAttribute('aria-hidden', 'true');
     fx.append(canvas);
     import('./waterfest-scene.js').then(m => {
-      if (root.dataset.skin !== 'waterfest') return; // switched away while loading
+      if (root.dataset.skin !== 'waterfest') return;
       try { waterfest = m.mountWaterFestival(canvas); } catch { canvas.remove(); }
     }).catch(() => canvas.remove());
     return;
@@ -119,7 +116,6 @@ document.addEventListener('click', event => {
   window.rexSkin?.set(pick.dataset.stSkin);
   for (const button of document.querySelectorAll('[data-st-skin]')) { const on = button === pick; button.classList.toggle('on', on); button.setAttribute('aria-checked', String(on)); }
 });
-// Effects stop while Rex Desk is hidden or minimised, so a theme never uses the computer when nobody is looking.
 const rest = () => root.classList.toggle('fx-rest', document.hidden);
 document.addEventListener('visibilitychange', rest); rest();
 

@@ -5,7 +5,6 @@ import { SOCIAL } from '/social-icons.js';
 import { firstRunHtml, firstRunClick, firstRunSubmit, firstRunResume } from '/chat-firstrun.js';
 const ROWS = [
   ['data', t('Rex Desk data'), t('Chats, tasks, settings and saved keys.'), 'restart'],
-  // Home folder on purpose: every account and agent on this computer reads the same AI memory.
   ['memory', t('AI memory'), t('What agents know about you and your projects. Every agent and every account on this computer reads it, so it stays in your home folder.'), 'fixed'],
   ['files', t('Files from agents'), t('Screenshots, recordings and files you attach.'), 'now'],
 ];
@@ -48,13 +47,12 @@ export async function folderClick(ctx, state, target, draw) {
   await api('/folders/move', { method: 'POST', data: { kind, to: picked.path, restart: true } });
   document.body.insertAdjacentHTML('beforeend', `<div class="dialog-back tour-wait"><div class="tour-card"><h2>${t`Moving your folder`}</h2><p>${t`Rex Desk is restarting. This page opens again by itself.`}</p></div></div>`);
   await new Promise(resolve => setTimeout(resolve, 3000));
-  for (let i = 0; i < 120; i++) { try { if ((await fetch('/api/folders', { cache: 'no-store' })).status < 500) break; } catch { /* still restarting */ } await new Promise(resolve => setTimeout(resolve, 1000)); }
+  for (let i = 0; i < 120; i++) { try { if ((await fetch('/api/folders', { cache: 'no-store' })).status < 500) break; } catch { } await new Promise(resolve => setTimeout(resolve, 1000)); }
   location.reload(); return true;
 }
 
 const TOUR_STEPS = ['welcome', 'about', 'ai', 'folders', 'project', 'done'];
 const FIRST_STEPS = ['welcome', 'about', 'connect'];
-// [what is sent, what is shown]: the answer stays English whatever language the person reads.
 const AGES = [['Under 18', t('Under 18')], ['18 to 24', t('18 to 24')], ['25 to 34', t('25 to 34')], ['35 to 44', t('35 to 44')], ['45 to 54', t('45 to 54')], ['55 or older', t('55 or older')], ['Prefer not to say', t('Prefer not to say')]];
 const HEARD = ['tiktok', 'youtube', 'facebook', 'instagram', 'x', 'linkedin', 'reddit', 'github', 'telegram', 'discord', 'threads', 'friend', 'search', 'other'];
 const OTHER_ICON = {
@@ -81,7 +79,6 @@ function showOtherBox(back, event) {
   const box = back.querySelector('[data-tour-other]'); box.hidden = !event.target.checked; if (event.target.checked) box.focus();
 }
 
-// Asked when the window opens and after a sign-in (surveyStamp), never on top of the tour.
 let surveyAsked = null;
 export async function checkSurvey(ctx) {
   const { ui, api } = ctx, stamp = ui.snap?.surveyStamp;
@@ -109,11 +106,9 @@ function showSurvey({ esc, api, toast }, round) {
   document.body.append(back);
 }
 
-// Set once the tour is finished: a refresh already on its way carries old settings and would reopen it.
 let tourFinished = false;
 export function maybeStartTour(ctx) {
   const config = ctx.ui.snap?.config;
-  // REX_DEV_SKIP_SETUP=1 on a dev copy (src/dev-setup.js): no setup, only a quiet note.
   if (ctx.ui.snap?.devSkipSetup) { devSkipNote(); return; }
   if (!config || tourFinished || config.tourDismissed || (config.repositories || []).length || document.querySelector('.tour-back')) return;
   startTour(ctx, { firstRun: true });
@@ -174,7 +169,6 @@ export function startTour(ctx, { firstRun = false } = {}) {
         if (STEPS[state.step] === 'welcome') await saveName();
         if (STEPS[state.step] === 'about') {
           readSurvey(back, state.survey);
-          // Left empty: that skips this round, so the small popup does not ask again right after the tour.
           void api(...(answered(state.survey) ? ['/survey', { method: 'POST', data: state.survey }] : ['/survey/skip', { method: 'POST', data: {} }])).catch(() => {});
         }
         if (STEPS[state.step] === 'done') { await finish(); return; }

@@ -5,7 +5,6 @@ function start(data) {
   count = data.count; links = data.links;
   x = new Float32Array(count); y = new Float32Array(count); vx = new Float32Array(count); vy = new Float32Array(count);
   mass = data.mass; pinned = new Uint8Array(count);
-  // Golden-angle spiral start so the first seconds open like a flower, not an explosion.
   for (let i = 0; i < count; i++) { const angle = i * 2.399963, radius = 9 * Math.sqrt(i); x[i] = Math.cos(angle) * radius; y[i] = Math.sin(angle) * radius; }
   heat = 1; if (!running) { running = true; loop(); }
 }

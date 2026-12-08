@@ -82,7 +82,6 @@ export async function tourAiClick(ctx, state, target, draw, alive = () => Boolea
   const started = await api('/agents/login', { method: 'POST', data: { provider: id, profile } });
   toast(started?.installing ? t`A window opened. It installs ${ai.name} first, then opens the ${ai.service} sign-in.` : t`A window opened for the ${ai.service} sign-in.`);
   state.aiWaiting = id; draw();
-  // The sign-in happens in the browser: look again every few seconds, for up to three minutes (ten while it installs).
   for (let tries = 0; tries < (started?.installing ? 200 : 60) && state.aiWaiting === id && alive(); tries++) {
     await new Promise(resolve => setTimeout(resolve, 3000));
     await loadTourAi(ctx, state);

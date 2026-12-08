@@ -33,9 +33,8 @@ export async function checkWebPush(ctx, w = globalThis) {
   state.key = info.publicKey || '';
   state.name = baseState(e, info);
   if (state.name === 'off' && e.permission === 'granted') {
-    try { const reg = await w.navigator.serviceWorker.getRegistration(); const sub = await reg?.pushManager.getSubscription(); if (sub && w.localStorage.getItem(PHONE_KEY)) state.name = 'on'; } catch { /* stays off */ }
+    try { const reg = await w.navigator.serviceWorker.getRegistration(); const sub = await reg?.pushManager.getSubscription(); if (sub && w.localStorage.getItem(PHONE_KEY)) state.name = 'on'; } catch { }
   }
-  // Removed from a computer, or pushed out by an 11th phone: the account no longer has it, so it is off here too.
   if (state.name === 'on') {
     await loadPhones(ctx);
     if (Array.isArray(list.phones) && !list.phones.some(phone => phone.id === w.localStorage.getItem(PHONE_KEY))) {
@@ -79,7 +78,6 @@ export async function testWebPush(ctx, w = globalThis) {
   state.busy = ''; ctx.redraw?.();
 }
 
-// seen: the account had a phone turned on at the desk's last look (a computer shows the desk's warning only then).
 export function webPushHtml(esc, deskError = '', w = globalThis, { seen = true } = {}) {
   const e = env(w), s = state.name || 'off', busy = state.busy;
   const button = (action, label) => `<button type="button" class="btn small${action === 'nt-wp-on' ? ' primary' : ''}" data-action="${action}" ${busy ? 'disabled' : ''}>${label}</button>`;
@@ -136,10 +134,9 @@ export async function removePhone(ctx, id, w = globalThis) {
 }
 
 const within = (promise, ms) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
-// The phone stops listening even when offline or failing; api is null when the desk already signed this phone out.
 export async function signOutPhone(api, w = globalThis) {
   const id = thisPhone(w);
-  let sub = null; try { sub = await subscriptionOf(w); } catch { /* none */ }
+  let sub = null; try { sub = await subscriptionOf(w); } catch { }
   if (!id && !sub) return { left: '', removed: true, stopped: true };
   let removed = !id;
   if (id && api) { try { await within(api(`/notices/webpush/phones/${encodeURIComponent(id)}`, { method: 'DELETE' }), 6000); removed = true; } catch { removed = false; } }

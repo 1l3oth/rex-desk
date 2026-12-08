@@ -1,4 +1,3 @@
-// Web Animations only: the page blocks inline style attributes, values set from code are fine.
 const EASE = 'cubic-bezier(.16,1,.3,1)';
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const visible = rect => rect.bottom > 0 && rect.top < window.innerHeight && rect.width > 0;

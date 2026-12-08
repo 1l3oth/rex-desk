@@ -1,5 +1,3 @@
-// The online voice takes 2 to 4 seconds per new sentence, so the server makes these at Voice mode open and keeps them.
-// Shared by the page (what it says) and the server (what it prepares), so the text is exactly the same.
 export const welcomeLine = (hour = new Date().getHours()) => `${hour < 5 ? 'Hey' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}! I'm here. What's on your mind?`;
 export const STILL_THERE = "Are you still there? I'm listening.";
 export const GOODBYE = "I'll be here when you need me.";

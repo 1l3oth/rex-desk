@@ -5,7 +5,7 @@ const KEY = 'rex-desk-star', REPO = 'https://github.com/1l3oth/rex-desk';
 const DAY = 86400000, MONTH = 30 * DAY, OPEN_FOR = 2 * 3600000, TICK = 60000;
 const today = () => new Date().toLocaleDateString('en-CA');
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };
-const write = value => { try { localStorage.setItem(KEY, JSON.stringify(value)); } catch { /* private window */ } };
+const write = value => { try { localStorage.setItem(KEY, JSON.stringify(value)); } catch { } };
 
 export function due(state = read(), now = Date.now()) {
   if (state.starred || !state.firstSeen) return false;

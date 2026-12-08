@@ -5,7 +5,6 @@ const CHEVRON = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" str
 const read = key => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
 const write = (key, on) => { try { on ? localStorage.setItem(key, '1') : localStorage.removeItem(key); } catch {} };
 
-// Prompts for the agent stay in English.
 const ASK = {
   work: 'Help me add my work to Rex Desk. Ask me whether it is a code project (a folder on this computer or a GitHub link) or other work, like writing or marketing. Add the project, or make a named workspace for the other work, yourself.',
   agent: 'Create my first agent for the work I added. Ask me what it should help with, pick a short name, and create it yourself.',

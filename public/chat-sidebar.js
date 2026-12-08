@@ -16,7 +16,6 @@ const rowHtml = (ctx, kind, item, inner, pinned, search = '', state = '') => {
   return `<div class="drag-row${pinned ? ' pinned' : ''}" draggable="true" data-drag-kind="${kind}" data-drag-id="${esc(item.id)}" data-search="${esc(search.toLowerCase())}"${kind === 'agents' ? ` data-state="${state}"` : ''}>${inner}`
     + `<button type="button" class="pin-btn${pinned ? ' on' : ''}" data-action="pin-toggle" data-kind="${kind}" data-id="${esc(item.id)}" title="${pinned ? t('Unpin') : t('Pin to the top')}" aria-label="${pinned ? t`Unpin ${esc(item.name)}` : t`Pin ${esc(item.name)} to the top`}" aria-pressed="${pinned}">${PIN}</button></div>`;
 };
-// While a filter is on, folded teams open so a match shows; the saved fold is unchanged.
 export const filtering = ui => Boolean(ui?.agentFilter || ui?.agentState);
 const folded = (ctx, key) => !(key.startsWith('team-') || key.startsWith('group-') || key === 'agents-away') || !filtering(ctx.ui) ? Boolean(ctx.isCollapsed?.(key)) : false;
 const subhead = (ctx, key, title, count, foldable) => {
@@ -150,7 +149,6 @@ export function initSidebarDrag(ctx) {
     const was = filtering(ctx.ui); ctx.ui.agentFilter = box.value;
     if (was !== filtering(ctx.ui)) { ctx.ui.filterFocused = true; ctx.renderAll(); } else applyFilter(document, box.value, ctx.ui.agentState);
   });
-  // Closing a search or filter that is in use clears it, so nothing stays filtered out of sight.
   document.addEventListener('click', event => {
     const tool = event.target.closest?.('[data-rail-tool]'); if (!tool) return;
     const ui = ctx.ui;

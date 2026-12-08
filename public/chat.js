@@ -48,18 +48,15 @@ import { esc } from './html.js';
 const app = document.getElementById('app');
 const SCREENS = ['main', 'inbox', 'room', 'run', 'specialist', 'task', 'tasks', 'playbooks', 'project', 'person', 'devices', 'market', 'monitor', 'worktrees', 'net', 'exp', 'split'];
 const hashOf = view => `#/${view.type}${view.id ? `/${encodeURIComponent(view.id)}` : ''}`;
-// Only the newest page loads (FIRST_PAGE) so a slow phone is not held up; Load earlier and Show in chat raise ui.historyLimit.
 const FIRST_PAGE = 60;
 const historyQuery = runId => `?limit=${(ui?.historyLimit?.[runId]) || FIRST_PAGE}`;
 function viewFromHash() { const match = /^#\/([a-z]+)(?:\/(.+))?$/.exec(location.hash.replace(/^#\/work(?=$|\/)/, '#/tasks')); return match && SCREENS.includes(match[1]) ? { type: match[1], id: match[2] ? decodeURIComponent(match[2]) : '' } : null; }
 function savedView() { try { const view = JSON.parse(localStorage.getItem('rex-desk-view') || 'null'); return view && SCREENS.includes(view.type) ? { type: view.type, id: String(view.id || '') } : null; } catch { return null; } }
-// Defined before the first render: the top-level await refresh can draw it.
 const TEAM_OPEN = new Set(['queued', 'working', 'needs-manager']);
 const ui = { chatTab: savedSideTab('chat'), sideTab: savedSideTab('room'), snap: null, view: viewFromHash() || savedView() || { type: 'main' }, events: new Map(), memory: null, page: '', menu: null, done: false, drafts: new Map(), stick: true, attachments: [], openSteps: new Map(), termOpen: true, qstep: new Map(), qanswers: new Map(), files: new Map() };
-// The newest messages of the last few chats are cached in the browser for an instant reopen; a quota error or private window just skips it.
 const MSG_CACHE_KEY = 'rex-msg-cache', MSG_CACHE_RUNS = 6, MSG_CACHE_MSGS = 50;
 function warmMessageCache() {
-  try { for (const [runId, entry] of Object.entries(JSON.parse(localStorage.getItem(MSG_CACHE_KEY) || '{}'))) if (Array.isArray(entry?.events) && entry.events.length && !ui.events.has(runId)) ui.events.set(runId, entry.events); } catch { /* bad json or private window */ }
+  try { for (const [runId, entry] of Object.entries(JSON.parse(localStorage.getItem(MSG_CACHE_KEY) || '{}'))) if (Array.isArray(entry?.events) && entry.events.length && !ui.events.has(runId)) ui.events.set(runId, entry.events); } catch { }
 }
 function cacheMessages(runId, events) {
   if (!runId || !Array.isArray(events) || !events.length) return;
@@ -68,13 +65,12 @@ function cacheMessages(runId, events) {
     raw[runId] = { at: Date.now(), events: events.slice(-MSG_CACHE_MSGS) };
     const kept = Object.fromEntries(Object.entries(raw).sort((left, right) => (right[1]?.at || 0) - (left[1]?.at || 0)).slice(0, MSG_CACHE_RUNS));
     localStorage.setItem(MSG_CACHE_KEY, JSON.stringify(kept));
-  } catch { /* quota or private window: the cache is a nicety, never required */ }
+  } catch { }
 }
 warmMessageCache();
 const kilo = number => number >= 1000000 ? `${(number / 1000000).toFixed(1)}M` : number >= 1000 ? `${(number / 1000).toFixed(number >= 10000 ? 0 : 1)}k` : String(number);
 const lastReply = items => { for (let index = items.length - 1; index >= 0; index -= 1) { if (items[index].role === 'human') return null; if (items[index].role === 'agent') return items[index]; } return null; };
 export const tokenText = tokens => tokens ? [`${kilo((tokens.input || 0) + (tokens.cacheWrite || 0))} in`, t`${kilo(tokens.output || 0)} out`, tokens.cacheRead ? t`${kilo(tokens.cacheRead)} from cache` : ''].filter(Boolean).join(' · ') + ' ' + t('tokens') : '';
-// One time formatter per language: toLocaleTimeString builds a new one per message, about 0.1 s per chat drawn on a phone.
 const clock = new Map();
 const hhmm = value => { const date = new Date(value); if (Number.isNaN(+date)) return ''; const lang = locale(); if (!clock.has(lang)) clock.set(lang, new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' })); return clock.get(lang).format(date); };
 const weekday = date => { const key = `${locale()}:day`; if (!clock.has(key)) clock.set(key, new Intl.DateTimeFormat(locale(), { weekday: 'short' })); return clock.get(key).format(date); };
@@ -90,8 +86,6 @@ const initials = text => (String(text).match(/[\p{L}\p{N}]/gu) || ['?']).slice(0
 
 const etagStore = new Map();
 async function api(path, { method = 'GET', data, retry = false, timeout = 0, etag = false } = {}) {
-  // Only callers that must never hang (the live refresh) set a timeout, so a slow server aborts instead of freezing later updates.
-  // An unreadable answer is an error with its real cause, never {}: a cut-off /api/state over a relay once crashed the page (ui.snap.runs.find).
   const slow = error => error?.name === 'TimeoutError' || error?.name === 'AbortError';
   let response, text;
   try { response = await fetch(`/api${path}`, { method, ...(timeout ? { signal: AbortSignal.timeout(timeout) } : {}), headers: { 'Content-Type': 'application/json', 'x-rex-desk': '1', ...(etag && etagStore.has(path) ? { 'If-None-Match': etagStore.get(path) } : {}) }, ...(data !== undefined ? { body: JSON.stringify(data) } : {}) }); }
@@ -104,12 +98,10 @@ async function api(path, { method = 'GET', data, retry = false, timeout = 0, eta
   if (text) {
     try { body = JSON.parse(text); }
     catch {
-      // A sign-in page where data was expected: this device was signed out (key or cookie expired, or a proxy asked again).
       if (/text\/html/i.test(response.headers.get('content-type') || '')) { if (response.redirected) location.href = response.url; throw new Error(t('Sign in to Rex Desk again on this device.')); }
       throw new Error(response.ok ? t('The answer from your computer was cut off. Trying again.') : t`Request failed (${response.status})`);
     }
   }
-  // With accounts, a signed-in workspace hands this window its cookie through /api/auth; otherwise the window signs in first.
   if (response.status === 401 && body.signIn) {
     const auth = retry ? null : await fetch('/api/auth', { headers: { 'x-rex-desk': '1' } }).then(reply => reply.json()).catch(() => null);
     if (auth?.current) return api(path, { method, data, retry: true });
@@ -119,7 +111,6 @@ async function api(path, { method = 'GET', data, retry = false, timeout = 0, eta
   return body;
 }
 let toastTimer;
-// action { label, url } adds a button after the text; the toast then stays longer and can be clicked.
 function toast(text, bad = false, action = null) {
   const box = document.getElementById('toast'); box.textContent = text; box.className = `on${bad ? ' bad' : ''}${action ? ' act' : ''}`;
   if (action) { const button = document.createElement('button'); button.type = 'button'; button.className = 'toast-act'; button.textContent = action.label; button.addEventListener('click', () => { window.open(action.url, '_blank'); box.className = ''; }); box.append(button); }
@@ -138,23 +129,18 @@ function appControl(run, live) {
       : `<span class="btn small app-link" aria-busy="true">${APP_ICON}${t('Connecting…')}</span>`;
     return `${open} <button class="btn small" data-action="app-off" title="${t`Close it in the Claude app. The chat carries on here.`}">${t`Close in app`}</button> `;
   }
-  // A chat on a model on this computer runs outside Claude, so the Claude app cannot carry it on.
   if ((run.provider || 'claude') !== 'claude' || String(run.model || '').startsWith('local:') || run.remote || run.cloudCopy || live || run.state === 'waiting') return '';
   return `<button class="btn small app-link" data-action="app-on" title="${t`Keep this chat open so you can chat with it from claude.ai/code or the Claude app on your phone`}">${APP_ICON}${t('Continue in Claude app')}</button> `;
 }
 const stateTone = run => guardStopped(run) ? 'warn' : ({ working: 'working', review: 'warn' })[stateGroup(run)] || (['failed', 'interrupted'].includes(run.state) ? 'bad' : 'good');
 const guardStopped = run => Boolean(run?.stuckStopped) && FINISHED.includes(run.state);
-// Stopped by the stuck guard: never read as done; cleared by Continue working or a new message (src/coordinator.js stuckStopped).
 const stateLabel = run => guardStopped(run) ? t('Stopped') : ({ starting: t('Preparing'), queued: t('Queued'), running: t('Working'), waiting: t('Needs you'), verifying: t('Checking'), ready_for_review: t('Ready for review'), needs_evidence: t('Needs proof'), published: t('PR created'), failed: t('Failed'), interrupted: t('Cut off'), stopped: t('Stopped'), finished: t('Finished') }[run.state] || String(run.state || '').replaceAll('_', ' '));
 const pending = runId => (ui.snap?.interactions || []).filter(item => item.state === 'pending' && (!runId || item.runId === runId));
 const runById = id => ui.snap.runs.find(run => run.id === id);
-// The room session (role coordinator, roomAgent main) is a separate conversation and never opens here; only this computer's main agent.
 const mainRun = () => ui.snap.runs.find(run => run.role === 'coordinator' && run.main && !run.roomAgent && run.computer === ui.snap.computer);
-// A run on a task is named by the task's English name, whatever language the tracker used.
 const runTitle = run => { const task = run?.taskId ? ui.snap?.tasks?.find(item => item.id === run.taskId) : null; return task?.titleEn || run?.title || run?.branch || t`Run ${String(run?.id || '').slice(0, 8)}`; };
 
 function place(type, icon, name, count = 0, warn = false, hint = '', sub = '') {
-  // The bell opens a dropdown instead of a screen; it keeps the "tile" class the dropdown places itself by.
   const bell = type === 'notices', active = bell ? Boolean(document.querySelector('.nt-pane')) : ui.view.type === type;
   const label = [name, sub || hint].filter(Boolean).join(' · ');
   return `<button type="button" class="place${bell ? ' tile' : ''}${active ? ' active' : ''}" ${bell ? 'data-action="nt-panel"' : `data-open="${type}" data-id=""`} ${active ? 'aria-current="page"' : ''} title="${esc(label)}" aria-label="${esc(count ? `${label}, ${count}` : label)}">${iconAv(icon, warn && count ? 'warn' : '')}${count ? `<b class="${warn ? 'warn' : ''}">${count > 99 ? '99+' : count}</b>` : ''}</button>`;
@@ -168,7 +154,6 @@ const mainLive = () => {
 };
 function railItem(type, id, { dot = '', avatar = '', name, sub = '', badge = 0, warn = false, title = '', live = '', stopped = false }) {
   const active = (ui.view.type === type && (ui.view.id || '') === (id || '')) || (type === 'specialist' && ui.view.type === 'run' && (ui.snap?.specialists || []).some(agent => agent.id === id && agent.runId === ui.view.id));
-  // A guard stop wins over idle: an amber dot and Stopped, never the sleep moon.
   const mood = stopped ? 'is-stopped' : live ? (['busy', 'replying'].includes(live.state) ? 'is-working' : live.state === 'waiting' ? 'is-waiting' : live.state === 'idle' || !live.state ? 'is-asleep' : '') : '';
   const warm = mood === 'is-asleep' && live.warmUntil ? ` data-warm="${esc(live.warmUntil)}" data-ttl="${Number(live.warmTtl) || 300}"` : '';
   return `<button class="item ${active ? 'active' : ''} ${mood}" data-open="${type}" data-id="${esc(id || '')}"${warm}${title ? ` title="${esc(title)}"` : ''}>${avatar || (dot ? `<span class="dot ${dot}"></span>` : '')}<span class="name">${esc(name)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</span>${badge ? `<span class="badge ${warn ? 'warn' : ''}">${badge}</span>` : ''}</button>`;
@@ -193,11 +178,10 @@ const iconAv = (name, tone = '') => `<span class="av sm icon ${tone}">${SVG[name
 const withDot = (avatar, dot) => `<span class="avwrap">${avatar}${dot ? `<span class="sdot ${dot}"></span>` : ''}</span>`;
 const collapsed = (() => { try { return new Set(JSON.parse(localStorage.getItem('rex-desk-collapsed') || '[]')); } catch { return new Set(); } })();
 function section(key, title, count, extra, body) {
-  // A search or state filter on the agents opens a folded Agents section too, without changing what is saved.
   const shut = collapsed.has(key) && !(key === 'agents' && agentFiltering(ui));
   return `<div class="sec ${shut ? 'shut' : ''}"><div class="sec-head"><button type="button" class="sec-toggle" data-action="sec-toggle" data-sec="${key}" aria-expanded="${!shut}"><span class="chev" aria-hidden="true">▾</span>${esc(title)}${count !== '' ? `<span class="cnt">${count}</span>` : ''}</button>${extra}</div>${shut ? '' : `<div class="sec-body">${body}</div>`}</div>`;
 }
-function toggleSection(key) { if (collapsed.has(key)) collapsed.delete(key); else collapsed.add(key); try { localStorage.setItem('rex-desk-collapsed', JSON.stringify([...collapsed])); } catch { /* private window */ } renderAll(); }
+function toggleSection(key) { if (collapsed.has(key)) collapsed.delete(key); else collapsed.add(key); try { localStorage.setItem('rex-desk-collapsed', JSON.stringify([...collapsed])); } catch { } renderAll(); }
 const agentStopped = agent => Boolean(agent?.runId) && guardStopped(ui.snap?.runs?.find?.(run => run.id === agent.runId));
 const agentState = agent => agentStopped(agent) ? 'stopped' : ['busy', 'replying'].includes(agent?.status?.state) ? 'working' : agent?.status?.state === 'waiting' ? 'waiting' : '';
 const railBell = unread => `<button type="button" class="rail-bell tile" data-action="nt-panel" title="${t`Notifications: what your agents did`}" aria-label="${t`Notifications`}">${SVG.bell}${unread ? `<b>${unread > 99 ? '99+' : unread}</b>` : ''}</button>`;
@@ -272,7 +256,6 @@ function answerHtml(item) {
   return bubble({ mine: true, name: t('You'), time: hhmm(item.at), html: body });
 }
 function transcript(all, runId = '') {
-  // Cut by time against the newest chat-cleared marker, not list position: a reply synced from another computer can sit before it yet be newer.
   const clearedAt = all.reduce((latest, event) => event.kind === 'chat-cleared' && !event.keep && String(event.createdAt || '') > latest ? String(event.createdAt) : latest, '');
   const hideEarlier = Boolean(clearedAt) && !ui.showEarlier?.[runId];
   const hasEarlier = hideEarlier && all.some(event => String(event.createdAt || '') < clearedAt);
@@ -301,7 +284,7 @@ function transcript(all, runId = '') {
       if (lastSwitch && !lastSwitch.tokens && typeof event.usage === 'object' && event.usage.input) { lastSwitch.tokens = event.usage; lastSwitch = null; }
     }
     else if (event.kind === 'message' || event.kind === 'agent-text') items.push({ role: 'agent', text: event.text || event.message || '', at: event.createdAt, uid: event.uid || '' });
-    else if (event.kind === 'agent-tool' && ['desk_ask', 'desk_message', 'desk_elicit'].includes(event.tool)) continue; // shown as chat messages already
+    else if (event.kind === 'agent-tool' && ['desk_ask', 'desk_message', 'desk_elicit'].includes(event.tool)) continue;
     else if (event.kind === 'agent-tool-result') continue;
     else if (event.kind === 'agent-tool') items.push({ role: 'tool', id: event.id, output: results.get(event.id), tool: event.tool, input: event.input, change: event.change, failed: event.failed, text: event.text, at: event.createdAt });
     else if (event.kind === 'error') items.push({ role: 'error', text: event.text || event.message || t('The run needs attention.'), why: event.why, at: event.createdAt });
@@ -320,11 +303,8 @@ function limitWaitText(event) {
 }
 const UNSEND_ICON = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const bubble = ({ mine, name, time, html, voice = false, unsend = '', uid = '' }) => `<div class="msg ${mine ? 'mine' : ''}"${uid ? ` data-event="${esc(uid)}"` : ''}>${unsend ? `<button type="button" class="unsend" data-unsend="${unsend}" title="${t`Unsend`}" aria-label="${t`Unsend this message`}">${UNSEND_ICON}</button>` : ''}<div class="avatar">${esc(initials(name))}</div><div class="bubble"><div class="who"><strong>${esc(name)}</strong><span>${esc(time)}${voice ? ` ${micIcon()}` : ''}</span></div><div class="md">${html}</div>${mine ? '' : `<div class="msg-acts">${speakButton()}${copyButton()}</div>`}</div></div>`;
-// The partial bubble goes away once the saved message is drawn, so the reply never shows twice.
 const live = { runId: '', text: '', doneAt: 0, timer: 0, eventId: '' };
-// The saved message a finished block became is found by the id the server sends, never by its words.
 const savedById = id => Boolean(id) && Boolean(document.querySelector(`#feed-inner .msg[data-event="${CSS.escape(id)}"]`));
-// Lines sent only for Voice mode to say (a question's title, a desk_message) are not the reply being written.
 function showLive({ runId, text = '', done = false, tool = '', eventId = '', voiceOnly = false }) {
   if (tool || voiceOnly || !runId || runId !== ctx.currentRunId()) return;
   if (live.runId !== runId) Object.assign(live, { runId, text: '', doneAt: 0, eventId: '' });
@@ -334,13 +314,11 @@ function showLive({ runId, text = '', done = false, tool = '', eventId = '', voi
   } else Object.assign(live, { text: String(text || ''), doneAt: 0, eventId: '' });
   drawLive();
 }
-// Built once per run; each chunk swaps only the words and puts the caret back, so the bubble and avatar never blink.
 function drawLive() {
   const box = document.getElementById('live-reply'); if (!box) return;
   clearTimeout(live.timer);
   const feed = document.getElementById('feed'), atEnd = feed && feed.scrollHeight - feed.scrollTop - feed.clientHeight < 80;
   const shown = live.runId === ctx.currentRunId() && live.text.trim();
-  // A finished block leaves in the same redraw that draws its saved message, so the feed never shrinks; with no id it goes after 4 s.
   const gone = !shown || (live.doneAt && (savedById(live.eventId) || Date.now() - live.doneAt > 4000));
   if (gone) { if (box.firstChild) { box.replaceChildren(); delete box.dataset.run; document.body.classList.remove('live-replying'); } if (live.doneAt) Object.assign(live, { text: '', doneAt: 0, eventId: '' }); return; }
   let md = box.querySelector('.msg.live .md');
@@ -418,18 +396,16 @@ function stageModel() {
   const run = type === 'main' ? mainRun() : runById(id);
   if (!run && type === 'main') return welcomeStage();
   if (!run) {
-    // A saved view can point at an agent's deleted chat: start a new one, or show its card when its computer is off.
     const agent = type === 'run' ? (ui.snap.specialists || []).find(item => item.runId === id) : null;
     if (agent) { setTimeout(() => agent.remote ? open('specialist', agent.id) : void openAgentChat(ctx, agent)); return emptyStage(agent.remote ? t`${esc(agent.name)}'s chat is on ${esc(agent.device || 'another computer')}.` : t`Starting a new chat with ${esc(agent.name)}…`); }
     return emptyStage(t('That run is gone.'));
   }
   const shown = ui.events.get(run.id) || [], cleared = ui.showEarlier?.[run.id] ? '' : shown.reduce((latest, event) => event.kind === 'chat-cleared' && !event.keep && String(event.createdAt || '') > latest ? String(event.createdAt) : latest, '');
-  const items = [...transcript(shown, run.id), ...(ui.snap.interactions || []).filter(item => item.runId === run.id && (!cleared || String(item.createdAt || item.at || '') >= cleared) && item.state !== 'pending').flatMap(answeredItem)].sort((left, right) => String(left.at).localeCompare(String(right.at))), live = ['starting', 'running'].includes(run.state) && !run.inApp; // a chat open in the Claude app waits for the person; it is not "typing"
+  const items = [...transcript(shown, run.id), ...(ui.snap.interactions || []).filter(item => item.runId === run.id && (!cleared || String(item.createdAt || item.at || '') >= cleared) && item.state !== 'pending').flatMap(answeredItem)].sort((left, right) => String(left.at).localeCompare(String(right.at))), live = ['starting', 'running'].includes(run.state) && !run.inApp;
   const pageLimit = (ui.historyLimit?.[run.id]) || FIRST_PAGE;
   const earlierTop = ui.events.has(run.id) && shown.length >= pageLimit ? `<div class="load-earlier"><button type="button" class="btn small quiet" data-action="load-earlier">${t`Load earlier messages`}</button></div>` : '';
   const feed = cloneStripHtml(ctx, run) + earlierTop + (items.length ? renderItems(items, run, live) : `<div class="empty"><h2>${esc(runTitle(run))}</h2><p>${ui.events.has(run.id) ? t('Nothing recorded yet.') : t('Loading the conversation…')}</p></div>`) + outboxHtml(run, shown)
     + pending(run.id).map(item => `<div class="msg qfloat"><div class="avatar">${esc(initials(provider(run.provider)))}</div>${decisionCard(item)}</div>`).join('') + (live ? typing(provider(run.provider), run.state === 'starting' ? t('Preparing…') : '') : '')
-    // At the end, beside the composer: at the top of a long chat nobody saw it.
     + splitCard(run);
   const shells = terminalItems(items), stop = (shells.length && !ui.termOpen ? `<button class="btn small" data-action="term-open">${t`Terminal (${shells.length})`}</button> ` : '') + (live || run.state === 'waiting' ? `<button class="btn small danger" data-action="stop">${t`Stop`}</button>` : !FINISHED.includes(run.state) ? `<button class="btn small danger" data-action="stop" title="${t`This run is not working. Close it so the task can get a new run.`}">${t`Close run`}</button>` : '');
   const personal = personalAgent(run);
@@ -443,7 +419,6 @@ function stageModel() {
     working: workingStates.includes(run.state), composer: { placeholder: composerHint(run, workingStates.includes(run.state)), mentions: [] } };
 }
 const brainBanner = () => ui.snap?.memory?.secondBrain === false ? `<div class="card brainbar"><div><b>${t`Your agents don't know your second brain yet.`}</b><span class="muted small">${t`${ui.snap.memory.brainCandidates?.length ? t` Found ${esc(ui.snap.memory.brainCandidates[0])}.` : ''} Rex Agent can set it up for all of them.`}</span></div><button class="btn primary small" data-action="brain-setup">${t`Set it up`}</button></div>` : '';
-// The messages stay in English: they are prompts for the agent.
 const STARTERS = [
   { label: t('Developer'), example: t('Connect my code project and fix a bug'), icon: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>',
     text: 'I am a developer. Help me connect my code project and fix a bug. Ask me where the project is (a folder on this computer or a GitHub link), add it to Rex Desk, set up an agent for it, then let us find and fix the bug together.' },
@@ -456,7 +431,6 @@ const starter = item => `<button type="button" class="starter" data-action="quic
 const welcomeStage = () => ({ title: t('Rex'), meta: t('Rex Agent'), start: true,
   feed: `${brainBanner()}<div class="welcome">${rexCore('xl', (ui.snap?.specialists || []).filter(agent => agent.kind !== 'main').length)}<h2>${t`Hi, I am Rex`}</h2><p>${t`Tell me what you work on and I set everything up for you. Pick a start, or just type.`}</p><div class="starters">${STARTERS.map(starter).join('')}</div></div>`,
   composer: { placeholder: t('Message Rex…'), mentions: [] } });
-// Only the messages that differ are swapped, so what is on screen (a playing video, selected text, an open step) stays as it is.
 let feedHtml = '';
 const knowledgeView = () => { try { return localStorage.getItem('rex-knowledge-view') === 'list' ? 'list' : 'graph'; } catch { return 'graph'; } };
 function patchFeed(inner, html, full) {
@@ -467,7 +441,6 @@ function patchFeed(inner, html, full) {
   if (full || !have.length) { inner.replaceChildren(...want); return true; }
   return patchChildren(inner, want, have);
 }
-// data-keep elements stay as they are; data-patch ones patch their children, so a playing video in the pane is left alone.
 function patchChildren(inner, want, have = [...inner.childNodes]) {
   const same = (a, b) => a.nodeType === b.nodeType && (a.nodeType === 1 ? (a.dataset.keep && a.dataset.keep === b.dataset.keep) || a.outerHTML === b.outerHTML : a.nodeValue === b.nodeValue);
   const nested = (a, b) => a.nodeType === 1 && b.nodeType === 1 && a.tagName === b.tagName && b.hasAttribute('data-patch') && a.hasAttribute('data-patch');
@@ -485,7 +458,6 @@ function patchChildren(inner, want, have = [...inner.childNodes]) {
   for (let index = want.length; index < have.length; index++) { have[index].remove(); changed = true; }
   return changed;
 }
-// A reply that grew during the glide is caught up when it ends, if the reader is still following.
 function followFeed(feed, glide) {
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches, gap = feed.scrollHeight - feed.scrollTop - feed.clientHeight;
   if (glide && !calm && gap > 4 && gap < feed.clientHeight * 1.5) { ui.gliding = true; clearTimeout(ui.glideTimer); ui.glideTimer = setTimeout(() => { ui.gliding = false; if (ui.stick && feed.isConnected) feed.scrollTop = feed.scrollHeight; }, 700); feed.scrollTo({ top: feed.scrollHeight, behavior: 'smooth' }); }
@@ -497,7 +469,6 @@ function renderStage(full) {
   const model = stageModel(), stage = document.getElementById('stage');
   if (ui.view.type === 'main') { if (!webPushState.checked) void checkWebPush({ api, redraw: () => renderAll() }); model.banner = setupHtml(ctx) + phoneCardHtml(esc) + (model.banner || ''); if (model.banner && !ui.accounts && !ui.setupAccounts) { ui.setupAccounts = true; void loadAccounts().then(() => renderAll()); } }
   const head = `<div class="stage-head"><button type="button" class="pane-toggle" data-pane="rail" aria-pressed="true" aria-label="${t`Show or hide the list`}" title="${t`Show or hide the list (Ctrl+B)`}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><rect class="fill" x="3" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55"/><path d="M9.5 4v16"/></svg></button><button class="m-menu" data-action="m-rail" aria-label="${t`Back to the list`}"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>${model.back ? `<button type="button" class="head-back" data-open="${esc(model.back)}" aria-label="${t`Back`}" title="${t`Back`}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>` : ''}<div class="head-title"><h1>${esc(model.title)}</h1><span class="meta">${esc(model.meta || '')}</span>${model.chips || ''}</div><span class="spacer"></span><div class="head-actions">${model.composer && ['run', 'main', 'room'].includes(ui.view.type) ? readAloudButton(draftKey()) + voiceModeButton(draftKey()) : ''}${model.actions || ''}</div><button type="button" class="pane-toggle" data-pane="side" aria-pressed="true" aria-label="${t`Show or hide the side panel`}" title="${t`Show or hide the side panel (Ctrl+.)`}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><rect class="fill" x="14.5" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55"/><path d="M14.5 4v16"/></svg></button></div>`;
-  // Someone typing here is never redrawn from nothing (the phone keyboard closed and the caret jumped), so the feed is patched.
   const box = document.getElementById('draft');
   if (full && box && document.activeElement === box && ui.stageKey === draftKey() && model.composer) full = false;
   if (full || !document.getElementById('feed') || Boolean(model.composer) !== Boolean(document.getElementById('composer'))) {
@@ -510,7 +481,6 @@ function renderStage(full) {
   const banner = document.getElementById('banner'); if (banner && banner.innerHTML !== (model.banner || '')) banner.innerHTML = model.banner || '';
   drawSide(model.side || '', model.sideClass || '');
   const feed = document.getElementById('feed'), inner = document.getElementById('feed-inner');
-  // Someone typing in an approval form keeps their text: the feed is not redrawn under them.
   const active = document.activeElement, form = active?.closest?.('[data-interaction]');
   const editing = !full && feed.contains(active) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(active.tagName) && (!form || model.feed.includes(`data-interaction="${form.dataset.interaction}"`));
   const choosing = pickerOpen();
@@ -522,22 +492,18 @@ function renderStage(full) {
   syncVoiceStage();
   drawLive();
 }
-// Made once and kept (re-attached after a redraw), so its animation never restarts.
 let voiceStage = null, voiceOrb = null, voiceBeat = 0;
-// Says so every two seconds while the body is on screen, so no notification pop-ups or sounds talk over the voice.
-const voiceLive = () => { try { localStorage.setItem('rex-voice-live', String(Date.now())); } catch { /* private window */ } };
+const voiceLive = () => { try { localStorage.setItem('rex-voice-live', String(Date.now())); } catch { } };
 function closeVoiceStage() {
-  clearInterval(voiceBeat); voiceBeat = 0; try { localStorage.removeItem('rex-voice-live'); } catch { /* private window */ }
+  clearInterval(voiceBeat); voiceBeat = 0; try { localStorage.removeItem('rex-voice-live'); } catch { }
   voiceOrb?.destroy(); voiceStage?.remove(); voiceStage = voiceOrb = null;
 }
-// Voice mode's quiet report-reading turn does not count: the mic opens right after the welcome.
 function agentWriting() {
   if (!document.querySelector('#feed-inner .bubble.typing')) return false;
   return !runById(ctx.currentRunId())?.voice?.reading;
 }
 function voiceNow() {
   const heard = voiceListening();
-  // "Speaking" only while sound is coming out; while a sentence's voice is still being made it is "Thinking".
   if (speechPlaying()) return { state: 'speaking', level: outputLevel() };
   if (!speechIdle()) return { state: 'thinking', level: 0 };
   if (heard.listening) return { state: 'listening', level: heard.level };
@@ -555,7 +521,7 @@ function micOpenTone() {
     tone.type = 'sine'; tone.frequency.setValueAtTime(880, at); tone.frequency.exponentialRampToValueAtTime(1320, at + 0.09);
     gain.gain.setValueAtTime(0.0001, at); gain.gain.exponentialRampToValueAtTime(0.12, at + 0.02); gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.22);
     tone.connect(gain).connect(voiceTone.destination); tone.start(at); tone.stop(at + 0.25);
-  } catch { /* no sound: the badge still shows it */ }
+  } catch { }
 }
 function syncVoiceStage() {
   const main = document.querySelector('#stage .stage-main'), on = Boolean(main) && voiceModeOn(draftKey()) && Boolean(ctx.currentRunId());
@@ -570,7 +536,6 @@ function syncVoiceStage() {
     voiceStage.innerHTML = `<button type="button" class="voice-exit" data-action="voice-mode" aria-label="${t`End voice mode`}" title="${t`End voice mode (Esc)`}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><div class="voice-cue" data-state="idle" role="status" aria-live="polite"><span class="vc-dot" aria-hidden="true"></span>${MIC_ICON}<span class="vc-text">${t`One moment`}</span></div>`;
     const cue = voiceStage.querySelector('.voice-cue'), word = cue.querySelector('.vc-text');
     voiceLive(); voiceBeat = setInterval(voiceLive, 2000);
-    // The welcome is said by Rex Desk itself once the body has formed (about 2.3 s), since the AI takes a few seconds more.
     welcome(welcomeLine(), performance.now() + 2300); voiceRest = Date.now() + 3200;
     voiceOrb = mountOrb(voiceStage, () => {
       const now = voiceNow(), text = VOICE_WORDS[now.state];
@@ -584,7 +549,6 @@ function syncVoiceStage() {
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && voiceStage && voiceModeOn(draftKey())) { toggleVoiceMode(draftKey()); cancelVoiceTurn(); stopLive(); renderAll(); } });
 function drawSide(html, extra = '') {
   const side = document.getElementById('side'); if (!side) return;
-  // The Terminal shows the newest at the top, so it pins to the top; a reader who scrolled down to older commands keeps their place.
   const body = document.getElementById('side-body'), keep = body ? { top: body.scrollTop, atTop: body.scrollTop < 40 } : { top: 0, atTop: true };
   if (side.dataset.html !== html) { side.innerHTML = html; side.dataset.html = html; }
   side.className = `side${html ? ' on' : ''} ${extra}`.trim();
@@ -599,7 +563,6 @@ function clearedText(event) {
 }
 const draftKey = () => `${ui.view.type}:${ui.view.id || ''}`;
 function composerHint(run, working) {
-  // Local AI runs through Claude Code: switching between them keeps the same conversation.
   const picked = ui.providerPick?.[draftKey()], next = picked === 'local' ? 'claude' : picked || run.provider || 'claude';
   const name = id => (id === 'claude' && (picked === 'local' || (!picked && String(run.model || '').startsWith('local:'))) ? t('Local AI') : provider(id));
   if (working) return t`Message ${name(run.provider)}…`;
@@ -618,9 +581,7 @@ function renderAll(full = false) {
   if (!ui.snap) return;
   if (!document.getElementById('rail')) ui.railHtml = '', app.innerHTML = `<div class="chat-shell${phone() && !location.hash ? ' show-rail' : ''}"><aside class="rail" id="rail"></aside><main class="stage" id="stage"></main></div>`;
   const rail = document.getElementById('rail'), scroll = rail.querySelector('.rail-scroll')?.scrollTop || 0;
-  // While the person types in the phone search box, only the list under it is redrawn, so the box keeps its focus.
   const railHtml = renderRail(); if (railHtml !== ui.railHtml) { ui.railHtml = railHtml;
-    // An open menu in the footer (the profile menu) stays as it is while the rest of the list is redrawn under it.
     const menu = document.getElementById('pf-menu'), keepFoot = menu && !menu.hidden ? rail.querySelector('.rail-foot') : null, focused = keepFoot?.contains(document.activeElement) ? document.activeElement : null;
     const refocus = !keepFoot && rail.contains(document.activeElement) ? focusKey(document.activeElement) : '';
     if (document.activeElement?.id === 'm-search' && rail.querySelector('.rail-scroll')) { const fresh = document.createElement('div'); fresh.innerHTML = railHtml; rail.querySelector('.rail-scroll').replaceWith(fresh.querySelector('.rail-scroll')); }
@@ -647,7 +608,6 @@ async function loadView(early = null) {
       const room = ui.snap.rooms.find(item => item.id === id);
       if (room && ui.infoOpen !== false && ['activity', 'subagents', 'team', 'terminal'].includes(ui.sideTab)) await Promise.all(roomRunIds(ui, room).map(async runId => ui.events.set(runId, await api(`/runs/${runId}/messages`).catch(() => []))));
     } else if (type === 'task') {
-      // Kept keyed by project slug; a task with no saved track gets the server's default track, one with no project the short general one.
       const task = (ui.snap.tasks || []).find(item => item.id === id), slug = task?.projectSlug || '';
       ui.taskPlaybook = await api(`/playbook?project=${encodeURIComponent(slug)}&kind=${encodeURIComponent(task?.playbook || 'task')}`).catch(() => null);
     } else if (type === 'net') { await loadNet(ctx);
@@ -667,60 +627,49 @@ async function loadView(early = null) {
 }
 let busy = false, again = false, againFull = false, lastTyped = 0, typingHold = 0;
 const lastSent = new Map();
-// A redraw of a long chat takes the main thread and the letters lag, so nothing is redrawn while typing; updates wait for a pause.
 document.addEventListener('input', event => { if (event.target.id === 'draft' || event.target.closest?.('#composer')) lastTyped = performance.now(); }, true);
 async function refresh({ full = false } = {}) {
   const sinceTyping = performance.now() - lastTyped;
   if (!full && sinceTyping < 1200) { clearTimeout(typingHold); typingHold = setTimeout(() => void refresh().catch(() => {}), 1250 - sinceTyping); return; }
   if (busy) { again = true; againFull ||= full; return; } busy = true;
   try {
-    // Asked all at once, not in turn: opening a chat waited for four answers in a row.
     const view = ui.view, msgRunId = view.type === 'run' ? view.id : view.type === 'main' && ui.snap ? mainRun()?.id : '';
     const early = (view.type === 'run' || view.type === 'main') && msgRunId
       ? api(`/runs/${msgRunId}/messages${historyQuery(msgRunId)}`, { timeout: 15000 }).then(events => {
-          // Only a chat being opened is drawn whole; a live update patches the feed, so the message box and phone keyboard stay as they are.
           if (view === ui.view && Array.isArray(events)) { ui.events.set(msgRunId, events); cacheMessages(msgRunId, events); ui.loadedKey = `${view.type}:${view.id || ''}`; renderAll(full && ui.drawnWhole !== view); }
           return events;
         }).catch(() => null)
       : null;
-    // The live refresh gives up after 15 s so one slow answer never freezes updates; the first load waits up to 90 s, a slow link twice its last time.
     const wait = ui.snap?.runs ? Math.min(90000, Math.max(15000, (ui.stateMs || 0) * 2)) : 90000, asked = Date.now();
-    // /state carries an ETag: an unchanged poll gets 304 with no body, so an idle phone does not re-download the ~1 MB state every 15 s.
     const [snap, memory, profile] = await Promise.all([api('/state', { timeout: wait, etag: true }).then(answer => { ui.stateMs = Date.now() - asked; return answer; }), api('/memory', { timeout: wait }).catch(() => ui.memory), api('/profile', { timeout: wait }).catch(() => ui.profile)]);
     if (!(snap && snap.notModified)) {
       if (!snap || !Array.isArray(snap.runs)) throw new Error(t('The answer from your computer was cut off. Trying again.'));
-      // The server restarted on new code: load the new page too, so it never asks for a file or route the old one lacked.
       if (snap.code && ui.code && snap.code !== ui.code) { location.reload(); return; } ui.code ||= snap.code; ui.snap = snap;
     }
     ui.memory = memory; ui.profile = profile;
     if (ui.pageLoad?.view === view) { const asked = ui.pageLoad; ui.pageLoad = null; await asked.promise; }
     else await loadView(view === ui.view && early ? early.then(events => events || api(`/runs/${msgRunId}/messages${historyQuery(msgRunId)}`)) : null);
-    // The open chat's messages are in: read-aloud starts after them (chat-speak.js), so opening a chat reads nothing old.
     if (view === ui.view) ui.loadedKey = `${view.type}:${view.id || ''}`;
-    // The page was already drawn whole (showNow), so this first refresh patches in place; on a phone that saved a 0.3 s redraw.
     renderAll(full && ui.drawnWhole !== view); if (full && ui.drawnWhole === view) ui.drawnWhole = null; maybeStartTour(ctx); void checkSurvey(ctx); maybeInstallGuide(); if (!window.__starWatch && !document.documentElement.classList.contains('embed')) { window.__starWatch = true; watchForStar(); } if (!window.__pinWatch) { window.__pinWatch = true; watchMessagePins(ctx); } showUpdateCard(ui.snap.update); showSyncNote(ui.snap.cloudSync); initSidebarDrag(ctx); initGroups(ctx); if (ui.snap.update?.supported) watchForUpdates(api); watchNotices(ctx); watchShownFile(ctx); watchFileWindow(ctx);
   } finally { busy = false; if (again) { const wasFull = againFull; again = false; againFull = false; void refresh({ full: wasFull }); } }
 }
-// A chat or page is drawn at once from what the page holds and brought up to date later, so a tap never waits for the whole /state.
 function showNow() {
   if (!ui.snap) return;
   pageFirst();
-  // Draw the tapped chat's frame at once (header and cached messages or a loading line), so the old chat never lingers on screen.
-  try { renderAll(true); ui.drawnWhole = ui.view; } catch { /* the refresh below draws it */ }
+  try { renderAll(true); ui.drawnWhole = ui.view; } catch { }
 }
 const OWN_DATA = new Set(['market', 'net', 'exp', 'worktrees', 'monitor', 'person', 'playbooks', 'project']);
 function pageFirst() {
   const view = ui.view; if (!OWN_DATA.has(view.type)) { ui.pageLoad = null; return; }
   ui.pageLoad = { view, promise: loadView().then(() => { if (view === ui.view) renderAll(); }) };
 }
-// The last chat that was open, for a file dropped while none is (chat-composer.js), also when it was opened from the address bar.
-const rememberChat = view => { if (['main', 'run', 'room'].includes(view?.type) && !document.documentElement.classList.contains('embed')) try { localStorage.setItem('rex-last-chat', JSON.stringify(view)); } catch { /* private window */ } };
+const rememberChat = view => { if (['main', 'run', 'room'].includes(view?.type) && !document.documentElement.classList.contains('embed')) try { localStorage.setItem('rex-last-chat', JSON.stringify(view)); } catch { } };
 rememberChat(ui.view);
 window.addEventListener('hashchange', () => rememberChat(viewFromHash()));
 function open(type, id = '') {
   if (type === 'work') { type = 'tasks'; id = ''; }
   ui.view = { type, id }; ui.page = ''; window.rexView = noticeKey(ui.view); window.rexPresence?.();
-  if (!document.documentElement.classList.contains('embed')) try { localStorage.setItem('rex-desk-view', JSON.stringify(ui.view));} catch { /* private window */ }
+  if (!document.documentElement.classList.contains('embed')) try { localStorage.setItem('rex-desk-view', JSON.stringify(ui.view));} catch { }
   rememberChat(ui.view);
   if (location.hash !== hashOf(ui.view)) { ui.fromOpen = true; location.hash = hashOf(ui.view); } document.querySelector('.chat-shell')?.classList.remove('show-rail'); showNow(); void refresh({ full: true }); }
 
@@ -736,12 +685,9 @@ async function send() {
   const box = document.getElementById('draft'), typed = box?.value.trim(), hasFiles = ui.attachments.some(file => file.path);
   if (!typed && !hasFiles) return;
   if (ui.attachments.some(file => !file.path)) return toast(t('Wait for the upload to finish.'), true);
-  // Dictated words may be misheard: the agent is told, quietly, so it reads them against the conversation.
   const spoken = ui.voiceDrafts?.has(draftKey()) ? VOICE_NOTE : '';
   const text = `${typed || t('See the attached files.')}${attachmentText(ctx)}${spoken}`, picked = pickedOptions(ctx);
-  // Local AI with no model on this computer yet: the message would go to Claude instead, so it waits for the setup.
   if (document.getElementById('opt-provider')?.value === 'local' && !picked.model) return toast(t('Open Settings, Local AI, and press Set up: it installs Ollama and a starter model.'), true);
-  // A dictation still listening ends here, so its words never come back into the box once it is cleared.
   endDictation();
   const { type, id } = ui.view; box.disabled = true; ui.voiceDrafts?.delete(draftKey());
   try {
@@ -750,11 +696,9 @@ async function send() {
     else if (type === 'main' && !mainRun()) await api('/main', { method: 'POST', data: { prompt: text, ...picked } });
     else {
       const run = type === 'main' ? mainRun() : runById(id);
-      // Always show the sent message with a status so it never vanishes; the bubble clears itself once the message lands.
       const away = { text, at: new Date().toISOString(), local: !run.remote };
       (ui.outbox ||= new Map()).set(run.id, [...(ui.outbox.get(run.id) || []), away]); box.value = ''; renderAll();
       try {
-        // Spoken in Voice mode: always through "say", which gives the agent its briefing and how to talk.
         const spoken = ui.voiceNext; ui.voiceNext = false;
         if (spoken) await api(`/runs/${run.id}/say`, { method: 'POST', data: { text, ...picked, voice: true } });
         else if (workingStates.includes(run.state)) await api(`/runs/${run.id}/say`, { method: 'POST', data: { text, ...picked } });
@@ -777,7 +721,6 @@ async function assignFromRoom(roomId, command) {
 }
 async function syncIssues() { toast(t('Syncing issues…')); await api('/sync', { method: 'POST', data: {} }); toast(t('Issues synced.')); await refresh(); }
 async function scanProjects() { toast(t('Scanning this computer for projects…')); const result = await api('/memory/scan', { method: 'POST', data: {} }); toast(t`Found ${result.count} projects.`); await refresh(); }
-// /clear: Rex Desk saves a summary and the next message starts a fresh session that reads it.
 async function loopNow() {
   const run = ui.view.type === 'run' ? runById(ui.view.id) : null, agentId = run?.specialistId;
   if (!agentId) return toast(t('Open an agent\'s chat to run its loop.'), true);
@@ -786,7 +729,6 @@ async function loopNow() {
 }
 async function clearAgent() {
   const run = ui.view.type === 'main' ? mainRun() : runById(ui.view.id); if (!run) return toast(t('No agent conversation here.'), true);
-  // The chat may change while the box is up, so clear only the draft of the chat that asked.
   const key = draftKey();
   if (!await askConfirm(t('Clear this conversation? The agent starts fresh with your next message and reads a summary of what was said. The messages stay on screen.'))) return;
   ui.drafts.set(key, ''); const box = document.getElementById('draft'); if (box && draftKey() === key) box.value = '';
@@ -799,11 +741,9 @@ async function handoffAgent() {
   await api(`/runs/${run.id}/fresh`, { method: 'POST', data: {} }); toast(t('Handed off. Your next message starts a fresh chat.')); await refresh();
 }
 async function stopAgent() { const run = ui.view.type === 'main' ? mainRun() : runById(ui.view.id); if (!run) return toast(t('No agent to stop here.'), true); await api(`/runs/${run.id}/stop`, { method: 'POST', data: {} }); await refresh(); }
-// Escape stops the working agent and drops your last message back into the input; it steps aside for menus, panels and popups that use Escape.
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || event.defaultPrevented) return;
   if (ui.menu || ui.reply || voiceModeOn(draftKey())) return;
-  // Stay out of the way when the reader is in another input or a dialog; act only from the chat itself or its composer.
   const active = document.activeElement;
   if (active && active !== document.body && active.id !== 'draft' && (['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) || active.closest('.popup, .dialog, dialog, [role="dialog"], [aria-modal="true"]'))) return;
   if (!['main', 'run'].includes(ui.view.type)) return;
@@ -819,7 +759,6 @@ function newRoomDialog() { openRoomDialog(ctx); }
 function drawProfile() {
   const back = document.querySelector('.agp-modal'), sheet = back?.querySelector('.agp-sheet'); if (!sheet) return;
   const active = document.activeElement, busy = sheet.contains(active) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(active.tagName);
-  // Unsaved rules are kept as a draft and put back when the Profile tab is drawn again, so a tab switch never loses them.
   const rules = sheet.querySelector('#sp-rules'), dirty = Boolean(sheet.querySelector('.ag-save button:not([disabled])'));
   if (rules) ui.rulesDraft = dirty ? rules.value : undefined;
   if ((busy || dirty) && !ui.profileForce) return;
@@ -840,7 +779,6 @@ function showProfile(id) {
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && document.querySelector('.agp-modal') && !document.querySelector('.dialog-back')) closeProfile(); });
 document.addEventListener('click', async event => {
   const target = event.target.closest('[data-open],[data-action]'); if (!target) return;
-  // A profile-menu item that leaves the menu closes it first; the appearance segments keep it open so you can try each one.
   if (target.closest('#pf-menu') && target.dataset.action !== 'theme-set') setTimeout(closeProfileMenu, 0);
   if (target.dataset.open) {
     event.preventDefault();
@@ -855,7 +793,6 @@ document.addEventListener('click', async event => {
     return open(target.dataset.open, target.dataset.id);
   }
   const action = target.dataset.action;
-  // The popup closes for actions that leave it; the agent is named on the button first, since closing forgets it.
   if (action === 'spec-tab' && ui.profileId) ui.profileForce = true;
   if (action === 'spec-save') ui.rulesDraft = undefined;
   if (['spec-chat', 'spec-remove', 'spec-duplicate'].includes(action) && document.querySelector('.agp-modal')) { if (!target.dataset.agentId) target.dataset.agentId = ui.profileId; closeProfile(); }
@@ -941,7 +878,6 @@ document.addEventListener('submit', async event => {
   try { await api(`/interactions/${form.dataset.interaction}/answer`, { method: 'POST', data: { action: always ? 'accept' : decision, content: always ? { ...content, always: true } : content } }); toast(decision === 'accept' || always ? t('Sent to the agent.') : t('Declined.')); await refresh(); }
   catch (error) { toast(error.message, true); }
 });
-// Scrolling up while an agent replies stops following the newest message at once; the glide used to ignore it and the chat felt stuck.
 const letGo = () => { ui.gliding = false; clearTimeout(ui.glideTimer); ui.stick = false; };
 document.addEventListener('wheel', event => { if (event.deltaY < 0 && event.target.closest?.('#feed')) letGo(); }, { passive: true });
 document.addEventListener('pointerdown', event => { const feed = event.target.closest?.('#feed'); if (feed && event.offsetX > feed.clientWidth) letGo(); }, { passive: true });
@@ -950,7 +886,6 @@ document.addEventListener('scroll', event => { if (event.target.id === 'feed') {
 
 initPickers(ctx); wireInbox(ctx); wireIsland(ctx); initRoomInfo(ctx); initAgentCard(ctx); wireLoop(ctx); initLocalTasks(ctx); wireLanes(ctx); initDevices(ctx); initMarket(ctx); window.__rexCtx = ctx; wireFiles(ctx); wireAgentCards(ctx); wireSpeak(toast); wireCopy(toast); wireWorktrees(ctx); wireNet(ctx); wirePlaybook(ctx); wireShadow(ctx); wireChatSwitch(); wireImageViewer();
 if (window.matchMedia('(max-width: 760px)').matches) { ui.infoOpen = false; ui.chatInfo = false; ui.termOpen = false; }
-// An agent's page opens full screen over the chat in a sandbox with no access to Rex Desk.
 function openPage(src, title = t('Explanation')) {
   document.querySelector('.page-view')?.remove();
   const view = document.createElement('div'); view.className = 'page-view'; view.setAttribute('role', 'dialog'); view.setAttribute('aria-label', title);
@@ -1008,13 +943,10 @@ document.addEventListener('keydown', event => {
   if (form.classList.contains('sliding') && !event.ctrlKey) { const step = Number(form.dataset.step); if (step < Number(form.dataset.count) - 1) { if (answered(form.querySelector('.qslide.on'))) slideTo(form, step + 1); return; } }
   if (next && !event.ctrlKey && !form.classList.contains('sliding')) next.focus(); else form.requestSubmit(form.querySelector('[value=accept]'));
 });
-// A reload starts over and failed the same way every time (the phone reloaded forever), so a failed first state is retried in place.
-// The page script is running: the loading screen is waiting for data, not broken (boot-watch.js leaves it alone).
 document.querySelector('#app > .boot')?.setAttribute('data-started', '1');
 async function openApp() {
   await refresh({ full: true });
   const stream = new EventSource('/api/events'); let timer, lastRefresh = 0;
-  // While an agent writes, pings arrive faster than the 700ms wait and reset it forever (the spinner bug); refresh a few times a second.
   const onChange = () => {
     const since = performance.now() - lastRefresh;
     const run = () => { lastRefresh = performance.now(); void refresh().catch(() => {}); };
@@ -1022,15 +954,11 @@ async function openApp() {
     clearTimeout(timer); timer = setTimeout(run, Math.max(120, 900 - since));
   };
   stream.addEventListener('change', onChange);
-  // A dropped stream reconnects on its own and catches up at once, so the page never sits blank.
   stream.addEventListener('open', () => void refresh().catch(() => {}));
-  // After the person spoke, give the agent a moment to start replying before listening again.
-  // After two minutes of silence Rex ends Voice mode so the mic is not left open.
   setInterval(() => {
     if (!voiceModeOn(draftKey())) { voiceQuiet.since = 0; return; }
     const agentBusy = agentWriting() || !speechIdle() || voiceListening().transcribing;
     if (agentBusy) voiceQuiet.since = 0; else if (!voiceQuiet.since) { voiceQuiet.since = Date.now(); voiceQuiet.asked = false; }
-    // Quiet counts from the last moment the voice was heard, not from when the mic opened, so a long talker is never cut off.
     const lastVoice = voiceListening().heardAt;
     if (voiceQuiet.since && lastVoice > voiceQuiet.since) { voiceQuiet.since = lastVoice; voiceQuiet.asked = false; }
     if (voiceQuiet.since && !agentBusy) {
@@ -1042,7 +970,7 @@ async function openApp() {
     if (agentBusy) { voiceRest = Date.now() + 600; return; }
     void voiceTurn(ctx, { onState: state => { if (state === 'thinking') { voiceRest = Date.now() + 4000; voiceQuiet.since = 0; } } }).then(started => { if (!started) { toggleVoiceMode(draftKey()); renderAll(); } });
   }, 400);
-  stream.addEventListener('partial', event => { try { const data = JSON.parse(event.data); speakLive(data, draftKey(), ctx.currentRunId()); showLive(data); } catch { /* a broken message is skipped */ } });
+  stream.addEventListener('partial', event => { try { const data = JSON.parse(event.data); speakLive(data, draftKey(), ctx.currentRunId()); showLive(data); } catch { } });
   setInterval(() => void refresh().catch(() => {}), 15000);
 }
 
@@ -1120,14 +1048,12 @@ document.addEventListener('click', async event => {
   try { await api('/profile/photo', { method: 'DELETE' }); await refresh({ full: true }); } catch (error) { toast(error.message, true); }
 }, true);
 
-// The agent only learns that it was saved and which keys have values.
 function isEnv(file) { return /(^|[\\/])\.env(\.[\w.-]+)?$|\.env$/i.test(file); }
 function secretKey(key) { return /key|secret|token|passw|pwd|auth|credential|private|cookie|session/i.test(key); }
 function envLine(line) { return /^(\s*(?:export\s+)?)([A-Za-z_][\w.-]*)(\s*=\s*)(.*)$/.exec(line); }
 function fileState(item) {
   let state = ui.files.get(item.id);
   if (!state && item.cloudCopy) {
-    // On another computer: only the keys the agent asked for, empty; what is typed is locked here and saved on the agent's computer.
     const keys = item.request?.keys || [];
     state = { loading: false, remote: true, content: keys.map(key => `${key}=`).join('\n'), mode: 'fields', shown: new Set(), keys, exists: item.request?.exists,
       error: keys.length && item.request?.lockKey ? '' : t`Open this file on the computer the agent works on to fill it in.` };
@@ -1217,7 +1143,6 @@ document.addEventListener('click', event => {
   const jump = event.target.closest?.('[data-jump]');
   if (jump) { const target = document.querySelector(`[data-msg="${CSS.escape(jump.dataset.jump)}"]`); if (target) { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); target.classList.add('flash'); setTimeout(() => target.classList.remove('flash'), 1200); } }
 });
-// A missing picture shows "Not on this computer yet", never a broken image; only a server-confirmed deletion says "File removed".
 document.addEventListener('error', event => {
   const media = event.target; if (!['IMG', 'VIDEO'].includes(media?.tagName) || !media.closest('.msg .md, .sh-grid, .pin-list')) return;
   const gone = document.createElement('span'); gone.className = 'file-gone'; gone.setAttribute('role', 'img'); gone.textContent = t('Not on this computer yet');
@@ -1317,14 +1242,12 @@ function connectorsPanel(agent) {
     if (!ui.agentBotsLoading?.[agent.id]) { ui.agentBotsLoading = { ...(ui.agentBotsLoading || {}), [agent.id]: true }; void api(`/agents/${encodeURIComponent(agent.id)}/telegram`).then(status => { ui.agentBots = { ...(ui.agentBots || {}), [agent.id]: status }; }, () => { ui.agentBots = { ...(ui.agentBots || {}), [agent.id]: { connected: false } }; }).finally(() => { delete ui.agentBotsLoading[agent.id]; renderAll(); }); }
     return `<div class="side-body aps"><p class="muted">${t`Loading…`}</p></div>`;
   }
-  // Keep the status fresh while this tab is open (pairing and group requests arrive from Telegram, not from a click).
   if (!ui.agentBotsTimer) ui.agentBotsTimer = setInterval(() => {
     if (ui.chatTab !== 'connectors') { clearInterval(ui.agentBotsTimer); ui.agentBotsTimer = null; ui.agentBotsFor = null; ui.agentBotDraft = {}; return; }
     if (document.hidden) return;
     const open = ui.agentBotsFor; if (!open) return;
     void api(`/agents/${encodeURIComponent(open)}/telegram`).then(status => { if (JSON.stringify(status) !== JSON.stringify(ui.agentBots?.[open])) { ui.agentBots = { ...(ui.agentBots || {}), [open]: status }; if (!document.activeElement?.matches?.('[data-ab-token]')) renderAll(); } }, () => {});
   }, 4000);
-  // A token typed for one agent is never shown in another agent's form.
   if (ui.agentBotsFor !== agent.id) { ui.agentBotsFor = agent.id; ui.agentBotDraft = {}; }
   const id = esc(agent.id), draft = ui.agentBotDraft || {};
   const about = `<section class="aps-sec"><h3>${t`What this is`}</h3><p class="cn-note">${t`A connector gives ${esc(agent.name)} its own Telegram bot. People message the bot and ${esc(agent.name)} answers, like a chat in this app.`}</p>
@@ -1348,10 +1271,8 @@ function connectorsPanel(agent) {
       <button type="button" class="btn small quiet danger cn-wide" data-action="ab-disconnect" data-agent="${id}">${t`Disconnect`}</button></section>
     ${groups}</div>`;
 }
-// A bot saved in two places is read by one only (src/bot-use.js); disconnecting the other is the fix, and it takes over by itself.
 const sharedState = readBy => readBy ? `<span class="cn-state"><span class="dot warn"></span>${t`Not reading`}</span>` : `<span class="cn-state"><span class="dot good"></span>${t`Connected`}</span>`;
 const readerName = readBy => readBy.kind === 'personal' ? t`your personal Telegram bot` : readBy.name ? t`${readBy.name}'s own bot` : t`another agent's own bot`;
-// Saved token missing or unreadable here (broken or foreign seal): pasting the same bot's token fixes it (agent-bots.js replaceToken).
 // refused: Telegram turned the saved token down (it was revoked or made again in @BotFather).
 const tokenWhy = why => why === 'missing' ? t`This bot's token is no longer saved on this computer, so its messages don't reach this agent.`
   : why === 'refused' ? t`Telegram turned down this bot's token. It was probably revoked or made again in @BotFather, so its messages don't reach this agent.`
@@ -1446,7 +1367,6 @@ document.addEventListener('click', event => {
   renderAll();
 }, true);
 
-// Added to a dictated message: it reaches the agent, but the chat shows the message without it.
 const VOICE_NOTE = '\n\n(Sent by voice: speech-to-text may have misheard some words, names or Khmer and Korean terms. Read it against our conversation and the topic we are on, and work out what I meant. If a word could change what you do and you are not sure, ask.)';
 function spokenText(text) { const mark = /\s*\(Sent by voice: [^)]*\)\s*$/; return mark.test(String(text || '')) ? { text: String(text).replace(mark, ''), voice: true } : { text, voice: false }; }
 document.addEventListener('input', event => { if (event.target.id === 'draft' && !event.target.value.trim()) ui.voiceDrafts?.delete(draftKey()); });
@@ -1477,7 +1397,6 @@ function aiConnected() {
   const name = aiKey(ui.snap?.config?.provider), list = ui.accounts?.[name], current = list?.profiles?.find(item => item.profile === list.selected) || list?.profiles?.[0];
   return Boolean(current?.loggedIn);
 }
-// The person's real sign-in picture, cached beside the data folder to work offline; the initial under it shows if there is none.
 function pfAvatar(who, image, extra = '') {
   return `<span class="pf-av ${extra}" aria-hidden="true">${esc((who || '?')[0].toUpperCase())}${image ? `<img src="${esc(image)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()">` : ''}</span>`;
 }
@@ -1514,7 +1433,6 @@ function profileMenu({ who, image, name, plan, signedIn, free, updateNew }) {
 function closeProfileMenu() {
   const menu = document.getElementById('pf-menu'), open = menu && !menu.hidden; if (menu) menu.hidden = true;
   document.querySelector('[data-action="profile-toggle"]')?.setAttribute('aria-expanded', 'false');
-  // What changed while it was open is drawn once the click that closed it is done, so that click is never lost.
   if (open && !ui.railHtml) setTimeout(() => renderAll(), 300);
 }
 function toggleProfileMenu() {
@@ -1529,7 +1447,6 @@ document.addEventListener('pointerdown', event => { const menu = document.getEle
 document.addEventListener('keydown', event => {
   const menu = document.getElementById('pf-menu'); if (!menu || menu.hidden) return;
   if (event.key === 'Escape') { event.preventDefault(); closeProfileMenu(); document.querySelector('[data-action="profile-toggle"]')?.focus(); return; }
-  // Only steer the arrows while focus is inside the open menu, so Tabbing out and pressing an arrow is never pulled back in.
   if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && menu.contains(document.activeElement)) {
     event.preventDefault();
     const items = [...menu.querySelectorAll('[role="menuitem"],[role="menuitemradio"]')].filter(element => element.offsetParent !== null);
@@ -1542,7 +1459,6 @@ async function accountsDialog() {
   document.querySelector('.dialog-back.accounts')?.remove();
   const back = document.createElement('div'); back.className = 'dialog-back accounts'; document.body.append(back);
   ui.acctMsg = null;
-  // What a Sign out or Remove did shows as a line inside the dialog: a toast sits behind the dialog and the phone sheet.
   const say = (text, bad = false) => { ui.acctMsg = { text, bad }; };
   const NAMES = { claude: [t('Claude'), t('Claude Code'), t('Claude')], codex: [t('Codex'), t('Codex'), 'ChatGPT'], gemini: [t('Gemini'), t('Gemini'), t('Google')], openrouter: [t('OpenRouter'), t('OpenRouter'), 'OpenRouter'] };
   const tab = () => NAMES[ui.acctTab] ? ui.acctTab : aiKey(ui.snap?.config?.provider);
@@ -1562,7 +1478,6 @@ async function accountsDialog() {
       return `<span class="acct-usage">${windows.map(([key, label]) => { const limit = saved.windows[key], used = limit.used ?? 0, passed = limit.resetsAt && limit.resetsAt < Date.now(); return `<span class="acct-limit ${used >= 90 && !passed ? 'hot' : ''}"><span class="acct-lname">${label}</span><meter min="0" max="100" low="70" high="90" optimum="0" value="${passed ? 0 : used}"></meter><span class="acct-lval">${passed ? 'reset' : `${used}%`}</span><span class="acct-lreset">${passed ? '' : esc(resets(limit.resetsAt))}</span></span>`; }).join('')}</span>`;
     };
     const acts = (item, signed) => { const buttons = [signed ? `<button type="button" class="or-link" data-acct-signout="${esc(item.profile)}">${t`Sign out`}</button>` : '', item.removable ? `<button type="button" class="or-link bad" data-acct-remove="${esc(item.profile)}">${t`Remove`}</button>` : ''].filter(Boolean); return buttons.length ? `<span class="acct-acts">${buttons.join('')}</span>` : ''; };
-    // A folder signed in to an account another row already shows (the browser was still signed in): offer Sign in again and Remove only.
     const dup = item => { const twin = item.sameAs, site = name === 'codex' ? 'chatgpt.com' : 'claude.ai';
       return `<div class="acct-row acct-dup" title="${esc(item.label)}"><span class="acct-main"><span class="acct-name"><b>${esc(item.label)}</b><span class="acct-same">${t`Same account as ${esc(twin.account || twin.label || '')}`}</span></span><small class="acct-dup-help">${t`To add a different account here, first sign out of ${site} in your browser (or pick the other email when it asks), then press Sign in again.`} ${t`Signing in with another email replaces this folder's sign-in, also for other tools that use this folder.`}</small><span class="acct-dup-act"><button type="button" class="btn small" data-acct-login="${esc(item.profile)}">${t`Sign in again`}</button>${acts(item, false)}</span></span></div>`; };
     const row = item => { if (item.sameAs) return dup(item); const who = item.account || (name === 'gemini' && item.profile ? where(item) : item.label); return `<label class="acct-row${item.profile === list.selected ? ' on' : ''}" title="${esc(item.label)}"><input type="radio" name="profile" value="${esc(item.profile)}" ${item.profile === list.selected ? 'checked' : ''}><span class="acct-main"><span class="acct-name"><b>${esc(who)}</b>${plan(item)}${item.profile === list.selected ? `<span class="acct-badge"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>${t`In use`}</span>` : `<span class="acct-use">${t`Use`}</span>`}${acts(item, true)}</span><small>${esc([item.account ? where(item) : '', item.method, savedUsage(name, item.profile)?.at ? t`as of ${new Date(savedUsage(name, item.profile).at).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })}` : ''].filter(Boolean).join(' · '))}</small>${usageHtml(name, item.profile)}</span></label>`; };
@@ -1629,8 +1544,6 @@ async function accountsDialog() {
     const remove = event.target.closest('[data-acct-remove]');
     if (remove) {
       event.preventDefault(); const name = tab(), profile = remove.dataset.acctRemove, inUse = profile === ui.accounts?.[name]?.selected;
-      // Remove only takes the account off Rex Desk: nothing on the computer is deleted.
-      // A row that duplicates another account has no Sign out of its own, so the texts never point at one.
       const rowsNow = ui.accounts?.[name]?.profiles || [], item = rowsNow.find(row => row.profile === profile);
       const twin = Boolean(item?.sameAs) || rowsNow.some(row => row.sameAs?.profile === profile), signed = Boolean(item?.loggedIn) && !item?.sameAs;
       const question = [t`Remove this account from Rex Desk?`, [inUse ? t`It is in use, so agents switch to the main account.` : '', t`Nothing on this computer is deleted: its folder, with its chats and sign-in, stays at ${profile}.`, signed ? t`To sign it out, press Sign out first.` : ''].filter(Boolean).join(' ')].join('\n\n');
@@ -1647,7 +1560,6 @@ async function accountsDialog() {
     const login = event.target.closest('[data-acct-login]'), create = event.target.closest('[data-acct-create]');
     if (login || create) {
       event.preventDefault(); const name = tab(), folder = value => String(value || '').replace(/\\/g, '/').toLowerCase(), rowOf = profile => (ui.accounts?.[name]?.profiles || []).find(item => folder(item.profile) === folder(profile));
-      // The sign-in window cannot tell the page when it ends: done is read from the list (account changed, or signed in for Codex and Antigravity).
       const again = login ? rowOf(login.dataset.acctLogin) : null, twinRow = Boolean(again?.sameAs);
       const wasIn = Boolean(again?.loggedIn), was = again?.account || '';
       const sameNote = item => t`This folder shows the same account as another row (${item?.sameAs?.account || item?.account || ''}). To add a different account, sign out of it in your browser (or pick the other email when it asks), then press Sign in again.`;
@@ -1657,7 +1569,6 @@ async function accountsDialog() {
         else started = await api('/agents/login', { method: 'POST', data: { profile: login.dataset.acctLogin, provider: name } });
         if (started?.installing) toast(t('A sign-in window opened. It installs the tool first, then opens the browser.'));
         ui.acctWaiting = true; await loadAccounts(true); draw();
-        // Sign-in happens in the browser; look again every few seconds for up to three minutes, or ten while the tool installs.
         let done = false;
         for (let tries = 0; tries < (started?.installing ? 200 : 60) && ui.acctWaiting && document.body.contains(back); tries++) {
           await new Promise(resolve => setTimeout(resolve, 3000));
@@ -1669,7 +1580,6 @@ async function accountsDialog() {
           }
           if (document.body.contains(back)) draw();
         }
-        // The wait ended with no change: the row still shows what it showed. The window may still be open; it is not stopped.
         if (!done && twinRow && ui.acctWaiting && document.body.contains(back)) say(sameNote(rowOf(again.profile) || again), true);
         ui.acctWaiting = false; if (document.body.contains(back)) draw();
       } catch (error) { ui.acctWaiting = false; toast(error.message, true); draw(); }
@@ -1697,7 +1607,6 @@ document.addEventListener('change', event => {
   const agent = (ui.snap.specialists || []).find(item => item.id === input.closest('[data-agent]')?.dataset.agent), file = input.files?.[0]; input.value = '';
   if (agent && file) void saveCover(ctx, agent, file);
 });
-// Forms inside popups are handled by their buttons; pressing Enter never reloads the page.
 document.addEventListener('submit', event => { if (event.target.closest?.('.settings-pop,.acct-dialog,.vdialog,.src-dialog')) event.preventDefault(); });
 
 function toolsHtml(id) {
@@ -1762,18 +1671,15 @@ function earlierChats(agent) {
 }
 
 function outboxHtml(run, shown) {
-  // The agent is on its way from another computer: the message is saved here and goes to it once it arrives.
   const mover = personalAgent(run), moving = mover?.move?.state === 'running';
   const movingLine = moving ? `<div class="msg moving-here" role="status"><div class="send-state"><span class="spin" aria-hidden="true"></span>${esc(t('Moving the agent here…'))}</div></div>` : '';
   const waiting = ui.outbox?.get(run.id); if (!waiting?.length) return movingLine;
-  // The words the person sees, without the hidden voice note; a few minutes of leeway for the two computers' clocks.
   const words = text => spokenText(String(text || '').split(/\n*Attached files \(read them from these paths\):/)[0]).text.replace(/\s+/g, ' ').trim().slice(0, 200);
   const arrived = item => shown.some(event => event.kind === 'human-message' && Date.parse(event.createdAt || 0) > Date.parse(item.at) - 300000 && words(event.text).includes(words(item.text)));
   const left = waiting.filter(item => !arrived(item)); ui.outbox.set(run.id, left);
   const agent = personalAgent(run), where = agent?.device || 'the other computer', off = agent?.status?.state === 'offline';
   return left.map(item => {
     const old = Date.now() - Date.parse(item.at) > 20000;
-    // An agent here: "starting", else kept, never lost; on another computer: "sending to <device>", then "still on its way".
     const state = moving ? t('Moving the agent here…') : item.local
       ? (old ? t('Not picked up yet. Kept here; send again if needed.') : t('Starting the agent…'))
       : (!item.sent ? t('Sending…') : off ? t`Waiting for ${where} to turn on` : Date.now() - Date.parse(item.at) > 45000 ? t`Still on its way to ${where}…` : t`Sending to ${where}…`);
@@ -1819,7 +1725,6 @@ function phoneChats() {
     rows.push({ at: said?.at || room.createdAt || '', html: phoneRow('room', room.id, avatarHtml(ctx, { name: room.name, image: room.image, id: room.id, members: (room.members || []).map(member => member.id || member), at: room.imageAt || '', size: 'sm' }), working ? 'working' : '', room.name,
       working ? t('Someone is typing…') : said ? `${who}: ${String(said.text || '').replace(/\s+/g, ' ').slice(0, 90)}` : `${room.members.length} ${room.members.length === 1 ? 'agent' : 'agents'}`, said?.at || '', unreadFor(ui, `room:${room.id}`)) });
   }
-  // Clones are not chats of their own in the list: they hang under their agent as small pictures (Shadow Clone).
   const { groups, rest: ungrouped } = sortIntoGroups(ui, (snap.specialists || []).filter(agent => !agent.shadowOf)), agentRow = agent => {
     const run = runById(agent.runId), state = agent.status?.state;
     const row = { at: run?.updatedAt || agent.updatedAt || agent.createdAt || '', html: phoneRow('specialist', agent.id, avatarHtml(ctx, { name: agent.name, agent, size: 'sm' }), agentDot(state, agent), agent.name,
@@ -1845,7 +1750,6 @@ function filterChats() {
   const none = list.querySelector('.m-none'); if (none) none.hidden = shown > 0;
 }
 document.addEventListener('input', event => { if (event.target.id !== 'm-search') return; ui.chatFilter = event.target.value; filterChats(); });
-// A More item's own handlers run in capture and stop the click, so a listener on the sheet never hears it and Info would open behind.
 document.addEventListener('click', event => {
   const back = event.target.closest?.('.dialog-back.m-more-sheet'); if (!back) return;
   if (event.target === back || event.target.closest('.m-sheet-close') || event.target.closest('.m-sheet-item')) back.remove();
@@ -1885,7 +1789,6 @@ document.addEventListener('click', event => {
     <button type="button" class="btn m-sheet-close">${t`Close`}</button></div>`;
   document.body.append(back);
 }, true);
-// Last on purpose: openApp() reaches top-level values (like PF_CHEV in the profile menu) that must be set first.
 try { await openApp(); } catch (error) {
   app.innerHTML = `<div class="boot boot-msg boot-failed" data-retrying="1"><h2>${t`Rex Desk is unavailable`}</h2><p>${esc(error.message)}</p><p>${t`Opening it again by itself as soon as the server answers.`}</p></div>`;
   const again = async () => { try { await openApp(); } catch (failure) { const line = app.querySelector('.boot-failed p'); if (line) line.textContent = failure.message; setTimeout(again, 5000); } };

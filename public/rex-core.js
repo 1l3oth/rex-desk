@@ -8,7 +8,6 @@ function addDefs() {
   (document.body || document.documentElement).append(svg);
 }
 
-// How fast each light turns lives in glass.css (rc-o0 to rc-o4): the page's safety rules allow no inline styles.
 const MOONS = [[40, 5.2], [46, 4], [34, 3.6], [46, 3.4], [40, 3]];
 
 export function rexCore(size = 'sm', agents = 3) {

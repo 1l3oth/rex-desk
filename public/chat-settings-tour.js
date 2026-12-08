@@ -12,7 +12,6 @@ const around = selector => () => {
   const panel = document.querySelector('.settings-pop'); if (!panel || !selector) return undefined;
   const found = selector.split(',').map(one => panel.querySelector(one.trim())).find(Boolean);
   const box = found ? found.closest('.st-check, .st-field, .st-repo, .st-folder, .st-tip, .st-tracker') || found : undefined;
-  // Settings scrolls inside its own panel, so bring the control to the middle there, leaving room for the card under it.
   box?.scrollIntoView({ block: 'center' });
   return box;
 };
@@ -37,7 +36,7 @@ export async function runSettingsTour(goSection, { section, all = false } = {}) 
       onPopoverRender: popover => {
         const sound = document.createElement('button'); sound.type = 'button'; sound.className = 'rt-sound';
         const label = () => { sound.textContent = muted() ? t('Voice off') : t('Voice on'); sound.setAttribute('aria-pressed', String(!muted())); };
-        label(); sound.addEventListener('click', () => { try { localStorage.setItem(MUTE, muted() ? '0' : '1'); } catch { /* private window */ } label(); if (muted()) stop(); else play(tour.getActiveStep()?.voice); });
+        label(); sound.addEventListener('click', () => { try { localStorage.setItem(MUTE, muted() ? '0' : '1'); } catch { } label(); if (muted()) stop(); else play(tour.getActiveStep()?.voice); });
         popover.footerButtons.prepend(sound);
       },
       onNextClick: () => { if (tour.isLastStep()) { next = true; tour.destroy(); } else tour.moveNext(); },

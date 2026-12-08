@@ -35,7 +35,6 @@ function clip(step, ai) {
   return `<svg class="fr-clip fr-clip-${step}" viewBox="0 0 128 84" aria-hidden="true">${pictures[step]}</svg>`;
 }
 
-// Some sign-ins end with a code on the browser page; this field sends it to the hidden sign-in.
 const CODE_FAILED = 'The code may be wrong or too old. Start again to get a new code.';
 function codeBox(job) {
   if (job.state !== 'signing-in' || !(job.codeAsked || job.url) || (job.codeSent && !job.codeError)) return '';
@@ -93,11 +92,9 @@ export function firstRunHtml({ ui, esc }, state) {
   return `<div class="fr"><h2>${t`Connect your AI`}</h2>${bar}<div class="fr-pane">${clip(fr.step, ai)}<div class="fr-main">${body}</div></div></div>`;
 }
 
-// The key is checked with OpenRouter and saved only when it works; it never stays in the page.
 export async function firstRunSubmit(ctx, state, form, draw, { load, finish }) {
   const fr = state.fr; if (!fr) return false;
   if (form.matches('[data-fr-codeform]')) {
-    // A tab or line break picked up with the paste goes; a code has none.
     const input = form.querySelector('input[name=code]'), code = input.value.replace(/[\t\r\n]+/g, '').trim(); input.value = '';
     if (!code || !fr.job) return true;
     try { fr.job = { ...fr.job, ...(await ctx.api('/agents/login/code', { method: 'POST', data: { provider: fr.ai, code } })), sendError: '' }; }
@@ -119,7 +116,6 @@ export async function firstRunClick(ctx, state, target, draw, { load, finish, al
   if (target.closest('[data-fr-plans]')) { fr.plans = !fr.plans; draw(); return true; }
   const pick = target.closest('[data-fr-pick]');
   if (pick) {
-    // Picked (again): the accounts are looked at anew, never an old answer or a sign-in that failed before.
     cancel(fr, api); const token = fr.token; fr.ai = pick.dataset.frPick; fr.job = { state: 'starting', url: '', checking: true }; fr.step = 'signin'; draw();
     await load().catch(() => {}); if (!alive() || fr.token !== token) return true;
     fr.job = null; fr.step = ready(ui, state, AIS.find(item => item.id === fr.ai)) ? 'done' : 'signin'; draw();
@@ -160,7 +156,6 @@ export async function firstRunClick(ctx, state, target, draw, { load, finish, al
   if (fr.job.state !== 'failed') await follow(ctx, state, draw, { load, finish, alive, hidden: true });
   return true;
 }
-// A reload forgets the screen but the hidden sign-in keeps waiting: go back to it. Never starts a sign-in.
 export async function firstRunResume(ctx, state, draw, { load, finish, alive, show }) {
   for (const item of AIS.filter(ai => !ai.key && !ai.local)) {
     const job = await ctx.api(`/agents/login?provider=${item.id}`).catch(() => null);
@@ -181,9 +176,7 @@ function cancel(fr, api) {
 async function follow(ctx, state, draw, { load, finish, alive, hidden }) {
   const { api } = ctx, fr = state.fr, token = fr.token = (fr.token || 0) + 1, id = fr.ai, still = () => alive() && fr.token === token && fr.ai === id && fr.step === 'signin';
   let finishedChecks = 0; fr.shown = '';
-  // Drawn only when something changed, and a code half typed in the field stays there.
   const redraw = () => {
-    // fr.shown is what the page shows: a Send drawn in between clears it, so the next look always draws the server's answer.
     const sig = JSON.stringify([fr.job, fr.step]); if (sig === fr.shown) return; fr.shown = sig;
     const box = document.getElementById('fr-code'), value = box?.value || '', focused = box && document.activeElement === box;
     draw();
@@ -196,7 +189,6 @@ async function follow(ctx, state, draw, { load, finish, alive, hidden }) {
     await load();
     if (!still()) return;
     if (aiReady(ctx.ui, id)) { fr.step = 'done'; draw(); await connected(ctx, state, draw, finish); return; }
-    // The sign-in program ended well, but the AI does not say it is signed in: give it two more looks, then say so.
     if (job?.state === 'finished' && ++finishedChecks > 2) fr.job = { ...fr.job, state: 'failed', error: t('The sign-in closed, but Rex Desk cannot see you signed in yet. Try again.') };
     redraw();
     if (fr.job?.state === 'failed') return;

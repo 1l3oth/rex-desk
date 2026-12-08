@@ -1,4 +1,3 @@
-// Popups stack in the order they open, so a later one sits above the earlier. The window bar (90) and search palette (95) stay above all.
 const LAYERS = '.dialog-back, .agp-modal';
 const depth = el => Number.parseInt(getComputedStyle(el).zIndex, 10) || 0;
 export function liftLayer(el) {

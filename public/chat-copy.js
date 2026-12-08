@@ -19,7 +19,6 @@ function block(node) {
 const BLOCKS = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'PRE', 'BLOCKQUOTE', 'DIV', 'TABLE', 'HR']);
 function inline(node) {
   const parts = []; let line = '';
-  // Spaces around a line break inside one block go; a nested list's own indent (built by list()) stays.
   const tidy = text => text.replace(/[ \t]*\n[ \t]*/g, '\n').trim();
   for (const child of node.childNodes) {
     if (child.nodeType === 1 && BLOCKS.has(child.nodeName)) { if (line.trim()) parts.push(tidy(line)); line = ''; const text = block(child); if (text.trim()) parts.push(text); }

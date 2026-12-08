@@ -9,7 +9,6 @@ export const aiChoices = () => [
   { id: 'gemini', label: t('Gemini'), hint: t('Google account, through Antigravity') },
   { id: 'openrouter', label: t('OpenRouter'), hint: t('Your OpenRouter key, any model it offers') },
 ];
-// Another AI cannot reopen the conversation: it starts fresh and rereads the whole chat (time and tokens).
 export const confirmAiSwitch = (who, to) => askConfirm(t`Switch ${who} to ${aiName(to)}?
 
 ${aiName(to)} cannot continue the current session. It starts a new one and first rereads the whole conversation, which takes time and uses tokens on its account.`, { ok: t('Switch') });

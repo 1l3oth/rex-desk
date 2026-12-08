@@ -33,7 +33,6 @@ function progWho(ctx, entry) {
   const agent = agents.find(agent => agent.id === entry.agentId) || null;
   return { name: agent?.name || t('Agent'), agent };
 }
-// Rounded to whole minutes, so the activity line refreshes at most once a minute.
 const progMinutes = entry => entry.activity?.at ? Math.max(0, Math.round((Date.now() - Date.parse(entry.activity.at)) / 60000)) : 0;
 function progActivityText(entry) {
   if (!entry.activity?.verb) return '';
@@ -111,7 +110,6 @@ function html(ctx, list, prog) {
   return state.open ? body : pill;
 }
 
-// On an iPhone with a Dynamic Island the pill grows out of the camera's own shape and shrinks back into it before it goes.
 const CUTOUT = { width: '126px', height: '37px' };
 const growsFromCamera = () => document.documentElement.classList.contains('isl-island-phone') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 function stayed() { clearTimeout(leaving); leaving = 0; island.classList.remove('leaving'); }
@@ -132,7 +130,6 @@ function fit() {
   const inner = island.firstElementChild; if (!inner) return;
   island.style.width = `${Math.ceil(inner.offsetWidth)}px`; island.style.height = `${Math.ceil(inner.offsetHeight)}px`;
 }
-// Center the current step by scrolling only the track box, never the page.
 function centerCurrent() {
   for (const cur of island.querySelectorAll('.pbt-step.current')) {
     const box = cur.closest('.pbt-steps'); if (!box || box.scrollWidth <= box.clientWidth + 1) continue;
@@ -145,7 +142,6 @@ export function syncIsland(ctx = ctxRef) {
   if (!ctx?.ui?.snap || !island) return;
   const list = asks(ctx), ids = list.map(item => item.id), prog = progress(ctx);
   if (state.seen) { const fresh = ids.findIndex(id => !state.seen.has(id)); if (fresh >= 0) { state.open = true; state.folded = false; state.userOpen = false; state.index = fresh; } }
-  // Every ask seen stays noted, so a refresh that briefly leaves one out never springs it open again after it was folded.
   state.seen = new Set([...(state.seen || []), ...ids]);
   if (!list.length) { state.change = ''; if (!state.userOpen) state.open = false; }
   if (!prog.length && !list.length) state.open = false;
@@ -154,7 +150,6 @@ export function syncIsland(ctx = ctxRef) {
   const progSig = !working ? prog.map(entry => `${entry.taskId}:${entry.agentId}`).join('|') : prog.map(entry => `${entry.taskId}:${entry.stepId}:${entry.round}:${entry.activity?.verb || ''}:${progMinutes(entry)}:${entry.changedAt}`).join('|');
   const sig = JSON.stringify([show, state.open, state.index, state.done, state.change, ids, list[state.index]?.title, (list[state.index]?.request?.pictures || []).map(picture => picture?.url).join(), progSig, aloudHere(ctx), speakingNow(), (ctx.ui.snap.specialists || []).map(agent => agent.id + agent.name).join()]);
   if (sig === state.sig) return;
-  // While a change is typed, a refresh leaves the box alone; checked before the drawing is noted so a fold still draws.
   if (state.open && island.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
   state.sig = sig;
   if (!show) { leave(); return; }
@@ -170,7 +165,6 @@ export function syncIsland(ctx = ctxRef) {
   if (grow) { const { width, height } = island.style; Object.assign(island.style, CUTOUT); void island.offsetWidth; island.style.transition = ''; Object.assign(island.style, { width, height }); }
 }
 
-// Only changed texts, attributes and parts are patched, so an update never disturbs someone typing in the island.
 function draw(markup) {
   const next = document.createElement('template'); next.innerHTML = markup;
   const view = `${island.classList.contains('open')}:${Boolean(state.done)}`;
@@ -178,14 +172,12 @@ function draw(markup) {
   else island.innerHTML = markup;
   state.drawn = next; state.view = view;
 }
-// Compared drawing to drawing, not with the screen, so what code added on screen later (a scroll place, a fallback) stays.
 function patch(live, was, next) {
   const shown = [...live.childNodes], before = [...was.childNodes], after = [...next.childNodes];
   if (before.length !== after.length || shown.length !== before.length) { live.replaceChildren(...next.cloneNode(true).childNodes); return; }
   after.forEach((node, index) => {
     const old = before[index], here = shown[index];
     if (old.isEqualNode(node)) return;
-    // Another ask is another form: it is drawn new, so a typed change never carries over to a different question.
     if (old.nodeName !== node.nodeName || here.nodeName !== node.nodeName || old.dataset?.interaction !== node.dataset?.interaction) { here.replaceWith(node.cloneNode(true)); return; }
     if (node.nodeType !== 1) { here.nodeValue = node.nodeValue; return; }
     for (const { name } of [...old.attributes]) if (!node.hasAttribute(name)) here.removeAttribute(name);
@@ -237,7 +229,7 @@ function tagIslandPhone() {
     sat = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat')) || 0;
     const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
     around = standalone && /iPhone/.test(navigator.userAgent) && matchMedia('(orientation: portrait)').matches && sat >= 55;
-  } catch { /* an old browser: the edge line */ }
+  } catch { }
   const root = document.documentElement.classList, was = root.value;
   for (const [name, on] of [['isl-island-phone', around], ['isl-notch', !around && sat >= 44], ['isl-slim', sat < 20]]) if (root.contains(name) !== on) root.toggle(name, on);
   if (root.value !== was && island && !island.hidden && !leaving) fit();
@@ -255,7 +247,6 @@ export function wireIsland(ctx) {
   // A phone keyboard can pan the page: move only the dock back to the top, on touch screens only (desktop pinch zoom must not).
   const view = window.visualViewport, phone = matchMedia('(pointer: coarse)'), pin = () => { const down = phone.matches ? Math.max(0, Math.round(view.offsetTop)) : 0; dock.style.translate = down ? `0 ${down}px` : ''; };
   view?.addEventListener('scroll', pin); view?.addEventListener('resize', pin);
-  // A long press grows the card, as on the real island. The lift that ends it does nothing more, so the focus stays put.
   let press = 0, held = false, from = null;
   const letPress = () => { clearTimeout(press); press = 0; };
   dock.addEventListener('pointerdown', event => {
@@ -267,7 +258,6 @@ export function wireIsland(ctx) {
   dock.addEventListener('touchend', event => { if (held && event.cancelable) event.preventDefault(); }, { passive: false });
   dock.addEventListener('contextmenu', event => { if (!event.target.closest('textarea') && matchMedia('(pointer: coarse)').matches) event.preventDefault(); });
   dock.addEventListener('click', event => { if (held) { held = false; event.stopPropagation(); event.preventDefault(); } }, true);
-  // A tap on the island while the person types never takes focus from their box, so the keyboard stays open.
   dock.addEventListener('mousedown', event => { if (!event.target.closest('textarea') && !island.contains(document.activeElement) && document.activeElement?.matches?.('textarea,input,[contenteditable=true]')) event.preventDefault(); });
   island.addEventListener('mouseenter', () => { if (!state.open && !state.folded && (asks(ctx).length || progress(ctx).length) && matchMedia('(hover: hover)').matches) { state.hover = true; setOpen(true); } });
   island.addEventListener('mouseleave', () => { if (state.hover && !island.contains(document.activeElement)) { state.hover = false; setOpen(false); } });
@@ -300,18 +290,15 @@ export function wireIsland(ctx) {
   island.addEventListener('submit', event => {
     const form = event.target.closest('[data-island-form]'); if (!form) return;
     if (form.hasAttribute('data-island-change') && !form.querySelector('textarea')?.value.trim()) { event.preventDefault(); event.stopImmediatePropagation(); form.querySelector('textarea')?.focus(); return; }
-    // The answer handler reads this form after this listener, so the check replaces it only on the next turn.
     setTimeout(() => { delete state.drafts[state.change]; state.change = ''; state.open = false; state.hover = false; state.done = Date.now(); state.sig = ''; syncIsland(); });
     setTimeout(() => { state.done = 0; state.sig = ''; syncIsland(); }, 1200);
   });
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
-    // Esc closes the big picture first (the viewer does that itself); only the next Esc folds the island.
     if (document.getElementById('img-viewer')?.open) return;
     if (document.getElementById('wk-pop')) { closeWorking(); return; }
     if (state.open) fold();
   });
-  // Any press outside folds it: caught on the way down, so a panel that stops its own clicks cannot keep the island open.
   document.addEventListener('pointerdown', event => {
     if (state.open && !dock.contains(event.target) && !event.target.closest?.('#img-viewer')) fold();
     if (document.getElementById('wk-pop') && !event.target.closest('#wk-pop, .win-working')) closeWorking();
