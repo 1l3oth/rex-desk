@@ -92,7 +92,7 @@ test('a team handoff linked to the task adds events, and an unlinked one does no
 test('the Playbooks page (every playbook) has its own entry in the rail and the phone More sheet, and Edit steps opens its Playbook tab', () => {
   const chat = read('chat.js');
   assert.match(chat, /onClick=\{\(\) => open\('playbooks'\)\}/, 'the rail tool opens the list of every playbook (L199)');
-  assert.match(chat, /data-open="playbooks" data-id=""/, 'and the phone More sheet');
+  assert.match(readFileSync(new URL('../ui/src/components/more-sheet.tsx', import.meta.url), 'utf8'), /\[SVG\.tasks, t\('Playbooks'\), \(\) => nav\.open\?\.\('playbooks'\)\]/, 'and the phone More sheet');
   assert.match(readFileSync(new URL('../ui/src/components/playbook.tsx', import.meta.url), 'utf8'), /onClick=\{\(\) => openProject\(view\.editSlug, 'playbook', task\.playbook \|\| 'task'\)\}>\{t`Edit steps`\}/, 'Edit steps opens its Playbook tab');
 });
 
