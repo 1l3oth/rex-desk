@@ -1,7 +1,6 @@
-import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, symlinkSync } from 'node:fs';
 import path from 'node:path';
 import { AgentProfiles, canonical } from '../src/agents.js';
 import { signInDone } from '../ui/src/lib/sign-in.ts';
@@ -129,12 +128,12 @@ test('the automatic switch remembers which account a folder was on when its stat
 });
 
 test('Sign in again starts the same visible sign-in as on master: never a sign-out, never a hidden sign-in', () => {
-  const page = source('chat.js');
-  const flow = page.slice(page.indexOf("const login = event.target.closest('[data-acct-login]')"), page.indexOf("back.addEventListener('keydown'"));
+  const page = readFileSync(new URL('../ui/src/components/accounts.tsx', import.meta.url), 'utf8');
+  const flow = page.slice(page.indexOf('const signIn = (loginProfile: string | null) =>'), page.indexOf('const pickProfile = '));
   assert.ok(flow.length > 500);
   assert.ok(!flow.includes('/agents/signout'), 'nothing is signed out');
   assert.ok(!/background/.test(flow), 'no hidden sign-in');
-  assert.ok(flow.includes("api('/agents/login', { method: 'POST', data: { profile: login.dataset.acctLogin, provider: name } })"), 'the master call');
+  assert.ok(flow.includes("api('/agents/login', { method: 'POST', data: { profile: loginProfile, provider: name } })"), 'the master call');
 });
 
 test('a sign-in counts as done only when the list shows a change: newly signed in, or another account', () => {

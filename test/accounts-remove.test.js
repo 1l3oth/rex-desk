@@ -1,4 +1,3 @@
-import { source } from './ui-source.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -8,7 +7,6 @@ import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
 import { temporary } from './helpers.js';
 
-const read = name => source(name);
 const stub = () => ({ async start() {}, async interrupt() {} });
 
 function fakeHome() {
@@ -191,10 +189,10 @@ test('Gemini adds a second account in its own .gemini folder, and the rows say R
   const agents = new AgentProfiles({ config: () => ({}) }, { roots: { home: temporary('acct-gem') } });
   const added = agents.addProfile('gemini', 'work');
   assert.ok(existsSync(path.join(added.profile, '.gemini')));
-  const chat = read('chat.js');
+  const chat = readFileSync(new URL('../ui/src/components/accounts.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(chat, /acct-one muted/);
-  assert.match(chat, /data-acct-signout="\$\{esc\(item\.profile\)\}"/);
-  assert.match(chat, /item\.removable \? `<button type="button" class="or-link bad" data-acct-remove="\$\{esc\(item\.profile\)\}">/);
+  assert.match(chat, /signed \? <button type="button" className="or-link" onClick=\{event => \{ event\.preventDefault\(\); signOut\(item\.profile\); \}\}>/);
+  assert.match(chat, /item\.removable \? <button type="button" className="or-link bad" onClick=\{event => \{ event\.preventDefault\(\); remove\(item\.profile\); \}\}>/);
   assert.match(chat, /Nothing on this computer is deleted: its folder, with its chats and sign-in, stays at \$\{profile\}\./);
   assert.match(chat, /signed \? t`To sign it out, press Sign out first\.`/);
   assert.match(chat, /Removed from Rex Desk only\. Nothing was deleted: its folder, with its chats and sign-in, stays at \$\{done\.folder \|\| profile\}\. To sign out now, add this account again, then choose Sign out\./);

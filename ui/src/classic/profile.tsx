@@ -65,7 +65,7 @@ export function Profile() {
         <div className="pf-div" />
         {free ? item(() => page('backup'), PF_ICON.up, t('Upgrade plan'), null, false) : null}
         {item(() => { setOpen(false); void go({ to: '/$section', params: { section: 'person' } }); }, PF_ICON.sliders, t('Personalization'), null, false)}
-        {item(() => { setOpen(false); void import('./accounts').then(module => module.accountsDialog()); }, PF_ICON.chip, t('AI provider'), null, false)}
+        {item(() => { setOpen(false); void import('../components/accounts').then(module => module.accountsDialog()); }, PF_ICON.chip, t('AI provider'), null, false)}
         {item(() => page(), PF_ICON.gear, t('Settings'), null, false)}
         <div className="pf-div" />
         <div className="pf-appear" role="group" aria-label={t('Appearance')}><span className="pf-seg-wrap">{seg('light', t('Light'))}{seg('system', t('System'))}{seg('dark', t('Dark'))}</span></div>

@@ -77,5 +77,5 @@ export function wireLive() {
     void openFile(target.dataset.fileOpen || '', { run: target.dataset.fileRun || (view.type === 'run' ? view.id : ''), room: view.type === 'room' ? view.id : '' });
   }, true);
   // AI accounts (the phone menu's AI usage, the profile menu's AI provider, the setup list) open the classic accounts dialog.
-  document.addEventListener('click', event => { if (!(event.target as Element).closest?.('[data-action="accounts"]')) return; event.stopPropagation(); void import('./accounts').then(module => module.accountsDialog()); }, true);
+  document.addEventListener('click', event => { if (!(event.target as Element).closest?.('[data-action="accounts"]')) return; event.stopPropagation(); void import('../components/accounts').then(module => module.accountsDialog()); }, true);
 }
