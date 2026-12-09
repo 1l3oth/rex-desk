@@ -142,7 +142,10 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   useEffect(() => {
     if (!plusOpen) return;
     const away = (event: PointerEvent) => { if (!(event.target as Element).closest?.('.box2')) setPlusOpen(false); };
-    document.addEventListener('pointerdown', away); return () => document.removeEventListener('pointerdown', away);
+    // Escape closes the menu wherever the focus is (the + button too, not only the message box).
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); setPlusOpen(false); } };
+    document.addEventListener('pointerdown', away); document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', escape); };
   }, [plusOpen]);
 
   return (

@@ -24,6 +24,11 @@ function Dialog({ title, nameValue, projects, submit, close }: { title: string; 
   const name = useRef<HTMLInputElement>(null);
   const [project, setProject] = useState((projects?.find(item => item.selected) || projects?.[0])?.slug || '');
   useEffect(() => { name.current?.select(); }, []);
+  // Escape cancels, like the other boxes; an open project list takes its own Escape first.
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); close(); } };
+    document.addEventListener('keydown', escape); return () => document.removeEventListener('keydown', escape);
+  }, [close]);
   const send = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
