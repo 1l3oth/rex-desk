@@ -17,6 +17,7 @@ const DATA_PLACES = [
   ['runtime', 'Agent copies of the app', 'runtime'],
 ];
 export const HISTORY_DAYS = [0, 365, 180, 90, 30];
+export const RAW_DAYS = 7;
 const CHAT_KINDS = ['human-message', 'message', 'app-message', 'turn-start', 'agent-text', 'agent-text-partial', 'agent-tool', 'agent-tool-result', 'agent-result', 'agent-operation', 'agent-file', 'subagent-text', 'subagent-done'];
 const FRESH_MS = 30000;
 
@@ -183,6 +184,27 @@ export class Storage {
     });
     if (removed) { cloud?.schedule?.(); this.forget(); }
     return { removed, before };
+  }
+  // Hidden work output fills the database by itself (a busy desk wrote 1.1 GB of raw agent operations in a month) and nothing reads it back:
+  // raw agent operations go after 7 days, other hidden output after 30. Chat and task history people see (visible rows) is never touched.
+  // One small batch per tick, so the desk never stalls: it keeps going each tick while there is a backlog, then every 6 hours.
+  trimHidden(now = Date.now(), { batch = 1000 } = {}) {
+    const db = this.store.db, cloud = this.store.cloud, raw = new Date(now - RAW_DAYS * scan.DAY).toISOString(), hidden = new Date(now - 30 * scan.DAY).toISOString();
+    const removed = Number(db.prepare(`DELETE FROM events WHERE sequence IN (SELECT sequence FROM events WHERE visible = 0 AND ((kind = 'agent-operation' AND created_at < ?) OR created_at < ?) LIMIT ${batch})`).run(raw, hidden).changes) || 0;
+    if (removed && cloud?.enabled) {
+      cloud.enqueue("DELETE FROM rex_events WHERE workspace=? AND visible=0 AND ((kind='agent-operation' AND created_at < ?) OR created_at < ?)", [cloud.workspace, raw, hidden]);
+      cloud.schedule?.();
+    }
+    if (removed) this.giveBack();
+    return { removed, more: removed === batch };
+  }
+  // Freed pages go back to the disk a little at a time in incremental mode (every new database); an older one reuses them, so it stops growing.
+  giveBack() { try { if (Number(this.store.db.prepare('PRAGMA auto_vacuum').get()?.auto_vacuum) === 2) this.store.db.exec('PRAGMA incremental_vacuum(2000)'); } catch {} }
+  hiddenTick(now = Date.now()) {
+    if (!this.hiddenMore && now - (this.hiddenAt || 0) < 6 * 3600000) return null;
+    this.hiddenAt = now; const result = this.trimHidden(now); this.hiddenMore = result.more;
+    if (!result.more && result.removed) this.forget();
+    return result;
   }
   dropRawOutput(now = Date.now()) {
     const before = new Date(now - 30 * scan.DAY).toISOString(), cloud = this.store.cloud;

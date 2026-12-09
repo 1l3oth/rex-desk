@@ -100,7 +100,7 @@ export class Store extends EventEmitter {
     this.db = new DatabaseSync(path.join(this.directory, 'desk.sqlite'));
     // On a busy hard disk synchronous FULL stalled every save and the 2 MB cache sent reads to disk, so the server froze for minutes.
     // In WAL mode NORMAL is still safe from corruption (a power cut loses only the last moments).
-    this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA synchronous=NORMAL; PRAGMA cache_size=-65536; PRAGMA temp_store=MEMORY;
+    this.db.exec(`PRAGMA auto_vacuum=INCREMENTAL; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA synchronous=NORMAL; PRAGMA cache_size=-65536; PRAGMA temp_store=MEMORY;
       CREATE TABLE IF NOT EXISTS records (kind TEXT, id TEXT, value TEXT NOT NULL, PRIMARY KEY(kind,id));
       CREATE TABLE IF NOT EXISTS events (sequence INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT, kind TEXT, visible INTEGER, value TEXT, created_at TEXT);
       CREATE INDEX IF NOT EXISTS event_run ON events(run_id, sequence);
