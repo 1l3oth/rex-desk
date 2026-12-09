@@ -3206,5 +3206,13 @@
  "Open the picked item": "បើកធាតុដែលបានជ្រើស",
  "Close, and go back where you were": "បិទ ហើយត្រឡប់ទៅកន្លែងដែលអ្នកនៅ",
  "This list": "បញ្ជីនេះ",
- "all shortcuts": "ផ្លូវកាត់ទាំងអស់"
+ "all shortcuts": "ផ្លូវកាត់ទាំងអស់",
+ "Acceptance criteria": "លក្ខខណ្ឌទទួលយក",
+ "{0} of {1} PASS": "{0} នៃ {1} PASS",
+ "PASS": "PASS",
+ "FAIL": "FAIL",
+ "BLOCKED": "BLOCKED",
+ "NOT TESTED": "NOT TESTED",
+ "Add a criterion: how to tell it works…": "បន្ថែមលក្ខខណ្ឌ៖ របៀបដឹងថាវាដំណើរការ…",
+ "Add an acceptance criterion": "បន្ថែមលក្ខខណ្ឌទទួលយក"
 }

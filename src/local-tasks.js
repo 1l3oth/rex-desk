@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { criteriaGate, setCriteria } from './criteria.js';
 
 export const LOCAL_STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done'];
 export const STATUS_NAMES = { backlog: 'Backlog', todo: 'To do', in_progress: 'In progress', in_review: 'In review', blocked: 'Blocked', done: 'Done' };
@@ -242,6 +243,7 @@ export class LocalTasks {
       parentTaskId: pick('parentTaskId', value => value ? this.get(value).id : '') ?? '', blockedBy: pick('blockedBy', value => [].concat(value || []).filter(Boolean).map(id => this.get(id).id)) ?? [],
       assignee: pick('assignee', value => this.agentId(value)) ?? '',
       playbook: pick('playbook', value => ['bug', 'feature', 'task'].includes(String(value)) ? String(value) : '') ?? '',
+      criteria: pick('criteria', value => setCriteria(previous.criteria || [], value)) ?? [],
     };
   }
   async number(id) {
@@ -269,6 +271,7 @@ export class LocalTasks {
     if (fields.status === 'done' && task.status !== 'done' && !force) {
       const open = [...fields.blockedBy.map(blocker => this.store.get('task', blocker)), ...this.all().filter(item => item.parentTaskId === task.id)].filter(item => item && item.status !== 'done');
       if (open.length) throw new Error(`Still open: ${open.map(item => `#${item.taskNumber} ${item.title}`).join(', ')}. Finish those first, or pass force.`);
+      if (by !== 'you' && criteriaGate({ criteria: fields.criteria })) throw new Error(`${criteriaGate({ criteria: fields.criteria })} Mark them with desk_criteria, or ask the person.`);
     }
     const moving = fields.assignee !== (task.assignee || '');
     const updated = { ...(moving ? this.dropWorkMarks(task, fields.assignee) : task), ...fields, projectName: fields.projectSlug, updatedAt: now(), updatedBy: text(by, 60), ...(fields.status === 'done' && task.status !== 'done' ? { doneAt: now() } : {}) };

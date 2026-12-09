@@ -32,7 +32,7 @@ const exists = target => { try { return statSync(target); } catch { return null;
 export const PERSON_SECTIONS = { explain: 'How to explain things to me', personality: 'Personality', likes: 'Likes', dislikes: 'Dislikes', works: 'How they work', about: 'About them' };
 const atomic = (file, text) => { mkdirSync(path.dirname(file), { recursive: true }); const temporary = `${file}.${process.pid}.tmp`; writeFileSync(temporary, text); renameSync(temporary, file); };
 
-export const STEP_SIGNALS = ['handoff', 'tests', 'review', 'answered', 'publish', 'owner'];
+export const STEP_SIGNALS = ['handoff', 'tests', 'review', 'answered', 'publish', 'owner', 'criteria'];
 export const STEP_SIGNAL_SET = new Set(STEP_SIGNALS);
 export const PLAYBOOK_TRACKS = {
   general: [

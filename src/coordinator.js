@@ -61,6 +61,7 @@ import { voiceBriefing, VOICE_RULE, VOICE_REMINDER, VOICE_GREETING } from './voi
 import { HostRunner, hostAlive, prepareRuntime } from './hosts.js';
 import { LocalRunner, lightSystem, withoutRepeats } from './local-runner.js';
 import { LocalTasks } from './local-tasks.js';
+import { criteriaGate, criteriaSummary } from './criteria.js';
 import { checkEditable, readEditable, writeEditable, filledKeys } from './file-edit.js';
 import { makeLock, unseal, setEnvValues } from './sealed.js';
 import { placeTask, scanRepositories, scanRoots } from './placement.js';
@@ -1624,14 +1625,14 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     const directory = this.evidence.directory(runId), name = `${Date.now()}-${path.basename(source).replace(/[^\w.-]+/g, '-').slice(-80)}`;
     copyFileSync(source, path.join(directory, name));
     const label = String(title || '').trim() || path.basename(source), mark = { passed: 'Passed', failed: 'Failed' }[result] || '';
-    this.evidence.attach(runId, name, label, type, { ...(owned ? { taskId: owned } : {}), result, note: String(note || '').slice(0, 2000), shared: true, ...(page ? { page: true } : {}), from: agentId ? this.specialists.get(agentId)?.name || '' : '' });
+    const artifact = this.evidence.attach(runId, name, label, type, { ...(owned ? { taskId: owned } : {}), result, note: String(note || '').slice(0, 2000), shared: true, ...(page ? { page: true } : {}), from: agentId ? this.specialists.get(agentId)?.name || '' : '' });
     const url = `/artifacts/${runId}/${encodeURIComponent(name)}`, task = owned ? this.store.get('task', owned) : null;
     const media = /^(image|video)\//.test(type) ? `![${label.replace(/[[\]]/g, '')}](${url})` : `[Open ${label.replace(/[[\]]/g, '')}](${url})`;
     const text = page ? [`**Explanation${task ? ` of #${task.taskNumber || task.externalId}` : ''}: ${label}**`, String(note || '').trim(), `[Open the explanation](${url})`].filter(Boolean).join('\n') : [`**Test evidence${task ? ` for #${task.taskNumber || task.externalId}` : ''}: ${label}**${mark ? ` (${mark})` : ''}`, String(note || '').trim(), media].filter(Boolean).join('\n');
     const where = this.sayInChat(runId, text, task);
-    if (!needsOk) return { shared: true, url, taskId: owned || null, where };
+    if (!needsOk) return { shared: true, url, evidenceId: artifact.id, taskId: owned || null, where };
     const review = this.askReview(runId, { url, title: label, type, ...(page ? { page: true } : {}), note: String(note || '').slice(0, 2000) }, task);
-    return { shared: true, url, taskId: owned || null, where, needsOk: review, note: 'Also in Needs you for the person\'s OK. Do not wait: keep working; their OK or what to change comes to your chat as a new message.' };
+    return { shared: true, url, evidenceId: artifact.id, taskId: owned || null, where, needsOk: review, note: 'Also in Needs you for the person\'s OK. Do not wait: keep working; their OK or what to change comes to your chat as a new message.' };
   }
   askReview(runId, picture, task = null) {
     const taskId = task?.id || '';
@@ -1986,6 +1987,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (!this.stepOwnerIs(step, agentId)) throw new Error(`The "${step.name}" step is owned by ${step.owner || 'someone else'}, not you. Only its owner marks it done or sends it back.`);
     const target = back ? steps[current.index - 1] : steps[current.index + 1];
     if (!target) throw new Error(back ? 'This is the first step; there is nothing before it.' : `"${step.name}" is the last step; there is nothing after it.`);
+    if (!back && step.signal === 'criteria' && criteriaGate(task)) throw new Error(`${criteriaGate(task)} This step moves on by itself when every criterion is PASS with evidence (desk_criteria).`);
     const who = this.store.get('specialist', agentId)?.name || 'owner';
     const by = `${back ? 'sent back' : 'owner'}: ${who}${note ? ` (${String(note).slice(0, 120)})` : ''}`.slice(0, 60);
     const moved = this.localTasks.moveStep(id, target.id, { by, steps });
@@ -2187,7 +2189,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
       const what = listed.length ? check.name : 'test';
       const file = path.join(this.evidence.directory(runId), listed.length ? `tests-${check.name}-${Date.now()}.txt` : `tests-${Date.now()}.txt`);
       writeFileSync(file, `${JSON.stringify({ ...entry, source, at: now() }, null, 2)}\n\n${result.output}`);
-      this.evidence.attach(runId, file, `${ok ? 'Passing' : 'Failing'} ${what} output`, 'text/plain');
+      entry.evidenceId = this.evidence.attach(runId, file, `${ok ? 'Passing' : 'Failing'} ${what} output`, 'text/plain', { result: ok ? 'passed' : 'failed' }).id;
       if (!ok) failed = entry;
     }
     const after = await fingerprint(run.worktree), passed = !failed && before === after;
@@ -2226,12 +2228,13 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
   async finish(runId, summary, assessment) {
     await this.evidence.close(runId);
     const run = this.run(runId), current = await fingerprint(run.worktree);
-    const checks = { testsPassed: Boolean(run.verification?.passed && run.verification.fingerprint === current), currentFingerprint: current };
-    const complete = checks.testsPassed;
+    const task = this.store.get('task', run.taskId || this.stepTask(runId) || ''), unmet = criteriaGate(task);
+    const checks = { testsPassed: Boolean(run.verification?.passed && run.verification.fingerprint === current), currentFingerprint: current, ...(task?.criteria?.length ? { criteria: criteriaSummary(task.criteria) } : {}) };
+    const complete = checks.testsPassed && !unmet;
     const risk = await assessRisk(run, assessment, current);
     const report = this.evidence.report(runId, { summary, checks, risk });
     this.patchRun(runId, { state: complete ? 'ready_for_review' : 'needs_evidence', phase: complete ? 'review' : 'verification', summary, checks, risk, reportId: report.id, endedAt: now() });
-    this.message(runId, `${summary}\n${complete ? 'Verification passed. Ready for your review.' : 'Evidence is incomplete. Review the verification checks before publishing.'}`);
+    this.message(runId, `${summary}\n${complete ? 'Verification passed. Ready for your review.' : `Evidence is incomplete. ${unmet || 'Review the verification checks before publishing.'}`}`);
     this.message(runId, `Estimated code risk: ${risk.score}/10 (${risk.level}). ${risk.requiresHumanReview ? 'Human review required before creating a PR.' : 'Eligible for a draft PR without a separate review when automatic low-risk PRs are enabled.'} ${risk.reason}`);
     let publication;
     if (automaticPrAllowed(this.store.config(), this.run(runId), current)) {
@@ -2470,6 +2473,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     const run = this.run(runId);
     if (!['working', 'review', 'done'].includes(phase)) throw new Error('Unknown workflow phase.');
     if (phase === 'done' && !run.checks?.testsPassed) throw new Error('Verified evidence is required before completing a source task.');
+    if (phase === 'done' && criteriaGate(this.store.get('task', run.taskId))) throw new Error(criteriaGate(this.store.get('task', run.taskId)));
     if (this.task(run.taskId)?.local) { const moved = this.localTasks.phase(this.task(run.taskId), phase); this.store.event(runId, 'tracker-status', { phase, result: { status: moved.status } }, true); return { status: moved.status }; }
     const answer = await this.ask(runId, { kind: 'approval', method: 'status', title: `Update tracker status: ${phase}`, request: { phase, taskId: run.taskId } });
     if (answer.action !== 'accept') return { declined: true };

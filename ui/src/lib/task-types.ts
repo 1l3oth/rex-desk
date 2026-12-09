@@ -6,6 +6,7 @@ export type Run = BaseRun & { taskId?: string; roomAgent?: string; projectSlug?:
 
 export type Comment = { by?: string; author?: string; name?: string; text?: string; content?: string; body?: string; at?: string; createdAt?: string; date?: string };
 export type CheckItem = { text: string; done: boolean };
+export type Criterion = { id: string; text: string; status: 'NOT TESTED' | 'PASS' | 'FAIL' | 'BLOCKED'; evidence?: string[]; note?: string; by?: string; at?: string };
 
 export type Task = {
   id: string;
@@ -30,6 +31,7 @@ export type Task = {
   parentTaskId?: string;
   blockedBy?: string[];
   checklist?: CheckItem[];
+  criteria?: Criterion[];
   tags?: string[];
   dueDate?: string;
   description?: string;
@@ -60,7 +62,7 @@ export type PhoneAsk = { id: string; name: string; code?: string; createdAt?: st
 export type Expired = { id: string; name: string; label?: string; at?: string; elsewhere?: boolean };
 export type TelegramRow = { id: string; chatName?: string; text?: string; at?: string; read?: boolean; roomId?: string; agentId?: string; runId?: string };
 export type TeamTask = { deskTaskId?: string; workerName?: string; managerName?: string; createdAt?: string; startedAt?: string; limitAt?: string; limitResumeAt?: string; endedAt?: string; state?: string };
-export type Artifact = { runId: string; taskId?: string; file: string; title?: string; note?: string; type?: string; result?: string; page?: boolean; from?: string; createdAt?: string };
+export type Artifact = { id?: string; runId: string; taskId?: string; file: string; title?: string; note?: string; type?: string; result?: string; page?: boolean; from?: string; createdAt?: string };
 export type Source = { id: string; type: string; name: string };
 
 export type Snapshot = Omit<BaseSnapshot, 'tasks' | 'interactions' | 'specialists' | 'runs' | 'mainAgent'> & {

@@ -25,6 +25,8 @@ function Track({ snap, task, book, part = 'all' }: { snap: Snapshot; task: Task;
   return <div ref={box} style={{ display: 'contents' }}><TaskTrack task={task as Parameters<typeof TaskTrack>[0]['task']} book={book as Parameters<typeof TaskTrack>[0]['book']} teamTasks={(snap as { teamTasks?: Parameters<typeof TaskTrack>[0]['teamTasks'] }).teamTasks} part={part} /></div>;
 }
 
+const criterionWord = (status: string) => ({ PASS: t('PASS'), FAIL: t('FAIL'), BLOCKED: t('BLOCKED') } as Record<string, string>)[status] || t('NOT TESTED');
+
 function Evidence({ snap, task }: { snap: Snapshot; task: Task }) {
   const runs = new Set((snap.runs || []).filter(run => run.taskId === task.id).map(run => run.id));
   const items = (snap.artifacts || []).filter(item => item.taskId === task.id || runs.has(item.runId)).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)));
@@ -128,7 +130,7 @@ function LocalTask({ snap, task, book }: { snap: Snapshot; task: Task; book?: Pl
   const blockers = (task.blockedBy || []).map(id => tasks.find(item => item.id === id)).filter((item): item is Task => Boolean(item));
   const title = useDraft(task.title), desc = useDraft(task.description || ''), tags = useDraft((task.tags || []).join(', '));
   const act = useDeskAction();
-  const [step, setStep] = useState(''), [comment, setComment] = useState('');
+  const [step, setStep] = useState(''), [comment, setComment] = useState(''), [criterion, setCriterion] = useState('');
   const stillOpen = (data: Record<string, unknown>, error: Error) => data.status === 'done' && /^Still open:/.test(error.message);
   const save = async (data: Record<string, unknown>): Promise<void> => {
     const shown = Object.fromEntries(Object.entries(data).filter(([key]) => ['title', 'description', 'status', 'priority', 'dueDate', 'checklist', 'blockedBy', 'parentTaskId'].includes(key)));
@@ -153,6 +155,8 @@ function LocalTask({ snap, task, book }: { snap: Snapshot; task: Task; book?: Pl
     try { await api(`/local-tasks/${encodeURIComponent(task.id)}`, { method: 'DELETE' }); open('tasks'); } catch (error) { say((error as Error).message, true); }
   };
   const start = async () => { try { await api(`/specialists/${task.assignee}/assign`, { method: 'POST', data: { taskId: task.id, roomId: '' } }); say(t('Started.')); await refresh(); } catch (error) { say((error as Error).message, true); } };
+  const criteria = task.criteria || [];
+  const addCriterion = async (event: React.FormEvent) => { event.preventDefault(); const text = criterion.trim(); if (!text) return; setCriterion(''); await save({ criteria: [...criteria.map(item => item.text), text] }); };
   const x = (label: string, run: () => void) => <button type="button" className="ag-x" aria-label={label} title={label} onClick={run}><XIcon /></button>;
   const linkRow = (item: Task, extra: React.ReactNode) => (
     <li key={item.id}><span className={`tstat ${STATUS_TONE[item.status || ''] || ''}`} title={item.statusName || ''} /><a href="#" onClick={event => { event.preventDefault(); open('task', item.id); }}><span className="tnum">#{item.taskNumber}</span> {item.title}</a><span className="lt-lstat">{item.statusName || ''}</span>{extra}</li>
@@ -168,6 +172,19 @@ function LocalTask({ snap, task, book }: { snap: Snapshot; task: Task; book?: Pl
           <LineBox snap={snap} task={task} />
           <Pieces snap={snap} task={task} local={tasks} />
           <section className="lt-sec"><h3>{t('Description')}</h3><textarea id="lt-desc" className="lt-desc" placeholder={t('What needs doing, and how to tell it is done.')} value={desc.draft} onFocus={() => desc.setEditing(true)} onChange={event => desc.setDraft(event.target.value)} onBlur={() => { desc.setEditing(false); if (desc.draft !== (task.description || '')) void save({ description: desc.draft }); }} /></section>
+          <section className="lt-sec">
+            <h3>{t('Acceptance criteria')}{criteria.length ? <> <span>{t`${criteria.filter(item => item.status === 'PASS').length} of ${criteria.length} PASS`}</span></> : null}</h3>
+            <ul className="lt-crit">{criteria.map(item => (
+              <li key={item.id}>
+                <span className={`crit-st ${item.status.replace(' ', '-').toLowerCase()}`}>{criterionWord(item.status)}</span>
+                <div><span>{item.text}</span>{item.note ? <small>{item.note}</small> : null}
+                  {(item.evidence || []).length ? <small>{(item.evidence || []).map(id => (snap.artifacts || []).find(artifact => artifact.id === id)).filter(Boolean).map(artifact => <a key={artifact!.id} href={`/artifacts/${artifact!.runId}/${encodeURIComponent(artifact!.file)}`} target="_blank" rel="noopener noreferrer">{artifact!.title || artifact!.file}</a>)}</small> : null}
+                </div>
+                {x(t('Remove'), () => void save({ criteria: criteria.filter(entry => entry.id !== item.id).map(entry => entry.text) }))}
+              </li>
+            ))}</ul>
+            <form className="lt-inline" onSubmit={event => void addCriterion(event)}><input name="text" type="text" maxLength={300} placeholder={t('Add a criterion: how to tell it works…')} autoComplete="off" aria-label={t('Add an acceptance criterion')} value={criterion} onChange={event => setCriterion(event.target.value)} /></form>
+          </section>
           <section className="lt-sec">
             <h3>{t('Checklist')}{task.checklist?.length ? <> <span>{t`${task.checklist.filter(item => item.done).length} of ${task.checklist.length}`}</span></> : null}</h3>
             <ul className="lt-check">{(task.checklist || []).map((item, index) => (
