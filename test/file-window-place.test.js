@@ -55,6 +55,18 @@ test('the file window sits where it is told at the default text size, resizes wi
     await box.waitFor({ state: 'hidden' });
     await page.locator('.fw-pill').click();
     await box.waitFor({ state: 'visible' });
+
+    // Over the narrow side panel, then big and back: it comes back whole on screen, so its own buttons stay in reach.
+    app.desk.showFile('agent-chat', { file, place: 'side' });
+    await page.waitForFunction(x => Math.abs(document.querySelector('section.fw').getBoundingClientRect().left - x) <= 2, placed.side.left, { timeout: 20000 });
+    await page.locator('.fw [data-fw="big"]').click();
+    await page.locator('.fw [data-fw="big"]').click();
+    const back = await box.boundingBox();
+    assert.ok(back.x >= 0 && back.x + back.width <= 1281, `after big and back the window spans x=${back.x} to ${back.x + back.width} on a 1280 wide screen`);
+    await page.locator('.fw [data-fw="hide"]').click({ timeout: 5000 });
+    await box.waitFor({ state: 'hidden' });
+    await page.locator('.fw-pill').click();
+    await box.waitFor({ state: 'visible' });
     await page.getByRole('button', { name: 'Close all files' }).click();
     await page.waitForFunction(() => !document.querySelector('section.fw') && !document.querySelector('.fw-pill'));
     await context.close();

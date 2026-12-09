@@ -233,15 +233,16 @@ const loadGeo = (): Geo | null => { try { return JSON.parse(localStorage.getItem
 const saveGeo = (geo: Geo) => { try { localStorage.setItem(GEO, JSON.stringify(geo)); } catch { /* private window */ } };
 const topEdge = () => !alone && document.documentElement.classList.contains('has-win-bar') ? 44 : 0;
 const setStyle = (node: HTMLElement, at: Geo) => Object.assign(node.style, { left: `${at.x}px`, top: `${at.y}px`, width: `${at.w}px`, height: `${at.h}px`, right: 'auto', bottom: 'auto' });
-function fit(geo: Geo): Geo {
-  const top = topEdge(), w = Math.min(Math.max(geo.w, MIN_W), innerWidth - 16), h = Math.min(Math.max(geo.h, MIN_H), innerHeight - 16 - top);
+function fit(geo: Geo, minW = MIN_W): Geo {
+  const top = topEdge(), w = Math.min(Math.max(geo.w, minW), innerWidth - 16), h = Math.min(Math.max(geo.h, MIN_H), innerHeight - 16 - top);
   return { w, h, x: Math.min(Math.max(geo.x, 8 - w + 120), innerWidth - 120), y: Math.min(Math.max(geo.y, top), innerHeight - 40) };
 }
 function place() {
   const node = box(); if (!node || alone) return;
   const geo = st().big || innerWidth < 640 ? null : loadGeo();
   for (const key of ['left', 'top', 'width', 'height', 'right', 'bottom'] as const) node.style[key] = '';
-  if (geo) setStyle(node, fit(geo));
+  // A saved place comes back whole on screen, at its own width, so the buttons at its top right stay reachable.
+  if (geo) { const at = fit(geo, 280); setStyle(node, { ...at, x: Math.min(Math.max(at.x, 0), innerWidth - at.w) }); }
 }
 function setBox(geo: Geo, { keep = true, minW = MIN_W } = {}) {
   const node = box(); if (!node) return;
