@@ -31,7 +31,7 @@ Find the job in the first table, open that file, and search for the name given. 
 | Notifications | `src/notify.js` `Notifier`; phone push in `src/webpush.js` and `public/sw.js` |
 | Models or efforts offered | `src/choices.js`, plus the file of that AI |
 | Stored records or settings | `src/store.js` |
-| What syncs to the cloud | `src/turso.js` `shared`, `enqueue` |
+| What syncs to the cloud | `src/turso.js` `shared`, `enqueue`; what stays out in `src/store.js` `isPrivate` and `src/file-backup.js` `kept`. A project kept out of the cloud keeps its chats, tasks, rooms, room messages and project pages local, and `src/project-rules.js` `sweep` removes what was uploaded before |
 | Plans and prices | The other repository, `rex-desk-api/src/billing.ts`; the desk only shows them |
 
 ## Flows

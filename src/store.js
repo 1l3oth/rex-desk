@@ -203,9 +203,18 @@ export class Store extends EventEmitter {
   }
   privateAgent(agentId) {
     if (!agentId || agentId === 'main') return false;
-    if (!this.privateAgents) this.privateAgents = new Set(this.list('specialist').filter(agent => agent.noCloud).map(agent => agent.id));
-    return this.privateAgents.has(agentId);
+    return this.privateSets().agents.has(agentId);
   }
+  privateSets() {
+    if (!this.privateAgents) {
+      const kept = this.list('specialist').filter(agent => agent.noCloud && agent.kind !== 'main');
+      this.privateAgents = new Set(kept.map(agent => agent.id));
+      this.privateAgents.projects = new Set(kept.map(agent => String(agent.projectSlug || '').toLowerCase()).filter(Boolean));
+    }
+    return { agents: this.privateAgents, projects: this.privateAgents.projects };
+  }
+  privateProject(slug) { return Boolean(slug) && this.privateSets().projects.has(String(slug).toLowerCase()); }
+  privateRoom(roomId) { return Boolean(roomId && (this.get('room', roomId)?.members || []).some(id => this.privateAgent(id))); }
   syncedChat(runId) {
     if (!runId || this.backupOff('chats')) return false;
     const run = this.get('run', runId);
@@ -234,6 +243,9 @@ export class Store extends EventEmitter {
     if (kind === 'pin') return Boolean(value.agentId) && this.privateAgent(value.agentId);
     if (kind === 'agentnote' || kind === 'agentnotehist') return value.agentId === 'main' || this.privateAgent(value.agentId);
     if (kind === 'interaction' || kind === 'artifact') return this.privateRun(value.runId);
+    if (kind === 'task') return this.privateProject(value.projectSlug) || this.privateAgent(value.assignee);
+    if (kind === 'room') return (value.members || []).some(id => this.privateAgent(id));
+    if (kind === 'roommsg') return this.privateRoom(value.roomId);
     return false;
   }
   async trackWrites(kinds, work) { const log = { kinds: new Set(kinds), writes: new Map() }; return writeLog.run(log, () => work(log)); }

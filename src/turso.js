@@ -184,6 +184,28 @@ export class TursoSync {
     });
     if (part === 'files') void this.files.run?.();
   }
+  static PROJECT_KINDS = ['task', 'room', 'roommsg'];
+  projectFiles(slug) { return [`memory/projects/${slug}.md`, `memory/playbooks/${slug}.`, `memory/playbooks/${slug}--`, 'memory/projects/index.md', 'memory/scan.json']; }
+  forgetProject(slug) {
+    if (!this.enabled) return { removed: 0 };
+    let removed = 0;
+    this.store.transaction(() => {
+      for (const kind of TursoSync.PROJECT_KINDS) for (const item of this.store.list(kind)) {
+        if (!this.store.isPrivate(kind, item)) continue;
+        removed += 1; this.enqueue('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, kind, item.id]);
+        this.enqueue('DELETE FROM rex_shared WHERE (workspace=? OR workspace IS NULL) AND kind=? AND id=?', [this.workspace, kind, item.id]);
+      }
+      for (const prefix of this.projectFiles(slug)) this.enqueue('DELETE FROM rex_files WHERE workspace=? AND path LIKE ?', [this.workspace, `${prefix}%`]);
+    });
+    this.files.forget(this.projectFiles(slug));
+    this.schedule(); return { removed };
+  }
+  restoreProject() {
+    if (!this.enabled) return { sent: 0 };
+    let sent = 0;
+    this.store.transaction(() => { for (const kind of TursoSync.PROJECT_KINDS) for (const item of this.store.list(kind)) if (!this.store.isPrivate(kind, item)) { this.record(kind, item.id, item); sent += 1; } });
+    this.schedule(); void this.files.run?.(); return { sent };
+  }
   restoreAgent(agentId) {
     if (!this.enabled) return { sent: 0 };
     let sent = 0;

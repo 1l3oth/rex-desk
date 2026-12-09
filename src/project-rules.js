@@ -50,6 +50,12 @@ export class ProjectRules {
       if (agent.noCloud && !done) { const result = cloud.forget(agent.id); this.store.put('cloudkept', agent.id, { id: agent.id, at: now(), removed: result.removed }); }
       else if (!agent.noCloud && done) { this.store.delete('cloudkept', agent.id); cloud.restoreAgent(agent.id); }
     }
+    const kept = this.store.privateSets().projects;
+    for (const slug of kept) if (!this.store.get('cloudkept', `project:${slug}`)) { const result = cloud.forgetProject(slug); this.store.put('cloudkept', `project:${slug}`, { id: `project:${slug}`, at: now(), removed: result.removed }); }
+    for (const mark of this.store.list('cloudkept')) {
+      const slug = /^project:(.+)$/.exec(mark.id)?.[1];
+      if (slug && !kept.has(slug)) { this.store.delete('cloudkept', mark.id); cloud.restoreProject(); }
+    }
   }
   watch() {
     if (this.watching) return; this.watching = true;

@@ -24,7 +24,11 @@ export class FileBackup {
   }
   kept(key) {
     const store = this.sync.store, agent = /^memory\/agents\/home\/([^/]+)\/$/.exec(key), run = /^data\/artifacts\/([^/]+)\/$/.exec(key);
-    return agent ? store.privateAgent(agent[1]) : run ? store.privateRun(run[1]) : false;
+    if (agent) return store.privateAgent(agent[1]);
+    if (run) return store.privateRun(run[1]);
+    const page = /^memory\/(?:projects\/(.+)\.md|playbooks\/(.+?)(?:--[a-z]+)?(?:\.clone)?\.json)$/.exec(key);
+    if (page) return store.privateProject(page[1] || page[2]) || (page[1] === 'index' && store.privateSets().projects.size > 0);
+    return key === 'memory/scan.json' && store.privateSets().projects.size > 0;
   }
   forget(prefixes) {
     const index = this.index(); if (!index) return;
@@ -60,7 +64,7 @@ export class FileBackup {
           if (counted >= MAX_FILES) return;
           const full = path.join(directory, entry.name), key = `${root.prefix}${relative}${entry.name}`;
           if (entry.isDirectory()) { if (!SKIP.has(entry.name.toLowerCase()) && !this.kept(`${key}/`)) visit(full, `${relative}${entry.name}/`); continue; }
-          if (!entry.isFile() || /\.(tmp|lock)$/i.test(entry.name) || (root.only && !root.only.test(entry.name)) || starter(full)) continue;
+          if (!entry.isFile() || /\.(tmp|lock)$/i.test(entry.name) || (root.only && !root.only.test(entry.name)) || starter(full) || this.kept(key)) continue;
           try { const stat = statSync(full); if (stat.size <= FILE_LIMIT) { counted += 1; found.push({ key, file: full, stamp: `${stat.size}:${Math.floor(stat.mtimeMs)}` }); } } catch {}
         }
       };

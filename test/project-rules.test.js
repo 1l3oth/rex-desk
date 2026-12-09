@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
@@ -56,6 +57,52 @@ test('a project kept out of the cloud: its chats skip the cloud, the card stays 
     desk.projectRules.set('shop', { noCloud: false });
     assert.ok(wrote(writes, 'run') && wrote(writes, 'chatcopy') && wrote(writes, 'peercmd') && wrote(writes, 'interaction'), 'turned off: everything goes back up');
     assert.equal(writes.filter(item => /^INSERT INTO rex_events/.test(item.sql) && item.args[2] === 'r1').length, 2);
+  } finally { await close(); }
+});
+
+test('a project kept out of the cloud also keeps its tasks, rooms, room messages and project pages off it, including what was uploaded before', async () => {
+  const { store, desk, writes, agent, close } = setup();
+  try {
+    agent('a1'); agent('other', { projectSlug: 'web' });
+    store.put('task', 't-shop', { id: 't-shop', title: 'Company bug', projectSlug: 'shop' });
+    store.put('task', 't-lane', { id: 't-lane', title: 'In the shop agent lane', assignee: 'a1' });
+    store.put('task', 't-web', { id: 't-web', title: 'Personal', projectSlug: 'web' });
+    store.put('room', 'room-shop', { id: 'room-shop', name: 'Shop room', members: ['you', 'a1'] });
+    store.put('room', 'room-web', { id: 'room-web', name: 'Web room', members: ['you', 'other'] });
+    store.put('roommsg', 'm-shop', { id: 'm-shop', roomId: 'room-shop', text: 'internal requirement' });
+    store.put('roommsg', 'm-web', { id: 'm-web', roomId: 'room-web', text: 'hello' });
+    assert.equal(wrote(writes, 'task'), 3, 'before the rule, every task goes up');
+
+    const memory = desk.memory.directory, files = store.cloud.files;
+    files.memoryDirectory = memory;
+    for (const name of ['projects/shop.md', 'projects/web.md', 'projects/index.md', 'playbooks/shop.json', 'playbooks/shop--feature.json', 'playbooks/web.json', 'scan.json']) {
+      mkdirSync(path.dirname(path.join(memory, name)), { recursive: true }); writeFileSync(path.join(memory, name), `# ${name}\n\nReal notes.\n`);
+    }
+    const uploads = () => files.walk().map(item => item.key).filter(key => /^memory\/(projects|playbooks|scan)/.test(key)).sort();
+    assert.equal(uploads().length, 7, 'before the rule, every project page is backed up');
+
+    writes.length = 0;
+    desk.projectRules.set('shop', { noCloud: true });
+    const deleted = writes.filter(item => /^DELETE FROM rex_records/.test(item.sql)).map(item => `${item.args[1]}/${item.args[2]}`).sort();
+    assert.deepEqual(deleted.filter(item => /^(task|room|roommsg)\//.test(item)), ['room/room-shop', 'roommsg/m-shop', 'task/t-lane', 'task/t-shop'], 'what was uploaded before is deleted, and nothing else');
+    assert.ok(writes.some(item => /^DELETE FROM rex_files/.test(item.sql) && item.args[1] === 'memory/projects/shop.md%'));
+    assert.deepEqual(uploads(), ['memory/playbooks/web.json', 'memory/projects/web.md'], 'its page and playbooks stay here, and so do the lists that name every project');
+
+    writes.length = 0;
+    store.put('task', 't-shop', { ...store.get('task', 't-shop'), title: 'Company bug, renamed' });
+    store.put('roommsg', 'm-shop-2', { id: 'm-shop-2', roomId: 'room-shop', text: 'more internal detail' });
+    store.put('task', 't-web', { ...store.get('task', 't-web'), title: 'Personal, renamed' });
+    assert.equal(wrote(writes, 'task'), 1, 'only the other project\'s task is written');
+    assert.equal(wrote(writes, 'roommsg'), 0);
+
+    writes.length = 0;
+    desk.projectRules.sweep();
+    assert.equal(writes.filter(item => /^DELETE/.test(item.sql)).length, 0, 'it is cleaned once, not on every sweep');
+
+    writes.length = 0;
+    desk.projectRules.set('shop', { noCloud: false });
+    assert.ok(wrote(writes, 'task') >= 2 && wrote(writes, 'room') >= 1 && wrote(writes, 'roommsg') >= 2, 'turned off: its tasks, rooms and messages go back up');
+    assert.equal(uploads().length, 7, 'and its pages are backed up again');
   } finally { await close(); }
 });
 
