@@ -211,6 +211,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 
 ### Page and chat
 
+- `ui/src/lib/boot.ts` and `FirstDesk` in `ui/src/routes/__root.tsx`: the start screen stays until the desk answers once, never an empty desk or an error
 - `ui/src/lib/markdown.ts`: message text
 - `ui/src/components/chat/activity.tsx`: agent steps, file changes and the terminal
 - `ui/src/components/chat/copy.tsx`: copy button under a reply

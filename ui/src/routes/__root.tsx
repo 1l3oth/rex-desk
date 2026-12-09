@@ -7,6 +7,7 @@ import type { IconName } from '../components/icons';
 import { ErrorView, NotFound, PageSkeleton } from '../components/views';
 import { t } from '../lib/i18n';
 import { useSnapshot } from '../lib/query';
+import { bootMarkup } from '../lib/boot';
 import { useUi } from '../lib/ui-store';
 import { Rail } from '../classic/rail';
 import { usePaneKeys } from '../classic/panes';
@@ -40,7 +41,20 @@ function Shell({ children }: { children?: React.ReactNode }) {
   const path = useRouterState({ select: state => state.location.pathname });
   // Pages for someone not signed in yet stand alone: no sidebar, and nothing that asks for the desk.
   if (path === '/signin') return <>{children ?? <Outlet />}</>;
-  return <SignedIn path={path}>{children}</SignedIn>;
+  return <FirstDesk><SignedIn path={path}>{children}</SignedIn></FirstDesk>;
+}
+
+// Until the desk answers once (a slow start after an update can take a while), the start screen stays: never an empty desk or an error.
+function FirstDesk({ children }: { children: React.ReactNode }) {
+  const { data, isError, refetch } = useSnapshot();
+  useEffect(() => {
+    if (data || !isError) return;
+    const timer = setTimeout(() => void refetch(), 2000);
+    return () => clearTimeout(timer);
+  }, [data, isError, refetch]);
+  if (data) return <>{children}</>;
+  // data-started: boot-watch.js keeps its stage line updated here and does not call the page broken.
+  return <><WinBar bare /><div className="boot" data-started="1" aria-busy="true" dangerouslySetInnerHTML={{ __html: bootMarkup || '<i class="boot-bar"></i>' }} /></>;
 }
 
 // The classic look's frame (public/chat.js): the list on the left and the stage on the right, same markup and classes,
