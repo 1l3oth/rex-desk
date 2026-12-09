@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { api } from '../../lib/api';
 import { t } from '../../lib/i18n';
@@ -382,7 +383,8 @@ export function FileWindow() {
   const pill = !shown ? <button type="button" className="fw-pill" title={tabs.map(item => item.name).join(', ')} onClick={() => { if (dodged) undodge(); else { put({ shown: true }); remember(); } }}><span className="fw-pill-ic" aria-hidden="true">&lt;/&gt;</span>{t('Files')}<span className="fw-pill-n">{tabs.length}</span>{unsaved ? <span className="fw-dot" title={t`${unsaved} not saved`} /> : null}</button> : null;
   const away = dodgeOn(), act = (run: () => unknown) => () => { void Promise.resolve(run()).catch((error: Error) => toast(error.message, true)); };
   const closeMenu = (event: React.MouseEvent) => (event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');
-  return (
+  // On the page body, not in the app frame: the frame is zoomed by the text size, and the window is placed in screen pixels.
+  return createPortal(
     <>
       {pill}
       <section ref={node} className={`fw${big ? ' big' : ''}${shown && tab ? '' : ' hidden'}`} aria-label={t('Files')} onDoubleClick={event => { if ((event.target as HTMLElement).closest('.fw-head') && !(event.target as HTMLElement).closest('button')) toggleBig(); }}>
@@ -429,7 +431,8 @@ export function FileWindow() {
         </> : null}
         {['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map(edge => <div key={edge} className={`fw-rs fw-rs-${edge}`} data-edge={edge} aria-hidden="true" />)}
       </section>
-    </>
+    </>,
+    document.body,
   );
 }
 

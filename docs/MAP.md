@@ -226,7 +226,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/playbook.tsx`: playbook step row and editor; `ui/src/features/pages/project.tsx`: project page
 - `ui/src/components/notices.tsx`: notifications
 - `ui/src/components/palette.tsx`: Ctrl+K search
-- `ui/src/components/files/window.tsx`: file window in the app
+- `ui/src/components/files/window.tsx`: file window in the app (drawn on the page body, outside the text-size zoom)
 - `ui/src/components/files/window.tsx` (FilesAlone): file window on its own page (/files)
 
 ### Agents
