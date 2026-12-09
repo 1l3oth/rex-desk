@@ -6,16 +6,23 @@ import { readAloudOn, toggleReadAloud, speakingNow, stopSpeaking } from '../lib/
 import { openImage } from '../components/chat/viewer';
 import { useTaskUi } from '../lib/task-store';
 import { trackView } from '../lib/playbook';
-// The step row in the island's pill, from the same view as the React step row.
-const renderTrack = (playbook, state, esc) => { const view = trackView(playbook, state); return `<div class="pbt${view.known ? '' : ' unknown'}" role="group" aria-label="${esc(t`Task progress`)}" data-current="${view.known ? view.steps.findIndex(step => step.phase === 'current') : ''}">${view.working ? `<span class="pbt-working">${esc(view.working)}</span>` : ''}<ol class="pbt-steps">${view.steps.map(step => `<li class="pbt-step ${step.phase}"${step.phase === 'current' ? ' aria-current="step"' : ''}${step.phase === 'done' ? ' data-done="1"' : ''}><span class="pbt-dot" aria-hidden="true"></span><span class="pbt-name">${esc(step.name)}</span>${step.round ? `<span class="pbt-round">${esc(t`Round ${step.round}`)}</span>` : ''}${step.owner ? `<span class="pbt-av${step.you ? ' you' : ''}" title="${esc(step.owner)}" aria-label="${esc(step.owner)}">${esc(step.owner.trim().slice(0, 1).toUpperCase() || '?')}</span>` : ''}</li>`).join('')}</ol></div>`; };
+import { Fragment } from 'react';
+import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from '../lib/query';
+import { Av } from './av';
+import { Track } from '../components/playbook';
+const track = entry => <Track view={trackView(entry.playbook, { stepId: entry.stepId, round: entry.round })} />;
 
 const plain = text => String(text || '').replace(/mcp__[a-z0-9_]+?__/gi, '').replace(/\s+/g, ' ').trim();
-const SPEAKER = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>';
-const CHEV = dir => `<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="${dir < 0 ? 'M10 4 6 8l4 4' : 'M6 4l4 4-4 4'}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const CHECK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="isl-tick" d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const SPEAKER = <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" /><path d="M15.5 8.5a5 5 0 0 1 0 7" /></svg>;
+const CHEV = dir => <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d={dir < 0 ? 'M10 4 6 8l4 4' : 'M6 4l4 4-4 4'} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+const CHECK = <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path className="isl-tick" d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
 
-const state = { open: false, userOpen: false, hover: false, index: 0, seen: null, sig: '', done: 0, change: '', drafts: {} };
-let ctxRef = null, island = null, leaving = 0;
+const state = { open: false, userOpen: false, hover: false, index: 0, seen: null, sig: '', done: 0, change: '', drafts: {}, gonePics: new Set() };
+let ctxRef = null, island = null, leaving = 0, view = null, workRoot = null;
+const face = person => <Av name={person.name} agent={person.agent} size="sm" />;
 
 function who(ctx, item) {
   const snap = ctx.ui.snap, run = ctx.runById(item.runId), agents = snap.specialists || [];
@@ -47,79 +54,76 @@ function progActivityText(entry) {
 }
 
 function actions(ctx, item) {
-  const { esc } = ctx, kind = kindOf(item), openButton = `<button type="button" class="isl-btn" data-island-open="${esc(item.id)}">${t`Open`}</button>`;
-  if (kind === 'approval') return `<form class="isl-act" data-interaction="${esc(item.id)}" data-island-form novalidate><button class="isl-btn" name="decision" value="decline" formnovalidate>${t`Deny`}</button>${openButton}<button class="isl-btn primary" name="decision" value="accept">${t`Approve`}</button></form>`;
+  const kind = kindOf(item), openButton = <button type="button" className="isl-btn" data-island-open={item.id}>{t`Open`}</button>;
+  if (kind === 'approval') return <form className="isl-act" data-interaction={item.id} data-island-form noValidate><button className="isl-btn" name="decision" value="decline" formNoValidate>{t`Deny`}</button>{openButton}<button className="isl-btn primary" name="decision" value="accept">{t`Approve`}</button></form>;
   if (kind === 'review') {
-    if (state.change === item.id) return `<form class="isl-act col" data-interaction="${esc(item.id)}" data-island-form data-island-change novalidate><textarea class="isl-text" name="change" data-type="string" rows="2" placeholder="${t`What to change`}" aria-label="${t`What to change`}">${esc(state.drafts[item.id] || '')}</textarea><div class="isl-row"><button type="button" class="isl-btn" data-island-cancel>${t`Cancel`}</button><button class="isl-btn primary" name="decision" value="accept">${t`Send`}</button></div></form>`;
-    return `<form class="isl-act" data-interaction="${esc(item.id)}" data-island-form novalidate><button type="button" class="isl-btn" data-island-change-open>${t`Change`}</button>${openButton}<button class="isl-btn primary" name="decision" value="accept">${t`Approve`}</button></form>`;
+    if (state.change === item.id) return <form className="isl-act col" data-interaction={item.id} data-island-form data-island-change noValidate><textarea className="isl-text" name="change" data-type="string" rows={2} placeholder={t`What to change`} aria-label={t`What to change`} defaultValue={state.drafts[item.id] || ''} /><div className="isl-row"><button type="button" className="isl-btn" data-island-cancel>{t`Cancel`}</button><button className="isl-btn primary" name="decision" value="accept">{t`Send`}</button></div></form>;
+    return <form className="isl-act" data-interaction={item.id} data-island-form noValidate><button type="button" className="isl-btn" data-island-change-open>{t`Change`}</button>{openButton}<button className="isl-btn primary" name="decision" value="accept">{t`Approve`}</button></form>;
   }
-  return `<div class="isl-act">${openButton}</div>`;
+  return <div className="isl-act">{openButton}</div>;
 }
 
 const SHOWN = 3;
 const askPictures = ctx => (asks(ctx)[state.index]?.request?.pictures || []).filter(picture => picture?.url && String(picture.type || '').startsWith('image/')).map(picture => ({ src: picture.url, alt: picture.title || '' }));
 const sideOf = title => /\bbefore\b/i.test(title) ? t('Before') : /\bafter\b/i.test(title) ? t('After') : '';
 function shots(ctx, item) {
-  if (kindOf(item) !== 'review') return '';
-  const { esc } = ctx, pictures = (item.request?.pictures || []).filter(picture => picture?.url);
-  if (!pictures.length) return '';
+  if (kindOf(item) !== 'review') return null;
+  const pictures = (item.request?.pictures || []).filter(picture => picture?.url);
+  if (!pictures.length) return null;
   const images = pictures.filter(picture => String(picture.type || '').startsWith('image/')), others = pictures.filter(picture => !images.includes(picture));
   const room = images.length > SHOWN ? SHOWN - 1 : SHOWN;
   const thumbs = images.slice(0, room).map(picture => {
-    const side = sideOf(picture.title || ''), name = esc(picture.title || t('Picture'));
-    return `<button type="button" class="isl-shot" data-island-pic="${esc(picture.url)}" title="${name}" aria-label="${t`Open picture`}: ${name}"><img src="${esc(picture.url)}" alt="${name}" loading="lazy" draggable="false">${side ? `<span class="isl-side">${esc(side)}</span>` : ''}</button>`;
-  }).join('');
-  const more = images.length > room ? `<button type="button" class="isl-shot isl-more" data-island-pic="${esc(images[room].url)}" aria-label="${t`${images.length - room} more pictures`}">+${images.length - room}</button>` : '';
-  const files = others.slice(0, 2).map(picture => `<button type="button" class="isl-file" ${picture.page ? `data-page-open="${esc(picture.url)}"` : `data-open-url="${esc(picture.url)}"`}>${esc(picture.title || t('Open'))}</button>`).join('');
-  return `${thumbs || more ? `<div class="isl-shots">${thumbs}${more}</div>` : ''}${files ? `<div class="isl-files">${files}</div>` : ''}`;
+    const side = sideOf(picture.title || ''), name = picture.title || t('Picture');
+    // A picture that does not load (not synced to this computer yet) says so instead of a broken image.
+    if (state.gonePics.has(picture.url)) return <span key={picture.url} className="isl-shot isl-gone" role="img">{t('Not on this computer yet')}</span>;
+    return <button key={picture.url} type="button" className="isl-shot" data-island-pic={picture.url} title={name} aria-label={`${t`Open picture`}: ${name}`}><img src={picture.url} alt={name} loading="lazy" draggable={false} onError={() => { state.gonePics.add(picture.url); state.sig = ''; syncIsland(); }} />{side ? <span className="isl-side">{side}</span> : null}</button>;
+  });
+  const more = images.length > room ? <button type="button" className="isl-shot isl-more" data-island-pic={images[room].url} aria-label={t`${images.length - room} more pictures`}>+{images.length - room}</button> : null;
+  const files = others.slice(0, 2).map(picture => <button key={picture.url} type="button" className="isl-file" {...(picture.page ? { 'data-page-open': picture.url } : { 'data-open-url': picture.url })}>{picture.title || t('Open')}</button>);
+  return <>{thumbs.length || more ? <div className="isl-shots">{thumbs}{more}</div> : null}{files.length ? <div className="isl-files">{files}</div> : null}</>;
 }
 
 function speaker(ctx) {
-  if (!aloudHere(ctx)) return '';
+  if (!aloudHere(ctx)) return null;
   const talking = speakingNow();
-  return `<button type="button" class="isl-voice${talking ? ' talking' : ''}" data-island-voice title="${talking ? t('Stop reading aloud') : t('Replies are read aloud. Press to turn it off')}" aria-label="${talking ? t('Stop reading aloud') : t('Turn off reading replies aloud')}">${SPEAKER}<span class="isl-wave" aria-hidden="true"><i></i><i></i><i></i></span></button>`;
+  return <button type="button" className={`isl-voice${talking ? ' talking' : ''}`} data-island-voice title={talking ? t('Stop reading aloud') : t('Replies are read aloud. Press to turn it off')} aria-label={talking ? t('Stop reading aloud') : t('Turn off reading replies aloud')}>{SPEAKER}<span className="isl-wave" aria-hidden="true"><i /><i /><i /></span></button>;
 }
 
 function progPill(ctx, prog) {
-  const entry = prog[0], asker = progWho(ctx, entry);
-  const avatar = ctx.avatar({ name: asker.name, agent: asker.agent, size: 'sm' });
-  const track = renderTrack(entry.playbook, { stepId: entry.stepId, round: entry.round }, ctx.esc);
-  const more = prog.length > 1 ? `<span class="isl-count" aria-label="${t`${prog.length - 1} more`}">+${prog.length - 1}</span>` : '';
-  return `<div class="isl-pill isl-prog-pill">${avatar}<div class="isl-prog-mini">${track}</div>${more}${speaker(ctx)}</div>`;
+  const entry = prog[0];
+  return <div className="isl-pill isl-prog-pill">{face(progWho(ctx, entry))}<div className="isl-prog-mini">{track(entry)}</div>{prog.length > 1 ? <span className="isl-count" aria-label={t`${prog.length - 1} more`}>+{prog.length - 1}</span> : null}{speaker(ctx)}</div>;
 }
 function progCard(ctx, prog) {
-  const { esc } = ctx;
-  const rows = prog.map(entry => {
-    const asker = progWho(ctx, entry), avatar = ctx.avatar({ name: asker.name, agent: asker.agent, size: 'sm' });
-    const title = entry.title ? esc(entry.number ? `#${entry.number} ${entry.title}` : entry.title) : t('Untitled');
-    const act = progActivityText(entry), activity = act ? `<span class="isl-prog-act">${esc(act)}</span>` : '';
-    return `<div class="isl-prog-row"><div class="isl-prog-top">${avatar}<span class="isl-prog-title" title="${esc(entry.title || '')}">${title}</span><button type="button" class="isl-btn" data-prog-open="${esc(entry.agentId || '')}" data-prog-run="${esc(entry.runId || '')}">${t`Open chat`}</button></div><div class="isl-prog-full">${renderTrack(entry.playbook, { stepId: entry.stepId, round: entry.round }, esc)}</div>${activity}</div>`;
-  }).join('');
   const voice = speaker(ctx);
-  return `<div class="isl-body isl-prog">${rows}${voice ? `<div class="isl-prog-voice">${voice}</div>` : ''}<button type="button" class="isl-btn isl-prog-all" data-island-work>${t`All work`}</button></div>`;
+  return (
+    <div className="isl-body isl-prog">
+      {prog.map(entry => { const act = progActivityText(entry); return (
+        <div key={`${entry.taskId}:${entry.agentId}`} className="isl-prog-row"><div className="isl-prog-top">{face(progWho(ctx, entry))}<span className="isl-prog-title" title={entry.title || ''}>{entry.title ? (entry.number ? `#${entry.number} ${entry.title}` : entry.title) : t('Untitled')}</span><button type="button" className="isl-btn" data-prog-open={entry.agentId || ''} data-prog-run={entry.runId || ''}>{t`Open chat`}</button></div>
+          <div className="isl-prog-full">{track(entry)}</div>{act ? <span className="isl-prog-act">{act}</span> : null}</div>
+      ); })}
+      {voice ? <div className="isl-prog-voice">{voice}</div> : null}<button type="button" className="isl-btn isl-prog-all" data-island-work>{t`All work`}</button>
+    </div>
+  );
 }
 
 function html(ctx, list, prog) {
-  const { esc } = ctx;
-  if (state.done) return `<div class="isl-done" role="status">${CHECK}<span>${t`Sent`}</span></div>`;
+  if (state.done) return <div className="isl-done" role="status">{CHECK}<span>{t`Sent`}</span></div>;
   if (!list.length) {
     if (prog.length) { state.shownId = ''; return state.open ? progCard(ctx, prog) : progPill(ctx, prog); }
-    return `<div class="isl-pill only-voice">${speaker(ctx)}<span class="isl-label">${t`Reading replies aloud`}</span></div>`;
+    return <div className="isl-pill only-voice">{speaker(ctx)}<span className="isl-label">{t`Reading replies aloud`}</span></div>;
   }
   state.index = Math.min(state.index, list.length - 1);
   const item = list[state.index], asker = who(ctx, item), many = list.length > 1;
   state.shownId = item.id;
-  const avatar = ctx.avatar({ name: asker.name, agent: asker.agent, size: 'sm' });
-  const pill = `<div class="isl-pill">${avatar}<span class="isl-label"><b>${esc(asker.name)}</b> ${t`needs you`}</span>${many ? `<span class="isl-count">${list.length}</span>` : `<span class="isl-count isl-one" aria-hidden="true">1</span>`}${speaker(ctx)}</div>`;
-  const step = many ? `<span class="isl-step"><button type="button" class="isl-nav" data-island-step="-1" aria-label="${t`Previous`}" ${state.index ? '' : 'disabled'}>${CHEV(-1)}</button><span>${t`${state.index + 1} of ${list.length}`}</span><button type="button" class="isl-nav" data-island-step="1" aria-label="${t`Next`}" ${state.index < list.length - 1 ? '' : 'disabled'}>${CHEV(1)}</button></span>` : '';
-  const body = `<div class="isl-body"><div class="isl-head">${avatar}<b class="isl-name">${esc(asker.name)}</b>${step}${speaker(ctx)}</div><p class="isl-q">${esc(plain(item.title))}</p>${shots(ctx, item)}${actions(ctx, item)}</div>`;
-  return state.open ? body : pill;
+  if (!state.open) return <div className="isl-pill">{face(asker)}<span className="isl-label"><b>{asker.name}</b> {t`needs you`}</span>{many ? <span className="isl-count">{list.length}</span> : <span className="isl-count isl-one" aria-hidden="true">1</span>}{speaker(ctx)}</div>;
+  const step = many ? <span className="isl-step"><button type="button" className="isl-nav" data-island-step="-1" aria-label={t`Previous`} disabled={!state.index}>{CHEV(-1)}</button><span>{t`${state.index + 1} of ${list.length}`}</span><button type="button" className="isl-nav" data-island-step="1" aria-label={t`Next`} disabled={state.index >= list.length - 1}>{CHEV(1)}</button></span> : null;
+  return <div className="isl-body"><div className="isl-head">{face(asker)}<b className="isl-name">{asker.name}</b>{step}{speaker(ctx)}</div><p className="isl-q">{plain(item.title)}</p>{shots(ctx, item)}{actions(ctx, item)}</div>;
 }
 
 const CUTOUT = { width: '126px', height: '37px' };
 const growsFromCamera = () => document.documentElement.classList.contains('isl-island-phone') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 function stayed() { clearTimeout(leaving); leaving = 0; island.classList.remove('leaving'); }
-function gone() { stayed(); island.hidden = true; island.innerHTML = ''; state.drawn = null; }
+function gone() { stayed(); island.hidden = true; view?.render(null); state.drawn = null; }
 function leave() {
   if (leaving) return;
   if (island.hidden || !growsFromCamera()) { gone(); return; }
@@ -164,32 +168,20 @@ export function syncIsland(ctx = ctxRef) {
   island.classList.toggle('open', state.open && Boolean(list.length || prog.length) && !state.done);
   island.classList.toggle('progress', working && !state.done);
   island.classList.toggle('asking', Boolean(list.length) && !working && !state.done);
-  draw(`<div class="isl-inner">${html(ctx, list, prog)}</div>`);
+  draw(<div className="isl-inner">{html(ctx, list, prog)}</div>);
   const grow = appears && growsFromCamera();
   if (grow) island.style.transition = 'none';
   fit(); centerCurrent();
   if (grow) { const { width, height } = island.style; Object.assign(island.style, CUTOUT); void island.offsetWidth; island.style.transition = ''; Object.assign(island.style, { width, height }); }
 }
 
-function draw(markup) {
-  const next = document.createElement('template'); next.innerHTML = markup;
-  const view = `${island.classList.contains('open')}:${Boolean(state.done)}`;
-  if (state.drawn && state.view === view && island.childElementCount) patch(island, state.drawn.content, next.content);
-  else island.innerHTML = markup;
-  state.drawn = next; state.view = view;
-}
-function patch(live, was, next) {
-  const shown = [...live.childNodes], before = [...was.childNodes], after = [...next.childNodes];
-  if (before.length !== after.length || shown.length !== before.length) { live.replaceChildren(...next.cloneNode(true).childNodes); return; }
-  after.forEach((node, index) => {
-    const old = before[index], here = shown[index];
-    if (old.isEqualNode(node)) return;
-    if (old.nodeName !== node.nodeName || here.nodeName !== node.nodeName || old.dataset?.interaction !== node.dataset?.interaction) { here.replaceWith(node.cloneNode(true)); return; }
-    if (node.nodeType !== 1) { here.nodeValue = node.nodeValue; return; }
-    for (const { name } of [...old.attributes]) if (!node.hasAttribute(name)) here.removeAttribute(name);
-    for (const { name, value } of [...node.attributes]) if (old.getAttribute(name) !== value) here.setAttribute(name, value);
-    patch(here, old, node);
-  });
+// React draws the island and keeps what did not change (a half-typed answer, the scroll of a step row).
+// A different face (open or not, sent or not) starts fresh, as the pill and the card are not the same element.
+function draw(node) {
+  view ||= createRoot(island);
+  const face = `${island.classList.contains('open')}:${Boolean(state.done)}`;
+  flushSync(() => view.render(<QueryClientProvider client={queryClient}><Fragment key={face}>{node}</Fragment></QueryClientProvider>));
+  state.drawn = true;
 }
 
 function setOpen(open) {
@@ -205,24 +197,24 @@ function openInNeedsYou(ctx, id) {
 }
 
 function workingList(ctx) {
-  const { esc } = ctx, snap = ctx.ui.snap, rows = [];
+  const snap = ctx.ui.snap, rows = [];
   const main = (snap.runs || []).find(run => run.role === 'coordinator' && run.main && ['starting', 'running', 'queued', 'verifying'].includes(run.state));
-  if (main) rows.push({ name: t('Rex Agent'), agent: (snap.specialists || []).find(agent => agent.id === 'main') || null, line: plain(main.title) || t('Working'), open: 'data-open="main" data-id=""' });
+  if (main) rows.push({ key: 'main', name: t('Rex Agent'), agent: (snap.specialists || []).find(agent => agent.id === 'main') || null, line: plain(main.title) || t('Working'), open: ['main', ''] });
   for (const agent of snap.specialists || []) {
     if (agent.id === 'main' || !['busy', 'replying'].includes(agent.status?.state)) continue;
     const label = agent.status.label === 'Replying in a room…' ? t('Replying in a room') : agent.status.label === 'Replying…' ? t('Replying in its chat') : agent.status.label;
-    const open = agent.status.state === 'busy' && agent.status.runId ? `data-open="run" data-id="${esc(agent.status.runId)}"` : `data-open="specialist" data-id="${esc(agent.id)}"`;
-    rows.push({ name: agent.name, agent, line: label, open });
+    rows.push({ key: agent.id, name: agent.name, agent, line: label, open: agent.status.state === 'busy' && agent.status.runId ? ['run', agent.status.runId] : ['specialist', agent.id] });
   }
-  if (!rows.length) return `<p class="wk-empty">${t`No agent is working right now.`}</p>`;
-  return rows.map(row => `<button type="button" class="wk-row" role="menuitem" ${row.open}>${ctx.avatar({ name: row.name, agent: row.agent, size: 'sm' })}<span class="wk-text"><b>${esc(row.name)}</b><span>${esc(row.line)}</span></span></button>`).join('');
+  if (!rows.length) return <p className="wk-empty">{t`No agent is working right now.`}</p>;
+  return rows.map(row => <button key={row.key} type="button" className="wk-row" role="menuitem" data-open={row.open[0]} data-id={row.open[1]}>{face(row)}<span className="wk-text"><b>{row.name}</b><span>{row.line}</span></span></button>);
 }
-function closeWorking() { document.getElementById('wk-pop')?.remove(); document.querySelector('.win-working')?.setAttribute('aria-expanded', 'false'); }
+function closeWorking() { workRoot?.unmount(); workRoot = null; document.getElementById('wk-pop')?.remove(); document.querySelector('.win-working')?.setAttribute('aria-expanded', 'false'); }
 function openWorking(button) {
   closeWorking();
   const pop = document.createElement('div'); pop.id = 'wk-pop'; pop.className = 'wk-pop'; pop.setAttribute('role', 'menu'); pop.setAttribute('aria-label', t('Agents working right now'));
-  pop.innerHTML = `<div class="wk-title">${t`Working now`}</div>${workingList(ctxRef)}<button type="button" class="wk-row wk-all" role="menuitem" data-open="tasks" data-id="">${t`See all tasks`}</button>`;
   document.body.append(pop);
+  workRoot = createRoot(pop);
+  flushSync(() => workRoot.render(<QueryClientProvider client={queryClient}><div className="wk-title">{t`Working now`}</div>{workingList(ctxRef)}<button type="button" className="wk-row wk-all" role="menuitem" data-open="tasks" data-id="">{t`See all tasks`}</button></QueryClientProvider>));
   const box = button.getBoundingClientRect(), width = pop.offsetWidth;
   pop.style.top = `${Math.round(box.bottom + 6)}px`; pop.style.left = `${Math.round(Math.max(8, Math.min(innerWidth - width - 8, box.left + box.width / 2 - width / 2)))}px`;
   button.setAttribute('aria-expanded', 'true');
@@ -287,11 +279,6 @@ export function wireIsland(ctx) {
     if (state.open && !state.done && asks(ctx).length && state.shownId && !event.target.closest('button,a,input,textarea,select,label')) { openInNeedsYou(ctx, state.shownId); return; }
     if (state.open) state.hover = false;
   });
-  island.addEventListener('error', event => {
-    const image = event.target; if (image?.tagName !== 'IMG' || !image.closest('.isl-shot')) return;
-    const shot = image.closest('.isl-shot'), gone = document.createElement('span'); gone.className = 'isl-shot isl-gone'; gone.setAttribute('role', 'img'); gone.textContent = t('Not on this computer yet');
-    shot.replaceWith(gone); fit();
-  }, true);
   island.addEventListener('input', event => { if (event.target.matches('textarea[name=change]') && state.change) state.drafts[state.change] = event.target.value; });
   island.addEventListener('submit', event => {
     const form = event.target.closest('[data-island-form]'); if (!form) return;

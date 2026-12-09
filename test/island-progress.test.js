@@ -88,7 +88,7 @@ test('the island reuses the one track in its pill and card, and opens that agent
   assert.match(island, /import \{ trackView \} from '[./]*lib\/playbook'/, 'reuses the one track view');
   assert.match(island, /function progPill\(ctx, prog\)/);
   assert.match(island, /function progCard\(ctx, prog\)/);
-  assert.match(island, /data-prog-open="\$\{esc\(entry\.agentId \|\| ''\)\}"/, 'Open chat names the agent');
+  assert.match(island, /data-prog-open=\{entry\.agentId \|\| ''\}/, 'Open chat names the agent');
   assert.match(island, /ctx\.openChatFor\(agentId\)/, 'clicking it opens that agent own chat, not the raw run');
   assert.match(island, /if \(prog\.length\) \{ state\.shownId = ''; return state\.open \? progCard\(ctx, prog\) : progPill\(ctx, prog\); \}/, 'asks win, then progress');
 });
@@ -100,7 +100,7 @@ test('every live activity verb has a Khmer translation, so the activity line is 
 
 test('the read-aloud speaker stays on the progress pill and card when reading aloud is on', () => {
   const island = source('chat-island.js');
-  assert.match(island, /isl-prog-pill">\$\{avatar\}<div class="isl-prog-mini">\$\{track\}<\/div>\$\{more\}\$\{speaker\(ctx\)\}/, 'the speaker is on the progress pill');
-  assert.match(island, /const voice = speaker\(ctx\);\s*\n\s*return `<div class="isl-body isl-prog">\$\{rows\}\$\{voice \? `<div class="isl-prog-voice">\$\{voice\}<\/div>` : ''\}/, 'and on the progress card');
+  assert.match(island, /className="isl-pill isl-prog-pill">\{face\(progWho\(ctx, entry\)\)\}<div className="isl-prog-mini">\{track\(entry\)\}<\/div>[^\n]*\{speaker\(ctx\)\}<\/div>;/, 'the speaker is on the progress pill');
+  assert.match(island, /const voice = speaker\(ctx\);[\s\S]*?<div className="isl-body isl-prog">[\s\S]*?\{voice \? <div className="isl-prog-voice">\{voice\}<\/div> : null\}/, 'and on the progress card');
   assert.match(island, /if \(!list\.length\) \{ state\.change = ''; if \(!state\.userOpen\) state\.open = false; \}/, 'an ask that ends folds the island unless the person opened it');
 });

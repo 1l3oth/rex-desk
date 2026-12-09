@@ -6,10 +6,10 @@ const read = file => source(file);
 
 test('the island answers through the same Needs you form and API, and stays hidden with nothing waiting', () => {
   const island = read('chat-island.js'), chat = read('chat.js');
-  assert.match(island, /data-interaction="\$\{esc\(item\.id\)\}" data-island-form/);
-  assert.match(island, /name="decision" value="accept">\$\{t`Approve`\}/);
+  assert.match(island, /data-interaction=\{item\.id\} data-island-form/);
+  assert.match(island, /name="decision" value="accept">\{t`Approve`\}/);
   assert.match(island, /name="decision" value="decline"/);
-  assert.match(island, /textarea class="isl-text" name="change" data-type="string"/);
+  assert.match(island, /textarea className="isl-text" name="change" data-type="string"/);
   assert.match(island, /const show = Boolean\(state\.done \|\| list\.length \|\| prog\.length \|\| aloudHere\(ctx\)\)/);
   assert.match(chat, /api\(`\/interactions\/\$\{form\.dataset\.interaction\}\/answer`/);
   assert.match(chat, /syncIsland\(live\)/);
@@ -54,7 +54,7 @@ test('a press outside or Esc folds the island even while a change is typed, keep
   assert.match(island, /if \(!open && island\.contains\(document\.activeElement\)\) document\.activeElement\.blur\(\);/, 'focus leaves the island when it folds');
   assert.doesNotMatch(island.slice(island.indexOf('function setOpen'), island.indexOf('const fold')), /state\.change = ''/, 'folding keeps the Change box');
   assert.match(island, /state\.drafts\[state\.change\] = event\.target\.value/);
-  assert.match(island, /\$\{esc\(state\.drafts\[item\.id\] \|\| ''\)\}<\/textarea>/, 'the typed text comes back');
+  assert.match(island, /defaultValue=\{state\.drafts\[item\.id\] \|\| ''\} \/>/, 'the typed text comes back');
   assert.match(island, /if \(state\.open && !dock\.contains\(event\.target\)[^\n]*\) fold\(\);[\s\S]*?\}, true\);/, 'caught on the way down, so no panel can stop it');
   assert.match(island, /document\.activeElement\?\.tagName === 'IFRAME'\) fold\(\)/, 'a press in a frame folds it too');
   assert.match(island, /if \(state\.open\) fold\(\);/, 'Esc');
@@ -66,13 +66,13 @@ test('a press outside or Esc folds the island even while a change is typed, keep
 test('a review ask shows its pictures as thumbnails from the same files Needs you shows, opens them large, and Esc closes the picture before it folds', () => {
   const island = read('chat-island.js').replace(/\r\n/g, '\n'), viewer = source('ui-files-window'), css = read('chat.css'), km = JSON.parse(read('i18n/km.json'));
   // The island drew only the question for a review ask, never its request.pictures.
-  assert.match(island, /<p class="isl-q">\$\{esc\(plain\(item\.title\)\)\}<\/p>\$\{shots\(ctx, item\)\}\$\{actions\(/);
+  assert.match(island, /<p className="isl-q">\{plain\(item\.title\)\}<\/p>\{shots\(ctx, item\)\}\{actions\(/);
   assert.match(island, /pictures = \(item\.request\?\.pictures \|\| \[\]\)\.filter\(picture => picture\?\.url\)/, 'the same list and links Needs you uses');
   assert.doesNotMatch(island, /fetch\(|\/api\//, 'no new route: the pictures load from the same /artifacts links');
   assert.ok(island.includes(String.raw`const sideOf = title => /\bbefore\b/i.test(title) ? t('Before') : /\bafter\b/i.test(title) ? t('After') : '';`), 'labels only when the picture says');
   assert.match(island, /const room = images\.length > SHOWN \? SHOWN - 1 : SHOWN;/, 'one row at most');
-  assert.match(island, /picture\.page \? `data-page-open=/, 'a page keeps its Open');
-  assert.match(island, /gone\.textContent = t\('Not on this computer yet'\)/, 'a picture that does not load says so');
+  assert.match(island, /picture\.page \? \{ 'data-page-open': picture\.url \}/, 'a page keeps its Open');
+  assert.match(island, /state\.gonePics\.has\(picture\.url\)\) return <span key=\{picture\.url\} className="isl-shot isl-gone" role="img">\{t\('Not on this computer yet'\)\}<\/span>/, 'a picture that does not load says so');
   assert.match(island, /openImage\(pic\.dataset\.islandPic, askPictures\(ctx\)\)/);
   assert.match(viewer, /const all = list\.some\(item => item\.src === src\) \? list :/);
   assert.match(island, /if \(document\.getElementById\('img-viewer'\)\?\.open\) return;/, 'Esc closes the big picture first');
@@ -83,7 +83,7 @@ test('a review ask shows its pictures as thumbnails from the same files Needs yo
 
 test('a click on the island always goes somewhere: Open and the open card go to that ask in Needs you, picked and in view', () => {
   const island = read('chat-island.js'), css = read('chat.css');
-  assert.match(island, /class="isl-btn" data-island-open="\$\{esc\(item\.id\)\}">\$\{t`Open`\}/, 'Open names the ask, for every kind');
+  assert.match(island, /className="isl-btn" data-island-open=\{item\.id\}>\{t`Open`\}/, 'Open names the ask, for every kind');
   assert.doesNotMatch(island.slice(island.indexOf('function who('), island.indexOf('function fit()')), /data-open=/, 'the card never opens a chat or session instead of the ask');
   assert.match(island, /useTaskUi\.getState\(\)\.set\(\{ picked: id, nyOpen: true \}\); ctx\.open\('inbox'\)/, 'the same as picking its row in Needs you');
   assert.match(island, /\.ny-item\[data-ny-pick=.*scrollIntoView/, 'its row is scrolled into view');

@@ -5,7 +5,7 @@ const dir = folder => readdirSync(new URL(`../${folder}/`, import.meta.url)).fil
 const MOVED = {
   'chat.js': () => [...dir('ui/src/classic'), 'ui/src/components/chat/page.tsx', 'ui/src/components/chat/items.tsx', 'ui/src/main.tsx', 'ui/src/routes/__root.tsx'],
   'chat.html': ['ui/index.html'],
-  'chat-island.js': ['ui/src/classic/island.ts'],
+  'chat-island.js': ['ui/src/classic/island.tsx'],
   'chat-glass.js': ['ui/src/routes/__root.tsx', 'ui/src/classic/skins.ts'],
   'chat-composer.js': ['ui/src/components/chat/composer.tsx', 'ui/src/components/chat/voice.tsx', 'ui/src/components/chat/options.tsx'],
   'chat-settings.js': () => dir('ui/src/features/settings'),
