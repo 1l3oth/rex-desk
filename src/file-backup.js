@@ -68,10 +68,15 @@ export class FileBackup {
     }
     return found;
   }
+  // Rex Desk Plus brings files from the cloud and backs them up. Without it (stopped or ended) nothing is fetched or uploaded:
+  // files open only from this computer's disk. Unknown (not checked yet) counts as on; the service's 402 turns it off until a check says paid.
+  plus() { const space = this.sync.space; return !this.unpaid && !(space && !space.paid); }
+  unpaidIf(error) { if (error?.status === 402) { this.unpaid = true; return true; } return false; }
   async fetchOne(key) {
     const file = this.local(key);
     if (!file) return this.miss(key, this.sync.store.backupOff('files') ? 'off' : 'not-kept');
     if (existsSync(file)) return true;
+    if (!this.plus()) return this.miss(key, 'not-paid');
     const { store, client, workspace, account } = this.sync;
     if (!this.sync.ready) return this.miss(key, 'not-connected');
     let failed = null;
@@ -80,7 +85,7 @@ export class FileBackup {
       try {
         const bytes = await account.getFile(this.remoteKey(key));
         if (bytes) return this.save(key, file, () => store.decryptBytes(bytes.toString('base64')));
-      } catch (error) { failed = error; }
+      } catch (error) { if (this.unpaidIf(error)) return this.miss(key, 'not-paid'); failed = error; }
     }
     try {
       const got = await client.execute({ sql: 'SELECT data FROM rex_files WHERE workspace=? AND path=?', args: [workspace, key] });
@@ -113,6 +118,7 @@ export class FileBackup {
   async backup() {
     if (!this.hosted()) await this.sync.account?.adoptDatabase?.(this.sync.connection).catch(() => false);
     if (!this.hosted()) return { uploaded: 0, skipped: 'Files are kept only with a Rex Desk account backup.' };
+    if (!this.plus()) return { uploaded: 0, skipped: 'Files are backed up with Rex Desk Plus.' };
     const { store } = this.sync;
     const index = this.index() || { files: {} }; let uploaded = 0;
     if (this.full) return { uploaded: 0, skipped: 'Your cloud space is full; files wait here until there is room.' };
@@ -125,6 +131,7 @@ export class FileBackup {
       catch (error) {
         if (moved()) { this.saveIndex(index); return { uploaded, skipped: 'The Rex Desk account changed, so this backup stopped.' }; }
         if (error.code === 'too_big') { (index.skipped ||= {})[item.key] = item.stamp; continue; }
+        if (this.unpaidIf(error)) { this.saveIndex(index); return { uploaded, skipped: 'Files are backed up with Rex Desk Plus.' }; }
         if (error.code !== 'quota' && error.status !== 413) throw error;
         this.full = true; this.error = error.message; this.saveIndex(index); this.sync.notify?.();
         return { uploaded, skipped: error.message };
@@ -158,7 +165,7 @@ export class FileBackup {
   }
   run() {
     if (this.running) { this.again = true; return this.running.then(() => this.running); }
-    if (!this.sync.ready || this.sync.closed) return Promise.resolve();
+    if (!this.sync.ready || this.sync.closed || !this.plus()) return Promise.resolve();
     this.running = (async () => {
       try {
         if (!this.index()) { const result = await this.restoreMissing(); this.lastRestored = result.restored; if (result.restored) this.sync.notify(); }

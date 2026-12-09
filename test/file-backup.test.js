@@ -196,3 +196,49 @@ test('a file the account service will not take is skipped, never counted as back
   await files.backup();
   assert.equal(puts(), before, 'not tried again while it is unchanged');
 });
+
+test('with Plus a file made on desk A opens on desk B from the cloud, then from its cache; without Plus nothing is fetched or uploaded', async () => {
+  const fake = service();
+  const a = home({ fake, saveUrl: URL_DB }), b = home({ fake, saveUrl: URL_DB });
+  b.store.encryptBytes = a.store.encryptBytes.bind(a.store); b.store.decryptBytes = a.store.decryptBytes.bind(a.store);
+  const made = path.join(a.store.media('artifacts'), 'run-1', 'screen-all.png'); mkdirSync(path.dirname(made), { recursive: true }); writeFileSync(made, 'picture from A');
+  a.sync.space = b.sync.space = { paid: true };
+  assert.equal((await a.files.backup()).uploaded, 1, 'desk A backs the file up');
+  assert.equal(await b.files.fetchOne(KEY), true, 'desk B gets it from the cloud');
+  const cached = path.join(b.store.media('artifacts'), 'run-1', 'screen-all.png');
+  assert.equal(readFileSync(cached, 'utf8'), 'picture from A');
+  const gets = () => fake.calls.filter(call => call.startsWith('GET /v1/files')).length, before = gets();
+  assert.equal(await b.files.fetchOne(KEY), true, 'the second open comes from the cache');
+  assert.equal(gets(), before, 'and asks the cloud nothing');
+
+  a.sync.space = b.sync.space = { paid: false };
+  const other = 'data/artifacts/run-1/other.png', calls = fake.calls.length;
+  writeFileSync(path.join(path.dirname(made), 'later.png'), 'made after Plus ended');
+  assert.equal(await b.files.fetchOne(other), false);
+  assert.equal(b.files.why(other).reason, 'not-paid', 'it says the file is on another computer');
+  assert.equal((await a.files.backup()).uploaded, 0, 'nothing goes up');
+  await a.files.run(); await b.files.run();
+  assert.equal(fake.calls.length, calls, 'no call to the cloud at all without Plus');
+  assert.equal(await b.files.fetchOne(KEY), true, 'a file already on this computer still opens');
+});
+
+test('the service refusing a file for no plan (402) stops fetching until a check says paid', async () => {
+  const fake = service({ getError: { status: 402, code: 'not_paid', message: 'Rex Desk Plus is needed.' } });
+  const { files, sync } = home({ fake, saveUrl: URL_DB });
+  assert.equal(await files.fetchOne(KEY), false);
+  assert.equal(files.why(KEY).reason, 'not-paid');
+  const calls = fake.calls.length;
+  assert.equal(await files.fetchOne(KEY), false);
+  assert.equal(fake.calls.length, calls, 'the second open does not ask again');
+  sync.space = { paid: true }; files.unpaid = false;
+  assert.equal(files.plus(), true);
+});
+
+test('a missing file named by a chat on another computer shows a plain note, never that computer\'s path', async () => {
+  const { Files } = await import('../src/files.js');
+  const store = new Store(temporary('files-note'));
+  store.put('run', 'far', { id: 'far', computer: 'other-pc', title: 'Far', state: 'completed', createdAt: new Date().toISOString() });
+  const files = new Files({ store });
+  const far = path.join(temporary('files-gone'), 'report.png');
+  assert.throws(() => files.open(far, 'far'), error => /on another computer/.test(error.message) && !error.message.includes(path.dirname(far)));
+});

@@ -137,3 +137,13 @@ test('a 40 MB video and a picture made on the other computer open here through t
     try { rmSync(dir, { recursive: true, force: true }); } catch { }
   }
 });
+
+test('without Rex Desk Plus no file is asked from another computer, and the note says where it is', async () => {
+  const { PeerFiles } = await import('../src/peer-files.js');
+  let called = 0;
+  const desk = { store: { nodeId: 'me', get: () => null, cloud: { files: { plus: () => false } } }, net: { token: () => 'session' }, peers: { settings: () => ({ peers: [{ id: 'other' }] }) } };
+  const peers = new PeerFiles(desk, { fetcher: async () => { called += 1; return { status: 200, headers: new Headers() }; } });
+  assert.equal(await peers.ask('data/artifacts/run-1/shot.png'), null);
+  assert.equal(called, 0, 'no call');
+  assert.match(peers.say('data/artifacts/run-1/shot.png', 'shot.png'), /shot\.png is on another computer/);
+});
