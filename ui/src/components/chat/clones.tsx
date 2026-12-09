@@ -60,9 +60,11 @@ export function CloneStrip({ snap: data, run }: { snap: Snapshot; run: Run & { r
   const kind = task?.playbook === 'bug' ? t('Bug fix') : task?.playbook === 'feature' ? t('Plan or feature') : t('Everyday task');
   return (
     <div className="sc-strip"><span className="sc-who">{t`Clone of ${parent?.name || me.name}`}</span>
-      <span className="sc-what">{task ? <><a href="#" data-open="task" data-id={task.id}>#{task.taskNumber} {task.title}</a> · {kind}</> : t`No task: it goes away soon.`}</span>
-      {task && parent ? <Act className="btn small" job={async () => { await api('/shadow/handover', { method: 'POST', data: { taskId: task.id, to: parent.id } }); say(t`Handed back.`); await refresh(); }}>{t`Hand back to ${parent.name}`}</Act> : null}
-      <Act className="btn small danger" job={() => kill(me.id)}>{t`Kill clone`}</Act>
+      {task ? <span className="sc-what"><a href="#" className="sc-title" title={`#${task.taskNumber} ${task.title}`} data-open="task" data-id={task.id}>#{task.taskNumber} {task.title}</a><span className="sc-kind">{kind}</span></span> : <span className="sc-what">{t`No task: it goes away soon.`}</span>}
+      <span className="sc-btns">
+        {task && parent ? <Act className="btn small" job={async () => { await api('/shadow/handover', { method: 'POST', data: { taskId: task.id, to: parent.id } }); say(t`Handed back.`); await refresh(); }}>{t`Hand back to ${parent.name}`}</Act> : null}
+        <Act className="btn small danger" job={() => kill(me.id)}>{t`Kill clone`}</Act>
+      </span>
     </div>
   );
 }
