@@ -1,28 +1,44 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 
 // Keeps a chat feed at its newest message while the person is at the end.
-// Only the person scrolling up leaves the end. A scroll event from our own jump to the end can arrive after newer rows
-// already made the feed taller; reading that as "left the end" used to stop following, so chats opened above the newest message.
+// Only the person (wheel, touch, keys, the scrollbar) leaves the end. The browser also moves the feed up by itself: it keeps
+// the rows in view when the oldest rows leave the loaded window of a long chat, and it clamps when the feed gets shorter.
+// Reading those moves as "scrolled up" stopped following, so long chats opened and stayed above the newest message.
+const KEYS = new Set(['ArrowUp', 'PageUp', 'Home', 'ArrowDown', 'PageDown', 'End', ' ']);
 export function useFollowEnd(scroller: RefObject<HTMLDivElement | null>, ready: boolean, onEnd?: (end: boolean) => void) {
-  const stick = useRef(true), mark = useRef(0);
+  const stick = useRef(true), mark = useRef(0), touched = useRef(0), held = useRef(false);
+  const pin = (box: HTMLElement, on: boolean) => { stick.current = on; box.style.overflowAnchor = on ? 'none' : ''; };
   const jump = (box: HTMLElement) => { box.scrollTop = box.scrollHeight; mark.current = box.scrollTop; };
   useLayoutEffect(() => {
     const box = scroller.current, inner = box?.querySelector<HTMLElement>('#feed-inner'); if (!box || !inner) return;
+    pin(box, stick.current);
     const follow = () => { if (stick.current) jump(box); };
     follow();
     // The feed grows (new rows, pictures loading) or the box shrinks (keyboard, a sheet): stay at the end either way.
     const watch = new ResizeObserver(follow); watch.observe(inner); watch.observe(box);
-    return () => watch.disconnect();
+    const touch = () => { touched.current = performance.now(); };
+    const key = (event: KeyboardEvent) => { if (KEYS.has(event.key)) touch(); };
+    const down = (event: PointerEvent) => { if (event.target === box) { held.current = true; touch(); } };
+    const up = () => { if (held.current) { held.current = false; touch(); } };
+    box.addEventListener('wheel', touch, { passive: true }); box.addEventListener('touchmove', touch, { passive: true });
+    box.addEventListener('pointerdown', down); window.addEventListener('pointerup', up); window.addEventListener('keydown', key);
+    return () => {
+      watch.disconnect();
+      box.removeEventListener('wheel', touch); box.removeEventListener('touchmove', touch);
+      box.removeEventListener('pointerdown', down); window.removeEventListener('pointerup', up); window.removeEventListener('keydown', key);
+    };
   }, []);
   // The first messages arrive: open at the newest, every time.
-  useLayoutEffect(() => { const box = scroller.current; if (!ready || !box) return; stick.current = true; jump(box); onEnd?.(true); }, [ready]);
+  useLayoutEffect(() => { const box = scroller.current; if (!ready || !box) return; pin(box, true); jump(box); onEnd?.(true); }, [ready]);
   const onScroll = () => {
     const box = scroller.current; if (!box) return;
     const end = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-    if (end) stick.current = true; else if (box.scrollTop < mark.current - 2) stick.current = false;
+    const person = held.current || performance.now() - touched.current < 1000;
+    if (end) pin(box, true);
+    else if (box.scrollTop < mark.current - 2) { if (person) pin(box, false); else if (stick.current) jump(box); }
     mark.current = box.scrollTop;
     onEnd?.(stick.current);
   };
-  const toEnd = () => { const box = scroller.current; stick.current = true; onEnd?.(true); if (box) { mark.current = box.scrollTop; box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); } };
+  const toEnd = () => { const box = scroller.current; if (!box) return; pin(box, true); onEnd?.(true); mark.current = box.scrollTop; box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); };
   return { onScroll, toEnd };
 }

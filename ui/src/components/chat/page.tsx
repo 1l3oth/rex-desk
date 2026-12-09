@@ -171,6 +171,12 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
   const ring = <ContextRing run={run} working={working} />;
   const banner = run.main ? <><SetupChecklist onAsk={text => void send(text, [])} onSettings={() => void go({ to: '/$section', params: { section: 'settings' } })} onAction={action => void go(action === 'new-room' ? { to: '/$section', params: { section: 'rooms' } } : { to: '/$section', params: { section: 'settings' } })} /><PhoneCard /></> : null;
   const typingName = provider(run.provider);
+  // Rows are memoized: stable handlers keep a streamed word from redrawing (and re-reading the markdown of) every row.
+  const latest = useRef({ unsend, sideOn }); latest.current = { unsend, sideOn };
+  const rowUnsend = useCallback((sequence: number) => void latest.current.unsend(sequence), []);
+  const rowEarlier = useCallback(() => setShowEarlier(true), []);
+  const rowTerm = useCallback(() => { setSideTab('terminal'); if (!latest.current.sideOn) togglePane('side'); }, [setSideTab, togglePane]);
+  const rowSignIn = useCallback(() => { location.href = '/?classic=1'; }, []);
 
   return (
     <PinChat.Provider value={pinChat}><AgentId.Provider value={agent?.id}>
@@ -184,7 +190,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
           {events.length >= limit ? <div className="load-earlier"><button type="button" className="btn small quiet" onClick={() => setLimit(limit + 200)} disabled={messages.isFetching}>{messages.isFetching ? t('Loading…') : t('Load earlier messages')}</button></div> : null}
           {loading ? <div className="empty"><h2>{head.title}</h2><p>{t('Loading the conversation…')}</p></div> : messages.isError && !events.length ? <ErrorView error={messages.error} reset={() => void messages.refetch()} />
             : !rows.length && !waiting.length ? <div className="empty"><h2>{head.title}</h2><p>{t('Nothing recorded yet.')}</p></div> : null}
-          {rows.map(row => <RowView key={row.key} row={row} agentName={typingName} live={live} provider={run.provider} onUnsend={sequence => void unsend(sequence)} onShowEarlier={() => setShowEarlier(true)} onTerm={() => { setSideTab('terminal'); if (!sideOn) togglePane('side'); }} onSignIn={() => { location.href = '/?classic=1'; }} />)}
+          {rows.map(row => <RowView key={row.key} row={row} agentName={typingName} live={live} provider={run.provider} onUnsend={rowUnsend} onShowEarlier={rowEarlier} onTerm={rowTerm} onSignIn={rowSignIn} />)}
           {hasEarlier && !rows.some(row => row.kind === 'item' && row.item.role === 'cleared') ? <div className="cleared"><span /><button type="button" className="btn small quiet" onClick={() => setShowEarlier(true)}>{t('Show earlier messages')}</button></div> : null}
           {waiting.map(item => {
             const old = Date.now() - Date.parse(item.at) > 20000, local = !run.remote, off = agent?.status?.state === 'offline';
