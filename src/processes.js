@@ -68,7 +68,9 @@ export function stopTree(child) {
 }
 export function shellCommand(command, { cwd, env = {}, onData = () => {}, timeout = 600000, signal } = {}) {
   const shell = process.platform === 'win32' ? 'powershell.exe' : '/bin/sh';
-  const args = process.platform === 'win32' ? ['-NoProfile', '-NonInteractive', '-Command', command] : ['-c', command];
+  // powershell -Command exits 0 or 1 only, so a program's own exit code is passed on here.
+  const script = `$global:LASTEXITCODE = 0\n${command}\nif ($?) { exit 0 } elseif ($LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 }`;
+  const args = process.platform === 'win32' ? ['-NoProfile', '-NonInteractive', '-Command', script] : ['-c', command];
   const child = spawn(shell, args, { cwd, env: { ...process.env, ...env }, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
   let timedOut = false;
