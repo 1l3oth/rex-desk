@@ -34,6 +34,8 @@ async function goTo(type: string, id = '') {
 export async function openFromLink(type: string, encoded = '') {
   if (!/^(task|tasks|work|inbox|main|run|room|notices)$/.test(type)) return;
   let id = ''; try { id = decodeURIComponent(encoded); } catch { return; }
+  // Settings would cover the screen asked for.
+  document.querySelector('.dialog-back.settings')?.remove();
   useNotices.setState({ pops: [] });
   void read(`${type}:${id}`);
   await goTo(type, id);
