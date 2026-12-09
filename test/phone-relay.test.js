@@ -229,6 +229,23 @@ test('a freeze of this desk is not read as a dead link: only real silence closes
   } finally { mock.timers.reset(); }
 });
 
+test('with cloud sync on and the phone switch off, a dropped link waits before dialing again, however often the sync loop asks', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  try {
+    const { desk } = fakeDesk(1), sockets = [];
+    desk.store.cloud = { ready: true };
+    const relay = new PhoneRelay(desk, { socket: () => { const socket = fakeSocket(); sockets.push(socket); return socket; } });
+    relay.start(); assert.equal(sockets.length, 1);
+    const askEverySecond = ms => { for (let i = 0; i < ms / 1000; i++) { mock.timers.tick(1000); relay.ensure(); } };
+    sockets.at(-1).emit('close', { code: 1006 });
+    askEverySecond(1000); assert.equal(sockets.length, 1, 'no dial the moment the sync loop asks');
+    askEverySecond(1000); assert.equal(sockets.length, 2, 'the first wait is two seconds');
+    for (const wait of [5000, 15000, 30000, 60000, 60000]) { sockets.at(-1).emit('close', { code: 1006 }); askEverySecond(wait - 1000); const before = sockets.length; askEverySecond(1000); assert.equal(sockets.length, before + 1, `waits ${wait / 1000} s`); }
+    assert.equal(sockets.length, 7, 'about one dial a minute at most, not one a second');
+    relay.stop();
+  } finally { mock.timers.reset(); }
+});
+
 test('after "replaced" the desk dials again a few times quickly, then every five minutes for as long as the switch is on', () => {
   mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
   try {

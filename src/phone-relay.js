@@ -136,13 +136,13 @@ export class PhoneRelay {
     try { socket?.close(); } catch {} this.state = 'off';
   }
   retryReplaced() {
-    if (!this.settings().enabled || this.desk.closed || this.timer) return;
+    if (!this.wanted() || this.desk.closed || this.timer) return;
     const wait = this.replacedTries < MAX_REPLACED ? REPLACED_MS : REPLACED_SLOW_MS;
     this.replacedTries = Math.min(this.replacedTries + 1, MAX_REPLACED);
     this.timer = setTimeout(() => { this.timer = null; this.start(); }, wait); this.timer.unref?.();
   }
   retry() {
-    if (!this.settings().enabled || this.desk.closed || this.timer) return;
+    if (!this.wanted() || this.desk.closed || this.timer) return;
     const wait = RETRY_MS[Math.min(this.tries++, RETRY_MS.length - 1)];
     this.timer = setTimeout(() => { this.timer = null; this.start(); }, wait); this.timer.unref?.();
   }
