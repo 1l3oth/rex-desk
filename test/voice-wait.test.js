@@ -213,7 +213,7 @@ test('Send ends a dictation, so its later words never bring the sent message bac
   liveShow(null, null, 'next message', { final: true }); assert.equal(box.value, 'next message', 'after Send a new dictation starts from the empty box, the sent text is not brought back');
   const composer = uiSource('chat-composer.js').replace(/\r/g, '');
   const at = composer.indexOf('endDictation(); live.reset();');
-  assert.ok(at > composer.indexOf('async function send()') && at < composer.indexOf("if (sent) { change('')"), 'send() ends the dictation before clearing the box');
+  assert.ok(at > composer.indexOf('async function send()') && at < composer.indexOf("change(''); setFiles([]);"), 'send() ends the dictation before clearing the box');
   assert.match(composer, /function liveShow\(live: Live \| null, text: string, final = false\) \{\n {2}if \(!live \|\| live\.ended\) return;/, 'words of an ended dictation are dropped');
   assert.match(composer, /if \(live\) live\.ended = true; currentLive = null;/, 'Send marks the open dictation ended');
   assert.match(composer, /const turn: Rec = \{ voiceTurn: true, stop:/, 'browser Voice mode is marked like the desktop one');
