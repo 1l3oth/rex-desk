@@ -1,12 +1,13 @@
 import { RexCore } from '../../classic/av';
 import { AppControl, MoveToChat, SplitCard } from './extras';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { t } from '../../lib/i18n';
 import { FINISHED, FIRST_PAGE, WORKING, answeredItems, attachmentText, mainRun, personalAgent, provider, spokenText, transcript, type ChatEvent, type Step } from '../../lib/chat';
+import { useFollowEnd } from '../../lib/follow-end';
 import { messagesQuery, onPartial, useSnapshot, type LivePart } from '../../lib/query';
 import { markdown } from '../../lib/rich';
 import type { Run, Snapshot } from '../../lib/types';
@@ -137,23 +138,15 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   ];
 
   // The feed: only the messages on screen are drawn (TanStack Virtual), and it follows the newest while you are at the end.
-  const scroller = useRef<HTMLDivElement>(null), content = useRef<HTMLDivElement>(null), stick = useRef(true);
+  const scroller = useRef<HTMLDivElement>(null), content = useRef<HTMLDivElement>(null);
   const [atEnd, setAtEnd] = useState(true);
-  useLayoutEffect(() => {
-    const box = scroller.current, inner = box?.querySelector<HTMLElement>('#feed-inner'); if (!box || !inner) return;
-    const follow = () => { if (stick.current) box.scrollTop = box.scrollHeight; };
-    follow();
-    const watch = new ResizeObserver(follow); watch.observe(inner);
-    return () => watch.disconnect();
-  }, []);
-  const onScroll = () => { const box = scroller.current!; const end = box.scrollHeight - box.scrollTop - box.clientHeight < 80; stick.current = end; if (end !== atEnd) setAtEnd(end); };
-  const toEnd = () => { stick.current = true; setAtEnd(true); const box = scroller.current; if (box) box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); };
+  const loading = !messages.data && messages.isPending;
+  const { onScroll, toEnd } = useFollowEnd(scroller, !loading, setAtEnd);
 
   const where = agent?.device || t('the other computer');
   // As the classic: the box names the AI (Claude Code, Codex...), not the agent.
   const aiName = String((run as { model?: string }).model || '').startsWith('local:') ? t('Local AI') : provider(run.provider);
   const placeholder = working ? t`Message ${aiName}…` : t`Message ${aiName}. It picks up where it left off…`;
-  const loading = !messages.data && messages.isPending;
   const head = { title: run.main ? t('Rex Agent') : agent?.name || run.title || name, meta: agent ? '' : `${String(run.model || '').startsWith('local:') ? t('Local AI') : provider(run.provider)}${(run as { branch?: string }).branch ? ` · ${(run as { branch?: string }).branch}` : ''}`,
     chips: run.inApp ? <span className="chip working">{t('In Claude app')}</span> : agent ? (run.stuckStopped && FINISHED.includes(run.state) ? <span className="chip warn">{t('Stopped')}</span> : null) : <span className={`chip ${run.state === 'failed' || run.state === 'interrupted' ? 'bad' : WORKING.includes(run.state) ? 'working' : 'good'}`}>{stateLabel(run)}</span>,
     actions: <>

@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { api } from '../../lib/api';
 import { hhmm, tokenText, type ChatEvent } from '../../lib/chat';
 import { t } from '../../lib/i18n';
+import { useFollowEnd } from '../../lib/follow-end';
 import { messagesQuery, useSnapshot } from '../../lib/query';
 import type { Snapshot } from '../../lib/types';
 import { useUi } from '../../lib/ui-store';
@@ -98,14 +99,8 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
   const taskTags: Tag[] = ((snap.tasks || []) as any[]).filter(task => task.active && !task.demo).map(task => ({ name: taskNumber(task), hint: task.titleEn || task.title }));
 
   // The feed follows the newest message while you are at the end.
-  const scroller = useRef<HTMLDivElement>(null), stick = useRef(true);
-  useLayoutEffect(() => {
-    const box = scroller.current, inner = box?.querySelector<HTMLElement>('#feed-inner'); if (!box || !inner) return;
-    const follow = () => { if (stick.current) box.scrollTop = box.scrollHeight; };
-    follow(); const watch = new ResizeObserver(follow); watch.observe(inner);
-    return () => watch.disconnect();
-  }, []);
-  const onScroll = () => { const box = scroller.current!; stick.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80; };
+  const scroller = useRef<HTMLDivElement>(null);
+  const { onScroll } = useFollowEnd(scroller, messages.length > 0);
 
   let previous: AnyMessage = null;
   const quote = (message: AnyMessage) => {
