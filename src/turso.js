@@ -212,6 +212,7 @@ export class TursoSync {
       const level = share >= 0.95 ? 95 : share >= 0.8 ? 80 : 0, before = this.store.get('meta', 'cloud-space-level')?.level || 0;
       if (level !== before) this.store.put('meta', 'cloud-space-level', { level });
       if (level > before) this.onSpace?.(level, this.space);
+      if (this.space?.paid && this.files.unpaid) { this.files.unpaid = false; void this.files.run?.(); }
       if (share < 1 && this.files.full) { this.files.full = false; void this.files.run?.(); }
       this.notify();
     } catch {}

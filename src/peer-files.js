@@ -66,6 +66,8 @@ export class PeerFiles {
   async ask(key, { range = '' } = {}) {
     const token = this.desk.net?.token?.();
     if (!token) return this.miss(key, 'signed-out');
+    // Without Rex Desk Plus nothing comes from another computer: no call at all, just the note.
+    if (this.store.cloud?.files?.plus && !this.store.cloud.files.plus()) return this.miss(key, 'not-paid');
     const holders = this.holders(key); if (!holders.length) { this.missing.delete(key); return null; }
     let offline = '', lastError = '';
     for (const node of holders) {
@@ -151,7 +153,7 @@ export class PeerFiles {
     if (why.reason === 'offline') return `${name} is ${where}, which is offline. Turn that computer on with Rex Desk open, then try again.`;
     if (why.reason === 'too-big') return `${name} is too large to open from another computer (${why.size ? `${MB(why.size)}, ` : ''}the limit is ${MB(this.max)}). Open it ${where}.`;
     if (why.reason === 'signed-out') return `${name} is on your other computer. Sign this computer in to your Rex Desk account to open it here.`;
-    if (why.reason === 'not-paid') return `${name} is on your other computer. Opening files from another computer comes with cloud backup.`;
+    if (why.reason === 'not-paid') return `${name} is on another computer. Open it there, or turn on Rex Desk Plus to open files from your other computers here.`;
     if (why.reason === 'not-found') return `${name} is not on any of your computers that are on right now, and it is not in the cloud backup.`;
     return `${name} could not be brought from your other computer${why.detail ? ` (${why.detail})` : ''}. Try again in a moment.`;
   }

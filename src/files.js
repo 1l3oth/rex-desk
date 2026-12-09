@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync, statSync, existsSync, openSync, readSync, 
 import { spawn, execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { dataKey } from './peer-files.js';
+import { thisComputer } from './store.js';
 import { openDefault } from './open-default.js';
 
 export const TEXT_MAX = 1.8 * 1024 * 1024;
@@ -88,6 +89,13 @@ export class Files {
     }
     return false;
   }
+  // A missing file another computer named: its chat runs there, or the drive it names is not on this computer. Never show that computer's raw path.
+  elsewhere(file, runId = '') {
+    const run = runId ? this.desk.store.get('run', runId) : null;
+    if (run?.computer && run.computer !== thisComputer()) return true;
+    if (this.fromElsewhere(file)) return true;
+    try { return !existsSync(path.parse(path.resolve(file)).root); } catch { return false; }
+  }
   fromElsewhere(file) { const full = path.resolve(file); return ['artifacts', 'uploads', 'room-images'].some(folder => inside(full, path.resolve(this.desk.store.media(folder)))); }
   async openFetched(input, runId, roomId) {
     const { file, line, endLine } = this.resolve(input, runId, roomId);
@@ -102,7 +110,7 @@ export class Files {
   open(input, runId, roomId) {
     const { file, line, endLine } = this.resolve(input, runId, roomId);
     if (!existsSync(file)) this.restoreShared(file);
-    if (!existsSync(file)) throw new Error(`${file} does not exist.`);
+    if (!existsSync(file)) throw new Error(this.elsewhere(file, runId) ? `This file is on another computer. ${path.basename(file)} is not on this one; open it on the computer that made it.` : `${file} does not exist.`);
     const stat = statSync(file); if (stat.isDirectory()) throw new Error(`${file} is a folder. Name a file in it.`);
     const head = Buffer.alloc(Math.min(stat.size, 8192)); if (head.length) { const fd = openSync(file, 'r'); try { readSync(fd, head, 0, head.length, 0); } finally { closeSync(fd); } }
     const kind = kindOf(file, head), ext = path.extname(file).toLowerCase(), textual = ['text', 'markdown', 'html', 'csv'].includes(kind) || (kind === 'image' && ext === '.svg');
