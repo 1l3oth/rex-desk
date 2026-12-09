@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { t, LANGUAGES, language } from '../../lib/i18n';
 import { askConfirm } from '../../../../public/confirm.js';
 import { signOutPhone } from '../../lib/webpush';
-import { LEAST, savedSolid, seeThroughHere } from '../../../../public/see-through.js';
+import { seeThroughHere, setSolid } from '../../../../public/see-through.js';
+import { SolidSlider } from '../../components/solid-slider';
 import { api, useSt } from './ctx';
 import { Check, Field, Panel, Tip } from './bits';
 
@@ -14,7 +15,7 @@ const glassLevel = () => { try { const saved = Number(localStorage.getItem('rex-
 export default function General() {
   const { snap, config } = useSt();
   const autostart = useQuery({ queryKey: ['autostart'], queryFn: () => api<any>('/autostart').catch(() => null) });
-  const w = window as any, skin = w.rexSkin?.value || 'midnight', size = w.rexSize?.value || 'compact', glass = glassLevel(), solid = savedSolid();
+  const w = window as any, skin = w.rexSkin?.value || 'midnight', size = w.rexSize?.value || 'compact', glass = glassLevel();
   const account = snap.account;
   const signOut = async () => {
     if (!await askConfirm(t('Sign out of Rex Desk on this computer? Running agents of this account stop.'))) return;
@@ -42,7 +43,7 @@ export default function General() {
         <div className="st-size" role="radiogroup" aria-label={t('Text size')}>{SIZES.map(([key, label, hint]) => <button type="button" role="radio" key={key} className={size === key ? 'on' : ''} aria-checked={size === key} data-st-size={key}><b>{label()}</b><small>{hint()}</small></button>)}</div>
       </Field>
       {seeThroughHere() ? <Field label={t('See-through window')} help={t('Drag left to see what is behind Rex Desk, right for solid. It never goes below 20%. Ctrl+Shift+0 or the tray icon makes it solid again.')}>
-        <div className="st-solid"><span className="solid-box" data-solid-box><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" /></svg><input type="range" min={LEAST} max="100" step="1" defaultValue={solid} data-solid aria-label={t('How solid the window is')} title={t('See-through window: left shows more of what is behind it')} /><output data-solid-value>{solid >= 100 ? t('Solid') : `${solid}%`}</output></span><button type="button" className="btn small" data-solid-reset>{t('Make solid')}</button></div>
+        <div className="st-solid"><SolidSlider /><button type="button" className="btn small" onClick={() => setSolid(100)}>{t('Make solid')}</button></div>
       </Field> : null}
       <Field label={t('Light or dark')}>
         <select name="theme" defaultValue={w.rexTheme?.preference || 'system'}>{[['system', t('Follow Windows')], ['dark', t('Dark')], ['light', t('Light')]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>

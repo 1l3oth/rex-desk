@@ -254,6 +254,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/social-icons.js`: brand icons in the survey
 - `ui/src/components/star.tsx`: GitHub star card
 - `ui/src/components/update.tsx`: update card
+- `ui/src/components/solid-slider.tsx`: see-through window slider
 
 ### Phone
 
@@ -282,7 +283,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/layers.js`: which popup is on top
 - `public/boot-watch.js`: notice when the page fails to load
 - `public/theme.js`: theme and text size
-- `public/see-through.js`: see-through window
+- `public/see-through.js`: see-through window value (Windows), shared by `ui/src/components/solid-slider.tsx` in the window bar and Settings
 - `public/win-bar.js`: desktop window bar
 - `public/waterfest-scene.js`: Water Festival scene
 - `public/pin-motion.js`: pin animation

@@ -16,7 +16,18 @@ function showAll(value) {
   for (const slider of document.querySelectorAll('[data-solid]')) { slider.value = String(value); slider.closest('[data-solid-box]')?.style.setProperty('--solid', `${value}%`); }
   for (const label of document.querySelectorAll('[data-solid-value]')) label.textContent = value >= 100 ? t('Solid') : `${value}%`;
 }
-export function setSolid(value, { keep = true } = {}) { const solid = clean(value); apply(solid); if (keep) save(solid); showAll(solid); return solid; }
+let current = null;
+const listeners = new Set();
+export const solidNow = () => current ?? (current = savedSolid());
+export const watchSolid = fn => { listeners.add(fn); return () => listeners.delete(fn); };
+export function setSolid(value, { keep = true } = {}) { const solid = clean(value); apply(solid); if (keep) save(solid); current = solid; showAll(solid); listeners.forEach(fn => fn()); return solid; }
+let started = false;
+export function startSeeThrough() {
+  if (started || !seeThroughHere()) return; started = true;
+  const start = savedSolid(); if (start < 100) apply(start);
+  document.addEventListener('keydown', event => { if (event.ctrlKey && event.shiftKey && (event.key === '0' || event.code === 'Digit0')) { event.preventDefault(); setSolid(100); } });
+  window.__rexSolid = value => setSolid(value, { keep: true });
+}
 
 export function solidSlider({ compact = false } = {}) {
   const value = savedSolid();
@@ -32,10 +43,8 @@ export function wireSeeThrough() {
   const paint = () => { painting = 0; for (const box of document.querySelectorAll('[data-solid-box]')) { const slider = box.querySelector('[data-solid]'); if (slider) box.style.setProperty('--solid', `${slider.value}%`); } };
   new MutationObserver(() => { if (!painting) painting = requestAnimationFrame(paint); }).observe(document.body, { childList: true, subtree: true });
   paint();
-  const start = savedSolid(); if (start < 100) apply(start);
-  document.addEventListener('input', event => { if (event.target.matches?.('[data-solid]')) { const value = clean(event.target.value); apply(value); showAll(value); } });
+  startSeeThrough();
+  document.addEventListener('input', event => { if (event.target.matches?.('[data-solid]')) setSolid(event.target.value, { keep: false }); });
   document.addEventListener('change', event => { if (event.target.matches?.('[data-solid]')) save(event.target.value); });
   document.addEventListener('click', event => { if (event.target.closest?.('[data-solid-reset]')) setSolid(100); });
-  document.addEventListener('keydown', event => { if (event.ctrlKey && event.shiftKey && (event.key === '0' || event.code === 'Digit0')) { event.preventDefault(); setSolid(100); } });
-  window.__rexSolid = value => { save(value); showAll(clean(value)); };
 }
