@@ -25,6 +25,7 @@ import { Terminal } from './activity';
 import { CloneStrip } from './clones';
 import { cloneSlash } from '../../lib/clones';
 import { Viewer } from './viewer';
+import { askConfirm } from '../files/confirm';
 import { ReadAloudButton, VoiceMode, VoiceModeButton, openVoiceSettings, useReadAloud, useSpeakLive, useVoiceMode } from './voice';
 import { Stage } from '../../classic/stage';
 import { usePanes } from '../../classic/panes';
@@ -34,7 +35,6 @@ import { nav } from '../../classic/open';
 
 
 type Outgoing = { text: string; at: string; sent: boolean };
-type Confirm = { text: string; ok: string; run: () => Promise<void> } | null;
 
 const words = (text: string) => spokenText(String(text || '').split(/\n*Attached files \(read them from these paths\):/)[0]).text.replace(/\s+/g, ' ').trim().slice(0, 200);
 const outboxes = new Map<string, Outgoing[]>();
@@ -54,7 +54,6 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const say = useUi(state => state.say);
   const [limit, setLimit] = useState(FIRST_PAGE);
   const [showEarlier, setShowEarlier] = useState(false);
-  const [confirm, setConfirm] = useState<Confirm>(null);
   const setSideTab = useSideTab(state => state.set);
   const sideOn = usePanes(state => state.side), togglePane = usePanes(state => state.toggle);
   const [outbox, setOutbox] = useState<Outgoing[]>(() => outboxes.get(run.id) || []);
@@ -110,6 +109,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
     if (options.localNeedsSetup) { say(t('Open Settings, Local AI, and press Set up: it installs Ollama and a starter model.'), true); return false; }
     const text = `${typed || t('See the attached files.')}${attachmentText(files)}`, picked = options.payload();
     const away: Outgoing = { text, at: new Date().toISOString(), sent: false };
+    toEnd();
     setOutbox(current => [...current, away]);
     try {
       if (voice || WORKING.includes(run.state)) await api(`/runs/${run.id}/say`, { method: 'POST', data: { text, ...picked, ...(voice ? { voice: true } : {}) } });
@@ -121,7 +121,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
     return true;
   }
   const stop = async () => { try { await api(`/runs/${run.id}/stop`, { method: 'POST', data: {} }); await refresh(); } catch (error) { say((error as Error).message, true); } };
-  const fresh = (text: string, ok: string, done: string) => setConfirm({ text, ok, run: async () => { await api(`/runs/${run.id}/fresh`, { method: 'POST', data: {} }); say(done); await refresh(); } });
+  const fresh = async (text: string, ok: string, done: string) => { if (!await askConfirm(text, { ok, danger: false })) return; try { await api(`/runs/${run.id}/fresh`, { method: 'POST', data: {} }); say(done); await refresh(); } catch (error) { say((error as Error).message, true); } };
   const handoff = () => fresh(working ? t('Hand off now? The agent stops, and a new chat starts with your next message and reads a summary of this one.') : t('Hand off to a new chat? The agent starts fresh with your next message and reads a summary of this one.'), t('Hand off'), t('Handed off. Your next message starts a fresh chat.'));
   const unsend = async (sequence: number) => {
     try { const result = await api<{ seen?: boolean }>(`/runs/${run.id}/messages/${sequence}`, { method: 'DELETE' }); say(result.seen ? t('Unsent. The agent had already read it.') : t('Unsent before the agent read it.')); await refresh(); }
@@ -129,7 +129,9 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   };
   const commands: Command[] = [
     { name: 'stop', hint: t('Stop the agent'), run: stop },
-    { name: 'clear', hint: t('Fresh start: the agent gets a summary of this chat and starts again'), run: () => fresh(t('Clear this conversation? The agent starts fresh with your next message and reads a summary of what was said. The messages stay on screen.'), t('Clear'), t('Cleared. Your next message starts a fresh session.')) },
+    { name: 'clear', hint: t('Fresh start: the agent gets a summary of this chat and starts again'), run: () => fresh(`${t('Clear conversation?')}
+
+${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t('Clear'), t('Cleared. Your next message starts a fresh session.')) },
     ...(agent && agent.kind !== 'main' ? [{ name: 'loop', hint: t('Check its own tasks now and start on one'), run: async () => { await api(`/specialists/${agent.id}/loop`, { method: 'POST', data: {} }); say(t('Checking its tasks now.')); await refresh(); } }] : []),
     ...(run.main ? [{ name: 'setup', hint: t('Show the setup checklist'), run: () => showSetup() }] : []),
     ...[cloneSlash(snap, { type: 'run', id: run.id }, () => {})].filter(item => item !== null),
@@ -198,7 +200,6 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
       {voiceMode.on ? <VoiceMode chatKey={run.id} runId={run.id} agentWriting={live} onSend={async text => { await send(text, [], true); }} onExit={() => voiceMode.toggle(true)} /> : null}
       <PinFloat chat={pinChat} />
       <Viewer />
-      {confirm ? <ConfirmDialog confirm={confirm} close={() => setConfirm(null)} /> : null}
     </AgentId.Provider></PinChat.Provider>
   );
 }
@@ -243,21 +244,6 @@ function ContextRing({ run, working }: { run: Run; working: boolean }) {
   const [open, setOpen] = useState(false), panel = useRef<HTMLDivElement>(null);
   useEffect(() => { if (!open) return; const away = (event: PointerEvent) => { if (!panel.current?.contains(event.target as Node) && !(event.target as Element).closest?.('.ring.ctx')) setOpen(false); }; document.addEventListener('pointerdown', away); return () => document.removeEventListener('pointerdown', away); }, [open]);
   return <><button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={`ring ctx ${share > 0.85 ? 'full' : share > 0.6 ? 'mid' : ''} ${working ? 'busy' : ''}`} title={title} aria-label={title}><svg viewBox="0 0 18 18" width="18" height="18"><circle cx="9" cy="9" r="7" className="ring-bg" /><circle cx="9" cy="9" r="7" className="ring-fill" strokeDasharray={`${(share * round).toFixed(2)} ${round.toFixed(2)}`} transform="rotate(-90 9 9)" /></svg>{used ? <span className="ring-pct">{kilo(used)}</span> : null}</button>{open ? <div className="ctx-panel" id="ctx-panel" ref={panel}><ContextDetail run={run} /></div> : null}</>;
-}
-
-function ConfirmDialog({ confirm, close }: { confirm: NonNullable<Confirm>; close: () => void }) {
-  const say = useUi(state => state.say);
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { dialog.current?.showModal(); }, []);
-  return (
-    <dialog ref={dialog} className="confirm" onClose={close}>
-      <p>{confirm.text}</p>
-      <div className="actions">
-        <button type="button" className="btn" onClick={close}>{t('Cancel')}</button>
-        <button type="button" className="btn primary" autoFocus onClick={() => { close(); void confirm.run().catch(error => say((error as Error).message, true)); }}>{confirm.ok}</button>
-      </div>
-    </dialog>
-  );
 }
 
 // No main chat yet: say what Rex Agent does and let the first message start it.

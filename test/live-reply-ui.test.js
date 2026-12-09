@@ -75,3 +75,48 @@ test('a reply streams into the open chat after a refused first stream, and chats
     try { rmSync(dir, { recursive: true, force: true }); } catch { }
   }
 });
+
+test('Clear conversation asks in a small dialog, Escape cancels, and clearing leaves the side panel open', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'rex-clear-ui-'));
+  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory'); mkdirSync(process.env.REX_DESK_MEMORY);
+  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: () => ({ async start() {}, async interrupt() {}, close() {} }) });
+  const store = app.desk.store, at = new Date().toISOString(), shots = process.env.L550_SHOTS;
+  store.saveConfig({ ...store.publicConfig(), tourDismissed: true });
+  store.put('specialist', 'a1', { id: 'a1', name: 'Ann', projectSlug: 'demo', runId: 'run-a1' });
+  store.put('run', 'run-a1', { id: 'run-a1', specialistId: 'a1', role: 'specialist', title: 'Ann', provider: 'claude', state: 'finished', sessionId: 's1', createdAt: at, taskIds: [] });
+  for (let i = 1; i <= 6; i++) { store.event('run-a1', 'human-message', { text: `Question ${i}.` }, true); store.event('run-a1', 'agent-text', { text: `Answer ${i}.` }, true); }
+  let browser;
+  try {
+    browser = await chromium.launch();
+    for (const device of [{ viewport: { width: 1280, height: 800 } }, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]) {
+      const width = device.viewport.width;
+      const page = await (await browser.newContext({ ...device, serviceWorkers: 'block' })).newPage();
+      const errors = [], fresh = []; page.on('pageerror', error => errors.push(error.message));
+      page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/api/runs/run-a1/fresh')) fresh.push(1); });
+      await page.goto(`http://127.0.0.1:${app.server.address().port}/#/chat/run-a1`);
+      await page.waitForFunction(() => /Answer 6\.|Show earlier messages/.test(document.querySelector('#feed-inner')?.textContent || ''), null, { timeout: 30000 });
+      if (width < 700) await page.click('.pane-toggle[data-pane="side"]').catch(() => {});
+      await page.waitForSelector('#side.on', { timeout: 10000 });
+      const ask = async () => { await page.fill('#draft', '/clear'); await page.press('#draft', 'Enter'); await page.waitForSelector('.confirm-back .dialog.confirm', { timeout: 10000 }); };
+      await ask();
+      assert.equal((await page.textContent('.confirm-back .confirm-text')).trim(), 'Clear conversation?', `${width}: short title`);
+      if (shots) await page.screenshot({ path: path.join(shots, `after-clear-dialog-${width}.png`) });
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('.confirm-back', { state: 'detached', timeout: 5000 });
+      assert.equal(fresh.length, 0, `${width}: Escape cancels`);
+      await ask();
+      await page.click('.confirm-back [data-confirm="yes"]');
+      await page.waitForFunction(() => document.body.textContent.includes('Your next message starts a fresh session'), null, { timeout: 10000 });
+      await page.waitForTimeout(600);
+      assert.equal(fresh.length, 1, `${width}: Clear clears once`);
+      assert.ok(await page.isVisible('#side.on'), `${width}: the side panel stays open`);
+      if (shots) await page.screenshot({ path: path.join(shots, `after-cleared-${width}.png`) });
+      assert.deepEqual(errors, []);
+      await page.context().close();
+    }
+  } finally {
+    await browser?.close(); await app.close?.();
+    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
+    try { rmSync(dir, { recursive: true, force: true }); } catch { }
+  }
+});

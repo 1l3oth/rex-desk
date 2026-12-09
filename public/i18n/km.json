@@ -425,7 +425,6 @@
  "Claude Code windows": "បង្អួច Claude Code",
  "Claude Code you opened yourself, in Orca, a terminal or an editor. Rex Desk never ends these by itself. Ending one closes that conversation; anything it was doing stops.": "Claude Code ដែលអ្នកបានបើកដោយខ្លួនឯង ក្នុង Orca, terminal ឬកម្មវិធីកែសម្រួល។ Rex Desk មិនដែលបញ្ចប់ទាំងនេះដោយខ្លួនឯងទេ។ ការបញ្ចប់មួយនឹងបិទការសន្ទនានោះ ហើយអ្វីដែលវាកំពុងធ្វើនឹងឈប់។",
  "Clear": "ថ្លា",
- "Clear this conversation? The agent starts fresh with your next message and reads a summary of what was said. The messages stay on screen.": "សម្អាតការសន្ទនានេះឬ? ភ្នាក់ងារចាប់ផ្ដើមថ្មីជាមួយសារបន្ទាប់របស់អ្នក ហើយអានសេចក្ដីសង្ខេបនៃអ្វីដែលបាននិយាយ។ សារនៅតែបង្ហាញលើអេក្រង់។",
  "Cleared. Your next message starts a fresh session.": "បានសម្អាត។ សារបន្ទាប់របស់អ្នកចាប់ផ្ដើមវគ្គថ្មី។",
  "Cloning…": "កំពុង clone…",
  "Close": "បិទ",
@@ -3192,5 +3191,7 @@
  "Start a fresh chat with a handoff": "ចាប់ផ្ដើមការជជែកថ្មីជាមួយការប្រគល់ការងារ",
  "Start fresh": "ចាប់ផ្ដើមថ្មី",
  "Every chat is already open.": "ការជជែកទាំងអស់បានបើករួចហើយ។",
- "QR code for the ntfy topic": "កូដ QR សម្រាប់ប្រធានបទ ntfy"
+ "QR code for the ntfy topic": "កូដ QR សម្រាប់ប្រធានបទ ntfy",
+ "Clear conversation?": "សម្អាតការសន្ទនា?",
+ "The agent starts fresh and keeps a summary. Messages stay on screen.": "ភ្នាក់ងារចាប់ផ្តើមថ្មី ហើយរក្សាសេចក្តីសង្ខេប។ សារនៅលើអេក្រង់ដដែល។"
 }
