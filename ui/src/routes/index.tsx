@@ -1,6 +1,13 @@
 import { createFileRoute, redirect } from '@tanstack/react-router';
+import { lastChat } from '../lib/last-chat';
+import { stateQuery } from '../lib/query';
 
-// The classic app opens on the main chat (Rex Agent); there is no separate desk page.
+// The desk address with no page in it opens the chat that was open last, or the main chat (Rex Agent).
 export const Route = createFileRoute('/')({
-  beforeLoad: () => { throw redirect({ to: '/chat' }); },
+  beforeLoad: async ({ context }) => {
+    const snap = await context.queryClient.ensureQueryData(stateQuery).catch(() => null), last = lastChat(snap);
+    if (last?.runId) throw redirect({ to: '/chat/$runId', params: { runId: last.runId }, replace: true });
+    if (last?.roomId) throw redirect({ to: '/room/$roomId', params: { roomId: last.roomId }, replace: true });
+    throw redirect({ to: '/chat', replace: true });
+  },
 });

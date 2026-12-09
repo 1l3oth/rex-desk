@@ -155,6 +155,8 @@ async function body(request, limit = 2 * 1024 * 1024) {
 const historyLimit = (url, fallback = 500) => Math.min(20000, Math.max(1, Number(url.searchParams.get('limit')) || fallback));
 // Stream through one open handle capped at the size read there, so a file that grows or is swapped never sends more than checked (413 over max).
 // verify(fd) checks the opened file itself (peer files), so a link swapped after a path check sends nothing.
+// The file window asks with ?v=<modified time>; a changed file gets a new address, so the same version opens again from the browser's cache.
+const rawCache = (url, file) => { try { return url.searchParams.get('v') === String(statSync(file).mtimeMs) ? 'private, max-age=86400, immutable' : 'no-store'; } catch { return 'no-store'; } };
 export function serveFile(request, response, file, { sandbox = false, download = false, cache = 'no-store', frame = false, type: forced = '', max = Infinity, verify = null } = {}) {
   let fd; try { fd = openSync(file, 'r'); } catch (error) { if (error.code === 'EISDIR') return json(response, 404, { error: 'That is a folder, not a file.' }); throw error; }
   let stat; try { stat = fstatSync(fd); } catch (error) { closeSync(fd); throw error; }
@@ -1272,7 +1274,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (!existsSync(file) || statSync(file).isDirectory()) return json(response, 404, { error: 'No such file.' });
         // HTML runs in a sandbox with no origin; SVG can carry script, so it gets the strict one; everything else may sit in a frame.
         const ext = path.extname(file).toLowerCase(), textual = !['image', 'video', 'audio', 'pdf'].includes(kind);
-        return serveFile(request, response, file, { sandbox: kind === 'html' ? 'scripts' : ext === '.svg' ? true : false, frame: !['html'].includes(kind) && ext !== '.svg', download: url.searchParams.has('download'), type: kind === 'html' ? '' : textual ? 'text/plain; charset=utf-8' : mimeOf(file) || '' });
+        return serveFile(request, response, file, { sandbox: kind === 'html' ? 'scripts' : ext === '.svg' ? true : false, frame: !['html'].includes(kind) && ext !== '.svg', download: url.searchParams.has('download'), type: kind === 'html' ? '' : textual ? 'text/plain; charset=utf-8' : mimeOf(file) || '', cache: rawCache(url, file) });
       }
       if (url.pathname === '/api/files/sheet' && request.method === 'GET') return json(response, 200, await desk.files.sheet(url.searchParams.get('path') || ''));
       if (url.pathname === '/api/files/doc' && request.method === 'GET') { const html = await desk.files.doc(url.searchParams.get('path') || ''); response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:;" }); response.end(html); return; }

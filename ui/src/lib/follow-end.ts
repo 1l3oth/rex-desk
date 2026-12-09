@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { chatPath, placeAtLoad, rememberPlace } from './last-chat';
 
 // Keeps a chat feed at its newest message while the person is at the end.
 // Only the person (wheel, touch, keys, the scrollbar) leaves the end. The browser also moves the feed up by itself: it keeps
 // the rows in view when the oldest rows leave the loaded window of a long chat, and it clamps when the feed gets shorter.
 // Reading those moves as "scrolled up" stopped following, so long chats opened and stayed above the newest message.
 const KEYS = new Set(['ArrowUp', 'PageUp', 'Home', 'ArrowDown', 'PageDown', 'End', ' ']);
-export function useFollowEnd(scroller: RefObject<HTMLDivElement | null>, ready: boolean, onEnd?: (end: boolean) => void) {
+export function useFollowEnd(scroller: RefObject<HTMLDivElement | null>, ready: boolean, onEnd?: (end: boolean) => void, remember = false) {
   const stick = useRef(true), mark = useRef(0), touched = useRef(0), held = useRef(false);
   const pin = (box: HTMLElement, on: boolean) => { stick.current = on; box.style.overflowAnchor = on ? 'none' : ''; };
   const jump = (box: HTMLElement) => { box.scrollTop = box.scrollHeight; mark.current = box.scrollTop; };
@@ -28,8 +29,13 @@ export function useFollowEnd(scroller: RefObject<HTMLDivElement | null>, ready: 
       box.removeEventListener('pointerdown', down); window.removeEventListener('pointerup', up); window.removeEventListener('keydown', key);
     };
   }, []);
-  // The first messages arrive: open at the newest, every time.
-  useLayoutEffect(() => { const box = scroller.current; if (!ready || !box) return; pin(box, true); jump(box); onEnd?.(true); }, [ready]);
+  // The first messages arrive: open at the newest, except the chat a reload brings back, which goes back to where it was read.
+  useLayoutEffect(() => {
+    const box = scroller.current; if (!ready || !box) return;
+    const back = remember ? placeAtLoad(chatPath()) : 0;
+    if (back > 80) { pin(box, false); box.scrollTop = Math.max(0, box.scrollHeight - box.clientHeight - back); mark.current = box.scrollTop; onEnd?.(false); return; }
+    pin(box, true); jump(box); onEnd?.(true);
+  }, [ready]);
   const onScroll = () => {
     const box = scroller.current; if (!box) return;
     const end = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
@@ -37,6 +43,7 @@ export function useFollowEnd(scroller: RefObject<HTMLDivElement | null>, ready: 
     if (end) pin(box, true);
     else if (box.scrollTop < mark.current - 2) { if (person) pin(box, false); else if (stick.current) jump(box); }
     mark.current = box.scrollTop;
+    if (remember) rememberPlace(chatPath(), stick.current ? 0 : box.scrollHeight - box.scrollTop - box.clientHeight);
     onEnd?.(stick.current);
   };
   const toEnd = () => { const box = scroller.current; if (!box) return; pin(box, true); onEnd?.(true); mark.current = box.scrollTop; box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); };

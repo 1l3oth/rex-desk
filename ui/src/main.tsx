@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createHashHistory, createRouter } from '@tanstack/react-router';
 import { listenForChanges, queryClient } from './lib/query';
+import { rememberChat } from './lib/last-chat';
 import { routeTree } from './routeTree.gen';
 import { AppErrorBoundary, PageSkeleton } from './components/views';
 import { loadAgent, loadMarket, loadSettings, nav } from './classic/open';
@@ -42,6 +43,7 @@ declare module '@tanstack/react-router' {
 }
 
 if (location.pathname !== '/files' && !location.hash.startsWith('#/signin')) listenForChanges(queryClient);
+router.subscribe('onResolved', ({ toLocation }) => rememberChat(toLocation.pathname));
 
 // Once the desk shows, the pages that were left out of the start file load quietly in the background, so moving to them stays instant.
 const warm = () => { void loadSettings(); void loadAgent(); void loadMarket(); void import('./components/tasks/pages'); void router.preloadRoute({ to: '/$section', params: { section: 'tasks' } }).catch(() => {}); };

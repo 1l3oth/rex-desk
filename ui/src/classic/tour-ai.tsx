@@ -23,10 +23,20 @@ export async function putConfig(next: any) {
   return config;
 }
 
+// One cache entry for Local AI, shared with the Local AI part of Settings, so one opening asks the desk once.
+export const localAiQuery = { queryKey: ['local-ai'], queryFn: () => api<any>('/local-ai').catch((error: Error) => ({ error: error.message })) };
+const localOf = (data: any) => data && !data.error ? data : null;
+// Draws the list at once from what the desk already loaded; loadTourAi then checks every sign-in behind it.
+export function seedTourAi(s: any) {
+  const accounts = queryClient.getQueryData(['agents-accounts']); if (!accounts || s.ai?.loaded) return false;
+  const local = queryClient.getQueryData(localAiQuery.queryKey);
+  s.accounts = accounts; s.ai = { loaded: true, local: localOf(local), localKnown: local !== undefined };
+  return true;
+}
 export async function loadTourAi(s: any, refreshStatus = true) {
-  const [accounts, local] = await Promise.all([api(`/agents${refreshStatus ? '?refresh=1' : ''}`).catch(() => null), api('/local-ai').catch(() => null)]);
+  const [accounts, local] = await Promise.all([api(`/agents${refreshStatus ? '?refresh=1' : ''}`).catch(() => null), queryClient.fetchQuery({ ...localAiQuery, staleTime: 0 }).catch(() => null)]);
   if (accounts) { s.accounts = accounts; queryClient.setQueryData(['agents-accounts'], accounts); }
-  s.ai = { loaded: true, local };
+  s.ai = { loaded: true, local: localOf(local), localKnown: true };
 }
 export function aiReady(s: any, id: string) {
   const list = s.accounts?.[id];
@@ -44,9 +54,10 @@ const AIS = [
   { id: 'local', name: t('Local AI'), needs: t('Free and private. Runs on this computer with Ollama, slower than the others.') },
 ] as { id: string; name: string; needs: string; best?: string; service?: string }[];
 
-type Status = { ready: boolean; text: string; busy?: boolean; failed?: boolean; missing?: boolean };
+type Status = { ready: boolean; text: string; busy?: boolean; failed?: boolean; missing?: boolean; checking?: boolean };
 function statusOf(s: any, ai: { id: string }): Status {
   if (ai.id === 'local') {
+    if (s.ai?.localKnown === false) return { ready: false, checking: true, text: t('Checking…') };
     const servers = s.ai?.local?.servers || [], ollama = servers.find((item: any) => item.id === 'ollama');
     const models = servers.filter((item: any) => item.running).flatMap((item: any) => item.models || []).filter((model: any) => model.tools).length;
     if (models) return { ready: true, text: models === 1 ? t`${models} model ready` : t`${models} models ready` };
@@ -107,7 +118,7 @@ export function AiList({ c }: { c: TourCtx }) {
   const row = (ai: typeof AIS[number]) => {
     const status = statusOf(s, ai), picked = ai.id === chosen && status.ready, waiting = s.aiWaiting === ai.id;
     const action = waiting ? <span className="tai-wait"><span className="dot working" />{t`Finish in the window that opened`}</span>
-      : ai.id === 'local' ? (status.busy ? <span className="tai-wait"><span className="dot working" />{t`Setting up`}</span> : status.ready ? <button type="button" className="btn small" onClick={() => c.openSettings('localai')}>{t`Manage`}</button> : <button type="button" className="btn small primary" onClick={setupLocal}>{status.failed ? t('Try again') : t('Set up')}</button>)
+      : ai.id === 'local' ? (status.checking ? null : status.busy ? <span className="tai-wait"><span className="dot working" />{t`Setting up`}</span> : status.ready ? <button type="button" className="btn small" onClick={() => c.openSettings('localai')}>{t`Manage`}</button> : <button type="button" className="btn small primary" onClick={setupLocal}>{status.failed ? t('Try again') : t('Set up')}</button>)
       : status.ready ? (picked ? null : <button type="button" className="btn small" onClick={() => use(ai.id)}>{t`Use this`}</button>)
       : <button type="button" className="btn small primary" onClick={() => login(ai.id)}>{status.missing ? t('Set up') : t('Sign in')}</button>;
     return (

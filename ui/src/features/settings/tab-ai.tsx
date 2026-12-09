@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { t } from '../../lib/i18n';
 import { askConfirm } from '../../../../public/confirm.js';
 import { aiName } from '../../../../public/ai-names.js';
-import { AiList, loadTourAi, type TourCtx } from '../../classic/tour-ai';
+import { AiList, loadTourAi, localAiQuery, seedTourAi, type TourCtx } from '../../classic/tour-ai';
 import { api, fire, toast, useSt } from './ctx';
 import { Field, Panel, Pick, Svg, Tip } from './bits';
 import { Skeleton } from './tab-projects';
@@ -26,7 +26,7 @@ const withCode = (template: string, url: string) => { const [before, after = '']
 
 function useLocalAi() {
   const client = useQueryClient();
-  const query = useQuery({ queryKey: ['local-ai'], queryFn: () => api<any>('/local-ai').catch(error => ({ error: error.message })), refetchInterval: q => ((q.state.data as any)?.pulls || []).some((item: any) => item.state === 'downloading') ? 2000 : false });
+  const query = useQuery({ ...localAiQuery, refetchInterval: q => ((q.state.data as any)?.pulls || []).some((item: any) => item.state === 'downloading') ? 2000 : false });
   const [hf, setHf] = useState<any>({});
   const [adding, setAdding] = useState<any>(null);
   const nameRef = useRef<HTMLInputElement>(null), hfRef = useRef<HTMLInputElement>(null), addRef = useRef<HTMLDivElement>(null);
@@ -88,7 +88,7 @@ function useAiList() {
   const s = useRef<any>({}).current;
   const [, draw] = useReducer((n: number) => n + 1, 0);
   const alive = useRef(true);
-  useEffect(() => { alive.current = true; void loadTourAi(s).then(() => alive.current && draw()); return () => { alive.current = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { alive.current = true; if (seedTourAi(s)) draw(); void loadTourAi(s).then(() => alive.current && draw()); return () => { alive.current = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const c: TourCtx = {
     s, draw, alive: () => alive.current, say: toast,
     run: work => { void work().catch((error: Error) => toast(error.message, true)).finally(() => alive.current && draw()); },

@@ -100,7 +100,7 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
 
   // The feed follows the newest message while you are at the end.
   const scroller = useRef<HTMLDivElement>(null);
-  const { onScroll } = useFollowEnd(scroller, messages.length > 0);
+  const { onScroll } = useFollowEnd(scroller, messages.length > 0, undefined, true);
 
   let previous: AnyMessage = null;
   const quote = (message: AnyMessage) => {

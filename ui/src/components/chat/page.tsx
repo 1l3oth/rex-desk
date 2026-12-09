@@ -143,7 +143,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
   const scroller = useRef<HTMLDivElement>(null), content = useRef<HTMLDivElement>(null);
   const [atEnd, setAtEnd] = useState(true);
   const loading = !messages.data && messages.isPending;
-  const { onScroll, toEnd } = useFollowEnd(scroller, !loading, setAtEnd);
+  const { onScroll, toEnd } = useFollowEnd(scroller, !loading, setAtEnd, true);
 
   const where = agent?.device || t('the other computer');
   // As the classic: the box names the AI (Claude Code, Codex...), not the agent.

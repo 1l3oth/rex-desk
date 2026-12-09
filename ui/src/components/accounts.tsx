@@ -19,6 +19,7 @@ type Snap = Snapshot & { usage?: Usage[]; config?: { provider?: string; models?:
 const toast = (text: string, bad = false) => useUi.getState().say(text, bad);
 const refresh = () => queryClient.refetchQueries({ queryKey: ['state'] });
 const snap = () => queryClient.getQueryData<Snap>(['state']);
+export const ACCOUNTS = ['agents-accounts'];
 const aiKey = (value?: string) => ['codex', 'gemini', 'openrouter'].includes(value || '') ? value! : 'claude';
 const NAMES = (): Record<string, [string, string, string]> => ({ claude: [t('Claude'), t('Claude Code'), t('Claude')], codex: [t('Codex'), t('Codex'), 'ChatGPT'], gemini: [t('Gemini'), t('Gemini'), t('Google')], openrouter: [t('OpenRouter'), t('OpenRouter'), 'OpenRouter'] });
 const LIMITS = (): [string, string][] => [['five_hour', '5 hours'], ['seven_day', t('Week')], ['seven_day_opus', t('Week, Opus')], ['seven_day_sonnet', t('Week, Sonnet')]];
@@ -39,12 +40,13 @@ function UsageBars({ provider, profile }: { provider: string; profile?: string }
 }
 
 function Dialog({ close }: { close: () => void }) {
-  const [accounts, setAccounts] = useState<Accounts | null>(null), [auto, setAuto] = useState(true), [, redraw] = useState(0);
+  // The list the desk loaded at start shows at once; the sign-in check of every account (one command line run each, seconds) follows behind.
+  const [accounts, setAccounts] = useState<Accounts | null>(() => queryClient.getQueryData<Accounts>(ACCOUNTS) || null), [auto, setAuto] = useState(true), [, redraw] = useState(0);
   const [picked, setPicked] = useState(''), [msg, setMsg] = useState<{ text: string; bad: boolean } | null>(null), [adding, setAdding] = useState(false), [waiting, setWaiting] = useState(false);
   const [checking, setChecking] = useState(false), [orKey, setOrKey] = useState(''), [orBusy, setOrBusy] = useState(false), [newName, setNewName] = useState('');
   const open = useRef(true);
-  const load = async (fresh = false) => { try { const found = await api<Accounts>(`/agents${fresh ? '?refresh=1' : ''}`); if (open.current) setAccounts(found); const on = (await api<{ on: boolean }>('/accounts/auto')).on; if (open.current) setAuto(on); return found; } catch { return null; } };
-  useEffect(() => { void load(true); return () => { open.current = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const load = async (fresh = false) => { try { const found = await api<Accounts>(`/agents${fresh ? '?refresh=1' : ''}`); queryClient.setQueryData(ACCOUNTS, found); if (open.current) setAccounts(found); const on = (await api<{ on: boolean }>('/accounts/auto')).on; if (open.current) setAuto(on); return found; } catch { return null; } };
+  useEffect(() => { setChecking(true); void load(true).finally(() => { if (open.current) setChecking(false); }); return () => { open.current = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !document.querySelector('.pop, .confirm-back, dialog[open]')) { event.stopPropagation(); close(); } };
     document.addEventListener('keydown', key, true);

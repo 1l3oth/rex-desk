@@ -10,7 +10,7 @@ import { SOCIAL } from '../../../public/social-icons.js';
 import { useSnapshot } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { FirstRun, firstRunResume } from './firstrun';
-import { TourAi, loadTourAi, putConfig, snapConfig, type TourCtx } from './tour-ai';
+import { TourAi, loadTourAi, putConfig, seedTourAi, snapConfig, type TourCtx } from './tour-ai';
 
 // The classic setup tour, survey and folders list (public/chat-tour.js), same markup and classes.
 type Open = '' | 'first' | 'tour';
@@ -137,7 +137,7 @@ function Tour({ firstRun }: { firstRun: boolean }) {
     }
     if (step === 'about') void api(...(answered(s.survey) ? ['/survey', { method: 'POST', data: s.survey }] : ['/survey/skip', { method: 'POST', data: {} }]) as [string, any]).catch(() => {});
     if (step === 'done') { await finish(); return; }
-    s.step += 1; c.draw();
+    s.step += 1; if (['ai', 'connect'].includes(STEPS[s.step])) seedTourAi(s); c.draw();
     if (['ai', 'connect'].includes(STEPS[s.step])) void loadTourAi(s).then(() => { if (['ai', 'connect'].includes(STEPS[s.step])) c.draw(); });
   });
   const browse = () => c.run(async () => { const picked: any = await api('/repositories/pick', { method: 'POST', data: {} }).catch(() => null); if (picked?.path && repoBox.current) repoBox.current.value = picked.path; });

@@ -64,12 +64,12 @@ test('a reply streams into the open chat after a refused first stream, and chats
     await page.waitForTimeout(800);
     assert.ok(await below() <= 2, `coming back opens at the newest message (${await below()}px below)`);
 
-    await page.evaluate(() => { document.getElementById('feed').scrollTop = 0; });
+    await page.evaluate(() => { const feed = document.getElementById('feed'); feed.dispatchEvent(new WheelEvent('wheel', { deltaY: -3000 })); feed.scrollTop = 0; });
     await page.waitForTimeout(300);
     await page.reload();
     await showing('chat-a', 'Answer 30 in chat-a');
     await page.waitForTimeout(1200);
-    assert.ok(await below() <= 2, `reopening the app opens at the newest message (${await below()}px below)`);
+    assert.ok(await below() > 200, `a reload goes back to the place being read, not the newest message (${await below()}px below)`);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close(); await app.close?.();
