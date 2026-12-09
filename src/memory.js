@@ -360,12 +360,13 @@ export class Memory {
     kind = playbookKind(kind);
     if (kind !== 'task' && this.playbookKind(name) !== 'code') throw new Error(`Only a code project has a ${PLAYBOOK_KIND_LABELS[kind].toLowerCase()} playbook.`);
     if (!Array.isArray(steps)) throw new Error('Give the steps as a list.');
+    const before = new Map(this.playbook(name, kind).steps.map(step => [step.id, step.signal]));
     const cleaned = steps.map(step => ({
       id: String(step?.id || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 32),
       name: String(step?.name || '').replace(/\s+/g, ' ').trim().slice(0, 60),
       owner: String(step?.owner || 'agent').replace(/\s+/g, ' ').trim().slice(0, 60) || 'agent',
       doneWhen: redactText(String(step?.doneWhen || '')).replace(/\s+/g, ' ').trim().slice(0, 120),
-      signal: STEP_SIGNAL_SET.has(step?.signal) ? String(step.signal) : 'owner',
+      signal: STEP_SIGNAL_SET.has(step?.signal) ? String(step.signal) : before.get(String(step?.id || '').toLowerCase()) || 'owner',
     })).filter(step => step.name);
     if (cleaned.length < PLAYBOOK_LIMITS.min || cleaned.length > PLAYBOOK_LIMITS.max) throw new Error(`A playbook has ${PLAYBOOK_LIMITS.min} to ${PLAYBOOK_LIMITS.max} steps.`);
     const taken = new Set();

@@ -12,6 +12,7 @@ Find the job in the first table, open that file, and search for the name given. 
 | What happens during or after a turn | `src/coordinator.js` `execute` |
 | Handing a task to another agent, or its report back | `src/team.js` `delegate`, `turnEnded`, `finish`, `deliver` |
 | Playbook steps or their default text | `src/memory.js` `PLAYBOOK_TRACKS`; moves in `src/coordinator.js` `applyStepSignal` |
+| How a change is verified | `src/coordinator.js` `verify`: a command in Settings, else each check in a project's .ax/project.yaml (`src/verify-profile.js`), else the detected one; with none it is NOT TESTED, never passed |
 | Task fields, numbers, or lane order | `src/local-tasks.js`; checks in `src/task-order.js` `orderPlan` |
 | Clone limits, folders, or merge back | `src/shadow-clone.js` `ShadowClones` |
 | The message box | `ui/src/components/chat/composer.tsx` (drafts are kept per chat in the tab's session storage) |
@@ -128,6 +129,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/placement.js`: picks the repository and base branch of a task
 - `src/repositories.js`: finds, checks, and clones repositories
 - `src/project-detect.js`: install, test, and run commands of a project
+- `src/verify-profile.js`: build, lint, typecheck, and test commands from a project's .ax/project.yaml
 - `src/project-logo.js`: project logo as agent picture
 - `src/setup-prompt.js`: setup text for another AI
 - `src/flow-runtime.js`: Flow and Morningmate presets

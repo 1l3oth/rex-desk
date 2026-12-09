@@ -2164,24 +2164,35 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
   async verify(runId, { command: proposed = '' } = {}) {
     const run = this.run(runId), saved = this.store.config().repositories.find(item => item.id === run.repositoryId);
     const repository = effectiveRepository(saved);
-    let chosen = repository?.testCommand || '', source = saved?.testCommand ? 'settings' : chosen ? 'detected' : '';
+    const listed = saved?.testCommand ? [] : repository?.detected?.checks || [];
+    let chosen = repository?.testCommand || '', source = saved?.testCommand ? 'settings' : listed.length ? 'project.yaml' : chosen ? 'detected' : '';
     if (!chosen && !String(proposed).trim()) {
-      const verification = { passed: true, exitCode: 0, command: '', source: 'none', noTests: true, fingerprint: await fingerprint(run.worktree), filesChangedDuringTest: false, at: now() };
+      const verification = { passed: false, result: 'NOT TESTED', exitCode: null, command: '', source: 'none', noTests: true, checks: [], fingerprint: await fingerprint(run.worktree), filesChangedDuringTest: false, at: now() };
       this.patchRun(runId, { verification }); this.store.event(runId, 'verification-result', verification, true);
-      return { ...verification, note: 'This project has no test command, so there was nothing to run. Commit and publish as usual.' };
+      return { ...verification, note: 'NOT TESTED: this project has no test command, so nothing ran and nothing counts as passed. If it has tests, call desk_verify with command set to the command that runs them. Otherwise say NOT TESTED in your report, and move the step with desk_step only once the person agrees to go on without tests.' };
     }
     if (!chosen) chosen = await this.approveTestCommand(runId, saved, String(proposed).trim()), source = 'approved';
+    const list = listed.length ? listed : [{ name: 'test', command: chosen }], checks = [];
     const before = await fingerprint(run.worktree);
-    const command = chosen.replaceAll('{port}', String(run.port));
-    this.store.event(runId, 'verification-started', { command }, true);
-    const result = await shellCommand(command, { cwd: run.worktree, env: { PORT: String(run.port), REX_BASE_COMMIT: run.baseCommit || '' }, signal: this.live.get(runId)?.controller.signal,
-      onData: text => this.store.event(runId, 'test-output', { text }) }).done;
-    const after = await fingerprint(run.worktree);
-    const verification = { passed: result.exitCode === 0 && before === after && !result.timedOut && !result.aborted,
-      exitCode: result.exitCode, command, source, fingerprint: after, filesChangedDuringTest: before !== after, at: now() };
-    const file = path.join(this.evidence.directory(runId), `tests-${Date.now()}.txt`);
-    writeFileSync(file, `${JSON.stringify(verification, null, 2)}\n\n${result.output}`);
-    this.evidence.attach(runId, file, verification.passed ? 'Passing test output' : 'Failing test output', 'text/plain');
+    let failed = null, exitCode = 0;
+    for (const check of list) {
+      const command = check.command.replaceAll('{port}', String(run.port));
+      if (failed) { checks.push({ name: check.name, command, result: 'NOT TESTED', exitCode: null }); continue; }
+      this.store.event(runId, 'verification-started', { command, check: check.name }, true);
+      const result = await shellCommand(command, { cwd: run.worktree, env: { PORT: String(run.port), REX_BASE_COMMIT: run.baseCommit || '' }, signal: this.live.get(runId)?.controller.signal,
+        onData: text => this.store.event(runId, 'test-output', { text }) }).done;
+      const ok = result.exitCode === 0 && !result.timedOut && !result.aborted;
+      const entry = { name: check.name, command, result: ok ? 'PASS' : 'FAIL', exitCode: result.exitCode, ...(result.timedOut ? { timedOut: true } : {}), ...(result.aborted ? { aborted: true } : {}) };
+      checks.push(entry); exitCode = result.exitCode;
+      const what = listed.length ? check.name : 'test';
+      const file = path.join(this.evidence.directory(runId), listed.length ? `tests-${check.name}-${Date.now()}.txt` : `tests-${Date.now()}.txt`);
+      writeFileSync(file, `${JSON.stringify({ ...entry, source, at: now() }, null, 2)}\n\n${result.output}`);
+      this.evidence.attach(runId, file, `${ok ? 'Passing' : 'Failing'} ${what} output`, 'text/plain');
+      if (!ok) failed = entry;
+    }
+    const after = await fingerprint(run.worktree), passed = !failed && before === after;
+    const verification = { passed, result: passed ? 'PASS' : 'FAIL', exitCode, command: checks.map(check => check.command).join(' && '), source, checks,
+      fingerprint: after, filesChangedDuringTest: before !== after, at: now() };
     this.patchRun(runId, { verification }); this.store.event(runId, 'verification-result', verification, true);
     if (verification.passed) this.applyStepSignal(runId, 'tests', { who: 'tests' });
     return verification;

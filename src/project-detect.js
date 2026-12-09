@@ -2,6 +2,7 @@ import path from 'node:path';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { defaultProfiles, seedProduct } from './flow-runtime.js';
 import { detectElectron } from './electron-runtime.js';
+import { axChecks } from './verify-profile.js';
 
 const rexScript = name => path.resolve(import.meta.dirname, '..', 'scripts', name);
 
@@ -40,9 +41,11 @@ export function detectProject(root) {
   return found;
 }
 function scan(root) {
-  const found ={ setupCommand: '', testCommand: '', devCommand: '', from: {}, flowRuntime: null, electronRuntime: null };
+  const found ={ setupCommand: '', testCommand: '', devCommand: '', checks: [], from: {}, flowRuntime: null, electronRuntime: null };
   if (!root || !existsSync(root)) return found;
   const set = (key, command, from) => { if (command && !found[key]) { found[key] = command; found.from[key] = from; } };
+  found.checks = axChecks(root);
+  set('testCommand', found.checks.map(check => check.command).join(' && '), '.ax/project.yaml commands, each run and recorded on its own');
   let manifest = null;
   try { manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')); } catch {}
   if (manifest) {
