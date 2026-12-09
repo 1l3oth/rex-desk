@@ -46,7 +46,9 @@ test('a reply streams into the open chat after a refused first stream, and chats
     await page.waitForTimeout(400);
     assert.ok(await below() <= 2, `follows the streaming reply (${await below()}px below)`);
 
-    await page.evaluate(() => { document.getElementById('feed').scrollTop = 0; });
+    // Scrolled up the way a person does (the wheel): the app no longer counts a scroll made by code as the person leaving the end.
+    const feed = await page.locator('#feed').boundingBox(); await page.mouse.move(feed.x + feed.width / 2, feed.y + feed.height / 2);
+    for (let step = 0; step < 6; step++) { await page.mouse.wheel(0, -400); await page.waitForTimeout(80); }
     await page.waitForTimeout(300);
     app.desk.store.emit('partial', { runId: 'chat-a', text: `${text} And more.` });
     await showing('chat-a', 'And more.');
