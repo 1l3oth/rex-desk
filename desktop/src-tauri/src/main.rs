@@ -620,7 +620,9 @@ fn main() {
             let again = MenuItem::with_id(app, "restart", "Restart Rex Desk server", true, None::<&str>)?;
             let solid = MenuItem::with_id(app, "solid", "Make the window solid", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Rex Desk window", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &solid, &again, &quit])?;
+            // The window quit leaves agents working in the background; this one stops them too, so nothing of Rex Desk keeps running.
+            let quit_all = MenuItem::with_id(app, "quit-all", "Quit Rex Desk and stop agents", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open, &solid, &again, &quit, &quit_all])?;
             let mut tray = TrayIconBuilder::with_id("rex-desk")
                 .tooltip("Rex Desk")
                 .menu(&menu)
@@ -633,7 +635,15 @@ fn main() {
                             thread::spawn(move || { let _ = restart(&runtime); });
                         }
                     }
-                    "quit" => app.exit(0),
+                    "quit" => {
+                        // A data folder move runs when the server starts: with one waiting, quitting stops the server so the next open moves the data.
+                        if let Ok(runtime) = runtime() { if runtime.data.join("move-pending.json").is_file() { stop_server(&runtime); } }
+                        app.exit(0)
+                    }
+                    "quit-all" => {
+                        if let Ok(runtime) = runtime() { stop_server(&runtime); }
+                        app.exit(0)
+                    }
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
