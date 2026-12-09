@@ -1,6 +1,6 @@
 import { FileCard, SignInCard, type CardItem } from './cards';
 import { useState } from 'react';
-import { api } from '../../lib/api';
+import { answerNow } from '../../lib/answer';
 import { t } from '../../lib/i18n';
 import type { Field, Interaction } from '../../lib/chat';
 import { markdown } from '../../lib/rich';
@@ -39,12 +39,8 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
       content[key] = field.type === 'boolean' ? value === 'true' : ['number', 'integer'].includes(field.type || '') ? Number(value) : value;
     }
     setSending(true);
-    try {
-      await api(`/interactions/${encodeURIComponent(item.id)}/answer`, { method: 'POST', data: { action: decision === 'always' ? 'accept' : decision, content: decision === 'always' ? { ...content, always: true } : content } });
-      say(decision === 'decline' ? t('Declined.') : t('Sent to the agent.'));
-      onDone();
-    } catch (error) { say((error as Error).message, true); }
-    finally { setSending(false); }
+    if (await answerNow(item, decision, content)) onDone();
+    setSending(false);
   }
 
   // The classic card (public/chat.js decisionCard): same markup and classes.

@@ -314,3 +314,29 @@ test('Needs you: deny, always allow, typed answers, skip, reviews, phones, sign-
   await press('Hello there', 'Open chat');
   await page.waitForURL(/r1/);
 });
+
+test('Needs you: an answer takes the card away at once, and a refused one puts it back with the reason', { skip }, async t => {
+  const state = desk({ interactions: [
+    { id: 'q1', runId: 'r1', kind: 'approval', state: 'pending', title: 'Run the tests?', createdAt: at(3), request: { command: 'npm test' } },
+    { id: 'q2', runId: 'r1', kind: 'approval', state: 'pending', title: 'Push the branch?', createdAt: at(2), request: { command: 'git push' } },
+  ] });
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const routes = {
+    'POST /interactions/q1/answer': async route => { await held; state.interactions[0].state = 'answered'; await route.fulfill({ json: { answered: true } }); },
+    'POST /interactions/q2/answer': route => route.fulfill({ status: 409, json: { error: 'This question is no longer waiting for an answer.' } }),
+  };
+  const { page, waitSent } = await open(t, { state, hash: '/inbox', routes });
+  const item = title => page.locator('.ny-item', { hasText: title });
+  await item('Run the tests?').click();
+  await page.locator('.ny-cmd', { hasText: 'npm test' }).waitFor({ timeout: 20000 });
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await waitSent('POST', /\/interactions\/q1\/answer$/);
+  await item('Run the tests?').waitFor({ state: 'detached', timeout: 500 });
+  release();
+  await item('Push the branch?').click();
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await page.getByText('This question is no longer waiting for an answer.').waitFor({ timeout: 5000 });
+  await item('Push the branch?').waitFor({ timeout: 2000 });
+  assert.equal(await item('Run the tests?').count(), 0);
+});

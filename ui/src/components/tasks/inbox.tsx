@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
+import { answerNow } from '../../lib/answer';
 import { t } from '../../lib/i18n';
 import { ago, answerShape, groupEntries, inboxEntries, type Entry, type Grouping } from '../../lib/inbox';
 import { useTaskUi } from '../../lib/task-store';
@@ -26,12 +27,10 @@ const markRead = (id: string) => api('/telegram/inbox/read', { method: 'POST', d
 const runTitle = (snap: Snapshot, runId = '') => { const run = (snap.runs || []).find(item => item.id === runId); const task = run?.taskId ? (snap.tasks || []).find(item => item.id === run.taskId) : null; return task?.titleEn || run?.title || (run as { branch?: string } | undefined)?.branch || t`Run ${String(runId).slice(0, 8)}`; };
 
 function useAnswer() {
-  const { refresh, say } = useDesk();
+  const { refresh } = useDesk();
   return async (item: Interaction, decision: string, content: Record<string, unknown> = {}) => {
-    const always = decision === 'always';
     (document.activeElement as HTMLElement | null)?.blur?.();
-    try { await api(`/interactions/${item.id}/answer`, { method: 'POST', data: { action: always ? 'accept' : decision, content: always ? { ...content, always: true } : content } }); say(decision === 'accept' || always ? t('Sent to the agent.') : t('Declined.')); await refresh(); }
-    catch (error) { say((error as Error).message, true); }
+    if (await answerNow(item, decision, content)) void refresh();
   };
 }
 
