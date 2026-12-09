@@ -4,9 +4,9 @@ import { VOICE_NOTE, uploadUrl } from '../../lib/chat';
 import { useUi } from '../../lib/ui-store';
 import { OptionPickers, type ChatOptions, type OptionRun } from './options';
 import { MicButton, endDictation, openVoiceSettings, useHoldToTalk, useLiveText, useVoiceHint } from './voice';
-import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
+import { useClassicOpen } from '../../classic/open';
 
 // A hint, not a card: it never hands off by itself (public/chat-composer.js handoffHintHtml).
 function HandoffHint({ run }: { run?: { id: string; handoffHint?: string } | null }) {
@@ -128,12 +128,13 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   }
 
   // The + menu of the classic box: attach, start a room, create an agent, scan for projects, voice settings.
-  const go = useNavigate();
+  // Each opens what it names: the new room box, the new agent steps, or Settings > Projects (the old pages are gone).
+  const open = useClassicOpen();
   const plusItems: Command[] = [
     { name: t('Attach a file or image'), hint: '', run: () => picker.current?.click() },
-    { name: t('Start a room'), hint: '', run: () => void go({ to: '/$section', params: { section: 'rooms' } }) },
-    { name: t('Create an agent'), hint: '', run: () => void go({ to: '/$section', params: { section: 'agents' } }) },
-    { name: t('Scan for projects'), hint: '', run: () => void go({ to: '/$section', params: { section: 'agents' } }) },
+    { name: t('Start a room'), hint: '', run: () => open('room-new') },
+    { name: t('Create an agent'), hint: '', run: () => open('agent-new') },
+    { name: t('Scan for projects'), hint: '', run: () => open('settings', 'projects') },
     { name: t('Voice engine and language'), hint: '', run: () => openVoiceSettings() },
   ];
   const menu = matches.length ? matches : tagged.length ? tagged : plusOpen ? plusItems : [];
