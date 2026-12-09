@@ -88,6 +88,8 @@
       cover.querySelector('button').onclick = () => { location.href = '/'; };
       return;
     }
+    // This device lost its network: the desk may be fine, so say that instead of "server stopped".
+    if (globalThis.navigator?.onLine === false) { misses = 0; showCover('offline', '<h2>' + L('No connection', 'គ្មានការតភ្ជាប់') + '</h2><p>' + L('This device is offline. Rex Desk reconnects by itself when the network is back.', 'ឧបករណ៍នេះគ្មានអ៊ីនធឺណិត។ Rex Desk នឹងតភ្ជាប់ឡើងវិញដោយខ្លួនឯង ពេលបណ្ដាញត្រឡប់មកវិញ។') + '</p><i class="boot-bar"></i>'); return; }
     if (++misses < 2 || cover?.dataset.kind === 'stopped') return;
     showCover('stopped', '<h2>' + L('Rex Desk server stopped', 'ម៉ាស៊ីនមេ Rex Desk បានឈប់') + '</h2><p>' + L('Reconnecting by itself when it is back. The desktop app restarts it for you.', 'នឹងតភ្ជាប់ឡើងវិញដោយខ្លួនឯងនៅពេលវាត្រឡប់មកវិញ។ កម្មវិធីលើកុំព្យូទ័រចាប់ផ្ដើមវាឡើងវិញឱ្យអ្នក។') + '</p><i class="boot-bar"></i>');
   }, 4000);

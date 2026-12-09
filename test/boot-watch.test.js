@@ -81,12 +81,12 @@ test('a script that fails after the countdown started pauses it, and nothing rel
   assert.equal(reloads.count, 1, 'reloads only after the retry has finished');
 });
 
-function watchOpenPage(answer) {
+function watchOpenPage(answer, navigator = { language: 'en' }) {
   const intervals = [], covers = [], asked = [], location = { origin: 'http://rex.test', href: 'http://rex.test/', reloads: 0, reload() { this.reloads++; } };
   const noop = () => {};
   const element = () => { const el = { dataset: {}, style: {}, html: '', button: { onclick: null } }; Object.defineProperty(el, 'innerHTML', { set(html) { el.html = html; }, get() { return el.html; } }); el.querySelector = () => el.button; return el; };
   const sandbox = {
-    localStorage: { getItem: () => null }, navigator: { language: 'en' }, location,
+    localStorage: { getItem: () => null }, navigator, location,
     sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
     fetch: async (url, options) => { asked.push(options); const reply = answer(); if (reply instanceof Error) throw reply; return reply; },
     document: { querySelector: () => null, createElement: () => element(), head: { append: noop }, body: { append: el => covers.push(el) } },
@@ -126,6 +126,18 @@ test('a server that does not answer still shows "server stopped", after two miss
   await page.tick();
   assert.match(page.covers[0].innerHTML, /server stopped/);
   reply = { ok: true, status: 200, type: 'basic' };
+  await page.tick();
+  assert.equal(page.location.reloads, 1);
+});
+
+test('a device that lost its network says so at once, not "server stopped", and reloads when the desk answers again', async () => {
+  const navigator = { language: 'en', onLine: false };
+  let reply = new TypeError('Failed to fetch');
+  const page = watchOpenPage(() => reply, navigator);
+  await page.tick();
+  assert.match(page.covers[0].innerHTML, /No connection/);
+  assert.doesNotMatch(page.covers[0].innerHTML, /server stopped/);
+  navigator.onLine = true; reply = { ok: true, status: 200, type: 'basic' };
   await page.tick();
   assert.equal(page.location.reloads, 1);
 });
