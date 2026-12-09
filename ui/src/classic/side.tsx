@@ -159,6 +159,11 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
   const { tab: saved, part: savedPart } = useSideTab();
   const accounts = useQuery({ queryKey: ['agents-accounts'], queryFn: () => api<any>('/agents'), staleTime: 60_000 });
   useSideClicks(box, { run, events });
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && matchMedia('(max-width: 760px)').matches && !document.querySelector('dialog[open], .dialog-back')) close(); };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, [close]);
 
   const trees = chatWorktrees(snap, { runId: run.id, agentId: agent.id });
   const subs = subagentsFromEvents(events, { runId: run.id });

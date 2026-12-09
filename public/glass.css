@@ -83,7 +83,7 @@ select option,select optgroup{background:var(--solid);color:var(--ink)}
   .stage>.side.on{transition:transform .32s cubic-bezier(.22,1,.36,1),opacity .22s ease,margin-right .32s cubic-bezier(.22,1,.36,1);will-change:transform}
   html.side-off .stage>.side.on{transform:translateX(calc(100% + 14px));opacity:0;pointer-events:none;margin-right:calc(-1*var(--side-w,360px) - 10px)}
 }
-@media (max-width:760px){.pane-toggle{display:none!important}}
+@media (max-width:760px){.pane-toggle{display:none!important}html.side-off .stage>.side.on{display:none}}
 .pane-toggle{display:grid;place-items:center;flex:none;width:32px;height:32px;border:1px solid transparent;border-radius:9px;background:none;color:var(--muted);transition:background .15s,color .15s,border-color .15s}
 .pane-toggle:hover{background:var(--raised);color:var(--ink);border-color:var(--line)}
 .pane-toggle[aria-pressed=true]{color:var(--accent)}

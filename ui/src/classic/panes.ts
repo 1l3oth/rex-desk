@@ -6,12 +6,14 @@ import { create } from 'zustand';
 const read = (key: string) => { try { return localStorage.getItem(key) || ''; } catch { return ''; } };
 const save = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
 type Pane = 'rail' | 'side';
+const phone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 760px)').matches;
 const apply = (pane: Pane, off: boolean) => document.documentElement.classList.toggle(`${pane}-off`, off);
 
 export const usePanes = create<{ rail: boolean; side: boolean; toggle: (pane: Pane) => void }>(set => ({
   rail: read('rex-rail-off') !== '1',
-  side: read('rex-side-off') !== '1',
-  toggle: pane => set(state => { const on = !state[pane]; apply(pane, !on); save(`rex-${pane}-off`, on ? '' : '1'); return { [pane]: on } as Pick<typeof state, Pane>; }),
+  // On a phone the side panel is a sheet over the chat: it starts closed and its open state is not kept.
+  side: !phone() && read('rex-side-off') !== '1',
+  toggle: pane => set(state => { const on = !state[pane]; apply(pane, !on); if (!(pane === 'side' && phone())) save(`rex-${pane}-off`, on ? '' : '1'); return { [pane]: on } as Pick<typeof state, Pane>; }),
 }));
 
 // The glass level the classic look keeps (Settings, Transparency); 72 when never set.
