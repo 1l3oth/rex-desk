@@ -50,7 +50,7 @@ export function Pick({ id, name, label, value, items, placeholder = t('Choose…
   const [chosen, setChosen] = useState(value), field = useRef<HTMLInputElement>(null);
   useEffect(() => setChosen(value), [value]);
   const change = (next: string) => { setChosen(next); const box = field.current; if (!box) return; box.value = next; box.dispatchEvent(new Event('change', { bubbles: true })); };
-  return <><Picker id={id} label={label || placeholder} value={chosen} items={items} placeholder={placeholder} compact={compact} onChange={change} /><input ref={field} type="hidden" id={id} name={name} defaultValue={value} /></>;
+  return <><Picker id={id} label={label || placeholder} value={chosen} items={items} placeholder={placeholder} compact={compact} field={false} onChange={change} /><input ref={field} type="hidden" id={id} name={name} value={chosen} readOnly /></>;
 }
 
 const isHead = (node: ReactElement) => {

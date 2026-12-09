@@ -9,8 +9,8 @@ export type PickItem = { value: string; label: string; hint?: string; meta?: str
 const CHEVRON = <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>;
 const CHECK = <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>;
 
-export function Picker({ label, value, items, onChange, placeholder, searchable = false, disabled = false, compact = false, id }: {
-  label: string; value: string; items: PickItem[]; onChange: (value: string) => void; placeholder?: string; searchable?: boolean; disabled?: boolean; compact?: boolean; up?: boolean; id?: string;
+export function Picker({ label, value, items, onChange, placeholder, searchable = false, disabled = false, compact = false, id, field = true }: {
+  label: string; value: string; items: PickItem[]; onChange: (value: string) => void; placeholder?: string; searchable?: boolean; disabled?: boolean; compact?: boolean; up?: boolean; id?: string; field?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -48,7 +48,7 @@ export function Picker({ label, value, items, onChange, placeholder, searchable 
   };
   return (
     <span className={`pick2 ${compact ? 'compact' : ''}`} data-pick={id} ref={box} onKeyDown={keys}>
-      {id ? <input type="hidden" id={id} value={value} readOnly /> : null}
+      {id && field ? <input type="hidden" id={id} value={value} readOnly /> : null}
       <button ref={button} type="button" className="pick2-btn" aria-haspopup="listbox" aria-expanded={open} aria-label={label || placeholder} disabled={disabled} onClick={() => show(!open)}>
         <span className={`pick2-label ${current ? '' : 'ph'}`}>{current ? current.label : placeholder ?? t('Choose…')}</span>{CHEVRON}
       </button>
