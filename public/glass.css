@@ -595,3 +595,5 @@ html.has-win-bar .fw:not(.big){max-height:calc(100vh - 60px)}
 .sec-tool:hover,.sec-tool.open{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}
 .sec-tool.on{color:var(--accent)}
 @media (min-width:761px){.sec-add{display:grid;place-items:center;width:22px;height:22px;margin-left:2px;padding:0 0 1px;border-radius:6px;background:var(--accent);color:var(--accent-ink,#fff);font-size:16px;font-weight:500}.sec-add:hover{background:color-mix(in srgb,var(--accent) 85%,#fff);color:var(--accent-ink,#fff)}}
+/* A meeting room head on a phone: the two room buttons stay short so the name and Info always fit. */
+@media (max-width:760px){.head-actions [data-action="room-end"],.head-actions [data-action^="away-"]{padding:0 10px;font-size:13px}.head-title{min-width:64px}}

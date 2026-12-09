@@ -117,8 +117,16 @@ export function SettingsDialog({ section: asked, onClose, open }: { section: str
     };
     const typed = (event: Event) => { if ((event.target as Element).matches?.('input:not([type=checkbox],[type=radio],[type=range]),textarea')) autoSave(event); };
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !document.body.classList.contains('driver-active') && !document.querySelector('.pop')) st.close(); };
-    back.addEventListener('input', typed); back.addEventListener('change', autoSave); back.addEventListener('keydown', key);
-    return () => { back.removeEventListener('input', typed); back.removeEventListener('change', autoSave); back.removeEventListener('keydown', key); };
+    // A number out of range is put right in the box when you leave it, so the box shows what is saved.
+    const fit = (event: Event) => {
+      const el = event.target as HTMLInputElement; if (!el.matches?.('input[type=number]')) return;
+      const min = el.min === '' ? -Infinity : Number(el.min), max = el.max === '' ? Infinity : Number(el.max), whole = !el.step || Number.isInteger(Number(el.step));
+      const typed = Number(el.value), fallback = Number.isFinite(min) ? min : null;
+      const value = el.value === '' || !Number.isFinite(typed) ? fallback : Math.min(max, Math.max(min, whole ? Math.round(typed) : typed));
+      if (value !== null && String(value) !== el.value) el.value = String(value);
+    };
+    back.addEventListener('input', typed); back.addEventListener('change', fit, true); back.addEventListener('change', autoSave); back.addEventListener('keydown', key);
+    return () => { back.removeEventListener('input', typed); back.removeEventListener('change', fit, true); back.removeEventListener('change', autoSave); back.removeEventListener('keydown', key); };
   }, [st, ready]);
   // Leaving by the Back button still saves what was just typed: a layout cleanup runs while the fields are still on the page.
   useLayoutEffect(() => () => { st.flush(); }, []); // eslint-disable-line react-hooks/exhaustive-deps

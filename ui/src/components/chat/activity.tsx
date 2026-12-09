@@ -94,7 +94,8 @@ export function Terminal({ entries, face, onClose }: { entries: TermEntry[]; fac
   const groups: { start: number; end: number; items: TermEntry[] }[] = [];
   for (const entry of entries) { const at = new Date(entry.at).getTime(), last = groups.at(-1); if (!last || at - last.end > 120000) groups.push({ start: at, end: at, items: [entry] }); else { last.items.push(entry); last.end = at; } }
   const failed = entries.filter(entry => entry.output?.failed).length, running = entries.filter(entry => !entry.output).length;
-  const visible = (entry: TermEntry) => (show === 'all' || stateOf(entry) === show) && (!words || `${saidOf(entry)} ${entry.input?.command || ''} ${linesOf(entry).join(' ')}`.toLowerCase().includes(words));
+  const find = words.trim().toLowerCase();
+  const visible = (entry: TermEntry) => (show === 'all' || stateOf(entry) === show) && (!find || `${saidOf(entry)} ${entry.input?.command || ''} ${linesOf(entry).join(' ')}`.toLowerCase().includes(find));
   return (
     <>
       {onClose ? <div className="side-head"><strong>{t`Terminal`}</strong><span className="muted">{entries.length === 1 ? t`${entries.length} command` : t`${entries.length} commands`}</span><span className="spacer" /><button type="button" className="btn small" onClick={onClose} aria-label={t`Close the terminal panel`}>{t`Close`}</button></div> : null}
@@ -104,7 +105,7 @@ export function Terminal({ entries, face, onClose }: { entries: TermEntry[]; fac
         <button type="button" className={show === 'bad' ? 'on' : ''} onClick={() => pick('bad')}>{t('Failed')}{failed ? <> <b className="bad">{failed}</b></> : null}</button>
         <label className="tl-find">
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <input type="search" placeholder={t`Search`} aria-label={t`Search commands and output`} value={words} onChange={event => { termFilter.words = event.target.value.trim().toLowerCase(); setWords(termFilter.words); }} />
+          <input type="search" placeholder={t`Search`} aria-label={t`Search commands and output`} value={words} onChange={event => { termFilter.words = event.target.value; setWords(termFilter.words); }} />
         </label>
       </div>
       <div className="side-body tl-list" id="side-body">

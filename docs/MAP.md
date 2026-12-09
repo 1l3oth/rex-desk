@@ -14,7 +14,8 @@ Find the job in the first table, open that file, and search for the name given. 
 | Playbook steps or their default text | `src/memory.js` `PLAYBOOK_TRACKS`; moves in `src/coordinator.js` `applyStepSignal` |
 | Task fields, numbers, or lane order | `src/local-tasks.js`; checks in `src/task-order.js` `orderPlan` |
 | Clone limits, folders, or merge back | `src/shadow-clone.js` `ShadowClones` |
-| The message box | `ui/src/components/chat/composer.tsx` |
+| The message box | `ui/src/components/chat/composer.tsx` (drafts are kept per chat in the tab's session storage) |
+| Live updates in open pages | `src/server.js` `notify` sends `change` on `/api/events` (with the chat's `runId` for a new message); `ui/src/lib/query.ts` `listenForChanges` refetches |
 | How a message looks | `ui/src/lib/markdown.ts` for text, `ui/src/components/chat/activity.tsx` for steps, `public/chat.css` for style |
 | A Settings page | `ui/src/features/settings/dialog.tsx` (frame, autosave) and one `tab-*.tsx` file per tab |
 | Needs you | `ui/src/components/tasks/inbox.tsx`; questions start in `src/coordinator.js` `ask`, `answer` |

@@ -28,8 +28,17 @@ export function avatarHtml(name: string, { agent = null as any, size = 'sm' } = 
   return src ? `<span class="av av-agent ${size}"><img src="${esc(src)}" alt=""></span>` : `<span class="av av${nameHash(name)} ${size}">${esc(initials(name))}</span>`;
 }
 
+// A room redraws on every desk change, so each message is sanitized once per text and set of names, not on every draw.
+const roomCache = new WeakMap<object, Map<string, string>>();
 export function roomMarkdown(text: string, options: { mentions: string[]; tasks: Record<string, string> }) {
-  return DOMPurify.sanitize(classicMarkdown(String(text || ''), options as any), { ADD_ATTR: ['target'], FORBID_TAGS: ['style', 'form', 'input'] });
+  let cache = roomCache.get(options.tasks); if (!cache) roomCache.set(options.tasks, cache = new Map());
+  const key = `${options.mentions.join(' ')}
+${text}`;
+  const hit = cache.get(key); if (hit !== undefined) return hit;
+  const html = DOMPurify.sanitize(classicMarkdown(String(text || ''), options as any), { ADD_ATTR: ['target'], FORBID_TAGS: ['style', 'form', 'input'] });
+  if (cache.size > 600) cache.delete(cache.keys().next().value as string);
+  cache.set(key, html);
+  return html;
 }
 
 export const refresh = () => queryClient.invalidateQueries({ queryKey: ['state'] });

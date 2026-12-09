@@ -45,8 +45,14 @@ export type Command = { name: string; hint: string; run: () => void | Promise<vo
 export type Tag = { name: string; hint?: string };
 
 // Drafts live per chat for the session, so switching chats never loses what was typed.
-const drafts = new Map<string, string>();
-export const setDraft = (chatKey: string, text: string) => { drafts.set(chatKey, text); };
+// Kept in the tab's session too: the page reloads by itself after the desk restarts or the network comes back.
+const DRAFTS = 'rex-drafts';
+const drafts = new Map<string, string>((() => { try { return Object.entries(JSON.parse(sessionStorage.getItem(DRAFTS) || '{}')).filter(([, text]) => typeof text === 'string') as [string, string][]; } catch { return []; } })());
+let draftsTimer = 0;
+const saveDrafts = () => { clearTimeout(draftsTimer); try { sessionStorage.setItem(DRAFTS, JSON.stringify(Object.fromEntries([...drafts].filter(([, text]) => text)))); } catch { /* storage full or blocked */ } };
+const keepDrafts = () => { clearTimeout(draftsTimer); draftsTimer = window.setTimeout(saveDrafts, 300); };
+addEventListener('pagehide', saveDrafts);
+export const setDraft = (chatKey: string, text: string) => { drafts.set(chatKey, text); keepDrafts(); };
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 
 async function upload(file: File): Promise<Upload> {
@@ -74,7 +80,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   useLayoutEffect(() => { const area = box.current; if (!area) return; area.style.height = 'auto'; area.style.height = `${Math.min(area.scrollHeight, 240)}px`; }, [text]);
 
   const slash = /^\/(\w*)$/.exec(text.trim());
-  const change = (value: string) => { setText(value); drafts.set(chatKey, value); setPick(0); if (!value) dictated.current = false; };
+  const change = (value: string) => { setText(value); setDraft(chatKey, value); setPick(0); if (!value) dictated.current = false; };
   // @ names a member and # a task (group chats), as in public/chat-composer.js menuItems.
   const [caret, setCaret] = useState(0);
   const before = text.slice(0, caret);
@@ -88,7 +94,8 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     : hash ? tasks!.filter(item => item.name.startsWith(hash[2])).slice(0, 8).map(item => ({ name: item.name, hint: item.hint || '', mark: '#', run: () => insert('#', item.name, hash[2].length) })) : [];
   const matches = slash ? commands.filter(command => command.name.startsWith(slash[1].toLowerCase())) : [];
   // Dictated words land in the box; a dictated message tells the agent speech-to-text may have misheard.
-  const dictated = useRef(false);
+  const dictated = useRef(false), openChat = useRef(chatKey);
+  openChat.current = chatKey;
   const live = useLiveText(text, change, chatKey, drafts);
   // Each typed change tells the dictation exactly where it happened, as the classic page's beforeinput/input watch did.
   useEffect(() => {
@@ -121,9 +128,14 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     if (files.some(file => !file.path)) { say(t('Wait for the upload to finish.'), true); return; }
     endDictation(); live.reset();
     setBusy(true);
-    const sent = await onSend(typed + (typed && dictated.current ? VOICE_NOTE : ''), ready.map(file => file.path)).catch(error => { say((error as Error).message, true); return false; });
+    const words = typed + (typed && dictated.current ? VOICE_NOTE : '');
+    // Emptied before the send answers, so keys typed meanwhile start a new message instead of joining this one.
+    change(''); setFiles([]);
+    const sent = await onSend(words, ready.map(file => file.path)).catch(error => { say((error as Error).message, true); return false; });
     setBusy(false);
-    if (sent) { change(''); setFiles([]); }
+    if (!sent && !(drafts.get(chatKey) || '')) {
+      if (openChat.current === chatKey) { change(text); setFiles(ready); } else setDraft(chatKey, text);
+    }
     box.current?.focus();
   }
 

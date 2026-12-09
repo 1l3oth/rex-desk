@@ -22,11 +22,12 @@ export default function About() {
     finally { put({ checking: false }); }
   };
   const countAgain = async () => { client.setQueryData(['about'], null); client.setQueryData(['about'], await api<any>('/about?fresh=1').catch(error => ({ error: error.message }))); };
-  const install = () => { void installUpdate(api).catch((error: Error) => toast(error.message, true)); };
+  const installing = useSettings(state => state.extra.installing);
+  const install = async () => { put({ installing: true }); const problem = await installUpdate(api).catch((error: Error) => error.message); put({ installing: false }); if (problem) toast(problem, true); };
   const data = about.data, c = data?.counts || {};
   return <>
     <div className="ab-hero">{MARK}<div><h2>{t('Rex Desk')}</h2><p className="ab-ver">{version ? t`Version ${version}${update.stage ? ` · ${update.stage}` : ''}` : t('Development copy')}</p><p className={`ab-status${update.ready || update.available ? ' new' : ''}`}>{status}</p>
-      <div className="ab-actions">{update.supported ? <button type="button" className="btn small" disabled={checking} onClick={() => void check()}>{checking ? t('Checking…') : t('Check for updates')}</button> : null}{update.ready ? <button type="button" className="btn small primary" onClick={install}>{t('Install and restart')}</button> : null}</div></div></div>
+      <div className="ab-actions">{update.supported ? <button type="button" className="btn small" disabled={checking} onClick={() => void check()}>{checking ? t('Checking…') : t('Check for updates')}</button> : null}{update.ready ? <button type="button" className="btn small primary" disabled={Boolean(installing)} onClick={() => void install()}>{installing ? t('Updating…') : t('Install and restart')}</button> : null}</div></div></div>
     {data?.error ? <p className="error-text">{t(data.error)}</p> : <>
       <h3>{t('What it holds')}</h3>
       {!data ? <div className="ab-tiles ab-loading">{[0, 1, 2, 3, 4].map(index => <div className="ab-tile" key={index}><b>&nbsp;</b><span>&nbsp;</span></div>)}</div>

@@ -153,17 +153,24 @@ function useSideClicks(box: React.RefObject<HTMLElement | null>, { run, events }
   }, [box, run, events, open]);
 }
 
+// On a phone the side panel is a sheet over the chat, so Escape closes it as it does any sheet.
+export function useSheetEscape(close: () => void) {
+  const latest = useRef(close);
+  latest.current = close;
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && matchMedia('(max-width: 760px)').matches && !document.querySelector('dialog[open], .dialog-back')) latest.current(); };
+    document.addEventListener('keydown', escape);
+    return () => document.removeEventListener('keydown', escape);
+  }, []);
+}
+
 export function ClassicSide({ snap, run, agent, events, shells, close }: { snap: any; run: any; agent: any; events: any[]; shells: any[]; close: () => void }) {
   useTick(state => state.n);
   const box = useRef<HTMLDivElement>(null);
   const { tab: saved, part: savedPart } = useSideTab();
   const accounts = useQuery({ queryKey: ['agents-accounts'], queryFn: () => api<any>('/agents'), staleTime: 60_000 });
   useSideClicks(box, { run, events });
-  useEffect(() => {
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && matchMedia('(max-width: 760px)').matches && !document.querySelector('dialog[open], .dialog-back')) close(); };
-    document.addEventListener('keydown', escape);
-    return () => document.removeEventListener('keydown', escape);
-  }, [close]);
+  useSheetEscape(close);
 
   const trees = chatWorktrees(snap, { runId: run.id, agentId: agent.id });
   const subs = subagentsFromEvents(events, { runId: run.id });

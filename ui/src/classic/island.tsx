@@ -150,6 +150,7 @@ function centerCurrent() {
 
 export function syncIsland(ctx = ctxRef) {
   if (!ctx?.ui?.snap || !island) return;
+  drawWorking();
   const list = asks(ctx), ids = list.map(item => item.id), prog = progress(ctx);
   if (state.seen) { const fresh = ids.findIndex(id => !state.seen.has(id)); if (fresh >= 0) { state.open = true; state.folded = false; state.userOpen = false; state.index = fresh; } }
   state.seen = new Set([...(state.seen || []), ...ids]);
@@ -208,13 +209,14 @@ function workingList(ctx) {
   if (!rows.length) return <p className="wk-empty">{t`No agent is working right now.`}</p>;
   return rows.map(row => <button key={row.key} type="button" className="wk-row" role="menuitem" data-open={row.open[0]} data-id={row.open[1]}>{face(row)}<span className="wk-text"><b>{row.name}</b><span>{row.line}</span></span></button>);
 }
+const drawWorking = () => workRoot?.render(<QueryClientProvider client={queryClient}><div className="wk-title">{t`Working now`}</div>{workingList(ctxRef)}<button type="button" className="wk-row wk-all" role="menuitem" data-open="tasks" data-id="">{t`See all tasks`}</button></QueryClientProvider>);
 function closeWorking() { workRoot?.unmount(); workRoot = null; document.getElementById('wk-pop')?.remove(); document.querySelector('.win-working')?.setAttribute('aria-expanded', 'false'); }
 function openWorking(button) {
   closeWorking();
   const pop = document.createElement('div'); pop.id = 'wk-pop'; pop.className = 'wk-pop'; pop.setAttribute('role', 'menu'); pop.setAttribute('aria-label', t('Agents working right now'));
   document.body.append(pop);
   workRoot = createRoot(pop);
-  flushSync(() => workRoot.render(<QueryClientProvider client={queryClient}><div className="wk-title">{t`Working now`}</div>{workingList(ctxRef)}<button type="button" className="wk-row wk-all" role="menuitem" data-open="tasks" data-id="">{t`See all tasks`}</button></QueryClientProvider>));
+  flushSync(drawWorking);
   const box = button.getBoundingClientRect(), width = pop.offsetWidth;
   pop.style.top = `${Math.round(box.bottom + 6)}px`; pop.style.left = `${Math.round(Math.max(8, Math.min(innerWidth - width - 8, box.left + box.width / 2 - width / 2)))}px`;
   button.setAttribute('aria-expanded', 'true');

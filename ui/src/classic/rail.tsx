@@ -55,7 +55,7 @@ export function Rail() {
   const runs: any[] = snap.runs || [];
   const specialists: any[] = snap.specialists || [];
   const main = runs.find(run => run.role === 'coordinator' && run.main && !run.roomAgent && run.computer === snap.computer) || runs.find(run => run.main);
-  const agents = specialists.filter(agent => !agent.shadowOf);
+  const agents = useMemo(() => specialists.filter(agent => !agent.shadowOf), [specialists]);
   const stopped = (agent: any) => Boolean(agent?.runId) && guardStopped(runs.find(run => run.id === agent.runId));
   const stateOf = (agent: any) => stopped(agent) ? 'stopped' : ['busy', 'replying'].includes(agent?.status?.state) ? 'working' : agent?.status?.state === 'waiting' ? 'waiting' : '';
   // An agent the search and the state filter let through; a team or group with none of them hides its heading too.

@@ -37,8 +37,19 @@ export function onPartial(listener: (data: LivePart) => void) { partialListeners
 export function listenForChanges(client: QueryClient) {
   if (typeof EventSource === 'undefined') return () => {};
   let stream: EventSource, timer = 0, retry = 0, last = 0, wait = 1000, stopped = false;
-  const refresh = () => { last = performance.now(); void client.invalidateQueries({ queryKey: ['state'] }); void client.invalidateQueries({ queryKey: ['messages'] }); };
-  const onChange = () => {
+  // The chats named since the last refresh; null means every open chat (a change that names none, or a reconnect).
+  let chats: Set<string> | null = null, pending = false;
+  const refresh = () => {
+    last = performance.now();
+    const only = chats; chats = null; pending = false;
+    void client.invalidateQueries({ queryKey: ['state'] });
+    if (only) for (const runId of only) void client.invalidateQueries({ queryKey: ['messages', runId] });
+    else void client.invalidateQueries({ queryKey: ['messages'] });
+  };
+  const onChange = (event: Event) => {
+    let runId = ''; try { runId = String(JSON.parse((event as MessageEvent).data)?.runId || ''); } catch { /* no body */ }
+    if (!pending) { chats = runId ? new Set([runId]) : null; pending = true; }
+    else if (chats) { if (runId) chats.add(runId); else chats = null; }
     const since = performance.now() - last;
     if (since > 900) return refresh();
     clearTimeout(timer);
@@ -51,7 +62,7 @@ export function listenForChanges(client: QueryClient) {
   const open = () => {
     stream = new EventSource('/api/events');
     stream.addEventListener('change', onChange);
-    stream.addEventListener('open', () => { wait = 1000; refresh(); });
+    stream.addEventListener('open', () => { wait = 1000; chats = null; refresh(); });
     stream.addEventListener('partial', onPartialEvent);
     stream.addEventListener('error', () => {
       if (stopped || stream.readyState !== EventSource.CLOSED) return;

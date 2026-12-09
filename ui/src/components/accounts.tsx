@@ -45,6 +45,11 @@ function Dialog({ close }: { close: () => void }) {
   const open = useRef(true);
   const load = async (fresh = false) => { try { const found = await api<Accounts>(`/agents${fresh ? '?refresh=1' : ''}`); if (open.current) setAccounts(found); const on = (await api<{ on: boolean }>('/accounts/auto')).on; if (open.current) setAuto(on); return found; } catch { return null; } };
   useEffect(() => { void load(true); return () => { open.current = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !document.querySelector('.pop, .confirm-back, dialog[open]')) { event.stopPropagation(); close(); } };
+    document.addEventListener('keydown', key, true);
+    return () => document.removeEventListener('keydown', key, true);
+  }, [close]);
   // What a Sign out or Remove did shows as a line inside the dialog: a toast sits behind the dialog and the phone sheet.
   const say = (text: string, bad = false) => setMsg({ text, bad });
   const names = NAMES(), defaultAi = aiKey(snap()?.config?.provider), name = names[picked] ? picked : defaultAi;

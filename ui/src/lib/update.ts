@@ -73,15 +73,19 @@ export async function revealInstaller(api: Api, { version, failed }: { version: 
   } catch (failure) { set({ error: (failure as Error).message }); }
 }
 
-export async function installUpdate(api: Api) {
+// Gives back what went wrong (empty once the restart is under way), so a button outside the card can say it too.
+export async function installUpdate(api: Api): Promise<string> {
   set({ installing: true, error: '' });
   try { await api('/update/install', { method: 'POST', data: {} }); }
   catch (failure) {
     const message = (failure as Error).message;
     set({ installing: false, manual: state.manual || /installer did not start/i.test(message), error: message === MOVE_APP ? t('Rex Desk is running from the disk image or a temporary copy, so it cannot update itself. Move Rex Desk into your Applications folder, open it from there, then update.') : await whyUnreachable(api, failure) });
-    return;
+    return state.error || message;
   }
   set({ restarting: true });
+  // The desk normally restarts and reloads this page; if it is still here after three minutes, the restart did not happen.
+  setTimeout(() => { if (state.restarting) set({ restarting: false, installing: false, error: t('Rex Desk did not restart to update. Press Update now again, or close Rex Desk and open it again.') }); }, 180_000);
+  return '';
 }
 export async function updateWhenIdle(api: Api, wait = true) {
   set({ error: '' });

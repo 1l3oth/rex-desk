@@ -116,7 +116,7 @@ export default function Projects() {
             {repo.plain ? null : <Field label={t('How changes go out')} help={t('Push straight: agents push their commits onto the target branch, with no pull request. Saying "no PR" in a chat does the same for one change.')}><select name={`repo.${index}.push`} defaultValue={repo.push === 'direct' ? 'direct' : 'pr'}><option value="pr">{t('Draft pull request')}</option><option value="direct">{t('Push straight to the branch')}</option></select></Field>}
           </details>
           <button type="button" className="btn small quiet danger" onClick={remove(repo)}>{t('Remove this project')}</button></details>
-      )) : <p className="muted">{t('No projects yet.')}</p>}
+      )) : rules ? null : <p className="muted">{t('No projects yet.')}</p>}
       {rules}
       <details className="st-adv"><summary>{t('Advanced')}</summary><Field label={t('Branch names start with')} help={t`New branches look like ${String(c.branchPrefix || 'rex-desk').replace(/\/+$/, '')}/fix-login-button. Change it only if your team has a rule for branch names.`}>{input('branchPrefix', c.branchPrefix)}</Field></details>
       <div className="st-add"><input ref={pathRef} data-st-repo-path data-own-save placeholder={t('A folder, like D:\\dev\\my-app, or owner/name on GitHub to clone')} spellCheck={false} aria-label={t('Folder of a project, or a GitHub project to copy here')} /><button type="button" className="btn small" onClick={pick}>{t('Browse…')}</button><button type="button" className="btn small primary" data-st-repo-add disabled={Boolean(adding)} onClick={add}>{adding || t('Add')}</button></div>

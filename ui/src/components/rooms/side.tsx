@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { askConfirm } from '../../../../public/confirm.js';
 import { aiId, aiName, aiChoices, confirmAiSwitch } from '../../../../public/ai-names.js';
+import { useSheetEscape } from '../../classic/side';
 import { Change, Terminal, toolLine, type TermEntry } from '../chat/activity';
 import { SideTabs, SubAgents, saveSideTab, savedSideTab, subagentsFromEvents, type SubAgent } from '../chat/sidebits';
 import { WorktreeSide, chatWorktrees } from '../../features/pages/worktrees';
@@ -26,6 +27,7 @@ const taskNumber = (task: any) => String(task.taskNumber || task.externalId || '
 type Props = { snap: Snapshot; room: AnyRoom; events: Map<string, ChatEvent[]>; close: () => void; onOpen: (kind: string, id: string) => void; onRemove: (id: string) => void; onAdd: (id: string) => void };
 
 export function RoomSide({ snap, room, events, close, onOpen, onRemove, onAdd }: Props) {
+  useSheetEscape(close);
   const [tab, setTab] = useState(() => { const saved = savedSideTab('room'); return TABS.includes(saved) ? saved : saved === 'subagents' ? 'team' : 'info'; });
   const owner = new Map<string, string>(); for (const member of room.members) for (const id of runIdsOf(snap, room, member)) owner.set(id, member.name);
   const subs: SubAgent[] = []; for (const [runId, who] of owner) subs.push(...subagentsFromEvents(events.get(runId) || [], { who, runId }));

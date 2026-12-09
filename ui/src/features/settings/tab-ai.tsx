@@ -106,7 +106,7 @@ export default function Ai() {
       <h2>{t('AI')}</h2>
       <h3 className="st-part" data-st-part-accounts>{t('AI accounts')}</h3>
       <Field label={t('Default model')} help={t('An agent can have its own model on its card.')}><Pick id="st-model" name="model" label={t('Default model')} value={config().models?.[provider] || ''} items={[{ value: '', label: t`${aiName(provider)} default` }, ...(snap.choices?.models || []).map((model: any) => ({ value: model.id, label: model.label }))]} /></Field>
-      <p className="muted">{t('The AI your agents think with. Press Set up or Sign in on one: Rex Desk installs what is missing, then opens the sign-in in your browser. Use this picks the one new agents use.')}</p>
+      <p className="muted">{t('The AI your agents think with. Press Set up or Sign in on one: Rex Desk installs what is missing, then opens the sign-in in your browser. Press Use this on one to make it the AI new agents use.')}</p>
       {list}
       <h3>{t('More accounts')}</h3><p className="muted">{t('Add a second account of the same AI, switch between them, and see how much of each plan is used.')}</p>
       <Tip id="accounts" text={t('One account is enough to start. Add a second only if you often hit the usage limit.')} />
