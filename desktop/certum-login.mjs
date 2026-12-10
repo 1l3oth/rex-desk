@@ -38,27 +38,37 @@ const ps = script => execFileSync('powershell.exe', ['-NoProfile', '-NonInteract
 const send = keys => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(New-Object -ComObject WScript.Shell).SendKeys($env:KEYS)'], { env: { ...process.env, KEYS: keys }, stdio: 'ignore' });
 const literal = text => text.replace(/[+^%~(){}[\]]/g, '{$&}');
 const loginWindow = () => ps("(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and ($_.MainWindowTitle -like '*SimplySign*' -or $_.ProcessName -like '*SimplySign*') } | Select-Object -First 1).Id") || '';
-const focus = id => ps(`$w = New-Object -ComObject WScript.Shell; [void]$w.AppActivate(${Number(id)})`);
-const hasCert = sha1 => ps(`[bool](Get-ChildItem Cert:\\CurrentUser\\My | Where-Object { $_.Thumbprint -eq '${sha1}' -and $_.HasPrivateKey })`) === 'True';
+// Bring the window to the front the way the runner allows it (ShowWindow + SetForegroundWindow), not only AppActivate.
+const focus = id => ps(String.raw`Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr h, int c);'
+$p = Get-Process -Id ${Number(id)} -ErrorAction SilentlyContinue; if ($p) { [void][W.U]::ShowWindow($p.MainWindowHandle, 9); [void][W.U]::SetForegroundWindow($p.MainWindowHandle) }
+[void](New-Object -ComObject WScript.Shell).AppActivate(${Number(id)})`);
+const minimizeAll = () => ps('(New-Object -ComObject Shell.Application).MinimizeAll()');
+// Window titles only (never field contents), so a failed login says what was on screen.
+const titles = () => ps("(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle }) -join ' | '");
+// The thumbprint alone, as in Certum's own CI examples; build.mjs then checks that the key is usable.
+const hasCert = sha1 => ps(`[bool](Get-ChildItem Cert:\\CurrentUser\\My | Where-Object { $_.Thumbprint -eq '${sha1}' })`) === 'True';
 
 async function main() {
   const { CERTUM_OTP_URI: uri, CERTUM_USERNAME: user, CERTUM_CERT_SHA1: rawSha1, SIMPLYSIGN_EXE: exe = 'C:\\Program Files\\Certum\\SimplySign Desktop\\SimplySignDesktop.exe' } = process.env;
   if (!uri || !user || !rawSha1) throw new Error('CERTUM_OTP_URI, CERTUM_USERNAME and CERTUM_CERT_SHA1 are all needed.');
   const sha1 = rawSha1.replace(/[^0-9a-f]/gi, '').toUpperCase(), otp = parseOtpUri(uri);
-  for (let attempt = 1; attempt <= 3 && !hasCert(sha1); attempt++) {
-    // The first start runs SimplySign in the tray; a second start opens its login window.
-    for (let i = 0; i < 2; i++) { spawn(exe, [], { detached: true, stdio: 'ignore' }).unref(); await sleep(4000); }
-    let id = ''; for (let i = 0; i < 10 && !(id = loginWindow()); i++) await sleep(1000);
-    if (!id) { console.log(`SimplySign login window did not open (try ${attempt}).`); continue; }
+  minimizeAll(); await sleep(1000);
+  // The first start runs SimplySign in the tray; a second start opens its login window.
+  for (let i = 0; i < 2; i++) { spawn(exe, [], { detached: true, stdio: 'ignore' }).unref(); await sleep(3000); }
+  let id = ''; for (let i = 0; i < 5 && !(id = loginWindow()); i++) { spawn(exe, [], { detached: true, stdio: 'ignore' }).unref(); await sleep(3000); }
+  if (!id) throw new Error(`SimplySign login window did not open. Windows: ${titles()}`);
+  for (let attempt = 1; attempt <= 2 && !hasCert(sha1); attempt++) {
+    if (attempt > 1) { focus(id); await sleep(300); send('{ENTER}'); await sleep(500); send('{ESC}'); await sleep(1000); }
     const left = otp.period - Math.floor(Date.now() / 1000) % otp.period;
-    if (left < 12) await sleep((left + 1) * 1000);
+    if (left < 15) await sleep((left + 1) * 1000);
     const code = totp(otp); console.log(`::add-mask::${code}`);
-    focus(id); await sleep(400);
+    focus(id); await sleep(500);
     send('^a'); send(literal(user)); await sleep(200);
     send('{TAB}'); send('^a'); send(code); await sleep(200);
-    focus(id); send('{ENTER}');
-    for (let i = 0; i < 30 && !hasCert(sha1); i++) await sleep(2000);
-    if (!hasCert(sha1)) { console.log(`The certificate is not in CurrentUser\\My yet (try ${attempt}).`); send('{ENTER}'); send('{ESC}'); }
+    focus(id); await sleep(300); send('{ENTER}');
+    let closed = false; for (let i = 0; i < 10 && !(closed = !loginWindow()); i++) await sleep(2000);
+    if (!closed) { console.log(`The login window is still open (try ${attempt}). Windows: ${titles()}`); continue; }
+    for (let i = 0; i < 30 && !hasCert(sha1); i++) await sleep(3000);
   }
   if (!hasCert(sha1)) throw new Error('SimplySign Desktop did not log in: the certificate never reached CurrentUser\\My.');
   if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, `REXDESK_SIGN=1\nREXDESK_SIGN_THUMBPRINT=${sha1}\n`);
