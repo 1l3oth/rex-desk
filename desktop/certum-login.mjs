@@ -104,4 +104,15 @@ async function main() {
   console.log('SimplySign Desktop is logged in; the code signing certificate is ready.');
 }
 
-if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, '/')}` || process.argv[1]?.endsWith('certum-login.mjs')) main().catch(error => { console.error(error.message); process.exit(1); });
+// --env: only reads CERTUM_OTP_URI and hands its parts to the login action through GITHUB_ENV, the Base32 secret masked first.
+function toEnv() {
+  const otp = parseOtpUri(process.env.CERTUM_OTP_URI || '');
+  console.log(`::add-mask::${otp.secret}`);
+  const algorithm = { sha1: 'SHA-1', sha256: 'SHA-256', sha512: 'SHA-512' }[otp.algorithm] || 'SHA-256';
+  appendFileSync(process.env.GITHUB_ENV, `CERTUM_TOTP_SECRET=${otp.secret}\nCERTUM_TOTP_ALGORITHM=${algorithm}\nCERTUM_TOTP_DIGITS=${otp.digits}\nCERTUM_TOTP_PERIOD=${otp.period}\n`);
+  console.log(`SimplySign token: ${algorithm}, ${otp.digits} digits, every ${otp.period} s.`);
+}
+
+if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, '/')}` || process.argv[1]?.endsWith('certum-login.mjs')) {
+  try { if (process.argv.includes('--env')) toEnv(); else await main(); } catch (error) { console.error(error.message); process.exit(1); }
+}
