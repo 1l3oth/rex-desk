@@ -177,8 +177,8 @@ jobs:
           rm -f "$RUNNER_TEMP/rex-sign.p12"
           if security find-identity -p codesigning "$keychain" | grep -q "Rex Desk Self Signed"; then echo "APPLE_SIGNING_IDENTITY=Rex Desk Self Signed" >> "$GITHUB_ENV"; else echo "::warning::The Mac signing certificate did not load: the app is signed ad hoc."; fi
       # Windows signing: the Certum key lives in Certum's cloud. SimplySign Desktop, once logged in, shows it in
-      # CurrentUser\My like a smart card; certum-login.mjs logs it in with a one-time code made from CERTUM_OTP_URI and
-      # sets REXDESK_SIGN=1 and the thumbprint for build.mjs, which hands signtool to tauri build.
+      # CurrentUser\My like a smart card; the login step below logs it in with a one-time code made from CERTUM_OTP_URI,
+      # then REXDESK_SIGN=1 and the thumbprint go to build.mjs, which hands signtool to tauri build.
       - name: Cache the SimplySign Desktop installer
         if: runner.os == 'Windows' && env.CERTUM_READY == 'true'
         uses: actions/cache@v4
@@ -198,13 +198,35 @@ jobs:
           $exe = Get-ChildItem 'C:\Program Files\Certum', 'C:\Program Files (x86)\Certum' -Recurse -Filter SimplySignDesktop.exe -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $exe) { throw 'SimplySignDesktop.exe not found after the install.' }
           "SIMPLYSIGN_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
-      - name: Log SimplySign Desktop in
+      # The one-time code settings come from the otpauth:// URI; the secret part is masked before it reaches the environment.
+      - name: Read the SimplySign token settings
         if: runner.os == 'Windows' && env.CERTUM_READY == 'true'
+        shell: pwsh
         env:
           CERTUM_OTP_URI: ${{ secrets.CERTUM_OTP_URI }}
-          CERTUM_USERNAME: ${{ secrets.CERTUM_USERNAME }}
-          CERTUM_CERT_SHA1: ${{ secrets.CERTUM_CERT_SHA1 }}
-        run: node desktop/certum-login.mjs
+        run: node desktop/certum-login.mjs --env
+      # Logs SimplySign Desktop in with no person present: the same action, pinned to one reviewed commit, that other
+      # projects sign their Windows builds with. It types the e-mail and the one-time code into SimplySign's login window
+      # and waits until the certificate is in CurrentUser\My.
+      - name: Log SimplySign Desktop in
+        id: certum
+        if: runner.os == 'Windows' && env.CERTUM_READY == 'true'
+        uses: jay0lee/certum-cloud-code-sign@a3324503499c49090869856eeeecfe95fb613d87 # v1
+        with:
+          username: ${{ secrets.CERTUM_USERNAME }}
+          totp_secret: ${{ env.CERTUM_TOTP_SECRET }}
+          totp_algorithm: ${{ env.CERTUM_TOTP_ALGORITHM }}
+          totp_digits: ${{ env.CERTUM_TOTP_DIGITS }}
+          totp_period: ${{ env.CERTUM_TOTP_PERIOD }}
+          cert_sha1: ${{ secrets.CERTUM_CERT_SHA1 }}
+          wait_for_cert_timeout: '120'
+      - name: Turn signing on for the build
+        if: runner.os == 'Windows' && env.CERTUM_READY == 'true'
+        shell: pwsh
+        run: |
+          "REXDESK_SIGN=1" >> $env:GITHUB_ENV
+          "REXDESK_SIGN_THUMBPRINT=${{ steps.certum.outputs.cert-thumbprint }}" >> $env:GITHUB_ENV
+          "REXDESK_SIGNTOOL=${{ steps.certum.outputs.signtool-path }}" >> $env:GITHUB_ENV
       # stage.mjs copies this Node and the server into the payload; tauri build packs it into the installer.
       - run: npm run build -- --bundles ${{ matrix.bundle }}
         working-directory: desktop
