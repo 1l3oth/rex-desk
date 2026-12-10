@@ -19,6 +19,7 @@ test('the Water Festival scene stops drawing while nobody uses the window, and m
     await page.addInitScript(() => {
       localStorage.setItem('rex-desk-skin', 'waterfest');
       globalThis.rexSceneRestMs = 1500;
+      Document.prototype.hasFocus = () => true; // a CI browser window may never get focus
       globalThis.frames = 0;
       const ask = window.requestAnimationFrame.bind(window);
       window.requestAnimationFrame = callback => { globalThis.frames++; return ask(callback); };
