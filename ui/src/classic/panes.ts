@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
+import { nav } from './open';
 
 // The two pane toggles of the classic look (public/chat-glass.js): the list on the left (Ctrl+B) and the side panel
 // on the right (Ctrl+.). Same saved keys and the same root classes, so the classic styles hide them the same way.
@@ -30,6 +31,8 @@ export function usePaneKeys() {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
       if (event.key.toLowerCase() === 'b') { event.preventDefault(); usePanes.getState().toggle('rail'); }
       else if (event.key === '.') { event.preventDefault(); usePanes.getState().toggle('side'); }
+      // Ctrl+, (Cmd+, on a Mac) opens Settings, as in other desktop apps.
+      else if (event.key === ',' && !document.querySelector('.st-nav')) { event.preventDefault(); nav.open?.('settings'); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

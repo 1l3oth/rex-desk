@@ -116,7 +116,21 @@ export function SettingsDialog({ section: asked, onClose, open }: { section: str
       tm.auto = window.setTimeout(() => { tm.pending = false; if (back.isConnected) st.save(true).catch(error => toast(error.message, true)); }, event.type === 'input' ? 700 : 150);
     };
     const typed = (event: Event) => { if ((event.target as Element).matches?.('input:not([type=checkbox],[type=radio],[type=range]),textarea')) autoSave(event); };
-    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !document.body.classList.contains('driver-active') && !document.querySelector('.pop')) st.close(); };
+    const key = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.body.classList.contains('driver-active') && !document.querySelector('.pop')) { st.close(); return; }
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      // Arrow keys move through the sections list and through each set of choices; the choice follows, as in a native settings window.
+      const target = event.target as HTMLElement;
+      const inNav = target.closest('.st-nav') && target.matches('button'), radio = target.matches('[role=radio]') ? target.closest('[role=radiogroup]') : null;
+      if (!inNav && !radio) return;
+      const back = event.key === 'ArrowUp' || (radio && event.key === 'ArrowLeft'), ahead = event.key === 'ArrowDown' || (radio && event.key === 'ArrowRight');
+      if (!back && !ahead && event.key !== 'Home' && event.key !== 'End') return;
+      const list = [...(radio || target.closest('.st-nav')!).querySelectorAll<HTMLElement>(radio ? '[role=radio]' : 'button[data-st-section], button[data-st-go]')].filter(item => item.offsetParent !== null);
+      const at = list.indexOf(target); if (at < 0) return;
+      const next = event.key === 'Home' ? list[0] : event.key === 'End' ? list.at(-1)! : list[(at + (back ? -1 : 1) + list.length) % list.length];
+      event.preventDefault(); next.focus();
+      if (radio || next.dataset.stSection) next.click();
+    };
     // A number out of range is put right in the box when you leave it, so the box shows what is saved.
     const fit = (event: Event) => {
       const el = event.target as HTMLInputElement; if (!el.matches?.('input[type=number]')) return;
@@ -142,6 +156,11 @@ export function SettingsDialog({ section: asked, onClose, open }: { section: str
     return () => { scroll.current = { section, panel: panel?.scrollTop || 0, nav: nav?.scrollTop || 0 }; };
   });
   useEffect(() => { backRef.current?.querySelector<HTMLElement>('.st-nav button.on')?.focus(); }, [ready]);
+  // Closing Settings gives the keyboard back to where it was, or to the account button that opens Settings, never to the bare page.
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    return () => { setTimeout(() => { const place = opener?.isConnected ? opener : document.querySelector<HTMLElement>('.pf-trigger') || document.querySelector<HTMLElement>('.composer textarea'); place?.focus(); }, 0); };
+  }, []);
 
   if (!snap || !ready) return null;
   const title = SECTIONS.find(([id]) => id === section)?.[1]() || '';
