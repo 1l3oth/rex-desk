@@ -120,7 +120,9 @@ export function Viewer() {
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
       // A shared file (an .md explainer, a log) opens in the file window: a new browser window does nothing in the desktop app.
-      const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>('.md-in a[href^="/artifacts/"]:not(.md-media-link)');
+      // Only a link in a chat reply, and only when nothing else (the task page's evidence list) took the click first.
+      if (event.defaultPrevented) return;
+      const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>('.md > .md-in a[href^="/artifacts/"]:not(.md-media-link)');
       if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey) { event.preventDefault(); void openFile(link.getAttribute('href') || '', { view: 'preview' }); return; }
       const button = (event.target as Element | null)?.closest?.<HTMLElement>('[data-page-open]'); if (!button) return;
       event.preventDefault();
