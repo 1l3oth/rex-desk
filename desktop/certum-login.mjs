@@ -45,6 +45,15 @@ $p = Get-Process -Id ${Number(id)} -ErrorAction SilentlyContinue; if ($p) { [voi
 const minimizeAll = () => ps('(New-Object -ComObject Shell.Application).MinimizeAll()');
 // Window titles only (never field contents), so a failed login says what was on screen.
 const titles = () => ps("(Get-Process | Where-Object MainWindowTitle | ForEach-Object { $_.ProcessName + ': ' + $_.MainWindowTitle }) -join ' | '");
+// The labels and buttons of every SimplySign window (UI Automation names, never typed values), so the log shows the field
+// order and any error text without a screenshot of a public run.
+const describe = () => ps(String.raw`Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$A = [System.Windows.Automation.AutomationElement]; $ids = @(Get-Process | Where-Object ProcessName -like '*SimplySign*' | ForEach-Object Id)
+$out = foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)) {
+  if ($ids -notcontains $w.Current.ProcessId) { continue }
+  'window "' + $w.Current.Name + '": ' + (($w.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.ControlType.ProgrammaticName.Replace('ControlType.', '') + ($(if ($_.Current.Name) { '=' + $_.Current.Name } else { '' })) + $(if ($_.Current.HasKeyboardFocus) { '*' } else { '' }) }) -join ', ')
+}
+if ($out) { $out -join ' || ' } else { 'no SimplySign window' }`);
 // The thumbprint alone, as in Certum's own CI examples; build.mjs then checks that the key is usable.
 const hasCert = sha1 => ps(`[bool](Get-ChildItem Cert:\\CurrentUser\\My | Where-Object { $_.Thumbprint -eq '${sha1}' })`) === 'True';
 
@@ -52,6 +61,8 @@ async function main() {
   const { CERTUM_OTP_URI: uri, CERTUM_USERNAME: user, CERTUM_CERT_SHA1: rawSha1, SIMPLYSIGN_EXE: exe = 'C:\\Program Files\\Certum\\SimplySign Desktop\\SimplySignDesktop.exe' } = process.env;
   if (!uri || !user || !rawSha1) throw new Error('CERTUM_OTP_URI, CERTUM_USERNAME and CERTUM_CERT_SHA1 are all needed.');
   const sha1 = rawSha1.replace(/[^0-9a-f]/gi, '').toUpperCase(), otp = parseOtpUri(uri);
+  console.log(`::add-mask::${user}`);
+  const look = when => { try { console.log(`SimplySign ${when}: ${describe()}`); } catch { console.log(`SimplySign ${when}: could not read the window.`); } };
   minimizeAll(); await sleep(1000);
   // The first start runs SimplySign in the tray; a second start opens its login window.
   for (let i = 0; i < 2; i++) { spawn(exe, [], { detached: true, stdio: 'ignore' }).unref(); await sleep(3000); }
@@ -62,14 +73,15 @@ async function main() {
     const left = otp.period - Math.floor(Date.now() / 1000) % otp.period;
     if (left < 15) await sleep((left + 1) * 1000);
     const code = totp(otp); console.log(`::add-mask::${code}`);
-    focus(id); await sleep(500);
+    focus(id); await sleep(500); look(`before typing (try ${attempt})`);
     send('^a'); send(literal(user)); await sleep(200);
     send('{TAB}'); send('^a'); send(code); await sleep(200);
-    focus(id); await sleep(300); send('{ENTER}');
+    focus(id); await sleep(300); send('{ENTER}'); await sleep(3000); look(`3 s after submit (try ${attempt})`);
     let closed = false; for (let i = 0; i < 10 && !(closed = !loginWindow()); i++) await sleep(2000);
     if (!closed) { console.log(`The login window is still open (try ${attempt}). Windows: ${titles()}`); continue; }
     for (let i = 0; i < 30 && !hasCert(sha1); i++) await sleep(3000);
   }
+  if (!hasCert(sha1)) look('at the end');
   if (!hasCert(sha1)) throw new Error('SimplySign Desktop did not log in: the certificate never reached CurrentUser\\My.');
   if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, `REXDESK_SIGN=1\nREXDESK_SIGN_THUMBPRINT=${sha1}\n`);
   console.log('SimplySign Desktop is logged in; the code signing certificate is ready.');
