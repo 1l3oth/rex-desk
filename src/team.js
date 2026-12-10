@@ -32,7 +32,7 @@ export class Team {
     return {
       agents: this.store.list('specialist').filter(agent => agent.id !== 'main' && agent.kind !== 'main' && agent.id !== managerId).map(agent => {
         const run = agent.runId ? this.store.get('run', agent.runId) : null;
-        return { name: agent.name, for: clip(agent.purpose || agent.projectName || '', 160), busy: Boolean(run && this.desk.live.has(run.id)), openTasks: this.tasks(item => item.workerId === agent.id && open.has(item.state)).length };
+        return { name: agent.name, for: clip(agent.purpose || agent.projectName || '', 160), busy: this.busy(run), ...(run && this.desk.doing?.(run.id) ? { doing: this.desk.doing(run.id) } : {}), openTasks: this.tasks(item => item.workerId === agent.id && open.has(item.state)).length };
       }),
       tasks: [...mine.filter(item => open.has(item.state)), ...mine.filter(item => !open.has(item.state)).slice(-5)].map(item => this.view(item)),
     };
@@ -201,13 +201,15 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
     }
     const said = this.store.events(runId, { visible: true, limit: 80 }).filter(event => event.kind === 'agent-text' && event.text && String(event.createdAt || '') >= task.startedAt).map(event => String(event.text).trim());
     if (failure) return this.finish(task.id, 'failed', `It did not work: ${failure}`);
-    if (this.desk.waits?.waiting(runId)) return;
+    if (this.ownWait(task)) return;
     const last = said.at(-1) || '';
     if (!last) return this.finish(task.id, 'stalled', 'It ended without an answer.');
     const question = last.match(/^\s*NEED:\s*([\s\S]+)$/m)?.[1]?.trim();
     if (question) return this.finish(task.id, 'needs-manager', last, clip(question, 2000));
     this.finish(task.id, 'done', this.untouched(task) ? `${last}\n\n(The task #${this.store.get('task', task.deskTaskId)?.taskNumber || ''} was not moved on; move it yourself if the work is finished.)` : last);
   }
+  // Only a wait set during this task keeps it open: an older wait in the same chat belongs to other work.
+  ownWait(task) { return Boolean(task.runId) && (this.desk.waits?.open(task.runId) || []).some(item => String(item.createdAt) >= String(task.startedAt || task.createdAt)); }
   untouched(task) {
     if (!task.deskTaskId) return false;
     const desk = this.store.get('task', task.deskTaskId); if (!desk) return false;
@@ -223,7 +225,7 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
       if (fresh.state === 'queued') { if (fresh.waitTurn || age(fresh.createdAt) > NUDGE_AFTER) await this.startNext(fresh.workerId).catch(() => {}); continue; }
       if (fresh.state !== 'working' || (fresh.runId && this.desk.live.has(fresh.runId))) continue;
       if (fresh.runId && this.store.get('run', fresh.runId)?.resumeAt) continue;
-      if (fresh.runId && this.desk.waits?.waiting(fresh.runId)) continue;
+      if (this.ownWait(fresh)) continue;
       if (!fresh.nudgedAt) {
         if (age(fresh.startedAt || fresh.createdAt) < NUDGE_AFTER) continue;
         const worker = this.store.get('specialist', fresh.workerId); if (this.busy(worker?.runId ? this.store.get('run', worker.runId) : null)) continue;

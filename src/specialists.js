@@ -220,21 +220,22 @@ export class Specialists {
     if (agent.kind === 'main') {
       const run = this.store.list('run').filter(item => item.role === 'coordinator' && (item.main ? item.computer === thisComputer() : item.roomAgent === 'main')).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)))[0];
       if (run?.state === 'waiting') return { state: 'waiting', label: 'Needs you', runId: run.id };
-      if (run && ['starting', 'running', 'queued', 'verifying'].includes(run.state)) return { state: 'replying', label: 'Working…', runId: run.id };
-      return { state: 'idle', label: 'Asleep', runId: run?.id || '', warmUntil: warmUntil(run), warmTtl: warmFor(run?.lastTokens?.cacheTtl || 0) };
+      if (run && ['starting', 'running', 'queued', 'verifying'].includes(run.state)) return { state: 'replying', label: 'Working…', runId: run.id, now: this.desk.liveStatus?.(run.id) || null };
+      return { state: 'idle', label: 'Asleep', runId: run?.id || '', now: run ? this.desk.liveStatus?.(run.id) || null : null, warmUntil: warmUntil(run), warmTtl: warmFor(run?.lastTokens?.cacheTtl || 0) };
     }
     const working = ['starting', 'running', 'queued', 'verifying'], runs = this.store.list('run').filter(run => run.specialistId === agent.id);
     const task = runs.find(run => run.role === 'worker' && [...working, 'waiting'].includes(run.state));
     if (task) {
       const record = this.store.get('task', task.taskId) || {};
       return task.state === 'waiting' ? { state: 'waiting', label: 'Needs you', taskId: task.taskId, runId: task.id }
-        : { state: 'busy', label: `Working on #${record.taskNumber || record.externalId || ''} ${record.titleEn || record.title || ''}`.replace(/\s+/g, ' ').trim(), taskId: task.taskId, runId: task.id };
+        : { state: 'busy', label: `Working on #${record.taskNumber || record.externalId || ''} ${record.titleEn || record.title || ''}`.replace(/\s+/g, ' ').trim(), taskId: task.taskId, runId: task.id, now: this.desk.liveStatus?.(task.id) || null };
     }
     const sessions = runs.filter(run => run.role === 'specialist' || run.id === agent.runId), personal = sessions.find(run => run.id === agent.runId) || sessions.find(run => !run.roomAgent);
     const waiting = sessions.find(run => run.state === 'waiting'), active = sessions.find(run => working.includes(run.state));
     if (waiting) return { state: 'waiting', label: 'Needs you', runId: waiting.id };
-    if (active) return { state: 'replying', label: active.roomAgent ? 'Replying in a room…' : 'Replying…', runId: active.id };
-    return { state: 'idle', label: 'Asleep', runId: personal?.id || sessions[0]?.id || '', warmUntil: warmUntil(personal || sessions[0]), warmTtl: warmFor((personal || sessions[0])?.lastTokens?.cacheTtl || 0) };
+    if (active) return { state: 'replying', label: active.roomAgent ? 'Replying in a room…' : 'Replying…', runId: active.id, now: this.desk.liveStatus?.(active.id) || null };
+    const held = personal && this.desk.liveStatus?.(personal.id);
+    return { state: 'idle', label: 'Asleep', runId: personal?.id || sessions[0]?.id || '', now: held || null, warmUntil: warmUntil(personal || sessions[0]), warmTtl: warmFor((personal || sessions[0])?.lastTokens?.cacheTtl || 0) };
   }
   learn(agentId, text, by = 'agent') {
     agentId = brainOf(this.store, agentId);

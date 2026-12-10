@@ -308,7 +308,7 @@ test('a More sheet closes before its item opens, a guard stop wins over the slee
   const chat = source('chat.js'), css = readFileSync(new URL('../public/glass.css', import.meta.url), 'utf8');
   assert.match(chat, /onClick=\{\(\) => \{ setOpen\(null\); onHandoff\(\); \}\}/, 'the sheet closes before its item opens');
   assert.match(chat, /const mood = isStopped \? 'is-stopped' :/, 'stopped wins over idle in the list');
-  assert.match(chat, /sub: guardStopped\(main\) \? t\('Stopped'\) : mainLive\.state === 'idle' \? t\('Asleep'\)/, 'Rex Agent row');
+  assert.match(chat, /sub: guardStopped\(main\) \? t\('Stopped'\) : nowText\(\(mainLive as any\)\.now\) \|\| \(mainLive\.state === 'idle' \? t\('Asleep'\)/, 'Rex Agent row');
   assert.match(chat, /badge: agent\.runId \? unread\(`run:\$\{agent\.runId\}`\) : 0, isStopped,/, 'agent rows pass the guard stop to their row');
   assert.match(css, /@container \(max-width:880px\)\{\.head-actions:has\(\.head-more\[data-personal\]\) \.head-handoff/, 'narrow fold only for personal chats');
   assert.match(chat, /className="icon-btn head-add head-more" data-personal=\{personal \|\| undefined\}/);

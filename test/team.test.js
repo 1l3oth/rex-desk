@@ -190,3 +190,49 @@ test('the watch nudges a task with no live turn once, then flags it to its manag
     await waitFor(() => idle(store, desk), 'settle');
   } finally { await desk.shutdown?.(); store.close(); }
 });
+
+test('a wait left open by earlier work in the same chat does not keep a finished task working (Orbit 05a27041)', async () => {
+  const { store, desk } = setup(prompt => /Task \w+ from Rex Agent/.test(prompt) ? 'Polished the list. Done.' : 'Hello.');
+  try {
+    const dev = desk.specialists.create({ name: 'Dev', purpose: 'Builds features' });
+    const rex = await desk.startMain({ prompt: 'hi' });
+    const own = await desk.specialistTurn(dev.id, { prompt: 'Start a long job.' });
+    await waitFor(() => idle(store, desk), 'the first turns');
+    desk.waits.add(own.id, { kind: 'ci', id: '48520966407' });
+    assert.equal(desk.team.overview(rex.id).agents[0].doing, 'Waiting on CI run 48520966407', 'desk_team says what an idle agent waits on');
+    assert.equal(desk.specialists.status(store.get('specialist', dev.id)).now.wait, 'CI run 48520966407', 'the sidebar gets it too');
+    await desk.team.delegate(rex.id, { agent: 'Dev', task: 'Polish the list of screens.', title: 'List' });
+    await waitFor(() => desk.team.tasks()[0].state === 'done', 'the task to finish although the older wait is still open');
+    assert.equal(desk.waits.open(own.id).length, 1, 'the older wait is untouched');
+    await waitFor(() => idle(store, desk), 'everything to settle');
+  } finally { await desk.shutdown?.(); store.close(); }
+});
+
+test('while an agent works, desk_team and its status say what it does now: thinking, or the step and tool', async () => {
+  const store = new Store(temporary('team-live')); let release, toolSeen;
+  const desk = new Desk(store, { root: temporary('team-live-root'), memoryDirectory: temporary('team-live-memory'), runnerFactory: options => ({ async start() {
+    options.event('session', { sessionId: crypto.randomUUID() });
+    if (options.run.specialistId !== dev.id) return options.event('agent-text', { text: 'Hello.' });
+    await new Promise(resolve => { toolSeen = resolve; });
+    options.event('agent-tool', { tool: 'mcp__rex_desk__desk_verify', input: {} });
+    await new Promise(resolve => { release = resolve; });
+    options.event('agent-text', { text: 'Done.' });
+  }, async interrupt() {} }) });
+  let dev;
+  try {
+    dev = desk.specialists.create({ name: 'Dev', purpose: 'Builds features' });
+    const lead = await desk.specialistTurn(desk.specialists.create({ name: 'Lead', purpose: 'Leads' }).id, { prompt: 'hi' });
+    await waitFor(() => !desk.live.has(lead.id), 'the lead turn');
+    const run = await desk.specialistTurn(dev.id, { prompt: 'Run the tests.' });
+    await waitFor(() => desk.live.has(run.id) && toolSeen, 'the turn to start');
+    const seen = () => desk.team.overview(lead.id).agents.find(agent => agent.name === 'Dev');
+    assert.deepEqual([seen().busy, seen().doing], [true, 'Thinking'], 'busy before its first tool');
+    toolSeen();
+    await waitFor(() => release, 'the tool');
+    assert.equal(seen().doing, 'Testing: desk_verify');
+    assert.deepEqual(desk.specialists.status(store.get('specialist', dev.id)).now, { verb: 'Testing', tool: 'desk_verify' });
+    release();
+    await waitFor(() => !desk.live.has(run.id), 'the turn to end');
+    assert.deepEqual([seen().busy, seen().doing], [false, undefined], 'free once the turn ends');
+  } finally { release?.(); await desk.shutdown?.(); store.close(); }
+});

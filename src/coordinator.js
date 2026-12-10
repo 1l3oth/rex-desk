@@ -121,6 +121,8 @@ export function activityVerb(tool, input = {}) {
   return 'Running a command';
 }
 
+export const toolName = tool => String(tool || '').replace(/^mcp__[a-z0-9_-]+?__/i, '').slice(0, 40);
+
 export function answerText(answer = {}) {
   if (answer.action === 'decline') return 'No (declined).';
   if (answer.action !== 'accept') return 'They dismissed it without an answer.';
@@ -303,7 +305,7 @@ export class Desk {
     for (const run of this.store.list('run')) {
       if (!['running', 'starting', 'verifying'].includes(run.state) || this.hiddenTurn(run)) continue;
       const agentId = this.runAgentId(run.id), act = this.activityOf(run.id);
-      const activity = act ? { verb: act.verb, at: act.at } : null;
+      const activity = act ? { verb: act.verb, tool: act.tool, at: act.at } : null;
       const team = this.activeTeamTask(run.id, agentId);
       const taskId = team ? (team.deskTaskId || team.boardTaskId || '') : this.sessionTask(run.id);
       const task = taskId ? this.store.get('task', taskId) : null;
@@ -348,7 +350,7 @@ export class Desk {
   snapshot() {
     return { computer: thisComputer(), person: this.personName(), sidebar: this.store.get('sidebar', 'main') || {}, config: this.store.publicConfig(), detection: this.detection(), tasks: this.store.list('task').filter(task => task.active), lanes: this.laneOrders(), taskSteps: this.taskStepDots(), taskCounts: this.taskCounts(), progress: this.progress(),
       notices: this.notifier.summary(), usage: this.store.list('usage'), schedules: this.schedules.list(), shownFile: this.shownFile, fileWindow: this.fileWindow || null, worktrees: this.worktrees.all(),
-      runs: [...this.store.list('run').filter(run => !this.peers.copyWins(this.store.get('chatcopy', run.id))), ...this.peers.remoteRuns(), ...this.peers.cloudRuns()].sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))),
+      runs: [...this.withWaits(this.store.list('run').filter(run => !this.peers.copyWins(this.store.get('chatcopy', run.id)))), ...this.peers.remoteRuns(), ...this.peers.cloudRuns()].sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))),
       interactions: [...this.store.list('interaction'), ...this.peers.remoteInteractions(), ...this.peers.cloudInteractions()].sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))),
       devices: this.peers.status(this.port), phones: this.phoneRelay?.view() || null, telegramInbox: this.telegram?.inboxView() || [], mcpExpired: this.mcpSignIn.expired().map(item => ({ ...item, label: catalogItem(item.name)?.name || item.name })), chatSplits: this.chatSplits.open().map(split => ({ ...split, sides: split.sides.map(side => ({ ...side, name: this.peers.deviceName(side.node), here: side.node === this.peers.self.id })) })),
       work: this.reports.list(),
@@ -992,7 +994,7 @@ export class Desk {
           if (kind === 'agent-text-partial') { if (!reading) { this.store.emit('partial', { runId, text: String(data.text || '') }); this.setActivity(runId, 'Thinking'); } return; }
           if (kind === 'agent-result' && reading) { const voice = this.store.get('run', runId)?.voice; if (voice) this.patchRun(runId, { voice: { ...voice, reading: false } }); }
           if (kind === 'agent-tool' && !data.parent) this.store.emit('partial', { runId, tool: String(data.tool || ''), input: { description: String(data.input?.description || '').slice(0, 120) } });
-          if (kind === 'agent-tool' && !data.parent) this.setActivity(runId, activityVerb(data.tool, data.input));
+          if (kind === 'agent-tool' && !data.parent) this.setActivity(runId, activityVerb(data.tool, data.input), toolName(data.tool));
           if (kind === 'session') this.patchRun(runId, { sessionId: data.sessionId, ...(codexHome !== undefined ? { sessionAccount: codexHome } : {}) });
           if (kind === 'compacted') { this.store.delete('blocksent', runId); this.patchRun(runId, { compactCheck: true, contextUsed: 0, compactedAt: now(), compactedFrom: Number(data.before) || undefined }); this.store.event(runId, 'compacted', { text: this.store.get('run', runId)?.compactTurn === 'idle' ? COMPACTED_LINE : COMPACTED_NOW_LINE, before: Number(data.before) || 0 }, true); return; }
           if (kind === 'steps-stuck') { this.patchRun(runId, { stepsStuck: true, ...(data.helpers?.length ? { helpers: data.helpers } : {}) }); this.store.event(runId, kind, data); return; }
@@ -1872,13 +1874,27 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     return { started: true, runId: run.id };
   }
   hiddenTurn(run) { return Boolean(run?.memoryNudge) || Boolean(run?.voice?.reading); }
-  setActivity(runId, verb) {
+  setActivity(runId, verb, tool = '') {
     if (!ACTIVITY_VERBS.includes(verb)) return;
     const run = this.store.get('run', runId); if (!run || this.hiddenTurn(run)) return;
-    if (run.activity?.verb === verb) return;
-    this.patchRun(runId, { activity: { verb, at: now() } });
-    this.store.emit('activity', { runId, verb, at: now() });
+    if (run.activity?.verb === verb && (run.activity.tool || '') === tool) return;
+    this.patchRun(runId, { activity: { verb, ...(tool ? { tool } : {}), at: now() } });
+    this.store.emit('activity', { runId, verb, tool, at: now() });
   }
+  withWaits(runs) {
+    const open = new Map(this.waits.open().map(item => [item.runId, item]));
+    return open.size ? runs.map(run => open.has(run.id) ? { ...run, waitingOn: this.waits.label(open.get(run.id)) } : run) : runs;
+  }
+  // What the agent of this chat is doing now: { verb, tool } while it works, { wait } while a desk_wait holds it, else null.
+  liveStatus(runId) {
+    const run = this.store.get('run', runId); if (!run) return null;
+    if (run.state === 'queued') return { verb: 'Queued' };
+    if (run.state === 'starting' || this.starting?.has(runId)) return { verb: 'Preparing' };
+    if (this.live.has(runId)) { const act = this.activityOf(runId); return act ? { verb: act.verb, ...(act.tool ? { tool: act.tool } : {}) } : { verb: 'Thinking' }; }
+    const wait = this.waits.open(runId)[0];
+    return wait ? { wait: this.waits.label(wait) } : null;
+  }
+  doing(runId) { const live = this.liveStatus(runId); return !live ? '' : live.wait ? `Waiting on ${live.wait}` : [live.verb, live.tool].filter(Boolean).join(': '); }
   clearActivity(runId) {
     const run = this.store.get('run', runId); if (!run || run.activity === undefined) return;
     this.patchRun(runId, { activity: undefined });
@@ -1887,7 +1903,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
   activityOf(runId) {
     const run = this.store.get('run', runId); if (!run?.activity?.verb) return null;
     if (['finished', 'failed', 'stopped', 'interrupted', 'published'].includes(run.state)) return null;
-    return { verb: run.activity.verb, at: run.activity.at, seconds: Math.max(0, Math.round((Date.now() - Date.parse(run.activity.at || now())) / 1000)) };
+    return { verb: run.activity.verb, tool: run.activity.tool || '', at: run.activity.at, seconds: Math.max(0, Math.round((Date.now() - Date.parse(run.activity.at || now())) / 1000)) };
   }
   sessionTask(runId) {
     const run = runId && this.store.get('run', runId); if (!run) return '';

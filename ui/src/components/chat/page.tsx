@@ -30,7 +30,7 @@ import { ReadAloudButton, VoiceMode, VoiceModeButton, openVoiceSettings, useRead
 import { Stage } from '../../classic/stage';
 import { usePanes } from '../../classic/panes';
 import { ChatSkeleton } from '../skeletons';
-import { stateLabel } from '../../classic/rail';
+import { stateLabel, nowText } from '../../classic/rail';
 import { nav } from '../../classic/open';
 
 
@@ -201,7 +201,8 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
           })}
           {pending.map(item => <div key={item.id} className="msg qfloat"><div className="avatar">{initialsOf(typingName)}</div><DecisionCard item={item} runTitle={((snap.tasks || []).find(task => task.id === (run as any).taskId) as any)?.titleEn as string || run.title || (run as any).branch || t`Run ${String(run.id).slice(0, 8)}`} onDone={() => void refresh()} /></div>)}
           <SplitCard run={run} />
-          {liveText ? <Bubble name={typingName} html={markdown(liveText)} /> : live && !loading && !messages.isError ? <div className="msg" aria-live="polite" aria-label={t`${typingName} is typing`}><div className="avatar">{initialsOf(typingName)}</div><div className="bubble typing"><span className="dots"><i /><i /><i /></span>{run.state === 'starting' ? <span className="cap">{t('Preparing…')}</span> : null}</div></div> : null}
+          {liveText ? <Bubble name={typingName} html={markdown(liveText)} /> : live && !loading && !messages.isError ? <div className="msg" aria-live="polite" aria-label={t`${typingName} is typing`}><div className="avatar">{initialsOf(typingName)}</div><div className="bubble typing"><span className="dots"><i /><i /><i /></span><span className="cap">{run.state === 'starting' ? t('Preparing…') : nowText((run as any).activity?.verb ? (run as any).activity : { verb: 'Thinking' })}</span></div></div>
+            : !loading && ((run as any).waitingOn || run.state === 'queued') ? <div className="msg" aria-live="polite"><div className="avatar">{initialsOf(typingName)}</div><div className="bubble typing"><span className="cap">{run.state === 'queued' ? t('Queued') : nowText({ wait: (run as any).waitingOn })}</span></div></div> : null}
         </div>
       </Stage>
       {voiceMode.on ? <VoiceMode chatKey={run.id} runId={run.id} agentWriting={live} onSend={async text => { await send(text, [], true); }} onExit={() => voiceMode.toggle(true)} /> : null}

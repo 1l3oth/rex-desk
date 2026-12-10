@@ -20,6 +20,8 @@ const WORKING = ['starting', 'running', 'queued', 'verifying'];
 const FINISHED = ['ready_for_review', 'needs_evidence', 'published', 'failed', 'interrupted', 'stopped', 'finished'];
 export const guardStopped = (run: any) => Boolean(run?.stuckStopped) && FINISHED.includes(run?.state);
 export const stateTone = (run: any) => guardStopped(run) ? 'warn' : WORKING.includes(run.state) || run.state === 'waiting' ? 'working' : ['ready_for_review', 'needs_evidence', 'published'].includes(run.state) ? 'warn' : ['failed', 'interrupted'].includes(run.state) ? 'bad' : 'good';
+// What an agent is doing right now (from the server's liveStatus): a step and its tool, or what it waits on.
+export const nowText = (now: any) => !now ? '' : now.wait ? t`Waiting on ${now.wait}` : [t(now.verb), now.tool].filter(Boolean).join(' · ');
 export const stateLabel = (run: any) => guardStopped(run) ? t('Stopped') : ({ starting: t('Preparing'), queued: t('Queued'), running: t('Working'), waiting: t('Needs you'), verifying: t('Checking'), ready_for_review: t('Ready for review'), needs_evidence: t('Needs proof'), published: t('PR created'), failed: t('Failed'), interrupted: t('Cut off'), stopped: t('Stopped'), finished: t('Finished') } as Record<string, string>)[run.state] || String(run.state || '').replaceAll('_', ' ');
 const agentDot = (agent: any, stopped: boolean) => stopped ? 'warn' : ({ busy: 'working', replying: 'working', waiting: 'warn', idle: 'good', offline: 'off' } as Record<string, string>)[agent.status?.state] || '';
 const teamName = (slug: string) => String(slug || '').split(/[-_\s]+/).filter(Boolean).map(word => word.length <= 3 && word === word.toUpperCase() ? word : word[0].toUpperCase() + word.slice(1)).join(' ');
@@ -123,7 +125,8 @@ export function Rail() {
 
   const agentRow = (agent: any) => {
     const isStopped = stopped(agent), where = agent.device || '', state = agent.status?.state;
-    const sub = isStopped ? [t('Stopped'), where].filter(Boolean).join(' · ') : ['busy', 'replying', 'waiting'].includes(state) ? [agent.status.label, where].filter(Boolean).join(' · ') : state === 'offline' ? t`Offline · ${where}` : [t('Asleep'), where].filter(Boolean).join(' · ');
+    const doing = nowText(agent.status?.now);
+    const sub = isStopped ? [t('Stopped'), where].filter(Boolean).join(' · ') : ['busy', 'replying'].includes(state) ? [doing || agent.status.label, where].filter(Boolean).join(' · ') : state === 'waiting' ? [agent.status.label, where].filter(Boolean).join(' · ') : state === 'offline' ? t`Offline · ${where}` : [doing || t('Asleep'), where].filter(Boolean).join(' · ');
     const rowItem = item('specialist', agent.id, {
       avatar: <WithDot dot={agentDot(agent, isStopped)}><Av name={agent.name} agent={agent} size="sm" /></WithDot>, name: agent.name, sub,
       live: agent.device && state === 'offline' ? null : agent.status, title: [agent.device && t`Works on ${agent.device}`, agent.projectPath && `Folder: ${agent.projectPath}`].filter(Boolean).join(' · '),
@@ -245,7 +248,7 @@ export function Rail() {
       </div>{phoneHead}
       <div className="rail-scroll">{phoneChats}
         <div className="sec-body top">
-          {item('main', '', { avatar: <WithDot dot={main ? stateTone(main) : ''}><RexCore size="sm" agents={specialists.filter(agent => agent.kind !== 'main').length} /></WithDot>, name: t('Rex Agent'), sub: guardStopped(main) ? t('Stopped') : mainLive.state === 'idle' ? t('Asleep') : main ? stateLabel(main) : t('Not started'), badge: unread('main:'), live: mainLive, isStopped: guardStopped(main), active: current === 'main' })}
+          {item('main', '', { avatar: <WithDot dot={main ? stateTone(main) : ''}><RexCore size="sm" agents={specialists.filter(agent => agent.kind !== 'main').length} /></WithDot>, name: t('Rex Agent'), sub: guardStopped(main) ? t('Stopped') : nowText((mainLive as any).now) || (mainLive.state === 'idle' ? t('Asleep') : main ? stateLabel(main) : t('Not started')), badge: unread('main:'), live: mainLive, isStopped: guardStopped(main), active: current === 'main' })}
           <nav className="places" aria-label={t('Places')}>
             {place('inbox', 'inbox', t('Needs you'), asks + tgUnread, true, t('Replies and approvals waiting for you'), t('Replies and approvals'))}
             {place('tasks', 'tasks', t('Tasks'), busy || openTasks, false, busy ? t`${busy} being worked on` : '', taskSummary)}

@@ -2,6 +2,7 @@
 /* eslint-disable */
 // The classic Needs you island (public/chat-island.js), copied as it was: the React app draws it outside its own tree and calls syncIsland on every state change.
 import { t } from '../lib/i18n';
+import { nowText } from './rail';
 import { readAloudOn, toggleReadAloud, speakingNow, stopSpeaking } from '../lib/speak';
 import { openImage } from '../components/chat/viewer';
 import { useTaskUi } from '../lib/task-store';
@@ -49,7 +50,7 @@ function progWho(ctx, entry) {
 const progMinutes = entry => entry.activity?.at ? Math.max(0, Math.round((Date.now() - Date.parse(entry.activity.at)) / 60000)) : 0;
 function progActivityText(entry) {
   if (!entry.activity?.verb) return '';
-  const verb = t(entry.activity.verb), mins = progMinutes(entry);
+  const verb = [t(entry.activity.verb), entry.activity.tool].filter(Boolean).join(' · '), mins = progMinutes(entry);
   return mins >= 1 ? `${verb} · ${t`${mins}m`}` : verb;
 }
 
@@ -208,11 +209,11 @@ function openInNeedsYou(ctx, id) {
 function workingList(ctx) {
   const snap = ctx.ui.snap, rows = [];
   const main = (snap.runs || []).find(run => run.role === 'coordinator' && run.main && ['starting', 'running', 'queued', 'verifying'].includes(run.state));
-  if (main) rows.push({ key: 'main', name: t('Rex Agent'), agent: (snap.specialists || []).find(agent => agent.id === 'main') || null, line: plain(main.title) || t('Working'), open: ['main', ''] });
+  if (main) { const agent = (snap.specialists || []).find(agent => agent.id === 'main') || null; rows.push({ key: 'main', name: t('Rex Agent'), agent, line: nowText(agent?.status?.now) || plain(main.title) || t('Working'), open: ['main', ''] }); }
   for (const agent of snap.specialists || []) {
     if (agent.id === 'main' || !['busy', 'replying'].includes(agent.status?.state)) continue;
     const label = agent.status.label === 'Replying in a room…' ? t('Replying in a room') : agent.status.label === 'Replying…' ? t('Replying in its chat') : agent.status.label;
-    rows.push({ key: agent.id, name: agent.name, agent, line: label, open: agent.status.state === 'busy' && agent.status.runId ? ['run', agent.status.runId] : ['specialist', agent.id] });
+    rows.push({ key: agent.id, name: agent.name, agent, line: [nowText(agent.status.now), label].filter(Boolean).join(' · '), open: agent.status.state === 'busy' && agent.status.runId ? ['run', agent.status.runId] : ['specialist', agent.id] });
   }
   if (!rows.length) return <p className="wk-empty">{t`No agent is working right now.`}</p>;
   return rows.map(row => <button key={row.key} type="button" className="wk-row" role="menuitem" data-open={row.open[0]} data-id={row.open[1]}>{face(row)}<span className="wk-text"><b>{row.name}</b><span>{row.line}</span></span></button>);
