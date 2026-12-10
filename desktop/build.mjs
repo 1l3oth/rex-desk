@@ -54,6 +54,13 @@ export function signArgs(env = process.env, platform = process.platform, find = 
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const tauri = path.join(desktop, 'node_modules', '@tauri-apps', 'cli', 'tauri.js');
-  const result = spawnSync(process.execPath, [tauri, 'build', ...signArgs(), ...process.argv.slice(2)], { cwd: desktop, stdio: 'inherit' });
+  const sign = signArgs(), result = spawnSync(process.execPath, [tauri, 'build', ...sign, ...process.argv.slice(2)], { cwd: desktop, stdio: 'inherit' });
+  // tauri signs rex-desk.exe before packing it, then writes the unpatched, unsigned copy back; the portable zip takes that one, so sign it again.
+  if (result.status === 0 && sign.length) {
+    const { cmd, args } = JSON.parse(sign[1]).bundle.windows.signCommand;
+    const exe = path.join(process.env.CARGO_TARGET_DIR || path.join(desktop, 'src-tauri', 'target'), 'release', 'rex-desk.exe');
+    const again = spawnSync(cmd, args.map(arg => arg === '%1' ? exe : arg), { stdio: 'inherit' });
+    if (again.status !== 0) process.exit(again.status ?? 1);
+  }
   process.exit(result.status ?? 1);
 }
