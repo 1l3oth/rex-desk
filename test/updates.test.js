@@ -120,23 +120,28 @@ test('Windows: a second install while the first is going is refused, so only one
   assert.equal((await blocked.check()).ready, true);
   blocked.freeSpace = () => 10 * 2 ** 30;
   blocked.spawner = fakeSpawn([], Object.assign(new Error('spawn EPERM'), { code: 'EPERM' }));
-  await assert.rejects(blocked.install(), /did not start/);
+  await assert.rejects(blocked.install(), /security stopped the installer/);
   blocked.spawner = fakeSpawn([]);
   await blocked.install();
 });
 
-test('Windows: an installer that cannot start says so, with Install manually, and the log keeps the reason; no cause is guessed', async () => {
+test('Windows: an installer the computer refuses to start is told as a security block at once, and any other start error as did not start', async () => {
   const { readFileSync: read } = await import('node:fs');
   const data = temporary('install-blocked');
   const updates = new Updates(data, { version: '0.2.0', executable: String.raw`D:\Rex Desk\rex-desk.exe`, key: keys.publicKey, platform: 'win32-x64', fetcher: fetcher(manifest()) });
   assert.equal((await updates.check()).ready, true);
   updates.freeSpace = () => 10 * 2 ** 30;
   updates.spawner = fakeSpawn([], Object.assign(new Error('spawn EPERM'), { code: 'EPERM' }));
-  await assert.rejects(updates.install(), /^Error: The installer did not start \(spawn EPERM\)\. Press Install manually to run it yourself\.$/);
+  await assert.rejects(updates.install(), /^Error: This computer's security stopped the installer, so Rex Desk was not updated\.$/);
+  assert.equal(updates.status().installFailed.why, 'blocked', 'the card switches to the blocked view without a restart');
   assert.match(read(path.join(data, 'updates', 'install-update.log'), 'utf8'), /the installer did not start: spawn EPERM/);
-  const next = new Updates(data, { version: '0.2.0', executable: String.raw`D:\Rex Desk\rex-desk.exe`, key: keys.publicKey, platform: 'win32-x64', fetcher: fetcher(manifest()) });
-  assert.equal(next.status().installFailed.why, 'not-started');
-  assert.equal(next.status().installFailed.reason, 'The installer did not start. Press Install manually to run it yourself.');
+  const open = () => new Updates(data, { version: '0.2.0', executable: String.raw`D:\Rex Desk\rex-desk.exe`, key: keys.publicKey, platform: 'win32-x64', fetcher: fetcher(manifest()) });
+  assert.equal(open().status().installFailed.why, 'blocked');
+  const other = open(); assert.equal((await other.check()).ready, true); other.freeSpace = () => 10 * 2 ** 30;
+  other.spawner = fakeSpawn([], Object.assign(new Error('spawn ENAMETOOLONG'), { code: 'ENAMETOOLONG' }));
+  await assert.rejects(other.install(), /^Error: The installer did not start \(spawn ENAMETOOLONG\)\. Press Install manually to run it yourself\.$/);
+  assert.equal(open().status().installFailed.why, 'not-started');
+  assert.equal(open().status().installFailed.reason, 'The installer did not start. Press Install manually to run it yourself.');
 });
 
 test('a full drive is said in plain words: no download without room, and the card gets the reason', async () => {
@@ -174,10 +179,13 @@ test('an update that did not take is told on the next start with only what is kn
   assert.equal(open('0.2.0').status().installFailed.why, 'not-installed', 'no log at all claims nothing');
   write(path.join(folder, 'install-update.log'), 'x server: installing 0.3.0\r\nx server: the installer did not start: spawn EPERM\r\n');
   failed = open('0.2.0').status().installFailed;
-  assert.equal(failed.why, 'not-started', 'the recorded launch error is said'); assert.match(failed.reason, /^The installer did not start\. Press Install manually/);
+  assert.equal(failed.why, 'blocked', 'a refused start is a security block'); assert.equal(failed.reason, "This computer's security stopped the installer, so Rex Desk was not updated.");
   write(path.join(folder, 'install-update.log'), 'x server: the server started the installer (process 1)\r\n');
   failed = open('0.2.0').status().installFailed;
-  assert.equal(failed.why, 'not-installed'); assert.equal(failed.stopped, '');
+  assert.equal(failed.why, 'blocked', 'an installer ended before its first line was stopped by security software'); assert.equal(failed.stopped, '');
+  write(path.join(folder, 'install-update.log'), 'x server: the server started the installer (process 1)\r\nx installer: started, installing into C:\\Rex Desk\r\n');
+  failed = open('0.2.0').status().installFailed;
+  assert.equal(failed.why, 'not-installed', 'an installer that ran is not called blocked');
   assert.equal(failed.reason, 'The update did not install. Press Install manually to run the installer yourself.');
   write(path.join(folder, 'install-update.log'), ['x server: the server started the installer (process 1)', 'x installer: started, installing into C:\\Rex Desk',
     'x installer: could not rename C:\\Rex Desk\\payload to C:\\Rex Desk\\payload.old after 10 tries (Windows error 32)',

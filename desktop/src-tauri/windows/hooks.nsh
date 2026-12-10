@@ -52,6 +52,24 @@ FunctionEnd
   Abort `${text}`
 !macroend
 
+; An update runs the installer with /P, which opens on the Installing page: it shows the app name, one plain line and
+; the bar, like a standard setup window, instead of file names and a Show details button. 1037/1038 are the header
+; lines, 1006 the status line, 1027 Show details, 1016 the details list (NSIS control ids).
+!macro RexPlainWindow
+  GetDlgItem $RexT0 $HWNDPARENT 1037
+  SendMessage $RexT0 ${WM_SETTEXT} 0 "STR:Updating ${PRODUCTNAME}"
+  GetDlgItem $RexT0 $HWNDPARENT 1038
+  SendMessage $RexT0 ${WM_SETTEXT} 0 "STR:${PRODUCTNAME} opens again by itself when it is done."
+  FindWindow $RexT1 "#32770" "" $HWNDPARENT
+  GetDlgItem $RexT0 $RexT1 1027
+  ShowWindow $RexT0 ${SW_HIDE}
+  GetDlgItem $RexT0 $RexT1 1016
+  ShowWindow $RexT0 ${SW_HIDE}
+  SetDetailsPrint textonly
+  DetailPrint "Installing, please wait..."
+  SetDetailsPrint listonly
+!macroend
+
 ; A virus scanner may still hold a file for a moment, so it tries a few times.
 Function RexRename
   StrCpy $RexTry 0
@@ -195,6 +213,9 @@ Function RexCheckPayload
 FunctionEnd
 
 !macro NSIS_HOOK_PREINSTALL
+  ${If} $PassiveMode = 1
+    !insertmacro RexPlainWindow
+  ${EndIf}
   ReadEnvStr $RexLog REX_INSTALL_LOG
   ${If} $RexLog == ""
     StrCpy $RexLog "$INSTDIR\install-update.log"

@@ -869,7 +869,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           if (input.whenIdle) { updateWhenIdle = true; notify(); return json(response, 200, { whenIdle: true, busy }); }
           throw new Error(`${busy.join(', ')} ${busy.length === 1 ? 'is' : 'are'} still working. Update when ${busy.length === 1 ? 'it finishes' : 'they finish'}, or stop ${busy.length === 1 ? 'it' : 'them'} first.`);
         }
-        await installNow(); return json(response, 200, { restarting: true });
+        try { await installNow(); } catch (error) { notify(); throw error; }
+        return json(response, 200, { restarting: true });
       }
       if (url.pathname === '/api/autostart' && request.method === 'GET') return json(response, 200, autostartStatus());
       if (url.pathname === '/api/autostart' && request.method === 'POST') return json(response, 200, await setAutostart(Boolean((await body(request)).enabled), root));

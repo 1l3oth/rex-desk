@@ -27,6 +27,8 @@ export function newer(candidate, current) {
   for (let index = 0; index < Math.max(a.length, b.length); index++) if ((a[index] || 0) !== (b[index] || 0)) return (a[index] || 0) > (b[index] || 0);
   return false;
 }
+const SECURITY = /EPERM|EACCES|UNKNOWN|blocked|policy|virus|denied/i;
+const BLOCKED = "This computer's security stopped the installer, so Rex Desk was not updated.";
 export function verifyInstaller(bytes, manifest, key = releaseKeys) {
   if (createHash('sha256').update(bytes).digest('hex') !== manifest.sha256) throw new Error('The downloaded update does not match its published checksum.');
   if (![key].flat().some(trusted => verify(null, bytes, trusted, Buffer.from(manifest.signature || '', 'base64')))) throw new Error('The downloaded update is not signed by the Rex Desk release key.');
@@ -89,9 +91,12 @@ export class Updates {
     const installer = String(settings.installer || ''), gone = !installer || !existsSync(installer);
     const helper = !this.platform.startsWith('win32'), mark = helper ? 'helper: stopped: ' : 'installer: stopped: ';
     const stopped = (log.match(new RegExp(`${mark}(.+)`, 'g')) || []).at(-1)?.slice(mark.length).trim() || '';
-    const why = gone ? 'gone' : !helper && !stopped && /server: the installer did not start:/.test(log) ? 'not-started' : 'not-installed';
+    // Security software either refuses the start or ends the installer before its first line: both leave no installer line.
+    const refused = new RegExp(`server: the installer did not start: .*(?:${SECURITY.source})`, 'i').test(log), vanished = /server: the server started the installer/.test(log) && !/ installer: /.test(log);
+    const why = gone ? 'gone' : helper || stopped ? 'not-installed' : refused || vanished ? 'blocked' : /server: the installer did not start:/.test(log) ? 'not-started' : 'not-installed';
     const manual = helper && /^https:\/\//.test(String(settings.manual || '')) ? String(settings.manual) : '';
     const reason = why === 'gone' ? 'The downloaded installer is gone, so the update could not run. Check for updates to download it again.'
+      : why === 'blocked' ? BLOCKED
       : why === 'not-started' ? 'The installer did not start. Press Install manually to run it yourself.'
         : stopped ? `The installer stopped: ${stopped}` : 'The update did not install. Press Install manually to run the installer yourself.';
     if (helper) return { version: String(settings.version), why: manual ? 'not-installed' : why, reason: stopped ? `The update stopped: ${stopped}` : 'The update did not install.', stopped, helper: this.platform.startsWith('darwin') ? 'mac' : 'linux', manual, installer: gone ? '' : installer, log: log.trim().split(/\r?\n/).slice(-6).join('\n') };
@@ -215,7 +220,9 @@ export class Updates {
   launch(folder) {
     return new Promise((resolve, reject) => {
       let child;
-      const failed = error => { const reason = plainProblem(error, this.directory, this.freeSpace || freeSpace); this.note(`the installer did not start: ${reason}`); reject(new Error(`The installer did not start (${reason}). Press Install manually to run it yourself.`)); };
+      const failed = error => { const reason = plainProblem(error, this.directory, this.freeSpace || freeSpace); this.note(`the installer did not start: ${reason}`);
+        if (SECURITY.test(`${error?.code || ''} ${reason}`)) { this.state.installFailed = { version: this.state.available?.version || '', why: 'blocked', reason: BLOCKED, stopped: '', installer: this.file, log: '' }; reject(new Error(BLOCKED)); return; }
+        reject(new Error(`The installer did not start (${reason}). Press Install manually to run it yourself.`)); };
       // Runs from the updates folder: a program working in Rex Desk's own folder keeps it from being renamed.
       try { child = (this.spawner || spawn)(this.file, ['/P', '/R', `/D=${folder}`], { cwd: this.directory, env: { ...process.env, REX_INSTALL_LOG: path.join(this.directory, 'install-update.log') }, detached: true, stdio: 'ignore', windowsHide: false, windowsVerbatimArguments: true, argv0: `"${this.file}"` }); }
       catch (error) { failed(error); return; }

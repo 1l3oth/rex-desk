@@ -20,6 +20,7 @@ const helperReason = (text: string) => ({ 'Rex Desk cannot write in the folder i
 export function failedText(failed: Partial<Failed>) {
   if (failed.helper) return failed.stopped ? t`The update stopped: ${helperReason(failed.stopped)}` : failed.manual ? t('The update did not install. Press Install manually to download it and install it yourself.') : t('The update did not install. Check for updates to try again.');
   if (failed.why === 'gone') return t('The downloaded installer is gone, so the update could not run. Check for updates to download it again.');
+  if (failed.why === 'blocked') return t("This computer's security stopped the installer, so Rex Desk was not updated.");
   if (failed.why === 'not-started') return t('The installer did not start. Press Install manually to run it yourself.');
   if (failed.stopped) return t`The installer stopped: ${failed.stopped}`;
   if (failed.why === 'not-installed') return t('The update did not install. Press Install manually to run the installer yourself.');

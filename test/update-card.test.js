@@ -25,6 +25,14 @@ test('the update card has a state for an install antivirus blocked, with a butto
   assert.match(lib, /api<\{ opened\?: boolean; folder\?: string \}>\('\/update\/reveal'/);
 });
 
+test('an install security software blocked gets its own view: no progress bar, the steps, Show installer and Try again', () => {
+  const card = readFileSync(new URL('../ui/src/components/update.tsx', import.meta.url), 'utf8');
+  const view = card.slice(card.indexOf('function Blocked('), card.indexOf('function Foot('));
+  assert.match(card, /if \(failed\?\.why === 'blocked'\) return .*<Blocked /);
+  for (const text of ['This computer blocked the update', 'Run anyway or Allow', 'Run as administrator', 'IT team', 'Show installer', 'Try again']) assert.ok(view.includes(text), text);
+  assert.doesNotMatch(view, /progressbar|uc-bar/);
+});
+
 test('the folder path after Explorer could not open stays on the card until it is dismissed or Install manually works', async () => {
   const { revealInstaller, revealNote, updateLater, cardState } = await import('../ui/src/lib/update.ts');
   const saved = globalThis.localStorage, store = new Map();

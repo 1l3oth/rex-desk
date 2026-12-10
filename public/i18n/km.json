@@ -3211,5 +3211,14 @@
  "You approved it.": "អ្នកបានយល់ព្រម។",
  "You allowed it from now on.": "អ្នកបានអនុញ្ញាតវាចាប់ពីពេលនេះតទៅ។",
  "You declined it.": "អ្នកបានបដិសេធវា។",
- "The agent stopped waiting for this before it was answered.": "ភ្នាក់ងារឈប់រង់ចាំការនេះ មុនពេលវាត្រូវបានឆ្លើយ។"
+ "The agent stopped waiting for this before it was answered.": "ភ្នាក់ងារឈប់រង់ចាំការនេះ មុនពេលវាត្រូវបានឆ្លើយ។",
+ "This computer blocked the update": "កុំព្យូទ័រនេះបានរារាំងការធ្វើបច្ចុប្បន្នភាព",
+ "Rex Desk {0} was not installed · you still have {1}": "Rex Desk {0} មិនត្រូវបានដំឡើងទេ · អ្នកនៅតែមាន {1}",
+ "Rex Desk {0} was not installed": "Rex Desk {0} មិនត្រូវបានដំឡើងទេ",
+ "Security software on this computer stopped the installer. Nothing was changed.": "កម្មវិធីសុវត្ថិភាពនៅលើកុំព្យូទ័រនេះបានបញ្ឈប់កម្មវិធីដំឡើង។ គ្មានអ្វីត្រូវបានផ្លាស់ប្តូរទេ។",
+ "Press Show installer and open it. If Windows or your antivirus asks, choose Run anyway or Allow.": "ចុច បង្ហាញកម្មវិធីដំឡើង ហើយបើកវា។ បើ Windows ឬកម្មវិធីកំចាត់មេរោគសួរ សូមជ្រើស Run anyway ឬ Allow។",
+ "If it still does not open, right-click it and choose Run as administrator.": "បើវានៅតែមិនបើក ចុចកណ្ដុរស្ដាំលើវា ហើយជ្រើស Run as administrator។",
+ "On a work computer, send the installer to your IT team and ask them to allow Rex Desk.": "នៅលើកុំព្យូទ័រការងារ ផ្ញើកម្មវិធីដំឡើងទៅក្រុម IT របស់អ្នក ហើយសុំឱ្យពួកគេអនុញ្ញាត Rex Desk។",
+ "Show installer": "បង្ហាញកម្មវិធីដំឡើង",
+ "This computer's security stopped the installer, so Rex Desk was not updated.": "សុវត្ថិភាពរបស់កុំព្យូទ័រនេះបានបញ្ឈប់កម្មវិធីដំឡើង ដូច្នេះ Rex Desk មិនត្រូវបានធ្វើបច្ចុប្បន្នភាពទេ។"
 }

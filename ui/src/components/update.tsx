@@ -19,6 +19,31 @@ function Boot() {
   );
 }
 
+const SHIELD = <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6l-7-3Z" /><path d="M12 8v4" /><path d="M12 16h.01" /></svg>;
+
+// Security software stopped the installer: no progress bar, only what the person can do about it.
+function Blocked({ update, version, later }: { update: Update; version: string; later: () => void }) {
+  const card = useSyncExternalStore(watchCard, cardState);
+  return (
+    <aside id="update-card" role="region" aria-labelledby="update-card-title" data-version={version} data-blocked="true">
+      <header className="uc-head"><span className="uc-mark uc-mark-warn">{SHIELD}</span><div className="uc-title"><h2 id="update-card-title">{t`This computer blocked the update`}</h2><p className="uc-meta">{update.current ? t`Rex Desk ${version} was not installed · you still have ${update.current}` : t`Rex Desk ${version} was not installed`}</p></div>
+        <button type="button" className="uc-close" onClick={later} aria-label={t`Remind me later`}>{CLOSE}</button></header>
+      <p className="uc-lead">{t`Security software on this computer stopped the installer. Nothing was changed.`}</p>
+      <ol className="uc-steps">
+        <li>{t`Press Show installer and open it. If Windows or your antivirus asks, choose Run anyway or Allow.`}</li>
+        <li>{t`If it still does not open, right-click it and choose Run as administrator.`}</li>
+        <li>{t`On a work computer, send the installer to your IT team and ask them to allow Rex Desk.`}</li>
+      </ol>
+      <p className="uc-error" role="alert" hidden={!card.error || /security stopped the installer/.test(card.error)}>{card.error}</p>
+      <footer className="uc-foot"><p className="uc-hint">{card.hint}</p><div className="uc-actions">
+        <button type="button" className="btn quiet" onClick={later}>{t`Later`}</button>
+        <button type="button" className="btn quiet" onClick={() => run(() => revealInstaller(api, { version, failed: update.installFailed }))}>{t`Show installer`}</button>
+        {update.ready ? <button type="button" className="btn primary" disabled={card.installing} onClick={() => run(() => installUpdate(api))}>{card.installing ? t('Updating…') : t`Try again`}</button> : null}
+      </div></footer>
+    </aside>
+  );
+}
+
 function Foot({ update, version, failed, later }: { update: Update; version: string; failed: boolean; later: () => void }) {
   const card = useSyncExternalStore(watchCard, cardState);
   const Later = <button type="button" className="btn quiet" onClick={later}>{t`Later`}</button>;
@@ -52,6 +77,7 @@ export function UpdateCard() {
   // A split pane is the same app in an iframe (?embed=1): the card shows once, in the main window, never in each pane.
   if (!update || document.documentElement.classList.contains('embed')) return null;
   const failed = !update.downloading && update.installFailed?.version ? update.installFailed : null;
+  if (failed?.why === 'blocked') return putOff(failed.version) ? null : <Blocked update={update} version={failed.version} later={() => { updateLater(failed.version); setTick(tick => tick + 1); }} />;
   const loading = !failed && !update.ready && update.downloading, blocked = !failed && !update.ready && !loading && update.problem && update.available?.version;
   const version = failed ? failed.version : update.ready ? update.available?.version : loading ? update.downloading?.version : blocked ? update.available?.version : '';
   if (!version || putOff(version)) return null;
