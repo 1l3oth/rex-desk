@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 
 // The desk from the keyboard alone, like Slack and Discord: one key listener for the whole app.
-//   Ctrl+Alt+Space      the cursor in the message box, from anywhere (Cmd+Option+Space on a Mac)
+//   Ctrl+Alt+Space      the cursor in the message box, from anywhere (Cmd+Shift+Space on a Mac, where macOS keeps Cmd+Option+Space for Finder search)
 //   Ctrl+Shift+Up/Down  previous / next chat in the list (Cmd+Shift on a Mac); Alt+Up/Down does the same
 //   Ctrl+/              the list of every shortcut (also in the account menu)
 //   Ctrl+1 .. Ctrl+9    the first nine chats in the list (Cmd on a Mac)
@@ -65,7 +65,7 @@ function onKey(event: KeyboardEvent) {
   const arrow = event.key === 'ArrowUp' || event.key === 'ArrowDown';
   if (mod && !event.shiftKey && (event.key === '/' || event.code === 'Slash')) { event.preventDefault(); useKeysHelp.setState(help => ({ open: !help.open })); return; }
   // The cursor in the message box from anywhere; a page with no box (Tasks, Settings) goes back to the last chat first.
-  if (mod && event.altKey && !event.shiftKey && event.code === 'Space') {
+  if (mod && event.code === 'Space' && (isMac() ? event.shiftKey && !event.altKey : event.altKey && !event.shiftKey)) {
     event.preventDefault();
     const box = composer();
     if (box) box.focus({ preventScroll: true }); else if (state.now) { location.hash = `#${state.now}`; focusComposer(); }

@@ -5,7 +5,7 @@ import { isMac, useKeysHelp } from '../lib/keyboard';
 // Every keyboard shortcut in one list (Ctrl+/ or the account menu), with the Mac keys on a Mac.
 const keys = (combo: string) => (isMac() ? combo.replace(/Ctrl\+/g, '⌘').replace(/Alt\+/g, '⌥').replace(/Shift\+/g, '⇧') : combo);
 const ROWS = (): [string, string[]][] => [
-  [t('Put the cursor in the message box'), ['Ctrl+Alt+Space']],
+  [t('Put the cursor in the message box'), [isMac() ? 'Ctrl+Shift+Space' : 'Ctrl+Alt+Space']],
   [t('Previous or next chat'), ['Ctrl+Shift+↑ / ↓', 'Alt+↑ / ↓']],
   [t('Chat 1 to 9 in the list'), ['Ctrl+1 … 9']],
   [t('Back to the last chat'), ['Ctrl+[']],

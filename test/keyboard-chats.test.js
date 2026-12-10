@@ -125,6 +125,23 @@ test('the keyboard alone switches chats, types into the message box, walks lists
     await help.waitFor();
     await page.keyboard.press('Escape');
     await help.waitFor({ state: 'detached' });
+
+    // On a Mac the box key is Cmd+Shift+Space (macOS keeps Cmd+Option+Space for Finder search), and the list says so.
+    const mac = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    await mac.addInitScript(() => Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'MacIntel' }));
+    const macPage = await mac.newPage();
+    await macPage.goto(`${app.address}/#/chat`);
+    await macPage.locator('#rail .place').first().waitFor({ timeout: 30_000 });
+    await macPage.locator('#composer textarea').first().waitFor({ timeout: 30_000 });
+    await macPage.locator('#rail .place').first().focus();
+    await macPage.keyboard.press('Meta+Shift+Space');
+    for (let i = 0; i < 50 && !(await macPage.evaluate(() => document.activeElement?.matches('#composer textarea'))); i++) await macPage.waitForTimeout(100);
+    assert.ok(await macPage.evaluate(() => document.activeElement?.matches('#composer textarea')), 'Cmd+Shift+Space puts the cursor in the box on a Mac');
+    await macPage.keyboard.press('Meta+/');
+    const macHelp = macPage.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    await macHelp.waitFor();
+    assert.ok((await macHelp.locator('kbd').allTextContents()).includes('⌘⇧Space'), 'the Mac list shows Cmd+Shift+Space');
+    await mac.close();
   } finally {
     await browser.close();
     await app.close?.();
