@@ -51,9 +51,22 @@ const describe = () => ps(String.raw`Add-Type -AssemblyName UIAutomationClient, 
 $A = [System.Windows.Automation.AutomationElement]; $ids = @(Get-Process | Where-Object ProcessName -like '*SimplySign*' | ForEach-Object Id)
 $out = foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)) {
   if ($ids -notcontains $w.Current.ProcessId) { continue }
-  'window "' + $w.Current.Name + '": ' + (($w.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.ControlType.ProgrammaticName.Replace('ControlType.', '') + ($(if ($_.Current.Name) { '=' + $_.Current.Name } else { '' })) + $(if ($_.Current.HasKeyboardFocus) { '*' } else { '' }) }) -join ', ')
+  'window "' + $w.Current.Name + '": ' + (($w.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.ControlType.ProgrammaticName.Replace('ControlType.', '') + ($(if ($_.Current.Name) { '=' + $_.Current.Name } else { '' })) + $(if ($_.Current.HasKeyboardFocus) { '*' } else { '' }) + $(($r = $_.Current.BoundingRectangle) | ForEach-Object { '[' + [int]$r.X + ',' + [int]$r.Y + ' ' + [int]$r.Width + 'x' + [int]$r.Height + ']' }) }) -join ', ')
 }
 if ($out) { $out -join ' || ' } else { 'no SimplySign window' }`);
+// Clicks the SimplySign login window by what it shows, not by Tab order: 'beside' clicks the empty box to the right of a
+// label (ID:, Token:), 'on' clicks the element with that name (Ok). Answers where it clicked, or 'none'.
+const click = (how, label) => ps(String.raw`Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -Namespace W -Name M -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);'
+$A = [System.Windows.Automation.AutomationElement]; $ids = @(Get-Process | Where-Object ProcessName -like '*SimplySign*' | ForEach-Object Id)
+$all = foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)) { if ($ids -contains $w.Current.ProcessId) { $w.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) } }
+$label = $all | Where-Object { $_.Current.Name -eq '${label}' } | Select-Object -First 1
+if (-not $label) { 'none'; exit }
+$l = $label.Current.BoundingRectangle; $mid = $l.Y + $l.Height / 2
+$target = if ('${how}' -eq 'on') { $l } else { ($all | Where-Object { $r = $_.Current.BoundingRectangle; -not $_.Current.Name -and $r.Width -gt 40 -and $r.Height -lt 80 -and $r.X -ge $l.X + $l.Width - 4 -and $mid -ge $r.Y -and $mid -le $r.Y + $r.Height } | Sort-Object { $_.Current.BoundingRectangle.X } | Select-Object -First 1).Current.BoundingRectangle }
+if (-not $target -or $target.IsEmpty) { 'none'; exit }
+$x = [int]($target.X + [Math]::Min($target.Width / 2, 60)); $y = [int]($target.Y + $target.Height / 2)
+[void][W.M]::SetCursorPos($x, $y); [W.M]::mouse_event(2, 0, 0, 0, 0); [W.M]::mouse_event(4, 0, 0, 0, 0); "$x,$y"`);
 // The thumbprint alone, as in Certum's own CI examples; build.mjs then checks that the key is usable.
 const hasCert = sha1 => ps(`[bool](Get-ChildItem Cert:\\CurrentUser\\My | Where-Object { $_.Thumbprint -eq '${sha1}' })`) === 'True';
 
@@ -74,9 +87,13 @@ async function main() {
     if (left < 15) await sleep((left + 1) * 1000);
     const code = totp(otp); console.log(`::add-mask::${code}`);
     focus(id); await sleep(500); look(`before typing (try ${attempt})`);
+    const at = { id: click('beside', 'ID:') }; await sleep(300);
     send('^a'); send(literal(user)); await sleep(200);
-    send('{TAB}'); send('^a'); send(code); await sleep(200);
-    focus(id); await sleep(300); send('{ENTER}'); await sleep(3000); look(`3 s after submit (try ${attempt})`);
+    at.token = click('beside', 'Token:'); await sleep(300);
+    if (at.token === 'none') send('{TAB}');
+    send('^a'); send(code); await sleep(300);
+    at.ok = click('on', 'Ok'); if (at.ok === 'none') { focus(id); await sleep(300); send('{ENTER}'); }
+    console.log(`Clicked ID box ${at.id}, Token box ${at.token}, Ok ${at.ok}.`); await sleep(3000); look(`3 s after submit (try ${attempt})`);
     let closed = false; for (let i = 0; i < 10 && !(closed = !loginWindow()); i++) await sleep(2000);
     if (!closed) { console.log(`The login window is still open (try ${attempt}). Windows: ${titles()}`); continue; }
     for (let i = 0; i < 30 && !hasCert(sha1); i++) await sleep(3000);
