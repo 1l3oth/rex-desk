@@ -13,7 +13,8 @@ test('the Water Festival scene stops drawing while nobody uses the window, and m
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-waterfest-rest-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
-  const browser = await chromium.launch();
+  // A CI machine has no GPU: software WebGL lets the scene draw there too.
+  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   try {
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' })).newPage();
     await page.addInitScript(() => {
@@ -26,7 +27,9 @@ test('the Water Festival scene stops drawing while nobody uses the window, and m
     });
     await page.goto(`http://127.0.0.1:${app.server.address().port}/`);
     await page.waitForSelector('canvas.wf-canvas', { state: 'attached', timeout: 30_000 });
-    await page.waitForTimeout(3000);
+    const drew = await page.evaluate(async () => { const from = globalThis.frames; await new Promise(done => setTimeout(done, 500)); return globalThis.frames - from; });
+    assert.ok(drew >= 2, `the scene never started drawing (${drew} frames), so the rest check would prove nothing`);
+    await page.waitForTimeout(2500);
     const resting = await page.evaluate(async () => { const from = globalThis.frames; await new Promise(done => setTimeout(done, 2000)); return globalThis.frames - from; });
     assert.ok(resting < 5, `the idle scene still asked for ${resting} frames in 2 s`);
     const awake = await page.evaluate(async () => { const from = globalThis.frames; dispatchEvent(new PointerEvent('pointermove')); await new Promise(done => setTimeout(done, 1500)); return globalThis.frames - from; });
