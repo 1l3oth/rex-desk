@@ -116,9 +116,12 @@ export function Viewer() {
   const snap = data as (typeof data & { shownFile?: { id?: string; path?: string; line?: number; endLine?: number; place?: Place }; fileWindow?: { id?: string; action?: string; place?: Place; file?: string } }) | undefined;
   const lastShown = useRef<string | null>(null), lastOrder = useRef<string | null>(null);
   useFileWindow();
-  // A shared page button anywhere (a chat reply, the island) opens the page here, full screen.
+  // A shared page button anywhere (a chat reply, the island) opens the page here, full screen; a shared file opens in the file window.
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
+      // A shared file (an .md explainer, a log) opens in the file window: a new browser window does nothing in the desktop app.
+      const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>('.md-in a[href^="/artifacts/"]:not(.md-media-link)');
+      if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey) { event.preventDefault(); void openFile(link.getAttribute('href') || '', { view: 'preview' }); return; }
       const button = (event.target as Element | null)?.closest?.<HTMLElement>('[data-page-open]'); if (!button) return;
       event.preventDefault();
       // The bar shows the page's own title from the message ("Explanation: Weekly report"), not the button's words.

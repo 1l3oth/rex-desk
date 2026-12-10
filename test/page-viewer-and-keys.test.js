@@ -25,6 +25,8 @@ test('a shared page opens full screen and readable in the dark theme, and the ke
     app.store.put('run', runId, { id: runId, role: 'coordinator', main: true, computer: thisComputer(), title: 'Rex Agent', provider: 'claude', state: 'completed', createdAt: new Date().toISOString(), taskIds: [] });
     const file = path.join(dir, 'report.html'); writeFileSync(file, PAGE);
     app.desk.shareEvidence(runId, { file, title: 'Weekly report', page: true });
+    const notes = path.join(dir, 'notes.txt'); writeFileSync(notes, ['# Release notes', '', 'The file window shows this explainer.', ''].join(String.fromCharCode(10)));
+    app.desk.shareEvidence(runId, { file: notes, title: 'Release notes' });
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark', serviceWorkers: 'block' });
     await context.addInitScript(() => { localStorage.setItem('rex-desk-theme', 'dark'); localStorage.setItem('rex-desk-skin', 'midnight'); });
     const page = await context.newPage();
@@ -45,6 +47,13 @@ test('a shared page opens full screen and readable in the dark theme, and the ke
     assert.ok(await frame.evaluate(() => document.documentElement.scrollHeight > innerHeight), 'the long page scrolls inside the viewer');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.page-view').count(), 0, 'Escape closes the page');
+
+    // A shared text file is a plain link; in the desktop app a new browser window opened nothing, so it opens in the file window.
+    await page.locator('.md-in a[href$=".txt"]').first().click();
+    await page.locator('.fw-tab-name', { hasText: 'notes.txt' }).first().waitFor({ timeout: 15_000 });
+    await page.locator('.fw', { hasText: 'shows this explainer' }).first().waitFor({ timeout: 15_000 });
+    assert.equal(context.pages().length, 1, 'no new browser window');
+    await page.keyboard.press('Escape');
 
     await page.keyboard.press('Control+,');
     await page.locator('.st-nav button.on').waitFor({ timeout: 15_000 });
