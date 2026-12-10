@@ -86,6 +86,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/local-ai.js`: local models through Ollama and the API bridge
 - `src/openrouter.js`: OpenRouter keys and models
 - `src/hosts.js`: runs an agent in its own process
+- `src/runtime-copy.js`: makes the agents' private copy of a new version in a separate low-priority process, a minute after start
 - `src/agent-host.js`: that separate process
 - `src/line-rpc.js`: JSON-RPC client over a program's stdin and stdout
 - `src/models.js`: models the signed-in Claude Code offers

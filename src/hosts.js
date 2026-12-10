@@ -1,6 +1,7 @@
 import path from 'node:path';
-import { doing } from './stall-watch.js';
 import { spawn } from 'node:child_process';
+import os from 'node:os';
+import { rm } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -30,30 +31,49 @@ const sizeOf = (folder, skip) => {
   return bytes;
 };
 export const RUNTIME_RESERVE = 5 * 2 ** 30;
+const COPIER = fileURLToPath(new URL('./runtime-copy.js', import.meta.url));
+
+// Runs in its own process (src/runtime-copy.js): ~140 MB of walks, copies and checks on a slow disk froze the server for minutes after each update.
+export async function makeRuntime({ directory, version, execPath, appRoot, left, reserve }) {
+  const { copyAll } = await import('./folders.js');
+  const { driveName } = await import('./disk.js');
+  const target = path.join(directory, version), nodeFrom = path.dirname(execPath), appSkip = runtimeSkip(appRoot), onlyNode = nodeSkip(nodeFrom);
+  rmSync(target, { recursive: true, force: true });
+  mkdirSync(directory, { recursive: true });
+  const size = sizeOf(nodeFrom, onlyNode) + sizeOf(appRoot, appSkip);
+  if (left - size < reserve) {
+    const gb = bytes => (Math.max(0, bytes) / 2 ** 30).toFixed(1);
+    return { low: `${driveName(directory)} has only ${gb(left)} GB free, so Rex Desk did not make its private copy for agents (${gb(size)} GB); it keeps at least ${gb(reserve)} GB free. Agents still work, but an update will stop them while it installs. Free some space or move Rex Desk's files to another drive in Settings, Folders.` };
+  }
+  await copyAll(nodeFrom, path.join(target, 'node'), onlyNode);
+  await copyAll(appRoot, path.join(target, 'app'), appSkip);
+  writeFileSync(path.join(target, 'ready'), `${new Date().toISOString()} ${process.pid}`);
+  return { ok: true };
+}
+
+function copyInChild(job) {
+  return new Promise(resolve => {
+    let out = '';
+    const child = spawn(process.execPath, [COPIER, JSON.stringify(job)], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+    try { os.setPriority(child.pid, os.constants.priority.PRIORITY_LOW); } catch {}
+    child.stdout.on('data', chunk => { out += chunk; });
+    child.on('error', () => resolve({}));
+    child.on('close', () => { try { resolve(JSON.parse(out.trim().split('\n').at(-1))); } catch { resolve({}); } });
+  });
+}
 
 // Windows cannot replace a running program, so agents run from a private copy of this version; skipped under 5 GB free.
 export async function prepareRuntime(directory, { version = process.env.REX_DESK_VERSION, execPath = process.execPath, appRoot = path.resolve(path.dirname(HOST_SCRIPT), '..'), platform = process.platform, free, reserve = RUNTIME_RESERVE, onLowSpace = () => {} } = {}) {
   if (!version || platform !== 'win32' || !/^[\w.-]+$/.test(version)) return null;
-  doing('agents: preparing their copy of Rex Desk');
-  const { copyAll } = await import('./folders.js');
-  const { freeBytes, driveName } = await import('./disk.js');
+  const { freeBytes } = await import('./disk.js');
   const target = path.join(directory, version), ready = path.join(target, 'ready');
   const paths = { node: path.join(target, 'node', path.basename(execPath)), script: path.join(target, 'app', 'src', 'agent-host.js'), cwd: path.join(target, 'app') };
   if (!existsSync(ready)) {
-    const nodeFrom = path.dirname(execPath), appSkip = runtimeSkip(appRoot), onlyNode = nodeSkip(nodeFrom);
-    rmSync(target, { recursive: true, force: true });
-    mkdirSync(directory, { recursive: true });
-    const size = sizeOf(nodeFrom, onlyNode) + sizeOf(appRoot, appSkip), left = (free || freeBytes)(directory);
-    if (left - size < reserve) {
-      const gb = bytes => (Math.max(0, bytes) / 2 ** 30).toFixed(1);
-      onLowSpace(`${driveName(directory)} has only ${gb(left)} GB free, so Rex Desk did not make its private copy for agents (${gb(size)} GB); it keeps at least ${gb(reserve)} GB free. Agents still work, but an update will stop them while it installs. Free some space or move Rex Desk's files to another drive in Settings, Folders.`);
-      return null;
-    }
-    await copyAll(nodeFrom, path.join(target, 'node'), onlyNode);
-    await copyAll(appRoot, path.join(target, 'app'), appSkip);
-    writeFileSync(ready, new Date().toISOString());
+    const left = (free || freeBytes)(directory), result = await copyInChild({ directory, version, execPath, appRoot, left: Number.isFinite(left) ? left : Number.MAX_SAFE_INTEGER, reserve });
+    if (result.low) { onLowSpace(result.low); return null; }
+    if (!result.ok || !existsSync(ready)) return null;
   }
-  for (const name of existsSync(directory) ? readdirSync(directory) : []) if (name !== version) { try { rmSync(path.join(directory, name), { recursive: true }); } catch {} }
+  for (const name of existsSync(directory) ? readdirSync(directory) : []) if (name !== version) await rm(path.join(directory, name), { recursive: true }).catch(() => {});
   return paths;
 }
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };

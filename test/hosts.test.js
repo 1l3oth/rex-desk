@@ -32,6 +32,25 @@ test('on Windows, agents run from a private copy of the app, so an update instal
   assert.equal(saved.at(-1).outside, true);
 });
 
+test('after an update the copy for agents is made by a separate process, so the server keeps answering while it copies', async () => {
+  const { prepareRuntime } = await import('../src/hosts.js');
+  const { mkdirSync, readFileSync } = await import('node:fs');
+  const install = temporary('busy-install'), runtime = path.join(temporary('busy-data'), 'runtime');
+  mkdirSync(path.join(install, 'node')); writeFileSync(path.join(install, 'node', 'node.exe'), 'node');
+  for (let folder = 0; folder < 20; folder++) {
+    mkdirSync(path.join(install, 'app', 'src', `part${folder}`), { recursive: true });
+    for (let file = 0; file < 50; file++) writeFileSync(path.join(install, 'app', 'src', `part${folder}`, `f${file}.js`), 'x'.repeat(2000));
+  }
+  let ticks = 0, longest = 0, last = performance.now();
+  const ticker = setInterval(() => { const now = performance.now(); longest = Math.max(longest, now - last); last = now; ticks++; }, 5);
+  const copy = await prepareRuntime(runtime, { execPath: path.join(install, 'node', 'node.exe'), appRoot: path.join(install, 'app'), platform: 'win32', version: '4.0.0', free: () => Infinity });
+  clearInterval(ticker);
+  assert.ok(existsSync(path.join(copy.cwd, 'src', 'part19', 'f49.js')), 'the copy is complete');
+  const [, maker] = readFileSync(path.join(runtime, '4.0.0', 'ready'), 'utf8').split(' ');
+  assert.ok(Number(maker) > 0 && Number(maker) !== process.pid, 'the server process did not do the copying itself');
+  assert.ok(ticks > 0 && longest < 1000, `the server stayed free (longest pause ${Math.round(longest)} ms)`);
+});
+
 test('the runtime copy takes only what agents need from a dev checkout, never .git, worktrees or build output', async () => {
   const { prepareRuntime } = await import('../src/hosts.js');
   const { mkdirSync } = await import('node:fs');
