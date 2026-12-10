@@ -69,6 +69,8 @@ function ConnectionRow({ item, kind, tag }: { item: any; kind: any; tag: string 
 
 // A part's own heading: the section's title is not repeated, another one becomes a small part heading.
 const PartHead = ({ text, label, part, children }: { text: string; label: string; part: string; children?: ReactNode }) => text === label ? null : <h3 className="st-part" {...{ [`data-st-part-${part}`]: '' }}>{children ?? text}</h3>;
+// A heading to Panel, so it is not put inside a field box.
+Object.assign(PartHead, { settingsHead: true });
 
 function Trackers({ list, cfg, directories }: { list: any[]; cfg: any; directories: Record<string, any> }) {
   const { snap } = useSt();

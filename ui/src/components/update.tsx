@@ -55,8 +55,9 @@ function Foot({ update, version, failed, later }: { update: Update; version: str
   if (!update.ready && !update.downloading) return <footer className="uc-foot"><p className="uc-hint">{t`It downloads by itself once there is room.`}</p><div className="uc-actions">{Later}</div></footer>;
   if (!update.ready && update.downloading) {
     const { received = 0, total = 0 } = update.downloading, share = total ? Math.min(100, Math.round(received / total * 100)) : 0;
-    return <footer className="uc-foot"><div className="uc-progress"><div className={`uc-bar${total ? '' : ' uc-bar-unknown'}`} role="progressbar" aria-label={t`Download`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={share}><i style={{ width: total ? `${share}%` : '30%' }} /></div>
-      <p className="uc-hint">{total ? t`${mb(received)} of ${mb(total)} MB` : t`${mb(received)} MB so far`}</p></div><div className="uc-actions">{Later}</div></footer>;
+    return <footer className="uc-foot uc-dl"><div className="uc-progress"><div className={`uc-bar${total ? '' : ' uc-bar-unknown'}`} role="progressbar" aria-label={t`Download`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={share}><i style={{ width: total ? `${share}%` : '30%' }} /></div>
+      {total ? <span className="uc-pct">{share}%</span> : null}</div>
+      <p className="uc-hint">{total ? t`${mb(received)} of ${mb(total)} MB` : t`${mb(received)} MB so far`}</p><div className="uc-actions">{Later}</div></footer>;
   }
   const busy = update.busy || [], one = busy.length === 1;
   const manual = card.manual ? <button type="button" className="btn quiet" onClick={() => run(() => revealInstaller(api, { version, failed: update.installFailed }))}>{t('Install manually')}</button> : null;

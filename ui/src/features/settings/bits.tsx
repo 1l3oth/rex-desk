@@ -1,4 +1,4 @@
-import { Children, Fragment, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Children, cloneElement, Fragment, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Picker, type PickItem } from '../../components/picker';
 import { t } from '../../lib/i18n';
 
@@ -56,9 +56,11 @@ export function Pick({ id, name, label, value, items, placeholder = t('Choose…
 const isHead = (node: ReactElement) => {
   const type = typeof node.type === 'string' ? node.type : '';
   const cls = String((node.props as { className?: string }).className || '');
-  return ['h2', 'h3', 'p', 'small'].includes(type) || /(^|\s)(muted|error-text)(\s|$)/.test(cls);
+  return ['h2', 'h3', 'p', 'small'].includes(type) || Boolean((node.type as { settingsHead?: boolean }).settingsHead) || /(^|\s)(muted|error-text)(\s|$)/.test(cls);
 };
-const flat = (children: ReactNode): ReactNode[] => Children.toArray(children).flatMap(child => isValidElement(child) && child.type === Fragment ? flat((child.props as { children?: ReactNode }).children) : [child]);
+// Each fragment level keeps its own key in front, or two fragments' first children both get key ".0" and React leaves stale copies behind.
+const flat = (children: ReactNode, path = ''): ReactNode[] => Children.toArray(children).flatMap(child => !isValidElement(child) ? [child]
+  : child.type === Fragment ? flat((child.props as { children?: ReactNode }).children, `${path}${child.key}/`) : [path ? cloneElement(child, { key: `${path}${child.key}` }) : child]);
 // Fields between headings sit in one rounded box, as in the classic panel.
 export function Panel({ children }: { children: ReactNode }) {
   const out: ReactNode[] = []; let box: ReactNode[] | null = null;
