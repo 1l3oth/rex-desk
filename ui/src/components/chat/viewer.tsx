@@ -103,7 +103,7 @@ function PageView() {
   if (!page) return null;
   const done = () => useFiles.setState({ page: null });
   return (
-    <div className="page-view" role="dialog" aria-modal="true" aria-label={page.title}>
+    <div className="page-view pv" role="dialog" aria-modal="true" aria-label={page.title}>
       <div className="pv-bar"><b>{page.title}</b><span className="spacer" /><a className="btn small" href={page.src} target="_blank" rel="noopener noreferrer">{t('Open in a new window')}</a><button ref={close} type="button" className="btn small" onClick={done}>{t('Close')}</button></div>
       <iframe className="pv-frame" sandbox="allow-scripts" src={page.src} title={page.title} />
     </div>
