@@ -12,6 +12,7 @@ name: Desktop installers
 #
 # One-time setup, under Settings → Secrets and variables → Actions:
 #   Secrets    REX_RELEASE_KEY_PEM (the Ed25519 release key), RELEASE_S3_ACCESS_KEY_ID, RELEASE_S3_SECRET_ACCESS_KEY
+#              Windows signing (optional): CERTUM_OTP_URI (otpauth:// URI of the SimplySign token), CERTUM_USERNAME, CERTUM_CERT_SHA1
 #   Variables  RELEASE_S3_BUCKET, RELEASE_S3_ENDPOINT (R2: https://<account>.r2.cloudflarestorage.com; leave empty for AWS),
 #              RELEASE_S3_REGION (R2: auto), RELEASE_BASE_URL (only when the public address is not the one in src/updates.js)
 on:
@@ -124,6 +125,9 @@ jobs:
               dist/*.app.tar.gz
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      # Windows builds are signed when the Certum secrets are set; forks and pull requests without them build unsigned.
+      CERTUM_READY: ${{ secrets.CERTUM_OTP_URI != '' && secrets.CERTUM_USERNAME != '' && secrets.CERTUM_CERT_SHA1 != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -172,9 +176,44 @@ jobs:
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           rm -f "$RUNNER_TEMP/rex-sign.p12"
           if security find-identity -p codesigning "$keychain" | grep -q "Rex Desk Self Signed"; then echo "APPLE_SIGNING_IDENTITY=Rex Desk Self Signed" >> "$GITHUB_ENV"; else echo "::warning::The Mac signing certificate did not load: the app is signed ad hoc."; fi
+      # Windows signing: the Certum key lives in Certum's cloud. SimplySign Desktop, once logged in, shows it in
+      # CurrentUser\My like a smart card; certum-login.mjs logs it in with a one-time code made from CERTUM_OTP_URI and
+      # sets REXDESK_SIGN=1 and the thumbprint for build.mjs, which hands signtool to tauri build.
+      - name: Cache the SimplySign Desktop installer
+        if: runner.os == 'Windows' && env.CERTUM_READY == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/simplysign
+          key: simplysign-desktop-9.4.4.92-x64
+      - name: Install SimplySign Desktop
+        if: runner.os == 'Windows' && env.CERTUM_READY == 'true'
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP/simplysign"; $msi = "$dir/SimplySignDesktop.msi"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          if (-not (Test-Path $msi)) { Invoke-WebRequest https://files.certum.eu/software/SimplySignDesktop/Windows/9.4.4.92/SimplySignDesktop-9.4.4.92-64-bit-en.msi -OutFile $msi }
+          $p = Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart' -Wait -PassThru
+          if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw "SimplySign Desktop did not install (msiexec $($p.ExitCode))." }
+          $exe = Get-ChildItem 'C:\Program Files\Certum', 'C:\Program Files (x86)\Certum' -Recurse -Filter SimplySignDesktop.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw 'SimplySignDesktop.exe not found after the install.' }
+          "SIMPLYSIGN_EXE=$($exe.FullName)" >> $env:GITHUB_ENV
+      - name: Log SimplySign Desktop in
+        if: runner.os == 'Windows' && env.CERTUM_READY == 'true'
+        env:
+          CERTUM_OTP_URI: ${{ secrets.CERTUM_OTP_URI }}
+          CERTUM_USERNAME: ${{ secrets.CERTUM_USERNAME }}
+          CERTUM_CERT_SHA1: ${{ secrets.CERTUM_CERT_SHA1 }}
+        run: node desktop/certum-login.mjs
       # stage.mjs copies this Node and the server into the payload; tauri build packs it into the installer.
       - run: npm run build -- --bundles ${{ matrix.bundle }}
         working-directory: desktop
+      - name: Check the Windows signatures
+        if: runner.os == 'Windows' && env.CERTUM_READY == 'true'
+        shell: pwsh
+        run: |
+          $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\signtool.exe' | Sort-Object FullName | Select-Object -Last 1
+          $files = @('desktop/src-tauri/target/release/rex-desk.exe') + (Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*.exe, desktop/src-tauri/target/release/bundle/msi/*.msi).FullName
+          foreach ($file in $files) { & $signtool.FullName verify /pa /v $file; if ($LASTEXITCODE) { throw "Not signed: $file" } }
       # Portable Windows copy: no installer, just unzip and run rex-desk.exe (it finds its payload folder beside it).
       - name: Pack the portable Windows zip
         if: runner.os == 'Windows'
@@ -244,6 +283,8 @@ jobs:
 
   release:
     needs: build
+    # Channel "none" is build only: no pre-release either.
+    if: inputs.channel != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

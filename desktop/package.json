@@ -6,7 +6,7 @@
   "scripts": {
     "stage": "node stage.mjs",
     "dev": "tauri dev",
-    "build": "node stage.mjs && tauri build",
+    "build": "node stage.mjs && node build.mjs",
     "icon": "tauri icon src-tauri/app-icon.png"
   },
   "devDependencies": {
