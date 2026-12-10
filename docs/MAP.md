@@ -39,7 +39,7 @@ Find the job in the first table, open that file, and search for the name given. 
 
 **Agent turn.** `ui/src/components/chat/composer.tsx` sends the message to `src/server.js`. `Desk.say` in `src/coordinator.js` queues it, and `Desk.execute` runs the turn. The runner depends on the AI: `src/runners.js` (Claude Code), `src/codex.js`, `src/antigravity.js` (Gemini), or `src/local-runner.js`. `src/hosts.js` can run it in its own process (`src/agent-host.js`) so it survives a restart. When the turn ends, `execute` calls `waits.turnEnded` and `team.turnEnded`.
 
-**Fresh start.** `Desk.freshStart` writes the handoff file with `handoffFacts`, then starts a new session. `compactSweep` and `compactAtLimit` compact a long chat in place.
+**Fresh start.** `Desk.freshStart` writes the handoff file with `handoffFacts`, then starts a new session. `compactSweep` and `compactAtLimit` compact a long chat in place. A Claude turn that fails with "No conversation found" gets one fresh start and its message is sent again; before that, `carrySession` (agents.js) copies the conversation from any profile or old working folder name, such as after the data folder moved.
 
 **Team task.** The tool `desk_team_task` in `src/mcp.js` calls `Team.delegate`. `startNext` and `workerTurn` start the worker. `turnEnded` then `finish` store the result, and `deliver` starts a turn in the chat the manager gave it from.
 

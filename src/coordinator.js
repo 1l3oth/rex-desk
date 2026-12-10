@@ -99,7 +99,8 @@ export const LIMIT_MAX_TRIES = LIMIT_BACKOFF.length;
 const firstTaskReview = project => `This is the first task on ${project} whose workflow the person has not checked yet. When the work is done and verified, before your final report: write the workflow you actually followed as a short numbered list (where you branched from, how you set it up, how you tested and verified, where the pull request goes, who reviews, anything you avoided touching). Ask the person with desk_ask whether to change anything, with the options "Looks right" and "Change something" plus a text box for what to change. Save each step they confirm or correct with desk_learn_workflow (one short rule each), then call desk_confirm_workflow so every agent on ${project} follows it from now on and nobody asks again.`;
 const addTokens = (total = {}, more = {}) => Object.fromEntries(['input', 'output', 'cacheRead', 'cacheWrite'].map(key => [key, (total?.[key] || 0) + (more?.[key] || 0)]));
 // Codex on a ChatGPT plan says "The '<model>' model is not supported when using Codex with a ChatGPT account" (model_not_found).
-const MODEL_MISSING = /issue with the selected model|may not have access to it|model[^.]{0,40}(does not exist|not found|is not available|is not supported)|model_not_found/i;
+const SESSION_LOST = /No conversation found with session ID/i;
+const MODEL_MISSING =/issue with the selected model|may not have access to it|model[^.]{0,40}(does not exist|not found|is not available|is not supported)|model_not_found/i;
 export const HANDOFF_HEADINGS = ['Done', 'Waiting on', 'In progress', 'Rules from the person', 'Next step'];
 const MEMORY_REMINDER = '(Memory: if your last work had a decision, a correction from the person, a finding or a finished task worth keeping, note it with desk_soul_memory, short, while you answer.)';
 const terminalStates = new Set(['ready_for_review', 'published', 'failed', 'stopped', 'interrupted', 'finished', 'qa_passed', 'qa_failed', 'qa_blocked']);
@@ -1084,6 +1085,7 @@ ${message}` : message;
       limitWait = Boolean(limited?.wait);
       turnFailed = !limitWait && ['claude', 'codex'].includes(run.provider || 'claude') && limitNotice(heldResult);
       if (!limitWait && !turnFailed && this.store.get('run', runId)?.limitTries) this.patchRun(runId, { limitTries: undefined });
+      if (this.store.get('run', runId)?.sessionLostRetry) this.patchRun(runId, { sessionLostRetry: undefined });
       const current = this.run(runId);
       if (!terminalStates.has(current.state)) this.patchRun(runId, { state: run.role === 'coordinator' || run.role === 'specialist' || run.role === 'helper' || run.role === 'net' || this.personalRun(run) ? 'finished' : 'needs_evidence', endedAt: now() });
       if (run.role === 'helper' && !limitWait) this.helperDone(runId);
@@ -1103,6 +1105,13 @@ ${message}` : message;
         this.patchRun(runId, { modelFallback: true, model: undefined, state: 'queued', followUp: run.followUp || '', error: '', endedAt: null });
         handedOn = true;
         this.store.event(runId, 'message', { text: `The model this agent was set to is not available on this ${run.provider === 'codex' ? 'Codex (ChatGPT)' : run.provider === 'gemini' ? 'Antigravity (Google)' : 'Claude'} account, so it now uses the account's default model. Pick another one on the agent's card if you want.` }, true);
+        return;
+      }
+      if (!controller.signal.aborted && SESSION_LOST.test(error.message) && (run.provider || 'claude') === 'claude' && !run.sessionLostRetry) {
+        await this.freshStart(runId, { inTurn: true, why: 'session-lost', reason: 'because Claude Code could not find the earlier conversation',
+          notice: 'Claude Code could not find the earlier conversation, so this chat carries on in a fresh session that first reads a handoff of this chat. Your message is sent again.' });
+        this.patchRun(runId, { state: 'queued', followUp: run.followUp || '', sessionLostRetry: true, error: '', endedAt: null });
+        handedOn = true;
         return;
       }
       turnFailed = !controller.signal.aborted;

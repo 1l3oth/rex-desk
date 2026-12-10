@@ -126,8 +126,11 @@ export function carrySession(sessionId, cwd, profile, { roots = { home, appData 
   const folder = path.resolve(cwd).replace(/[^a-zA-Z0-9]/g, '-');
   const target = path.join(projects(profile), folder, `${sessionId}.jsonl`);
   if (existsSync(target)) return false;
-  for (const item of profiles || discoverProfiles('claude', { roots })) {
-    const source = path.join(projects(item.profile), folder, `${sessionId}.jsonl`);
+  const all = profiles || discoverProfiles('claude', { roots });
+  // A moved data folder changes the chat's working folder, so the conversation sits under the old folder's name.
+  const elsewhere = item => { try { return readdirSync(projects(item.profile), { withFileTypes: true }).filter(entry => entry.isDirectory() && entry.name !== folder).map(entry => path.join(projects(item.profile), entry.name, `${sessionId}.jsonl`)); } catch { return []; } };
+  const sources = [...all.map(item => path.join(projects(item.profile), folder, `${sessionId}.jsonl`)), ...all.flatMap(elsewhere)];
+  for (const source of sources) {
     if (!existsSync(source) || canonical(source) === canonical(target)) continue;
     mkdirSync(path.dirname(target), { recursive: true });
     cpSync(source, target);

@@ -178,3 +178,38 @@ test('L119: auto-switch on a Claude usage limit still works when a saved Codex f
   assert.equal(store.config().agentProfiles.codex, path.resolve(codexDir), 'the gone Codex profile stayed, it did not block the switch');
   desk.closed = true;
 });
+
+test('a conversation left under the old working folder name, after the data folder moved, is copied to the new one', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, readFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { carrySession } = await import('../src/agents.js');
+  const root = mkdtempSync(path.join(tmpdir(), 'carry-moved-'));
+  const shared = path.join(root, 'shared'), oldCwd = path.join(root, 'old', 'coordinator'), newCwd = path.join(root, 'new', 'coordinator');
+  const key = cwd => path.resolve(cwd).replace(/[^a-zA-Z0-9]/g, '-');
+  mkdirSync(path.join(shared, 'projects', key(oldCwd)), { recursive: true });
+  writeFileSync(path.join(shared, 'projects', key(oldCwd), 'abc.jsonl'), '{"hello":1}\n');
+  assert.equal(carrySession('abc', newCwd, shared, { profiles: [{ profile: shared }] }), true);
+  assert.equal(readFileSync(path.join(shared, 'projects', key(newCwd), 'abc.jsonl'), 'utf8'), '{"hello":1}\n');
+});
+
+test('a Claude chat whose earlier conversation is gone starts fresh with a handoff and answers the same message', async () => {
+  const store = new Store(temporary('lost')), turns = [];
+  const desk = new Desk(store, { root: temporary('root'), memoryDirectory: temporary('memory'),
+    runnerFactory: options => ({ start: async prompt => {
+      turns.push({ prompt, sessionId: options.run.sessionId });
+      if (options.run.sessionId === '83419032-61d0-43e0-9fdb-66ebd828b76a') throw new Error('Claude Code returned an error result: No conversation found with session ID: 83419032-61d0-43e0-9fdb-66ebd828b76a');
+      options.event('agent-text', { text: 'Done.' });
+    }, interrupt() {}, close() {} }) });
+  const waitFor = async predicate => { for (let attempt = 0; attempt < 200; attempt++) { if (predicate()) return; await new Promise(resolve => setTimeout(resolve, 25)); } throw new Error('timed out'); };
+  const run = await desk.startMain({ prompt: 'Hello' });
+  await waitFor(() => desk.run(run.id).state === 'finished');
+  store.put('run', run.id, { ...desk.run(run.id), sessionId: '83419032-61d0-43e0-9fdb-66ebd828b76a' });
+  await desk.resume(run.id, { prompt: 'Are you there?' });
+  await waitFor(() => turns.length === 3 && desk.run(run.id).state === 'finished');
+  assert.ok(!turns[2].sessionId, 'the retry starts a fresh session');
+  assert.match(turns[2].prompt, /First read the handoff [\s\S]*Are you there\?/, 'the same message is sent again with the handoff');
+  assert.ok(store.events(run.id, { limit: 100 }).some(event => event.kind === 'account-switched' && event.why === 'session-lost'), 'the person is told in one line');
+  assert.ok(!store.events(run.id, { limit: 100 }).some(event => event.kind === 'error'), 'no error left in the chat');
+  assert.equal(desk.run(run.id).sessionLostRetry, undefined);
+  desk.closed = true;
+});
