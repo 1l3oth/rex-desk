@@ -307,6 +307,6 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `scripts/make-tour-voice.js`: voices the Settings tours
 - `scripts/agent-guard.mjs`: hook that refuses dangerous commands (`.claude/settings.json`)
 - `scripts/start-flow-tomcat.ps1`, `scripts/war-check.mjs`, `scripts/war-setup.mjs`: Flow and Morningmate projects
-- `desktop/stage.mjs`, `desktop/version.mjs`: pack and version the desktop app; `desktop/src-tauri/` is the app itself; `desktop/build.mjs` runs `tauri build` and, with `REXDESK_SIGN=1`, signs the Windows app and installer with a certificate from the Windows store picked by `REXDESK_SIGN_THUMBPRINT` or `REXDESK_SIGN_SUBJECT`; `desktop/certum-login.mjs` logs SimplySign Desktop in on the Windows CI runner so it can sign
+- `desktop/stage.mjs`, `desktop/version.mjs`: pack and version the desktop app; `desktop/src-tauri/` is the app itself; `desktop/build.mjs` runs `tauri build` and, with `REXDESK_SIGN=1`, signs the Windows app and installer with a certificate from the Windows store picked by `REXDESK_SIGN_THUMBPRINT` or `REXDESK_SIGN_SUBJECT`; `desktop/certum-login.mjs` logs SimplySign Desktop in on the Windows CI runner so it can sign; `desktop/keys/rex-desk-linux.asc` is the public key that checks the signed Linux packages
 - `skills/`: skills that ship with Rex Desk
 - `test/`: see [TESTING.md](TESTING.md)
