@@ -23,13 +23,19 @@ const state = { now: '', before: '', spots: [] as HTMLElement[] };
 
 // The message box shows a moment after the chat opens, and it is shut for a moment while the chat loads (which drops the focus):
 // for a short while keep the cursor there, unless the person has put the focus somewhere else meanwhile.
-function focusComposer(until = performance.now() + 3000, placed = false) {
+// Each new open starts a fresh try; a key or a click by the person ends the one before, so it never takes the focus from them.
+let turn = 0;
+export const stopFocusing = () => { turn++; };
+function focusComposer(until = performance.now() + 3000, placed = false, mine = ++turn) {
+  if (mine !== turn) return;
   const now = document.activeElement, box = composer();
+  // The Ctrl+K box is closing after it opened this chat: wait for it to go.
+  const waiting = Boolean(now?.isConnected && now.closest('.cp-back'));
   // The chat row just clicked may hand over; after the cursor is placed, only an emptied focus or a swapped box is taken back.
-  const free = !now || now === document.body || !now.isConnected || Boolean(now.closest(placed ? '#composer, .cp-back' : '#rail, #composer, .cp-back'));
+  const free = !waiting && (!now || now === document.body || !now.isConnected || Boolean(now.closest(placed ? '#composer' : '#rail, #composer')));
   if (box && now === box) placed = true;
   else if (box && !box.disabled && free) { box.focus({ preventScroll: true }); placed = true; }
-  if (performance.now() < until && free) requestAnimationFrame(() => focusComposer(until, placed));
+  if (performance.now() < until && (free || waiting)) requestAnimationFrame(() => focusComposer(until, placed, mine));
 }
 
 function pickChat(index: number) {
@@ -95,8 +101,11 @@ function onFocus(event: FocusEvent) {
 export function useKeyboard(path: string) {
   useEffect(() => {
     window.addEventListener('keydown', onKey);
+    // Caught first, before any other key or click handler opens a chat and starts a new try.
+    window.addEventListener('keydown', stopFocusing, true);
+    window.addEventListener('pointerdown', stopFocusing, true);
     document.addEventListener('focusin', onFocus);
-    return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('focusin', onFocus); };
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keydown', stopFocusing, true); window.removeEventListener('pointerdown', stopFocusing, true); document.removeEventListener('focusin', onFocus); };
   }, []);
   // Every chat that opens, by a click, a shortcut or Ctrl+K, gets the cursor in its message box (not on a phone, where it would pop the keyboard).
   useEffect(() => {
