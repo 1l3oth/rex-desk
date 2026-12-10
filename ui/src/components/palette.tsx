@@ -71,7 +71,7 @@ function Box({ close }: { close: () => void }) {
             <span className="cp-name">{item.label}{item.hint ? <small>{item.hint}</small> : null}</span><span className="cp-kind">{KIND_LABEL()[item.kind]}</span>
           </li>
         )) : <li className="cp-empty">{t`Nothing found`}</li>}</ul>
-        <div className="cp-foot"><span><kbd>↑</kbd><kbd>↓</kbd> {t`move`}</span><span><kbd>Enter</kbd> {t`open`}</span><span className="cp-keys"><kbd>Alt+↑</kbd><kbd>Alt+↓</kbd> {t`chats`}</span><span><kbd>{modKey()}1-9</kbd> {t`chat 1 to 9`}</span><span><kbd>{modKey()}[</kbd> {t`last chat`}</span></div>
+        <div className="cp-foot"><span><kbd>↑</kbd><kbd>↓</kbd> {t`move`}</span><span><kbd>Enter</kbd> {t`open`}</span><span className="cp-keys"><kbd>{modKey()}/</kbd> {t`all shortcuts`}</span></div>
       </div>
     </div>
   );

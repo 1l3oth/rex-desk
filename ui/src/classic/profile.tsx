@@ -11,6 +11,7 @@ import { startTour } from './tour';
 // the version, and the menu with the account, plan, personalization, AI provider, settings, appearance, about and the tour.
 import { askConfirm } from '../../../public/confirm.js';
 import { signOutPhone } from '../lib/webpush';
+import { modKey, useKeysHelp } from '../lib/keyboard';
 import { api } from '../lib/api';
 type ThemeApi = { preference?: string; set?: (value: string) => void };
 const themeApi = () => (window as unknown as { rexTheme?: ThemeApi }).rexTheme;
@@ -67,6 +68,7 @@ export function Profile() {
         {item(() => { setOpen(false); void go({ to: '/$section', params: { section: 'person' } }); }, PF_ICON.sliders, t('Personalization'), null, false)}
         {item(() => { setOpen(false); void import('../components/accounts').then(module => module.accountsDialog()); }, PF_ICON.chip, t('AI provider'), null, false)}
         {item(() => page(), PF_ICON.gear, t('Settings'), null, false)}
+        {item(() => { setOpen(false); useKeysHelp.setState({ open: true }); }, PF_ICON.keys, t('Keyboard shortcuts'), <span className="pf-ver">{modKey()}/</span>, false)}
         <div className="pf-div" />
         <div className="pf-appear" role="group" aria-label={t('Appearance')}><span className="pf-seg-wrap">{seg('light', t('Light'))}{seg('system', t('System'))}{seg('dark', t('Dark'))}</span></div>
         <div className="pf-div" />

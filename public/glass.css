@@ -440,6 +440,8 @@ html.has-win-bar .rail-bell{display:none}
 .cp-kind{flex:none;font-size:11px;color:var(--muted)}
 .cp-empty{justify-content:center;color:var(--muted);cursor:default!important}
 .cp-foot{display:flex;gap:16px;padding:8px 14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted)}
+/* The keyboard shortcuts list (Ctrl+/): one quiet sheet in the same frame as Ctrl+K. */
+.kh{width:min(520px,92vw)}.kh-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px 6px}.kh-head h2{margin:0;font-size:15px;font-weight:600}.kh-list{margin:0;padding:0 14px 10px;max-height:min(70vh,560px);overflow:auto}.kh-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:13px}.kh-row:first-child{border-top:0}.kh-row dd{margin:0;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}.kh-row kbd{font:inherit;font-size:12px;padding:1px 7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.cp{animation:none}}
 .win-bar .win-brand img{width:20px;height:20px;border-radius:5px;display:block}.rail-head .brand-logo{width:26px;height:26px;border-radius:7px;display:block}
 

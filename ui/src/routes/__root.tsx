@@ -16,6 +16,7 @@ import { TourGate } from '../classic/tour';
 import { StarCard } from '../components/star';
 import { OverlayHost } from '../components/overlay';
 import { Palette } from '../components/palette';
+import { KeysHelp } from '../components/keys-help';
 import { SyncNote, UpdateCard } from '../components/update';
 import { NoticesHost, toggleNotices } from '../components/notices';
 import { SolidSlider } from '../components/solid-slider';
@@ -83,6 +84,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
       {document.documentElement.classList.contains('embed') ? null : <StarCard />}
       <OverlayHost />
       <Palette />
+      <KeysHelp />
       <UpdateCard />
       <SyncNote />
       <NoticesHost />

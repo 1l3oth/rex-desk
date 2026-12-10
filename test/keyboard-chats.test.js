@@ -91,6 +91,40 @@ test('the keyboard alone switches chats, types into the message box, walks lists
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => !document.querySelector('.cp'));
     await waitBox('Ctrl+K');
+
+    // Rex's own picks: Ctrl+Shift+Down and Up walk the chat list from an empty message box too.
+    const before = await where();
+    const on = await rows.evaluateAll(list => list.findIndex(row => row.classList.contains('active')));
+    await page.keyboard.press('Control+Shift+ArrowUp');
+    await page.waitForFunction(was => location.hash !== was, before);
+    assert.ok((await rows.nth(on - 1).getAttribute('class')).includes('active'), 'Ctrl+Shift+Up opens the chat above');
+    await waitBox('Ctrl+Shift+Up');
+    await page.keyboard.press('Control+Shift+ArrowDown');
+    await page.waitForFunction(was => location.hash === was, before);
+
+    // Ctrl+Alt+Space puts the cursor in the message box from anywhere: the list, or the Tasks page.
+    await page.locator('#rail .place').first().focus();
+    await page.keyboard.press('Control+Alt+Space');
+    await waitBox('Ctrl+Alt+Space in the list');
+    await page.evaluate(() => { location.hash = '#/tasks'; });
+    await page.waitForFunction(() => location.hash.startsWith('#/tasks'));
+    await page.locator('#rail .place').first().focus();
+    await page.keyboard.press('Control+Alt+Space');
+    await waitBox('Ctrl+Alt+Space on Tasks');
+
+    // Every shortcut is in one list: Ctrl+/ opens it, Escape closes it, and the account menu opens it too.
+    await page.keyboard.press('Control+/');
+    const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    await help.waitFor();
+    const listed = await help.locator('kbd').allTextContents();
+    for (const combo of ['Ctrl+Alt+Space', 'Ctrl+Shift+↑ / ↓', 'Alt+↑ / ↓', 'Ctrl+1 … 9', 'Ctrl+[', 'Ctrl+K', 'Ctrl+,', 'Ctrl+/']) assert.ok(listed.includes(combo), `the list shows ${combo}`);
+    await page.keyboard.press('Escape');
+    await help.waitFor({ state: 'detached' });
+    await page.locator('.pf-trigger').click();
+    await page.getByRole('menuitem', { name: /Keyboard shortcuts/ }).click();
+    await help.waitFor();
+    await page.keyboard.press('Escape');
+    await help.waitFor({ state: 'detached' });
   } finally {
     await browser.close();
     await app.close?.();

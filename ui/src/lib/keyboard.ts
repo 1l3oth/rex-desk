@@ -1,13 +1,18 @@
 import { useEffect } from 'react';
+import { create } from 'zustand';
 
 // The desk from the keyboard alone, like Slack and Discord: one key listener for the whole app.
-//   Alt+Up / Alt+Down   previous / next chat in the list
+//   Ctrl+Alt+Space      the cursor in the message box, from anywhere (Cmd+Option+Space on a Mac)
+//   Ctrl+Shift+Up/Down  previous / next chat in the list (Cmd+Shift on a Mac); Alt+Up/Down does the same
+//   Ctrl+/              the list of every shortcut (also in the account menu)
 //   Ctrl+1 .. Ctrl+9    the first nine chats in the list (Cmd on a Mac)
 //   Ctrl+[              back to the chat you were in before (Cmd+[ on a Mac)
 // Opening a chat puts the cursor in its message box, a letter typed outside any box goes there,
 // Up and Down move between rows in the chat list, Needs you, Tasks and menus, and Escape puts the focus back where it was.
 export const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 export const modKey = () => (isMac() ? '⌘' : 'Ctrl+');
+// The keyboard help list (Ctrl+/ or the account menu).
+export const useKeysHelp = create<{ open: boolean }>(() => ({ open: false }));
 
 const CHAT_PATH = /^\/(chat(\/[^/]+)?|room\/[^/]+)$/;
 const OVERLAY = '[role=dialog],[role=menu],[role=listbox],[aria-modal=true],.st-nav,.cp-back';
@@ -57,8 +62,18 @@ function onKey(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing) return;
   const target = event.target instanceof Element ? event.target : null;
   const mod = isMac() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-  // Chat switching works from anywhere, the message box too, as in Slack.
-  if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+  const arrow = event.key === 'ArrowUp' || event.key === 'ArrowDown';
+  if (mod && !event.shiftKey && (event.key === '/' || event.code === 'Slash')) { event.preventDefault(); useKeysHelp.setState(help => ({ open: !help.open })); return; }
+  // The cursor in the message box from anywhere; a page with no box (Tasks, Settings) goes back to the last chat first.
+  if (mod && event.altKey && !event.shiftKey && event.code === 'Space') {
+    event.preventDefault();
+    const box = composer();
+    if (box) box.focus({ preventScroll: true }); else if (state.now) { location.hash = `#${state.now}`; focusComposer(); }
+    return;
+  }
+  // Chat switching works from anywhere, as in Slack: Alt+Up/Down, and Ctrl+Shift+Up/Down, which in a box with text keeps selecting the text.
+  const shiftArrow = mod && event.shiftKey && !event.altKey && arrow && !(typing(target) && (target as HTMLInputElement).value);
+  if (arrow && (shiftArrow || (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey))) {
     const list = chats(); if (!list.length) return;
     event.preventDefault();
     const at = list.findIndex(row => row.classList.contains('active'));
