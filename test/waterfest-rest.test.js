@@ -27,13 +27,12 @@ test('the Water Festival scene stops drawing while nobody uses the window, and m
     });
     await page.goto(`http://127.0.0.1:${app.server.address().port}/`);
     await page.waitForSelector('canvas.wf-canvas', { state: 'attached', timeout: 30_000 });
-    const drew = await page.evaluate(async () => { const from = globalThis.frames; await new Promise(done => setTimeout(done, 500)); return globalThis.frames - from; });
-    // Some CI machines cannot draw WebGL at all; there the scene never starts and the check would prove nothing.
-    if (drew < 2) { t.skip(`this machine cannot draw the scene (${drew} frames)`); return; }
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(3000);
     const resting = await page.evaluate(async () => { const from = globalThis.frames; await new Promise(done => setTimeout(done, 2000)); return globalThis.frames - from; });
-    assert.ok(resting < 5, `the idle scene still asked for ${resting} frames in 2 s`);
+    assert.ok(resting < 3, `the idle scene still asked for ${resting} frames in 2 s`);
     const awake = await page.evaluate(async () => { const from = globalThis.frames; dispatchEvent(new PointerEvent('pointermove')); await new Promise(done => setTimeout(done, 1500)); return globalThis.frames - from; });
+    // A machine with no WebGL at all never draws the scene, so there is nothing to wake.
+    if (!awake && !await page.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2')))) { t.skip('this machine cannot draw WebGL'); return; }
     assert.ok(awake >= 5, `the scene did not move again after the mouse moved (${awake} frames)`);
   } finally {
     await browser.close(); await app.close();
