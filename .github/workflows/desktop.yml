@@ -189,8 +189,9 @@ jobs:
         if: runner.os == 'Windows' && env.CERTUM_READY == 'true'
         shell: pwsh
         run: |
-          $dir = "$env:RUNNER_TEMP/simplysign"; $msi = "$dir/SimplySignDesktop.msi"
+          $dir = Join-Path $env:RUNNER_TEMP simplysign; $msi = Join-Path $dir SimplySignDesktop.msi  # msiexec needs backslashes
           New-Item -ItemType Directory -Force $dir | Out-Null
+          $ProgressPreference = 'SilentlyContinue'
           if (-not (Test-Path $msi)) { Invoke-WebRequest https://files.certum.eu/software/SimplySignDesktop/Windows/9.4.4.92/SimplySignDesktop-9.4.4.92-64-bit-en.msi -OutFile $msi }
           $p = Start-Process msiexec.exe -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart' -Wait -PassThru
           if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw "SimplySign Desktop did not install (msiexec $($p.ExitCode))." }
