@@ -28,7 +28,7 @@ function focusComposer(until = performance.now() + 3000, placed = false) {
   // The chat row just clicked may hand over; after the cursor is placed, only an emptied focus or a swapped box is taken back.
   const free = !now || now === document.body || !now.isConnected || Boolean(now.closest(placed ? '#composer, .cp-back' : '#rail, #composer, .cp-back'));
   if (box && now === box) placed = true;
-  else if (box && !box.disabled && free) { box.focus(); placed = true; }
+  else if (box && !box.disabled && free) { box.focus({ preventScroll: true }); placed = true; }
   if (performance.now() < until && free) requestAnimationFrame(() => focusComposer(until, placed));
 }
 
@@ -45,7 +45,7 @@ function onKey(event: KeyboardEvent) {
       const now = document.activeElement;
       if (now && now !== document.body && now.isConnected) return;
       const spot = [...state.spots].reverse().find(element => element.isConnected && shown(element) && !element.closest(OVERLAY));
-      if (spot) spot.focus(); else composer()?.focus();
+      if (spot) spot.focus(); else composer()?.focus({ preventScroll: true });
     }, 0);
   }
   if (event.defaultPrevented || event.isComposing) return;
@@ -83,7 +83,7 @@ function onKey(event: KeyboardEvent) {
   if (event.key.length !== 1 || typing(target) || (target && target.closest(OVERLAY))) return;
   if (event.key === ' ' && target && target !== document.body) return;
   const box = composer();
-  if (box && !box.disabled) box.focus();
+  if (box && !box.disabled) box.focus({ preventScroll: true });
 }
 
 function onFocus(event: FocusEvent) {

@@ -65,7 +65,8 @@ test('a reply streams into the open chat after a refused first stream, and chats
     assert.ok(await below() <= 2, `coming back opens at the newest message (${await below()}px below)`);
 
     await page.evaluate(() => { const feed = document.getElementById('feed'); feed.dispatchEvent(new WheelEvent('wheel', { deltaY: -3000 })); feed.scrollTop = 0; });
-    await page.waitForTimeout(300);
+    // The place is saved 300 ms after the last scroll: reload only once it is kept.
+    await page.waitForFunction(() => (JSON.parse(localStorage.getItem('rex-last-chat-v1') || '{}').fromEnd || 0) > 200);
     await page.reload();
     await showing('chat-a', 'Answer 30 in chat-a');
     await page.waitForTimeout(1200);
