@@ -307,6 +307,6 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `scripts/make-tour-voice.js`: voices the Settings tours
 - `scripts/agent-guard.mjs`: hook that refuses dangerous commands (`.claude/settings.json`)
 - `scripts/start-flow-tomcat.ps1`, `scripts/war-check.mjs`, `scripts/war-setup.mjs`: Flow and Morningmate projects
-- `desktop/stage.mjs`, `desktop/version.mjs`: pack and version the desktop app; `desktop/src-tauri/` is the app itself
+- `desktop/stage.mjs`, `desktop/version.mjs`: pack and version the desktop app; `desktop/src-tauri/` is the app itself; `desktop/keys/rex-desk-linux.asc` is the public key that checks the signed Linux packages
 - `skills/`: skills that ship with Rex Desk
 - `test/`: see [TESTING.md](TESTING.md)
