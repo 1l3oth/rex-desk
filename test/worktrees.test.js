@@ -62,3 +62,27 @@ test('worktree history: found from git, tasks live in one worktree, shown in cha
     assert.equal(desk.worktrees.briefFor('task-2'), '', 'a removed worktree is history, not a place to work');
   } finally { await desk.shutdown(); store.close(); }
 });
+
+// The scan every 20 s saved every worktree again, and two runs that once used the same folder swapped its branch each time:
+// on a real desk that was over 100 saves a minute while idle, each one synced to the cloud and refreshing every open window.
+test('a rescan with nothing new saves no worktree, even when old runs shared a folder on other branches', async () => {
+  const directory = temporary('worktrees-quiet'), repository = path.join(directory, 'source'); mkdirSync(repository);
+  await git(repository, ['init', '-b', 'master']); await git(repository, ['config', 'user.name', 'Test']); await git(repository, ['config', 'user.email', 'test@example.invalid']);
+  writeFileSync(path.join(repository, 'a.txt'), 'a'); await git(repository, ['add', '.']); await git(repository, ['commit', '-m', 'Fixture']);
+  const shared = path.join(directory, 'wt-shared'), outside = path.join(directory, 'not-a-worktree'); mkdirSync(outside);
+  await git(repository, ['worktree', 'add', '-b', 'temp/rex/now', shared]);
+  const store = new Store(path.join(directory, 'data'));
+  store.saveConfig({ ...defaults, repositories: [{ id: 'repository-1', name: 'Fixture', path: repository, baseBranch: 'master', targetBranch: 'master' }], sources: [] });
+  const desk = new Desk(store, { root: directory, runnerFactory: () => ({ async start() {}, async interrupt() {} }) });
+  try {
+    const at = new Date().toISOString();
+    store.put('task', 'task-1', { id: 'task-1', title: 'Fix', taskNumber: 'L1', source: 'local', active: true });
+    for (const [id, folder, branch] of [['run-a', shared, 'temp/rex/old-a'], ['run-b', shared, 'temp/rex/old-b'], ['run-c', outside, 'temp/rex/c1'], ['run-d', outside, 'temp/rex/c2']])
+      store.put('run', id, { id, role: 'worker', state: 'finished', title: id, createdAt: at, worktree: folder, branch, repositoryId: 'repository-1', taskId: 'task-1' });
+    await desk.worktrees.scan({ force: true });
+    assert.equal(store.get('worktree', worktreeId(shared)).branch, 'temp/rex/now', "git's own branch wins over an old run's");
+    let saves = 0; store.on('change', change => { if (change.kind === 'worktree') saves++; });
+    for (let round = 0; round < 3; round++) await desk.worktrees.scan({ force: true });
+    assert.equal(saves, 0, `${saves} worktree saves on rescans that found nothing new`);
+  } finally { await desk.shutdown(); store.close(); }
+});

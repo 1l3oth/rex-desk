@@ -36,9 +36,13 @@ export class Worktrees {
     const id = worktreeId(directory), old = this.store.get('worktree', id) || {}, at = now();
     const repository = this.store.config().repositories.find(item => item.id === (repositoryId || old.repositoryId)) || null;
     const tasks = [...new Set([...(old.tasks || []), ...(taskId ? [taskId] : [])])], chats = [...new Set([...(old.chats || []), ...(chat ? [chat] : [])])];
-    return this.store.put('worktree', id, { ...old, id, path: clean(directory), repositoryId: repositoryId || old.repositoryId || '', project: repository?.name || old.project || '',
+    const next = { ...old, id, path: clean(directory), repositoryId: repositoryId || old.repositoryId || '', project: repository?.name || old.project || '',
       branch: branch || old.branch || '', head: head || old.head || '', base: base || old.base || '', tasks, chats, createdBy: old.createdBy || by || '',
-      createdAt: old.createdAt || at, lastUsedAt: taskId || by ? at : old.lastUsedAt || old.createdAt || at, state: existsSync(directory) ? 'active' : 'gone', goneAt: existsSync(directory) ? undefined : old.goneAt || at });
+      createdAt: old.createdAt || at, lastUsedAt: (taskId && !(old.tasks || []).includes(taskId)) || by ? at : old.lastUsedAt || old.createdAt || at, state: existsSync(directory) ? 'active' : 'gone', goneAt: existsSync(directory) ? undefined : old.goneAt || at };
+    // The scan every 20 s records every worktree again (a run's own task does not count as new use); an unchanged one is not saved, or each save would sync to the cloud and refresh every open window.
+    const plain = ({ node, _v, ...rest }) => JSON.stringify(rest);
+    if (old.id && plain(next) === plain(old)) return old;
+    return this.store.put('worktree', id, next);
   }
   async scan({ force = false } = {}) {
     if (!force && Date.now() - this.scannedAt < 20000) return this.all();
@@ -52,7 +56,7 @@ export class Worktrees {
       }
       for (const run of this.store.list('run')) if (run.worktree) {
         const known = this.store.get('worktree', worktreeId(run.worktree));
-        if (known || existsSync(run.worktree)) this.record({ path: run.worktree, repositoryId: run.repositoryId, branch: run.branch, taskId: run.taskId || '', base: run.baseBranch || '', chat: `run:${run.id}` });
+        if (known || existsSync(run.worktree)) this.record({ path: run.worktree, repositoryId: run.repositoryId, branch: known?.branch ? '' : run.branch, /* a saved branch (git's own, or the first run's) wins, or runs that shared the folder swap it every scan */ taskId: run.taskId || '', base: run.baseBranch || '', chat: `run:${run.id}` });
       }
       for (const item of this.store.list('worktree')) if (item.state !== 'gone' && !seen.has(item.id) && !existsSync(item.path)) this.store.put('worktree', item.id, { ...item, state: 'gone', goneAt: now() });
       this.scannedAt = Date.now(); return this.all();
