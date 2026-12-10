@@ -37,8 +37,10 @@ export function findSigntool(env = process.env, kits = KITS) {
 
 function storeCerts() {
   // Only certificates usable for code signing (EKU 1.3.6.1.5.5.7.3.3) whose key is reachable; SimplySign exposes its cloud key this way.
-  const script = "@(Get-ChildItem Cert:\\CurrentUser\\My -CodeSigningCert | Where-Object HasPrivateKey | Select-Object Thumbprint, Subject, @{n='NotAfter';e={$_.NotAfter.ToString('o')}}) | ConvertTo-Json";
-  const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8' }).trim();
+  // The store is read through .NET, not the Cert: drive: a PowerShell 7 step hands its module path to powershell.exe, which then has no Cert: drive.
+  const script = "$s = New-Object System.Security.Cryptography.X509Certificates.X509Store('My', 'CurrentUser'); $s.Open('ReadOnly'); @($s.Certificates | Where-Object { $_.HasPrivateKey -and ($_.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.37' -and $_.EnhancedKeyUsages.Value -contains '1.3.6.1.5.5.7.3.3' }) } | Select-Object Thumbprint, Subject, @{n='NotAfter';e={$_.NotAfter.ToString('o')}}) | ConvertTo-Json";
+  const env = { ...process.env }; delete env.PSModulePath;
+  const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', env }).trim();
   if (!out) return [];
   const parsed = JSON.parse(out);
   return Array.isArray(parsed) ? parsed : [parsed];
