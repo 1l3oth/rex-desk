@@ -20,7 +20,9 @@ Find the job in the first table, open that file, and search for the name given. 
 | AI accounts showing at once, then checked | `ui/src/classic/tour-ai.tsx` `seedTourAi`, `loadTourAi`; the accounts window in `ui/src/components/accounts.tsx` |
 | How a message looks | `ui/src/lib/markdown.ts` for text, `ui/src/components/chat/activity.tsx` for steps, `public/chat.css` for style |
 | A Settings page | `ui/src/features/settings/dialog.tsx` (frame, autosave) and one `tab-*.tsx` file per tab |
-| Needs you | `ui/src/components/tasks/inbox.tsx`; questions start in `src/coordinator.js` `ask`, `answer` |
+| Needs you | `ui/src/components/tasks/inbox.tsx`; questions start in `src/coordinator.js` `ask`, `answer`; each question's notice (`src/notify.js`) opens that question, and an answered one shows its outcome (`settledEntry` in `ui/src/lib/inbox.ts`) |
+| The owner's name in rooms | `Desk.personName` in `src/coordinator.js` (account name, else the name in Settings); used by `src/rooms.js` prompts and the room member list |
+| A pull request already open | `publishChecks` in `src/coordinator.js` asks GitHub (`pullRequestState`); a merged or closed one makes way for a new one |
 | Tasks pages in the new look | `ui/src/components/tasks/`: `list.tsx` List, `lanes.tsx` Lanes and Tree, `task.tsx` task page; data in `ui/src/lib/tasks.ts`, edits in `ui/src/lib/task-actions.ts` |
 | Sidebar | `ui/src/classic/rail.tsx`, groups in `ui/src/components/groups.tsx` (wired in `ui/src/classic/live.ts`) |
 | UI text or Khmer | `t('English text')` in the page, Khmer in `public/i18n/km.json`; run `node scripts/i18n-keys.mjs` |

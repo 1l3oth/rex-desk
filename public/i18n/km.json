@@ -3206,5 +3206,10 @@
  "Open the picked item": "បើកធាតុដែលបានជ្រើស",
  "Close, and go back where you were": "បិទ ហើយត្រឡប់ទៅកន្លែងដែលអ្នកនៅ",
  "This list": "បញ្ជីនេះ",
- "all shortcuts": "ផ្លូវកាត់ទាំងអស់"
+ "all shortcuts": "ផ្លូវកាត់ទាំងអស់",
+ "You answered: {0}": "អ្នកបានឆ្លើយ៖ {0}",
+ "You approved it.": "អ្នកបានយល់ព្រម។",
+ "You allowed it from now on.": "អ្នកបានអនុញ្ញាតវាចាប់ពីពេលនេះតទៅ។",
+ "You declined it.": "អ្នកបានបដិសេធវា។",
+ "The agent stopped waiting for this before it was answered.": "ភ្នាក់ងារឈប់រង់ចាំការនេះ មុនពេលវាត្រូវបានឆ្លើយ។"
 }

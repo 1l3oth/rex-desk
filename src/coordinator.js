@@ -344,7 +344,7 @@ export class Desk {
     return saved ? this.store.decrypt(saved) : process.env.OPENROUTER_API_KEY || '';
   }
   snapshot() {
-    return { computer: thisComputer(), sidebar: this.store.get('sidebar', 'main') || {}, config: this.store.publicConfig(), detection: this.detection(), tasks: this.store.list('task').filter(task => task.active), lanes: this.laneOrders(), taskSteps: this.taskStepDots(), taskCounts: this.taskCounts(), progress: this.progress(),
+    return { computer: thisComputer(), person: this.personName(), sidebar: this.store.get('sidebar', 'main') || {}, config: this.store.publicConfig(), detection: this.detection(), tasks: this.store.list('task').filter(task => task.active), lanes: this.laneOrders(), taskSteps: this.taskStepDots(), taskCounts: this.taskCounts(), progress: this.progress(),
       notices: this.notifier.summary(), usage: this.store.list('usage'), schedules: this.schedules.list(), shownFile: this.shownFile, fileWindow: this.fileWindow || null, worktrees: this.worktrees.all(),
       runs: [...this.store.list('run').filter(run => !this.peers.copyWins(this.store.get('chatcopy', run.id))), ...this.peers.remoteRuns(), ...this.peers.cloudRuns()].sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))),
       interactions: [...this.store.list('interaction'), ...this.peers.remoteInteractions(), ...this.peers.cloudInteractions()].sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))),
@@ -2232,6 +2232,12 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
   missingEvidence(run) {
     return run.checks?.testsPassed ? 'its evidence is incomplete' : 'the repository tests have not passed for the files as they are now';
   }
+  // The owner as agents and rooms name them; the factory default 'Rex' is not a real name.
+  personName() {
+    const config = this.store.config(), account = this.store.cloud?.account?.summary?.()?.name;
+    const saved = config.name && config.name !== 'Rex' ? config.name : '';
+    return String(account || saved || '').trim().slice(0, 60);
+  }
   pullRequests(run) {
     const list = Array.isArray(run.pullRequests) ? run.pullRequests : [];
     return run.prUrl && !list.some(item => item.url === run.prUrl)
@@ -2244,6 +2250,13 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     return repository;
   }
   gh(args, options = {}) { return exec('gh', args, { windowsHide: true, timeout: 120000, ...options }); }
+  async pullRequestState(run, url) {
+    if (!url) return '';
+    try {
+      const { stdout } = await this.gh(['pr', 'view', url, '--json', 'state'], { cwd: this.repositoryFor(run).path, timeout: 20000 });
+      return String(JSON.parse(String(stdout || '{}')).state || '').toUpperCase();
+    } catch { return ''; }
+  }
   async targetHolder(run, target) {
     try { await git(run.worktree, ['fetch', 'origin', '+refs/heads/' + target + ':refs/remotes/origin/' + target]); }
     catch { throw new Error('origin has no branch named ' + target + '. Check the name, or ask the human with desk_ask which branch this should go into.'); }
@@ -2301,10 +2314,20 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
   async publishChecks(run, targetBranch) {
     if (run.plain) throw new Error('Not a Git folder: there is no branch or pull request to publish. The changes are already in the folder.');
     const target = targetBranch || run.targetBranch;
-    const opened = this.pullRequests(run).filter(item => !item.direct), already = opened.find(item => item.target === target);
+    const opened = this.pullRequests(run).filter(item => !item.direct), notes = [];
+    let already = opened.find(item => item.target === target && !['MERGED', 'CLOSED'].includes(item.state));
+    // The saved list only knows what Rex Desk opened; the pull request may have been merged or closed on GitHub since.
+    if (already) {
+      const state = await this.pullRequestState(run, already.url);
+      if (['MERGED', 'CLOSED'].includes(state)) {
+        this.patchRun(run.id, { pullRequests: this.pullRequests(run).map(item => item.url === already.url ? { ...item, state } : item) });
+        notes.push(`The earlier pull request into ${target} was ${state.toLowerCase()} on GitHub (${already.url}); this opens a new one.`);
+        already = null;
+      }
+    }
     if (already) throw new Error(`A pull request from this run into ${target} is already open: ${already.url}. For one into another branch, call desk_publish again with targetBranch set to that branch.`);
     let hashed; const files = async () => (hashed ??= await fingerprint(run.worktree));
-    const notes = [], published = opened.at(-1);
+    const published = opened.at(-1);
     if (!published) {
       if (run.state === 'needs_evidence') notes.push(`Evidence missing: ${this.missingEvidence(run)}.`);
       else if (run.state !== 'ready_for_review') notes.push(`Not run through desk_verify and desk_finish (the run is ${String(run.state).replaceAll('_', ' ')}).`);
@@ -2345,9 +2368,9 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     try { await safeRemoveWorktree(this.repositoryFor(run).path, directory, { force: true }); } catch {}
   }
   async publish(runId, { title, body, targetBranch, approved = false, direct = false } = {}) {
-    const run = this.run(runId);
+    let run = this.run(runId);
     if (!approved) throw new Error('Publishing requires explicit approval from the dashboard.');
-    const plan = await this.publishChecks(run, targetBranch);
+    const plan = await this.publishChecks(run, targetBranch); run = this.run(runId);
     if (direct) {
       try { await git(run.worktree, ['push', 'origin', `HEAD:refs/heads/${plan.target}`]); }
       catch (error) { throw new Error(/non-fast-forward|rejected|fetch first/i.test(String(error.message)) ? `${plan.target} has commits this branch does not have. Rebase onto origin/${plan.target} (git fetch, then git rebase origin/${plan.target}), then push again.` : String(error.message).split('\n')[0]); }
@@ -2361,7 +2384,8 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     }
     const head = plan.rebuild ? await this.rebuildForTarget(run, plan) : { branch: run.branch, worktree: run.worktree };
     try {
-      await git(head.worktree, ['push', '-u', 'origin', head.branch]);
+      // A rebuilt branch is cut afresh each time, so after its earlier pull request was merged or closed it no longer fast-forwards.
+      await git(head.worktree, ['push', '-u', ...(head.temporary ? ['--force'] : []), 'origin', head.branch]);
       const task = this.task(run.taskId);
       const file = path.join(this.evidence.directory(runId), `pull-request-${slug(plan.target, 40)}.md`);
       if (run.adoptedFrom) writeFileSync(file, `${body || ''}\n`); else writeFileSync(file, `${body || run.summary || ''}\n${run.verification?.command ? `\nVerification: ${run.verification.command}\nResult: passed` : ''}\nTask: ${task.sourceName} ${task.externalId}\n${head.branch === run.branch ? '' : `\nThis branch was cut from ${plan.target} and holds only this run's ${plan.commits.length} commit${plan.commits.length === 1 ? '' : 's'}.\n`}\nRecordings and test output are available in Rex Desk on this computer.\n`);

@@ -28,7 +28,7 @@ export const TOAST_APP = 'com.rexdesk.desktop';
 export function toastLink(target, scheme = process.env.REX_DESK_LINKS || '') {
   if (!/^[a-z][a-z0-9.-]{1,30}$/.test(scheme)) return '';
   const type = /^(task|tasks|inbox|main|run|room|notices)$/.test(target?.type || '') ? target.type : '';
-  const id = ['task', 'run', 'room'].includes(type) && target.id ? encodeURIComponent(target.id).replace(/[!'()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`) : '';
+  const id = ['task', 'run', 'room', 'inbox'].includes(type) && target.id ? encodeURIComponent(target.id).replace(/[!'()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`) : '';
   return `${scheme}://open${type ? `/${type}` : ''}${id ? `/${id}` : ''}`;
 }
 export function windowsToast(title, body, { sound = 'Default', target = null } = {}) {
@@ -102,7 +102,7 @@ export class Notifier {
       if (!item || item.state !== 'pending' || this.seen.has(id)) return;
       this.seen.add(id);
       const about = this.reports?.taskTitle(item.runId);
-      this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(item.kind) ? 'Needs your OK' : 'Needs your answer'} · ${this.runTitle(this.store.get('run', item.runId))}`, body: about ? `${about}: ${item.title}` : item.title, target: { type: 'inbox', id: '' }, source: `ask:${item.id}` });
+      this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(item.kind) ? 'Needs your OK' : 'Needs your answer'} · ${this.runTitle(this.store.get('run', item.runId))}`, body: about ? `${about}: ${item.title}` : item.title, target: { type: 'inbox', id: item.id }, source: `ask:${item.id}` });
     } else if (kind === 'chatcopy') {
       const copy = this.store.get('chatcopy', id);
       if (!copy || !(this.copyWins ? this.copyWins(copy) : !this.store.get('run', id))) return;
@@ -110,7 +110,7 @@ export class Notifier {
         if (!ask?.id || this.seen.has(ask.id) || (ask.state && ask.state !== 'pending') || this.store.get('interaction', ask.id)) continue;
         this.seen.add(ask.id);
         const agent = (copy.agentId && this.store.get('specialist', copy.agentId)?.name) || copy.run?.title || 'An agent';
-        this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(ask.kind) ? 'Needs your OK' : 'Needs your answer'} · ${agent}`, body: ask.title || 'An agent is waiting for you.', target: { type: 'inbox', id: '' }, from: agent, source: `ask:${ask.id}` });
+        this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(ask.kind) ? 'Needs your OK' : 'Needs your answer'} · ${agent}`, body: ask.title || 'An agent is waiting for you.', target: { type: 'inbox', id: ask.id }, from: agent, source: `ask:${ask.id}` });
       }
     } else if (kind === 'run') {
       const run = this.store.get('run', id); if (!run) return;

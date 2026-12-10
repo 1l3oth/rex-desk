@@ -149,7 +149,7 @@ function RoomInfo({ snap, room, onOpen, onRemove, onAdd }: { snap: Snapshot; roo
       </div>
       <h3>{t('Members')} <span>{room.members.length + 1}</span></h3>
       <ul className="rmembers">
-        <li className="rperson me"><span className="rperson-main"><Av name={t('You')} size="sm" /><span className="rperson-text"><b>{t('You')}</b><small>{t('The person')}</small></span></span></li>
+        <li className="rperson me"><span className="rperson-main"><Av name={snap.person || t('You')} size="sm" /><span className="rperson-text"><b>{snap.person || t('You')}</b><small>{snap.person ? t('You') : t('The person')}</small></span></span></li>
         {room.members.map((person: any) => (
           <li key={person.id} className="rperson">
             <button type="button" className="rperson-main" onClick={() => onOpen(person.runId ? 'run' : 'specialist', person.runId || person.id)} title={t`Open ${person.name}`}><span title={t`${person.name}'s card`}><Av name={person.name} agent={person.id === 'main' ? null : specialists.find(agent => agent.id === person.id) || null} size="sm" /></span><span className="rperson-text"><b>{person.name}</b><small>{person.project} · <span className={`st ${person.state}`}>{person.label}</span></small></span></button>

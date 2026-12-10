@@ -261,7 +261,8 @@ test('a run opens a pull request into a second branch, built from that branch', 
   const store = new Store(temporary('release-store'));
   store.saveConfig({ ...defaults, repositories: [{ id: 'repository-1', name: 'flow-was', path: repository, baseBranch: 'global/develop', targetBranch: 'global/develop' }] });
   const desk = new Desk(store, { root: temporary('release-root') }), created = [];
-  desk.gh = async args => { created.push(args); return { stdout: `https://github.com/x/y/pull/${created.length}\n` }; };
+  const states = {}, viewed = [];
+  desk.gh = async args => { if (args[1] === 'view') { viewed.push(args[2]); return { stdout: JSON.stringify({ state: states[args[2]] || 'OPEN' }) }; } created.push(args); return { stdout: `https://github.com/x/y/pull/${created.length}\n` }; };
   store.put('task', 'task-1', { id: 'task-1', title: 'Search limit', active: true, sourceName: 'Morningmate', externalId: '32099' });
   store.put('run', 'run-1', { id: 'run-1', role: 'worker', state: 'ready_for_review', taskId: 'task-1', repositoryId: 'repository-1',
     branch: 'temp/rex/fix/search', worktree: tree, baseCommit, targetBranch: 'global/develop', title: 'fix(search): limit the period',
@@ -281,6 +282,12 @@ test('a run opens a pull request into a second branch, built from that branch', 
   assert.equal(store.get('run', 'run-1').prUrl, release.url);
   assert.ok(!existsSync(path.join(store.directory, 'publish', slug(head, 120))), 'the branch Rex Desk built is removed once the pull request exists');
   await assert.rejects(desk.publish('run-1', { approved: true, targetBranch: 'global/release' }), /already open/);
+  assert.deepEqual(viewed, [release.url], 'GitHub is asked whether the earlier pull request is still open');
+  states[release.url] = 'MERGED';
+  const again = await desk.publish('run-1', { approved: true, targetBranch: 'global/release' });
+  assert.equal(again.url, 'https://github.com/x/y/pull/3', 'a merged pull request makes way for a new one');
+  assert.equal(store.get('run', 'run-1').pullRequests.find(item => item.url === release.url).state, 'MERGED');
+  await assert.rejects(desk.publish('run-1', { approved: true, targetBranch: 'global/release' }), /already open/, 'the new one is open, so it still waits');
   writeFileSync(path.join(tree, 'fix.txt'), 'edited after the pull requests\n');
   await assert.rejects(desk.publish('run-1', { approved: true, targetBranch: 'global/hotfix' }), /not committed yet/, 'uncommitted edits are the one thing that waits');
   store.close();

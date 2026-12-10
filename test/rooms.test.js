@@ -831,3 +831,18 @@ test('an agent set to Local AI in a group chat answers there on the local model'
   assert.equal(store.get('run', turn.run.id).model, 'local:ollama/qwen3:8b');
   assert.equal(desk.usesLocalModel(turn.run), true);
 });
+
+test('agents in a room see the owner by their own name, and a desk with no name set says "the person"', async () => {
+  const { desk, store, turns, room } = setup();
+  store.saveConfig({ ...store.publicConfig(), name: 'Sokha' });
+  await desk.rooms.post(room.id, { text: 'Morning everyone' });
+  await desk.rooms.post(room.id, { text: '@dara is the cart fixed?' });
+  await waitFor(() => turns.length === 2);
+  assert.match(turns[1].prompt, /, and Sokha \(the person, @you\)\./);
+  assert.match(turns[1].prompt, /Sokha \(the person, @you\): Morning everyone/);
+  assert.match(turns[1].prompt, /New message from Sokha \(the person, @you\) to Dara/);
+  assert.ok(!/The person: /.test(turns[1].prompt));
+  assert.equal(desk.snapshot().person, 'Sokha', 'the screens get the same name');
+  store.saveConfig({ ...store.publicConfig(), name: 'Rex' });
+  assert.equal(desk.personName(), '', 'the factory default name is not taken as the owner\'s');
+});

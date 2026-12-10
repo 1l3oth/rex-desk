@@ -68,7 +68,7 @@ export class AgentBots {
   }
   roomAuthor(message, record) {
     if (message.from?.type === 'agent') return String(message.from.label || this.agent(message.from.id)?.name || 'Agent').trim() || 'Agent';
-    if (message.from?.type === 'human') return String(this.store.config?.()?.profile?.name || this.store.config?.()?.name || record?.ownerName || 'You').trim() || 'You';
+    if (message.from?.type === 'human') return String(this.desk.personName?.() || record?.ownerName || 'You').trim() || 'You';
     return String(message.from?.label || 'Rex Desk').trim() || 'Rex Desk';
   }
   noteRoomMessage(entry) {

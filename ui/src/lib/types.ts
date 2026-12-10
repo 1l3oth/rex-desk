@@ -46,6 +46,7 @@ export type RoomMessage = { roomId: string; text?: string; at?: string; from?: {
 
 export type Snapshot = {
   computer?: string;
+  person?: string;
   mainAgent?: Agent;
   specialists?: Agent[];
   runs?: Run[];

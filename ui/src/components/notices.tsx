@@ -10,6 +10,7 @@ import type { Snapshot } from '../lib/types';
 import { askConfirm } from '../../../public/confirm.js';
 import { Av } from '../classic/av';
 import { nav } from '../classic/open';
+import { useTaskUi } from '../lib/task-store';
 import { live } from '../classic/live';
 
 // The bell's list of notices, the pop-ups for chats you are not looking at, and reading aloud a reply from another chat.
@@ -29,7 +30,10 @@ const closePane = () => useNotices.setState({ pane: false });
 // A click on a notice, a pop-up or a desktop notification only ever moves to a screen.
 async function goTo(type: string, id = '') {
   if (type === 'notices') { useNotices.setState({ pane: true }); await refresh(); return; }
-  closePane(); nav.open?.(type, id);
+  closePane();
+  // A question opens on itself in Needs you, even once it is answered, never just on the first one waiting.
+  if (type === 'inbox' && id) { useTaskUi.getState().set({ picked: id, nyOpen: true }); nav.open?.('inbox'); return; }
+  nav.open?.(type, id);
 }
 export async function openFromLink(type: string, encoded = '') {
   if (!/^(task|tasks|work|inbox|main|run|room|notices)$/.test(type)) return;

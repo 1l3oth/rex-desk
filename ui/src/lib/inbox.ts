@@ -47,6 +47,21 @@ export function inboxEntries(snap: Snapshot): Entry[] {
   return entries.sort((left, right) => String(right.at).localeCompare(String(left.at)));
 }
 
+// A question that is no longer waiting, opened from its notification: it shows what became of it instead of vanishing.
+export function settledEntry(snap: Snapshot, id: string): Entry | null {
+  const item = id ? (snap.interactions || []).find(entry => entry.id === id && entry.state !== 'pending') : null;
+  if (!item) return null;
+  const who = asker(snap, item.runId);
+  return { id: item.id, kind: 'ask', item, who, at: item.createdAt || '', text: plain(item.title), sub: who.project };
+}
+export function askOutcome(item: Interaction) {
+  const action = item.answer?.action || '', said = Object.values(item.answer?.content || {}).map(value => Array.isArray(value) ? value.join(', ') : String(value ?? '')).filter(Boolean).join(' · ');
+  if (item.state === 'answered' && action === 'accept') return said ? t`You answered: ${said}` : t('You approved it.');
+  if (item.state === 'answered' && action === 'always') return t('You allowed it from now on.');
+  if (item.state === 'answered') return t('You declined it.');
+  return t('The agent stopped waiting for this before it was answered.');
+}
+
 export type Grouping = 'time' | 'agent' | 'project';
 export function groupEntries(entries: Entry[], by: Grouping) {
   const sections = new Map<string, Entry[]>();

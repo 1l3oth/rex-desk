@@ -53,6 +53,7 @@ export type Interaction = {
   state?: string;
   title?: string;
   createdAt?: string;
+  answer?: { action?: string; content?: Record<string, unknown> };
   request?: { command?: unknown; input?: unknown; allowAlways?: boolean; questions?: unknown[]; pictures?: Picture[]; requestedSchema?: { properties?: Record<string, Field>; required?: string[] } };
 };
 export type Wake = { id: string; runId?: string; roomId?: string; from?: string; text?: string; at?: string; createdAt?: string };

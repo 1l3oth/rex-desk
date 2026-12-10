@@ -47,9 +47,11 @@ test('one report opens its task, a grouped note opens Tasks (the Work page is go
     desk.reports.add(note('two', task.id)); desk.reports.add(note('three', task.id)); desk.reports.flush();
     desk.store.put('interaction', 'ask-1', { id: 'ask-1', runId: '', kind: 'question', parked: true, state: 'pending', title: 'Before or after tax?', createdAt: new Date().toISOString(), request: { requestedSchema: { properties: {} } } });
     await waitFor(() => shown.length === 3, 'three notifications');
-    assert.deepEqual(shown.map(item => item.target), [{ type: 'task', id: task.id }, { type: 'tasks', id: '' }, { type: 'inbox', id: '' }]);
+    assert.deepEqual(shown.map(item => item.target), [{ type: 'task', id: task.id }, { type: 'tasks', id: '' }, { type: 'inbox', id: 'ask-1' }]);
     const links = shown.map(item => toastLink(item.target, 'rexdesk'));
-    assert.deepEqual(links, [`rexdesk://open/task/${encodeURIComponent(task.id)}`, 'rexdesk://open/tasks', 'rexdesk://open/inbox']);
+    assert.deepEqual(links, [`rexdesk://open/task/${encodeURIComponent(task.id)}`, 'rexdesk://open/tasks', 'rexdesk://open/inbox/ask-1']);
+    desk.store.put('interaction', 'ask-2', { id: 'ask-2', runId: '', kind: 'question', parked: true, state: 'pending', title: 'Which coupon code?', createdAt: new Date(Date.now() + 1000).toISOString(), request: { requestedSchema: { properties: {} } } });
+    await waitFor(() => desk.store.list('notice').some(item => item.key === 'inbox:ask-2'), 'a notice for the second question');
 
     browser = await chromium.launch();
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' })).newPage();
@@ -65,7 +67,14 @@ test('one report opens its task, a grouped note opens Tasks (the Work page is go
     await page.evaluate(() => { const back = document.createElement('div'); back.className = 'dialog-back settings'; document.body.append(back); });
     await click(links[2]);
     await page.waitForFunction(() => location.hash === '#/inbox' && !document.querySelector('.dialog-back.settings'), null, { timeout: 30000 });
-    await waitFor(() => desk.store.list('notice').filter(item => item.key === 'inbox:').every(item => item.read), 'the question to be marked read');
+    await page.waitForSelector('.ny-item.on[data-ny-pick="ask-1"]', { timeout: 30000 });
+    await waitFor(() => desk.store.list('notice').filter(item => item.key === 'inbox:ask-1').every(item => item.read), 'the question to be marked read');
+    assert.ok(desk.store.list('notice').filter(item => item.key === 'inbox:ask-2').every(item => !item.read), 'opening one question leaves the other one unread');
+    desk.store.put('interaction', 'ask-1', { ...desk.store.get('interaction', 'ask-1'), state: 'answered', answer: { action: 'accept', content: { answer: 'After tax' } } });
+    await page.waitForFunction(() => !document.querySelector('.ny-item[data-ny-pick="ask-1"]'), null, { timeout: 30000 });
+    await click(links[2]);
+    await page.waitForFunction(() => document.querySelector('.ny-pane .ny-outcome')?.textContent.includes('After tax'), null, { timeout: 30000 });
+    assert.match(await page.textContent('.ny-pane .ny-dq'), /Before or after tax\?/, 'an answered question still opens, with what became of it');
     await page.context().close();
     const fresh = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
     await fresh.goto(`http://127.0.0.1:${app.server.address().port}/#/work`, { waitUntil: 'domcontentloaded', timeout: 60000 });

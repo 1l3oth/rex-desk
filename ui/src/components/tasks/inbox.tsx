@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { answerNow } from '../../lib/answer';
 import { t } from '../../lib/i18n';
-import { ago, answerShape, groupEntries, inboxEntries, type Entry, type Grouping } from '../../lib/inbox';
+import { ago, answerShape, askOutcome, groupEntries, inboxEntries, settledEntry, type Entry, type Grouping } from '../../lib/inbox';
 import { useTaskUi } from '../../lib/task-store';
 import type { Interaction, Snapshot } from '../../lib/task-types';
 import { Av, RexCore } from '../../classic/av';
@@ -134,6 +134,7 @@ function Detail({ snap, entry, back }: { snap: Snapshot; entry: Entry; back: () 
     );
   }
   const item = entry.item!, shape = answerShape(item);
+  if (item.state && item.state !== 'pending') return <div className="ny-detail">{head}{question}<p className="ny-outcome">{askOutcome(item)}</p></div>;
   if (shape === 'review') return <Review key={item.id} item={item} head={head} question={question} />;
   if (shape === 'approval') return <Approval item={item} head={head} question={question} />;
   if (shape === 'text') return <TextAsk key={item.id} item={item} head={head} question={question} />;
@@ -146,22 +147,25 @@ export function InboxPage() {
   const [open, setOpen] = useState(false);
   const seen = useRef(new Set<string>());
   const entries = snap ? inboxEntries(snap) : [];
+  const [settledId, setSettledId] = useState('');
   const current = entries.find(entry => entry.id === picked) || entries[0];
   const currentId = current?.id || '';
-  useEffect(() => { if (currentId && currentId !== picked) { set({ picked: currentId }); setOpen(false); } }, [currentId, picked, set]);
-  // The island's Open picks its ask and shows it, on a phone too, scrolled into view.
-  useEffect(() => { if (!nyOpen) return; set({ nyOpen: false }); setOpen(true); requestAnimationFrame(() => document.querySelector(`.ny-item[data-ny-pick="${CSS.escape(picked)}"]`)?.scrollIntoView({ block: 'nearest' })); }, [nyOpen, picked, set]);
+  const settled = snap && settledId ? settledEntry(snap, settledId) : null;
+  const pickedSettled = Boolean(snap && picked && !entries.some(entry => entry.id === picked) && settledEntry(snap, picked));
+  useEffect(() => { if (!nyOpen && currentId && currentId !== picked) { set({ picked: currentId }); setOpen(false); } }, [nyOpen, currentId, picked, set]);
+  // The island's Open, or a notification, picks its ask and shows it, on a phone too, scrolled into view; one already answered shows its outcome.
+  useEffect(() => { if (!nyOpen) return; setSettledId(pickedSettled ? picked : ''); set({ nyOpen: false }); setOpen(true); requestAnimationFrame(() => document.querySelector(`.ny-item[data-ny-pick="${CSS.escape(picked)}"]`)?.scrollIntoView({ block: 'nearest' })); }, [nyOpen, picked, pickedSettled, set]);
   // A Telegram message counts as read once it is the one on show, not only when picked.
   useEffect(() => { const tg = current?.tg; if (!tg || tg.read || seen.current.has(tg.id)) return; seen.current.add(tg.id); void markRead(tg.id).catch(() => {}); }, [current?.tg]);
   if (!snap) return null;
-  if (!current) return <Stage title={t('Needs you')} meta=""><div className="empty"><h2>{t('All clear')}</h2><p>{t('Questions, approvals and messages from your agents show up here.')}</p></div></Stage>;
+  if (!current && !settled) return <Stage title={t('Needs you')} meta=""><div className="empty"><h2>{t('All clear')}</h2><p>{t('Questions, approvals and messages from your agents show up here.')}</p></div></Stage>;
   const groups: [Grouping, string][] = [['time', t('Newest')], ['agent', t('Agent')], ['project', t('Project')]];
   const seg = (
     <div className="kg-switch ny-seg" role="radiogroup" aria-label={t('Group by')}>
       {groups.map(([value, label]) => <button key={value} type="button" role="radio" aria-checked={group === value} className={group === value ? 'on' : ''} onClick={() => setGroup(value)}>{label}</button>)}
     </div>
   );
-  const pick = (entry: Entry) => { set({ picked: entry.id }); setOpen(true); if (entry.tg) void markRead(entry.tg.id).catch(() => {}); };
+  const pick = (entry: Entry) => { setSettledId(''); set({ picked: entry.id }); setOpen(true); if (entry.tg) void markRead(entry.tg.id).catch(() => {}); };
   return (
     <Stage title={t('Needs you')} meta={t`${entries.length} waiting`} top actions={seg} feedClass="ny-feed">
       <div className={`ny${open ? ' open' : ''}`}>
@@ -170,7 +174,7 @@ export function InboxPage() {
             <div key={section.label || 'all'} className="md-in">
               {section.label ? <h3 className="ny-sec">{section.label}<span>{section.entries.length}</span></h3> : null}
               {section.entries.map(entry => (
-                <button key={entry.id} type="button" data-ny-pick={entry.id} className={`ny-item${entry === current ? ' on' : ''}${entry.unread ? ' unread' : ''}`} aria-current={entry === current} onClick={() => pick(entry)}>
+                <button key={entry.id} type="button" data-ny-pick={entry.id} className={`ny-item${!settled && entry === current ? ' on' : ''}${entry.unread ? ' unread' : ''}`} aria-current={!settled && entry === current} onClick={() => pick(entry)}>
                   <Face snap={snap} entry={entry} size="sm" />
                   <span className="ny-item-body">
                     <span className="ny-item-top"><b>{entry.who.name}</b><span className="ny-when"><time dateTime={entry.at}>{ago(entry.at)}</time>{entry.unread ? <i className="ny-dot" aria-hidden="true" /> : null}</span></span>
@@ -182,7 +186,7 @@ export function InboxPage() {
             </div>
           ))}
         </nav>
-        <section className="ny-pane"><Detail key={current.id} snap={snap} entry={current} back={() => setOpen(false)} /></section>
+        <section className="ny-pane">{settled ? <Detail key={`done:${settled.id}`} snap={snap} entry={settled} back={() => { setSettledId(''); setOpen(false); }} /> : current ? <Detail key={current.id} snap={snap} entry={current} back={() => setOpen(false)} /> : null}</section>
       </div>
     </Stage>
   );

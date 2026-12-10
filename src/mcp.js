@@ -729,7 +729,7 @@ export function createMcp(desk, scope) {
     if (own && input.roomId && input.roomId !== own) throw new Error('You are answering in one group chat; you read only that one. What is said in other group chats stays there.');
     const room = own ? rooms[0] : input.roomId ? rooms.find(item => item.id === input.roomId) : rooms.length === 1 ? rooms[0] : null;
     if (!room) throw new Error(rooms.length ? 'You are in several rooms. Pass roomId (see desk_rooms).' : 'You are not in any room.');
-    return { room: room.name, messages: desk.rooms.history(room.id, input.limit).map(item => ({ from: item.from.label, at: item.at, text: item.text, tasks: item.tasks.map(taskId => desk.rooms.taskLine(taskId)) })) };
+    return { room: room.name, messages: desk.rooms.history(room.id, input.limit).map(item => ({ from: item.from.type === 'human' ? desk.personName() || item.from.label : item.from.label, at: item.at, text: item.text, tasks: item.tasks.map(taskId => desk.rooms.taskLine(taskId)) })) };
   }, true);
   return server;
 }
