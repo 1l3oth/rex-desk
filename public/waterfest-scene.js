@@ -188,13 +188,15 @@ export function mountWaterFestival(canvas) {
   const observer = new ResizeObserver(resize); observer.observe(canvas); resize();
 
   const timer = new THREE.Timer();
-  let lastFrame = 0, nextBurst = 4, last = 0, idle = 0, lastActive = performance.now();
-  const wake = () => { lastActive = performance.now(); };
-  addEventListener('pointermove', wake, { passive: true });
+  const restAfter = globalThis.rexSceneRestMs ?? 12000;
+  let lastFrame = 0, nextBurst = 4, last = 0, lastActive = performance.now(), looping = false;
+  const wake = () => { lastActive = performance.now(); if (!looping) run(); };
+  const WAKERS = ['pointermove', 'pointerdown', 'keydown', 'wheel'];
+  WAKERS.forEach(type => addEventListener(type, wake, { passive: true }));
 
   const frame = now => {
-    idle = (now - lastActive) > 12000 ? 66 : 33;
-    if (now && now - lastFrame < idle) return;
+    if (now && now - lastActive > restAfter) { renderer.setAnimationLoop(null); looping = false; return; }
+    if (now && now - lastFrame < 33) return;
     lastFrame = now || 0;
     timer.update(); const time = timer.getElapsed(), dt = Math.min(0.1, time - last); last = time;
 
@@ -240,8 +242,8 @@ export function mountWaterFestival(canvas) {
     renderer.render(scene, camera);
   };
 
-  const run = () => renderer.setAnimationLoop(!reduced && !document.hidden && document.hasFocus() ? frame : null);
-  const onVisibility = () => run();
+  const run = () => { looping = !reduced && !document.hidden && document.hasFocus() && performance.now() - lastActive <= restAfter; renderer.setAnimationLoop(looping ? frame : null); };
+  const onVisibility = () => { if (document.hasFocus() && !document.hidden) lastActive = performance.now(); run(); };
   document.addEventListener('visibilitychange', onVisibility); addEventListener('focus', onVisibility); addEventListener('blur', onVisibility);
 
   const stillFrame = () => { boats.forEach(b => { b.boat.position.x = b.x + 40; }); renderer.render(scene, camera); };
@@ -253,7 +255,7 @@ export function mountWaterFestival(canvas) {
     dispose() {
       renderer.setAnimationLoop(null); observer.disconnect();
       motionQuery.removeEventListener('change', applyMotion);
-      removeEventListener('pointermove', wake);
+      WAKERS.forEach(type => removeEventListener(type, wake));
       document.removeEventListener('visibilitychange', onVisibility); removeEventListener('focus', onVisibility); removeEventListener('blur', onVisibility);
       bursts.forEach(b => { b.pts.geometry.dispose(); b.pts.material.dispose(); });
       scene.traverse(object => { object.geometry?.dispose(); [object.material].flat().forEach(m => { m?.map?.dispose(); m?.dispose(); }); });
