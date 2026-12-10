@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { LineRpcClient } from './line-rpc.js';
 
 // Windows: agy's background updater runs "agy --version" with no console, which opens a terminal window; skip it.
@@ -23,6 +24,26 @@ export function agyCommand(env = process.env) {
 export function antigravityMcpInstalled(home = os.homedir(), profile = '') {
   const geminiDir = profile ? path.join(profile, '.gemini') : path.join(home, '.gemini');
   try { return Boolean(JSON.parse(readFileSync(path.join(geminiDir, 'config', 'mcp_config.json'), 'utf8')).mcpServers?.rex_desk); } catch { return false; }
+}
+
+// A Gemini agent gets what a Claude agent gets: the Rex Desk tools (and through them the person's other tools) and the Claude skills.
+// agy reads both only from its own config folder, so each run makes sure they are there, keeping everything the person set.
+const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const readJson = file => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
+export function prepareAntigravity({ geminiDir = path.join(os.homedir(), '.gemini'), node = process.execPath, stdio = path.join(packageRoot, 'src', 'stdio.js'), skillFolders = [path.join(os.homedir(), '.claude', 'skills')] } = {}) {
+  const config = path.join(geminiDir, 'config'), changed = [];
+  mkdirSync(config, { recursive: true });
+  const mcpFile = path.join(config, 'mcp_config.json'), mcp = readJson(mcpFile) || {};
+  const desk = mcp.mcpServers?.rex_desk;
+  // An entry left by an older or moved install points at files that are gone: agy then starts no Rex Desk tools at all.
+  const works = desk && !desk.disabled && existsSync(desk.command) && (desk.args || []).every(arg => !/\.m?js$/i.test(arg) || existsSync(arg));
+  if (!works) { mcp.mcpServers = { ...mcp.mcpServers, rex_desk: { command: node, args: [stdio], disabled: false } }; writeFileSync(mcpFile, `${JSON.stringify(mcp, null, 2)}\n`); changed.push('mcp'); }
+  const skillsFile = path.join(config, 'skills.json'), skills = readJson(skillsFile) || {};
+  const same = value => path.resolve(String(value).replace(/^~(?=[\\/])/, os.homedir())).toLowerCase();
+  const have = new Set((skills.entries || []).map(entry => same(entry.path)));
+  const add = skillFolders.filter(folder => existsSync(folder) && !have.has(same(folder)));
+  if (add.length) { skills.entries = [...(skills.entries || []), ...add.map(folder => ({ path: folder.replaceAll('\\', '/') }))]; writeFileSync(skillsFile, `${JSON.stringify(skills, null, 2)}\n`); changed.push('skills'); }
+  return changed;
 }
 
 export function parseAgyModels(output = '') {
@@ -49,6 +70,8 @@ export class AcpClient extends LineRpcClient {
 export const antigravityMode = mode => ({ manual: 'default', acceptEdits: 'accept-edits', auto: 'auto', plan: 'plan' })[mode] || '';
 const thought = effort => effort === 'max' ? 'xhigh' : effort || '';
 const resultText = output => typeof output === 'string' ? output : output?.output ?? (output && Object.keys(output).length ? JSON.stringify(output) : '');
+// ACP puts a tool's output in content blocks when there is no raw output.
+const contentText = content => (Array.isArray(content) ? content : []).map(part => part?.content?.text || part?.text || '').filter(Boolean).join('\n');
 
 const dangerous = mode => !mode || mode === 'bypassPermissions';
 
@@ -56,6 +79,10 @@ export function antigravityTool(name, input = {}, platform = process.platform) {
   const file = input.Path || input.AbsolutePath || input.TargetFile || input.FilePath || input.File || '';
   const as = (tool, extra) => ({ tool, input: { ...input, ...extra } });
   switch (name) {
+    // An MCP call names its tool as Claude's do (desk_memory, not call_mcp_tool).
+    case 'call_mcp_tool': return { tool: String(input.ToolName || name), input: input.Arguments && typeof input.Arguments === 'object' ? input.Arguments : {} };
+    // ACP's own kind for a shell command, when agy sends no tool name.
+    case 'execute': return as(platform === 'win32' ? 'PowerShell' : 'Bash', { command: input.CommandLine || input.Command || input.command || '', description: input.toolSummary || input.description || '' });
     case 'run_command': return as(platform === 'win32' ? 'PowerShell' : 'Bash', { command: input.CommandLine || input.Command || '', description: input.toolSummary || '' });
     case 'read_file': case 'view_file': case 'view_file_outline': return as('Read', { file_path: file });
     case 'write_to_file': return as('Write', { file_path: file });
@@ -94,12 +121,13 @@ export class AntigravityRunner {
       this.event('agent-tool', { id: update.toolCallId, ...antigravityTool(update.name || update.kind || 'tool', update.rawInput || update.args || {}) });
     }
     if (update.sessionUpdate === 'tool_call_update' && ['completed', 'failed'].includes(update.status)) {
-      this.event('agent-tool-result', { id: update.toolCallId, text: String(resultText(update.rawOutput)).slice(-6000), failed: update.status === 'failed' || Boolean(update.rawOutput?.exit_code) });
+      this.event('agent-tool-result', { id: update.toolCallId, text: String(resultText(update.rawOutput) || contentText(update.content)).slice(-6000), failed: update.status === 'failed' || Boolean(update.rawOutput?.exit_code) });
     }
   }
   async start(prompt) {
     if (this.signal?.aborted) throw new Error('Antigravity was stopped.');
     const env = { ...this.agentEnv, REX_DESK_TOKEN: this.token || '', REX_AGENT_TOKEN: this.token || '', REX_DESK_URL: this.mcpUrl || '' };
+    if (this.mcpUrl) try { prepareAntigravity({ geminiDir: this.agentEnv?.ANTIGRAVITY_GEMINI_DIR || undefined }); } catch (error) { this.event('error', { message: `Gemini could not be given the Rex Desk tools and skills: ${error.message}` }); }
     let failed; const broken = new Promise((resolve, reject) => { failed = reject; }); broken.catch(() => {});
     this.client = (this.clientFactory || (options => new AcpClient(options)))({ env, cwd: this.cwd, args: dangerous(this.run.permissionMode) ? ['--dangerously-skip-permissions'] : [],
       onNotification: (method, params) => this.notification(method, params), onRequest: (method, params) => this.request(method, params), onError: error => failed(error) });

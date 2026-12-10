@@ -115,8 +115,15 @@ export function isPromise(text) {
   return PROMISE.test(last) && !OFFER.test(last) && !WAITS.test(last) && !WAITS_ON.test(last);
 }
 const TOOL_ITEMS = ['commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'webSearch'];
-export function codexTool(item = {}) {
-  if (item.type === 'commandExecution') return { tool: item.type, input: { command: item.command || '' } };
+// Codex wraps each command in its shell ("powershell.exe" -Command '...', /bin/bash -lc '...'); the Terminal tab shows the command itself, as for Claude.
+export function codexCommand(command = '', platform = process.platform) {
+  const text = String(command || '').trim();
+  const wrapped = text.match(/^(?:"[^"]*?|\S*?)(powershell|pwsh)(?:\.exe)?"?\s+(?:-\w+\s+)*?-Command\s+(['"]?)([\s\S]*)\2$/i) || text.match(/^(?:"[^"]*?|\S*?)(bash|sh|zsh)(?:\.exe)?"?\s+-l?c\s+(['"]?)([\s\S]*)\2$/i);
+  if (wrapped) return { tool: /^(powershell|pwsh)$/i.test(wrapped[1]) ? 'PowerShell' : 'Bash', command: wrapped[3].trim() };
+  return { tool: platform === 'win32' ? 'PowerShell' : 'Bash', command: text };
+}
+export function codexTool(item = {}, platform = process.platform) {
+  if (item.type === 'commandExecution') { const { tool, command } = codexCommand(item.command, platform); return { tool, input: { command, ...(item.cwd ? { cwd: item.cwd } : {}) } }; }
   if (item.type === 'fileChange') { const files = (item.changes || []).map(change => change.path).filter(Boolean); return { tool: 'Edit', input: { file_path: files[0] || '', ...(files.length > 1 ? { files } : {}) } }; }
   if (item.type === 'webSearch') return { tool: 'WebSearch', input: { query: item.query || '' } };
   return { tool: item.tool || item.type, input: item.arguments && typeof item.arguments === 'object' ? item.arguments : {} };

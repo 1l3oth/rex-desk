@@ -82,7 +82,7 @@ test('Codex\'s streamed words and every tool it uses show in the chat, each with
   assert.deepEqual(tools, [['Edit', '{"file_path":"src/cart.js"}'], ['WebSearch', '{"query":"node 24 fetch"}'], ['desk_message', '{"text":"hi"}']]);
   assert.deepEqual(events.filter(event => event.kind === 'agent-tool-result').map(event => event.id), ['f1', 'w1', 'p1'], 'no tool stays running');
   assert.equal(events.find(event => event.id === 'p1' && event.kind === 'agent-tool-result').text, 'sent');
-  assert.deepEqual(codexTool({ type: 'commandExecution', command: 'npm test' }), { tool: 'commandExecution', input: { command: 'npm test' } });
+  assert.deepEqual(codexTool({ type: 'commandExecution', command: 'npm test' }, 'linux'), { tool: 'Bash', input: { command: 'npm test' } }, 'a Codex command is a terminal command');
 });
 
 test('switching Codex model, effort and mode under the message box, on a computer and a phone, is what the next turn runs on', async () => {
