@@ -78,3 +78,9 @@ test('a search or state filter shows matching agents inside folded teams, and cl
   assert.match(rail, /const folded = \(key: string\) => !\(key\.startsWith\('team-'\) \|\| key\.startsWith\('group-'\) \|\| key === 'agents-away'\) \|\| !filtering \? collapsed\.has\(key\) : false;/, 'a filter opens folded teams without changing the saved folds');
   assert.match(rail, /const shut = collapsed\.has\(key\) && !\(key === 'agents' && filtering\);/);
 });
+
+test('a page opened from Settings, like Devices, stays open: closing Settings does not go back over it', () => {
+  const settings = readFileSync(new URL('../ui/src/classic/settings.tsx', import.meta.url), 'utf8');
+  assert.match(settings, /const close = \(\) => \{ leaving\.current = window\.setTimeout\(/, 'closing waits a moment before going back');
+  assert.match(settings, /const open = \(type: string, id\?: string\) => \{ clearTimeout\(leaving\.current\);/, 'opening a page cancels that step back');
+});
