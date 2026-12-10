@@ -1,0 +1,32 @@
+name: Set up the tests
+description: Node 24, packages and the Playwright browsers, from cache when the lockfile has not changed, then the UI build.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+    - name: Playwright version
+      id: pw
+      shell: bash
+      run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")" >> "$GITHUB_OUTPUT"
+    - name: Cache packages
+      id: modules
+      uses: actions/cache@v4
+      with:
+        path: node_modules
+        key: modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
+    - if: steps.modules.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm ci
+    - name: Cache Playwright browsers
+      id: browsers
+      uses: actions/cache@v4
+      with:
+        path: ~/AppData/Local/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+    - if: steps.browsers.outputs.cache-hit != 'true'
+      shell: bash
+      run: npx playwright install chromium webkit
+    - shell: bash
+      run: npm run build:ui

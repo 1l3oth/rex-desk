@@ -51,6 +51,7 @@ jobs:
   # Fails at once, not after the build: beta and stable need notes, and a notes correction needs the version it corrects.
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Check the inputs
         env:
@@ -68,6 +69,7 @@ jobs:
     needs: check
     if: github.event_name == 'workflow_dispatch' && inputs.notes_only && inputs.channel != 'none' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     concurrency:
       group: desktop-publish-${{ inputs.channel }}
       cancel-in-progress: false
@@ -243,6 +245,7 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:

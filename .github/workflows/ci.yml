@@ -1,24 +1,46 @@
 name: CI
 
-# Every pull request, and every push to master, dev, release or hotfix, runs the unit tests and the recorded browser acceptance test on Windows, where Rex Desk runs.
+# Every pull request, and every push to master, dev, release or hotfix, runs the unit tests and the recorded browser acceptance
+# test on Windows, where Rex Desk runs. The tests run in parallel shards so a push gets its answer in minutes.
+# A push to master, release or hotfix of a commit that already passed on dev runs only the quick check: the same code passed
+# the full suite minutes before, so a release never waits on a second full run.
+# A change to docs only runs nothing.
 on:
   pull_request:
+    paths-ignore: ['**/*.md', 'docs/**', 'wiki/**']
   push:
     branches: [master, dev, release, hotfix]
+    paths-ignore: ['**/*.md', 'docs/**', 'wiki/**']
 
 permissions:
   contents: read
+  actions: read
 
+# A newer push to the same branch cancels the run still going for the older one.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  test:
-    runs-on: windows-latest
-    timeout-minutes: 30
+  # Lint, UI build and types: the quick check every run has. It also says whether the full suite still has to run.
+  quick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      full: ${{ steps.passed.outputs.full }}
     steps:
       - uses: actions/checkout@v4
+      - name: Did this exact commit already pass on dev?
+        id: passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          full=true
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref_name }}" != "dev" ]; then
+            ok=$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=${{ github.sha }}&branch=dev&event=push&status=success" --jq '.total_count' || echo 0)
+            if [ "${ok:-0}" -gt 0 ]; then full=false; echo "::notice::${{ github.sha }} already passed the full suite on dev: quick check only."; fi
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -27,9 +49,32 @@ jobs:
       - run: npm run lint
       - run: npm run build:ui
       - run: npm run check:ui
-      - run: npx playwright install chromium webkit
-      - run: npm test
+
+  # The unit and browser-backed test files, split across machines by node's own --test-shard.
+  test:
+    needs: quick
+    if: needs.quick.outputs.full == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: node --import ./test/setup-tmp.js --test --test-timeout=600000 --test-force-exit --test-shard=${{ matrix.shard }}/8 "test/*.test.js"
         # CI has the computer to itself: two browser test files at a time instead of the one a shared laptop allows.
         env:
           REXDESK_BROWSER_SLOTS: 2
+
+  # The recorded browser acceptance test, side by side with the shards.
+  browser:
+    needs: quick
+    if: needs.quick.outputs.full == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
       - run: npm run test:browser
