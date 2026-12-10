@@ -3356,7 +3356,7 @@ html[data-theme=dark] .wk-pop{background:#1b1e24;color:#e6e8eb}
 .sc-main .sc-last{font-family:var(--mono,ui-monospace,monospace);font-size:11.5px}
 .sc-acts{display:flex;gap:6px;flex:none}
 .sc-av.on .av{box-shadow:0 0 0 2px var(--accent)}
-/* Phone rows that scroll sideways fade at the right edge, so the cut-off pickers and tabs read as more to scroll to. */
-@media (max-width:760px){.composer .foot,.mk-seg{padding-right:28px;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}}
+/* Phone Market tabs scroll sideways and fade at the right edge. The message box row scrolls without a fade: a mask would also hide the pop-ups that open from its pickers. */
+@media (max-width:760px){.mk-seg{padding-right:28px;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}}
 /* Touch screens: Listen, Copy and the chip x get a finger-sized hit area; the icons stay the same. */
 @media (pointer:coarse){.speak,.copy-reply{min-width:40px;height:40px}.msg-acts .speak{margin-left:-12px}.st-chip .ag-x{width:30px;height:30px;margin:-5px -2px -5px 0}}
