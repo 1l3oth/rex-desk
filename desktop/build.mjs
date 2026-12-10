@@ -1,0 +1,59 @@
+import { existsSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { execFileSync, spawnSync } from 'node:child_process';
+
+const desktop = path.dirname(fileURLToPath(import.meta.url));
+export const TIMESTAMP = 'http://time.certum.pl';
+const KITS = 'C:\\Program Files (x86)\\Windows Kits\\10\\bin';
+
+export function signCommand(signtool, thumbprint) {
+  return { cmd: signtool, args: ['sign', '/sha1', thumbprint, '/fd', 'sha256', '/tr', TIMESTAMP, '/td', 'sha256', '%1'] };
+}
+
+// The certificate's identity comes only from the environment (GitHub secrets in Actions) and is never printed.
+export function pickCert(certs, { thumbprint, subject }, now = Date.now()) {
+  if (!thumbprint && !subject) throw new Error('REXDESK_SIGN=1 needs REXDESK_SIGN_THUMBPRINT or REXDESK_SIGN_SUBJECT.');
+  const usable = certs.filter(cert => new Date(cert.NotAfter).getTime() > now);
+  const wanted = thumbprint && thumbprint.replace(/[^0-9a-f]/gi, '').toUpperCase();
+  const matches = wanted ? usable.filter(c => c.Thumbprint.toUpperCase() === wanted) : usable.filter(c => c.Subject.toLowerCase().includes(subject.toLowerCase()));
+  if (!matches.length) throw new Error('No valid code signing certificate matching REXDESK_SIGN_THUMBPRINT or REXDESK_SIGN_SUBJECT in CurrentUser\\My. Is SimplySign Desktop logged in?');
+  return matches.sort((a, b) => new Date(b.NotAfter) - new Date(a.NotAfter))[0];
+}
+
+export function findSigntool(env = process.env, kits = KITS) {
+  if (env.REXDESK_SIGNTOOL) {
+    if (!existsSync(env.REXDESK_SIGNTOOL)) throw new Error(`REXDESK_SIGNTOOL does not exist: ${env.REXDESK_SIGNTOOL}`);
+    return env.REXDESK_SIGNTOOL;
+  }
+  const versions = existsSync(kits) ? readdirSync(kits).filter(name => /^10\./.test(name)) : [];
+  versions.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+  for (const version of versions) {
+    const tool = path.join(kits, version, 'x64', 'signtool.exe');
+    if (existsSync(tool)) return tool;
+  }
+  throw new Error('signtool.exe not found: install the Windows SDK or set REXDESK_SIGNTOOL.');
+}
+
+function storeCerts() {
+  // Only certificates usable for code signing (EKU 1.3.6.1.5.5.7.3.3) whose key is reachable; SimplySign exposes its cloud key this way.
+  const script = "@(Get-ChildItem Cert:\\CurrentUser\\My -CodeSigningCert | Where-Object HasPrivateKey | Select-Object Thumbprint, Subject, @{n='NotAfter';e={$_.NotAfter.ToString('o')}}) | ConvertTo-Json";
+  const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8' }).trim();
+  if (!out) return [];
+  const parsed = JSON.parse(out);
+  return Array.isArray(parsed) ? parsed : [parsed];
+}
+
+export function signArgs(env = process.env, platform = process.platform, find = { storeCerts, findSigntool }) {
+  if (env.REXDESK_SIGN !== '1' || platform !== 'win32') return [];
+  const cert = pickCert(find.storeCerts(), { thumbprint: env.REXDESK_SIGN_THUMBPRINT, subject: env.REXDESK_SIGN_SUBJECT });
+  const signtool = find.findSigntool(env);
+  console.log('Signing the Windows app and installer with the certificate from the Windows store.');
+  return ['--config', JSON.stringify({ bundle: { windows: { signCommand: signCommand(signtool, cert.Thumbprint) } } })];
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const tauri = path.join(desktop, 'node_modules', '@tauri-apps', 'cli', 'tauri.js');
+  const result = spawnSync(process.execPath, [tauri, 'build', ...signArgs(), ...process.argv.slice(2)], { cwd: desktop, stdio: 'inherit' });
+  process.exit(result.status ?? 1);
+}
