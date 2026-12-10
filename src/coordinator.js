@@ -171,6 +171,7 @@ Run it now: find it with desk_find ("${name}"), load the skill with desk_run (us
   if (skill) return `The person ran the /${name} skill${args ? ` with: ${args}` : ''}.\nLoad it now with the Skill tool (skill "${skill.name}"), pass what they wrote as its arguments, and follow its instructions instead of your usual way of answering.`;
   return `The person ran /${name}${args ? ` with: ${args}` : ''}.\nRun it now: if a skill has that name, use the Skill tool (skill "${name}", or its plugin name such as "pstack:${name}"). If not, it is a slash command: find ${name}.md in ~/.claude/commands, the project's .claude/commands or the project's command folder, and do what it says, with what they wrote as its $ARGUMENTS. Follow its own instructions instead of your usual way of answering.`;
 }
+const STALE_NOTES_MESSAGES = 10, STALE_NOTES_MS = 2 * 86400000;
 const FILE_PLACES = ['side', 'right', 'left', 'top', 'center', 'corner', 'big'];
 // Claude Code sometimes cancels the first command with words that sound like a Stop; a real Stop ends the turn, so agents that believed it gave up.
 export const STUCK_PROMPT = "Several steps in a row came back cancelled by Claude Code, because a job left running in the background kept cancelling them. Rex Desk stopped that turn's own processes. Your conversation is kept. Carry on in the foreground: do the next step now. If everything asked for is already done, say so in one line and stop.";
@@ -1573,20 +1574,25 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     const name = agentId === 'main' ? 'Rex Agent' : agentId ? this.specialists.get(agentId)?.name || 'the agent' : run.title || 'the agent';
     const lines = this.store.events(runId, { visible: true, limit: 600 }).filter(event => ['human-message', 'message', 'agent-text'].includes(event.kind) && (event.text || event.message) && !isGreeting(event))
       .map(event => `**${event.kind === 'human-message' ? 'The person' : name}** (${String(event.createdAt || '').slice(0, 16).replace('T', ' ')}): ${String(event.text || event.message).trim().slice(0, event.kind === 'human-message' ? 1500 : 700)}`);
-    const notes = readWorkNotes(run.workNotes), notedAt = notes ? String(run.workNotes.at || '').slice(0, 16).replace('T', ' ') : '';
-    const newest = lines.reverse();
-    const since = notes ? newest.filter(line => String(line.match(/\((\d{4}-\d\d-\d\d \d\d:\d\d)\)/)?.[1] || '') > notedAt) : newest;
+    const saved = readWorkNotes(run.workNotes), notedAt = saved ? String(run.workNotes.at || '').slice(0, 16).replace('T', ' ') : '';
+    const newest = lines.reverse(), stamp = line => String(line.match(/\((\d{4}-\d\d-\d\d \d\d:\d\d)\)/)?.[1] || '');
+    const personSince = saved ? newest.filter(line => line.startsWith('**The person**') && stamp(line) > notedAt) : [];
+    // Notes left from older work read as current and pull the fresh session back into it.
+    const stale = personSince.length >= STALE_NOTES_MESSAGES && Date.parse(`${stamp(personSince[0]).replace(' ', 'T')}Z`) - Date.parse(run.workNotes.at || 0) > STALE_NOTES_MS;
+    const notes = stale ? '' : saved;
+    const since = notes ? newest.filter(line => stamp(line) > notedAt) : newest;
     const asked = notes && !since.some(line => line.startsWith('**The person**')) ? newest.find(line => line.startsWith('**The person**')) : '';
     let recent = '';
     for (const line of since) { if (recent.length + line.length > 5000) break; recent = `${line}\n\n${recent}`; }
     const task = run.taskId ? this.store.get('task', run.taskId) : null;
     const handoff = [`# Handoff for ${name}`, `Written ${now()} ${reason || 'when the person cleared the conversation (/clear)'}. Read it, then continue from here: answer the latest message, without introducing yourself again.`,
+      ...(notes ? [asked ? `## The person's last message\n${asked}` : '', recent ? `## Said since the notes were written\n${recent}` : ''] : [`## The conversation so far (oldest first, recent part)\n${recent || 'Nothing was said yet.'}`]),
       note ? `## Your own handoff, written just before the fresh start\n${String(note).trim()}` : '',
       notes ? `## Your live notes (last written ${notedAt}; check them against git)\n${notes}` : '',
+      stale ? `## Older live notes\nYour live notes were last written ${notedAt}, before the conversation above moved on, so they are likely about earlier work. Follow the latest messages; open ${run.workNotes.file} only if those messages point back to that work.` : '',
       await this.handoffFacts(run, agentId),
       task ? `## Task\n#${task.taskNumber || task.externalId} ${task.titleEn || task.title}${task.url ? `\n${task.url}` : ''}` : '',
-      helpersText(helpers),
-      ...(notes ? [asked ? `## The person's last message\n${asked}` : '', recent ? `## Said since the notes were written\n${recent}` : ''] : [`## The conversation so far (oldest first, recent part)\n${recent || 'Nothing was said yet.'}`])].filter(Boolean).join('\n\n');
+      helpersText(helpers)].filter(Boolean).join('\n\n');
     const directory = path.join(this.store.directory, 'handoffs'); mkdirSync(directory, { recursive: true });
     const file = path.join(directory, `${runId}-${Date.now()}.md`); writeFileSync(file, handoff);
     if (agentId) this.distillHandoff(agentId, { note: note || notes, task, lines: newest, file });

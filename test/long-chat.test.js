@@ -133,6 +133,21 @@ test('the live notes are one rewritten file, and a fresh start reads them and gi
   } finally { await h.end(); }
 });
 
+test('live notes from weeks ago never lead a fresh start: the latest messages come first and the old notes are only pointed at', async () => {
+  const h = harness('long-stale', { tokens: 0 });
+  try {
+    h.desk.saveWorkNotes('chat', { goal: 'OLD GOAL from weeks ago', next: 'OLD NEXT STEP from weeks ago' });
+    h.store.put('run', 'chat', { ...h.store.get('run', 'chat'), workNotes: { ...h.store.get('run', 'chat').workNotes, at: new Date(Date.now() - 21 * 86400000).toISOString() } });
+    for (let i = 0; i < 30; i++) h.store.event('chat', 'human-message', { text: `filler question ${i} ${'x'.repeat(300)}` }, true);
+    h.store.event('chat', 'human-message', { text: 'CURRENT TOPIC: fix the login button' }, true);
+    const { handoff } = await h.desk.freshStart('chat'), text = readFileSync(handoff, 'utf8');
+    assert.match(text.split('\n## ')[1], /CURRENT TOPIC/, 'the latest messages are the first section');
+    assert.doesNotMatch(text, /OLD GOAL|OLD NEXT STEP/, 'old notes are not presented as the current work');
+    assert.match(text, /older live notes/i, 'the old notes are only pointed at');
+    assert.doesNotMatch(h.desk.notes.text(h.agent.id, 'memory'), /OLD NEXT STEP/, 'memory does not get the old next step');
+  } finally { await h.end(); }
+});
+
 test('a chat that never kept notes still hands over the recent conversation', async () => {
   const h = harness('long-nonotes', { tokens: 0 });
   try {
