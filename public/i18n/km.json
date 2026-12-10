@@ -3194,5 +3194,8 @@
  "QR code for the ntfy topic": "កូដ QR សម្រាប់ប្រធានបទ ntfy",
  "Clear conversation?": "សម្អាតការសន្ទនា?",
  "The agent starts fresh and keeps a summary. Messages stay on screen.": "ភ្នាក់ងារចាប់ផ្តើមថ្មី ហើយរក្សាសេចក្តីសង្ខេប។ សារនៅលើអេក្រង់ដដែល។",
- "Rex Desk did not restart to update. Press Update now again, or close Rex Desk and open it again.": "Rex Desk មិនបានចាប់ផ្ដើមឡើងវិញដើម្បីធ្វើបច្ចុប្បន្នភាពទេ។ ចុច ធ្វើបច្ចុប្បន្នភាពឥឡូវ ម្ដងទៀត ឬបិទ Rex Desk ហើយបើកវាម្ដងទៀត។"
+ "Rex Desk did not restart to update. Press Update now again, or close Rex Desk and open it again.": "Rex Desk មិនបានចាប់ផ្ដើមឡើងវិញដើម្បីធ្វើបច្ចុប្បន្នភាពទេ។ ចុច ធ្វើបច្ចុប្បន្នភាពឥឡូវ ម្ដងទៀត ឬបិទ Rex Desk ហើយបើកវាម្ដងទៀត។",
+ "chats": "ការជជែក",
+ "chat 1 to 9": "ការជជែក 1 ដល់ 9",
+ "last chat": "ការជជែកមុន"
 }
