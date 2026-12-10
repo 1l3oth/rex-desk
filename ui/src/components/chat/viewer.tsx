@@ -92,11 +92,18 @@ function ImageViewer() {
 
 function PageView() {
   const page = useFiles(state => state.page), close = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (page) close.current?.focus(); }, [page]);
+  useEffect(() => {
+    if (!page) return;
+    close.current?.focus();
+    // Escape closes it wherever the focus is in Rex Desk (keys typed inside the page itself stay with the page).
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); useFiles.setState({ page: null }); } };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [page]);
   if (!page) return null;
   const done = () => useFiles.setState({ page: null });
   return (
-    <div className="pv" role="dialog" aria-label={page.title} onKeyDown={event => { if (event.key === 'Escape') done(); }}>
+    <div className="page-view" role="dialog" aria-modal="true" aria-label={page.title}>
       <div className="pv-bar"><b>{page.title}</b><span className="spacer" /><a className="btn small" href={page.src} target="_blank" rel="noopener noreferrer">{t('Open in a new window')}</a><button ref={close} type="button" className="btn small" onClick={done}>{t('Close')}</button></div>
       <iframe className="pv-frame" sandbox="allow-scripts" src={page.src} title={page.title} />
     </div>
@@ -109,6 +116,18 @@ export function Viewer() {
   const snap = data as (typeof data & { shownFile?: { id?: string; path?: string; line?: number; endLine?: number; place?: Place }; fileWindow?: { id?: string; action?: string; place?: Place; file?: string } }) | undefined;
   const lastShown = useRef<string | null>(null), lastOrder = useRef<string | null>(null);
   useFileWindow();
+  // A shared page button anywhere (a chat reply, the island) opens the page here, full screen.
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      const button = (event.target as Element | null)?.closest?.<HTMLElement>('[data-page-open]'); if (!button) return;
+      event.preventDefault();
+      // The bar shows the page's own title from the message ("Explanation: Weekly report"), not the button's words.
+      const heading = button.closest('.md-in, .msg, li')?.querySelector('strong')?.textContent?.replace(/^Explanation(?: of #\S+)?:\s*/, '').trim();
+      openPage(button.dataset.pageOpen || '', heading || button.textContent?.trim() || undefined);
+    };
+    document.addEventListener('click', onClick);
+    return () => document.removeEventListener('click', onClick);
+  }, []);
 
   // The first look only notes what was shown before this page opened.
   useEffect(() => {
