@@ -101,7 +101,8 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   }), [run.id]);
   const saved = partial.eventId && events.some(event => event.uid === partial.eventId);
   useEffect(() => { if (!partial.doneAt) return; const timer = setTimeout(() => setPartial({ text: '', doneAt: 0, eventId: '' }), 4000); return () => clearTimeout(timer); }, [partial.doneAt]);
-  const liveText = partial.text.trim() && !saved ? partial.text : '';
+  const savedText = partial.text.trim() && !saved && events.some(event => ['agent-text', 'message'].includes(event.kind) && String(event.text || event.message || '').trim() === partial.text.trim());
+  const liveText = partial.text.trim() && !saved && !savedText ? partial.text : '';
 
   const refresh = useCallback(() => Promise.all([client.invalidateQueries({ queryKey: ['state'] }), client.invalidateQueries({ queryKey: ['messages', run.id] })]), [client, run.id]);
 

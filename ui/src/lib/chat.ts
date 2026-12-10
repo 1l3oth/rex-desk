@@ -100,6 +100,15 @@ function limitWaitText(event: ChatEvent) {
 }
 
 const at = (event: ChatEvent) => String(event.createdAt || '');
+const sameReplyThisTurn = (items: Item[], text: string) => {
+  const said = text.trim(); if (!said) return -1;
+  for (let index = items.length - 1; index >= 0; index--) {
+    const item = items[index];
+    if (item.role === 'human') return -1;
+    if (item.role === 'agent' && item.text.trim() === said) return index;
+  }
+  return -1;
+};
 const lastReply = (items: Item[]) => [...items].reverse().find(item => item.role === 'agent') as Extract<Item, { role: 'agent' }> | undefined;
 
 // The same reading of a run's events as the classic chat: messages, steps, helpers, notes, in time order.
@@ -138,7 +147,12 @@ export function transcript(all: ChatEvent[], showEarlier = false): { items: Item
       items.push({ role: 'status', text: t`Turn ended${event.subtype && event.subtype !== 'success' ? ` · ${event.subtype}` : ''}${usage && tokenText(usage) ? ` · ${tokenText(usage)}` : ''}${event.cost && event.paidByApi === true ? ` · $${Number(event.cost).toFixed(2)}` : ''}`, at: when });
       if (lastSwitch && !lastSwitch.tokens && usage?.input) { lastSwitch.tokens = usage; lastSwitch = null; }
     }
-    else if (event.kind === 'message' || event.kind === 'agent-text') items.push({ role: 'agent', text: event.text || event.message || '', at: when, uid: event.uid || '' });
+    else if (event.kind === 'message' || event.kind === 'agent-text') {
+      // The same reply landing again later in the turn (after a step) shows once, at its last place, so the step stays folded above it.
+      const text = event.text || event.message || '', same = sameReplyThisTurn(items, text);
+      if (same >= 0) items.splice(same, 1);
+      items.push({ role: 'agent', text, at: when, uid: event.uid || '' });
+    }
     else if (event.kind === 'agent-tool' && ['desk_ask', 'desk_message', 'desk_elicit'].includes(event.tool || '')) continue;
     else if (event.kind === 'agent-tool-result') continue;
     else if (event.kind === 'agent-tool') items.push({ role: 'tool', id: event.id, output: results.get(event.id), tool: event.tool, input: event.input, change: event.change, failed: event.failed, text: event.text, at: when });
