@@ -16,7 +16,7 @@ test('the Water Festival scene stops drawing while nobody uses the window, and m
   // A CI machine has no GPU: software WebGL lets the scene draw there too.
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   try {
-    const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' })).newPage();
+    const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', reducedMotion: 'no-preference' })).newPage();
     await page.addInitScript(() => {
       localStorage.setItem('rex-desk-skin', 'waterfest');
       globalThis.rexSceneRestMs = 1500;
@@ -33,7 +33,8 @@ test('the Water Festival scene stops drawing while nobody uses the window, and m
     const awake = await page.evaluate(async () => { const from = globalThis.frames; dispatchEvent(new PointerEvent('pointermove')); await new Promise(done => setTimeout(done, 1500)); return globalThis.frames - from; });
     // A machine with no WebGL at all never draws the scene, so there is nothing to wake.
     if (!awake && !await page.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2')))) { t.skip('this machine cannot draw WebGL'); return; }
-    assert.ok(awake >= 5, `the scene did not move again after the mouse moved (${awake} frames)`);
+    const why = awake >= 5 ? '' : JSON.stringify(await page.evaluate(() => { const canvas = document.querySelector('canvas.wf-canvas'); return { onPage: Boolean(canvas?.isConnected), failed: Boolean(canvas?.hidden), size: `${canvas?.width}x${canvas?.height}`, hidden: document.hidden, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, skin: document.documentElement.dataset.skin }; }));
+    assert.ok(awake >= 5, `the scene did not move again after the mouse moved (${awake} frames) ${why}`);
   } finally {
     await browser.close(); await app.close();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
