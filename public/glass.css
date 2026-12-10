@@ -599,3 +599,18 @@ html.has-win-bar .fw:not(.big){max-height:calc(100vh - 60px)}
 @media (min-width:761px){.sec-add{display:grid;place-items:center;width:22px;height:22px;margin-left:2px;padding:0 0 1px;border-radius:6px;background:var(--accent);color:var(--accent-ink,#fff);font-size:16px;font-weight:500}.sec-add:hover{background:color-mix(in srgb,var(--accent) 85%,#fff);color:var(--accent-ink,#fff)}}
 /* A meeting room head on a phone: the two room buttons stay short so the name and Info always fit. */
 @media (max-width:760px){.head-actions [data-action="room-end"],.head-actions [data-action^="away-"]{padding:0 10px;font-size:13px}.head-title{min-width:64px}}
+/* Badges, pills and chips: coloured text on its own tint is mixed toward the text colour, so it reads at 4.5:1 or more in every skin, light and dark. */
+.acct-default-badge,.tai-best,.pf-av,.chip.working{color:color-mix(in srgb,var(--accent) 55%,var(--ink))}
+.tprio,.place b.warn{color:color-mix(in srgb,var(--warn) 38%,var(--ink))}.tprio.urgent{color:color-mix(in srgb,var(--bad) 48%,var(--ink))}
+.tb-badge{background:color-mix(in srgb,var(--bad) 78%,#000)}.item .badge.warn{background:color-mix(in srgb,var(--warn) 70%,#000)}
+.src-mark.all{color:var(--ink)}
+/* The Default badge never touches the edge of its tab: tabs size to their names, and the badge keeps its own room. */
+.acct-dialog .acct-tabs{grid-auto-columns:auto}.acct-tab .acct-default-badge{flex:none;padding:1px 8px;line-height:16px}
+.rail .places .place b.warn{background:color-mix(in srgb,var(--warn) 45%,var(--panel));color:var(--ink)}
+.chip.good{color:color-mix(in srgb,var(--good) 35%,var(--ink))}.chip.bad{color:color-mix(in srgb,var(--bad) 55%,var(--ink))}.chip.warn{color:color-mix(in srgb,var(--warn) 55%,var(--ink))}
+/* Count badges in the accent colour: on a light skin whose accent is too bright for white text, the badge takes a deeper shade of it. */
+:root:not([data-theme=dark]):not([data-skin=cyberpunk]) :is(.rail .places .place b:not(.warn),.rail-bell b,.item .badge:not(.warn),span.badge){background:color-mix(in srgb,var(--accent) 66%,#000)}
+.mo-badge.desk{color:color-mix(in srgb,var(--accent) 55%,var(--ink))}.mo-badge.outside{color:color-mix(in srgb,var(--warn) 55%,var(--ink))}
+.src-mark:not(.local,.orbit,.flow,.morningmate,.all){background:color-mix(in srgb,var(--muted) 62%,#000)}
+.btn.danger{color:color-mix(in srgb,var(--bad) 45%,var(--ink))}
+.tk-side .tk-source.on .src-mark.all{background:var(--panel);color:var(--ink)}
