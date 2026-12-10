@@ -95,6 +95,9 @@ export function antigravityTool(name, input = {}, platform = process.platform) {
   }
 }
 
+// Gemini tends to send its answer with desk_message and then say it again as its reply, so the chat showed it twice.
+export const GEMINI_RULE = '(Standing Rex Desk note, the same every turn: not a correction, nothing to save or answer.) Your reply at the end of the turn already shows in the chat, so do not also send it with desk_message.';
+
 export class AntigravityRunner {
   constructor(options) { Object.assign(this, options); this.event ||= () => {}; this.text = ''; this.pendingText = ''; }
   flush() { if (!this.pendingText.trim()) { this.pendingText = ''; return; } this.event('agent-text', { text: this.pendingText.trim() }); this.pendingText = ''; }
@@ -147,7 +150,7 @@ export class AntigravityRunner {
       await set('thought_level', thought(this.run.effort))?.catch(() => {});
       await this.setMode(set);
       this.live = true;
-      const result = await Promise.race([this.client.request('session/prompt', { sessionId: this.sessionId, prompt: [{ type: 'text', text: prompt }] }, 0), broken]);
+      const result = await Promise.race([this.client.request('session/prompt', { sessionId: this.sessionId, prompt: [{ type: 'text', text: `${GEMINI_RULE}\n\n${prompt}` }] }, 0), broken]);
       this.flush();
       if (result.stopReason === 'cancelled') throw new Error('Antigravity was stopped.');
       const usage = result.usage || {};

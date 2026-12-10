@@ -17,7 +17,7 @@ createInterface({ input: process.stdin }).on('line', async line => {
   if (message.method === 'session/set_config_option') { if (message.params.configId === 'mode') modes.push(message.params.value); settings.push(`${message.params.configId}=${message.params.value}`); return reply({ configOptions: config }); }
   if (message.method === 'session/cancel') return;
   if (message.method === 'session/prompt') {
-    const { sessionId } = message.params, text = message.params.prompt[0].text;
+    const { sessionId } = message.params, sent = message.params.prompt[0].text, text = sent.startsWith('(Standing Rex Desk note') ? sent.slice(sent.indexOf('\n\n') + 2) : sent;
     update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Checking ' } });
     update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 't1', name: 'run_command', status: 'in_progress', kind: 'execute', title: 'git --version', rawInput: { CommandLine: 'git --version' } });
     let allowed = true;

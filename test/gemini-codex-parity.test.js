@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AcpClient, AntigravityRunner, antigravityTool, prepareAntigravity } from '../src/antigravity.js';
+import { AcpClient, AntigravityRunner, GEMINI_RULE, antigravityTool, prepareAntigravity } from '../src/antigravity.js';
 import { CodexRunner, codexCommand } from '../src/codex.js';
 
 // Someone who picks Codex or Gemini for an agent expects it to work like a Claude agent: commands in the Terminal tab, the Rex Desk tools and the skills.
@@ -65,4 +65,12 @@ test('every Gemini run makes sure of the Rex Desk tools before agy starts', asyn
     await runner.start('hi');
     assert.match(read(path.join(gemini, 'config', 'mcp_config.json')).mcpServers.rex_desk.args[0], /stdio\.js$/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('every Gemini turn is told its reply already shows, so it does not send the same answer twice', async () => {
+  const sent = [];
+  const client = { open: async () => {}, close() {}, notify() {}, request: async (method, params) => { if (method === 'session/prompt') { sent.push(params.prompt[0].text); return { stopReason: 'end_turn' }; } return method === 'session/new' || method === 'session/resume' ? { sessionId: 's1' } : {}; } };
+  for (const sessionId of ['', 's1']) await new AntigravityRunner({ run: { permissionMode: 'bypassPermissions', sessionId }, cwd: os.tmpdir(), agentEnv: {}, clientFactory: () => client, event: () => {} }).start('hello');
+  assert.equal(sent.length, 2);
+  for (const text of sent) { assert.ok(text.startsWith(GEMINI_RULE), 'the rule leads the turn'); assert.ok(text.endsWith('hello'), "the person's words follow"); }
 });
