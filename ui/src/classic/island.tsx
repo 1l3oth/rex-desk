@@ -136,9 +136,17 @@ function expand() {
   state.hover = false; state.folded = false; state.userOpen = true; setOpen(true);
 }
 
+// The pill hangs over the middle of the page title row: the title and its note end before it, with "...".
+function clampTitle(tries = 8) {
+  // A page opened straight from its address draws its title a moment after the pill.
+  const title = document.querySelector('.stage-head .head-title'); if (!title) { if (tries > 0) setTimeout(() => clampTitle(tries - 1), 250); return; }
+  const shown = island && !island.hidden && island.getBoundingClientRect().width > 0;
+  title.style.maxWidth = shown ? `${Math.max(120, Math.floor(island.getBoundingClientRect().left - title.getBoundingClientRect().left - 16))}px` : '';
+}
 function fit() {
   const inner = island.firstElementChild; if (!inner) return;
   island.style.width = `${Math.ceil(inner.offsetWidth)}px`; island.style.height = `${Math.ceil(inner.offsetHeight)}px`;
+  clampTitle();
 }
 function centerCurrent() {
   for (const cur of island.querySelectorAll('.pbt-step.current')) {
@@ -241,6 +249,8 @@ export function wireIsland(ctx) {
   addEventListener('load', tagIslandPhone); addEventListener('pageshow', tagIslandPhone); addEventListener('resize', tagIslandPhone); addEventListener('orientationchange', tagIslandPhone);
   matchMedia('(display-mode: standalone)').addEventListener?.('change', tagIslandPhone);
   island = document.createElement('div'); island.id = 'island'; island.className = 'island'; island.hidden = true;
+  for (const kind of ['resize', 'hashchange']) addEventListener(kind, () => setTimeout(() => clampTitle(), 150));
+  new MutationObserver(() => requestAnimationFrame(() => clampTitle())).observe(island, { attributes: true, attributeFilter: ['hidden'] });
   island.setAttribute('role', 'region'); island.setAttribute('aria-label', t('Needs you')); island.setAttribute('aria-live', 'polite');
   const dock = document.createElement('div'); dock.className = 'island-dock'; dock.append(island);
   document.body.append(dock);

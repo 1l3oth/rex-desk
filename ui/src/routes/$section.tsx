@@ -1,8 +1,6 @@
 import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from 'react';
-import { createFileRoute, notFound } from '@tanstack/react-router';
+import { createFileRoute, notFound, redirect } from '@tanstack/react-router';
 import { PageSkeleton } from '../components/views';
-import { t } from '../lib/i18n';
-import { SECTIONS } from './__root';
 import { classicPages, loaded, loadAgent, loadMarket, loadSettings } from '../classic/open';
 
 // Settings and the classic pages load only when opened.
@@ -15,6 +13,7 @@ const LazyProject = lazy(() => import('../features/pages/project'));
 const LazySplit = lazy(() => import('../features/pages/split'));
 const TASK_PAGES = new Set(['tasks', 'task', 'inbox']);
 
+// Agents, group chats and files live in the chat list; their old addresses open it.
 const WAITING = new Set(['agents', 'rooms', 'files']);
 const PAGES: Record<string, LazyExoticComponent<ComponentType>> = {
   devices: lazy(() => import('../features/pages/devices')), monitor: lazy(() => import('../features/pages/monitor')),
@@ -24,7 +23,7 @@ const PAGES: Record<string, LazyExoticComponent<ComponentType>> = {
 
 export const Route = createFileRoute('/$section')({
   validateSearch: (search: Record<string, unknown>): { id?: string; tab?: string } => ({ id: typeof search.id === 'string' ? search.id : undefined, tab: typeof search.tab === 'string' ? search.tab : undefined }),
-  beforeLoad: ({ params }) => { if (!WAITING.has(params.section) && !classicPages.has(params.section) && params.section !== 'settings') throw notFound(); },
+  beforeLoad: ({ params }) => { if (WAITING.has(params.section)) throw redirect({ to: '/chats' }); if (!WAITING.has(params.section) && !classicPages.has(params.section) && params.section !== 'settings') throw notFound(); },
   component: Section,
 });
 
@@ -42,16 +41,5 @@ function Section() {
   if (section === 'project') return <Suspense fallback={<PageSkeleton />}><LazyProject key={id} id={id || ''} tab={tab} /></Suspense>;
   const Page = PAGES[section];
   if (Page) return <Suspense fallback={<PageSkeleton />}><Page /></Suspense>;
-  return <NotPortedYet section={section} />;
-}
-
-// A section with no page of its own.
-function NotPortedYet({ section }: { section: string }) {
-  const label = SECTIONS.find(item => item.to === `/${section}`)?.label() || section;
-  return (
-    <div className="notice">
-      <h2>{label}</h2>
-      <p className="muted">{t('This page is not here yet.')}</p>
-    </div>
-  );
+  return null;
 }

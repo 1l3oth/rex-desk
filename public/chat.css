@@ -183,7 +183,7 @@ body.live-replying #feed-inner .bubble.typing{display:none}
 .send-btn.wide{width:auto;height:36px;border-radius:18px;padding:0 18px;font-weight:600;font-size:14px}
 .send-btn:hover{filter:brightness(1.08)}
 .composer .foot{display:flex;align-items:center;gap:4px;padding:6px 6px 0;font-size:12px;color:var(--muted)}
-.composer .foot .spacer{flex:1}.composer .foot .hint{font-size:12px;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.composer .foot .spacer{flex:1}.composer .foot .hint{font-size:12px;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis;flex-shrink:1000}
 .composer .foot .pick2{min-width:0}.composer .foot .pick2-btn{max-width:100%}
 @container composer (max-width:560px){.composer .foot .hint{display:none}}
 .pick select{appearance:none;border:0;background:transparent;color:var(--ink);font-size:13px;padding:3px 6px;border-radius:8px;cursor:pointer}
@@ -1348,6 +1348,8 @@ button.wt-task-open:hover .wt-task-name{color:var(--accent)}
 /* ---- the chat's top bar: title and state on the left, actions on the right ---- */
 .head-title{display:flex;align-items:center;gap:10px;min-width:0}
 .head-title h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* When the title row is cut short (the Needs you pill hangs over it), the note gives way first, with "...". */
+.head-title .meta{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:1000}
 .head-actions{display:flex;align-items:center;gap:8px;flex:none}
 .head-actions:empty{display:none}
 
@@ -1496,7 +1498,7 @@ button.wt-task-open:hover .wt-task-name{color:var(--accent)}
   .st-mhead b{font-size:17px;font-weight:650;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .st-back{justify-self:start;display:flex;align-items:center;gap:0;border:0;background:none;color:var(--accent);font-size:17px;padding:6px 4px}
   .st-panel{flex:1;overflow-y:auto;padding:18px 16px 24px!important;max-width:none!important;gap:14px!important}
-  .st-panel>h2:first-child{display:none}
+  .st-panel>h2:first-child,.st-panel>div:first-child>h2:first-child{display:none}
   .st-field{font-size:13.5px}.st-field>span{font-size:15px}
   .st-panel input:not([type=checkbox]),.st-panel select{min-height:46px;border-radius:12px;background:var(--panel)}
   /* on/off as switches */
@@ -3354,3 +3356,7 @@ html[data-theme=dark] .wk-pop{background:#1b1e24;color:#e6e8eb}
 .sc-main .sc-last{font-family:var(--mono,ui-monospace,monospace);font-size:11.5px}
 .sc-acts{display:flex;gap:6px;flex:none}
 .sc-av.on .av{box-shadow:0 0 0 2px var(--accent)}
+/* Phone rows that scroll sideways fade at the right edge, so the cut-off pickers and tabs read as more to scroll to. */
+@media (max-width:760px){.composer .foot,.mk-seg{padding-right:28px;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}}
+/* Touch screens: Listen, Copy and the chip x get a finger-sized hit area; the icons stay the same. */
+@media (pointer:coarse){.speak,.copy-reply{min-width:40px;height:40px}.msg-acts .speak{margin-left:-12px}.st-chip .ag-x{width:30px;height:30px;margin:-5px -2px -5px 0}}

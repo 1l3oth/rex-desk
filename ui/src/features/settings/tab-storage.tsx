@@ -211,7 +211,7 @@ export default function Storage() {
       <Panel>
         <h2>{t('Storage')}</h2>
         {storage.ready ? <>
-          <h2 data-sg-page>{t('Storage')}</h2><p className="muted">{t("Only Rex Desk's own data is here. Your project folders and notes are never touched.")}</p>
+          <p className="muted">{t("Only Rex Desk's own data is here. Your project folders and notes are never touched.")}</p>
           {history}{storage.usageCard}{storage.cleanCard}{storage.browser}
         </> : <>{history}<p className="muted">{storage.error || t('Counting what Rex Desk keeps…')}</p></>}
         {folders}

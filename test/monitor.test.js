@@ -25,3 +25,17 @@ test('the monitor sorts processes: working agents with their tools, previews, le
   assert.deepEqual(groups.leftovers.map(item => item.pid).sort(), [500, 501], 'a helper whose app closed, and its child');
   assert.deepEqual(groups.servers.map(item => item.pid), [600]);
 });
+
+test('a tool server (MCP) is not called a preview, and a shown command line carries no key', async () => {
+  const { hideSecrets, previewLabel } = await import('../src/monitor.js');
+  assert.equal(previewLabel({ name: 'node.exe', cmd: 'node C:/app/src/stdio.js' }), 'Tool server (MCP)');
+  assert.equal(previewLabel({ name: 'node.exe', cmd: 'npx -y mcp-remote https://x.example/mcp' }), 'Tool server (MCP)');
+  assert.equal(previewLabel({ name: 'node.exe', cmd: 'node vite.js --port 5173' }), 'Preview server');
+  const shown = hideSecrets('npx mcp-remote https://x.example --header "Authorization: Bearer abc123secret" --url https://y.example/?api_key=zzz9&x=1');
+  assert.ok(!/abc123secret|zzz9/.test(shown), shown);
+  assert.match(shown, /Authorization: Bearer …/);
+  // Windows cmd escapes quotes with ^, and a bare key can sit anywhere on the line.
+  const escaped = hideSecrets('/d /s /c mcp-remote https://x.example --header ^^^"Authorization:^^^ rk_live_51AbcDefGhi --token-file x');
+  assert.ok(!/rk_live_51Abc/.test(escaped), escaped);
+  assert.ok(!/sk_test_9xyz123|ghp_abcdef1234/.test(hideSecrets('run sk_test_9xyz123 and ghp_abcdef1234')));
+});

@@ -50,6 +50,14 @@ export function classify(list, { selfPid = process.pid } = {}) {
   return groups;
 }
 
+// A command line shown on the page never carries a key: header values (also through cmd's ^ escapes), key=, token= values and known key shapes are cut.
+export const hideSecrets = cmd => String(cmd || '')
+  .replace(/(authorization[\s^"']*[:=][\s^"']*(?:(?:bearer|basic|token)[\s^"']+)?)[^\s"'^]+/gi, '$1…')
+  .replace(/((?:api[_-]?key|token|secret|password|key)\s*[=:]\s*)[^\s"'&^]+/gi, '$1…')
+  .replace(/\b(?:[a-z]{2,6}_(?:live|test)_|gh[pousr]_|github_pat_|xox[abpr]-|sk-(?:ant-|proj-)?)[\w-]{6,}/gi, '…');
+// A tool server (MCP) Rex Desk started for an agent is not a preview.
+export const previewLabel = item => /mcp|[\\/]src[\\/]stdio\.js/i.test(item.cmd) ?'Tool server (MCP)' : /java/i.test(item.name) ? 'Tomcat preview' : 'Preview server';
+
 const sessionLabel = cmd => /claude-agent-view/i.test(cmd) ? 'Orca agent view' : /--resume|-r\b/.test(cmd) ? 'Resumed conversation' : /--continue|-c\b/.test(cmd) ? 'Continued conversation' : /--print|-p\b/.test(cmd) ? 'One-off command' : 'Conversation';
 
 export class Monitor {
@@ -61,12 +69,12 @@ export class Monitor {
     const runs = [...this.desk.live.keys()].map(id => this.desk.store.get('run', id)).filter(Boolean);
     const runOf = item => runs.map(run => ({ run, gap: Math.abs(Date.parse(run.turnStartedAt || run.startedAt || 0) - Date.parse(item.started || 0)) })).sort((a, b) => a.gap - b.gap)[0]?.run;
     const nameOf = run => { const id = run?.roomAgent || run?.specialistId || (run?.main ? 'main' : ''); return id === 'main' ? 'Rex Agent' : id ? this.desk.store.get('specialist', id)?.name || run.title : run?.title || ''; };
-    const shape = (item, extra = {}) => ({ pid: item.pid, name: item.name.replace(/\.exe$/i, ''), mb: item.mb, started: item.started, cmd: item.cmd.slice(0, 220), helpers: item.helpers || 0, busy: busy(item), ...extra });
+    const shape = (item, extra = {}) => ({ pid: item.pid, name: item.name.replace(/\.exe$/i, ''), mb: item.mb, started: item.started, cmd: hideSecrets(item.cmd).slice(0, 220), helpers: item.helpers || 0, busy: busy(item), ...extra });
     const value = { at: new Date(at).toISOString(), totalMb: Math.round(os.totalmem() / 1048576), freeMb: Math.round(os.freemem() / 1048576), deskMb: list.find(item => item.pid === process.pid)?.mb || Math.round(process.memoryUsage().rss / 1048576),
       liveRuns: runs.map(run => ({ id: run.id, title: run.title, agent: nameOf(run), state: run.state })),
       groups: {
         agents: groups.agents.map(item => { const run = runOf(item); return shape(item, { label: nameOf(run) || 'Rex Desk agent', detail: run ? `${run.roomAgent ? 'group chat' : run.taskId ? 'task' : 'personal chat'} · ${run.title}` : 'agent', runId: run?.id || '' }); }),
-        previews: groups.previews.map(item => shape(item, { label: /java/i.test(item.name) ? 'Tomcat preview' : 'Preview server', detail: item.cmd.replace(/^"?[^"\s]+"?\s*/, '').slice(0, 90) })),
+        previews: groups.previews.map(item => shape(item, { label: previewLabel(item), detail: hideSecrets(item.cmd).replace(/^"?[^"\s]+"?\s*/, '').slice(0, 90) })),
         browsers: groups.browsers.map(item => shape(item, { label: 'Test browser', detail: '' })),
         leftovers: groups.leftovers.map(item => shape(item, { label: /playwright/i.test(item.cmd) ? 'Playwright browser tool' : /notebooklm/i.test(item.cmd) ? 'NotebookLM tool' : 'Tool server', detail: 'its app already closed' })),
         servers: groups.servers.map(item => shape(item, { label: 'Another server (node src/server.js)', detail: 'another project, or another copy of Rex Desk' })),
