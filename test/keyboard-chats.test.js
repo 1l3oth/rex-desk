@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { chromium } from 'playwright';
+import { createApp } from '../src/server.js';
+import { thisComputer } from '../src/store.js';
+
+const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
+
+// Someone who lives in the desk all day switches chats and types without the mouse, as in Slack and Discord.
+test('the keyboard alone switches chats, types into the message box, walks lists and comes back after Escape', async () => {
+  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-keys-'));
+  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
+  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+  const browser = await chromium.launch();
+  try {
+    await fetch(`${app.address}/api/config`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-rex-desk': '1' }, body: JSON.stringify({ ...app.store.config(), tourDismissed: true, name: 'Rex' }) });
+    const at = new Date().toISOString();
+    const mainId = randomUUID();
+    app.store.put('run', mainId, { id: mainId, role: 'coordinator', main: true, computer: thisComputer(), title: 'Rex Agent', provider: 'claude', state: 'completed', createdAt: at, taskIds: [] });
+    for (const name of ['Ann', 'Bo', 'Cy']) {
+      const id = `run-${name.toLowerCase()}`;
+      app.store.put('run', id, { id, role: 'specialist', computer: thisComputer(), title: name, provider: 'claude', state: 'completed', createdAt: at, taskIds: [] });
+      app.store.put('specialist', name.toLowerCase(), { id: name.toLowerCase(), name, projectSlug: 'demo', purpose: `${name} for the demo app.`, runId: id });
+    }
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    const page = await context.newPage();
+    await page.goto(`${app.address}/#/chat`);
+    const rows = page.locator('#rail .item');
+    await rows.nth(3).waitFor({ timeout: 30_000 });
+    const names = await rows.evaluateAll(list => list.map(row => row.querySelector('.name')?.firstChild?.textContent?.trim()));
+    const where = () => page.evaluate(() => location.hash);
+    const inBox = () => page.evaluate(() => document.activeElement?.matches('#composer textarea') || false);
+    const waitBox = async what => { for (let i = 0; i < 50 && !(await inBox()); i++) await page.waitForTimeout(100); assert.ok(await inBox(), `${what}: the cursor is in the message box`); };
+
+    // Opening a chat by a click puts the cursor in its message box.
+    await rows.nth(1).click();
+    await page.waitForFunction(() => /#\/chat\/./.test(location.hash));
+    await waitBox('a click');
+    const second = await where();
+
+    // Ctrl+3 jumps to the third chat in the list, even from inside the message box.
+    await page.keyboard.press('Control+3');
+    await page.waitForFunction(was => location.hash !== was, second);
+    const third = await where();
+    assert.ok((await rows.nth(2).getAttribute('class')).includes('active'), `Ctrl+3 opens ${names[2]}`);
+    await waitBox('Ctrl+3');
+
+    // Alt+Up goes to the chat above, Alt+Down back down.
+    await page.keyboard.press('Alt+ArrowUp');
+    await page.waitForFunction(was => location.hash === was, second);
+    await page.keyboard.press('Alt+ArrowDown');
+    await page.waitForFunction(was => location.hash === was, third);
+
+    // Ctrl+[ goes back to the chat before, and once more returns.
+    await page.keyboard.press('Control+BracketLeft');
+    await page.waitForFunction(was => location.hash === was, second);
+    await waitBox('Ctrl+[');
+
+    // A letter typed while the focus is elsewhere lands in the message box.
+    await page.locator('#rail .place').first().focus();
+    await page.keyboard.type('hi');
+    await waitBox('typing outside a box');
+    assert.equal(await page.locator('#composer textarea').inputValue(), 'hi');
+    await page.locator('#composer textarea').fill('');
+
+    await page.locator('#rail .item').first().focus();
+    // Up and Down walk the chat list with a visible focus ring.
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('#rail .item, #rail .place')].indexOf(document.activeElement)), 1, 'Down moves to the next row');
+    const ring = await page.evaluate(() => { const style = getComputedStyle(document.activeElement); return style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0; });
+    assert.ok(ring, 'the focused row shows a focus ring');
+    const focused = await page.evaluate(() => { window.__spot = document.activeElement; return true; });
+    assert.ok(focused);
+
+    // Escape from Ctrl+K puts the focus back on the row it came from.
+    await page.keyboard.press('Control+k');
+    await page.locator('.cp input').waitFor();
+    await page.keyboard.type('zz');
+    assert.equal(await page.locator('.cp input').inputValue(), 'zz', 'letters typed in the search box stay there');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.cp'));
+    for (let i = 0; i < 20 && !(await page.evaluate(() => document.activeElement === window.__spot)); i++) await page.waitForTimeout(50);
+    assert.ok(await page.evaluate(() => document.activeElement === window.__spot), 'Escape returns the focus where it was');
+
+    // Ctrl+K to a chat also puts the cursor in its message box.
+    await page.keyboard.press('Control+k');
+    await page.locator('.cp input').fill(names[3]);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !document.querySelector('.cp'));
+    await waitBox('Ctrl+K');
+  } finally {
+    await browser.close();
+    await app.close?.();
+    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
+    try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows may hold a file a moment */ }
+  }
+});

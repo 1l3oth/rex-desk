@@ -1,0 +1,107 @@
+import { useEffect } from 'react';
+
+// The desk from the keyboard alone, like Slack and Discord: one key listener for the whole app.
+//   Alt+Up / Alt+Down   previous / next chat in the list
+//   Ctrl+1 .. Ctrl+9    the first nine chats in the list (Cmd on a Mac)
+//   Ctrl+[              back to the chat you were in before (Cmd+[ on a Mac)
+// Opening a chat puts the cursor in its message box, a letter typed outside any box goes there,
+// Up and Down move between rows in the chat list, Needs you, Tasks and menus, and Escape puts the focus back where it was.
+export const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+export const modKey = () => (isMac() ? '⌘' : 'Ctrl+');
+
+const CHAT_PATH = /^\/(chat(\/[^/]+)?|room\/[^/]+)$/;
+const OVERLAY = '[role=dialog],[role=menu],[role=listbox],[aria-modal=true],.st-nav,.cp-back';
+// Rows that Up and Down walk through, each list on its own.
+const LISTS = ['#rail .item, #rail .place', '.ny-item', '.tk-row'];
+const shown = (element: Element) => (element as HTMLElement).offsetParent !== null || (element as HTMLElement).getClientRects().length > 0;
+const typing = (element: Element | null) => Boolean(element && (element.closest('input,textarea,select,[contenteditable=""],[contenteditable=true]')));
+const composer = () => [...document.querySelectorAll<HTMLTextAreaElement>('#composer textarea')].find(shown) || null;
+const chats = () => [...document.querySelectorAll<HTMLElement>('#rail .item')].filter(shown);
+const phone = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (max-width: 760px)').matches;
+
+const state = { now: '', before: '', spots: [] as HTMLElement[] };
+
+// The message box shows a moment after the chat opens, and it is shut for a moment while the chat loads (which drops the focus):
+// for a short while keep the cursor there, unless the person has put the focus somewhere else meanwhile.
+function focusComposer(until = performance.now() + 3000, placed = false) {
+  const now = document.activeElement, box = composer();
+  // The chat row just clicked may hand over; after the cursor is placed, only an emptied focus or a swapped box is taken back.
+  const free = !now || now === document.body || !now.isConnected || Boolean(now.closest(placed ? '#composer, .cp-back' : '#rail, #composer, .cp-back'));
+  if (box && now === box) placed = true;
+  else if (box && !box.disabled && free) { box.focus(); placed = true; }
+  if (performance.now() < until && free) requestAnimationFrame(() => focusComposer(until, placed));
+}
+
+function pickChat(index: number) {
+  const list = chats();
+  const row = list[Math.max(0, Math.min(list.length - 1, index))];
+  if (row) { row.click(); focusComposer(); }
+}
+
+function onKey(event: KeyboardEvent) {
+  // Escape: once the menu or dialog has closed, the focus goes back where it was, or to the message box.
+  if (event.key === 'Escape') {
+    setTimeout(() => {
+      const now = document.activeElement;
+      if (now && now !== document.body && now.isConnected) return;
+      const spot = [...state.spots].reverse().find(element => element.isConnected && shown(element) && !element.closest(OVERLAY));
+      if (spot) spot.focus(); else composer()?.focus();
+    }, 0);
+  }
+  if (event.defaultPrevented || event.isComposing) return;
+  const target = event.target instanceof Element ? event.target : null;
+  const mod = isMac() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  // Chat switching works from anywhere, the message box too, as in Slack.
+  if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+    const list = chats(); if (!list.length) return;
+    event.preventDefault();
+    const at = list.findIndex(row => row.classList.contains('active'));
+    pickChat(at < 0 ? 0 : (at + (event.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length);
+    return;
+  }
+  if (mod && !event.altKey && !event.shiftKey && /^Digit[1-9]$/.test(event.code)) { event.preventDefault(); pickChat(Number(event.code.slice(5)) - 1); return; }
+  if (mod && !event.altKey && !event.shiftKey && (event.key === '[' || event.code === 'BracketLeft')) {
+    event.preventDefault();
+    // From a chat, the one before it; from a page (Tasks, Settings), the chat you left.
+    const here = location.hash.replace(/^#/, '').split('?')[0], to = CHAT_PATH.test(here) ? state.before : state.now;
+    if (to && to !== here) location.hash = `#${to}`;
+    return;
+  }
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  // Up and Down walk the rows of the list the focus is in; Home and End jump to its ends.
+  if (!typing(target) && target && ['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+    const kind = LISTS.find(selector => target.matches(selector));
+    if (kind) {
+      const rows = [...document.querySelectorAll<HTMLElement>(kind)].filter(shown);
+      const at = rows.indexOf(target as HTMLElement);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : Math.max(0, Math.min(rows.length - 1, at + (event.key === 'ArrowDown' ? 1 : -1)));
+      event.preventDefault(); rows[next]?.focus();
+      return;
+    }
+  }
+  // A letter typed outside any box goes to the message box.
+  if (event.key.length !== 1 || typing(target) || (target && target.closest(OVERLAY))) return;
+  if (event.key === ' ' && target && target !== document.body) return;
+  const box = composer();
+  if (box && !box.disabled) box.focus();
+}
+
+function onFocus(event: FocusEvent) {
+  const element = event.target;
+  if (!(element instanceof HTMLElement) || element.closest(OVERLAY)) return;
+  state.spots = [...state.spots.filter(spot => spot !== element && spot.isConnected), element].slice(-8);
+}
+
+export function useKeyboard(path: string) {
+  useEffect(() => {
+    window.addEventListener('keydown', onKey);
+    document.addEventListener('focusin', onFocus);
+    return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('focusin', onFocus); };
+  }, []);
+  // Every chat that opens, by a click, a shortcut or Ctrl+K, gets the cursor in its message box (not on a phone, where it would pop the keyboard).
+  useEffect(() => {
+    if (!CHAT_PATH.test(path)) return;
+    if (path !== state.now) { if (state.now) state.before = state.now; state.now = path; }
+    if (!phone()) focusComposer();
+  }, [path]);
+}

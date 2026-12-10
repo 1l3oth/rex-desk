@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { t } from '../lib/i18n';
 import { useSnapshot } from '../lib/query';
 import type { Snapshot } from '../lib/types';
+import { modKey } from '../lib/keyboard';
 import { nav } from '../classic/open';
 
 // Ctrl+K (or the search box in the title bar): one box to jump to a chat, an agent, a group chat, a task, a page or a setting.
@@ -23,7 +24,8 @@ const SETTINGS = () => [['general', t('General, look and theme')], ['notify', t(
 
 function everything(snap: Snap): Entry[] {
   const out: Entry[] = [{ kind: 'chat', label: t('Rex Agent'), hint: t('Knows every project'), go: ['main', ''] }];
-  for (const agent of snap.specialists || []) if (agent.kind !== 'main') out.push({ kind: 'agent', label: agent.name, hint: [agent.projectSlug, agent.status?.label].filter(Boolean).join(' · '), go: ['specialist', agent.id] });
+  // An agent opens its chat, as in the chat list; one with no chat yet opens its page.
+  for (const agent of snap.specialists || []) if (agent.kind !== 'main') out.push({ kind: 'agent', label: agent.name, hint: [agent.projectSlug, agent.status?.label].filter(Boolean).join(' · '), go: agent.runId ? ['run', agent.runId] : ['specialist', agent.id] });
   for (const room of snap.rooms || []) out.push({ kind: 'room', label: room.name, hint: t`${(room.members || []).length} agents`, go: ['room', room.id] });
   for (const [type, label] of PLACES()) out.push({ kind: 'place', label, hint: '', go: [type, ''] });
   for (const task of (snap.tasks || []).filter(item => !item.demo && (item.active || item.local)).slice(0, 400)) out.push({ kind: 'task', label: task.titleEn || task.title || t('Task'), hint: `#${task.taskNumber || task.externalId || ''} ${task.statusName || task.status || ''}`.trim(), go: ['task', task.id] });
@@ -69,7 +71,7 @@ function Box({ close }: { close: () => void }) {
             <span className="cp-name">{item.label}{item.hint ? <small>{item.hint}</small> : null}</span><span className="cp-kind">{KIND_LABEL()[item.kind]}</span>
           </li>
         )) : <li className="cp-empty">{t`Nothing found`}</li>}</ul>
-        <div className="cp-foot"><span><kbd>↑</kbd><kbd>↓</kbd> {t`move`}</span><span><kbd>Enter</kbd> {t`open`}</span></div>
+        <div className="cp-foot"><span><kbd>↑</kbd><kbd>↓</kbd> {t`move`}</span><span><kbd>Enter</kbd> {t`open`}</span><span className="cp-keys"><kbd>Alt+↑</kbd><kbd>Alt+↓</kbd> {t`chats`}</span><span><kbd>{modKey()}1-9</kbd> {t`chat 1 to 9`}</span><span><kbd>{modKey()}[</kbd> {t`last chat`}</span></div>
       </div>
     </div>
   );
