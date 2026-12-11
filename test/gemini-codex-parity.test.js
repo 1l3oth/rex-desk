@@ -52,6 +52,10 @@ test("a Gemini agent gets the Rex Desk tools and the Claude skills in agy's own 
     assert.equal(mcp.github.url, 'https://example.com/mcp', "the person's own server stays");
     assert.deepEqual(read(path.join(config, 'skills.json')).entries.map(entry => entry.path), ['~/my-skills', skills.replaceAll('\\', '/')], 'the Claude skills are added, a missing folder is not');
     assert.deepEqual(prepareAntigravity({ geminiDir: gemini, node: process.execPath, stdio, skillFolders: [skills] }), [], 'nothing is rewritten once it is there');
+    const old = path.join(dir, 'old-install-stdio.js'); writeFileSync(old, '');
+    writeFileSync(path.join(config, 'mcp_config.json'), JSON.stringify({ mcpServers: { rex_desk: { command: process.execPath, args: [old] } } }));
+    assert.deepEqual(prepareAntigravity({ geminiDir: gemini, node: process.execPath, stdio, skillFolders: [skills] }), ['mcp'], 'an older install whose files are still there is replaced too');
+    assert.deepEqual(read(path.join(config, 'mcp_config.json')).mcpServers.rex_desk.args, [stdio]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

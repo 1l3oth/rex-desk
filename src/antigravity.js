@@ -29,17 +29,17 @@ export function antigravityMcpInstalled(home = os.homedir(), profile = '') {
 // A Gemini agent gets what a Claude agent gets: the Rex Desk tools (and through them the person's other tools) and the Claude skills.
 // agy reads both only from its own config folder, so each run makes sure they are there, keeping everything the person set.
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const same = value => path.resolve(String(value).replace(/^~(?=[\\/])/, os.homedir())).toLowerCase();
 const readJson = file => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
 export function prepareAntigravity({ geminiDir = path.join(os.homedir(), '.gemini'), node = process.execPath, stdio = path.join(packageRoot, 'src', 'stdio.js'), skillFolders = [path.join(os.homedir(), '.claude', 'skills')] } = {}) {
   const config = path.join(geminiDir, 'config'), changed = [];
   mkdirSync(config, { recursive: true });
   const mcpFile = path.join(config, 'mcp_config.json'), mcp = readJson(mcpFile) || {};
   const desk = mcp.mcpServers?.rex_desk;
-  // An entry left by an older or moved install points at files that are gone: agy then starts no Rex Desk tools at all.
-  const works = desk && !desk.disabled && existsSync(desk.command) && (desk.args || []).every(arg => !/\.m?js$/i.test(arg) || existsSync(arg));
-  if (!works) { mcp.mcpServers = { ...mcp.mcpServers, rex_desk: { command: node, args: [stdio], disabled: false } }; writeFileSync(mcpFile, `${JSON.stringify(mcp, null, 2)}\n`); changed.push('mcp'); }
+  // An entry left by an older or moved install keeps starting that install's old tools, or none once its files are gone.
+  const current = desk && !desk.disabled && same(desk.command) === same(node) && desk.args?.length === 1 && same(desk.args[0]) === same(stdio);
+  if (!current) { mcp.mcpServers = { ...mcp.mcpServers, rex_desk: { command: node, args: [stdio], disabled: false } }; writeFileSync(mcpFile, `${JSON.stringify(mcp, null, 2)}\n`); changed.push('mcp'); }
   const skillsFile = path.join(config, 'skills.json'), skills = readJson(skillsFile) || {};
-  const same = value => path.resolve(String(value).replace(/^~(?=[\\/])/, os.homedir())).toLowerCase();
   const have = new Set((skills.entries || []).map(entry => same(entry.path)));
   const add = skillFolders.filter(folder => existsSync(folder) && !have.has(same(folder)));
   if (add.length) { skills.entries = [...(skills.entries || []), ...add.map(folder => ({ path: folder.replaceAll('\\', '/') }))]; writeFileSync(skillsFile, `${JSON.stringify(skills, null, 2)}\n`); changed.push('skills'); }
