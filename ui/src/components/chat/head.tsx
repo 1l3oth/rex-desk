@@ -51,7 +51,7 @@ export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', 
       </div>
       <span className="ch-grow" />
       {extra ? <div className="ch-extra">{extra}</div> : null}
-      {working && onStop ? <button type="button" className="ch-stop" onClick={onStop} title={stopTitle || t('Stop the agent')}><span className="ch-stop-sq" aria-hidden="true" />{t('Stop')}</button> : null}
+      {working && onStop ? <button type="button" className="ch-stop" onClick={onStop} title={stopTitle || t('Stop the agent')}><span className="ch-stop-sq" aria-hidden="true" /><span className="ch-stop-text">{t('Stop')}</span></button> : null}
       <div className="ch-pill ch-actions">
         <SideToggle />
         {menu.some(group => group.items.length) ? <HeadMenu groups={menu} /> : null}
