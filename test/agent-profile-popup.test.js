@@ -19,6 +19,6 @@ test('the agent profile opens as a popup over the current screen from a chat hea
   assert.match(read('ui/src/components/rooms/room.tsx'), /openProfile\(message\.from\.id\)/, 'room message avatar');
   const css = read('public/chat.css');
   assert.match(css, /\.agp-pop\{position:fixed;inset:0;z-index:19/, 'under dialogs it opens (z 20), so a confirm box stacks on top');
-  assert.match(css, /@media \(max-width:760px\)\{\n  \.agp-pop\{place-items:end stretch;padding:0\}\n  \.agp-pop-sheet\{width:100%;height:calc\(100dvh - 10px\)/, 'a full-height sheet on a phone');
+  assert.match(css, /@media \(max-width:760px\)\{\n {2}\.agp-pop\{place-items:end stretch;padding:0\}\n {2}\.agp-pop-sheet\{width:100%;height:calc\(100dvh - 10px\)/, 'a full-height sheet on a phone');
   assert.match(read('public/glass.css'), /\.agp-pop-sheet\{background:var\(--solid\)/, 'solid, never see-through glass');
 });
