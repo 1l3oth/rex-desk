@@ -96,6 +96,11 @@ test('every chat gets the floating head: activity badge, plan bar with the last 
       await page.evaluate(() => { const feed = document.querySelector('#feed'); feed.dispatchEvent(new WheelEvent('wheel', { deltaY: 200 })); feed.scrollTop += 200; });
       await page.waitForTimeout(300);
       if (await page.locator('.stage-main.float.head-away').count()) failed.push(`${label}: the head does not come back on the way down`);
+      await page.evaluate(() => { const feed = document.querySelector('#feed'); feed.scrollTop = feed.scrollHeight; });
+      await page.waitForTimeout(1200);
+      await page.evaluate(() => { const feed = document.querySelector('#feed'); feed.scrollTop -= 400; });
+      await page.waitForTimeout(300);
+      if (await page.locator('.stage-main.float.head-away').count()) failed.push(`${label}: the head hides on a scroll the person did not make (a reload going back to the reading place)`);
       await context.close();
     }
     const own = await browser.newContext({ ...SIZES.desktop, serviceWorkers: 'block', locale: 'en-US' });

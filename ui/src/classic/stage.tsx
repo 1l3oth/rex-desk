@@ -55,17 +55,21 @@ function useHeadAway(feed: HTMLDivElement | null, top: HTMLDivElement | null) {
   const [away, setAway] = useState(false);
   useEffect(() => {
     if (!feed) return;
-    let last = feed.scrollTop;
+    let last = feed.scrollTop, touched = 0;
+    // Only the person's own scroll hides it: a reload going back to the reading place, or a jump to the end, is not reading.
+    const hand = () => { touched = Date.now(); };
+    const kinds = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const;
+    for (const kind of kinds) feed.addEventListener(kind, hand, { passive: true });
     const seen = () => {
       const at = feed.scrollTop, step = at - last;
       if (Math.abs(step) < 8) return;
       last = at;
       const edge = at < 40 || feed.scrollHeight - at - feed.clientHeight < 40;
       const held = Boolean(top?.querySelector(':focus-visible, [data-open], .ch-trail'));
-      setAway(!edge && !held && step < 0);
+      setAway(!edge && !held && step < 0 && Date.now() - touched < 1000);
     };
     feed.addEventListener('scroll', seen, { passive: true });
-    return () => feed.removeEventListener('scroll', seen);
+    return () => { feed.removeEventListener('scroll', seen); for (const kind of kinds) feed.removeEventListener(kind, hand); };
   }, [feed, top]);
   return away;
 }
