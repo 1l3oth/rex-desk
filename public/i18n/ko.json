@@ -2437,13 +2437,8 @@
  "Fill in": "작성하기",
  "Always allow": "항상 허용",
  "Deny": "거부",
- "Or type an answer": "또는 답을 입력하세요",
- "Type an answer": "답을 입력하세요",
  "Your answer": "내 답",
- "What to change, if anything": "바꿀 점(있다면)",
  "What to change": "바꿀 점",
- "Ask for changes": "변경 요청",
- "Write what to change": "바꿀 점을 적어 주세요",
  "Open in Needs you": "확인 필요에서 열기",
  "Waiting questions": "기다리는 질문",
  "mentioned {0} in {1}": "{1}에서 {0} 멘션함",
@@ -2847,7 +2842,6 @@
  "Made the group {0}.": "{0} 그룹을 만들었어요.",
  "New group…": "새 그룹…",
  "Take out of {0}": "{0}에서 빼기",
- "Move {0} to group": "{0}을(를) 그룹으로 옮기기",
  "Start a meeting room with this group": "이 그룹으로 회의실 시작",
  "1 agent joins a new group chat.": "에이전트 1명이 새 그룹 채팅에 참여해요.",
  "{0} agents join a new group chat.": "에이전트 {0}명이 새 그룹 채팅에 참여해요.",
@@ -3221,5 +3215,9 @@
  "Drag to see through this window. Control+1 to Control+5: 100, 80, 60, 40 or 20%. Control+` (the key left of 1): solid or the last level.": "끌어서 이 창을 투명하게 합니다. Control+1~Control+5: 100, 80, 60, 40, 20%. Control+` (1 왼쪽 키): 불투명 또는 마지막 단계.",
  "Drag to see through this window. Alt+1 to Alt+5: 100, 80, 60, 40 or 20%. Alt+` (the key left of 1): solid or the last level.": "끌어서 이 창을 투명하게 합니다. Alt+1~Alt+5: 100, 80, 60, 40, 20%. Alt+` (1 왼쪽 키): 불투명 또는 마지막 단계.",
  "Close (the chat goes back to the main window)": "닫기 (채팅이 메인 창으로 돌아갑니다)",
- "{0} is open in its own window": "{0}이(가) 별도 창에서 열려 있습니다"
+ "{0} is open in its own window": "{0}이(가) 별도 창에서 열려 있습니다",
+ "Not this way? Tell the agent what you want…": "이 방식이 아닌가요? 원하는 것을 에이전트에게 알려 주세요…",
+ "Write your answer…": "답을 적어 주세요…",
+ "Open profile": "프로필 열기",
+ "Move to group": "그룹으로 옮기기"
 }

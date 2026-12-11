@@ -7,7 +7,7 @@ import { stripTypeScriptTypes } from 'node:module';
 const source = file => readFileSync(new URL(`../ui/src/lib/${file}`, import.meta.url), 'utf8').replace(/\r/g, '');
 function load(call) {
   const answer = source('answer.ts'), chat = source('chat.ts');
-  const now = stripTypeScriptTypes(answer.slice(answer.indexOf('type Item'), answer.lastIndexOf('}') + 1)).replace('export function', 'function');
+  const now = stripTypeScriptTypes(answer.slice(answer.indexOf('type Item'), answer.lastIndexOf('}') + 1)).replace(/export function/g, 'function');
   const start = chat.indexOf('export function answeredItems('), end = chat.indexOf('\n}', start) + 2;
   const items = stripTypeScriptTypes(chat.slice(start, end)).replace('export function', 'function');
   const cache = { snap: { interactions: [{ id: 'q1', kind: 'approval', state: 'pending', title: 'Run npm test', createdAt: '2026-12-10T10:00:00.000Z' }] } };

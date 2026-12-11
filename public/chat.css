@@ -3377,3 +3377,16 @@ html[data-theme=dark] .wk-pop{background:#1b1e24;color:#e6e8eb}
   .agp-pop-grip{display:block;position:absolute;left:50%;top:6px;width:38px;height:4px;margin-left:-19px;border-radius:2px;background:color-mix(in srgb,var(--ink) 25%,transparent)}
   .agp-pop-scroll{padding:4px 14px calc(18px + env(safe-area-inset-bottom))}
 }
+/* The chat's message box inside a Needs you card or the island (L660). */
+.qreply{margin-top:10px}
+.composer.composer-embedded{position:static;padding:0;margin:0;width:auto;max-width:none;background:none;border:0;box-shadow:none}
+.composer.composer-embedded .composer-inner{margin:0;max-width:none}
+.composer.composer-embedded .box2 textarea{min-height:22px}
+.isl-reply{gap:8px}.isl-reply .composer.composer-embedded{width:100%}
+/* The message box on the island's dark card (L660): light text on a soft fill, the island grows with it. */
+.island .composer-embedded .box2{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.18);box-shadow:none}
+.island .composer-embedded textarea{color:#fff}.island .composer-embedded textarea::placeholder{color:rgba(255,255,255,.6)}
+.island .composer-embedded .icon-btn,.island .composer-embedded .mic-btn{color:rgba(255,255,255,.8)}
+.island .composer-embedded .attach{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.2)}
+.island .isl-reply{width:100%;min-width:0}
+.isl-name.head-name{flex:0 1 auto;margin-right:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;text-align:left}

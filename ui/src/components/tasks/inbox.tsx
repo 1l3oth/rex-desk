@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
-import { answerNow } from '../../lib/answer';
+import { answerNow, answerWithFeedback } from '../../lib/answer';
+import { Composer } from '../chat/composer';
 import { t } from '../../lib/i18n';
 import { ago, answerShape, askOutcome, groupEntries, inboxEntries, settledEntry, type Entry, type Grouping } from '../../lib/inbox';
 import { useTaskUi } from '../../lib/task-store';
@@ -10,6 +11,7 @@ import { Stage } from '../../classic/stage';
 import { DecisionCard } from '../chat/decision';
 import { openPage } from '../chat/viewer';
 import { useDesk } from './bits';
+import { openProfile } from '../../features/agents/store';
 
 const TG_ICON = <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 2 11 13" /><path d="M22 2 15 22l-4-9-9-4z" /></svg>;
 const PHONE_ICON = <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2" /><path d="M11 18.5h2" /></svg>;
@@ -34,20 +36,28 @@ function useAnswer() {
   };
 }
 
-const drafts = new Map<string, string>();
+// The chat's own message box on every Needs you card (L660): words, pasted or dropped pictures and files go to the agent.
+function ReplyBox({ item, placeholder }: { item: Interaction; placeholder: string }) {
+  const { refresh } = useDesk();
+  const send = async (text: string, files: string[]) => {
+    if (!text.trim() && !files.length) return false;
+    const sent = await answerWithFeedback(item, text, files); if (sent) void refresh();
+    return sent;
+  };
+  return <div className="qreply ny-reply"><Composer embedded chatKey={`ask:${item.id}`} commands={[]} placeholder={placeholder} onSend={send} /></div>;
+}
+
 function TextAsk({ item, head, question }: { item: Interaction; head: React.ReactNode; question: React.ReactNode }) {
   const answer = useAnswer();
   const [[name, property]] = Object.entries(item.request?.requestedSchema?.properties || {});
   const options = (property.options || (property.enum || []).map(label => ({ label, description: '' }))).slice(0, 6);
-  const [text, setText] = useState(drafts.get(item.id) || '');
-  const submit = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); const decision = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value || 'accept'; void answer(item, decision, text ? { [name]: text } : {}); };
   return (
-    <form className="ny-detail" noValidate onSubmit={submit}>
+    <div className="ny-detail">
       {head}{question}
       {options.length ? <div className="ny-opts">{options.map(option => <button key={option.label} type="button" className="btn" title={option.description || option.label} onClick={() => void answer(item, 'accept', { [name]: option.label })}>{option.label}</button>)}</div> : null}
-      <textarea className="qinput ny-answer" name={name} rows={3} placeholder={options.length ? t('Or type an answer') : t('Type an answer')} aria-label={t('Your answer')} value={text} onChange={event => { setText(event.target.value); drafts.set(item.id, event.target.value); }} />
-      <div className="ny-dact"><button className="btn" name="decision" value="decline" formNoValidate>{t('Skip')}</button><button className="btn primary" name="decision" value="accept">{t('Send')}</button></div>
-    </form>
+      <ReplyBox item={item} placeholder={t('Write your answer…')} />
+      <div className="ny-dact"><button type="button" className="btn" onClick={() => void answer(item, 'decline')}>{t('Skip')}</button></div>
+    </div>
   );
 }
 
@@ -63,15 +73,13 @@ function Approval({ item, head, question }: { item: Interaction; head: React.Rea
         {request.allowAlways ? <button className="btn" onClick={() => void answer(item, 'always')}>{t('Always allow')}</button> : null}
         <button className="btn primary" onClick={() => void answer(item, 'accept')}>{t('Approve')}</button>
       </div>
+      <ReplyBox item={item} placeholder={t('Not this way? Tell the agent what you want…')} />
     </div>
   );
 }
 
 function Review({ item, head, question }: { item: Interaction; head: React.ReactNode; question: React.ReactNode }) {
   const answer = useAnswer();
-  const [change, setChange] = useState(''), [hint, setHint] = useState('');
-  const box = useRef<HTMLTextAreaElement>(null);
-  const ask = () => { if (!change.trim()) { box.current?.focus(); setHint(t('Write what to change')); return; } void answer(item, 'accept', { change }); };
   return (
     <div className="ny-detail">
       {head}{question}
@@ -82,8 +90,8 @@ function Review({ item, head, question }: { item: Interaction; head: React.React
             : <button type="button" className="btn" onClick={() => { if (picture.page) openPage(url, title || undefined); else window.open(url, '_blank', 'noopener'); }}>{t('Open')} {title}</button>;
         return <figure key={`${url}${index}`}>{look}<figcaption>{title}{picture.note ? <small>{picture.note}</small> : null}</figcaption></figure>;
       })}</div>
-      <textarea ref={box} className="ny-answer" name="change" rows={3} placeholder={hint || t('What to change, if anything')} aria-label={t('What to change')} value={change} onChange={event => setChange(event.target.value)} />
-      <div className="ny-dact"><button className="btn" onClick={ask}>{t('Ask for changes')}</button><button className="btn primary" onClick={() => void answer(item, 'accept', {})}>{t('OK')}</button></div>
+      <ReplyBox item={item} placeholder={t`What to change`} />
+      <div className="ny-dact"><button className="btn primary" onClick={() => void answer(item, 'accept', {})}>{t('OK')}</button></div>
     </div>
   );
 }
@@ -91,11 +99,12 @@ function Review({ item, head, question }: { item: Interaction; head: React.React
 function Detail({ snap, entry, back }: { snap: Snapshot; entry: Entry; back: () => void }) {
   const { open, refresh, say } = useDesk();
   const [busy, setBusy] = useState(false);
+  const profileId = (entry.who.agent || (snap.specialists || []).find(item => item.name === entry.who.name))?.id || '';
   const head = (
     <header className="ny-dhead">
       <button type="button" className="ny-back" aria-label={t('Back to the list')} onClick={back}>{BACK}</button>
       <Face snap={snap} entry={entry} />
-      <div className="ny-dwho"><b>{entry.who.name}</b><span>{[entry.sub, ago(entry.at)].filter(Boolean).join(' · ')}</span></div>
+      <div className="ny-dwho"><b>{profileId ? <button type="button" className="head-name" onClick={() => openProfile(profileId)} title={t`Open ${entry.who.name}'s profile`}>{entry.who.name}</button> : entry.who.name}</b><span>{[entry.sub, ago(entry.at)].filter(Boolean).join(' · ')}</span></div>
     </header>
   );
   const question = <div className="ny-dq">{entry.text}</div>;

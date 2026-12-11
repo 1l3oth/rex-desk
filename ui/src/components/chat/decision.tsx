@@ -1,6 +1,7 @@
 import { FileCard, SignInCard, type CardItem } from './cards';
 import { useState } from 'react';
-import { answerNow } from '../../lib/answer';
+import { answerNow, answerWithFeedback } from '../../lib/answer';
+import { Composer } from './composer';
 import { t } from '../../lib/i18n';
 import type { Field, Interaction } from '../../lib/chat';
 import { markdown } from '../../lib/rich';
@@ -33,14 +34,25 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
       const missing = questions.findIndex(question => question.required && !values[question.key]);
       if (missing >= 0) { setStep(missing); say(t('Answer this one first, or press Skip.'), true); return; }
     }
+    setSending(true);
+    if (await answerNow(item, decision, typed())) onDone();
+    setSending(false);
+  }
+  function typed() {
     const content: Record<string, unknown> = {};
     for (const { key, field } of questions) {
       const value = values[key]; if (value === undefined || value === '') continue;
       content[key] = field.type === 'boolean' ? value === 'true' : ['number', 'integer'].includes(field.type || '') ? Number(value) : value;
     }
+    return content;
+  }
+  // The chat's own message box under the card (L660): words, pasted or dropped pictures and files go to the agent with the answer.
+  async function reply(text: string, files: string[]) {
+    if (!text.trim() && !files.length) return false;
     setSending(true);
-    if (await answerNow(item, decision, content)) onDone();
-    setSending(false);
+    const sent = await answerWithFeedback(item, text, files, typed());
+    setSending(false); if (sent) onDone();
+    return sent;
   }
 
   // The classic card (public/chat.js decisionCard): same markup and classes.
@@ -58,10 +70,10 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
             <button type="button" className={value === 'true' ? 'on' : ''} onClick={() => set(key, 'true')}>{t('Yes')}</button>
             <button type="button" className={value === 'false' ? 'on' : ''} onClick={() => set(key, 'false')}>No</button>
           </div>
-        ) : (
+        ) : slides || ['number', 'integer'].includes(field.type || '') ? (
           <input className="qinput" type={['number', 'integer'].includes(field.type || '') ? 'number' : 'text'} value={value} placeholder={t('Type your answer…')} autoComplete="off" onChange={event => set(key, event.target.value)}
             onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); if (slides && step < questions.length - 1) setStep(step + 1); else void answer('accept'); } }} />
-        )}
+        ) : null}
       </label>
     );
   };
@@ -79,6 +91,10 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
         {request.allowAlways ? <button type="button" className="btn small" disabled={sending} onClick={() => void answer('always')}>{t('Always allow for this run')}</button> : null}
         <button type="button" className="btn small" disabled={sending} onClick={() => void answer('decline')}>{ask ? t('Skip') : t('Decline')}</button>
         {slides ? <small className="qhint">{t('Pick an answer or type one · Enter for next')}</small> : null}
+      </div>
+      <div className="qreply" onSubmit={event => event.stopPropagation()}>
+        <Composer embedded chatKey={`ask:${item.id}`} commands={[]} disabled={sending} onSend={reply}
+          placeholder={ask ? t('Write your answer…') : t('Not this way? Tell the agent what you want…')} />
       </div>
     </form>
   );

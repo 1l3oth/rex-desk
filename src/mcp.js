@@ -1,3 +1,4 @@
+import { declineNote } from './feedback.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
@@ -318,7 +319,7 @@ export function createMcp(desk, scope) {
       if (entry.confirm && desk.store.config().control?.confirm !== false && !(desk.store.config().control?.allow || []).includes(action)) {
         if (!scope.runId) throw new Error(`${entry.title} needs the person's approval, which only a run-scoped agent can ask for.`);
         const answer = await desk.ask(scope.runId, { kind: 'approval', method: 'computer', title: `Computer: ${entry.title}`, request: { action, params: values } });
-        if (answer.action !== 'accept') return { declined: true };
+        if (answer.action !== 'accept') return { declined: true, note: declineNote(answer) };
       }
       return computer.run(action, values);
     });
@@ -678,7 +679,7 @@ export function createMcp(desk, scope) {
         const native = deferred.get(input.use);
         if (!native.readOnly && run && !['bypassPermissions', 'acceptEdits', 'auto', ''].includes(run.permissionMode || '')) {
           const answer = await desk.ask(scope.runId, { kind: 'approval', title: `Approve ${input.use}`, request: { tool: input.use, input: input.input }, method: 'claude-permission' });
-          if (answer.action !== 'accept') return { declined: true, note: 'The person said no to this tool.' };
+          if (answer.action !== 'accept') return { declined: true, note: declineNote(answer, 'The person said no to this tool.') };
         }
         return native.handler(z.object(native.schema).parse(input.input || {}), extra);
       }
@@ -694,7 +695,7 @@ export function createMcp(desk, scope) {
       const target = await desk.toolbox.resolve(input.use, project);
       if (target.kind === 'tool' && !target.tool.readOnly && run && !['bypassPermissions', 'acceptEdits', 'auto', ''].includes(run.permissionMode || '')) {
         const answer = await desk.ask(scope.runId, { kind: 'approval', title: `Approve ${input.use}`, request: { tool: input.use, input: input.input }, method: 'claude-permission' });
-        if (answer.action !== 'accept') return { declined: true, note: 'The person said no to this tool.' };
+        if (answer.action !== 'accept') return { declined: true, note: declineNote(answer, 'The person said no to this tool.') };
       }
       return desk.toolbox.run(input.use, input.input, { project });
     });

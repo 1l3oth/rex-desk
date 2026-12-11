@@ -173,10 +173,10 @@ export type Interaction = {
 };
 export type Option = { label: string; description?: string };
 export type Field = { type?: string; title?: string; enum?: string[]; options?: Option[]; multiSelect?: boolean };
-export type Answered = { role: 'qa-ask'; at: string; title: string; labels: string[] } | { role: 'qa-answer'; at: string; approval: boolean; action: string; rows: { label: string; value: unknown }[] };
+export type Answered = { role: 'qa-ask'; at: string; title: string; labels: string[] } | { role: 'qa-answer'; at: string; approval: boolean; action: string; rows: { label: string; value: unknown }[]; feedback?: string; files?: string[] };
 export function answeredItems(item: Interaction): Answered[] {
   const properties = item.request?.requestedSchema?.properties || {}, content = item.answer?.content || {}, action = item.answer?.action || (item.state === 'expired' ? 'expired' : 'cancel');
   const rows = Object.entries(properties).map(([key, property]) => ({ label: property.title || key, value: content[key] }));
   return [{ role: 'qa-ask', at: item.createdAt || '', title: item.title || '', labels: rows.map(row => row.label) },
-    { role: 'qa-answer', at: item.answeredAt || item.createdAt || '', approval: item.kind === 'approval', action, rows: rows.filter(row => row.value !== undefined && row.value !== '') }];
+    { role: 'qa-answer', at: item.answeredAt || item.createdAt || '', approval: item.kind === 'approval', action, rows: rows.filter(row => row.value !== undefined && row.value !== ''), feedback: String(content.feedback || ''), files: Array.isArray(content.files) ? content.files.map(String) : [] }];
 }

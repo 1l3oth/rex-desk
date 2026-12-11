@@ -2437,13 +2437,8 @@
  "Fill in": "បំពេញ",
  "Always allow": "អនុញ្ញាតជានិច្ច",
  "Deny": "បដិសេធ",
- "Or type an answer": "ឬវាយចម្លើយ",
- "Type an answer": "វាយចម្លើយ",
  "Your answer": "ចម្លើយរបស់អ្នក",
- "What to change, if anything": "អ្វីដែលត្រូវកែ បើមាន",
  "What to change": "អ្វីដែលត្រូវកែ",
- "Ask for changes": "សុំឱ្យកែ",
- "Write what to change": "សរសេរអ្វីដែលត្រូវកែ",
  "Open in Needs you": "បើកក្នុង ត្រូវការអ្នក",
  "Waiting questions": "សំណួរដែលកំពុងរង់ចាំ",
  "mentioned {0} in {1}": "បានលើកឡើងពី {0} ក្នុង {1}",
@@ -2847,7 +2842,6 @@
  "Made the group {0}.": "បានបង្កើតក្រុម {0}។",
  "New group…": "ក្រុមថ្មី…",
  "Take out of {0}": "ដកចេញពី {0}",
- "Move {0} to group": "ផ្លាស់ទី {0} ទៅក្រុម",
  "Start a meeting room with this group": "ចាប់ផ្ដើមបន្ទប់ប្រជុំជាមួយក្រុមនេះ",
  "1 agent joins a new group chat.": "ភ្នាក់ងារ 1 ចូលរួមការជជែកជាក្រុមថ្មី។",
  "{0} agents join a new group chat.": "ភ្នាក់ងារ {0} ចូលរួមការជជែកជាក្រុមថ្មី។",
@@ -3221,5 +3215,9 @@
  "Drag to see through this window. Control+1 to Control+5: 100, 80, 60, 40 or 20%. Control+` (the key left of 1): solid or the last level.": "អូសដើម្បីមើលធ្លុះបង្អួចនេះ។ Control+1 ដល់ Control+5៖ 100, 80, 60, 40 ឬ 20%។ Control+` (គ្រាប់ចុចខាងឆ្វេងលេខ 1)៖ ដិតពេញ ឬកម្រិតចុងក្រោយ។",
  "Drag to see through this window. Alt+1 to Alt+5: 100, 80, 60, 40 or 20%. Alt+` (the key left of 1): solid or the last level.": "អូសដើម្បីមើលធ្លុះបង្អួចនេះ។ Alt+1 ដល់ Alt+5៖ 100, 80, 60, 40 ឬ 20%។ Alt+` (គ្រាប់ចុចខាងឆ្វេងលេខ 1)៖ ដិតពេញ ឬកម្រិតចុងក្រោយ។",
  "Close (the chat goes back to the main window)": "បិទ (ការជជែកត្រឡប់ទៅបង្អួចមេវិញ)",
- "{0} is open in its own window": "{0} កំពុងបើកក្នុងបង្អួចផ្ទាល់ខ្លួន"
+ "{0} is open in its own window": "{0} កំពុងបើកក្នុងបង្អួចផ្ទាល់ខ្លួន",
+ "Not this way? Tell the agent what you want…": "មិនមែនបែបនេះទេ? ប្រាប់ភ្នាក់ងារពីអ្វីដែលអ្នកចង់បាន…",
+ "Write your answer…": "សរសេរចម្លើយរបស់អ្នក…",
+ "Open profile": "បើកប្រវត្តិរូប",
+ "Move to group": "ផ្លាស់ទៅក្រុម"
 }

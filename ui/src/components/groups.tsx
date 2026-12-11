@@ -9,6 +9,7 @@ import { Av } from '../classic/av';
 import { nav } from '../classic/open';
 import { showOverlay } from './overlay';
 import { pickAgentsDialog } from './pick-agents';
+import { openProfile } from '../features/agents/store';
 
 // Groups: folders in the agent list. A right click (or a long press) on an agent or a group chat opens its menu.
 export const FOLDER_ICON = <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>;
@@ -54,7 +55,7 @@ export function groupDialog(group: Group | null = null, { withAgent = '' } = {})
 }
 
 // A menu: a sheet from the bottom on a phone, a small pop-up at the pointer on a computer.
-type Item = { line: true } | { label: string; hint?: string; icon?: ReactNode; on?: boolean; danger?: boolean; run: () => unknown };
+type Item = { line: true } | { head: string } | { label: string; hint?: string; icon?: ReactNode; on?: boolean; danger?: boolean; run: () => unknown };
 function Menu({ items, at, label, close }: { items: Item[]; at: At; label: string; close: () => void }) {
   const pop = !matchMedia('(max-width:760px)').matches, box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -66,7 +67,7 @@ function Menu({ items, at, label, close }: { items: Item[]; at: At; label: strin
     <div className={`dialog-back m-more-sheet head-menu group-menu${pop ? ' head-menu-pop' : ''}`} onClick={event => { if (event.target === event.currentTarget) close(); }} onKeyDown={event => { if (event.key === 'Escape') close(); }}>
       <div ref={box} className="dialog m-sheet" role="menu" aria-label={label}>
         <p className="group-menu-title">{label}</p>
-        {items.map((item, index) => 'line' in item ? <hr key={index} className="group-menu-line" />
+        {items.map((item, index) => 'line' in item ? <hr key={index} className="group-menu-line" /> : 'head' in item ? <p key={index} className="group-menu-title">{item.head}</p>
           : <button key={index} type="button" className={`m-sheet-item${item.on ? ' on' : ''}${item.danger ? ' danger' : ''}`} role="menuitem" onClick={() => { close(); void item.run(); }}>{item.icon}<span className="m-sheet-text"><span>{item.label}</span>{item.hint ? <small>{item.hint}</small> : null}</span>{item.on ? <span className="group-tick" aria-hidden="true">✓</span> : null}</button>)}
         <button type="button" className="btn m-sheet-close" onClick={close}>{t('Close')}</button>
       </div>
@@ -79,9 +80,9 @@ const folderAv = <span className="av sm icon">{FOLDER_ICON}</span>;
 function agentMenu(agentId: string, at: At) {
   const agent = agentsOf().find(item => item.id === agentId); if (!agent) return;
   const current = groupOfAgent(agentId), items: Item[] = groupsOf().map(group => ({ label: group.name, icon: folderAv, on: current?.id === group.id, run: () => current?.id === group.id ? null : moveToGroup(agentId, group.id) }));
-  menu([...items, ...(items.length ? [{ line: true } as Item] : []),
+  menu([{ label: t('Open profile'), icon: <Av name={agent.name} agent={agent} size="sm" />, run: () => openProfile(agentId) }, { line: true }, { head: t('Move to group') }, ...items, ...(items.length ? [{ line: true } as Item] : []),
     { label: t('New group…'), icon: folderAv, run: () => groupDialog(null, { withAgent: agentId }) },
-    ...(current ? [{ label: t`Take out of ${current.name}`, run: () => moveToGroup(agentId, '') }] : [])], at, t`Move ${agent.name} to group`);
+    ...(current ? [{ label: t`Take out of ${current.name}`, run: () => moveToGroup(agentId, '') }] : [])], at, agent.name);
 }
 
 function groupMenu(groupId: string, at: At) {

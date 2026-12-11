@@ -6,7 +6,7 @@ import { OptionPickers, type ChatOptions, type OptionRun } from './options';
 import { MicButton, endDictation, openVoiceSettings, useHoldToTalk, useLiveText, useVoiceHint } from './voice';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
-import { useClassicOpen } from '../../classic/open';
+import { nav } from '../../classic/open';
 
 // A hint, not a card: it never hands off by itself (public/chat-composer.js handoffHintHtml).
 function HandoffHint({ run }: { run?: { id: string; handoffHint?: string } | null }) {
@@ -62,11 +62,12 @@ async function upload(file: File): Promise<Upload> {
   return { name: body.name || file.name, path: body.path };
 }
 
-export function Composer({ chatKey, placeholder, disabled = false, commands, onSend, options, run, ring = null, mentions, tasks, top = null, foot = null, onKey }: {
+export function Composer({ chatKey, placeholder, disabled = false, commands, onSend, options, run, ring = null, mentions, tasks, top = null, foot = null, onKey, embedded = false }: {
   chatKey: string; placeholder: string; working?: boolean; disabled?: boolean; commands: Command[];
   onSend: (text: string, files: string[]) => Promise<boolean>; onStop?: () => void;
   options?: ChatOptions; run?: OptionRun | null; ring?: React.ReactNode;
   mentions?: Tag[]; tasks?: Tag[]; top?: React.ReactNode; foot?: React.ReactNode; onKey?: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
+  /** A second box on the screen (a Needs you card): no page-wide ids, no hold-to-talk, only Attach in its + menu. */ embedded?: boolean;
 }) {
   const say = useUi(state => state.say);
   const box = useRef<HTMLTextAreaElement>(null), picker = useRef<HTMLInputElement>(null), shell = useRef<HTMLDivElement>(null);
@@ -108,7 +109,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   }, [live]);
   const spoken = (words: string) => { live.onText(words); if (words) dictated.current = true; };
   const hint = useVoiceHint();
-  useHoldToTalk({ enabled: !text && !files.length && !disabled && !matches.length, box, anchor: shell, onStart: live.onStart, onLive: live.onLive, onText: spoken });
+  useHoldToTalk({ enabled: !embedded && !text && !files.length && !disabled && !matches.length, box, anchor: shell, onStart: live.onStart, onLive: live.onLive, onText: spoken });
 
   async function add(list: FileList | File[]) {
     for (const file of Array.from(list)) {
@@ -141,9 +142,11 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
 
   // The + menu of the classic box: attach, start a room, create an agent, scan for projects, voice settings.
   // Each opens what it names: the new room box, the new agent steps, or Settings > Projects (the old pages are gone).
-  const open = useClassicOpen();
-  const plusItems: Command[] = [
-    { name: t('Attach a file or image'), hint: '', run: () => picker.current?.click() },
+  // nav.open, not the router hook: the box also draws in the island, outside the router.
+  const open = (type: string, id = '') => nav.open?.(type, id);
+  const attach: Command = { name: t('Attach a file or image'), hint: '', run: () => picker.current?.click() };
+  const plusItems: Command[] = embedded ? [attach] : [
+    attach,
     { name: t('Start a room'), hint: '', run: () => open('room-new') },
     { name: t('Create an agent'), hint: '', run: () => open('agent-new') },
     { name: t('Scan for projects'), hint: '', run: () => open('settings', 'projects') },
@@ -161,11 +164,11 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   }, [plusOpen]);
 
   return (
-    <div className="composer" id="composer" ref={shell}
+    <div className={`composer${embedded ? ' composer-embedded' : ''}`} id={embedded ? undefined : 'composer'} ref={shell}
       onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
       onDrop={event => { if (!event.dataTransfer.files.length) return; event.preventDefault(); void add(event.dataTransfer.files); }}>
-      <div className="composer-inner">{top}<HandoffHint run={run as any} />
-        <div className="attach-chips" id="attach-chips">
+      <div className="composer-inner">{top}{embedded ? null : <HandoffHint run={run as any} />}
+        <div className="attach-chips" id={embedded ? undefined : 'attach-chips'}>
           {files.map((file, index) => (
             <span key={`${file.name}:${index}`} className={`attach ${file.error ? 'bad' : ''}`}>
               {file.path && IMAGE.test(file.path) ? <img className="thumb" src={uploadUrl(file.path)} alt="" /> : <span>{ICON.file}</span>}
@@ -175,9 +178,9 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
           ))}
         </div>
         <div className="box2">
-          <div id="menu">{menu.length ? <div className="menu" role="listbox">{menu.map((command, index) => <button key={command.name} type="button" role="option" className={index === pick ? 'on' : ''} onMouseDown={event => event.preventDefault()} onClick={() => pickMenu(command)}><strong>{command.mark ?? '/'}{command.name}</strong>{command.hint ? <small>{command.hint}</small> : null}</button>)}</div> : null}</div>
+          <div id={embedded ? undefined : 'menu'} className={embedded ? 'menu-host' : undefined}>{menu.length ? <div className="menu" role="listbox">{menu.map((command, index) => <button key={command.name} type="button" role="option" className={index === pick ? 'on' : ''} onMouseDown={event => event.preventDefault()} onClick={() => pickMenu(command)}><strong>{command.mark ?? '/'}{command.name}</strong>{command.hint ? <small>{command.hint}</small> : null}</button>)}</div> : null}</div>
           <button type="button" className="icon-btn" data-action="plus" aria-label={t('Add')} title={t('Add')} onClick={() => { setPick(0); setPlusOpen(!plusOpen); }}>{ICON.plus}</button>
-          <textarea ref={box} id="draft" rows={1} value={text} placeholder={hint || placeholder} disabled={disabled}
+          <textarea ref={box} id={embedded ? undefined : 'draft'} rows={1} value={text} placeholder={hint || placeholder} disabled={disabled}
             onChange={event => { change(event.target.value); setCaret(event.target.selectionStart); }}
             onSelect={event => setCaret(event.currentTarget.selectionStart)}
             onPaste={event => { const pasted = Array.from(event.clipboardData.files); if (pasted.length) { event.preventDefault(); void add(pasted); } }}
@@ -192,12 +195,12 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
             }} />
           <MicButton onStart={live.onStart} onLive={live.onLive} onText={spoken} disabled={busy || disabled} />
           <button type="button" className="send-btn" data-action="send" disabled={busy || disabled} onClick={() => void send()} aria-label={t('Send')} title={t('Send')}>{ICON.up}</button>
-          <input ref={picker} type="file" id="file-input" multiple hidden onChange={event => { if (event.target.files) void add(event.target.files); event.target.value = ''; }} />
+          <input ref={picker} type="file" id={embedded ? undefined : 'file-input'} multiple hidden onChange={event => { if (event.target.files) void add(event.target.files); event.target.value = ''; }} />
         </div>
-        <div className="foot"><button type="button" className="icon-btn help-btn" onClick={() => { change('/'); box.current?.focus(); }} aria-label={t('Help')} title={t('See everything you can type here')}>{ICON.help}</button><span className="hint">{t('Type / for commands · hold Space to talk')}{mentions ? t(' · @ to mention · # for a task') : ''}</span><span className="spacer" />{foot}
+        {embedded ? foot : <div className="foot"><button type="button" className="icon-btn help-btn" onClick={() => { change('/'); box.current?.focus(); }} aria-label={t('Help')} title={t('See everything you can type here')}>{ICON.help}</button><span className="hint">{t('Type / for commands · hold Space to talk')}{mentions ? t(' · @ to mention · # for a task') : ''}</span><span className="spacer" />{foot}
           {options ? <OptionPickers chatKey={chatKey} run={run} options={options} disabled={disabled} /> : null}
           {ring}
-        </div>
+        </div>}
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import { feedbackText, declineNote } from './feedback.js';
 import { aiProvider, AI_PROVIDERS, CodexRunner, codexModels, codexEffort, providerTitle } from './codex.js';
 import { safeRemoveWorktree, prepareForInstall } from './link-guard.js';
 import { ShadowClones, brainOf } from './shadow-clone.js';
@@ -125,12 +126,15 @@ export function activityVerb(tool, input = {}) {
 export const toolName = tool => String(tool || '').replace(/^mcp__[a-z0-9_-]+?__/i, '').slice(0, 40);
 
 export function answerText(answer = {}) {
-  if (answer.action === 'decline') return 'No (declined).';
+  if (answer.action === 'decline') return declineNote(answer, 'No (declined).');
   if (answer.action !== 'accept') return 'They dismissed it without an answer.';
-  const entries = Object.entries(answer.content || {}).filter(([, value]) => value !== undefined && value !== '');
-  if (!entries.length) return 'Yes (approved).';
-  if (entries.length === 1) return String(entries[0][1]);
-  return entries.map(([key, value]) => `${key}: ${value}`).join('; ');
+  const feedback = feedbackText(answer), note = feedback ? `
+They also wrote:
+${feedback}` : '';
+  const entries = Object.entries(answer.content || {}).filter(([key, value]) => value !== undefined && value !== '' && key !== 'feedback' && key !== 'files');
+  if (!entries.length) return feedback ? feedback : 'Yes (approved).';
+  if (entries.length === 1) return `${entries[0][1]}${note}`;
+  return `${entries.map(([key, value]) => `${key}: ${value}`).join('; ')}${note}`;
 }
 export function validateAnswer(interaction, answer) {
   if (!['accept', 'decline', 'cancel'].includes(answer.action)) throw new Error('Choose accept, decline, or cancel.');
@@ -1366,6 +1370,9 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (answer.action === 'accept' && !change && interaction.kind !== 'question' && !interaction.cloneOk) this.applyStepSignal(interaction.runId, 'answered', { who: 'the person' });
     if (!waiter) { this.deliverAnswer(interaction, answer); return { answered: true, delivered: true }; }
     this.waiters.delete(interactionId); waiter.resolve(answer);
+    // Runners whose answer has no room for words (Codex and Antigravity approvals) get the person's feedback as their next message.
+    if (feedbackText(answer) && ['codex-permission', 'antigravity-permission'].includes(interaction.method)) { const run = this.store.get('run', interaction.runId); if (run) this.store.put('run', run.id, { ...run, queued: [...(run.queued || []), `About "${String(interaction.title || '').slice(0, 200)}": ${answer.action === 'accept' ? `They approved it and wrote:
+${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (!this.store.list('interaction').some(item => item.runId === interaction.runId && item.state === 'pending' && !item.parked)) this.patchRun(interaction.runId, { state: interaction.resumeState === 'waiting' ? 'running' : interaction.resumeState });
     return { answered: true };
   }

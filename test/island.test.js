@@ -9,7 +9,8 @@ test('the island answers through the same Needs you form and API, and stays hidd
   assert.match(island, /data-interaction=\{item\.id\} data-island-form/);
   assert.match(island, /name="decision" value="accept">\{t`Approve`\}/);
   assert.match(island, /name="decision" value="decline"/);
-  assert.match(island, /textarea className="isl-text" name="change" data-type="string"/);
+  // The reply is the chat message box (words, pictures and files), its draft kept per ask (L660).
+  assert.match(island, /<Composer embedded chatKey=\{`ask:\$\{item\.id\}`\}/);
   assert.match(island, /const show = Boolean\(state\.done \|\| list\.length \|\| prog\.length \|\| aloudHere\(ctx\)\)/);
   assert.match(chat, /api\(`\/interactions\/\$\{form\.dataset\.interaction\}\/answer`/);
   assert.match(chat, /syncIsland\(live\)/);
@@ -63,8 +64,7 @@ test('a press outside or Esc folds the island even while a change is typed, keep
   assert.ok(draw.indexOf("document.activeElement.tagName === 'TEXTAREA') return;") < draw.indexOf('state.sig = sig;'), 'the box check comes before the drawing is noted');
   assert.match(island, /if \(!open && island\.contains\(document\.activeElement\)\) document\.activeElement\.blur\(\);/, 'focus leaves the island when it folds');
   assert.doesNotMatch(island.slice(island.indexOf('function setOpen'), island.indexOf('const fold')), /state\.change = ''/, 'folding keeps the Change box');
-  assert.match(island, /state\.drafts\[state\.change\] = event\.target\.value/);
-  assert.match(island, /defaultValue=\{state\.drafts\[item\.id\] \|\| ''\} \/>/, 'the typed text comes back');
+  assert.match(island, /<Composer embedded chatKey=\{`ask:\$\{item\.id\}`\}/, 'the typed text comes back: the message box keeps its draft per ask');
   assert.match(island, /if \(state\.open && !dock\.contains\(event\.target\)[^\n]*\) fold\(\);[\s\S]*?\}, true\);/, 'caught on the way down, so no panel can stop it');
   assert.match(island, /document\.activeElement\?\.tagName === 'IFRAME'\) fold\(\)/, 'a press in a frame folds it too');
   assert.match(island, /if \(state\.open\) fold\(\);/, 'Esc');

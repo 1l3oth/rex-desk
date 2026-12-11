@@ -98,7 +98,7 @@ test('groups on a computer and a phone: make three, move agents in, rename, dele
     assert.equal(await list.locator('.m-group', { hasText: 'Study' }).locator('.m-row[data-open="specialist"]').count(), 2, 'Study shows Eli and Dee on the phone');
     await list.locator('.m-row[data-id="ana"]').dispatchEvent('pointerdown', { pointerType: 'touch', clientX: 100, clientY: 300, isPrimary: true });
     await mobile.locator('.group-menu').waitFor({ timeout: 3000 });
-    assert.match(await mobile.locator('.group-menu').innerText(), /Move Ana to group[\s\S]*Store[\s\S]*Study[\s\S]*New group/);
+    assert.match(await mobile.locator('.group-menu').innerText(), /Ana[\s\S]*Open profile[\s\S]*Move to group[\s\S]*Store[\s\S]*Study[\s\S]*New group/);
     await mobile.locator('.group-menu .m-sheet-item', { hasText: 'Store' }).click();
     await mobile.waitForFunction(() => document.querySelector('.m-chats .m-group .group-head')?.textContent.includes('Store'));
     await mobile.waitForFunction(() => [...document.querySelectorAll('.m-chats .m-group')].some(group => group.textContent.includes('Store') && group.querySelectorAll('.m-row').length === 2));

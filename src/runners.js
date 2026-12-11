@@ -1,3 +1,4 @@
+import { declineNote } from './feedback.js';
 import { readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
@@ -213,7 +214,7 @@ export class ClaudeRunner {
         const answer = await this.ask({ kind: 'approval', title: `Approve ${name}`, request: { tool: name, input, suggestions: context.suggestions, allowAlways: true }, method: 'claude-permission' });
         if (answer.action === 'accept' && answer.content?.always) allowedTools.add(name);
         return answer.action === 'accept' ? { behavior: 'allow', updatedInput: input }
-          : { behavior: 'deny', message: 'User declined this action.' };
+          : { behavior: 'deny', message: declineNote(answer, 'User declined this action.') };
       },
     };
     const remote = this.remote ? this.remoteMessages(prompt) : null;
