@@ -96,6 +96,18 @@ test('every chat gets the floating head: activity badge, plan bar with the last 
       if (await page.locator('.stage-main.float.head-away').count()) failed.push(`${label}: the head does not come back on the way down`);
       await context.close();
     }
+    const own = await browser.newContext({ ...SIZES.desktop, serviceWorkers: 'block', locale: 'en-US' });
+    await own.addInitScript(() => { window.__REX_SHELL = 'windows'; window.open = () => null; });
+    const alone = await own.newPage();
+    await alone.goto(`${base}/?detached=1#/chat/dev-chat`);
+    await alone.locator('.chat-head').waitFor({ timeout: 15000 });
+    await alone.waitForTimeout(600);
+    const bar = await alone.evaluate(() => ({ inBar: !!document.querySelector('.dt-bar .chat-head'), heads: document.querySelectorAll('.chat-head').length, stop: !!document.querySelector('.ch-stop') }));
+    if (!bar.inBar || bar.heads !== 1 || !bar.stop) failed.push(`own window: the head is not in the window bar once ${JSON.stringify(bar)}`);
+    await alone.locator('.head-more').click(); await alone.waitForTimeout(250);
+    if (await alone.locator('.ch-item[data-item="window"]').count()) failed.push('own window: the menu still offers Open in its own window');
+    if (shots) await alone.screenshot({ path: path.join(shots, 'detached-menu.png') });
+    await own.close();
     app.store.put('run', 'dev-chat', { ...app.store.get('run', 'dev-chat'), state: 'completed', activity: undefined });
     const context = await browser.newContext({ ...SIZES.desktop, serviceWorkers: 'block', locale: 'en-US' });
     const page = await context.newPage();
