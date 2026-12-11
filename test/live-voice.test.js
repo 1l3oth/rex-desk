@@ -19,6 +19,19 @@ test("Claude Code's words reach Rex Desk while it writes, not only when the repl
   assert.ok(events.findIndex(([kind]) => kind === 'agent-text-partial') < events.findIndex(([kind]) => kind === 'agent-text'), 'before the finished text');
 });
 
+test('Claude Code says which step it starts the moment it starts it, before the step is written out, and thinking again once a tool returns', async () => {
+  const start = (block, parent = null) => ({ type: 'stream_event', parent_tool_use_id: parent, event: { type: 'content_block_start', content_block: block } });
+  const messages = [start({ type: 'thinking' }), start({ type: 'tool_use', name: 'Write' }), start({ type: 'tool_use', name: 'Read' }, 'toolu_sub'),
+    { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'w1', name: 'Write', input: { file_path: 'a.txt', content: 'x' } }] } },
+    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'w1', content: 'ok' }] } },
+    { type: 'result', subtype: 'success', result: 'ok', is_error: false }];
+  const events = [], sdk = { query: () => (async function* () { for (const message of messages) yield message; })() };
+  await new ClaudeRunner({ sdk, run: { id: 'r', role: 'worker' }, cwd: 'x', token: 't', mcpUrl: 'http://127.0.0.1:1/mcp', event: (kind, data) => events.push([kind, data]), ask: async () => ({ action: 'accept' }), controller: new AbortController() }).start('Go');
+  const kinds = events.map(([kind]) => kind);
+  assert.deepEqual(events.filter(([kind]) => kind === 'agent-step').map(([, data]) => data.tool || 'thinking'), ['thinking', 'Write', 'thinking'], "a helper's steps are not the agent's own");
+  assert.ok(kinds.indexOf('agent-step') < kinds.indexOf('agent-tool'), 'before the finished tool call');
+});
+
 test('Voice mode speaks each finished phrase while the agent is still writing, in order, and not the reply again', async () => {
   const fetched = [], played = [];
   globalThis.localStorage = { store: { 'rex-read-aloud': JSON.stringify(['main:']) }, getItem(key) { return this.store[key] ?? null; }, setItem(key, value) { this.store[key] = value; }, removeItem(key) { delete this.store[key]; } };

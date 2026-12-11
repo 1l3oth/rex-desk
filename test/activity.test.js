@@ -90,3 +90,17 @@ test('a hidden turn (the quiet memory tidy) sets no activity', () => {
   assert.equal(store.get('run', 'r2').activity, undefined);
   store.close();
 });
+
+test('the live line moves as each step starts: thinking, then the tool being written, then thinking again once it returns', async () => {
+  const { store, desk, seen } = setup([
+    { kind: 'agent-step', data: {} },
+    { kind: 'agent-step', data: { tool: 'Write' } },
+    { kind: 'agent-step', data: {} },
+    { kind: 'agent-step', data: { tool: 'mcp__rex_desk__desk_verify' } },
+  ]);
+  const rex = await desk.startMain({ prompt: 'hi' });
+  await waitFor(() => store.get('run', rex.id).state === 'finished', 'the turn to finish');
+  assert.deepEqual(seen.filter(v => v), ['Thinking', 'Writing', 'Thinking', 'Testing']);
+  assert.equal(store.events(rex.id, { limit: 50 }).some(event => event.kind === 'agent-step'), false, 'a step start is a live signal, not a chat line');
+  await desk.shutdown?.(); store.close();
+});

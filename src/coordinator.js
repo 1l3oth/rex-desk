@@ -1001,6 +1001,7 @@ export class Desk {
           const hushed = Boolean(this.store.get('run', runId)?.memoryNudge);
           if (hushed && ['agent-text-partial', 'agent-text', 'agent-tool', 'agent-tool-result', 'subagent-text', 'subagent-done', 'app-message'].includes(kind)) { this.store.event(runId, kind, data, false); return; }
           if (kind === 'agent-text-partial') { if (!reading) { this.store.emit('partial', { runId, text: String(data.text || '') }); this.setActivity(runId, 'Thinking'); } return; }
+          if (kind === 'agent-step') { this.setActivity(runId, data.tool ? activityVerb(data.tool) : 'Thinking', toolName(data.tool)); return; }
           if (kind === 'agent-result' && reading) { const voice = this.store.get('run', runId)?.voice; if (voice) this.patchRun(runId, { voice: { ...voice, reading: false } }); }
           if (kind === 'agent-tool' && !data.parent) this.store.emit('partial', { runId, tool: String(data.tool || ''), input: { description: String(data.input?.description || '').slice(0, 120) } });
           if (kind === 'agent-tool' && !data.parent) this.setActivity(runId, activityVerb(data.tool, data.input), toolName(data.tool));

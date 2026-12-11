@@ -229,7 +229,12 @@ export class ClaudeRunner {
       if (message.type === 'stream_event') {
         const part = message.event || {};
         if (!message.parent_tool_use_id) {
-          if (part.type === 'content_block_start') this.partial = '';
+          if (part.type === 'content_block_start') {
+            this.partial = '';
+            const block = part.content_block || {};
+            if (block.type === 'tool_use') this.event('agent-step', { tool: String(block.name || '') });
+            else if (/thinking/.test(block.type || '')) this.event('agent-step', {});
+          }
           if (part.type === 'content_block_delta' && part.delta?.type === 'text_delta') {
             this.accepted();
             this.partial = `${this.partial || ''}${part.delta.text || ''}`;
@@ -273,6 +278,7 @@ export class ClaudeRunner {
           if (this.terminals?.has(block.tool_use_id)) this.event('agent-tool-result', { id: block.tool_use_id, text: terminalText(block.content), failed: Boolean(block.is_error) });
           else if (block.is_error) this.event('agent-tool', { tool: 'result', failed: true, text: (Array.isArray(block.content) ? block.content.map(part => part.text || '').join(' ') : String(block.content || '')).slice(0, 300) });
         }
+        if (!message.parent_tool_use_id && Array.isArray(message.message?.content) && message.message.content.some(block => block.type === 'tool_result')) this.event('agent-step', {});
         this.event('agent-operation', { type: 'tool-result', content: message.message?.content });
       }
       if (this.cancelStreak >= STUCK_AFTER) {
