@@ -255,7 +255,7 @@ export class Desk {
     if (!runnerFactory && ownRuntime) setTimeout(() => { if (!this.closed) void prepareRuntime(this.runtimeDirectory(), { onLowSpace: body => this.notifier.notify({ kind: 'failed', title: "Not enough space for the agents' copy of Rex Desk", body, target: { type: 'notices', id: '' } }) }).then(runtime => { if (this.closed) return; this.runtime = runtime; this.dropOldRuntime(); }, () => {}); }, RUNTIME_DELAY_MS).unref();
     this.typesafeFetcher = typesafeFetcher || fetch;
     this.localTasks = new LocalTasks(store, { stepsOf: task => this.memory?.playbook(task.projectSlug || '', task.playbook).steps || [] });
-    this.sources = new Sources(store, { fetcher, onSynced: () => { void this.fillEnglishNames(); } }); this.live = new Map(); this.waiters = new Map(); this.tokens = new Map();
+    this.sources = new Sources(store, { fetcher, onSynced: () => { void this.fillEnglishNames(); } }); this.live = new Map(); this.activity = new Map(); this.waiters = new Map(); this.tokens = new Map();
     this.query = new TrackerQuery(store, this.sources, { apiKey: () => this.openRouterKey(), env: () => this.agents.environment(this.store.config().provider), cwd: path.join(store.directory, 'coordinator'), ...(queryModel ? { model: queryModel } : {}) });
     this.presence = { focused: false, at: 0 }; this.notifier = new Notifier(store, { focused: () => this.presence.focused && Date.now() - this.presence.at < 45000, viewing: () => this.presence.view || '', enabled: () => !process.env.NODE_TEST_CONTEXT && this.store.config().notify !== false, copyWins: copy => Boolean(this.peers?.copyWins(copy)) }); this.rooms = new Rooms(this); this.memory = new Memory(memoryDirectory); if (store.cloud?.files) store.cloud.files.memoryDirectory = this.memory.directory; this.specialists = new Specialists(this); this.draining = false; this.mcpUrl = ''; this.closed = false; this.mcpSessions = new Map();
     if (!runnerFactory && diskWatch) this.stopDiskWatch = watchDisk([store.directory, this.runtimeDirectory()], { notify: (title, body) => this.notifier.notify({ kind: 'failed', title, body, target: { type: 'notices', id: '' } }) });
@@ -326,7 +326,7 @@ export class Desk {
       if (team && !live) {
         if (seen.has(`team:${team.id}`)) continue; seen.add(`team:${team.id}`);
         out.push({ runId: run.id, taskId: '', agentId, title: String(team.title || ''), number: '', projectSlug: '',
-          playbook: { steps: [] }, stepId: '', round: 0, activity, changedAt: run.activity?.at || team.startedAt || run.updatedAt || now() });
+          playbook: { steps: [] }, stepId: '', round: 0, activity, changedAt: act?.at || team.startedAt || run.updatedAt || now() });
         continue;
       }
       if (!live || seen.has(taskId)) continue;
@@ -335,7 +335,7 @@ export class Desk {
       let stepId = cur.found ? cur.id : '';
       if (!stepId && steps.length) { const owned = steps.find(step => this.stepOwnerIs(step, agentId)); stepId = (owned || steps[0]).id; }
       out.push({ runId: run.id, taskId, agentId, title: String(task.title || ''), number: task.taskNumber || '', projectSlug: task.projectSlug || '',
-        playbook: { steps }, stepId, round: cur.round, activity, changedAt: run.activity?.at || task.updatedAt || run.updatedAt || now() });
+        playbook: { steps }, stepId, round: cur.round, activity, changedAt: act?.at || task.updatedAt || run.updatedAt || now() });
     }
     return out.sort((a, b) => String(b.changedAt).localeCompare(String(a.changedAt)));
   }
@@ -363,7 +363,7 @@ export class Desk {
   snapshot() {
     return { computer: thisComputer(), person: this.personName(), sidebar: this.store.get('sidebar', 'main') || {}, config: this.store.publicConfig(), detection: this.detection(), tasks: this.store.list('task').filter(task => task.active), lanes: this.laneOrders(), taskSteps: this.taskStepDots(), taskCounts: this.taskCounts(), progress: this.progress(),
       notices: this.notifier.summary(), usage: this.store.list('usage'), schedules: this.schedules.list(), shownFile: this.shownFile, fileWindow: this.fileWindow || null, worktrees: this.worktrees.all(),
-      runs: [...this.withWaits(this.store.list('run').filter(run => !this.peers.copyWins(this.store.get('chatcopy', run.id)))), ...this.peers.remoteRuns(), ...this.peers.cloudRuns()].sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))),
+      runs: [...this.withWaits(this.store.list('run').filter(run => !this.peers.copyWins(this.store.get('chatcopy', run.id))).map(run => this.withActivity(run))), ...this.peers.remoteRuns(), ...this.peers.cloudRuns()].sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))),
       interactions: [...this.store.list('interaction'), ...this.peers.remoteInteractions(), ...this.peers.cloudInteractions()].sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt))),
       devices: this.peers.status(this.port), phones: this.phoneRelay?.view() || null, telegramInbox: this.telegram?.inboxView() || [], mcpExpired: this.mcpSignIn.expired().map(item => ({ ...item, label: catalogItem(item.name)?.name || item.name })), chatSplits: this.chatSplits.open().map(split => ({ ...split, sides: split.sides.map(side => ({ ...side, name: this.peers.deviceName(side.node), here: side.node === this.peers.self.id })) })),
       work: this.reports.list(),
@@ -1055,11 +1055,12 @@ export class Desk {
       entry.runner = runner;
       if (attach) {
         this.store.event(runId, 'phase', { text: 'Rex Desk restarted; the agent kept working and is followed again' }, true);
-        this.patchRun(runId, { state: 'running', reattach: undefined, activity: undefined });
+        this.activity.delete(runId); this.patchRun(runId, { state: 'running', reattach: undefined, activity: undefined });
         for (const item of this.store.list('delivery').filter(entry => entry.runId === runId && entry.state === 'turn')) { bound.add(item.id); if (item.handedOver === 'sent') unconfirmed.add(item.id); else if (item.handedOver === 'delivered') delivered.add(item.id); }
         await runner.attach(attach);
         markLaunched(null, { final: true });
       } else {
+      this.activity.delete(runId);
       this.patchRun(runId, { state: 'running', startedAt: run.startedAt || now(), turnStartedAt: now(), endedAt: null, error: '', stuckStopped: undefined, activity: undefined, turnAccount: this.usesLocalModel(run) ? undefined : turnAccount });
       this.store.event(runId, 'turn-start', { provider: run.provider, resumed: Boolean(run.startedAt) });
       const reopened = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(run.sessionId || '')) && run.followUp;
@@ -1894,9 +1895,12 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   setActivity(runId, verb, tool = '') {
     if (!ACTIVITY_VERBS.includes(verb)) return;
     const run = this.store.get('run', runId); if (!run || this.hiddenTurn(run)) return;
-    if (run.activity?.verb === verb && (run.activity.tool || '') === tool) return;
-    this.patchRun(runId, { activity: { verb, ...(tool ? { tool } : {}), at: now() } });
+    const was = this.activity.get(runId);
+    if (was?.verb === verb && (was.tool || '') === tool) return;
+    // A live signal kept in memory: writing the run on every step saved, uploaded and relayed the whole run many times a turn.
+    this.activity.set(runId, { verb, ...(tool ? { tool } : {}), at: now() });
     this.store.emit('activity', { runId, verb, tool, at: now() });
+    this.store.emit('change', { kind: 'activity', id: runId });
   }
   withWaits(runs) {
     const open = new Map(this.waits.open().map(item => [item.runId, item]));
@@ -1913,14 +1917,15 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   }
   doing(runId) { const live = this.liveStatus(runId); return !live ? '' : live.wait ? `Waiting on ${live.wait}` : [live.verb, live.tool].filter(Boolean).join(': '); }
   clearActivity(runId) {
-    const run = this.store.get('run', runId); if (!run || run.activity === undefined) return;
-    this.patchRun(runId, { activity: undefined });
+    if (!this.activity.delete(runId)) return;
     this.store.emit('activity', { runId, verb: '', at: now() });
+    this.store.emit('change', { kind: 'activity', id: runId });
   }
+  withActivity(run) { const { activity, ...rest } = run, act = this.activityOf(run.id); return act ? { ...rest, activity: { verb: act.verb, ...(act.tool ? { tool: act.tool } : {}), at: act.at } } : rest; }
   activityOf(runId) {
-    const run = this.store.get('run', runId); if (!run?.activity?.verb) return null;
+    const run = this.store.get('run', runId), act = this.activity.get(runId); if (!run || !act?.verb) return null;
     if (['finished', 'failed', 'stopped', 'interrupted', 'published'].includes(run.state)) return null;
-    return { verb: run.activity.verb, tool: run.activity.tool || '', at: run.activity.at, seconds: Math.max(0, Math.round((Date.now() - Date.parse(run.activity.at || now())) / 1000)) };
+    return { verb: act.verb, tool: act.tool || '', at: act.at, seconds: Math.max(0, Math.round((Date.now() - Date.parse(act.at || now())) / 1000)) };
   }
   sessionTask(runId) {
     const run = runId && this.store.get('run', runId); if (!run) return '';

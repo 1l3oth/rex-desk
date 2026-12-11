@@ -60,7 +60,8 @@ test('a turn sets the live line from its tool events and clears it at the end', 
 
 test('the one read gives the verb and how long it has run, and nothing once the run ended', () => {
   const { store, desk } = setup();
-  store.put('run', 'r1', { id: 'r1', role: 'specialist', state: 'running', activity: { verb: 'Testing', at: new Date(Date.now() - 125000).toISOString() } });
+  store.put('run', 'r1', { id: 'r1', role: 'specialist', state: 'running' });
+  desk.setActivity('r1', 'Testing'); desk.activity.get('r1').at = new Date(Date.now() - 125000).toISOString();
   const live = desk.activityOf('r1');
   assert.equal(live.verb, 'Testing');
   assert.ok(live.seconds >= 120 && live.seconds <= 130, 'about two minutes');
@@ -82,12 +83,12 @@ test('a hidden turn (the quiet memory tidy) sets no activity', () => {
   const { store, desk } = setup();
   store.put('run', 'r1', { id: 'r1', role: 'specialist', state: 'running', memoryNudge: true });
   desk.setActivity('r1', 'Reading');
-  assert.equal(store.get('run', 'r1').activity, undefined);
+  assert.equal(desk.activityOf('r1'), null);
   store.put('run', 'r2', { id: 'r2', role: 'specialist', state: 'running' });
   desk.setActivity('r2', 'Reading');
-  assert.equal(store.get('run', 'r2').activity.verb, 'Reading');
+  assert.equal(desk.activityOf('r2').verb, 'Reading');
   desk.clearActivity('r2');
-  assert.equal(store.get('run', 'r2').activity, undefined);
+  assert.equal(desk.activityOf('r2'), null);
   store.close();
 });
 
@@ -102,5 +103,22 @@ test('the live line moves as each step starts: thinking, then the tool being wri
   await waitFor(() => store.get('run', rex.id).state === 'finished', 'the turn to finish');
   assert.deepEqual(seen.filter(v => v), ['Thinking', 'Writing', 'Thinking', 'Testing']);
   assert.equal(store.events(rex.id, { limit: 50 }).some(event => event.kind === 'agent-step'), false, 'a step start is a live signal, not a chat line');
+  await desk.shutdown?.(); store.close();
+});
+
+test('the live line reaches the pages and the copy for other computers without saving the run on every step', async () => {
+  const steps = [];
+  for (const tool of ['Read', 'Read', 'Read', 'Edit', 'Edit', 'Bash']) steps.push({ kind: 'agent-step', data: {} }, { kind: 'agent-step', data: { tool } }, { kind: 'agent-tool', data: { tool, input: {} } }, { kind: 'agent-step', data: {} });
+  const { store, desk, seen } = setup(steps);
+  let writes = 0, pinged = 0, shownMidTurn = null; const put = store.put.bind(store);
+  store.put = (kind, ...rest) => { if (kind === 'run') writes += 1; return put(kind, ...rest); };
+  store.on('change', event => { if (event.kind === 'activity') { pinged += 1; shownMidTurn ||= desk.snapshot().runs.find(run => run.id === event.id)?.activity?.verb; } });
+  const rex = await desk.startMain({ prompt: 'hi' });
+  await waitFor(() => store.get('run', rex.id).state === 'finished', 'the turn to finish');
+  assert.ok(seen.filter(v => v).length >= 12, 'every step still shows live');
+  assert.ok(pinged >= 12, 'every step tells the open pages');
+  assert.equal(shownMidTurn, 'Thinking', 'the page reads the live step from the desk state');
+  assert.ok(writes < 10, `a turn of 24 steps saved the run ${writes} times`);
+  assert.equal(desk.snapshot().runs.find(run => run.id === rex.id).activity, undefined, 'nothing is left once the turn ends');
   await desk.shutdown?.(); store.close();
 });

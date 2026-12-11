@@ -404,7 +404,7 @@ export class Peers {
       events.push(Object.fromEntries(Object.entries(event).map(([key, value]) => [key, trim(value, max)])));
     }
     events.splice(0, Math.max(0, events.length - COPY_KEEP));
-    const slim = Object.fromEntries(Object.entries(run).filter(([key, value]) => !['queued', 'mirror', 'prompt'].includes(key) && JSON.stringify(value ?? '').length < 4000));
+    const slim = Object.fromEntries(Object.entries(this.desk.withActivity?.(run) || run).filter(([key, value]) => !['queued', 'mirror', 'prompt'].includes(key) && JSON.stringify(value ?? '').length < 4000));
     const asks = this.store.listBy('interaction', 'runId', runId).filter(item => item.state === 'pending')
       .map(item => Object.fromEntries(Object.entries(item).filter(([, value]) => JSON.stringify(value ?? '').length < 20000)));
     const body = JSON.stringify({ slim, events, asks });
@@ -505,7 +505,7 @@ export class Peers {
     if (this.watching) return; this.watching = true;
     const waiting = new Map();
     this.store.on?.('change', event => {
-      const runId = event.kind === 'event' ? event.runId : event.kind === 'run' ? event.id : event.kind === 'interaction' ? this.store.get('interaction', event.id)?.runId || '' : '';
+      const runId = event.kind === 'event' ? event.runId : event.kind === 'run' || event.kind === 'activity' ? event.id : event.kind === 'interaction' ? this.store.get('interaction', event.id)?.runId || '' : '';
       if (!runId || waiting.has(runId)) return;
       const timer = setTimeout(() => { waiting.delete(runId); try { this.copyChat(runId); } catch {} }, 4000);
       timer.unref?.(); waiting.set(runId, timer);

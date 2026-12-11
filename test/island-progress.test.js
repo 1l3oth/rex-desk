@@ -25,7 +25,8 @@ test('progress() lists one entry per task an agent works now, with its track, st
   desk.localTasks.moveStep(task.id, steps[2].id, { steps });
   store.put('task', task.id, { ...store.get('task', task.id), chatWork: { agentId: dev.id, at: now(), pickedAt: now() } });
   const run = 'worker-1';
-  store.put('run', run, { id: run, role: 'worker', taskId: task.id, specialistId: dev.id, state: 'running', activity: { verb: 'Testing', at: now() } });
+  store.put('run', run, { id: run, role: 'worker', taskId: task.id, specialistId: dev.id, state: 'running' });
+  desk.setActivity(run, 'Testing');
 
   const prog = desk.progress();
   assert.equal(prog.length, 1);
@@ -54,7 +55,8 @@ test('progress() shows the team task an agent is really on now, not its chat ses
   const old = await desk.localTasks.create({ title: 'Old workflow task', project: 'shop' });
   store.put('task', old.id, { ...store.get('task', old.id), chatWork: { agentId: dev.id, at: now(), pickedAt: now() } });
   const run = 'dev-run';
-  store.put('run', run, { id: run, role: 'specialist', specialistId: dev.id, state: 'running', activity: { verb: 'Running a command', at: now() } });
+  store.put('run', run, { id: run, role: 'specialist', specialistId: dev.id, state: 'running' });
+  desk.setActivity(run, 'Running a command');
 
   const real = await desk.localTasks.create({ title: 'Island hotfix', project: 'shop' });
   desk.localTasks.moveStep(real.id, steps[2].id, { steps });

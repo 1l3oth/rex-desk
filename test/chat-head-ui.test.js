@@ -23,7 +23,8 @@ async function desk() {
   const book = await call('/playbook?project=shop&kind=feature', 'GET');
   if (book.steps?.length !== 7) { await app.close?.(); throw new Error(`the feature playbook has ${book.steps?.length} steps`); }
   const at = new Date().toISOString();
-  app.store.put('run', 'dev-chat', { id: 'dev-chat', role: 'coordinator', computer: thisComputer(), title: 'Shop Developer', provider: 'claude', state: 'running', activity: { verb: 'Writing', tool: 'Edit', at }, createdAt: at, taskIds: [] });
+  app.store.put('run', 'dev-chat', { id: 'dev-chat', role: 'coordinator', computer: thisComputer(), title: 'Shop Developer', provider: 'claude', state: 'running', createdAt: at, taskIds: [] });
+  app.desk.setActivity('dev-chat', 'Writing', 'Edit');
   app.store.put('specialist', 'dev', { id: 'dev', kind: 'project', name: 'Shop Developer', slug: 'shop-developer', projectSlug: 'shop', purpose: 'Builds the shop.', provider: 'claude', runId: 'dev-chat', createdAt: at, updatedAt: at });
   app.store.put('task', 'local:t1', { id: 'local:t1', local: true, active: true, source: 'local', title: 'Checkout page', status: 'in_progress', projectSlug: 'shop', playbook: 'feature', step: book.steps[2].id, stepRound: 1, chatWork: { agentId: 'dev', at }, createdAt: at, updatedAt: at });
   app.store.event('dev-chat', 'message', { role: 'user', text: 'Build the checkout page.' }, true);
