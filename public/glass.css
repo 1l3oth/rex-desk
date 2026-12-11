@@ -52,8 +52,9 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;op
 .tour-card{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}
 .nt-pane{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}
 .agp-pop-sheet{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}
-/* The chat popups (settings chip, context detail, the head menu) take the skin like every other menu: its solid color, line, ink and font. */
-html :is(.set-pop,.ctx-panel,.ch-menu){background:var(--solid)!important;color:var(--ink);border-color:var(--line);font-family:inherit;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* The chat popups (settings chip, context detail, the head menu) take the skin like every other menu: its ink, line and font.
+   Their see-through glass, tinted with the skin's own solid color, comes from ui/src/styles/glass.css. */
+html :is(.set-pop,.ctx-panel,.ch-menu){color:var(--ink);border-color:var(--line);font-family:inherit}
 /* On a phone, Settings fills the screen over a blurred backdrop: solid too, over every skin, for the same WebKit reason. */
 @media (max-width:760px){.settings-pop{background:var(--solid)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
 .dialog-back{background:rgba(6,9,16,.38);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
