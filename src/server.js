@@ -15,7 +15,7 @@ import { Store } from './store.js';
 import { Accounts, cleanEmail } from './accounts.js';
 import { findCloudWorkspace } from './turso.js';
 import { Updates } from './updates.js';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Desk } from './coordinator.js';
 import { aboutRexDesk } from './about.js';
 import { handleMcp } from './mcp.js';
@@ -52,8 +52,17 @@ const MISSING_SAYS = {
   failed: ['Rex Desk could not download this file.', 'Try again later, or open it on the computer that made it.'],
 };
 // Streamed files show like media in a frame; anything else (a page, an SVG) only in a sandbox with no origin and no script.
-const peerSafety = file => /\.(png|jpe?g|gif|webp|bmp|avif|ico|mp4|webm|mov|m4v|ogv|mp3|wav|ogg|m4a|flac|pdf)$/i.test(String(file)) ? { 'Content-Security-Policy': "frame-ancestors 'self'" } : { 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self';" };
+// An agent's page may run its inline script, in a sandbox with no origin: no reach to Rex Desk or the network.
+const PAGE_POLICY = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; font-src data:;";
+const FILE_POLICY = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self';";
+// page: an agent's shared page brought from another computer gets the same rules as here (its script runs), or a page over the
+// carry limit, streamed instead of kept, came up blank: most pages draw their content with script.
+const peerSafety = (file, { page = false } = {}) => /\.(png|jpe?g|gif|webp|bmp|avif|ico|mp4|webm|mov|m4v|ogv|mp3|wav|ogg|m4a|flac|pdf)$/i.test(String(file)) ? { 'Content-Security-Policy': "frame-ancestors 'self'" } : { 'Content-Security-Policy': page && /\.html?$/i.test(String(file)) ? PAGE_POLICY : FILE_POLICY };
 const escapeHtml = text => String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function signInPage(response) {
+  response.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" });
+  return response.end('<!doctype html><meta charset="utf-8"><body style="margin:0;display:grid;place-items:center;min-height:100vh;font:15px/1.6 system-ui,sans-serif;background:#16181d;color:#e6e8eb;text-align:center;padding:24px"><div style="max-width:440px"><p style="font-size:17px;font-weight:600;margin:0 0 8px">This page opens from Rex Desk.</p><p style="margin:0;color:#aab0ba">Close this window and open the page again from its chat in Rex Desk.</p></div></body>');
+}
 function missingPage(response, store, key, peerFiles = null) {
   const why = store.cloud?.files?.why?.(key), peer = peerFiles?.say?.(key) || '';
   // What the computer that has it said comes first: it is the real reason (that computer is off, the file is too large).
@@ -167,8 +176,8 @@ export function serveFile(request, response, file, { sandbox = false, download =
   const type = forced || mime[path.extname(file).toLowerCase()] || 'application/octet-stream';
   const headers = { 'Content-Type': type, 'Cache-Control': cache, 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff' };
   // An explainer page may run its inline script but sits in a sandbox with no origin: no reach to Rex Desk or the network.
-  if (sandbox === 'scripts') headers['Content-Security-Policy'] = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self' data:; font-src data:;";
-  else if (sandbox) headers['Content-Security-Policy'] = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self';";
+  if (sandbox === 'scripts') headers['Content-Security-Policy'] = PAGE_POLICY;
+  else if (sandbox) headers['Content-Security-Policy'] = FILE_POLICY;
   // The file window shows PDFs and media in a frame of this page; the dashboard's own pages may not be framed.
   else if (frame) headers['Content-Security-Policy'] = "frame-ancestors 'self'";
   // The app's own pages say which build they are, so the phone's saved files are used only with a page of the same build (public/sw.js).
@@ -364,6 +373,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   };
   const windowCookie = () => `rex_window=${windowKey()}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`;
   const sameSecret = (left, right) => { const a = Buffer.from(String(left || '')), b = Buffer.from(String(right || '')); return a.length === b.length && a.length > 0 && timingSafeEqual(a, b); };
+  // A shared page's address carries a key for its run's files (/artifacts/k/<key>/<run>/<file>): the page sits in a sandbox with no
+  // origin, which sends no sign-in cookie, so a page that reloads itself (or loads its own pictures) was refused with raw JSON.
+  // The key opens only that run's shared files, nothing else.
+  const artifactKey = runId => createHmac('sha256', windowKey()).update(`artifacts:${runId}`).digest('base64url').slice(0, 32);
   const holdsWindowKey = request => sameSecret(/(?:^|;\s*)rex_window=([^;]+)/.exec(request.headers.cookie || '')?.[1], windowKey());
   async function workspaceFor(email, database) {
     if (!accounts || !email) return 'new';
@@ -540,6 +553,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       const remoteSocket = relayed || !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.localAddress) || (/\.ts\.net$/i.test(hostname) && !publicMcp);
       if (!localHost && !publicMcp && !remoteSocket) return json(response, 403, { error: 'Use the local dashboard address.' });
       const url = new URL(request.url, `http://${host}`);
+      const keyedArtifact = /^\/artifacts\/k\/([\w-]{32})\/([a-f0-9-]+)\/([^/]+)$/.exec(url.pathname);
+      const keyed = Boolean(session && keyedArtifact && sameSecret(keyedArtifact[1], artifactKey(keyedArtifact[2])));
+      if (keyed) url.pathname = `/artifacts/${keyedArtifact[2]}/${keyedArtifact[3]}`;
       // Served with the running build written in, before any sign-in, so the saved app refreshes on update.
       if (url.pathname === '/sw.js' && request.method === 'GET') return serveServiceWorker(request, response);
       if (session?.desk && await handleA2aHttp(session.desk, request, response, url, request => body(request, 1024 * 1024))) return;
@@ -627,7 +643,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         return response.end();
       }
       if (url.pathname === '/api/auth' || url.pathname.startsWith('/api/auth/')) return await handleAuth(request, response, url, peerSignedIn);
-      if ((url.pathname.startsWith('/api/') || url.pathname.startsWith('/artifacts/')) && !signedIn(request) && !peerSignedIn) return json(response, 401, { error: 'Sign in to Rex Desk.', signIn: true });
+      if ((url.pathname.startsWith('/api/') || url.pathname.startsWith('/artifacts/')) && !signedIn(request) && !peerSignedIn && !keyed) {
+        // A page or file opened in a window gets a page that says what to do, never raw JSON.
+        if (url.pathname.startsWith('/artifacts/') && request.method === 'GET') return signInPage(response);
+        return json(response, 401, { error: 'Sign in to Rex Desk.', signIn: true });
+      }
       const store = session?.store, desk = session?.desk;
       // Each account's key lives in its own locked workspace, so one account never sees or changes another's backup.
       if (url.pathname === '/api/events' && request.method === 'GET') {
@@ -1481,6 +1501,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       const artifactMatch = url.pathname.match(/^\/artifacts\/([a-f0-9-]+)\/([^/]+)$/);
       if (artifactMatch) {
         const [, runId, encodedFile] = artifactMatch, file = decodeURIComponent(encodedFile);
+        // A page opens at its keyed address, so a reload inside its sandbox keeps working.
+        if (!keyed && request.method === 'GET' && /\.html?$/i.test(file) && !url.searchParams.has('download')) { response.writeHead(303, { Location: `/artifacts/k/${artifactKey(runId)}/${runId}/${encodedFile}${url.search}`, 'Cache-Control': 'no-store' }); return response.end(); }
         if (desk.storage.gone(`data/artifacts/${runId}/${path.basename(file)}`)) { response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return response.end('This file was deleted.'); }
         const artifact = store.list('artifact').find(item => item.runId === runId && item.file === file);
         if (!artifact) {
@@ -1491,7 +1513,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           if (!existsSync(carried)) await store.cloud.files?.fetchOne?.(`data/artifacts/${runId}/${path.basename(file)}`).catch(() => false);
           if (!existsSync(carried)) await desk.peerFiles.keep(`data/artifacts/${runId}/${path.basename(file)}`).catch(() => false);
           if (existsSync(carried)) return serveFile(request, response, carried, { sandbox: /\.html?$/i.test(file) ? 'scripts' : false, download: url.searchParams.has('download') });
-          if (await desk.peerFiles.pipe(`data/artifacts/${runId}/${path.basename(file)}`, request, response, { download: url.searchParams.has('download'), headers: peerSafety(file) })) return;
+          if (await desk.peerFiles.pipe(`data/artifacts/${runId}/${path.basename(file)}`, request, response, { download: url.searchParams.has('download'), headers: peerSafety(file, { page: true }) })) return;
           const notHere = () => missingPage(response, store, `data/artifacts/${runId}/${path.basename(file)}`, desk.peerFiles);
           return notHere();
         }
@@ -1499,7 +1521,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (!existsSync(location)) desk.peers.restoreEvidence(runId, file);
         if (!existsSync(location)) await store.cloud.files?.fetchOne?.(`data/artifacts/${runId}/${path.basename(file)}`).catch(() => false);
         if (!existsSync(location)) await desk.peerFiles.keep(`data/artifacts/${runId}/${path.basename(file)}`).catch(() => false);
-        if (!existsSync(location) && await desk.peerFiles.pipe(`data/artifacts/${runId}/${path.basename(file)}`, request, response, { download: url.searchParams.has('download'), headers: peerSafety(file) })) return;
+        if (!existsSync(location) && await desk.peerFiles.pipe(`data/artifacts/${runId}/${path.basename(file)}`, request, response, { download: url.searchParams.has('download'), headers: peerSafety(file, { page: artifact.page }) })) return;
         if (!existsSync(location)) { const notHere = () => missingPage(response, store, `data/artifacts/${runId}/${path.basename(file)}`, desk.peerFiles); return notHere(); }
         return serveFile(request, response, location, { sandbox: artifact.type === 'text/html' ? (artifact.page ? 'scripts' : true) : false, download: url.searchParams.has('download') });
       }
