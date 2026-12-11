@@ -180,7 +180,6 @@
  "{0}. Write here to end it.": "{0}. 끝내려면 여기에 입력하세요.",
  "{0}'s agents can be moved again.": "{0}의 에이전트를 다시 옮길 수 있어요.",
  "{0}'s avatar": "{0}의 아바타",
- "{0}'s card": "{0}의 카드",
  "{0}'s chat is on {1}. It shows here once that computer shares it; or write to {2} from its card.": "{0}의 채팅은 {1}에 있어요. 그 컴퓨터가 공유하면 여기에 보여요. 아니면 카드에서 {2}에게 메시지를 보내세요.",
  "{0}'s model saved.": "{0}의 모델을 저장했어요.",
  "{0}% of memory in use": "메모리 {0}% 사용 중",
@@ -428,7 +427,7 @@
  "Cleared. Your next message starts a fresh session.": "지웠어요. 다음 메시지부터 새 세션으로 시작해요.",
  "Cloning…": "복제하는 중…",
  "Close": "닫기",
- "Close (Esc)": "닫기(Esc)",
+ "Close (Esc)": "닫기 (Esc)",
  "Close (Rex Desk keeps running in the tray)": "닫기(Rex Desk는 트레이에서 계속 실행돼요)",
  "Close {0}": "{0} 닫기",
  "Close all files": "모든 파일 닫기",
@@ -3223,5 +3222,7 @@
  "Uses a tool": "도구 사용",
  "CI run {0}": "CI 실행 {0}",
  "process {0}": "프로세스 {0}",
- "file {0}": "파일 {0}"
+ "file {0}": "파일 {0}",
+ "{0}'s profile": "{0}의 프로필",
+ "Open {0}'s profile": "{0}의 프로필 열기"
 }

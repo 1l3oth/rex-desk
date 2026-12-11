@@ -1,3 +1,4 @@
+import { ProfilePopHost } from '../features/agents/pop-host';
 import { cardState, updateDeferred, updateShow, watchCard } from '../lib/update';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Outlet, createRootRouteWithContext, useRouterState } from '@tanstack/react-router';
@@ -79,6 +80,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
         <aside className="rail" id="rail"><Rail /></aside>
         <main className="stage" id="stage">{children ?? <Outlet />}</main>
       </div>
+      <ProfilePopHost />
       <Offline />
       <TourGate />
       {document.documentElement.classList.contains('embed') ? null : <StarCard />}

@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { t, locale, statusText } from '../../lib/i18n';
@@ -14,7 +14,7 @@ const connectorName = (type: string) => TRACKER_NAMES[type] || type;
 import { loopFindsNothing } from '../../../../public/agent-loop.js';
 import { answerQuestion, duplicateAgent, followAgent, moveAgent, openAgentChat, refresh, removeAgent, toast } from './actions';
 import { NotesSection } from './notes';
-import { useAgentUi } from './store';
+import { useAgentUi, useProfilePop } from './store';
 
 const providerName = (name: string) => name === 'gemini' ? t('Gemini (Antigravity)') : aiName(name);
 const STEP: Record<number, string> = { 15: '15m', 30: '30m', 60: '1h', 120: '2h', 240: '4h', 1440: '1 day' };
@@ -232,16 +232,48 @@ function Setup({ agent, snap }: { agent: any; snap: any }) {
 
 export function AgentPage({ id }: { id: string }) {
   const { data: snap } = useSnapshot() as { data: any };
-  const { tab, setTab } = useAgentUi();
   if (!snap) return null;
   const agent = id === 'main' ? snap.mainAgent : (snap.specialists || []).find((item: any) => item.id === id);
   if (!agent) return <Stage title={t('Agent')} meta=""><div className="empty"><h2>{t('That agent is gone.')}</h2></div></Stage>;
+  return <Stage title={agent.name} meta={[providerName(agent.provider), agent.projectSlug].filter(Boolean).join(' · ')} top><AgentProfile agent={agent} snap={snap} /></Stage>;
+}
+
+// The profile over the current screen (L658): read or change an agent and close it, right where you were. A sheet on a phone.
+export function ProfilePop() {
+  const { data: snap } = useSnapshot() as { data: any };
+  const { id, close } = useProfilePop();
+  const open = useClassicOpen();
+  const sheet = useRef<HTMLDivElement>(null);
+  const agent = !snap || !id ? null : id === 'main' ? snap.mainAgent : (snap.specialists || []).find((item: any) => item.id === id);
+  useEffect(() => {
+    if (!id) return;
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !document.querySelector('.dialog-back')) { event.stopPropagation(); close(); } };
+    document.addEventListener('keydown', key, true); sheet.current?.focus();
+    return () => document.removeEventListener('keydown', key, true);
+  }, [id, close]);
+  useEffect(() => { if (id && snap && !agent) close(); }, [id, snap, agent, close]);
+  if (!agent) return null;
+  return (
+    <div className="agp-pop" onMouseDown={event => { if (event.target === event.currentTarget) close(); }}>
+      <div ref={sheet} className="agp-pop-sheet" role="dialog" aria-modal="true" aria-label={t`${agent.name}'s profile`} tabIndex={-1}>
+        <div className="agp-pop-bar">
+          <span className="agp-pop-grip" aria-hidden="true" />
+          <button type="button" className="btn small" onClick={() => { close(); open('specialist', agent.id); }}>{t('Open the full profile')}</button>
+          <button type="button" className="icon-btn agp-pop-x" onClick={close} aria-label={t('Close')} title={t('Close (Esc)')}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+        </div>
+        <div className="agp-pop-scroll"><AgentProfile agent={agent} snap={snap} /></div>
+      </div>
+    </div>
+  );
+}
+
+function AgentProfile({ agent, snap }: { agent: any; snap: any }) {
+  const { tab, setTab } = useAgentUi();
   const loop = { on: true, every: 60, prompt: '', ...(agent.loop || {}) };
   const chosen = new Set<string>(agent.taskSources || []), options: string[][] = [['local', t('Rex Desk tasks'), t('Kept here, made by you or the agents')], ...(snap.config?.sources || []).map((source: any) => [source.id, source.name, t`${connectorName(source.type)} tasks`])];
   const tabId = ['about', 'notes', 'work', 'setup'].includes(tab) ? tab : 'about';
   const fact = (label: string, value: React.ReactNode) => <div className="agp-fact" key={label}><span>{label}</span><b>{value}</b></div>;
   return (
-    <Stage title={agent.name} meta={[providerName(agent.provider), agent.projectSlug].filter(Boolean).join(' · ')} top>
       <div className="page ag agp" data-agent={agent.id}>
         <Head agent={agent} loop={loop} />
         <nav className="agp-tabs" role="tablist" aria-label={t('Profile sections')}>{[['about', t('Profile')], ['notes', t('Soul and memory')], ['work', t('Work')], ['setup', t('Setup')]].map(([key, label]) => (
@@ -261,6 +293,5 @@ export function AgentPage({ id }: { id: string }) {
           </div></section></aside>
         </div>
       </div>
-    </Stage>
   );
 }

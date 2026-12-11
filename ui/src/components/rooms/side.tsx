@@ -1,3 +1,4 @@
+import { openProfile } from '../../features/agents/store';
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { askConfirm } from '../../../../public/confirm.js';
@@ -152,7 +153,7 @@ function RoomInfo({ snap, room, onOpen, onRemove, onAdd }: { snap: Snapshot; roo
         <li className="rperson me"><span className="rperson-main"><Av name={snap.person || t('You')} size="sm" /><span className="rperson-text"><b>{snap.person || t('You')}</b><small>{snap.person ? t('You') : t('The person')}</small></span></span></li>
         {room.members.map((person: any) => (
           <li key={person.id} className="rperson">
-            <button type="button" className="rperson-main" onClick={() => onOpen(person.runId ? 'run' : 'specialist', person.runId || person.id)} title={t`Open ${person.name}`}><span title={t`${person.name}'s card`}><Av name={person.name} agent={person.id === 'main' ? null : specialists.find(agent => agent.id === person.id) || null} size="sm" /></span><span className="rperson-text"><b>{person.name}</b><small>{person.project} · <span className={`st ${person.state}`}>{person.label}</span></small></span></button>
+            <button type="button" className="rperson-main" onClick={() => onOpen(person.runId ? 'run' : 'specialist', person.runId || person.id)} title={t`Open ${person.name}`}><span title={t`Open ${person.name}'s profile`} onClick={event => { if (person.id === 'main' || specialists.some(agent => agent.id === person.id)) { event.stopPropagation(); openProfile(person.id); } }}><Av name={person.name} agent={person.id === 'main' ? null : specialists.find(agent => agent.id === person.id) || null} size="sm" /></span><span className="rperson-text"><b>{person.name}</b><small>{person.project} · <span className={`st ${person.state}`}>{person.label}</span></small></span></button>
             <button type="button" className="btn small x" onClick={() => onRemove(person.id)} title={t('Remove from the room')} aria-label={t`Remove ${person.name}`}>×</button>
           </li>
         ))}

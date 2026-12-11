@@ -1,3 +1,4 @@
+import { openProfile } from '../../features/agents/store';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
@@ -125,7 +126,7 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
     const face = same ? null : message.from.label === 'Rex Agent' || !agent ? <Av name={message.from.label} size="sm" /> : <Av name={message.from.label} agent={agentOf(message.from.id)} size="sm" />;
     return (
       <div key={message.id} className={`msg rmsg ${same ? 'cont' : ''}`} data-msg={message.id}>
-        <div className="ravcol" title={agent ? t`${message.from.label}'s card` : undefined}>{face}</div>
+        <div className="ravcol" title={agent && agentOf(message.from.id) ? t`Open ${message.from.label}'s profile` : undefined} onClick={agent && agentOf(message.from.id) ? () => openProfile(message.from.id) : undefined}>{face}</div>
         <div className="bubble">
           <div className="who rwho"><strong className={`nc${nameHash(message.from.label)}`}>{message.from.label}</strong>{telegram ? <span className="rtg-tag">{t('Telegram')}</span> : null}<span>{hhmm(message.at)}</span>
             {agent ? <><SpeakButton text={message.text} /><CopyButton className="rreply" /></> : null}
