@@ -231,6 +231,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/chat/sidebits.tsx`: side tabs, Team tab, sub-agent cards, finished report line, grey loading rows
 - `ui/src/features/pages/worktrees.tsx`: worktree cards and tab
 - `ui/src/components/chat/clones.tsx`: clones
+- `ui/src/components/chat/head.tsx` and `ui/src/lib/chat-head.ts`: the floating chat head (agent chats and group chats): avatar with the activity badge, plan bar with the last steps on hover, Stop, side panel button and the More menu; `Stage` with `float` lets the messages scroll under it
 - `ui/src/lib/detach.ts`: a chat in its own window (detach, bring back, see-through keys); the window itself is `detach` in `desktop/src-tauri/src/main.rs`
 - `ui/src/components/groups.tsx`: sidebar folders
 - `ui/src/components/tasks/lanes.tsx`: Tasks: Lanes and Tree (classic look)
@@ -248,7 +249,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/rex-core.js`: Rex Agent's picture
 - `ui/src/components/pick-agents.tsx`: choose agents
 - `ui/src/classic/side.tsx`: which computer an agent works on
-- `ui/src/classic/panes.ts`: the list and side panel shown or hidden; on a phone the side panel is a sheet that starts closed (More, Info opens it)
+- `ui/src/classic/panes.ts`: the list and side panel shown or hidden; on a phone the side panel is a sheet that starts closed (the side panel button in the chat head opens it)
 - `public/agent-loop.js`: loop with no task source
 - `public/ai-names.js`: AI names
 - `public/ai-logos.js`: AI logos

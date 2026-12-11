@@ -1,9 +1,8 @@
 import { stillSending, type Outgoing } from '../../lib/outbox';
 import { openProfile } from '../../features/agents/store';
-import { RexCore } from '../../classic/av';
+import { Av, RexCore } from '../../classic/av';
 import { AppControl, MoveToChat, SplitCard } from './extras';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
@@ -28,12 +27,15 @@ import { CloneStrip } from './clones';
 import { cloneSlash } from '../../lib/clones';
 import { Viewer } from './viewer';
 import { askConfirm } from '../files/confirm';
-import { ReadAloudButton, VoiceMode, VoiceModeButton, openVoiceSettings, useReadAloud, useSpeakLive, useVoiceMode } from './voice';
-import { Stage } from '../../classic/stage';
+import { VoiceMode, openVoiceSettings, useReadAloud, useSpeakLive, useVoiceMode } from './voice';
+import { Stage, useDetachKey } from '../../classic/stage';
 import { usePanes } from '../../classic/panes';
 import { ChatSkeleton } from '../skeletons';
 import { stateLabel, nowText } from '../../classic/rail';
-import { detachedHere } from '../../lib/detach';
+import { detach } from '../../lib/detach';
+import { ChatHead, ICONS, type MenuGroup } from './head';
+import { badgeOf, planOf, taskOf, trailOf, type HeadTask } from '../../lib/chat-head';
+import type { Playbook } from '../../lib/playbook';
 import { nav } from '../../classic/open';
 
 
@@ -146,25 +148,33 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
   // As the classic: the box names the AI (Claude Code, Codex...), not the agent.
   const aiName = String((run as { model?: string }).model || '').startsWith('local:') ? t('Local AI') : provider(run.provider);
   const placeholder = working ? t`Message ${aiName}…` : t`Message ${aiName}. It picks up where it left off…`;
-  const head = { onTitle: run.main ? () => openProfile('main') : agent && !agent.remote ? () => openProfile(agent.id) : undefined, title: run.main ? t('Rex Agent') : agent?.name || run.title || name, meta: agent ? (detachedHere ? (agent.status?.label ? t(agent.status.label) : stateLabel(run)) : '') : `${String(run.model || '').startsWith('local:') ? t('Local AI') : provider(run.provider)}${(run as { branch?: string }).branch ? ` · ${(run as { branch?: string }).branch}` : ''}`,
-    chips: run.inApp ? <span className="chip working">{t('In Claude app')}</span> : agent ? (run.stuckStopped && FINISHED.includes(run.state) ? <span className="chip warn">{t('Stopped')}</span> : null) : <span className={`chip ${run.state === 'failed' || run.state === 'interrupted' ? 'bad' : WORKING.includes(run.state) ? 'working' : 'good'}`}>{stateLabel(run)}</span>,
-    actions: <>
-      {!agent && !run.inApp ? <MoveToChat run={run} /> : null}
-      <AppControl run={run} live={Boolean(live)} />
-      <ReadAloudButton on={reads.on} onClick={reads.toggle} />
-      <VoiceModeButton on={voiceMode.on} onClick={() => voiceMode.toggle()} />
-      {run.external || run.inApp ? null : <button type="button" className="btn small head-handoff" onClick={handoff} title={t('The agent starts fresh and reads a summary of this chat.')}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 14h6M12.5 11.5 15 14l-2.5 2.5" /></svg>{t('Hand off')}</button>}
-      {!(run.external || run.inApp) || agent ? <HeadMore personal={Boolean(agent)} side={Boolean(agent)} onHandoff={handoff} onAdd={() => void go({ to: '/$section', params: { section: 'rooms' } })} /> : null}
-      {agent ? <>
-        <button type="button" className="icon-btn head-add" data-action="chat-to-room" onClick={() => void go({ to: '/$section', params: { section: 'rooms' } })} title={t('Add agents: start a meeting with this agent and others')} aria-label={t('Add agents')}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M19 8v6M22 11h-6" /></svg></button>{' '}
-        {live || run.state === 'waiting' ? <button type="button" className="btn small danger" onClick={() => void stop()}>{t('Stop')}</button> : null}
-      </> : run.inApp ? null : <>
-        {shells.length && !sideOn ? <><button type="button" className="btn small" onClick={() => { setSideTab('terminal'); togglePane('side'); }}>{t`Terminal (${shells.length})`}</button>{' '}</> : null}
-        {live || run.state === 'waiting' ? <button type="button" className="btn small danger" onClick={() => void stop()}>{t('Stop')}</button>
-          : !FINISHED.includes(run.state) ? <button type="button" className="btn small danger" onClick={() => void stop()} title={t('This run is not working. Close it so the task can get a new run.')}>{t('Close run')}</button> : null}
-      </>}
-    </> };
-
+  const headTask = useMemo(() => taskOf((snap.tasks || []) as HeadTask[], agent?.id || '', String((run as { taskId?: string }).taskId || '')), [snap.tasks, agent?.id, run]);
+  const book = useQuery({ queryKey: ['playbook', headTask?.projectSlug || '', headTask?.playbook || 'task'], queryFn: () => api<Playbook>(`/playbook?project=${encodeURIComponent(headTask?.projectSlug || '')}&kind=${encodeURIComponent(headTask?.playbook || 'task')}`).catch(() => null), enabled: Boolean(headTask), staleTime: 30_000 }).data;
+  const activity = (run as { activity?: { verb?: string; tool?: string } }).activity;
+  const doing = live ? (activity?.verb ? activity : { verb: 'Thinking' }) : null;
+  const trail = useMemo(() => trailOf(rows.flatMap(row => row.kind === 'steps' ? row.steps : []), Boolean(live)), [rows, live]);
+  const detachKey = useDetachKey(), stopping = Boolean(live || run.state === 'waiting');
+  const title = run.main ? t('Rex Agent') : agent?.name || run.title || name;
+  const sub = agent ? (run.stuckStopped && FINISHED.includes(run.state) ? t('Stopped') : doing ? nowText(doing) : '')
+    : [String(run.model || '').startsWith('local:') ? t('Local AI') : provider(run.provider), (run as { branch?: string }).branch, stateLabel(run)].filter(Boolean).join(' · ');
+  const menu: MenuGroup[] = [
+    { title: t('Chat'), items: [
+      ...(run.external || run.inApp ? [] : [{ id: 'handoff', label: t('Hand off'), icon: ICONS.handoff, run: () => void handoff() }]),
+      ...(agent ? [{ id: 'add', label: t('Add someone'), icon: ICONS.add, run: () => void go({ to: '/$section', params: { section: 'rooms' } }) }] : []),
+      ...(detachKey ? [{ id: 'window', label: t('Open in its own window'), icon: ICONS.window, run: () => { detach(detachKey); } }] : []),
+      ...(!agent && shells.length ? [{ id: 'terminal', label: t`Terminal (${shells.length})`, icon: ICONS.terminal, run: () => { setSideTab('terminal'); if (!sideOn) togglePane('side'); } }] : []),
+      ...(!agent && !run.inApp && !stopping && !FINISHED.includes(run.state) ? [{ id: 'close-run', label: t('Close run'), icon: ICONS.close, run: () => void stop() }] : []),
+    ] },
+    { title: t('Voice'), items: [
+      { id: 'read-aloud', label: t('Read aloud'), icon: ICONS.speaker, on: reads.on, run: reads.toggle },
+      { id: 'voice-mode', label: t('Voice mode'), icon: ICONS.phone, on: voiceMode.on, run: () => voiceMode.toggle() },
+      { id: 'voice-settings', label: t('Voice engine and language'), icon: ICONS.wave, run: () => openVoiceSettings() },
+    ] },
+  ];
+  const avatar = run.main ? <RexCore size="sm" agents={(snap.specialists || []).filter(item => item.kind !== 'main').length} /> : <Av name={title} agent={agent || null} size="sm" />;
+  const headEl = <ChatHead title={title} avatar={avatar} badge={doing ? badgeOf(doing) : ''} badgeText={doing ? nowText(doing) : ''} sub={sub} plan={planOf(headTask, book)} trail={trail}
+    working={stopping} onStop={() => void stop()} onProfile={run.main ? () => openProfile('main') : agent && !agent.remote ? () => openProfile(agent.id) : undefined} menu={menu}
+    extra={<>{run.inApp ? <span className="chip working">{t('In Claude app')}</span> : null}{!agent && !run.inApp ? <MoveToChat run={run} /> : null}<AppControl run={run} live={Boolean(live)} /></>} />;
   const ring = <ContextRing run={run} working={working} />;
   const banner = run.main ? <><SetupChecklist onAsk={text => void send(text, [])} onSettings={() => void go({ to: '/$section', params: { section: 'settings' } })} onAction={action => void go(action === 'new-room' ? { to: '/$section', params: { section: 'rooms' } } : { to: '/$section', params: { section: 'settings' } })} /><PhoneCard /></> : null;
   const typingName = provider(run.provider);
@@ -177,7 +187,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
 
   return (
     <PinChat.Provider value={pinChat}><AgentId.Provider value={agent?.id}>
-      <Stage {...head} banner={banner} feedRef={scroller} onScroll={onScroll}
+      <Stage title={title} float head={headEl} banner={banner} feedRef={scroller} onScroll={onScroll}
         composer={<Composer chatKey={run.id} placeholder={placeholder} working={live} commands={commands} onSend={(text, files) => send(text, files)} onStop={() => void stop()} options={options} run={run as OptionRun} ring={ring} />}
         side={agent ? <ClassicSide snap={snap} run={run} agent={run.main ? { ...agent, name: agent.name || t('Rex Agent'), main: true, status: { ...agent.status, label: agent.status?.label || stateLabel(run) } } : agent} events={events} shells={shells} close={() => togglePane('side')} /> : shells.length ? <Terminal entries={shells} onClose={() => togglePane('side')} /> : null}
         sideClass={agent ? 'info' : ''}
@@ -185,8 +195,8 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
         <div ref={content} className="feed-flow" aria-busy={loading}>
           <span className="md-in" onClick={event => { const open = (event.target as Element).closest<HTMLElement>('[data-open]'); if (!open) return; event.preventDefault(); const clone = snap.specialists?.find(item => item.id === open.dataset.id); if (open.dataset.open === 'specialist' && clone?.runId) void go({ to: '/chat/$runId', params: { runId: clone.runId } }); else nav.open?.(open.dataset.open || '', open.dataset.id || ''); }}><CloneStrip snap={snap} run={run} /></span>
           {events.length >= limit ? <div className="load-earlier"><button type="button" className="btn small quiet" onClick={() => setLimit(limit + 200)} disabled={messages.isFetching}>{messages.isFetching ? t('Loading…') : t('Load earlier messages')}</button></div> : null}
-          {loading ? <div className="empty"><h2>{head.title}</h2><p>{t('Loading the conversation…')}</p></div> : messages.isError && !events.length ? <ErrorView error={messages.error} reset={() => void messages.refetch()} />
-            : !rows.length && !waiting.length ? <div className="empty"><h2>{head.title}</h2><p>{t('Nothing recorded yet.')}</p></div> : null}
+          {loading ? <div className="empty"><h2>{title}</h2><p>{t('Loading the conversation…')}</p></div> : messages.isError && !events.length ? <ErrorView error={messages.error} reset={() => void messages.refetch()} />
+            : !rows.length && !waiting.length ? <div className="empty"><h2>{title}</h2><p>{t('Nothing recorded yet.')}</p></div> : null}
           {rows.map(row => <RowView key={row.key} row={row} agentName={typingName} live={live} provider={run.provider} onUnsend={rowUnsend} onShowEarlier={rowEarlier} onTerm={rowTerm} onSignIn={rowSignIn} />)}
           {hasEarlier && !rows.some(row => row.kind === 'item' && row.item.role === 'cleared') ? <div className="cleared"><span /><button type="button" className="btn small quiet" onClick={() => setShowEarlier(true)}>{t('Show earlier messages')}</button></div> : null}
           {waiting.map(item => {
@@ -206,37 +216,6 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
       <PinFloat chat={pinChat} />
       <Viewer />
     </AgentId.Provider></PinChat.Provider>
-  );
-}
-
-// The classic "..." in the chat head: lists the head buttons the window is too narrow to show.
-const HANDOFF_ICON = <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M9 14h6M12.5 11.5 15 14l-2.5 2.5" /></svg>;
-function HeadMore({ personal, side, onHandoff, onAdd }: { personal: boolean; side: boolean; onHandoff: () => void; onAdd: () => void }) {
-  const [open, setOpen] = useState<{ hand: boolean; add: boolean; app: HTMLElement | null; top: number; right: number } | null>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const sideOn = usePanes(state => state.side), toggleSide = usePanes(state => state.toggle);
-  const show = () => {
-    const hidden = (selector: string) => { const found = document.querySelector(`.head-actions ${selector}`); return Boolean(found) && getComputedStyle(found!).display === 'none'; };
-    const at = button.current!.getBoundingClientRect();
-    const app = document.querySelector<HTMLElement>('.head-actions [data-action="app-on"]');
-    setOpen({ hand: hidden('.head-handoff'), add: hidden('[data-action="chat-to-room"]'), app: app && getComputedStyle(app).display === 'none' ? app : null, top: Math.round(at.bottom + 6), right: Math.max(8, Math.round(innerWidth - at.right)) });
-  };
-  const narrow = typeof matchMedia === 'function' && matchMedia('(max-width:760px)').matches;
-  return (
-    <>
-      <button ref={button} type="button" className="icon-btn head-add head-more" data-personal={personal || undefined} onClick={show} aria-label={t('More')} title={t('More')}><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg></button>{' '}
-      {open ? createPortal(
-        <div className={`dialog-back m-more-sheet head-menu${narrow ? '' : ' head-menu-pop'}`} onClick={event => { if (event.target === event.currentTarget) setOpen(null); }}>
-          <div className="dialog m-sheet" role="dialog" aria-label={t('More')} ref={node => { if (node && !narrow) { node.style.top = `${open.top}px`; node.style.right = `${open.right}px`; } }}>
-            {open.hand ? <button type="button" className="m-sheet-item" onClick={() => { setOpen(null); onHandoff(); }}><span className="av sm icon">{HANDOFF_ICON}</span><span className="m-sheet-text"><span>{t('Hand off to a new chat')}</span><small>{t('The agent starts fresh and reads a summary of this chat.')}</small></span></button> : null}
-            {open.app ? <button type="button" className="m-sheet-item" onClick={() => { const app = open.app!; setOpen(null); app.click(); }}><span className="av sm icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2" /><path d="M8 21h8M12 18v3" /></svg></span><span>{t('Continue in Claude app')}</span></button> : null}
-            {open.add ? <button type="button" className="m-sheet-item" onClick={() => { setOpen(null); onAdd(); }}><span className="av sm icon"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M19 8v6M22 11h-6" /></svg></span><span className="m-sheet-text"><span>{t('Add agents')}</span><small>{t('Start a meeting with this agent and others.')}</small></span></button> : null}
-            {narrow && side && !sideOn ? <button type="button" className="m-sheet-item" data-action="chat-info" onClick={() => { setOpen(null); toggleSide('side'); }}><span className="av sm icon"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg></span><span>{t('Info')}</span></button> : null}
-            <button type="button" className="m-sheet-item" onClick={() => { setOpen(null); openVoiceSettings(); }}><span className="av sm icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" /></svg></span><span>{t('Voice engine and language')}</span></button>
-            <button type="button" className="btn m-sheet-close" onClick={() => setOpen(null)}>{t('Close')}</button>
-          </div>
-        </div>, document.body) : null}
-    </>
   );
 }
 
