@@ -13,7 +13,7 @@ test('the agent profile opens as a popup over the current screen from a chat hea
   assert.match(page, /onMouseDown=\{event => \{ if \(event\.target === event\.currentTarget\) close\(\); \}\}/, 'a click outside closes it');
   assert.match(page, /close\(\); open\('specialist', agent\.id\)/, 'Open the full profile still opens the page');
   assert.match(page, /<Stage title=\{agent\.name\}[^\n]*<AgentProfile agent=\{agent\} snap=\{snap\} \/>/, 'the full page and the popup draw the same profile');
-  assert.match(read('ui/src/components/chat/page.tsx'), /onTitle: run\.main \? \(\) => openProfile\('main'\)/, 'chat header name');
+  assert.match(read('ui/src/components/chat/page.tsx'), /onProfile=\{run\.main \? \(\) => openProfile\('main'\)/, 'chat header name');
   assert.match(read('ui/src/classic/stage.tsx'), /className="head-name" onClick=\{onTitle\}/);
   assert.match(read('ui/src/components/rooms/side.tsx'), /openProfile\(person\.id\)/, 'room member');
   assert.match(read('ui/src/components/rooms/room.tsx'), /openProfile\(message\.from\.id\)/, 'room message avatar');

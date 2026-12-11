@@ -15,8 +15,9 @@ export function useFollowEnd(scroller: RefObject<HTMLDivElement | null>, ready: 
     pin(box, stick.current);
     const follow = () => { if (stick.current) jump(box); };
     follow();
-    // The feed grows (new rows, pictures loading) or the box shrinks (keyboard, a sheet): stay at the end either way.
-    const watch = new ResizeObserver(follow); watch.observe(inner); watch.observe(box);
+    // The feed grows (new rows, pictures loading), the box shrinks (keyboard, a sheet), or the floating message box gets taller and
+    // pads the feed's bottom (a border-box size, so padding counts): stay at the end every time.
+    const watch = new ResizeObserver(follow); watch.observe(inner, { box: 'border-box' }); watch.observe(box);
     const touch = () => { touched.current = performance.now(); };
     const key = (event: KeyboardEvent) => { if (KEYS.has(event.key)) touch(); };
     const down = (event: PointerEvent) => { if (event.target === box) { held.current = true; touch(); } };

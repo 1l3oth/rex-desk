@@ -34,7 +34,7 @@ test('the start fresh hint is one quiet line that covers nothing, and nothing st
         const style = element => { const css = getComputedStyle(element); return { border: css.borderTopWidth, background: css.backgroundColor }; };
         return { box: Math.round(document.getElementById('draft').getBoundingClientRect().top), feed: Math.round(feed.getBoundingClientRect().height), below: Math.round(feed.scrollHeight - feed.scrollTop - feed.clientHeight),
           sideways: document.documentElement.scrollWidth - innerWidth,
-          hint: hint && { height: Math.round(hint.getBoundingClientRect().height), coversChat: hint.getBoundingClientRect().top < feed.getBoundingClientRect().bottom - 1, icons: hint.querySelectorAll('svg,img').length,
+          hint: hint && { height: Math.round(hint.getBoundingClientRect().height), coversChat: hint.getBoundingClientRect().top < Math.min(feed.getBoundingClientRect().bottom, document.querySelector('#feed-inner > :last-child')?.getBoundingClientRect().bottom ?? Infinity) - 1, icons: hint.querySelectorAll('svg,img').length,
             parts: [hint, ...hint.querySelectorAll('button')].map(style), outside: [...hint.querySelectorAll('button,.hh-text')].some(item => { const r = item.getBoundingClientRect(); return r.right > innerWidth || r.left < 0; }) } };
       });
       const without = await look();
