@@ -52,6 +52,8 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;op
 .tour-card{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}
 .nt-pane{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}
 .agp-pop-sheet{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}
+/* The chat popups (settings chip, context detail, the head menu) take the skin like every other menu: its solid color, line, ink and font. */
+html :is(.set-pop,.ctx-panel,.ch-menu){background:var(--solid)!important;color:var(--ink);border-color:var(--line);font-family:inherit;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 /* On a phone, Settings fills the screen over a blurred backdrop: solid too, over every skin, for the same WebKit reason. */
 @media (max-width:760px){.settings-pop{background:var(--solid)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
 .dialog-back{background:rgba(6,9,16,.38);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
@@ -401,7 +403,7 @@ html,body{height:100%;overflow:hidden}
 @media (max-width:760px){.head-actions .head-add{width:38px;height:38px;border-radius:50%}.head-actions .head-add svg{width:19px;height:19px}}
 .welcome .rex-core.xl{width:96px;height:96px}
 
-.win-slot{position:relative;flex:0 1 380px;min-width:0;align-self:stretch;display:flex;align-items:center;justify-content:center}
+.win-slot{position:absolute;left:0;right:0;margin:0 auto;top:0;bottom:0;width:min(380px,calc(100% - 560px));min-width:0;display:flex;align-items:center;justify-content:center}
 .win-slot>.island-dock{position:absolute;top:0;left:50%;max-width:100%}.win-slot>.island-dock:has(> .island.open){max-width:none}.win-slot .island:not(.open){max-width:100%}
 .win-slot>#sync-note{position:static;max-width:100%;height:24px;padding:0 10px;box-shadow:none;overflow:hidden;white-space:nowrap}.win-slot:has(.island:not([hidden]))>#sync-note{display:none}
 .cp kbd{padding:0 5px;border:1px solid var(--line);border-radius:5px;font:10.5px/16px var(--mono);color:var(--muted);background:color-mix(in srgb,var(--ink) 4%,transparent)}

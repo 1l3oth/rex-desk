@@ -30,7 +30,7 @@ html[data-skin=crayon][data-theme=dark]{--canvas:#1d2b25;--ink:#f3efe4;--muted:#
 html[data-skin=crayon] body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.5;
   background:repeating-linear-gradient(0deg,rgba(120,90,50,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(90deg,rgba(120,90,50,.025) 0 1px,transparent 1px 5px)}
 html[data-skin=crayon][data-theme=dark] body::after{background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 4px)}
-html[data-skin=crayon] :is(.rail,.stage-main,.stage>.side,.dialog,.settings-pop,.kg-card,.kl-side,.kl-panel){border:2px solid var(--line);border-radius:22px 9px 24px 8px / 9px 24px 8px 22px;box-shadow:3px 4px 0 color-mix(in srgb,var(--ink) 12%,transparent)}
+html[data-skin=crayon] :is(.rail,.stage-main,.stage>.side,.dialog,.settings-pop,.set-pop,.ctx-panel,.ch-menu,.kg-card,.kl-side,.kl-panel){border:2px solid var(--line);border-radius:22px 9px 24px 8px / 9px 24px 8px 22px;box-shadow:3px 4px 0 color-mix(in srgb,var(--ink) 12%,transparent)}
 html[data-skin=crayon] :is(.btn,.msg.mine .bubble,.composer textarea,.place.active,.item.active){border-radius:14px 6px 15px 5px / 6px 15px 5px 14px}
 html[data-skin=crayon] .btn{border-width:2px}
 html[data-skin=crayon] .btn.primary{box-shadow:2px 3px 0 color-mix(in srgb,var(--ink) 25%,transparent)}
@@ -66,7 +66,7 @@ html[data-skin=crayon][data-theme=dark] .stage-head h1{background:linear-gradien
 :is(.rail,.stage-main,.stage>.side){position:relative}
 
 html[data-skin=cyberpunk]{--sans:"Bahnschrift","DIN Alternate","Roboto Condensed","Segoe UI",sans-serif;--cut:14px}
-html[data-skin=cyberpunk] :is(.rail,.stage-main,.stage>.side,.dialog,.settings-pop,.kg-card,.nt-pane,.menu){border-radius:0;clip-path:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut))}
+html[data-skin=cyberpunk] :is(.rail,.stage-main,.stage>.side,.dialog,.settings-pop,.set-pop,.ctx-panel,.ch-menu,.kg-card,.nt-pane,.menu){border-radius:0;clip-path:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut))}
 html[data-skin=cyberpunk] :is(.btn,.place,.item,.msg.mine .bubble,.kg-switch,.win-btn){border-radius:0;clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px)}
 /* The composer box must NOT clip itself: the slash/@/# menu opens above it and clip-path would cut it off.
    The cut-corner look sits on a ::before fill behind the content instead. */
@@ -110,7 +110,7 @@ html[data-skin=gojo] .skin-fx::after{content:"";position:absolute;left:50%;top:4
 
 html[data-skin=crayon]{--sans:"Ink Free","Segoe Print","Bradley Hand","Chalkboard SE","Comic Sans MS",cursive}
 html[data-skin=crayon] body{font-size:15px}
-html[data-skin=crayon] :is(.rail,.stage-main,.stage>.side,.dialog,.settings-pop,.kg-card,.kl-side,.kl-panel){border-color:transparent!important;box-shadow:none!important}
+html[data-skin=crayon] :is(.rail,.stage-main,.stage>.side,.dialog,.settings-pop,.set-pop,.ctx-panel,.ch-menu,.kg-card,.kl-side,.kl-panel){border-color:transparent!important;box-shadow:none!important}
 html[data-skin=crayon] :is(.rail,.stage-main,.stage>.side)::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:4;border:2.5px solid color-mix(in srgb,var(--ink) 70%,transparent);border-radius:20px 10px 22px 8px / 10px 22px 8px 20px;filter:url(#crayon-rough)}
 html[data-skin=crayon] .btn{border:2px solid color-mix(in srgb,var(--ink) 55%,transparent)}
 html[data-skin=crayon] .btn.primary{border-color:transparent}

@@ -47,7 +47,7 @@ test('the island hangs from the top edge like a notch, floats only on a phone, a
   assert.doesNotMatch(bar + glass, /win-search/, 'no search box in the window bar; search is an icon in the sidebar');
   assert.match(bar, /if \(box && dock\) box\.append\(dock\);/, 'the pill moves into the slot');
   assert.match(island, /\(document\.querySelector\('\.win-slot'\) \|\| document\.body\)\.append\(dock\)/, 'or starts there when the bar came first');
-  assert.match(glass, /\.win-slot\{position:relative;flex:0 1 380px;min-width:0;/, 'a fixed spot that only shrinks when the window is narrow, so nothing jumps');
+  assert.match(glass, /\.win-slot\{position:absolute;left:0;right:0;margin:0 auto;top:0;bottom:0;width:min\(380px,calc\(100% - 560px\)\);min-width:0;/, 'a fixed spot in the middle of the window that only shrinks when the window is narrow, so nothing jumps');
   assert.match(glass, /\.win-slot>\.island-dock\{position:absolute;top:0;left:50%;max-width:100%\}/, 'the pill stays inside its slot');
   assert.match(glass, /\.win-slot:has\(\.island:not\(\[hidden\]\)\)>#sync-note\{display:none\}/, 'the cloud note gives way to the pill');
   assert.match(bar, /\{winBarKind\(\) \? null : <SyncNote \/>\}/, 'with a window bar the cloud note shows only in the slot');
