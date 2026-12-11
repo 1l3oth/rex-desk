@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 // The classic page files are gone: their code lives in the React app now. A test that read a classic file reads where that code went.
 const dir = folder => readdirSync(new URL(`../${folder}/`, import.meta.url)).filter(name => /\.tsx?$/.test(name)).map(name => `${folder}/${name}`);
 const MOVED = {
-  'chat.js': () => [...dir('ui/src/classic'), 'ui/src/components/chat/page.tsx', 'ui/src/components/chat/items.tsx', 'ui/src/main.tsx', 'ui/src/routes/__root.tsx'],
+  'chat.js': () => [...dir('ui/src/classic'), 'ui/src/components/chat/page.tsx', 'ui/src/components/chat/head.tsx', 'ui/src/components/chat/items.tsx', 'ui/src/main.tsx', 'ui/src/routes/__root.tsx'],
   'chat.html': ['ui/index.html'],
   'chat-island.js': ['ui/src/classic/island.tsx'],
   'chat-glass.js': ['ui/src/routes/__root.tsx', 'ui/src/classic/skins.ts'],

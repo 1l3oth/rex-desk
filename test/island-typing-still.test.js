@@ -56,7 +56,7 @@ test('typing on a phone while the island changes step and activity keeps focus, 
     // The page finishes its first loads before watching starts, so only what the island does is counted.
     await settled(page, { quiet: 1500 });
     await page.evaluate(() => {
-      const outside = node => !(node.nodeType === 1 ? node : node.parentElement)?.closest('.island-dock');
+      const outside = node => !(node.nodeType === 1 ? node : node.parentElement)?.closest('.island-dock, .ch-badge, .ch-prog');
       window.__draft = document.getElementById('draft'); window.__pill = document.querySelector('#island .isl-prog-pill');
       window.__avatar = window.__pill.querySelector('.av'); window.__blur = 0; window.__replaced = []; window.__rootStyle = 0;
       new MutationObserver(list => {

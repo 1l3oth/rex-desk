@@ -98,7 +98,7 @@ test('Clear conversation asks in a small dialog, Escape cancels, and clearing le
       page.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/api/runs/run-a1/fresh')) fresh.push(1); });
       await page.goto(`http://127.0.0.1:${app.server.address().port}/#/chat/run-a1`);
       await page.waitForFunction(() => /Answer 6\.|Show earlier messages/.test(document.querySelector('#feed-inner')?.textContent || ''), null, { timeout: 30000 });
-      if (width < 700) { await page.getByRole('button', { name: 'More' }).click(); await page.locator('.m-sheet [data-action="chat-info"]').click(); }
+      if (width < 700) { await page.locator('.chat-head [data-pane="side"]').click(); }
       await page.locator('#side.on').waitFor({ state: 'visible', timeout: 10000 });
       const ask = async () => { await page.fill('#draft', '/clear'); await page.press('#draft', 'Enter'); await page.waitForSelector('.confirm-back .dialog.confirm', { timeout: 10000 }); };
       await ask();

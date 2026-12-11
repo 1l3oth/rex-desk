@@ -3220,5 +3220,15 @@
  "Write your answer…": "សរសេរចម្លើយរបស់អ្នក…",
  "Open profile": "បើកប្រវត្តិរូប",
  "Move to group": "ផ្លាស់ទៅក្រុម",
- "Account id": "លេខសម្គាល់គណនី"
+ "Account id": "លេខសម្គាល់គណនី",
+ "Team (optional)": "ក្រុម (មិនចាំបាច់)",
+ "Editing files": "កំពុងកែឯកសារ",
+ "Reading and searching": "កំពុងអាន និងស្វែងរក",
+ "Running tests": "កំពុងដំណើរការតេស្ត",
+ "Step {0} of {1}{2}": "ជំហាន {0} ក្នុងចំណោម {1}{2}",
+ "Last steps": "ជំហានចុងក្រោយ",
+ "Add someone": "បន្ថែមនរណាម្នាក់",
+ "Read aloud": "អានឮៗ",
+ "Stop every agent working in this meeting": "បញ្ឈប់ភ្នាក់ងារទាំងអស់ដែលកំពុងធ្វើការក្នុងកិច្ចប្រជុំនេះ",
+ "{0} agents are replying…": "ភ្នាក់ងារ {0} កំពុងឆ្លើយតប…"
 }
