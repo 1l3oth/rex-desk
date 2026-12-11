@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
+import { chipOptions } from './helpers.js';
 
 test('the message box chip shows and changes the AI, model, effort and permission, and the ring shows how full the context is', async () => {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-chip-'));
@@ -29,6 +30,7 @@ test('the message box chip shows and changes the AI, model, effort and permissio
 
     assert.equal(await page.locator('#draft').getAttribute('placeholder'), 'Message, / for commands, hold Space to talk');
     assert.equal(await page.locator('.composer [data-pick="opt-model"]').count(), 0, 'the old pickers are gone from the foot');
+    assert.deepEqual(await page.locator('.composer').evaluate(node => [getComputedStyle(node).backgroundColor, getComputedStyle(node).borderTopWidth]), ['rgba(0, 0, 0, 0)', '0px'], 'nothing is drawn behind the floating box');
     assert.equal(await chip.locator('.chip-model').innerText(), 'Opus 5.5');
     assert.equal(await chip.locator('.chip-bars i').count(), 5, 'one bar per effort level');
     assert.equal(await chip.locator('.chip-bars i.on').count(), 2, 'medium fills two bars');
@@ -44,7 +46,7 @@ test('the message box chip shows and changes the AI, model, effort and permissio
 
     await chip.click();
     const pop = page.locator('.set-pop');
-    assert.deepEqual(await pop.locator('.set-prov').evaluateAll(nodes => nodes.map(node => node.dataset.provider)), ['claude', 'codex', 'gemini', 'openrouter', 'local']);
+    assert.deepEqual(await chipOptions(page, 'opt-provider'), ['Claude Code', 'Codex', 'Gemini', 'OpenRouter', 'Local AI'], 'every AI is in the dropdown');
     await pop.locator('[data-effort="low"]').click();
     assert.equal(await chip.locator('.chip-bars i.on').count(), 1, 'low fills one bar');
     await pop.locator('[data-pick="opt-mode"] .pick2-btn').click();

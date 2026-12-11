@@ -6,12 +6,12 @@ import { FloatPop } from './float-pop';
 import { EFFORT_HINT, EFFORT_LABEL, LOCAL, MODE_HINT, aiName, effortsOf, sentProvider, useChatPicks, type ChatOptions, type OptionRun } from './options';
 import '../../styles/composer-float.css';
 
-const PROVIDERS = [
-  { id: 'claude', mark: 'C', label: t('Claude Code'), hint: t('Your Claude plan') },
-  { id: 'codex', mark: 'X', label: t('Codex'), hint: t('Your ChatGPT plan') },
-  { id: 'gemini', mark: 'G', label: t('Gemini'), hint: t('Your Google account, through Antigravity') },
-  { id: 'openrouter', mark: 'O', label: t('OpenRouter'), hint: t('Your OpenRouter key, any model it offers') },
-  { id: LOCAL, mark: 'L', label: t('Local AI'), hint: t('A model on this computer: free and private, no account needed') },
+const PROVIDERS: PickItem[] = [
+  { value: 'claude', label: t('Claude Code'), hint: t('Your Claude plan') },
+  { value: 'codex', label: t('Codex'), hint: t('Your ChatGPT plan') },
+  { value: 'gemini', label: t('Gemini'), hint: t('Your Google account, through Antigravity') },
+  { value: 'openrouter', label: t('OpenRouter'), hint: t('Your OpenRouter key, any model it offers') },
+  { value: LOCAL, label: t('Local AI'), hint: t('A model on this computer: free and private, no account needed') },
 ];
 const SAFE = ['auto', 'acceptEdits'];
 const SHIELD = (mode: string) => (
@@ -73,13 +73,7 @@ export function SettingsChip({ chatKey, run, options, disabled = false }: { chat
         <FloatPop ref={panel} anchor={chip} className="set-pop" role="dialog" label={t('Agent settings')}>
           <div className="set-row">
             <div className="set-label">{t('AI')}</div>
-            <div className="set-provs" role="radiogroup" aria-label={t('AI')}>
-              {PROVIDERS.map(item => (
-                <button key={item.id} type="button" role="radio" aria-checked={provider === item.id} className={`set-prov ${provider === item.id ? 'on' : ''}`} data-provider={item.id} title={item.hint} onClick={() => changeProvider(item.id)}>
-                  <span className="set-dot" aria-hidden="true">{item.mark}</span><span className="set-prov-name">{item.label}</span><small>{item.hint}</small>
-                </button>
-              ))}
-            </div>
+            <Picker id="opt-provider" field={false} label={t('AI')} value={provider} items={PROVIDERS} onChange={changeProvider} />
             {ask ? (
               <div className="opt-switch set-switch" role="alertdialog" aria-label={t('Switch')}>
                 <span className="opt-switch-text">{t`Switch ${run?.title || t('This chat')} to ${aiName(ask)}?
