@@ -15,6 +15,7 @@ import type { Agent, Run, Snapshot } from '../../lib/types';
 import { useUi } from '../../lib/ui-store';
 import { ErrorView } from '../views';
 import { Composer, type Command } from './composer';
+import { ContextRing } from './context-ring';
 import { DecisionCard } from './decision';
 import { AgentId, Bubble, PinChat, RowView, toRows } from './items';
 import { useChatOptions, type OptionRun } from './options';
@@ -145,9 +146,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
   const { onScroll, toEnd } = useFollowEnd(scroller, !loading, setAtEnd, true);
 
   const where = agent?.device || t('the other computer');
-  // As the classic: the box names the AI (Claude Code, Codex...), not the agent.
-  const aiName = String((run as { model?: string }).model || '').startsWith('local:') ? t('Local AI') : provider(run.provider);
-  const placeholder = working ? t`Message ${aiName}…` : t`Message ${aiName}. It picks up where it left off…`;
+  const placeholder = t('Message, / for commands, hold Space to talk');
   const headTask = useMemo(() => taskOf((snap.tasks || []) as HeadTask[], agent?.id || '', String((run as { taskId?: string }).taskId || '')), [snap.tasks, agent?.id, run]);
   const book = useQuery({ queryKey: ['playbook', headTask?.projectSlug || '', headTask?.playbook || 'task'], queryFn: () => api<Playbook>(`/playbook?project=${encodeURIComponent(headTask?.projectSlug || '')}&kind=${encodeURIComponent(headTask?.playbook || 'task')}`).catch(() => null), enabled: Boolean(headTask), staleTime: 30_000 }).data;
   const activity = (run as { activity?: { verb?: string; tool?: string } }).activity;
@@ -219,15 +218,6 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
   );
 }
 
-// The classic context ring beside the pickers: how full the agent's memory of this chat is.
-function ContextRing({ run, working }: { run: Run; working: boolean }) {
-  const used = Number((run as { contextUsed?: number }).contextUsed || 0), size = Number((run as { contextWindow?: number }).contextWindow || 200000), share = Math.min(1, used / size), round = 2 * Math.PI * 7;
-  const kilo = (value: number) => value >= 1000000 ? `${(value / 1000000).toFixed(1)}M` : value >= 1000 ? `${Math.round(value / 1000)}k` : String(value);
-  const title = used ? t`Context: ${kilo(used)} of ${kilo(size)} (${Math.round(share * 100)}%). Click for details.${share > 0.7 ? ' Getting full: /clear starts fresh with a summary.' : ''}` : t('Context: empty. It fills as you talk. Click for details.');
-  // Click for details (public/chat-composer.js contextDetailHtml): the window, the last reply and the whole chat.
-  const [open, setOpen] = useState(false), panel = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (!open) return; const away = (event: PointerEvent) => { if (!panel.current?.contains(event.target as Node) && !(event.target as Element).closest?.('.ring.ctx')) setOpen(false); }; document.addEventListener('pointerdown', away); return () => document.removeEventListener('pointerdown', away); }, [open]);
-  return <><button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={`ring ctx ${share > 0.85 ? 'full' : share > 0.6 ? 'mid' : ''} ${working ? 'busy' : ''}`} title={title} aria-label={title}><svg viewBox="0 0 18 18" width="18" height="18"><circle cx="9" cy="9" r="7" className="ring-bg" /><circle cx="9" cy="9" r="7" className="ring-fill" strokeDasharray={`${(share * round).toFixed(2)} ${round.toFixed(2)}`} transform="rotate(-90 9 9)" /></svg>{used ? <span className="ring-pct">{kilo(used)}</span> : null}</button>{open ? <div className="ctx-panel" id="ctx-panel" ref={panel}><ContextDetail run={run} /></div> : null}</>;
 }
 
 // No main chat yet: say what Rex Agent does and let the first message start it.
@@ -250,7 +240,7 @@ function Welcome({ snap }: { snap: Snapshot }) {
   ];
   return (
     <>
-      <Stage title={t('Rex')} meta={t('Rex Agent')} start composer={<span className="md-in"><Composer chatKey="main" placeholder={t('Message Rex…')} working={false} commands={commands} onSend={start} onStop={() => {}} options={options} /></span>}>
+      <Stage title={t('Rex')} meta={t('Rex Agent')} start composer={<span className="md-in"><Composer chatKey="main" placeholder={t('Message, / for commands, hold Space to talk')} working={false} commands={commands} onSend={start} onStop={() => {}} options={options} /></span>}>
         <div className="welcome"><RexCore size="xl" agents={(snap.specialists || []).filter(agent => agent.kind !== 'main').length} /><h2>{t('Hi, I am Rex')}</h2><p>{t('Tell me what you work on and I set everything up for you. Pick a start, or just type.')}</p>
           <div className="starters">{STARTERS.map(item => <Starter key={item.label} item={item} go={text => void start(text, [])} />)}</div></div>
       </Stage>
@@ -269,34 +259,6 @@ function Gone() {
   );
 }
 
-function ContextDetail({ run }: { run: Run }) {
-  const r = run as Run & { contextUsed?: number; contextWindow?: number; lastTokens?: Record<string, number>; tokensTotal?: Record<string, number> };
-  const kilo = (value: number) => value >= 1e9 ? `${(value / 1e9).toFixed(2)}B` : value >= 1e6 ? `${(value / 1e6).toFixed(2)}M` : value >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(Math.round(value || 0));
-  const used = Number(r.contextUsed || 0), size = Number(r.contextWindow || 200000), share = size ? Math.min(1, used / size) : 0;
-  const last = r.lastTokens || {}, total = r.tokensTotal || {};
-  const row = (label: string, value: string) => <div className="ctxd-row" key={label}><span>{label}</span><b>{value}</b></div>;
-  return (
-    <div className="ctxd">
-      <div className="ctxd-head"><strong>{t('Context in this chat')}</strong><span className="muted">{kilo(used)} / {kilo(size)} · {Math.round(share * 100)}%</span></div>
-      <div className="ctxd-bar"><i style={{ width: `${Math.round(share * 100)}%` }} className={share > 0.85 ? 'full' : share > 0.6 ? 'mid' : ''} /></div>
-      {share > 0.7 ? <p className="ctxd-warn">{t('Getting full. Type /clear to start fresh with a short summary.')}</p> : null}
-      <div className="ctxd-sec">{t('Right now in the window')}</div>
-      {row(t("In the agent's mind"), kilo(used))}
-      {row(t('Room left'), kilo(Math.max(0, size - used)))}
-      <div className="ctxd-sec">{t('Last reply')}</div>
-      {row(t('Fresh input (billed)'), kilo(last.input || 0))}
-      {row(t('Reused from cache (cheap)'), kilo(last.cacheRead || 0))}
-      {row(t('Written to cache'), kilo(last.cacheWrite || 0))}
-      {row(t("The agent's output"), kilo(last.output || 0))}
-      {last.steps ? row(t('Tool steps'), String(last.steps)) : null}
-      <div className="ctxd-sec">{t('This whole chat')}</div>
-      {row(t('Total input'), kilo(total.input || 0))}
-      {row(t('Total from cache'), kilo(total.cacheRead || 0))}
-      {row(t('Total output'), kilo(total.output || 0))}
-      <p className="ctxd-foot muted">{t('A per-part split (system, tools, messages) is not shown: the AI engine reports only these totals.')}</p>
-    </div>
-  );
-}
 
 // The first start of the main chat (public/chat.js welcomeStage): Rex and three ways to begin. The messages stay in English: they are prompts for the agent.
 const STARTERS = [

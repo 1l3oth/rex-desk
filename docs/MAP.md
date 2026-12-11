@@ -14,7 +14,7 @@ Find the job in the first table, open that file, and search for the name given. 
 | Playbook steps or their default text | `src/memory.js` `PLAYBOOK_TRACKS`; moves in `src/coordinator.js` `applyStepSignal` |
 | Task fields, numbers, or lane order | `src/local-tasks.js`; checks in `src/task-order.js` `orderPlan` |
 | Clone limits, folders, or merge back | `src/shadow-clone.js` `ShadowClones` |
-| The message box | `ui/src/components/chat/composer.tsx` (drafts are kept per chat in the tab's session storage) |
+| The message box | `ui/src/components/chat/composer.tsx` (drafts are kept per chat in the tab's session storage); its settings chip (AI, model, effort, permission) is `ui/src/components/chat/settings-chip.tsx`, its context ring `ui/src/components/chat/context-ring.tsx` |
 | Live updates in open pages | `src/server.js` `notify` sends `change` on `/api/events` (with the chat's `runId` for a new message); `ui/src/lib/query.ts` `listenForChanges` refetches |
 | Which chat opens on start or reload, and its scroll place | `ui/src/lib/last-chat.ts`; read in `ui/src/routes/index.tsx` and `ui/src/lib/follow-end.ts` |
 | AI accounts showing at once, then checked | `ui/src/classic/tour-ai.tsx` `seedTourAi`, `loadTourAi`; the accounts window in `ui/src/components/accounts.tsx` |
@@ -226,6 +226,8 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/lib/markdown.ts`: message text
 - `ui/src/components/chat/activity.tsx`: agent steps, file changes and the terminal
 - `ui/src/components/chat/copy.tsx`: copy button under a reply
+- `ui/src/components/chat/float-pop.tsx`: popups over the message box (settings, context), drawn on the page body; a bottom sheet on a phone
+- `ui/src/styles/composer-float.css`: the glass message box, its chip, ring and popups
 - `ui/src/components/files/shared.tsx`: media, files, and links of a chat
 - `ui/src/components/chat/pins.tsx`: pins
 - `ui/src/components/chat/sidebits.tsx`: side tabs, Team tab, sub-agent cards, finished report line, grey loading rows

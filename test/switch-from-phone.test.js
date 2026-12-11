@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
+import { chipPick, closeChip } from './helpers.js';
 
 test('a model, effort and mode switched on the phone through the relay reach the agent, and a later change shows on the phone', async () => {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-switch-phone-'));
@@ -26,11 +27,12 @@ test('a model, effort and mode switched on the phone through the relay reach the
     const page = await context.newPage();
     const relayed = []; page.on('request', request => { if (/\/api\/runs\/[^/]+\/(resume|say)$/.test(request.url())) relayed.push(request.headers()['x-rex-relay'] === desk.phoneRelay.secret); });
     const value = id => page.locator(`#${id}`).inputValue();
-    const choose = async (pick, text) => { for (let tries = 0; ; tries++) { await page.locator(`.composer [data-pick="${pick}"] .pick2-btn`).click(); const item = page.locator('.pop .pop-item', { hasText: text }).first(); try { await item.waitFor({ timeout: 5000 }); await item.click(); return; } catch (error) { if (tries >= 2) throw error; } } };
+    const choose = (pick, text) => chipPick(page, pick, text);
     await page.goto(`${base}/#/run/${runId}`); await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
     await page.waitForSelector('#opt-model', { state: 'attached', timeout: 20000 });
 
     await choose('opt-model', 'Haiku 5.5'); await choose('opt-effort', 'Low'); await choose('opt-mode', 'Plan');
+    await closeChip(page);
     await page.locator('#draft').fill('Switch on the phone');
     await page.locator('[data-action="send"]').click();
     for (let i = 0; i < 200 && !turns.some(turn => /Switch on the phone/.test(turn.prompt)); i++) await page.waitForTimeout(50);

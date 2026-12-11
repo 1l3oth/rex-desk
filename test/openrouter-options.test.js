@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import { openrouterModels, openrouterEfforts } from '../src/openrouter.js';
 import { modesFor, defaultModeFor } from '../src/choices.js';
 import { createApp } from '../src/server.js';
+import { chipOptions, chipPick } from './helpers.js';
 
 const LISTED = [
   { id: 'anthropic/claude-sonnet-5', name: 'Anthropic: Claude Sonnet 5', created: 3, pricing: { prompt: '0.000003', completion: '0.000015' }, supported_parameters: ['tools', 'reasoning'] },
@@ -46,15 +47,7 @@ test('switching the OpenRouter model, effort and mode under the message box is w
     const base = `http://127.0.0.1:${app.server.address().port}`;
     const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, bypassCSP: true, serviceWorkers: 'block' })).newPage();
     const errors = []; page.on('pageerror', error => errors.push(error.message));
-    const pick = async (id, text) => {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        await page.locator(`.composer [data-pick="${id}"] .pick2-btn`).click();
-        const item = page.locator('.pop .pop-item', { hasText: text }).first();
-        if (await item.isVisible().catch(() => false)) { await item.click(); break; }
-        await page.waitForTimeout(300);
-      }
-      await page.waitForFunction(([field, want]) => document.getElementById(field)?.closest('[data-pick]')?.textContent.includes(want), [id, text], { timeout: 15000 });
-    };
+    const pick = (id, text) => chipPick(page, id, text);
     const send = async (text, count) => {
       await page.locator('#draft').fill(text); await page.locator('[data-action="send"]').click();
       for (let i = 0; i < 100 && turns.length < count; i++) await page.waitForTimeout(100);
@@ -63,25 +56,21 @@ test('switching the OpenRouter model, effort and mode under the message box is w
     };
     await page.goto(`${base}/#/run/or-chat`); await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
     await page.waitForSelector('#opt-mode', { state: 'attached', timeout: 45000 });
-    await page.locator('.composer [data-pick="opt-mode"] .pick2-btn').click();
-    const menu = await page.locator('.pop').innerText();
+    const menu = (await chipOptions(page, 'opt-mode')).join(' ');
     assert.match(menu, /Full access[\s\S]*Ask first[\s\S]*Accept edits[\s\S]*Plan/);
     assert.doesNotMatch(menu, /Dangerous|\bAuto\b/, 'no Claude-only names and no Auto on OpenRouter');
     if (shots) await page.screenshot({ path: path.join(shots, 'openrouter-mode-menu.png') });
-    await page.keyboard.press('Escape');
 
     await pick('opt-model', 'Devstral');
-    await page.waitForFunction(() => !document.querySelector('.composer [data-pick="opt-effort"] .pick2-btn'), null, { timeout: 5000 });
+    await page.waitForFunction(() => !document.querySelector('.set-pop [data-effort]'), null, { timeout: 5000 });
     await pick('opt-mode', 'Plan');
     const one = await send('First', 1);
     assert.deepEqual([one?.model, one?.effort, one?.permissionMode], ['mistral/devstral-free', undefined, 'plan']);
 
     await pick('opt-model', 'GPT-6 Mini');
-    await page.locator('.composer [data-pick="opt-effort"] .pick2-btn').click();
-    const levels = await page.locator('.pop').innerText();
+    const levels = (await chipOptions(page, 'opt-effort')).join(' ');
     assert.doesNotMatch(levels, /Extra high|\bMax\b/);
     if (shots) await page.screenshot({ path: path.join(shots, 'openrouter-effort-menu.png') });
-    await page.keyboard.press('Escape');
     await pick('opt-effort', 'High');
     await pick('opt-mode', 'Full access');
     const two = await send('Second', 2);

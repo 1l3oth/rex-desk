@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
+import { chipHas, chipOptions, chipPick } from './helpers.js';
 
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 
@@ -23,8 +24,8 @@ test('Gemini and Local AI pickers show their own options and send the ones picke
     const sent = [];
     await page.route('**/api/runs/*/resume', route => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
     const open = async id => { await page.goto(`${base}/#/run/${id}`); await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' }); await page.waitForSelector('#opt-provider', { state: 'attached', timeout: 15000 }); };
-    const menu = async id => { await page.locator(`.composer [data-pick="${id}"] .pick2-btn`).click(); await page.waitForSelector('.pop .pop-item'); return page.locator('.pop .pop-item').allInnerTexts(); };
-    const choose = async (id, text) => { await menu(id); await page.locator('.pop .pop-item', { hasText: text }).first().click(); };
+    const menu = id => chipOptions(page, id);
+    const choose = (id, text) => chipPick(page, id, text);
     const send = async text => { const count = sent.length; await page.locator('#draft').fill(text); await page.locator('[data-action="send"]').click(); for (let i = 0; i < 50 && sent.length === count; i++) await page.waitForTimeout(100); return sent.at(-1); };
 
     await open('chat-g');
@@ -32,29 +33,27 @@ test('Gemini and Local AI pickers show their own options and send the ones picke
     for (const label of ['Skip permissions', 'Default', 'Accept edits', 'Auto', 'Plan']) assert.match(modes, new RegExp(label), `Gemini mode ${label}`);
     assert.doesNotMatch(modes, /Dangerous|Ask first|Manual/, 'no Claude Code names');
     await page.screenshot({ path: path.join(shots, 'gemini-mode-menu.png') });
-    await page.keyboard.press('Escape');
     const efforts = (await menu('opt-effort')).join('\n');
     assert.match(efforts, /Extra high/); assert.doesNotMatch(efforts, /\bMax\b/, 'agy has no Max');
     await page.screenshot({ path: path.join(shots, 'gemini-effort-menu.png') });
-    await page.keyboard.press('Escape');
     await choose('opt-model', 'Gemini 3.8 Flash'); await choose('opt-effort', 'Extra high'); await choose('opt-mode', 'Plan');
     const gemini = await send('Plan it');
     assert.deepEqual([gemini?.provider, gemini?.model, gemini?.effort, gemini?.permissionMode], ['gemini', 'gemini-3.8-flash', 'xhigh', 'plan']);
 
     await open('chat-l');
     assert.equal(await page.locator('#opt-provider').inputValue(), 'local');
-    assert.equal(await page.locator('.composer [data-pick="opt-effort"] .pick2-btn').count(), 0, 'no effort picker for a local model');
-    assert.equal(await page.locator('.composer [data-pick="opt-mode"] .pick2-btn').count(), 0, 'no mode picker for a local model');
+    assert.equal(await chipHas(page, 'opt-effort'), false, 'no effort choice for a local model');
+    assert.equal(await chipHas(page, 'opt-mode'), false, 'no permission choice for a local model');
     const models = (await menu('opt-model')).join('\n');
     assert.match(models, /llama3\.2:3b/); assert.doesNotMatch(models, /Opus|Sonnet/, 'only the models on this computer');
     await page.screenshot({ path: path.join(shots, 'local-model-menu.png') });
-    await page.locator('.pop .pop-item', { hasText: 'llama3.2:3b' }).first().click();
+    await choose('opt-model', 'llama3.2:3b');
     const local = await send('Hello');
     assert.deepEqual([local?.provider, local?.model, local?.effort, local?.permissionMode], ['claude', 'local:ollama/llama3.2:3b', undefined, undefined], 'no Claude effort or mode goes out with it');
 
     await choose('opt-provider', 'Claude Code');
-    assert.equal(await page.locator('.composer [data-pick="opt-mode"] .pick2-btn').count(), 1);
-    assert.equal(await page.locator('.composer [data-pick="opt-effort"] .pick2-btn').count(), 1);
+    assert.equal(await chipHas(page, 'opt-mode'), true);
+    assert.equal(await chipHas(page, 'opt-effort'), true);
   } finally {
     await browser.close(); await app.close?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;

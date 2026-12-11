@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
+import { chipPick, closeChip } from './helpers.js';
 
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 
@@ -26,8 +27,7 @@ for (const [label, viewport] of [['desktop', { width: 1440, height: 900 }], ['ph
 
       await open('chat-a');
       assert.equal(await provider(), 'claude');
-      await page.locator('.composer [data-pick="opt-provider"] .pick2-btn').click();
-      await page.locator('.pop .pop-item', { hasText: 'Gemini' }).click();
+      await chipPick(page, 'opt-provider', 'Gemini');
       assert.equal(await provider(), 'gemini');
 
       await page.evaluate(() => { location.hash = '#/run/chat-b'; });
@@ -71,8 +71,8 @@ for (const [label, viewport] of [['desktop', { width: 1440, height: 900 }], ['ph
       const value = id => page.locator(`#${id}`).inputValue();
       const open = async id => { await page.goto(`${base}/#/run/${id}`); await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' }); await page.waitForSelector('#opt-mode', { state: 'attached', timeout: 15000 }); };
       const go = async id => { await page.evaluate(h => { location.hash = h; }, `#/run/${id}`); await page.waitForFunction(title => document.querySelector('.chat-head .ch-name')?.textContent === title, id === 'chat-a' ? 'Chat A' : 'Chat B', { timeout: 15000 }); await page.waitForTimeout(600); };
-      const choose = async (pick, text) => { for (let tries = 0; ; tries++) { await page.locator(`.composer [data-pick="${pick}"] .pick2-btn`).click(); const item = page.locator('.pop .pop-item', { hasText: text }); try { await item.waitFor({ timeout: 5000 }); await item.click(); return; } catch (error) { if (tries >= 2) throw error; } } };
-      const sendOn = async (text, count) => { await page.locator('#draft').fill(text); await page.locator('[data-action="send"]').click(); for (let i = 0; i < 50 && sent.length < count; i++) await page.waitForTimeout(100); return sent[count - 1]; };
+      const choose = (pick, text) => chipPick(page, pick, text);
+      const sendOn = async (text, count) => { await closeChip(page); await page.locator('#draft').fill(text); await page.locator('[data-action="send"]').click(); for (let i = 0; i < 50 && sent.length < count; i++) await page.waitForTimeout(100); return sent[count - 1]; };
 
       await open('chat-b');
       const defaultMode = await value('opt-mode');
@@ -118,7 +118,7 @@ test('a confirmed AI switch uses the new AI\'s defaults and lands on the chat it
     const value = id => page.locator(`#${id}`).inputValue();
     const go = async id => { await page.evaluate(h => { location.hash = h; }, `#/run/${id}`); await page.waitForTimeout(600); };
     const sendOn = async (text, count) => { await page.locator('#draft').fill(text); await page.locator('[data-action="send"]').click(); for (let i = 0; i < 200 && sent.length < count; i++) await page.waitForTimeout(100); return sent[count - 1]; };
-    const pickCodex = async () => { await page.locator('.composer [data-pick="opt-provider"] .pick2-btn').click(); await page.locator('.pop .pop-item', { hasText: 'Codex' }).click(); await page.locator('[data-confirm="yes"]').waitFor({ timeout: 5000 }); };
+    const pickCodex = async () => { await chipPick(page, 'opt-provider', 'Codex'); await page.locator('[data-confirm="yes"]').waitFor({ timeout: 5000 }); };
     await page.goto(`${base}/#/run/chat-a`); await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' }); await page.waitForSelector('#opt-mode', { state: 'attached', timeout: 15000 });
 
     assert.equal(await value('opt-mode'), 'bypassPermissions');

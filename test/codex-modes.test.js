@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import { CodexRunner, codexPermissions, codexEffort, codexTool } from '../src/codex.js';
 import { modesFor } from '../src/choices.js';
 import { createApp } from '../src/server.js';
+import { chipOptions, chipPick, closeChip } from './helpers.js';
 
 const MODELS = [
   { id: 'gpt-6-luna', label: 'GPT-6-Luna', hint: 'Fast and affordable model for easier tasks.', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
@@ -98,15 +99,7 @@ test('switching Codex model, effort and mode under the message box, on a compute
     app.store.put('specialist', 'cody', { id: 'cody', name: 'Cody', purpose: 'Test agent', provider: 'codex', createdAt: new Date().toISOString() });
     app.store.put('run', 'codex-chat', { id: 'codex-chat', role: 'specialist', specialistId: 'cody', title: 'Cody', provider: 'codex', model: 'gpt-6-luna', permissionMode: 'manual', sessionId: 't1', state: 'finished', createdAt: new Date().toISOString() });
     const base = `http://127.0.0.1:${app.server.address().port}`;
-    const pick = async (page, id, text) => {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        await page.locator(`.composer [data-pick="${id}"] .pick2-btn`).click();
-        const item = page.locator('.pop .pop-item', { hasText: text }).first();
-        if (await item.isVisible().catch(() => false)) { await item.click(); break; }
-        await page.waitForTimeout(300);
-      }
-      await page.waitForFunction(([field, want]) => document.getElementById(field)?.closest('[data-pick]')?.textContent.includes(want), [id, text], { timeout: 5000 });
-    };
+    const pick = chipPick;
     const send = async (page, text, count) => {
       await page.locator('#draft').fill(text); await page.locator('[data-action="send"]').click();
       for (let i = 0; i < 100 && fake.turns().length < count; i++) await page.waitForTimeout(100);
@@ -118,18 +111,15 @@ test('switching Codex model, effort and mode under the message box, on a compute
     const desk = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block', bypassCSP: true });
     const page = await desk.newPage(); const errors = []; page.on('pageerror', error => errors.push(error.message));
     await open(page);
-    await page.locator('.composer [data-pick="opt-mode"] .pick2-btn').click();
-    const menu = await page.locator('.pop').innerText();
+    const menu = (await chipOptions(page, 'opt-mode')).join('\n');
     assert.match(menu, /Workspace[\s\S]*Auto-review[\s\S]*Read only[\s\S]*Full access/);
     assert.doesNotMatch(menu, /Dangerous|Accept edits|\bPlan\b/, 'no Claude mode names on Codex');
     if (shots) await page.screenshot({ path: path.join(shots, 'codex-mode-menu-desktop.png') });
-    await page.keyboard.press('Escape');
     await pick(page, 'opt-model', 'GPT-5.6-Luna');
-    await page.locator('.composer [data-pick="opt-effort"] .pick2-btn').click();
-    assert.doesNotMatch(await page.locator('.pop').innerText(), /\bMax\b/, 'GPT-5.6-Luna has no Max effort, so it is not offered');
-    await page.keyboard.press('Escape');
+    assert.doesNotMatch((await chipOptions(page, 'opt-effort')).join('\n'), /\bMax\b/, 'GPT-5.6-Luna has no Max effort, so it is not offered');
     await pick(page, 'opt-effort', 'Extra high');
     await pick(page, 'opt-mode', 'Auto-review');
+    await closeChip(page);
     const one = await send(page, 'First, on the computer', 1);
     assert.deepEqual([one?.model, one?.effort, one?.approvalsReviewer, one?.sandboxPolicy?.type], ['gpt-5.6-luna', 'xhigh', 'auto_review', 'workspaceWrite']);
     assert.deepEqual(errors, []);
@@ -140,10 +130,9 @@ test('switching Codex model, effort and mode under the message box, on a compute
     await open(mobile);
     await pick(mobile, 'opt-model', 'GPT-6-Luna');
     await pick(mobile, 'opt-effort', 'Max');
-    await mobile.locator('.composer [data-pick="opt-mode"] .pick2-btn').click();
     if (shots) await mobile.screenshot({ path: path.join(shots, 'codex-mode-menu-phone.png') });
-    await mobile.keyboard.press('Escape');
     await pick(mobile, 'opt-mode', 'Full access');
+    await closeChip(mobile);
     const two = await send(mobile, 'Then, on the phone', 2);
     assert.deepEqual([two?.model, two?.effort, two?.approvalPolicy, two?.sandboxPolicy?.type], ['gpt-6-luna', 'max', 'never', 'dangerFullAccess']);
     assert.deepEqual(phoneErrors, []);
