@@ -29,6 +29,9 @@ export function rememberPlace(path: string, fromEnd: number) {
   clearTimeout(timer); timer = window.setTimeout(write, 300);
 }
 
+// The place the first chat drawn after a load will go back to, without taking it (0: it opens at its newest message).
+export const placeAhead = (path: string) => !placed && atLoad?.path === path ? atLoad.fromEnd : 0;
+
 // Only the first chat drawn after the page loads goes back to its place; a chat opened later starts at its newest message.
 export function placeAtLoad(path: string) {
   if (placed) return 0;

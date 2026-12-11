@@ -27,6 +27,7 @@ import { Terminal } from './activity';
 import { CloneStrip, cloneInfo } from './clones';
 import { LiveWait } from './live-wait';
 import { keepCopy, readCopy } from '../../lib/chat-copy';
+import { chatPath, placeAhead } from '../../lib/last-chat';
 import { cloneSlash } from '../../lib/clones';
 import { Viewer } from './viewer';
 import { askConfirm } from '../files/confirm';
@@ -66,7 +67,8 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const sideOn = usePanes(state => state.side), togglePane = usePanes(state => state.toggle);
   const [outbox, setOutbox] = useState<Outgoing[]>(() => outboxes.get(run.id) || []);
   // Local first: open at once from the copy this computer kept of the chat; the server's messages replace it as they come.
-  const copy = useMemo(() => readCopy(run.id), [run.id]);
+  // The copy holds only the newest messages, so a reload that goes back to a place higher up waits for the full list instead.
+  const copy = useMemo(() => placeAhead(chatPath()) > 80 ? undefined : readCopy(run.id), [run.id]);
   const messages = useQuery({ ...messagesQuery(run.id, limit), placeholderData: previous => keepPreviousData(previous) ?? copy });
   useEffect(() => { if (!messages.data || messages.isPlaceholderData) return; const data = messages.data as ChatEvent[], timer = setTimeout(() => keepCopy(run.id, data), 800); return () => clearTimeout(timer); }, [run.id, messages.data, messages.isPlaceholderData]);
   const agent = personalAgent(snap, run) || (run.main ? snap.mainAgent || snap.specialists?.find(item => item.kind === 'main') || { id: 'main', name: t('Rex Agent'), kind: 'main' } as Agent : undefined);
