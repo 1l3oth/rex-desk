@@ -218,8 +218,6 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
   );
 }
 
-}
-
 // No main chat yet: say what Rex Agent does and let the first message start it.
 function Welcome({ snap }: { snap: Snapshot }) {
   const client = useQueryClient();
