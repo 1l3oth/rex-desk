@@ -23,6 +23,7 @@ test('an explanation page too big to edit still opens as its sandboxed preview, 
   assert.doesNotMatch(frame, /allow-same-origin/);
   const server = readFileSync(new URL('../src/server.js', import.meta.url), 'utf8');
   assert.match(server, /sandbox: artifact\.type === 'text\/html' \? \(artifact\.page \? 'scripts' : true\) : false/, 'shared pages are served sandboxed');
-  assert.match(server, /headers\['Content-Security-Policy'\] = "sandbox allow-scripts; default-src 'none';/, 'with no same-origin');
+  assert.match(server, /const PAGE_POLICY = "sandbox allow-scripts; default-src 'none';/, 'with no same-origin');
+  assert.match(server, /if \(sandbox === 'scripts'\) headers\['Content-Security-Policy'\] = PAGE_POLICY;/, 'shared pages get the page rules');
   assert.match(screen, /t\('This file is too big to edit here\.'\)/, 'other big files keep the message');
 });
