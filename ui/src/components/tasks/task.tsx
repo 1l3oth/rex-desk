@@ -155,7 +155,7 @@ function LocalTask({ snap, task, book }: { snap: Snapshot; task: Task; book?: Pl
   const start = async () => { try { await api(`/specialists/${task.assignee}/assign`, { method: 'POST', data: { taskId: task.id, roomId: '' } }); say(t('Started.')); await refresh(); } catch (error) { say((error as Error).message, true); } };
   const x = (label: string, run: () => void) => <button type="button" className="ag-x" aria-label={label} title={label} onClick={run}><XIcon /></button>;
   const linkRow = (item: Task, extra: React.ReactNode) => (
-    <li key={item.id}><span className={`tstat ${STATUS_TONE[item.status || ''] || ''}`} title={item.statusName || ''} /><a href="#" onClick={event => { event.preventDefault(); open('task', item.id); }}><span className="tnum">#{item.taskNumber}</span> {item.title}</a><span className="lt-lstat">{item.statusName || ''}</span>{extra}</li>
+    <li key={item.id}><span className={`tstat ${STATUS_TONE[item.status || ''] || ''}`} title={t(item.statusName || '')} /><a href="#" onClick={event => { event.preventDefault(); open('task', item.id); }}><span className="tnum">#{item.taskNumber}</span> {item.title}</a><span className="lt-lstat">{item.statusName || ''}</span>{extra}</li>
   );
   const canBlock = canWaitFor(tasks, task), assignee = task.assignee ? agents.find(agent => agent.id === task.assignee) : null;
   const projectItems = [{ value: '', label: t('No project') }, ...projects.map(project => ({ value: project.slug, label: project.slug })), ...(task.projectSlug && !projects.some(project => project.slug === task.projectSlug) ? [{ value: task.projectSlug, label: task.projectSlug }] : [])];

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { toolLine } from './activity';
-import { t } from '../../lib/i18n';
+import { t, statusText } from '../../lib/i18n';
 import { hhmm, provider, type ChatEvent, type Step } from '../../lib/chat';
 import type { Agent, Run } from '../../lib/types';
 import { Av } from '../../classic/av';
@@ -72,7 +72,7 @@ function Profile({ agent, run, name }: { agent?: Agent; run: Run; name: string }
     <>
       <header className="aps-head">
         <Av name={agent?.name || name} agent={agent || null} size="sm" />
-        <div className="aps-who"><h2>{agent?.name || name}</h2><p><span className={`dot ${working(agent) ? 'working' : 'good'}`} />{agent?.status?.label ? t(agent.status.label) : ''}{agent && agent.kind !== 'main' && agent.projectSlug ? <> · <a href={`#/project?id=${encodeURIComponent(agent.projectSlug)}`}>{agent.projectSlug}</a></> : null}</p></div>
+        <div className="aps-who"><h2>{agent?.name || name}</h2><p><span className={`dot ${working(agent) ? 'working' : 'good'}`} />{statusText(agent?.status?.label)}{agent && agent.kind !== 'main' && agent.projectSlug ? <> · <a href={`#/project?id=${encodeURIComponent(agent.projectSlug)}`}>{agent.projectSlug}</a></> : null}</p></div>
       </header>
       {agent?.purpose ? <p className="aps-about">{agent.purpose}</p> : null}
       {agent && agent.kind !== 'main' ? <section className="aps-sec"><h3>{t('Setup')}</h3>

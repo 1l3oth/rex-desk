@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
-import { t, language } from '../lib/i18n';
+import { t, locale, statusText } from '../lib/i18n';
 import { agentLink } from '../lib/links';
 import { useSnapshot } from '../lib/query';
 import type { Agent, RoomMessage } from '../lib/types';
@@ -16,7 +16,7 @@ const ago = (at?: string) => {
   if (minutes < 1) return t('now');
   if (minutes < 60) return t`${minutes} min`;
   if (minutes < 1440) return t`${Math.round(minutes / 60)} h`;
-  return new Date(time).toLocaleDateString(language() === 'km' ? 'km-KH' : 'en', { month: 'short', day: 'numeric' });
+  return new Date(time).toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
 };
 const oneLine = (text?: string) => String(text || '').replace(/\s+/g, ' ').trim().slice(0, 90);
 
@@ -33,14 +33,14 @@ export function ChatList({ page = false }: { page?: boolean }) {
     const mainAgent = all.find(agent => agent.kind === 'main');
     const mainRun = (snap?.runs || []).find(run => run.main);
     const main: Row = {
-      key: 'main', at: mainRun?.updatedAt || '', name: mainAgent?.name || t('Rex Agent'), sub: mainAgent?.status?.label ? t(mainAgent.status.label) : t('Your helper for everything'),
+      key: 'main', at: mainRun?.updatedAt || '', name: mainAgent?.name || t('Rex Agent'), sub: mainAgent?.status?.label ? statusText(mainAgent.status.label) : t('Your helper for everything'),
       typing: ['replying', 'busy'].includes(mainAgent?.status?.state || ''), needs: mainAgent?.status?.state === 'waiting', unread: unread('main:'), agent: mainAgent || { name: t('Rex Agent') }, dot: presence(mainAgent?.status?.state), link: { to: '/chat' as const }, runId: mainRun?.id, copies: 0,
     };
     const rows: Row[] = all.filter(agent => agent.kind !== 'main' && !agent.shadowOf).map(agent => {
       const run = agent.runId ? runs.get(agent.runId) : undefined, state = agent.status?.state || '';
       return {
         key: `a:${agent.id}`, at: run?.updatedAt || agent.updatedAt || '', name: agent.name,
-        sub: state === 'replying' ? t('Typing…') : [agent.status?.label ? t(agent.status.label) : t('Idle'), agent.projectSlug].filter(Boolean).join(' · '),
+        sub: state === 'replying' ? t('Typing…') : [agent.status?.label ? statusText(agent.status.label) : t('Idle'), agent.projectSlug].filter(Boolean).join(' · '),
         typing: state === 'replying', needs: state === 'waiting', unread: agent.runId ? unread(`run:${agent.runId}`) : 0, agent, dot: presence(state), link: agentLink(agent), runId: agent.runId,
         copies: all.filter(clone => clone.shadowOf === agent.id).length,
       };

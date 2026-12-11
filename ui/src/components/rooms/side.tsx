@@ -157,7 +157,7 @@ function RoomInfo({ snap, room, onOpen, onRemove, onAdd }: { snap: Snapshot; roo
           </li>
         ))}
       </ul>
-      {free.length ? <Picker id="room-add-pick" label={t('Add people')} value="" placeholder="+ Add people" searchable={free.length > 6} items={free.map(agent => ({ value: agent.id, label: agent.name, hint: `${agent.projectSlug} · ${agent.status?.label || t('Idle')}` }))} onChange={onAdd} /> : null}
+      {free.length ? <Picker id="room-add-pick" label={t('Add people')} value="" placeholder={`+ ${t('Add people')}`} searchable={free.length > 6} items={free.map(agent => ({ value: agent.id, label: agent.name, hint: `${agent.projectSlug} · ${agent.status?.label || t('Idle')}` }))} onChange={onAdd} /> : null}
       <h3>{t('Telegram room sync')}</h3>
       {!link ? null : linkState?.active === false ? <p className="rtelegram-status warn"><span className="dot warn" /><span>{pauseWhy(linkState.reason)}</span></p> : <p className="rtelegram-status"><span className="dot good" /><span>{t`Synced with ${link.groupTitle || link.groupId}`}</span></p>}
       {choices.length || link ? <ul className="rtelegram-notes">

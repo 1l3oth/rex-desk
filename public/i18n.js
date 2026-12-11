@@ -1,6 +1,7 @@
 export const LANGUAGES = [
   { code: 'en', name: 'English', native: 'English', locale: 'en-US' },
   { code: 'km', name: 'Khmer', native: 'ខ្មែរ', locale: 'km-KH' },
+  { code: 'ko', name: 'Korean', native: '한국어', locale: 'ko-KR' },
 ];
 const KEY = 'rex-lang';
 const known = code => LANGUAGES.some(item => item.code === code);
@@ -70,10 +71,16 @@ export function setLanguage(code) {
   location.reload();
 }
 
+// One native dropdown for any number of languages: the system draws its list, and arrows, Enter and Esc work on every computer and phone.
+const escapeHtml = text => String(text).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]);
 export function languagePicker(label) {
-  return `<div class="lang-pick" role="radiogroup" aria-label="${label}">${LANGUAGES.map(item => `<button type="button" role="radio" class="${item.code === current ? 'on' : ''}" aria-checked="${item.code === current}" data-lang="${item.code}" lang="${item.code}">${item.native}</button>`).join('')}</div>`;
+  return `<select class="lang-pick" data-lang-pick aria-label="${escapeHtml(label)}">${LANGUAGES.map(item => `<option value="${item.code}" lang="${item.code}"${item.code === current ? ' selected' : ''}>${item.native}</option>`).join('')}</select>`;
 }
 if (typeof document !== 'undefined') {
+  document.addEventListener('change', event => {
+    const pick = event.target.closest?.('[data-lang-pick]');
+    if (pick && pick.value !== current) setLanguage(pick.value);
+  });
   document.addEventListener('click', event => {
     const button = event.target.closest?.('[data-lang]');
     if (button && button.dataset.lang !== current) setLanguage(button.dataset.lang);

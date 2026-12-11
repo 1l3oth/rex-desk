@@ -68,7 +68,7 @@ export default function Notify() {
       </Card>
       <Card title={t('Do not disturb')}>
         {dnd ? <><p className="nt-dnd on">{t`Quiet until ${new Date(prefs.dndUntil).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}`}</p><button type="button" className="btn small" data-action="nt-dnd" data-minutes="0">{t('Turn off')}</button></>
-          : <div className="nt-chips">{([[30, '30 min'], [60, '1 hour'], [180, '3 hours'], [720, t('Until tomorrow')]] as [number, string][]).map(([minutes, label]) => <button type="button" key={minutes} className="btn small" data-action="nt-dnd" data-minutes={minutes}>{label}</button>)}</div>}
+          : <div className="nt-chips">{([[30, t('30 minutes')], [60, t('1 hour')], [180, t('3 hours')], [720, t('Until tomorrow')]] as [number, string][]).map(([minutes, label]) => <button type="button" key={minutes} className="btn small" data-action="nt-dnd" data-minutes={minutes}>{label}</button>)}</div>}
         <Toggle name="quiet.on" on={Boolean(quiet.on)} label={t('Quiet hours every day')} help={t('Kept in the list, but no pop-ups and no sound.')} />
         <div className="nt-row2"><label>{t('From')}<input type="time" data-nt-pref="quiet.from" defaultValue={quiet.from || '22:00'} /></label><label>To<input type="time" data-nt-pref="quiet.to" defaultValue={quiet.to || '08:00'} /></label></div>
         {prefs.quietNow && !dnd ? <p className="muted small">{t('Quiet hours are on now.')}</p> : null}

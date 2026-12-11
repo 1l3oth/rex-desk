@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useQuery } from '@tanstack/react-query';
-import { t, LANGUAGES, language } from '../../lib/i18n';
+import { t } from '../../lib/i18n';
+import { LanguagePick } from '../../components/language-pick';
 import { askConfirm } from '../../../../public/confirm.js';
 import { signOutPhone } from '../../lib/webpush';
 import { seeThroughHere, setSolid } from '../../../../public/see-through.js';
@@ -25,7 +26,7 @@ export default function General() {
     <Panel>
       <h2>{t('General')}</h2>
       <Field label={t('Language')} help={t('Rex Desk shows in the language you pick.')}>
-        <div className="lang-pick" role="radiogroup" aria-label={t('Language')}>{LANGUAGES.map((item: any) => <button type="button" role="radio" key={item.code} className={item.code === language() ? 'on' : ''} aria-checked={item.code === language()} data-lang={item.code} lang={item.code}>{item.native}</button>)}</div>
+        <LanguagePick label={t('Language')} />
       </Field>
       <Tip id="general" text={t('Set your name so agents call you by it, and turn on "Start Rex Desk when I sign in" so schedules and your phone keep working.')} />
       {account?.email ? <div className="st-account"><span className="si-avatar">{account.email[0].toUpperCase()}</span><span><b>{account.email}</b><small>{t`${account.role === 'superadmin' ? t('Superadmin') : t('Member')} · this computer`}</small></span><button type="button" className="btn small" onClick={() => void signOut()}>{t('Sign out')}</button></div> : null}

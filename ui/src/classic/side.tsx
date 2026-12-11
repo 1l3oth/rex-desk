@@ -7,7 +7,7 @@ import { SharedList, collectShared } from '../components/files/shared';
 import { Crew, SideEmpty, SideTabs, SubAgents, jumpToSub, saveSideTab, subagentsFromEvents } from '../components/chat/sidebits';
 import { Terminal } from '../components/chat/activity';
 import { api } from '../lib/api';
-import { t } from '../lib/i18n';
+import { t, statusText } from '../lib/i18n';
 import { hhmm, provider } from '../lib/chat';
 import { markdown } from '../lib/rich';
 import { queryClient } from '../lib/query';
@@ -229,7 +229,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
         <div className="side-body aps">
           <header className="aps-head">
             {agent.main ? <RexCore size="sm" agents={(snap.specialists || []).filter((item: any) => item.kind !== 'main').length} /> : agent.remote ? <Av name={agent.name} agent={agent} size="sm" /> : <button type="button" className="av-edit" onClick={() => void import('../components/avatar-picker').then(module => module.openAvatarPicker(agent))} title={t`Change ${agent.name}'s avatar`} aria-label={t`Change ${agent.name}'s avatar`}><Av name={agent.name} agent={agent} size="sm" /></button>}
-            <div className="aps-who"><h2>{agent.name}</h2><p><span className={`dot ${stopped ? 'warn' : stateTone(run) === 'working' ? 'working' : 'good'}`} />{stopped ? t('Stopped') : agent.status?.label || stateLabel(run)}{agent.main || !agent.projectSlug ? null : <> · <a href="#" data-open="project" data-id={agent.projectSlug}>{agent.projectSlug}</a></>}</p></div>
+            <div className="aps-who"><h2>{agent.name}</h2><p><span className={`dot ${stopped ? 'warn' : stateTone(run) === 'working' ? 'working' : 'good'}`} />{stopped ? t('Stopped') : statusText(agent.status?.label) || stateLabel(run)}{agent.main || !agent.projectSlug ? null : <> · <a href="#" data-open="project" data-id={agent.projectSlug}>{agent.projectSlug}</a></>}</p></div>
             <button type="button" className="aps-open" data-open="specialist" data-id={agent.id} data-profile="1" title={t('Open the full profile')} aria-label={t('Open the full profile')}>{OPEN_FULL}</button>
           </header>
           {profile}

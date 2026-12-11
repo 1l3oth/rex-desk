@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
-import { t, locale } from '../../lib/i18n';
+import { t, locale, statusText } from '../../lib/i18n';
 import { useSnapshot } from '../../lib/query';
 import { Picker } from '../../components/picker';
 import { Av, RexCore } from '../../classic/av';
@@ -130,7 +130,7 @@ function Head({ agent, loop }: { agent: any; loop: any }) {
       {agent.remote || main ? face : <button type="button" className="av-edit agp-av" title={t`Change ${agent.name}'s avatar`} aria-label={t`Change ${agent.name}'s avatar`} onClick={pickAvatar}>{face}</button>}
       <div className="agp-who">
         <form className="ag-name agp-name" onSubmit={rename}><input id="sp-name" key={agent.name} type="text" maxLength={40} defaultValue={agent.name} aria-label={t('Agent name')} spellCheck={false} readOnly={main} onBlur={() => main || rename()} /><button className="btn small" type="submit" hidden>{t('Rename')}</button></form>
-        <p className="agp-line"><span className="agp-state"><span className={`dot ${tone}`} />{agent.status?.label || t('Idle')}</span><span className="agp-sep" aria-hidden="true">·</span>
+        <p className="agp-line"><span className="agp-state"><span className={`dot ${tone}`} />{statusText(agent.status?.label) || t('Idle')}</span><span className="agp-sep" aria-hidden="true">·</span>
           {agent.projectSlug ? <a href="#" onClick={event => { event.preventDefault(); open('project', agent.projectSlug); }}>{agent.projectSlug}</a> : t('No project')}
           {agent.device ? <><span className="agp-sep" aria-hidden="true">·</span>{agent.device}{agent.remote ? null : <> <span className="agp-faint">{t('(this computer)')}</span></>}</> : null}
         </p>

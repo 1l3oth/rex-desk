@@ -31,13 +31,25 @@ test('a language puts each value where its own word order needs it, and a text i
   useLanguage('en');
 });
 
-test('the language picker lists every language by its own name and marks the one in use', () => {
-  useLanguage('km');
+test('the language picker is one dropdown that lists every language by its own name and selects the one in use', () => {
+  useLanguage('ko');
   const html = languagePicker('Language');
-  for (const language of LANGUAGES) assert.ok(html.includes(`data-lang="${language.code}"`) && html.includes(`>${language.native}<`), language.code);
-  assert.match(html, /data-lang="km"[^>]*>|class="on"[^>]*data-lang="km"/);
-  assert.ok(/class="on" aria-checked="true" data-lang="km"/.test(html), 'Khmer is marked as the one in use');
+  assert.equal((html.match(/<select /g) || []).length, 1, 'one native select, however many languages there are');
+  assert.match(html, /^<select class="lang-pick" data-lang-pick aria-label="Language">/);
+  for (const language of LANGUAGES) assert.ok(html.includes(`value="${language.code}"`) && html.includes(`>${language.native}<`), language.code);
+  assert.match(html, /<option value="ko" lang="ko" selected>한국어<\/option>/, 'Korean is selected while it is in use');
+  assert.equal((html.match(/ selected/g) || []).length, 1);
+  assert.ok(!languagePicker('"><x').includes('"><x'), 'the label is escaped');
   useLanguage('en');
+});
+
+test('Korean is a full language: every key the Khmer file has is in ko.json, and nothing else', () => {
+  assert.ok(LANGUAGES.some(language => language.code === 'ko' && language.native === '한국어' && language.locale === 'ko-KR'));
+  const km = loadLanguage('km'), ko = loadLanguage('ko');
+  assert.deepEqual(Object.keys(km).filter(key => !(key in ko)), [], 'every Khmer key has a Korean text');
+  assert.deepEqual(Object.keys(ko).filter(key => !(key in km)), [], 'no Korean key that Khmer lacks');
+  const english = Object.keys(ko).filter(key => ko[key] === key && /[a-z]{4,} [a-z]{4,}/i.test(key) && !/Rex Desk|Claude|Codex|Gemini|Qwen|Orbit|Hugging|ElevenLabs|Fish|LM Studio|OpenRouter|Ollama|Turso|Telegram|GitHub|Tailscale|Morningmate|Agent Reach|Plus/.test(key));
+  assert.deepEqual(english, [], 'no Korean text left in English');
 });
 
 for (const { code } of LANGUAGES.filter(language => language.code !== 'en')) {

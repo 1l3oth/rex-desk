@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { t } from '../lib/i18n';
+import { t, statusText } from '../lib/i18n';
 import { useSnapshot } from '../lib/query';
 import type { Snapshot } from '../lib/types';
 import { modKey } from '../lib/keyboard';
@@ -25,7 +25,7 @@ const SETTINGS = () => [['general', t('General, look and theme')], ['notify', t(
 function everything(snap: Snap): Entry[] {
   const out: Entry[] = [{ kind: 'chat', label: t('Rex Agent'), hint: t('Knows every project'), go: ['main', ''] }];
   // An agent opens its chat, as in the chat list; one with no chat yet opens its page.
-  for (const agent of snap.specialists || []) if (agent.kind !== 'main') out.push({ kind: 'agent', label: agent.name, hint: [agent.projectSlug, agent.status?.label].filter(Boolean).join(' · '), go: agent.runId ? ['run', agent.runId] : ['specialist', agent.id] });
+  for (const agent of snap.specialists || []) if (agent.kind !== 'main') out.push({ kind: 'agent', label: agent.name, hint: [agent.projectSlug, statusText(agent.status?.label)].filter(Boolean).join(' · '), go: agent.runId ? ['run', agent.runId] : ['specialist', agent.id] });
   for (const room of snap.rooms || []) out.push({ kind: 'room', label: room.name, hint: t`${(room.members || []).length} agents`, go: ['room', room.id] });
   for (const [type, label] of PLACES()) out.push({ kind: 'place', label, hint: '', go: [type, ''] });
   for (const task of (snap.tasks || []).filter(item => !item.demo && (item.active || item.local)).slice(0, 400)) out.push({ kind: 'task', label: task.titleEn || task.title || t('Task'), hint: `#${task.taskNumber || task.externalId || ''} ${task.statusName || task.status || ''}`.trim(), go: ['task', task.id] });

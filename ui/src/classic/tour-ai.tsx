@@ -125,7 +125,7 @@ export function AiList({ c }: { c: TourCtx }) {
       <li key={ai.id} className={`tai-row${picked ? ' on' : ''}`}>
         <span className="tai-mark">{hasAiLogo(ai.id === 'local' ? 'ollama' : ai.id) ? <AiLogo id={ai.id === 'local' ? 'ollama' : ai.id} size={24} /> : CHIP}</span>
         <span className="tai-text"><b>{ai.name}{ai.best ? <span className="tai-best">{ai.best}</span> : null}</b><small>{ai.needs}</small>
-          <small className={`tai-status${status.ready ? ' good' : status.failed ? ' bad' : ''}`}>{status.ready ? <Tick /> : null}{status.text}{picked ? '. Your agents use this one.' : ''}</small></span>
+          <small className={`tai-status${status.ready ? ' good' : status.failed ? ' bad' : ''}`}>{status.ready ? <Tick /> : null}{status.text}{picked ? ` · ${t('In use')}` : ''}</small></span>
         <span className="tai-action">{action}</span>
       </li>
     );

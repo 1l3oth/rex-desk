@@ -58,7 +58,7 @@ function SignIn() {
   }, []);
 
   if (down) return <main className="signin" id="signin"><p className="si-error">{t`Rex Desk is not answering: ${down}`}</p></main>;
-  if (!auth) return <main className="signin" id="signin"><div className="boot">Opening Rex Desk…</div></main>;
+  if (!auth) return <main className="signin" id="signin"><div className="boot">{t('Loading…')}</div></main>;
 
   const startAccount = (provider: string, form?: HTMLFormElement | null) => {
     const email = (form?.elements.namedItem('email') as HTMLInputElement | null)?.value || s.email;

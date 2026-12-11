@@ -166,7 +166,7 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
   const members = sideOn ? null : (
     <div className="members">
       {room.members.map((member: any) => <span key={member.id} className={`chip member ${member.state}`}><button type="button" className="member-open" onClick={() => openMember(member)} title={t`Open ${member.name}`}><span className={`dot ${DOT[member.state] || ''}`} /><strong>{member.name}</strong><span className="mlabel">{member.label}</span></button><button type="button" className="btn small x" onClick={() => void removeMember(member.id)} title={t('Remove from the room')}>×</button></span>)}
-      {free.length ? <Picker id="room-add-pick" label={t('Add an agent to this meeting')} value="" placeholder="+ Add agent" searchable={free.length > 6} items={free.map(agent => ({ value: agent.id, label: agent.name, hint: `${agent.projectSlug} · ${agent.status?.label || t('Idle')}` }))} onChange={value => void addMember(value)} /> : null}
+      {free.length ? <Picker id="room-add-pick" label={t('Add an agent to this meeting')} value="" placeholder={`+ ${t('Add agents')}`} searchable={free.length > 6} items={free.map(agent => ({ value: agent.id, label: agent.name, hint: `${agent.projectSlug} · ${agent.status?.label || t('Idle')}` }))} onChange={value => void addMember(value)} /> : null}
     </div>
   );
   const banner = <>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { create } from 'zustand';
-import { t } from '../lib/i18n';
+import { t, statusText } from '../lib/i18n';
 import { agentLink } from '../lib/links';
 import { useSnapshot } from '../lib/query';
 import { Avatar } from './views';
@@ -44,7 +44,7 @@ function SwitchBox({ close }: { close: () => void }) {
       { key: 'new', group: t('Start'), title: t('Main chat'), sub: t('Ask anything or hand out work'), mark: '+', go: () => void go({ to: '/chat' }) },
       ...agents.map(agent => ({
         key: `a:${agent.id}`, group: t('Agents'), title: agent.name,
-        sub: agent.status?.label ? t(agent.status.label) : agent.kind === 'main' ? t('Main chat') : t('Idle'),
+        sub: agent.status?.label ? statusText(agent.status.label) : agent.kind === 'main' ? t('Main chat') : t('Idle'),
         agent: { id: agent.id, name: agent.name, avatar: agent.avatar, state: presence(agent.status?.state) },
         go: () => void go(agentLink(agent)),
       })),

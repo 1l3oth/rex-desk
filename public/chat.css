@@ -1841,11 +1841,9 @@ html[data-theme=dark] #update-card{box-shadow:0 20px 60px rgb(0 0 0 / .55)}
 @media (prefers-reduced-motion:reduce){.voice-cue .vc-dot{animation:none!important}}
 
 /* Language choice: Settings, the welcome tour and the sign-in page. */
-.lang-pick{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--panel)}
-.lang-pick button{border:0;background:transparent;color:var(--muted);padding:5px 16px;border-radius:999px;font:inherit;font-size:13px;line-height:1.4;cursor:pointer}
-.lang-pick button:hover{color:var(--ink)}
-.lang-pick button.on{background:var(--accent);color:var(--accent-ink,#fff)}
-.lang-pick button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.lang-pick{appearance:none;-webkit-appearance:none;min-width:128px;padding:6px 32px 6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%239aa3b1' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center/12px 12px;color:var(--ink);font:inherit;font-size:13px;line-height:1.4;cursor:pointer}
+.lang-pick:hover{border-color:color-mix(in srgb,var(--ink) 28%,var(--line))}
+.lang-pick:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .si-lang{display:flex;justify-content:center;margin:2px 0 10px}
 .tour-lang{margin:0 0 12px}
 
@@ -2589,9 +2587,6 @@ html[data-theme=dark] .pf-menu{background:linear-gradient(var(--panel),var(--pan
 .settings-pop .st-field.st-voice{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;row-gap:2px;align-items:center}
 .settings-pop .st-voice>span{grid-column:1;grid-row:1}.settings-pop .st-voice>small{grid-column:1;grid-row:2}
 .settings-pop .st-voice-ctl{grid-column:2;grid-row:1/span 2;justify-self:end;text-align:right;max-width:260px}
-.settings-pop .lang-pick{border-radius:8px;padding:2px;background:var(--raised);gap:0}
-.settings-pop .lang-pick button{border-radius:6px;padding:5px 16px}
-.settings-pop .lang-pick button.on{background:var(--panel);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
 .settings-pop .btn.primary,.settings-pop .btn.primary:hover{background:var(--accent);background-image:none;box-shadow:none;color:var(--accent-ink,#fff);border-color:transparent}
 .settings-pop .btn.primary:hover{filter:brightness(1.08)}
 
@@ -2628,8 +2623,6 @@ html[data-theme=dark] .pf-menu{background:linear-gradient(var(--panel),var(--pan
 .settings-pop .st-box select{padding-right:28px}
 .settings-pop .st-box .btn{min-height:28px;padding:3px 12px;border-radius:7px;font-size:12.5px;width:auto}
 .settings-pop .st-row{display:contents}
-.settings-pop .st-box .st-field:has(>.lang-pick){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:20px}
-.settings-pop .st-box .st-field:has(>.lang-pick)>.lang-pick{grid-column:2;grid-row:1/span 2;width:auto}
 /* checkboxes are switches */
 .settings-pop .st-check{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:16px;padding:10px 14px}
 .settings-pop .st-check:has(input:checked){border-color:transparent}

@@ -33,7 +33,7 @@ function TaskRow({ snap, task }: { snap: Snapshot; task: Task }) {
   const project = task.local ? task.projectSlug || '' : task.projectName || source.name || '';
   return (
     <button className="tk-row" onClick={() => open('task', task.id)}>
-      <span className={`tstat ${task.local ? STATUS_TONE[task.status || ''] || '' : 'tracker'}`} title={task.statusName || task.status || ''} />
+      <span className={`tstat ${task.local ? STATUS_TONE[task.status || ''] || '' : 'tracker'}`} title={t(task.statusName || task.status || '')} />
       <span className="tnum">#{taskNumber(task)}</span>
       <span className="tk-title">
         {task.priority === 'urgent' || task.priority === 'high' ? <span className={`tprio ${task.priority}`}>{task.priority === 'urgent' ? t('Urgent') : t('High')}</span> : null}
