@@ -198,6 +198,13 @@ fn allow_own_microphone(window: &tauri::WebviewWindow) {
         let _ = core.add_PermissionRequested(&handler, &mut token);
     });
 }
+// The color behind a page that sets no background of its own. Rex Desk's own file window keeps the app's dark color, so
+// it never flashes white while it opens. Any other page (an agent's report, an HTML file) shows as in a normal browser,
+// on white: the dark color put those pages' own dark headings on dark, near invisible.
+fn page_background(url: &tauri::Url) -> tauri::window::Color {
+    if url.path() == "/files" { tauri::window::Color(10, 14, 25, 255) } else { tauri::window::Color(255, 255, 255, 255) }
+}
+
 fn open_link(app: &tauri::AppHandle, url: tauri::Url, features: tauri::webview::NewWindowFeatures) -> tauri::webview::NewWindowResponse<tauri::Wry> {
     if url.host_str() == Some("rexdesk.window") {
         if let Some(window) = app.get_webview_window("main") {
@@ -247,7 +254,7 @@ fn open_link(app: &tauri::AppHandle, url: tauri::Url, features: tauri::webview::
         .additional_browser_args(BROWSER_ARGS)
         .window_features(features)
         .title("Rex Desk")
-        .background_color(tauri::window::Color(10, 14, 25, 255))
+        .background_color(page_background(&url))
         .inner_size(1200.0, 820.0)
         .on_document_title_changed(|window, title| { let _ = window.set_title(&title); })
         .build();
