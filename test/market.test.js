@@ -62,12 +62,20 @@ test('Market labels each item: Orbit is an MCP server, never a connector; one-fi
   assert.deepEqual(named('Orbit').orbit, { signedIn: true, goals: 1, servers: [{ name: 'Goal', url: 'https://orbit.vongpichdaraboth.com/api/mcp' }, { name: 'Brain', url: 'https://orbit.vongpichdaraboth.com/api/mcp-server' }] });
   assert.equal(named('Orbit').kind, 'mcp');
   memory.put('config', 'main', { ...memory.config(), sources: [] });
-  const fresh = marketList({ ...desk, orbitAccount: () => null }).items.find(item => item.name === 'Orbit');
-  assert.deepEqual(fresh?.orbit, { signedIn: false, goals: 0, servers: [{ name: 'Goal', url: 'https://orbit.vongpichdaraboth.com/api/mcp' }, { name: 'Brain', url: 'https://orbit.vongpichdaraboth.com/api/mcp-server' }] });
-  assert.deepEqual(items.filter(item => item.remote).map(item => item.remote), ['flow-mcp', 'morningmate-mcp']);
+  assert.deepEqual(items.filter(item => item.remote).map(item => item.remote), ['flow-mcp'], 'only the tracker this desk uses is offered');
   assert.ok(items.some(item => item.kind === 'connector' && item.name === 'Flow'), 'the Flow API connection is still listed');
   assert.ok(!marketList({ ...desk, toolbox: { ...desk.toolbox, servers: () => ({ 'flow-mcp': { type: 'http', url: 'https://flow.team/ai/mcp' } }) } }).items.some(item => item.remote === 'flow-mcp'), 'a linked Flow MCP shows as its own server, not again');
   assert.ok(!items.some(item => item.kind === 'connector' && item.name === 'Goal'), 'an Orbit goal is not listed as a connector');
   assert.equal(named('Stop').kind, 'hook');
   assert.equal(named('Stop').id, 'Stop:0:0');
+});
+
+test('a new desk Market lists nothing the person did not add: no Orbit, Flow, Morningmate or Orbit skills (L656)', () => {
+  const desk = { toolbox: { skills: () => [{ name: 'rex-orbit-triage', description: 'Orbit' }, { name: 'rex-report-to-orbit', description: 'Orbit' }, { name: 'rex-eli5', description: 'Explain' }], servers: () => ({}) },
+    orbitAccount: () => null, agents: { selected: () => '' }, store: store(), specialists: { list: () => [] } };
+  const names = marketList(desk).items.map(item => item.name);
+  for (const name of ['Orbit', 'Flow', 'Morningmate', 'rex-orbit-triage', 'rex-report-to-orbit']) assert.ok(!names.includes(name), name);
+  assert.ok(names.includes('rex-eli5'), 'other built-in skills stay');
+  const signed = marketList({ ...desk, orbitAccount: () => ({ token: 't' }) }).items.map(item => item.name);
+  for (const name of ['Orbit', 'rex-orbit-triage', 'rex-report-to-orbit']) assert.ok(signed.includes(name), `an Orbit account keeps ${name}`);
 });

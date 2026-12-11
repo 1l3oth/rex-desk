@@ -136,6 +136,8 @@ export function filterSlash(tools, off) {
 }
 
 const onlyFile = folder => { try { return readdirSync(folder).filter(name => !name.startsWith('.')).length === 1; } catch { return false; } };
+// Bundled skills that only work with an Orbit account.
+const ORBIT_SKILLS = new Set(['rex-orbit-triage', 'rex-report-to-orbit']);
 export function marketList(desk) {
   const unique = list => { const seen = new Map(); for (const item of list) { const id = `${item.kind}:${item.name}`; if (!seen.has(id)) seen.set(id, item); } return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name)); };
   const text = value => { const line = String(value || '').replace(/\s+/g, ' ').trim(); if (/^[>|][-+]?$/.test(line)) return ''; if (line.length <= 200) return line; const cut = line.slice(0, 200), space = cut.lastIndexOf(' '); return `${(space > 120 ? cut.slice(0, space) : cut).replace(/[\s,.;:-]+$/, '')}…`; };
@@ -155,9 +157,12 @@ export function marketList(desk) {
   const connectorsList = linked.filter(item => item.connectorId !== 'orbit').map(item => ({ kind: 'connector', name: item.name || connector(item.connectorId)?.name || item.connectorId, description: connector(item.connectorId)?.name || item.connectorId, enabled: item.enabled, id: item.id }));
   let signedIn = false; try { signedIn = Boolean(desk.orbitAccount?.()?.token); } catch {}
   const orbitServers = [{ name: 'Goal', url: `${ORBIT_URL}/api/mcp` }, { name: 'Brain', url: `${ORBIT_URL}/api/mcp-server` }];
-  const orbit = [{ kind: 'mcp', name: 'Orbit', orbit: { signedIn, goals: goals.length, servers: orbitServers }, fixed: true }];
+  // Orbit, Flow and Morningmate show only on a desk that uses them: a new desk lists only what its person added.
+  const orbitOn = signedIn || goals.length > 0;
+  const orbit = orbitOn ? [{ kind: 'mcp', name: 'Orbit', orbit: { signedIn, goals: goals.length, servers: orbitServers }, fixed: true }] : [];
   let catalog = []; try { catalog = loadCatalog().items; } catch {}
-  const remote = catalog.filter(item => ['flow-mcp', 'morningmate-mcp'].includes(item.id) && !servers[item.id])
+  const uses = new Set(linked.map(item => `${item.connectorId}-mcp`));
+  const remote = catalog.filter(item => ['flow-mcp', 'morningmate-mcp'].includes(item.id) && uses.has(item.id) && !servers[item.id])
     .map(item => ({ kind: 'mcp', name: item.name, description: item.connect.url, remote: item.id, fixed: true }));
   const hookName = hook => hook.matcher ? `${hook.event} · ${hook.matcher}` : hook.event;
   const hooks = [...(desk.toolbox.listHooks?.() || []).map(hook => ({ kind: 'hook', name: hookName(hook), description: hook.command, id: hook.id })),
@@ -170,7 +175,7 @@ export function marketList(desk) {
   const teams = slugs.map(slug => ({ id: slug, name: projects.find(item => String(item.slug).toLowerCase() === slug)?.name || slug, agents: specialists.filter(agent => String(agent.projectSlug || '').toLowerCase() === slug).length }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const scoped = itemTeams(desk.store), placed = item => (item.fixed || item.kind === 'connector' ? item : { ...item, team: item.team ?? scoped[`${item.kind}:${item.kind === 'hook' ? item.id : item.name}`] ?? '' });
-  const installed = [...items, ...orbit, ...remote, ...hooks, ...connectorsList].map(item => ({ ...placed(item), ai: worksWith(item.kind, item.name) }));
+  const installed = [...items.filter(item => orbitOn || !(item.kind === 'skill' && ORBIT_SKILLS.has(item.name))), ...orbit, ...remote, ...hooks, ...connectorsList].map(item => ({ ...placed(item), ai: worksWith(item.kind, item.name) }));
   const have = new Set(installed.map(item => `${item.kind}:${String(item.name).toLowerCase()}`));
   const picks = SKILL_PICKS.filter(item => !have.has(`skill:${item.name}`)).map(item => ({ ...item, ai: worksWith('skill') }));
   const taken = new Set([...linked.map(item => item.connectorId), ...Object.keys(servers).map(name => name.toLowerCase()), ...remote.map(item => item.remote), 'orbit', 'flow', 'morningmate', 'flow-mcp', 'morningmate-mcp']);
