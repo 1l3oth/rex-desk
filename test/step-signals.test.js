@@ -227,3 +227,12 @@ test('a step the person owns says so and, on the last step, how to close the tas
   assert.match(merge, /desk_update_task \(status done\)/);
   assert.doesNotMatch(stepNotYours({ name: 'Your OK', owner: 'you' }, false), /desk_update_task/);
 });
+
+test('a shadow clone owns the steps its agent owns, by name, slug or id (Orbit b4b8c4ad)', () => {
+  const { desk, store } = setup();
+  const dev = desk.specialists.create({ name: 'Dev', projectSlug: 'shop' });
+  store.put('specialist', 'clone1', { id: 'clone1', name: 'Dev', slug: `${dev.slug}-clone-abc`, shadowOf: dev.id });
+  for (const owner of [dev.slug, dev.id, 'Dev', 'agent']) assert.equal(desk.stepOwnerIs({ owner }, 'clone1'), true, owner);
+  assert.equal(desk.stepOwnerIs({ owner: 'reviewer' }, 'clone1'), false);
+  assert.equal(desk.stepOwnerIs({ owner: 'you' }, 'clone1'), false);
+});

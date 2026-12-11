@@ -1,6 +1,6 @@
 import { aiProvider, AI_PROVIDERS, CodexRunner, codexModels, codexEffort, providerTitle } from './codex.js';
 import { safeRemoveWorktree, prepareForInstall } from './link-guard.js';
-import { ShadowClones } from './shadow-clone.js';
+import { ShadowClones, brainOf } from './shadow-clone.js';
 import { openrouterModels } from './openrouter.js';
 import { AntigravityRunner, antigravityModels } from './antigravity.js';
 import { LocalAi, isLocalModel, parseLocalModel } from './local-ai.js';
@@ -1937,8 +1937,9 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     const role = String(step?.owner || '').trim().toLowerCase();
     if (!role || role === 'you') return false;
     if (role === 'agent') return Boolean(agentId);
-    const agent = agentId && this.store.get('specialist', agentId);
-    return Boolean(agent) && [agent.name, agent.slug, agent.id].some(field => String(field || '').toLowerCase() === role);
+    // A shadow clone is the same agent: a step its agent owns is its step too.
+    const agents = [...new Set([agentId, brainOf(this.store, agentId)])].map(id => id && this.store.get('specialist', id)).filter(Boolean);
+    return agents.some(agent => [agent.name, agent.slug, agent.id].some(field => String(field || '').toLowerCase() === role));
   }
   enterTrack(taskId, by = 'started') {
     const task = taskId && this.store.get('task', taskId);
