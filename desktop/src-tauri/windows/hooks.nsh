@@ -313,8 +313,9 @@ FunctionEnd
     !insertmacro RexStop "Rex Desk could not write to its install folder, so the update stopped. The current version goes back when Rex Desk next starts. Run the update again."
   ${EndIf}
   ; On a drive Windows compresses to save space, the install folder was compressed too, and so was everything written into it: node.exe and the server's files.
-  CreateDirectory "$INSTDIR"
-  nsExec::Exec `compact.exe /u /s:"$INSTDIR" /i /q`
+  ; New files take the state of their folder, so only the folders and the top files are cleared, never every file of the old copy.
+  CreateDirectory "$INSTDIR\payload"
+  nsExec::Exec `compact.exe /u /i /q "$INSTDIR" "$INSTDIR\*"`
   Pop $0
   !insertmacro RexNote "copying the new files"
 !macroend
