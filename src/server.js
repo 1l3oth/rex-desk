@@ -254,11 +254,18 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   let restartWanted = false, session = null, address = '', tursoPending = null, tursoFound = null, accountPending = null, accountFound = null;
   const accountOptions = { ...(accountFetcher ? { fetcher: accountFetcher } : {}), ...(accountApi ? { base: accountApi } : {}) };
   const cloud = cloudClientFactory || accountFetcher || accountApi ? { ...(cloudClientFactory ? { clientFactory: cloudClientFactory, retryMs: 50 } : {}), ...(accountFetcher ? { accountFetcher } : {}), ...(accountApi ? { accountApi } : {}) } : undefined;
+  // Watched from the start, not only once a session is open: after an update the server stopped answering for 75 s while it
+  // opened the session, and nothing was logged because the watch began after that.
+  if (catchUp) watchStalls({ logFile: path.join(dataRoot, 'server-error.log') });
   async function openSession(entry, vaultKey, { staySignedIn = false, remembered = false } = {}) {
     if (bootStage) bootStage = 'Opening your chats and agents';
+    doing('open session: database');
     const store = accounts ? new Store(accounts.directory(entry), { key: vaultKey, auth: { name: entry.email, kdf: entry.kdf, sealedKey: entry.sealedKey }, cloud }) : new Store(dataRoot, { cloud });
+    doing('open session: agents and runs');
     const desk = new Desk(store, { root, runnerFactory, tailscale, fetcher, agentCommand, typesafeFetcher, namingFetcher, imageFetcher, ownRuntime: installedServer(root, dataDirectory), diskWatch: installedServer(root, dataDirectory) });
+    doing('open session: start');
     if (address) startDesk(desk, store);
+    doing('');
     desk.computer = computer;
     if (catchUp) {
       watchStalls({ logFile: path.join(dataRoot, 'server-error.log') });
