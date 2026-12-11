@@ -33,6 +33,7 @@ import { Stage } from '../../classic/stage';
 import { usePanes } from '../../classic/panes';
 import { ChatSkeleton } from '../skeletons';
 import { stateLabel, nowText } from '../../classic/rail';
+import { detachedHere } from '../../lib/detach';
 import { nav } from '../../classic/open';
 
 
@@ -145,7 +146,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
   // As the classic: the box names the AI (Claude Code, Codex...), not the agent.
   const aiName = String((run as { model?: string }).model || '').startsWith('local:') ? t('Local AI') : provider(run.provider);
   const placeholder = working ? t`Message ${aiName}…` : t`Message ${aiName}. It picks up where it left off…`;
-  const head = { onTitle: run.main ? () => openProfile('main') : agent && !agent.remote ? () => openProfile(agent.id) : undefined, title: run.main ? t('Rex Agent') : agent?.name || run.title || name, meta: agent ? '' : `${String(run.model || '').startsWith('local:') ? t('Local AI') : provider(run.provider)}${(run as { branch?: string }).branch ? ` · ${(run as { branch?: string }).branch}` : ''}`,
+  const head = { onTitle: run.main ? () => openProfile('main') : agent && !agent.remote ? () => openProfile(agent.id) : undefined, title: run.main ? t('Rex Agent') : agent?.name || run.title || name, meta: agent ? (detachedHere ? (agent.status?.label ? t(agent.status.label) : stateLabel(run)) : '') : `${String(run.model || '').startsWith('local:') ? t('Local AI') : provider(run.provider)}${(run as { branch?: string }).branch ? ` · ${(run as { branch?: string }).branch}` : ''}`,
     chips: run.inApp ? <span className="chip working">{t('In Claude app')}</span> : agent ? (run.stuckStopped && FINISHED.includes(run.state) ? <span className="chip warn">{t('Stopped')}</span> : null) : <span className={`chip ${run.state === 'failed' || run.state === 'interrupted' ? 'bad' : WORKING.includes(run.state) ? 'working' : 'good'}`}>{stateLabel(run)}</span>,
     actions: <>
       {!agent && !run.inApp ? <MoveToChat run={run} /> : null}

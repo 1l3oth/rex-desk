@@ -809,7 +809,8 @@ body.ptt::after{content:"Listening… let go of Space to stop";position:fixed;le
 .m-tabs{display:none}
 @media (max-width:760px){
   /* iPhone zooms into any field under 16px; at 16px it stays put */
-  input,textarea,select,.composer textarea{font-size:16px!important}
+  /* (a chat in its own window on a computer keeps desktop sizes) */
+  html:not(.detached) :is(input,textarea,select),html:not(.detached) .composer textarea{font-size:16px!important}
   html,body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
   button,.item,.m-tabs{-webkit-user-select:none;user-select:none;touch-action:manipulation}
 

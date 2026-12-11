@@ -2,7 +2,8 @@ import { t } from '../lib/i18n';
 import { useRouterState } from '@tanstack/react-router';
 import { usePanes } from './panes';
 import { useSnapshot } from '../lib/query';
-import { chatKey, detach, detachedHere, mainRunOf } from '../lib/detach';
+import { createPortal } from 'react-dom';
+import { chatKey, detach, detachedHere, mainRunOf, useBarSlot } from '../lib/detach';
 
 // The classic stage (public/chat.js renderStage): the head row, the banner, the feed, the composer, and the side panel.
 // Same markup and class names, so the classic styles draw it exactly as before.
@@ -11,8 +12,8 @@ export type StageHeadProps = { title: string; meta?: string; chips?: React.React
 export function StageHead({ title, meta = '', chips = null, actions = null, back, onTitle }: StageHeadProps) {
   const { rail, side, toggle } = usePanes();
   const path = useRouterState({ select: state => state.location.pathname }), { data: snap } = useSnapshot();
-  const chat = detachedHere ? '' : chatKey(path, mainRunOf(snap));
-  return (
+  const chat = detachedHere ? '' : chatKey(path, mainRunOf(snap)), slot = useBarSlot();
+  const head = (
     <div className="stage-head">
       <button type="button" className="pane-toggle" data-pane="rail" aria-pressed={rail} onClick={() => toggle('rail')} aria-label={t('Show or hide the list')} title={t('Show or hide the list (Ctrl+B)')}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><rect className="fill" x="3" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55" /><path d="M9.5 4v16" /></svg></button>
       <button type="button" className="m-menu" onClick={() => document.querySelector('.chat-shell')?.classList.add('show-rail')} aria-label={t('Back to the list')}><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg></button>
@@ -24,6 +25,7 @@ export function StageHead({ title, meta = '', chips = null, actions = null, back
       <button type="button" className="pane-toggle" data-pane="side" aria-pressed={side} onClick={() => toggle('side')} aria-label={t('Show or hide the side panel')} title={t('Show or hide the side panel (Ctrl+.)')}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><rect className="fill" x="14.5" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55" /><path d="M14.5 4v16" /></svg></button>
     </div>
   );
+  return slot ? createPortal(head, slot) : head;
 }
 
 export type StageProps = StageHeadProps & {

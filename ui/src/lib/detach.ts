@@ -16,6 +16,12 @@ const watch = (fn: () => void) => { listeners.add(fn); return () => { listeners.
 export const useDetached = () => useSyncExternalStore(watch, detachedNow);
 export const isDetached = (key: string) => keys.has(key);
 
+// The window bar of a chat in its own window holds the chat's head row, so the window has one slim bar.
+let slot: HTMLElement | null = null;
+const slotListeners = new Set<() => void>();
+export const setBarSlot = (element: HTMLElement | null) => { if (slot === element) return; slot = element; slotListeners.forEach(fn => fn()); };
+export const useBarSlot = () => useSyncExternalStore(fn => { slotListeners.add(fn); return () => { slotListeners.delete(fn); }; }, () => slot);
+
 export function chatKey(path: string, mainRun = '') {
   if (path === '/chat' || path === '/chat/') return 'main:';
   const run = /^\/chat\/([^/]+)$/.exec(path)?.[1];

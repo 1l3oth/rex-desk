@@ -21,7 +21,7 @@ import { KeysHelp } from '../components/keys-help';
 import { SyncNote, UpdateCard } from '../components/update';
 import { NoticesHost, toggleNotices } from '../components/notices';
 import { SolidSlider } from '../components/solid-slider';
-import { bringBack, chatKey, chatName, detach, detachedHere, LEVELS, mainRunOf, seeThroughWorks, setWindowSolid, solidKey, useDetached, useWindowSolid } from '../lib/detach';
+import { bringBack, setBarSlot, chatKey, chatName, detach, detachedHere, LEVELS, mainRunOf, seeThroughWorks, setWindowSolid, solidKey, useDetached, useWindowSolid } from '../lib/detach';
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Shell,
@@ -174,7 +174,7 @@ function DetachedBar({ chat }: { chat: string }) {
   document.documentElement.classList.add('detached', `shell-${kind || 'web'}`);
   return (
     <div className={`dt-bar ${kind}`} role="toolbar" aria-label={t('Window')} onMouseDown={dragWindow} onDoubleClick={event => { if (kind && !(event.target as Element).closest('button, input')) askWindow('maximize'); }}>
-      <b className="dt-name" title={name}>{name}</b><span className="win-fill" />
+      <b className="dt-name" title={name}>{name}</b><div className="dt-slot" ref={kind === 'windows' || kind === 'macos' ? setBarSlot : undefined} />
       {seeThroughWorks() ? <span className="solid-box compact dt-solid" data-solid-box style={{ '--solid': `${solid}%` } as React.CSSProperties}>
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" /></svg>
         <input type="range" data-solid min={LEVELS.at(-1)} max="100" step="1" value={solid} aria-label={t('How solid this window is')} title={mac ? t('Drag to see through this window. Control+1 to Control+5: 100, 80, 60, 40 or 20%. Control+` (the key left of 1): solid or the last level.') : t('Drag to see through this window. Alt+1 to Alt+5: 100, 80, 60, 40 or 20%. Alt+` (the key left of 1): solid or the last level.')} onChange={event => setWindowSolid(Number(event.target.value))} />

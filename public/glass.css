@@ -592,7 +592,44 @@ html.has-win-bar .fw:not(.big){max-height:calc(100vh - 60px)}
 .dt-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:600;color:var(--ink)}
 .dt-bar .solid-box.compact input[type=range]{width:64px}
 .dt-bar .solid-box output{min-width:34px;font-size:11.5px;color:var(--muted)}
-html.detached .chat-shell{padding-top:calc(34px / .88)!important}
+/* A chat in its own window: the desktop layout at every size (desktop text sizes, never the phone one), one slim bar
+   that holds the chat head next to the window buttons, and the side panel sliding over the chat. */
+html.detached .chat-shell{zoom:1;height:100dvh;max-height:100dvh;padding-top:34px!important}
+html.detached[data-size=compact] .chat-shell{zoom:.9;height:calc(100dvh / .9);max-height:calc(100dvh / .9);padding-top:calc(34px / .9)!important}
+html.detached[data-size=large] .chat-shell{zoom:1.1;height:calc(100dvh / 1.1);max-height:calc(100dvh / 1.1);padding-top:calc(34px / 1.1)!important}
+.dt-slot{flex:1;min-width:0;height:100%;display:flex;align-items:center}
+.dt-bar:has(.dt-slot .stage-head) .dt-name{display:none}
+html.detached .dt-bar .stage-head{flex:1;min-width:0;height:100%;min-height:0;padding:0 4px 0 0!important;gap:4px;border:0;background:none;display:flex;align-items:center}
+html.detached .dt-bar .stage-head .pane-toggle[data-pane=rail],html.detached .dt-bar .stage-head .m-menu{display:none!important}
+html.detached .dt-bar .head-title{flex:1 1 auto;min-width:48px;flex-direction:row;align-items:baseline;gap:8px;padding:0}
+html.detached .dt-bar .head-title h1,html.detached .dt-bar .head-title .head-name{margin:0;font-size:13px;line-height:18px;font-weight:600;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.detached .dt-bar .head-title h1{flex:0 1 auto;min-width:0}
+html.detached .dt-bar .stage-head .meta{display:inline;flex:0 100 auto;min-width:0;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.detached .dt-bar .stage-head .spacer{display:none}
+html.detached .dt-bar .head-actions{flex:none;gap:2px}
+html.detached .dt-bar .head-actions .icon-btn,html.detached .dt-bar .stage-head .pane-toggle{width:28px;height:28px;min-height:0;padding:0;border-radius:7px;place-items:center;background:none;border-color:transparent;color:var(--ink)}
+html.detached .dt-bar .head-actions .icon-btn:hover,html.detached .dt-bar .stage-head .pane-toggle:hover{background:var(--raised)}
+html.detached .dt-bar .head-actions svg,html.detached .dt-bar .stage-head .pane-toggle svg{width:16px;height:16px}
+html.detached .dt-bar .head-actions .btn.small{width:auto;height:24px;min-height:0;padding:0 10px;gap:6px;font-size:12px;line-height:18px;border-radius:7px}
+html.detached .dt-bar .stage-head .pane-toggle[data-pane=side]{display:grid!important}
+html.detached .head-actions .head-handoff,html.detached .head-actions [data-action="app-on"]{display:none!important}
+html.detached .head-actions .head-more{display:grid}
+html.detached .side.on{position:fixed;top:34px;right:0;bottom:0;left:auto;width:min(360px,calc(100vw - 28px));z-index:40;border-left:1px solid var(--line);background:linear-gradient(var(--panel),var(--panel)) var(--canvas,#f6f8fa);box-shadow:-12px 0 32px rgba(0,0,0,.22)}
+html.detached .side.on .side-head{padding-top:10px}
+html.detached .composer .foot{flex-wrap:nowrap;overflow:hidden}
+html.detached .composer .foot>*{flex:none}
+html.detached .composer .foot .pick2[data-pick=opt-model]{flex:0 1 auto;min-width:0;max-width:none}
+html.detached .composer .foot .pick2 .pick2-btn{max-width:100%;min-width:0;min-height:0;height:26px;padding:0 8px;border-radius:8px;font-size:12px}
+html.detached .composer .foot .pick2-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* A narrow window: the see-through slider folds into its icon and opens on hover; Alt+1 to Alt+5 still work. */
+@media (max-width:560px){html.detached .dt-solid:not(:hover) :is(input,output){display:none}html.detached .dt-bar .win-btn{width:36px}html.detached .dt-bar .stage-head .meta{display:none}}
+@media (max-width:760px){
+  html.detached .feed-inner{padding-left:14px;padding-right:14px}
+  html.detached .composer{padding:8px 10px 10px}
+  html.detached .composer .box2{border-radius:18px;padding:8px 8px 8px 6px}
+  html.detached .composer .foot{padding:6px 4px 0;gap:4px}
+  html.detached .su{font-size:13px}
+}
 html.detached:not(.shell-windows):not(.shell-macos) .dt-bar{display:none}
 html.detached:not(.shell-windows):not(.shell-macos) .chat-shell{padding-top:0!important}
 .dt-note{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:calc(100dvh - 120px);padding:24px;text-align:center;color:var(--muted)}
