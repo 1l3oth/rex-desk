@@ -86,6 +86,8 @@ html.detached .dt-bar .ch-stop{height:24px;padding:0 8px}
 html.detached .dt-bar .ch-actions{height:28px}
 html.detached .dt-bar .ch-actions .pane-toggle,html.detached .dt-bar .ch-icon{width:28px;height:28px;border-radius:8px}
 html.detached .dt-bar .chat-head>.pane-toggle[data-pane=rail],html.detached .dt-bar .chat-head>.m-menu{display:none!important}
+/* A narrow own window keeps the name readable: the plan bar gives way first. */
+@media (max-width:600px){html.detached .dt-bar .ch-prog{display:none}}
 
 @media (max-width:760px){
   .stage-main.float>.feed>.feed-inner{padding-left:12px;padding-right:12px}
@@ -97,6 +99,7 @@ html.detached .dt-bar .chat-head>.pane-toggle[data-pane=rail],html.detached .dt-
   .ch-left{padding:4px 12px 4px 4px;min-height:44px;gap:8px}
   .ch-name{font-size:14px;max-width:none}
   .ch-segs i{width:9px}
+  .ch-plan-label{display:none}
   .ch-stop{width:44px;height:44px;padding:0;justify-content:center}
   .ch-stop-sq{width:10px;height:10px}
   .ch-stop-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -113,3 +116,27 @@ html.detached .dt-bar .chat-head>.pane-toggle[data-pane=rail],html.detached .dt-
 @media (pointer:coarse) and (max-width:760px){.ch-item[data-item=window]{display:none}}
 /* On a phone the head keeps room for the name: "Continue in Claude app" shows as its icon only (its words stay in the tooltip). */
 @media (max-width:760px){.ch-extra .app-link{font-size:0;gap:0;padding:0 8px}.ch-extra .app-link svg{margin:0}}
+/* A clone's chat: a small shadow badge on the avatar (a second, offset face behind it) and its task as a chip. */
+.ch-clone{position:relative;display:inline-flex}
+.ch-shadow{position:absolute;left:-5px;top:-4px;width:14px;height:14px;border-radius:999px;background:color-mix(in srgb,var(--ink) 55%,transparent);border:2px solid var(--panel);box-shadow:0 1px 3px rgb(0 0 0/25%)}
+.ch-shadow::after{content:"";position:absolute;inset:3px;border-radius:999px;background:var(--panel);opacity:.85}
+.ch-task{display:inline-flex;align-items:center;gap:5px;max-width:260px;height:26px;padding:0 10px;border-radius:999px;border:1px solid var(--lg-line,var(--glass-edge,var(--line)));background-color:var(--lg-tint,var(--glass-bg,var(--panel)));background-image:var(--lg-sheen,none);-webkit-backdrop-filter:var(--lg-filter,blur(24px) saturate(1.5));backdrop-filter:var(--lg-filter,blur(24px) saturate(1.5));box-shadow:var(--lg-edge,0 0 0 transparent),var(--lg-lift,var(--glass-shadow,none));color:var(--ink);font:inherit;font-size:12px;cursor:pointer;min-width:0}
+.ch-task b{font-weight:600;flex:none}
+.ch-task span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-task:hover{background-color:color-mix(in srgb,var(--accent) 10%,var(--lg-tint,var(--panel)))}
+@media (max-width:760px){.ch-task{max-width:120px}.ch-task span{display:none}}
+/* No copy of the chat here yet: what the agent does now, over glass placeholder bubbles. */
+.live-wait{display:grid;gap:16px;padding:8px 0}
+.lw-card{display:grid;gap:8px;justify-self:start;max-width:min(520px,100%);padding:12px 14px;border-radius:16px;border:1px solid var(--lg-line,var(--glass-edge,var(--line)));background-color:var(--lg-tint,var(--glass-bg,var(--panel)));background-image:var(--lg-sheen,none);-webkit-backdrop-filter:var(--lg-filter,blur(24px) saturate(1.5));backdrop-filter:var(--lg-filter,blur(24px) saturate(1.5));box-shadow:var(--lg-edge,0 0 0 transparent),var(--lg-lift,var(--glass-shadow,none));font-size:13px;color:var(--ink)}
+.lw-step{display:flex;align-items:center;gap:10px;font-weight:600}
+.lw-segs{display:inline-flex;gap:3px}
+.lw-segs i{width:12px;height:4px;border-radius:2px;background:color-mix(in srgb,var(--muted) 30%,transparent)}
+.lw-segs i.done{background:var(--accent)}
+.lw-segs i.current{background:var(--accent);animation:ch-pulse 1.2s ease-in-out infinite}
+.lw-now{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.lw-dot{width:7px;height:7px;border-radius:999px;background:var(--accent);animation:ch-pulse 1.2s ease-in-out infinite}
+.lw-files{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.lw-label{font-size:11px;font-weight:600;color:var(--muted);margin-right:2px}
+.lw-files code{padding:1px 7px;border-radius:6px;background:color-mix(in srgb,var(--ink) 6%,transparent);font:11.5px/18px var(--mono);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lw-skel{display:grid;gap:14px}.glass-skel{border:1px solid var(--lg-line,var(--glass-edge,var(--line)));background-color:var(--lg-tint,var(--glass-bg,var(--panel)));background-image:var(--lg-sheen,none);-webkit-backdrop-filter:var(--lg-filter,blur(24px) saturate(1.5));backdrop-filter:var(--lg-filter,blur(24px) saturate(1.5));box-shadow:var(--lg-edge,0 0 0 transparent),var(--lg-lift,var(--glass-shadow,none));height:58px;border-radius:18px;position:relative;overflow:hidden}.glass-skel.mine{justify-self:end;height:40px}.glass-skel::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--ink) 7%,transparent),transparent);transform:translateX(-100%);animation:lw-shine 1.6s ease-in-out infinite}@keyframes lw-shine{to{transform:translateX(100%)}}
+@media (prefers-reduced-motion:reduce){.lw-segs i.current,.lw-dot,.glass-skel::after{animation:none}}

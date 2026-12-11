@@ -2940,7 +2940,6 @@
  "{0}, clone": "{0}, 분신",
  "Shadow Clone": "분신술",
  "Shadow Clone, one per task: /clone L12 L13, list, stop, kill L12": "분신술, 작업마다 하나씩: /clone L12 L13, list, stop, kill L12",
- "No task: it goes away soon.": "작업 없음: 곧 사라져요.",
  "Hand back to {0}": "{0}에게 돌려주기",
  "Clone of {0}": "{0}의 분신",
  "Handed back.": "돌려줬어요.",
@@ -3220,5 +3219,8 @@
  "Effort: {0}": "노력 수준: {0}",
  "Permission: {0}": "권한: {0}",
  "Agent settings: {0}": "에이전트 설정: {0}",
- "Message, @ to ask one agent, hold Space to talk": "메시지 입력, @로 한 에이전트에게 묻기, Space를 누르고 말하기"
+ "Message, @ to ask one agent, hold Space to talk": "메시지 입력, @로 한 에이전트에게 묻기, Space를 누르고 말하기",
+ "Files it touched": "수정한 파일",
+ "Kill this clone? {0} takes the task over from here.": "이 분신을 종료할까요? 여기서부터 {0}이(가) 작업을 이어받아요.",
+ "Kill this clone?": "이 분신을 종료할까요?"
 }

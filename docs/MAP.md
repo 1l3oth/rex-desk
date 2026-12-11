@@ -232,7 +232,9 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/chat/pins.tsx`: pins
 - `ui/src/components/chat/sidebits.tsx`: side tabs, Team tab, sub-agent cards, finished report line, grey loading rows
 - `ui/src/features/pages/worktrees.tsx`: worktree cards and tab
-- `ui/src/components/chat/clones.tsx`: clones
+- `ui/src/components/chat/clones.tsx`: clones above an agent's chat; `cloneInfo` gives a clone's own chat its head badge, task chip and Hand back / Kill menu items
+- `ui/src/lib/chat-copy.ts`: the last messages of each opened chat kept in this browser, so a chat opens at once from that copy
+- `ui/src/components/chat/live-wait.tsx`: `LiveWait`, a chat with no copy yet shows the agent's plan step, its action and the files it touched over glass placeholder bubbles
 - `ui/src/components/chat/head.tsx` and `ui/src/lib/chat-head.ts`: the floating chat head (agent chats and group chats): avatar with the activity badge, plan bar with the last steps on hover, Stop, side panel button and the More menu; `Stage` with `float` lets the messages scroll under it
 - `ui/src/lib/detach.ts`: a chat in its own window (detach, bring back, see-through keys); the window itself is `detach` in `desktop/src-tauri/src/main.rs`
 - `ui/src/components/groups.tsx`: sidebar folders

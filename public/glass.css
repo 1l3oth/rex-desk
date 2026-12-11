@@ -596,6 +596,8 @@ html.has-win-bar .fw:not(.big){max-height:calc(100vh - 60px)}
 .dt-bar .solid-box output{min-width:34px;font-size:11.5px;color:var(--muted)}
 /* A chat in its own window: the desktop layout at every size (desktop text sizes, never the phone one), one slim bar
    that holds the chat head next to the window buttons, and the side panel sliding over the chat. */
+/* A chat in its own window has no page behind it (embed is see-through): it wears the skin's canvas, or the window shows through dark under light text. */
+html.detached.embed{background:var(--canvas)}
 html.detached .chat-shell{grid-template-columns:minmax(0,1fr)!important;zoom:1;height:100dvh;max-height:100dvh;padding-top:34px!important}
 html.detached[data-size=compact] .chat-shell{zoom:.9;height:calc(100dvh / .9);max-height:calc(100dvh / .9);padding-top:calc(34px / .9)!important}
 html.detached[data-size=large] .chat-shell{zoom:1.1;height:calc(100dvh / 1.1);max-height:calc(100dvh / 1.1);padding-top:calc(34px / 1.1)!important}
