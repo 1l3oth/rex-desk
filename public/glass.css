@@ -597,7 +597,7 @@ html.has-win-bar .fw:not(.big){max-height:calc(100vh - 60px)}
 html.detached .chat-shell{padding-top:calc(34px / .88)!important}
 html.detached:not(.shell-windows):not(.shell-macos) .dt-bar{display:none}
 html.detached:not(.shell-windows):not(.shell-macos) .chat-shell{padding-top:0!important}
-.dt-note{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;height:100%;padding:24px;text-align:center;color:var(--muted)}
+.dt-note{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:calc(100dvh - 120px);padding:24px;text-align:center;color:var(--muted)}
 .dt-note h2{margin:6px 0 0;font-size:17px;color:var(--ink)}.dt-note p{margin:0;font-size:13px}
 .dt-row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;justify-content:center}
 .rail .item.is-detached{opacity:.62}.rail .item.is-detached:hover{opacity:1}
