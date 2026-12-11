@@ -23,8 +23,8 @@ export function relayProblem({ code, reason = '', error = '', opened = false } =
   return { reason: opened ? 'other' : 'unreachable', detail };
 }
 export class PhoneRelay {
-  constructor(desk, { url = RELAY_URL, socket = (target, token) => new WebSocket(target, { headers: { authorization: `Bearer ${token}` } }), port = () => desk.port } = {}) {
-    this.desk = desk; this.url = url; this.makeSocket = socket; this.port = port;
+  constructor(desk, { url = RELAY_URL, socket = (target, token) => new WebSocket(target, { headers: { authorization: `Bearer ${token}` } }), port = () => desk.port, spread = Math.random } = {}) {
+    this.desk = desk; this.url = url; this.makeSocket = socket; this.port = port; this.spread = spread;
     this.secret = randomBytes(24).toString('base64url');
     this.streams = new Map(); this.socket = null; this.state = 'off'; this.tries = 0; this.timer = null; this.publicUrl = ''; this.problem = null; this.account = ''; this.replacedTries = 0; this.timers = new Map();
   }
@@ -105,8 +105,14 @@ export class PhoneRelay {
       if (typeof event.data === 'string') { if (event.data === 'pong') { const own = this.timers.get(socket); if (own) own.textPong = true; } return; }
       try { this.onFrame(readRelayFrame(Buffer.from(event.data))); } catch (error) { this.store.event('', 'phone-relay-error', { message: error.message }); } });
     // 4001: a newer connection took over; 4002: plan has no relay; 4003: sign-in no longer good. Dialling again does not help.
-    socket.addEventListener('close', event => { this.release(socket); if (this.socket !== socket) return; this.socket = null; this.account = ''; this.dropStreams(); this.failed({ code: event?.code, reason: event?.reason, error, opened }); const stay = STOP_CODES[event?.code]; this.state = stay || 'offline'; if (!stay) this.retry(); else if (event?.code === 4001) this.retryReplaced(); });
+    socket.addEventListener('close', event => this.closed(socket, { code: event?.code, reason: event?.reason, error, opened }));
     socket.addEventListener('error', event => { error = String(event?.message || event?.error?.message || 'connection error'); });
+  }
+  closed(socket, what) {
+    this.release(socket); if (this.socket !== socket) return;
+    this.socket = null; this.account = ''; this.dropStreams(); this.failed(what);
+    const stay = STOP_CODES[what.code]; this.state = stay || 'offline';
+    if (!stay) this.retry(); else if (what.code === 4001) this.retryReplaced();
   }
   keepAlive(socket) {
     this.release(socket);
@@ -115,7 +121,8 @@ export class PhoneRelay {
       if (this.socket !== socket) return this.release(socket);
       const now = Date.now(), late = now - last - PING_MS; last = now;
       if (late > STALL_MS) this.heard += Math.max(0, Math.min(late, now - this.heard));
-      if (now - this.heard > DEAD_MS) { try { socket.close(); } catch {} return; }
+      // A dead line can take minutes to report its close, so the desk lets go of it now and dials again.
+      if (now - this.heard > DEAD_MS) { try { socket.close(); } catch {} return this.closed(socket, { reason: 'no answer from the relay', opened: true }); }
       try { socket.send('ping'); } catch {}
       if (!this.timers.get(socket)?.textPong) this.send(RELAY_OP.PING, 0, json({ at: Date.now() }));
     }, PING_MS); beat.unref?.();
@@ -143,14 +150,15 @@ export class PhoneRelay {
   }
   retry() {
     if (!this.wanted() || this.desk.closed || this.timer) return;
-    const wait = RETRY_MS[Math.min(this.tries++, RETRY_MS.length - 1)];
+    // A little spread, so desks cut off together do not all dial back in the same second.
+    const base = RETRY_MS[Math.min(this.tries++, RETRY_MS.length - 1)], wait = Math.round(base * (0.8 + this.spread() * 0.4));
     this.timer = setTimeout(() => { this.timer = null; this.start(); }, wait); this.timer.unref?.();
   }
   send(op, streamId, payload) { if (this.socket?.readyState === 1) this.socket.send(relayFrame(op, streamId, payload)); }
   dropStreams() { for (const stream of this.streams.values()) stream.request?.destroy(); this.streams.clear(); }
 
   onFrame({ op, streamId, payload }) {
-    if (op === RELAY_OP.WELCOME) { this.state = 'online'; this.tries = 0; this.markStable(this.socket); this.problem = null; try { const hello = JSON.parse(payload.toString('utf8')); this.publicUrl = String(hello.url || ''); this.account = cleanId(hello.account); } catch {} this.desk.peers?.relayUp?.(); return; }
+    if (op === RELAY_OP.WELCOME) { this.gzip = false; this.state = 'online'; this.tries = 0; this.markStable(this.socket); this.problem = null; try { const hello = JSON.parse(payload.toString('utf8')); this.publicUrl = String(hello.url || ''); this.account = cleanId(hello.account); this.gzip = hello.gzip === true; } catch {} this.desk.peers?.relayUp?.(); return; }
     if (op === RELAY_OP.SYNC) { this.desk.peers?.onSync?.(payload.toString('utf8')); return; }
     if (op === RELAY_OP.PING) return this.send(RELAY_OP.PONG, streamId, payload);
     if (op === RELAY_OP.REQ) return this.openStream(streamId, JSON.parse(payload.toString('utf8')));
@@ -166,6 +174,8 @@ export class PhoneRelay {
     if (this.streams.has(streamId)) return;
     const headers = {};
     for (const [key, value] of Object.entries(meta.headers || {})) if (!HOP.has(key.toLowerCase()) && !OWN.test(key)) headers[key.toLowerCase()] = String(value);
+    // Cloudflare drops the phone's Accept-Encoding; a relay that passes compressed answers on as they are says gzip in WELCOME.
+    if (this.gzip && !headers['accept-encoding']) headers['accept-encoding'] = 'gzip';
     Object.assign(headers, { 'x-rex-relay': this.secret, 'x-rex-relay-device': cleanId(meta.device?.id), 'x-rex-relay-name': encodeURIComponent(cleanName(meta.device?.name)), 'x-rex-relay-account': cleanId(meta.account?.id ?? meta.account) });
     const method = /^[A-Z]{3,7}$/.test(String(meta.method)) ? meta.method : 'GET', route = String(meta.path || '/');
     if (!route.startsWith('/')) return this.send(RELAY_OP.ABORT, streamId);

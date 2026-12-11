@@ -212,6 +212,22 @@ test('the desk pings the relay now and then, and dials again when the link has g
   } finally { mock.timers.reset(); }
 });
 
+test('a dead link that never reports its close is let go at once and dialled again, with a little spread in the wait', () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] });
+  try {
+    const { desk } = fakeDesk(1), sockets = [];
+    const relay = new PhoneRelay(desk, { socket: () => { const socket = fakeSocket(); socket.close = () => {}; sockets.push(socket); return socket; }, spread: () => 1 });
+    relay.setEnabled(true); sockets[0].emit('open');
+    beats(80000);
+    assert.equal(relay.state, 'offline', 'the silent link is dropped without waiting for its close');
+    assert.equal(relay.view().problem.detail, 'no answer from the relay');
+    mock.timers.tick(2399); assert.equal(sockets.length, 1, 'the wait is spread a little past two seconds');
+    mock.timers.tick(1); assert.equal(sockets.length, 2, 'then it dials again');
+    sockets[0].emit('close', { code: 1006 }); assert.equal(relay.state, 'connecting', 'a late close of the old line changes nothing');
+    relay.stop();
+  } finally { mock.timers.reset(); }
+});
+
 test('a freeze of this desk is not read as a dead link: only real silence closes it', () => {
   mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] });
   try {
@@ -234,7 +250,7 @@ test('with cloud sync on and the phone switch off, a dropped link waits before d
   try {
     const { desk } = fakeDesk(1), sockets = [];
     desk.store.cloud = { ready: true };
-    const relay = new PhoneRelay(desk, { socket: () => { const socket = fakeSocket(); sockets.push(socket); return socket; } });
+    const relay = new PhoneRelay(desk, { socket: () => { const socket = fakeSocket(); sockets.push(socket); return socket; }, spread: () => 0.5 });
     relay.start(); assert.equal(sockets.length, 1);
     const askEverySecond = ms => { for (let i = 0; i < ms / 1000; i++) { mock.timers.tick(1000); relay.ensure(); } };
     sockets.at(-1).emit('close', { code: 1006 });
@@ -344,4 +360,23 @@ test('with cloud backup on, the line stays up for sync notes even with the phone
   relay.stop();
   const free = fakeDesk(1), dials = []; const idle = new PhoneRelay(free.desk, { socket: () => (dials.push(1), fakeSocket()) });
   idle.ensure(); assert.equal(dials.length, 0);
+});
+
+test('a relay that passes compressed answers on gets the desk asked for gzip; an older relay does not', async () => {
+  const seen = [];
+  const server = http.createServer((request, response) => { seen.push(request.headers['accept-encoding'] || ''); response.end('ok'); });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const ask = async (welcome, streamId) => {
+      const { desk } = fakeDesk(server.address().port), socket = fakeSocket(), relay = new PhoneRelay(desk, { socket: () => socket });
+      relay.setEnabled(true); socket.emit('open');
+      socket.play(RELAY_OP.WELCOME, 0, Buffer.from(JSON.stringify(welcome)));
+      socket.play(RELAY_OP.REQ, streamId, Buffer.from(JSON.stringify({ method: 'GET', path: '/api/state', headers: {}, end: true, device: { id: 'phone-1', name: 'Pixel' } })));
+      await waitFor(() => socket.sent.some(frame => frame.op === RELAY_OP.RES_BODY && frame.streamId === streamId && !frame.payload.length));
+      relay.stop();
+    };
+    await ask({ url: 'https://web.rexdesk.app', account: 'user-1', gzip: true }, 3);
+    await ask({ url: 'https://web.rexdesk.app', account: 'user-1' }, 4);
+    assert.deepEqual(seen, ['gzip', '']);
+  } finally { server.close(); }
 });
