@@ -146,6 +146,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/images.js`: picture types and cached task images
 - `src/pins.js`: pinned files and links
 - `src/folders.js`: data, memory, and media folders, and moving them
+- `src/folder-cache.js`: keeps a folder's skill list read once until the folder changes
 - `src/disk.js`: free disk space
 - `src/storage.js`: Settings, Storage
 - `src/storage-scan.js`: folder sizes for Storage
