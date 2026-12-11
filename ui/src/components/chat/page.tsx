@@ -1,3 +1,4 @@
+import { stillSending, type Outgoing } from '../../lib/outbox';
 import { openProfile } from '../../features/agents/store';
 import { RexCore } from '../../classic/av';
 import { AppControl, MoveToChat, SplitCard } from './extras';
@@ -35,7 +36,7 @@ import { stateLabel, nowText } from '../../classic/rail';
 import { nav } from '../../classic/open';
 
 
-type Outgoing = { text: string; at: string; sent: boolean };
+
 
 const words = (text: string) => spokenText(String(text || '').split(/\n*Attached files \(read them from these paths\):/)[0]).text.replace(/\s+/g, ' ').trim().slice(0, 200);
 const outboxes = new Map<string, Outgoing[]>();
@@ -84,14 +85,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
 
   // A sent message shows at once with its state, and goes once the saved copy is in the chat.
   // One for one, oldest first: "ok" sent twice waits for two saved copies, not one.
-  const waiting = useMemo(() => {
-    const used = new Set<number>();
-    return outbox.filter(item => {
-      const found = events.findIndex((event, index) => !used.has(index) && event.kind === 'human-message' && Date.parse(event.createdAt || '') > Date.parse(item.at) - 300000 && words(event.text || '').includes(words(item.text)));
-      if (found < 0) return true;
-      used.add(found); return false;
-    });
-  }, [outbox, events]);
+  const waiting = useMemo(() => stillSending(outbox, events), [outbox, events]);
   useEffect(() => { outboxes.set(run.id, waiting); }, [run.id, waiting]);
 
   // The reply as it is written; it leaves when the saved message lands, or 4 s after it ends.
@@ -198,7 +192,8 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
             const old = Date.now() - Date.parse(item.at) > 20000, local = !run.remote, off = agent?.status?.state === 'offline';
             const state = local ? (old ? t('Not picked up yet. Kept here; send again if needed.') : t('Starting the agent…'))
               : !item.sent ? t('Sending…') : off ? t`Waiting for ${where} to turn on` : Date.now() - Date.parse(item.at) > 45000 ? t`Still on its way to ${where}…` : t`Sending to ${where}…`;
-            return <div key={item.at} className={`msg mine sending${local && old ? ' stuck' : ''}`}><div className="bubble"><div className="md" dangerouslySetInnerHTML={{ __html: markdown(words(item.text)) }} /><div className="send-state">{local && old ? null : <span className="spin" aria-hidden="true" />}{state}</div></div></div>;
+            // Drawn like every other message of the person (Bubble): same avatar slot and text wrapper, so it lines up with them.
+            return <div key={item.at} className={`msg mine sending${local && old ? ' stuck' : ''}`}><div className="avatar" /><div className="bubble"><div className="md"><span className="md-in" dangerouslySetInnerHTML={{ __html: markdown(words(item.text)) }} /></div><div className="send-state">{local && old ? null : <span className="spin" aria-hidden="true" />}{state}</div></div></div>;
           })}
           {pending.map(item => <div key={item.id} className="msg qfloat"><div className="avatar">{initialsOf(typingName)}</div><DecisionCard item={item} runTitle={((snap.tasks || []).find(task => task.id === (run as any).taskId) as any)?.titleEn as string || run.title || (run as any).branch || t`Run ${String(run.id).slice(0, 8)}`} onDone={() => void refresh()} /></div>)}
           <SplitCard run={run} />
