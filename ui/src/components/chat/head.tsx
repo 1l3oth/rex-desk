@@ -66,7 +66,7 @@ export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', 
 // The plan bar ("3 of 7") under the name; hovering it (or the status line) shows the last steps.
 function Progress({ plan, trail, sub, working }: { plan: Plan | null; trail: TrailStep[]; sub: string; working: boolean }) {
   const [pick, setPick] = useState(-1);
-  const { open, setOpen, hover } = useHoverGrace(() => setPick(-1));
+  const { open, setOpen, toggle, hover } = useHoverGrace(() => setPick(-1));
   const id = useId(), box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -79,7 +79,7 @@ function Progress({ plan, trail, sub, working }: { plan: Plan | null; trail: Tra
   return (
     <span className="ch-prog" ref={box} {...hover}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false); }}>
-      <button type="button" className="ch-plan" aria-expanded={trail.length ? open : undefined} aria-controls={trail.length ? id : undefined} aria-label={label} title={trail.length ? undefined : label} onClick={() => setOpen(!open)}>
+      <button type="button" className="ch-plan" aria-expanded={trail.length ? open : undefined} aria-controls={trail.length ? id : undefined} aria-label={label} title={trail.length ? undefined : label} onClick={toggle}>
         {plan ? <><span className="ch-segs" aria-hidden="true">{plan.steps.map((step, index) => <i key={index} className={step.phase} />)}</span><span className="ch-plan-label">{t`${plan.at} of ${plan.of}`}</span></> : <span className="ch-sub">{sub}</span>}
       </button>
       {open && trail.length ? (
@@ -97,7 +97,7 @@ function Progress({ plan, trail, sub, working }: { plan: Plan | null; trail: Tra
 
 // "..." opens on hover (a click or tap opens it too) and closes a moment after the pointer leaves.
 export function HeadMenu({ groups }: { groups: MenuGroup[] }) {
-  const { open, setOpen, hover } = useHoverGrace();
+  const { open, setOpen, toggle, hover } = useHoverGrace();
   const wrap = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -115,7 +115,7 @@ export function HeadMenu({ groups }: { groups: MenuGroup[] }) {
   };
   return (
     <div className="ch-more" ref={wrap} data-open={open || undefined} onKeyDown={onKey} {...hover}>
-      <button ref={button} type="button" className="ch-icon head-more" aria-haspopup="menu" aria-expanded={open} aria-label={t('More')} title={open ? undefined : t('More')} onClick={() => setOpen(!open)}>
+      <button ref={button} type="button" className="ch-icon head-more" aria-haspopup="menu" aria-expanded={open} aria-label={t('More')} title={open ? undefined : t('More')} onClick={toggle}>
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
       </button>
       {open ? (

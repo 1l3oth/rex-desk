@@ -9,12 +9,15 @@ export function useHoverGrace(onClose?: () => void) {
   const [open, setNow] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const closed = useRef(onClose); closed.current = onClose;
+  const hoveredAt = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
   const setOpen = (value: boolean) => { clearTimeout(timer.current); setNow(value); if (!value) closed.current?.(); };
-  const later = (value: boolean, wait: number) => { clearTimeout(timer.current); timer.current = setTimeout(() => setOpen(value), wait); };
+  const later = (value: boolean, wait: number) => { clearTimeout(timer.current); timer.current = setTimeout(() => { if (value) hoveredAt.current = Date.now(); setOpen(value); }, wait); };
+  // A click that lands just after the hover opened it means "open", not "close again".
+  const toggle = () => setOpen(!open || Date.now() - hoveredAt.current < 500);
   const hover = {
     onPointerEnter: (event: React.PointerEvent) => { if (event.pointerType === 'mouse') later(true, open ? 0 : HOVER_OPEN_MS); },
     onPointerLeave: (event: React.PointerEvent) => { if (event.pointerType === 'mouse') later(false, HOVER_CLOSE_MS); },
   };
-  return { open, setOpen, hover };
+  return { open, setOpen, toggle, hover };
 }

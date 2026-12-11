@@ -197,6 +197,10 @@ test('the floating pieces share one see-through glass with readable text, and ho
       await page.waitForTimeout(400);
       if (await page.locator('.ch-menu').count()) failed.push(`${theme}: the "..." menu stays after the pointer left`);
 
+      const dots = await page.locator('.head-more').boundingBox(); await page.mouse.move(dots.x + dots.width / 2, dots.y + dots.height / 2); await page.waitForTimeout(80); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(150);
+      if (!await page.locator('.ch-menu').count()) failed.push(`${theme}: a click right after the hover opened the menu closes it again`);
+      await page.mouse.move(640, 500); await page.waitForTimeout(500);
+
       await page.locator('.ch-plan').hover(); await page.waitForTimeout(160);
       await check('.ch-trail', 'plan trail');
       const plan = await page.locator('.ch-plan').boundingBox();
