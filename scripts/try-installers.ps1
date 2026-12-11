@@ -53,22 +53,40 @@ function Assert-Version([string]$exe, [string]$label) {
 function Set-Marker { New-Item -ItemType Directory -Force $data | Out-Null; Set-Content (Join-Path $data 'try-marker.txt') 'kept' }
 function Assert-Marker([string]$label) { if (-not (Test-Path (Join-Path $data 'try-marker.txt'))) { throw "$label`: data written before the upgrade is gone." }; Write-Host "$label`: data kept" }
 
+# Start-Process -Wait in PowerShell 7 also waits for every process the installer started (a relaunched app, a server),
+# which once hung this job for 35 minutes. Wait for the installer process alone, with a limit, and say what was left running.
+function Invoke-Setup([string]$file, [string[]]$arguments, [string]$label, [int]$minutes = 5) {
+  Write-Host "$label`: $([IO.Path]::GetFileName($file)) $($arguments -join ' ')"
+  $p = Start-Process $file -ArgumentList $arguments -PassThru
+  if (-not $p.WaitForExit($minutes * 60000)) {
+    Get-Process | Where-Object { $_.ProcessName -match 'rex-desk|node|msiexec|setup|Au_|un_' } | Format-Table Id, ProcessName, Path -AutoSize | Out-String | Write-Host
+    Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+    throw "$label`: did not finish within $minutes minutes."
+  }
+  return $p.ExitCode
+}
+# The NSIS uninstaller copies itself to a temp folder and returns at once: wait until the app is really gone.
+function Wait-Gone([string]$path, [string]$label) {
+  $deadline = (Get-Date).AddMinutes(2)
+  while ((Test-Path $path) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 2 }
+  if (Test-Path $path) { throw "$label`: the uninstaller left $([IO.Path]::GetFileName($path)) behind." }
+}
+
 $exeHome = Join-Path $env:LOCALAPPDATA 'Rex Desk\rex-desk.exe'
 if ($upgrade) {
   $old = Get-Live '-setup\.exe$'
-  Start-Process $old -ArgumentList '/S' -Wait
+  $null = Invoke-Setup $old @('/S') "exe $($live.version) install"
   Open-RexDesk $exeHome "exe $($live.version)"
   Set-Marker
   Stop-RexDesk
 }
-Start-Process $newExe.FullName -ArgumentList '/S' -Wait
+$null = Invoke-Setup $newExe.FullName @('/S') "exe $version install"
 Assert-Version $exeHome 'exe'
 Open-RexDesk $exeHome "exe $version"
 if ($upgrade) { Assert-Marker 'exe' }
 Stop-RexDesk
-Start-Process (Join-Path $env:LOCALAPPDATA 'Rex Desk\uninstall.exe') -ArgumentList '/S' -Wait
-Start-Sleep -Seconds 5
-if (Test-Path $exeHome) { throw 'exe: the uninstaller left rex-desk.exe behind.' }
+$null = Invoke-Setup (Join-Path $env:LOCALAPPDATA 'Rex Desk\uninstall.exe') @('/S') 'exe uninstall'
+Wait-Gone $exeHome 'exe'
 Write-Host 'exe: uninstalled'
 Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue
 
@@ -76,8 +94,8 @@ Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue
 $msiHome = $null
 function Install-Msi([string]$file, [string]$label) {
   $log = Join-Path $work "$label.log"
-  $p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$file`"", '/qn', '/norestart', '/l*v', "`"$log`"") -Wait -PassThru
-  if ($p.ExitCode -ne 0) { Get-Content $log -Tail 60; throw "$label`: msiexec ended with $($p.ExitCode)." }
+  $code = Invoke-Setup msiexec.exe @('/i', "`"$file`"", '/qn', '/norestart', '/l*v', "`"$log`"") "$label install"
+  if ($code -ne 0) { Get-Content $log -Tail 60; throw "$label`: msiexec ended with $code." }
   $dir = Select-String -Path $log -Pattern 'Property\(S\): INSTALLDIR = (.+)$' | Select-Object -Last 1
   if (-not $dir) { throw "$label`: the msiexec log names no INSTALLDIR." }
   $script:msiHome = Join-Path $dir.Matches[0].Groups[1].Value.Trim() 'rex-desk.exe'
@@ -98,8 +116,8 @@ if (@($entries).Count -ne 1) { throw 'msi: the upgrade should leave exactly one 
 Open-RexDesk $msiHome "msi $version"
 if ($upgrade) { Assert-Marker 'msi' }
 Stop-RexDesk
-$p = Start-Process msiexec.exe -ArgumentList @('/x', "`"$($newMsi.FullName)`"", '/qn', '/norestart') -Wait -PassThru
-if ($p.ExitCode -ne 0) { throw "msi: uninstall ended with $($p.ExitCode)." }
+$code = Invoke-Setup msiexec.exe @('/x', "`"$($newMsi.FullName)`"", '/qn', '/norestart') 'msi uninstall'
+if ($code -ne 0) { throw "msi: uninstall ended with $code." }
 if (Test-Path $msiHome) { throw 'msi: the uninstall left rex-desk.exe behind.' }
 Write-Host 'msi: uninstalled'
 Write-Host 'All Windows installer checks passed.'
