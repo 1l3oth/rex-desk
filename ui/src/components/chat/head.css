@@ -111,3 +111,5 @@ html.detached .dt-bar .chat-head>.pane-toggle[data-pane=rail],html.detached .dt-
   .ch-badge svg,.ch-menu,.ch-trail{animation:none}
 }
 @media (pointer:coarse) and (max-width:760px){.ch-item[data-item=window]{display:none}}
+/* On a phone the head keeps room for the name: "Continue in Claude app" shows as its icon only (its words stay in the tooltip). */
+@media (max-width:760px){.ch-extra .app-link{font-size:0;gap:0;padding:0 8px}.ch-extra .app-link svg{margin:0}}
