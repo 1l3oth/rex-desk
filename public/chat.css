@@ -3318,7 +3318,6 @@ html[data-theme=dark] .wk-pop{background:#1b1e24;color:#e6e8eb}
 @media (max-width:760px){
   .wr-note{flex-wrap:wrap}.wr-note .wr-text{flex-basis:calc(100% - 20px)}.wr-note time{margin-left:18px;margin-right:auto}
 }
-.isl-prog-all{align-self:flex-start;margin-top:6px}
 
 /* Shadow Clone (L199): the agent's own row as always, and under it, joined to its picture by a tree line, one row of small
    pictures, one per clone, each turning while it works; the switch on a playbook; the guide sheet; the strip on a clone's chat. */

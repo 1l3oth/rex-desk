@@ -75,7 +75,6 @@
 .isl-prog-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: var(--text-sm); }
 .isl-prog-act { color: var(--ink-3); font-size: var(--text-xs); }
 .isl-prog-voice { display: flex; }
-.isl-prog-all { align-self: flex-end; }
 .pbt { min-width: 0; }
 .pbt-steps { display: flex; align-items: center; gap: var(--space-1); margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; }
 .pbt-steps::-webkit-scrollbar { display: none; }

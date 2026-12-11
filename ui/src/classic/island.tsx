@@ -102,7 +102,7 @@ function progCard(ctx, prog) {
         <div key={`${entry.taskId}:${entry.agentId}`} className="isl-prog-row"><div className="isl-prog-top">{face(progWho(ctx, entry))}<span className="isl-prog-title" title={entry.title || ''}>{entry.title ? (entry.number ? `#${entry.number} ${entry.title}` : entry.title) : t('Untitled')}</span><button type="button" className="isl-btn" data-prog-open={entry.agentId || ''} data-prog-run={entry.runId || ''}>{t`Open chat`}</button></div>
           <div className="isl-prog-full">{track(entry)}</div>{act ? <span className="isl-prog-act">{act}</span> : null}</div>
       ); })}
-      {voice ? <div className="isl-prog-voice">{voice}</div> : null}<button type="button" className="isl-btn isl-prog-all" data-island-work>{t`All work`}</button>
+      {voice ? <div className="isl-prog-voice">{voice}</div> : null}
     </div>
   );
 }
@@ -254,7 +254,7 @@ export function wireIsland(ctx) {
   new MutationObserver(() => requestAnimationFrame(() => clampTitle())).observe(island, { attributes: true, attributeFilter: ['hidden'] });
   island.setAttribute('role', 'region'); island.setAttribute('aria-label', t('Needs you')); island.setAttribute('aria-live', 'polite');
   const dock = document.createElement('div'); dock.className = 'island-dock'; dock.append(island);
-  document.body.append(dock);
+  (document.querySelector('.win-slot') || document.body).append(dock);
   // A phone keyboard can pan the page: move only the dock back to the top, on touch screens only (desktop pinch zoom must not).
   const view = window.visualViewport, phone = matchMedia('(pointer: coarse)'), pin = () => { const down = phone.matches ? Math.max(0, Math.round(view.offsetTop)) : 0; dock.style.translate = down ? `0 ${down}px` : ''; };
   view?.addEventListener('scroll', pin); view?.addEventListener('resize', pin);
@@ -283,7 +283,6 @@ export function wireIsland(ctx) {
     if (stepBy) { state.index = Math.max(0, state.index + Number(stepBy.dataset.islandStep)); state.change = ''; state.hover = false; state.sig = ''; syncIsland(); return; }
     if (event.target.closest('[data-island-change-open]')) { state.change = asks(ctx)[state.index]?.id || ''; state.hover = false; state.sig = ''; syncIsland(); island.querySelector('textarea')?.focus(); return; }
     if (event.target.closest('[data-island-cancel]')) { delete state.drafts[state.change]; state.change = ''; state.sig = ''; syncIsland(); return; }
-    if (event.target.closest('[data-island-work]')) { fold(); ctx.open('tasks'); return; }
     const go = event.target.closest('[data-island-open]');
     if (go) { openInNeedsYou(ctx, go.dataset.islandOpen); return; }
     const progOpen = event.target.closest('[data-prog-open]');

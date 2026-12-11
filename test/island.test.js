@@ -22,7 +22,7 @@ test('the working count opens a list instead of jumping to Rex Agent, and motion
   assert.match(css, /\.island-dock\{[^}]*position:fixed;top:0;left:50%/);
 });
 
-test('the island hangs from the top edge like a notch, floats only on a phone, and the search sits on the left of the window bar', () => {
+test('the island hangs from the top edge like a notch, floats only on a phone, and has a slot of its own in the window bar', () => {
   const css = read('chat.css'), glass = read('glass.css'), bar = read('chat-glass.js').replace(/\r\n/g, '\n'), island = read('chat-island.js');
   assert.match(island, /dock\.className = 'island-dock'; dock\.append\(island\);/, 'a dock pinned to the edge holds it');
   assert.match(css, /\.island\{position:relative;[^}]*border-radius:0 0 var\(--isl-r\) var\(--isl-r\)/, 'square top, round bottom');
@@ -42,8 +42,18 @@ test('the island hangs from the top edge like a notch, floats only on a phone, a
   assert.match(css, /html\.isl-island-phone \.island:not\(\.open\) \.isl-pill[^{]*\{width:198px;height:37px/, 'the closed pill is a camera-wide black pill, avatar left, count or step dot right');
   assert.match(css, /html\.isl-island-phone \.island-dock:has\(> \.island\.open\)\{top:calc\(var\(--sat\) - 48px\)\}/, 'the open card keeps the camera top edge and grows out of it, over the page');
   assert.match(island, /function tagIslandPhone\(\)/, 'the island phone is detected in JS from display-mode, orientation and the top inset');
-  assert.match(bar, /return <>\s*<button type="button" className="win-search" data-palette-open/, 'search first, right after the name');
-  assert.match(glass, /\.win-search\{[^}]*width:min\(260px,24vw\)/);
+  assert.match(bar, /return <>\s*<span className="win-slot" ref=\{slot\}><SyncNote \/><\/span><span className="win-fill" \/>/, 'the middle of the bar is the slot, with fill on both sides');
+  assert.doesNotMatch(bar + glass, /win-search/, 'no search box in the window bar; search is an icon in the sidebar');
+  assert.match(bar, /if \(box && dock\) box\.append\(dock\);/, 'the pill moves into the slot');
+  assert.match(island, /\(document\.querySelector\('\.win-slot'\) \|\| document\.body\)\.append\(dock\)/, 'or starts there when the bar came first');
+  assert.match(glass, /\.win-slot\{position:relative;flex:0 1 380px;min-width:0;/, 'a fixed spot that only shrinks when the window is narrow, so nothing jumps');
+  assert.match(glass, /\.win-slot>\.island-dock\{position:absolute;top:0;left:50%;max-width:100%\}/, 'the pill stays inside its slot');
+  assert.match(glass, /\.win-slot:has\(\.island:not\(\[hidden\]\)\)>#sync-note\{display:none\}/, 'the cloud note gives way to the pill');
+  assert.match(bar, /\{winBarKind\(\) \? null : <SyncNote \/>\}/, 'with a window bar the cloud note shows only in the slot');
+  assert.doesNotMatch(island, /data-island-work|All work/, 'the pill has no All work button');
+  const rail = read('chat-sidebar.js').replace(/\r\n/g, '\n'), page = read('chat.js');
+  assert.match(rail, /\{place\('person'[^\n]*\n\s*<button type="button" className="place" data-palette-open title=\{t`Search or jump to anything/, 'search is a small icon in the row under Rex Agent, opening the same Ctrl K box');
+  assert.match(page, /\|\| \{ id: 'main', name: t\('Rex Agent'\), kind: 'main' \} as Agent/, 'Rex Agent with no saved record still gets the shared side panel');
 });
 
 test('a press outside or Esc folds the island even while a change is typed, keeps the text, and only a click or a new ask opens it again', () => {

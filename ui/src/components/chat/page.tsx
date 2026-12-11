@@ -12,7 +12,7 @@ import { FINISHED, FIRST_PAGE, WORKING, answeredItems, attachmentText, mainRun, 
 import { useFollowEnd } from '../../lib/follow-end';
 import { messagesQuery, onPartial, useSnapshot, type LivePart } from '../../lib/query';
 import { markdown } from '../../lib/rich';
-import type { Run, Snapshot } from '../../lib/types';
+import type { Agent, Run, Snapshot } from '../../lib/types';
 import { useUi } from '../../lib/ui-store';
 import { ErrorView } from '../views';
 import { Composer, type Command } from './composer';
@@ -60,7 +60,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const sideOn = usePanes(state => state.side), togglePane = usePanes(state => state.toggle);
   const [outbox, setOutbox] = useState<Outgoing[]>(() => outboxes.get(run.id) || []);
   const messages = useQuery({ ...messagesQuery(run.id, limit), placeholderData: keepPreviousData });
-  const agent = personalAgent(snap, run) || (run.main ? snap.mainAgent || snap.specialists?.find(item => item.kind === 'main') : undefined);
+  const agent = personalAgent(snap, run) || (run.main ? snap.mainAgent || snap.specialists?.find(item => item.kind === 'main') || { id: 'main', name: t('Rex Agent'), kind: 'main' } as Agent : undefined);
   const name = agent?.name || provider(run.provider);
   const live = ['starting', 'running'].includes(run.state) && !run.inApp;
   const working = WORKING.includes(run.state);
