@@ -299,7 +299,7 @@ test('a guard stop reads Stopped in the profile, the sidebar and the phone chat 
   assert.match(chat, /const stopped = \(agent: any\) => Boolean\(agent\?\.runId\) && guardStopped\(/);
   assert.match(chat, /<WithDot dot=\{agentDot\(agent, isStopped\)\}>/, 'amber dot in the lists');
   assert.match(chat, /const sub = isStopped \? \[t\('Stopped'\), where\]/, 'the sidebar line');
-  assert.match(chat, /stopped\(agent\) \? t\('Stopped'\) : agent\.status\?\.label \|\| t\('Idle'\)/, 'the phone chat list');
+  assert.match(chat, /stopped\(agent\) \? t\('Stopped'\) : statusText\(agent\.status\?\.label\) \|\| t\('Idle'\)/, 'the phone chat list');
   assert.match(chat, /const stopped = guardStopped\(run\);/, 'the profile header');
   for (const selector of ["'.head-handoff'", `'[data-action="chat-to-room"]'`, `'.head-actions [data-action="app-on"]'`]) assert.ok(chat.includes(selector), `${selector} folds into More when narrow`);
 });
