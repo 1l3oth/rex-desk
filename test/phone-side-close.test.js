@@ -44,6 +44,8 @@ test('on a phone the chat side panel starts closed, opens from its button in the
     assert.equal(await side.isVisible(), false, 'the X did not close the side panel');
     await page.reload();
     await page.waitForFunction(() => document.querySelector('#feed-inner')?.textContent.includes('Answer 19'), null, { timeout: 20000 });
+    // A busy test machine can still be laying the page out after a reload; wait until the head button sits on the screen.
+    await page.waitForFunction(() => { const box = document.querySelector('.chat-head [data-pane="side"]')?.getBoundingClientRect(); return box && box.width > 0 && box.left >= 0 && box.right <= innerWidth && box.top >= 0; }, null, { timeout: 20000 });
     await page.locator('.chat-head [data-pane="side"]').click();
     await side.locator('.side-x').waitFor({ state: 'visible' });
     await page.keyboard.press('Escape');
