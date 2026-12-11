@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { t } from '../../lib/i18n';
 import type { Badge, Plan, TrailStep } from '../../lib/chat-head';
 import { useBarSlot } from '../../lib/detach';
+import { useHoverGrace } from '../../lib/hover-grace';
 import { LeadButtons, SideToggle } from '../../classic/stage';
 import './head.css';
 
@@ -64,19 +65,20 @@ export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', 
 
 // The plan bar ("3 of 7") under the name; hovering it (or the status line) shows the last steps.
 function Progress({ plan, trail, sub, working }: { plan: Plan | null; trail: TrailStep[]; sub: string; working: boolean }) {
-  const [open, setOpen] = useState(false), [pick, setPick] = useState(-1);
+  const [pick, setPick] = useState(-1);
+  const { open, setOpen, hover } = useHoverGrace(() => setPick(-1));
   const id = useId(), box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!open) return;
-    const away = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node)) { setOpen(false); setPick(-1); } };
+    const away = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(false); };
     document.addEventListener('pointerdown', away); return () => document.removeEventListener('pointerdown', away);
   }, [open]);
   if (!plan && !sub && !trail.length) return null;
   const shown = trail[pick >= 0 && pick < trail.length ? pick : trail.length - 1];
   const label = plan ? t`Step ${plan.at} of ${plan.of}${plan.steps[plan.at - 1]?.name ? `: ${plan.steps[plan.at - 1].name}` : ''}` : sub;
   return (
-    <span className="ch-prog" ref={box} onPointerEnter={event => { if (event.pointerType === 'mouse') setOpen(true); }} onPointerLeave={event => { if (event.pointerType === 'mouse') { setOpen(false); setPick(-1); } }}
-      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) { setOpen(false); setPick(-1); } }}>
+    <span className="ch-prog" ref={box} {...hover}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false); }}>
       <button type="button" className="ch-plan" aria-expanded={trail.length ? open : undefined} aria-controls={trail.length ? id : undefined} aria-label={label} title={trail.length ? undefined : label} onClick={() => setOpen(!open)}>
         {plan ? <><span className="ch-segs" aria-hidden="true">{plan.steps.map((step, index) => <i key={index} className={step.phase} />)}</span><span className="ch-plan-label">{t`${plan.at} of ${plan.of}`}</span></> : <span className="ch-sub">{sub}</span>}
       </button>
@@ -93,12 +95,10 @@ function Progress({ plan, trail, sub, working }: { plan: Plan | null; trail: Tra
   );
 }
 
-// "..." opens on hover after a short wait (a click or tap opens it too), and closes a moment after the pointer leaves.
+// "..." opens on hover (a click or tap opens it too) and closes a moment after the pointer leaves.
 export function HeadMenu({ groups }: { groups: MenuGroup[] }) {
-  const [open, setOpen] = useState(false);
-  const wrap = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null), timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const later = (value: boolean, wait: number) => { clearTimeout(timer.current); timer.current = setTimeout(() => setOpen(value), wait); };
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const { open, setOpen, hover } = useHoverGrace();
+  const wrap = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
     const away = (event: PointerEvent) => { if (!wrap.current?.contains(event.target as Node)) setOpen(false); };
@@ -114,10 +114,8 @@ export function HeadMenu({ groups }: { groups: MenuGroup[] }) {
     list[(at + (event.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length]?.focus();
   };
   return (
-    <div className="ch-more" ref={wrap} data-open={open || undefined} onKeyDown={onKey}
-      onPointerEnter={event => { if (event.pointerType === 'mouse') later(true, open ? 0 : 250); }}
-      onPointerLeave={event => { if (event.pointerType === 'mouse') later(false, 200); }}>
-      <button ref={button} type="button" className="ch-icon head-more" aria-haspopup="menu" aria-expanded={open} aria-label={t('More')} title={open ? undefined : t('More')} onClick={() => { clearTimeout(timer.current); setOpen(!open); }}>
+    <div className="ch-more" ref={wrap} data-open={open || undefined} onKeyDown={onKey} {...hover}>
+      <button ref={button} type="button" className="ch-icon head-more" aria-haspopup="menu" aria-expanded={open} aria-label={t('More')} title={open ? undefined : t('More')} onClick={() => setOpen(!open)}>
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
       </button>
       {open ? (

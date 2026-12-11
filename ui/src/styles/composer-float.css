@@ -1,8 +1,7 @@
 /* The chat's message box: one glass box, the text on top and one row of controls under it. Nothing behind it, whatever the skin. */
 :root:root .composer:has(.float-box) { background: transparent; border-top: 0; box-shadow: none; }
 :root:root .composer:has(.float-box)::before { display: none; }
-.composer .box2.float-box { flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 10px 8px; border-radius: 20px; background: var(--glass); border: 1px solid var(--glass-line, var(--line)); -webkit-backdrop-filter: blur(var(--blur)) saturate(150%); backdrop-filter: blur(var(--blur)) saturate(150%); box-shadow: var(--shadow-lg); }
-.composer .box2.float-box:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.composer .box2.float-box { flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 10px 8px; border-radius: 20px; }
 .composer .box2.float-box textarea { min-height: 24px; padding: 2px 6px; font-size: 14px; }
 .float-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .float-left, .float-right { display: flex; align-items: center; gap: 4px; min-width: 0; }
@@ -27,7 +26,7 @@
 
 .float-pop { position: fixed; z-index: 60; margin: 0; }
 .float-pop.ctx-panel { position: fixed; right: auto; margin: 0; }
-.set-pop { display: grid; gap: 12px; width: 330px; max-width: calc(100vw - 24px); padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--glass-strong, var(--panel)); -webkit-backdrop-filter: blur(var(--blur)) saturate(150%); backdrop-filter: blur(var(--blur)) saturate(150%); box-shadow: var(--shadow-lg); }
+.set-pop { display: grid; gap: 12px; width: 330px; max-width: calc(100vw - 24px); padding: 14px; border-radius: 14px; }
 .set-pop.room-agents-pop { display: block; width: 340px; max-height: min(62vh, 520px); overflow: auto; }
 .set-row { position: relative; display: grid; gap: 6px; }
 .set-label { font-size: 11px; font-weight: 600; color: var(--muted); }
