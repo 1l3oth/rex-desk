@@ -5,6 +5,7 @@ import { connectServer, plainError } from './toolbox.js';
 import { assertBotFree, botIdOf } from './bot-use.js';
 import { KEY_FLOOR, KEY_TOO_SHORT } from './mcp-guard.js';
 import { addressOf, discoveryFetch, preRegisteredOAuthClient, validatePreRegisteredOAuth } from './mcp-signin.js';
+import { DEPLOY_PROVIDERS, probeDeploy } from './deploy.js';
 
 const SECRET_FIELD = /key|token|secret|passw/i;
 
@@ -38,7 +39,7 @@ export function readValues(item, input = {}) {
   }
   return values;
 }
-export const LABELS = { apiKey: 'the API key', token: 'the token', botToken: 'the bot token', webhookUrl: 'the webhook address', folder: 'the folder', host: 'the address' };
+export const LABELS = { apiKey: 'the API key', token: 'the token', accountId: 'the account id', team: 'the team', botToken: 'the bot token', webhookUrl: 'the webhook address', folder: 'the folder', host: 'the address' };
 const fill = (text, values) => String(text).replace(/\{(\w+)\}/g, (_, key) => values[key] ?? '');
 const scrub = (text, values) => Object.values(values).filter(value => value && value.length > 5).reduce((out, value) => out.split(value).join('***'), String(text || ''));
 
@@ -150,6 +151,10 @@ export async function probe(item, input = {}, { connect = connectServer, fetcher
       const response = await httpFetch(`https://api.telegram.org/bot${encodeURIComponent(values.botToken)}/getMe`, { signal: AbortSignal.timeout(10000) });
       const data = await response.json().catch(() => ({}));
       return data.ok ? result(true, kind, { label: data.result?.username ? `@${data.result.username}` : '' }) : result(false, kind, { error: 'Telegram does not know that bot token. Copy it again from @BotFather.' });
+    }
+    if (kind === 'token' && DEPLOY_PROVIDERS.includes(item.id)) {
+      const checked = await probeDeploy(item.id, values, { fetcher: httpFetch }).catch(error => ({ error: error.message }));
+      return checked.error ? result(false, kind, { error: `${item.name} did not take that token: ${checked.error}` }) : result(true, kind, { label: checked.label || '' });
     }
     if (kind === 'token' && item.id === 'trello') {
       const response = await httpFetch(`https://api.trello.com/1/members/me?fields=username&key=${encodeURIComponent(values.apiKey)}&token=${encodeURIComponent(values.token)}`, { signal: AbortSignal.timeout(10000) });

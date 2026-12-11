@@ -55,7 +55,7 @@ test('probe connects for real: tools counted, a token goes in the header, a sign
   const meta = register => async address => ({ ok: true, json: async () => address.includes('protected-resource') ? { authorization_servers: ['https://auth.example.com'] } : { authorization_endpoint: 'https://auth.example.com/a', ...(register ? { registration_endpoint: 'https://auth.example.com/r' } : {}) } });
   const open = await probe(catalogItem('linear'), {}, { connect: refuse, fetcher: meta(true), resolver: publicResolver });
   assert.deepEqual([open.ok, open.method, open.needs], [true, 'oauth', 'sign-in']);
-  const closed = await probe(catalogItem('vercel'), {}, { connect: refuse, fetcher: meta(false), resolver: publicResolver });
+  const closed = await probe(catalogItem('linear'), {}, { connect: refuse, fetcher: meta(false), resolver: publicResolver });
   assert.equal(closed.ok, false); assert.match(closed.error, /approved/);
 
   const leak = await probe(catalogItem('stripe'), { token: 'rk_live_verysecret' }, { connect: async () => { throw new Error('bad key rk_live_verysecret'); } });

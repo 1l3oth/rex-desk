@@ -15,6 +15,7 @@ import { browserChoice, OBSCURA_TOOLS } from './agent-browser.js';
 import { REACH_TOOLS, reachOn } from './agent-reach.js';
 import { rank } from './toolbox.js';
 import { orderPlan, MANAGER_ONLY, NOT_AN_AGENT } from './task-order.js';
+import { deploy, deployAccount, deployStatus, listProjects } from './deploy.js';
 
 const runId = z.string().optional().describe('Run ID. Omit when using a run-scoped agent connection.');
 const reply = value => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
@@ -37,7 +38,7 @@ export const DEFERRED_TOOLS = new Set([
   'desk_worktree', 'desk_worktrees',
   'desk_room_manage', 'desk_room_delete',
   'desk_set_profile_photo', 'desk_second_brain', 'desk_set_task_sources', 'desk_confirm_workflow', 'desk_source_catalog', 'desk_set_playbook',
-  'desk_browser', 'desk_run_for_me',
+  'desk_browser', 'desk_run_for_me', 'desk_deploy_projects', 'desk_deploy', 'desk_deploy_status',
   'desk_categorize',
   'desk_telegram', 'desk_text_person',
   'desk_tell_run', 'desk_close_run', 'desk_stop_run', 'desk_move_to_chat', 'desk_remove_agent',
@@ -302,6 +303,24 @@ export function createMcp(desk, scope) {
   tool('desk_publish', 'Request dashboard approval to push the verified branch and create a draft GitHub PR. Does not merge. Call it only once the run is ready for review: the preconditions are checked before the human is asked, so a refusal here is about this run, not about their answer. Set targetBranch for a pull request into another branch, for example a release branch: a run may open one pull request per target branch, and when that target does not hold the base commit of this branch, Rex Desk cuts a branch from the target and cherry-picks only the commits of this run onto it. This is the only route for a push or a pull request, including when the human asks for one in chat. When the person tells you in the chat to open the pull request or push, that is their yes: it goes out at once. In a group chat, where you worked in your own git worktree, pass worktree (that folder) and taskId. Otherwise it goes out on its own as a draft (the person lets agents act on their own); only when they turned that off does it wait for their answer in the dashboard. Nothing is ever merged.',
     { runId, title: z.string().optional(), body: z.string().optional(), targetBranch: z.string().optional(), direct: z.boolean().optional().describe('True when the person said no pull request ("no PR", "push to main"): the commits are pushed straight onto targetBranch instead.'), worktree: z.string().optional().describe('Group chat work only: the folder of the git worktree you worked in.'), taskId: z.string().optional().describe('Group chat work only: the task the work is for.') },
     input => desk.requestPublish(resolveRun(input.runId), input));
+  // Deploying (src/deploy.js): the token the person saved in Settings, Connectors stays in Rex Desk; a production deploy asks them first.
+  const provider = z.enum(['vercel', 'cloudflare']);
+  tool('desk_deploy_projects', 'Deploy: list the Vercel projects or Cloudflare Workers the person connected in Settings, Connectors.',
+    { provider }, input => listProjects(input.provider, deployAccount(desk.store, input.provider)), true);
+  tool('desk_deploy', 'Deploy: Vercel uploads folder (the built output, like dist) as a deployment of project, or deploys its latest deployment again when folder is left out; a preview unless production is true. Cloudflare uploads file (the main JavaScript module of the Worker) as the Worker named project, live at once. A production deploy, and every Cloudflare deploy, asks the person in Needs you first and waits for their OK.',
+    { runId, provider, project: z.string().min(1).max(100), folder: z.string().max(500).optional(), file: z.string().max(500).optional(), production: z.boolean().optional() },
+    async input => {
+      const values = deployAccount(desk.store, input.provider), live = input.provider === 'cloudflare' || input.production === true;
+      if (live) {
+        const where = input.provider === 'vercel' ? 'Vercel (production)' : 'Cloudflare Workers (live)';
+        const answer = await desk.ask(resolveRun(input.runId), { kind: 'approval', method: 'deploy', title: `Deploy ${input.project} to ${where}`, request: { provider: input.provider, project: input.project, folder: input.folder || '', file: input.file || '', production: true } });
+        if (answer.action !== 'accept') return { declined: true, note: 'The person did not OK this deploy. Nothing was deployed.' };
+      }
+      return deploy(input.provider, values, { project: input.project, folder: input.folder, file: input.file, production: live });
+    });
+  tool('desk_deploy_status', 'Deploy: where a deploy stands. Vercel: pass deployment (the id desk_deploy gave back) for its state, address and build log. Cloudflare: pass project (the Worker name) for its recent deployments.',
+    { provider, deployment: z.string().max(200).optional(), project: z.string().max(100).optional() },
+    input => deployStatus(input.provider, deployAccount(desk.store, input.provider), input), true);
   const computerAllowed = () => {
     if (!desk.computer) throw new Error('Computer control is not available on this Rex Desk.');
     const control = desk.store.config().control || {};

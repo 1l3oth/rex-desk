@@ -161,6 +161,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/mcp-bridge.js`: calls signed-in MCP servers without showing the token
 - `src/mcp-guard.js`: keeps MCP secrets from leaking
 - `src/connector-catalog.js`: connector catalog, check, and save
+- `src/deploy.js`: Vercel and Cloudflare Workers deploys through their REST APIs (list, deploy, status); the token stays in Rex Desk
 - `src/sealed.js`: locks a secret typed on another device
 - `src/keychain.js`: macOS Keychain
 - `src/native.js`: the app's own Windows program: sealing and staying awake

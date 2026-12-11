@@ -12,7 +12,7 @@ const NAMES: Record<string, string> = { orbit: 'Orbit', flow: 'Flow', morningmat
 const TYPES: Record<string, () => string> = { morningmate: () => t('Morningmate'), flow: () => t('Flow') };
 const FILTERS = (): [string, string][] => [['active', t('Request and In progress')], ['unfinished', t('All unfinished (includes review and hold)')], ['all', t('All statuses')]];
 const DAYS = () => [t('Sun'), t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat')];
-const FIELD_LABELS = (): Record<string, string> => ({ apiKey: t('API key'), token: t('Token'), botToken: t('Bot token'), webhookUrl: t('Webhook address'), folder: t('Folder'), host: t('Address') });
+const FIELD_LABELS = (): Record<string, string> => ({ apiKey: t('API key'), token: t('Token'), botToken: t('Bot token'), webhookUrl: t('Webhook address'), folder: t('Folder'), host: t('Address'), accountId: t('Account id'), team: t('Team (optional)') });
 const SECRET = ['apiKey', 'token', 'botToken', 'webhookUrl'];
 const accounts = (value: unknown) => [...new Set(String(value || '').split(/[,;\n]/).map(item => item.trim()).filter(Boolean))];
 const isTracker = (source: any) => source.type === 'flow' || source.type === 'morningmate';
