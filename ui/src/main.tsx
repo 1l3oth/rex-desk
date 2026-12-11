@@ -12,6 +12,7 @@ import { wireSkins } from './classic/skins';
 import { wireLive } from './classic/live';
 import { FilesAlone } from './components/files/window';
 import './classic/compat.css';
+import './styles/glass.css';
 import '../../public/layers.js';
 
 // /signin opened by the server (the new look is on) shows the sign-in route.

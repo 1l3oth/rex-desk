@@ -65,6 +65,7 @@ test('every chat gets the floating head: activity badge, plan bar with the last 
       if (shots) await page.screenshot({ path: path.join(shots, `${device}-${theme}-head.png`) });
 
       if (device === 'desktop') await page.locator('.ch-plan').hover(); else await page.locator('.ch-plan').tap();
+      await page.locator('.ch-trail').waitFor({ timeout: 2000 }).catch(() => {});
       const trail = await page.locator('.ch-trail .ch-step').count();
       if (trail !== 5) failed.push(`${label}: the trail shows ${trail} steps, not 5`);
       const now = await page.locator('.ch-trail-text').textContent().catch(() => '');
@@ -148,6 +149,79 @@ test('a group chat gets the same floating head: member pictures, no Stop while n
       const items = await page.locator('.ch-item span:not(.ch-check)').allTextContents();
       for (const want of ['Add someone', 'End meeting', 'Away mode', ...(device === 'desktop' ? ['Open in its own window'] : [])]) if (!items.includes(want)) failed.push(`${device}: room menu has no ${want} (${items})`);
       if (shots) await page.screenshot({ path: path.join(shots, `${device}-room-menu.png`) });
+      await context.close();
+    }
+  } finally {
+    await browser.close(); await app.close?.();
+    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
+    try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch {}
+  }
+  assert.deepEqual(failed, []);
+});
+
+test('the floating pieces share one see-through glass with readable text, and hover popups wait a moment before closing', async () => {
+  const { app, base, dir, memory } = await desk();
+  const browser = await chromium.launch();
+  const failed = [];
+  const look = selector => document.querySelectorAll(selector).length ? (() => {
+    const element = document.querySelector(selector), style = getComputedStyle(element);
+    const parse = value => { const nums = value.match(/[\d.]+/g).map(Number); const srgb = value.startsWith('color('); const [r, g, b] = nums.slice(0, 3).map(n => srgb ? n * 255 : n); return { r, g, b, a: nums.length > 3 ? nums[3] : 1 }; };
+    const lum = ({ r, g, b }) => { const lin = c => { c /= 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }; return .2126 * lin(r) + .7152 * lin(g) + .0722 * lin(b); };
+    const tint = parse(style.backgroundColor), ink = parse(getComputedStyle(element.querySelector('.ch-item, .ch-trail-text, .ch-name, textarea, strong') || element).color);
+    const contrast = behind => { const mix = c => tint[c] * tint.a + behind * (1 - tint.a); const a = lum({ r: mix('r'), g: mix('g'), b: mix('b') }), b = lum(ink); return (Math.max(a, b) + .05) / (Math.min(a, b) + .05); };
+    return { filter: style.backdropFilter, alpha: tint.a, edge: /inset/.test(style.boxShadow), sheen: /gradient/.test(style.backgroundImage), worst: Math.min(contrast(0), contrast(255)) };
+  })() : null;
+  try {
+    for (const theme of ['light', 'dark']) {
+      const context = await browser.newContext({ ...SIZES.desktop, serviceWorkers: 'block', locale: 'en-US' });
+      await context.addInitScript(theme => { if (sessionStorage.getItem('seeded')) return; sessionStorage.setItem('seeded', '1'); localStorage.clear(); localStorage.setItem('rex-desk-theme', theme); }, theme);
+      const page = await context.newPage();
+      await page.goto(`${base}/#/chat/dev-chat`);
+      await page.locator('.chat-head').waitFor({ timeout: 15000 });
+      await page.locator('.ch-plan-label').waitFor({ timeout: 10000 }).catch(() => {});
+      const check = async (selector, name) => {
+        const seen = await page.evaluate(look, selector);
+        if (!seen) { failed.push(`${theme}: no ${name}`); return; }
+        if (!/blur\(24px\)/.test(seen.filter)) failed.push(`${theme}: ${name} has no glass blur (${seen.filter})`);
+        if (seen.alpha < .55 || seen.alpha > .9) failed.push(`${theme}: ${name} is not see-through glass (alpha ${seen.alpha})`);
+        if (!seen.edge || !seen.sheen) failed.push(`${theme}: ${name} has no edge light or sheen`);
+        if (seen.worst < 4.5) failed.push(`${theme}: ${name} text contrast ${seen.worst.toFixed(2)} over busy content`);
+      };
+      await check('.ch-left', 'name pill'); await check('.ch-actions', 'button pill'); await check('.composer .box2.float-box', 'message box');
+
+      await page.locator('.head-more').hover(); await page.waitForTimeout(160);
+      if (!await page.locator('.ch-menu').count()) failed.push(`${theme}: the "..." menu waits too long to open`);
+      await check('.ch-menu', '"..." menu');
+      await page.mouse.move(640, 500); await page.waitForTimeout(100);
+      if (!await page.locator('.ch-menu').count()) failed.push(`${theme}: the "..." menu closes the moment the pointer slips off`);
+      await page.waitForTimeout(400);
+      if (await page.locator('.ch-menu').count()) failed.push(`${theme}: the "..." menu stays after the pointer left`);
+
+      const dots = await page.locator('.head-more').boundingBox(); await page.mouse.move(dots.x + dots.width / 2, dots.y + dots.height / 2); await page.waitForTimeout(80); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(150);
+      if (!await page.locator('.ch-menu').count()) failed.push(`${theme}: a click right after the hover opened the menu closes it again`);
+      await page.mouse.move(640, 500); await page.waitForTimeout(500);
+
+      await page.locator('.ch-plan').hover(); await page.waitForTimeout(160);
+      await check('.ch-trail', 'plan trail');
+      const plan = await page.locator('.ch-plan').boundingBox();
+      await page.mouse.move(plan.x + plan.width / 2, plan.y + plan.height + 8); await page.waitForTimeout(400);
+      if (!await page.locator('.ch-trail').count()) failed.push(`${theme}: the plan trail closes on the way from the bar to it`);
+      await page.mouse.move(640, 500); await page.waitForTimeout(100);
+      if (!await page.locator('.ch-trail').count()) failed.push(`${theme}: the plan trail closes the moment the pointer slips off`);
+      await page.waitForTimeout(400);
+      if (await page.locator('.ch-trail').count()) failed.push(`${theme}: the plan trail stays after the pointer left`);
+
+      const delay = await page.evaluate(() => getComputedStyle(document.querySelector('.copy-reply') || document.body).transitionDelay);
+      if (!/0\.25s/.test(delay)) failed.push(`${theme}: message buttons vanish at once (delay ${delay})`);
+
+      await page.locator('.set-chip').click(); await page.locator('.set-pop').waitFor({ timeout: 5000 }).catch(() => {});
+      await check('.float-pop.set-pop', 'settings popup');
+      await page.keyboard.press('Escape'); await page.mouse.click(640, 300);
+
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] });
+      const solid = await page.evaluate(look, '.ch-left');
+      if (solid?.alpha !== 1) failed.push(`${theme}: reduce transparency still shows see-through glass (alpha ${solid?.alpha})`);
       await context.close();
     }
   } finally {

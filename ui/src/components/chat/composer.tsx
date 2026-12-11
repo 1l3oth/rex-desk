@@ -78,7 +78,13 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   const [plusOpen, setPlusOpen] = useState(false);
 
   useEffect(() => { setText(drafts.get(chatKey) || ''); setFiles([]); }, [chatKey]);
-  useLayoutEffect(() => { const area = box.current; if (!area) return; area.style.height = 'auto'; area.style.height = `${Math.min(area.scrollHeight, 240)}px`; }, [text]);
+  useLayoutEffect(() => {
+    const area = box.current; if (!area) return;
+    const was = area.style.height; area.style.transition = 'none'; area.style.height = 'auto';
+    const next = `${Math.min(area.scrollHeight, 240)}px`;
+    // Put the old height back before the new one, so the box grows smoothly instead of jumping.
+    area.style.height = was || next; void area.offsetHeight; area.style.transition = ''; area.style.height = next;
+  }, [text]);
 
   const slash = /^\/(\w*)$/.exec(text.trim());
   const change = (value: string) => { setText(value); setDraft(chatKey, value); setPick(0); if (!value) dictated.current = false; };
