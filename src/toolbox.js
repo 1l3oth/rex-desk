@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync, cpSync, rmSync, mkdirS
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { resolveCommand } from './processes.js';
+import { cachedRead, forgetReads } from './folder-cache.js';
 import os from 'node:os';
 import path from 'node:path';
 import { existingMcpConnections } from './runners.js';
@@ -44,17 +45,22 @@ export function readSkill(file) {
 export function skillFolders({ home = os.homedir(), project = '', bundled = '' } = {}) {
   return [path.join(home, '.claude', 'skills'), project ? path.join(project, '.claude', 'skills') : '', bundled].filter(folder => folder && existsSync(folder));
 }
-export function listSkills(folders) {
-  const found = new Map();
-  for (const folder of folders) for (const entry of readdirSync(folder)) {
+function skillsOf(folder) {
+  const list = [];
+  for (const entry of readdirSync(folder)) {
     if (entry.startsWith('.')) continue;
     const file = path.join(folder, entry, 'SKILL.md');
     let isFolder = false; try { isFolder = statSync(path.join(folder, entry)).isDirectory(); } catch {}
     if (!isFolder) continue;
-    if (!existsSync(file)) { if (!found.has(entry)) found.set(entry, { name: entry, description: '', file, folder: path.join(folder, entry), error: 'No SKILL.md in this folder.' }); continue; }
-    try { const skill = readSkill(file); if (!skill.description) skill.error = 'Its SKILL.md has no description, so agents cannot find it.'; if (!found.has(skill.name)) found.set(skill.name, skill); }
-    catch (error) { if (!found.has(entry)) found.set(entry, { name: entry, description: '', file, folder: path.join(folder, entry), error: `Its SKILL.md cannot be read: ${error.message}` }); }
+    if (!existsSync(file)) { list.push({ key: entry, skill: { name: entry, description: '', file, folder: path.join(folder, entry), error: 'No SKILL.md in this folder.' } }); continue; }
+    try { const skill = readSkill(file); if (!skill.description) skill.error = 'Its SKILL.md has no description, so agents cannot find it.'; list.push({ key: skill.name, skill }); }
+    catch (error) { list.push({ key: entry, skill: { name: entry, description: '', file, folder: path.join(folder, entry), error: `Its SKILL.md cannot be read: ${error.message}` } }); }
   }
+  return list;
+}
+export function listSkills(folders) {
+  const found = new Map();
+  for (const folder of folders) for (const { key, skill } of cachedRead(`skills:${folder}`, folder, () => skillsOf(folder))) if (!found.has(key)) found.set(key, { ...skill });
   return [...found.values()];
 }
 
@@ -224,6 +230,7 @@ export class Toolbox {
       if (!moved) cpSync(skill.folder, target, { recursive: true, filter: file => path.basename(file) !== '.git' });
       added.push(readSkill(path.join(target, 'SKILL.md')).name);
     }
+    forgetReads();
     if (!added.length) throw new Error(`${skipped.length === 1 ? `A skill folder for ${skipped[0]} is` : `Skill folders for ${skipped.join(', ')} are`} already there.`);
     return { added: added.join(', '), skills: added, ...(skipped.length ? { skipped } : {}) };
   }
@@ -253,7 +260,7 @@ export class Toolbox {
   removeSkill(name) {
     const skill = this.skills().find(item => item.name === name && item.folder.startsWith(this.skillsHome + path.sep));
     if (!skill) throw new Error('Only skills in your own skills folder can be removed here.');
-    rmSync(skill.folder, { recursive: true, force: true }); return { removed: name };
+    rmSync(skill.folder, { recursive: true, force: true }); forgetReads(); return { removed: name };
   }
   addSkillFile({ name, text }) {
     const id = String(name || '').trim().toLowerCase().replace(/\s+/g, '-');
@@ -265,7 +272,7 @@ export class Toolbox {
       const first = body.split(/\r?\n/).map(line => line.replace(/^#+\s*/, '').trim()).find(Boolean) || id;
       body = `---\nname: ${id}\ndescription: ${JSON.stringify(first.slice(0, 200))}\n---\n\n${body}`;
     }
-    mkdirSync(folder, { recursive: true }); writeFileSync(path.join(folder, 'SKILL.md'), `${body}\n`);
+    mkdirSync(folder, { recursive: true }); writeFileSync(path.join(folder, 'SKILL.md'), `${body}\n`); forgetReads();
     return { added: readSkill(path.join(folder, 'SKILL.md')).name };
   }
   addCommand({ name, text }) {

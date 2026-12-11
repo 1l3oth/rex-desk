@@ -35,11 +35,28 @@ export function watchStalls({ logFile, threshold = 3000, every = 250 } = {}) {
     const write = line => { try { appendFileSync(logFile, \`\${new Date().toISOString()} \${line}\\n\`); } catch {} };
     // The step named, and how long it has run so far (it started before the freeze was noticed).
     const named = () => \`\${cause} (step running \${Math.max(0, Math.round(Date.now() - stepAt))} ms)\`;
+    // An unmarked freeze names itself: the main thread is paused for a moment through the inspector and its stack is written,
+    // so a freeze in code no step() covers (a sync read loop on a busy disk) still says which function it is in.
+    const { Session } = require('node:inspector');
+    const stackOf = done => {
+      let session = null, over = false;
+      const finish = text => { if (over) return; over = true; try { session?.disconnect(); } catch {} done(text); };
+      try { session = new Session(); session.connectToMainThread(); } catch { return finish(''); }
+      const timer = setTimeout(() => finish(''), 5000), files = new Map();
+      session.on('Debugger.scriptParsed', ({ params }) => files.set(params.scriptId, params.url));
+      session.on('Debugger.paused', ({ params }) => {
+        clearTimeout(timer);
+        const file = frame => String(frame.url || files.get(frame.location.scriptId) || '').split('/').slice(-2).join('/');
+        const frames = params.callFrames.slice(0, 10).map(frame => (frame.functionName || '(anonymous)') + ' ' + file(frame) + ':' + (frame.location.lineNumber + 1));
+        session.post('Debugger.resume', () => finish(frames.join(' < ')));
+      });
+      session.post('Debugger.enable', () => session.post('Debugger.pause'));
+    };
     let since = 0, cause = '', told = 0, stepAt = 0;
     setInterval(() => {
       const late = Date.now() - beat[0];
       if (late > threshold) {
-        if (!since) { since = beat[0]; cause = what(); stepAt = began[0] || since; told = 0; }
+        if (!since) { since = beat[0]; cause = what(); stepAt = began[0] || since; told = 0; stackOf(text => { if (text) write(\`Rex Desk server stuck in: \${text}\`); }); }
         // Said while still stuck too (at 10 s, 30 s, 60 s, then every minute): a server restarted while stuck never says it came back.
         const seconds = Math.round(late / 1000), marks = [10, 30, 60];
         if (seconds >= (marks[told] ?? (60 * (told - 1)))) { write(\`Rex Desk server stuck for \${seconds}s while: \${named()}\`); told++; }

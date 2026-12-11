@@ -2,13 +2,15 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { existingMcpConnections } from './runners.js';
+import { cachedRead } from './folder-cache.js';
 
 const frontmatter = text => {
   const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] || '';
   const value = key => (new RegExp(`^${key}:\\s*(.+)$`, 'mi').exec(block)?.[1] || '').trim().replace(/^["']|["']$/g, '');
   return { name: value('name'), description: value('description') };
 };
-function skillsIn(folder, source) {
+function skillsIn(folder, source) { return cachedRead(`agent-skills:${source}:${folder}`, folder, () => readSkillsIn(folder, source)).map(item => ({ ...item })); }
+function readSkillsIn(folder, source) {
   const found = [];
   try {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
