@@ -291,7 +291,8 @@ test('Needs you: deny, always allow, typed answers, skip, reviews, phones, sign-
   const answered = async (id, want) => assert.deepEqual((await waitSent('POST', new RegExp(`/interactions/${id}/answer$`)))?.data, want);
   await press('Deny me', 'Deny'); await answered('q1', { action: 'decline', content: {} });
   await press('Always me', 'Always allow'); await answered('q2', { action: 'accept', content: { always: true } });
-  await press('Type here', 'Send', () => pane.locator('.ny-answer').fill('My words')); await answered('q3', { action: 'accept', content: { answer: 'My words' } });
+  // The answer box is the chat message box (L660): words, pictures and files, sent with its Send button.
+  await press('Type here', 'Send', () => pane.locator('.composer textarea').fill('My words')); await answered('q3', { action: 'accept', content: { answer: 'My words' } });
   await press('Skip me', 'Skip'); await answered('q4', { action: 'decline', content: {} });
   await press('OK this', 'Open Page');
   await page.locator('.pv iframe[src*="page.html"]').waitFor({ state: 'attached' });
@@ -300,7 +301,7 @@ test('Needs you: deny, always allow, typed answers, skip, reviews, phones, sign-
   await page.locator('#img-viewer[open], dialog[open]').first().waitFor();
   await page.keyboard.press('Escape');
   await press('OK this', 'OK'); await answered('q5', { action: 'accept', content: {} });
-  await press('Change this', 'Ask for changes', () => pane.locator('.ny-answer').fill('Bigger')); await answered('q6', { action: 'accept', content: { change: 'Bigger' } });
+  await press('Change this', 'Send', () => pane.locator('.composer textarea').fill('Bigger')); await answered('q6', { action: 'accept', content: { change: 'Bigger' } });
   await press('Dismiss me', 'Dismiss'); assert.ok(await waitSent('DELETE', /\/rooms\/x\/wakes\/w1$/));
   await press('Phone one', 'Deny'); assert.deepEqual((await waitSent('POST', /\/phone-relay$/)).data, { action: 'deny', device: 'p1' });
   await press('Phone two', 'Approve'); assert.deepEqual((await waitSent('POST', /\/phone-relay$/)).data, { action: 'approve', device: 'p2', code: '654321' });
