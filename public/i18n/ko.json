@@ -272,7 +272,6 @@
  "Agents working now": "지금 작업 중인 에이전트",
  "Agents working right now": "지금 바로 작업 중인 에이전트",
  "Agents, rooms, projects and settings": "에이전트, 그룹 채팅, 프로젝트, 설정",
- "AI · Model": "AI · 모델",
  "AI accounts": "AI 계정",
  "AI provider": "AI 제공업체",
  "Appearance": "화면",
@@ -2085,7 +2084,6 @@
  "Meeting ended": "회의 종료",
  "Write here to open it again.": "다시 열려면 여기에 입력하세요.",
  "End meeting": "회의 끝내기",
- "Message the meeting (Rex Agent answers unless you @mention someone)…": "회의에 메시지 보내기(다른 사람을 @멘션하지 않으면 Rex Agent가 답해요)…",
  "Add an agent to this meeting": "이 회의에 에이전트 추가",
  "Meeting name": "회의 이름",
  "Delete this meeting room": "이 회의실 삭제",
@@ -3221,5 +3219,6 @@
  "Permission": "권한",
  "Effort: {0}": "노력 수준: {0}",
  "Permission: {0}": "권한: {0}",
- "Agent settings: {0}": "에이전트 설정: {0}"
+ "Agent settings: {0}": "에이전트 설정: {0}",
+ "Message, @ to ask one agent, hold Space to talk": "메시지 입력, @로 한 에이전트에게 묻기, Space를 누르고 말하기"
 }

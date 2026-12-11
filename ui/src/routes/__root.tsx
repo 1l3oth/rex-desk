@@ -81,7 +81,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
     <>
       {detachedHere ? <DetachedBar chat={chat} /> : <WinBar />}
       <div className={`chat-shell${listFirst ? ' show-rail' : ''}`}>
-        <aside className="rail" id="rail"><Rail /></aside>
+        {detachedHere ? null : <aside className="rail" id="rail"><Rail /></aside>}
         <main className="stage" id="stage">{away ? <DetachedNote chat={chat} name={chatName(snap, chat)} /> : children ?? <Outlet />}</main>
       </div>
       <ProfilePopHost />

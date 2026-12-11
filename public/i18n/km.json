@@ -272,7 +272,6 @@
  "Agents working now": "ភ្នាក់ងារដែលកំពុងធ្វើការ",
  "Agents working right now": "ភ្នាក់ងារដែលកំពុងធ្វើការឥឡូវនេះ",
  "Agents, rooms, projects and settings": "ភ្នាក់ងារ បន្ទប់ គម្រោង និងការកំណត់",
- "AI · Model": "AI · ម៉ូដែល",
  "AI accounts": "គណនី AI",
  "AI provider": "អ្នកផ្ដល់ AI",
  "Appearance": "រូបរាង",
@@ -2085,7 +2084,6 @@
  "Meeting ended": "ការប្រជុំបានបញ្ចប់",
  "Write here to open it again.": "សរសេរនៅទីនេះ ដើម្បីបើកវាម្ដងទៀត។",
  "End meeting": "បញ្ចប់ការប្រជុំ",
- "Message the meeting (Rex Agent answers unless you @mention someone)…": "ផ្ញើសារក្នុងការប្រជុំ (Rex Agent ឆ្លើយ លុះត្រាតែអ្នក @mention នរណាម្នាក់)…",
  "Add an agent to this meeting": "បន្ថែមភ្នាក់ងារទៅការប្រជុំនេះ",
  "Meeting name": "ឈ្មោះការប្រជុំ",
  "Delete this meeting room": "លុបបន្ទប់ប្រជុំនេះ",
@@ -3221,5 +3219,6 @@
  "Permission": "សិទ្ធិ",
  "Effort: {0}": "កម្រិតការគិត: {0}",
  "Permission: {0}": "សិទ្ធិ: {0}",
- "Agent settings: {0}": "ការកំណត់ភ្នាក់ងារ: {0}"
+ "Agent settings: {0}": "ការកំណត់ភ្នាក់ងារ: {0}",
+ "Message, @ to ask one agent, hold Space to talk": "សរសេរសារ, @ ដើម្បីសួរភ្នាក់ងារម្នាក់, សង្កត់ Space ដើម្បីនិយាយ"
 }

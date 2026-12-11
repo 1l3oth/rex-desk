@@ -19,6 +19,7 @@ import { usePanes } from '../../classic/panes';
 import { Picker } from '../picker';
 import { ErrorView } from '../views';
 import { Composer, type Tag } from '../chat/composer';
+import { FloatPop } from '../chat/float-pop';
 import { DecisionCard } from '../chat/decision';
 import { SpeakButton } from '../chat/voice';
 import { CopyButton } from '../chat/copy';
@@ -53,7 +54,7 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
   const go = useNavigate();
   const sideOn = usePanes(state => state.side), togglePane = usePanes(state => state.toggle);
   const [reply, setReply] = useState<Reply>(null);
-  const [agentsPop, setAgentsPop] = useState(false);
+  const [agentsPop, setAgentsPop] = useState(false), agentsChip = useRef<HTMLButtonElement>(null);
   const [, setTick] = useState(0);
   const chat = `room:${room.id}`, detachKey = useDetachKey();
 
@@ -159,7 +160,7 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
 
   useEffect(() => {
     if (!agentsPop) return;
-    const away = (event: PointerEvent) => { if (!(event.target as Element).closest?.('.agents-pop-host, .pop')) setAgentsPop(false); };
+    const away = (event: PointerEvent) => { if (!(event.target as Element).closest?.('.agents-pop-host, .float-pop, .pop')) setAgentsPop(false); };
     document.addEventListener('pointerdown', away); return () => document.removeEventListener('pointerdown', away);
   }, [agentsPop]);
 
@@ -185,13 +186,13 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
     {away ? <div className="away-banner"><span className="dot working" /><span><b>{t('Away mode')}</b> · {t`${away}. Write here to end it.`}</span></div> : null}
   </>;
   const top = reply ? <div className="replybar"><span>{t('Replying to')} <b>{reply.name}</b> <span className="muted">{reply.text}</span></span><button type="button" className="ag-x" onClick={() => { setReply(null); document.getElementById('draft')?.focus(); }} aria-label={t('Cancel the reply')} title={t('Cancel the reply')}><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></button></div> : null;
-  const foot = <span className="agents-pop-host"><button type="button" className="btn small agents-btn" onClick={() => setAgentsPop(!agentsPop)} aria-haspopup="true" title={t("Each agent's AI and model")}>{t('AI · Model')} <span aria-hidden="true">▴</span></button><div className="agents-pop" id="agents-pop" role="dialog" aria-label={t('Agents')} hidden={!agentsPop}>{agentsPop ? <RoomAgents snap={snap} room={room} /> : null}</div></span>;
+  const foot = <span className="agents-pop-host"><button ref={agentsChip} type="button" className="set-chip agents-btn" data-action="agents" onClick={() => setAgentsPop(!agentsPop)} aria-haspopup="dialog" aria-expanded={agentsPop} title={t("Each agent's AI and model")}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2" /><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5" /><path d="M16 4.8a3.2 3.2 0 0 1 0 6.4M18 14.3c1.7.7 2.7 2.3 3 4.7" /></svg><span className="chip-model">{t`${room.members.length} agents`}</span></button>{agentsPop ? <FloatPop anchor={agentsChip} className="set-pop room-agents-pop" id="agents-pop" role="dialog" label={t('Agents')}><RoomAgents snap={snap} room={room} /></FloatPop> : null}</span>;
 
   return (
     <>
       <Stage title={room.name} float head={head} members={members} banner={banner} feedClass="room" feedRef={scroller} onScroll={onScroll} sideClass="info"
         side={sideOn ? <RoomSide snap={snap} room={room} events={events} close={() => togglePane('side')} onOpen={(kind, id) => { if (kind === 'task') location.hash = `#/task?id=${encodeURIComponent(id)}`; else if (kind === 'worktrees') location.hash = '#/worktrees'; else openMember({ id, runId: kind === 'run' ? id : '' }); }} onRemove={id => void removeMember(id)} onAdd={id => void addMember(id)} /> : null}
-        composer={<Composer chatKey={chat} placeholder={t('Message the meeting (Rex Agent answers unless you @mention someone)…')} commands={[]} onSend={send} mentions={mentions} tasks={taskTags} top={top} foot={foot} onKey={onKey} />}>
+        composer={<Composer chatKey={chat} placeholder={t('Message, @ to ask one agent, hold Space to talk')} commands={[]} onSend={send} mentions={mentions} tasks={taskTags} top={top} foot={foot} onKey={onKey} />}>
         <div className="feed-flow" onClick={event => { const file = (event.target as Element).closest<HTMLElement>('[data-file-open]'); if (file) { event.preventDefault(); void openFile(file.dataset.fileOpen!); } }}>
           {messages.length ? messages.map(render)
             : <div className="empty"><h2>{room.name}</h2><p>{t('Mention an agent with @ to talk to it, and a task with #. Agents answer only when they are mentioned, and each one reads this room before it answers.')}</p></div>}
