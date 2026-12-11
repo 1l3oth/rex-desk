@@ -3220,5 +3220,21 @@
  "Write your answer…": "답을 적어 주세요…",
  "Open profile": "프로필 열기",
  "Move to group": "그룹으로 옮기기",
- "Account id": "계정 ID"
+ "Account id": "계정 ID",
+ "Team (optional)": "팀 (선택)",
+ "Editing files": "파일 편집 중",
+ "Reading and searching": "읽고 검색하는 중",
+ "Running tests": "테스트 실행 중",
+ "Step {0} of {1}{2}": "{1}단계 중 {0}단계{2}",
+ "Last steps": "최근 단계",
+ "Add someone": "사람 추가",
+ "Read aloud": "소리 내어 읽기",
+ "Stop every agent working in this meeting": "이 회의에서 작업 중인 에이전트 모두 멈추기",
+ "{0} agents are replying…": "에이전트 {0}명이 답하는 중…",
+ "Message, / for commands, hold Space to talk": "메시지 입력, /로 명령, Space를 누른 채 말하기",
+ "Agent settings": "에이전트 설정",
+ "Permission": "권한",
+ "Effort: {0}": "노력 수준: {0}",
+ "Permission: {0}": "권한: {0}",
+ "Agent settings: {0}": "에이전트 설정: {0}"
 }
