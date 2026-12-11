@@ -2940,7 +2940,6 @@
  "{0}, clone": "{0}, ក្លូន",
  "Shadow Clone": "Shadow Clone",
  "Shadow Clone, one per task: /clone L12 L13, list, stop, kill L12": "Shadow Clone មួយក្នុងមួយកិច្ចការ៖ /clone L12 L13, list, stop, kill L12",
- "No task: it goes away soon.": "គ្មានកិច្ចការទេ៖ វានឹងបាត់ក្នុងពេលឆាប់ៗ។",
  "Hand back to {0}": "ប្រគល់ត្រឡប់ទៅ {0}",
  "Clone of {0}": "ក្លូនរបស់ {0}",
  "Handed back.": "បានប្រគល់ត្រឡប់វិញ។",
@@ -3220,5 +3219,8 @@
  "Effort: {0}": "កម្រិតការគិត: {0}",
  "Permission: {0}": "សិទ្ធិ: {0}",
  "Agent settings: {0}": "ការកំណត់ភ្នាក់ងារ: {0}",
- "Message, @ to ask one agent, hold Space to talk": "សរសេរសារ, @ ដើម្បីសួរភ្នាក់ងារម្នាក់, សង្កត់ Space ដើម្បីនិយាយ"
+ "Message, @ to ask one agent, hold Space to talk": "សរសេរសារ, @ ដើម្បីសួរភ្នាក់ងារម្នាក់, សង្កត់ Space ដើម្បីនិយាយ",
+ "Files it touched": "ឯកសារដែលវាបានកែ",
+ "Kill this clone? {0} takes the task over from here.": "បិទក្លូននេះ? {0} នឹងទទួលការងារនេះបន្តពីទីនេះ។",
+ "Kill this clone?": "បិទក្លូននេះ?"
 }

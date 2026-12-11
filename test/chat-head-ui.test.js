@@ -164,12 +164,13 @@ test('the floating pieces share one see-through glass with readable text, and ho
   const browser = await chromium.launch();
   const failed = [];
   const look = selector => document.querySelectorAll(selector).length ? (() => {
-    const element = document.querySelector(selector), style = getComputedStyle(element);
+    // A head pill wears its glass on a layer behind it (::before), so the menus inside it can blur the chat, not only the pill.
+    const element = document.querySelector(selector), style = getComputedStyle(element, element.classList.contains('ch-pill') ? '::before' : null);
     const parse = value => { const nums = value.match(/[\d.]+/g).map(Number); const srgb = value.startsWith('color('); const [r, g, b] = nums.slice(0, 3).map(n => srgb ? n * 255 : n); return { r, g, b, a: nums.length > 3 ? nums[3] : 1 }; };
     const lum = ({ r, g, b }) => { const lin = c => { c /= 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }; return .2126 * lin(r) + .7152 * lin(g) + .0722 * lin(b); };
     const tint = parse(style.backgroundColor), ink = parse(getComputedStyle(element.querySelector('.ch-item, .ch-trail-text, .ch-name, textarea, strong') || element).color);
     const contrast = behind => { const mix = c => tint[c] * tint.a + behind * (1 - tint.a); const a = lum({ r: mix('r'), g: mix('g'), b: mix('b') }), b = lum(ink); return (Math.max(a, b) + .05) / (Math.min(a, b) + .05); };
-    return { filter: style.backdropFilter, alpha: tint.a, edge: /inset/.test(style.boxShadow), sheen: /gradient/.test(style.backgroundImage), worst: Math.min(contrast(0), contrast(255)) };
+    return { filter: style.backdropFilter, alpha: tint.a, edge: /inset/.test(getComputedStyle(element).boxShadow), sheen: /gradient/.test(style.backgroundImage), worst: Math.min(contrast(0), contrast(255)) };
   })() : null;
   try {
     for (const theme of ['light', 'dark']) {
@@ -192,6 +193,8 @@ test('the floating pieces share one see-through glass with readable text, and ho
       await page.locator('.head-more').hover(); await page.waitForTimeout(160);
       if (!await page.locator('.ch-menu').count()) failed.push(`${theme}: the "..." menu waits too long to open`);
       await check('.ch-menu', '"..." menu');
+      const roots = await page.evaluate(() => { const out = []; for (let e = document.querySelector('.ch-menu')?.parentElement; e && e !== document.body; e = e.parentElement) if (getComputedStyle(e).backdropFilter !== 'none') out.push(e.className); return out; });
+      if (roots.length) failed.push(`${theme}: the "..." menu blurs only its pill, not the chat (${roots.join(', ')})`);
       await page.mouse.move(640, 500); await page.waitForTimeout(100);
       if (!await page.locator('.ch-menu').count()) failed.push(`${theme}: the "..." menu closes the moment the pointer slips off`);
       await page.waitForTimeout(400);

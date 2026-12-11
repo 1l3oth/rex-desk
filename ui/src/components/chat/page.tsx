@@ -24,7 +24,9 @@ import { SetupChecklist, showSetup } from './setup';
 import { PhoneCard } from '../webpush';
 import { ClassicSide, useSideTab } from '../../classic/side';
 import { Terminal } from './activity';
-import { CloneStrip } from './clones';
+import { CloneStrip, cloneInfo } from './clones';
+import { LiveWait } from './live-wait';
+import { keepCopy, readCopy } from '../../lib/chat-copy';
 import { cloneSlash } from '../../lib/clones';
 import { Viewer } from './viewer';
 import { askConfirm } from '../files/confirm';
@@ -63,9 +65,13 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const setSideTab = useSideTab(state => state.set);
   const sideOn = usePanes(state => state.side), togglePane = usePanes(state => state.toggle);
   const [outbox, setOutbox] = useState<Outgoing[]>(() => outboxes.get(run.id) || []);
-  const messages = useQuery({ ...messagesQuery(run.id, limit), placeholderData: keepPreviousData });
+  // Local first: open at once from the copy this computer kept of the chat; the server's messages replace it as they come.
+  const copy = useMemo(() => readCopy(run.id), [run.id]);
+  const messages = useQuery({ ...messagesQuery(run.id, limit), placeholderData: previous => keepPreviousData(previous) ?? copy });
+  useEffect(() => { if (!messages.data || messages.isPlaceholderData) return; const data = messages.data as ChatEvent[], timer = setTimeout(() => keepCopy(run.id, data), 800); return () => clearTimeout(timer); }, [run.id, messages.data, messages.isPlaceholderData]);
   const agent = personalAgent(snap, run) || (run.main ? snap.mainAgent || snap.specialists?.find(item => item.kind === 'main') || { id: 'main', name: t('Rex Agent'), kind: 'main' } as Agent : undefined);
   const name = agent?.name || provider(run.provider);
+  const clone = useMemo(() => cloneInfo(snap, agent), [snap, agent]);
   const live = ['starting', 'running'].includes(run.state) && !run.inApp;
   const working = WORKING.includes(run.state);
   const events = useMemo(() => (Array.isArray(messages.data) ? messages.data : []) as ChatEvent[], [messages.data]);
@@ -147,7 +153,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
 
   const where = agent?.device || t('the other computer');
   const placeholder = t('Message, / for commands, hold Space to talk');
-  const headTask = useMemo(() => taskOf((snap.tasks || []) as HeadTask[], agent?.id || '', String((run as { taskId?: string }).taskId || '')), [snap.tasks, agent?.id, run]);
+  const headTask = useMemo(() => taskOf((snap.tasks || []) as HeadTask[], agent?.id || '', String((run as { taskId?: string }).taskId || clone?.task?.id || '')), [snap.tasks, agent?.id, run, clone]);
   const book = useQuery({ queryKey: ['playbook', headTask?.projectSlug || '', headTask?.playbook || 'task'], queryFn: () => api<Playbook>(`/playbook?project=${encodeURIComponent(headTask?.projectSlug || '')}&kind=${encodeURIComponent(headTask?.playbook || 'task')}`).catch(() => null), enabled: Boolean(headTask), staleTime: 30_000 }).data;
   const activity = (run as { activity?: { verb?: string; tool?: string } }).activity;
   const doing = live ? (activity?.verb ? activity : { verb: 'Thinking' }) : null;
@@ -164,16 +170,23 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
       ...(!agent && shells.length ? [{ id: 'terminal', label: t`Terminal (${shells.length})`, icon: ICONS.terminal, run: () => { setSideTab('terminal'); if (!sideOn) togglePane('side'); } }] : []),
       ...(!agent && !run.inApp && !stopping && !FINISHED.includes(run.state) ? [{ id: 'close-run', label: t('Close run'), icon: ICONS.close, run: () => void stop() }] : []),
     ] },
+    ...(clone ? [{ title: t('Clone'), items: [
+      ...(clone.handBack && clone.parent ? [{ id: 'hand-back', label: t`Hand back to ${clone.parent.name}`, icon: ICONS.handoff, run: () => void clone.handBack!().catch(error => say((error as Error).message, true)) }] : []),
+      { id: 'kill-clone', label: t`Kill clone`, icon: ICONS.close, run: () => void (async () => { if (!await askConfirm(clone.parent ? t`Kill this clone? ${clone.parent.name} takes the task over from here.` : t`Kill this clone?`, { ok: t`Kill clone`, danger: true })) return; await clone.kill(); })().catch(error => say((error as Error).message, true)) },
+    ] }] : []),
     { title: t('Voice'), items: [
       { id: 'read-aloud', label: t('Read aloud'), icon: ICONS.speaker, on: reads.on, run: reads.toggle },
       { id: 'voice-mode', label: t('Voice mode'), icon: ICONS.phone, on: voiceMode.on, run: () => voiceMode.toggle() },
       { id: 'voice-settings', label: t('Voice engine and language'), icon: ICONS.wave, run: () => openVoiceSettings() },
     ] },
   ];
-  const avatar = run.main ? <RexCore size="sm" agents={(snap.specialists || []).filter(item => item.kind !== 'main').length} /> : <Av name={title} agent={agent || null} size="sm" />;
+  const face = run.main ? <RexCore size="sm" agents={(snap.specialists || []).filter(item => item.kind !== 'main').length} /> : <Av name={title} agent={agent || null} size="sm" />;
+  // A clone's avatar carries a small shadow badge: it is a copy of its agent, working on one task.
+  const avatar = clone ? <span className="ch-clone">{face}<span className="ch-shadow" title={clone.parent ? t`Clone of ${clone.parent.name}` : t`Clone`} aria-label={clone.parent ? t`Clone of ${clone.parent.name}` : t`Clone`} /></span> : face;
+  const taskChip = clone?.task ? <button type="button" className="chip ch-task" title={`#${clone.task.taskNumber} ${clone.task.title}`} onClick={() => nav.open?.('task', clone.task!.id)}><b>#{clone.task.taskNumber}</b><span>{clone.task.title}</span></button> : null;
   const headEl = <ChatHead title={title} avatar={avatar} badge={doing ? badgeOf(doing) : ''} badgeText={doing ? nowText(doing) : ''} sub={sub} plan={planOf(headTask, book)} trail={trail}
     working={stopping} onStop={() => void stop()} onProfile={run.main ? () => openProfile('main') : agent && !agent.remote ? () => openProfile(agent.id) : undefined} menu={menu}
-    extra={<>{run.inApp ? <span className="chip working">{t('In Claude app')}</span> : null}{!agent && !run.inApp ? <MoveToChat run={run} /> : null}<AppControl run={run} live={Boolean(live)} /></>} />;
+    extra={<>{taskChip}{run.inApp ? <span className="chip working">{t('In Claude app')}</span> : null}{!agent && !run.inApp ? <MoveToChat run={run} /> : null}<AppControl run={run} live={Boolean(live)} /></>} />;
   const ring = <ContextRing run={run} working={working} />;
   const banner = run.main ? <><SetupChecklist onAsk={text => void send(text, [])} onSettings={() => void go({ to: '/$section', params: { section: 'settings' } })} onAction={action => void go(action === 'new-room' ? { to: '/$section', params: { section: 'rooms' } } : { to: '/$section', params: { section: 'settings' } })} /><PhoneCard /></> : null;
   const typingName = provider(run.provider);
@@ -194,7 +207,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
         <div ref={content} className="feed-flow" aria-busy={loading}>
           <span className="md-in" onClick={event => { const open = (event.target as Element).closest<HTMLElement>('[data-open]'); if (!open) return; event.preventDefault(); const clone = snap.specialists?.find(item => item.id === open.dataset.id); if (open.dataset.open === 'specialist' && clone?.runId) void go({ to: '/chat/$runId', params: { runId: clone.runId } }); else nav.open?.(open.dataset.open || '', open.dataset.id || ''); }}><CloneStrip snap={snap} run={run} /></span>
           {events.length >= limit ? <div className="load-earlier"><button type="button" className="btn small quiet" onClick={() => setLimit(limit + 200)} disabled={messages.isFetching}>{messages.isFetching ? t('Loading…') : t('Load earlier messages')}</button></div> : null}
-          {loading ? <div className="empty"><h2>{title}</h2><p>{t('Loading the conversation…')}</p></div> : messages.isError && !events.length ? <ErrorView error={messages.error} reset={() => void messages.refetch()} />
+          {loading ? <LiveWait plan={planOf(headTask, book)} doing={live && activity?.verb ? nowText(activity) : ''} idle={doing ? nowText(doing) : ''} parentId={clone?.parent?.id} cloneId={clone ? agent?.id : undefined} /> : messages.isError && !events.length ? <ErrorView error={messages.error} reset={() => void messages.refetch()} />
             : !rows.length && !waiting.length ? <div className="empty"><h2>{title}</h2><p>{t('Nothing recorded yet.')}</p></div> : null}
           {rows.map(row => <RowView key={row.key} row={row} agentName={typingName} live={live} provider={run.provider} onUnsend={rowUnsend} onShowEarlier={rowEarlier} onTerm={rowTerm} onSignIn={rowSignIn} />)}
           {hasEarlier && !rows.some(row => row.kind === 'item' && row.item.role === 'cleared') ? <div className="cleared"><span /><button type="button" className="btn small quiet" onClick={() => setShowEarlier(true)}>{t('Show earlier messages')}</button></div> : null}

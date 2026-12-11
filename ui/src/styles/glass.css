@@ -18,7 +18,7 @@ html[data-theme=dark] {
   --lg-pop-lift: 0 2px 8px rgb(0 0 0 / 35%), 0 26px 56px -10px rgb(0 0 0 / 65%);
 }
 
-:root :is(.ch-pill, .chat-head > .pane-toggle, .chat-head > .m-menu, .chat-head > .head-back, .ch-stop, .stage-main.float > .float-top #members > .members,
+:root :is(.chat-head > .pane-toggle, .chat-head > .m-menu, .chat-head > .head-back, .ch-stop, .stage-main.float > .float-top #members > .members,
   .ch-trail, .ch-menu, .composer .box2.float-box, .float-pop.set-pop, .float-pop.ctx-panel) {
   border: 1px solid var(--lg-line);
   background-color: var(--lg-tint);
@@ -28,6 +28,11 @@ html[data-theme=dark] {
   box-shadow: var(--lg-edge), var(--lg-lift);
 }
 :root :is(.ch-trail, .ch-menu, .float-pop.set-pop, .float-pop.ctx-panel) { box-shadow: var(--lg-edge), var(--lg-pop-lift); }
+/* The head pills hold the "..." menu and the plan trail. A blur on the pill itself would make it their backdrop root, and they would
+   blur only the pill, not the chat behind them. So the pill's glass sits on a layer behind its content. */
+:root .ch-pill { position: relative; isolation: isolate; border: 1px solid var(--lg-line); box-shadow: var(--lg-edge), var(--lg-lift); }
+:root .ch-pill::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background-color: var(--lg-tint); background-image: var(--lg-sheen); -webkit-backdrop-filter: var(--lg-filter); backdrop-filter: var(--lg-filter); }
 :root .ch-stop { border-color: color-mix(in srgb, var(--bad) 45%, transparent); background-color: color-mix(in srgb, var(--bad) 16%, var(--lg-tint)); }
 :root .ch-stop:hover { background-color: color-mix(in srgb, var(--bad) 26%, var(--lg-tint)); }
 :root .composer .box2.float-box:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--lg-line)); }
@@ -40,6 +45,7 @@ html[data-theme=dark] {
 /* In its own window the head sits in the title bar: no glass there. */
 html.detached .dt-bar :is(.ch-pill, .ch-stop) { box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; background-image: none; }
 html.detached .dt-bar .ch-pill { background-color: transparent; border-color: transparent; }
+html.detached .dt-bar .ch-pill::before { content: none; }
 
 /* Popups grow from their button. */
 :root .ch-trail { transform-origin: top center; animation: lg-in-x .2s var(--spring) both; }
@@ -58,7 +64,7 @@ html.detached .dt-bar .ch-pill { background-color: transparent; border-color: tr
 
 @media (prefers-reduced-transparency: reduce) {
   :root, html[data-theme=dark] { --lg-a: 1; }
-  :root :is(.ch-pill, .ch-stop, .ch-trail, .ch-menu, .composer .box2.float-box, .float-pop, .island) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :root :is(.ch-pill::before, .ch-stop, .ch-trail, .ch-menu, .composer .box2.float-box, .float-pop, .island) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { :root, html[data-theme=dark] { --lg-a: 1; } }
 @media (prefers-reduced-motion: reduce) {

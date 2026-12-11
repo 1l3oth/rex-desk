@@ -52,19 +52,19 @@ function ClonePanel({ snap, agent, clones }: { snap: Snap; agent: Agent; clones:
   );
 }
 
+// Above an agent's own chat: its clones at work. A clone's own chat has no card: its head shows the shadow badge and the task.
 export function CloneStrip({ snap: data, run }: { snap: Snapshot; run: Run & { roomOf?: string } }) {
   const snap = data as Snap, agents = (snap.specialists || []) as Clone[], me = agents.find(item => item.id === run.specialistId);
-  if (me && !me.shadowOf && !run.roomOf) { const mine = clonesOf(snap, me.id); return mine.length ? <ClonePanel snap={snap} agent={me} clones={mine} /> : null; }
+  if (!me || me.shadowOf || run.roomOf) return null;
+  const mine = clonesOf(snap, me.id); return mine.length ? <ClonePanel snap={snap} agent={me} clones={mine} /> : null;
+}
+
+// What a clone's chat head needs: whose clone it is, its task, and Hand back / Kill for the "..." menu.
+export type CloneInfo = { parent: Agent | null; task: Task | null; handBack: (() => Promise<void>) | null; kill: () => Promise<void> };
+export function cloneInfo(data: Snapshot, agent?: Agent | null): CloneInfo | null {
+  const snap = data as Snap, me = agent as Clone | undefined;
   if (!me?.shadowOf) return null;
-  const parent = agents.find(item => item.id === me.shadowOf), task = taskOf(snap, me.shadowTask);
-  const kind = task?.playbook === 'bug' ? t('Bug fix') : task?.playbook === 'feature' ? t('Plan or feature') : t('Everyday task');
-  return (
-    <div className="sc-strip"><span className="sc-who">{t`Clone of ${parent?.name || me.name}`}</span>
-      {task ? <span className="sc-what"><a href="#" className="sc-title" title={`#${task.taskNumber} ${task.title}`} data-open="task" data-id={task.id}>#{task.taskNumber} {task.title}</a><span className="sc-kind">{kind}</span></span> : <span className="sc-what">{t`No task: it goes away soon.`}</span>}
-      <span className="sc-btns">
-        {task && parent ? <Act className="btn small" job={async () => { await api('/shadow/handover', { method: 'POST', data: { taskId: task.id, to: parent.id } }); say(t`Handed back.`); await refresh(); }}>{t`Hand back to ${parent.name}`}</Act> : null}
-        <Act className="btn small danger" job={() => kill(me.id)}>{t`Kill clone`}</Act>
-      </span>
-    </div>
-  );
+  const parent = ((snap.specialists || []) as Clone[]).find(item => item.id === me.shadowOf) || null, task = taskOf(snap, me.shadowTask);
+  const handBack = task && parent ? async () => { await api('/shadow/handover', { method: 'POST', data: { taskId: task.id, to: parent.id } }); say(t`Handed back.`); await refresh(); } : null;
+  return { parent, task, handBack, kill: () => kill(me.id) };
 }
