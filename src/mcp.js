@@ -722,6 +722,34 @@ export function createMcp(desk, scope) {
   tool('desk_team_cancel', 'Cancel a task you gave to another agent that has not ended yet.', { id: z.string().min(4).describe('Task id from desk_team.') }, input => desk.team.cancel(scope.runId, input));
   tool('desk_move_to_chat', "Main agent only: make a run an agent did (a task run, or another agent's chat on the same project) that agent's personal chat, so the person sees the work when they click the agent and keeps talking there. Its old personal chat stays under Earlier chats. Pass agent to give the run to another agent on the same project; it defaults to the agent that did the run.", { runId: z.string().min(1), agent: z.string().optional().describe('Agent name, handle or id. Defaults to the agent that did the run.') }, async input => { desk.authorize(scope, null, { coordinator: true }); const run = desk.run(input.runId), agent = desk.specialists.moveToChat(run.id, input.agent ? findAgent(input.agent).id : ''); return { moved: true, runId: run.id, agent: agent.name, earlierChats: (agent.earlierRuns || []).length }; });
   tool('desk_my_chat', 'Read your personal chat with the person (a separate conversation from your group chats), most recent last.', { limit: z.number().int().min(1).max(100).default(30) }, input => ({ messages: desk.personalChat(myAgent().id, input.limit) }), true);
+  // Scheduled messages (src/schedules.js) an agent keeps for itself, so a job someone asks for in a chat or a Telegram group
+  // survives a restart: the same records the person makes on the agent's Work tab, sent into its personal chat when due.
+  const scheduleOwner = name => {
+    if (!name) return myAgent();
+    if (scope.role !== 'coordinator') throw new Error('You keep only your own scheduled messages. Leave agent out.');
+    return String(name).toLowerCase() === 'main' ? (desk.specialists.ensureMain(), desk.store.get('specialist', 'main')) : findAgent(name);
+  };
+  const scheduleLine = item => ({ id: item.id, text: item.text, time: item.time, repeat: item.repeat, ...(item.date ? { date: item.date } : {}), ...(item.day != null ? { day: item.day } : {}), on: item.on, nextAt: item.nextAt || null });
+  const ownSchedule = (agentId, id) => { const item = id && desk.store.get('schedmsg', id); if (!item || item.agentId !== agentId) throw new Error('No scheduled message with that id. Read them with action list.'); return item; };
+  tool('desk_schedule', "Keep a job on a timer that survives restarts: a scheduled message Rex Desk sends into your own personal chat at the set local time, once, every day, on weekdays or once a week, as if the person typed it (the same list as your Work tab). Use it whenever someone asks for work at a set time or on repeat (\"every day at 5 PM send the report to the group\"); never keep a timer yourself (cron, background task, sleep), it stops when Rex Desk restarts. Write text as the full instruction to your future self: what to do and where to send the result (for example which Telegram group with desk_text_person). Then tell the person in one line what you scheduled and when. list shows yours; remove, pause and resume take the id from list.",
+    {
+      action: z.enum(['add', 'list', 'remove', 'pause', 'resume']).default('list'),
+      text: z.string().max(4000).optional().describe('add: the full instruction sent to you at that time.'),
+      time: z.string().optional().describe('add: local time of day, 24-hour HH:MM, like 17:00.'),
+      repeat: z.enum(['once', 'daily', 'weekdays', 'weekly']).default('once').describe('add: how often.'),
+      date: z.string().optional().describe('add with once: YYYY-MM-DD; leave out for the next time that clock time comes.'),
+      day: z.number().int().min(0).max(6).optional().describe('add with weekly: 0 Sunday to 6 Saturday; leave out for today\'s weekday.'),
+      id: z.string().optional().describe('remove, pause, resume: the id from list.'),
+      agent: z.string().optional().describe('Main agent only: whose schedule; leave out for your own.'),
+    },
+    input => {
+      const agent = scheduleOwner(input.agent);
+      if (input.action === 'list') return { agent: agent.name, schedules: desk.schedules.list(agent.id).map(scheduleLine) };
+      if (input.action === 'add') return { scheduled: true, agent: agent.name, ...scheduleLine(desk.schedules.create(agent.id, { text: input.text, time: input.time, repeat: input.repeat, date: input.date || '', day: input.day ?? null })) };
+      const item = ownSchedule(agent.id, input.id);
+      if (input.action === 'remove') return { ...desk.schedules.remove(item.id), id: item.id };
+      return scheduleLine(desk.schedules.toggle(item.id, input.action === 'resume'));
+    });
   tool('desk_text_person', 'Text someone through your own Telegram bot (set up in your Connectors tab): your owner by default, or one group the person allowed. Use it only when the person asked you to message them there or something needs their attention away from the app.',
     { text: z.string().min(1).max(3800), to: z.string().max(80).default('owner').describe('"owner", or the id or name of an allowed group.') }, input => { requireEnglish(input.text, 'this message'); return desk.agentBots.send(myAgent().id, input.text, input.to, { runId: scope.runId || '' }); });
   tool('desk_room_history', 'Read the recent messages of one of your group chats, as a person catching up on a chat would.', { roomId: z.string().optional().describe('Omit it when you are in one room.'), limit: z.number().int().min(1).max(100).default(30) }, input => {
