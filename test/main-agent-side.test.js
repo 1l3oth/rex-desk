@@ -24,10 +24,10 @@ test('Rex Agent\'s side panel shows its profile like any other agent: picture, w
   app.store.put('specialist', 'writer', { id: 'writer', kind: 'general', name: 'Writer', slug: 'writer', projectSlug: '', purpose: 'Writes and edits blog posts.', provider: 'claude', model: 'claude-opus-4-8', runId: 'writer-chat', createdAt: at, updatedAt: at });
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const state = await (await fetch(`${base}/api/state`, { headers: { 'x-rex-desk': '1' } })).json();
-  assert.match(String(state.mainAgent?.purpose), /Knows every project/, 'the state carries Rex Agent\'s full card, not only its name');
-  assert.ok(state.mainAgent?.status?.state, 'and its live status');
   const browser = await chromium.launch();
   const failed = [], tabsOf = {};
+  if (!/Knows every project/.test(String(state.mainAgent?.purpose))) failed.push('the state carries only the name of Rex Agent, not its card');
+  if (!state.mainAgent?.status?.state) failed.push('the state has no live status for Rex Agent');
   try {
     for (const [device, size] of [['desktop', DESKTOP], ['phone', PHONE]]) for (const theme of ['light', 'dark']) for (const who of ['main', 'writer']) {
       const context = await browser.newContext({ ...size, serviceWorkers: 'block' });
