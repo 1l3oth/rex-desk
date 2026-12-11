@@ -231,6 +231,13 @@ export function publishIntent(text) {
   if (publishNo.some(pattern => pattern.test(said))) return 'no';
   return publishDirect.test(said) ? 'direct' : 'pr';
 }
+// A step another owner holds. "you" in a playbook is the person, never the agent asking, so say it that way and say what to do (Orbit b4b8c4ad).
+export function stepNotYours(step, last) {
+  const owner = String(step?.owner || '').trim();
+  if (!owner || owner.toLowerCase() === 'you') return `The "${step.name}" step is the person's, so it moves when they answer in Needs you${last ? '. It is the last step: once the work is merged or pushed, close the task with desk_update_task (status done) and the card finishes by itself' : ''}.`;
+  return `The "${step.name}" step belongs to ${owner}, not to you. Only ${owner} marks it done or sends it back.`;
+}
+
 export class Desk {
   constructor(store, { root, runnerFactory, fetcher, agentCommand, typesafeFetcher, namingFetcher, namingCommand, queryModel, imageFetcher = fetch, memoryDirectory, peerTransport, tailscale, netFetcher, netJudge, toolbox, ownRuntime = false, diskWatch = false, threadHere, waitCheck } = {}) {
     this.threadHere = threadHere; this.store = store; this.root = root; this.runnerFactory = runnerFactory; this.namingFetcher = namingFetcher; this.namingCommand = namingCommand; this.imageFetcher = imageFetcher;
@@ -2016,7 +2023,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     const current = this.localTasks.taskStep(task, steps);
     if (!current.found) throw new Error('This task is not on a playbook step yet, so there is nothing to move.');
     const step = steps[current.index];
-    if (!this.stepOwnerIs(step, agentId)) throw new Error(`The "${step.name}" step is owned by ${step.owner || 'someone else'}, not you. Only its owner marks it done or sends it back.`);
+    if (!this.stepOwnerIs(step, agentId)) throw new Error(stepNotYours(step, current.index === steps.length - 1));
     const target = back ? steps[current.index - 1] : steps[current.index + 1];
     if (!target) throw new Error(back ? 'This is the first step; there is nothing before it.' : `"${step.name}" is the last step; there is nothing after it.`);
     const who = this.store.get('specialist', agentId)?.name || 'owner';
