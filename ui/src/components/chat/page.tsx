@@ -58,7 +58,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const sideOn = usePanes(state => state.side), togglePane = usePanes(state => state.toggle);
   const [outbox, setOutbox] = useState<Outgoing[]>(() => outboxes.get(run.id) || []);
   const messages = useQuery({ ...messagesQuery(run.id, limit), placeholderData: keepPreviousData });
-  const agent = personalAgent(snap, run) || (run.main ? snap.specialists?.find(item => item.kind === 'main') : undefined);
+  const agent = personalAgent(snap, run) || (run.main ? snap.mainAgent || snap.specialists?.find(item => item.kind === 'main') : undefined);
   const name = agent?.name || provider(run.provider);
   const live = ['starting', 'running'].includes(run.state) && !run.inApp;
   const working = WORKING.includes(run.state);
@@ -183,7 +183,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
     <PinChat.Provider value={pinChat}><AgentId.Provider value={agent?.id}>
       <Stage {...head} banner={banner} feedRef={scroller} onScroll={onScroll}
         composer={<Composer chatKey={run.id} placeholder={placeholder} working={live} commands={commands} onSend={(text, files) => send(text, files)} onStop={() => void stop()} options={options} run={run as OptionRun} ring={ring} />}
-        side={agent ? <ClassicSide snap={snap} run={run} agent={run.main ? { id: 'main', name: t('Rex Agent'), projectSlug: 'all projects', purpose: t('Knows every project and agent, and helps you decide who does what.'), main: true, status: { label: stateLabel(run) } } : agent} events={events} shells={shells} close={() => togglePane('side')} /> : shells.length ? <Terminal entries={shells} onClose={() => togglePane('side')} /> : null}
+        side={agent ? <ClassicSide snap={snap} run={run} agent={run.main ? { ...agent, name: agent.name || t('Rex Agent'), main: true, status: { ...agent.status, label: agent.status?.label || stateLabel(run) } } : agent} events={events} shells={shells} close={() => togglePane('side')} /> : shells.length ? <Terminal entries={shells} onClose={() => togglePane('side')} /> : null}
         sideClass={agent ? 'info' : ''}
         toEnd={<button type="button" className="to-end" id="to-end" hidden={atEnd} onClick={toEnd} aria-label={t('Go to the newest messages')}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7" /></svg><span className="to-end-new">{t('New messages')}</span></button>}>
         <div ref={content} className="feed-flow" aria-busy={loading}>

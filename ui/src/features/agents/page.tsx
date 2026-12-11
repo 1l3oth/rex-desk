@@ -5,7 +5,7 @@ import { api } from '../../lib/api';
 import { t, locale } from '../../lib/i18n';
 import { useSnapshot } from '../../lib/query';
 import { Picker } from '../../components/picker';
-import { Av } from '../../classic/av';
+import { Av, RexCore } from '../../classic/av';
 import { Stage } from '../../classic/stage';
 import { useClassicOpen } from '../../classic/open';
 import { aiId, aiName, aiChoices, confirmAiSwitch } from '../../../../public/ai-names.js';
@@ -121,20 +121,21 @@ function Head({ agent, loop }: { agent: any; loop: any }) {
     if (!name || name === agent.name) return;
     void run(async () => { await api(`/specialists/${agent.id}/rename`, { method: 'POST', data: { name } }); toast(t('Renamed.')); await refresh(); });
   };
-  const face = <Av name={agent.name} agent={agent} size="xl" />;
+  const main = agent.kind === 'main', others = (useSnapshot().data?.specialists || []).filter((item: any) => item.kind !== 'main').length;
+  const face = main ? <RexCore size="xl" agents={others} /> : <Av name={agent.name} agent={agent} size="xl" />;
   const pickAvatar = () => void import('../../components/avatar-picker').then(module => module.openAvatarPicker(agent));
   return <>
     <Cover agent={agent} hue={hue} />
     <header className="agp-head">
-      {agent.remote ? face : <button type="button" className="av-edit agp-av" title={t`Change ${agent.name}'s avatar`} aria-label={t`Change ${agent.name}'s avatar`} onClick={pickAvatar}>{face}</button>}
+      {agent.remote || main ? face : <button type="button" className="av-edit agp-av" title={t`Change ${agent.name}'s avatar`} aria-label={t`Change ${agent.name}'s avatar`} onClick={pickAvatar}>{face}</button>}
       <div className="agp-who">
-        <form className="ag-name agp-name" onSubmit={rename}><input id="sp-name" key={agent.name} type="text" maxLength={40} defaultValue={agent.name} aria-label={t('Agent name')} spellCheck={false} onBlur={() => rename()} /><button className="btn small" type="submit" hidden>{t('Rename')}</button></form>
+        <form className="ag-name agp-name" onSubmit={rename}><input id="sp-name" key={agent.name} type="text" maxLength={40} defaultValue={agent.name} aria-label={t('Agent name')} spellCheck={false} readOnly={main} onBlur={() => main || rename()} /><button className="btn small" type="submit" hidden>{t('Rename')}</button></form>
         <p className="agp-line"><span className="agp-state"><span className={`dot ${tone}`} />{agent.status?.label || t('Idle')}</span><span className="agp-sep" aria-hidden="true">·</span>
           {agent.projectSlug ? <a href="#" onClick={event => { event.preventDefault(); open('project', agent.projectSlug); }}>{agent.projectSlug}</a> : t('No project')}
           {agent.device ? <><span className="agp-sep" aria-hidden="true">·</span>{agent.device}{agent.remote ? null : <> <span className="agp-faint">{t('(this computer)')}</span></>}</> : null}
         </p>
       </div>
-      <div className="agp-actions"><button className="btn small" onClick={() => duplicateAgent(agent)}>{t('Duplicate')}</button><button className="btn small primary" onClick={() => void run(() => openAgentChat(agent))}>{t('Message')}</button></div>
+      <div className="agp-actions">{main ? null : <button className="btn small" onClick={() => duplicateAgent(agent)}>{t('Duplicate')}</button>}<button className="btn small primary" onClick={() => main ? open('main') : void run(() => openAgentChat(agent))}>{t('Message')}</button></div>
       {agent.purpose ? <p className="agp-bio">{agent.purpose}</p> : null}
       <p className="agp-stats">{stats.map(([value, label]) => <span key={label}><b>{String(value)}</b> {label}</span>)}</p>
     </header>
@@ -225,7 +226,7 @@ function Setup({ agent, snap }: { agent: any; snap: any }) {
       {agent.remote && !agent.pinned ? <Row label={t('Move')}><button className="btn small" onClick={() => void run(() => moveAgent(agent))}>{t('Move to this computer')}</button></Row> : null}
       {agent.noCloud ? <Row label={t('Cloud')}><span className="agp-value">{t('Kept out of the cloud')}</span></Row> : null}
     </Group> : null}
-    <Group><Row label={t`Remove ${agent.name}`} sub={t`Created by ${agent.createdBy || t('you')}${origin ? t`, copied from ${origin.name}` : ''}.`}><button className="btn small danger" onClick={() => void run(() => removeAgent(agent))}>{t('Remove')}</button></Row></Group>
+    {where ? <Group><Row label={t`Remove ${agent.name}`} sub={t`Created by ${agent.createdBy || t('you')}${origin ? t`, copied from ${origin.name}` : ''}.`}><button className="btn small danger" onClick={() => void run(() => removeAgent(agent))}>{t('Remove')}</button></Row></Group> : null}
   </>;
 }
 
@@ -233,7 +234,7 @@ export function AgentPage({ id }: { id: string }) {
   const { data: snap } = useSnapshot() as { data: any };
   const { tab, setTab } = useAgentUi();
   if (!snap) return null;
-  const agent = (snap.specialists || []).find((item: any) => item.id === id);
+  const agent = id === 'main' ? snap.mainAgent : (snap.specialists || []).find((item: any) => item.id === id);
   if (!agent) return <Stage title={t('Agent')} meta=""><div className="empty"><h2>{t('That agent is gone.')}</h2></div></Stage>;
   const loop = { on: true, every: 60, prompt: '', ...(agent.loop || {}) };
   const chosen = new Set<string>(agent.taskSources || []), options: string[][] = [['local', t('Rex Desk tasks'), t('Kept here, made by you or the agents')], ...(snap.config?.sources || []).map((source: any) => [source.id, source.name, t`${connectorName(source.type)} tasks`])];

@@ -16,7 +16,7 @@ import { Picker } from '../components/picker';
 import { openFile } from '../components/chat/viewer';
 import { PinnedList, chatPinsOf, pinClick } from '../components/chat/pins';
 import { WorktreeSide, chatWorktrees } from '../features/pages/worktrees';
-import { Av, avatarHtml } from './av';
+import { Av, RexCore, avatarHtml } from './av';
 import { esc } from '../../../public/html.js';
 import { guardStopped, stateLabel, stateTone } from './rail';
 import { useClassicOpen } from './open';
@@ -209,14 +209,14 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
       <div className="pseg">{SHARED_TABS().map(([key, label]) => <button key={key} type="button" className={`tab ${part === key ? 'on' : ''}`} onClick={() => useSideTab.getState().setPart(key)}>{label}{counts[key] ? <span className="tcount quiet">{counts[key]}</span> : null}</button>)}</div>
       <div className="shared">{part === 'pinned' ? <PinnedList chat={pinChat} /> : <SharedList shared={shared} tab={part as 'media' | 'files' | 'links'} pinChat={pinChat} />}</div>
     </div></Sec>
-    {agent.main ? null : <Sec title={t('Setup')}>
+    <Sec title={t('Setup')}>
       <Row label="AI">{provider(agent.provider || 'claude')}</Row><Row label={t('Model')}>{model}</Row>
       <Row label={t('Account')}><Picker id="pp-profile" compact label={t('Account')} value={agent.profile || ''} onChange={value => void pickAccount(value)}
         items={[{ value: '', label: t('Same as everyone'), hint: t('The account chosen at the bottom left') }, ...profiles.map((item: any) => ({ value: item.profile, label: item.account || item.label, hint: [item.label, item.plan].filter(Boolean).join(' · ') }))]} /></Row>
-      <WhereLine snap={snap} agent={agent} />
+      {agent.main ? null : <WhereLine snap={snap} agent={agent} />}
       <Row label={t('Tasks from')}>{sources.join(', ') || t('Not set yet')}</Row>
       {agent.remote && !agent.pinned ? <button type="button" className="btn small aps-wide" onClick={move}>{t('Move to this computer')}</button> : null}
-    </Sec>}
+    </Sec>
     <Tools id={agent.main ? 'main' : agent.id} />
     {lessons.length ? <Sec title={t('Lessons learned')} count={agent.lessons.length}><ul className="aps-list">{lessons.map((lesson: any, index: number) => <li key={index}>{lesson.text}</li>)}</ul></Sec> : null}
     {rooms.length ? <Sec title={t('Meeting rooms')} count={rooms.length}><ul className="rtasks">{rooms.map((room: any) => <li key={room.id}><button type="button" className="rtask" data-open="room" data-id={room.id}><Av name={room.name} size="xs" members={(room.members || []).map((member: any) => member.id || member)} agents={snap.specialists || []} image={room.image} roomId={room.id} at={room.imageAt} /><span>{room.name}</span></button></li>)}</ul></Sec> : null}
@@ -228,9 +228,9 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
       {tab === 'profile' ? (
         <div className="side-body aps">
           <header className="aps-head">
-            {agent.remote ? <Av name={agent.name} agent={agent} size="sm" /> : <button type="button" className="av-edit" onClick={() => void import('../components/avatar-picker').then(module => module.openAvatarPicker(agent))} title={t`Change ${agent.name}'s avatar`} aria-label={t`Change ${agent.name}'s avatar`}><Av name={agent.name} agent={agent} size="sm" /></button>}
+            {agent.main ? <RexCore size="sm" agents={(snap.specialists || []).filter((item: any) => item.kind !== 'main').length} /> : agent.remote ? <Av name={agent.name} agent={agent} size="sm" /> : <button type="button" className="av-edit" onClick={() => void import('../components/avatar-picker').then(module => module.openAvatarPicker(agent))} title={t`Change ${agent.name}'s avatar`} aria-label={t`Change ${agent.name}'s avatar`}><Av name={agent.name} agent={agent} size="sm" /></button>}
             <div className="aps-who"><h2>{agent.name}</h2><p><span className={`dot ${stopped ? 'warn' : stateTone(run) === 'working' ? 'working' : 'good'}`} />{stopped ? t('Stopped') : agent.status?.label || stateLabel(run)}{agent.main || !agent.projectSlug ? null : <> · <a href="#" data-open="project" data-id={agent.projectSlug}>{agent.projectSlug}</a></>}</p></div>
-            {agent.main ? null : <button type="button" className="aps-open" data-open="specialist" data-id={agent.id} data-profile="1" title={t('Open the full profile')} aria-label={t('Open the full profile')}>{OPEN_FULL}</button>}
+            <button type="button" className="aps-open" data-open="specialist" data-id={agent.id} data-profile="1" title={t('Open the full profile')} aria-label={t('Open the full profile')}>{OPEN_FULL}</button>
           </header>
           {profile}
         </div>
