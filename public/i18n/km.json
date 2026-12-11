@@ -3219,5 +3219,9 @@
  "On a work computer, send the installer to your IT team and ask them to allow Rex Desk.": "នៅលើកុំព្យូទ័រការងារ ផ្ញើកម្មវិធីដំឡើងទៅក្រុម IT របស់អ្នក ហើយសុំឱ្យពួកគេអនុញ្ញាត Rex Desk។",
  "Show installer": "បង្ហាញកម្មវិធីដំឡើង",
  "This computer's security stopped the installer, so Rex Desk was not updated.": "សុវត្ថិភាពរបស់កុំព្យូទ័រនេះបានបញ្ឈប់កម្មវិធីដំឡើង ដូច្នេះ Rex Desk មិនត្រូវបានធ្វើបច្ចុប្បន្នភាពទេ។",
- "Waiting on {0}": "កំពុងរង់ចាំ {0}"
+ "Waiting on {0}": "កំពុងរង់ចាំ {0}",
+ "Uses a tool": "ប្រើឧបករណ៍",
+ "CI run {0}": "ការរត់ CI {0}",
+ "process {0}": "ដំណើរការ {0}",
+ "file {0}": "ឯកសារ {0}"
 }

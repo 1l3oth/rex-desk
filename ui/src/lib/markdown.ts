@@ -50,6 +50,8 @@ export function markdown(source: unknown, { mentions = [] as string[], tasks = {
   for (let i = 0; i < lines.length;) {
     const line = lines[i];
     if (!line.trim()) { i += 1; continue; }
+    // An HTML comment line ("<!-- notes:begin -->" in a memory page) is a marker for the file, not text to show.
+    if (/^\s*<!--[\s\S]*?-->\s*$/.test(line)) { i += 1; continue; }
     const worktree = /^\s*\[\[worktree:([\w-]{6,64})\]\]\s*$/.exec(line);
     if (worktree) { out.push(`<div class="wt-embed" data-worktree="${worktree[1]}"></div>`); i += 1; continue; }
     if (/^\s*```/.test(line)) {

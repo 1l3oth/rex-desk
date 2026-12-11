@@ -3219,5 +3219,9 @@
  "On a work computer, send the installer to your IT team and ask them to allow Rex Desk.": "회사 컴퓨터라면 설치 프로그램을 IT 팀에 보내 Rex Desk를 허용해 달라고 하세요.",
  "Show installer": "설치 프로그램 보기",
  "This computer's security stopped the installer, so Rex Desk was not updated.": "이 컴퓨터의 보안 기능이 설치 프로그램을 멈춰서 Rex Desk가 업데이트되지 않았어요.",
- "Waiting on {0}": "{0} 기다리는 중"
+ "Waiting on {0}": "{0} 기다리는 중",
+ "Uses a tool": "도구 사용",
+ "CI run {0}": "CI 실행 {0}",
+ "process {0}": "프로세스 {0}",
+ "file {0}": "파일 {0}"
 }
