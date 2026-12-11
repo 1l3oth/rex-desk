@@ -112,3 +112,36 @@ test('every chat gets the floating head: activity badge, plan bar with the last 
   }
   assert.deepEqual(failed, []);
 });
+
+test('a group chat gets the same floating head: member pictures, no Stop while nobody works, and its own More menu', async () => {
+  const { app, base, dir, memory } = await desk();
+  const at = new Date().toISOString();
+  app.store.put('specialist', 'ana', { id: 'ana', kind: 'general', name: 'Ana Writer', slug: 'ana-writer', projectSlug: '', purpose: 'Writes.', provider: 'claude', createdAt: at, updatedAt: at });
+  const room = app.desk.rooms.create('Launch team', ['dev', 'ana']);
+  const browser = await chromium.launch();
+  const failed = [];
+  try {
+    for (const [device, size] of Object.entries(SIZES)) {
+      const context = await browser.newContext({ ...size, serviceWorkers: 'block', locale: 'en-US' });
+      const page = await context.newPage();
+      await page.goto(`${base}/#/room/${room.id}`);
+      await page.locator('.chat-head').waitFor({ timeout: 15000 });
+      await page.waitForTimeout(800);
+      const seen = await page.evaluate(() => ({ name: document.querySelector('.ch-name')?.textContent, faces: document.querySelectorAll('.ch-av .av').length, stop: !!document.querySelector('.ch-stop'), badge: document.querySelector('.ch-badge')?.dataset.kind || '' }));
+      if (seen.name !== 'Launch team') failed.push(`${device}: room name ${seen.name}`);
+      if (!seen.faces) failed.push(`${device}: no room picture in the head`);
+      if (seen.stop || seen.badge) failed.push(`${device}: Stop or a badge shows while nobody in the room works`);
+      if (shots) await page.screenshot({ path: path.join(shots, `${device}-room-head.png`) });
+      if (device === 'desktop') { await page.locator('.head-more').hover(); await page.waitForTimeout(450); } else { await page.locator('.head-more').tap(); await page.waitForTimeout(250); }
+      const items = await page.locator('.ch-item span:not(.ch-check)').allTextContents();
+      for (const want of ['Add someone', 'End meeting', 'Away mode', ...(device === 'desktop' ? ['Open in its own window'] : [])]) if (!items.includes(want)) failed.push(`${device}: room menu has no ${want} (${items})`);
+      if (shots) await page.screenshot({ path: path.join(shots, `${device}-room-menu.png`) });
+      await context.close();
+    }
+  } finally {
+    await browser.close(); await app.close?.();
+    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
+    try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch {}
+  }
+  assert.deepEqual(failed, []);
+});

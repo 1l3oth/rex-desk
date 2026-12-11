@@ -10,7 +10,11 @@ import { messagesQuery, useSnapshot } from '../../lib/query';
 import type { Snapshot } from '../../lib/types';
 import { useUi } from '../../lib/ui-store';
 import { Av, initials } from '../../classic/av';
-import { Stage } from '../../classic/stage';
+import { Stage, useDetachKey } from '../../classic/stage';
+import { ChatHead, ICONS, type MenuGroup } from '../chat/head';
+import { badgeOf } from '../../lib/chat-head';
+import { detach } from '../../lib/detach';
+import { nowText } from '../../classic/rail';
 import { usePanes } from '../../classic/panes';
 import { Picker } from '../picker';
 import { ErrorView } from '../views';
@@ -51,7 +55,7 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
   const [reply, setReply] = useState<Reply>(null);
   const [agentsPop, setAgentsPop] = useState(false);
   const [, setTick] = useState(0);
-  const chat = `room:${room.id}`;
+  const chat = `room:${room.id}`, detachKey = useDetachKey();
 
   const runIds = useMemo(() => runIdsOf(snap, room), [snap, room]);
   const logs = useQueries({ queries: runIds.map(id => ({ ...messagesQuery(id, 400), refetchInterval: 15000 })) });
@@ -159,11 +163,17 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
     document.addEventListener('pointerdown', away); return () => document.removeEventListener('pointerdown', away);
   }, [agentsPop]);
 
-  const actions = <>
-    {room.endedAt ? null : <><button type="button" className="btn small" data-action="room-end" onClick={() => void end()} title={t('End the meeting. The room and its history stay.')}>{t('End meeting')}</button>{' '}</>}
-    {room.away?.on ? <button type="button" className="btn small away-on" data-action="away-stop" onClick={() => void stopAway()}>{t('Away mode on · Stop')}</button> : <button type="button" className="btn small" data-action="away-start" onClick={() => awayDialog(room)} title={t('Let the agents keep working while you are away')}>{t('Away mode')}</button>}{' '}
-    {sideOn ? null : <button type="button" className="btn small" data-action="info-toggle" onClick={() => togglePane('side')} aria-label={t('Info')} title={t('Info')}>{t('Info')}</button>}
-  </>;
+  const lead = working.map((member: any) => (snap.runs || []).find((run: { id: string }) => run.id === member.runId) as { activity?: { verb?: string; tool?: string } } | undefined).find((item?: { activity?: { verb?: string } }) => item?.activity?.verb)?.activity || (working.length ? { verb: 'Thinking' } : null);
+  const addSomeone = () => { const pick = document.querySelector<HTMLElement>('#members .members .pick2-btn'); if (pick) pick.click(); else if (!sideOn) togglePane('side'); };
+  const menu: MenuGroup[] = [{ title: t('Chat'), items: [
+    ...(free.length ? [{ id: 'add', label: t('Add someone'), icon: ICONS.add, run: addSomeone }] : []),
+    ...(detachKey ? [{ id: 'window', label: t('Open in its own window'), icon: ICONS.window, run: () => { detach(detachKey); } }] : []),
+    ...(room.endedAt ? [] : [{ id: 'room-end', label: t('End meeting'), icon: ICONS.end, run: () => void end() }]),
+    { id: 'away', label: t('Away mode'), icon: ICONS.away, on: Boolean(room.away?.on), run: () => { if (room.away?.on) void stopAway(); else awayDialog(room); } },
+  ] }];
+  const head = <ChatHead title={room.name} avatar={<Av name={room.name} size="sm" members={room.members.map((member: any) => member.id)} agents={snap.specialists || []} image={room.image} roomId={room.id} at={room.imageAt} />}
+    badge={lead ? badgeOf(lead) : ''} badgeText={lead ? nowText(lead) : ''} sub={replying.length ? (replying.length === 1 ? t`${replying[0]} is replying…` : t`${replying.length} agents are replying…`) : meta}
+    working={working.length > 0} onStop={() => { for (const member of working) void stopRun(member.runId); }} stopTitle={t('Stop every agent working in this meeting')} menu={menu} />;
   const members = sideOn ? null : (
     <div className="members">
       {room.members.map((member: any) => <span key={member.id} className={`chip member ${member.state}`}><button type="button" className="member-open" onClick={() => openMember(member)} title={t`Open ${member.name}`}><span className={`dot ${DOT[member.state] || ''}`} /><strong>{member.name}</strong><span className="mlabel">{member.label}</span></button><button type="button" className="btn small x" onClick={() => void removeMember(member.id)} title={t('Remove from the room')}>×</button></span>)}
@@ -179,7 +189,7 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
 
   return (
     <>
-      <Stage title={room.name} meta={meta} actions={actions} members={members} banner={banner} feedClass="room" feedRef={scroller} onScroll={onScroll} sideClass="info"
+      <Stage title={room.name} float head={head} members={members} banner={banner} feedClass="room" feedRef={scroller} onScroll={onScroll} sideClass="info"
         side={sideOn ? <RoomSide snap={snap} room={room} events={events} close={() => togglePane('side')} onOpen={(kind, id) => { if (kind === 'task') location.hash = `#/task?id=${encodeURIComponent(id)}`; else if (kind === 'worktrees') location.hash = '#/worktrees'; else openMember({ id, runId: kind === 'run' ? id : '' }); }} onRemove={id => void removeMember(id)} onAdd={id => void addMember(id)} /> : null}
         composer={<Composer chatKey={chat} placeholder={t('Message the meeting (Rex Agent answers unless you @mention someone)…')} commands={[]} onSend={send} mentions={mentions} tasks={taskTags} top={top} foot={foot} onKey={onKey} />}>
         <div className="feed-flow" onClick={event => { const file = (event.target as Element).closest<HTMLElement>('[data-file-open]'); if (file) { event.preventDefault(); void openFile(file.dataset.fileOpen!); } }}>
