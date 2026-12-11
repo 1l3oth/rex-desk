@@ -65,8 +65,8 @@ function FirstDesk({ children }: { children: React.ReactNode }) {
 // The classic look's frame (public/chat.js): the list on the left and the stage on the right, same markup and classes,
 // so the classic styles draw it exactly as before. In the desktop app the classic window bar sits on top.
 // On a phone the list fills the screen when the app opens with no chat in the address, like the classic page;
-// opening any chat hides it again.
-const startsOnList = () => matchMedia('(max-width:760px)').matches && !/^#\/(chat\/|[a-z])/.test(location.hash.replace(/^#\/chat$/, ''));
+// opening any chat hides it again. A chat in its own window never starts on the list: it has no list to show.
+const startsOnList = () => !detachedHere && matchMedia('(max-width:760px)').matches && !/^#\/(chat\/|[a-z])/.test(location.hash.replace(/^#\/chat$/, ''));
 function SignedIn({ children, path }: { path: string; children?: React.ReactNode }) {
   const toast = useUi(state => state.toast);
   usePaneKeys();
