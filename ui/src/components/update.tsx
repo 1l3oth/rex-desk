@@ -75,7 +75,7 @@ export function UpdateCard() {
   const card = useSyncExternalStore(watchCard, cardState);
   const [all, setAll] = useState(''), [, setTick] = useState(0);
   if (card.restarting) return <Boot />;
-  // A split pane is the same app in an iframe (?embed=1): the card shows once, in the main window, never in each pane.
+  // A detached chat window is the same app (?embed=1): the card shows once, in the main window.
   if (!update || document.documentElement.classList.contains('embed')) return null;
   const failed = !update.downloading && update.installFailed?.version ? update.installFailed : null;
   if (failed?.why === 'blocked') return putOff(failed.version) ? null : <Blocked update={update} version={failed.version} later={() => { updateLater(failed.version); setTick(tick => tick + 1); }} />;

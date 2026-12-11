@@ -94,8 +94,25 @@ fn set_solid(window: &tauri::WebviewWindow, percent: usize) {
             }
         }
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    if let Ok(ns) = window.ns_window() {
+        let (ns, alpha) = (ns as usize, percent as f64 / 100.0);
+        // SAFETY: the pointer is this live window's NSWindow; setAlphaValue: runs on the main thread as AppKit requires.
+        let _ = window.run_on_main_thread(move || unsafe { mac_alpha(ns as *mut std::ffi::c_void, alpha) });
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     let _ = window;
+}
+#[cfg(target_os = "macos")]
+#[link(name = "objc", kind = "dylib")]
+extern "C" {
+    fn sel_registerName(name: *const std::os::raw::c_char) -> *mut std::ffi::c_void;
+    fn objc_msgSend();
+}
+#[cfg(target_os = "macos")]
+unsafe fn mac_alpha(window: *mut std::ffi::c_void, alpha: f64) {
+    let send: unsafe extern "C" fn(*mut std::ffi::c_void, *mut std::ffi::c_void, f64) = std::mem::transmute(objc_msgSend as unsafe extern "C" fn() as *const ());
+    send(window, sel_registerName(c"setAlphaValue:".as_ptr()), alpha);
 }
 fn make_solid(window: &tauri::WebviewWindow) {
     set_solid(window, 100);
@@ -152,6 +169,7 @@ fn badge_dot() -> &'static [u8] {
 }
 
 // Wry's default flags stay. Pop-ups share the main window's browser, so they get the same flags.
+const SHELL_SCRIPT: &str = if cfg!(target_os = "macos") { "window.__REX_SHELL = 'macos';" } else if cfg!(target_os = "windows") { "window.__REX_SHELL = 'windows';" } else { "window.__REX_SHELL = 'linux';" };
 const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
 
 // Windows (WebView2): the window never showed the microphone prompt, so voice failed with NotAllowedError. For the
@@ -205,19 +223,101 @@ fn page_background(url: &tauri::Url) -> tauri::window::Color {
     if url.path() == "/files" { tauri::window::Color(10, 14, 25, 255) } else { tauri::window::Color(255, 255, 255, 255) }
 }
 
-fn open_link(app: &tauri::AppHandle, url: tauri::Url, features: tauri::webview::NewWindowFeatures) -> tauri::webview::NewWindowResponse<tauri::Wry> {
+// A chat in a window of its own: "run:<id>", "room:<id>" or "main:" names it; the window label and the page address come
+// from that key only, so a page can never open some other address this way.
+fn chat_window(key: &str) -> Option<(String, String)> {
+    let (kind, id) = key.split_once(':')?;
+    let safe = id.len() <= 80 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    let page = match kind {
+        "main" if id.is_empty() => "/chat".to_string(),
+        "run" if !id.is_empty() && safe => format!("/chat/{id}"),
+        "room" if !id.is_empty() && safe => format!("/room/{id}"),
+        _ => return None,
+    };
+    Some((format!("chat-{kind}-{id}"), page))
+}
+fn chat_key(label: &str) -> Option<String> {
+    let (kind, id) = label.strip_prefix("chat-")?.split_once('-')?;
+    Some(format!("{kind}:{id}"))
+}
+// The main window hides a chat that has a window of its own; it learns the list each time one opens or closes.
+fn tell_detached(app: &tauri::AppHandle, gone: Option<&str>) {
+    let keys: Vec<String> = app.webview_windows().keys().filter(|label| Some(label.as_str()) != gone).filter_map(|label| chat_key(label)).map(|key| format!("{key:?}")).collect();
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.eval(&format!("window.__rexDetached && window.__rexDetached([{}])", keys.join(",")));
+    }
+}
+// Smallest a phone, largest a tablet.
+const CHAT_MIN: (f64, f64) = (375.0, 667.0);
+const CHAT_MAX: (f64, f64) = (1024.0, 1366.0);
+fn detach(app: &tauri::AppHandle, key: &str) {
+    let Some((label, page)) = chat_window(key) else { return };
+    if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        return;
+    }
+    let Some(mut url) = app.get_webview_window("main").and_then(|main| main.url().ok()) else { return };
+    if url.scheme() != "http" {
+        return;
+    }
+    url.set_path("/");
+    url.set_query(Some("embed=1&detached=1"));
+    url.set_fragment(Some(&page));
+    let (handle, own) = (app.clone(), label.clone());
+    let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+        .disable_drag_drop_handler()
+        .additional_browser_args(BROWSER_ARGS)
+        .on_new_window(move |url, features| open_link(&handle, &own, url, features))
+        .initialization_script(SHELL_SCRIPT)
+        .background_color(tauri::window::Color(10, 14, 25, 255))
+        .title("Rex Desk")
+        .inner_size(430.0, 780.0)
+        .min_inner_size(CHAT_MIN.0, CHAT_MIN.1)
+        .max_inner_size(CHAT_MAX.0, CHAT_MAX.1)
+        .on_document_title_changed(|window, title| { let _ = window.set_title(&title); });
+    #[cfg(target_os = "windows")]
+    let builder = builder.decorations(false).shadow(true);
+    #[cfg(target_os = "macos")]
+    let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+    let Ok(window) = builder.build() else { return };
+    #[cfg(windows)]
+    allow_own_microphone(&window);
+    let (handle, own) = (app.clone(), label.clone());
+    window.on_window_event(move |event| {
+        if let WindowEvent::Destroyed = event {
+            tell_detached(&handle, Some(&own));
+        }
+    });
+    tell_detached(app, None);
+}
+
+fn open_link(app: &tauri::AppHandle, from: &str, url: tauri::Url, features: tauri::webview::NewWindowFeatures) -> tauri::webview::NewWindowResponse<tauri::Wry> {
     if url.host_str() == Some("rexdesk.window") {
-        if let Some(window) = app.get_webview_window("main") {
+        let value = |name: &str| url.query_pairs().find(|(key, _)| key == name).map(|(_, value)| value.into_owned());
+        match url.path() {
+            "/detach" => {
+                // Not in this callback: Windows can hang when a webview is made inside another webview's event.
+                if let Some(key) = value("key") { let app = app.clone(); thread::spawn(move || detach(&app, &key)); }
+            }
+            "/undetach" => {
+                if let Some(window) = value("key").and_then(|key| chat_window(&key)).and_then(|(label, _)| app.get_webview_window(&label)) { let _ = window.close(); }
+            }
+            "/detached" => tell_detached(app, None),
+            _ => {}
+        }
+        if let Some(window) = app.get_webview_window(from) {
             match url.path() {
                 "/minimize" => { let _ = window.minimize(); }
                 "/maximize" => { if window.is_maximized().unwrap_or(false) { let _ = window.unmaximize(); } else { let _ = window.maximize(); } }
-                "/close" => { let _ = window.hide(); }
+                "/close" => { if from == "main" { let _ = window.hide(); } else { let _ = window.close(); } }
                 "/drag" => { let _ = window.start_dragging(); }
                 "/solid" => {
-                    let value = url.query_pairs().find(|(key, _)| key == "v").and_then(|(_, value)| value.parse::<usize>().ok()).unwrap_or(100);
+                    let value = value("v").and_then(|value| value.parse::<usize>().ok()).unwrap_or(100);
                     set_solid(&window, value);
                 }
-                "/badge" => {
+                "/badge" if from == "main" => {
                     let count = url.query_pairs().find(|(key, _)| key == "n").and_then(|(_, value)| value.parse::<i64>().ok()).unwrap_or(0);
                     #[cfg(target_os = "windows")]
                     { let _ = window.set_overlay_icon(if count > 0 { Some(tauri::image::Image::new(badge_dot(), DOT_SIZE, DOT_SIZE)) } else { None }); }
@@ -609,8 +709,8 @@ fn main() {
                 // Dropped files go to the page (attach to a message, open in the file window), not to Tauri (L52).
                 .disable_drag_drop_handler()
                 .additional_browser_args(BROWSER_ARGS)
-                .on_new_window(move |url, features| open_link(&handle, url, features))
-                .initialization_script(if cfg!(target_os = "macos") { "window.__REX_SHELL = 'macos';" } else if cfg!(target_os = "windows") { "window.__REX_SHELL = 'windows';" } else { "window.__REX_SHELL = 'linux';" })
+                .on_new_window(move |url, features| open_link(&handle, "main", url, features))
+                .initialization_script(SHELL_SCRIPT)
                 .background_color(tauri::window::Color(10, 14, 25, 255))
                 .title("Rex Desk Beta")
                 .inner_size(1440.0, 900.0)

@@ -13,6 +13,7 @@ import { newRoomDialog } from '../components/rooms/classic';
 import { EXP_ICON, FILTER_ICON, FOLDER, MORE, PIN, SEARCH_ICON, SETTINGS_GEAR, SVG } from './icons';
 import { toggleNotices } from '../components/notices';
 import { openMoreSheet } from '../components/more-sheet';
+import { detach, useDetached } from '../lib/detach';
 
 // The classic sidebar (public/chat.js renderRail), item for item, as React. Same markup and class names,
 // so the classic styles draw it exactly as before.
@@ -28,6 +29,7 @@ const teamName = (slug: string) => String(slug || '').split(/[-_\s]+/).filter(Bo
 const here = (agent: any) => agent.status?.state !== 'offline' && !agent.remote;
 
 const COLLAPSED = 'rex-desk-collapsed';
+const DETACHED = <svg className="dt-mark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="7" width="14" height="14" rx="2.5" /><path d="M10 3h9a2 2 0 0 1 2 2v9" /></svg>;
 const readCollapsed = () => { try { return new Set<string>(JSON.parse(localStorage.getItem(COLLAPSED) || '[]')); } catch { return new Set<string>(); } };
 
 function arrange<T extends { id: string; name: string }>(items: T[], saved: { pins?: string[]; order?: string[] } = {}) {
@@ -52,6 +54,7 @@ export function Rail() {
   const toggle = (key: string) => setCollapsed(current => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); try { localStorage.setItem(COLLAPSED, JSON.stringify([...next])); } catch { /* private window */ } return next; });
   const folded = (key: string) => !(key.startsWith('team-') || key.startsWith('group-') || key === 'agents-away') || !filtering ? collapsed.has(key) : false;
   const unread = (key: string) => snap.notices?.byKey?.[key] || 0;
+  const detached = useDetached();
   const current = /^\/chat\/(.+)$/.exec(path)?.[1] || (path === '/chat' ? 'main' : '');
 
   const runs: any[] = snap.runs || [];
@@ -88,6 +91,8 @@ export function Rail() {
   const tip = (_type: string, text: string) => text;
 
   const item = (type: string, id: string, { avatar, name, sub = '', badge = 0, title = '', live = null as any, isStopped = false, active = false }: { avatar: React.ReactNode; name: string; sub?: string; badge?: number; title?: string; live?: any; isStopped?: boolean; active?: boolean }) => {
+    const key = type === 'main' ? 'main:' : type === 'room' ? `room:${id}` : type === 'specialist' ? `run:${specialists.find(agent => agent.id === id)?.runId || ''}` : '';
+    if (key && detached.has(key)) return <button type="button" className="item is-detached" onClick={() => detach(key)} title={t('In its own window. Click to bring it to the front.')}>{avatar}<span className="name">{name}<span className="sub">{t('In its own window')}</span></span>{badge ? <span className="badge ">{badge}</span> : null}{DETACHED}</button>;
     const mood = isStopped ? 'is-stopped' : live ? (['busy', 'replying'].includes(live.state) ? 'is-working' : live.state === 'waiting' ? 'is-waiting' : live.state === 'idle' || !live.state ? 'is-asleep' : '') : '';
     return <button type="button" className={`item ${active ? 'active' : ''} ${mood}`} onClick={() => open(type, id)} data-warm={mood === 'is-asleep' && live?.warmUntil ? live.warmUntil : undefined} data-ttl={mood === 'is-asleep' && live?.warmUntil ? Number(live.warmTtl) || 300 : undefined} title={tip(type, title) || undefined}>{avatar}<span className="name">{name}{sub ? <span className="sub">{sub}</span> : null}</span>{badge ? <span className="badge ">{badge}</span> : null}</button>;
   };
@@ -253,7 +258,6 @@ export function Rail() {
             {place('inbox', 'inbox', t('Needs you'), asks + tgUnread, true, t('Replies and approvals waiting for you'), t('Replies and approvals'))}
             {place('tasks', 'tasks', t('Tasks'), busy || openTasks, false, busy ? t`${busy} being worked on` : '', taskSummary)}
             {place('person', 'person', t('Knowledge'), 0)}
-            {place('split', 'split', t('Split view'), 0)}
           </nav>
         </div>
         {section('rooms', t('Meeting rooms'), rooms.length, plus('rooms', t('New meeting room')), rooms.length ? roomRows : <p className="rail-empty">{t('No meeting rooms yet.')}</p>)}

@@ -12,6 +12,7 @@ import { Av } from '../classic/av';
 import { nav } from '../classic/open';
 import { useTaskUi } from '../lib/task-store';
 import { live } from '../classic/live';
+import { detachedNow } from '../lib/detach';
 
 // The bell's list of notices, the pop-ups for chats you are not looking at, and reading aloud a reply from another chat.
 type Prefs = { dndUntil?: number; quietNow?: boolean; inapp?: boolean; sound?: boolean; tone?: string; volume?: number; preview?: boolean; push?: { topic?: string } };
@@ -114,15 +115,6 @@ function PopUp({ pop, data }: { pop: Pop; data: Snap }) {
   );
 }
 
-// The chats open in the split view's panes (each pane is an embedded page): the person is looking at them already.
-function openInPanes() {
-  const keys = new Set<string>();
-  for (const frame of document.querySelectorAll('.sp-frame')) {
-    const hash = decodeURIComponent((frame.getAttribute('src') || '').split('#')[1] || ''), [, type, id] = hash.split('/');
-    if (type === 'main') keys.add('main:'); else if (['run', 'room'].includes(type) && id) keys.add(`${type}:${id}`);
-  }
-  return keys;
-}
 // Voice mode is on screen somewhere in this window (its body writes this every few seconds): no pop-ups, no sounds.
 const voiceOnScreen = () => { try { return Date.now() - Number(localStorage.getItem('rex-voice-live') || 0) < 5000; } catch { return false; } };
 const embedded = typeof location !== 'undefined' && new URLSearchParams(location.search).has('embed');
@@ -140,7 +132,8 @@ function watch(data: Snap) {
   const key = noticeKey(live.ui.view); const view = window as unknown as { rexView?: string; rexPresence?: () => void };
   if (view.rexView !== key) { view.rexView = key; view.rexPresence?.(); }
   if (!seen) { seen = new Set(recent.map(item => item.id)); return; }
-  const looking = openInPanes();
+  // A chat in a window of its own is on screen already.
+  const looking = detachedNow();
   const unseen = recent.filter(item => !seen!.has(item.id));
   const fresh = unseen.filter(item => item.alert && !item.read && item.key !== key && !looking.has(item.key));
   for (const item of recent) seen.add(item.id);
@@ -149,7 +142,7 @@ function watch(data: Snap) {
     const mutes = data.notices?.mutes || [];
     for (const item of [...unseen].reverse()) if (item.kind === 'reply' && ['run', 'main'].includes(item.target?.type) && item.key !== key && !looking.has(item.key) && !mutes.includes(item.key)) readOther(item);
   }
-  // A pane of the split view is a page of its own: only the window around it pops up, once, not every pane.
+  // A detached chat window is a page of its own: only the main window pops up, once.
   if (embedded || voiceOnScreen()) return;
   if (!fresh.length || prefs.inapp === false) return;
   useNotices.setState(state => ({ pops: [{ id: fresh[0].id, item: fresh[0], more: fresh.length - 1 }, ...state.pops.filter(pop => pop.id !== fresh[0].id)].slice(0, 3) }));

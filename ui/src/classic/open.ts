@@ -4,7 +4,7 @@ import { useUi } from '../lib/ui-store';
 import type { Snapshot } from '../lib/types';
 
 // Light on purpose: the sidebar needs these at start, while the page drawing (view.tsx) loads only when a page opens.
-export const classicPages = new Set(['inbox', 'market', 'tasks', 'task', 'specialist', 'devices', 'monitor', 'worktrees', 'net', 'exp', 'playbooks', 'person', 'project', 'split']);
+export const classicPages = new Set(['inbox', 'market', 'tasks', 'task', 'specialist', 'devices', 'monitor', 'worktrees', 'net', 'exp', 'playbooks', 'person', 'project']);
 export const nav: { open: ((type: string, id?: string) => void) | null } = { open: null };
 
 export function useClassicOpen() {

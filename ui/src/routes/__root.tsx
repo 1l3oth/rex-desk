@@ -21,6 +21,7 @@ import { KeysHelp } from '../components/keys-help';
 import { SyncNote, UpdateCard } from '../components/update';
 import { NoticesHost, toggleNotices } from '../components/notices';
 import { SolidSlider } from '../components/solid-slider';
+import { bringBack, chatKey, chatName, detach, detachedHere, LEVELS, mainRunOf, seeThroughWorks, setWindowSolid, solidKey, useDetached, useWindowSolid } from '../lib/detach';
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Shell,
@@ -73,12 +74,15 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
   const [listFirst] = useState(startsOnList);
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } document.querySelector('.chat-shell')?.classList.remove('show-rail'); }, [path]);
+  const { data: snap } = useSnapshot();
+  const detached = useDetached(), chat = chatKey(path, mainRunOf(snap));
+  const away = !detachedHere && chat && detached.has(chat);
   return (
     <>
-      <WinBar />
+      {detachedHere ? <DetachedBar chat={chat} /> : <WinBar />}
       <div className={`chat-shell${listFirst ? ' show-rail' : ''}`}>
         <aside className="rail" id="rail"><Rail /></aside>
-        <main className="stage" id="stage">{children ?? <Outlet />}</main>
+        <main className="stage" id="stage">{away ? <DetachedNote chat={chat} name={chatName(snap, chat)} /> : children ?? <Outlet />}</main>
       </div>
       <ProfilePopHost />
       <Offline />
@@ -131,6 +135,47 @@ export function WinBar({ bare = false }: { bare?: boolean }) {
         <button type="button" className="win-btn" onClick={() => askWindow('minimize')} aria-label={t('Minimize')} title={t('Minimize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 6.5h8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
         <button type="button" className="win-btn" onClick={() => askWindow('maximize')} aria-label={t('Maximize or restore')} title={t('Maximize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.8" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg></button>
         <button type="button" className="win-btn close" onClick={() => askWindow('close')} aria-label={t('Close')} title={t('Close (Rex Desk keeps running in the tray)')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
+      </> : null}
+    </div>
+  );
+}
+
+// The main window's place for a chat that has a window of its own: one chat shows in one window at a time.
+function DetachedNote({ chat, name }: { chat: string; name: string }) {
+  return (
+    <div className="stage-main"><div className="dt-note" role="status">
+      <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="8" y="3" width="13" height="13" rx="2.5" /><path d="M16 16v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h3" /></svg>
+      <h2>{t`${name} is open in its own window`}</h2>
+      <p className="muted">{t('Close that window to bring the chat back here.')}</p>
+      <div className="dt-row"><button type="button" className="btn primary" onClick={() => detach(chat)}>{t('Show its window')}</button><button type="button" className="btn" onClick={() => bringBack(chat)}>{t('Bring it back here')}</button></div>
+    </div></div>
+  );
+}
+
+// The top bar of a chat in its own window: its name, how see-through it is, and on Windows its own window buttons.
+function DetachedBar({ chat }: { chat: string }) {
+  const { data: snap } = useSnapshot();
+  const name = chat ? chatName(snap, chat) : t('Rex Desk'), kind = shell(), mac = kind === 'macos', solid = useWindowSolid();
+  useEffect(() => { document.title = `${name} - ${t('Rex Desk')}`; }, [name]);
+  useEffect(() => {
+    if (!seeThroughWorks()) return;
+    const onKey = (event: KeyboardEvent) => { if (solidKey(event, mac)) event.preventDefault(); };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [mac]);
+  document.documentElement.classList.add('detached', `shell-${kind || 'web'}`);
+  return (
+    <div className={`dt-bar ${kind}`} role="toolbar" aria-label={t('Window')} onMouseDown={dragWindow} onDoubleClick={event => { if (kind && !(event.target as Element).closest('button, input')) askWindow('maximize'); }}>
+      <b className="dt-name" title={name}>{name}</b><span className="win-fill" />
+      {seeThroughWorks() ? <span className="solid-box compact dt-solid" data-solid-box style={{ '--solid': `${solid}%` } as React.CSSProperties}>
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" /></svg>
+        <input type="range" data-solid min={LEVELS.at(-1)} max="100" step="1" value={solid} aria-label={t('How solid this window is')} title={mac ? t('Drag to see through this window. Control+1 to Control+5: 100, 80, 60, 40 or 20%. Control+` (the key left of 1): solid or the last level.') : t('Drag to see through this window. Alt+1 to Alt+5: 100, 80, 60, 40 or 20%. Alt+` (the key left of 1): solid or the last level.')} onChange={event => setWindowSolid(Number(event.target.value))} />
+        <output>{solid >= 100 ? t('Solid') : `${solid}%`}</output>
+      </span> : null}
+      {kind === 'windows' ? <>
+        <button type="button" className="win-btn" onClick={() => askWindow('minimize')} aria-label={t('Minimize')} title={t('Minimize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 6.5h8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
+        <button type="button" className="win-btn" onClick={() => askWindow('maximize')} aria-label={t('Maximize or restore')} title={t('Maximize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.8" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg></button>
+        <button type="button" className="win-btn close" onClick={() => askWindow('close')} aria-label={t('Close')} title={t('Close (the chat goes back to the main window)')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
       </> : null}
     </div>
   );

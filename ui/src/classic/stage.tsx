@@ -1,5 +1,8 @@
 import { t } from '../lib/i18n';
+import { useRouterState } from '@tanstack/react-router';
 import { usePanes } from './panes';
+import { useSnapshot } from '../lib/query';
+import { chatKey, detach, detachedHere, mainRunOf } from '../lib/detach';
 
 // The classic stage (public/chat.js renderStage): the head row, the banner, the feed, the composer, and the side panel.
 // Same markup and class names, so the classic styles draw it exactly as before.
@@ -7,6 +10,8 @@ export type StageHeadProps = { title: string; meta?: string; chips?: React.React
 
 export function StageHead({ title, meta = '', chips = null, actions = null, back, onTitle }: StageHeadProps) {
   const { rail, side, toggle } = usePanes();
+  const path = useRouterState({ select: state => state.location.pathname }), { data: snap } = useSnapshot();
+  const chat = detachedHere ? '' : chatKey(path, mainRunOf(snap));
   return (
     <div className="stage-head">
       <button type="button" className="pane-toggle" data-pane="rail" aria-pressed={rail} onClick={() => toggle('rail')} aria-label={t('Show or hide the list')} title={t('Show or hide the list (Ctrl+B)')}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><rect className="fill" x="3" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55" /><path d="M9.5 4v16" /></svg></button>
@@ -15,6 +20,7 @@ export function StageHead({ title, meta = '', chips = null, actions = null, back
       <div className="head-title"><h1>{onTitle ? <button type="button" className="head-name" onClick={onTitle} title={t`Open ${title}'s profile`}>{title}</button> : title}</h1><span className="meta">{meta}</span>{chips}</div>
       <span className="spacer" />
       <div className="head-actions">{actions}</div>
+      {chat ? <button type="button" className="pane-toggle head-detach" onClick={() => detach(chat)} aria-label={t('Open this chat in its own window')} title={t('Open this chat in its own window')}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="7" width="14" height="14" rx="2.5" /><path d="M10 3h9a2 2 0 0 1 2 2v9M14 10l7-7M16 3h5v5" /></svg></button> : null}
       <button type="button" className="pane-toggle" data-pane="side" aria-pressed={side} onClick={() => toggle('side')} aria-label={t('Show or hide the side panel')} title={t('Show or hide the side panel (Ctrl+.)')}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" /><rect className="fill" x="14.5" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55" /><path d="M14.5 4v16" /></svg></button>
     </div>
   );

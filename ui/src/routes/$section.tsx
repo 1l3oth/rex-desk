@@ -10,7 +10,6 @@ const LazySettings = lazy(() => loadSettings().then(module => ({ default: module
 const LazyTasks = lazy(() => import('../components/tasks/pages').then(module => ({ default: module.TaskSection })));
 const LazyKnowledge = lazy(() => import('../features/pages/knowledge'));
 const LazyProject = lazy(() => import('../features/pages/project'));
-const LazySplit = lazy(() => import('../features/pages/split'));
 const TASK_PAGES = new Set(['tasks', 'task', 'inbox']);
 
 // Agents, group chats and files live in the chat list; their old addresses open it.
@@ -36,7 +35,6 @@ function Section() {
   if (section === 'specialist' && id) return <Suspense fallback={<PageSkeleton />}><AgentPage id={id} /></Suspense>;
   if (section === 'market') return <Suspense fallback={<PageSkeleton />}><MarketPage /></Suspense>;
   if (TASK_PAGES.has(section)) return <Suspense fallback={<PageSkeleton />}><LazyTasks section={section} id={id} /></Suspense>;
-  if (section === 'split') return <Suspense fallback={<PageSkeleton />}><LazySplit /></Suspense>;
   if (section === 'person') return <Suspense fallback={<PageSkeleton />}><LazyKnowledge /></Suspense>;
   if (section === 'project') return <Suspense fallback={<PageSkeleton />}><LazyProject key={id} id={id || ''} tab={tab} /></Suspense>;
   const Page = PAGES[section];

@@ -39,7 +39,6 @@ const MOVED = {
   'chat-sidetabs.js': ['ui/src/components/chat/sidebits.tsx'],
   'chat-skeleton.js': ['ui/src/components/chat/sidebits.tsx'],
   'chat-speak.js': ['ui/src/lib/speak.ts'],
-  'chat-split.js': ['ui/src/features/pages/split.tsx'],
   'chat-star.js': ['ui/src/components/star.tsx'],
   'chat-subagents.js': ['ui/src/components/chat/sidebits.tsx'],
   'chat-update.js': ['ui/src/components/update.tsx', 'ui/src/lib/update.ts'],
