@@ -6,18 +6,18 @@
 .stage-main.float>.float-top>*>*{pointer-events:auto}
 .stage-main.float>.float-foot{position:absolute;left:0;right:0;bottom:0;z-index:6}
 .stage-main.float>.float-top #members:empty{display:none}
+/* The menus of the head open over the member strip under it. */
+.stage-main.float>.float-top>#head{position:relative;z-index:1}
 .stage-main.float>.float-top #members>.members{margin:0 auto 6px;width:fit-content;max-width:calc(100% - 24px);padding:4px 6px;border-radius:999px}
 
 .chat-head{display:flex;align-items:center;gap:8px;padding:12px 16px;min-width:0}
 .chat-head .ch-grow{flex:1}
 .ch-pill{display:flex;align-items:center;min-width:0;border-radius:999px}
-.ch-left{gap:8px;padding:6px 16px 6px 8px;min-height:44px;flex:0 1 auto}
+.ch-left{position:relative;gap:8px;padding:6px 16px 6px 8px;min-height:44px;flex:0 1 auto}
 .ch-actions{gap:4px;height:40px;padding:0 4px;flex:none}
-.ch-actions .pane-toggle,.ch-icon{width:32px;height:32px;border-radius:999px;border:0;background:transparent;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
-.ch-actions .pane-toggle:hover,.ch-icon:hover,.ch-icon[aria-expanded=true]{background:color-mix(in srgb,var(--ink) 9%,transparent);color:var(--ink)}
+.ch-icon{width:32px;height:32px;border-radius:999px;border:0;background:transparent;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.ch-icon:hover,.ch-icon[aria-expanded=true]{background:color-mix(in srgb,var(--ink) 9%,transparent);color:var(--ink)}
 .ch-icon svg{width:17px;height:17px}
-.chat-head>.pane-toggle,.chat-head>.m-menu,.chat-head>.head-back{flex:none;border-radius:999px}
-.chat-head>.pane-toggle{width:40px;height:40px}
 
 .ch-face{border:0;background:none;padding:0;cursor:pointer;display:inline-flex;flex:none}
 .ch-meta{display:flex;flex-direction:column;justify-content:center;gap:1px;min-width:0}
@@ -51,12 +51,11 @@ button.ch-name:hover{text-decoration:underline;text-underline-offset:3px;text-de
 .ch-trail-text{font-size:12px;color:var(--ink);line-height:1.35;overflow-wrap:anywhere}
 .ch-now{margin-left:8px;font-size:11px;color:var(--accent);font-weight:600}
 
-.ch-extra{display:flex;align-items:center;gap:8px;flex:none}
 .ch-stop{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:999px;flex:none;color:var(--bad);font:inherit;font-size:12px;font-weight:500;cursor:pointer}
 .ch-stop-sq{width:8px;height:8px;border-radius:2px;background:currentColor}
 
 .ch-more{position:relative;display:inline-flex}
-.ch-menu{position:absolute;top:calc(100% + 10px);right:-4px;z-index:30;width:224px;padding:4px;border-radius:12px}
+.ch-menu{position:absolute;top:calc(100% + 10px);right:-4px;z-index:30;width:224px;padding:4px;border-radius:12px;max-height:calc(100dvh - 88px);overflow-y:auto}
 .ch-menu::before,.ch-trail::before{content:"";position:absolute;left:0;right:0;top:-14px;height:14px}
 .ch-group-title{font-size:11px;font-weight:500;color:var(--muted);padding:8px 8px 4px}
 .ch-sep{height:1px;margin:4px 8px;background:var(--line)}
@@ -64,31 +63,13 @@ button.ch-name:hover{text-decoration:underline;text-underline-offset:3px;text-de
 .ch-item:hover,.ch-item:focus-visible{background:color-mix(in srgb,var(--ink) 8%,transparent);outline:none}
 .ch-item>svg{width:16px;height:16px;color:var(--muted);flex:none}
 .ch-item:hover>svg{color:var(--ink)}
-.ch-item>span:not(.ch-check){flex:1}
+.ch-item>span:not(.ch-check){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ch-check{display:inline-flex;color:var(--accent)}.ch-check svg{width:14px;height:14px}
-.ch-strip:empty{display:none}
-
-.dt-bar:has(.dt-slot .chat-head) .dt-name{display:none}
-html.detached .dt-bar .chat-head{flex:1;padding:0 4px;gap:8px;height:100%}
-html.detached .dt-bar .ch-left{min-height:0;padding:0;gap:8px}
-html.detached .dt-bar .ch-meta{flex-direction:row;align-items:center;gap:12px}
-html.detached .dt-bar .ch-av .av{width:22px;height:22px;font-size:10px}
-html.detached .dt-bar .ch-badge{width:12px;height:12px;border-width:1.5px;right:-3px;bottom:-2px}
-html.detached .dt-bar .ch-badge svg{width:7px;height:7px}
-html.detached .dt-bar .ch-stop{height:24px;padding:0 8px}
-html.detached .dt-bar .ch-actions{height:28px}
-html.detached .dt-bar .ch-actions .pane-toggle,html.detached .dt-bar .ch-icon{width:28px;height:28px;border-radius:8px}
-html.detached .dt-bar .chat-head>.pane-toggle[data-pane=rail],html.detached .dt-bar .chat-head>.m-menu{display:none!important}
-/* A narrow own window keeps the name readable: the plan bar gives way first. */
-@media (max-width:600px){html.detached .dt-bar .ch-prog{display:none}}
 
 @media (max-width:760px){
   .stage-main.float>.feed>.feed-inner{padding-left:12px;padding-right:12px}
   .chat-head{padding:calc(6px + env(safe-area-inset-top)) 8px 6px 4px;gap:6px}
-  .chat-head>.pane-toggle[data-pane=rail]{display:none}
-  .chat-head .ch-actions .pane-toggle[data-pane=side]{display:inline-flex!important}
-  .chat-head>.m-menu{width:44px;height:44px;margin:0;display:inline-flex;align-items:center;justify-content:center;padding:0;color:var(--ink)}
-  .chat-head>.m-menu svg{width:22px;height:22px}
+  .ch-left>.ch-back.m-menu{display:inline-flex}
   .ch-left{padding:4px 12px 4px 4px;min-height:44px;gap:8px}
   .ch-name{font-size:14px;max-width:none}
   .ch-segs i{width:9px}
@@ -97,7 +78,7 @@ html.detached .dt-bar .chat-head>.pane-toggle[data-pane=rail],html.detached .dt-
   .ch-stop-sq{width:10px;height:10px}
   .ch-stop-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .ch-actions{height:44px}
-  .ch-actions .pane-toggle,.ch-icon{width:36px;height:36px}
+  .ch-icon{width:36px;height:36px}
   .ch-trail{left:0;transform:none;--ch-x:0}
   .ch-menu{width:236px}
   .ch-item{height:44px;padding:0 12px;font-size:14px}
@@ -107,17 +88,10 @@ html.detached .dt-bar .chat-head>.pane-toggle[data-pane=rail],html.detached .dt-
   .ch-badge svg,.ch-menu,.ch-trail{animation:none}
 }
 @media (pointer:coarse) and (max-width:760px){.ch-item[data-item=window]{display:none}}
-/* On a phone the head keeps room for the name: "Continue in Claude app" shows as its icon only (its words stay in the tooltip). */
-@media (max-width:760px){.ch-extra .app-link{font-size:0;gap:0;padding:0 8px}.ch-extra .app-link svg{margin:0}}
 /* A clone's chat: a small shadow badge on the avatar (a second, offset face behind it) and its task as a chip. */
 .ch-clone{position:relative;display:inline-flex}
 .ch-shadow{position:absolute;left:-5px;top:-4px;width:14px;height:14px;border-radius:999px;background:color-mix(in srgb,var(--ink) 55%,transparent);border:2px solid var(--panel);box-shadow:0 1px 3px rgb(0 0 0/25%)}
 .ch-shadow::after{content:"";position:absolute;inset:3px;border-radius:999px;background:var(--panel);opacity:.85}
-.ch-task{display:inline-flex;align-items:center;gap:5px;max-width:260px;height:26px;padding:0 10px;border-radius:999px;border:1px solid var(--lg-line,var(--glass-edge,var(--line)));background-color:var(--lg-tint,var(--glass-bg,var(--panel)));background-image:var(--lg-sheen,none);-webkit-backdrop-filter:var(--lg-filter,blur(24px) saturate(1.5));backdrop-filter:var(--lg-filter,blur(24px) saturate(1.5));box-shadow:var(--lg-edge,0 0 0 transparent),var(--lg-lift,var(--glass-shadow,none));color:var(--ink);font:inherit;font-size:12px;cursor:pointer;min-width:0}
-.ch-task b{font-weight:600;flex:none}
-.ch-task span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ch-task:hover{background-color:color-mix(in srgb,var(--accent) 10%,var(--lg-tint,var(--panel)))}
-@media (max-width:760px){.ch-task{max-width:120px}.ch-task span{display:none}}
 /* No copy of the chat here yet: what the agent does now, over glass placeholder bubbles. */
 .live-wait{display:grid;gap:16px;padding:8px 0}
 .lw-card{display:grid;gap:8px;justify-self:start;max-width:min(520px,100%);padding:12px 14px;border-radius:16px;border:1px solid var(--lg-line,var(--glass-edge,var(--line)));background-color:var(--lg-tint,var(--glass-bg,var(--panel)));background-image:var(--lg-sheen,none);-webkit-backdrop-filter:var(--lg-filter,blur(24px) saturate(1.5));backdrop-filter:var(--lg-filter,blur(24px) saturate(1.5));box-shadow:var(--lg-edge,0 0 0 transparent),var(--lg-lift,var(--glass-shadow,none));font-size:13px;color:var(--ink)}
@@ -133,3 +107,39 @@ html.detached .dt-bar .chat-head>.pane-toggle[data-pane=rail],html.detached .dt-
 .lw-files code{padding:1px 7px;border-radius:6px;background:color-mix(in srgb,var(--ink) 6%,transparent);font:11.5px/18px var(--mono);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lw-skel{display:grid;gap:14px}.glass-skel{border:1px solid var(--lg-line,var(--glass-edge,var(--line)));background-color:var(--lg-tint,var(--glass-bg,var(--panel)));background-image:var(--lg-sheen,none);-webkit-backdrop-filter:var(--lg-filter,blur(24px) saturate(1.5));backdrop-filter:var(--lg-filter,blur(24px) saturate(1.5));box-shadow:var(--lg-edge,0 0 0 transparent),var(--lg-lift,var(--glass-shadow,none));height:58px;border-radius:18px;position:relative;overflow:hidden}.glass-skel.mine{justify-self:end;height:40px}.glass-skel::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--ink) 7%,transparent),transparent);transform:translateX(-100%);animation:lw-shine 1.6s ease-in-out infinite}@keyframes lw-shine{to{transform:translateX(100%)}}
 @media (prefers-reduced-motion:reduce){.lw-segs i.current,.lw-dot,.glass-skel::after{animation:none}}
+
+/* The phone's way back to the list sits inside the name pill; a page's own Back does too. */
+.ch-back{flex:none;width:32px;height:32px;margin-right:-4px;border:0;border-radius:999px;background:transparent;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+.ch-back svg{width:20px;height:20px}
+.ch-back:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+@media (min-width:761px){.ch-left>.ch-back.m-menu{display:none}}
+/* Also open in the Claude app: a small dot on the avatar's corner (a link once the app has the chat). */
+.ch-avwrap{position:relative;display:inline-flex;flex:none}
+.ch-app{position:absolute;right:-3px;top:-3px;width:10px;height:10px;border-radius:999px;background:var(--accent);border:2px solid var(--panel);z-index:1}
+a.ch-app::after{content:"";position:absolute;inset:-8px}
+.ch-app.busy{background:var(--muted);animation:ch-pulse 1.2s ease-in-out infinite}
+/* A row of "..." that holds a control instead of an action: the own window's see-through slider. */
+.ch-row{padding:2px 8px}
+.ch-solid{display:flex;align-items:center;gap:10px;height:32px;color:var(--muted);font-size:12px}
+.ch-solid input[type=range]{flex:1;min-width:0;accent-color:var(--accent)}
+.ch-solid output{min-width:36px;text-align:right;font-variant-numeric:tabular-nums}
+/* An own window has no title bar: the head is the place to drag it, its window buttons wait beside "..."
+   and show when the mouse comes near the top-right corner, and a Mac's traffic lights keep the top-left corner. */
+html.detached .chat-head{user-select:none;-webkit-user-select:none}
+html.detached.shell-macos .chat-head{padding-left:80px}
+.ch-corner{position:relative;isolation:isolate;display:flex;align-items:center;gap:inherit;flex:none}
+html.detached .ch-corner::before{content:"";position:absolute;inset:-12px -16px -12px -40px;z-index:-1}
+html .chat-head .ch-win{position:absolute;right:calc(100% + 8px);top:50%;height:40px;margin-top:-20px;padding:0 4px;gap:2px;z-index:2;opacity:0;pointer-events:none;transition:opacity .18s ease}
+html .chat-head .ch-corner:is(:hover,:has(:focus-visible)) .ch-win{opacity:1;pointer-events:auto}
+.ch-win .win-btn{width:32px;height:32px;border:0;border-radius:999px;background:transparent;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+.ch-win .win-btn:hover{background:color-mix(in srgb,var(--ink) 9%,transparent);color:var(--ink)}
+.ch-win .win-btn.close:hover{background:#c42b1c;color:#fff}
+/* Reading back hides the head, but the top of an own window still moves it and brings the head back under the mouse. */
+html.detached .stage-main.float.head-away>.float-top{transform:none}
+html.detached .stage-main.float.head-away>.float-top:hover{opacity:1}
+/* The hidden list's way back: a thin edge on the left of the window. */
+.rail-edge{display:none}
+html.rail-off .rail-edge{display:block;position:fixed;left:0;top:0;bottom:0;width:6px;z-index:60;border:0;padding:0;background:transparent;cursor:e-resize}
+html.rail-off .rail-edge:hover{background:color-mix(in srgb,var(--accent) 35%,transparent)}
+@media (max-width:760px){html.rail-off .rail-edge{display:none}}
+@media (prefers-reduced-motion:reduce){html .chat-head .ch-win{transition:none}.ch-app.busy{animation:none}}

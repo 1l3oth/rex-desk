@@ -16,12 +16,6 @@ const watch = (fn: () => void) => { listeners.add(fn); return () => { listeners.
 export const useDetached = () => useSyncExternalStore(watch, detachedNow);
 export const isDetached = (key: string) => keys.has(key);
 
-// The window bar of a chat in its own window holds the chat's head row, so the window has one slim bar.
-let slot: HTMLElement | null = null;
-const slotListeners = new Set<() => void>();
-export const setBarSlot = (element: HTMLElement | null) => { if (slot === element) return; slot = element; slotListeners.forEach(fn => fn()); };
-export const useBarSlot = () => useSyncExternalStore(fn => { slotListeners.add(fn); return () => { slotListeners.delete(fn); }; }, () => slot);
-
 export function chatKey(path: string, mainRun = '') {
   if (path === '/chat' || path === '/chat/') return 'main:';
   const run = /^\/chat\/([^/]+)$/.exec(path)?.[1];
@@ -94,3 +88,32 @@ export function solidKey(event: KeyboardEvent, mac: boolean) {
   return false;
 }
 export const askWindow = ask;
+
+// The side panel of a chat in its own window sits beside the chat: the window grows to the right by the panel's width
+// and shrinks back on close. Only a window that really is wide enough shows them side by side; any other one slides the
+// panel over the chat as a sheet with a dimmed edge, so the chat is never squeezed.
+const SIDE_W = 360;
+const CHAT_W = 375;
+let sideOpen = false, widthBefore = 0, settle = 0, watching = false;
+const resizeBy = (by: number) => { if (shell()) ask(`grow?w=${by}`); else window.resizeBy(by, 0); };
+function placeSide() {
+  clearTimeout(settle); settle = 0;
+  const root = document.documentElement, beside = sideOpen && window.innerWidth >= CHAT_W + SIDE_W;
+  root.classList.toggle('side-beside', beside); root.classList.toggle('side-sheet', sideOpen && !beside);
+}
+export function sideRoom(open: boolean) {
+  if (!detachedHere) return;
+  sideOpen = open;
+  if (!watching) { watching = true; window.addEventListener('resize', () => { if (sideOpen) placeSide(); }); }
+  if (!open) {
+    const grown = Math.round(window.innerWidth - widthBefore);
+    if (widthBefore && grown > 0) resizeBy(-Math.min(SIDE_W, grown));
+    widthBefore = 0; placeSide(); return;
+  }
+  const left = (screen as Screen & { availLeft?: number }).availLeft || 0;
+  if (left + screen.availWidth - (window.screenX + window.outerWidth) < SIDE_W) { placeSide(); return; }
+  widthBefore = window.innerWidth;
+  resizeBy(SIDE_W);
+  // The resize places it; this is for a window that could not grow.
+  settle = window.setTimeout(placeSide, 250);
+}

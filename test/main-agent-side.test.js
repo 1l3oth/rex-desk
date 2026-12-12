@@ -41,7 +41,7 @@ test('Rex Agent\'s side panel shows its profile like any other agent: picture, w
       const said = who === 'main' ? 'Hello from Rex Agent.' : 'Hello from Writer.';
       await page.waitForFunction(text => document.querySelector('#feed-inner')?.textContent.includes(text), said, { timeout: 15000 });
       if (!await page.locator('.aps-head').isVisible()) {
-        if (device === 'phone') await page.locator('.chat-head [data-pane="side"]').click(); else await page.keyboard.press('Control+.');
+        if (device === 'phone') { await page.locator('.head-more').click(); await page.locator('.ch-item[data-item="side"]').click(); } else await page.keyboard.press('Control+.');
         await page.locator('.aps-head').waitFor({ timeout: 5000 }).catch(() => {});
       }
       if (!await page.locator('.aps-head').isVisible()) failed.push(`${device} ${theme} ${who}: the side panel does not open`);

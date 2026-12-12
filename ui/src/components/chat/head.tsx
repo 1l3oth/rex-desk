@@ -1,14 +1,19 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useRouterState } from '@tanstack/react-router';
 import { t } from '../../lib/i18n';
 import type { Badge, Plan, TrailStep } from '../../lib/chat-head';
-import { useBarSlot } from '../../lib/detach';
+import { askWindow, bringBack, chatKey, detach, detachedHere, LEVELS, mainRunOf, seeThroughWorks, setWindowSolid, useWindowSolid } from '../../lib/detach';
+import { useSnapshot } from '../../lib/query';
+import { useUi } from '../../lib/ui-store';
+import { showOverlay } from '../overlay';
 import { useHoverGrace } from '../../lib/hover-grace';
-import { LeadButtons, SideToggle } from '../../classic/stage';
+import { usePanes } from '../../classic/panes';
 import './head.css';
 
-export type MenuItem = { id: string; label: string; icon: React.ReactNode; on?: boolean; run: () => void };
+/** A row with `node` draws that instead of a button (the see-through slider). */
+export type MenuItem = { id: string; label: string; icon: React.ReactNode; /** Its tooltip. */ hint?: string; on?: boolean; run: () => void; node?: React.ReactNode };
 export type MenuGroup = { title: string; items: MenuItem[] };
+const WEB = 'https://web.rexdesk.app';
 
 const svg = (body: React.ReactNode, width = 2) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{body}</svg>;
 export const ICONS = {
@@ -28,39 +33,105 @@ export const ICONS = {
   move: svg(<><path d="M4 12h12" /><path d="m12 7 5 5-5 5" /><path d="M20 4v16" /></>, 1.75),
   end: svg(<><rect x="6" y="6" width="12" height="12" rx="2" /></>, 1.75),
   away: svg(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>, 1.75),
+  side: svg(<><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M14.5 4v16" /></>, 1.75),
+  back: svg(<><rect x="3" y="4" width="18" height="16" rx="3" /><path d="m13 9-3 3 3 3M10 12h7" /></>, 1.75),
+  app: svg(<><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18h2" /></>, 1.75),
+  claude: svg(<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12Z" />, 1.75),
+  task: svg(<><rect x="4" y="4" width="16" height="16" rx="3" /><path d="m8.5 12 2.5 2.5 4.5-5" /></>, 1.75),
 };
+const shell = () => (window as unknown as { __REX_SHELL?: string }).__REX_SHELL || '';
 
 const badgeWord = (kind: Badge) => ({ edit: t('Editing files'), search: t('Reading and searching'), test: t('Running tests'), command: t('Running a command'), think: t('Thinking') } as Record<string, string>)[kind] || '';
 
 export type ChatHeadProps = {
   title: string; avatar: React.ReactNode; badge?: Badge; badgeText?: string; sub?: string; plan?: Plan | null; trail?: TrailStep[];
-  working?: boolean; onStop?: () => void; stopTitle?: string; onProfile?: () => void; menu: MenuGroup[]; extra?: React.ReactNode; strip?: React.ReactNode; back?: () => void;
+  working?: boolean; onStop?: () => void; stopTitle?: string; onProfile?: () => void; menu: MenuGroup[]; back?: () => void;
+  /** The chat is also open in the Claude app: a small dot on the pill, which opens it there once its link is known. */ app?: { url?: string } | null;
 };
 
-export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', plan = null, trail = [], working = false, onStop, stopTitle, onProfile, menu, extra = null, strip = null, back }: ChatHeadProps) {
-  const slot = useBarSlot();
+// The window part of "...": the side panel, the chat's own window (or the way back), and the see-through level of an own window.
+function useWindowGroup(): MenuGroup {
+  const path = useRouterState({ select: state => state.location.pathname }), { data: snap } = useSnapshot();
+  const { side, toggle } = usePanes(), solid = useWindowSolid();
+  const key = chatKey(path, mainRunOf(snap));
+  const items: MenuItem[] = [{ id: 'side', label: t('Side panel'), icon: ICONS.side, on: side, run: () => toggle('side') }];
+  if (detachedHere) items.push({ id: 'main-window', label: t('Back to main window'), icon: ICONS.back, run: () => bringBack(key) });
+  else if (key) items.push({ id: 'window', label: t('Open in its own window'), icon: ICONS.window, run: () => { detach(key); } });
+  if (!matchMedia('(pointer:coarse)').matches) items.push({ id: 'phone', label: t('Open on phone'), icon: ICONS.app, run: () => showOverlay(close => <PhoneDialog close={close} />) });
+  if (detachedHere && seeThroughWorks()) items.push({ id: 'solid', label: t('How solid this window is'), icon: null, run: () => {}, node: (
+    <label className="ch-solid" style={{ '--solid': `${solid}%` } as React.CSSProperties} title={shell() === 'macos' ? t('Drag to see through this window. Control+1 to Control+5: 100, 80, 60, 40 or 20%. Control+` (the key left of 1): solid or the last level.') : t('Drag to see through this window. Alt+1 to Alt+5: 100, 80, 60, 40 or 20%. Alt+` (the key left of 1): solid or the last level.')}>
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" /></svg>
+      <input type="range" data-solid min={LEVELS.at(-1)} max="100" step="1" value={solid} aria-label={t('How solid this window is')} onChange={event => setWindowSolid(Number(event.target.value))} />
+      <output>{solid >= 100 ? t('Solid') : `${solid}%`}</output>
+    </label>
+  ) });
+  return { title: t('Window'), items };
+}
+
+function PhoneDialog({ close }: { close: () => void }) {
+  const copy = () => void navigator.clipboard.writeText(WEB).then(() => { useUi.getState().say(t('Link copied.')); close(); }).catch((error: Error) => useUi.getState().say(error.message, true));
+  return (
+    <div className="dialog-back" onClick={event => { if (event.target === event.currentTarget) close(); }}>
+      <div className="dialog" role="dialog" aria-label={t('Open on phone')}><h2>{t('Open on phone')}</h2>
+        <p className="muted small">{t('On your phone, open this link and sign in with the same account:')}</p>
+        <div className="dv-link"><code>{WEB}</code></div>
+        <p className="muted small">{t('Needs a paid Rex Desk plan.')}</p>
+        <div className="row"><button type="button" className="btn primary" onClick={copy}>{t('Copy link')}</button><button type="button" className="btn" onClick={close}>{t('Close')}</button></div></div>
+    </div>
+  );
+}
+
+// An own window has no title bar: the head moves it. A press on empty space drags at once; on the name or face it drags
+// once the mouse moves, so a plain click still opens the profile.
+let draggedAt = 0;
+function dragFromHead(event: React.MouseEvent) {
+  if (!detachedHere || !shell() || event.button !== 0 || event.detail > 1) return;
+  const target = event.target as Element;
+  if (target.closest('input, a, .ch-more, .ch-stop, .ch-trail, .ch-plan, .ch-win, .ch-back')) return;
+  if (!target.closest('button')) { askWindow('drag'); return; }
+  const x = event.clientX, y = event.clientY;
+  const done = () => { removeEventListener('mousemove', move); removeEventListener('mouseup', done); };
+  const move = (next: MouseEvent) => { if (Math.hypot(next.clientX - x, next.clientY - y) < 5) return; done(); draggedAt = Date.now(); askWindow('drag'); };
+  addEventListener('mousemove', move); addEventListener('mouseup', done);
+}
+
+const WIN_BUTTONS = <span className="ch-pill ch-win">
+  <button type="button" className="win-btn" onClick={() => askWindow('minimize')} aria-label={t('Minimize')} title={t('Minimize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 6.5h8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
+  <button type="button" className="win-btn" onClick={() => askWindow('maximize')} aria-label={t('Maximize or restore')} title={t('Maximize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.8" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg></button>
+  <button type="button" className="win-btn close" onClick={() => askWindow('close')} aria-label={t('Close')} title={t('Close (the chat goes back to the main window)')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
+</span>;
+
+export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', plan = null, trail = [], working = false, onStop, stopTitle, onProfile, menu, back, app = null }: ChatHeadProps) {
+  const windowGroup = useWindowGroup();
   const face = <span className="ch-av">{avatar}{badge ? <span className={`ch-badge${badge === 'think' ? ' think' : ''}`} data-kind={badge} title={badgeText || badgeWord(badge)} aria-label={badgeText || badgeWord(badge)}>{ICONS[badge]}</span> : null}</span>;
-  const head = (
-    <div className="chat-head" data-working={working || undefined}>
-      <LeadButtons back={back} />
+  const groups = [...menu.slice(0, 1), windowGroup, ...menu.slice(1)];
+  return (
+    <div className="chat-head" data-working={working || undefined} onMouseDown={dragFromHead}
+      onClickCapture={event => { if (Date.now() - draggedAt < 1500) { draggedAt = 0; event.preventDefault(); event.stopPropagation(); } }}
+      onDoubleClick={event => { if (detachedHere && shell() && !(event.target as Element).closest('button, a, input')) askWindow('maximize'); }}>
       <div className="ch-pill ch-left">
-        {onProfile ? <button type="button" className="ch-face" onClick={onProfile} tabIndex={-1} aria-hidden="true">{face}</button> : face}
+        {detachedHere ? null : <button type="button" className="ch-back m-menu" onClick={() => document.querySelector('.chat-shell')?.classList.add('show-rail')} aria-label={t('Back to the list')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>}
+        {back ? <button type="button" className="ch-back head-back" onClick={back} aria-label={t('Back')} title={t('Back')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button> : null}
+        <span className="ch-avwrap">
+          {onProfile ? <button type="button" className="ch-face" onClick={onProfile} tabIndex={-1} aria-hidden="true">{face}</button> : face}
+          {app ? (app.url ? <a className="ch-app" href={app.url} target="_blank" rel="noopener" aria-label={t('Open in Claude app')} title={t('Also open in the Claude app. Click to open it there.')} />
+            : <span className="ch-app busy" role="img" aria-label={t('Connecting…')} title={t('Opening in the Claude app…')} />) : null}
+        </span>
         <span className="ch-meta">
           {onProfile ? <button type="button" className="ch-name" onClick={onProfile} title={t`Open ${title}'s profile`}>{title}</button> : <span className="ch-name">{title}</span>}
           <Progress plan={plan} trail={trail} sub={sub} working={working} />
         </span>
       </div>
       <span className="ch-grow" />
-      {extra ? <div className="ch-extra">{extra}</div> : null}
-      {working && onStop ? <button type="button" className="ch-stop" onClick={onStop} title={stopTitle || t('Stop the agent')}><span className="ch-stop-sq" aria-hidden="true" /><span className="ch-stop-text">{t('Stop')}</span></button> : null}
-      <div className="ch-pill ch-actions">
-        <SideToggle />
-        {menu.some(group => group.items.length) ? <HeadMenu groups={menu} /> : null}
+      <div className="ch-corner">
+        {detachedHere && shell() === 'windows' ? WIN_BUTTONS : null}
+        {working && onStop ? <button type="button" className="ch-stop" onClick={onStop} title={stopTitle || t('Stop the agent')}><span className="ch-stop-sq" aria-hidden="true" /><span className="ch-stop-text">{t('Stop')}</span></button> : null}
+        <div className="ch-pill ch-actions">
+          <HeadMenu groups={groups} />
+        </div>
       </div>
     </div>
   );
-  if (slot) return createPortal(head, slot);
-  return <>{head}{strip ? <div className="ch-strip">{strip}</div> : null}</>;
 }
 
 // The plan bar ("3 of 7") under the name; hovering it (or the status line) shows the last steps.
@@ -124,7 +195,7 @@ export function HeadMenu({ groups }: { groups: MenuGroup[] }) {
             <div key={group.title} className="ch-group" role="group" aria-label={group.title}>
               {index ? <div className="ch-sep" /> : null}
               <div className="ch-group-title">{group.title}</div>
-              {group.items.map(item => <button key={item.id} type="button" role={item.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.on === undefined ? undefined : item.on} data-item={item.id} className={`ch-item${item.on ? ' on' : ''}`} onClick={() => { setOpen(false); item.run(); }}>{item.icon}<span>{item.label}</span>{item.on ? <span className="ch-check" aria-hidden="true">{svg(<path d="m5 12 5 5 9-10" />, 2.2)}</span> : null}</button>)}
+              {group.items.map(item => item.node ? <div key={item.id} className="ch-row" data-item={item.id}>{item.node}</div> : <button key={item.id} type="button" role={item.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.on === undefined ? undefined : item.on} data-item={item.id} title={item.hint || (item.label.length > 28 ? item.label : undefined)} className={`ch-item${item.on ? ' on' : ''}`} onClick={() => { setOpen(false); item.run(); }}>{item.icon}<span>{item.label}</span>{item.on ? <span className="ch-check" aria-hidden="true">{svg(<path d="m5 12 5 5 9-10" />, 2.2)}</span> : null}</button>)}
             </div>
           ))}
         </div>

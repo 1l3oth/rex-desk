@@ -1,7 +1,7 @@
 import { stillSending, type Outgoing } from '../../lib/outbox';
 import { openProfile } from '../../features/agents/store';
 import { Av, RexCore } from '../../classic/av';
-import { AppControl, MoveToChat, SplitCard } from './extras';
+import { appItems, moveToChatItem, SplitCard } from './extras';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -32,11 +32,10 @@ import { cloneSlash } from '../../lib/clones';
 import { Viewer } from './viewer';
 import { askConfirm } from '../files/confirm';
 import { VoiceMode, openVoiceSettings, useReadAloud, useSpeakLive, useVoiceMode } from './voice';
-import { Stage, useDetachKey } from '../../classic/stage';
+import { Stage } from '../../classic/stage';
 import { usePanes } from '../../classic/panes';
 import { ChatSkeleton } from '../skeletons';
 import { stateLabel, nowText } from '../../classic/rail';
-import { detach } from '../../lib/detach';
 import { ChatHead, ICONS, type MenuGroup } from './head';
 import { badgeOf, planOf, taskOf, trailOf, type HeadTask } from '../../lib/chat-head';
 import type { Playbook } from '../../lib/playbook';
@@ -48,6 +47,8 @@ import { nav } from '../../classic/open';
 const words = (text: string) => spokenText(String(text || '').split(/\n*Attached files \(read them from these paths\):/)[0]).text.replace(/\s+/g, ' ').trim().slice(0, 200);
 const outboxes = new Map<string, Outgoing[]>();
 const initialsOf = (name: string) => String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase() || '?';
+
+const inAppOf = (run: Run) => { const app = (run as { inApp?: { url?: string; error?: string } }).inApp; return app && !app.error ? app : null; };
 
 export function ChatPage({ runId }: { runId?: string }) {
   const { data: snap } = useSnapshot();
@@ -160,7 +161,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
   const activity = (run as { activity?: { verb?: string; tool?: string } }).activity;
   const doing = live ? (activity?.verb ? activity : { verb: 'Thinking' }) : null;
   const trail = useMemo(() => trailOf(rows.flatMap(row => row.kind === 'steps' ? row.steps : []), Boolean(live)), [rows, live]);
-  const detachKey = useDetachKey(), stopping = Boolean(live || run.state === 'waiting');
+  const stopping = Boolean(live || run.state === 'waiting');
   const title = run.main ? t('Rex Agent') : agent?.name || run.title || name;
   const sub = agent ? (run.stuckStopped && FINISHED.includes(run.state) ? t('Stopped') : doing ? nowText(doing) : '')
     : [String(run.model || '').startsWith('local:') ? t('Local AI') : provider(run.provider), (run as { branch?: string }).branch, stateLabel(run)].filter(Boolean).join(' · ');
@@ -168,11 +169,13 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
     { title: t('Chat'), items: [
       ...(run.external || run.inApp ? [] : [{ id: 'handoff', label: t('Hand off'), icon: ICONS.handoff, run: () => void handoff() }]),
       ...(agent ? [{ id: 'add', label: t('Add someone'), icon: ICONS.add, run: () => void go({ to: '/$section', params: { section: 'rooms' } }) }] : []),
-      ...(detachKey ? [{ id: 'window', label: t('Open in its own window'), icon: ICONS.window, run: () => { detach(detachKey); } }] : []),
+      ...(!agent && !run.inApp ? moveToChatItem(snap, run) : []),
       ...(!agent && shells.length ? [{ id: 'terminal', label: t`Terminal (${shells.length})`, icon: ICONS.terminal, run: () => { setSideTab('terminal'); if (!sideOn) togglePane('side'); } }] : []),
       ...(!agent && !run.inApp && !stopping && !FINISHED.includes(run.state) ? [{ id: 'close-run', label: t('Close run'), icon: ICONS.close, run: () => void stop() }] : []),
     ] },
+    { title: t('Claude app'), items: appItems(run, Boolean(live)) },
     ...(clone ? [{ title: t('Clone'), items: [
+      ...(clone.task ? [{ id: 'task', label: `#${clone.task.taskNumber} ${clone.task.title}`, icon: ICONS.task, run: () => nav.open?.('task', clone.task!.id) }] : []),
       ...(clone.handBack && clone.parent ? [{ id: 'hand-back', label: t`Hand back to ${clone.parent.name}`, icon: ICONS.handoff, run: () => void clone.handBack!().catch(error => say((error as Error).message, true)) }] : []),
       { id: 'kill-clone', label: t`Kill clone`, icon: ICONS.close, run: () => void (async () => { if (!await askConfirm(clone.parent ? t`Kill this clone? ${clone.parent.name} takes the task over from here.` : t`Kill this clone?`, { ok: t`Kill clone`, danger: true })) return; await clone.kill(); })().catch(error => say((error as Error).message, true)) },
     ] }] : []),
@@ -185,10 +188,9 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
   const face = run.main ? <RexCore size="sm" agents={(snap.specialists || []).filter(item => item.kind !== 'main').length} /> : <Av name={title} agent={agent || null} size="sm" />;
   // A clone's avatar carries a small shadow badge: it is a copy of its agent, working on one task.
   const avatar = clone ? <span className="ch-clone">{face}<span className="ch-shadow" title={clone.parent ? t`Clone of ${clone.parent.name}` : t`Clone`} aria-label={clone.parent ? t`Clone of ${clone.parent.name}` : t`Clone`} /></span> : face;
-  const taskChip = clone?.task ? <button type="button" className="chip ch-task" title={`#${clone.task.taskNumber} ${clone.task.title}`} onClick={() => nav.open?.('task', clone.task!.id)}><b>#{clone.task.taskNumber}</b><span>{clone.task.title}</span></button> : null;
   const headEl = <ChatHead title={title} avatar={avatar} badge={doing ? badgeOf(doing) : ''} badgeText={doing ? nowText(doing) : ''} sub={sub} plan={planOf(headTask, book)} trail={trail}
     working={stopping} onStop={() => void stop()} onProfile={run.main ? () => openProfile('main') : agent && !agent.remote ? () => openProfile(agent.id) : undefined} menu={menu}
-    extra={<>{taskChip}{run.inApp ? <span className="chip working">{t('In Claude app')}</span> : null}{!agent && !run.inApp ? <MoveToChat run={run} /> : null}<AppControl run={run} live={Boolean(live)} /></>} />;
+    app={inAppOf(run)} />;
   const ring = <ContextRing run={run} working={working} />;
   const banner = run.main ? <><SetupChecklist onAsk={text => void send(text, [])} onSettings={() => void go({ to: '/$section', params: { section: 'settings' } })} onAction={action => void go(action === 'new-room' ? { to: '/$section', params: { section: 'rooms' } } : { to: '/$section', params: { section: 'settings' } })} /><PhoneCard /></> : null;
   const typingName = provider(run.provider);

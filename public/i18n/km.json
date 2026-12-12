@@ -427,7 +427,6 @@
  "Close {0}": "បិទ {0}",
  "Close all files": "បិទឯកសារទាំងអស់",
  "Close an app": "បិទកម្មវិធី",
- "Close in app": "បិទក្នុងកម្មវិធី",
  "Close it in the Claude app. The chat carries on here.": "បិទវាក្នុងកម្មវិធី Claude។ ការជជែកបន្តនៅទីនេះ។",
  "Close run": "បិទការងារ",
  "Close settings": "បិទការកំណត់",
@@ -719,7 +718,6 @@
  "idle": "ទំនេរ",
  "Idle": "ទំនេរ",
  "Image exceeds 20 MB.": "រូបភាពលើសពី 20 MB។",
- "In Claude app": "ក្នុងកម្មវិធី Claude",
  "In a phone or web browser, dictation first uses the browser's own speech recognition, which sends your voice to the browser maker (for example Google in Chrome). The engine you pick above is used in the Rex Desk app, or when the browser has none.": "ក្នុងទូរសព្ទ ឬកម្មវិធីរុករកបណ្ដាញ ការបញ្ចេញសំឡេងប្រើការស្គាល់សំឡេងផ្ទាល់របស់កម្មវិធីរុករកជាមុន ដែលផ្ញើសំឡេងរបស់អ្នកទៅអ្នកផលិតកម្មវិធីរុករក (ឧទាហរណ៍ Google ក្នុង Chrome)។ ម៉ាស៊ីនដែលអ្នកជ្រើសខាងលើត្រូវបានប្រើក្នុងកម្មវិធី Rex Desk ឬពេលកម្មវិធីរុករកគ្មាន។",
  "In ntfy press {0}, then scan this code or paste the topic.": "ក្នុង ntfy ចុច {0} រួចស្កេនកូដនេះ ឬដាក់ប្រធានបទ។",
  "In progress": "កំពុងដំណើរការ",
@@ -3222,5 +3220,15 @@
  "Message, @ to ask one agent, hold Space to talk": "សរសេរសារ, @ ដើម្បីសួរភ្នាក់ងារម្នាក់, សង្កត់ Space ដើម្បីនិយាយ",
  "Files it touched": "ឯកសារដែលវាបានកែ",
  "Kill this clone? {0} takes the task over from here.": "បិទក្លូននេះ? {0} នឹងទទួលការងារនេះបន្តពីទីនេះ។",
- "Kill this clone?": "បិទក្លូននេះ?"
+ "Kill this clone?": "បិទក្លូននេះ?",
+ "Side panel": "ផ្ទាំងចំហៀង",
+ "Back to main window": "ត្រឡប់ទៅបង្អួចមេ",
+ "Close in Claude app": "បិទក្នុងកម្មវិធី Claude",
+ "Claude app": "កម្មវិធី Claude",
+ "Show the list": "បង្ហាញបញ្ជី",
+ "Show the list (Ctrl+B)": "បង្ហាញបញ្ជី (Ctrl+B)",
+ "Also open in the Claude app. Click to open it there.": "ក៏បើកក្នុងកម្មវិធី Claude ដែរ។ ចុចដើម្បីបើកវានៅទីនោះ។",
+ "Opening in the Claude app…": "កំពុងបើកក្នុងកម្មវិធី Claude…",
+ "Open on phone": "បើកលើទូរស័ព្ទ",
+ "Copy link": "ចម្លងតំណ"
 }

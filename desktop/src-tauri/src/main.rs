@@ -313,6 +313,14 @@ fn open_link(app: &tauri::AppHandle, from: &str, url: tauri::Url, features: taur
                 "/maximize" => { if window.is_maximized().unwrap_or(false) { let _ = window.unmaximize(); } else { let _ = window.maximize(); } }
                 "/close" => { if from == "main" { let _ = window.hide(); } else { let _ = window.close(); } }
                 "/drag" => { let _ = window.start_dragging(); }
+                // A chat's own window grows to the right to make room for its side panel, and shrinks back when it closes.
+                "/grow" if from != "main" => {
+                    let by = value("w").and_then(|value| value.parse::<f64>().ok()).unwrap_or(0.0);
+                    if let (Ok(size), Ok(scale)) = (window.inner_size(), window.scale_factor()) {
+                        let size = size.to_logical::<f64>(scale);
+                        let _ = window.set_size(tauri::LogicalSize::new((size.width + by).clamp(CHAT_MIN.0, CHAT_MAX.0), size.height));
+                    }
+                }
                 "/solid" => {
                     let value = value("v").and_then(|value| value.parse::<usize>().ok()).unwrap_or(100);
                     set_solid(&window, value);

@@ -11,7 +11,7 @@ import { useSnapshot } from '../lib/query';
 import { bootMarkup } from '../lib/boot';
 import { useUi } from '../lib/ui-store';
 import { Rail } from '../classic/rail';
-import { usePaneKeys } from '../classic/panes';
+import { usePaneKeys, usePanes } from '../classic/panes';
 import { useKeyboard } from '../lib/keyboard';
 import { TourGate } from '../classic/tour';
 import { StarCard } from '../components/star';
@@ -21,7 +21,7 @@ import { KeysHelp } from '../components/keys-help';
 import { SyncNote, UpdateCard } from '../components/update';
 import { NoticesHost, toggleNotices } from '../components/notices';
 import { SolidSlider } from '../components/solid-slider';
-import { bringBack, setBarSlot, chatKey, chatName, detach, detachedHere, LEVELS, mainRunOf, seeThroughWorks, setWindowSolid, solidKey, useDetached, useWindowSolid } from '../lib/detach';
+import { bringBack, chatKey, chatName, detach, detachedHere, mainRunOf, seeThroughWorks, solidKey, useDetached } from '../lib/detach';
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Shell,
@@ -79,7 +79,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
   const away = !detachedHere && chat && detached.has(chat);
   return (
     <>
-      {detachedHere ? <DetachedBar chat={chat} /> : <WinBar />}
+      {detachedHere ? <DetachedFrame chat={chat} /> : <><WinBar /><RailEdge /></>}
       <div className={`chat-shell${listFirst ? ' show-rail' : ''}`}>
         {detachedHere ? null : <aside className="rail" id="rail"><Rail /></aside>}
         <main className="stage" id="stage">{away ? <DetachedNote chat={chat} name={chatName(snap, chat)} /> : children ?? <Outlet />}</main>
@@ -160,10 +160,12 @@ function DetachedNote({ chat, name }: { chat: string; name: string }) {
   );
 }
 
-// The top bar of a chat in its own window: its name, how see-through it is, and on Windows its own window buttons.
-function DetachedBar({ chat }: { chat: string }) {
+// A chat in its own window has no title bar: the chat's floating head moves the window and holds its menu (chat/head.tsx).
+// This keeps the window's name, its see-through keys, and the dimmed edge behind a side panel that slides over as a sheet.
+function DetachedFrame({ chat }: { chat: string }) {
   const { data: snap } = useSnapshot();
-  const name = chat ? chatName(snap, chat) : t('Rex Desk'), kind = shell(), mac = kind === 'macos', solid = useWindowSolid();
+  const name = chat ? chatName(snap, chat) : t('Rex Desk'), kind = shell(), mac = kind === 'macos';
+  const side = usePanes(state => state.side), toggle = usePanes(state => state.toggle);
   useEffect(() => { document.title = `${name} - ${t('Rex Desk')}`; }, [name]);
   useEffect(() => {
     if (!seeThroughWorks()) return;
@@ -172,21 +174,28 @@ function DetachedBar({ chat }: { chat: string }) {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [mac]);
   document.documentElement.classList.add('detached', `shell-${kind || 'web'}`);
-  return (
-    <div className={`dt-bar ${kind}`} role="toolbar" aria-label={t('Window')} onMouseDown={dragWindow} onDoubleClick={event => { if (kind && !(event.target as Element).closest('button, input')) askWindow('maximize'); }}>
-      <b className="dt-name" title={name}>{name}</b><div className="dt-slot" ref={kind === 'windows' || kind === 'macos' ? setBarSlot : undefined} />
-      {seeThroughWorks() ? <span className="solid-box compact dt-solid" data-solid-box style={{ '--solid': `${solid}%` } as React.CSSProperties}>
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" /></svg>
-        <input type="range" data-solid min={LEVELS.at(-1)} max="100" step="1" value={solid} aria-label={t('How solid this window is')} title={mac ? t('Drag to see through this window. Control+1 to Control+5: 100, 80, 60, 40 or 20%. Control+` (the key left of 1): solid or the last level.') : t('Drag to see through this window. Alt+1 to Alt+5: 100, 80, 60, 40 or 20%. Alt+` (the key left of 1): solid or the last level.')} onChange={event => setWindowSolid(Number(event.target.value))} />
-        <output>{solid >= 100 ? t('Solid') : `${solid}%`}</output>
-      </span> : null}
-      {kind === 'windows' ? <>
-        <button type="button" className="win-btn" onClick={() => askWindow('minimize')} aria-label={t('Minimize')} title={t('Minimize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 6.5h8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
-        <button type="button" className="win-btn" onClick={() => askWindow('maximize')} aria-label={t('Maximize or restore')} title={t('Maximize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.8" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg></button>
-        <button type="button" className="win-btn close" onClick={() => askWindow('close')} aria-label={t('Close')} title={t('Close (the chat goes back to the main window)')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
-      </> : null}
-    </div>
-  );
+  return side ? <div className="dt-scrim" onClick={() => toggle('side')} aria-hidden="true" /> : null;
+}
+
+// The list's way back when it is hidden: a thin edge on the left (opens it on hover), and on a phone a swipe in from the left edge.
+function RailEdge() {
+  const rail = usePanes(state => state.rail), toggle = usePanes(state => state.toggle);
+  useEffect(() => {
+    let x = -1, y = 0;
+    const start = (event: TouchEvent) => { const touch = event.touches[0]; x = touch.clientX < 24 ? touch.clientX : -1; y = touch.clientY; };
+    const end = (event: TouchEvent) => {
+      const touch = event.changedTouches[0];
+      if (x >= 0 && touch.clientX - x > 60 && Math.abs(touch.clientY - y) < 50) document.querySelector('.chat-shell')?.classList.add('show-rail');
+      x = -1;
+    };
+    window.addEventListener('touchstart', start, { passive: true }); window.addEventListener('touchend', end, { passive: true });
+    return () => { window.removeEventListener('touchstart', start); window.removeEventListener('touchend', end); };
+  }, []);
+  // A short rest on the edge opens it, so a mouse on its way to another screen does not.
+  const rest = useRef(0);
+  useEffect(() => () => clearTimeout(rest.current), []);
+  if (rail) return null;
+  return <button type="button" className="rail-edge" onPointerEnter={event => { if (event.pointerType === 'mouse') rest.current = window.setTimeout(() => toggle('rail'), 180); }} onPointerLeave={() => clearTimeout(rest.current)} onClick={() => { clearTimeout(rest.current); toggle('rail'); }} aria-label={t('Show the list')} title={t('Show the list (Ctrl+B)')} />;
 }
 
 export const presence = (state?: string) => ({ replying: 'busy', busy: 'busy', waiting: 'waiting', offline: 'off' } as Record<string, string>)[state || ''] || '';

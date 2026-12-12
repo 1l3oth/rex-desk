@@ -7,6 +7,7 @@ import type { Agent, Run, Snapshot } from '../../lib/types';
 import { nav } from '../../classic/open';
 import { showOverlay } from '../overlay';
 import { Picker } from '../picker';
+import { ICONS, type MenuItem } from './head';
 
 // Three parts of a chat: Continue in Claude app, Move to chat for a run no agent owns, and the card that asks which of two
 // computers' chats to keep.
@@ -16,18 +17,18 @@ type Split = { runId: string; agentId: string; sides: { node: string; name: stri
 const say = (text: string, bad = false) => useUi.getState().say(text, bad);
 const refresh = () => queryClient.refetchQueries({ queryKey: ['state'] });
 const run = (job: () => Promise<unknown>) => void job().catch((error: Error) => say(error.message, true));
-const APP_ICON = <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18h2" /></svg>;
 
-export function AppControl({ run: chat, live }: { run: ChatRun; live: boolean }) {
+// "Continue in Claude app" and its way back, as rows of the head's "..." menu.
+export function appItems(chat: ChatRun, live: boolean): MenuItem[] {
   const app = (on: boolean) => run(async () => { await api(`/runs/${chat.id}/app`, { method: 'POST', data: { on } }); say(on ? t('Opening this chat in the Claude app. Its link shows here in a few seconds.') : t('Closed in the Claude app. The chat carries on here.')); await refresh(); });
+  const close = { id: 'app-off', label: t('Close in Claude app'), icon: ICONS.claude, hint: t('Close it in the Claude app. The chat carries on here.'), run: () => app(false) };
   if (chat.inApp) {
-    if (chat.inApp.error) return <><button type="button" className="btn small" onClick={() => app(false)} title={chat.inApp.error}>{t`Could not open in Claude app. Close`}</button>{' '}</>;
-    return <>{chat.inApp.url ? <a className="btn small app-link" href={chat.inApp.url} target="_blank" rel="noopener">{APP_ICON}{t('Open in Claude app')}</a> : <span className="btn small app-link" aria-busy="true">{APP_ICON}{t('Connecting…')}</span>}{' '}
-      <button type="button" className="btn small" onClick={() => app(false)} title={t`Close it in the Claude app. The chat carries on here.`}>{t`Close in app`}</button>{' '}</>;
+    if (chat.inApp.error) return [{ ...close, label: t`Could not open in Claude app. Close`, hint: chat.inApp.error }];
+    return [...(chat.inApp.url ? [{ id: 'app-open', label: t('Open in Claude app'), icon: ICONS.claude, run: () => { window.open(chat.inApp!.url, '_blank', 'noopener'); } }] : []), close];
   }
   // A chat on a model on this computer runs outside Claude, so the Claude app cannot carry it on.
-  if ((chat.provider || 'claude') !== 'claude' || String(chat.model || '').startsWith('local:') || chat.remote || chat.cloudCopy || live || chat.state === 'waiting') return null;
-  return <><button type="button" className="btn small app-link" data-action="app-on" onClick={() => app(true)} title={t`Keep this chat open so you can chat with it from claude.ai/code or the Claude app on your phone`}>{APP_ICON}{t('Continue in Claude app')}</button>{' '}</>;
+  if ((chat.provider || 'claude') !== 'claude' || String(chat.model || '').startsWith('local:') || chat.remote || chat.cloudCopy || live || chat.state === 'waiting') return [];
+  return [{ id: 'app-on', label: t('Continue in Claude app'), icon: ICONS.claude, hint: t('Keep this chat open so you can chat with it from claude.ai/code or the Claude app on your phone'), run: () => app(true) }];
 }
 
 export function SplitCard({ run: chat }: { run: Run }) {
@@ -64,8 +65,7 @@ function MoveDialog({ chat, takers, close }: { chat: ChatRun; takers: Taker[]; c
     </div>
   );
 }
-export function MoveToChat({ run: chat }: { run: ChatRun }) {
-  const snap = useSnapshot().data, takers = chatTakers(snap, chat);
-  if (!takers.length) return null;
-  return <><button type="button" className="btn small" onClick={() => showOverlay(close => <MoveDialog chat={chat} takers={takers} close={close} />)} title={t("Make this run an agent's personal chat: click the agent to see this work and keep talking")}>{t('Move to chat')}</button>{' '}</>;
+export function moveToChatItem(snap: Snapshot | undefined, chat: ChatRun) {
+  const takers = chatTakers(snap, chat);
+  return takers.length ? [{ id: 'move-chat', label: t('Move to chat'), icon: ICONS.move, hint: t("Make this run an agent's personal chat: click the agent to see this work and keep talking"), run: () => showOverlay(close => <MoveDialog chat={chat} takers={takers} close={close} />) }] : [];
 }

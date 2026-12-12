@@ -14,7 +14,7 @@ export function useHoverGrace(onClose?: () => void) {
   const setOpen = (value: boolean) => { clearTimeout(timer.current); setNow(value); if (!value) closed.current?.(); };
   const later = (value: boolean, wait: number) => { clearTimeout(timer.current); timer.current = setTimeout(() => { if (value) hoveredAt.current = Date.now(); setOpen(value); }, wait); };
   // A click that lands just after the hover opened it means "open", not "close again".
-  const toggle = () => setOpen(!open || Date.now() - hoveredAt.current < 500);
+  const toggle = () => setOpen(!open || Date.now() - hoveredAt.current < 800);
   const hover = {
     onPointerEnter: (event: React.PointerEvent) => { if (event.pointerType === 'mouse') later(true, open ? 0 : HOVER_OPEN_MS); },
     onPointerLeave: (event: React.PointerEvent) => { if (event.pointerType === 'mouse') later(false, HOVER_CLOSE_MS); },

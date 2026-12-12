@@ -10,10 +10,9 @@ import { messagesQuery, useSnapshot } from '../../lib/query';
 import type { Snapshot } from '../../lib/types';
 import { useUi } from '../../lib/ui-store';
 import { Av, initials } from '../../classic/av';
-import { Stage, useDetachKey } from '../../classic/stage';
+import { Stage } from '../../classic/stage';
 import { ChatHead, ICONS, type MenuGroup } from '../chat/head';
 import { badgeOf } from '../../lib/chat-head';
-import { detach } from '../../lib/detach';
 import { nowText } from '../../classic/rail';
 import { usePanes } from '../../classic/panes';
 import { Picker } from '../picker';
@@ -56,7 +55,7 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
   const [reply, setReply] = useState<Reply>(null);
   const [agentsPop, setAgentsPop] = useState(false), agentsChip = useRef<HTMLButtonElement>(null);
   const [, setTick] = useState(0);
-  const chat = `room:${room.id}`, detachKey = useDetachKey();
+  const chat = `room:${room.id}`;
 
   const runIds = useMemo(() => runIdsOf(snap, room), [snap, room]);
   const logs = useQueries({ queries: runIds.map(id => ({ ...messagesQuery(id, 400), refetchInterval: 15000 })) });
@@ -168,7 +167,6 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
   const addSomeone = () => { const pick = document.querySelector<HTMLElement>('#members .members .pick2-btn'); if (pick) pick.click(); else if (!sideOn) togglePane('side'); };
   const menu: MenuGroup[] = [{ title: t('Chat'), items: [
     ...(free.length ? [{ id: 'add', label: t('Add someone'), icon: ICONS.add, run: addSomeone }] : []),
-    ...(detachKey ? [{ id: 'window', label: t('Open in its own window'), icon: ICONS.window, run: () => { detach(detachKey); } }] : []),
     ...(room.endedAt ? [] : [{ id: 'room-end', label: t('End meeting'), icon: ICONS.end, run: () => void end() }]),
     { id: 'away', label: t('Away mode'), icon: ICONS.away, on: Boolean(room.away?.on), run: () => { if (room.away?.on) void stopAway(); else awayDialog(room); } },
   ] }];

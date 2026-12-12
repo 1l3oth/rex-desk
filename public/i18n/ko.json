@@ -427,7 +427,6 @@
  "Close {0}": "{0} 닫기",
  "Close all files": "모든 파일 닫기",
  "Close an app": "앱 닫기",
- "Close in app": "앱에서 닫기",
  "Close it in the Claude app. The chat carries on here.": "Claude 앱에서 닫으세요. 채팅은 여기에서 이어져요.",
  "Close run": "실행 닫기",
  "Close settings": "설정 닫기",
@@ -719,7 +718,6 @@
  "idle": "유휴",
  "Idle": "유휴",
  "Image exceeds 20 MB.": "이미지가 20MB를 넘어요.",
- "In Claude app": "Claude 앱에서",
  "In a phone or web browser, dictation first uses the browser's own speech recognition, which sends your voice to the browser maker (for example Google in Chrome). The engine you pick above is used in the Rex Desk app, or when the browser has none.": "휴대폰이나 웹 브라우저에서 받아쓰기는 먼저 브라우저 자체 음성 인식을 써요. 이때 목소리가 브라우저 제조사(예: Chrome은 Google)로 전송돼요. 위에서 고른 엔진은 Rex Desk 앱에서, 또는 브라우저에 음성 인식이 없을 때 쓰여요.",
  "In ntfy press {0}, then scan this code or paste the topic.": "ntfy에서 {0}을(를) 누른 다음 이 코드를 스캔하거나 주제를 붙여 넣으세요.",
  "In progress": "진행 중",
@@ -3222,5 +3220,15 @@
  "Message, @ to ask one agent, hold Space to talk": "메시지 입력, @로 한 에이전트에게 묻기, Space를 누르고 말하기",
  "Files it touched": "수정한 파일",
  "Kill this clone? {0} takes the task over from here.": "이 분신을 종료할까요? 여기서부터 {0}이(가) 작업을 이어받아요.",
- "Kill this clone?": "이 분신을 종료할까요?"
+ "Kill this clone?": "이 분신을 종료할까요?",
+ "Side panel": "사이드 패널",
+ "Back to main window": "메인 창으로 돌아가기",
+ "Close in Claude app": "Claude 앱에서 닫기",
+ "Claude app": "Claude 앱",
+ "Show the list": "목록 보이기",
+ "Show the list (Ctrl+B)": "목록 보이기 (Ctrl+B)",
+ "Also open in the Claude app. Click to open it there.": "Claude 앱에서도 열려 있습니다. 클릭하면 앱에서 엽니다.",
+ "Opening in the Claude app…": "Claude 앱에서 여는 중…",
+ "Open on phone": "휴대폰에서 열기",
+ "Copy link": "링크 복사"
 }

@@ -11,7 +11,7 @@ For restart and updates, see the short notes under About below; you never restar
 
 ## The main window
 
-- **Sidebar (left):** your agents and group chats. Drag to reorder, pin to keep on top, drop on Pinned. Click an agent's avatar on its page to change it. "Continue in Claude app" on a chat opens it in claude.ai/code.
+- **Sidebar (left):** your agents and group chats. Drag to reorder, pin to keep on top, drop on Pinned. Click an agent's avatar on its page to change it. "Continue in Claude app" in a chat's "..." menu opens it in claude.ai/code.
 - **Chat (middle):** talk to an agent or Rex Agent. The message box is where you type; `@` mentions, `#` points at a task. Attach files, or hold Space to dictate by voice.
 - **Needs you:** where an agent's questions, approvals, and OKs on screenshots or pages wait for you.
 - **Tasks:** issues from connected trackers and the Rex Desk tasks kept here.

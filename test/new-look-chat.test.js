@@ -87,7 +87,7 @@ test('a chat opened before opens at once from the copy on this computer, then th
   await page.getByText('Newer reply').waitFor({ timeout: 20000 });
 });
 
-test('a clone chat: shadow badge and task chip in the head, live work while it loads, Hand back and Kill in the menu, Kill asks first', { skip: !built && 'npm run build:ui first' }, async t => {
+test('a clone chat: shadow badge in the head, its task in the menu, live work while it loads, Hand back and Kill in the menu, Kill asks first', { skip: !built && 'npm run build:ui first' }, async t => {
   const snap = { ...state,
     specialists: [...state.specialists, { id: 'b1', name: 'Builder', runId: 'r-b1' }, { id: 'c1', name: 'Builder', runId: 'r-c1', shadowOf: 'b1', shadowTask: 't1', status: { state: 'busy' } }],
     runs: [...runs, { id: 'r-b1', computer: 'pc', state: 'finished', provider: 'claude', specialistId: 'b1' }, { id: 'r-c1', computer: 'pc', state: 'running', provider: 'claude', specialistId: 'c1' }],
@@ -98,12 +98,12 @@ test('a clone chat: shadow badge and task chip in the head, live work while it l
     '**/api/shadow/kill': route => { killed++; return route.fulfill({ json: { agent: 'Builder', task: 'L12' } }); },
   } });
   await page.locator('.chat-head .ch-shadow').waitFor({ timeout: 20000 });
-  await page.locator('.ch-task').filter({ hasText: 'L12' }).waitFor({ timeout: 10000 });
   await page.locator('.live-wait').getByText('Reading the cart code').waitFor({ timeout: 10000 });
   await page.locator('.live-wait').getByText('cart.js').waitFor({ timeout: 10000 });
   assert.equal(await page.locator('.sc-strip').count(), 0, 'no clone card on top');
   await page.locator('.head-more').first().click();
   await page.locator('.ch-item[data-item=hand-back]').waitFor({ timeout: 10000 });
+  await page.locator('.ch-item[data-item=task]').filter({ hasText: 'L12' }).waitFor({ timeout: 10000 });
   await page.locator('.ch-item[data-item=kill-clone]').click();
   await page.locator('.dialog.confirm').waitFor({ timeout: 10000 });
   assert.equal(killed, 0, 'nothing is killed before the yes');

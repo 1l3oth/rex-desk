@@ -3,8 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouterState } from '@tanstack/react-router';
 import { usePanes } from './panes';
 import { useSnapshot } from '../lib/query';
-import { createPortal } from 'react-dom';
-import { chatKey, detach, detachedHere, mainRunOf, useBarSlot } from '../lib/detach';
+import { chatKey, detach, detachedHere, mainRunOf } from '../lib/detach';
 
 // The classic stage (public/chat.js renderStage): the head row, the banner, the feed, the composer, and the side panel.
 // Same markup and class names, so the classic styles draw it exactly as before.
@@ -30,7 +29,7 @@ export function useDetachKey() {
 }
 
 export function StageHead({ title, meta = '', chips = null, actions = null, back, onTitle }: StageHeadProps) {
-  const chat = useDetachKey(), slot = useBarSlot();
+  const chat = useDetachKey();
   const head = (
     <div className="stage-head">
       <LeadButtons back={back} />
@@ -41,7 +40,7 @@ export function StageHead({ title, meta = '', chips = null, actions = null, back
       <SideToggle />
     </div>
   );
-  return slot ? createPortal(head, slot) : head;
+  return head;
 }
 
 export type StageProps = StageHeadProps & {

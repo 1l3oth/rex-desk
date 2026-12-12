@@ -34,7 +34,7 @@ async function desk() {
   return { app, base, dir, memory };
 }
 
-test('every chat gets the floating head: activity badge, plan bar with the last steps on hover, Stop while working, side toggle and the grouped menu', async () => {
+test('every chat gets the floating head: activity badge, plan bar with the last steps on hover, Stop while working, only the name pill and "...", and the grouped menu', async () => {
   const { app, base, dir, memory } = await desk();
   if (shots) mkdirSync(shots, { recursive: true });
   const browser = await chromium.launch();
@@ -52,13 +52,13 @@ test('every chat gets the floating head: activity badge, plan bar with the last 
       const seen = await page.evaluate(() => {
         const head = document.querySelector('.float-top').getBoundingClientRect(), feed = document.querySelector('#feed').getBoundingClientRect(), more = document.querySelector('.head-more').getBoundingClientRect();
         return { badge: document.querySelector('.ch-badge')?.dataset.kind, plan: document.querySelector('.ch-plan-label')?.textContent, segs: document.querySelectorAll('.ch-segs i').length, done: document.querySelectorAll('.ch-segs i.done').length,
-          stop: !!document.querySelector('.ch-stop'), side: !!document.querySelector('.chat-head [data-pane="side"]'), name: document.querySelector('.ch-name')?.textContent,
+          stop: !!document.querySelector('.ch-stop'), side: !document.querySelector('.chat-head [data-pane], .chat-head .ch-extra') && document.querySelectorAll('.ch-actions > *').length === 1, name: document.querySelector('.ch-name')?.textContent,
           under: feed.top <= head.top + 1, moreIn: more.right <= innerWidth && more.left >= 0, column: document.querySelector('#feed-inner').getBoundingClientRect().width };
       });
       if (seen.badge !== 'edit') failed.push(`${label}: badge is ${seen.badge}, not edit`);
       if (seen.plan !== '3 of 7' || seen.segs !== 7 || seen.done !== 2) failed.push(`${label}: plan bar ${JSON.stringify(seen)}`);
       if (!seen.stop) failed.push(`${label}: no Stop while the agent works`);
-      if (!seen.side) failed.push(`${label}: no side panel toggle`);
+      if (!seen.side) failed.push(`${label}: the head shows more than the name pill and "..."`);
       if (seen.name !== 'Shop Developer') failed.push(`${label}: name ${seen.name}`);
       if (!seen.under) failed.push(`${label}: the messages do not scroll under the head`);
       if (!seen.moreIn) failed.push(`${label}: the "..." button is off screen`);
@@ -75,8 +75,8 @@ test('every chat gets the floating head: activity badge, plan bar with the last 
 
       if (device === 'desktop') { await page.mouse.move(5, 400); await page.locator('.head-more').hover(); await page.waitForTimeout(450); } else { await page.locator('.head-more').tap(); await page.waitForTimeout(250); }
       const menu = await page.evaluate(() => ({ groups: [...document.querySelectorAll('.ch-group-title')].map(item => item.textContent), items: [...document.querySelectorAll('.ch-item span:not(.ch-check)')].map(item => item.textContent) }));
-      if (menu.groups.join() !== 'Chat,Voice') failed.push(`${label}: menu groups ${menu.groups}`);
-      for (const want of ['Hand off', 'Add someone', ...(device === 'desktop' ? ['Open in its own window'] : []), 'Read aloud', 'Voice mode']) if (!menu.items.includes(want)) failed.push(`${label}: menu has no ${want} (${menu.items})`);
+      if (menu.groups.join() !== 'Chat,Window,Voice') failed.push(`${label}: menu groups ${menu.groups}`);
+      for (const want of ['Hand off', 'Add someone', 'Side panel', ...(device === 'desktop' ? ['Open in its own window'] : []), 'Read aloud', 'Voice mode']) if (!menu.items.includes(want)) failed.push(`${label}: menu has no ${want} (${menu.items})`);
       if (shots) await page.screenshot({ path: path.join(shots, `${device}-${theme}-menu.png`) });
       if (device === 'desktop') {
         await page.locator('.ch-item[data-item="voice-mode"]').hover(); await page.waitForTimeout(300);
@@ -103,17 +103,62 @@ test('every chat gets the floating head: activity badge, plan bar with the last 
       if (await page.locator('.stage-main.float.head-away').count()) failed.push(`${label}: the head hides on a scroll the person did not make (a reload going back to the reading place)`);
       await context.close();
     }
-    const own = await browser.newContext({ ...SIZES.desktop, serviceWorkers: 'block', locale: 'en-US' });
-    await own.addInitScript(() => { window.__REX_SHELL = 'windows'; window.open = () => null; });
+    const own = await browser.newContext({ viewport: { width: 430, height: 780 }, serviceWorkers: 'block', locale: 'en-US' });
+    await own.addInitScript(() => { window.__REX_SHELL = 'windows'; window.__asked = []; window.open = url => { window.__asked.push(String(url)); return null; }; });
     const alone = await own.newPage();
-    await alone.goto(`${base}/?detached=1#/chat/dev-chat`);
+    await alone.goto(`${base}/?embed=1&detached=1#/chat/dev-chat`);
     await alone.locator('.chat-head').waitFor({ timeout: 15000 });
     await alone.waitForTimeout(600);
-    const bar = await alone.evaluate(() => ({ inBar: !!document.querySelector('.dt-bar .chat-head'), heads: document.querySelectorAll('.chat-head').length, stop: !!document.querySelector('.ch-stop') }));
-    if (!bar.inBar || bar.heads !== 1 || !bar.stop) failed.push(`own window: the head is not in the window bar once ${JSON.stringify(bar)}`);
+    const bar = await alone.evaluate(() => ({ strip: document.querySelectorAll('.dt-bar, .win-bar').length, heads: document.querySelectorAll('.chat-head').length, stop: !!document.querySelector('.ch-stop'), headTop: document.querySelector('.float-top').getBoundingClientRect().top }));
+    if (bar.strip || bar.heads !== 1 || !bar.stop || bar.headTop > 1) failed.push(`own window: a title bar strip, or the head does not float at the top ${JSON.stringify(bar)}`);
+    // The empty head and the name drag the window; a plain click on the name still opens the profile.
+    const grow = await alone.locator('.ch-grow').boundingBox();
+    await alone.mouse.move(grow.x + grow.width / 2, grow.y + grow.height / 2); await alone.mouse.down(); await alone.mouse.up();
+    const name = await alone.locator('.ch-name').boundingBox();
+    await alone.mouse.move(name.x + 4, name.y + name.height / 2); await alone.mouse.down(); await alone.mouse.move(name.x + 40, name.y + 20, { steps: 4 }); await alone.mouse.up();
+    const drags = await alone.evaluate(() => window.__asked.filter(url => url.endsWith('/drag')).length);
+    if (drags !== 2) failed.push(`own window: dragging the head asked the window to move ${drags} times, not 2`);
+    const hidden = await alone.locator('.ch-win').evaluate(element => getComputedStyle(element).opacity);
+    if (hidden !== '0') failed.push(`own window: the window buttons show before the mouse comes near (${hidden})`);
     await alone.locator('.head-more').click(); await alone.waitForTimeout(250);
     if (await alone.locator('.ch-item[data-item="window"]').count()) failed.push('own window: the menu still offers Open in its own window');
+    if (!await alone.locator('.ch-item[data-item="main-window"]').count()) failed.push('own window: the menu has no Back to main window');
+    if (!await alone.locator('.ch-row[data-item="solid"] input[type=range]').count()) failed.push('own window: the see-through slider is not in the menu');
+
     if (shots) await alone.screenshot({ path: path.join(shots, 'detached-menu.png') });
+    if (!await alone.evaluate(() => document.documentElement.classList.contains('side-off'))) failed.push('own window: the side panel is open when the window opens');
+    await alone.mouse.move(426, 8); await alone.waitForTimeout(300);
+    if (await alone.locator('.ch-win').evaluate(element => getComputedStyle(element).opacity) !== '1') failed.push('own window: the window buttons do not show when the mouse comes to the corner');
+    if (shots) await alone.screenshot({ path: path.join(shots, 'detached-corner.png') });
+    await alone.locator('.head-more').click(); await alone.waitForTimeout(250);
+    // Room on the screen: the window grows to the right for the side panel and shrinks back when it closes.
+    await alone.evaluate(() => { window.__room = 3000; Object.defineProperty(screen, 'availWidth', { configurable: true, get: () => window.__room }); window.__asked.length = 0; });
+    await alone.locator('.ch-item[data-item="side"]').click(); await alone.setViewportSize({ width: 790, height: 780 }); await alone.waitForTimeout(350);
+    const beside = await alone.evaluate(() => ({ asked: window.__asked.filter(url => url.includes('/grow')), beside: document.documentElement.classList.contains('side-beside'), scrim: !!document.querySelector('.dt-scrim'), stage: document.querySelector('.stage-main').getBoundingClientRect().right, side: document.querySelector('#side').getBoundingClientRect().left }));
+    if (beside.asked.join() !== 'https://rexdesk.window/grow?w=360' || !beside.beside || beside.stage > beside.side + 1) failed.push(`own window: the side panel does not open beside the chat ${JSON.stringify(beside)}`);
+    if (shots) await alone.screenshot({ path: path.join(shots, 'detached-side-beside.png') });
+    await alone.keyboard.press('Control+.'); await alone.setViewportSize({ width: 430, height: 780 }); await alone.waitForTimeout(200);
+    const shrunk = await alone.evaluate(() => window.__asked.filter(url => url.includes('/grow')));
+    if (shrunk.at(-1) !== 'https://rexdesk.window/grow?w=-360') failed.push(`own window: closing the side panel does not shrink the window back ${shrunk}`);
+    // Asked to grow but it could not: a sheet, never a squeezed chat.
+    await alone.keyboard.press('Control+.'); await alone.waitForTimeout(400);
+    const stuck = await alone.evaluate(() => ({ sheet: document.documentElement.classList.contains('side-sheet'), beside: document.documentElement.classList.contains('side-beside'), chat: document.querySelector('.stage-main').getBoundingClientRect().width }));
+    if (!stuck.sheet || stuck.beside || stuck.chat < 400) failed.push(`own window: a window that could not grow squeezes the chat ${JSON.stringify(stuck)}`);
+    await alone.evaluate(() => { window.__asked.length = 0; }); await alone.keyboard.press('Control+.'); await alone.waitForTimeout(200);
+    if (await alone.evaluate(() => window.__asked.some(url => url.includes('/grow')))) failed.push('own window: closing the side panel shrinks a window that never grew');
+    // No room: it slides over the chat as a sheet with a dimmed edge, which closes it.
+    await alone.evaluate(() => { window.__room = 430; });
+    await alone.keyboard.press('Control+.'); await alone.waitForTimeout(300);
+    if (!await alone.evaluate(() => document.documentElement.classList.contains('side-sheet') && !!document.querySelector('.dt-scrim'))) failed.push('own window: with no room the side panel is not a sheet over a dimmed chat');
+    if (shots) await alone.screenshot({ path: path.join(shots, 'detached-side-sheet.png') });
+    await alone.locator('.dt-scrim').click({ position: { x: 20, y: 400 } }); await alone.waitForTimeout(200);
+    if (!await alone.evaluate(() => document.documentElement.classList.contains('side-off'))) failed.push('own window: the dimmed edge does not close the side panel');
+    // Reading back hides the head, but the top of the window still moves it.
+    await alone.evaluate(() => { const feed = document.querySelector('#feed'); feed.scrollTop = feed.scrollHeight; }); await alone.waitForTimeout(200);
+    await alone.mouse.move(200, 400); await alone.evaluate(() => { const feed = document.querySelector('#feed'); feed.dispatchEvent(new WheelEvent('wheel', { deltaY: -400 })); feed.scrollTop -= 400; }); await alone.waitForTimeout(400);
+    const gone = await alone.evaluate(() => { window.__asked.length = 0; return getComputedStyle(document.querySelector('.float-top')).opacity; });
+    await alone.mouse.move(grow.x + grow.width / 2, grow.y + grow.height / 2); await alone.mouse.down(); await alone.mouse.up();
+    if (gone !== '0' || !await alone.evaluate(() => window.__asked.some(url => url.endsWith('/drag')))) failed.push(`own window: with the head hidden (${gone}) the top does not move the window (${await alone.evaluate(() => JSON.stringify(window.__asked))})`);
     await own.close();
     app.store.put('run', 'dev-chat', { ...app.store.get('run', 'dev-chat'), state: 'completed', activity: undefined });
     const context = await browser.newContext({ ...SIZES.desktop, serviceWorkers: 'block', locale: 'en-US' });
@@ -123,6 +168,18 @@ test('every chat gets the floating head: activity badge, plan bar with the last 
     await page.waitForTimeout(500);
     if (await page.locator('.ch-stop').count()) failed.push('Stop shows while the agent is idle');
     if (await page.locator('.ch-badge').count()) failed.push('the activity badge shows while the agent is idle');
+    const menuRows = async () => { await page.mouse.move(640, 500); await page.waitForTimeout(450); await page.locator('.head-more').hover(); await page.waitForTimeout(350); return page.locator('.ch-item').evaluateAll(list => list.map(item => item.dataset.item)); };
+    let rows = await menuRows();
+    if (!rows.includes('app-on') || !rows.includes('phone') || await page.locator('.ch-app').count()) failed.push(`idle chat: no Continue in Claude app or Open on phone in the menu, or a dot (${rows})`);
+    if (shots) await page.screenshot({ path: path.join(shots, 'desktop-app-off-menu.png') });
+    await page.locator('.ch-item[data-item="phone"]').click(); await page.locator('.dialog').waitFor({ timeout: 2000 }).catch(() => failed.push('Open on phone opens nothing'));
+    if (shots) await page.screenshot({ path: path.join(shots, 'desktop-open-on-phone.png') });
+    await page.locator('.dialog .btn:not(.primary)').click();
+    app.store.put('run', 'dev-chat', { ...app.store.get('run', 'dev-chat'), inApp: { url: 'https://claude.ai/code/demo' } });
+    await page.reload(); await page.locator('a.ch-app').waitFor({ timeout: 15000 }).catch(() => failed.push('a chat open in the Claude app has no dot on its name pill'));
+    rows = await menuRows();
+    if (!rows.includes('app-off') || !rows.includes('app-open') || rows.includes('app-on')) failed.push(`chat in the Claude app: the menu has ${rows}`);
+    if (shots) await page.screenshot({ path: path.join(shots, 'desktop-app-on-menu.png') });
     await context.close();
   } finally {
     await browser.close(); await app.close?.();
@@ -154,6 +211,8 @@ test('a group chat gets the same floating head: member pictures, no Stop while n
       if (device === 'desktop') { await page.locator('.head-more').hover(); await page.waitForTimeout(450); } else { await page.locator('.head-more').tap(); await page.waitForTimeout(250); }
       const items = await page.locator('.ch-item span:not(.ch-check)').allTextContents();
       for (const want of ['Add someone', 'End meeting', 'Away mode', ...(device === 'desktop' ? ['Open in its own window'] : [])]) if (!items.includes(want)) failed.push(`${device}: room menu has no ${want} (${items})`);
+      const covered = await page.locator('.ch-item').evaluateAll(list => list.filter(item => { const box = item.getBoundingClientRect(); return box.width && !item.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)); }).map(item => item.textContent));
+      if (covered.length) failed.push(`${device}: the member strip covers the room menu (${covered})`);
       if (shots) await page.screenshot({ path: path.join(shots, `${device}-room-menu.png`) });
       await context.close();
     }
