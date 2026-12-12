@@ -32,3 +32,15 @@ test('the fix is needed: cancelling on every change throws every answer away whi
   assert.ok(!client.getQueryData(['m']).includes('SENT'), 'with cancelling, the sent message has not landed after a second of changes');
   stop(); client.clear();
 });
+
+test('a query fetching with nothing on screen does not make freshen loop (it froze the page before)', async () => {
+  const client = new QueryClient();
+  let done;
+  void client.prefetchQuery({ queryKey: ['state'], queryFn: () => new Promise(resolve => { done = resolve; }) });
+  let ended = false;
+  void freshen(client, ['state']).then(() => { ended = true; });
+  // A loop runs on promise callbacks only, so it would hold this test here; a timer firing proves it ended.
+  await sleep(50);
+  assert.ok(ended, 'freshen ended while the unwatched fetch still runs');
+  done({}); await sleep(10); client.clear();
+});
