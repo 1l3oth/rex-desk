@@ -1,14 +1,24 @@
 import { Worker } from 'node:worker_threads';
 import { appendFileSync } from 'node:fs';
 
-const shared = new SharedArrayBuffer(16 + 512);
+const shared = new SharedArrayBuffer(16 + 512 + 16 + 8 + 256);
 const beat = new Float64Array(shared, 0, 1), began = new Float64Array(shared, 8, 1), label = new Uint8Array(shared, 16, 512);
+// What the answer check reads: the port, the requests open and connections held, and the oldest open request (since when, what).
+const counts = new Int32Array(shared, 528, 3), oldestAt = new Float64Array(shared, 544, 1), oldest = new Uint8Array(shared, 552, 256);
 let watcher = null, ticker = null, slowLog = '';
 const SLOW_STEP_MS = 500;
 
 export function doing(text) {
   const bytes = Buffer.from(String(text || '').slice(0, 200));
   label.fill(0); label.set(bytes.subarray(0, 511)); began[0] = Date.now();
+}
+
+// The port the server answers on: from then on the watch also asks it /api/boot every few seconds from its own thread,
+// so a server whose main thread is free but that takes no connections (seen 12-12, 0.0.189) says so in the log.
+export function watchAnswers(port) { counts[0] = Number(port) || 0; }
+export function openRequests(open, connections, since = 0, what = '') {
+  counts[1] = open; counts[2] = connections; oldestAt[0] = since;
+  oldest.fill(0); oldest.set(Buffer.from(String(what || '').slice(0, 200)).subarray(0, 255));
 }
 
 export function step(name, run) {
@@ -23,13 +33,15 @@ export async function waitStep(name, run) {
   try { return await run(); } finally { doing(''); }
 }
 
-export function watchStalls({ logFile, threshold = 3000, every = 250 } = {}) {
+export function watchStalls({ logFile, threshold = 3000, every = 250, askEvery = 5000, askWait = 4000 } = {}) {
   if (watcher || !logFile) return;
   beat[0] = Date.now(); slowLog = logFile;
   ticker = setInterval(() => { beat[0] = Date.now(); }, every); ticker.unref();
   watcher = new Worker(`
     const { workerData: { shared, logFile, threshold } } = require('node:worker_threads');
     const { appendFileSync } = require('node:fs');
+    const http = require('node:http');
+    const counts = new Int32Array(shared, 528, 3), oldestAt = new Float64Array(shared, 544, 1), oldest = new Uint8Array(shared, 552, 256);
     const beat = new Float64Array(shared, 0, 1), began = new Float64Array(shared, 8, 1), label = new Uint8Array(shared, 16, 512);
     const what = () => Buffer.from(label).toString('utf8').replace(/\\0+$/, '') || 'nothing marked';
     const write = line => { try { appendFileSync(logFile, \`\${new Date().toISOString()} \${line}\\n\`); } catch {} };
@@ -64,6 +76,22 @@ export function watchStalls({ logFile, threshold = 3000, every = 250 } = {}) {
         write(\`Rex Desk server was stuck for \${((Date.now() - since) / 1000).toFixed(1)}s while: \${named()}\`); since = 0;
       }
     }, 500);
+    // The answer check: only while the main thread is free (a freeze is told above), and said once when it starts and once when it ends.
+    let deaf = 0, misses = 0, asking = false;
+    const open = () => { const at = oldestAt[0], text = Buffer.from(oldest).toString('utf8').replace(/\\0+$/, ''); return \`\${counts[1]} requests open, \${counts[2]} connections\${at && text ? \`, oldest \${text} for \${Math.round((Date.now() - at) / 1000)}s\` : ''}\`; };
+    const ask = () => {
+      if (asking || !counts[0] || Date.now() - beat[0] > threshold) return;
+      asking = true;
+      const done = problem => {
+        asking = false;
+        if (!problem) { if (deaf) write(\`Rex Desk server answers on its port again after \${((Date.now() - deaf) / 1000).toFixed(1)}s\`); deaf = 0; misses = 0; return; }
+        if (++misses === 2 && !deaf) { deaf = Date.now(); write(\`Rex Desk server does not answer on port \${counts[0]} (\${problem}) while its main thread is free; \${open()}\`); }
+      };
+      const request = http.get({ host: '127.0.0.1', port: counts[0], path: '/api/boot', timeout: ${askWait}, agent: false }, response => { response.resume(); response.on('end', () => done('')); response.on('error', error => done(error.code || error.message)); });
+      request.on('timeout', () => request.destroy(Object.assign(new Error('no answer in ${askWait} ms'), { code: 'no answer in ${askWait} ms' })));
+      request.on('error', error => done(error.code || error.message));
+    };
+    setInterval(ask, ${askEvery});
   `, { eval: true, workerData: { shared, logFile, threshold } });
   watcher.unref();
   watcher.on('error', () => { watcher = null; });

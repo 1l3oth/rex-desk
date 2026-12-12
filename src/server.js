@@ -1,4 +1,4 @@
-import { watchStalls, doing } from './stall-watch.js';
+import { watchStalls, watchAnswers, openRequests, doing } from './stall-watch.js';
 import { openDefault } from './open-default.js';
 import { aiProvider } from './codex.js';
 import { agyCommand } from './antigravity.js';
@@ -535,7 +535,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     // This server closes its database and ends, so the installer can replace node.exe (its pre-install step would end it anyway).
     setTimeout(() => void handle.close().finally(() => process.exit(0)), 300);
   }
+  // Every request open now, so a server that stops answering can say what it was holding (stall-watch.js).
+  const inFlight = new Map();
   const handler = async (request, response) => {
+    inFlight.set(request, { response, at: Date.now(), what: `${request.method} ${String(request.url || '').split('?')[0].slice(0, 120)}` });
+    response.once('close', () => inFlight.delete(request));
     doing(`${request.method} ${String(request.url || '').split('?')[0].slice(0, 120)}`);
     const early = (() => { try { const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.localAddress), page = new URL(request.url, 'http://local').pathname; return local && request.method === 'GET' && (page === '/api/boot' || (!page.startsWith('/api/') && page !== '/mcp' && !page.startsWith(BRIDGE_PATH) && !page.startsWith('/artifacts/'))); } catch { return false; } })();
     if (early && new URL(request.url, 'http://local').pathname === '/api/boot') return json(response, 200, { stage: bootStage, ready: !bootStage });
@@ -1583,6 +1587,17 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   } catch (error) { await closeSession(); unlinkSync(lockPath); throw error; }
   address = `http://127.0.0.1:${server.address().port}`;
   listenPort = server.address().port;
+  if (catchUp) {
+    watchAnswers(listenPort);
+    server.on('close', () => console.error(`${new Date().toISOString()} Rex Desk server stopped listening on port ${listenPort}`));
+    const held = setInterval(() => server.getConnections((error, connections) => {
+      // A live page's event stream stays open by design: only requests waiting for an answer count.
+      const waiting = [...inFlight.values()].filter(item => !/event-stream/.test(String(item.response.getHeader('content-type') || '')));
+      let first = null; for (const item of waiting) if (!first || item.at < first.at) first = item;
+      openRequests(waiting.length, error ? -1 : connections, first?.at || 0, first?.what || '');
+    }), 1000);
+    held.unref();
+  }
   // Written once this server owns the port, not by the app before it knows the start worked, so a newer app can tell a leftover server.
   if (process.env.REX_DESK_VERSION && !dataDirectory) { try { writeFileSync(path.join(dataRoot, 'server.version'), process.env.REX_DESK_VERSION); } catch {} }
   remoteOpen = () => {

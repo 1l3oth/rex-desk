@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { watchStalls, stopStallWatch, doing, step, waitStep } from '../src/stall-watch.js';
+import http from 'node:http';
+import { watchStalls, stopStallWatch, doing, step, waitStep, watchAnswers, openRequests } from '../src/stall-watch.js';
 
 test('a stuck server writes to the log how long it was stuck and what it was doing', async () => {
   const logFile = path.join(mkdtempSync(path.join(os.tmpdir(), 'rex-desk-stall-')), 'server-error.log');
@@ -49,4 +50,27 @@ test('an unmarked freeze writes the stack of the code that holds the server, so 
     assert.match(log, /while: nothing marked/);
     assert.match(log, /Rex Desk server stuck in: readEveryFileOnStart test\/stall-watch\.test\.js:\d+/, log);
   } finally { stopStallWatch(); }
+});
+
+test('a server whose main thread is free but that stops answering on its port says so, with what it holds, and when it answers again', async () => {
+  const logFile = path.join(mkdtempSync(path.join(os.tmpdir(), 'rex-desk-stall-')), 'server-error.log');
+  let deaf = false;
+  const server = http.createServer((request, response) => { if (!deaf) response.end('{}'); });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const read = () => existsSync(logFile) ? readFileSync(logFile, 'utf8') : '';
+  const until = async pattern => { for (let i = 0; i < 100 && !pattern.test(read()); i++) await new Promise(resolve => setTimeout(resolve, 100)); };
+  watchStalls({ logFile, threshold: 400, every: 50, askEvery: 150, askWait: 300 });
+  try {
+    watchAnswers(server.address().port);
+    await new Promise(resolve => setTimeout(resolve, 800));
+    assert.equal(read(), '', 'a server that answers writes nothing');
+    deaf = true; openRequests(3, 120, Date.now() - 5000, 'POST /mcp');
+    await until(/does not answer/);
+    assert.match(read(), new RegExp(`does not answer on port ${server.address().port} \\(no answer in 300 ms\\) while its main thread is free; 3 requests open, 120 connections, oldest POST /mcp for [5-9]s`));
+    assert.doesNotMatch(read(), /was stuck/, 'the main thread was free all along');
+    deaf = false;
+    await until(/answers on its port again/);
+    assert.match(read(), /Rex Desk server answers on its port again after \d+\.\ds/);
+    assert.equal(read().match(/does not answer/g).length, 1, 'said once, not every check');
+  } finally { stopStallWatch(); watchAnswers(0); server.closeAllConnections(); server.close(); }
 });
