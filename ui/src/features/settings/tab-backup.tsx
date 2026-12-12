@@ -17,7 +17,7 @@ const CLOUD_WHY = (): [React.ReactNode, string, string][] => [
 const BACKUP_PARTS = (): [string, string, string][] => [
   ['chats', t('Chat history'), t('Every message with your agents. Off: your other computers start these chats empty.')],
   ['rooms', t('Group chat messages'), t('Off: group chat messages stay on this computer, and your other computers do not see them.')],
-  ['tasks', t('Tasks'), t('Rex Desk tasks and the Flow and Morningmate issues you synced.')],
+  ['tasks', t('Tasks'), t('Rex Desk tasks and the tracker issues you synced.')],
   ['files', t('Pictures and files'), t('Screenshots, recordings and files in your chats. Usually the biggest part of a backup.')],
 ];
 const day = (value: string | number) => new Date(value).toLocaleDateString(document.documentElement.lang || 'en', { day: 'numeric', month: 'short', year: 'numeric' });

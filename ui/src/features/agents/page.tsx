@@ -87,7 +87,7 @@ function Schedules({ agent, snap }: { agent: any; snap: any }) {
           <button type="button" className="icon-btn agp-x" title={t('Delete')} aria-label={t('Delete')} onClick={() => void run(async () => { await api(`/schedules/${item.id}`, { method: 'DELETE' }); toast(t('Deleted.')); await refresh(); })}>{BIN}</button>
         </Row>
       ))}
-      <Block><form className="agp-form" onSubmit={add}><textarea className="agp-text" name="text" rows={2} maxLength={4000} required aria-label={t('Message')} placeholder={t('For example: check new Orbit tasks and start the most urgent one.')} />
+      <Block><form className="agp-form" onSubmit={add}><textarea className="agp-text" name="text" rows={2} maxLength={4000} required aria-label={t('Message')} placeholder={t('For example: check new tasks and tell me what needs me.')} />
         <div className="agp-formrow"><input type="time" name="time" defaultValue="09:00" required aria-label={t('Time')} /><select name="repeat" aria-label={t('How often')} defaultValue="weekdays"><option value="once">{t('Once')}</option><option value="daily">{t('Every day')}</option><option value="weekdays">{t('Weekdays')}</option><option value="weekly">{t('Every week')}</option></select><span className="agp-grow" /><button className="btn small primary">{t('Add')}</button></div></form></Block>
     </Group>
   );
