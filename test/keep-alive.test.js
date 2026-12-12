@@ -14,7 +14,7 @@ const twoCalls = (port, gap) => new Promise((resolve) => {
   socket.on('connect', () => { ask(); setTimeout(() => { if (!closed) ask(); setTimeout(() => { socket.destroy(); resolve({ answers: (data.match(/HTTP\/1\.1 200/g) || []).length, closed }); }, 300); }, gap); });
 });
 
-test('an idle tool connection is kept open past 5 s, so the next call is not reset (ECONNRESET 1 in 6)', async () => {
+test('an idle tool connection is kept open past 5 s, so the next call can reuse it', async () => {
   const handler = (q, s) => { q.resume(); q.on('end', () => s.end('ok')); };
   const plain = http.createServer(handler), held = holdIdleConnections(http.createServer(handler));
   for (const s of [plain, held]) await new Promise(r => s.listen(0, '127.0.0.1', r));

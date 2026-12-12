@@ -1,5 +1,7 @@
 import { watchStalls, watchAnswers, openRequests, doing } from './stall-watch.js';
 import { holdIdleConnections } from './keep-alive.js';
+import { cutLog } from './cut-log.js';
+import { exitLog } from './exit-log.js';
 import { openDefault } from './open-default.js';
 import { aiProvider } from './codex.js';
 import { agyCommand } from './antigravity.js';
@@ -538,9 +540,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   }
   // Every request open now, so a server that stops answering can say what it was holding (stall-watch.js).
   const inFlight = new Map();
+  let cuts = null;
   const handler = async (request, response) => {
     inFlight.set(request, { response, at: Date.now(), what: `${request.method} ${String(request.url || '').split('?')[0].slice(0, 120)}` });
-    response.once('close', () => inFlight.delete(request));
+    response.once('close', () => { const item = inFlight.get(request); inFlight.delete(request); if (cuts && item) cuts.closed(request, response, item.what, item.at); });
     doing(`${request.method} ${String(request.url || '').split('?')[0].slice(0, 120)}`);
     const early = (() => { try { const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.localAddress), page = new URL(request.url, 'http://local').pathname; return local && request.method === 'GET' && (page === '/api/boot' || (!page.startsWith('/api/') && page !== '/mcp' && !page.startsWith(BRIDGE_PATH) && !page.startsWith('/artifacts/'))); } catch { return false; } })();
     if (early && new URL(request.url, 'http://local').pathname === '/api/boot') return json(response, 200, { stage: bootStage, ready: !bootStage });
@@ -1590,6 +1593,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   listenPort = server.address().port;
   if (catchUp) {
     watchAnswers(listenPort);
+    cuts = cutLog();
+    server.on('clientError', (error, socket) => cuts.clientError(error, socket));
     server.on('close', () => console.error(`${new Date().toISOString()} Rex Desk server stopped listening on port ${listenPort}`));
     // An error on the listening port after start (an accept that failed) was not heard before, so a port that stops taking connections said nothing.
     server.on('error', error => console.error(`${new Date().toISOString()} Rex Desk server port ${listenPort} error: ${error.code || ''} ${error.message}`));
@@ -1669,6 +1674,7 @@ async function startReplacement(port) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   // A failing background job is logged, not fatal: Node would otherwise end the whole server and every agent's chat.
   process.on('unhandledRejection', error => console.error(`Unhandled: ${error?.stack || error}`));
+  const life = exitLog({ file: path.join(process.env.REX_DATA_DIR || path.join(root, '.local'), 'server-alive.json'), version: process.env.REX_DESK_VERSION || '' });
   const app = await createApp({ catchUp: true });
   console.log(`Rex Desk: ${app.address}\nMCP: ${app.address}/mcp\n${app.store ? `Keys and history stay in ${app.store.directory}` : 'Locked: sign in from the dashboard.'}`);
   if (new URL(app.address).port === '4317') {
@@ -1676,7 +1682,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     void repairAutostart(root).catch(() => {});
   }
   let closing = false;
-  const shutdown = async () => { if (closing) return; closing = true; await app.close(); process.exit(0); };
+  const shutdown = async () => { if (closing) return; closing = true; life.because('asked to stop'); await app.close(); process.exit(0); };
   process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);
   // Auto update: when HEAD moves and no agent works, a fresh server takes over; fast-forward only on a clean branch tracking a remote with no local commits.
   const run = (command, args) => { try { return execFileSync(command, args, { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 120000, stdio: ['ignore', 'pipe', 'ignore'], shell: command === 'npm' }).trim(); } catch { return null; } };
@@ -1694,7 +1700,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   if (startedCode) { const pullTimer = setInterval(pullNewCode, 600000); pullTimer.unref(); setTimeout(pullNewCode, 60000).unref(); }
   setInterval(() => {
     if (closing || !app.restartWanted) return;
-    closing = true;
+    closing = true; life.because('restarting for new code');
     void startReplacement(Number(new URL(app.address).port)).then(() => Promise.race([app.close().catch(() => {}), new Promise(resolve => setTimeout(resolve, 10000))]).finally(() => process.exit(0)), () => { closing = false; });
   }, 1000).unref();
   if (startedCode) setInterval(() => {
