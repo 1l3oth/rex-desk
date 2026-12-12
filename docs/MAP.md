@@ -75,6 +75,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/processes.js`: running programs, git helpers, making worktrees, free ports
 - `src/headless.js`: starts programs with no console window on Windows
 - `src/stall-watch.js`: logs what the server was doing when it froze
+- `src/keep-alive.js`: keeps idle local connections open so agent tool calls are not reset
 - `src/app-guard.js`: stops agents from harming Rex Desk itself
 
 ### AIs and runners
