@@ -1,0 +1,101 @@
+// One-time database tidy before a desk opens (L701). Databases made before auto_vacuum=INCREMENTAL never give space back:
+// one customer file was 2.1 GB with 700 MB empty, on a hard disk, and every start read through it for up to 2 minutes.
+// This copies the live data into a fresh compact file (VACUUM INTO, the old file is untouched until the swap), switches it to
+// incremental so storage.js can give space back from then on, and builds the indexes that keep the minute checks from reading
+// every message. It runs in a worker thread, so the server keeps answering /api/boot with progress while it works.
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { existsSync, renameSync, rmSync, statSync, statfsSync } from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+const MB = 1024 * 1024;
+// Built once here on an existing database (each is a full read of the events), at once by store.js on a new one.
+export const TIDY_INDEXES = `CREATE INDEX IF NOT EXISTS event_unsent_kind ON events(run_id, sequence, uid, kind, created_at) WHERE visible=1 AND pushed IS NULL;
+  CREATE INDEX IF NOT EXISTS event_hidden ON events(created_at, kind) WHERE visible=0;`;
+
+// What a database needs, read from its header and schema only (no table reads).
+export function tidyPlan(db, file) {
+  const number = sql => Number(Object.values(db.prepare(sql).get() || {})[0] || 0);
+  const pageSize = number('PRAGMA page_size'), pages = number('PRAGMA page_count'), free = number('PRAGMA freelist_count');
+  const autoVacuum = number('PRAGMA auto_vacuum');
+  const names = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='index'").all().map(row => row.name));
+  const used = (pages - free) * pageSize;
+  let room = Infinity; try { const disk = statfsSync(path.dirname(file)); room = Number(disk.bavail) * Number(disk.bsize); } catch {}
+  return { pageSize, pages, free, autoVacuum, used, room, compact: autoVacuum !== 2 && pages > 0, roomForCopy: room > used * 1.2 + 64 * MB,
+    indexes: ['event_unsent_kind', 'event_hidden'].filter(name => !names.has(name)) };
+}
+
+function work({ file }) {
+  return Promise.resolve().then(() => {
+    const say = message => parentPort.postMessage(message);
+    const open = () => { const db = new DatabaseSync(file); db.exec('PRAGMA busy_timeout=5000; PRAGMA temp_store=FILE;'); return db; };
+    let db = open();
+    const hasEvents = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='events'").get();
+    if (!hasEvents) { db.close(); return say({ done: true, skipped: 'new database' }); }
+    const plan = tidyPlan(db, file), before = statSync(file).size;
+    say({ plan });
+    if (plan.compact && plan.roomForCopy) {
+      const next = `${file}.tidy`;
+      rmSync(next, { force: true });
+      say({ stage: 'compact', total: plan.used });
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      db.exec('PRAGMA auto_vacuum=INCREMENTAL');
+      db.prepare('VACUUM INTO ?').run(next);
+      db.close();
+      const check = new DatabaseSync(next);
+      const mode = Number(check.prepare('PRAGMA auto_vacuum').get().auto_vacuum);
+      if (mode !== 2) { check.exec('PRAGMA auto_vacuum=INCREMENTAL; VACUUM'); }
+      check.close();
+      for (const extra of ['-wal', '-shm']) rmSync(file + extra, { force: true });
+      renameSync(next, file);
+      db = open();
+    } else if (plan.compact) say({ warn: `Not enough free disk space to make the database smaller (needs ${Math.round(plan.used / MB)} MB).` });
+    if (plan.indexes.length) { say({ stage: 'indexes' }); db.exec(TIDY_INDEXES); }
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    db.close();
+    say({ done: true, before, after: statSync(file).size, compacted: plan.compact && plan.roomForCopy, indexes: plan.indexes });
+  });
+}
+
+if (!isMainThread && workerData?.tidy) work(workerData).catch(error => parentPort.postMessage({ error: error.message }));
+
+// Runs the tidy for a database file. stage(text) gets plain progress lines for the boot page; log(text) a summary line.
+export function tidyDatabase(file, { stage = () => {}, log = () => {} } = {}) {
+  if (!existsSync(file)) return Promise.resolve({ skipped: 'no database yet' });
+  // Header and schema reads only, a few milliseconds: a desk that needs nothing never starts the worker.
+  try {
+    const db = new DatabaseSync(file), plan = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='events'").get() ? tidyPlan(db, file) : null; db.close();
+    if (!plan || ((!plan.compact || !plan.roomForCopy) && !plan.indexes.length)) {
+      if (plan?.compact) log(`Not enough free disk space to make the database smaller (needs ${Math.round(plan.used / MB)} MB).`);
+      return Promise.resolve({ skipped: 'nothing to do', plan });
+    }
+  } catch (error) { return Promise.resolve({ skipped: error.message }); }
+  const started = Date.now();
+  return new Promise(resolve => {
+    let total = 0, timer = null, result = {};
+    const worker = new Worker(new URL(import.meta.url), { workerData: { tidy: true, file } });
+    const progress = () => {
+      let made = 0; try { made = statSync(`${file}.tidy`).size; } catch {}
+      const share = total ? Math.min(99, Math.round(made / total * 100)) : 0;
+      stage(`Making your database smaller and faster, once after this update: ${share}%`);
+    };
+    worker.on('message', message => {
+      if (message.plan) result.plan = message.plan;
+      if (message.stage === 'compact') { total = message.total; progress(); timer = setInterval(progress, 1000); timer.unref?.(); }
+      if (message.stage === 'indexes') { clearInterval(timer); stage('Making your database faster, once after this update'); }
+      if (message.warn) log(message.warn);
+      if (message.error) result.error = message.error;
+      if (message.done) result = { ...result, ...message };
+    });
+    const finish = () => {
+      clearInterval(timer);
+      const seconds = ((Date.now() - started) / 1000).toFixed(1);
+      if (result.error) log(`Database tidy failed after ${seconds} s, the database was left as it was: ${result.error}`);
+      else if (result.compacted || result.indexes?.length) log(`Database tidy took ${seconds} s: ${Math.round((result.before || 0) / MB)} MB to ${Math.round((result.after || 0) / MB)} MB${result.indexes?.length ? `, built ${result.indexes.join(', ')}` : ''}.`);
+      rmSync(`${file}.tidy`, { force: true });
+      resolve({ ...result, seconds: Number(seconds) });
+    };
+    worker.once('error', error => { result.error = error.message; });
+    worker.once('exit', finish);
+  });
+}

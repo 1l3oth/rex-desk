@@ -20,7 +20,7 @@ const LOOK_MS = FALLBACK_MS;
 const older = (left, right) => !left ? right || '' : !right ? left : left < right ? left : right;
 const justBelow = version => Math.max(0, (parseInt(String(version).split('.')[0], 36) || 0) - 1).toString(36).padStart(9, '0');
 const statusKey = agents => JSON.stringify(Object.entries(agents || {}).sort(([left], [right]) => left.localeCompare(right)).map(([id, item]) => [id, item?.state || '', item?.label || '', item?.runId || '', item?.taskId || '']));
-const STEP_MS = 30000, ONLINE_MS = 15000, CLOUD_MS = 90000, PAGE = 400, QUEUE_DAYS = 7, COPY_EVENTS = 400, COPY_KEEP = 160, COPY_TEXT = 6000, COPY_TOOL = 1500, REPEAT_MS = 10 * 60000, PICTURE_BYTES = 2 * 1024 * 1024, CARRY_BYTES = 8 * 1024 * 1024;
+const SWEEP_WAIT_MS = 90000, STEP_MS = 30000, ONLINE_MS = 15000, CLOUD_MS = 90000, PAGE = 400, QUEUE_DAYS = 7, COPY_EVENTS = 400, COPY_KEEP = 160, COPY_TEXT = 6000, COPY_TOOL = 1500, REPEAT_MS = 10 * 60000, PICTURE_BYTES = 2 * 1024 * 1024, CARRY_BYTES = 8 * 1024 * 1024;
 const isPageArtifact = item => Boolean(item.page) || /\.html?$/i.test(item.file);
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 const legacyFileId = file => createHash('sha1').update(path.resolve(String(file)).toLowerCase()).digest('hex');
@@ -393,8 +393,14 @@ export class Peers {
     const agent = this.store.get('specialist', run.specialistId);
     return Boolean(agent) && agent.kind !== 'main' && !this.isRemote(agent);
   }
+  // A small per-computer mark (copymark) says what was last copied, so a restart does not re-read and rewrite every chat
+  // and every picture: on a big database on a hard disk that sweep blocked the server for minutes after each update (L701).
   copyChat(runId, artifacts = null) {
     const run = this.store.get('run', runId); if (!this.copies(run)) return;
+    const top = Number(this.store.db.prepare('SELECT max(sequence) AS top FROM events WHERE run_id=?').get(runId)?.top || 0);
+    const pending = this.store.listBy('interaction', 'runId', runId).filter(item => item.state === 'pending').map(item => item.id).join(',');
+    const key = `${top}|${run.updatedAt || run.createdAt || ''}|${run.state || ''}|${pending}`, mark = this.store.get('copymark', runId);
+    if (artifacts && mark?.key === key) return;
     const trim = (value, max) => typeof value === 'string' && value.length > max ? `${value.slice(0, max)}…` : value;
     const events = [];
     for (const event of this.store.events(runId, { visible: true, limit: COPY_EVENTS })) {
@@ -407,9 +413,11 @@ export class Peers {
     const slim = Object.fromEntries(Object.entries(this.desk.withActivity?.(run) || run).filter(([key, value]) => !['queued', 'mirror', 'prompt'].includes(key) && JSON.stringify(value ?? '').length < 4000));
     const asks = this.store.listBy('interaction', 'runId', runId).filter(item => item.state === 'pending')
       .map(item => Object.fromEntries(Object.entries(item).filter(([, value]) => JSON.stringify(value ?? '').length < 20000)));
-    const body = JSON.stringify({ slim, events, asks });
-    if ((this.copied ||= new Map()).get(runId) !== body) { this.copied.set(runId, body); this.store.put('chatcopy', runId, { id: runId, agentId: run.specialistId, run: slim, events, asks, at: now() }); }
-    this.sharePictures(events, run.specialistId); this.shareEvidence(runId, run.specialistId, artifacts);
+    const body = JSON.stringify({ slim, events, asks }), hash = createHash('sha256').update(body).digest('base64url');
+    if ((this.copied ||= new Map()).get(runId) !== hash && mark?.hash !== hash) this.store.put('chatcopy', runId, { id: runId, agentId: run.specialistId, run: slim, events, asks, at: now() });
+    this.copied.set(runId, hash);
+    this.sharePictures(events, run.specialistId); const files = this.shareEvidence(runId, run.specialistId, artifacts, mark?.files || {});
+    if (mark?.key !== key || mark?.hash !== hash || JSON.stringify(mark?.files || {}) !== JSON.stringify(files)) this.store.put('copymark', runId, { id: runId, key, hash, files });
   }
   sharePictures(events, agentId = '') {
     const uploads = path.resolve(this.store.media('uploads')).toLowerCase();
@@ -479,14 +487,19 @@ export class Peers {
       return saved ? `- ${saved}` : `- ${file.split(/[\\/]/).pop()} (this file came from the other computer but could not be saved on this one: ${failed.error || 'unknown error'})`;
     });
   }
-  shareEvidence(runId, agentId = '', artifacts = null) {
+  // known: the sizes already copied (from the copymark), so the stored picture is not read back only to learn its size.
+  shareEvidence(runId, agentId = '', artifacts = null, known = {}) {
+    const files = {}, folder = this.store.media('artifacts');
     for (const artifact of (artifacts || this.store.listBy('artifact', 'runId', runId)).filter(item => PICTURE.test(item.file) || isPageArtifact(item))) {
-      const file = path.join(this.store.media('artifacts'), runId, path.basename(artifact.file));
+      const file = path.join(folder, runId, path.basename(artifact.file));
       if (!existsSync(file)) continue;
       const id = evidenceId(runId, artifact.file), size = statSync(file).size;
-      if (size > PICTURE_BYTES || this.store.field('chatfile', id, 'size') === size) continue;
+      if (size > PICTURE_BYTES) continue;
+      files[id] = size;
+      if (known[id] === size || (known[id] === undefined && this.store.field('chatfile', id, 'size') === size)) continue;
       this.store.put('chatfile', id, { id, path: `evidence:${runId}/${artifact.file}`, name: path.basename(artifact.file), size, data: readFileSync(file).toString('base64'), agentId, at: now() });
     }
+    return files;
   }
   restoreEvidence(runId, file) {
     const item = this.store.get('chatfile', evidenceId(runId, file)); if (!item?.data) return false;
@@ -515,7 +528,9 @@ export class Peers {
     if (!runs.length) return;
     const byRun = new Map();
     for (const artifact of this.store.list('artifact')) { if (!byRun.has(artifact.runId)) byRun.set(artifact.runId, []); byRun.get(artifact.runId).push(artifact); }
+    // The sweep waits until the desk has opened and settled: right after an update it read every chat at the moment people wait for the app (L701).
     this.sharing = (async () => {
+      await new Promise(resolve => { const timer = setTimeout(resolve, SWEEP_WAIT_MS); timer.unref?.(); });
       for (const runId of runs) {
         await new Promise(resolve => setTimeout(resolve, 50));
         if (this.stopped) return;

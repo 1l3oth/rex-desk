@@ -3,14 +3,17 @@ import { now } from './store.js';
 export class ChatSplits {
   constructor(desk) { this.desk = desk; this.store = desk.store; }
   get self() { return this.desk.peers.self.id; }
+  // Checked every minute: the event_unsent_kind index holds kind and time, so this never reads message text (on a big
+  // database that read took up to 17 s each minute). side() reads the text of the last message only.
   ownUnshared(agent) {
-    return this.store.db.prepare("SELECT sequence, kind, value, created_at FROM events INDEXED BY event_unsent WHERE run_id=? AND pushed IS NULL AND visible=1 AND uid LIKE ? || '.%' ORDER BY sequence")
+    const index = this.store.hasIndex?.('event_unsent_kind') ? 'INDEXED BY event_unsent_kind' : '';
+    return this.store.db.prepare(`SELECT sequence, kind, created_at FROM events ${index} WHERE run_id=? AND pushed IS NULL AND visible=1 AND uid LIKE ? || '.%' ORDER BY sequence`)
       .all(agent.runId, this.self);
   }
   side(rows, node) {
     const said = rows.filter(row => ['human-message', 'agent-text'].includes(row.kind));
-    const last = said.at(-1);
-    let text = ''; try { text = String(JSON.parse(last?.value || '{}').text || '').replace(/\s+/g, ' ').slice(0, 160); } catch { text = ''; }
+    const last = said.at(-1), value = last && last.value === undefined ? this.store.db.prepare('SELECT value FROM events WHERE sequence=?').get(last.sequence)?.value : last?.value;
+    let text = ''; try { text = String(JSON.parse(value || '{}').text || '').replace(/\s+/g, ' ').slice(0, 160); } catch { text = ''; }
     return { node, name: this.desk.peers.deviceName(node), messages: said.length, lastAt: last?.created_at || '', lastText: text };
   }
   detect() {

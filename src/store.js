@@ -1,3 +1,4 @@
+import { TIDY_INDEXES } from './db-tidy.js';
 import { aiProvider } from './codex.js';
 import { connector, defaultBase, currentBase } from './connectors.js';
 import { DatabaseSync } from 'node:sqlite';
@@ -122,6 +123,7 @@ export class Store extends EventEmitter {
     this.db.prepare("UPDATE events SET uid = ? || '.' || sequence WHERE uid IS NULL").run(this.nodeId);
     this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS event_uid ON events(uid)');
     this.db.exec('CREATE INDEX IF NOT EXISTS event_unsent ON events(run_id, sequence, uid) WHERE visible=1 AND pushed IS NULL');
+    if (this.fresh) this.db.exec(TIDY_INDEXES);
     if (!this.get('meta', 'changes-backfilled')) {
       this.transaction(() => {
         for (const kind of SHARED) for (const row of this.db.prepare('SELECT id, value FROM records WHERE kind=?').all(kind)) {
@@ -170,6 +172,8 @@ export class Store extends EventEmitter {
   cacheDrop(kind, key) { this.lists?.get(kind)?.rows.delete(key); }
   clearListCache() { this.lists?.clear(); }
   listBy(kind, field, value) { return this.db.prepare(`SELECT value FROM records WHERE kind=? AND json_extract(value, '$.' || ?)=?`).all(kind, field, value).map(row => JSON.parse(row.value)); }
+  // Indexes db-tidy.js builds once in the background on an existing database; code uses them only when they are there.
+  hasIndex(name) { this.indexes ??= new Set(this.db.prepare("SELECT name FROM sqlite_master WHERE type='index'").all().map(row => row.name)); return this.indexes.has(name); }
   field(kind, key, field) { return this.db.prepare(`SELECT json_extract(value, '$.' || ?) AS field FROM records WHERE kind=? AND id=?`).get(field, kind, key)?.field; }
   transaction(callback) {
     if (this.inTransaction) return callback();
@@ -227,7 +231,7 @@ export class Store extends EventEmitter {
   backupOff(part) { return this.get('backup', 'parts')?.[part] === false; }
   isPrivate(kind, value) {
     if (!value) return false;
-    if (kind === 'mcpauth') return true;
+    if (kind === 'mcpauth' || kind === 'copymark') return true;
     if (BACKUP_PART[kind] && this.backupOff(BACKUP_PART[kind])) return true;
     if (kind === 'run') return this.privateAgent(value.specialistId) || this.privateAgent(value.roomAgent);
     if (kind === 'chatcopy' || kind === 'peercmd' || kind === 'chatfile') return this.privateAgent(value.agentId);

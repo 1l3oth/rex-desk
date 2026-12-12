@@ -550,3 +550,24 @@ test('a sync that carries a note removal and the notes file together keeps the r
   assert.equal(after, before.replace(gone, '').replace(answers, answers + added), 'only the removed line went and the new note joined its section');
   assert.match(after, /Some text under the heading the person wrote\.\r\n/); assert.doesNotMatch(after, /Plain words/);
 });
+
+test('a restart does not rewrite chat copies that did not change: the copymark skips them (L701)', async () => {
+  const { a } = computers();
+  const dara = a.desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
+  await a.desk.specialistTurn(dara.id, { prompt: 'Introduce yourself.' });
+  const runId = a.desk.store.get('specialist', dara.id).runId;
+  await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
+  a.desk.peers.copyChat(runId, []);
+  assert.ok(a.desk.store.get('chatcopy', runId), 'the first sweep copies the chat');
+  assert.ok(a.desk.store.get('copymark', runId)?.key, 'and marks what it copied');
+  assert.equal(a.desk.store.isPrivate('copymark', a.desk.store.get('copymark', runId)), true, 'the mark stays on this computer');
+  a.desk.peers.copied = new Map();
+  const writes = [], put = a.desk.store.put.bind(a.desk.store);
+  a.desk.store.put = (kind, ...rest) => { writes.push(kind); return put(kind, ...rest); };
+  a.desk.peers.copyChat(runId, []);
+  assert.deepEqual(writes, [], 'the sweep after a restart writes nothing for an unchanged chat');
+  a.desk.store.event(runId, 'human-message', { text: 'One more thing.' }, true);
+  a.desk.peers.copyChat(runId, []);
+  assert.ok(writes.includes('chatcopy'), 'a new message is copied');
+  assert.ok(a.desk.peers.chatCopy?.(runId) || a.desk.store.get('chatcopy', runId).events.some(event => /One more thing/.test(event.text || '')));
+});

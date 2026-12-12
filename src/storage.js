@@ -190,7 +190,7 @@ export class Storage {
   // One small batch per tick, so the desk never stalls: it keeps going each tick while there is a backlog, then every 6 hours.
   trimHidden(now = Date.now(), { batch = 1000 } = {}) {
     const db = this.store.db, cloud = this.store.cloud, raw = new Date(now - RAW_DAYS * scan.DAY).toISOString(), hidden = new Date(now - 30 * scan.DAY).toISOString();
-    const removed = Number(db.prepare(`DELETE FROM events WHERE sequence IN (SELECT sequence FROM events WHERE visible = 0 AND ((kind = 'agent-operation' AND created_at < ?) OR created_at < ?) LIMIT ${batch})`).run(raw, hidden).changes) || 0;
+    const removed = Number(db.prepare(`DELETE FROM events WHERE sequence IN (SELECT sequence FROM events ${this.store.hasIndex?.('event_hidden') ? 'INDEXED BY event_hidden' : ''} WHERE visible = 0 AND ((kind = 'agent-operation' AND created_at < ?) OR created_at < ?) LIMIT ${batch})`).run(raw, hidden).changes) || 0;
     if (removed && cloud?.enabled) {
       cloud.enqueue("DELETE FROM rex_events WHERE workspace=? AND visible=0 AND ((kind='agent-operation' AND created_at < ?) OR created_at < ?)", [cloud.workspace, raw, hidden]);
       cloud.schedule?.();

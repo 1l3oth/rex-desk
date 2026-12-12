@@ -1,3 +1,4 @@
+import { tidyDatabase } from './db-tidy.js';
 import { watchStalls, watchAnswers, openRequests, doing } from './stall-watch.js';
 import { holdIdleConnections } from './keep-alive.js';
 import { cutLog } from './cut-log.js';
@@ -270,14 +271,26 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   // opened the session, and nothing was logged because the watch began after that.
   if (catchUp) watchStalls({ logFile: path.join(dataRoot, 'server-error.log') });
   async function openSession(entry, vaultKey, { staySignedIn = false, remembered = false } = {}) {
+    // Each step is timed and written to the log, so a slow start says where its time went (L701).
+    const timing = [], began = Date.now(); let lap = began;
+    const mark = name => { const at = Date.now(); timing.push(`${name} ${((at - lap) / 1000).toFixed(1)} s`); lap = at; };
+    const folder = accounts ? accounts.directory(entry) : dataRoot;
+    doing('open session: database tidy');
+    await tidyDatabase(path.join(folder, 'desk.sqlite'), { stage: text => { if (bootStage) bootStage = text; }, log: line => console.error(`${new Date().toISOString()} ${line}`) });
+    mark('tidy');
     if (bootStage) bootStage = 'Opening your chats and agents';
     doing('open session: database');
-    const store = accounts ? new Store(accounts.directory(entry), { key: vaultKey, auth: { name: entry.email, kdf: entry.kdf, sealedKey: entry.sealedKey }, cloud }) : new Store(dataRoot, { cloud });
+    const store = accounts ? new Store(folder, { key: vaultKey, auth: { name: entry.email, kdf: entry.kdf, sealedKey: entry.sealedKey }, cloud }) : new Store(dataRoot, { cloud });
+    mark('database');
     doing('open session: agents and runs');
     const desk = new Desk(store, { root, runnerFactory, tailscale, fetcher, agentCommand, typesafeFetcher, namingFetcher, imageFetcher, ownRuntime: installedServer(root, dataDirectory), diskWatch: installedServer(root, dataDirectory) });
+    mark('agents');
     doing('open session: start');
     if (address) startDesk(desk, store);
+    mark('start');
     doing('');
+    const took = (Date.now() - began) / 1000, line = `${new Date().toISOString()} Opened the desk in ${took.toFixed(1)} s (${timing.join(', ')})`;
+    if (took >= 5) console.error(line); else if (catchUp) console.log(line);
     desk.computer = computer;
     if (catchUp) {
       watchStalls({ logFile: path.join(dataRoot, 'server-error.log') });
