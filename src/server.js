@@ -1,4 +1,5 @@
 import { watchStalls, watchAnswers, openRequests, doing } from './stall-watch.js';
+import { holdIdleConnections } from './keep-alive.js';
 import { openDefault } from './open-default.js';
 import { aiProvider } from './codex.js';
 import { agyCommand } from './antigravity.js';
@@ -1571,7 +1572,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   };
   // The window key file exists before the server answers, so the desktop app can read it as soon as it sees the server up.
   windowKey();
-  const server = http.createServer(handler);
+  const server = holdIdleConnections(http.createServer(handler));
   // The old server can hold the port a few seconds after it let go of the data folder (EADDRINUSE ended the new one), so a busy port is retried every 0.5 s for a minute.
   const listen = () => new Promise((resolve, reject) => { const fail = error => { server.off('listening', done); reject(error); }, done = () => { server.off('error', fail); resolve(); }; server.once('error', fail); server.once('listening', done); server.listen(port, '127.0.0.1'); });
   try {
@@ -1604,7 +1605,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     const desk = session?.desk, wanted = desk?.peers.settings().remote ? tailscaleAddresses() : [], key = wanted.join(',');
     if (key === remoteAt) return; remoteAt = key;
     for (const item of remoteServers.splice(0)) item.close();
-    for (const host of wanted) { const item = http.createServer(handler); item.on('error', error => session?.store.event('', 'remote-listen-error', { message: error.message })); item.listen(listenPort, host); remoteServers.push(item); }
+    for (const host of wanted) { const item = holdIdleConnections(http.createServer(handler)); item.on('error', error => session?.store.event('', 'remote-listen-error', { message: error.message })); item.listen(listenPort, host); remoteServers.push(item); }
   };
   void opening.then(() => { if (session) startDesk(session.desk, session.store); });
   let lastSync = Date.now(), ticks = 0;
