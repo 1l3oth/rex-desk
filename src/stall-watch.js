@@ -33,12 +33,12 @@ export async function waitStep(name, run) {
   try { return await run(); } finally { doing(''); }
 }
 
-export function watchStalls({ logFile, threshold = 3000, every = 250, askEvery = 5000, askWait = 4000 } = {}) {
+export function watchStalls({ logFile, threshold = 3000, every = 250, askEvery = 5000, askWait = 4000, pauseOnce = 0 } = {}) {
   if (watcher || !logFile) return;
   beat[0] = Date.now(); slowLog = logFile;
   ticker = setInterval(() => { beat[0] = Date.now(); }, every); ticker.unref();
   watcher = new Worker(`
-    const { workerData: { shared, logFile, threshold } } = require('node:worker_threads');
+    const { workerData: { shared, logFile, threshold, pauseOnce } } = require('node:worker_threads');
     const { appendFileSync } = require('node:fs');
     const http = require('node:http');
     const counts = new Int32Array(shared, 528, 3), oldestAt = new Float64Array(shared, 544, 1), oldest = new Uint8Array(shared, 552, 256);
@@ -64,8 +64,13 @@ export function watchStalls({ logFile, threshold = 3000, every = 250, askEvery =
       });
       session.post('Debugger.enable', () => session.post('Debugger.pause'));
     };
-    let since = 0, cause = '', told = 0, stepAt = 0;
+    let since = 0, cause = '', told = 0, stepAt = 0, ticked = Date.now();
+    // This watch runs on its own thread, so when it wakes late too, the whole process was held (the computer too busy, memory
+    // paged out to a slow disk), not the server's own code: said as that, and not counted as a stuck main thread.
+    if (pauseOnce) setTimeout(() => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pauseOnce), 50);
     setInterval(() => {
+      const gap = Date.now() - ticked; ticked = Date.now();
+      if (gap - 500 > threshold) { write(\`Rex Desk server process was paused for \${(gap / 1000).toFixed(1)}s (its watch thread too): the computer held the whole process, not a step of its own\`); return; }
       const late = Date.now() - beat[0];
       if (late > threshold) {
         if (!since) { since = beat[0]; cause = what(); stepAt = began[0] || since; told = 0; stackOf(text => { if (text) write(\`Rex Desk server stuck in: \${text}\`); }); }
@@ -92,7 +97,7 @@ export function watchStalls({ logFile, threshold = 3000, every = 250, askEvery =
       request.on('error', error => done(error.code || error.message));
     };
     setInterval(ask, ${askEvery});
-  `, { eval: true, workerData: { shared, logFile, threshold } });
+  `, { eval: true, workerData: { shared, logFile, threshold, pauseOnce } });
   watcher.unref();
   watcher.on('error', () => { watcher = null; });
 }

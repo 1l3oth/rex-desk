@@ -74,3 +74,15 @@ test('a server whose main thread is free but that stops answering on its port sa
     assert.equal(read().match(/does not answer/g).length, 1, 'said once, not every check');
   } finally { stopStallWatch(); watchAnswers(0); server.closeAllConnections(); server.close(); }
 });
+
+test('when the whole process is held (the watch thread wakes late too), the log says so instead of blaming a step', async () => {
+  const logFile = path.join(mkdtempSync(path.join(os.tmpdir(), 'rex-desk-stall-')), 'server-error.log');
+  // pauseOnce holds the watch thread once, as a busy or paging computer would hold the whole process.
+  watchStalls({ logFile, threshold: 400, every: 50, pauseOnce: 1500 });
+  try {
+    for (let i = 0; i < 60 && !(existsSync(logFile) && /paused for/.test(readFileSync(logFile, 'utf8'))); i++) await new Promise(resolve => setTimeout(resolve, 100));
+    const log = readFileSync(logFile, 'utf8');
+    assert.match(log, /Rex Desk server process was paused for [12]\.\ds \(its watch thread too\)/);
+    assert.doesNotMatch(log, /was stuck/);
+  } finally { stopStallWatch(); }
+});

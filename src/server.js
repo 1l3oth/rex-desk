@@ -1591,6 +1591,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   if (catchUp) {
     watchAnswers(listenPort);
     server.on('close', () => console.error(`${new Date().toISOString()} Rex Desk server stopped listening on port ${listenPort}`));
+    // An error on the listening port after start (an accept that failed) was not heard before, so a port that stops taking connections said nothing.
+    server.on('error', error => console.error(`${new Date().toISOString()} Rex Desk server port ${listenPort} error: ${error.code || ''} ${error.message}`));
     const held = setInterval(() => server.getConnections((error, connections) => {
       // A live page's event stream stays open by design: only requests waiting for an answer count.
       const waiting = [...inFlight.values()].filter(item => !/event-stream/.test(String(item.response.getHeader('content-type') || '')));
