@@ -9,7 +9,7 @@ import { api } from '../../lib/api';
 import { t } from '../../lib/i18n';
 import { FINISHED, FIRST_PAGE, WORKING, answeredItems, attachmentText, mainRun, personalAgent, provider, spokenText, transcript, type ChatEvent, type Step } from '../../lib/chat';
 import { useFollowEnd } from '../../lib/follow-end';
-import { messagesQuery, onPartial, useSnapshot, type LivePart } from '../../lib/query';
+import { freshen, messagesQuery, onPartial, useSnapshot, type LivePart } from '../../lib/query';
 import { markdown } from '../../lib/rich';
 import type { Agent, Run, Snapshot } from '../../lib/types';
 import { useUi } from '../../lib/ui-store';
@@ -111,7 +111,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const savedText = partial.text.trim() && !saved && events.some(event => ['agent-text', 'message'].includes(event.kind) && String(event.text || event.message || '').trim() === partial.text.trim());
   const liveText = partial.text.trim() && !saved && !savedText ? partial.text : '';
 
-  const refresh = useCallback(() => Promise.all([client.invalidateQueries({ queryKey: ['state'] }), client.invalidateQueries({ queryKey: ['messages', run.id] })]), [client, run.id]);
+  const refresh = useCallback(() => Promise.all([freshen(client, ['state']), freshen(client, ['messages', run.id])]), [client, run.id]);
 
   async function send(typed: string, files: string[], voice = false) {
     if (options.localNeedsSetup) { say(t('Open Settings, Local AI, and press Set up: it installs Ollama and a starter model.'), true); return false; }

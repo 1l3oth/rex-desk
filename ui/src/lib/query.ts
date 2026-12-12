@@ -2,6 +2,8 @@ import { QueryClient, queryOptions, useQuery } from '@tanstack/react-query';
 import { api } from './api';
 import type { ChatEvent } from './chat';
 import type { Snapshot } from './types';
+import { freshen } from './freshen';
+export { freshen };
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -42,9 +44,9 @@ export function listenForChanges(client: QueryClient) {
   const refresh = () => {
     last = performance.now();
     const only = chats; chats = null; pending = false;
-    void client.invalidateQueries({ queryKey: ['state'] });
-    if (only) for (const runId of only) void client.invalidateQueries({ queryKey: ['messages', runId] });
-    else void client.invalidateQueries({ queryKey: ['messages'] });
+    void freshen(client, ['state']);
+    if (only) for (const runId of only) void freshen(client, ['messages', runId]);
+    else void freshen(client, ['messages']);
   };
   const onChange = (event: Event) => {
     let runId = ''; try { runId = String(JSON.parse((event as MessageEvent).data)?.runId || ''); } catch { /* no body */ }
