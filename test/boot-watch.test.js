@@ -200,3 +200,23 @@ test('when no answer was seen by the 8 s check (page files still loading on a sl
   assert.equal(boot.classes.has('boot-msg'), false);
   assert.equal(timers.at(-1).ms, 1000, 'it looks again in a second');
 });
+
+test('presence keeps one report in flight, so reports waiting for an opening desk cannot fill the browser connections (L701)', async () => {
+  const calls = [], handlers = {}, intervals = [];
+  let finish = [];
+  const sandbox = {
+    document: { visibilityState: 'visible', hasFocus: () => true },
+    window: { addEventListener: (name, fn) => { handlers[name] = fn; } },
+    fetch: (url, options) => { calls.push(JSON.parse(options.body)); return new Promise(done => finish.push(done)); },
+    setInterval: (fn, ms) => { intervals.push({ fn, ms }); return 1; },
+  };
+  sandbox.window.rexView = '';
+  vm.runInNewContext(readFileSync(new URL('../public/presence.js', import.meta.url), 'utf8'), sandbox);
+  assert.equal(calls.length, 1);
+  intervals[0].fn(); intervals[0].fn(); intervals[0].fn();
+  assert.equal(calls.length, 1, 'no new report while one waits');
+  finish.shift()(); await new Promise(done => setTimeout(done, 0));
+  assert.equal(calls.length, 2, 'the waiting report goes once the first is answered, once');
+  handlers.pagehide({ type: 'pagehide' });
+  assert.equal(calls.length, 3, 'leaving the page reports at once, even with one waiting');
+});
