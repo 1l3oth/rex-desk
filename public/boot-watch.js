@@ -22,13 +22,17 @@
     return true;
   }
   addEventListener('error', event => { if (event.target?.tagName === 'SCRIPT' && event.target.src && retryScript(event.target)) return; reason ||= event.message ? `${event.message}${event.filename ? ` in ${event.filename.replace(location.origin, '')}${event.lineno ? `:${event.lineno}` : ''}` : ''}` : (event.target?.src ? `Could not load ${event.target.src.replace(location.origin, '')}` : ''); }, true);
-  const showFailed = () => {
+  const showFailed = async () => {
     // The page script started (chat.js marks the screen) and is only waiting for a slow first answer: that is not a broken page.
     const boot = document.querySelector('#root > .boot'); if (!boot || boot.querySelector('h2') || boot.dataset.started) return;
     if (retrying) { setTimeout(showFailed, 500); return; }
     // The server is still opening the desk (a one-time database compact can take minutes): the page waits for it, it is not broken.
     // Once it is ready, the page gets the usual 8 s to start.
     if (opening || (readyAt && Date.now() - readyAt < 8000)) { setTimeout(showFailed, 1000); return; }
+    // No answer seen yet (on a slow disk the page files can hold every connection past 8 s): ask once before calling it broken.
+    const now = await fetch('/api/boot', { cache: 'no-store' }).then(reply => reply.json()).catch(() => null);
+    if (now?.ready === false) { opening = true; setTimeout(showFailed, 1000); return; }
+    if (document.querySelector('#root > .boot') !== boot || boot.dataset.started) return;
     boot.classList.add('boot-msg'); boot.innerHTML = MARK + '<h2>' + L('Rex Desk could not open', 'Rex Desk មិនអាចបើកបានទេ', 'Rex Desk를 열지 못했어요') + '</h2><p class="boot-why"></p><p>' + L('A page file may be mid-edit, or the server may be updating.', 'ឯកសារទំព័រប្រហែលជាកំពុងត្រូវបានកែ ឬម៉ាស៊ីនមេកំពុងធ្វើបច្ចុប្បន្នភាព។', '페이지 파일을 수정하는 중이거나 서버가 업데이트하는 중일 수 있어요.') + '</p><div class="boot-actions"><button type="button" class="btn primary">' + L('Reload now', 'ផ្ទុកឡើងវិញឥឡូវនេះ', '지금 새로고침') + '</button><span class="boot-count"></span></div>';
     boot.querySelector('.boot-why').textContent = reason || L('The page script did not start.', 'ស្គ្រីបទំព័រមិនបានចាប់ផ្ដើមទេ។', '페이지 스크립트가 시작되지 않았어요.');
     boot.querySelector('button').onclick = () => location.reload();

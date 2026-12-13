@@ -37,7 +37,7 @@ test('a page script that fails to load is asked for again twice, then reported',
   assert.ok(retries().length >= 2);
 });
 
-test('the could not open screen waits while a script retry is still pending', () => {
+test('the could not open screen waits while a script retry is still pending', async () => {
   const part = () => ({ textContent: '', onclick: null });
   const boot = { innerHTML: '', dataset: {}, shown: 0, classes: new Set(), get classList() { return { add: name => boot.classes.add(name) }; }, querySelector: selector => (selector === 'h2' ? (boot.shown ? {} : null) : part()) };
   Object.defineProperty(boot, 'innerHTML', { set(html) { if (html.includes('could not open')) boot.shown++; }, get() { return ''; } });
@@ -51,7 +51,7 @@ test('the could not open screen waits while a script retry is still pending', ()
   timers.at(-2).fn();
   assert.equal(boot.shown, 0, 'not shown while the retried script is loading');
   added[0].onload();
-  timers.at(-1).fn();
+  await timers.at(-1).fn();
   assert.equal(boot.shown, 1, 'shown once the retry has finished and the page still did not start');
   assert.ok(boot.classes.has('boot-msg'));
 });
@@ -183,4 +183,20 @@ test('a desk that is still opening (a long one-time compact) never shows "could 
   reply = { stage: '', ready: true }; await stage.fn();
   timers.filter(item => item.ms === 1000).at(-1).fn();
   assert.equal(boot.classes.has('boot-msg'), false, 'just after ready the page still has time to start');
+});
+
+test('when no answer was seen by the 8 s check (page files still loading on a slow disk), it asks the server before calling the page broken (L701)', async () => {
+  const timers = [], noop = () => {};
+  const boot = { dataset: {}, classes: new Set(), get classList() { return { add: name => boot.classes.add(name) }; }, querySelector: () => null };
+  const sandbox = {
+    localStorage: { getItem: () => null }, navigator: { language: 'en' }, location: { origin: 'http://rex.test', href: 'http://rex.test/', reload: noop },
+    sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+    fetch: async () => ({ ok: true, json: async () => ({ stage: 'Opening your desk', ready: false }) }),
+    document: { querySelector: selector => (selector === '#root > .boot' ? boot : null), createElement: () => ({}), head: { append: noop }, body: { append: noop } },
+    addEventListener: noop, setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, setInterval: () => 0, clearInterval: noop, URL,
+  };
+  vm.runInNewContext(readFileSync(new URL('../public/boot-watch.js', import.meta.url), 'utf8'), sandbox);
+  await timers.find(item => item.ms === 8000).fn();
+  assert.equal(boot.classes.has('boot-msg'), false);
+  assert.equal(timers.at(-1).ms, 1000, 'it looks again in a second');
 });
