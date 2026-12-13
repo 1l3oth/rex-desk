@@ -299,3 +299,34 @@ test('the floating pieces share one see-through glass with readable text, and ho
   }
   assert.deepEqual(failed, []);
 });
+
+test('a feature the account server turns off leaves the chat menu: no Voice group with Voice off, no Open on phone with Phone access off', async () => {
+  const { app, base, dir, memory } = await desk();
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ ...SIZES.desktop, serviceWorkers: 'block', locale: 'en-US' });
+    const page = await context.newPage();
+    let flags = { voice: false, phone: false };
+    await page.route('**/api/state', async route => { const headers = { ...route.request().headers() }; delete headers['if-none-match']; const response = await route.fetch({ headers }); route.fulfill({ response, json: { ...(await response.json()), flags } }); });
+    const menu = async () => {
+      await page.mouse.move(5, 400); await page.locator('.head-more').hover(); await page.waitForTimeout(450);
+      const seen = await page.evaluate(() => ({ groups: [...document.querySelectorAll('.ch-group-title')].map(item => item.textContent), items: [...document.querySelectorAll('.ch-item span:not(.ch-check)')].map(item => item.textContent) }));
+      await page.mouse.move(5, 400); await page.waitForTimeout(500);
+      return seen;
+    };
+    await page.goto(`${base}/#/chat/dev-chat`);
+    await page.locator('.chat-head').waitFor({ timeout: 15000 });
+    const off = await menu();
+    if (shots) await page.screenshot({ path: path.join(shots, 'flags-off-menu.png') });
+    assert.deepEqual(off.groups, ['Chat', 'Window']);
+    for (const gone of ['Read aloud', 'Voice mode', 'Open on phone']) assert.ok(!off.items.includes(gone), `${gone} is hidden (${off.items})`);
+    flags = { voice: true, phone: true };
+    await page.reload(); await page.locator('.chat-head').waitFor({ timeout: 15000 });
+    const on = await menu();
+    for (const back of ['Read aloud', 'Voice mode', 'Open on phone']) assert.ok(on.items.includes(back), `${back} shows again (${on.items})`);
+  } finally {
+    await browser.close(); await app.close?.();
+    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
+    try { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch {}
+  }
+});

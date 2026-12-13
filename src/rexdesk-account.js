@@ -45,6 +45,8 @@ export const billingCheckout = (token, offer, { base = ACCOUNT_API, fetcher = fe
 export const billingPortal = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/portal', { token, body: {} });
 export const billingDetails = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/billing/details', { token });
 export const billingPack = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/pack', { token, body: {} });
+export const accountFlags = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/flags', { token });
+export const publicFlags = ({ base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/flags');
 export const accountMe = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/me', { token });
 export async function accountReachable({ base = ACCOUNT_API, fetcher = fetch } = {}) {
   try { await fetcher(`${base}/health`, { signal: AbortSignal.timeout(8000) }); return true; } catch { return false; }

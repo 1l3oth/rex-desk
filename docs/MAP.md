@@ -60,6 +60,8 @@ Find the job in the first table, open that file, and search for the name given. 
 
 **Billing.** The desk opens Stripe through `billingCheckout` and `billingPortal` in `src/rexdesk-account.js`. `ui/src/features/settings/tab-backup.tsx` draws the plan. Everything else is in `rex-desk-api`.
 
+**Feature flags.** `FeatureFlags` in `src/feature-flags.js` keeps what the account server allows (`/v1/flags`, or `/flags` signed out) in `feature-flags.json` in the data folder, refreshes it in the background and never makes anything wait. `/api/state` hands it to the page as `flags`; `useFlag` in `ui/src/lib/flags.ts` hides a feature that is off. Admins switch flags per plan on the account server's Features page.
+
 **Release.** `.github/workflows/desktop.yml` stamps the version (`desktop/version.mjs`), packs Node and the server (`desktop/stage.mjs`), builds the Tauri app in `desktop/src-tauri/`, tries the installers, and publishes with `scripts/release-desktop.mjs`. Installed apps update through `src/updates.js` and `ui/src/components/update.tsx`. An install that security software refused or ended before its first log line is `why: 'blocked'`, which the card shows as its own view; `desktop/src-tauri/windows/hooks.nsh` gives the update's installer window plain text.
 
 ## Server: `src/`
@@ -160,6 +162,7 @@ Find the job in the first table, open that file, and search for the name given. 
 ### Sign-in, cloud, and phone
 
 - `src/rexdesk-account.js`: Rex Desk account: sign-in, cloud key, billing
+- `src/feature-flags.js`: features the account server allows, kept for offline
 - `src/accounts.js`: local passphrase accounts
 - `src/mcp-signin.js`: OAuth sign-in to MCP servers
 - `src/mcp-bridge.js`: calls signed-in MCP servers without showing the token

@@ -10,6 +10,7 @@ import { t } from '../../lib/i18n';
 import { FINISHED, FIRST_PAGE, WORKING, answeredItems, attachmentText, mainRun, personalAgent, provider, spokenText, transcript, type ChatEvent, type Step } from '../../lib/chat';
 import { useFollowEnd } from '../../lib/follow-end';
 import { freshen, messagesQuery, onPartial, useSnapshot, type LivePart } from '../../lib/query';
+import { useFlag } from '../../lib/flags';
 import { markdown } from '../../lib/rich';
 import type { Agent, Run, Snapshot } from '../../lib/types';
 import { useUi } from '../../lib/ui-store';
@@ -93,6 +94,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const pending = interactions.filter(item => item.state === 'pending');
   const replies = useMemo(() => rows.flatMap(row => row.kind === 'item' && row.item.role === 'agent' ? [{ id: row.item.uid || String(row.item.at), text: row.item.text }] : []), [rows]);
   const voiceMode = useVoiceMode(run.id);
+  const voice = useFlag('voice');
   const reads = useReadAloud(run.id, replies, { ready: !(!messages.data && messages.isPending), writing: live });
   useSpeakLive(run.id, run.id);
 
@@ -179,11 +181,11 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
       ...(clone.handBack && clone.parent ? [{ id: 'hand-back', label: t`Hand back to ${clone.parent.name}`, icon: ICONS.handoff, run: () => void clone.handBack!().catch(error => say((error as Error).message, true)) }] : []),
       { id: 'kill-clone', label: t`Kill clone`, icon: ICONS.close, run: () => void (async () => { if (!await askConfirm(clone.parent ? t`Kill this clone? ${clone.parent.name} takes the task over from here.` : t`Kill this clone?`, { ok: t`Kill clone`, danger: true })) return; await clone.kill(); })().catch(error => say((error as Error).message, true)) },
     ] }] : []),
-    { title: t('Voice'), items: [
+    ...(voice ? [{ title: t('Voice'), items: [
       { id: 'read-aloud', label: t('Read aloud'), icon: ICONS.speaker, on: reads.on, run: reads.toggle },
       { id: 'voice-mode', label: t('Voice mode'), icon: ICONS.phone, on: voiceMode.on, run: () => voiceMode.toggle() },
       { id: 'voice-settings', label: t('Voice engine and language'), icon: ICONS.wave, run: () => openVoiceSettings() },
-    ] },
+    ] }] : []),
   ];
   const face = run.main ? <RexCore size="sm" agents={(snap.specialists || []).filter(item => item.kind !== 'main').length} /> : <Av name={title} agent={agent || null} size="sm" />;
   // A clone's avatar carries a small shadow badge: it is a copy of its agent, working on one task.
@@ -228,7 +230,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
             : !loading && ((run as any).waitingOn || run.state === 'queued') ? <div className="msg" aria-live="polite"><div className="avatar">{initialsOf(typingName)}</div><div className="bubble typing"><span className="cap">{run.state === 'queued' ? t('Queued') : nowText({ wait: (run as any).waitingOn })}</span></div></div> : null}
         </div>
       </Stage>
-      {voiceMode.on ? <VoiceMode chatKey={run.id} runId={run.id} agentWriting={live} onSend={async text => { await send(text, [], true); }} onExit={() => voiceMode.toggle(true)} /> : null}
+      {voice && voiceMode.on ? <VoiceMode chatKey={run.id} runId={run.id} agentWriting={live} onSend={async text => { await send(text, [], true); }} onExit={() => voiceMode.toggle(true)} /> : null}
       <PinFloat chat={pinChat} />
       <Viewer />
     </AgentId.Provider></PinChat.Provider>

@@ -59,5 +59,6 @@ export type Snapshot = {
   tasks?: { id: string; title: string; status?: string; taskNumber?: string; externalId?: string }[];
   interactions?: Interaction[];
   account?: { email?: string; role?: string };
+  flags?: Record<string, boolean>;
   code?: string;
 };

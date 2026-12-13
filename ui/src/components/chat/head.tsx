@@ -4,6 +4,7 @@ import { t } from '../../lib/i18n';
 import type { Badge, Plan, TrailStep } from '../../lib/chat-head';
 import { askWindow, bringBack, chatKey, detach, detachedHere, LEVELS, mainRunOf, seeThroughWorks, setWindowSolid, useWindowSolid } from '../../lib/detach';
 import { useSnapshot } from '../../lib/query';
+import { useFlag } from '../../lib/flags';
 import { useUi } from '../../lib/ui-store';
 import { showOverlay } from '../overlay';
 import { useHoverGrace } from '../../lib/hover-grace';
@@ -52,12 +53,12 @@ export type ChatHeadProps = {
 // The window part of "...": the side panel, the chat's own window (or the way back), and the see-through level of an own window.
 function useWindowGroup(): MenuGroup {
   const path = useRouterState({ select: state => state.location.pathname }), { data: snap } = useSnapshot();
-  const { side, toggle } = usePanes(), solid = useWindowSolid();
+  const { side, toggle } = usePanes(), solid = useWindowSolid(), phone = useFlag('phone');
   const key = chatKey(path, mainRunOf(snap));
   const items: MenuItem[] = [{ id: 'side', label: t('Side panel'), icon: ICONS.side, on: side, run: () => toggle('side') }];
   if (detachedHere) items.push({ id: 'main-window', label: t('Back to main window'), icon: ICONS.back, run: () => bringBack(key) });
   else if (key) items.push({ id: 'window', label: t('Open in its own window'), icon: ICONS.window, run: () => { detach(key); } });
-  if (!matchMedia('(pointer:coarse)').matches) items.push({ id: 'phone', label: t('Open on phone'), icon: ICONS.app, run: () => showOverlay(close => <PhoneDialog close={close} />) });
+  if (phone && !matchMedia('(pointer:coarse)').matches) items.push({ id: 'phone', label: t('Open on phone'), icon: ICONS.app, run: () => showOverlay(close => <PhoneDialog close={close} />) });
   if (detachedHere && seeThroughWorks()) items.push({ id: 'solid', label: t('How solid this window is'), icon: null, run: () => {}, node: (
     <label className="ch-solid" style={{ '--solid': `${solid}%` } as React.CSSProperties} title={shell() === 'macos' ? t('Drag to see through this window. Control+1 to Control+5: 100, 80, 60, 40 or 20%. Control+` (the key left of 1): solid or the last level.') : t('Drag to see through this window. Alt+1 to Alt+5: 100, 80, 60, 40 or 20%. Alt+` (the key left of 1): solid or the last level.')}>
       <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.3" /><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" /></svg>
