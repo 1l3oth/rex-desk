@@ -9,6 +9,7 @@ import { speakLive, stopLive, toggleVoiceMode, voiceModeOn, speechIdle, speechPl
 import { t, language } from '../../lib/i18n';
 import { api } from '../../lib/api';
 import { onPartial } from '../../lib/query';
+import { useFlag } from '../../lib/flags';
 import { useUi } from '../../lib/ui-store';
 import '../../styles/voice.css';
 
@@ -826,8 +827,10 @@ const StopIcon = () => <svg viewBox="0 0 16 16" width="14" height="14" aria-hidd
 export function SpeakButton({ text }: {
   /** The reply as written (markdown); code blocks and links are not read out. */ text: string;
 }) {
+  const voice = useFlag('voice');
   const [id] = useState(() => `speak-${Math.random().toString(36).slice(2)}`), state = speakStore.use(), on = state.id === id;
   useEffect(() => () => { if (playing?.id === id) stopSpeak(); }, [id]);
+  if (!voice) return null;
   return (
     <button type="button" className={`speak${on ? ' on' : ''}${on && state.loading ? ' loading' : ''}`} aria-pressed={on} aria-label={t`Listen to this message`} title={on ? t('Stop') : t('Listen')}
       onClick={() => { if (on) { readGen++; stopSpeak(); } else void speakReply(text, id); }}>

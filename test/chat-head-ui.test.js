@@ -320,10 +320,12 @@ test('a feature the account server turns off leaves the chat menu: no Voice grou
     if (shots) await page.screenshot({ path: path.join(shots, 'flags-off-menu.png') });
     assert.deepEqual(off.groups, ['Chat', 'Window']);
     for (const gone of ['Read aloud', 'Voice mode', 'Open on phone']) assert.ok(!off.items.includes(gone), `${gone} is hidden (${off.items})`);
+    assert.equal(await page.locator('#feed-inner button.speak').count(), 0, 'no Listen button under replies with Voice off');
     flags = { voice: true, phone: true };
     await page.reload(); await page.locator('.chat-head').waitFor({ timeout: 15000 });
     const on = await menu();
     for (const back of ['Read aloud', 'Voice mode', 'Open on phone']) assert.ok(on.items.includes(back), `${back} shows again (${on.items})`);
+    assert.ok(await page.locator('#feed-inner button.speak').count() > 0, 'Listen buttons are back');
   } finally {
     await browser.close(); await app.close?.();
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
