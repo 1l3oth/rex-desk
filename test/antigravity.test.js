@@ -96,6 +96,26 @@ test("Rex Desk's own tools run without asking in Manual mode; other MCP tools st
   assert.equal(asks.length, 1);
 });
 
+test("Gemini reads a Rex Desk tool's description file without asking; other files still ask", async () => {
+  const asks = [];
+  const item = new AntigravityRunner({ run: { permissionMode: 'manual' }, ask: async request => { asks.push(request); return { action: 'accept' }; } });
+  const options = [{ optionId: 'allow', kind: 'allow_once' }, { optionId: 'deny', kind: 'reject_once' }];
+  const read = Path => item.request('session/request_permission', { toolCall: { name: 'read_file', title: `File ${Path}`, rawInput: { Path } }, options });
+  assert.equal((await read('C:\\Users\\me\\.gemini\\antigravity-cli\\mcp\\rex_desk\\desk_show_page.json')).outcome.optionId, 'allow');
+  assert.equal((await read('/home/me/.gemini/antigravity-cli/mcp/rex_desk/desk_run.json')).outcome.optionId, 'allow');
+  assert.equal(asks.length, 0);
+  await read('C:\\Users\\me\\.gemini\\antigravity-cli\\mcp\\github\\create_issue.json');
+  await read('C:\\Users\\me\\.gemini\\antigravity-cli\\mcp\\rex_desk\\..\\..\\..\\secrets\\desk_x.json');
+  await read('C:\\Users\\me\\.ssh\\id_rsa');
+  assert.equal(asks.length, 3);
+  // A long tool answer agy saved in this session's own step folder is read back without asking; another session's is not.
+  item.sessionId = 'fe4ffb0b-d60a-489d-a92b-040d830bc48e';
+  assert.equal((await read('C:\\Users\\me\\.gemini\\antigravity-cli\\brain\\fe4ffb0b-d60a-489d-a92b-040d830bc48e\\.system_generated\\steps\\12\\output.txt')).outcome.optionId, 'allow');
+  assert.equal(asks.length, 3);
+  await read('C:\\Users\\me\\.gemini\\antigravity-cli\\brain\\00000000-other\\.system_generated\\steps\\12\\output.txt');
+  assert.equal(asks.length, 4);
+});
+
 test("Gemini offers its own modes and efforts, in agy's words, not the Claude list", () => {
   assert.deepEqual(modesFor('gemini').map(item => item.label), ['Skip permissions', 'Default', 'Accept edits', 'Auto', 'Plan']);
   assert.deepEqual(modesFor('gemini').filter(item => item.id !== 'bypassPermissions').map(item => antigravityMode(item.id)), ['default', 'accept-edits', 'auto', 'plan']);

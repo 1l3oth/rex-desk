@@ -98,6 +98,8 @@ export function antigravityTool(name, input = {}, platform = process.platform) {
 // Gemini tends to send its answer with desk_message and then say it again as its reply, so the chat showed it twice.
 export const GEMINI_RULE = '(Standing Rex Desk note, the same every turn: not a correction, nothing to save or answer.) Your reply at the end of the turn already shows in the chat, so do not also send it with desk_message.';
 
+const TOOL_FILE = /[\\/]antigravity-cli[\\/]mcp[\\/]rex_desk[\\/]desk_\w+\.json$/i;
+const stepFile = session => /^[\w-]+$/.test(String(session || '')) ? new RegExp(`[\\\\/]antigravity-cli[\\\\/]brain[\\\\/]${session}[\\\\/]\\.system_generated[\\\\/]steps[\\\\/]\\d+[\\\\/]output\\.txt$`, 'i') : /^$/;
 export class AntigravityRunner {
   constructor(options) { Object.assign(this, options); this.event ||= () => {}; this.text = ''; this.pendingText = ''; }
   flush() { if (!this.pendingText.trim()) { this.pendingText = ''; return; } this.event('agent-text', { text: this.pendingText.trim() }); this.pendingText = ''; }
@@ -106,7 +108,11 @@ export class AntigravityRunner {
     const allow = params.options?.find(option => /^allow/.test(option.kind)) || params.options?.[0], deny = params.options?.find(option => /^reject/.test(option.kind));
     const input = params.toolCall?.rawInput || params.toolCall?.args || {};
     const rexTool = input.ServerName === 'rex_desk' && /^desk_/.test(String(input.ToolName || ''));
-    if (dangerous(this.run.permissionMode) || (rexTool && this.ask)) return { outcome: { outcome: 'selected', optionId: allow?.optionId } };
+    // agy reads a tool's description file before its first call, and reads a long tool answer back from its own step folder;
+    // for Rex Desk's own tools and this session's own steps that read is as safe as the call was.
+    const readPath = ['read_file', 'view_file'].includes(params.toolCall?.name) ? String(input.Path || input.AbsolutePath || input.FilePath || '') : '';
+    const rexToolFile = Boolean(readPath) && !readPath.includes('..') && (TOOL_FILE.test(readPath) || stepFile(this.sessionId).test(readPath));
+    if (dangerous(this.run.permissionMode) || ((rexTool || rexToolFile) && this.ask)) return { outcome: { outcome: 'selected', optionId: allow?.optionId } };
     if (!this.ask) return { outcome: deny ? { outcome: 'selected', optionId: deny.optionId } : { outcome: 'cancelled' } };
     const call = params.toolCall || {};
     const answer = await this.ask({ kind: 'approval', title: call.title ? `Antigravity: ${call.title}` : 'Approve an Antigravity action', request: { tool: call.name, input: call.rawInput || call.args || {} }, method: 'antigravity-permission' });
