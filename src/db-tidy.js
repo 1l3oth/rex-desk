@@ -4,11 +4,34 @@
 // incremental so storage.js can give space back from then on, and builds the indexes that keep the minute checks from reading
 // every message. It runs in a worker thread, so the server keeps answering /api/boot with progress while it works.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { existsSync, renameSync, rmSync, statSync, statfsSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readSync, renameSync, rmSync, statSync, statfsSync } from 'node:fs';
+import { freemem } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 const MB = 1024 * 1024;
+// The share of the progress bar the warm-up read takes, when there is one.
+const WARM_SHARE = 30;
+
+// VACUUM walks the tables in key order, and in an old file those pages lie all over it: on a hard disk that is one seek per
+// page, about 1 MB/s (25 minutes for a 2 GB file on a busy laptop disk). Reading the file once front to back first runs at
+// 15 MB/s or more on that same disk, and the walk then reads from memory: 4 minutes in all. Only when the memory is free;
+// otherwise the walk just reads from disk.
+function warmUp(file, size, say) {
+  if (freemem() < size * 1.25 + 512 * MB) return false;
+  const chunk = Buffer.allocUnsafe(8 * MB), fd = openSync(file, 'r');
+  try {
+    let at = 0, told = 0;
+    say({ stage: 'warm', total: size });
+    while (at < size) {
+      const read = readSync(fd, chunk, 0, chunk.length, at);
+      if (!read) break;
+      at += read;
+      if (at - told >= 64 * MB) { told = at; say({ warmed: at }); }
+    }
+  } finally { closeSync(fd); }
+  return true;
+}
 // Built once here on an existing database (each is a full read of the events), at once by store.js on a new one.
 export const TIDY_INDEXES = `CREATE INDEX IF NOT EXISTS event_unsent_kind ON events(run_id, sequence, uid, kind, created_at) WHERE visible=1 AND pushed IS NULL;
   CREATE INDEX IF NOT EXISTS event_hidden ON events(created_at, kind) WHERE visible=0;`;
@@ -36,9 +59,10 @@ function work({ file }) {
     say({ plan });
     if (plan.compact && plan.roomForCopy) {
       const next = `${file}.tidy`;
-      rmSync(next, { force: true });
-      say({ stage: 'compact', total: plan.used });
+      for (const leftover of ['', '-journal']) rmSync(next + leftover, { force: true });
       db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      const warmed = warmUp(file, statSync(file).size, say);
+      say({ stage: 'compact', total: plan.used, afterWarm: warmed });
       db.exec('PRAGMA auto_vacuum=INCREMENTAL');
       db.prepare('VACUUM INTO ?').run(next);
       db.close();
@@ -72,16 +96,20 @@ export function tidyDatabase(file, { stage = () => {}, log = () => {} } = {}) {
   } catch (error) { return Promise.resolve({ skipped: error.message }); }
   const started = Date.now();
   return new Promise(resolve => {
-    let total = 0, timer = null, result = {};
+    let total = 0, timer = null, result = {}, warm = null, offset = 0;
     const worker = new Worker(new URL(import.meta.url), { workerData: { tidy: true, file } });
+    // Never backwards: the copy file is gone for a moment after the swap, and that tick would read 0.
+    let shown = 0;
+    const say = share => { shown = Math.max(shown, Math.min(99, Math.round(share))); stage(`Making your database smaller and faster, once after this update: ${shown}%`); };
     const progress = () => {
       let made = 0; try { made = statSync(`${file}.tidy`).size; } catch {}
-      const share = total ? Math.min(99, Math.round(made / total * 100)) : 0;
-      stage(`Making your database smaller and faster, once after this update: ${share}%`);
+      say(total ? offset + made / total * (100 - offset) : offset);
     };
     worker.on('message', message => {
       if (message.plan) result.plan = message.plan;
-      if (message.stage === 'compact') { total = message.total; progress(); timer = setInterval(progress, 1000); timer.unref?.(); }
+      if (message.stage === 'warm') { warm = message.total; say(0); }
+      if (message.warmed && warm) say(message.warmed / warm * WARM_SHARE);
+      if (message.stage === 'compact') { total = message.total; offset = message.afterWarm ? WARM_SHARE : 0; progress(); timer = setInterval(progress, 1000); timer.unref?.(); }
       if (message.stage === 'indexes') { clearInterval(timer); stage('Making your database faster, once after this update'); }
       if (message.warn) log(message.warn);
       if (message.error) result.error = message.error;
@@ -92,10 +120,11 @@ export function tidyDatabase(file, { stage = () => {}, log = () => {} } = {}) {
       const seconds = ((Date.now() - started) / 1000).toFixed(1);
       if (result.error) log(`Database tidy failed after ${seconds} s, the database was left as it was: ${result.error}`);
       else if (result.compacted || result.indexes?.length) log(`Database tidy took ${seconds} s: ${Math.round((result.before || 0) / MB)} MB to ${Math.round((result.after || 0) / MB)} MB${result.indexes?.length ? `, built ${result.indexes.join(', ')}` : ''}.`);
-      rmSync(`${file}.tidy`, { force: true });
+      for (const leftover of ['', '-journal']) rmSync(`${file}.tidy${leftover}`, { force: true });
       resolve({ ...result, seconds: Number(seconds) });
     };
     worker.once('error', error => { result.error = error.message; });
     worker.once('exit', finish);
   });
 }
+
