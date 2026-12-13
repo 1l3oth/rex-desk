@@ -144,7 +144,7 @@ test('a device that lost its network says so at once, not "server stopped", and 
 
 test('the start screen shows what the server is doing, keeps watching while the page swaps its start screen, and stops once ready (L701)', async () => {
   const intervals = [], cleared = [], label = { textContent: 'Opening Rex Desk…' };
-  let shown = true, reply = { stage: 'Making your database smaller and faster, once after this update: 40%', ready: false };
+  let shown = true, reply = { stage: 'Making your database smaller and faster: 40%', ready: false };
   const noop = () => {};
   const sandbox = {
     localStorage: { getItem: () => null }, navigator: { language: 'en' }, location: { origin: 'http://rex.test', href: 'http://rex.test/', reload: noop },
@@ -158,7 +158,7 @@ test('the start screen shows what the server is doing, keeps watching while the 
   shown = false; await stage.fn();
   assert.equal(cleared.includes(index + 1), false, 'a moment without the start screen does not end the watch');
   shown = true; await stage.fn();
-  assert.equal(label.textContent, 'Making your database smaller and faster, once after this update: 40%…');
+  assert.equal(label.textContent, 'Making your database smaller and faster: 40%…');
   reply = { stage: '', ready: true }; await stage.fn();
   assert.ok(cleared.includes(index + 1), 'the watch ends once the desk is ready');
 });
@@ -166,7 +166,7 @@ test('the start screen shows what the server is doing, keeps watching while the 
 test('a desk that is still opening (a long one-time compact) never shows "could not open"; the page gets its usual time once ready (L701)', async () => {
   const intervals = [], timers = [], noop = () => {};
   const boot = { dataset: {}, classes: new Set(), get classList() { return { add: name => boot.classes.add(name) }; }, querySelector: () => null };
-  let reply = { stage: 'Making your database smaller and faster, once after this update: 10%', ready: false };
+  let reply = { stage: 'Making your database smaller and faster: 10%', ready: false };
   const sandbox = {
     localStorage: { getItem: () => null }, navigator: { language: 'en' }, location: { origin: 'http://rex.test', href: 'http://rex.test/', reload: noop },
     sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },

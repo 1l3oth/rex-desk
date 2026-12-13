@@ -1,10 +1,10 @@
-// One-time database tidy before a desk opens (L701). Databases made before auto_vacuum=INCREMENTAL never give space back:
+// Database tidy before a desk opens. Databases made before auto_vacuum=INCREMENTAL never give space back:
 // one customer file was 2.1 GB with 700 MB empty, on a hard disk, and every start read through it for up to 2 minutes.
-// This copies the live data into a fresh compact file (VACUUM INTO, the old file is untouched until the swap), switches it to
+// This copies the live data into a fresh compact file (the old file is untouched until the swap), switches it to
 // incremental so storage.js can give space back from then on, and builds the indexes that keep the minute checks from reading
 // every message. It runs in a worker thread, so the server keeps answering /api/boot with progress while it works.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { closeSync, existsSync, openSync, readSync, renameSync, rmSync, statSync, statfsSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, openSync, readSync, renameSync, rmSync, statSync, statfsSync, writeFileSync } from 'node:fs';
 import { freemem } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -12,6 +12,13 @@ import { DatabaseSync } from 'node:sqlite';
 const MB = 1024 * 1024;
 // The share of the progress bar the warm-up read takes, when there is one.
 const WARM_SHARE = 30;
+// Records mix again as a desk grows, so a desk this big is regrouped once, and again each time it has doubled since.
+// The size at the last regroup is kept in the file itself (PRAGMA user_version, in MB; 0 is never).
+const REGROUP_MB = 300;
+const RETRY_MS = 7 * 86400000;
+const LEFTOVERS = ['', '-journal', '-wal', '-shm'];
+const clearCopy = file => { for (const end of LEFTOVERS) rmSync(`${file}.tidy${end}`, { force: true }); };
+const failedLately = file => { try { return Date.now() - statSync(`${file}.tidy-failed`).mtimeMs < RETRY_MS; } catch { return false; } };
 
 // VACUUM walks the tables in key order, and in an old file those pages lie all over it: on a hard disk that is one seek per
 // page, about 1 MB/s (25 minutes for a 2 GB file on a busy laptop disk). Reading the file once front to back first runs at
@@ -37,14 +44,16 @@ export const TIDY_INDEXES = `CREATE INDEX IF NOT EXISTS event_unsent_kind ON eve
   CREATE INDEX IF NOT EXISTS event_hidden ON events(created_at, kind) WHERE visible=0;`;
 
 // What a database needs, read from its header and schema only (no table reads).
-export function tidyPlan(db, file) {
+export function tidyPlan(db, file, { regroupMb = REGROUP_MB, freeBytes } = {}) {
   const number = sql => Number(Object.values(db.prepare(sql).get() || {})[0] || 0);
   const pageSize = number('PRAGMA page_size'), pages = number('PRAGMA page_count'), free = number('PRAGMA freelist_count');
-  const autoVacuum = number('PRAGMA auto_vacuum');
+  const autoVacuum = number('PRAGMA auto_vacuum'), groupedMb = number('PRAGMA user_version');
   const names = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='index'").all().map(row => row.name));
   const used = (pages - free) * pageSize;
   let room = Infinity; try { const disk = statfsSync(path.dirname(file)); room = Number(disk.bavail) * Number(disk.bsize); } catch {}
-  return { pageSize, pages, free, autoVacuum, used, room, compact: autoVacuum !== 2 && pages > 0, roomForCopy: room > used * 1.2 + 64 * MB,
+  room = freeBytes ?? room;
+  const regroup = autoVacuum === 2 && used > regroupMb * MB && used > groupedMb * 2 * MB;
+  return { pageSize, pages, free, autoVacuum, used, room, regroup, compact: pages > 0 && (autoVacuum !== 2 || regroup) && !failedLately(file), roomForCopy: room > used * 1.2 + 64 * MB,
     indexes: ['event_unsent_kind', 'event_hidden'].filter(name => !names.has(name)) };
 }
 
@@ -53,10 +62,10 @@ export function tidyPlan(db, file) {
 // desk, so each start read its few thousand runs, tasks and states with one disk seek apiece: over a minute on a hard
 // disk with the file not in memory. Grouped, they sit in a few MB of neighbouring pages. Every table is copied with its
 // keys, the indexes are built after, and the row counts must match before the copy may replace the original.
-function buildCompact(file, next, pageSize) {
+function buildCompact(file, next, pageSize, usedBytes, maxPages = 0) {
   const out = new DatabaseSync(next), quote = name => `"${String(name).replace(/"/g, '""')}"`;
   try {
-    out.exec(`PRAGMA page_size=${Number(pageSize) || 4096}; PRAGMA auto_vacuum=INCREMENTAL; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA temp_store=FILE;`);
+    out.exec(`PRAGMA page_size=${Number(pageSize) || 4096}; PRAGMA auto_vacuum=INCREMENTAL; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA temp_store=FILE; ${maxPages ? `PRAGMA max_page_count=${Number(maxPages)};` : ''}`);
     out.prepare('ATTACH DATABASE ? AS src').run(file);
     const schema = out.prepare("SELECT type, name, sql FROM src.sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid").all();
     const tables = schema.filter(item => item.type === 'table');
@@ -69,7 +78,7 @@ function buildCompact(file, next, pageSize) {
     }
     if (out.prepare("SELECT 1 FROM src.sqlite_master WHERE name='sqlite_sequence'").get()) out.exec('DELETE FROM main.sqlite_sequence; INSERT INTO main.sqlite_sequence SELECT name, seq FROM src.sqlite_sequence;');
     for (const item of schema) if (item.type !== 'table') out.exec(item.sql);
-    out.exec(`PRAGMA main.user_version=${Number(out.prepare('PRAGMA src.user_version').get().user_version) || 0}`);
+    out.exec(`PRAGMA main.user_version=${Math.max(1, Math.round(usedBytes / MB))}`);
     out.exec('COMMIT');
     for (const table of tables) {
       const count = name => Number(out.prepare(`SELECT count(*) AS n FROM ${name}.${quote(table.name)}`).get().n);
@@ -79,31 +88,40 @@ function buildCompact(file, next, pageSize) {
     if (Number(out.prepare('PRAGMA auto_vacuum').get().auto_vacuum) !== 2) throw new Error('the copy did not switch to incremental');
   } catch (error) {
     try { out.close(); } catch {}
-    for (const leftover of ['', '-journal']) rmSync(next + leftover, { force: true });
+    clearCopy(file);
     throw error;
   }
   out.close();
+  // The copy is written without syncing, so it goes to the disk in full before the swap: a power cut right after the rename
+  // would otherwise leave a database with missing pages and no original.
+  const fd = openSync(next, 'r+'); try { fsyncSync(fd); } finally { closeSync(fd); }
 }
 
-function work({ file }) {
+function work({ file, options }) {
   return Promise.resolve().then(() => {
     const say = message => parentPort.postMessage(message);
     const open = () => { const db = new DatabaseSync(file); db.exec('PRAGMA busy_timeout=5000; PRAGMA temp_store=FILE;'); return db; };
     let db = open();
     const hasEvents = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='events'").get();
     if (!hasEvents) { db.close(); return say({ done: true, skipped: 'new database' }); }
-    const plan = tidyPlan(db, file), before = statSync(file).size;
+    const plan = tidyPlan(db, file, options), before = statSync(file).size;
     say({ plan });
     if (plan.compact && plan.roomForCopy) {
       const next = `${file}.tidy`;
-      for (const leftover of ['', '-journal']) rmSync(next + leftover, { force: true });
+      clearCopy(file);
       db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
       const warmed = warmUp(file, statSync(file).size, say);
       say({ stage: 'compact', total: plan.used, afterWarm: warmed });
       db.close();
-      buildCompact(file, next, plan.pageSize);
+      try {
+        buildCompact(file, next, plan.pageSize, plan.used, options.maxPages);
+        // Closing the last connection empties the log into the database; a log still holding data means something else has it open.
+        let log = 0; try { log = statSync(`${file}-wal`).size; } catch {}
+        if (log) throw new Error('another program is using the database');
+      } catch (error) { clearCopy(file); writeFileSync(`${file}.tidy-failed`, error.message); throw error; }
       for (const extra of ['-wal', '-shm']) rmSync(file + extra, { force: true });
       renameSync(next, file);
+      rmSync(`${file}.tidy-failed`, { force: true });
       db = open();
     } else if (plan.compact) say({ warn: `Not enough free disk space to make the database smaller (needs ${Math.round(plan.used / MB)} MB).` });
     if (plan.indexes.length) { say({ stage: 'indexes' }); db.exec(TIDY_INDEXES); }
@@ -113,14 +131,31 @@ function work({ file }) {
   });
 }
 
+// Reads what opening a desk reads (every record but the files in chats) into Windows' memory, so a cold disk keeps this thread
+// waiting instead of the one that answers the page.
+function readAhead(file) {
+  const db = new DatabaseSync(file);
+  try { db.exec('PRAGMA busy_timeout=5000'); db.prepare("SELECT sum(length(value)) FROM records WHERE kind IN (SELECT DISTINCT kind FROM records WHERE kind<>'chatfile')").get(); } finally { db.close(); }
+}
+export function warmDatabase(file, { fromBytes = 64 * MB } = {}) {
+  try { if (statSync(file).size < fromBytes) return Promise.resolve(false); } catch { return Promise.resolve(false); }
+  return new Promise(resolve => {
+    const worker = new Worker(new URL(import.meta.url), { workerData: { warm: true, file } });
+    worker.once('error', () => resolve(false)); worker.once('exit', code => resolve(code === 0));
+  });
+}
+
+if (!isMainThread && workerData?.warm) readAhead(workerData.file);
 if (!isMainThread && workerData?.tidy) work(workerData).catch(error => parentPort.postMessage({ error: error.message }));
 
 // Runs the tidy for a database file. stage(text) gets plain progress lines for the boot page; log(text) a summary line.
-export function tidyDatabase(file, { stage = () => {}, log = () => {} } = {}) {
+export function tidyDatabase(file, { stage = () => {}, log = () => {}, options = {} } = {}) {
   if (!existsSync(file)) return Promise.resolve({ skipped: 'no database yet' });
+  // A copy cut off by a closed app or a power cut goes first: left there, it takes the room the next try needs.
+  try { clearCopy(file); } catch (error) { return Promise.resolve({ skipped: error.message }); }
   // Header and schema reads only, a few milliseconds: a desk that needs nothing never starts the worker.
   try {
-    const db = new DatabaseSync(file), plan = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='events'").get() ? tidyPlan(db, file) : null; db.close();
+    const db = new DatabaseSync(file), plan = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='events'").get() ? tidyPlan(db, file, options) : null; db.close();
     if (!plan || ((!plan.compact || !plan.roomForCopy) && !plan.indexes.length)) {
       if (plan?.compact) log(`Not enough free disk space to make the database smaller (needs ${Math.round(plan.used / MB)} MB).`);
       return Promise.resolve({ skipped: 'nothing to do', plan });
@@ -129,10 +164,10 @@ export function tidyDatabase(file, { stage = () => {}, log = () => {} } = {}) {
   const started = Date.now();
   return new Promise(resolve => {
     let total = 0, timer = null, result = {}, warm = null, offset = 0;
-    const worker = new Worker(new URL(import.meta.url), { workerData: { tidy: true, file } });
+    const worker = new Worker(new URL(import.meta.url), { workerData: { tidy: true, file, options } });
     // Never backwards: the copy file is gone for a moment after the swap, and that tick would read 0.
     let shown = 0;
-    const say = share => { shown = Math.max(shown, Math.min(99, Math.round(share))); stage(`Making your database smaller and faster, once after this update: ${shown}%`); };
+    const say = share => { shown = Math.max(shown, Math.min(99, Math.round(share))); stage(`Making your database smaller and faster: ${shown}%`); };
     const progress = () => {
       let made = 0; try { made = statSync(`${file}.tidy`).size; } catch {}
       say(total ? offset + made / total * (100 - offset) : offset);
@@ -142,7 +177,7 @@ export function tidyDatabase(file, { stage = () => {}, log = () => {} } = {}) {
       if (message.stage === 'warm') { warm = message.total; say(0); }
       if (message.warmed && warm) say(message.warmed / warm * WARM_SHARE);
       if (message.stage === 'compact') { total = message.total; offset = message.afterWarm ? WARM_SHARE : 0; progress(); timer = setInterval(progress, 1000); timer.unref?.(); }
-      if (message.stage === 'indexes') { clearInterval(timer); stage('Making your database faster, once after this update'); }
+      if (message.stage === 'indexes') { clearInterval(timer); stage('Making your database faster'); }
       if (message.warn) log(message.warn);
       if (message.error) result.error = message.error;
       if (message.done) result = { ...result, ...message };
@@ -152,7 +187,7 @@ export function tidyDatabase(file, { stage = () => {}, log = () => {} } = {}) {
       const seconds = ((Date.now() - started) / 1000).toFixed(1);
       if (result.error) log(`Database tidy failed after ${seconds} s, the database was left as it was: ${result.error}`);
       else if (result.compacted || result.indexes?.length) log(`Database tidy took ${seconds} s: ${Math.round((result.before || 0) / MB)} MB to ${Math.round((result.after || 0) / MB)} MB${result.indexes?.length ? `, built ${result.indexes.join(', ')}` : ''}.`);
-      for (const leftover of ['', '-journal']) rmSync(`${file}.tidy${leftover}`, { force: true });
+      try { clearCopy(file); } catch { /* cleared at the next start */ }
       resolve({ ...result, seconds: Number(seconds) });
     };
     worker.once('error', error => { result.error = error.message; });

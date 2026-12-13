@@ -1,4 +1,4 @@
-import { tidyDatabase } from './db-tidy.js';
+import { tidyDatabase, warmDatabase } from './db-tidy.js';
 import { watchStalls, watchAnswers, openRequests, doing } from './stall-watch.js';
 import { holdIdleConnections } from './keep-alive.js';
 import { cutLog } from './cut-log.js';
@@ -284,12 +284,19 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     await tidyDatabase(path.join(folder, 'desk.sqlite'), { stage: text => { if (bootStage) bootStage = text; }, log: line => console.error(`${new Date().toISOString()} ${line}`) });
     mark('tidy');
     if (bootStage) bootStage = 'Opening your chats and agents';
+    doing('open session: read ahead');
+    await warmDatabase(path.join(folder, 'desk.sqlite'));
+    mark('read ahead');
+    // Between the steps the page's question "what are you doing?" gets its answer.
+    const breathe = () => new Promise(resolve => { setImmediate(resolve); });
     doing('open session: database');
     const store = accounts ? new Store(folder, { key: vaultKey, auth: { name: entry.email, kdf: entry.kdf, sealedKey: entry.sealedKey }, cloud }) : new Store(dataRoot, { cloud });
     mark('database');
+    await breathe();
     doing('open session: agents and runs');
     const desk = new Desk(store, { root, runnerFactory, tailscale, fetcher, agentCommand, typesafeFetcher, namingFetcher, imageFetcher, ownRuntime: installedServer(root, dataDirectory), diskWatch: installedServer(root, dataDirectory) });
     mark('agents');
+    await breathe();
     doing('open session: start');
     if (address) startDesk(desk, store);
     mark('start');
