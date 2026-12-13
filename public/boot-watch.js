@@ -50,9 +50,15 @@
     tick();
   };
   setTimeout(showFailed, 8000);
+  // Shows what the server is doing ("Making your database smaller and faster…: 40%") until it is ready. The page swaps its
+  // start screen for its own copy while it loads, so a moment without the label must not end the watch.
   const stageTimer = setInterval(async () => {
-    const label = document.querySelector('#root > .boot:not(.boot-failed) span'); if (!label) { clearInterval(stageTimer); return; }
-    try { const boot = await (await fetch('/api/boot', { cache: 'no-store' })).json(); if (boot.stage) label.textContent = `${boot.stage}…`; } catch { /* the server is still starting */ }
+    try {
+      const boot = await (await fetch('/api/boot', { cache: 'no-store' })).json();
+      if (boot.ready) { clearInterval(stageTimer); return; }
+      const label = document.querySelector('#root > .boot:not(.boot-failed) span');
+      if (label && boot.stage) label.textContent = `${boot.stage}…`;
+    } catch { /* the server is still starting */ }
   }, 800);
   // Do not follow the relay's sign-in redirect: it fails like a stopped server and kept signed-out phones on "server stopped".
   async function deskState() {
