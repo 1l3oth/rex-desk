@@ -1960,7 +1960,7 @@
  "Billing period": "រយៈពេលបង់ប្រាក់",
  "Monthly": "ប្រចាំខែ",
  "Yearly": "ប្រចាំឆ្នាំ",
- "Save 33%": "សន្សំ 33%",
+ "Save {0}%": "សន្សំ {0}%",
  "Free": "ឥតគិតថ្លៃ",
  "Current plan": "គម្រោងបច្ចុប្បន្ន",
  "Every agent, chat and tool on this computer": "ភ្នាក់ងារ ការជជែក និងឧបករណ៍ទាំងអស់នៅលើកុំព្យូទ័រនេះ",
@@ -3090,7 +3090,7 @@
  "Your last payment did not go through. Update your card in Manage billing to keep Rex Desk Plus.": "ការបង់ប្រាក់ចុងក្រោយរបស់អ្នកមិនបានជោគជ័យទេ។ ធ្វើបច្ចុប្បន្នភាពកាតរបស់អ្នកក្នុង គ្រប់គ្រងការបង់ប្រាក់ ដើម្បីរក្សា Rex Desk Plus។",
  "Rex Desk Plus ends on {0}. Everything stays on your computer.": "Rex Desk Plus បញ្ចប់នៅ {0}។ អ្វីៗទាំងអស់នៅតែលើកុំព្យូទ័ររបស់អ្នក។",
  "Rex Desk Plus keeps working until the end of the period you paid for. After that nothing new goes up, and everything stays on your computer.": "Rex Desk Plus បន្តដំណើរការរហូតដល់ចុងរយៈពេលដែលអ្នកបានបង់។ បន្ទាប់ពីនោះ គ្មានអ្វីថ្មីត្រូវបានផ្ទុកឡើងទេ ហើយអ្វីៗទាំងអស់នៅតែលើកុំព្យូទ័ររបស់អ្នក។",
- "Cloud backup comes with Rex Desk Plus, from $2.99 a month.": "ការបម្រុងទុកលើ cloud មកជាមួយ Rex Desk Plus ចាប់ពី $2.99 ក្នុងមួយខែ។",
+ "Cloud backup comes with Rex Desk Plus, from {0} a month.": "ការបម្រុងទុកលើ cloud មកជាមួយ Rex Desk Plus ចាប់ពី {0} ក្នុងមួយខែ។",
  "Reach your desk from your phone yourself, over Tailscale or Wi-Fi": "ចូលដល់តុការងាររបស់អ្នកពីទូរសព្ទដោយខ្លួនឯង តាម Tailscale ឬ Wi-Fi",
  "Use Rex Desk on your phone: open your live desk in any phone browser, nothing to set up": "ប្រើ Rex Desk លើទូរសព្ទរបស់អ្នក៖ បើកតុការងារផ្ទាល់របស់អ្នកក្នុងកម្មវិធីរុករកណាមួយលើទូរសព្ទ មិនចាំបាច់រៀបចំអ្វីទេ",
  "A notification on your phone when an agent needs you or replies, tap it to open the chat": "ការជូនដំណឹងលើទូរសព្ទរបស់អ្នក នៅពេលភ្នាក់ងារត្រូវការអ្នក ឬឆ្លើយតប ចុចលើវាដើម្បីបើកការជជែក",
@@ -3230,5 +3230,7 @@
  "Also open in the Claude app. Click to open it there.": "ក៏បើកក្នុងកម្មវិធី Claude ដែរ។ ចុចដើម្បីបើកវានៅទីនោះ។",
  "Opening in the Claude app…": "កំពុងបើកក្នុងកម្មវិធី Claude…",
  "Open on phone": "បើកលើទូរស័ព្ទ",
- "Copy link": "ចម្លងតំណ"
+ "Copy link": "ចម្លងតំណ",
+ "{0} for the first year with a promo code": "{0} សម្រាប់ឆ្នាំដំបូង ជាមួយលេខកូដបញ្ចុះតម្លៃ",
+ "{0} a month for the first year with a promo code": "{0} ក្នុងមួយខែ សម្រាប់ឆ្នាំដំបូង ជាមួយលេខកូដបញ្ចុះតម្លៃ"
 }

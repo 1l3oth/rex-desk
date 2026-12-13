@@ -20,6 +20,9 @@ const BACKUP_PARTS = (): [string, string, string][] => [
   ['tasks', t('Tasks'), t('Rex Desk tasks and the tracker issues you synced.')],
   ['files', t('Pictures and files'), t('Screenshots, recordings and files in your chats. Usually the biggest part of a backup.')],
 ];
+// What the plan page offers when the account service is older and sends none.
+const OFFER = { full: { month: 6.99, year: 69 }, launch: { month: 4.89, year: 48 }, codePct: 15 };
+const usd = (value: number) => `$${value.toFixed(2).replace(/\.00$/, '')}`;
 const day = (value: string | number) => new Date(value).toLocaleDateString(document.documentElement.lang || 'en', { day: 'numeric', month: 'short', year: 'numeric' });
 
 function usePlan(billing: any, database: any) {
@@ -57,13 +60,14 @@ function usePlan(billing: any, database: any) {
   if (!billing.signedIn) return <div className="pl-card"><div className="pl-head"><b>{t('Your plan')}</b></div><p className="pl-sub">{t('Sign in with your Rex Desk account to see your plan, get Rex Desk Plus or add space.')}</p><button type="button" className="btn primary" disabled={busy} onClick={() => void signIn()}>{t('Sign in with Rex Desk')}</button></div>;
   const space = billing.space || database.space; if (!space) return null;
   if (!space.paid) {
-    const yearly = billingCycle === 'year', offer = yearly ? 'year' : 'month';
+    const yearly = billingCycle === 'year', offer = yearly ? 'year' : 'month', prices = space.offer || OFFER;
+    const launch = prices.launch[offer], withCode = Math.round(launch * (100 - prices.codePct)) / 100, saving = Math.round((1 - prices.launch.year / (prices.launch.month * 12)) * 100);
     return <>
       {billingWaiting ? <div className="pl-wait" role="status"><span className="pl-spin" aria-hidden="true"></span><span><b>{t('Waiting for your payment')}</b><small>{t('Finish paying on the Stripe page in your browser. Rex Desk Plus turns on here by itself.')}</small></span><button type="button" className="btn small" disabled={busy} onClick={() => void pay(offer)}>{t('Open the payment page again')}</button></div> : null}
-      <div className="pl-cycle" role="radiogroup" aria-label={t('Billing period')}><button type="button" role="radio" aria-checked={!yearly} className={yearly ? '' : 'on'} onClick={() => put({ billingCycle: 'month' })}>{t('Monthly')}</button><button type="button" role="radio" aria-checked={yearly} className={yearly ? 'on' : ''} onClick={() => put({ billingCycle: 'year' })}>{t('Yearly')}<span className="pl-save">{t('Save 33%')}</span></button></div>
+      <div className="pl-cycle" role="radiogroup" aria-label={t('Billing period')}><button type="button" role="radio" aria-checked={!yearly} className={yearly ? '' : 'on'} onClick={() => put({ billingCycle: 'month' })}>{t('Monthly')}</button><button type="button" role="radio" aria-checked={yearly} className={yearly ? 'on' : ''} onClick={() => put({ billingCycle: 'year' })}>{t('Yearly')}{saving > 0 ? <span className="pl-save">{t`Save ${saving}%`}</span> : null}</button></div>
       <div className="pl-grid">
         <div className="pl-card"><div className="pl-head"><b>{t('Free')}</b><span className="pl-badge">{t('Current plan')}</span></div><p className="pl-price"><b>$0</b></p>{list([t('Every agent, chat and tool on this computer'), t('Works fully offline'), t('Reach your desk from your phone yourself, over Tailscale or Wi-Fi'), t('No cloud copy')])}</div>
-        <div className="pl-card pl-pick"><div className="pl-head"><b>{t('Rex Desk Plus')}</b><span className="pl-badge pl-badge-accent">{t('Recommended')}</span></div><p className="pl-price"><b>{yearly ? '$24' : '$2.99'}</b><small>{yearly ? t('a year') : t('a month')}</small></p>{list([t('Use Rex Desk on your phone: open your live desk in any phone browser, nothing to set up'), t('A notification on your phone when an agent needs you or replies, tap it to open the chat'), t('The same desk on every computer you sign in on, in step within seconds'), t('Your agents, chats, tasks and settings in a private cloud database only your account can open'), t('A new computer or a reinstall gets everything back when you sign in'), t('1 GB for pictures and files; add 5 GB for $1 a month')])}<button type="button" className="btn primary pl-cta" disabled={busy} onClick={() => void pay(offer)}>{t('Get Rex Desk Plus')}</button></div>
+        <div className="pl-card pl-pick"><div className="pl-head"><b>{t('Rex Desk Plus')}</b><span className="pl-badge pl-badge-accent">{t('Recommended')}</span></div><p className="pl-price"><s>{usd(prices.full[offer])}</s><b>{usd(launch)}</b><small>{yearly ? t('a year') : t('a month')}</small></p><p className="pl-code">{yearly ? t`${usd(withCode)} for the first year with a promo code` : t`${usd(withCode)} a month for the first year with a promo code`}</p>{list([t('Use Rex Desk on your phone: open your live desk in any phone browser, nothing to set up'), t('A notification on your phone when an agent needs you or replies, tap it to open the chat'), t('The same desk on every computer you sign in on, in step within seconds'), t('Your agents, chats, tasks and settings in a private cloud database only your account can open'), t('A new computer or a reinstall gets everything back when you sign in'), t('1 GB for pictures and files; add 5 GB for $1 a month')])}<button type="button" className="btn primary pl-cta" disabled={busy} onClick={() => void pay(offer)}>{t('Get Rex Desk Plus')}</button></div>
       </div>
       <div className="pl-card pl-faq"><div className="pl-head"><b>{t('Questions')}</b></div>
         <details open><summary>{t('What is the phone web app?')}</summary><p className="pl-sub">{t('Open a web page on your phone, sign in, and your live desk is right there, the same chats and agents as on your computer. On the free plan you can reach your desk from your phone yourself over Tailscale or the same Wi-Fi.')}</p></details>
@@ -74,7 +78,8 @@ function usePlan(billing: any, database: any) {
   }
   const files = space.files || {}, share = files.limit ? Math.min(1, files.used / files.limit) : 0, gb = (bytes: number) => (bytes / 1024 ** 3).toFixed(bytes >= 1024 ** 3 ? 1 : 2);
   const yearly = space.interval === 'year', date = space.renews ? day(space.renews) : '';
-  const amount = space.interval ? (yearly ? 24 + 10 * (space.packs || 0) : 2.99 + (space.packs || 0)).toFixed(2).replace(/\.00$/, '') : '';
+  const packCost = (space.packs || 0) * (yearly ? 10 : 1), total = space.amount ?? (space.interval ? (yearly ? 24 : 2.99) + packCost : 0);
+  const amount = space.interval ? usd(space.nextAmount ?? total).slice(1) : '';
   const status = space.status === 'past_due' ? [t('Payment problem'), 'bad'] : space.endsAtPeriodEnd ? [t('Cancelled'), 'warn'] : [t('Active'), 'good'];
   const next = space.status === 'past_due' ? t('Your last payment did not go through. Update your card in Manage billing to keep Rex Desk Plus.')
     : space.endsAtPeriodEnd ? (date ? t`Rex Desk Plus ends on ${date}. Everything stays on your computer.` : '')
@@ -85,7 +90,7 @@ function usePlan(billing: any, database: any) {
     {billingJustPaid ? <div className="pl-done" role="status">{TICK}<span><b>{t('You are on Rex Desk Plus')}</b><small>{t('Thank you. Your desk is backing up to the cloud now.')}</small></span></div> : null}
     <div className={`pl-card pl-current${share >= 0.95 ? ' full' : share >= 0.8 ? ' high' : ''}`}>
       <div className="pl-head"><b>{t('Rex Desk Plus')}</b><span className={`pl-badge pl-${status[1]}`}>{status[0]}</span></div>
-      <p className="pl-price"><b>{space.interval ? (yearly ? '$24' : '$2.99') : '$0'}</b><small>{space.interval ? (yearly ? t('a year') : t('a month')) : t('given by Rex Desk')}</small></p>
+      <p className="pl-price"><b>{space.interval ? usd(Math.max(0, total - packCost)) : '$0'}</b><small>{space.interval ? (yearly ? t('a year') : t('a month')) : t('given by Rex Desk')}</small></p>
       {next ? <p className="pl-sub">{next}</p> : null}
       <div className="pl-usage"><div className="pl-usage-row"><span>{t('Pictures and files')}</span><span>{t`${gb(files.used || 0)} of ${gb(files.limit || 0)} GB`}</span></div><progress className="pl-meter" max="100" value={Math.max(1, Math.round(share * 100))} aria-label={t('Cloud space used')}></progress>
         {db ? <><div className="pl-usage-row pl-usage-db"><span>{t('Chats and settings')}</span><span>{t`${db.mb(space.database.used)} of ${db.mb(space.database.limit)} MB`}</span></div><progress className={`pl-meter${db.share >= 0.8 ? ' pl-meter-high' : ''}`} max="100" value={Math.max(1, Math.round(db.share * 100))} aria-label={t('Database space used')}></progress></> : null}
@@ -166,7 +171,7 @@ export default function Backup() {
       {account || billing?.signedIn ? <div className="st-account st-everywhere"><span><b>{t('Every device')}</b><small>{t('Lost a phone or signed in somewhere you should not have? This ends the sign-in on every phone, browser and computer, this one too.')}</small></span><button type="button" className="btn small" disabled={extra.everywhere} onClick={everywhere}>{extra.everywhere ? t('Signing out everywhere…') : t('Sign out everywhere')}</button></div> : null}
       {database.configured ? null : <div className="st-cloud"><svg className="st-cloud-art" viewBox="0 0 220 96" width="220" height="96" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{CLOUD_ART}</svg><div className="st-cloud-head"><b>{t('Back up with your Rex Desk account')}</b><small>{t('Your whole desk, kept safe in the cloud and ready on every computer you sign in on.')}</small></div>
         <ul className="st-cloud-why">{CLOUD_WHY().map(([icon, title, text]) => <li key={title}><span className="st-cloud-why-ic" aria-hidden="true"><Svg inner={icon} width={1.9} /></span><span><b>{title}</b><small>{text}</small></span></li>)}</ul>
-        {billing?.signedIn ? (billing.space?.paid ? <button type="button" className="btn primary" disabled={Boolean(extra.account)} onClick={turnOn}>{extra.account || t('Turn on cloud backup')}</button> : <><button type="button" className="btn primary" onClick={() => go('plan')}>{t('See plans')}</button><p className="st-cloud-fine">{t('Cloud backup comes with Rex Desk Plus, from $2.99 a month.')}</p></>)
+        {billing?.signedIn ? (billing.space?.paid ? <button type="button" className="btn primary" disabled={Boolean(extra.account)} onClick={turnOn}>{extra.account || t('Turn on cloud backup')}</button> : <><button type="button" className="btn primary" onClick={() => go('plan')}>{t('See plans')}</button><p className="st-cloud-fine">{t`Cloud backup comes with Rex Desk Plus, from ${usd((billing?.space?.offer || OFFER).launch.month)} a month.`}</p></>)
           : <><button type="button" className="btn primary" disabled={Boolean(extra.account)} onClick={turnOn}>{extra.account || t('Sign in with Rex Desk')}</button><p className="st-cloud-fine">{t('New here? Signing in also makes your account.')}</p></>}</div>}
       {database.accountNote ? <p className="error-text" role="alert">{database.accountNote}</p> : null}
       {database.configured ? <>

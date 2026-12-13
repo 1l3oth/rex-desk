@@ -1960,7 +1960,7 @@
  "Billing period": "결제 주기",
  "Monthly": "월간",
  "Yearly": "연간",
- "Save 33%": "33% 절약",
+ "Save {0}%": "{0}% 절약",
  "Free": "무료",
  "Current plan": "현재 플랜",
  "Every agent, chat and tool on this computer": "이 컴퓨터의 모든 에이전트, 채팅, 도구",
@@ -3090,7 +3090,7 @@
  "Your last payment did not go through. Update your card in Manage billing to keep Rex Desk Plus.": "지난 결제가 처리되지 않았어요. Rex Desk Plus를 유지하려면 결제 관리에서 카드를 업데이트하세요.",
  "Rex Desk Plus ends on {0}. Everything stays on your computer.": "Rex Desk Plus가 {0}에 끝나요. 모든 것이 컴퓨터에 남아요.",
  "Rex Desk Plus keeps working until the end of the period you paid for. After that nothing new goes up, and everything stays on your computer.": "Rex Desk Plus는 결제한 기간이 끝날 때까지 계속 작동해요. 그 뒤로는 새로 올라가는 것이 없고, 모든 것이 컴퓨터에 남아요.",
- "Cloud backup comes with Rex Desk Plus, from $2.99 a month.": "클라우드 백업은 월 $2.99부터인 Rex Desk Plus에 포함돼요.",
+ "Cloud backup comes with Rex Desk Plus, from {0} a month.": "클라우드 백업은 월 {0}부터인 Rex Desk Plus에 포함돼요.",
  "Reach your desk from your phone yourself, over Tailscale or Wi-Fi": "Tailscale이나 Wi-Fi로 휴대폰에서 직접 데스크에 연결",
  "Use Rex Desk on your phone: open your live desk in any phone browser, nothing to set up": "휴대폰에서 Rex Desk 쓰기: 아무 휴대폰 브라우저에서나 실시간 데스크를 열 수 있고 설정할 것이 없어요",
  "A notification on your phone when an agent needs you or replies, tap it to open the chat": "에이전트가 나를 필요로 하거나 답하면 휴대폰으로 알림, 누르면 채팅이 열려요",
@@ -3230,5 +3230,7 @@
  "Also open in the Claude app. Click to open it there.": "Claude 앱에서도 열려 있습니다. 클릭하면 앱에서 엽니다.",
  "Opening in the Claude app…": "Claude 앱에서 여는 중…",
  "Open on phone": "휴대폰에서 열기",
- "Copy link": "링크 복사"
+ "Copy link": "링크 복사",
+ "{0} for the first year with a promo code": "프로모션 코드로 첫해 {0}",
+ "{0} a month for the first year with a promo code": "프로모션 코드로 첫해 월 {0}"
 }
