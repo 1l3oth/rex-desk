@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { detectElectron } from './electron-runtime.js';
@@ -140,6 +141,17 @@ function checkoutDetails(directory) {
     } catch {}
     return { name: path.basename(directory), path: directory, branch, remote };
   } catch { return null; }
+}
+// Touches the files discoverRepositories reads without holding the server: on a cold hard disk its sync reads kept the port silent for 9 s right after a start.
+export async function readAheadRepositories(roots) {
+  for (const root of new Set(roots.filter(Boolean).map(item => path.resolve(item)))) {
+    for (const entry of await readdir(root, { withFileTypes: true }).catch(() => [])) {
+      if (!entry.isDirectory() || skipped.has(entry.name) || entry.name.startsWith('.')) continue;
+      const git = path.join(root, entry.name, '.git');
+      if (!(await stat(git).catch(() => null))?.isDirectory()) continue;
+      await Promise.all(['HEAD', 'config'].map(name => readFile(path.join(git, name)).catch(() => null)));
+    }
+  }
 }
 export function discoverRepositories(roots, configured = []) {
   const taken = new Set(configured.map(item => path.resolve(item).toLowerCase()));

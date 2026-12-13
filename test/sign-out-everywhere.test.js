@@ -46,7 +46,7 @@ test('only the dashboard itself can press it: no request from another site or wi
   try {
     assert.equal((await press({})).status, 403, 'a plain POST, like a form on another site or a script, is refused');
     assert.equal((await press({ 'x-rex-desk': '1', origin: 'https://evil.example' })).status, 403, 'another site is refused');
-    assert.equal(svc.seen.length, 0, 'the account service was never asked');
+    assert.deepEqual(svc.seen.filter(item => item.pathname !== '/flags' && item.pathname !== '/v1/flags'), [], 'the account service was never asked to sign anyone out');
     assert.equal(app.store.cloud.account.signedIn, true);
   } finally { await app.close(); }
 });

@@ -2,7 +2,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { discoverRepositories } from './repositories.js';
+import { discoverRepositories, readAheadRepositories } from './repositories.js';
 import { askTypesafe, issueState, defaultTypesafeModel } from './typesafe.js';
 import { now } from './store.js';
 
@@ -47,6 +47,7 @@ export function repositoryHistory(store) {
 export const scanRoots = (store, root) => [...store.config().repositories.map(item => path.dirname(item.path)), path.dirname(root), os.homedir()];
 
 export async function scanRepositories(store, roots, { refs = gitRefs } = {}) {
+  await readAheadRepositories(roots);
   const configured = store.config().repositories;
   const found = discoverRepositories(roots, []);
   for (const item of configured) if (!found.some(entry => keyOf(entry.path) === keyOf(item.path))) found.push({ name: path.basename(item.path), path: item.path, branch: '', remote: '' });
