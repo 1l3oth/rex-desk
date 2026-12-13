@@ -48,6 +48,43 @@ export function tidyPlan(db, file) {
     indexes: ['event_unsent_kind', 'event_hidden'].filter(name => !names.has(name)) };
 }
 
+// Writes a compact copy of the database to next, the way VACUUM INTO does, with one change: records are written grouped by
+// kind. Records of every kind were stored mixed in the order they were made, between 600 MB of chat files on one customer
+// desk, so each start read its few thousand runs, tasks and states with one disk seek apiece: over a minute on a hard
+// disk with the file not in memory. Grouped, they sit in a few MB of neighbouring pages. Every table is copied with its
+// keys, the indexes are built after, and the row counts must match before the copy may replace the original.
+function buildCompact(file, next, pageSize) {
+  const out = new DatabaseSync(next), quote = name => `"${String(name).replace(/"/g, '""')}"`;
+  try {
+    out.exec(`PRAGMA page_size=${Number(pageSize) || 4096}; PRAGMA auto_vacuum=INCREMENTAL; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA temp_store=FILE;`);
+    out.prepare('ATTACH DATABASE ? AS src').run(file);
+    const schema = out.prepare("SELECT type, name, sql FROM src.sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY rowid").all();
+    const tables = schema.filter(item => item.type === 'table');
+    out.exec('BEGIN');
+    for (const table of tables) {
+      out.exec(table.sql);
+      const columns = out.prepare(`PRAGMA src.table_info(${quote(table.name)})`).all().map(column => column.name);
+      const grouped = table.name === 'records' && columns.includes('kind') && columns.includes('id');
+      out.exec(`INSERT INTO main.${quote(table.name)} SELECT * FROM src.${quote(table.name)}${grouped ? ' ORDER BY kind, id' : ''}`);
+    }
+    if (out.prepare("SELECT 1 FROM src.sqlite_master WHERE name='sqlite_sequence'").get()) out.exec('DELETE FROM main.sqlite_sequence; INSERT INTO main.sqlite_sequence SELECT name, seq FROM src.sqlite_sequence;');
+    for (const item of schema) if (item.type !== 'table') out.exec(item.sql);
+    out.exec(`PRAGMA main.user_version=${Number(out.prepare('PRAGMA src.user_version').get().user_version) || 0}`);
+    out.exec('COMMIT');
+    for (const table of tables) {
+      const count = name => Number(out.prepare(`SELECT count(*) AS n FROM ${name}.${quote(table.name)}`).get().n);
+      if (count('main') !== count('src')) throw new Error(`the copy of ${table.name} is missing rows`);
+    }
+    out.exec('DETACH DATABASE src');
+    if (Number(out.prepare('PRAGMA auto_vacuum').get().auto_vacuum) !== 2) throw new Error('the copy did not switch to incremental');
+  } catch (error) {
+    try { out.close(); } catch {}
+    for (const leftover of ['', '-journal']) rmSync(next + leftover, { force: true });
+    throw error;
+  }
+  out.close();
+}
+
 function work({ file }) {
   return Promise.resolve().then(() => {
     const say = message => parentPort.postMessage(message);
@@ -63,13 +100,8 @@ function work({ file }) {
       db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
       const warmed = warmUp(file, statSync(file).size, say);
       say({ stage: 'compact', total: plan.used, afterWarm: warmed });
-      db.exec('PRAGMA auto_vacuum=INCREMENTAL');
-      db.prepare('VACUUM INTO ?').run(next);
       db.close();
-      const check = new DatabaseSync(next);
-      const mode = Number(check.prepare('PRAGMA auto_vacuum').get().auto_vacuum);
-      if (mode !== 2) { check.exec('PRAGMA auto_vacuum=INCREMENTAL; VACUUM'); }
-      check.close();
+      buildCompact(file, next, plan.pageSize);
       for (const extra of ['-wal', '-shm']) rmSync(file + extra, { force: true });
       renameSync(next, file);
       db = open();
