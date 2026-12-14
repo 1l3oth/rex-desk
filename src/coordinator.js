@@ -99,6 +99,8 @@ export function limitResetFrom(text, at = Date.now()) {
 }
 const LIMIT_BACKOFF = [2, 30, 60, 120, 240].map(minutes => minutes * 60000);
 export const LIMIT_MAX_TRIES = LIMIT_BACKOFF.length;
+// The shared file a review answer is about, so the agent knows exactly which piece the person meant (L745).
+const pieceLink = item => { const urls = (item.request?.pictures || []).map(picture => picture?.url).filter(Boolean); return urls.length ? ` (${urls.join(', ')})` : ''; };
 const firstTaskReview = project => `This is the first task on ${project} whose workflow the person has not checked yet. When the work is done and verified, before your final report: write the workflow you actually followed as a short numbered list (where you branched from, how you set it up, how you tested and verified, where the pull request goes, who reviews, anything you avoided touching). Ask the person with desk_ask whether to change anything, with the options "Looks right" and "Change something" plus a text box for what to change. Save each step they confirm or correct with desk_learn_workflow (one short rule each), then call desk_confirm_workflow so every agent on ${project} follows it from now on and nobody asks again.`;
 const addTokens = (total = {}, more = {}) => Object.fromEntries(['input', 'output', 'cacheRead', 'cacheWrite'].map(key => [key, (total?.[key] || 0) + (more?.[key] || 0)]));
 // Codex on a ChatGPT plan says "The '<model>' model is not supported when using Codex with a ChatGPT account" (model_not_found).
@@ -1360,7 +1362,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     this.answer(interactionId, { action: 'accept', content: { keys: filledKeys(content), bytes: written.bytes } });
     return { saved: true };
   }
-  answer(interactionId, answer) {
+  answer(interactionId, answer, { quiet = false } = {}) {
     const interaction = this.store.get('interaction', interactionId);
     if (!interaction || interaction.state !== 'pending') throw new Error('This question is no longer waiting for an answer.');
     const waiter = this.waiters.get(interactionId);
@@ -1369,8 +1371,8 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     this.store.put('interaction', interactionId, { ...interaction, state: 'answered', answer, answeredAt: now() });
     const change = String(answer.content?.change || '').trim();
     if (interaction.cloneOk && answer.action === 'accept') void this.shadow.approved(interaction).catch(error => this.store.event(interaction.runId, 'error', { message: `Shadow Clone: ${error.message}` }, true));
-    if (answer.action === 'accept' && !change && interaction.kind !== 'question' && !interaction.cloneOk) this.applyStepSignal(interaction.runId, 'answered', { who: 'the person' });
-    if (!waiter) { this.deliverAnswer(interaction, answer); return { answered: true, delivered: true }; }
+    if (answer.action === 'accept' && !change && interaction.kind !== 'question' && !interaction.cloneOk && this.reviewsAllOk(interaction)) this.applyStepSignal(interaction.runId, 'answered', { who: 'the person', taskId: interaction.kind === 'review' ? interaction.taskId || '' : '' });
+    if (!waiter) { if (!quiet) this.deliverAnswer(interaction, answer); return { answered: true, delivered: !quiet }; }
     this.waiters.delete(interactionId); waiter.resolve(answer);
     // Runners whose answer has no room for words (Codex and Antigravity approvals) get the person's feedback as their next message.
     if (feedbackText(answer) && ['codex-permission', 'antigravity-permission'].includes(interaction.method)) { const run = this.store.get('run', interaction.runId); if (run) this.store.put('run', run.id, { ...run, queued: [...(run.queued || []), `About "${String(interaction.title || '').slice(0, 200)}": ${answer.action === 'accept' ? `They approved it and wrote:
@@ -1378,11 +1380,37 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (!this.store.list('interaction').some(item => item.runId === interaction.runId && item.state === 'pending' && !item.parked)) this.patchRun(interaction.runId, { state: interaction.resumeState === 'waiting' ? 'running' : interaction.resumeState });
     return { answered: true };
   }
+  // An OK on one shared piece moves the task on only when it was the last one waiting from that chat and task and no piece of it is waiting
+  // on changes (L745): the newest question per piece title counts, so a corrected piece that got its OK clears the earlier change.
+  reviewsAllOk(interaction) {
+    if (interaction.kind !== 'review') return true;
+    const same = this.store.list('interaction').filter(item => item.kind === 'review' && item.runId === interaction.runId && (item.taskId || '') === (interaction.taskId || ''));
+    if (same.some(item => item.id !== interaction.id && item.state === 'pending')) return false;
+    const newest = new Map(), later = (item, than) => !than || item.id === interaction.id || (than.id !== interaction.id && String(item.createdAt) > String(than.createdAt));
+    for (const item of same) { const key = String(item.title || '').trim().toLowerCase(); if (later(item, newest.get(key))) newest.set(key, item); }
+    return [...newest.values()].every(item => item.id === interaction.id || (item.state === 'answered' && item.answer?.action === 'accept' && !String(item.answer?.content?.change || '').trim()));
+  }
+  // "OK all" for one agent's waiting pieces (L745): each gets its own OK, and the agent hears once, with every piece named.
+  okAll(ids = []) {
+    const items = [...new Set(ids)].map(entry => this.store.get('interaction', entry)).filter(item => item?.kind === 'review' && item.state === 'pending');
+    if (!items.length) throw new Error('Nothing is waiting for your OK there any more.');
+    const answer = { action: 'accept', content: {} }, runs = new Map();
+    let failed = '';
+    for (const item of items) { try { this.answer(item.id, answer, { quiet: true }); runs.set(item.runId, [...(runs.get(item.runId) || []), item]); } catch (error) { failed ||= error.message; } }
+    if (!runs.size) throw new Error(failed || 'Nothing is waiting for your OK there any more.');
+    for (const [runId, list] of runs) {
+      const run = this.store.get('run', runId); if (!run || run.external) continue;
+      const prompt = `The person checked these and said OK to each:\n${list.map(item => `- "${String(item.title || '').slice(0, 300)}"${pieceLink(item)}`).join('\n')}\nCarry on with the step that was waiting for them.`;
+      if (this.live.has(run.id) || this.closed) { this.store.put('run', run.id, { ...run, queued: [...(run.queued || []), prompt] }); continue; }
+      void this.resume(run.id, { prompt, silent: true }).catch(error => this.store.event(run.id, 'error', { message: error.message }, true));
+    }
+    return { answered: [...runs.values()].flat().length, ...(failed ? { failed } : {}) };
+  }
   deliverAnswer(interaction, answer) {
     const run = this.store.get('run', interaction.runId); if (!run || run.external) return;
     const change = String(answer.content?.change || '').trim(), asked = String(interaction.title || '').slice(0, 300);
     const said = interaction.kind !== 'review' ? `The person answered your earlier question "${asked}": ${answerText(answer)}`
-      : answer.action === 'accept' && !change ? `The person checked "${asked}" and said OK.` : `The person checked "${asked}" and wants changes: ${change || answerText(answer)}`;
+      : answer.action === 'accept' && !change ? `The person checked "${asked}"${pieceLink(interaction)} and said OK to that one.` : `The person checked "${asked}"${pieceLink(interaction)} and wants changes to that one: ${change || answerText(answer)}`;
     const prompt = `${said}\nCarry on with the step that was waiting for it.`;
     if (this.live.has(run.id) || this.closed) { this.store.put('run', run.id, { ...run, queued: [...(run.queued || []), prompt] }); return; }
     void this.resume(run.id, { prompt, silent: true }).catch(error => this.store.event(run.id, 'error', { message: error.message }, true));
@@ -1645,7 +1673,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     this.store.emit('change', { kind: 'file' });
     return { done: true, action, place: place || undefined, note: 'Carried out in the Rex Desk window the person has open.' };
   }
-  shareEvidence(runId, { file, title, taskId = '', result = 'info', note = '', page = false, needsOk = false }) {
+  shareEvidence(runId, { file, title, taskId = '', result = 'info', note = '', page = false, needsOk = false, group = '' }) {
     const run = this.run(runId), source = path.resolve(String(file || ''));
     if (!existsSync(source) || !statSync(source).isFile()) throw new Error(`No file at ${source}. Give the full path of a file on this computer.`);
     if (statSync(source).size > 200 * 1024 * 1024) throw new Error('That file is over 200 MB. Share a shorter recording or a screenshot.');
@@ -1666,15 +1694,34 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const text = page ? [`**Explanation${task ? ` of #${task.taskNumber || task.externalId}` : ''}: ${label}**`, String(note || '').trim(), `[Open the explanation](${url})`].filter(Boolean).join('\n') : [`**Test evidence${task ? ` for #${task.taskNumber || task.externalId}` : ''}: ${label}**${mark ? ` (${mark})` : ''}`, String(note || '').trim(), media].filter(Boolean).join('\n');
     const where = this.sayInChat(runId, text, task);
     if (!needsOk) return { shared: true, url, taskId: owned || null, where };
-    const review = this.askReview(runId, { url, title: label, type, ...(page ? { page: true } : {}), note: String(note || '').slice(0, 2000) }, task);
+    const review = this.askReview(runId, { url, title: label, type, ...(page ? { page: true } : {}), note: String(note || '').slice(0, 2000) }, task, group);
     return { shared: true, url, taskId: owned || null, where, needsOk: review, note: 'Also in Needs you for the person\'s OK. Do not wait: keep working; their OK or what to change comes to your chat as a new message.' };
   }
-  askReview(runId, picture, task = null) {
-    const taskId = task?.id || '';
-    const open = this.store.list('interaction').find(item => item.runId === runId && item.kind === 'review' && item.state === 'pending' && (item.taskId || '') === taskId);
-    if (open) { this.store.put('interaction', open.id, { ...open, request: { ...open.request, pictures: [...(open.request.pictures || []), picture].slice(-12) } }); return open.id; }
-    const title = `Is this OK? ${task ? `#${task.taskNumber || task.externalId} ` : ''}${picture.title}`.slice(0, 300);
-    return this.beginAsk(runId, { kind: 'review', title, ...(taskId ? { taskId } : {}), method: 'desk', request: { pictures: [picture], requestedSchema: { type: 'object', properties: { change: { type: 'string', title: 'What to change' } }, required: [] } } }, { parked: true }).id;
+  // Each shared piece is its own question with its own OK (L745). Pictures join one question only when the agent names the same group
+  // (before and after of one change); a piece shared again under the same title replaces the one still waiting, never adds a second.
+  askReview(runId, picture, task = null, group = '') {
+    const taskId = task?.id || '', tag = task ? `#${task.taskNumber || task.externalId} ` : '', named = String(group || '').trim().slice(0, 120);
+    const open = this.store.list('interaction').filter(item => item.runId === runId && item.kind === 'review' && item.state === 'pending' && (item.taskId || '') === taskId);
+    const same = text => String(text || '').trim().toLowerCase();
+    const corrected = open.find(item => (item.request?.pictures || []).some(entry => same(entry.title) === same(picture.title)) && (!named || same(item.request?.group) === same(named) || !item.request?.group));
+    if (corrected) {
+      const pictures = (corrected.request.pictures || []).map(entry => same(entry.title) === same(picture.title) ? picture : entry);
+      this.store.put('interaction', corrected.id, { ...corrected, request: { ...corrected.request, pictures }, replacedAt: now() }); return corrected.id;
+    }
+    const joined = named && open.find(item => same(item.request?.group) === same(named));
+    if (joined) { this.store.put('interaction', joined.id, { ...joined, request: { ...joined.request, pictures: [...(joined.request.pictures || []), picture].slice(-12) } }); return joined.id; }
+    const title = `Is this OK? ${tag}${named || picture.title}`.slice(0, 300);
+    return this.beginAsk(runId, { kind: 'review', title, ...(taskId ? { taskId } : {}), method: 'desk', request: { pictures: [picture], ...(named ? { group: named } : {}), requestedSchema: { type: 'object', properties: { change: { type: 'string', title: 'What to change' } }, required: [] } } }, { parked: true }).id;
+  }
+  // Questions joined before L745 (every piece from one chat and task in one review) are split at start, one question per piece, so each gets its own answer.
+  splitJoinedReviews() {
+    for (const item of this.store.list('interaction')) {
+      const pictures = item.request?.pictures || [];
+      if (item.kind !== 'review' || item.state !== 'pending' || item.request?.group || pictures.length < 2) continue;
+      const task = item.taskId ? this.store.get('task', item.taskId) : null, tag = task ? `#${task.taskNumber || task.externalId} ` : '';
+      const piece = (picture, index) => ({ ...item, ...(index ? { id: id(), splitFrom: item.id } : {}), title: `Is this OK? ${tag}${picture.title || ''}`.slice(0, 300), request: { ...item.request, pictures: [picture] } });
+      pictures.forEach((picture, index) => { const split = piece(picture, index); this.store.put('interaction', split.id, split); });
+    }
   }
   sayInChat(runId, text, task = null) {
     const run = this.run(runId), agentId = run.roomAgent || run.specialistId || '', roomId = this.chatRoom(runId, task);

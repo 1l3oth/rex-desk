@@ -3233,5 +3233,9 @@
  "Open on phone": "휴대폰에서 열기",
  "Copy link": "링크 복사",
  "{0} for the first year with a promo code": "프로모션 코드로 첫해 {0}",
- "{0} a month for the first year with a promo code": "프로모션 코드로 첫해 월 {0}"
+ "{0} a month for the first year with a promo code": "프로모션 코드로 첫해 월 {0}",
+ "Sent {0} OKs to {1}.": "{1}에게 OK {0}개를 보냈어요.",
+ "OK all {0} from {1}?": "{1}의 {0}개를 모두 OK할까요?",
+ "OK all {0}": "{0}개 모두 OK",
+ "OK all {0} from {1}": "{1}의 {0}개 모두 OK"
 }

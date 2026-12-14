@@ -6,6 +6,7 @@ import { t } from '../../lib/i18n';
 import type { Field, Interaction } from '../../lib/chat';
 import { markdown } from '../../lib/rich';
 import { useUi } from '../../lib/ui-store';
+import { useTaskUi } from '../../lib/task-store';
 
 type Question = { key: string; field: Field; required: boolean };
 // What the person picked or typed so far, kept per question until it is sent, so a reload (or another window) shows it again.
@@ -43,7 +44,7 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
 
   if (item.kind === 'file' || item.kind === 'terminal') return <ClassicCard item={item} />;
   if (item.kind === 'review') {
-    return <div className="qcard"><div className="qtitle">{item.title || ''}</div><div className="row"><a className="btn small primary" href="#/inbox">{t('Open in Needs you')}</a></div></div>;
+    return <div className="qcard"><div className="qtitle">{item.title || ''}</div><div className="row"><a className="btn small primary" href="#/inbox" onClick={() => useTaskUi.getState().set({ picked: item.id, nyOpen: true })}>{t('Open in Needs you')}</a></div></div>;
   }
 
   async function answer(decision: 'accept' | 'decline' | 'always') {

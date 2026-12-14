@@ -3233,5 +3233,9 @@
  "Open on phone": "បើកលើទូរស័ព្ទ",
  "Copy link": "ចម្លងតំណ",
  "{0} for the first year with a promo code": "{0} សម្រាប់ឆ្នាំដំបូង ជាមួយលេខកូដបញ្ចុះតម្លៃ",
- "{0} a month for the first year with a promo code": "{0} ក្នុងមួយខែ សម្រាប់ឆ្នាំដំបូង ជាមួយលេខកូដបញ្ចុះតម្លៃ"
+ "{0} a month for the first year with a promo code": "{0} ក្នុងមួយខែ សម្រាប់ឆ្នាំដំបូង ជាមួយលេខកូដបញ្ចុះតម្លៃ",
+ "Sent {0} OKs to {1}.": "បានផ្ញើ OK ចំនួន {0} ទៅ {1}។",
+ "OK all {0} from {1}?": "OK ទាំង {0} ពី {1}?",
+ "OK all {0}": "OK ទាំង {0}",
+ "OK all {0} from {1}": "OK ទាំង {0} ពី {1}"
 }

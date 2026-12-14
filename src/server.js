@@ -370,6 +370,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.peers.onRemoteChange = () => { remoteAt = '-'; remoteOpen(); }; remoteOpen();
     if (!process.env.NODE_TEST_CONTEXT) desk.peers.start();
     desk.mcpUrl = `${address}/mcp`; desk.reattachHosts(); desk.projectRules.watch(); void desk.findPullRequests();
+    try { desk.splitJoinedReviews(); } catch (error) { store.event('', 'error', { message: `Splitting joined reviews: ${error.message}` }); }
     void desk.resumeInterrupted(); desk.reports.start(); desk.notifier.start(); void desk.fillEnglishNames(); desk.memory.ensure(); desk.rooms.cleanup(); desk.specialists.normalizeModels(); desk.specialists.ensureMain();
     if (!process.env.NODE_TEST_CONTEXT) void desk.refreshModels().catch(error => store.event('', 'models-error', { message: error.message }));
     if (!process.env.NODE_TEST_CONTEXT && store.config().provider !== 'gemini') void desk.refreshModels({ provider: 'gemini' }).catch(() => {});
@@ -1215,6 +1216,17 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (fileMatch && request.method === 'GET') return json(response, 200, desk.fileForPerson(fileMatch[1]));
       if (fileMatch && request.method === 'POST') return json(response, 200, desk.saveFileForPerson(fileMatch[1], (await body(request)).content));
       const interactionMatch = url.pathname.match(/^\/api\/interactions\/([^/]+)\/answer$/);
+      if (url.pathname === '/api/interactions/ok-all' && request.method === 'POST') {
+        // OK all (L745): this computer's questions in one go, so the agent hears once; a question from another computer goes to that computer.
+        const { ids = [] } = await body(request), list = Array.isArray(ids) ? ids.map(String).slice(0, 100) : [], ok = { action: 'accept', content: {} };
+        const local = list.filter(entry => store.get('interaction', entry)); let answered = 0;
+        for (const entry of list.filter(other => !store.get('interaction', other))) {
+          const copy = desk.peers.askCopy(entry), owner = !copy && desk.peers.interactionOwner(entry);
+          if (copy) { await desk.peers.answerAsk(copy, entry, ok); answered += 1; } else if (owner) { await desk.peers.forward(owner, 'POST', `/api/interactions/${encodeURIComponent(entry)}/answer`, ok); answered += 1; }
+        }
+        if (!local.length && !answered) return json(response, 200, desk.okAll([]));
+        return json(response, 200, { answered: answered + (local.length ? desk.okAll(local).answered : 0) });
+      }
       if (url.pathname === '/api/storage' && request.method === 'GET') return json(response, 200, await desk.storage.summary({ fresh: url.searchParams.get('fresh') === '1', wait: false }));
       // Duplicates are searched only when the person presses Find duplicates: it reads every same-size file.
       if (url.pathname === '/api/storage/duplicates' && request.method === 'POST') return json(response, 200, await desk.storage.summary({ findDuplicates: true }));

@@ -37,10 +37,11 @@ function useAnswer() {
 }
 
 // The chat's own message box on every Needs you card (L660): words, pasted or dropped pictures and files go to the agent.
-function ReplyBox({ item, placeholder }: { item: Interaction; placeholder: string }) {
+function ReplyBox({ item, placeholder, onSent }: { item: Interaction; placeholder: string; onSent?: () => void }) {
   const { refresh } = useDesk();
   const send = async (text: string, files: string[]) => {
     if (!text.trim() && !files.length) return false;
+    onSent?.();
     const sent = await answerWithFeedback(item, text, files); if (sent) void refresh();
     return sent;
   };
@@ -78,8 +79,19 @@ function Approval({ item, head, question }: { item: Interaction; head: React.Rea
   );
 }
 
-function Review({ item, head, question }: { item: Interaction; head: React.ReactNode; question: React.ReactNode }) {
-  const answer = useAnswer();
+// One shared piece with its own OK and What to change (L745). Answering it opens the next piece from the same agent;
+// OK all lists what it covers and sends only after a second press.
+function Review({ snap, entry, head, question }: { snap: Snapshot; entry: Entry; head: React.ReactNode; question: React.ReactNode }) {
+  const answer = useAnswer(), { refresh, say } = useDesk(), { set } = useTaskUi();
+  const item = entry.item!;
+  const [sure, setSure] = useState(false), [busy, setBusy] = useState(false);
+  const pieces = inboxEntries(snap).filter(other => other.item?.kind === 'review' && other.who.name === entry.who.name);
+  const goNext = () => { const at = pieces.findIndex(other => other.id === item.id), next = pieces.slice(at + 1).concat(pieces.slice(0, Math.max(at, 0))).find(other => other.id !== item.id); if (next) set({ picked: next.id }); };
+  const okAll = async () => {
+    setBusy(true);
+    try { await api('/interactions/ok-all', { method: 'POST', data: { ids: pieces.map(other => other.id) } }); say(t`Sent ${pieces.length} OKs to ${entry.who.name}.`); await refresh(); }
+    catch (error) { say((error as Error).message, true); } finally { setBusy(false); setSure(false); }
+  };
   return (
     <div className="ny-detail">
       {head}{question}
@@ -90,8 +102,19 @@ function Review({ item, head, question }: { item: Interaction; head: React.React
             : <button type="button" className="btn" onClick={() => { if (picture.page) openPage(url, title || undefined); else window.open(url, '_blank', 'noopener'); }}>{t('Open')} {title}</button>;
         return <figure key={`${url}${index}`}>{look}<figcaption>{title}{picture.note ? <small>{picture.note}</small> : null}</figcaption></figure>;
       })}</div>
-      <ReplyBox item={item} placeholder={t`What to change`} />
-      <div className="ny-dact"><button className="btn primary" onClick={() => void answer(item, 'accept', {})}>{t('OK')}</button></div>
+      <ReplyBox item={item} placeholder={t`What to change`} onSent={goNext} />
+      {sure ? (
+        <div className="ny-okall" ref={box => box?.scrollIntoView({ block: 'nearest' })} role="group" aria-label={t`OK all ${pieces.length} from ${entry.who.name}`}>
+          <b>{t`OK all ${pieces.length} from ${entry.who.name}?`}</b>
+          <ul>{pieces.map(other => <li key={other.id}>{other.text.replace(/^Is this OK\?\s*/, '')}</li>)}</ul>
+          <div className="ny-dact"><button type="button" className="btn" disabled={busy} onClick={() => setSure(false)}>{t('Cancel')}</button><button type="button" className="btn primary" disabled={busy} onClick={() => void okAll()}>{t`OK all ${pieces.length}`}</button></div>
+        </div>
+      ) : (
+        <div className="ny-dact">
+          {pieces.length > 1 ? <button type="button" className="btn" onClick={() => setSure(true)}>{t`OK all ${pieces.length}`}</button> : null}
+          <button className="btn primary" onClick={() => { goNext(); void answer(item, 'accept', {}); }}>{t('OK')}</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -144,7 +167,7 @@ function Detail({ snap, entry, back }: { snap: Snapshot; entry: Entry; back: () 
   }
   const item = entry.item!, shape = answerShape(item);
   if (item.state && item.state !== 'pending') return <div className="ny-detail">{head}{question}<p className="ny-outcome">{askOutcome(item)}</p></div>;
-  if (shape === 'review') return <Review key={item.id} item={item} head={head} question={question} />;
+  if (shape === 'review') return <Review key={item.id} snap={snap} entry={entry} head={head} question={question} />;
   if (shape === 'approval') return <Approval item={item} head={head} question={question} />;
   if (shape === 'text') return <TextAsk key={item.id} item={item} head={head} question={question} />;
   return <div className="ny-detail">{head}{question}<div className="ny-dcard"><DecisionCard key={item.id} item={item as never} runTitle={runTitle(snap, item.runId)} onDone={() => void refresh()} /></div></div>;

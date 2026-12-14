@@ -38,14 +38,14 @@ test('answers read as plain words', () => {
   assert.equal(answerText({ action: 'accept', content: { answer: 'main' } }), 'main');
 });
 
-test('screenshots that need an OK land in Needs you together, and OK or changes reach the agent', async () => {
+test('before and after screenshots in one named group wait as one question in Needs you, and OK or changes reach the agent', async () => {
   const store = new Store(temporary('review')); const desk = new Desk(store, { root: temporary('root') });
   store.put('run', 'run-3', { id: 'run-3', title: 'Agent', role: 'specialist', state: 'running', createdAt: now() });
   const folder = temporary('shots'), before = path.join(folder, 'before.png'), after = path.join(folder, 'after.png');
   const { writeFileSync } = await import('node:fs'); writeFileSync(before, 'png'); writeFileSync(after, 'png');
   desk.message = () => {};
-  const first = desk.shareEvidence('run-3', { file: before, title: 'Before', needsOk: true });
-  const second = desk.shareEvidence('run-3', { file: after, title: 'After', needsOk: true });
+  const first = desk.shareEvidence('run-3', { file: before, title: 'Before', needsOk: true, group: 'List fix' });
+  const second = desk.shareEvidence('run-3', { file: after, title: 'After', needsOk: true, group: 'List fix' });
   assert.equal(first.needsOk, second.needsOk); assert.equal(desk.run('run-3').state, 'running');
   desk.shareEvidence('run-3', { file: after, title: 'Just proof' });
   const reviews = store.list('interaction').filter(item => item.kind === 'review');
@@ -59,7 +59,7 @@ test('screenshots that need an OK land in Needs you together, and OK or changes 
   const again = desk.shareEvidence('run-3', { file: after, title: 'After, round 2', needsOk: true });
   assert.notEqual(again.needsOk, first.needsOk);
   desk.answer(again.needsOk, { action: 'accept', content: { change: 'Make the list narrower' } });
-  assert.match(resumed[1], /wants changes: Make the list narrower/);
+  assert.match(resumed[1], /wants changes to that one: Make the list narrower/);
   store.close();
 });
 
