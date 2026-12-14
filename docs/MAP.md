@@ -180,6 +180,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/peers.js`: sync between the person's computers
 - `src/peer-files.js`: files that are on another computer
 - `src/chat-split.js`: two copies of one chat after a move
+- `src/chat-links.js`: every link a chat shared, for the chat info Links list
 - `src/phone-relay.js`: phone through `api.rexdesk.dev`
 - `src/phone-relay-frame.js`: its binary frames
 - `src/phone-https.js`: phone through Tailscale

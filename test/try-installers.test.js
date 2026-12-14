@@ -16,7 +16,7 @@ test('the installer check never waits without a limit', () => {
   assert.doesNotMatch(source.replace(/^\s*#.*$/gm, ''), /Start-Process[^\n]*-Wait\b/i, 'Start-Process -Wait also waits for every program the installer leaves running');
   for (const call of source.match(/Invoke-(?:WebRequest|RestMethod)[^\n]*/g)) assert.match(call, /@net|OperationTimeoutSeconds/, call);
   assert.match(source, /\$net = @\{[^}]*ConnectionTimeoutSeconds = \d+[^}]*OperationTimeoutSeconds = \d+/);
-  assert.match(source, /ExecutablePath -like '\*\\payload\\node\\node\.exe'\) \{ Stop-Process -Id \$id/, 'only a Rex Desk server is stopped by the number in runtime.lock');
+  assert.match(source, /\$h\.Path -eq \$item\.ExecutablePath\) \{ try \{ \$h\.Kill\(\) \}/, 'a program is stopped only after its path is checked again under the same handle');
 });
 
 const harness = `param($Script, $File, $Arguments, $Seconds)
@@ -52,4 +52,26 @@ test('an installer that does not end is stopped at its limit and the check fails
   const out = run(dir, 'powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', 'Start-Sleep 60'], 2);
   assert.match(out, /THROWN=fake installer: did not end within 2 seconds\./, out);
   assert.match(out, /fake installer did not end within 2 seconds\. Programs running now:/, out);
+});
+
+// L768: closing Rex Desk stops everything still running from its folder (the Chromium download kept going and froze an MSI
+// upgrade), and leaves every other program alone.
+test('closing Rex Desk stops every program left in its folder and nothing outside it', { skip: process.platform !== 'win32' }, () => {
+  const dir = temporary('try-installers'), home = path.join(dir, 'Rex Desk'), runner = path.join(dir, 'close.ps1');
+  const harness = `param($Script, $Folder)
+$ErrorActionPreference = 'Stop'
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($Script, [ref]$null, [ref]$null)
+$started = Get-Date; $data = $env:TEMP; $exeHome = Join-Path $Folder 'rex-desk.exe'; $script:msiHome = $null
+foreach ($f in $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) { if ($f.Name -in 'Say', 'Show-State', 'Get-Leftovers', 'Stop-RexDesk') { . ([scriptblock]::Create($f.Extent.Text)) } }
+New-Item -ItemType Directory -Force $Folder | Out-Null
+Copy-Item "$env:SystemRoot\\System32\\PING.EXE" (Join-Path $Folder 'node.exe')
+$inside = Start-Process (Join-Path $Folder 'node.exe') -ArgumentList '-n','60','127.0.0.1' -WindowStyle Hidden -PassThru
+$outside = Start-Process "$env:SystemRoot\\System32\\PING.EXE" -ArgumentList '-n','60','127.0.0.1' -WindowStyle Hidden -PassThru
+try { Stop-RexDesk; Start-Sleep -Milliseconds 300; Write-Output "INSIDE=$((Get-Process -Id $inside.Id -ErrorAction SilentlyContinue) -ne $null) OUTSIDE=$((Get-Process -Id $outside.Id -ErrorAction SilentlyContinue) -ne $null)" }
+finally { Stop-Process -Id $inside.Id, $outside.Id -Force -ErrorAction SilentlyContinue }
+`;
+  writeFileSync(runner, harness);
+  const out = execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', runner, '-Script', script, '-Folder', home], { encoding: 'utf8', timeout: 60000, windowsHide: true });
+  assert.match(out, /Rex Desk closed, nothing left running from its folder/, out);
+  assert.match(out, /INSIDE=False OUTSIDE=True/, out);
 });
