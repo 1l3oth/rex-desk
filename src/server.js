@@ -100,7 +100,7 @@ import { readdirSync } from 'node:fs';
 import { knowledgeGraph } from './knowledge.js';
 import { BackoffPoll } from './poll-backoff.js';
 import { FeatureFlags } from './feature-flags.js';
-import { accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountReachable, accountRevokeAll, billingCheckout, billingPortal, billingPack, billingDetails, ACCOUNT_API } from './rexdesk-account.js';
+import { accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountReachable, accountRevokeAll, billingCheckout, billingPortal, billingPack, billingDetails, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
 import { createSurvey } from './survey.js';
 import { bridge } from './local-ai.js';
 import { marketList, setToolOff, setItemTeam, setHookTeam, addTeamHook, removeTeamHook, placeInstalled, HOOK_EVENTS_OK } from './market.js';
@@ -578,7 +578,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     if (!early) await opening;
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Referrer-Policy', 'no-referrer');
-    response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://lh3.googleusercontent.com https://avatars.githubusercontent.com; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'");
+    response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://lh3.googleusercontent.com https://avatars.githubusercontent.com; media-src 'self' blob:; connect-src 'self'; frame-src 'self' " + STUDY_SITE + "; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'");
     try {
       const host = request.headers.host;
       const hostname = host ? new URL(`http://${host}`).hostname : '';
@@ -786,6 +786,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (url.pathname === '/api/billing/checkout') { const result = await billingCheckout(token, input.offer === 'year' ? 'year' : 'month', accountOptions); watchPlan(token); return json(response, 200, result); }
         if (url.pathname === '/api/billing/portal') return json(response, 200, await billingPortal(token, accountOptions));
         if (url.pathname === '/api/billing/pack') { const result = await billingPack(token, accountOptions); if (store.cloud.checkSpace) { store.cloud.spaceAt = 0; void store.cloud.checkSpace(); } return json(response, 200, result); }
+      }
+      if (url.pathname === '/api/study' && request.method === 'POST') {
+        const token = session.account?.token || store.cloud.account?.saved?.token;
+        if (!token) throw new Error('Sign in with your Rex Desk account first (Settings, Backup and updates).');
+        return json(response, 200, { url: await studyAddress(token, await body(request), accountOptions) });
       }
       // Sign out everywhere ends every sign-in of the account and its cloud keys; chats and files here are untouched, and the next sign-in gets a fresh backup key.
       if (url.pathname === '/api/account/sign-out-everywhere' && request.method === 'POST') {

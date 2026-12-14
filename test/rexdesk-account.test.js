@@ -34,6 +34,7 @@ function fakeAccounts() {
     if (route === 'POST /v1/sync/database') { service.keys += 1; return reply(200, { url: service.url, authToken: `database-key-${service.keys}`, expiresAt: new Date(Date.now() + 30 * 86400000).toISOString(), database: 'rd-test-person', created: service.keys === 1 }); }
     if (route === 'POST /v1/survey') { if (service.surveyDown) return reply(500, { error: { code: 'down', message: 'Down.' } }); (service.surveys ||= []).push(JSON.parse(options.body)); return reply(200, { saved: true }); }
     if (route === 'DELETE /v1/session') { service.sessions.delete(token); return reply(200, { ok: true }); }
+    if (route === 'POST /v1/study/handoff') return reply(200, { code: 'one-time-code', expiresIn: 60 });
     const file = route.match(/^(GET|PUT|DELETE) \/v1\/files(?:\/(.+?))?(?:\?.*)?$/);
     if (file) {
       const [, method, name] = file, key = name ? name.split('/').map(decodeURIComponent).join('/') : '';
@@ -393,4 +394,23 @@ test('an account service that never answers does not hold up the app while a wel
     assert.equal((await person('/api/state')).status, 200);
     assert.ok(Date.now() - began < 5000, `answered in ${Date.now() - began} ms`);
   } finally { release(new Response('{}', { status: 503 })); await new Promise(resolve => setTimeout(resolve, 100)); await app.close(); }
+});
+
+test('Learn Rex Desk opens the courses with a one-time code, never the account token, and only that site may show inside the app', async () => {
+  const service = fakeAccounts(), app = await accountApp(temporary('study'), { cloudClientFactory: fakeTurso().clientFactory, accountFetcher: service.fetcher, accountApi: API, requireAccount: true });
+  const person = browser(app);
+  try {
+    assert.equal((await person('/api/study', { method: 'POST', data: {} })).status, 401, 'nobody signed in gets no code');
+    assert.equal(service.calls.includes('POST /v1/study/handoff'), false);
+    await frontDoor(person, service);
+    assert.equal((await person('/api/auth/create', { method: 'POST', data: { email: 'person@example.com', passphrase } })).status, 200);
+    const opened = new URL((await person('/api/study', { method: 'POST', data: { lang: 'ko', theme: 'light' } })).body.url);
+    assert.equal(opened.origin + opened.pathname, 'https://rexdesk.app/study');
+    assert.deepEqual(Object.fromEntries(opened.searchParams), { embed: '1', lang: 'ko', theme: 'light', code: 'one-time-code' });
+    for (const token of service.sessions) assert.equal(opened.href.includes(token), false, 'the sign-in itself is never in the address');
+    const odd = new URL((await person('/api/study', { method: 'POST', data: { lang: 'xx&code=evil', theme: 'pink' } })).body.url);
+    assert.deepEqual([odd.searchParams.get('lang'), odd.searchParams.get('theme'), odd.searchParams.getAll('code')], ['en', 'dark', ['one-time-code']]);
+    const policy = (await fetch(`${app.address}/`)).headers.get('content-security-policy');
+    assert.match(policy, /frame-src 'self' https:\/\/rexdesk\.app;/);
+  } finally { await app.close(); }
 });

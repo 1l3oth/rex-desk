@@ -4,6 +4,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 export const ACCOUNT_API = (process.env.REX_DESK_API || 'https://api.rexdesk.dev').replace(/\/$/, '');
+// The website whose Study page (the courses) is shown inside the app.
+export const STUDY_SITE = new URL(process.env.REX_DESK_SITE || 'https://rexdesk.app').origin;
 const DONE_PAGE = '<!doctype html><meta charset="utf-8"><title>Rex Desk</title><body style="font:18px system-ui;padding:40px;background:#16181d;color:#e6e8eb">Signed in. You can close this tab and go back to Rex Desk.</body>';
 const BAD_PAGE = '<!doctype html><meta charset="utf-8"><body style="font:18px system-ui;padding:40px">This sign-in is not the one Rex Desk is waiting for. Start it again from Rex Desk.</body>';
 
@@ -45,6 +47,11 @@ export const billingCheckout = (token, offer, { base = ACCOUNT_API, fetcher = fe
 export const billingPortal = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/portal', { token, body: {} });
 export const billingDetails = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/billing/details', { token });
 export const billingPack = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/billing/pack', { token, body: {} });
+// The address of the courses inside the app, signed in with a one-time code that lasts 60 seconds (never the account's own token).
+export async function studyAddress(token, { lang, theme } = {}, { base = ACCOUNT_API, fetcher = fetch } = {}) {
+  const { code } = await callAccountApi(fetcher, base, 'POST', '/v1/study/handoff', { token });
+  return `${STUDY_SITE}/study?${new URLSearchParams({ embed: '1', lang: ['en', 'km', 'ko'].includes(lang) ? lang : 'en', theme: theme === 'light' ? 'light' : 'dark', code })}`;
+}
 export const accountFlags = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/flags', { token });
 export const publicFlags = ({ base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/flags');
 export const accountMe = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/me', { token });

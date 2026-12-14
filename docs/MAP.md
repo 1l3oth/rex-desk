@@ -233,6 +233,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/lib/last-chat.ts`: the last open chat and its scroll place, kept for the next start
 - `ui/src/lib/markdown.ts`: message text
 - `ui/src/components/chat/activity.tsx`: agent steps, file changes and the terminal
+- `ui/src/components/study.tsx`: Learn Rex Desk, the courses of rexdesk.app shown inside the app (`/api/study` gets the one-time sign-in code)
 - `ui/src/components/chat/copy.tsx`: copy button under a reply
 - `ui/src/components/chat/float-pop.tsx`: popups over the message box (settings, context), drawn on the page body; a bottom sheet on a phone
 - `ui/src/styles/composer-float.css`: the glass message box, its chip, ring and popups

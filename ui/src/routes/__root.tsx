@@ -19,6 +19,7 @@ import { StarCard } from '../components/star';
 import { OverlayHost } from '../components/overlay';
 import { Palette } from '../components/palette';
 import { KeysHelp } from '../components/keys-help';
+import { Study } from '../components/study';
 import { SyncNote, UpdateCard } from '../components/update';
 import { NoticesHost, toggleNotices } from '../components/notices';
 import { TopPin } from '../components/chat/head';
@@ -94,6 +95,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
       <OverlayHost />
       <Palette />
       <KeysHelp />
+      <Study />
       <UpdateCard />
       {winBarKind() ? null : <SyncNote />}
       <NoticesHost />
