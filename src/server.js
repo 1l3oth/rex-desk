@@ -187,7 +187,8 @@ export function serveFile(request, response, file, { sandbox = false, download =
   else if (frame) headers['Content-Security-Policy'] = "frame-ancestors 'self'";
   // The app's own pages say which build they are, so the phone's saved files are used only with a page of the same build (public/sw.js).
   if (!sandbox && type.startsWith('text/html')) headers['X-Rex-Build'] = buildToken();
-  if (download) headers['Content-Disposition'] = `attachment; filename="${path.basename(file).replaceAll('"', '')}"`;
+  // A name in Khmer or Korean is not allowed in a plain header (the request would fail), so it goes as UTF-8 with a plain fallback.
+  if (download) { const name = path.basename(file).replace(/^\d{10,}-/, ''); headers['Content-Disposition'] = `attachment; filename="${name.replace(/[^\x20-\x7e]|"/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`; }
   const range = request.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
   if (range) {
     const start = Number(range[1]), end = Math.min(range[2] ? Number(range[2]) : stat.size - 1, stat.size - 1);

@@ -1,4 +1,5 @@
 import { esc } from '../../../public/html.js';
+import { t } from '../../../public/i18n.js';
 type Tasks = Record<string, string>;
 type ListItem = { indent: number; ordered: boolean; html: string };
 // Markdown for chat messages. The text is escaped first, so nothing in a message can become markup; only what is built here is.
@@ -12,7 +13,8 @@ function inline(text: string, mentions: string[] = [], tasks: Tasks = {}) {
   let html = esc(text).replace(/`([^`\n]+)`/g, (_, code) => { codes.push(code); return `${CODE}${codes.length - 1}${CODE}`; });
   html = html.replace(/!\[([^\]\n]*)\]\((\/(?:artifacts|api\/uploads)\/[^\s)"'<>]+)\)/g, (_, alt, src) => /\.(webm|mp4|mov)$/i.test(src.split('?')[0])
     ? `<video class="md-media" src="${src}" controls preload="metadata" aria-label="${alt}"></video>` : `<a class="md-media-link" href="${src}" ${LINK}><img class="md-media" src="${src}" alt="${alt}" loading="lazy"></a>`);
-  html = html.replace(/\[([^\]\n]+)\]\((\/artifacts\/[^\s)"'<>]+\.html?)\)/gi, '<button type="button" class="md-page" data-page-open="$2"><span class="md-page-icon" aria-hidden="true"></span>$1</button>');
+  // A shared page opens full screen; the arrow beside it saves the page itself, so it can be kept or sent on.
+  html = html.replace(/\[([^\]\n]+)\]\((\/artifacts\/[^\s)"'<>]+\.html?)\)/gi, (_, label, src) => `<button type="button" class="md-page" data-page-open="${src}"><span class="md-page-icon" aria-hidden="true"></span>${label}</button><a class="md-page-dl" href="${src}?download=1" download title="${esc(t('Download'))}" aria-label="${esc(t('Download'))}"></a>`);
   html = html.replace(/\[([^\]\n]+)\]\((\/(?:artifacts|api\/uploads)\/[^\s)"'<>]+)\)/g, `<a href="$2" ${LINK}>$1</a>`);
   html = html.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, `<a href="$2" ${LINK}>$1</a>`);
   html = html.replace(/(^|[\s(])(https?:\/\/[^\s<)]*[^\s<).,;:!?])/g, `$1<a href="$2" ${LINK}>$2</a>`);

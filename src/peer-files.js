@@ -135,7 +135,7 @@ export class PeerFiles {
     const headers = { 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'X-Rex-From-Computer': encodeURIComponent(this.nameOf(got.holder) || 'other'), ...extra };
     for (const name of PASS) { const value = got.headers.get(name); if (value) headers[name.replace(/(^|-)\w/g, part => part.toUpperCase())] = value; }
     if (whole) { delete headers['Content-Range']; headers['Content-Length'] = String(got.total); headers['Accept-Ranges'] = 'bytes'; }
-    if (download) headers['Content-Disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(dataFile(this.store, key) || key))}`;
+    if (download) headers['Content-Disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(dataFile(this.store, key) || key).replace(/^\d{10,}-/, ''))}`;
     response.writeHead(whole ? 200 : got.status, headers);
     if (!got.body || request.method === 'HEAD') { await got.body?.cancel?.().catch(() => {}); response.end(); return true; }
     const span = /^bytes (\d+)-(\d+)\//.exec(got.headers.get('content-range') || ''), said = span ? Number(span[2]) - Number(span[1]) + 1 : 0;

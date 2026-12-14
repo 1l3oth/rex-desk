@@ -928,10 +928,12 @@ body.ptt::after{content:"Listening… let go of Space to stop";position:fixed;le
 .st-everywhere>span:first-child{flex:1;display:flex;flex-direction:column;gap:2px}.st-everywhere>.btn{flex:none;white-space:nowrap}
 .md-page{display:inline-flex;align-items:center;gap:8px;margin:6px 0;padding:8px 14px;border:1px solid var(--accent);border-radius:10px;background:color-mix(in srgb,var(--accent) 10%,var(--panel));color:var(--ink);font-weight:600}
 .md-page:hover{background:color-mix(in srgb,var(--accent) 18%,var(--panel))}
+.md-page-dl{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;margin:6px 0 6px 6px;vertical-align:middle;border:1px solid var(--line);border-radius:10px;color:var(--muted,var(--ink));text-decoration:none}.md-page-dl::before{content:"";width:16px;height:16px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7 10l5 5 5-5M5 20h14'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11M7 10l5 5 5-5M5 20h14'/%3E%3C/svg%3E") center/contain no-repeat}.md-page-dl:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 6%,transparent)}
 .md-page-icon{width:14px;height:16px;border:2px solid var(--accent);border-radius:3px;position:relative}.md-page-icon::after{content:"";position:absolute;left:2px;right:2px;top:4px;height:2px;background:var(--accent);box-shadow:0 4px 0 var(--accent)}
 .page-view{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:var(--bg)}
 .pv-bar{display:flex;align-items:center;gap:8px;padding:calc(10px + var(--sat)) 16px 10px;border-bottom:1px solid var(--line);background:var(--panel)}.pv-bar b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pv-bar .spacer{flex:1}
+.pv-bar .spacer{flex:1}.pv-bar .btn{white-space:nowrap;flex:none}.pv-bar b{min-width:0}
+@media (max-width:560px){.pv-bar .pv-new{display:none}}
 /* The page view is a solid sheet with its own header. In the desktop app it starts under the window bar, so its title and buttons never sit on the bar's search, bell and window buttons. */
 .page-view.pv{background:var(--solid,var(--bg));-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
 .page-view.pv .pv-bar{background:color-mix(in srgb,var(--ink) 4%,var(--solid,var(--bg)))}

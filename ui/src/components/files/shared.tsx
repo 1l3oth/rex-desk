@@ -1,7 +1,7 @@
 import { t, locale } from '../../lib/i18n';
 import { hhmm, uploadUrl, type ChatEvent } from '../../lib/chat';
 import { PinButton } from '../chat/pins';
-import { openFile, openImage } from './window';
+import { downloadUrl, openFile, openImage } from './window';
 
 // Shared pictures, files and links, found in what was said in this chat (the classic collectShared, without pins).
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i, VIDEO = /\.(mp4|webm|mov)$/i;
@@ -35,7 +35,7 @@ export function collectSharedEntries(entries: SharedEntry[], artifacts: SharedAr
     const url = `/artifacts/${artifact.runId}/${encodeURIComponent(artifact.file)}`, meta = { from: artifact.from || t('Agent'), at: artifact.createdAt || '' };
     const video = /^video\//.test(artifact.type || '') || VIDEO.test(artifact.file);
     if (/^image\//.test(artifact.type || '') || IMAGE.test(artifact.file) || video) add(media, `m:${url}`, { ...meta, name: artifact.file, url, video });
-    else add(files, `f:${url}`, { ...meta, name: artifact.file, path: '', url });
+    else add(files, `f:${url}`, { ...meta, name: artifact.file.replace(/^\d{10,}-/, ''), path: '', url });
   }
   const newest = (left: Shared, right: Shared) => right.at.localeCompare(left.at);
   return { media: media.sort(newest), files: files.sort(newest), links: links.sort(newest) };
@@ -66,6 +66,7 @@ export function SharedList({ shared, tab, pinChat }: { shared: ReturnType<typeof
         <span className="sh-icon" aria-hidden="true">{kind(item.name, 'file')}</span>
         <span className="sh-text"><b title={item.path || item.name}>{item.name}</b><small>{item.from} · {when(item.at)}</small>{item.url ? null : <code title={item.path}>{item.path}</code>}</span>
         <button type="button" className="btn small" onClick={() => void openFile(item.path || item.url)}>{t('Open')}</button>
+        {item.url ? <a className="btn small" href={downloadUrl(item.url)} download>{t('Download')}</a> : null}
         {pinChat ? <PinButton chat={pinChat} kind="file" item={item} /> : null}
       </li>
     ))}</ul>;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../../lib/i18n';
 import { useSnapshot } from '../../lib/query';
-import { FileWindow, fileWindowOrder, openFile, openImage, openPage, placeWindow, useFileWindow, useFiles, type Place } from '../files/window';
+import { FileWindow, downloadUrl, fileWindowOrder, openFile, openImage, openPage, placeWindow, useFileWindow, useFiles, type Place } from '../files/window';
 
 export { openFile, openImage, openPage, useFiles };
 export type { FileInfo, FileKind, OpenOptions, Pic, Place } from '../files/window';
@@ -103,7 +103,7 @@ function PageView() {
   const done = () => useFiles.setState({ page: null });
   return (
     <div className="page-view pv" role="dialog" aria-modal="true" aria-label={page.title}>
-      <div className="pv-bar"><b>{page.title}</b><span className="spacer" /><a className="btn small" href={page.src} target="_blank" rel="noopener noreferrer">{t('Open in a new window')}</a><button ref={close} type="button" className="btn small" onClick={done}>{t('Close')}</button></div>
+      <div className="pv-bar"><b>{page.title}</b><span className="spacer" /><a className="btn small" href={downloadUrl(page.src)} download>{t('Download')}</a><a className="btn small pv-new" href={page.src} target="_blank" rel="noopener noreferrer">{t('Open in a new window')}</a><button ref={close} type="button" className="btn small" onClick={done}>{t('Close')}</button></div>
       <iframe className="pv-frame" sandbox="allow-scripts" src={page.src} title={page.title} />
     </div>
   );
@@ -121,7 +121,7 @@ export function Viewer() {
       // A shared file (an .md explainer, a log) opens in the file window: a new browser window does nothing in the desktop app.
       // Only a link in a chat reply, and only when nothing else (the task page's evidence list) took the click first.
       if (event.defaultPrevented) return;
-      const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>('.md > .md-in a[href^="/artifacts/"]:not(.md-media-link)');
+      const link = (event.target as Element | null)?.closest?.<HTMLAnchorElement>('.md > .md-in a[href^="/artifacts/"]:not(.md-media-link):not([download])');
       if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey) { event.preventDefault(); void openFile(link.getAttribute('href') || '', { view: 'preview' }); return; }
       const button = (event.target as Element | null)?.closest?.<HTMLElement>('[data-page-open]'); if (!button) return;
       event.preventDefault();
