@@ -16,7 +16,6 @@ const snap = () => queryClient.getQueryData<any>(['state']) || {};
 const agentById = (id: string) => (snap().specialists || []).find((item: any) => item.id === id);
 const runById = (id: string) => (snap().runs || []).find((run: any) => run.id === id);
 const open = (type: string, id = '') => nav.open?.(type, id);
-export const ctxFor = () => ({ api, toast, refresh, esc: (value: unknown) => String(value ?? '').replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`) });
 
 type Project = { slug: string; label?: string; hint?: string; selected?: boolean };
 

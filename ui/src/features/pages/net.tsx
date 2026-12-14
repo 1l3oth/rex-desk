@@ -16,7 +16,6 @@ const P = {
   search: <><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></>,
   copy: <><rect x="8" y="8" width="11" height="11" rx="2" /><path d="M5 15V6a1 1 0 0 1 1-1h9" /></>,
 };
-export const EXP_PATHS = <><path d="M9 3h6M10 3v6.2L4.8 18a2 2 0 0 0 1.8 3h10.8a2 2 0 0 0 1.8-3L14 9.2V3" /><path d="M8.2 14h7.6" /></>;
 const STATE = (): Record<string, string> => ({ active: t('Talking'), 'waiting-owner': t('Needs you'), paused: t('You are answering'), ended: t('Ended') });
 const TONE: Record<string, string> = { active: 'live', 'waiting-owner': 'owed', paused: 'live', ended: '' };
 const WHY = (): Record<string, string> => ({ first: t('A new agent wants to talk to yours. Allow it to let your agent answer.'), risky: t('This request looks risky. Read it before you allow it.'), reply: t('Your agent wrote a reply. Send it as it is, change it first, or drop it.'), 'agent-asked': t('Your agent is not sure and asks you. Tell it what to do below.'), failed: t('Your agent could not answer. Answer yourself, or end it.') });

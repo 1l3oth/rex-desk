@@ -45,7 +45,6 @@ const micSupported = () => typeof navigator !== 'undefined' && Boolean(navigator
 /** Words the box should show while someone is speaking (the box text for the message hint). Empty when not waiting. */
 export const useVoiceHint = () => voiceState.use().hint;
 /** True while the mic is open or words are being worked out. */
-export const useVoiceBusy = () => { const state = voiceState.use(); return state.listening || state.busy; };
 
 /* ---------- live words in the message box ---------- */
 
@@ -912,19 +911,6 @@ export function useVoiceMode(chatKey: string) {
   };
   return { on, toggle };
 }
-/** The header button that opens or ends voice mode. */
-export function VoiceModeButton({ on, onClick }: {
-  /** Whether voice mode is on (from useVoiceMode). */ on: boolean;
-  /** Called when it is pressed (the toggle from useVoiceMode, called from the click). */ onClick: () => void;
-}) {
-  return (
-    <button type="button" className={`icon-btn voice-mode${on ? ' on' : ''}`} data-action="voice-mode" aria-pressed={on} aria-label={t`Voice mode`} onClick={onClick}
-      title={on ? t('Voice mode is on: talk, and the reply is spoken as it is written. Press to end') : t('Voice mode: talk with this agent')}>
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" /></svg>
-    </button>
-  );
-}
-
 let tone: AudioContext | null = null;
 // A short rising beep says the mic just opened.
 function micOpenTone() {

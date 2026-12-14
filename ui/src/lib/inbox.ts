@@ -1,5 +1,5 @@
 import { t } from './i18n';
-import type { Agent, Expired, Interaction, PhoneAsk, Playbook, PlaybookStep, Snapshot, Task, TeamTask, TelegramRow, Wake } from './task-types';
+import type { Agent, Expired, Interaction, PhoneAsk, Snapshot, Task, TeamTask, TelegramRow, Wake } from './task-types';
 
 export type Who = { name: string; project: string; agent: Agent | null };
 export type Entry = {
@@ -111,24 +111,6 @@ export const stepText = (text = '', translate = true) => (translate && Object.ha
 export const ownerName = (owner = '') => ({ you: t('You'), agent: t('Agent'), reviewer: t('Reviewer') } as Record<string, string>)[owner.toLowerCase()] || owner;
 export const ownerKey = (value = '') => { const text = value.trim(); for (const role of ['you', 'agent', 'reviewer']) if (text.toLowerCase() === role || text === ownerName(role)) return role; return text || 'agent'; };
 export const kindLabel = (kind = '') => (kind === 'bug' ? t('Bug fix') : kind === 'feature' ? t('Plan or feature') : t('Everyday task'));
-
-export type TrackStep = { name: string; phase: 'done' | 'current' | 'todo'; round: number; owner: string };
-// Where a task stands on its playbook: each step done, current or to do, and the "done when" of the current one.
-export function trackOf(book: Playbook | null | undefined, task: Task) {
-  const slug = String(task.projectSlug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
-  if (!book?.steps?.length || String(book.slug || '').toLowerCase() !== slug) return null;
-  const translate = !book.source || book.source === 'default', steps = book.steps, finished = task.status === 'done';
-  const current = !finished && task.step ? steps.findIndex(step => step.id === task.step) : -1;
-  const at = finished ? steps.length : current;
-  const rows: TrackStep[] = steps.map((step, index) => ({
-    name: stepText(step.name, translate),
-    phase: at < 0 ? 'todo' : index < at ? 'done' : index === at ? 'current' : 'todo',
-    round: index === current ? Number(task.stepRound) || 1 : 1,
-    owner: index === current ? ownerName(step.owner) : '',
-  }));
-  const step: PlaybookStep | undefined = current >= 0 ? steps[current] : undefined;
-  return { rows, doneWhen: step?.doneWhen ? stepText(step.doneWhen, translate) : '', finished, placed: current >= 0 };
-}
 
 export function timelineEvents(task: Task, teamTasks: TeamTask[] = [], now = Date.now()) {
   const out: { at: string; text: string }[] = [];

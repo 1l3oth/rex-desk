@@ -18,7 +18,6 @@ const env = (w: Win = here()): Env => {
     permission: 'Notification' in w ? w.Notification.permission : 'default',
   };
 };
-export const isIos = (w: Win = here()) => env(w).ios;
 
 export function baseState(e: Env, { signedIn = true } = {}) {
   if (!e.phone) return 'computer';

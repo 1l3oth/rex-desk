@@ -5,7 +5,6 @@ import { FileWindow, fileWindowOrder, openFile, openImage, openPage, placeWindow
 
 export { openFile, openImage, openPage, useFiles };
 export type { FileInfo, FileKind, OpenOptions, Pic, Place } from '../files/window';
-export const useViewer = () => ({ openFile, openImage, openPage });
 
 const Icon = ({ name }: { name: 'close' | 'prev' | 'next' | 'zoom' | 'fit' | 'file' | 'save' }) => {
   const paths = {

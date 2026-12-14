@@ -16,7 +16,6 @@ export function agentOnTask(snap: Snapshot, task: Task) {
   const run = (snap.runs || []).find(item => item.taskId === task.id && item.specialistId && !ENDED.has(item.state));
   return run ? { run, agent: (snap.specialists || []).find(agent => agent.id === run.specialistId) } : null;
 }
-export const cloneOnTask = (snap: Snapshot, task: Task) => (snap.specialists || []).find(agent => agent.shadowOf && agent.shadowTask === task.id) || null;
 
 export function agentsById(snap: Snapshot) {
   const main: Agent = snap.mainAgent || { id: 'main', name: 'Rex Agent', kind: 'main' };
