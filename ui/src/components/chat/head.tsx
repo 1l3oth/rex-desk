@@ -4,6 +4,7 @@ import { t } from '../../lib/i18n';
 import type { Badge, Plan, TrailStep } from '../../lib/chat-head';
 import { askWindow, bringBack, chatKey, detach, detachedHere, LEVELS, mainRunOf, seeThroughWorks, setWindowSolid, useWindowSolid } from '../../lib/detach';
 import { dragOnMove, justDragged } from '../../lib/drag';
+import { keepOnTopWorks, setKeepOnTop, useKeepOnTop } from '../../lib/keep-on-top';
 import { useSnapshot } from '../../lib/query';
 import { useFlag } from '../../lib/flags';
 import { useUi } from '../../lib/ui-store';
@@ -37,6 +38,7 @@ export const ICONS = {
   away: svg(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>, 1.75),
   side: svg(<><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M14.5 4v16" /></>, 1.75),
   back: svg(<><rect x="3" y="4" width="18" height="16" rx="3" /><path d="m13 9-3 3 3 3M10 12h7" /></>, 1.75),
+  pin: svg(<><path d="M12 17v5" /><path d="M9 3h6l-.8 7 3.3 3.4V17h-11v-3.6L9.8 10Z" /></>, 1.75),
   app: svg(<><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18h2" /></>, 1.75),
   claude: svg(<path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.2A8 8 0 1 1 20 12Z" />, 1.75),
   task: svg(<><rect x="4" y="4" width="16" height="16" rx="3" /><path d="m8.5 12 2.5 2.5 4.5-5" /></>, 1.75),
@@ -54,11 +56,12 @@ export type ChatHeadProps = {
 // The window part of "...": the side panel, the chat's own window (or the way back), and the see-through level of an own window.
 function useWindowGroup(): MenuGroup {
   const path = useRouterState({ select: state => state.location.pathname }), { data: snap } = useSnapshot();
-  const { side, toggle } = usePanes(), solid = useWindowSolid(), phone = useFlag('phone');
+  const { side, toggle } = usePanes(), solid = useWindowSolid(), onTop = useKeepOnTop(), phone = useFlag('phone');
   const key = chatKey(path, mainRunOf(snap));
   const items: MenuItem[] = [{ id: 'side', label: t('Side panel'), icon: ICONS.side, on: side, run: () => toggle('side') }];
   if (detachedHere) items.push({ id: 'main-window', label: t('Back to main window'), icon: ICONS.back, run: () => bringBack(key) });
   else if (key) items.push({ id: 'window', label: t('Open in its own window'), icon: ICONS.window, run: () => { detach(key); } });
+  if (keepOnTopWorks()) items.push({ id: 'ontop', label: t('Keep on top'), hint: t('This window stays in front of other apps.'), icon: ICONS.pin, on: onTop, run: () => setKeepOnTop(!onTop) });
   if (phone && !matchMedia('(pointer:coarse)').matches) items.push({ id: 'phone', label: t('Open on phone'), icon: ICONS.app, run: () => showOverlay(close => <PhoneDialog close={close} />) });
   if (detachedHere && seeThroughWorks()) items.push({ id: 'solid', label: t('How solid this window is'), icon: null, run: () => {}, node: (
     <label className="ch-solid" style={{ '--solid': `${solid}%` } as React.CSSProperties} title={shell() === 'macos' ? t('Drag to see through this window. Control+1 to Control+5: 100, 80, 60, 40 or 20%. Control+` (the key left of 1): solid or the last level.') : t('Drag to see through this window. Alt+1 to Alt+5: 100, 80, 60, 40 or 20%. Alt+` (the key left of 1): solid or the last level.')}>
@@ -97,8 +100,14 @@ const WIN_BUTTONS = <span className="ch-pill ch-win">
   <button type="button" className="win-btn close" onClick={() => askWindow('close')} aria-label={t('Close')} title={t('Close (the chat goes back to the main window)')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
 </span>;
 
+// Shown only while this window is kept on top; a click lets it go behind other windows again.
+export function TopPin({ className }: { className: string }) {
+  if (!useKeepOnTop()) return null;
+  return <button type="button" className={`${className} top-pin`} aria-pressed="true" aria-label={t('Keep on top')} title={t('This window is kept on top. Click to stop.')} onClick={() => setKeepOnTop(false)}>{ICONS.pin}</button>;
+}
+
 // A chat page without the chat head (Rex Agent before the first message) still moves and closes its own window.
-export const OwnWindowButtons = () => (detachedHere && shell() === 'windows' ? <span className="own-win">{WIN_BUTTONS}</span> : null);
+export const OwnWindowButtons = () => (detachedHere && shell() === 'windows' ? <span className="own-win"><TopPin className="ch-icon" />{WIN_BUTTONS}</span> : null);
 
 export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', plan = null, trail = [], working = false, onStop, stopTitle, onProfile, menu, back, app = null }: ChatHeadProps) {
   const windowGroup = useWindowGroup();
@@ -126,6 +135,7 @@ export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', 
         {detachedHere && shell() === 'windows' ? WIN_BUTTONS : null}
         {working && onStop ? <button type="button" className="ch-stop" onClick={onStop} title={stopTitle || t('Stop the agent')}><span className="ch-stop-sq" aria-hidden="true" /><span className="ch-stop-text">{t('Stop')}</span></button> : null}
         <div className="ch-pill ch-actions">
+          <TopPin className="ch-icon" />
           <HeadMenu groups={groups} />
         </div>
       </div>

@@ -114,6 +114,17 @@ unsafe fn mac_alpha(window: *mut std::ffi::c_void, alpha: f64) {
     let send: unsafe extern "C" fn(*mut std::ffi::c_void, *mut std::ffi::c_void, f64) = std::mem::transmute(objc_msgSend as unsafe extern "C" fn() as *const ());
     send(window, sel_registerName(c"setAlphaValue:".as_ptr()), alpha);
 }
+// A pinned window also shows over another app that is full screen: on every Space (bit 0), beside a full-screen window (bit 8).
+#[cfg(target_os = "macos")]
+unsafe fn mac_over_full_screen(window: *mut std::ffi::c_void, on: bool) {
+    const OVER: usize = 1 | 1 << 8;
+    const OWN_FULL_SCREEN: usize = 1 << 7;
+    let get: unsafe extern "C" fn(*mut std::ffi::c_void, *mut std::ffi::c_void) -> usize = std::mem::transmute(objc_msgSend as unsafe extern "C" fn() as *const ());
+    let set: unsafe extern "C" fn(*mut std::ffi::c_void, *mut std::ffi::c_void, usize) = std::mem::transmute(objc_msgSend as unsafe extern "C" fn() as *const ());
+    let now = get(window, sel_registerName(c"collectionBehavior".as_ptr()));
+    let next = if on { (now | OVER) & !OWN_FULL_SCREEN } else { (now & !OVER) | OWN_FULL_SCREEN };
+    set(window, sel_registerName(c"setCollectionBehavior:".as_ptr()), next);
+}
 fn make_solid(window: &tauri::WebviewWindow) {
     set_solid(window, 100);
     let _ = window.eval("window.__rexSolid && window.__rexSolid(100)");
@@ -249,6 +260,25 @@ fn tell_detached(app: &tauri::AppHandle, gone: Option<&str>) {
         let _ = main.eval(&format!("window.__rexDetached && window.__rexDetached([{}])", keys.join(",")));
     }
 }
+// The main window or a chat's own window kept above other apps. File and report windows follow: while one is pinned they
+// open above it too, or they would open hidden behind it.
+fn pinned(app: &tauri::AppHandle, gone: Option<&str>) -> bool {
+    app.webview_windows().iter().any(|(label, window)| !label.starts_with("page-") && Some(label.as_str()) != gone && window.is_always_on_top().unwrap_or(false))
+}
+fn pages_follow(app: &tauri::AppHandle, on: bool) {
+    for (label, window) in app.webview_windows() {
+        if label.starts_with("page-") { set_on_top(&window, on); }
+    }
+}
+fn set_on_top(window: &tauri::WebviewWindow, on: bool) {
+    let _ = window.set_always_on_top(on);
+    #[cfg(target_os = "macos")]
+    if let Ok(ns) = window.ns_window() {
+        let ns = ns as usize;
+        // SAFETY: the pointer is this live window's NSWindow; its collection behavior is set on the main thread as AppKit requires.
+        let _ = window.run_on_main_thread(move || unsafe { mac_over_full_screen(ns as *mut std::ffi::c_void, on) });
+    }
+}
 // Smallest a phone, largest a tablet.
 const CHAT_MIN: (f64, f64) = (375.0, 667.0);
 const CHAT_MAX: (f64, f64) = (1024.0, 1366.0);
@@ -309,6 +339,7 @@ fn detach(app: &tauri::AppHandle, key: &str) {
     window.on_window_event(move |event| {
         if let WindowEvent::Destroyed = event {
             tell_detached(&handle, Some(&own));
+            if !pinned(&handle, Some(&own)) { pages_follow(&handle, false); }
         }
     });
     tell_detached(app, None);
@@ -341,6 +372,12 @@ fn open_link(app: &tauri::AppHandle, from: &str, url: tauri::Url, features: taur
                         let size = size.to_logical::<f64>(scale);
                         let _ = window.set_size(tauri::LogicalSize::new((size.width + by).clamp(CHAT_MIN.0, CHAT_MAX.0), size.height));
                     }
+                }
+                "/ontop" => {
+                    let on = value("v").as_deref() == Some("1");
+                    if on { pages_follow(app, true); }
+                    set_on_top(&window, on);
+                    if !on && !pinned(app, Some(from)) { pages_follow(app, false); }
                 }
                 "/solid" => {
                     let value = value("v").and_then(|value| value.parse::<usize>().ok()).unwrap_or(100);
@@ -385,6 +422,7 @@ fn open_link(app: &tauri::AppHandle, from: &str, url: tauri::Url, features: taur
         .title("Rex Desk")
         .background_color(page_background(&url))
         .inner_size(1200.0, 820.0)
+        .always_on_top(pinned(app, None))
         .on_document_title_changed(|window, title| { let _ = window.set_title(&title); })
         .build();
     match built {

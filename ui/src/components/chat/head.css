@@ -19,6 +19,9 @@
 .ch-icon:hover,.ch-icon[aria-expanded=true]{background:color-mix(in srgb,var(--ink) 9%,transparent);color:var(--ink)}
 .ch-icon svg{width:17px;height:17px}
 
+.top-pin,.top-pin:hover{color:var(--accent)}
+.top-pin svg{width:16px;height:16px}
+
 .ch-face{border:0;background:none;padding:0;cursor:pointer;display:inline-flex;flex:none}
 .ch-meta{display:flex;flex-direction:column;justify-content:center;gap:1px;min-width:0}
 button.ch-name{border:0;background:none;padding:0;font:inherit;cursor:pointer;text-align:left}

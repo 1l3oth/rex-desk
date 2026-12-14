@@ -3228,5 +3228,8 @@
  "Sent {0} OKs to {1}.": "បានផ្ញើ OK ចំនួន {0} ទៅ {1}។",
  "OK all {0} from {1}?": "OK ទាំង {0} ពី {1}?",
  "OK all {0}": "OK ទាំង {0}",
- "OK all {0} from {1}": "OK ទាំង {0} ពី {1}"
+ "OK all {0} from {1}": "OK ទាំង {0} ពី {1}",
+ "Keep on top": "រក្សាទុកនៅខាងលើ",
+ "This window stays in front of other apps.": "បង្អួចនេះនៅខាងមុខកម្មវិធីផ្សេងទៀត។",
+ "This window is kept on top. Click to stop.": "បង្អួចនេះកំពុងនៅខាងលើជានិច្ច។ ចុចដើម្បីឈប់។"
 }

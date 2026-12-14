@@ -21,6 +21,7 @@ import { Palette } from '../components/palette';
 import { KeysHelp } from '../components/keys-help';
 import { SyncNote, UpdateCard } from '../components/update';
 import { NoticesHost, toggleNotices } from '../components/notices';
+import { TopPin } from '../components/chat/head';
 import { SolidSlider } from '../components/solid-slider';
 import { bringBack, chatKey, chatName, detach, detachedHere, mainRunOf, seeThroughWorks, solidKey, useDetached } from '../lib/detach';
 import { dragOnMove } from '../lib/drag';
@@ -139,7 +140,7 @@ export function WinBar({ bare = false }: { bare?: boolean }) {
   return (
     <div className={`win-bar ${kind}`} role="toolbar" aria-label={t('Window')} onMouseDown={dragWindow} onDoubleClick={event => { if (!(event.target as Element).closest('button')) askWindow('maximize'); }}>
       <span className="win-brand"><img src="/favicon.svg" alt="" width="20" height="20" /><b>{t('Rex Desk')}</b></span><span className="win-fill" />
-      {bare ? null : <WinMiddle />}
+      {bare ? null : <><WinMiddle /><TopPin className="win-btn" /></>}
       {kind === 'windows' ? <>
         <SolidSlider compact />
         <button type="button" className="win-btn" onClick={() => askWindow('minimize')} aria-label={t('Minimize')} title={t('Minimize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 6.5h8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>

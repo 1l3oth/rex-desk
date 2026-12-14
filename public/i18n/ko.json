@@ -3228,5 +3228,8 @@
  "Sent {0} OKs to {1}.": "{1}에게 OK {0}개를 보냈어요.",
  "OK all {0} from {1}?": "{1}의 {0}개를 모두 OK할까요?",
  "OK all {0}": "{0}개 모두 OK",
- "OK all {0} from {1}": "{1}의 {0}개 모두 OK"
+ "OK all {0} from {1}": "{1}의 {0}개 모두 OK",
+ "Keep on top": "항상 위에 두기",
+ "This window stays in front of other apps.": "이 창이 다른 앱보다 앞에 있습니다.",
+ "This window is kept on top. Click to stop.": "이 창은 항상 위에 있습니다. 클릭하면 해제됩니다."
 }
