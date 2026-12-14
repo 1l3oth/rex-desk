@@ -188,3 +188,45 @@ test('Ctrl+Alt+Space puts the cursor in the box of a chat that is open in its ow
     try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows may hold a file a moment */ }
   }
 });
+
+// A narrow main window shows only the note for a chat in its own window; like Slack, the list must stay one tap away.
+test('with a chat in its own window, the main window still reaches the list at any width', async () => {
+  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-keys-'));
+  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
+  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+  const browser = await chromium.launch();
+  try {
+    await fetch(`${app.address}/api/config`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-rex-desk': '1' }, body: JSON.stringify({ ...app.store.config(), tourDismissed: true, name: 'Rex' }) });
+    const at = new Date().toISOString();
+    app.store.put('run', 'run-ann', { id: 'run-ann', role: 'specialist', computer: thisComputer(), title: 'Ann', provider: 'claude', state: 'completed', createdAt: at, taskIds: [] });
+    app.store.put('specialist', 'ann', { id: 'ann', name: 'Ann', projectSlug: 'demo', purpose: 'Ann for the demo app.', runId: 'run-ann' });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+    const page = await context.newPage();
+    await page.goto(`${app.address}/#/chat/run-ann`);
+    await page.locator('#composer textarea').waitFor({ timeout: 30_000 });
+    await page.locator('.head-more').first().click();
+    const [popup] = await Promise.all([page.waitForEvent('popup'), page.getByRole('menuitem', { name: 'Open in its own window' }).click()]);
+    await popup.locator('#composer textarea').waitFor({ timeout: 30_000 });
+    const note = page.locator('.dt-note'), rail = page.locator('#rail');
+    await note.waitFor();
+    // Narrow: only the note shows, and its back button opens the list.
+    await page.setViewportSize({ width: 700, height: 800 });
+    await page.waitForFunction(() => !document.querySelector('#rail')?.checkVisibility());
+    const back = page.locator('.dt-lead').getByRole('button', { name: 'Back to the list' });
+    assert.ok(await back.isVisible(), 'a narrow main window shows a way back to the list');
+    await back.click();
+    await rail.waitFor({ state: 'visible' });
+    assert.ok(await page.locator('#rail').getByText('Ann').filter({ visible: true }).count(), 'the list shows the chats');
+    // Wide with the list hidden: the list button on the note brings it back.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.keyboard.press('Control+b');
+    await page.waitForFunction(() => document.documentElement.classList.contains('rail-off'));
+    await page.locator('.dt-lead .pane-toggle').click();
+    await page.waitForFunction(() => !document.documentElement.classList.contains('rail-off'));
+  } finally {
+    await browser.close();
+    await app.close?.();
+    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
+    try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows may hold a file a moment */ }
+  }
+});

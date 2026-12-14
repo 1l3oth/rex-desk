@@ -12,6 +12,7 @@ import { bootMarkup } from '../lib/boot';
 import { useUi } from '../lib/ui-store';
 import { Rail } from '../classic/rail';
 import { usePaneKeys, usePanes } from '../classic/panes';
+import { LeadButtons } from '../classic/stage';
 import { useKeyboard } from '../lib/keyboard';
 import { TourGate } from '../classic/tour';
 import { StarCard } from '../components/star';
@@ -149,9 +150,10 @@ export function WinBar({ bare = false }: { bare?: boolean }) {
 }
 
 // The main window's place for a chat that has a window of its own: one chat shows in one window at a time.
+// It keeps the head's list buttons, so the list stays reachable at any width (a narrow window shows only this page).
 function DetachedNote({ chat, name }: { chat: string; name: string }) {
   return (
-    <div className="stage-main"><div className="dt-note" role="status">
+    <div className="stage-main dt-page"><div className="dt-lead"><LeadButtons /></div><div className="dt-note" role="status">
       <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="8" y="3" width="13" height="13" rx="2.5" /><path d="M16 16v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h3" /></svg>
       <h2>{t`${name} is open in its own window`}</h2>
       <p className="muted">{t('Close that window to bring the chat back here.')}</p>
