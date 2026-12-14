@@ -252,18 +252,19 @@ const CHAT_MIN: (f64, f64) = (375.0, 667.0);
 const CHAT_MAX: (f64, f64) = (1024.0, 1366.0);
 const CHAT_SIZE: (f64, f64) = (430.0, 780.0);
 // Where a new chat window opens: whole inside the screen's work area (never under the taskbar or off the edge),
-// at the right side so it leaves the main window's list alone, each further one a step to the left.
+// at the right side so it leaves the main window's list alone, below the main window's title bar so its buttons stay
+// free, each further one a step to the left.
 fn chat_spot(app: &tauri::AppHandle) -> ((f64, f64), Option<(f64, f64)>) {
     let monitor = app.get_webview_window("main").and_then(|main| main.current_monitor().ok().flatten()).or_else(|| app.primary_monitor().ok().flatten());
     let Some(monitor) = monitor else { return (CHAT_SIZE, None) };
     let (scale, area) = (monitor.scale_factor(), monitor.work_area());
     let (left, top) = (area.position.x as f64 / scale, area.position.y as f64 / scale);
     let (wide, tall) = (area.size.width as f64 / scale, area.size.height as f64 / scale);
-    let gap = 16.0;
-    let size = (CHAT_SIZE.0.min(wide - 2.0 * gap).max(320.0), CHAT_SIZE.1.min(tall - 2.0 * gap).max(400.0));
+    let (gap, bar) = (16.0, 48.0);
+    let size = (CHAT_SIZE.0.min(wide - 2.0 * gap).max(320.0), CHAT_SIZE.1.min(tall - bar - gap).max(400.0));
     let open = app.webview_windows().keys().filter(|label| chat_key(label).is_some()).count() as f64;
     let x = (left + wide - size.0 - gap - open * 32.0).max(left);
-    let y = (top + (tall - size.1) / 2.0).max(top);
+    let y = (top + tall - size.1 - gap).max(top + bar.min(tall - size.1).max(0.0));
     (size, Some((x, y)))
 }
 fn detach(app: &tauri::AppHandle, key: &str) {

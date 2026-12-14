@@ -60,7 +60,7 @@ test('the desktop window: phone to tablet size, built only from the chat key, ow
   assert.match(rust, /\.min_inner_size\(CHAT_MIN\.0\.min\(size\.0\), CHAT_MIN\.1\.min\(size\.1\)\)\s*\.max_inner_size\(CHAT_MAX\.0, CHAT_MAX\.1\)/);
   // A new chat window opens whole inside the screen's work area (never under the taskbar), at the right, clear of the main list.
   assert.match(rust, /monitor\.work_area\(\)/);
-  assert.match(rust, /CHAT_SIZE\.1\.min\(tall - 2\.0 \* gap\)/);
+  assert.match(rust, /CHAT_SIZE\.1\.min\(tall - bar - gap\)/);
   assert.match(rust, /let x = \(left \+ wide - size\.0 - gap - open \* 32\.0\)\.max\(left\);/);
   assert.match(rust, /Some\(\(x, y\)\) => builder\.position\(x, y\)/);
   assert.doesNotMatch(rust, /\.inner_size\(430\.0, 780\.0\)/, 'no fixed size that ignores the screen');
