@@ -15,6 +15,8 @@ const listeners = new Set<() => void>();
 const watch = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 export const keptOnTop = () => on && keepOnTopWorks();
 export const useKeepOnTop = () => useSyncExternalStore(watch, keptOnTop);
+// A pinned chat window also shows Needs you (glass.css), so a question is never hidden behind it in the main window.
+const mark = () => { if (typeof document !== 'undefined') document.documentElement.classList.toggle('kept-on-top', keptOnTop()); };
 
 export function setKeepOnTop(next: boolean) {
   if (!own || !keepOnTopWorks()) return;
@@ -22,6 +24,7 @@ export function setKeepOnTop(next: boolean) {
   const others = saved().filter(key => key !== own);
   try { localStorage.setItem(STORE, JSON.stringify(on ? [...others, own] : others)); } catch { /* storage blocked: it holds until the window closes */ }
   askWindow(`ontop?v=${on ? 1 : 0}`);
+  mark();
   listeners.forEach(fn => fn());
 }
-if (typeof window !== 'undefined' && keptOnTop()) askWindow('ontop?v=1');
+if (typeof window !== 'undefined' && keptOnTop()) { askWindow('ontop?v=1'); mark(); }

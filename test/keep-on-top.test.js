@@ -13,10 +13,12 @@ async function open(store, { shell = 'windows', chat = '', path = '/' } = {}) {
   globalThis.location = { pathname: path, search: chat ? '?embed=1&detached=1' : '', hash: chat ? `#${chat}` : '#/tasks' };
   globalThis.window = { __REX_SHELL: shell, open: url => { asked.push(url.replace('https://rexdesk.window/', '')); return null; } };
   globalThis.localStorage = { getItem: key => store[key] ?? null, setItem: (key, value) => { store[key] = value; } };
+  const marks = new Set();
+  globalThis.document = { documentElement: { classList: { toggle: (name, on) => { if (on) marks.add(name); else marks.delete(name); } } } };
   const run = (name, start = '') => import(`data:text/javascript,${encodeURIComponent(`${start}\n${bare(name)}\n// ${++loads}`)}`);
   globalThis.detachLib = await run('ui/src/lib/detach.ts', 'const useSyncExternalStore = () => {}; const t = text => text;');
   const module = await run('ui/src/lib/keep-on-top.ts', 'const useSyncExternalStore = () => {}; const { askWindow, chatKey, detachedHere } = globalThis.detachLib;');
-  return { ...module, pins: () => asked.filter(url => url.startsWith('ontop')) };
+  return { ...module, pins: () => asked.filter(url => url.startsWith('ontop')), marked: () => marks.has('kept-on-top') };
 }
 
 test('off by default: nothing is pinned and the shell is asked nothing', async () => {
@@ -77,4 +79,19 @@ test('a plain browser cannot pin, and the file window never takes the main windo
   web.setKeepOnTop(true);
   assert.deepEqual(web.pins(), []);
   assert.deepEqual((await open(store, { path: '/files' })).pins(), []);
+});
+
+test('a pinned window is marked, so its chat window shows Needs you over other apps, and unmarked when let go', async () => {
+  const store = {};
+  const chat = await open(store, { chat: '/room/r1' });
+  assert.equal(chat.marked(), false);
+  chat.setKeepOnTop(true);
+  assert.equal(chat.marked(), true);
+  const again = await open(store, { chat: '/room/r1' });
+  assert.equal(again.marked(), true, 'marked again as the window loads');
+  again.setKeepOnTop(false);
+  assert.equal(again.marked(), false);
+  const css = readFileSync(new URL('../public/glass.css', import.meta.url), 'utf8');
+  assert.match(css, /html\.detached:not\(\.kept-on-top\) \.island-dock/, 'an unpinned chat window still hides Needs you');
+  assert.match(css, /html\.detached\.kept-on-top \.island-dock:not\(:has\(> \.island\.asking\)\)/, 'a pinned one shows it only while something needs you');
 });

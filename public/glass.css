@@ -631,4 +631,5 @@ html.detached .composer .foot .pick2-label{min-width:0;overflow:hidden;text-over
 .rail .item .dt-mark{flex:none;margin-left:auto;color:var(--muted)}
 @media (max-width:760px){.head-detach{display:none!important}}
 html.embed .head-detach{display:none!important}
-html.detached .island-dock{display:none!important}
+html.detached:not(.kept-on-top) .island-dock,html.detached.kept-on-top .island-dock:not(:has(> .island.asking)){display:none!important}
+html.detached.kept-on-top .island-dock{top:58px}
