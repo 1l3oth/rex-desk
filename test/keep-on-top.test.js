@@ -93,5 +93,5 @@ test('a pinned window is marked, so its chat window shows Needs you over other a
   assert.equal(again.marked(), false);
   const css = readFileSync(new URL('../public/glass.css', import.meta.url), 'utf8');
   assert.match(css, /html\.detached:not\(\.kept-on-top\) \.island-dock/, 'an unpinned chat window still hides Needs you');
-  assert.match(css, /html\.detached\.kept-on-top \.island-dock:not\(:has\(> \.island\.asking\)\)/, 'a pinned one shows it only while something needs you');
+  assert.match(css, /html\.detached\.kept-on-top \.island-dock:not\(:has\(> \.island\.asking\.open\)\)/, 'a pinned one shows only the open card a new question pops up');
 });

@@ -272,6 +272,20 @@ fn pages_follow(app: &tauri::AppHandle, on: bool) {
 }
 fn set_on_top(window: &tauri::WebviewWindow, on: bool) {
     let _ = window.set_always_on_top(on);
+    // tao moves the window into the top layer by a deferred SetWindowPos but sets its WS_EX_TOPMOST bit at once; when the
+    // move lands after the bit, Windows skips it and the window stays under other apps while it says it is on top. Leaving
+    // the top layer and joining it again here, right away, puts it there for sure, without taking focus.
+    #[cfg(target_os = "windows")]
+    if let Ok(handle) = window.hwnd() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowPos, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
+        let hwnd = handle.0 as windows_sys::Win32::Foundation::HWND;
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        // SAFETY: the handle is this live window's own; these calls change only its place among other windows.
+        unsafe {
+            SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags);
+            if on { SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags); }
+        }
+    }
     #[cfg(target_os = "macos")]
     if let Ok(ns) = window.ns_window() {
         let ns = ns as usize;
