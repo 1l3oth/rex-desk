@@ -46,20 +46,28 @@ function Invoke-Capped([string]$file, [string[]]$arguments, [string]$label, [int
   Say "$label`: ended with $($p.ExitCode)"
   return $p.ExitCode
 }
-# runtime.lock can name a server that has already ended, and Windows soon gives its number to another program (on CI, the
-# runner itself): only a Rex Desk node.exe under that number is stopped.
+# Closing the window is not enough: the server and the Chromium download Rex Desk starts on first open (node.exe from the
+# install folder) keep running. An MSI upgrade that finds those files in use froze the whole CI runner (no log, no step
+# limit firing, L768), so everything running from the install folder is stopped, and the check fails at once if any stays.
+# Only programs whose file is inside the install folder are touched: a process number alone can belong to anything.
+function Get-Leftovers {
+  $homes = @((Split-Path $exeHome), $(if ($script:msiHome) { Split-Path $script:msiHome })) | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') + '\' } | Select-Object -Unique
+  @(Get-CimInstance Win32_Process | Where-Object { $path = $_.ExecutablePath; $path -and @($homes | Where-Object { $path.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }).Count })
+}
 function Stop-RexDesk {
-  Get-Process rex-desk -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-  $lock = Join-Path $data 'runtime.lock'
-  if (Test-Path $lock) {
-    $id = [int](Get-Content $lock -Raw).Trim()
-    $server = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
-    if ($server -and $server.ExecutablePath -like '*\payload\node\node.exe') { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
-  }
   $deadline = (Get-Date).AddSeconds(30)
-  while ((Get-Date) -lt $deadline -and (Get-Process rex-desk -ErrorAction SilentlyContinue)) { Start-Sleep -Milliseconds 500 }
+  do {
+    $left = Get-Leftovers
+    foreach ($item in $left) { $h = Get-Process -Id $item.ProcessId -ErrorAction SilentlyContinue; if ($h -and $h.Path -eq $item.ExecutablePath) { try { $h.Kill() } catch {} } }
+    if ($left.Count) { Start-Sleep -Milliseconds 500 }
+  } while ($left.Count -and (Get-Date) -lt $deadline)
+  $left = Get-Leftovers
+  if ($left.Count) {
+    Show-State 'Rex Desk programs still running after 30 seconds'
+    throw ('Rex Desk did not close: still running from its folder: ' + (($left | ForEach-Object { "$($_.Name) $($_.ProcessId)" }) -join ', '))
+  }
   Start-Sleep -Seconds 3
-  Say 'Rex Desk closed'
+  Say 'Rex Desk closed, nothing left running from its folder'
 }
 function Wait-Server([string]$label) {
   $deadline = (Get-Date).AddMinutes(4)
