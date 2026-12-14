@@ -250,6 +250,22 @@ fn tell_detached(app: &tauri::AppHandle, gone: Option<&str>) {
 // Smallest a phone, largest a tablet.
 const CHAT_MIN: (f64, f64) = (375.0, 667.0);
 const CHAT_MAX: (f64, f64) = (1024.0, 1366.0);
+const CHAT_SIZE: (f64, f64) = (430.0, 780.0);
+// Where a new chat window opens: whole inside the screen's work area (never under the taskbar or off the edge),
+// at the right side so it leaves the main window's list alone, each further one a step to the left.
+fn chat_spot(app: &tauri::AppHandle) -> ((f64, f64), Option<(f64, f64)>) {
+    let monitor = app.get_webview_window("main").and_then(|main| main.current_monitor().ok().flatten()).or_else(|| app.primary_monitor().ok().flatten());
+    let Some(monitor) = monitor else { return (CHAT_SIZE, None) };
+    let (scale, area) = (monitor.scale_factor(), monitor.work_area());
+    let (left, top) = (area.position.x as f64 / scale, area.position.y as f64 / scale);
+    let (wide, tall) = (area.size.width as f64 / scale, area.size.height as f64 / scale);
+    let gap = 16.0;
+    let size = (CHAT_SIZE.0.min(wide - 2.0 * gap).max(320.0), CHAT_SIZE.1.min(tall - 2.0 * gap).max(400.0));
+    let open = app.webview_windows().keys().filter(|label| chat_key(label).is_some()).count() as f64;
+    let x = (left + wide - size.0 - gap - open * 32.0).max(left);
+    let y = (top + (tall - size.1) / 2.0).max(top);
+    (size, Some((x, y)))
+}
 fn detach(app: &tauri::AppHandle, key: &str) {
     let Some((label, page)) = chat_window(key) else { return };
     if let Some(window) = app.get_webview_window(&label) {
@@ -266,6 +282,7 @@ fn detach(app: &tauri::AppHandle, key: &str) {
     url.set_query(Some("embed=1&detached=1"));
     url.set_fragment(Some(&page));
     let (handle, own) = (app.clone(), label.clone());
+    let (size, spot) = chat_spot(app);
     let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .disable_drag_drop_handler()
         .additional_browser_args(BROWSER_ARGS)
@@ -273,10 +290,11 @@ fn detach(app: &tauri::AppHandle, key: &str) {
         .initialization_script(SHELL_SCRIPT)
         .background_color(tauri::window::Color(10, 14, 25, 255))
         .title("Rex Desk")
-        .inner_size(430.0, 780.0)
-        .min_inner_size(CHAT_MIN.0, CHAT_MIN.1)
+        .inner_size(size.0, size.1)
+        .min_inner_size(CHAT_MIN.0.min(size.0), CHAT_MIN.1.min(size.1))
         .max_inner_size(CHAT_MAX.0, CHAT_MAX.1)
         .on_document_title_changed(|window, title| { let _ = window.set_title(&title); });
+    let builder = match spot { Some((x, y)) => builder.position(x, y), None => builder };
     #[cfg(target_os = "windows")]
     let builder = builder.decorations(false).shadow(true);
     #[cfg(target_os = "macos")]

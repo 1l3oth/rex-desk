@@ -134,9 +134,15 @@ html .chat-head .ch-corner:is(:hover,:has(:focus-visible)) .ch-win{opacity:1;poi
 .ch-win .win-btn{width:32px;height:32px;border:0;border-radius:999px;background:transparent;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
 .ch-win .win-btn:hover{background:color-mix(in srgb,var(--ink) 9%,transparent);color:var(--ink)}
 .ch-win .win-btn.close:hover{background:#c42b1c;color:#fff}
-/* Reading back hides the head, but the top of an own window still moves it and brings the head back under the mouse. */
-html.detached .stage-main.float.head-away>.float-top{transform:none}
-html.detached .stage-main.float.head-away>.float-top:hover{opacity:1}
+/* An own window has no title bar, so its head is the window's top bar: a solid strip that always shows and that the
+   messages scroll under, never past the name and buttons (floating pills over the text read as a header pushed under the edge). */
+html.detached .stage-main.float>.float-top{background:color-mix(in srgb,var(--surface) 94%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}
+html.detached .stage-main.float>.float-top .chat-head{padding-top:6px;padding-bottom:6px}
+html.detached .stage-main.float.head-away>.float-top{transform:none;opacity:1}
+html.detached #head:has(>.own-win){position:relative;user-select:none;-webkit-user-select:none}
+.own-win{position:absolute;right:8px;top:50%;transform:translateY(-50%);z-index:2}
+.own-win>.ch-win{display:flex;gap:2px;padding:0 4px}
+html.detached #head:has(>.own-win) .stage-head{padding-right:120px}
 /* The hidden list's way back: a thin edge on the left of the window. */
 .rail-edge{display:none}
 html.rail-off .rail-edge{display:block;position:fixed;left:0;top:0;bottom:0;width:6px;z-index:60;border:0;padding:0;background:transparent;cursor:e-resize}

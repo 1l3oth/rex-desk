@@ -4,6 +4,7 @@ import { useRouterState } from '@tanstack/react-router';
 import { usePanes } from './panes';
 import { useSnapshot } from '../lib/query';
 import { chatKey, detach, detachedHere, mainRunOf } from '../lib/detach';
+import { dragFromHead, OwnWindowButtons } from '../components/chat/head';
 
 // The classic stage (public/chat.js renderStage): the head row, the banner, the feed, the composer, and the side panel.
 // Same markup and class names, so the classic styles draw it exactly as before.
@@ -104,7 +105,7 @@ export function Stage({ members = null, banner = null, children, composer = null
   return (
     <>
       <div className={`stage-main${start ? ' start' : ''}`}>
-        <div><div id="head"><StageHead {...head} /></div><div id="members">{members}</div></div>
+        <div><div id="head" onMouseDown={detachedHere ? dragFromHead : undefined}><StageHead {...head} /><OwnWindowButtons /></div><div id="members">{members}</div></div>
         <div id="banner">{banner}</div>
         <div className={`feed ${feedClass}`} id="feed" ref={feedRef} onScroll={onScroll}><div className="feed-inner" id="feed-inner">{children}</div></div>
         {composer || <div />}

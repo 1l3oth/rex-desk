@@ -85,7 +85,7 @@ function PhoneDialog({ close }: { close: () => void }) {
 // An own window has no title bar: the head moves it. A press on empty space drags at once; on the name or face it drags
 // once the mouse moves, so a plain click still opens the profile.
 let draggedAt = 0;
-function dragFromHead(event: React.MouseEvent) {
+export function dragFromHead(event: React.MouseEvent) {
   if (!detachedHere || !shell() || event.button !== 0 || event.detail > 1) return;
   const target = event.target as Element;
   if (target.closest('input, a, .ch-more, .ch-stop, .ch-trail, .ch-plan, .ch-win, .ch-back')) return;
@@ -101,6 +101,9 @@ const WIN_BUTTONS = <span className="ch-pill ch-win">
   <button type="button" className="win-btn" onClick={() => askWindow('maximize')} aria-label={t('Maximize or restore')} title={t('Maximize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.8" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg></button>
   <button type="button" className="win-btn close" onClick={() => askWindow('close')} aria-label={t('Close')} title={t('Close (the chat goes back to the main window)')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
 </span>;
+
+// A chat page without the chat head (Rex Agent before the first message) still moves and closes its own window.
+export const OwnWindowButtons = () => (detachedHere && shell() === 'windows' ? <span className="own-win">{WIN_BUTTONS}</span> : null);
 
 export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', plan = null, trail = [], working = false, onStop, stopTitle, onProfile, menu, back, app = null }: ChatHeadProps) {
   const windowGroup = useWindowGroup();

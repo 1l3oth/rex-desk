@@ -57,7 +57,13 @@ test('the desktop window: phone to tablet size, built only from the chat key, ow
   const rust = file('desktop/src-tauri/src/main.rs');
   assert.match(rust, /const CHAT_MIN: \(f64, f64\) = \(375\.0, 667\.0\);/);
   assert.match(rust, /const CHAT_MAX: \(f64, f64\) = \(1024\.0, 1366\.0\);/);
-  assert.match(rust, /\.min_inner_size\(CHAT_MIN\.0, CHAT_MIN\.1\)\s*\.max_inner_size\(CHAT_MAX\.0, CHAT_MAX\.1\)/);
+  assert.match(rust, /\.min_inner_size\(CHAT_MIN\.0\.min\(size\.0\), CHAT_MIN\.1\.min\(size\.1\)\)\s*\.max_inner_size\(CHAT_MAX\.0, CHAT_MAX\.1\)/);
+  // A new chat window opens whole inside the screen's work area (never under the taskbar), at the right, clear of the main list.
+  assert.match(rust, /monitor\.work_area\(\)/);
+  assert.match(rust, /CHAT_SIZE\.1\.min\(tall - 2\.0 \* gap\)/);
+  assert.match(rust, /let x = \(left \+ wide - size\.0 - gap - open \* 32\.0\)\.max\(left\);/);
+  assert.match(rust, /Some\(\(x, y\)\) => builder\.position\(x, y\)/);
+  assert.doesNotMatch(rust, /\.inner_size\(430\.0, 780\.0\)/, 'no fixed size that ignores the screen');
   assert.match(rust, /c\.is_ascii_alphanumeric\(\) \|\| c == '-' \|\| c == '_'/, 'only a plain id becomes a window address');
   assert.match(rust, /"\/close" => \{ if from == "main" \{ let _ = window\.hide\(\); \} else \{ let _ = window\.close\(\); \} \}/, 'closing a chat window gives the chat back; the main window still hides to the tray');
   assert.match(rust, /if let WindowEvent::Destroyed = event \{\s*tell_detached\(&handle, Some\(&own\)\);/);
