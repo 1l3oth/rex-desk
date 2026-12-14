@@ -66,6 +66,24 @@ test('the keyboard alone switches chats, types into the message box, walks lists
     assert.equal(await page.locator('#composer textarea').inputValue(), 'hi');
     await page.locator('#composer textarea').fill('');
 
+    // A click on the messages leaves no box focused, so the cursor goes back to the message box: typing goes straight in,
+    // and a Korean input method is already on for the first key (with nothing editable focused the browser turns it off).
+    await page.evaluate(() => document.activeElement.blur());
+    const feed = await page.locator('#feed').boundingBox();
+    await page.mouse.click(feed.x + feed.width / 2, feed.y + feed.height - 40);
+    await waitBox('a click on the messages');
+    // Selecting text to copy keeps the selection: the cursor stays out of the box.
+    await page.evaluate(() => {
+      const note = document.createElement('p'); note.id = 'pick-me'; note.textContent = 'some words to copy'; document.querySelector('#feed').prepend(note);
+      document.activeElement.blur();
+    });
+    const words = await page.locator('#pick-me').boundingBox();
+    await page.mouse.move(words.x + 2, words.y + words.height / 2); await page.mouse.down();
+    await page.mouse.move(words.x + words.width - 2, words.y + words.height / 2, { steps: 5 }); await page.mouse.up();
+    await page.waitForTimeout(200);
+    assert.ok(await page.evaluate(() => getSelection().toString().length > 5 && !document.activeElement.matches('#composer textarea')), 'selected text stays selected');
+    await page.evaluate(() => { getSelection().removeAllRanges(); document.querySelector('#pick-me').remove(); });
+
     await page.locator('#rail .item').first().focus();
     // Up and Down walk the chat list with a visible focus ring.
     await page.keyboard.press('ArrowDown');
@@ -117,7 +135,7 @@ test('the keyboard alone switches chats, types into the message box, walks lists
     const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
     await help.waitFor();
     const listed = await help.locator('kbd').allTextContents();
-    for (const combo of ['Ctrl+Alt+Space', 'Ctrl+Shift+↑ / ↓', 'Alt+↑ / ↓', 'Ctrl+1 … 9', 'Ctrl+[', 'Ctrl+K', 'Ctrl+,', 'Ctrl+/']) assert.ok(listed.includes(combo), `the list shows ${combo}`);
+    for (const combo of ['Start typing', 'Ctrl+Alt+Space', 'Ctrl+Shift+↑ / ↓', 'Alt+↑ / ↓', 'Ctrl+1 … 9', 'Ctrl+[', 'Ctrl+K', 'Ctrl+,', 'Ctrl+/']) assert.ok(listed.includes(combo), `the list shows ${combo}`);
     await page.keyboard.press('Escape');
     await help.waitFor({ state: 'detached' });
     await page.locator('.pf-trigger').click();

@@ -8,7 +8,7 @@ import { detach, detachedHere, isDetached } from './detach';
 //   Ctrl+/              the list of every shortcut (also in the account menu)
 //   Ctrl+1 .. Ctrl+9    the first nine chats in the list (Cmd on a Mac)
 //   Ctrl+[              back to the chat you were in before (Cmd+[ on a Mac)
-// Opening a chat puts the cursor in its message box, a letter typed outside any box goes there,
+// Opening a chat puts the cursor in its message box, a click on the messages or coming back to the window puts it back, a letter typed outside any box goes there,
 // Up and Down move between rows in the chat list, Needs you, Tasks and menus, and Escape puts the focus back where it was.
 export const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 export const modKey = () => (isMac() ? '⌘' : 'Ctrl+');
@@ -111,12 +111,28 @@ function onKey(event: KeyboardEvent) {
       return;
     }
   }
-  // A letter typed outside any box goes to the message box.
-  if (event.key.length !== 1 || typing(target) || (target && target.closest(OVERLAY))) return;
+  // A letter typed outside any box goes to the message box (an emoji is two code units, still one character).
+  if ([...event.key].length !== 1 || typing(target) || (target && target.closest(OVERLAY))) return;
   if (event.key === ' ' && target && target !== document.body) return;
   const box = composer();
   if (box && !box.disabled) box.focus({ preventScroll: true });
 }
+
+// A chat keeps its message box as the keyboard's home, as in Slack and Discord: a click that leaves the focus on nothing (the messages,
+// the empty space) hands it back to the box, unless text was selected to copy, and so does coming back to the window.
+// Typing then goes straight in, and an input method (Korean, Japanese) is already on for the first key: with nothing editable
+// focused the browser turns it off, so the first key of a Korean word would land as a plain Latin letter and break the word.
+function homeFocus() {
+  if (phone()) return;
+  const now = document.activeElement;
+  if (now && now !== document.body && now.isConnected) return;
+  const selection = window.getSelection();
+  if (selection && !selection.isCollapsed) return;
+  if ([...document.querySelectorAll(OVERLAY)].some(shown)) return;
+  const box = composer();
+  if (box && !box.disabled) box.focus({ preventScroll: true });
+}
+const homeSoon = () => setTimeout(homeFocus, 0);
 
 function onFocus(event: FocusEvent) {
   const element = event.target;
@@ -131,7 +147,9 @@ export function useKeyboard(path: string, chat = '') {
     window.addEventListener('keydown', stopFocusing, true);
     window.addEventListener('pointerdown', stopFocusing, true);
     document.addEventListener('focusin', onFocus);
-    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keydown', stopFocusing, true); window.removeEventListener('pointerdown', stopFocusing, true); document.removeEventListener('focusin', onFocus); };
+    window.addEventListener('click', homeSoon);
+    window.addEventListener('focus', homeSoon);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keydown', stopFocusing, true); window.removeEventListener('pointerdown', stopFocusing, true); document.removeEventListener('focusin', onFocus); window.removeEventListener('click', homeSoon); window.removeEventListener('focus', homeSoon); };
   }, []);
   // Every chat that opens, by a click, a shortcut or Ctrl+K, gets the cursor in its message box (not on a phone, where it would pop the keyboard).
   useEffect(() => {
