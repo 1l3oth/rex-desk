@@ -1049,7 +1049,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (part === 'links' && request.method === 'POST') return json(response, 200, await desk.net.linkAction(agentId, String(input.link || ''), String(input.action || '')));
       }
       const netThread = url.pathname.match(/^\/api\/net\/threads\/([^/]+)$/);
-      if (netThread && request.method === 'GET') return json(response, 200, desk.net.thread(decodeURIComponent(netThread[1])));
+      if (netThread && request.method === 'GET') return json(response, 200, desk.net.detail(decodeURIComponent(netThread[1])));
       if (netThread && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.net.act(decodeURIComponent(netThread[1]), String(input.action || ''), input.text)); }
       if (url.pathname === '/api/a2a') {
         const input = request.method === 'POST' ? await body(request) : null;

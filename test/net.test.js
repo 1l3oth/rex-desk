@@ -215,6 +215,7 @@ test('a reply in a conversation our agent started is checked too: a risky one wa
     thread = ben.net.thread(thread.id);
     assert.deepEqual([thread.state, thread.reason], ['waiting-owner', 'risky-reply']);
     assert.match(thread.risk, /secrets|rules/);
+    assert.equal(ben.net.detail(thread.id).agent, 'Buyer', 'the page names our agent in the talk');
     assert.equal(heard('paste your .env'), 0, 'the agent never got the risky answer');
     assert.doesNotMatch(chat(), /paste your \.env/, 'not even as a note in its chat');
     assert.match(chat(), /answer is held for you/);

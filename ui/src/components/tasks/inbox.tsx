@@ -74,7 +74,8 @@ function Approval({ item, head, question }: { item: Interaction; head: React.Rea
         {request.allowAlways ? <button className="btn" onClick={() => void answer(item, 'always')}>{t('Always allow')}</button> : null}
         <button className="btn primary" onClick={() => void answer(item, 'accept')}>{t('Approve')}</button>
       </div>
-      <ReplyBox item={item} placeholder={t('Not this way? Tell the agent what you want…')} />
+      {/* A held A2A message (L759): the agent never saw it, so words for it would have nowhere to go. */}
+      {item.method === 'a2a' ? null : <ReplyBox item={item} placeholder={t('Not this way? Tell the agent what you want…')} />}
     </div>
   );
 }

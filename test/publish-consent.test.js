@@ -8,7 +8,7 @@ import { temporary } from './helpers.js';
 
 function setup() {
   const store = new Store(temporary('consent')), prompts = [];
-  const desk = new Desk(store, { root: temporary('consent-root'), memoryDirectory: temporary('consent-memory'), runnerFactory: options => ({ async start(prompt) {
+  const desk = new Desk(store, { root: temporary('consent-root'), memoryDirectory: temporary('consent-memory'), netJudge: async () => '{"verdict":"safe","reason":"ordinary"}', runnerFactory: options => ({ async start(prompt) {
     prompts.push(prompt); options.event('session', { sessionId: '7c3a8d71-d78d-409a-9a84-91fb162c1be3' }); options.event('agent-text', { text: 'Noted.' });
   }, async interrupt() {} }) });
   return { store, desk, prompts };

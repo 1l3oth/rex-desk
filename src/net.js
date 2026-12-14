@@ -91,6 +91,8 @@ export class Net {
 
   threads(agentId = '') { return this.store.list('net-thread').filter(thread => !agentId || thread.agentId === agentId).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))); }
   thread(id) { const thread = this.store.get('net-thread', String(id || '')); if (!thread) throw new Error('That conversation is not on this computer.'); return thread; }
+  // What Agents online shows for one conversation: the thread plus the name of our agent in it (the page said "started by undefined").
+  detail(id) { const thread = this.thread(id); return { ...thread, agent: this.nameOf(thread.agentId) }; }
   summary(thread) { return { id: thread.id, agentId: thread.agentId, agent: this.nameOf(thread.agentId), peer: thread.peer, direction: thread.direction, state: thread.state, reason: thread.reason || '', last: clip(thread.messages.at(-1)?.text || '', 160), messages: thread.messages.length, updatedAt: thread.updatedAt }; }
   save(thread, patch = {}) { const next = { ...thread, ...patch, updatedAt: now() }; next.messages = (next.messages || []).slice(-NET_LIMITS.threadMessages); this.store.put('net-thread', next.id, next); this.store.event('', 'net-thread', { id: next.id, agentId: next.agentId, state: next.state }); return next; }
   add(thread, from, text, extra = {}) { return this.save(thread, { messages: [...thread.messages, { from, text: clip(text, NET_LIMITS.messageChars), at: now(), ...extra }] }); }
@@ -237,7 +239,7 @@ export class Net {
     let thread = this.thread(threadId); const words = String(text || '').trim();
     const heldReply = thread.direction === 'out' && thread.state === 'waiting-owner' && thread.reason === 'risky-reply';
     if (action === 'allow' && heldReply) this.releaseReplies(thread);
-    else if (action === 'allow' && thread.direction === 'out') return thread; // a second Allow, or nothing held: our own agent's talk never starts a reply run
+    else if (action === 'allow' && thread.direction === 'out') return this.detail(thread.id); // a second Allow, or nothing held: our own agent's talk never starts a reply run
     else if (action === 'allow') { thread = this.save(thread, { approved: true, state: 'active', reason: '' }); await this.respond(thread.id); }
     else if (action === 'refuse' && heldReply) { thread = await this.end(thread, 'The owner refused this reply.'); this.save(thread, { risk: '', messages: thread.messages.map(item => (item.held ? { ...item, held: false, refused: true } : item)) }); this.tellAgent(thread, 'sent an answer that your person read and refused, so you do not get it. The conversation is ended.'); }
     else if (action === 'refuse' || action === 'stop') await this.end(thread, action === 'refuse' ? 'The owner refused this request.' : 'The owner ended the conversation.');
@@ -253,7 +255,7 @@ export class Net {
     else if (action === 'send') { const reply = words || thread.pending; if (!reply) throw new Error('There is no reply waiting.'); await this.send(thread, reply, words && words !== thread.pending ? 'owner' : 'us'); this.save(this.thread(thread.id), { state: 'active', reason: '', pending: '', approved: true }); }
     else if (action === 'discard') this.save(thread, { state: 'paused', reason: '', pending: '' });
     else throw new Error(`Unknown action ${action}.`);
-    return this.thread(threadId);
+    return this.detail(threadId);
   }
 
   async contact(runId, { agent, text, thread: threadId = '' }) {
