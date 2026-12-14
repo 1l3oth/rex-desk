@@ -2379,7 +2379,6 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
         already = null;
       }
     }
-    if (already) throw new Error(`A pull request from this run into ${target} is already open: ${already.url}. For one into another branch, call desk_publish again with targetBranch set to that branch.`);
     let hashed; const files = async () => (hashed ??= await fingerprint(run.worktree));
     const published = opened.at(-1);
     if (!published) {
@@ -2395,7 +2394,14 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (await git(run.worktree, ['status', '--porcelain', '--untracked-files=no'])) throw new Error('Some changed files are not committed yet. Commit them in the worktree (git add, git commit), then call desk_publish again.');
     const commits = (await git(run.worktree, ['rev-list', '--reverse', `${run.baseCommit}..HEAD`])).split('\n').filter(Boolean);
     if (!commits.length) throw new Error('No commits to publish.');
-    return { target, commits, notes, fingerprint: await files(), additional: opened.length > 0, rebuild: !await this.targetHolder(run, target) };
+    return { target, commits, notes, fingerprint: await files(), additional: opened.length > 0 && !already, existing: already || null, rebuild: !await this.targetHolder(run, target) };
+  }
+  // Pull requests opened outside Rex Desk (by hand, or by an earlier run on the same branch) are not in the saved list.
+  async openPullRequest(head, target) {
+    try {
+      const { stdout } = await this.gh(['pr', 'list', '--head', head.branch, '--base', target, '--state', 'open', '--json', 'url', '--limit', '1'], { cwd: head.worktree, timeout: 20000 });
+      return String(JSON.parse(String(stdout || '[]'))[0]?.url || '');
+    } catch { return ''; }
   }
   async rebuildForTarget(run, plan) {
     const repository = this.repositoryFor(run);
@@ -2443,6 +2449,14 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       const task = this.task(run.taskId);
       const file = path.join(this.evidence.directory(runId), `pull-request-${slug(plan.target, 40)}.md`);
       if (run.adoptedFrom) writeFileSync(file, `${body || ''}\n`); else writeFileSync(file, `${body || run.summary || ''}\n${run.verification?.command ? `\nVerification: ${run.verification.command}\nResult: passed` : ''}\nTask: ${task.sourceName} ${task.externalId}\n${head.branch === run.branch ? '' : `\nThis branch was cut from ${plan.target} and holds only this run's ${plan.commits.length} commit${plan.commits.length === 1 ? '' : 's'}.\n`}\nRecordings and test output are available in Rex Desk on this computer.\n`);
+      const existing = plan.existing?.url || await this.openPullRequest(head, plan.target);
+      if (existing) {
+        const saved = this.pullRequests(run), entry = { url: existing, target: plan.target, head: head.branch, fingerprint: plan.fingerprint, updatedAt: now() };
+        const pullRequests = saved.some(item => item.url === existing) ? saved.map(item => item.url === existing ? { ...item, ...entry } : item) : [...saved, { ...entry, createdAt: now() }];
+        this.patchRun(runId, { state: 'published', prUrl: existing, targetBranch: plan.target, pullRequests });
+        this.applyStepSignal(runId, 'publish', { who: 'pull request' });
+        this.message(runId, `Pushed ${head.branch} to its open pull request: ${existing} (into ${plan.target})`); return { url: existing, updated: true };
+      }
       const { stdout } = await this.gh(['pr', 'create', '--draft', '--base', plan.target, '--head', head.branch,
         '--title', title || run.title, '--body-file', file], { cwd: head.worktree });
       const url = String(stdout).trim();
@@ -2527,7 +2541,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (this.store.config().autonomy !== false) return this.publish(runId, { ...options, approved: true });
     if (!plan.additional && automaticPrAllowed(this.store.config(), run, await fingerprint(run.worktree))) return this.publish(runId, { ...options, approved: true });
     const answer = await this.ask(runId, { kind: 'approval', method: 'publish',
-      title: plan.additional ? `Create another draft pull request, into ${plan.target}` : 'Create a draft pull request',
+      title: plan.existing ? `Push this branch to its open pull request into ${plan.target}` : plan.additional ? `Create another draft pull request, into ${plan.target}` : 'Create a draft pull request',
       request: { branch: run.branch, targetBranch: plan.target, title: options.title, body: options.body,
         ...(plan.rebuild ? { note: `${plan.target} does not hold this branch's base commit, so Rex Desk cuts ${run.branch}-for-${slug(plan.target.split('/').pop(), 24)} from origin/${plan.target} and cherry-picks this run's ${plan.commits.length} commit${plan.commits.length === 1 ? '' : 's'} onto it. Only those commits reach ${plan.target}.` } : {}) } });
     if (answer.action !== 'accept') return { declined: true };

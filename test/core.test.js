@@ -262,7 +262,12 @@ test('a run opens a pull request into a second branch, built from that branch', 
   store.saveConfig({ ...defaults, repositories: [{ id: 'repository-1', name: 'flow-was', path: repository, baseBranch: 'global/develop', targetBranch: 'global/develop' }] });
   const desk = new Desk(store, { root: temporary('release-root') }), created = [];
   const states = {}, viewed = [];
-  desk.gh = async args => { if (args[1] === 'view') { viewed.push(args[2]); return { stdout: JSON.stringify({ state: states[args[2]] || 'OPEN' }) }; } created.push(args); return { stdout: `https://github.com/x/y/pull/${created.length}\n` }; };
+  const outside = {};
+  desk.gh = async args => {
+    if (args[1] === 'view') { viewed.push(args[2]); return { stdout: JSON.stringify({ state: states[args[2]] || 'OPEN' }) }; }
+    if (args[1] === 'list') { const url = outside[args[args.indexOf('--head') + 1]]; return { stdout: JSON.stringify(url ? [{ url }] : []) }; }
+    created.push(args); return { stdout: `https://github.com/x/y/pull/${created.length}\n` };
+  };
   store.put('task', 'task-1', { id: 'task-1', title: 'Search limit', active: true, sourceName: 'Morningmate', externalId: '32099' });
   store.put('run', 'run-1', { id: 'run-1', role: 'worker', state: 'ready_for_review', taskId: 'task-1', repositoryId: 'repository-1',
     branch: 'temp/rex/fix/search', worktree: tree, baseCommit, targetBranch: 'global/develop', title: 'fix(search): limit the period',
@@ -281,13 +286,23 @@ test('a run opens a pull request into a second branch, built from that branch', 
   assert.deepEqual(store.get('run', 'run-1').pullRequests.map(item => item.target), ['global/develop', 'global/release']);
   assert.equal(store.get('run', 'run-1').prUrl, release.url);
   assert.ok(!existsSync(path.join(store.directory, 'publish', slug(head, 120))), 'the branch Rex Desk built is removed once the pull request exists');
-  await assert.rejects(desk.publish('run-1', { approved: true, targetBranch: 'global/release' }), /already open/);
+  const update = await desk.publish('run-1', { approved: true, targetBranch: 'global/release' });
+  assert.deepEqual(update, { url: release.url, updated: true }, 'an open pull request gets the push, not a second one');
+  assert.equal(created.length, 2);
   assert.deepEqual(viewed, [release.url], 'GitHub is asked whether the earlier pull request is still open');
   states[release.url] = 'MERGED';
   const again = await desk.publish('run-1', { approved: true, targetBranch: 'global/release' });
   assert.equal(again.url, 'https://github.com/x/y/pull/3', 'a merged pull request makes way for a new one');
   assert.equal(store.get('run', 'run-1').pullRequests.find(item => item.url === release.url).state, 'MERGED');
-  await assert.rejects(desk.publish('run-1', { approved: true, targetBranch: 'global/release' }), /already open/, 'the new one is open, so it still waits');
+  assert.equal((await desk.publish('run-1', { approved: true, targetBranch: 'global/release' })).url, again.url, 'the new one is open, so it gets the next push');
+  writeFileSync(path.join(tree, 'more.txt'), 'more\n'); await git(tree, ['add', '.']); await git(tree, ['commit', '-m', 'fix: more']);
+  outside['temp/rex/fix/search'] = 'https://github.com/x/y/pull/90';
+  store.put('run', 'run-1', { ...store.get('run', 'run-1'), pullRequests: store.get('run', 'run-1').pullRequests.filter(item => item.target !== 'global/develop'), prUrl: '' });
+  const opened = await desk.publish('run-1', { approved: true, targetBranch: 'global/develop' });
+  assert.deepEqual(opened, { url: 'https://github.com/x/y/pull/90', updated: true }, 'a pull request opened outside Rex Desk gets the push');
+  assert.equal(created.length, 3, 'gh pr create is not run again');
+  assert.equal(await git(origin, ['log', '-1', '--format=%s', 'temp/rex/fix/search']), 'fix: more');
+  assert.equal(store.get('run', 'run-1').prUrl, 'https://github.com/x/y/pull/90');
   writeFileSync(path.join(tree, 'fix.txt'), 'edited after the pull requests\n');
   await assert.rejects(desk.publish('run-1', { approved: true, targetBranch: 'global/hotfix' }), /not committed yet/, 'uncommitted edits are the one thing that waits');
   store.close();
