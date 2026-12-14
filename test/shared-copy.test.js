@@ -62,7 +62,7 @@ test('a chat copied before this change is copied once more, so its shared list a
     home.desk.peers.copyChat(RUN);
     // As an older Rex Desk left it: a copy without the list and a mark in the old form.
     const copy = home.store.get('chatcopy', RUN); delete copy.shared; home.store.put('chatcopy', RUN, copy);
-    const mark = home.store.get('copymark', RUN); home.store.put('copymark', RUN, { ...mark, key: mark.key.replace(/^s1\|/, '').replace(/\|\d+$/, ''), hash: 'old' });
+    const mark = home.store.get('copymark', RUN); home.store.put('copymark', RUN, { ...mark, key: mark.key.replace(/^s\d\|/, '').replace(/\|\d+$/, ''), hash: 'old' });
     home.desk.peers.copied = new Map();
     home.desk.peers.copyChat(RUN, home.store.list('artifact'));
     assert.equal(home.store.get('chatcopy', RUN).shared?.length, 1, 'the startup sweep fills in the list');

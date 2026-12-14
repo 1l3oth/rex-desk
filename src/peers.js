@@ -11,6 +11,7 @@ import { MERGED_FILES, mergeNotes, mergeForgotten, parseNotes, noteKey } from '.
 const parseNotesHas = (text, match) => [...parseNotes(text).sections.values()].some(items => items.some(line => match(noteKey(line))));
 import { execFile } from 'node:child_process';
 import { PhoneHttps } from './phone-https.js';
+import { chatLinks } from './chat-links.js';
 
 const now = () => new Date().toISOString();
 const STALE_CHAT_MS = 24 * 3600000;
@@ -405,7 +406,7 @@ export class Peers {
     const top = Number(this.store.db.prepare('SELECT max(sequence) AS top FROM events WHERE run_id=?').get(runId)?.top || 0);
     const pending = this.store.listBy('interaction', 'runId', runId).filter(item => item.state === 'pending').map(item => item.id).join(',');
     const listed = artifacts || this.store.listBy('artifact', 'runId', runId);
-    const key = `s1|${top}|${run.updatedAt || run.createdAt || ''}|${run.state || ''}|${pending}|${listed.length}`, mark = this.store.get('copymark', runId);
+    const key = `s2|${top}|${run.updatedAt || run.createdAt || ''}|${run.state || ''}|${pending}|${listed.length}`, mark = this.store.get('copymark', runId);
     if (artifacts && mark?.key === key) return;
     const trim = (value, max) => typeof value === 'string' && value.length > max ? `${value.slice(0, max)}…` : value;
     const events = [];
@@ -419,9 +420,9 @@ export class Peers {
     const slim = Object.fromEntries(Object.entries(this.desk.withActivity?.(run) || run).filter(([key, value]) => !['queued', 'mirror', 'prompt'].includes(key) && JSON.stringify(value ?? '').length < 4000));
     const asks = this.store.listBy('interaction', 'runId', runId).filter(item => item.state === 'pending')
       .map(item => Object.fromEntries(Object.entries(item).filter(([, value]) => JSON.stringify(value ?? '').length < 20000)));
-    const shared = sharedList(listed);
-    const body = JSON.stringify({ slim, events, asks, shared }), hash = createHash('sha256').update(body).digest('base64url');
-    if ((this.copied ||= new Map()).get(runId) !== hash && mark?.hash !== hash) this.store.put('chatcopy', runId, { id: runId, agentId: run.specialistId, run: slim, events, asks, shared, at: now() });
+    const shared = sharedList(listed), links = chatLinks(this.store, runId);
+    const body = JSON.stringify({ slim, events, asks, shared, links }), hash = createHash('sha256').update(body).digest('base64url');
+    if ((this.copied ||= new Map()).get(runId) !== hash && mark?.hash !== hash) this.store.put('chatcopy', runId, { id: runId, agentId: run.specialistId, run: slim, events, asks, shared, links, at: now() });
     this.copied.set(runId, hash);
     this.sharePictures(events, run.specialistId); const files = this.shareEvidence(runId, run.specialistId, listed, mark?.files || {});
     if (mark?.key !== key || mark?.hash !== hash || JSON.stringify(mark?.files || {}) !== JSON.stringify(files)) this.store.put('copymark', runId, { id: runId, key, hash, files });

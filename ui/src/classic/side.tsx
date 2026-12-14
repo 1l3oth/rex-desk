@@ -4,7 +4,7 @@ import { openProfile } from '../features/agents/store';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
-import { SharedList, collectShared } from '../components/files/shared';
+import { SharedList, collectShared, withChatLinks, type ChatLink } from '../components/files/shared';
 import { Crew, SideEmpty, SideTabs, SubAgents, jumpToSub, saveSideTab, subagentsFromEvents } from '../components/chat/sidebits';
 import { Terminal } from '../components/chat/activity';
 import { api } from '../lib/api';
@@ -190,7 +190,8 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
     empty={<SideEmpty icon={<TeamIcon />}>{t`No team work yet. When ${agent.name} hands work to another agent or runs a sub-agent, it shows here.`}</SideEmpty>} /> : null;
 
   const pinChat = `agent:${agent.id}`;
-  const shared = tab === 'profile' ? collectShared(events, agent.name, (snap.artifacts || []).filter((item: any) => item.runId === run.id).map((item: any) => ({ ...item, from: agent.name }))) : null;
+  const chatLinks = useQuery({ queryKey: ['chat-links', run.id, events.length], queryFn: () => api<ChatLink[]>(`/runs/${encodeURIComponent(run.id)}/links`), enabled: tab === 'profile', staleTime: 30_000, placeholderData: (previous, last) => last?.queryKey[1] === run.id ? previous : undefined });
+  const shared = tab === 'profile' ? withChatLinks(collectShared(events, agent.name, (snap.artifacts || []).filter((item: any) => item.runId === run.id).map((item: any) => ({ ...item, from: agent.name }))), chatLinks.data, agent.name) : null;
   const sources = (agent.taskSources || []).map((id: string) => id === 'local' ? t('Rex Desk tasks') : (snap.config?.sources || []).find((source: any) => source.id === id)?.name).filter(Boolean);
   const rooms = (snap.rooms || []).filter((room: any) => (room.members || []).some((member: any) => (member.id || member) === agent.id));
   const ai = aiKey(agent.provider);

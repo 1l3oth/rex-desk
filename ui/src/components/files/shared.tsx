@@ -41,6 +41,20 @@ export function collectSharedEntries(entries: SharedEntry[], artifacts: SharedAr
   return { media: media.sort(newest), files: files.sort(newest), links: links.sort(newest) };
 }
 
+// Links from the whole chat, read by the server (GET /runs/:id/links), added to those found in the messages on screen: the page
+// holds only the last messages, and another computer's copy only the last 160 (L767).
+export type ChatLink = { url: string; at: string; you?: boolean };
+export function withChatLinks(shared: ReturnType<typeof collectShared>, links: ChatLink[] | undefined, agentName: string) {
+  if (!links?.length) return shared;
+  const seen = new Set(shared.links.map(item => item.url)), added: Shared[] = [];
+  for (const link of links) {
+    if (seen.has(link.url)) continue; seen.add(link.url);
+    let host = link.url; try { host = new URL(link.url).host; } catch { /* kept whole */ }
+    added.push({ name: link.url, url: link.url, host, at: String(link.at || ''), from: link.you ? t('You') : agentName });
+  }
+  return added.length ? { ...shared, links: [...shared.links, ...added].sort((left, right) => right.at.localeCompare(left.at)) } : shared;
+}
+
 const when = (at: string) => at ? `${new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })} ${hhmm(at)}` : '';
 const kind = (name: string, fallback = '') => (name.split('.').pop() || fallback).slice(0, 4).toUpperCase();
 const LINK = <svg viewBox="0 0 16 16" width="14" height="14"><path d="M7 9a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.8.8M9 7a3 3 0 0 0-4.2 0l-2 2A3 3 0 0 0 7 13.2l.8-.8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>;
