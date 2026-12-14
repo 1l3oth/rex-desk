@@ -81,6 +81,8 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   useLayoutEffect(() => {
     const area = box.current; if (!area) return;
     const was = area.style.height; area.style.transition = 'none'; area.style.height = 'auto';
+    // A box on a hidden pane (the phone shows the list first) measures 0: leave it its natural one-line height, not 0 px.
+    if (!area.scrollHeight) { area.style.height = ''; area.style.transition = ''; return; }
     const next = `${Math.min(area.scrollHeight, 240)}px`;
     // Put the old height back before the new one, so the box grows smoothly instead of jumping.
     area.style.height = was || next; void area.offsetHeight; area.style.transition = ''; area.style.height = next;

@@ -2842,7 +2842,9 @@ html:has(.iv[open]){overflow:hidden}
 .ny-answer:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 16%,transparent)}
 .ny-dact{display:flex;justify-content:flex-end;gap:8px}
 .ny-dcard>.qcard{margin:0;box-shadow:none}
-.ny-okall{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--raised)}
+.ny-okall{scroll-margin-bottom:160px;display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--raised)}
+/* The confirm box stays clear of the toast at the bottom of the window (#toast sits 96px up). */
+.ny-detail:has(.ny-okall){padding-bottom:160px}
 .ny-okall b{font-size:13.5px;font-weight:600}
 .ny-okall ul{margin:0;padding-left:18px;font-size:13px;line-height:1.5;color:var(--muted);max-height:180px;overflow-y:auto}
 .ny-shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}

@@ -237,6 +237,12 @@ test('Needs you: each shared piece has its own OK, the next piece from the same 
   await pane.getByRole('button', { name: 'OK all 2', exact: true }).click();
   await box.getByRole('button', { name: 'OK all 2', exact: true }).click();
   assert.deepEqual((await waitSent('POST', /\/interactions\/ok-all$/)).data, { ids: ['pb', 'pc'] });
+  // On a phone the piece opens from the list: its What to change box keeps its one-line height, never cut to 0 while the pane was hidden.
+  await page.setViewportSize({ width: 400, height: 800 });
+  await page.reload(); await page.locator('.ny-list').waitFor();
+  await page.locator('.ny-item.on').click();
+  const area = await pane.locator('.composer textarea').evaluate(area => ({ height: area.clientHeight, needs: area.scrollHeight }));
+  assert.ok(area.height > 0 && area.height >= area.needs, `the box shows its placeholder whole: ${JSON.stringify(area)}`);
 });
 
 test('Needs you with nothing waiting says all clear', { skip }, async t => {
