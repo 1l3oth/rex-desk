@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { ghCommand } from './processes.js';
 
 const exec = promisify(execFile);
-const prCommits = async (directory, url) => JSON.parse((await exec('gh', ['pr', 'view', url, '--json', 'commits'], { cwd: directory, windowsHide: true, timeout: 20000 })).stdout).commits
+const prCommits = async (directory, url) => JSON.parse((await exec(ghCommand(), ['pr', 'view', url, '--json', 'commits'], { cwd: directory, windowsHide: true, timeout: 20000 })).stdout).commits
   .map(commit => ({ hash: commit.oid.slice(0, 9), at: commit.committedDate, subject: commit.messageHeadline }));
 const gitLog = async (directory, range) => (await exec('git', ['-C', directory, 'log', '--no-merges', '--format=%H%x09%aI%x09%s', range], { windowsHide: true, timeout: 20000, maxBuffer: 8 << 20 })).stdout;
 

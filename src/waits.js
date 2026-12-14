@@ -3,6 +3,7 @@ import { existsSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { guardTool } from './app-guard.js';
+import { ghCommand } from './processes.js';
 import { defaultModeFor } from './choices.js';
 import { subscriptionEnv } from './runners.js';
 
@@ -15,7 +16,7 @@ const now = () => new Date().toISOString();
 
 export function githubRun({ id, repo = '', cwd = '' }) {
   const args = ['run', 'view', String(id), '--json', 'status,conclusion,displayTitle,workflowName,url', ...(repo ? ['-R', repo] : [])];
-  return new Promise((resolve, reject) => execFile('gh', args, { cwd: cwd || undefined, timeout: 30000, windowsHide: true }, (error, stdout, stderr) => {
+  return new Promise((resolve, reject) => execFile(ghCommand(), args, { cwd: cwd || undefined, timeout: 30000, windowsHide: true }, (error, stdout, stderr) => {
     if (error) return reject(new Error(String(stderr || error.message).trim().split('\n')[0]));
     try { resolve(JSON.parse(stdout)); } catch { reject(new Error('gh gave no run details.')); }
   }));

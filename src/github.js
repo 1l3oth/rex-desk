@@ -1,12 +1,20 @@
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { ghCommand } from './processes.js';
 
 const exec = promisify(execFile);
 const options = { windowsHide: true, timeout: 20000, env: { ...process.env, GH_PROMPT_DISABLED: '1' } };
 let login = null;
 
+export function ghProblem(error) {
+  if (error?.code === 'ENOENT') return new Error('The GitHub CLI (gh) is not installed on this computer. Install it from https://cli.github.com, then try again.');
+  const text = String(error?.stderr || error?.message || '').trim();
+  if (/gh auth login|not logged in|authentication required|HTTP 401|Bad credentials/i.test(text)) return new Error('The GitHub CLI is not signed in. Sign in under Settings > Projects > GitHub, then try again.');
+  return error;
+}
+
 export async function githubAccounts() {
-  const result = await exec('gh', ['auth', 'status', '--hostname', 'github.com'], options).catch(error => error);
+  const result = await exec(ghCommand(), ['auth', 'status', '--hostname', 'github.com'], options).catch(error => error);
   if (result.code === 'ENOENT') return { installed: false, accounts: [], login: loginState() };
   const lines = `${result.stdout || ''}\n${result.stderr || ''}`.split('\n'), accounts = [];
   for (const [index, line] of lines.entries()) {
@@ -24,7 +32,7 @@ function loginState() {
 
 export function startGithubLogin() {
   if (login?.state === 'waiting') return Promise.resolve(loginState());
-  const child = spawn('gh', ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web', '--skip-ssh-key'], { windowsHide: true, env: options.env });
+  const child = spawn(ghCommand(), ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web', '--skip-ssh-key'], { windowsHide: true, env: options.env });
   login = { state: 'starting', child, output: '' };
   const current = login;
   return new Promise(resolve => {
@@ -42,7 +50,7 @@ export function startGithubLogin() {
     child.on('error', error => { Object.assign(current, { state: 'failed', error: error.code === 'ENOENT' ? 'GitHub CLI (gh) is not installed.' : error.message }); resolve(loginState()); });
     child.on('exit', async code => {
       if (code === 0) {
-        await exec('gh', ['auth', 'setup-git', '--hostname', 'github.com'], options).catch(() => {});
+        await exec(ghCommand(), ['auth', 'setup-git', '--hostname', 'github.com'], options).catch(() => {});
         const account = current.output.match(/Logged in as (\S+)/)?.[1];
         Object.assign(current, { state: 'done', account });
       } else if (current.state !== 'cancelled') Object.assign(current, { state: 'failed', error: current.output.trim().split('\n').at(-1) || `gh exited with ${code}` });
@@ -59,6 +67,6 @@ export function cancelGithubLogin() {
 
 export async function switchGithubAccount(user) {
   if (!/^[A-Za-z0-9-]+$/.test(String(user || ''))) throw new Error('Choose a signed-in GitHub account.');
-  await exec('gh', ['auth', 'switch', '--hostname', 'github.com', '--user', user], options).catch(error => { throw new Error(String(error.stderr || error.message).trim()); });
+  await exec(ghCommand(), ['auth', 'switch', '--hostname', 'github.com', '--user', user], options).catch(error => { throw new Error(String(error.stderr || error.message).trim()); });
   return githubAccounts();
 }

@@ -75,7 +75,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/mcp.js`: the `desk_*` tools agents call
 - `src/stdio.js`: MCP over stdin and stdout, passed on to the running desk
 - `src/toolbox.js`: `desk_find` and `desk_run`: the person's other MCP tools and skills
-- `src/processes.js`: running programs, git helpers, making worktrees, free ports
+- `src/processes.js`: running programs (finds claude, codex and gh in their install folders when PATH is stale), git helpers, making worktrees, free ports
 - `src/headless.js`: starts programs with no console window on Windows
 - `src/stall-watch.js`: logs what the server was doing when it froze
 - `src/keep-alive.js`: keeps idle local connections open so agent tool calls are not reset
@@ -172,7 +172,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/sealed.js`: locks a secret typed on another device
 - `src/keychain.js`: macOS Keychain
 - `src/native.js`: the app's own Windows program: sealing and staying awake
-- `src/github.js`: GitHub accounts and sign-in
+- `src/github.js`: GitHub accounts and sign-in, plain messages when gh is missing or signed out
 - `src/turso.js`: cloud sync
 - `src/turso-setup.js`: one-click Turso sign-in
 - `src/file-backup.js`: cloud copy of files

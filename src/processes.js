@@ -28,10 +28,20 @@ export function unixCommand(name, { pathValue = process.env.PATH, home = os.home
     path.posix.join(home, '.npm-global', 'bin'), path.posix.join(home, '.claude', 'local'), path.posix.join(home, '.bun', 'bin')].filter(Boolean);
   return [...new Set(folders)].map(folder => `${folder.replace(/\/+$/, '')}/${name}`).find(file => exists(file)) || '';
 }
+// A Rex Desk started before gh was installed keeps its old PATH, so also look in gh's own install folders.
+export function windowsGh({ env = process.env, exists = existsSync } = {}) {
+  const home = env.USERPROFILE || os.homedir(), local = env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
+  const folders = [...String(env.PATH || '').split(';'), path.join(env.ProgramFiles || 'C:\\Program Files', 'GitHub CLI'),
+    path.join(env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'GitHub CLI'), path.join(local, 'Programs', 'GitHub CLI'),
+    path.join(home, 'scoop', 'shims'), path.join(env.ChocolateyInstall || 'C:\\ProgramData\\chocolatey', 'bin')].filter(Boolean);
+  return folders.map(folder => path.join(folder, 'gh.exe')).find(file => exists(file)) || '';
+}
+export const ghCommand = () => resolveCommand('gh').command;
 export function resolveCommand(name) {
   const override = process.env[`REX_${name.toUpperCase()}_PATH`];
   if (override) return { command: override, args: [] };
   if (process.platform !== 'win32') return { command: unixCommand(name) || name, args: [] };
+  if (name === 'gh') return { command: windowsGh() || name, args: [] };
   // npm's .cmd shim cannot be spawned without a shell: look up the real binary in each global npm folder; first holder wins.
   const folders = [...new Set([path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData/Roaming'), 'npm'), path.dirname(process.execPath),
     ...String(process.env.PATH || '').split(path.delimiter).filter(Boolean)].map(folder => path.resolve(folder).toLowerCase()))];

@@ -70,7 +70,8 @@ import { branchName, branchNameFromCli, isMostlyEnglish, sentenceCase } from './
 import { seedFlowWorktree, runtimeProfile } from './flow-runtime.js';
 import { assessRisk, automaticPrAllowed } from './risk.js';
 import { pullLiveCheckout } from './live-checkout.js';
-import { createWorktree, git, slug, freePort, shellCommand, fingerprint } from './processes.js';
+import { createWorktree, git, slug, freePort, shellCommand, fingerprint, ghCommand } from './processes.js';
+import { ghProblem } from './github.js';
 import { hideTelegramTag, TURN_FAILED } from './telegram.js';
 const RUNTIME_DELAY_MS = 60000;
 
@@ -748,7 +749,7 @@ export class Desk {
       const repository = this.store.config().repositories.find(entry => entry.id === item.repositoryId);
       if (!repository?.path) continue;
       try {
-        const { stdout } = await run('gh', ['pr', 'list', '--head', item.branch, '--state', 'all', '--json', 'url,number,state,baseRefName', '--limit', '1'], { cwd: repository.path, windowsHide: true, timeout: 20000 });
+        const { stdout } = await run(ghCommand(), ['pr', 'list', '--head', item.branch, '--state', 'all', '--json', 'url,number,state,baseRefName', '--limit', '1'], { cwd: repository.path, windowsHide: true, timeout: 20000 });
         const [pr] = JSON.parse(String(stdout || '[]'));
         if (!pr?.url) continue;
         const current = this.run(item.id), settled = terminalStates.has(current.state) || current.state === 'needs_evidence';
@@ -2303,7 +2304,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (!repository?.path) throw new Error('This run has no project, so nothing can be pushed.');
     return repository;
   }
-  gh(args, options = {}) { return exec('gh', args, { windowsHide: true, timeout: 120000, ...options }); }
+  gh(args, options = {}) { return exec(ghCommand(), args, { windowsHide: true, timeout: 120000, ...options }).catch(error => { throw ghProblem(error); }); }
   async pullRequestState(run, url) {
     if (!url) return '';
     try {

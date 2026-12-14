@@ -5,11 +5,12 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { detectElectron } from './electron-runtime.js';
 import { detectProject } from './project-detect.js';
+import { ghCommand } from './processes.js';
 
 const exec = promisify(execFile);
 const options = { windowsHide: true, timeout: 20000, maxBuffer: 4 * 1024 * 1024,
   env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'Never' } };
-const run = async (command, args, cwd) => (await exec(command, args, { ...options, cwd })).stdout.trim();
+const run = async (command, args, cwd) => (await exec(command === 'gh' ? ghCommand() : command, args, { ...options, cwd })).stdout.trim();
 function safeRemote(value) {
   try { const url = new URL(value); url.username = ''; url.password = ''; url.search = ''; url.hash = ''; return url.href; }
   catch { return value.replace(/\/\/[^/@]+@/, '//'); }
@@ -123,7 +124,7 @@ export async function cloneRepository(spec, parent) {
     if (!existsSync(path.join(target, '.git'))) throw new Error(`${target} already exists and is not a Git checkout.`);
     return { path: target, existed: true };
   }
-  try { await exec('gh', ['repo', 'clone', name, target], { ...options, timeout: 1800000 }); }
+  try { await exec(ghCommand(), ['repo', 'clone', name, target], { ...options, timeout: 1800000 }); }
   catch (error) { throw new Error(`GitHub could not clone ${name}: ${String(error.stderr || error.message).trim().split('\n').at(-1)} Check that the active gh account can read it (gh auth switch).`); }
   return { path: target, existed: false };
 }
