@@ -183,6 +183,35 @@ test('Needs you: groups, picks, approvals, quick answers, wake-ups and the chat 
   await waitSent('POST', /\/rooms\/x\/wakes\/w1$/);
 });
 
+// A picked option must look picked and stay picked, also when its label holds a comma ("Yes, ship it").
+test('Needs you: picked options show as picked, with commas in their labels, single and multi, after a reload too', { skip }, async t => {
+  const state = desk({ interactions: [{ id: 'q9', runId: 'r1', kind: 'question', state: 'pending', title: 'Ship it?', createdAt: at(1), request: { questions: [
+    { id: 'go', question: 'Ship now?', options: [{ label: 'Yes, ship it' }, { label: 'No, wait' }] },
+    { id: 'parts', question: 'Which parts?', multiSelect: true, options: [{ label: 'Cart, checkout' }, { label: 'Prices' }, { label: 'Help, guide' }] },
+  ] } }] });
+  const { page, waitSent } = await open(t, { state, hash: '/inbox' });
+  const chip = label => page.locator('.ny-pane .sugg-chip', { hasText: label });
+  const shown = async label => chip(label).evaluate(button => button.classList.contains('on') && button.getAttribute('aria-pressed') === 'true' && button.querySelector('.num').textContent === '✓');
+  await chip('Yes, ship it').waitFor({ timeout: 20000 });
+  await chip('Yes, ship it').click();
+  assert.ok(await shown('Yes, ship it'), 'a single pick with a comma shows as picked');
+  assert.ok(!await shown('No, wait'));
+  await page.locator('.ny-pane .qnext').click();
+  await chip('Cart, checkout').click(); await chip('Help, guide').click(); await chip('Prices').click(); await chip('Prices').click();
+  assert.ok(await shown('Cart, checkout') && await shown('Help, guide') && !await shown('Prices'), 'multi picks with commas show, and a second click unpicks');
+  await chip('Help, guide').click();
+  assert.ok(!await shown('Help, guide'), 'a picked label with a comma can be unpicked');
+  await chip('Help, guide').click();
+  await page.reload();
+  await chip('Cart, checkout').waitFor({ timeout: 20000 });
+  assert.ok(await shown('Cart, checkout') && await shown('Help, guide'), 'the picks stay after a reload');
+  await page.locator('.ny-pane .qback').click();
+  assert.ok(await shown('Yes, ship it'), 'going back shows the first pick');
+  await page.locator('.ny-pane .qnext').click();
+  await page.locator('.ny-pane .qsend').click();
+  assert.deepEqual((await waitSent('POST', /\/interactions\/q9\/answer$/)).data, { action: 'accept', content: { go: 'Yes, ship it', parts: 'Cart, checkout, Help, guide' } });
+});
+
 test('Needs you with nothing waiting says all clear', { skip }, async t => {
   const { page } = await open(t, { hash: '/inbox' });
   await page.getByText('All clear').waitFor({ timeout: 20000 });
