@@ -134,9 +134,11 @@ html .chat-head .ch-corner:is(:hover,:has(:focus-visible)) .ch-win{opacity:1;poi
 .ch-win .win-btn{width:32px;height:32px;border:0;border-radius:999px;background:transparent;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
 .ch-win .win-btn:hover{background:color-mix(in srgb,var(--ink) 9%,transparent);color:var(--ink)}
 .ch-win .win-btn.close:hover{background:#c42b1c;color:#fff}
-/* An own window has no title bar, so its head is the window's top bar: a solid strip that always shows and that the
-   messages scroll under, never past the name and buttons (floating pills over the text read as a header pushed under the edge). */
-html.detached .stage-main.float>.float-top{background:color-mix(in srgb,var(--surface) 94%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}
+/* An own window has no title bar, so its head is the window's top: it always shows, and its band is clear, so the chat's own
+   background runs up to the edge and only the pills keep their glass. Messages fade out just under the pills, so no text
+   ever sits behind the name and buttons. */
+html.detached .stage-main.float>.float-top{background:transparent}
+html.detached .stage-main.float>#feed{-webkit-mask-image:linear-gradient(to bottom,transparent 0,transparent 30px,#000 64px);mask-image:linear-gradient(to bottom,transparent 0,transparent 30px,#000 64px)}
 html.detached .stage-main.float>.float-top .chat-head{padding-top:6px;padding-bottom:6px}
 html.detached .stage-main.float.head-away>.float-top{transform:none;opacity:1}
 html.detached #head:has(>.own-win){position:relative;user-select:none;-webkit-user-select:none}

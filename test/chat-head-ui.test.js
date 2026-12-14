@@ -153,13 +153,14 @@ test('every chat gets the floating head: activity badge, plan bar with the last 
     if (shots) await alone.screenshot({ path: path.join(shots, 'detached-side-sheet.png') });
     await alone.locator('.dt-scrim').click({ position: { x: 20, y: 400 } }); await alone.waitForTimeout(200);
     if (!await alone.evaluate(() => document.documentElement.classList.contains('side-off'))) failed.push('own window: the dimmed edge does not close the side panel');
-    // Reading back never hides an own window's head: it is the window's top bar, a solid strip the messages scroll under.
+    // Reading back never hides an own window's head. Its band is clear, no dark strip (only the pills keep their glass),
+    // and the messages fade out just under the pills, so no text sits behind the name and buttons.
     await alone.evaluate(() => { const feed = document.querySelector('#feed'); feed.scrollTop = feed.scrollHeight; }); await alone.waitForTimeout(200);
     await alone.mouse.move(200, 400); await alone.evaluate(() => { const feed = document.querySelector('#feed'); feed.dispatchEvent(new WheelEvent('wheel', { deltaY: -400 })); feed.scrollTop -= 400; }); await alone.waitForTimeout(400);
-    const gone = await alone.evaluate(() => { window.__asked.length = 0; const top = getComputedStyle(document.querySelector('.float-top')); const alpha = /\/\s*([\d.]+)\)$/.exec(top.backgroundColor)?.[1]; return `${top.opacity} ${alpha ?? (top.backgroundColor.startsWith('rgb(') ? 1 : 0)}`; });
+    const gone = await alone.evaluate(() => { window.__asked.length = 0; const top = getComputedStyle(document.querySelector('.float-top')); const alpha = /,\s*([\d.]+)\)$|\/\s*([\d.]+)\)$/.exec(top.backgroundColor); const mask = getComputedStyle(document.querySelector('#feed')).maskImage || getComputedStyle(document.querySelector('#feed')).webkitMaskImage || ''; return `${top.opacity} ${alpha ? Number(alpha[1] ?? alpha[2]) : top.backgroundColor.startsWith('rgb(') ? 1 : 0} ${top.backdropFilter === 'none' ? 0 : 1} ${/linear-gradient\(.*(transparent|rgba\(0, 0, 0, 0\))/.test(mask) ? 1 : 0}`; });
     await alone.mouse.move(grow.x + grow.width / 2, grow.y + grow.height / 2); await alone.mouse.down(); await alone.mouse.up();
-    const [shown, solid] = gone.split(' ').map(Number);
-    if (shown !== 1 || solid < 0.9 || !await alone.evaluate(() => window.__asked.some(url => url.endsWith('/drag')))) failed.push(`own window: reading back hides the head or lets the messages show through it (opacity ${shown}, strip ${solid}), or the top does not move the window (${await alone.evaluate(() => JSON.stringify(window.__asked))})`);
+    const [shown, solid, blurred, fades] = gone.split(' ').map(Number);
+    if (shown !== 1 || solid > 0 || blurred || !fades || !await alone.evaluate(() => window.__asked.some(url => url.endsWith('/drag')))) failed.push(`own window: reading back hides the head or puts a band behind it or lets text sit under the pills (opacity ${shown}, band ${solid}, blur ${blurred}, fade ${fades}), or the top does not move the window (${await alone.evaluate(() => JSON.stringify(window.__asked))})`);
     // Rex Agent before its first message has no chat head: its window still has its buttons and moves by its top.
     const start = await own.newPage();
     await start.goto(`${base}/?embed=1&detached=1#/chat`);
