@@ -95,3 +95,10 @@ test('a pinned window is marked, so its chat window shows Needs you over other a
   assert.match(css, /html\.detached:not\(\.kept-on-top\) \.island-dock/, 'an unpinned chat window still hides Needs you');
   assert.match(css, /html\.detached\.kept-on-top \.island-dock:not\(:has\(> \.island\.asking\.open\)\)/, 'a pinned one shows only the open card a new question pops up');
 });
+
+test('the pin in a chat head is a button that never starts a window move', () => {
+  const head = file('ui/src/components/chat/head.tsx');
+  const skip = head.match(/export function dragFromHead[\s\S]*?closest\('([^']+)'\)/);
+  assert.ok(skip && skip[1].split(', ').includes('.top-pin'), 'dragFromHead skips the pin');
+  assert.match(head, /<button type="button" className=\{`\$\{className\} top-pin`\}/);
+});

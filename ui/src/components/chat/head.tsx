@@ -90,7 +90,7 @@ function PhoneDialog({ close }: { close: () => void }) {
 // (lib/drag.ts), so a plain click still opens the profile and a double click zooms the window.
 export function dragFromHead(event: React.MouseEvent) {
   if (!detachedHere || !shell()) return;
-  if ((event.target as Element).closest('input, a, .ch-more, .ch-stop, .ch-trail, .ch-plan, .ch-win, .ch-back')) return;
+  if ((event.target as Element).closest('input, a, .ch-more, .top-pin, .ch-stop, .ch-trail, .ch-plan, .ch-win, .ch-back')) return;
   dragOnMove(event);
 }
 
