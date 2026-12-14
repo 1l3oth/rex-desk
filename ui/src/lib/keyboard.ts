@@ -122,17 +122,23 @@ function onKey(event: KeyboardEvent) {
 // the empty space) hands it back to the box, unless text was selected to copy, and so does coming back to the window.
 // Typing then goes straight in, and an input method (Korean, Japanese) is already on for the first key: with nothing editable
 // focused the browser turns it off, so the first key of a Korean word would land as a plain Latin letter and break the word.
-function homeFocus() {
+// A button in the messages or the chat head clicked with the mouse (copy, read aloud, open a file) keeps the focus too, which
+// turns the input method off just the same; it hands the focus back as well, unless it opened something (a menu, a dialog).
+const CHAT_PARTS = '#feed, .chat-head, .float-top, #head';
+function homeFocus(clicked: Element | null = null) {
   if (phone()) return;
   const now = document.activeElement;
-  if (now && now !== document.body && now.isConnected) return;
+  const nothing = !now || now === document.body || !now.isConnected;
+  const button = !nothing && clicked && now!.matches('button, a[href], [role=button]') && now!.contains(clicked) && now!.closest(CHAT_PARTS) && now!.getAttribute('aria-expanded') !== 'true';
+  if (!nothing && !button) return;
   const selection = window.getSelection();
   if (selection && !selection.isCollapsed) return;
   if ([...document.querySelectorAll(OVERLAY)].some(shown)) return;
   const box = composer();
   if (box && !box.disabled) box.focus({ preventScroll: true });
 }
-const homeSoon = () => setTimeout(homeFocus, 0);
+// A click by the mouse (detail is 0 for Enter or Space on a button, which keeps the keyboard where it is).
+const homeSoon = (event: Event) => { const clicked = event.type === 'click' && (event as MouseEvent).detail > 0 && event.target instanceof Element ? event.target : null; setTimeout(() => homeFocus(clicked), 0); };
 
 function onFocus(event: FocusEvent) {
   const element = event.target;

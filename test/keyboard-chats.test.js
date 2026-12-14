@@ -83,6 +83,13 @@ test('the keyboard alone switches chats, types into the message box, walks lists
     await page.waitForTimeout(200);
     assert.ok(await page.evaluate(() => getSelection().toString().length > 5 && !document.activeElement.matches('#composer textarea')), 'selected text stays selected');
     await page.evaluate(() => { getSelection().removeAllRanges(); document.querySelector('#pick-me').remove(); });
+    // A button in the messages (copy, read aloud) clicked with the mouse hands the cursor back too; pressed by the keyboard it keeps it.
+    await page.evaluate(() => { const button = document.createElement('button'); button.id = 'press-me'; button.textContent = 'Copy'; document.querySelector('#feed').append(button); button.scrollIntoView(); });
+    await page.locator('#press-me').click();
+    await waitBox('a mouse click on a button in the messages');
+    await page.locator('#press-me').focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'press-me', 'Enter on a button keeps the keyboard there');
+    await page.evaluate(() => document.querySelector('#press-me').remove());
 
     await page.locator('#rail .item').first().focus();
     // Up and Down walk the chat list with a visible focus ring.
