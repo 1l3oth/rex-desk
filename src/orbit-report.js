@@ -50,11 +50,13 @@ export function searchRows(result) {
 const parsed = result => { if (result?.structuredContent) return result.structuredContent; try { return JSON.parse(textOf(result)); } catch { return null; } };
 
 export class OrbitReporter {
-  constructor({ account, connect } = {}) { this.account = account; this.connect = connect || defaultConnect; }
+  constructor({ account, connect, feedback } = {}) { this.account = account; this.connect = connect || defaultConnect; this.feedback = feedback; }
 
   async report(input) {
     const account = this.account?.();
-    if (!account?.token) return guide('Orbit is not connected in Rex Desk yet.');
+    // A person's own Orbit connection wins; otherwise the official app files as their Rex Desk account.
+    const sender = account?.token ? null : this.feedback?.();
+    if (!account?.token && !sender) return guide('Orbit is not connected in Rex Desk yet.');
     const kind = input.kind === 'feature' ? 'feature' : 'bug';
     const title = String(input.title || '').trim().replace(/^(bug|feature)\s*:\s*/i, '');
     if (!title) throw new Error('Give the report a short title, like "Send button does nothing in group chat on phone".');
@@ -67,6 +69,7 @@ export class OrbitReporter {
     const fullTitle = `${kind === 'feature' ? 'Feature' : 'Bug'}: ${title}`.slice(0, 200);
     const draft = reportBody(kind, { ...input, attachments: files });
     if (holdsSecret(`${fullTitle}\n${draft}`)) throw new Error('The report seems to hold a key, token or password. Take it out (and crop it out of any screenshot), then send it again.');
+    if (sender) return sendAsAccount(sender, { input, kind, title, fullTitle, files });
     let client;
     try { client = await this.connect(account); }
     catch (error) { if (/401|403|unauthori[sz]ed|forbidden/i.test(error.message)) return guide('The Orbit sign-in in Rex Desk has expired.', 2); throw new Error(`Orbit could not be reached: ${error.message}`); }
@@ -100,6 +103,32 @@ export class OrbitReporter {
         ...(local.length ? { screenshots: `Orbit did not take ${local.length === 1 ? 'one file' : 'some files'} (over 10 MB, or no upload in this Orbit), so the report names ${local.length === 1 ? 'its local path' : 'their local paths'}. Say so to the person.` } : {}),
         tellThePerson: `One line: "${fullTitle}" is in RexDesk QA/VOC in Orbit. Do not close it yourself.` };
     } finally { await client.close?.().catch(() => {}); }
+  }
+}
+
+async function sendAsAccount(sender, { input, kind, title, fullTitle, files }) {
+  try {
+    if (!input.commentOn && !input.confirmedNew) {
+      const rows = (await sender.mine(title)).filter(item => item.id && likeness(item.title, fullTitle) >= 0.5).slice(0, 5);
+      if (rows.length) return { filed: false, similar: rows, next: 'You reported these before and they may be the same problem. If one is, call desk_report_to_orbit again with commentOn set to its id (your details become a comment there). If none is, call again with confirmedNew: true.' };
+    }
+    const uploaded = {};
+    for (const file of files) {
+      if (statSync(file).size > 10 * 1024 * 1024) continue;
+      try { const line = (await sender.upload(path.basename(file), readFileSync(file))).trim(); if (line) uploaded[file] = line; } catch (error) { if (error.status === 401 || error.status === 403) throw error; }
+    }
+    const body = reportBody(kind, { ...input, attachments: files, uploaded });
+    const target = input.commentOn ? String(input.commentOn) : '';
+    const taskId = await sender.report({ kind, title: fullTitle, description: body.slice(0, 20000), tags: [kind, ...(input.tags || [])].map(String).slice(0, 8), ...(target ? { commentOn: target } : {}) });
+    const local = files.filter(file => !uploaded[file]);
+    return { filed: true, taskId: taskId || target, title: fullTitle, goal: 'RexDesk QA/VOC', ...(target ? { commented: true } : {}),
+      ...(local.length ? { screenshots: `Orbit did not take ${local.length === 1 ? 'one file' : 'some files'} (over 10 MB, or refused), so the report names ${local.length === 1 ? 'its local path' : 'their local paths'}. Say so to the person.` } : {}),
+      tellThePerson: `One line: "${fullTitle}" went to the Rex Desk team. Do not close it yourself.` };
+  } catch (error) {
+    if (error.status === 401 && !error.orbit) return guide('The Rex Desk account sign-in ended, so the report could not go out.');
+    if (error.status === 401 || error.status === 403) return guide('Bug reports to the Rex Desk team are not open for this account right now.');
+    if (error.status === 429) throw new Error('That is the most reports for today. Keep this one and send it again tomorrow.');
+    throw error;
   }
 }
 

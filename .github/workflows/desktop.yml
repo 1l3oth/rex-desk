@@ -245,6 +245,9 @@ jobs:
       # stage.mjs copies this Node and the server into the payload; tauri build packs it into the installer.
       - run: npm run build -- --bundles ${{ matrix.bundle }}
         working-directory: desktop
+        env:
+          # Marks the installer as an official build (shows features meant only for it); copies built elsewhere stay unmarked.
+          REX_OFFICIAL_BUILD: ${{ github.repository == '1l3oth/rex-desk' && '1' || '' }}
       - name: Check the Windows signatures
         if: runner.os == 'Windows' && env.CERTUM_READY == 'true'
         shell: pwsh

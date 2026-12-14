@@ -274,7 +274,7 @@ export class Desk {
     this.schedules = new Schedules(store, this);
     this.notes = new AgentNotes(this);
     this.shadow = new ShadowClones(this);
-    this.orbitReporter = new OrbitReporter({ account: () => this.orbitAccount() });
+    this.orbitReporter = new OrbitReporter({ account: () => this.orbitAccount(), feedback: () => this.feedbackSender?.() || null });
     this.orbitTriage = new OrbitTriage({ store, account: () => this.orbitAccount(), apiKey: () => this.openRouterKey(), fetcher: this.typesafeFetcher });
     this.handover = new Handover(this);
     this.net = new Net(this, { fetcher: netFetcher, judge: netJudge });

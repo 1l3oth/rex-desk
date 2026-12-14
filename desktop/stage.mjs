@@ -14,6 +14,7 @@ rmSync(payload, { recursive: true, force: true });
 mkdirSync(path.join(payload, 'node'), { recursive: true });
 cpSync(process.execPath, path.join(payload, 'node', process.platform === 'win32' ? 'node.exe' : 'node'));
 for (const entry of ['src', 'public', 'scripts', 'skills', 'package.json']) cpSync(path.join(project, entry), path.join(app, entry), { recursive: true, dereference: true });
+if (process.env.REX_OFFICIAL_BUILD === '1') writeFileSync(path.join(app, 'build-info.json'), JSON.stringify({ official: true }));
 
 const skip = /[\\/]node_modules[\\/](@anthropic-ai[\\/]claude-agent-sdk-[^\\/]+|@types)([\\/]|$)/;
 const unused = /[\\/]node_modules[\\/](.+\.(d\.[cm]?ts|map)|(.+[\\/])?(readme|changelog|changes|history|contributing|code_of_conduct|security|sponsors|upgrading|migration)[^\\/]*\.md|.+[\\/]\.github([\\/].*)?)$/i;

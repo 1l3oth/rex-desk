@@ -131,6 +131,8 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/connectors.js`: tracker definitions and saved connections
 - `src/orbit.js`: Orbit tasks
 - `src/orbit-report.js`: files bug and feature reports in Orbit
+- `src/orbit-feedback.js`: sends those reports as the Rex Desk account, with no Orbit sign-in (official builds, flag `orbit_feedback`)
+- `src/build-info.js`: whether this is an official build (`build-info.json`, written by `desktop/stage.mjs` in the release workflow)
 - `src/orbit-triage.js`: daily triage of an Orbit goal by a cheap typed model (`desk_triage`)
 - `src/query.js`: a typed sentence to a tracker search
 - `src/naming.js`: English titles and branch names

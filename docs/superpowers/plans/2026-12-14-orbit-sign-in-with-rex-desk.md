@@ -39,7 +39,7 @@
 <details><summary>2. Background report from the app</summary>
 
 1. The app calls `POST https://api.rexdesk.dev/v1/orbit/assertion` with its existing session.
-2. The account server checks four things: the session is valid, the `orbit_feedback` flag is on for this account, the email is verified, and the account is under 30 tokens a day.
+2. The account server checks four things: the session is valid, the `orbit_feedback` flag is on for this account, the email is verified, and the account is under 120 tokens a day (about three per report).
 3. It answers `{ token, expiresAt }`. The token is signed with the same keys and carries:
    - `aud: "orbit-feedback"` and `scope: "feedback:report"`
    - `sub`, `email`, `email_verified`, `name`
@@ -79,7 +79,7 @@
 ## Global Constraints
 
 - No secret in either repository or in the built app. The Orbit client secret is a Worker secret (`ORBIT_OIDC_CLIENT_SECRET`) and Orbit's Supabase setting.
-- Token lifetime is 5 minutes, authorization codes 60 seconds, and the daily limit 30 per account.
+- Token lifetime is 5 minutes, authorization codes 60 seconds, and the daily limit 120 tokens per account.
 - Feature off unless all four hold: `officialBuild()` is true, the server flag `orbit_feedback` is exactly `true`, the person is signed in to Rex Desk, and they have no Orbit connection of their own.
   - `FeatureFlags.on()` treats unknown as on, so check `values().orbit_feedback === true`.
 - A person who connected their own Orbit keeps today's path unchanged.
@@ -118,7 +118,7 @@ Work in a worktree of rex-desk-api from `origin/master`, branch `temp/rex/L739/o
   - `403 off when orbit_feedback is off for the user`
   - `403 unverified`
   - `401 without session`
-  - `429 on the 31st call in a day`
+  - `429 past the daily limit`
 - [ ] Run `npx vitest run test/orbit-identity.test.mjs`: FAIL.
 - [ ] Implement it. Keep the daily count in the existing store, keyed by user and date.
 - [ ] Run again: PASS. Commit.

@@ -100,6 +100,8 @@ import { readdirSync } from 'node:fs';
 import { knowledgeGraph } from './knowledge.js';
 import { BackoffPoll } from './poll-backoff.js';
 import { FeatureFlags } from './feature-flags.js';
+import { officialBuild } from './build-info.js';
+import { feedbackSender } from './orbit-feedback.js';
 import { accountSignIn, accountDatabase, accountFlags, publicFlags, accountMe, accountReachable, accountRevokeAll, billingCheckout, billingPortal, billingPack, billingDetails, studyAddress, STUDY_SITE, ACCOUNT_API } from './rexdesk-account.js';
 import { createSurvey } from './survey.js';
 import { bridge } from './local-ai.js';
@@ -306,6 +308,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     const took = (Date.now() - began) / 1000, line = `${new Date().toISOString()} Opened the desk in ${took.toFixed(1)} s (${timing.join(', ')})`;
     if (took >= 5) console.error(line); else if (catchUp) console.log(line);
     desk.computer = computer;
+    desk.feedbackSender = () => feedbackSender({ official: officialBuild(), flags: featureFlags.values(), accountToken: flagToken, ...(accountApi ? { accountBase: accountApi } : {}), ...(accountFetcher ? { fetcher: accountFetcher } : {}) });
     if (catchUp) {
       watchStalls({ logFile: path.join(dataRoot, 'server-error.log') });
       // Windows must not move the server's memory to the page file (a black window for minutes on a hard drive).

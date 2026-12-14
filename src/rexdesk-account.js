@@ -54,6 +54,7 @@ export async function studyAddress(token, { lang, theme } = {}, { base = ACCOUNT
 }
 export const accountFlags = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/flags', { token });
 export const publicFlags = ({ base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/flags');
+export const orbitAssertion = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'POST', '/v1/orbit/assertion', { token, body: {} });
 export const accountMe = (token, { base = ACCOUNT_API, fetcher = fetch } = {}) => callAccountApi(fetcher, base, 'GET', '/v1/me', { token });
 export async function accountReachable({ base = ACCOUNT_API, fetcher = fetch } = {}) {
   try { await fetcher(`${base}/health`, { signal: AbortSignal.timeout(8000) }); return true; } catch { return false; }
