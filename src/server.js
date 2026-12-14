@@ -343,9 +343,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     // Voice notes transcribe only when ffmpeg and a ready speech engine exist; otherwise the audio is posted as-is.
     const transcribeVoiceNote = async (ogg, language) => {
       const ffmpeg = ffmpegPath(); if (!ffmpeg) return { error: 'ffmpeg is not installed on this computer; it is needed to turn a Telegram voice note (OGG) into sound a voice engine can read' };
-      const tmp = path.join(dataRoot, 'telegram', `t-${Date.now()}`);
-      mkdirSync(path.dirname(tmp), { recursive: true });
-      const inFile = `${tmp}.oga`, wavFile = `${tmp}.wav`;
+      const stem = path.join(dataRoot, 'telegram', `t-${Date.now()}`);
+      mkdirSync(path.dirname(stem), { recursive: true });
+      const inFile = `${stem}.oga`, wavFile = `${stem}.wav`;
       try {
         writeFileSync(inFile, ogg);
         execFileSync(ffmpeg, ['-y', '-i', inFile, '-ar', '16000', '-ac', '1', '-f', 'wav', wavFile], { stdio: 'ignore', windowsHide: true });
