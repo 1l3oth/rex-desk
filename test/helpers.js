@@ -1,6 +1,7 @@
 import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { relayFrame, readRelayFrame, RELAY_OP } from '../src/phone-relay-frame.js';
 
 export const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-${label}-`));
 
@@ -40,4 +41,38 @@ export async function chipPick(page, id, text) {
     if (id === 'opt-provider') return;
   }
   await page.waitForFunction(want => (document.querySelector('.composer .set-chip')?.getAttribute('title') || '').includes(want), text, { timeout: 5000 });
+}
+
+// A phone relay without the network (peer-files, shared-page-window): sockets that replay frames, and a fetcher that carries
+// each file request to the desk holding it, the way the relay does.
+export function fakeSocket() {
+  const listeners = {}, socket = { readyState: 1, onSend: () => {}, addEventListener: (name, fn) => { listeners[name] = fn; }, send: frame => socket.onSend(readRelayFrame(frame)), close() {}, emit: (name, event) => listeners[name]?.(event) };
+  socket.play = (op, streamId, payload) => socket.emit('message', { data: relayFrame(op, streamId, payload) });
+  return socket;
+}
+export function fakeRelay(holders, { account = 'user-1' } = {}) {
+  let next = 0; const streams = new Map(), asked = [];
+  for (const [node, socket] of holders) socket.onSend = frame => {
+    const stream = streams.get(frame.streamId); if (!stream) return;
+    if (frame.op === RELAY_OP.RES) { const head = JSON.parse(frame.payload); stream.head(head); }
+    else if (frame.op === RELAY_OP.RES_BODY) { if (frame.payload.length) stream.controller.enqueue(new Uint8Array(frame.payload)); else { stream.controller.close(); streams.delete(frame.streamId); } }
+    else if (frame.op === RELAY_OP.ABORT) { stream.controller.error(new Error('aborted')); streams.delete(frame.streamId); }
+    void node;
+  };
+  const fetcher = async (url, { headers = {} } = {}) => {
+    const address = new URL(url), [, , , , node] = address.pathname.split('/');
+    asked.push({ node, key: address.searchParams.get('key'), range: headers.range || '' });
+    if (headers.authorization !== 'Bearer desk-a-token') return new Response('', { status: 401 });
+    const socket = holders.get(decodeURIComponent(node)); if (!socket) return new Response('desk offline', { status: 503 });
+    const streamId = (next += 2);
+    return new Promise(resolve => {
+      const stream = {}; let controller;
+      const body = new ReadableStream({ start(c) { controller = c; }, cancel() { socket.play(RELAY_OP.ABORT, streamId, Buffer.from('{}')); streams.delete(streamId); } });
+      stream.controller = { enqueue: chunk => controller.enqueue(chunk), close: () => controller.close(), error: error => controller.error(error) };
+      stream.head = head => { const out = new Headers(); for (const [key, value] of Object.entries(head.headers || {})) out.set(key, String(value)); resolve(new Response([204, 304].includes(head.status) ? null : body, { status: head.status, headers: out })); };
+      streams.set(streamId, stream);
+      socket.play(RELAY_OP.REQ, streamId, Buffer.from(JSON.stringify({ method: 'GET', path: `/api/peer/file?key=${encodeURIComponent(address.searchParams.get('key'))}`, headers: headers.range ? { range: headers.range } : {}, device: { id: `desk.${address.searchParams.get('from')}`, name: 'A phone' }, account: { id: account }, end: true })));
+    });
+  };
+  return { fetcher, asked };
 }

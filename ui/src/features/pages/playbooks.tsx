@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useQuery } from '@tanstack/react-query';
 import { t } from '../../lib/i18n';
-import { kindLabel, stepText } from '../../lib/steps';
+import { kindLabel, stepText } from '../../lib/playbook';
 import { Stage } from '../../classic/stage';
 import { openProject } from '../../components/playbook';
 import { api } from '../settings/ctx';
