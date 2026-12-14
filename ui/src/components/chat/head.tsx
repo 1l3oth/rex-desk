@@ -135,7 +135,8 @@ export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', 
         {detachedHere && shell() === 'windows' ? WIN_BUTTONS : null}
         {working && onStop ? <button type="button" className="ch-stop" onClick={onStop} title={stopTitle || t('Stop the agent')}><span className="ch-stop-sq" aria-hidden="true" /><span className="ch-stop-text">{t('Stop')}</span></button> : null}
         <div className="ch-pill ch-actions">
-          <TopPin className="ch-icon" />
+          {/* The main window shows its pin once, in the window bar. */}
+          {detachedHere ? <TopPin className="ch-icon" /> : null}
           <HeadMenu groups={groups} />
         </div>
       </div>
