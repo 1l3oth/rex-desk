@@ -70,12 +70,12 @@ const startsOnList = () => !detachedHere && matchMedia('(max-width:760px)').matc
 function SignedIn({ children, path }: { path: string; children?: React.ReactNode }) {
   const toast = useUi(state => state.toast);
   usePaneKeys();
-  useKeyboard(path);
+  const { data: snap } = useSnapshot();
+  const detached = useDetached(), chat = chatKey(path, mainRunOf(snap));
+  useKeyboard(path, chat);
   const [listFirst] = useState(startsOnList);
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } document.querySelector('.chat-shell')?.classList.remove('show-rail'); }, [path]);
-  const { data: snap } = useSnapshot();
-  const detached = useDetached(), chat = chatKey(path, mainRunOf(snap));
   const away = !detachedHere && chat && detached.has(chat);
   return (
     <>

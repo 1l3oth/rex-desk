@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
+import { detach, detachedHere, isDetached } from './detach';
 
 // The desk from the keyboard alone, like Slack and Discord: one key listener for the whole app.
 //   Ctrl+Alt+Space      the cursor in the message box, from anywhere (Cmd+Shift+Space on a Mac, where macOS keeps Cmd+Option+Space for Finder search)
@@ -24,7 +25,12 @@ const composer = () => [...document.querySelectorAll<HTMLTextAreaElement>('#comp
 const chats = () => [...document.querySelectorAll<HTMLElement>('#rail .item')].filter(shown);
 const phone = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (max-width: 760px)').matches;
 
-const state = { now: '', before: '', spots: [] as HTMLElement[] };
+const state = { now: '', nowKey: '', before: '', spots: [] as HTMLElement[] };
+
+// A chat in its own window: the main window has no message box for it, so the shortcut brings that window to the front
+// and tells it, over this channel, to put the cursor in its box.
+const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('rex-desk-keys') : null;
+if (channel && detachedHere) channel.onmessage = event => { if (!event.data?.focus || event.data.focus !== state.nowKey) return; (document.activeElement as HTMLElement | null)?.blur?.(); focusComposer(); };
 
 // The message box shows a moment after the chat opens, and it is shut for a moment while the chat loads (which drops the focus):
 // for a short while keep the cursor there, unless the person has put the focus somewhere else meanwhile.
@@ -68,7 +74,12 @@ function onKey(event: KeyboardEvent) {
   if (mod && event.code === 'Space' && (isMac() ? event.shiftKey && !event.altKey : event.altKey && !event.shiftKey)) {
     event.preventDefault();
     const box = composer();
-    if (box) box.focus({ preventScroll: true }); else if (state.now) { location.hash = `#${state.now}`; focusComposer(); }
+    if (box) { box.focus({ preventScroll: true }); return; }
+    // No chat opened yet (the app started on Tasks): Rex Agent's chat.
+    const to = state.now || '/chat', key = state.now ? state.nowKey : 'main:';
+    if (!detachedHere && key && isDetached(key)) { detach(key); channel?.postMessage({ focus: key }); return; }
+    if (location.hash.replace(/^#/, '').split('?')[0] !== to) location.hash = `#${to}`;
+    focusComposer();
     return;
   }
   // Chat switching works from anywhere, as in Slack: Alt+Up/Down, and Ctrl+Shift+Up/Down, which in a box with text keeps selecting the text.
@@ -113,7 +124,7 @@ function onFocus(event: FocusEvent) {
   state.spots = [...state.spots.filter(spot => spot !== element && spot.isConnected), element].slice(-8);
 }
 
-export function useKeyboard(path: string) {
+export function useKeyboard(path: string, chat = '') {
   useEffect(() => {
     window.addEventListener('keydown', onKey);
     // Caught first, before any other key or click handler opens a chat and starts a new try.
@@ -128,4 +139,6 @@ export function useKeyboard(path: string) {
     if (path !== state.now) { if (state.now) state.before = state.now; state.now = path; }
     if (!phone()) focusComposer();
   }, [path]);
+  // The chat's key (run:..., room:..., main:) comes a moment later than its path, once the desk has loaded.
+  useEffect(() => { if (CHAT_PATH.test(path)) state.nowKey = chat; }, [path, chat]);
 }
