@@ -169,7 +169,9 @@ fn badge_dot() -> &'static [u8] {
 }
 
 // Wry's default flags stay. Pop-ups share the main window's browser, so they get the same flags.
-const SHELL_SCRIPT: &str = if cfg!(target_os = "macos") { "window.__REX_SHELL = 'macos';" } else if cfg!(target_os = "windows") { "window.__REX_SHELL = 'windows';" } else { "window.__REX_SHELL = 'linux';" };
+// Mac windows accept the first mouse press (accept_first_mouse), so a header of a window behind others moves it at once.
+// __REX_DRAG: the page may ask Tauri itself to move the window (capabilities/window-drag.json); without it the page asks through /drag.
+const SHELL_SCRIPT: &str = if cfg!(target_os = "macos") { "window.__REX_SHELL = 'macos'; window.__REX_DRAG = true;" } else if cfg!(target_os = "windows") { "window.__REX_SHELL = 'windows'; window.__REX_DRAG = true;" } else { "window.__REX_SHELL = 'linux'; window.__REX_DRAG = true;" };
 const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
 
 // Windows (WebView2): the window never showed the microphone prompt, so voice failed with NotAllowedError. For the
@@ -299,7 +301,7 @@ fn detach(app: &tauri::AppHandle, key: &str) {
     #[cfg(target_os = "windows")]
     let builder = builder.decorations(false).shadow(true);
     #[cfg(target_os = "macos")]
-    let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+    let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).accept_first_mouse(true);
     let Ok(window) = builder.build() else { return };
     #[cfg(windows)]
     allow_own_microphone(&window);
@@ -746,7 +748,7 @@ fn main() {
             #[cfg(target_os = "windows")]
             let builder = builder.decorations(false).shadow(true);
             #[cfg(target_os = "macos")]
-            let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+            let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).accept_first_mouse(true);
             let window = builder.build()?;
             #[cfg(windows)]
             allow_own_microphone(&window);

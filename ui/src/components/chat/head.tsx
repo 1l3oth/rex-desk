@@ -3,6 +3,7 @@ import { useRouterState } from '@tanstack/react-router';
 import { t } from '../../lib/i18n';
 import type { Badge, Plan, TrailStep } from '../../lib/chat-head';
 import { askWindow, bringBack, chatKey, detach, detachedHere, LEVELS, mainRunOf, seeThroughWorks, setWindowSolid, useWindowSolid } from '../../lib/detach';
+import { dragOnMove, justDragged } from '../../lib/drag';
 import { useSnapshot } from '../../lib/query';
 import { useFlag } from '../../lib/flags';
 import { useUi } from '../../lib/ui-store';
@@ -82,18 +83,12 @@ function PhoneDialog({ close }: { close: () => void }) {
   );
 }
 
-// An own window has no title bar: the head moves it. A press on empty space drags at once; on the name or face it drags
-// once the mouse moves, so a plain click still opens the profile.
-let draggedAt = 0;
+// An own window has no title bar: the head moves it, from its empty parts, the name or the face, once the mouse moves
+// (lib/drag.ts), so a plain click still opens the profile and a double click zooms the window.
 export function dragFromHead(event: React.MouseEvent) {
-  if (!detachedHere || !shell() || event.button !== 0 || event.detail > 1) return;
-  const target = event.target as Element;
-  if (target.closest('input, a, .ch-more, .ch-stop, .ch-trail, .ch-plan, .ch-win, .ch-back')) return;
-  if (!target.closest('button')) { askWindow('drag'); return; }
-  const x = event.clientX, y = event.clientY;
-  const done = () => { removeEventListener('mousemove', move); removeEventListener('mouseup', done); };
-  const move = (next: MouseEvent) => { if (Math.hypot(next.clientX - x, next.clientY - y) < 5) return; done(); draggedAt = Date.now(); askWindow('drag'); };
-  addEventListener('mousemove', move); addEventListener('mouseup', done);
+  if (!detachedHere || !shell()) return;
+  if ((event.target as Element).closest('input, a, .ch-more, .ch-stop, .ch-trail, .ch-plan, .ch-win, .ch-back')) return;
+  dragOnMove(event);
 }
 
 const WIN_BUTTONS = <span className="ch-pill ch-win">
@@ -111,7 +106,7 @@ export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', 
   const groups = [...menu.slice(0, 1), windowGroup, ...menu.slice(1)];
   return (
     <div className="chat-head" data-working={working || undefined} onMouseDown={dragFromHead}
-      onClickCapture={event => { if (Date.now() - draggedAt < 1500) { draggedAt = 0; event.preventDefault(); event.stopPropagation(); } }}
+      onClickCapture={event => { if (justDragged()) { event.preventDefault(); event.stopPropagation(); } }}
       onDoubleClick={event => { if (detachedHere && shell() && !(event.target as Element).closest('button, a, input')) askWindow('maximize'); }}>
       <div className="ch-pill ch-left">
         {detachedHere ? null : <button type="button" className="ch-back m-menu" onClick={() => document.querySelector('.chat-shell')?.classList.add('show-rail')} aria-label={t('Back to the list')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>}

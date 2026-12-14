@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "window-drag",
+  "description": "Rex Desk's own headers move the window, from the starting page and from the desk itself (ui/src/lib/drag.ts). Nothing else is open to the page.",
+  "windows": ["main", "chat-*"],
+  "local": true,
+  "remote": { "urls": ["http://127.0.0.1:4317/*"] },
+  "permissions": ["core:window:allow-start-dragging"]
+}

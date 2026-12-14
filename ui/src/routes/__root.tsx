@@ -23,6 +23,7 @@ import { SyncNote, UpdateCard } from '../components/update';
 import { NoticesHost, toggleNotices } from '../components/notices';
 import { SolidSlider } from '../components/solid-slider';
 import { bringBack, chatKey, chatName, detach, detachedHere, mainRunOf, seeThroughWorks, solidKey, useDetached } from '../lib/detach';
+import { dragOnMove } from '../lib/drag';
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Shell,
@@ -105,8 +106,8 @@ const shell = () => (window as unknown as { __REX_SHELL?: string }).__REX_SHELL 
 const askWindow = (action: string) => { window.open(`https://rexdesk.window/${action}`, '_blank'); };
 if (shell()) document.documentElement.classList.add(`shell-${shell()}`);
 function dragWindow(event: React.MouseEvent) {
-  if (!shell() || event.button !== 0 || event.detail !== 1 || (event.target as Element).closest('button, a, input, [data-solid-box]')) return;
-  askWindow('drag');
+  if (!shell() || (event.target as Element).closest('button, a, input, [data-solid-box]')) return;
+  dragOnMove(event);
 }
 const winBarKind = () => { const kind = document.documentElement.classList.contains('embed') ? '' : shell(); return kind === 'windows' || kind === 'macos' ? kind : ''; };
 // The middle of the window bar: a slot of its own for the Needs you pill and the cloud sync note, so neither covers a button, then a waiting update and the bell.

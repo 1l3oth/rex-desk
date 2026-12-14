@@ -18,7 +18,17 @@ export function windowBar(middle = '<span class="win-fill"></span>') {
   document.body.prepend(bar);
   if (shell === 'windows') wireSeeThrough();
   bar.addEventListener('click', event => { const button = event.target.closest('[data-win]'); if (button) ask(button.dataset.win); });
-  bar.addEventListener('mousedown', event => { if (event.button === 0 && !event.target.closest('button, [data-solid-box]') && event.detail === 1) ask('drag'); });
+  // The window moves on the mouse's first movement, not on the press, so a double click still zooms it (ui/src/lib/drag.ts says why).
+  const SKIP = 'button, [data-solid-box]';
+  const drag = event => {
+    if (event.button !== 0 || event.detail > 1 || event.target.closest(SKIP)) return;
+    const x = event.clientX, y = event.clientY, tauri = window.__REX_DRAG && window.__TAURI_INTERNALS__;
+    const start = () => { if (tauri) tauri.invoke('plugin:window|start_dragging').catch(() => ask('drag')); else ask('drag'); };
+    const done = () => { removeEventListener('mousemove', move); removeEventListener('mouseup', done); };
+    const move = next => { if (Math.hypot(next.clientX - x, next.clientY - y) < 4) return; done(); start(); };
+    addEventListener('mousemove', move); addEventListener('mouseup', done);
+  };
+  bar.addEventListener('mousedown', drag);
   bar.addEventListener('dblclick', event => { if (!event.target.closest('button, [data-solid-box]')) ask('maximize'); });
   return bar;
 }

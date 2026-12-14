@@ -111,9 +111,15 @@ test('every chat gets the floating head: activity badge, plan bar with the last 
     await alone.waitForTimeout(600);
     const bar = await alone.evaluate(() => ({ strip: document.querySelectorAll('.dt-bar, .win-bar').length, heads: document.querySelectorAll('.chat-head').length, stop: !!document.querySelector('.ch-stop'), headTop: document.querySelector('.float-top').getBoundingClientRect().top }));
     if (bar.strip || bar.heads !== 1 || !bar.stop || bar.headTop > 1) failed.push(`own window: a title bar strip, or the head does not float at the top ${JSON.stringify(bar)}`);
-    // The empty head and the name drag the window; a plain click on the name still opens the profile.
+    // The empty head and the name drag the window once the mouse moves; a plain press does not (a click opens the profile,
+    // a double click zooms the window: a move started on the press takes both away on macOS and Linux).
     const grow = await alone.locator('.ch-grow').boundingBox();
+    const dragGrow = async page => { await page.mouse.move(grow.x + grow.width / 2, grow.y + grow.height / 2); await page.mouse.down(); await page.mouse.move(grow.x + grow.width / 2 + 30, grow.y + 20, { steps: 4 }); await page.mouse.up(); };
     await alone.mouse.move(grow.x + grow.width / 2, grow.y + grow.height / 2); await alone.mouse.down(); await alone.mouse.up();
+    if (await alone.evaluate(() => window.__asked.some(url => url.endsWith('/drag')))) failed.push('own window: a plain press on the head starts a move, so a double click cannot zoom');
+    await alone.mouse.dblclick(grow.x + grow.width / 2, grow.y + grow.height / 2);
+    if (!await alone.evaluate(() => window.__asked.some(url => url.endsWith('/maximize')))) failed.push('own window: a double click on the head does not zoom the window');
+    await dragGrow(alone);
     const name = await alone.locator('.ch-name').boundingBox();
     await alone.mouse.move(name.x + 4, name.y + name.height / 2); await alone.mouse.down(); await alone.mouse.move(name.x + 40, name.y + 20, { steps: 4 }); await alone.mouse.up();
     const drags = await alone.evaluate(() => window.__asked.filter(url => url.endsWith('/drag')).length);
@@ -158,7 +164,7 @@ test('every chat gets the floating head: activity badge, plan bar with the last 
     await alone.evaluate(() => { const feed = document.querySelector('#feed'); feed.scrollTop = feed.scrollHeight; }); await alone.waitForTimeout(200);
     await alone.mouse.move(200, 400); await alone.evaluate(() => { const feed = document.querySelector('#feed'); feed.dispatchEvent(new WheelEvent('wheel', { deltaY: -400 })); feed.scrollTop -= 400; }); await alone.waitForTimeout(400);
     const gone = await alone.evaluate(() => { window.__asked.length = 0; const top = getComputedStyle(document.querySelector('.float-top')); const alpha = /,\s*([\d.]+)\)$|\/\s*([\d.]+)\)$/.exec(top.backgroundColor); const mask = getComputedStyle(document.querySelector('#feed')).maskImage || getComputedStyle(document.querySelector('#feed')).webkitMaskImage || ''; return `${top.opacity} ${alpha ? Number(alpha[1] ?? alpha[2]) : top.backgroundColor.startsWith('rgb(') ? 1 : 0} ${top.backdropFilter === 'none' ? 0 : 1} ${/linear-gradient\(.*(transparent|rgba\(0, 0, 0, 0\))/.test(mask) ? 1 : 0}`; });
-    await alone.mouse.move(grow.x + grow.width / 2, grow.y + grow.height / 2); await alone.mouse.down(); await alone.mouse.up();
+    await dragGrow(alone);
     const [shown, solid, blurred, fades] = gone.split(' ').map(Number);
     if (shown !== 1 || solid > 0 || blurred || !fades || !await alone.evaluate(() => window.__asked.some(url => url.endsWith('/drag')))) failed.push(`own window: reading back hides the head or puts a band behind it or lets text sit under the pills (opacity ${shown}, band ${solid}, blur ${blurred}, fade ${fades}), or the top does not move the window (${await alone.evaluate(() => JSON.stringify(window.__asked))})`);
     // Rex Agent before its first message has no chat head: its window still has its buttons and moves by its top.
@@ -168,10 +174,21 @@ test('every chat gets the floating head: activity badge, plan bar with the last 
     const buttons = await start.locator('.own-win .win-btn').count();
     await start.evaluate(() => { window.__asked.length = 0; });
     const title = await start.locator('.stage-head').boundingBox();
-    await start.mouse.move(title.x + 60, title.y + title.height / 2); await start.mouse.down(); await start.mouse.up();
+    await start.mouse.move(title.x + 60, title.y + title.height / 2); await start.mouse.down(); await start.mouse.move(title.x + 100, title.y + 20, { steps: 4 }); await start.mouse.up();
     if (buttons !== 3 || !await start.evaluate(() => window.__asked.some(url => url.endsWith('/drag')))) failed.push(`own window of Rex Agent's first chat: ${buttons} window buttons, or its top does not move it`);
     if (shots) await start.screenshot({ path: path.join(shots, 'detached-start.png') });
     await own.close();
+    // The desktop app that lets the page ask Tauri itself: a drag of the head goes to Tauri, never through the old link.
+    const tauri = await browser.newContext({ viewport: { width: 430, height: 780 }, serviceWorkers: 'block', locale: 'en-US' });
+    await tauri.addInitScript(() => { window.__REX_SHELL = 'macos'; window.__REX_DRAG = true; window.__asked = []; window.__invoked = []; window.__TAURI_INTERNALS__ = { invoke: command => { window.__invoked.push(command); return Promise.resolve(); } }; window.open = url => { window.__asked.push(String(url)); return null; }; });
+    const win = await tauri.newPage();
+    await win.goto(`${base}/?embed=1&detached=1#/chat/dev-chat`);
+    await win.locator('.chat-head').waitFor({ timeout: 15000 });
+    await win.waitForTimeout(400);
+    await dragGrow(win);
+    const sent = await win.evaluate(() => ({ invoked: window.__invoked, asked: window.__asked.filter(url => url.endsWith('/drag')) }));
+    if (sent.invoked.join() !== 'plugin:window|start_dragging' || sent.asked.length) failed.push(`own window in the desktop app: dragging the head did not go to Tauri once ${JSON.stringify(sent)}`);
+    await tauri.close();
     app.store.put('run', 'dev-chat', { ...app.store.get('run', 'dev-chat'), state: 'completed', activity: undefined });
     const context = await browser.newContext({ ...SIZES.desktop, serviceWorkers: 'block', locale: 'en-US' });
     const page = await context.newPage();
