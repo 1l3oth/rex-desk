@@ -707,6 +707,23 @@ test('evidence shared in a personal chat without a task is never filed on a task
   assert.equal(desk.shareEvidence('personal', { file: shot, title: 'Slider again', result: 'passed' }).taskId, 't2');
 });
 
+test('a page shown in a room without a taskId links only the task the agent works on there, and Needs you shows the page title', async () => {
+  const { store, desk, turns, dara, room } = setup();
+  await desk.rooms.post(room.id, { text: '@dara explain the checkout change' });
+  await waitFor(() => turns.some(item => item.run.specialistId === dara.id));
+  const roomRun = store.get('run', store.get('specialist', dara.id).roomRuns[room.id]);
+  store.put('task', 'old', { id: 'old', local: true, taskNumber: 'L2', title: 'Old idea', status: 'backlog', roomWork: { agentId: dara.id, roomId: room.id, at: now() } });
+  const page = path.join(temporary('page-room'), 'checkout.html'); writeFileSync(page, '<!doctype html><p>Checkout</p>');
+  const shown = desk.shareEvidence(roomRun.id, { file: page, title: 'Checkout price fix', page: true, needsOk: true });
+  assert.equal(shown.taskId, null, 'an old task the agent once had in the room is not guessed');
+  await waitFor(() => desk.rooms.messages(room.id).some(item => item.text.includes('**Explanation: Checkout price fix**')));
+  assert.equal(store.get('interaction', shown.needsOk).title, 'Is this OK? Checkout price fix');
+  store.put('task', 'now', { id: 'now', local: true, taskNumber: 'L9', title: 'Checkout total', status: 'todo', roomWork: { agentId: dara.id, roomId: room.id, at: now(), pickedAt: now() } });
+  const again = desk.shareEvidence(roomRun.id, { file: page, title: 'Checkout price fix', page: true, needsOk: true });
+  assert.equal(again.taskId, 'now', 'the task the agent picked up in the room');
+  assert.equal(store.get('interaction', again.needsOk).title, 'Is this OK? #L9 Checkout price fix');
+});
+
 test('a reply that only acknowledges wakes no other agent, a request still does', async () => {
   assert.ok(ackOnly('Holding. All work paused on my side.'));
   assert.ok(ackOnly('Agreed.')); assert.ok(ackOnly('Understood. @vanna nothing to add from me.'));

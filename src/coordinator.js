@@ -1653,9 +1653,9 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (!type) throw new Error(`Share a picture, a video, a PDF or a text, HTML, JSON or ZIP file, not ${extension || 'a file without an extension'}.`);
     if (page && type !== 'text/html') throw new Error('An explanation page is an .html file.');
     const agentId = run.roomAgent || run.specialistId || '';
-    const work = item => run.roomOf ? (item.roomWork?.agentId === agentId && item.roomWork.roomId === run.roomOf ? item.roomWork.at : '') : (item.chatWork?.agentId === agentId ? item.chatWork.at : '');
-    const guess = agentId ? this.store.list('task').filter(item => item.status !== 'done' && work(item)).sort((left, right) => String(work(right)).localeCompare(String(work(left))))[0]?.id : '';
-    const owned = taskId || run.taskId || guess || '';
+    const held = this.store.get('task', this.stepTask(runId) || ''), mine = work => work?.agentId === agentId && work.pickedAt;
+    const current = held && (/^in[ _]?progress$/i.test(held.status) || mine(held.roomWork) || mine(held.chatWork)) ? held.id : '';
+    const owned = taskId || run.taskId || current || '';
     if (owned && !this.store.get('task', owned)) throw new Error('No task has that taskId. Read it from desk_tasks.');
     const directory = this.evidence.directory(runId), name = `${Date.now()}-${path.basename(source).replace(/[^\w.-]+/g, '-').slice(-80)}`;
     copyFileSync(source, path.join(directory, name));
@@ -1673,7 +1673,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const taskId = task?.id || '';
     const open = this.store.list('interaction').find(item => item.runId === runId && item.kind === 'review' && item.state === 'pending' && (item.taskId || '') === taskId);
     if (open) { this.store.put('interaction', open.id, { ...open, request: { ...open.request, pictures: [...(open.request.pictures || []), picture].slice(-12) } }); return open.id; }
-    const title = `Is this OK? ${task ? `#${task.taskNumber || task.externalId} ${task.title || ''}`.trim() : picture.title}`.slice(0, 300);
+    const title = `Is this OK? ${task ? `#${task.taskNumber || task.externalId} ` : ''}${picture.title}`.slice(0, 300);
     return this.beginAsk(runId, { kind: 'review', title, ...(taskId ? { taskId } : {}), method: 'desk', request: { pictures: [picture], requestedSchema: { type: 'object', properties: { change: { type: 'string', title: 'What to change' } }, required: [] } } }, { parked: true }).id;
   }
   sayInChat(runId, text, task = null) {
@@ -1683,7 +1683,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   }
   chatRoom(runId, task = null) {
     const run = this.run(runId), agentId = run.roomAgent || run.specialistId || '';
-    const roomId = run.roomTurn?.roomId || (task?.roomWork?.agentId === agentId ? task.roomWork.roomId : '') || (run.role === 'worker' ? run.roomId : '');
+    const roomId = run.roomTurn?.roomId || (task?.roomWork?.agentId === agentId ? task.roomWork.roomId : '') || run.roomOf || (run.role === 'worker' ? run.roomId : '');
     return run.roomAgent && roomId ? roomId : '';
   }
   async worktreeAction(runId, { worktree, action = 'show', taskId = '', note = '' }) {
