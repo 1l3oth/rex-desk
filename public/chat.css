@@ -291,7 +291,7 @@ body.live-replying #feed-inner .bubble.typing{display:none}
 .assigned{display:flex;align-items:center;gap:8px;margin:0}
 
 /* ---- terminal panel on the right ---- */
-.side{display:none;flex-direction:column;width:clamp(320px,36vw,560px);min-height:0;border-left:1px solid var(--line);background:#0d0f12;color:#d6dae0}
+.side{--side-w:clamp(320px,36vw,560px);display:none;flex-direction:column;width:var(--side-w);min-height:0;border-left:1px solid var(--line);background:#0d0f12;color:#d6dae0}
 .side.on{display:flex}
 .side-head{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #22262c}.side-head .spacer{flex:1}.side-head .muted{color:#8b93a1;font-size:12px}
 .side-body{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:14px;font-family:var(--mono);font-size:12px;line-height:1.5}
@@ -324,7 +324,7 @@ body.live-replying #feed-inner .bubble.typing{display:none}
 .av0{background:linear-gradient(135deg,#5b8def,#7c5cf0)}.av1{background:linear-gradient(135deg,#ef6f6c,#f2a35c)}.av2{background:linear-gradient(135deg,#34c38f,#2aa6c6)}.av3{background:linear-gradient(135deg,#e56bb5,#9a6bf0)}
 .av4{background:linear-gradient(135deg,#f0b429,#ef7c3c)}.av5{background:linear-gradient(135deg,#3fb6e6,#4f6cf0)}.av6{background:linear-gradient(135deg,#7bc86c,#2e9f6b)}.av7{background:linear-gradient(135deg,#a07bf0,#d65ca8)}
 .item .av{margin-right:0}
-.side.info{background:var(--panel);color:var(--ink);width:clamp(300px,26vw,380px)}.side.info .side-head{border-bottom-color:var(--line)}
+.side.info{--side-w:clamp(300px,26vw,380px);background:var(--panel);color:var(--ink);width:var(--side-w)}.side.info .side-head{border-bottom-color:var(--line)}
 .side.info .side-body{font-family:var(--sans);font-size:14px;gap:6px;padding:0 16px 16px}
 .rhero{display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px 0 12px;text-align:center}
 .ravatar{position:relative;border:0;background:none;padding:0;border-radius:50%;cursor:pointer}.ravatar .cam{position:absolute;inset:0;display:grid;place-items:center;border-radius:50%;background:rgba(0,0,0,.5);color:#fff;font-size:12px;font-weight:600;opacity:0;transition:opacity .15s}.ravatar:hover .cam,.ravatar:focus-visible .cam{opacity:1}

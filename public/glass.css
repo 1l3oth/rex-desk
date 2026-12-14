@@ -85,7 +85,10 @@ select option,select optgroup{background:var(--solid);color:var(--ink)}
   html.rail-off .chat-shell{grid-template-columns:0px minmax(0,1fr);gap:0}
   html.rail-off .rail{transform:translateX(calc(-100% - 14px));opacity:0;pointer-events:none}
   .stage>.side.on{transition:transform .32s cubic-bezier(.22,1,.36,1),opacity .22s ease,margin-right .32s cubic-bezier(.22,1,.36,1);will-change:transform}
-  html.side-off .stage>.side.on{transform:translateX(calc(100% + 14px));opacity:0;pointer-events:none;margin-right:calc(-1*var(--side-w,360px) - 10px)}
+  /* The panel's own width (--side-w on .side) and the gap before it both go, so the chat reaches the window edge. */
+  .stage{transition:column-gap .32s cubic-bezier(.22,1,.36,1)}
+  html.side-off .stage{column-gap:0}
+  html.side-off .stage>.side.on{transform:translateX(calc(100% + 14px));opacity:0;pointer-events:none;margin-right:calc(-1*var(--side-w))}
 }
 @media (max-width:760px){.pane-toggle{display:none!important}html.side-off .stage>.side.on{display:none}}
 .pane-toggle{display:grid;place-items:center;flex:none;width:32px;height:32px;border:1px solid transparent;border-radius:9px;background:none;color:var(--muted);transition:background .15s,color .15s,border-color .15s}
