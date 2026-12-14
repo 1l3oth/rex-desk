@@ -23,6 +23,11 @@ const statusKey = agents => JSON.stringify(Object.entries(agents || {}).sort(([l
 const SWEEP_WAIT_MS = 90000, STEP_MS = 30000, ONLINE_MS = 15000, CLOUD_MS = 90000, PAGE = 400, QUEUE_DAYS = 7, COPY_EVENTS = 400, COPY_KEEP = 160, COPY_TEXT = 6000, COPY_TOOL = 1500, REPEAT_MS = 10 * 60000, PICTURE_BYTES = 2 * 1024 * 1024, CARRY_BYTES = 8 * 1024 * 1024;
 const isPageArtifact = item => Boolean(item.page) || /\.html?$/i.test(item.file);
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp)$/i;
+// What a chat shared (names, not the files) rides with its copy, so the chat info lists on another computer show every shared
+// file and picture, not only those still in the last messages the copy keeps (L765). The file itself comes when it is opened.
+const SHARED_KEEP = 300, SHARED_FIELDS = ['id', 'file', 'title', 'type', 'page', 'createdAt', 'from', 'taskId', 'result', 'shared'];
+const sharedList = artifacts => artifacts.slice().sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt))).slice(-SHARED_KEEP)
+  .map(item => Object.fromEntries(SHARED_FIELDS.filter(key => item[key] !== undefined && item[key] !== '').map(key => [key, item[key]])));
 const legacyFileId = file => createHash('sha1').update(path.resolve(String(file)).toLowerCase()).digest('hex');
 export const chatFileId = file => {
   const upload = /[\\/]uploads[\\/]([^\\/]+)[\\/]([^\\/]+)$/.exec(String(file || ''));
@@ -399,7 +404,8 @@ export class Peers {
     const run = this.store.get('run', runId); if (!this.copies(run)) return;
     const top = Number(this.store.db.prepare('SELECT max(sequence) AS top FROM events WHERE run_id=?').get(runId)?.top || 0);
     const pending = this.store.listBy('interaction', 'runId', runId).filter(item => item.state === 'pending').map(item => item.id).join(',');
-    const key = `${top}|${run.updatedAt || run.createdAt || ''}|${run.state || ''}|${pending}`, mark = this.store.get('copymark', runId);
+    const listed = artifacts || this.store.listBy('artifact', 'runId', runId);
+    const key = `s1|${top}|${run.updatedAt || run.createdAt || ''}|${run.state || ''}|${pending}|${listed.length}`, mark = this.store.get('copymark', runId);
     if (artifacts && mark?.key === key) return;
     const trim = (value, max) => typeof value === 'string' && value.length > max ? `${value.slice(0, max)}…` : value;
     const events = [];
@@ -413,10 +419,11 @@ export class Peers {
     const slim = Object.fromEntries(Object.entries(this.desk.withActivity?.(run) || run).filter(([key, value]) => !['queued', 'mirror', 'prompt'].includes(key) && JSON.stringify(value ?? '').length < 4000));
     const asks = this.store.listBy('interaction', 'runId', runId).filter(item => item.state === 'pending')
       .map(item => Object.fromEntries(Object.entries(item).filter(([, value]) => JSON.stringify(value ?? '').length < 20000)));
-    const body = JSON.stringify({ slim, events, asks }), hash = createHash('sha256').update(body).digest('base64url');
-    if ((this.copied ||= new Map()).get(runId) !== hash && mark?.hash !== hash) this.store.put('chatcopy', runId, { id: runId, agentId: run.specialistId, run: slim, events, asks, at: now() });
+    const shared = sharedList(listed);
+    const body = JSON.stringify({ slim, events, asks, shared }), hash = createHash('sha256').update(body).digest('base64url');
+    if ((this.copied ||= new Map()).get(runId) !== hash && mark?.hash !== hash) this.store.put('chatcopy', runId, { id: runId, agentId: run.specialistId, run: slim, events, asks, shared, at: now() });
     this.copied.set(runId, hash);
-    this.sharePictures(events, run.specialistId); const files = this.shareEvidence(runId, run.specialistId, artifacts, mark?.files || {});
+    this.sharePictures(events, run.specialistId); const files = this.shareEvidence(runId, run.specialistId, listed, mark?.files || {});
     if (mark?.key !== key || mark?.hash !== hash || JSON.stringify(mark?.files || {}) !== JSON.stringify(files)) this.store.put('copymark', runId, { id: runId, key, hash, files });
   }
   sharePictures(events, agentId = '') {
@@ -559,6 +566,11 @@ export class Peers {
     const direct = new Set(this.remoteInteractions().map(item => item.id));
     return this.store.list('chatcopy').filter(copy => !direct.has(copy.id) && !this.runOwner(copy.id) && this.copyWins(copy))
       .flatMap(copy => (copy.asks || []).filter(item => !direct.has(item.id) && !(this.answered ||= new Set()).has(item.id)).map(item => ({ ...item, remote: copy.node, cloudCopy: true })));
+  }
+  // The shared files of chats that run on another computer, for the chat info lists here. A chat that runs here lists its own.
+  copiedArtifacts() {
+    return this.store.list('chatcopy').filter(copy => copy.node && copy.node !== this.self.id && Array.isArray(copy.shared) && !this.store.get('run', copy.id))
+      .flatMap(copy => copy.shared.map(item => ({ ...item, runId: copy.id, remote: copy.node })));
   }
   askCopy(interactionId) {
     if (this.store.get('interaction', interactionId) || this.interactionOwner(interactionId)) return null;
