@@ -3231,5 +3231,7 @@
  "OK all {0} from {1}": "{1}의 {0}개 모두 OK",
  "Keep on top": "항상 위에 두기",
  "This window stays in front of other apps.": "이 창이 다른 앱보다 앞에 있습니다.",
- "This window is kept on top. Click to stop.": "이 창은 항상 위에 있습니다. 클릭하면 해제됩니다."
+ "This window is kept on top. Click to stop.": "이 창은 항상 위에 있습니다. 클릭하면 해제됩니다.",
+ "Their answer looks risky, so your agent has not seen it. Read it, then allow or refuse it.": "상대의 답이 위험해 보여 에이전트가 아직 보지 않았습니다. 읽어 보고 허용하거나 거절하세요.",
+ "Held for you": "확인 대기 중"
 }
