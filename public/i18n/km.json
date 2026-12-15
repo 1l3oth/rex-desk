@@ -3234,5 +3234,10 @@
  "This window stays in front of other apps.": "បង្អួចនេះនៅខាងមុខកម្មវិធីផ្សេងទៀត។",
  "This window is kept on top. Click to stop.": "បង្អួចនេះកំពុងនៅខាងលើជានិច្ច។ ចុចដើម្បីឈប់។",
  "Their answer looks risky, so your agent has not seen it. Read it, then allow or refuse it.": "ចម្លើយរបស់ពួកគេមើលទៅមានហានិភ័យ ដូច្នេះភ្នាក់ងាររបស់អ្នកមិនទាន់បានឃើញវាទេ។ សូមអានវា រួចអនុញ្ញាត ឬបដិសេធ។",
- "Held for you": "រង់ចាំអ្នក"
+ "Held for you": "រង់ចាំអ្នក",
+ "Open Learn in a window of its own, beside the app, so you can follow a step and try it at the same time": "បើកការរៀនក្នុងបង្អួចផ្ទាល់ខ្លួន នៅក្បែរកម្មវិធី ដើម្បីអានជំហាន ហើយសាកល្បងវាក្នុងពេលតែមួយ",
+ "Kept on top of other windows. Click to stop.": "ត្រូវបានរក្សាទុកនៅលើបង្អួចផ្សេងទៀត។ ចុចដើម្បីឈប់។",
+ "Keep this window on top of other windows": "រក្សាបង្អួចនេះនៅលើបង្អួចផ្សេងទៀត",
+ "Put back in the app": "ដាក់ត្រឡប់ចូលកម្មវិធីវិញ",
+ "Close this window and show Learn inside the app again": "បិទបង្អួចនេះ ហើយបង្ហាញការរៀននៅក្នុងកម្មវិធីវិញ"
 }

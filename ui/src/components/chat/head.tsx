@@ -94,11 +94,13 @@ export function dragFromHead(event: React.MouseEvent) {
   dragOnMove(event);
 }
 
-const WIN_BUTTONS = <span className="ch-pill ch-win">
+// An own window's buttons on Windows; closeTitle says where its content goes on close.
+export const winButtons = (closeTitle: string) => <span className="ch-pill ch-win">
   <button type="button" className="win-btn" onClick={() => askWindow('minimize')} aria-label={t('Minimize')} title={t('Minimize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 6.5h8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
   <button type="button" className="win-btn" onClick={() => askWindow('maximize')} aria-label={t('Maximize or restore')} title={t('Maximize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.8" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg></button>
-  <button type="button" className="win-btn close" onClick={() => askWindow('close')} aria-label={t('Close')} title={t('Close (the chat goes back to the main window)')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
+  <button type="button" className="win-btn close" onClick={() => askWindow('close')} aria-label={t('Close')} title={closeTitle}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
 </span>;
+const WIN_BUTTONS = winButtons(t('Close (the chat goes back to the main window)'));
 
 // Shown only while this window is kept on top; a click lets it go behind other windows again.
 export function TopPin({ className }: { className: string }) {

@@ -3,7 +3,7 @@ import { api } from '../lib/api';
 import { queryClient } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { EXP_ICON, FOLDER, PF_ICON, SVG } from '../classic/icons';
-import { useStudy } from './study';
+import { openStudy } from './study';
 import { nav } from '../classic/open';
 import { groupDialog } from './groups';
 import { showOverlay } from './overlay';
@@ -14,7 +14,7 @@ function Sheet({ close }: { close: () => void }) {
   const go = (job: () => void) => () => { close(); job(); };
   const sync = () => { say(t('Syncing issues…')); void api('/sync', { method: 'POST', data: {} }).then(() => { say(t('Issues synced.')); return queryClient.refetchQueries({ queryKey: ['state'] }); }).catch((error: Error) => say(error.message, true)); };
   const items: [React.ReactNode, string, () => void][] = [
-    [PF_ICON.learn, t('Learn Rex Desk'), () => useStudy.setState({ open: true })],
+    [PF_ICON.learn, t('Learn Rex Desk'), openStudy],
     [SVG.main, t('New meeting room'), () => nav.open?.('room-new')],
     [SVG.person, t('New agent'), () => nav.open?.('agent-new')],
     [FOLDER, t('New group'), () => groupDialog()],

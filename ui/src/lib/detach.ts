@@ -18,6 +18,7 @@ export const isDetached = (key: string) => keys.has(key);
 
 export function chatKey(path: string, mainRun = '') {
   if (path === '/chat' || path === '/chat/') return 'main:';
+  if (path === '/study') return 'study:';
   const run = /^\/chat\/([^/]+)$/.exec(path)?.[1];
   if (run) return run === mainRun ? 'main:' : `run:${decodeURIComponent(run)}`;
   const room = /^\/room\/([^/]+)$/.exec(path)?.[1];
@@ -27,10 +28,11 @@ export const mainRunOf = (snap?: Snapshot) => (snap?.runs || []).find(run => run
 export function chatName(snap: Snapshot | undefined, key: string) {
   const id = key.slice(key.indexOf(':') + 1);
   if (key === 'main:') return t('Rex Agent');
+  if (key === 'study:') return t('Learn Rex Desk');
   if (key.startsWith('room:')) return (snap?.rooms || []).find(room => room.id === id)?.name || t('Meeting room');
   return (snap?.specialists || []).find(agent => agent.runId === id)?.name || (snap?.runs || []).find(run => run.id === id)?.title || t('Chat');
 }
-const pageOf = (key: string) => { const [type, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]; return type === 'main' ? '/chat' : type === 'room' ? `/room/${encodeURIComponent(id)}` : `/chat/${encodeURIComponent(id)}`; };
+const pageOf = (key: string) => { const [type, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]; return type === 'main' ? '/chat' : type === 'study' ? '/study' : type === 'room' ? `/room/${encodeURIComponent(id)}` : `/chat/${encodeURIComponent(id)}`; };
 
 const popups = new Map<string, Window>();
 let polling = 0;
@@ -44,9 +46,10 @@ function pollPopups() {
 }
 
 // Opens the chat in its own window, or brings that window to the front when it is already open.
-export function detach(key: string) {
+// extra: more of the query for the window, like the Learn window's saved size and place ("&x=..&y=..&w=..&h=..").
+export function detach(key: string, extra = '') {
   if (!key || detachedHere) return false;
-  if (shell()) { ask(`detach?key=${encodeURIComponent(key)}`); put([...keys, key]); return true; }
+  if (shell()) { ask(`detach?key=${encodeURIComponent(key)}${extra}`); put([...keys, key]); return true; }
   const open = popups.get(key);
   if (open && !open.closed) { open.focus(); return true; }
   const popup = window.open(`/?embed=1&detached=1#${pageOf(key)}`, `rex-chat-${key.replace(/[^\w-]/g, '-')}`, 'popup,width=430,height=780');

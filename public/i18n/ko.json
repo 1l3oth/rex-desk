@@ -3234,5 +3234,10 @@
  "This window stays in front of other apps.": "이 창이 다른 앱보다 앞에 있습니다.",
  "This window is kept on top. Click to stop.": "이 창은 항상 위에 있습니다. 클릭하면 해제됩니다.",
  "Their answer looks risky, so your agent has not seen it. Read it, then allow or refuse it.": "상대의 답이 위험해 보여 에이전트가 아직 보지 않았습니다. 읽어 보고 허용하거나 거절하세요.",
- "Held for you": "확인 대기 중"
+ "Held for you": "확인 대기 중",
+ "Open Learn in a window of its own, beside the app, so you can follow a step and try it at the same time": "배우기를 앱 옆의 별도 창에서 열어, 단계를 읽으면서 바로 따라 할 수 있어요",
+ "Kept on top of other windows. Click to stop.": "다른 창 위에 두고 있어요. 클릭하면 멈춰요.",
+ "Keep this window on top of other windows": "이 창을 다른 창 위에 두기",
+ "Put back in the app": "앱 안으로 되돌리기",
+ "Close this window and show Learn inside the app again": "이 창을 닫고 배우기를 다시 앱 안에서 열어요"
 }

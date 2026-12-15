@@ -11,7 +11,7 @@ import { startTour } from './tour';
 // the version, and the menu with the account, plan, personalization, AI provider, settings, appearance, about and the tour.
 import { askConfirm } from '../../../public/confirm.js';
 import { signOutPhone } from '../lib/webpush';
-import { useStudy } from '../components/study';
+import { openStudy } from '../components/study';
 import { modKey, useKeysHelp } from '../lib/keyboard';
 import { api } from '../lib/api';
 type ThemeApi = { preference?: string; set?: (value: string) => void };
@@ -74,7 +74,7 @@ export function Profile() {
         <div className="pf-appear" role="group" aria-label={t('Appearance')}><span className="pf-seg-wrap">{seg('light', t('Light'))}{seg('system', t('System'))}{seg('dark', t('Dark'))}</span></div>
         <div className="pf-div" />
         {item(() => page('about'), PF_ICON.info, t('About Rex Desk'), <><span className="pf-ver">{version}</span>{updateNew ? <span className="pf-dot good" title={t('Update ready')} /> : null}</>, false)}
-        {item(() => { setOpen(false); useStudy.setState({ open: true }); }, PF_ICON.learn, t('Learn Rex Desk'), null, false)}
+        {item(() => { setOpen(false); openStudy(); }, PF_ICON.learn, t('Learn Rex Desk'), null, false)}
         {item(() => { setOpen(false); startTour(); }, PF_ICON.compass, t('Take the tour'), null, false)}
         {signedIn ? <><div className="pf-div" />{item(() => void logOut(), PF_ICON.logout, t('Log out'), null, false)}</> : null}
       </div>

@@ -941,6 +941,10 @@ html.has-win-bar .page-view.pv{top:40px}
 html.has-win-bar .page-view.pv .pv-bar{padding-top:10px}
 .study-body{position:relative;flex:1;min-height:0;display:flex}
 .study-frame{flex:1;width:100%;border:0;opacity:0}.study-frame.on{opacity:1}
+/* Learn in a window of its own (components/study.tsx): its bar moves the window; the Mac's window buttons sit at its left. */
+.study-pop,.study-back{display:inline-flex;align-items:center;gap:6px}.study-own-bar{user-select:none;-webkit-user-select:none;padding-top:8px;padding-bottom:8px}
+.shell-macos .study-own-bar{padding-left:84px}.study-own-bar .ch-win{margin-left:2px}.study-top{display:inline-grid;place-items:center;padding:0 8px}.study-top.on{color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+@media (max-width:420px){.study-back span{display:none}}
 .study-wait{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:var(--muted)}.study-wait p{margin:0;max-width:44ch}
 .pv-frame{flex:1;min-height:0;width:100%;border:0;background:#fff;color-scheme:light}
 .tok{margin-top:4px;font-size:11px;color:var(--muted);opacity:.8}

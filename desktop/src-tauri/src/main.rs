@@ -245,6 +245,8 @@ fn chat_window(key: &str) -> Option<(String, String)> {
         "main" if id.is_empty() => "/chat".to_string(),
         "run" if !id.is_empty() && safe => format!("/chat/{id}"),
         "room" if !id.is_empty() && safe => format!("/room/{id}"),
+        // Learn Rex Desk in a window of its own (ui/src/components/study.tsx), so a new user reads a step and does it in the app.
+        "study" if id.is_empty() => "/study".to_string(),
         _ => return None,
     };
     Some((format!("chat-{kind}-{id}"), page))
@@ -313,8 +315,47 @@ fn chat_spot(app: &tauri::AppHandle) -> ((f64, f64), Option<(f64, f64)>) {
     let y = (top + tall - size.1 - gap).max(top + bar.min(tall - size.1).max(0.0));
     (size, Some((x, y)))
 }
-fn detach(app: &tauri::AppHandle, key: &str) {
+// The Learn window: narrow like a guide, beside the main window (right of it, else left of it, else over its right edge),
+// as tall as the main window, so the guide and the app are both in view. A size and place it had before win when they
+// still fall on a screen.
+const STUDY_SIZE: (f64, f64) = (440.0, 760.0);
+const STUDY_MIN: (f64, f64) = (360.0, 420.0);
+fn study_spot(app: &tauri::AppHandle, saved: Option<(f64, f64, f64, f64)>) -> ((f64, f64), Option<(f64, f64)>) {
+    let main = app.get_webview_window("main");
+    let monitor = main.as_ref().and_then(|main| main.current_monitor().ok().flatten()).or_else(|| app.primary_monitor().ok().flatten());
+    let Some(monitor) = monitor else { return (STUDY_SIZE, None) };
+    if let Some((x, y, w, h)) = saved {
+        let size = (w.max(STUDY_MIN.0), h.max(STUDY_MIN.1));
+        // On a screen if a good piece of its top bar is: never a window lost off every screen after a screen was unplugged.
+        let seen = app.available_monitors().unwrap_or_default().iter().any(|screen| {
+            let scale = screen.scale_factor();
+            let (left, top) = (screen.work_area().position.x as f64 / scale, screen.work_area().position.y as f64 / scale);
+            let (wide, tall) = (screen.work_area().size.width as f64 / scale, screen.work_area().size.height as f64 / scale);
+            x + size.0 - 80.0 > left && x + 80.0 < left + wide && y >= top - 8.0 && y + 40.0 < top + tall
+        });
+        if seen { return (size, Some((x, y))) }
+    }
+    let (scale, area) = (monitor.scale_factor(), monitor.work_area());
+    let (left, top) = (area.position.x as f64 / scale, area.position.y as f64 / scale);
+    let (wide, tall) = (area.size.width as f64 / scale, area.size.height as f64 / scale);
+    let gap = 8.0;
+    let (mut x, mut y, mut h) = (left + wide - STUDY_SIZE.0 - 16.0, top + 48.0, STUDY_SIZE.1);
+    if let Some(main) = main {
+        if let (Ok(place), Ok(size)) = (main.outer_position(), main.outer_size()) {
+            let (mx, my) = (place.x as f64 / scale, place.y as f64 / scale);
+            let (mw, mh) = (size.width as f64 / scale, size.height as f64 / scale);
+            x = if mx + mw + gap + STUDY_SIZE.0 <= left + wide { mx + mw + gap } else if mx - gap - STUDY_SIZE.0 >= left { mx - gap - STUDY_SIZE.0 } else { (mx + mw - STUDY_SIZE.0 - 16.0).max(left) };
+            y = my.max(top);
+            h = mh;
+        }
+    }
+    let h = h.min(top + tall - y).max(STUDY_MIN.1.min(tall));
+    let y = y.min(top + tall - h).max(top);
+    ((STUDY_SIZE.0.min(wide), h), Some((x.min(left + wide - STUDY_SIZE.0).max(left), y)))
+}
+fn detach(app: &tauri::AppHandle, key: &str, saved: Option<(f64, f64, f64, f64)>) {
     let Some((label, page)) = chat_window(key) else { return };
+    let study = key == "study:";
     if let Some(window) = app.get_webview_window(&label) {
         let _ = window.unminimize();
         let _ = window.show();
@@ -329,7 +370,8 @@ fn detach(app: &tauri::AppHandle, key: &str) {
     url.set_query(Some("embed=1&detached=1"));
     url.set_fragment(Some(&page));
     let (handle, own) = (app.clone(), label.clone());
-    let (size, spot) = chat_spot(app);
+    let (size, spot) = if study { study_spot(app, saved) } else { chat_spot(app) };
+    let (least, most) = if study { (STUDY_MIN, (4096.0, 4096.0)) } else { (CHAT_MIN, CHAT_MAX) };
     let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
         .disable_drag_drop_handler()
         .additional_browser_args(BROWSER_ARGS)
@@ -338,8 +380,8 @@ fn detach(app: &tauri::AppHandle, key: &str) {
         .background_color(tauri::window::Color(10, 14, 25, 255))
         .title("Rex Desk")
         .inner_size(size.0, size.1)
-        .min_inner_size(CHAT_MIN.0.min(size.0), CHAT_MIN.1.min(size.1))
-        .max_inner_size(CHAT_MAX.0, CHAT_MAX.1)
+        .min_inner_size(least.0.min(size.0), least.1.min(size.1))
+        .max_inner_size(most.0, most.1)
         .on_document_title_changed(|window, title| { let _ = window.set_title(&title); });
     let builder = match spot { Some((x, y)) => builder.position(x, y), None => builder };
     #[cfg(target_os = "windows")]
@@ -365,7 +407,10 @@ fn open_link(app: &tauri::AppHandle, from: &str, url: tauri::Url, features: taur
         match url.path() {
             "/detach" => {
                 // Not in this callback: Windows can hang when a webview is made inside another webview's event.
-                if let Some(key) = value("key") { let app = app.clone(); thread::spawn(move || detach(&app, &key)); }
+                // The Learn window's last size and place, as the page saved them (x, y, w, h in screen points).
+                let number = |name: &str| value(name).and_then(|value| value.parse::<f64>().ok()).filter(|value| value.is_finite());
+                let saved = match (number("x"), number("y"), number("w"), number("h")) { (Some(x), Some(y), Some(w), Some(h)) if w > 0.0 && h > 0.0 => Some((x, y, w.min(4096.0), h.min(4096.0))), _ => None };
+                if let Some(key) = value("key") { let app = app.clone(); thread::spawn(move || detach(&app, &key, saved)); }
             }
             "/undetach" => {
                 if let Some(window) = value("key").and_then(|key| chat_window(&key)).and_then(|(label, _)| app.get_webview_window(&label)) { let _ = window.close(); }

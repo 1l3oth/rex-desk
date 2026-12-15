@@ -19,7 +19,7 @@ import { StarCard } from '../components/star';
 import { OverlayHost } from '../components/overlay';
 import { Palette } from '../components/palette';
 import { KeysHelp } from '../components/keys-help';
-import { Study } from '../components/study';
+import { Study, StudyWindow, studyWindowHere } from '../components/study';
 import { SyncNote, UpdateCard } from '../components/update';
 import { NoticesHost, toggleNotices } from '../components/notices';
 import { TopPin } from '../components/chat/head';
@@ -50,6 +50,8 @@ function Shell({ children }: { children?: React.ReactNode }) {
   const path = useRouterState({ select: state => state.location.pathname });
   // Pages for someone not signed in yet stand alone: no sidebar, and nothing that asks for the desk.
   if (path === '/signin') return <>{children ?? <Outlet />}</>;
+  // Learn Rex Desk in a window of its own: only the courses, no list or chat.
+  if (studyWindowHere) return <StudyWindow />;
   return <FirstDesk><SignedIn path={path}>{children}</SignedIn></FirstDesk>;
 }
 
