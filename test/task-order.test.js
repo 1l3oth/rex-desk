@@ -268,7 +268,9 @@ test('review fix: desk_dispatch from an agent that is not a manager never starts
   const w = await world();
   try {
     await w.make('A first', { assignee: 'builder', priority: 'high' }); const second = await w.make('B second', { assignee: 'builder' });
-    assert.match((await w.call(w.boss, 'desk_dispatch', { taskId: second.taskNumber })).error, /Only the main agent|not the first task in Builder's line/);
+    // A project agent loads desk_dispatch only through desk_run (ROLE_DEFERRED); either way it is refused.
+    const asked = await w.call(w.boss, 'desk_run', { use: 'desk_dispatch', input: { taskId: second.taskNumber } });
+    assert.match(asked.error || JSON.stringify(asked.data), /Only the main agent|not the first task in Builder's line/);
     assert.equal(w.store.list('run').filter(run => run.taskId === second.id).length, 0);
   } finally { await w.done(); }
 });
