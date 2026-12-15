@@ -37,9 +37,18 @@ export class Rooms {
     const status = this.desk.specialists.status(agent);
     return { id, name: agent.name, handle: agent.slug, project: agent.projectSlug, state: status.state, label: status.label, taskId: status.taskId || '', runId: status.runId || '' };
   }
+  writing() {
+    const here = new Set();
+    for (const run of this.store.list('run')) {
+      if (!['starting', 'running', 'queued', 'verifying'].includes(run.state)) continue;
+      const roomId = run.roomTurn?.roomId || run.roomOf, agentId = run.roomAgent || run.specialistId || (run.role === 'coordinator' && run.main ? 'main' : '');
+      if (roomId && agentId) here.add(`${agentId}\u0000${roomId}`);
+    }
+    return here;
+  }
   snapshot() {
-    const rooms = this.list();
-    return { rooms: rooms.map(room => ({ ...room, telegramOptions: this.desk.agentBots?.roomOptions(room.id) || [], telegramSyncState: this.desk.agentBots?.roomSyncState?.(room.id) || null, members: room.members.map(id => this.member(id)) })), messages: rooms.flatMap(room => this.messages(room.id, { limit: 150 })) };
+    const rooms = this.list(), here = this.writing();
+    return { rooms: rooms.map(room => ({ ...room, telegramOptions: this.desk.agentBots?.roomOptions(room.id) || [], telegramSyncState: this.desk.agentBots?.roomSyncState?.(room.id) || null, members: room.members.map(id => ({ ...this.member(id), writing: here.has(`${id}\u0000${room.id}`) })) })), messages: rooms.flatMap(room => this.messages(room.id, { limit: 150 })) };
   }
   rename(roomId, name) {
     const room = this.room(roomId), title = String(name || '').trim().slice(0, 80);

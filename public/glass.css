@@ -479,6 +479,8 @@ html.embed .chat-shell{zoom:.88;height:calc(100dvh / .88);max-height:calc(100dvh
 /* Phones: no text-size zoom on the whole screen. iPhone Safari zooms the screen but not the height made to make up for
    it, which left an empty strip under the tab bar (about a tenth of the screen at Compact). Phones keep their own sizes. */
 @media (max-width:760px){html[data-size] .chat-shell{zoom:1;height:100dvh;max-height:100dvh}}
+/* An installed iPhone app gets --app-h from ui/src/lib/full-height.ts: its 100dvh misses the top inset. */
+@media (max-width:760px){html.app-h .chat-shell,html.app-h[data-size] .chat-shell{height:var(--app-h);max-height:var(--app-h)}html.app-h .settings-pop{height:var(--app-h)}html.app-h .iv{height:var(--app-h)}html.app-h .agp-pop-sheet{height:calc(var(--app-h) - 10px)}}
 /* Desktop: the window fills the page by percentage, not by screen-height units divided by the zoom. The Mac app's
    WebKit does that sum its own way, so in full screen and on big screens the window grew taller than the screen and
    the chat box fell off the bottom. A percentage of the page is the same in every engine and every text size. */

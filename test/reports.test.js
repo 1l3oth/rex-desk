@@ -100,7 +100,7 @@ test('a burst becomes one note, and a failure shows as failed with its reason', 
     assert.equal(shown[1].title, "All finished: 1 done, 1 failed · Rex Agent's team");
     const failed = work().find(item => item.title === 'Readme');
     assert.equal(failed.state, 'failed'); assert.match(failed.line, /the test server is down/);
-    assert.equal(lines().filter(line => /^(Done|Failed):/.test(line)).length, 2, 'the manager chat has a line for each');
+    assert.deepEqual(lines(), ['All finished: 1 done, 1 failed: Coupon, Readme'], 'the manager chat has one line for the burst');
     assert.equal(desk.localTasks.get(failed.taskId).status, 'blocked');
   } finally { await close(); }
 });
@@ -157,7 +157,7 @@ test('a usage-limit stop shows its reset time and is told once, and a question t
   } finally { await close(); }
 });
 
-test('a board task an agent finishes is told; one the person closes is not', async () => {
+test('a board task an agent finishes is kept as a read notice with no pop-up or push; one the person closes is not kept', async () => {
   const { store, desk, shown, work, agents, close } = await setup();
   try {
     const mine = await desk.localTasks.create({ title: 'Ship the page', assignee: agents.Dev.id, status: 'in_progress' });
@@ -168,11 +168,49 @@ test('a board task an agent finishes is told; one the person closes is not', asy
     const run = { id: 'run-dev', specialistId: agents.Dev.id, role: 'specialist', state: 'running', title: 'Dev', createdAt: new Date().toISOString() };
     store.put('run', run.id, run); desk.live.set(run.id, {});
     desk.localTasks.update(mine.id, { status: 'done', comment: 'Shipped to the preview.' }, { by: 'Dev' });
-    await waitFor(() => shown.length === 1, 'the note');
-    assert.equal(shown[0].title, 'Done · Dev'); assert.equal(shown[0].body, 'Ship the page: Shipped to the preview.');
+    const kept = () => store.list('notice').filter(notice => notice.kind === 'work');
+    await waitFor(() => kept().length === 1, 'the note');
+    assert.deepEqual(kept().map(notice => [notice.title, notice.body, notice.read]), [['Done · Dev', 'Ship the page: Shipped to the preview.', true]]);
     desk.live.delete(run.id); store.put('run', run.id, { ...run, state: 'finished' });
     await sleep(100);
-    assert.equal(shown.length, 1, 'no second "replied" notice for the same finish');
+    assert.equal(shown.length, 0, 'no pop-up, and no "replied" notice for the same finish');
     assert.deepEqual(work().filter(item => item.taskId === mine.id).map(item => [item.state, item.line]), [['done', 'Shipped to the preview.']]);
+  } finally { await close(); }
+});
+
+test('a manager closing many tasks of a busy agent gets no card, push or unread notice back', async () => {
+  const { store, desk, shown, pushed, lines, agents, close } = await setup();
+  try {
+    const run = { id: 'run-dev', specialistId: agents.Dev.id, role: 'specialist', state: 'running', title: 'Dev', createdAt: new Date().toISOString() };
+    store.put('run', run.id, run); desk.live.set(run.id, {});
+    for (const title of ['One', 'Two', 'Three']) {
+      const task = await desk.localTasks.create({ title, assignee: agents.Dev.id, status: 'in_review' });
+      store.put('task', task.id, { ...store.get('task', task.id), giver: 'main' });
+      desk.localTasks.update(task.id, { status: 'done', comment: `Shipped ${title}.` }, { by: 'Rex Agent' });
+    }
+    await sleep(500);
+    assert.deepEqual(lines(), []);
+    assert.deepEqual(shown, []); assert.equal(pushed.length, 0);
+    assert.deepEqual(store.list('notice').filter(notice => notice.kind !== 'reply' && !notice.read), []);
+    desk.live.delete(run.id);
+  } finally { await close(); }
+});
+
+test('an agent closing many tasks its manager gave posts one summary line, no push and no badge', async () => {
+  const { store, desk, shown, pushed, lines, agents, close } = await setup({ quietMs: 400 });
+  try {
+    const run = { id: 'run-dev', specialistId: agents.Dev.id, role: 'specialist', state: 'running', title: 'Dev', createdAt: new Date().toISOString() };
+    store.put('run', run.id, run); desk.live.set(run.id, {});
+    for (const title of ['One', 'Two', 'Three']) {
+      const task = await desk.localTasks.create({ title, assignee: agents.Dev.id, status: 'in_review' });
+      store.put('task', task.id, { ...store.get('task', task.id), giver: 'main' });
+      desk.localTasks.update(task.id, { status: 'done', comment: `Shipped ${title}.` }, { by: 'Dev' });
+    }
+    await waitFor(() => lines().length, 'the summary');
+    await sleep(300);
+    assert.deepEqual(lines(), ['3 done: One (Dev), Two (Dev), Three (Dev)']);
+    assert.deepEqual(shown, []); assert.equal(pushed.length, 0);
+    assert.deepEqual(store.list('notice').filter(notice => notice.kind !== 'reply' && !notice.read), []);
+    desk.live.delete(run.id);
   } finally { await close(); }
 });

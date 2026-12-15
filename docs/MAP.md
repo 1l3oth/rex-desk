@@ -109,7 +109,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/agent-tools.js`: skills, commands, and MCP servers an agent has
 - `src/market.js`: Market: skills and MCP servers, switched on per agent or team
 - `src/team.js`: tasks one agent gives another
-- `src/rooms.js`: group chats, mentions, meetings
+- `src/rooms.js`: group chats, mentions, meetings; `writing` marks a member only while its run writes in that room
 - `src/waits.js`: waits on CI, processes, and files; background jobs
 - `src/schedules.js`: scheduled messages
 - `src/shadow-clone.js`: clones: one copy of an agent per task
@@ -121,7 +121,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/project-rules.js`: per-project rules, moving agents between computers
 - `src/a2a.js`: A2A server for outside agents
 - `src/net.js`: messages between two people's agents
-- `src/reports.js`: finished-work notes to the person
+- `src/reports.js`: finished-work notes to the person; a manager gets one line per burst, and board closes are kept read with no push
 - `src/report.js`: weekly report
 - `src/risk.js`: risk score before an automatic pull request
 
@@ -295,6 +295,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/pwa.js`: registers it
 - `ui/src/lib/webpush.ts`: turn on phone notifications
 - `public/install-guide.js`: install on a phone
+- `ui/src/lib/full-height.ts`: an installed iPhone app gets the full screen height (`--app-h`); its 100dvh misses the top inset
 - `public/presence.js`: is this window in front
 
 ### Voice

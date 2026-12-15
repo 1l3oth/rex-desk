@@ -141,7 +141,7 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
     );
   };
 
-  const replying = room.members.filter((member: any) => member.state === 'replying').map((member: any) => member.name);
+  const replying = room.members.filter((member: any) => member.writing).map((member: any) => member.name);
   const working = room.members.filter((member: any) => ['replying', 'busy'].includes(member.state) && member.runId);
   const owner = new Map<string, string>(); for (const member of room.members) for (const id of runIdsOf(snap, room, member)) owner.set(id, member.name);
   const asks = (snap.interactions || []).filter(item => item.state === 'pending' && owner.has(String(item.runId)));

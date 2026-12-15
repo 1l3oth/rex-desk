@@ -147,10 +147,10 @@ export class Notifier {
     const now = Date.now(); if (now - this.lastAt < this.minGapMs) return notice; this.lastAt = now;
     this.show(title, prefs.preview ? body : 'Open Rex Desk to read it.', { target, sound: prefs.sound ? (kind === 'ask' || kind === 'mention' ? 'Reminder' : kind === 'failed' ? 'Default' : 'IM') : '' }); return notice;
   }
-  report({ kind = 'work', title, body, target = { type: 'tasks', id: '' }, agentId = '', agentName = '', source = '' }) {
+  report({ kind = 'work', title, body, target = { type: 'tasks', id: '' }, agentId = '', agentName = '', source = '', quiet: still = false }) {
     const prefs = this.prefs(), key = this.keyOf(target), focused = this.focused(), looking = focused && this.viewing() === key, quiet = this.quietNow(), muted = this.muted(key);
-    const alert = !muted && !quiet && !looking, text = prefs.preview ? body : 'Open Rex Desk to read it.';
-    const notice = { id: randomUUID(), at: new Date().toISOString(), kind, label: clip(String(title).split(' · ')[0], 60), title: clip(title, 120), body: clip(body, 400), target, key, from: agentName, read: looking || muted, alert };
+    const alert = !muted && !quiet && !looking && !still, text = prefs.preview ? body : 'Open Rex Desk to read it.';
+    const notice = { id: randomUUID(), at: new Date().toISOString(), kind, label: clip(String(title).split(' · ')[0], 60), title: clip(title, 120), body: clip(body, 400), target, key, from: agentName, read: looking || muted || still, alert };
     this.store.put('notice', notice.id, notice); this.prune();
     if (!alert || !this.enabled()) return notice;
     if (prefs.report.phone && (prefs.push.always || !focused)) {

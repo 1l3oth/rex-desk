@@ -3267,5 +3267,7 @@
  "{0} is not on any of your computers that are on, and not in the cloud backup.": "{0} មិនមាននៅលើកុំព្យូទ័រណាមួយរបស់អ្នកដែលកំពុងបើក ហើយក៏មិនមាននៅក្នុងការបម្រុងទុកលើពពកដែរ។",
  "Your other computer": "កុំព្យូទ័រផ្សេងទៀតរបស់អ្នក",
  "{0} is on, but it did not send {1} in time.": "{0} កំពុងបើក ប៉ុន្តែមិនបានផ្ញើ {1} ទាន់ពេលទេ។",
- "{0} is on, but the link to it failed before {1} came over.": "{0} កំពុងបើក ប៉ុន្តែការតភ្ជាប់បានដាច់ មុនពេល {1} មកដល់។"
+ "{0} is on, but the link to it failed before {1} came over.": "{0} កំពុងបើក ប៉ុន្តែការតភ្ជាប់បានដាច់ មុនពេល {1} មកដល់។",
+ "{0} done": "{0} រួចរាល់",
+ "{0} done, {1} not done": "{0} រួចរាល់ {1} មិនទាន់រួច"
 }

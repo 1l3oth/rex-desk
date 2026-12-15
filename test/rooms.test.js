@@ -863,3 +863,18 @@ test('agents in a room see the owner by their own name, and a desk with no name 
   store.saveConfig({ ...store.publicConfig(), name: 'Rex' });
   assert.equal(desk.personName(), '', 'the factory default name is not taken as the owner\'s');
 });
+
+test('a room shows an agent writing only while it writes in that room, not while it is busy elsewhere', () => {
+  const { store, desk, dara, room } = setup();
+  const other = desk.rooms.create('Other room', [dara.id]);
+  const at = new Date().toISOString(), writing = roomId => desk.rooms.snapshot().rooms.find(item => item.id === roomId).members.find(member => member.id === dara.id).writing;
+  store.put('run', 'own', { id: 'own', role: 'specialist', specialistId: dara.id, state: 'running', createdAt: at });
+  assert.equal(desk.rooms.member(dara.id).state, 'replying', 'Dara is busy in her own chat');
+  assert.equal(writing(room.id), false); assert.equal(writing(other.id), false);
+  store.put('run', 'own', { ...store.get('run', 'own'), state: 'finished' });
+  store.put('run', 'in-room', { id: 'in-room', role: 'specialist', specialistId: dara.id, roomAgent: dara.id, roomOf: room.id, state: 'running', createdAt: at });
+  assert.equal(writing(room.id), true); assert.equal(writing(other.id), false);
+  store.put('run', 'in-room', { ...store.get('run', 'in-room'), state: 'finished', roomTurn: null });
+  store.put('run', 'turn', { id: 'turn', role: 'specialist', specialistId: dara.id, state: 'running', roomTurn: { roomId: other.id }, createdAt: at });
+  assert.equal(writing(room.id), false); assert.equal(writing(other.id), true);
+});

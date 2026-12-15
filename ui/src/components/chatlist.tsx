@@ -48,7 +48,7 @@ export function ChatList({ page = false }: { page?: boolean }) {
     const last = new Map<string, RoomMessage>();
     for (const message of snap?.messages || []) if (message.from?.type !== 'system') last.set(message.roomId, message);
     for (const room of snap?.rooms || []) {
-      const said = last.get(room.id), working = room.members.some(member => member.state === 'replying' || member.state === 'busy');
+      const said = last.get(room.id), working = room.members.some(member => member.writing);
       const who = said ? (said.from?.type === 'human' ? t('You') : said.from?.name || all.find(agent => agent.id === said.from?.id)?.name || t('Agent')) : '';
       rows.push({
         key: `r:${room.id}`, at: said?.at || room.createdAt || '', name: room.name,

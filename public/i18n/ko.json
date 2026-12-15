@@ -3267,5 +3267,7 @@
  "{0} is not on any of your computers that are on, and not in the cloud backup.": "{0}은(는) 켜져 있는 어느 컴퓨터에도 없고, 클라우드 백업에도 없어요.",
  "Your other computer": "다른 컴퓨터",
  "{0} is on, but it did not send {1} in time.": "{0}은(는) 켜져 있지만 {1}을(를) 제때 보내지 못했어요.",
- "{0} is on, but the link to it failed before {1} came over.": "{0}은(는) 켜져 있지만 {1}이(가) 오기 전에 연결이 끊겼어요."
+ "{0} is on, but the link to it failed before {1} came over.": "{0}은(는) 켜져 있지만 {1}이(가) 오기 전에 연결이 끊겼어요.",
+ "{0} done": "{0}개 완료",
+ "{0} done, {1} not done": "완료 {0}, 미완료 {1}"
 }

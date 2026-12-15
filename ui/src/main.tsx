@@ -10,10 +10,13 @@ import { loadAgent, loadMarket, loadSettings, nav } from './classic/open';
 import { wireNameComputer } from './features/pages/name-computer';
 import { wireSkins } from './classic/skins';
 import { wireLive } from './classic/live';
+import { wireFullHeight } from './lib/full-height';
 import { FilesAlone } from './components/files/window';
 import './classic/compat.css';
 import './styles/glass.css';
 import '../../public/layers.js';
+
+wireFullHeight();
 
 // /signin opened by the server (the new look is on) shows the sign-in route.
 if (location.pathname === '/signin' && !location.hash) history.replaceState(null, '', '/signin#/signin');

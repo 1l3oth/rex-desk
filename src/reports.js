@@ -24,6 +24,10 @@ export class Reports {
     for (const task of this.store.list('team-task')) if (!this.store.get('report-state', `team:${task.id}`) && !OPEN.has(task.state)) this.remember(`team:${task.id}`, this.outcome(task) || task.state, { quiet: true });
     for (const task of this.store.list('task')) if (task.local) this.board.set(task.id, task.status);
     for (const run of this.store.list('run')) { this.runs.set(run.id, run.state); if (run.resumeAt) this.limited.add(run.id); }
+    if (!this.store.get('report-state', 'flood-read')) {
+      for (const notice of this.store.list('notice')) if (!notice.read && ['work', 'failed'].includes(notice.kind) && /^(Done|Failed) · |^\d+ updates from your agents/.test(notice.title || '')) this.store.put('notice', notice.id, { ...notice, read: true });
+      this.remember('flood-read', 'done');
+    }
     this.listener = event => { try { this.onChange(event); } catch {} };
     this.store.on('change', this.listener);
     return this;
@@ -105,11 +109,12 @@ export class Reports {
     if (this.store.list('team-task').some(item => !item.foreign && (item.deskTaskId === task.id || item.boardTaskId === task.id) && (OPEN.has(item.state) || Date.parse(item.endedAt || 0) > recent))) return;
     const runId = [...this.desk.live.keys()].find(id => this.desk.runAgentId(id) && (this.desk.runAgentId(id) === task.assignee || this.desk.sessionTask(id) === task.id));
     if (!runId) return;
-    const agentId = this.desk.runAgentId(runId), state = task.status === 'done' ? 'done' : 'failed';
+    const agentId = this.desk.runAgentId(runId), state = task.status === 'done' ? 'done' : 'failed', managerId = this.managerOf(task, agentId);
+    if (managerId && task.updatedBy && [managerId, this.desk.team.nameOf(managerId)].includes(task.updatedBy)) return;
     const comment = task.comments?.at(-1), line = resultLine(comment?.text) || this.said(runId) || (state === 'done' ? 'It finished.' : 'It is blocked.');
     this.remember(key, state, { agentId, runId, line });
     this.noted.set(runId, Date.now());
-    this.add({ state, title: task.title, agentId, agent: this.desk.team.nameOf(agentId), managerId: this.managerOf(task, agentId), taskId: task.id, runId, line });
+    this.add({ state, title: task.title, agentId, agent: this.desk.team.nameOf(agentId), managerId, taskId: task.id, runId, line, board: true });
   }
 
   covers(run) {
@@ -141,13 +146,20 @@ export class Reports {
     if (this.desk.closed) return;
     const notes = this.queue.splice(0);
     const left = note => note.managerId ? this.running(this.batch(note.managerId)).filter(item => item.id !== note.teamId).length : 0;
-    for (const note of notes) this.chatLine(note.managerId, { state: note.state, title: note.title, agent: note.agent, line: note.line, taskId: note.taskId, until: note.until || '', running: left(note) });
+    const byManager = Map.groupBy(notes.filter(note => note.managerId), note => note.managerId);
+    for (const [managerId, mine] of byManager) {
+      if (mine.length === 1) { const note = mine[0]; this.chatLine(managerId, { state: note.state, title: note.title, agent: note.agent, line: note.line, taskId: note.taskId, until: note.until || '', running: left(note) }); continue; }
+      const failed = mine.filter(note => note.state !== 'done').length, running = this.running(this.batch(managerId)).filter(item => !mine.some(note => note.teamId === item.id)).length;
+      if (!running && mine.every(note => note.teamId)) continue;
+      this.chatLine(managerId, { state: 'summary', title: failed ? `${mine.length - failed} done, ${failed} not done` : `${mine.length} done`, line: mine.map(note => `${note.title} (${note.agent})`).join(', '), done: mine.length - failed, failed, running, taskId: '' });
+    }
+    const quiet = notes.every(note => note.board);
     if (notes.length === 1) {
       const note = notes[0], still = left(note);
-      this.send({ kind: note.state === 'done' ? 'work' : 'failed', title: `${WORD[note.state]} · ${note.agent}`, body: `${note.title}: ${note.line}${still ? ` (${still} still running)` : ''}`, target: note.taskId ? { type: 'task', id: note.taskId } : { type: 'tasks', id: '' }, agentId: note.agentId, source: `report:${note.teamId || note.taskId}:${note.state}` });
+      this.send({ kind: note.state === 'done' ? 'work' : 'failed', title: `${WORD[note.state]} · ${note.agent}`, body: `${note.title}: ${note.line}${still ? ` (${still} still running)` : ''}`, target: note.taskId ? { type: 'task', id: note.taskId } : { type: 'tasks', id: '' }, agentId: note.agentId, source: `report:${note.teamId || note.taskId}:${note.state}`, quiet });
     } else if (notes.length) {
       const still = this.running([...new Set(notes.flatMap(note => note.managerId ? this.batch(note.managerId) : []))]).length;
-      this.send({ kind: notes.every(note => note.state === 'done') ? 'work' : 'failed', title: `${notes.length} updates from your agents${still ? ` · ${still} still running` : ''}`, body: notes.map(note => `${WORD[note.state]}: ${note.title} (${note.agent})`).join(' · '), target: { type: 'tasks', id: '' }, agentId: notes[0].agentId, source: `report:group:${notes.map(note => `${note.teamId || note.taskId}:${note.state}`).join(',')}` });
+      this.send({ kind: notes.every(note => note.state === 'done') ? 'work' : 'failed', title: `${notes.length} updates from your agents${still ? ` · ${still} still running` : ''}`, body: notes.map(note => `${WORD[note.state]}: ${note.title} (${note.agent})`).join(' · '), target: { type: 'tasks', id: '' }, agentId: notes[0].agentId, source: `report:group:${notes.map(note => `${note.teamId || note.taskId}:${note.state}`).join(',')}`, quiet });
     }
     this.endBatches();
   }
@@ -168,7 +180,7 @@ export class Reports {
     if (!managerId) return;
     const runId = managerId === 'main' ? this.store.list('run').find(run => run.role === 'coordinator' && run.main && !run.roomAgent)?.id : this.store.get('specialist', managerId)?.runId;
     if (!runId || !this.store.get('run', runId)) return;
-    const head = data.state === 'batch' ? `${data.title}: ${data.line}` : `${WORD[data.state]}: ${data.title} (${data.agent}). ${data.line}${data.running ? ` ${data.running} still running.` : ''}`;
+    const head = ['batch', 'summary'].includes(data.state) ? `${data.title}: ${data.line}${data.running ? ` ${data.running} still running.` : ''}` : `${WORD[data.state]}: ${data.title} (${data.agent}). ${data.line}${data.running ? ` ${data.running} still running.` : ''}`;
     this.store.event(runId, 'task-report', { ...data, text: head }, true);
   }
 
