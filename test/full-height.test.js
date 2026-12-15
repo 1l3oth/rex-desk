@@ -24,6 +24,6 @@ test('an installed iPhone app fills the whole screen height when its viewport mi
 test('the phone shell, Settings and the image viewer use that height, and the chat head has a status bar background', () => {
   const glass = readFileSync(new URL('../public/glass.css', import.meta.url), 'utf8'), head = readFileSync(new URL('../ui/src/components/chat/head.css', import.meta.url), 'utf8');
   for (const part of ['html.app-h .chat-shell', 'html.app-h[data-size] .chat-shell', 'html.app-h .settings-pop', 'html.app-h .iv']) assert.ok(glass.includes(part), part);
-  assert.match(head, /@media \(max-width:760px\)\{[\s\S]*\.stage-main\.float::before\{[^}]*height:var\(--sat,0px\);[^}]*background:var\(--bg\)\}/);
+  assert.match(head, /@media \(max-width:760px\)\{[\s\S]*\.stage-main\.float::before\{[^}]*height:var\(--sat,0px\);[^}]*background:var\(--canvas,var\(--bg\)\)\}/);
   assert.match(readFileSync(new URL('../ui/src/main.tsx', import.meta.url), 'utf8'), /wireFullHeight\(\);/);
 });

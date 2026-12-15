@@ -86,7 +86,7 @@ button.ch-name:hover{text-decoration:underline;text-underline-offset:3px;text-de
   .ch-trail{left:0;transform:none;--ch-x:0}
   .ch-menu{width:236px}
   .ch-item{height:44px;padding:0 12px;font-size:14px}
-  .stage-main.float::before{content:"";position:absolute;top:0;left:0;right:0;z-index:8;height:var(--sat,0px);pointer-events:none;background:var(--bg)}
+  .stage-main.float::before{content:"";position:absolute;top:0;left:0;right:0;z-index:6;height:var(--sat,0px);pointer-events:none;background:var(--canvas,var(--bg))}
 }
 @media (prefers-reduced-motion:reduce){
   .stage-main.float>.float-top{transition:none}
