@@ -48,6 +48,15 @@ export const DEFERRED_TOOLS = new Set([
   'desk_triage', 'desk_schedule',
 ]);
 
+// Tools a role can never use (main-only ones always refuse a worker or a project agent; only a worker has a branch to
+// name; only an external conversation disconnects) are not loaded up front for it: desk_run still reaches them.
+const MAIN_ONLY = ['desk_connect', 'desk_dispatch', 'desk_sync', 'desk_create_specialist', 'desk_rooms_all', 'desk_room_create', 'desk_room_say', 'desk_agent_say'];
+export const ROLE_DEFERRED = {
+  worker: new Set([...MAIN_ONLY, 'desk_disconnect']),
+  specialist: new Set([...MAIN_ONLY, 'desk_disconnect', 'desk_branch']),
+  coordinator: new Set(['desk_disconnect', 'desk_branch']),
+};
+
 const MANUAL_STEP = /\b(sign[ -]?in|log[ -]?in|log on|open (the |a )?(browser|page|site|url|link)|click|press|run (this|the|a) (command|script)|by hand|manually|copy (and|&) paste|paste (it|the))\b/i;
 export function createMcp(desk, scope) {
   const server = new McpServer({ name: 'rex-desk', version: '0.1.0' });
@@ -60,7 +69,7 @@ export function createMcp(desk, scope) {
   const deferred = new Map();
   const keepAlive = extra => { const token = extra?._meta?.progressToken; let ticks = 0; return token === undefined ? null : setInterval(() => void extra.sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress: ++ticks, message: 'Waiting for the human in Rex Desk' } }).catch(() => {}), desk.keepAliveMs || 25000); };
   const tool = (name, description, schema, handler, readOnly = false) => {
-    if (DEFERRED_TOOLS.has(name)) {
+    if (DEFERRED_TOOLS.has(name) || ROLE_DEFERRED[scope?.role]?.has(name)) {
       let json = { type: 'object' };
       try { json = zodToJsonSchema(z.object(schema || {}), { $refStrategy: 'none' }); } catch { /* keep the plain shape */ }
       deferred.set(name, { name, description, schema: schema || {}, handler, readOnly, json });

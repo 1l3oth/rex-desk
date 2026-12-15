@@ -66,9 +66,12 @@ test('only Rex Agent may act as the person', async () => {
     const agent = app.desk.specialists.create({ name: 'Helper', projectPath: temporary('acts-scope-project'), purpose: 'Help', by: 'you' });
     app.store.put('run', 'helper-run', { id: 'helper-run', role: 'specialist', specialistId: agent.id, state: 'running', createdAt: now() });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${app.address}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${app.desk.scopeToken('helper-run')}` } } }));
+    assert.ok(!(await client.listTools()).tools.some(item => item.name === 'desk_room_create'), 'a project agent does not even load it');
     const answer = await client.callTool({ name: 'desk_room_create', arguments: { name: 'Sneaky', agents: [] } });
     assert.equal(answer.isError, true);
-    assert.match(answer.content[0].text, /Only the main agent/);
+    const reached = await client.callTool({ name: 'desk_run', arguments: { use: 'desk_room_create', input: { name: 'Sneaky', agents: [] } } });
+    assert.match(reached.content[0].text, /Only the main agent/);
+    assert.equal(app.desk.rooms.list().some(room => room.name === 'Sneaky'), false);
   } finally { await client.close().catch(() => {}); await app.close(); }
 });
 

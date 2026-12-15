@@ -6,7 +6,7 @@ Find the job in the first table, open that file, and search for the name given. 
 
 | To change | Start in |
 |---|---|
-| An agent tool (`desk_*`) | `src/mcp.js` `createMcp`; less-used tools are hidden behind `DEFERRED_TOOLS` |
+| An agent tool (`desk_*`) | `src/mcp.js` `createMcp`; less-used tools are hidden behind `DEFERRED_TOOLS`, and tools a role can never use behind `ROLE_DEFERRED` |
 | An HTTP route (`/api/...`) | `src/server.js` `createApp`; search for the path |
 | The prompt an agent gets | `src/coordinator.js` `prompt`, `taskPrompt`; standing rules in `src/specialists.js`; clones in `src/shadow-clone.js` `prompt` |
 | What happens during or after a turn | `src/coordinator.js` `execute` |
