@@ -71,8 +71,8 @@ test('a person\'s own Orbit connection wins over the account path', async () => 
   assert.equal(used, false);
 });
 
-test('signed out of Rex Desk, the flag off, or Orbit refusing: the agent gets the guide steps, nothing is filed', async () => {
-  for (const world of [{ account: 401 }, { account: 403 }, { orbit: 401 }, { orbit: 403 }]) {
+test('signed out of Rex Desk, the flag off, Orbit refusing or its intake not open yet: the agent gets the guide steps, nothing is filed', async () => {
+  for (const world of [{ account: 401 }, { account: 403 }, { orbit: 401 }, { orbit: 403 }, { orbit: 404 }]) {
     const { reporter, calls } = fakeWorld(world);
     const result = await reporter.report(bug);
     assert.equal(result.filed, false, JSON.stringify(world));

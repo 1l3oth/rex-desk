@@ -126,7 +126,8 @@ async function sendAsAccount(sender, { input, kind, title, fullTitle, files }) {
       tellThePerson: `One line: "${fullTitle}" went to the Rex Desk team. Do not close it yourself.` };
   } catch (error) {
     if (error.status === 401 && !error.orbit) return guide('The Rex Desk account sign-in ended, so the report could not go out.');
-    if (error.status === 401 || error.status === 403) return guide('Bug reports to the Rex Desk team are not open for this account right now.');
+    // 404: Orbit has not opened its report intake yet (or took it down), so the report is kept, not lost in an error.
+    if (error.status === 401 || error.status === 403 || (error.status === 404 && error.orbit)) return guide('Bug reports to the Rex Desk team are not open for this account right now.');
     if (error.status === 429) throw new Error('That is the most reports for today. Keep this one and send it again tomorrow.');
     throw error;
   }
