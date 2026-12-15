@@ -15,9 +15,17 @@ test('inline styles, links and the bullet character work; code is left alone', (
   const html = markdown('**bold** and *italic* and ~~gone~~ and `a *b* c` see [docs](https://example.com/x) or https://example.com/y.\n• dot bullet');
   assert.match(html, /<strong>bold<\/strong>/); assert.match(html, /<em>italic<\/em>/); assert.match(html, /<del>gone<\/del>/);
   assert.match(html, /<code>a \*b\* c<\/code>/, 'markdown inside code is not applied');
-  assert.match(html, /<a href="https:\/\/example.com\/x" target="_blank" rel="noopener noreferrer">docs<\/a>/);
-  assert.match(html, /<a href="https:\/\/example.com\/y"[^>]*>https:\/\/example.com\/y<\/a>\./);
+  assert.match(html, /<a href="https:\/\/example.com\/x"[^>]*>docs<\/a>/, 'custom link text is kept');
+  assert.match(html, /<a href="https:\/\/example.com\/y"[^>]*title="https:\/\/example.com\/y"[^>]*>example\.com\/y<\/a>\./, 'a bare link shows a short label and keeps the full address');
   assert.match(html, /<ul><li>dot bullet<\/li><\/ul>/);
+});
+
+test('long links in a table and in text show a short label and keep the full address on hover', () => {
+  const html = markdown('| Task | Link |\n|---|---|\n| build | https://github.com/madrascheck-dev/flow-was/pull/4362 |\n\nissue https://github.com/o/r/issues/123 and https://example.com/a/b/really-long-file-name-here.txt');
+  assert.match(html, /<a href="https:\/\/github\.com\/madrascheck-dev\/flow-was\/pull\/4362"[^>]*title="https:\/\/github\.com\/madrascheck-dev\/flow-was\/pull\/4362"[^>]*>PR #4362<\/a>/, 'a GitHub pull request link shows as PR #4362');
+  assert.ok(!/>https:\/\/github\.com\/madrascheck-dev\/flow-was\/pull\/4362</.test(html), 'the full URL is never the visible label');
+  assert.match(html, /title="https:\/\/github\.com\/o\/r\/issues\/123"[^>]*>#123<\/a>/, 'an issue link shows as #123');
+  assert.match(html, />example\.com\/…\/[^<]+<\/a>/, 'another link shows the site and a short path');
 });
 
 test('HTML in a message never becomes markup, and only web links are linked', () => {

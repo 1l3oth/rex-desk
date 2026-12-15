@@ -257,12 +257,13 @@ body.live-replying #feed-inner .bubble.typing{display:none}
 .md hr{border:0;border-top:1px solid var(--line);margin:10px 0}
 .md del{opacity:.7}.md em{font-style:italic}
 .md .md-table{overflow-x:auto;margin:6px 0 10px;border:1px solid var(--line);border-radius:10px}
-.md table{border-collapse:collapse;width:100%;font-size:13.5px}
-.md th,.md td{padding:6px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
-.md th{background:var(--raised);font-weight:600;white-space:nowrap}.md tr:last-child td{border-bottom:0}
+/* Columns size to their content and the table scrolls sideways when it is wider than the chat, instead of squeezing one column so a long link wraps over many lines. A single long token (file path, code) wraps inside a capped width. */
+.md table{border-collapse:collapse;width:max-content;font-size:13.5px}
+.md th,.md td{padding:6px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere;max-width:46ch}
+.md th{background:var(--raised);font-weight:600;white-space:nowrap;max-width:none}.md tr:last-child td{border-bottom:0}
 .md .a-center{text-align:center}.md .a-right{text-align:right}
 .md pre.md-code{margin:6px 0 10px}
-.md td:first-child{white-space:nowrap;font-weight:500}
+.md td:first-child{font-weight:500}
 
 /* ---- agent replies without a border, like a document; terminal blocks ---- */
 .feed-inner{max-width:780px}
@@ -800,7 +801,7 @@ body.ptt::after{content:"Listening… let go of Space to stop";position:fixed;le
   .composer .foot{flex-wrap:wrap;row-gap:4px}
   .composer .foot select,.composer .foot .pick{max-width:46vw;min-width:0;overflow:hidden;text-overflow:ellipsis}
   .feed-inner,.bubble,.md{min-width:0;max-width:100%;overflow-wrap:anywhere}
-  .md pre,.md table{max-width:100%;overflow-x:auto}
+  .md pre{max-width:100%;overflow-x:auto}
   .stage-head{min-width:0}.stage-head>*{min-width:0}
 }
 @media (max-width:760px){.composer .foot{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.composer .foot::-webkit-scrollbar{display:none}.composer .foot .spacer{display:none}.composer .foot>*{flex:none}}

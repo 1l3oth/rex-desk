@@ -5,6 +5,32 @@ type ListItem = { indent: number; ordered: boolean; html: string };
 // Markdown for chat messages. The text is escaped first, so nothing in a message can become markup; only what is built here is.
 const LINK = 'target="_blank" rel="noopener noreferrer"';
 const CODE = '\u0000';
+
+// A full URL shown in a chat (a bare link, or a link whose text is the URL itself) becomes a short label, so a column of GitHub
+// pull-request links no longer wraps over many lines and no column collapses. The whole address stays in href and title (hover, copy).
+function shortLink(url: string): string {
+  let parsed: URL;
+  try { parsed = new URL(url.replace(/&amp;/g, '&')); } catch { return url; }
+  const host = parsed.hostname.replace(/^www\./, '');
+  const seg = parsed.pathname.split('/').filter(Boolean);
+  if (host === 'github.com') {
+    if (seg[2] === 'pull' && seg[3]) return `PR #${seg[3]}`;
+    if (seg[2] === 'issues' && seg[3]) return `#${seg[3]}`;
+    if (seg[2] === 'commit' && seg[3]) return `${seg[0]}/${seg[1]}@${seg[3].slice(0, 7)}`;
+    if (seg.length <= 2) return seg.join('/') || host;
+  }
+  if (!seg.length) return host;
+  const last = seg[seg.length - 1];
+  const tail = last.length > 22 ? `${last.slice(0, 21)}…` : last;
+  return seg.length > 1 ? `${host}/…/${tail}` : `${host}/${tail}`;
+}
+
+// A chat link: custom text is kept as the author wrote it; a URL shown as itself becomes a short label. Either way the full address is on hover.
+function linkHtml(url: string, label?: string): string {
+  // url and label are already HTML-escaped by inline(); shortLink keeps them escaped, so no second escape here.
+  const text = label && label !== url ? label : shortLink(url);
+  return `<a href="${url}" ${LINK}${text === url ? '' : ` title="${url}"`}>${text}</a>`;
+}
 const FILE_PATH = /^(?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|\/)?(?:[\w@.()+-]+[\\/])*[\w@()+-][\w@.()+-]*\.[A-Za-z][A-Za-z0-9]{0,7}(?::\d+(?:-\d+|:\d+)?|#L\d+(?:-L?\d+)?)?$/;
 const isFile = (code: string) => FILE_PATH.test(code) && !/^\d+(\.\d+)+$/.test(code) && !/^[\w-]+\.(com|org|net|io|dev|ai|app|kr)$/i.test(code);
 
@@ -16,8 +42,8 @@ function inline(text: string, mentions: string[] = [], tasks: Tasks = {}) {
   // A shared page opens full screen; the arrow beside it saves the page itself, so it can be kept or sent on.
   html = html.replace(/\[([^\]\n]+)\]\((\/artifacts\/[^\s)"'<>]+\.html?)\)/gi, (_, label, src) => `<button type="button" class="md-page" data-page-open="${src}"><span class="md-page-icon" aria-hidden="true"></span>${label}</button><a class="md-page-dl" href="${src}?download=1" download title="${esc(t('Download'))}" aria-label="${esc(t('Download'))}"></a>`);
   html = html.replace(/\[([^\]\n]+)\]\((\/(?:artifacts|api\/uploads)\/[^\s)"'<>]+)\)/g, `<a href="$2" ${LINK}>$1</a>`);
-  html = html.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, `<a href="$2" ${LINK}>$1</a>`);
-  html = html.replace(/(^|[\s(])(https?:\/\/[^\s<)]*[^\s<).,;:!?])/g, `$1<a href="$2" ${LINK}>$2</a>`);
+  html = html.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, (_, label, url) => linkHtml(url, label));
+  html = html.replace(/(^|[\s(])(https?:\/\/[^\s<)]*[^\s<).,;:!?])/g, (_, before, url) => `${before}${linkHtml(url)}`);
   html = html.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
   html = html.replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?!\*)/g, '$1<em>$2</em>').replace(/(^|[^_\w])_([^_\s][^_\n]*?)_(?![_\w])/g, '$1<em>$2</em>');
   html = html.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
