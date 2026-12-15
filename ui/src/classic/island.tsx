@@ -59,8 +59,8 @@ function progActivityText(entry) {
 
 // The chat's own message box in the island (L660): words, pasted or dropped pictures and files answer the agent.
 function IslandReply({ item }) {
-  const sent = () => { state.change = ''; state.open = false; state.hover = false; state.done = Date.now(); state.sig = ''; syncIsland(); setTimeout(() => { state.done = 0; state.sig = ''; syncIsland(); }, 1200); };
-  const onSend = async (text, files) => { if (!text.trim() && !files.length) return false; const ok = await answerWithFeedback(item, text, files); if (ok) setTimeout(sent); return ok; };
+  const sent = () => { state.change = ''; state.open = false; state.hover = false; state.done = Date.now(); state.declined = false; state.sig = ''; syncIsland(); setTimeout(() => { state.done = 0; state.sig = ''; syncIsland(); }, 1200); };
+  const onSend = async (text, files) => { if (!text.trim() && !files.length) return false; const ok = await answerWithFeedback(item, text, files, {}, { shown: saysSent() }); if (ok) setTimeout(sent); return ok; };
   const say = kindOf(item) === 'approval' ? t('Not this way? Tell the agent what you want…') : kindOf(item) === 'review' ? t`What to change` : t('Write your answer…');
   // The box grows as pictures arrive and lines are typed: the island grows with it.
   const box = useRef(null);
@@ -121,7 +121,7 @@ function progCard(ctx, prog) {
 }
 
 function html(ctx, list, prog) {
-  if (state.done) return <div className="isl-done" role="status">{CHECK}<span>{t`Sent`}</span></div>;
+  if (state.done) return <div className="isl-done" role="status">{CHECK}<span>{state.declined ? t('Declined') : t`Sent`}</span></div>;
   if (!list.length) {
     if (prog.length) { state.shownId = ''; return state.open ? progCard(ctx, prog) : progPill(ctx, prog); }
     return <div className="isl-pill only-voice">{speaker(ctx)}<span className="isl-label">{t`Reading replies aloud`}</span></div>;
@@ -134,6 +134,9 @@ function html(ctx, list, prog) {
   return <div className="isl-body"><div className="isl-head">{face(asker)}{asker.agent ? <button type="button" className="isl-name head-name" onClick={() => openProfile(asker.agent.id)} title={t`Open ${asker.name}'s profile`}>{asker.name}</button> : <b className="isl-name">{asker.name}</b>}{step}{speaker(ctx)}</div><p className="isl-q">{plain(item.title)}</p>{shots(ctx, item)}{actions(ctx, item)}</div>;
 }
 
+// The island shows Sent after an answer, except as the thin strip at the top of a phone browser (no notch, no window bar):
+// there the toast says it instead, so the answer is confirmed once either way.
+const saysSent = () => { const root = document.documentElement.classList; return !matchMedia('(max-width: 760px)').matches || !root.contains('isl-slim') || root.contains('has-win-bar'); };
 const CUTOUT = { width: '126px', height: '37px' };
 const growsFromCamera = () => document.documentElement.classList.contains('isl-island-phone') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 function stayed() { clearTimeout(leaving); leaving = 0; island.classList.remove('leaving'); }
@@ -308,7 +311,8 @@ export function wireIsland(ctx) {
   island.addEventListener('submit', event => {
     const form = event.target.closest('[data-island-form]'); if (!form) return;
     if (form.hasAttribute('data-island-change') && !form.querySelector('textarea')?.value.trim()) { event.preventDefault(); event.stopImmediatePropagation(); form.querySelector('textarea')?.focus(); return; }
-    setTimeout(() => { delete state.drafts[state.change]; state.change = ''; state.open = false; state.hover = false; state.done = Date.now(); state.sig = ''; syncIsland(); });
+    const declined = event.submitter?.value === 'decline';
+    setTimeout(() => { delete state.drafts[state.change]; state.change = ''; state.open = false; state.hover = false; state.done = Date.now(); state.declined = declined; state.sig = ''; syncIsland(); });
     setTimeout(() => { state.done = 0; state.sig = ''; syncIsland(); }, 1200);
   });
   // The classic chat.js answer handler, for the island's own forms only (React cards answer their own).
@@ -317,7 +321,7 @@ export function wireIsland(ctx) {
     const decision = event.submitter?.value || 'accept', content = {};
     for (const field of form.querySelectorAll('[data-type]')) { const value = field.value; if (value !== '') content[field.name] = value; }
     document.activeElement?.blur?.();
-    try { await ctx.api(`/interactions/${form.dataset.interaction}/answer`, { method: 'POST', data: { action: decision, content } }); ctx.toast(decision === 'accept' ? t('Sent to the agent.') : t('Declined.')); await ctx.refresh(); }
+    try { await ctx.api(`/interactions/${form.dataset.interaction}/answer`, { method: 'POST', data: { action: decision, content } }); if (!saysSent()) ctx.toast(decision === 'accept' ? t('Sent to the agent.') : t('Declined.')); await ctx.refresh(); }
     catch (error) { ctx.toast(error.message, true); }
   });
   document.addEventListener('keydown', event => {

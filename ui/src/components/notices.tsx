@@ -126,6 +126,10 @@ function readOther(item: Notice) {
     .catch(() => item.body);
   readOtherReply({ name: who(item), text, quiet: () => voiceOnScreen() || Boolean(live.micBusy?.()) });
 }
+// One home per notice. The island at the top is the home of live agent state: a question waiting for the person shows
+// there with its answer buttons, so it never pops up a second time as a card. Replies, stops and group chat messages
+// are one-off news with no live home: they pop up.
+const inIsland = (item: Notice, data: Snap) => item.kind === 'ask' && item.target.type === 'inbox' && (data.interactions || []).some(ask => ask.id === item.target.id && ask.state === 'pending');
 let seen: Set<string> | null = null;
 function watch(data: Snap) {
   const recent = data.notices?.recent || [], prefs = data.notices?.prefs || {};
@@ -145,8 +149,10 @@ function watch(data: Snap) {
   // A detached chat window is a page of its own: only the main window pops up, once.
   if (embedded || voiceOnScreen()) return;
   if (!fresh.length || prefs.inapp === false) return;
-  useNotices.setState(state => ({ pops: [{ id: fresh[0].id, item: fresh[0], more: fresh.length - 1 }, ...state.pops.filter(pop => pop.id !== fresh[0].id)].slice(0, 3) }));
+  // A question still sounds its chime: the island shows it without a sound of its own.
   if (prefs.sound !== false) playTone(prefs.tone, fresh[0].kind, prefs.volume ?? 0.6);
+  const cards = fresh.filter(item => !inIsland(item, data));
+  if (cards.length) useNotices.setState(state => ({ pops: [{ id: cards[0].id, item: cards[0], more: cards.length - 1 }, ...state.pops.filter(pop => pop.id !== cards[0].id)].slice(0, 3) }));
 }
 
 export function NoticesHost() {
