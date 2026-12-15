@@ -61,4 +61,5 @@ export type Snapshot = {
   account?: { email?: string; role?: string };
   flags?: Record<string, boolean>;
   code?: string;
+  build?: string;
 };

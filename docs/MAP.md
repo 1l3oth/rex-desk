@@ -295,7 +295,8 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `public/pwa.js`: registers it
 - `ui/src/lib/webpush.ts`: turn on phone notifications
 - `public/install-guide.js`: install on a phone
-- `ui/src/lib/full-height.ts`: an installed iPhone app gets the full screen height (`--app-h`); its 100dvh misses the top inset
+- `ui/src/lib/full-height.ts`: an installed iPhone app gets the full screen height (`--app-h`); its 100dvh misses the top inset; `kb-open` while the on-screen keyboard is up (small bottom gap)
+- `ui/src/lib/stale-build.ts`: a phone page left open on an old desk build loads the new one, once per build
 - `public/presence.js`: is this window in front
 
 ### Voice
