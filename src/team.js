@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { latestLocalMain } from './store.js';
+import { readWorkNotes } from './work-notes.js';
 
 const now = () => new Date().toISOString();
 const open = new Set(['queued', 'working', 'needs-manager']);
@@ -44,10 +45,26 @@ export class Team {
     return {
       agents: this.store.list('specialist').filter(agent => agent.id !== 'main' && agent.kind !== 'main' && agent.id !== managerId).map(agent => {
         const run = agent.runId ? this.store.get('run', agent.runId) : null;
-        return { name: agent.name, for: clip(agent.purpose || agent.projectName || '', 160), busy: this.busy(run), ...(run && this.desk.doing?.(run.id) ? { doing: this.desk.doing(run.id) } : {}), openTasks: this.tasks(item => item.workerId === agent.id && open.has(item.state)).length };
+        return { name: agent.name, for: clip(agent.purpose || agent.projectName || '', 160), busy: this.busy(run), ...this.whereNow(agent, run), ...(run && this.desk.doing?.(run.id) ? { doing: this.desk.doing(run.id) } : {}), openTasks: this.tasks(item => item.workerId === agent.id && open.has(item.state)).length };
       }),
       tasks: [...mine.filter(item => open.has(item.state)), ...mine.filter(item => !open.has(item.state)).slice(-5)].map(item => this.view(item)),
     };
+  }
+
+  // Where an agent really is, so a manager need not ask (L488): its state as the chat list shows it (Needs you included),
+  // the step of the task in its hands, and the next step from its live notes on that task.
+  whereNow(agent, run) {
+    const out = {}, status = (() => { try { return this.desk.specialists.status(agent); } catch { return null; } })();
+    if (status?.label) out.state = status.label;
+    const taskId = run ? this.desk.stepTask?.(run.id) : '', task = taskId && this.store.get('task', taskId);
+    if (task) {
+      const steps = this.desk.memory.playbook(task.projectSlug || '', task.playbook).steps, step = this.desk.localTasks.taskStep(task, steps);
+      out.step = step.found ? `#${task.taskNumber} ${step.name}` : `#${task.taskNumber}`;
+    }
+    const notes = run?.workNotes && (!task || run.workNotes.taskId === task.id) ? readWorkNotes(run.workNotes) : '';
+    const next = notes.match(/## Next step\n([\s\S]*?)(?:\n## |$)/)?.[1].trim();
+    if (next) out.next = clip(next.replace(/\s+/g, ' '), 300);
+    return out;
   }
 
   async delegate(runId, { agent, task, title = '', deskTaskId = '', waitTurn = false }) {
@@ -185,6 +202,8 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
   async workerTurn(workerId, taskId, prompt) {
     const before = this.store.get('specialist', workerId)?.runId, run = before ? this.store.get('run', before) : null;
     if (run) this.store.put('run', run.id, { ...run, teamTurn: taskId });
+    // The run id is saved before the turn starts, so the watch sees the turn as live from its first moment.
+    const marked = run && this.store.get('team-task', taskId); if (marked && !marked.runId) this.store.put('team-task', taskId, { ...marked, runId: run.id });
     const started = await this.desk.specialistTurn(workerId, { prompt, quiet: true });
     const runId = started?.id || this.store.get('specialist', workerId)?.runId || '';
     const made = runId && runId !== run?.id ? this.store.get('run', runId) : null; if (made) this.store.put('run', runId, { ...made, teamTurn: taskId });
@@ -221,6 +240,13 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
     this.finish(task.id, 'done', this.untouched(task) ? `${last}\n\n(The task #${this.store.get('task', task.deskTaskId)?.taskNumber || ''} was not moved on; move it yourself if the work is finished.)` : last);
   }
   // Only a wait set during this task keeps it open: an older wait in the same chat belongs to other work.
+  // A turn on this task is still running: in the run saved on it, in a run marked as its turn (the id may not be saved yet), or in its agent's chat.
+  turnLive(task) {
+    const worker = this.store.get('specialist', task.workerId);
+    const runs = [task.runId, worker?.runId].filter(Boolean).map(id => this.store.get('run', id));
+    for (const run of this.store.list('run')) if (run.teamTurn === task.id) runs.push(run);
+    return runs.some(run => this.busy(run));
+  }
   ownWait(task) { return Boolean(task.runId) && (this.desk.waits?.open(task.runId) || []).some(item => String(item.createdAt) >= String(task.startedAt || task.createdAt)); }
   untouched(task) {
     if (!task.deskTaskId) return false;
@@ -235,12 +261,11 @@ This task came from ${manager}. Your last reply of this turn goes back to ${mana
     for (const task of this.tasks(item => !item.foreign && !item.remote && open.has(item.state))) {
       const fresh = this.store.get('team-task', task.id); if (!fresh || !open.has(fresh.state)) continue;
       if (fresh.state === 'queued') { if (fresh.waitTurn || age(fresh.createdAt) > NUDGE_AFTER) await this.startNext(fresh.workerId).catch(() => {}); continue; }
-      if (fresh.state !== 'working' || (fresh.runId && this.desk.live.has(fresh.runId))) continue;
+      if (fresh.state !== 'working' || this.turnLive(fresh)) continue;
       if (fresh.runId && this.store.get('run', fresh.runId)?.resumeAt) continue;
       if (this.ownWait(fresh)) continue;
       if (!fresh.nudgedAt) {
         if (age(fresh.startedAt || fresh.createdAt) < NUDGE_AFTER) continue;
-        const worker = this.store.get('specialist', fresh.workerId); if (this.busy(worker?.runId ? this.store.get('run', worker.runId) : null)) continue;
         this.store.put('team-task', fresh.id, { ...fresh, ownTurn: true, nudgedAt: new Date(at).toISOString(), startedAt: new Date(at).toISOString() });
         const prompt = `You still have task ${short(fresh.id)} from ${this.managerName(fresh)} open: ${fresh.title}. Carry on with it now. Your last reply of this turn goes back as the result; if you are stuck, end with a line that starts with "NEED:" and your question.`;
         try { const runId = await this.workerTurn(fresh.workerId, fresh.id, prompt); if (runId) this.store.put('team-task', fresh.id, { ...this.store.get('team-task', fresh.id), runId }); }

@@ -236,3 +236,30 @@ test('while an agent works, desk_team and its status say what it does now: think
     assert.deepEqual([seen().busy, seen().doing], [false, undefined], 'free once the turn ends');
   } finally { release?.(); await desk.shutdown?.(); store.close(); }
 });
+
+test('a turn still running is never nudged or flagged stalled, even before its run id is saved; the team view shows each agent\'s true state, step and next step (L488)', async () => {
+  const { store, desk } = setup(() => 'Noted.');
+  try {
+    const manager = desk.specialists.create({ name: 'Manager', purpose: 'Routes work' }), qa = desk.specialists.create({ name: 'QA', purpose: 'Tests' });
+    const managerRun = await desk.specialistTurn(manager.id, { prompt: 'hi', quiet: true });
+    await waitFor(() => idle(store, desk), 'the manager turn');
+    const old = new Date(Date.now() - 40 * 60000).toISOString(), nudged = new Date(Date.now() - 20 * 60000).toISOString();
+    // QA's turn on the task runs in a run the team task does not know yet (no runId saved), marked as that task's turn.
+    store.put('run', 'qa-live', { id: 'qa-live', role: 'specialist', specialistId: qa.id, state: 'running', teamTurn: 'long-task', createdAt: old });
+    store.put('team-task', 'long-task', { id: 'long-task', managerId: manager.id, managerRunId: managerRun.id, workerId: qa.id, workerName: 'QA', title: 'Run the phone tests', text: 'x', state: 'working', createdAt: old, startedAt: old, nudgedAt: nudged });
+    await desk.team.check();
+    assert.equal(store.get('team-task', 'long-task').state, 'working', 'a live turn is not stalled');
+
+    const task = await desk.localTasks.create({ title: 'Phone tests', project: '' });
+    const steps = desk.memory.playbook('', task.playbook).steps;
+    desk.localTasks.moveStep(task.id, steps[1].id, { steps });
+    store.put('team-task', 'long-task', { ...store.get('team-task', 'long-task'), deskTaskId: task.id, runId: 'qa-live' });
+    store.put('specialist', qa.id, { ...store.get('specialist', qa.id), runId: 'qa-live' });
+    desk.saveWorkNotes('qa-live', { goal: 'Phone tests', next: 'Run the iPhone shard', taskId: task.id });
+    desk.beginAsk('qa-live', { kind: 'question', title: 'Which phone?', method: 'desk' }, { parked: true });
+    const row = desk.team.overview(managerRun.id).agents.find(agent => agent.name === 'QA');
+    assert.equal(row.state, 'Needs you', 'the true state, as the chat list shows it');
+    assert.equal(row.step, `#${task.taskNumber} ${steps[1].name}`);
+    assert.equal(row.next, 'Run the iPhone shard');
+  } finally { await desk.shutdown?.(); store.close(); }
+});
