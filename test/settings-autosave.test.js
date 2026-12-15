@@ -54,6 +54,29 @@ test('Settings stays open while typing and closes on Escape', async () => {
   } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
+test('a second click on the close button, or Escape twice, closes Settings once and stays on the page before it', async () => {
+  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-st-'));
+  const app = await createApp({ dataDirectory: dir, port: 0, requireAccount: false });
+  const browser = await chromium.launch();
+  try {
+    const page = await (await browser.newContext({ bypassCSP: true, viewport: { width: 1440, height: 900 } })).newPage();
+    await page.goto(`http://127.0.0.1:${app.server.address().port}/`); await page.locator('.pf-trigger').waitFor({ timeout: 60000 });
+    const visit = async hash => { await page.evaluate(next => { location.hash = next; }, hash); await page.waitForFunction(next => location.hash === next, hash); };
+    for (const twice of [
+      () => { const x = document.querySelector('.settings-pop .st-x'); x.click(); x.click(); },
+      () => { for (let i = 0; i < 2; i++) document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); },
+    ]) {
+      await visit('#/tasks'); await visit('#/worktrees'); await visit('#/settings');
+      await page.locator('.settings-pop .st-x').waitFor(); await page.evaluate(twice);
+      await page.locator('.settings-pop').waitFor({ state: 'detached' }); await page.waitForTimeout(500);
+      assert.equal(await page.evaluate(() => location.hash), '#/worktrees', 'one page back, not two');
+    }
+    // Closed this way it opens and closes again as usual.
+    await visit('#/settings'); await page.locator('.settings-pop .st-x').click(); await page.locator('.settings-pop').waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => location.hash), '#/worktrees');
+  } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
+});
+
 test('removing a test sign-in or a connection is saved', async () => {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-st-'));
   const app = await createApp({ dataDirectory: dir, port: 0, requireAccount: false });
@@ -260,6 +283,11 @@ test('a Voice and control switch change keeps the allowed actions and survives a
   } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
 });
 
+// Settings closes by going back one page, which lands a moment after the click: opened again before that, it is closed by the late step back.
+async function closeSettings(page) {
+  await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
+  await page.locator('.settings-pop').waitFor({ state: 'detached' });
+}
 async function openVoice(page) {
   await page.evaluate(() => { location.hash = '#/settings'; });
   await page.locator('.settings-pop').waitFor({ timeout: 30000 });
@@ -305,7 +333,7 @@ test('a slow voice engine load cannot overwrite a newer voice save in the cache'
     await page.goto(`${base}/`); await page.locator('.pf-trigger').waitFor({ timeout: 60000 });
     await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
     await openVoice(page); await page.waitForTimeout(1500);
-    await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
+    await closeSettings(page);
     let release = () => {}, held = false, answered = null;
     const gate = new Promise(done => { release = done; });
     const oldAnswer = new Promise(done => { answered = done; });
@@ -323,7 +351,7 @@ test('a slow voice engine load cannot overwrite a newer voice save in the cache'
     await page.evaluate(() => new Promise(done => setTimeout(done, 300)));
     assert.equal(await cachedEngine(), 'fish', 'the cache keeps the newer save');
     assert.equal(await page.locator('.settings-pop [data-st-tts="engine"]').inputValue(), 'fish', 'the screen keeps the newer save');
-    await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
+    await closeSettings(page);
     await page.unroute('**/api/speak/engine');
     await page.route('**/api/speak/engine', route => route.abort());
     await openVoice(page);
@@ -349,14 +377,14 @@ test('a slow voice engine load from a closed Settings window cannot overwrite a 
     await openVoice(page);
     for (let i = 0; i < 100 && !held; i++) await page.waitForTimeout(50);
     assert.ok(held, 'test setup: the first window holds an old answer');
-    await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
+    await closeSettings(page);
     await openVoice(page); await page.waitForTimeout(1000);
     await pickEngine(page, 'fish');
     const cachedEngine = () => page.evaluate(() => JSON.parse(localStorage.getItem('rex-desk-speak-cache') || '{}').tts?.engine);
     for (let i = 0; i < 50 && await cachedEngine() !== 'fish'; i++) await page.waitForTimeout(100);
     release(); await page.waitForTimeout(1000);
     assert.equal(await cachedEngine(), 'fish', 'the cache keeps the save from the reopened window');
-    await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
+    await closeSettings(page);
     await page.unroute('**/api/speak/engine');
     await page.route('**/api/speak/engine', route => route.abort());
     await openVoice(page);
@@ -381,14 +409,14 @@ test('a late voice list answer from a closed Settings window cannot bring back t
     });
     await openVoice(page); await page.waitForTimeout(1000);
     assert.ok(held, 'test setup: the first window holds its voice list');
-    await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
+    await closeSettings(page);
     await openVoice(page); await page.waitForTimeout(1000);
     await pickEngine(page, 'fish');
     const cachedEngine = () => page.evaluate(() => JSON.parse(localStorage.getItem('rex-desk-speak-cache') || '{}').tts?.engine);
     for (let i = 0; i < 50 && await cachedEngine() !== 'fish'; i++) await page.waitForTimeout(100);
     release(); await page.waitForTimeout(1000);
     assert.equal(await cachedEngine(), 'fish', 'the late list answer leaves the saved engine in the cache');
-    await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
+    await closeSettings(page);
     await page.route('**/api/speak/engine', route => route.abort());
     await openVoice(page);
     assert.equal(await page.locator('.settings-pop [data-st-tts="engine"]').inputValue(), 'fish', 'the tab shows the saved engine');
@@ -411,7 +439,7 @@ test('a voice save still out when Settings is reopened wins over the reopened wi
     await pickEngine(page, 'fish');
     for (let i = 0; i < 100 && !held; i++) await page.waitForTimeout(50);
     assert.ok(held, 'test setup: the voice save is out');
-    await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
+    await closeSettings(page);
     await openVoice(page); await page.waitForTimeout(1500);
     release();
     const cachedEngine = () => page.evaluate(() => JSON.parse(localStorage.getItem('rex-desk-speak-cache') || '{}').tts?.engine);
@@ -432,7 +460,7 @@ test('voice lists cached by an earlier build are kept after an engine refresh', 
     await page.goto(`${base}/`); await page.locator('.pf-trigger').waitFor({ timeout: 60000 });
     await page.addStyleTag({ content: ':has(>.tour-card){display:none!important}' });
     await openVoice(page); await page.waitForTimeout(1500);
-    await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
+    await closeSettings(page);
     await page.evaluate(() => {
       const engine = JSON.parse(localStorage.getItem('rex-desk-speak-cache'));
       localStorage.setItem('rex-desk-speak-cache', JSON.stringify({ tts: engine.tts, neural: { en: [['old-build-voice', 'Old build voice']], ko: [], km: [] } }));
@@ -442,7 +470,7 @@ test('voice lists cached by an earlier build are kept after an engine refresh', 
     await page.reload(); await page.locator('.pf-trigger').waitFor({ timeout: 60000 });
     await page.route('**/api/speak/voices', route => route.abort());
     await openVoice(page); await page.waitForTimeout(1500);
-    await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
+    await closeSettings(page);
     await openVoice(page);
     assert.equal(await page.locator('.settings-pop [data-st-voice="en"] option[value="old-build-voice"]').count(), 1, 'the old cached voice list still shows');
   } finally { await browser.close(); await app.close?.(); try { rmSync(dir, { recursive: true, force: true }); } catch {} }
@@ -521,7 +549,7 @@ test('a voice engine load started during a save cannot bring the old engine back
     await pickEngine(page, 'fish');
     for (let i = 0; i < 100 && !saveHeld; i++) await page.waitForTimeout(50);
     assert.ok(saveHeld, 'test setup: the save is on its way');
-    await page.evaluate(() => document.querySelector('.settings-pop [data-st-close]').click());
+    await closeSettings(page);
     await openVoice(page);
     for (let i = 0; i < 100 && !loadHeld; i++) await page.waitForTimeout(50);
     assert.ok(loadHeld, 'test setup: a load started during the save holds the old engine');

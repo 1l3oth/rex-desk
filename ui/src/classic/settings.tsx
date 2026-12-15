@@ -9,7 +9,12 @@ export function ClassicSettings({ tab }: { tab?: string }) {
   const go = useNavigate();
   const leaving = useRef(0);
   // Opening a page closes Settings first: a history.back() then would land after the new page and undo it.
-  const close = () => { leaving.current = window.setTimeout(() => { if (history.length > 1) history.back(); else void go({ to: '/chat' }); }, 0); };
-  const open = (type: string, id?: string) => { clearTimeout(leaving.current); setTimeout(() => nav.open?.(type, id), 0); };
+  // Going back lands a moment later, with Settings still on screen: a second click or Escape in between must not go back one page more.
+  const close = () => {
+    if (leaving.current || !location.hash.startsWith('#/settings')) return;
+    addEventListener('popstate', () => { leaving.current = 0; }, { once: true });
+    leaving.current = window.setTimeout(() => { if (history.length > 1) history.back(); else void go({ to: '/chat' }); }, 0);
+  };
+  const open = (type: string, id?: string) => { clearTimeout(leaving.current); leaving.current = 0; setTimeout(() => nav.open?.(type, id), 0); };
   return <><ChatPage /><SettingsDialog section={tab || 'general'} onClose={close} open={open} /></>;
 }
