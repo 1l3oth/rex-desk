@@ -37,7 +37,8 @@ export class Team {
     if (!task) throw new Error('No such task of yours. See them with desk_team.');
     return task;
   }
-  view(task) { return { id: short(task.id), agent: task.workerName, title: task.title, state: task.state, ...(task.question ? { question: task.question } : {}), ...(task.answer ? { result: clip(task.answer, 6000) } : {}), since: task.createdAt }; }
+  // An ended task's whole report already reached the manager's chat when it ended: the list keeps only its start.
+  view(task) { return { id: short(task.id), agent: task.workerName, title: task.title, state: task.state, ...(task.question ? { question: task.question } : {}), ...(task.answer ? { result: clip(task.answer, open.has(task.state) ? 6000 : 600) } : {}), since: task.createdAt }; }
 
   overview(runId) {
     const managerId = this.agentOf(runId); if (!managerId) throw new Error('Only an agent in a chat has a team.');
@@ -45,7 +46,8 @@ export class Team {
     return {
       agents: this.store.list('specialist').filter(agent => agent.id !== 'main' && agent.kind !== 'main' && agent.id !== managerId).map(agent => {
         const run = agent.runId ? this.store.get('run', agent.runId) : null;
-        return { name: agent.name, for: clip(agent.purpose || agent.projectName || '', 160), busy: this.busy(run), ...this.whereNow(agent, run), ...(run && this.desk.doing?.(run.id) ? { doing: this.desk.doing(run.id) } : {}), openTasks: this.tasks(item => item.workerId === agent.id && open.has(item.state)).length };
+        const openTasks = this.tasks(item => item.workerId === agent.id && open.has(item.state)).length;
+        return { name: agent.name, for: clip(agent.purpose || agent.projectName || '', 100), busy: this.busy(run), ...this.whereNow(agent, run), ...(run && this.desk.doing?.(run.id) ? { doing: this.desk.doing(run.id) } : {}), ...(openTasks ? { openTasks } : {}) };
       }),
       tasks: [...mine.filter(item => open.has(item.state)), ...mine.filter(item => !open.has(item.state)).slice(-5)].map(item => this.view(item)),
     };

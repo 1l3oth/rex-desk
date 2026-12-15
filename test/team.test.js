@@ -263,3 +263,21 @@ test('a turn still running is never nudged or flagged stalled, even before its r
     assert.equal(row.next, 'Run the iPhone shard');
   } finally { await desk.shutdown?.(); store.close(); }
 });
+
+test('desk_team stays short: no zero task counts, short purposes, and an ended task shows only the start of its report', async () => {
+  const report = `Built it. ${'Long detail. '.repeat(200)}`;
+  const { store, desk } = setup(prompt => /Task \w+ from Rex Agent/.test(prompt) ? report : 'Hello.');
+  try {
+    desk.specialists.create({ name: 'Dev', purpose: `Builds features ${'and more '.repeat(40)}` });
+    const rex = await desk.startMain({ prompt: 'hi' });
+    await waitFor(() => store.get('run', rex.id).state === 'finished', 'the first turn');
+    await desk.team.delegate(rex.id, { agent: 'Dev', task: 'Build the page.', title: 'Page' });
+    await waitFor(() => desk.team.tasks()[0].state === 'done', 'the task to finish');
+    const seen = desk.team.overview(rex.id);
+    assert.equal('openTasks' in seen.agents[0], false);
+    assert.ok(seen.agents[0].for.length <= 101);
+    assert.match(seen.tasks[0].result, /^Built it\./);
+    assert.ok(seen.tasks[0].result.length <= 601);
+    await waitFor(() => idle(store, desk), 'everything to settle');
+  } finally { await desk.shutdown?.(); store.close(); }
+});
