@@ -263,3 +263,16 @@ test('a copied agent whose record has no unsure list can still change its model'
   assert.match(updated.model, /sonnet/);
   assert.match(readFileSync(desk.specialists.cardFile(updated), 'utf8'), /Nothing open\./);
 });
+
+test('a lesson saved twice in other words reaches the prompt once, the newer wording kept', () => {
+  const { desk } = setup();
+  const agent = desk.specialists.create({ name: 'Shopkeeper', projectSlug: 'shop' });
+  desk.specialists.learn(agent.id, 'Page clones: do not put page plans or small choices in Needs you; decide yourself or ask the Manager.');
+  desk.specialists.learn(agent.id, 'Page clones: do not put page plans or small choices in Needs you; decide yourself or ask the Manager. Shared changes go as a note.');
+  desk.specialists.learn(agent.id, 'Use pnpm, never npm.');
+  const text = desk.specialists.lessonsText(agent.id);
+  assert.equal((text.match(/Page clones/g) || []).length, 1);
+  assert.match(text, /Shared changes go as a note/);
+  assert.match(text, /Use pnpm/);
+  assert.equal(desk.specialists.get(agent.id).lessons.length, 3, 'the saved lessons are untouched');
+});

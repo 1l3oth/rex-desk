@@ -8,6 +8,7 @@ import { mkdirSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:f
 import path from 'node:path';
 import { findProjectLogo } from './project-logo.js';
 import { fileURLToPath } from 'node:url';
+import { dropRepeats } from './notes-merge.js';
 export const SKILLS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills');
 const skillFile = name => path.join(SKILLS, name, 'SKILL.md');
 export const EXPLAIN_RENDER = `"${process.execPath}" "${path.join(SKILLS, 'rex-code-explainer', 'scripts', 'render.mjs')}"`;
@@ -263,7 +264,7 @@ export class Specialists {
   }
   lessonsText(agentId) {
     const agent = agentId && this.store.get('specialist', brainOf(this.store, agentId)), lessons = agent?.lessons || [];
-    return lessons.length ? `Lessons you learned from the person (follow them):\n${lessons.map(item => `- ${item.text}`).join('\n')}` : '';
+    return lessons.length ? `Lessons you learned from the person (follow them):\n${dropRepeats(lessons.map(item => `- ${item.text}`)).join('\n')}` : '';
   }
   homeDirectory(agent) { return this.memory.file('agents', 'home', agent.id); }
   cleanSources(value) {

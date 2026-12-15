@@ -5,7 +5,7 @@ import { memoryFolder } from './folders.js';
 import { createHash } from 'node:crypto';
 import { detectProject } from './project-detect.js';
 import { APP_GUIDE } from './app-guard.js';
-import { noteKey, parseNotes } from './notes-merge.js';
+import { dropRepeats, noteKey, parseNotes } from './notes-merge.js';
 
 const now = () => new Date().toISOString();
 const NOTES_BEGIN = '<!-- notes:begin -->', NOTES_END = '<!-- notes:end -->';
@@ -15,6 +15,7 @@ const DOCS = ['CLAUDE.md', 'AGENTS.md', 'CLAUDE.local.md', 'README.md', 'README'
 const MANIFESTS = ['package.json', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'go.mod', 'Cargo.toml', 'pyproject.toml', 'requirements.txt', 'Gemfile', 'composer.json', 'pubspec.yaml'];
 const SECRET_LINE = /(api[_-]?key|secret|passw(or)?d|passphrase|token|authorization|bearer|private[_-]?key)\s*[:=]\s*\S+/gi;
 
+const WORKFLOW_CHARS = 6000;
 export const CHAT_STYLE = [
   '# How to write in chat',
   '',
@@ -298,7 +299,15 @@ export class Memory {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
     return name ? read(this.file('workflows', `${name}.md`), 6000).trim() : '';
   }
-  workflowText(slug) { const text = this.workflow(slug); return /^- /m.test(text) ? `How the person wants work done on ${slug} (learned from them; follow it, never ask again what it answers):\n${text.split('\n').filter(line => line.startsWith('- ')).join('\n')}` : ''; }
+  workflowText(slug) {
+    const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
+    const rules = dropRepeats((name ? read(this.file('workflows', `${name}.md`), 20000) : '').split('\n').filter(line => line.startsWith('- '))
+      .map(line => line.trimEnd().replace(/\s+\((\d{4}-\d{2}-\d{2})[^)]*\)$/, ' ($1)')));
+    // Newer rules replace older ones, so when they do not all fit, the oldest are left out.
+    const kept = []; let size = 0;
+    for (const rule of rules.reverse()) { if (size + rule.length > WORKFLOW_CHARS && kept.length) break; kept.unshift(rule); size += rule.length + 1; }
+    return kept.length ? `How the person wants work done on ${slug} (learned from them; follow it, never ask again what it answers):\n${kept.join('\n')}` : '';
+  }
   learnWorkflow(slug, text, { replaces = '', by = 'agent' } = {}) {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
     if (!name || !this.list().some(item => item.slug === name)) throw new Error(`No project "${slug}" in memory.`);

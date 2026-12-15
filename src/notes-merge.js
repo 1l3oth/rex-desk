@@ -61,3 +61,16 @@ export function mergeForgotten(left = {}, right = {}) {
   return out;
 }
 export const MERGED_FILES = name => name === 'user.md' || /^workflows\/[a-z0-9._-]+\.md$/.test(name);
+
+const SKIP = new Set('the and for with from that this when then than they them their into onto only also each every before after about what your you our are was were has have had not but its his her him any all one two can may must should will just own does did done goes get gets via per'.split(' '));
+const meaning = line => new Set((noteKey(line).match(/[a-z0-9]+/g) || []).filter(word => word.length > 2 && !SKIP.has(word)));
+
+// Agents save the same rule in their own words: of lines sharing most of their words, keep only the newest (last).
+export function dropRepeats(lines, { overlap = 0.7, least = 6 } = {}) {
+  const sets = lines.map(meaning);
+  return lines.filter((line, index) => sets[index].size < least || !sets.slice(index + 1).some(later => {
+    if (later.size < least) return false;
+    let shared = 0; for (const word of sets[index]) if (later.has(word)) shared++;
+    return shared / Math.min(sets[index].size, later.size) >= overlap;
+  }));
+}

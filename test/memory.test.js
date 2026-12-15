@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { Memory } from '../src/memory.js';
 import { temporary } from './helpers.js';
+import { dropRepeats } from '../src/notes-merge.js';
 
 function project(root, name, files) {
   const directory = path.join(root, name);
@@ -107,4 +108,30 @@ test('workflow rules learned from the person are kept per project, once, replace
   assert.ok(!memory.workflow('shop').includes('global/develop'));
   assert.match(memory.workflowText('shop'), /never ask again[\s\S]*global\/release/);
   assert.throws(() => memory.learnWorkflow('missing', 'x y z'), /No project/);
+});
+
+test('the same rule saved by several agents reaches the prompt once, and the newest rules win when they do not all fit', () => {
+  const root = temporary('flow'), memory = new Memory(temporary('home'));
+  project(root, 'shop', { 'package.json': '{"name":"shop"}' });
+  memory.scan({ roots: [root] });
+  memory.learnWorkflow('shop', 'Before heavy work on this PC (builds, test browsers, renders), ask in Big Room whether anyone is running heavy work.', { by: 'Manager' });
+  memory.learnWorkflow('shop', 'Never push without the owner saying push.', { by: 'Manager' });
+  memory.learnWorkflow('shop', 'Before any heavy work on this PC (builds, test browsers, renders), post in Big Room and ask if anyone is running heavy work.', { by: 'Reviewer' });
+  const text = memory.workflowText('shop');
+  assert.equal((text.match(/Big Room/g) || []).length, 1, 'the repeat shows once');
+  assert.match(text, /post in Big Room/, 'the newest wording is kept');
+  assert.match(text, /Never push without the owner saying push\. \(\d{4}-\d{2}-\d{2}\)/, 'a different rule stays, with its date and no agent name');
+  assert.ok(!/Manager|Reviewer/.test(text));
+  for (let index = 0; index < 60; index++) memory.learnWorkflow('shop', `Rule number ${index} about the shop: ${'detail '.repeat(15)}`);
+  const full = memory.workflowText('shop');
+  assert.ok(full.length < 6400, `fits: ${full.length}`);
+  assert.match(full, /Rule number 59 /, 'the newest rule is there');
+  assert.ok(!/Rule number 0 /.test(full), 'the oldest is left out');
+});
+
+test('dropRepeats keeps different short rules and lines that only share a few words', () => {
+  const lines = ['- Use pnpm.', '- Use npm.', '- Run the tests before every commit on the dev branch.', '- Run the linter before every commit on the dev branch and fix it.', '- Branches go under temp/rex/<task>/<short-name> in the project folder.'];
+  assert.deepEqual(dropRepeats(lines), lines);
+  const said = ['- Every UI change, even small ones, goes to the reviewer with screenshots for a UI/UX verdict before the OK.', '- Every UI change, small ones too, gets the reviewer UI/UX verdict on screenshots before the OK.'];
+  assert.deepEqual(dropRepeats(said), [said[1]]);
 });
