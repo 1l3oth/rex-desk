@@ -215,23 +215,31 @@ export class Specialists {
     const updated = { ...agent, runId: run.id, earlierRuns: earlier, updatedAt: now() };
     this.store.put('specialist', agent.id, updated); return updated;
   }
-  status(agent) {
+  // One answer to "does this agent need the person": a question of one of its runs waiting in Needs you. A question the agent
+  // asked without stopping (desk_ask returns at once) leaves the run working or ended, so the run's own state cannot tell.
+  // The loop asks with questions: false: an open question parks one step, not the agent, so its loop still runs.
+  status(agent, { questions = true } = {}) {
     if (this.desk.peers?.isRemote(agent)) return this.desk.peers.statusOf(agent);
-    if (agent.kind === 'main') {
-      const run = this.store.list('run').filter(item => item.role === 'coordinator' && (item.main ? item.computer === thisComputer() : item.roomAgent === 'main')).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)))[0];
-      if (run?.state === 'waiting') return { state: 'waiting', label: 'Needs you', runId: run.id };
+    const main = agent.kind === 'main', runs = this.store.list('run').filter(run => main ? run.role === 'coordinator' && (run.main ? run.computer === thisComputer() : run.roomAgent === 'main') : run.specialistId === agent.id || run.roomAgent === agent.id);
+    const asking = questions ? new Set(this.store.list('interaction').filter(item => item.state === 'pending').map(item => item.runId)) : null;
+    const waits = run => asking ? asking.has(run.id) : run.state === 'waiting';
+    const asked = asking && runs.filter(waits).sort((left, right) => String(right.updatedAt || right.createdAt).localeCompare(String(left.updatedAt || left.createdAt)))[0];
+    if (asked) return { state: 'waiting', label: 'Needs you', runId: asked.id, ...(asked.role === 'worker' && asked.taskId ? { taskId: asked.taskId } : {}) };
+    if (main) {
+      const run = runs.sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)))[0];
+      if (run && waits(run)) return { state: 'waiting', label: 'Needs you', runId: run.id };
       if (run && ['starting', 'running', 'queued', 'verifying'].includes(run.state)) return { state: 'replying', label: 'Working…', runId: run.id, now: this.desk.liveStatus?.(run.id) || null };
       return { state: 'idle', label: 'Asleep', runId: run?.id || '', now: run ? this.desk.liveStatus?.(run.id) || null : null, warmUntil: warmUntil(run), warmTtl: warmFor(run?.lastTokens?.cacheTtl || 0) };
     }
-    const working = ['starting', 'running', 'queued', 'verifying'], runs = this.store.list('run').filter(run => run.specialistId === agent.id);
-    const task = runs.find(run => run.role === 'worker' && [...working, 'waiting'].includes(run.state));
+    const working = ['starting', 'running', 'queued', 'verifying'];
+    const task = runs.find(run => run.specialistId === agent.id && run.role === 'worker' && (working.includes(run.state) || waits(run)));
     if (task) {
       const record = this.store.get('task', task.taskId) || {};
-      return task.state === 'waiting' ? { state: 'waiting', label: 'Needs you', taskId: task.taskId, runId: task.id }
+      return waits(task) ? { state: 'waiting', label: 'Needs you', taskId: task.taskId, runId: task.id }
         : { state: 'busy', label: `Working on #${record.taskNumber || record.externalId || ''} ${record.titleEn || record.title || ''}`.replace(/\s+/g, ' ').trim(), taskId: task.taskId, runId: task.id, now: this.desk.liveStatus?.(task.id) || null };
     }
-    const sessions = runs.filter(run => run.role === 'specialist' || run.id === agent.runId), personal = sessions.find(run => run.id === agent.runId) || sessions.find(run => !run.roomAgent);
-    const waiting = sessions.find(run => run.state === 'waiting'), active = sessions.find(run => working.includes(run.state));
+    const sessions = runs.filter(run => run.specialistId === agent.id && (run.role === 'specialist' || run.id === agent.runId)), personal = sessions.find(run => run.id === agent.runId) || sessions.find(run => !run.roomAgent);
+    const waiting = sessions.find(waits), active = sessions.find(run => working.includes(run.state));
     if (waiting) return { state: 'waiting', label: 'Needs you', runId: waiting.id };
     if (active) return { state: 'replying', label: active.roomAgent ? 'Replying in a room…' : 'Replying…', runId: active.id, now: this.desk.liveStatus?.(active.id) || null };
     const held = personal && this.desk.liveStatus?.(personal.id);

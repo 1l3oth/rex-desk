@@ -1896,7 +1896,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   async loopTick(at = Date.now(), { memory = true } = {}) {
     if (memory && this.store.config().autoFree !== false && os.freemem() / os.totalmem() < 0.15) return;
     for (const listed of this.store.list('specialist').filter(item => item.id !== 'main' && this.peers.owns(item.id))) {
-      const agent = this.loopSettle(listed, at), loop = this.specialists.loopOf(agent), idle = this.specialists.status(agent).state === 'idle';
+      const agent = this.loopSettle(listed, at), loop = this.specialists.loopOf(agent), idle = this.specialists.status(agent, { questions: false }).state === 'idle';
       if (loop.on && !inHours(loop.hours, new Date(at))) { if (!idle && loop.runId) this.endShift(agent, loop, at); continue; }
       if (!loop.on || at < this.loopNextAt(loop)) continue;
       if (!idle) continue;
@@ -1911,7 +1911,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     return Math.max((Date.parse(loop.lastAt || 0) || 0) + every, (Date.parse(loop.doneAt || 0) || 0) + LOOP_REST);
   }
   loopSettle(agent, at) {
-    const loop = this.specialists.loopOf(agent); if (!loop.runId || this.specialists.status(agent).state !== 'idle') return agent;
+    const loop = this.specialists.loopOf(agent); if (!loop.runId || this.specialists.status(agent, { questions: false }).state !== 'idle') return agent;
     const last = this.store.events(loop.runId, { limit: 40 }).filter(event => ['agent-text', 'agent-result'].includes(event.kind)).at(-1);
     const nothing = /^\s*nothing new\.?\s*$/i.test(String(last?.text || last?.result || ''));
     const updated = { ...agent, loop: { ...(agent.loop || {}), runId: '', doneAt: new Date(at).toISOString(), quiet: nothing ? (Number(loop.quiet) || 0) + 1 : 0 } };

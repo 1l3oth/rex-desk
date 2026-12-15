@@ -68,3 +68,23 @@ test('the start instructions send every need for the person to Needs you', async
   assert.match(source, /Whenever you need the person[^.]*it goes to Needs you/);
   assert.match(source, /needsOk: true to desk_share_evidence or desk_show_page/);
 });
+
+test('an agent with a question waiting in Needs you shows Needs you everywhere, while it works on and after its turn ends, and not once it is answered', async () => {
+  const store = new Store(temporary('ask-status')); const desk = new Desk(store, { root: temporary('root') });
+  const agent = { id: 'ag-1', kind: 'specialist', name: 'Shop_bot', projectSlug: 'shop', runId: 'run-4' };
+  store.put('specialist', agent.id, agent);
+  store.put('run', 'run-4', { id: 'run-4', title: 'Shop_bot', role: 'specialist', specialistId: agent.id, state: 'running', createdAt: now() });
+  const status = () => desk.specialists.status(store.get('specialist', agent.id));
+  assert.equal(status().state, 'replying', 'working, nothing asked yet');
+  const asked = desk.beginAsk('run-4', { kind: 'question', title: 'Which branch?' }, { parked: true });
+  assert.equal(store.get('run', 'run-4').state, 'running', 'a parked question does not pause the run');
+  assert.deepEqual([status().state, status().label], ['waiting', 'Needs you'], 'Needs you lists the question, so the status says so too');
+  store.put('run', 'run-4', { ...store.get('run', 'run-4'), state: 'finished' });
+  assert.equal(status().state, 'waiting', 'still waiting on the person after the turn ends');
+  assert.equal(desk.specialists.status(store.get('specialist', agent.id), { questions: false }).state, 'idle', 'its loop still sees it as free');
+  desk.resume = async () => {}; desk.answer(asked.id, { action: 'accept', content: { answer: 'main' } });
+  assert.equal(status().state, 'idle', 'answered: no longer Needs you');
+  store.put('run', 'run-4', { ...store.get('run', 'run-4'), state: 'waiting' });
+  assert.equal(status().state, 'idle', 'a run left on waiting with no question in Needs you does not claim to need the person');
+  store.close();
+});
