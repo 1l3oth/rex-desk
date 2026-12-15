@@ -1,5 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, statSync, mkdirSync, writeFileSync, readFileSync, unlinkSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { guardTool } from './app-guard.js';
@@ -12,6 +13,23 @@ export const WAIT_MAX_MINUTES = 360;
 export const WAIT_CHECK_MS = 30000;
 export const WAIT_RULE = 'When you end a turn on something still running (a GitHub Actions run or build, a background command, a test run), name it with desk_wait first: Rex Desk wakes you with the result when it ends. Start a long test run or build with desk_job (in Full access): it outlives your turn and wakes you when it ends.';
 const KINDS = new Set(['ci', 'process', 'file']);
+// Heavy jobs (builds, test runs) take turns on this computer (L488): at most this many desk_job jobs run at once, across every
+// Rex Desk and agent here. A slot is a file naming the job's process; it frees itself when that process ends.
+export const jobSlots = (env = process.env) => Math.max(1, Number.parseInt(env.REXDESK_JOB_SLOTS, 10) || 2);
+export const jobSlotsFolder = (env = process.env) => env.REXDESK_JOB_SLOTS_DIR || path.join(os.homedir(), '.rexdesk', 'job-slots');
+function freeSlot(folder = jobSlotsFolder(), slots = jobSlots()) {
+  mkdirSync(folder, { recursive: true });
+  for (let index = 0; index < slots; index++) {
+    const file = path.join(folder, `slot-${index}.json`);
+    let owner = null; try { owner = JSON.parse(readFileSync(file, 'utf8')); } catch { /* free, or being written */ }
+    if (owner?.pid && alive(Number(owner.pid))) continue;
+    if (!owner && existsSync(file)) { try { if (Date.now() - statSync(file).mtimeMs < 10000) continue; } catch { /* gone */ } }
+    try { unlinkSync(file); } catch { /* already free */ }
+    // Taken at once in this process's name, so another Rex Desk asking at the same moment takes another slot; the job's own process replaces it.
+    try { writeFileSync(file, JSON.stringify({ pid: process.pid, at: now() }), { flag: 'wx' }); return file; } catch { /* taken by someone else first */ }
+  }
+  return '';
+}
 const now = () => new Date().toISOString();
 
 export function githubRun({ id, repo = '', cwd = '' }) {
@@ -88,8 +106,10 @@ export class Waits {
   async check(at = Date.now()) {
     if (this.checking || this.desk.closed) return; this.checking = true;
     try {
+      try { this.startQueued(); } catch (error) { console.error('[waits] could not start a waiting job:', error.message); }
       for (const item of this.open()) {
         const fresh = this.store.get('wait', item.key); if (!fresh || fresh.state !== 'open') continue;
+        if (fresh.job) continue; // still waiting for a free turn: not started, so nothing to look at and no time limit yet
         if (!this.store.get('run', fresh.runId)) { this.store.put('wait', fresh.key, { ...fresh, state: 'dropped', endedAt: now() }); this.mark(fresh, false); continue; }
         let result = null;
         try { result = await this.look(fresh); } catch (error) { result = null; this.store.put('wait', fresh.key, { ...fresh, lastError: error.message }); }
@@ -150,13 +170,37 @@ Check why it took so long, then run it again with a longer limit or report what 
     writeFileSync(script, windows
       ? ['@echo off', 'cmd /d /s /c "%REX_JOB_COMMAND%" > "%REX_JOB_OUTPUT%" 2>&1', '> "%REX_JOB_EXIT%" echo %ERRORLEVEL%', ''].join('\r\n')
       : ['sh -c "$REX_JOB_COMMAND" > "$REX_JOB_OUTPUT" 2>&1', 'echo $? > "$REX_JOB_EXIT"', ''].join('\n'));
-    const child = launch(windows ? 'cmd.exe' : '/bin/sh', windows ? ['/d', '/c', script] : [script], { cwd: folder, detached: !windows, stdio: 'ignore', windowsHide: true,
-      env: { ...this.jobEnv(run, folder), REX_JOB_COMMAND: line, REX_JOB_OUTPUT: output, REX_JOB_EXIT: exit } });
-    child.on?.('error', error => writeFileSync(exit, `could not start: ${error.message}\n`)); child.unref?.();
+    const slot = freeSlot();
     const wait = this.add(runId, { kind: 'file', id: exit, minutes, note: note || `job ${id}: ${line.slice(0, 120)}`, by: 'job' });
     const open = this.open(runId).find(item => item.kind === 'file' && item.id === exit);
-    if (open && child.pid) this.store.put('wait', open.key, { ...open, jobPid: child.pid, jobServer: process.pid });
-    return { job: id, pid: child.pid || null, output, exitCode: exit, ...wait, note: `The job runs on its own. End your turn now; Rex Desk wakes this chat when it ends. Then read ${exit} (the exit code) and ${output} (its output).` };
+    if (!slot) {
+      if (open) this.store.put('wait', open.key, { ...open, job: { line, folder, script, output, exit } });
+      return { job: id, pid: null, output, exitCode: exit, ...wait, queued: true, note: `${jobSlots()} heavy jobs already run on this computer, so this one waits its turn and starts by itself when one ends (its time limit counts from then). End your turn now; Rex Desk wakes this chat when it ends. Then read ${exit} (the exit code) and ${output} (its output).` };
+    }
+    const pid = this.launchJob(run, { line, folder, script, output, exit, slot }, launch);
+    if (open && pid) this.store.put('wait', open.key, { ...this.store.get('wait', open.key), jobPid: pid, jobServer: process.pid });
+    return { job: id, pid, output, exitCode: exit, ...wait, note: `The job runs on its own. End your turn now; Rex Desk wakes this chat when it ends. Then read ${exit} (the exit code) and ${output} (its output).` };
+  }
+  launchJob(run, { line, folder, script, output, exit, slot }, launch = spawn) {
+    const windows = process.platform === 'win32';
+    let child;
+    try {
+      child = launch(windows ? 'cmd.exe' : '/bin/sh', windows ? ['/d', '/c', script] : [script], { cwd: folder, detached: !windows, stdio: 'ignore', windowsHide: true,
+        env: { ...this.jobEnv(run, folder), REX_JOB_COMMAND: line, REX_JOB_OUTPUT: output, REX_JOB_EXIT: exit } });
+    } catch (error) { if (slot) try { unlinkSync(slot); } catch { /* gone */ } writeFileSync(exit, `could not start: ${error.message}\n`); return null; }
+    child.on?.('error', error => writeFileSync(exit, `could not start: ${error.message}\n`)); child.unref?.();
+    if (slot && child.pid) writeFileSync(slot, JSON.stringify({ pid: child.pid, server: process.pid, exit, at: now() }));
+    else if (slot) try { unlinkSync(slot); } catch { /* gone */ }
+    return child.pid || null;
+  }
+  // Waiting jobs start in the order they were asked for, as slots free up; each one's time limit starts when it does.
+  startQueued({ launch = spawn } = {}) {
+    for (const item of this.open().filter(entry => entry.job).sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt)))) {
+      const run = this.store.get('run', item.runId); if (!run) continue;
+      const slot = freeSlot(); if (!slot) return;
+      const pid = this.launchJob(run, { ...item.job, slot }, launch);
+      this.store.put('wait', item.key, { ...this.store.get('wait', item.key), job: undefined, jobPid: pid, jobServer: process.pid, until: new Date(Date.now() + item.minutes * 60000).toISOString() });
+    }
   }
 
   jobEnv(run, folder) {

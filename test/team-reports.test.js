@@ -278,3 +278,37 @@ test('the person\'s waiting message goes in before the next queued handoff (L484
     await waitFor(() => idle(store, desk), 'settle');
   } finally { await desk.shutdown?.(); store.close(); }
 });
+
+test('heavy jobs take turns on this computer: past the limit a job waits, starts by itself when one ends, and its time limit counts from then (L488)', async () => {
+  const { store, desk, turns } = setup(prompt => /has ended/.test(prompt) ? 'Done.' : 'Started.');
+  const before = process.env.REXDESK_JOB_SLOTS; process.env.REXDESK_JOB_SLOTS = '1';
+  try {
+    const rex = await desk.startMain({ prompt: 'Run two builds.' });
+    await waitFor(() => idle(store, desk), 'the first reply');
+    store.put('run', rex.id, { ...store.get('run', rex.id), permissionMode: 'bypassPermissions' });
+    const folder = temporary('team-reports-slots'); writeFileSync(path.join(folder, 'slow.js'), "setTimeout(() => console.log('slow done'), 1500)");
+    const broken = desk.waits.job(rex.id, { command: 'node slow.js', cwd: folder, minutes: 5 }, { launch: () => { throw new Error('no shell'); } });
+    assert.match(readFileSync(broken.exitCode, 'utf8'), /could not start: no shell/, 'a job that cannot start says so and gives its turn back');
+    const first = desk.waits.job(rex.id, { command: 'node slow.js', cwd: folder, minutes: 5 });
+    const second = desk.waits.job(rex.id, { command: 'node -e "console.log(\'second ran\')"', cwd: folder, minutes: 1 });
+    assert.ok(first.pid, 'the first job starts at once');
+    assert.equal(second.queued, true, 'the second waits for a free turn');
+    assert.equal(second.pid, null);
+    assert.match(second.note, /waits its turn and starts by itself/);
+    const waiting = () => store.list('wait').find(item => item.id === second.exitCode);
+    await desk.waits.check(Date.now() + 2 * 60000); // past the second's 1 minute, not the first's 5
+    assert.equal(waiting().state, 'open', 'a job still waiting for its turn does not time out');
+    assert.ok(!existsSync(second.output), 'nor does it run while the first holds the turn');
+    await waitFor(() => existsSync(first.exitCode), 'the first job to end');
+    await new Promise(resolve => setTimeout(resolve, 300));
+    await desk.waits.check();
+    assert.ok(waiting().jobPid, 'the second job started once the turn came free');
+    assert.ok(Date.parse(waiting().until) > Date.now() + 50000, 'its time limit counts from its start');
+    await waitFor(() => existsSync(second.exitCode), 'the second job to end');
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.match(readFileSync(second.output, 'utf8'), /second ran/);
+    await desk.waits.check();
+    await waitFor(() => turns.filter(turn => /has ended/.test(turn.prompt)).length >= 2, 'both wake-ups');
+    await waitFor(() => idle(store, desk), 'settle');
+  } finally { if (before === undefined) delete process.env.REXDESK_JOB_SLOTS; else process.env.REXDESK_JOB_SLOTS = before; await desk.shutdown?.(); store.close(); }
+});
