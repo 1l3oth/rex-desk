@@ -18,3 +18,18 @@ export function runsView(store, runs, { limit = RUNS_SHOWN } = {}) {
   }));
   return sorted.length > shown.length ? { runs: shown, more: `${sorted.length - shown.length} older runs not shown` } : { runs: shown };
 }
+
+export const FIND_INPUTS = 3;
+const lean = schema => (Array.isArray(schema) ? schema.map(lean) : schema && typeof schema === 'object'
+  ? Object.fromEntries(Object.entries(schema).filter(([key, value]) => key !== '$schema' && !(key === 'additionalProperties' && value === false)).map(([key, value]) => [key, lean(value)]))
+  : schema);
+
+// Matches from every source are merged by desk_find; only the top few carry their full input, the rest a short line.
+export function findView(result) {
+  const found = (result.found || []).map((item, index) => {
+    if (index < FIND_INPUTS) return item.input && typeof item.input === 'object' ? { ...item, input: lean(item.input) } : item;
+    const rest = { ...item, description: clip(item.description, 200) }; delete rest.input;
+    return rest;
+  });
+  return { ...result, found, ...(found.length > FIND_INPUTS && found.some(item => item.kind !== 'skill') ? { inputs: `Only the first ${FIND_INPUTS} matches show their input: search again with a tool's name to see its input.` } : {}) };
+}

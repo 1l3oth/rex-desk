@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runsView } from '../src/tool-views.js';
+import { findView, runsView } from '../src/tool-views.js';
 
 const store = records => ({ get: (kind, id) => records[`${kind}:${id}`] || null });
 
@@ -22,4 +22,20 @@ test('desk_runs gives a short line per run, newest first, without prompts or key
   assert.equal(full.tests, 'passed');
   assert.ok(full.error.length <= 200);
   assert.ok(text.length < 8000, `short: ${text.length}`);
+});
+
+test('desk_find shows the input of the top 3 matches only, without schema noise', () => {
+  const schema = { $schema: 'http://json-schema.org/draft-07/schema#', type: 'object', additionalProperties: false, properties: { to: { type: 'string', additionalProperties: true } } };
+  const found = [{ use: 'skill:pdf', kind: 'skill', description: 'Read a pdf' },
+    ...Array.from({ length: 6 }, (_, index) => ({ use: `slack/t${index}`, kind: 'tool', description: 'd'.repeat(400), input: schema, readOnly: true }))];
+  const view = findView({ found, searched: '6 tools' });
+  assert.equal(view.searched, '6 tools');
+  assert.equal(view.found.length, 7, 'nothing dropped');
+  assert.deepEqual(view.found[1].input, { type: 'object', properties: { to: { type: 'string', additionalProperties: true } } });
+  assert.equal(view.found[2].description.length, 400, 'top matches keep their whole description');
+  assert.equal('input' in view.found[3], false);
+  assert.ok(view.found[3].description.length <= 200);
+  assert.equal(view.found[3].readOnly, true);
+  assert.match(view.inputs, /search again with a tool's name/);
+  assert.equal(findView({ found: found.slice(0, 2) }).inputs, undefined, 'no note when every match shows its input');
 });

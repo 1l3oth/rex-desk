@@ -16,7 +16,7 @@ import { REACH_TOOLS, reachOn } from './agent-reach.js';
 import { rank } from './toolbox.js';
 import { orderPlan, MANAGER_ONLY, NOT_AN_AGENT } from './task-order.js';
 import { deploy, deployAccount, deployStatus, listProjects } from './deploy.js';
-import { runsView } from './tool-views.js';
+import { findView, runsView } from './tool-views.js';
 
 const runId = z.string().optional().describe('Run ID. Omit when using a run-scoped agent connection.');
 const reply = value => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
@@ -684,7 +684,7 @@ export function createMcp(desk, scope) {
         const hits = rank(reach.map(item => ({ ...item, server: 'agent-reach' })), input.query, Math.min(4, input.limit || 8));
         if (hits.length) { result.found = [...hits.map(item => ({ use: `agent-reach/${item.name}`, kind: 'tool', description: item.description, input: item.inputSchema })), ...(result.found || [])]; result.searched = `${result.searched}; plus Agent Reach (${reach.length} read-only tools, downloaded on first use after the person says yes)`; }
       }
-      return result;
+      return findView(result);
     }, true);
   tool('desk_run', 'Use one tool or skill found with desk_find. For an MCP tool or a built-in Rex Desk tool, Rex Desk calls it with your input and gives back its answer. For a skill (use "skill:name"), it gives back the skill\'s instructions: follow them.',
     { use: z.string().min(3).max(200).describe('The "use" value from desk_find, like "orbit/tasks.next", "desk_computer" or "skill:brag".'), input: z.record(z.any()).default({}).describe('The tool\'s input, shaped as desk_find showed. Leave empty for a skill.') },
