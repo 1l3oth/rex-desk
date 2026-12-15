@@ -16,11 +16,15 @@ export const queryClient = new QueryClient({
 // An answer without its list is a broken read (a relay cut off mid-answer, an empty reply), never an empty desk or chat:
 // failing keeps the last one on screen with the "Cannot reach your computer" line, and the read is tried again.
 const whole = <T,>(value: T, ok: boolean): T => { if (!ok) throw new ApiError(t('The answer from your computer was cut off. Trying again.')); return value; };
+// The desk's line to the relay drops now and then and dials back in about 2 s: the desk and chat reads try again quietly for
+// about 11 s (1, 2, 4 and 4 s apart) before the page calls the computer unreachable, so a short drop is never seen.
+const QUIET = { retry: 4, retryDelay: (tries: number) => Math.min(1000 * 2 ** tries, 4000) };
 
 // The whole desk in one answer (the same /api/state the classic page reads), with an ETag so an unchanged desk costs a 304.
 export const stateQuery = queryOptions({
   queryKey: ['state'],
   queryFn: () => api<Snapshot>('/state', { etag: true, timeout: 20_000 }).then(snap => whole(snap, Array.isArray(snap?.runs))),
+  ...QUIET,
 });
 
 export const useSnapshot = () => useQuery(stateQuery);
@@ -29,6 +33,7 @@ export const useSnapshot = () => useQuery(stateQuery);
 export const messagesQuery = (runId: string, limit: number) => queryOptions({
   queryKey: ['messages', runId, limit],
   queryFn: () => api<ChatEvent[]>(`/runs/${encodeURIComponent(runId)}/messages?limit=${limit}`, { timeout: 15_000 }).then(list => whole(list, Array.isArray(list))),
+  ...QUIET,
   enabled: Boolean(runId),
   staleTime: 0,
 });
