@@ -147,7 +147,8 @@ export class PeerFiles {
     }
     return true;
   }
-  say(key, name = path.basename(key)) {
+  // The name as the person knows it: without the time stamp the data folder puts in front.
+  say(key, name = path.basename(key).replace(/^\d{10,}-/, '')) {
     const why = this.why(key); if (!why) return '';
     const where = why.holder ? `on ${why.holder}` : 'on your other computer';
     if (why.reason === 'offline') return `${name} is ${where}, which is offline. Turn that computer on with Rex Desk open, then try again.`;

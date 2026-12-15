@@ -90,6 +90,11 @@ test('a 40 MB video and a picture made on the other computer open here through t
     assert.match(said, /on Rex Laptop, which is offline/);
     const page404 = await fetch(`${base}/artifacts/${other}`);
     assert.equal(page404.status, 404); assert.match(await page404.text(), /which is offline/);
+    // Download asks for the file itself: the reason comes as words the app shows, never as a page the window would drop silently (L824).
+    const download404 = await fetch(`${base}/artifacts/${other}?download=1`);
+    assert.equal(download404.status, 404); assert.match(download404.headers.get('content-type'), /json/);
+    const why = await download404.json();
+    assert.equal(why.title, 'This file is on your other computer.'); assert.match(why.body, /on Rex Laptop, which is offline/);
 
     deskA.desk.peerFiles.fetcher = async () => new Response('x', { status: 206, headers: { 'content-range': `bytes 0-0/${PEER_FILE_MAX + 1}` } });
     const huge = await (await fetch(`${base}/api/files/open?path=${encodeURIComponent(`/artifacts/${RUN}/1795570400000-huge.mp4`)}`)).json();

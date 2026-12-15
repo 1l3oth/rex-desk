@@ -21,7 +21,12 @@ export async function download(href: string) {
   const say = useUi.getState().say;
   try {
     const got = await fetch(href, { credentials: 'same-origin' });
-    if (!got.ok) throw new Error(got.status === 404 ? t('That file is not there any more.') : t`The file could not be read (${got.status}).`);
+    if (!got.ok) {
+      // The desk says why (the file is on the other computer and that one is off, not in the backup yet...); words only, never its page.
+      const answer = /json/i.test(got.headers.get('content-type') || '') ? await got.json().catch(() => ({})) as { error?: string; title?: string; body?: string } : {};
+      const said = answer.title ? `${t(answer.title)} ${t(answer.body || '')}`.trim() : answer.error || '';
+      throw new Error(said ? said : got.status === 404 ? t('That file is not there any more.') : t`The file could not be read (${got.status}).`);
+    }
     const name = fileNameOf(got.headers.get('content-disposition'), href);
     const saved = await fetch(`/api/downloads/save?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'x-rex-desk': '1', 'Content-Type': 'application/octet-stream' }, credentials: 'same-origin', body: await got.blob() });
     const answer = await saved.json().catch(() => ({})) as { path?: string; name?: string; error?: string };
