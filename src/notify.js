@@ -118,6 +118,7 @@ export class Notifier {
       if (!before || !working.has(before) || !settled.has(run.state)) return;
       if (this.reports?.covers(run)) return;
       if (run.reportTurn) return;
+      if (run.teamTurn) return;
       if (run.roomAgent) return;
       if (run.state === 'failed') return this.notify({ kind: 'failed', title: `${this.runTitle(run)} stopped`, body: run.error || 'The run failed.', target: this.targetOfRun(run), source: `run:${run.id}:failed:${run.updatedAt || ''}` });
       const last = this.store.events(id, { visible: true, limit: 20 }).filter(event => ['agent-text', 'message'].includes(event.kind)).at(-1);

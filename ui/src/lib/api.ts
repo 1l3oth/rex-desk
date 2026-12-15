@@ -15,12 +15,15 @@ export async function api<T = unknown>(path: string, { method = 'GET', data, tim
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'x-rex-desk': '1' };
   if (etag && etags.has(path)) headers['If-None-Match'] = etags.get(path)!;
   let response: Response;
+  // The time limit is for the computer to start answering. A big answer still coming in (a whole desk over the phone relay on a
+  // slow line) is never cut off part way: that threw away every read on a phone, and the page then had nothing to show.
+  const stop = new AbortController(), timer = timeout ? setTimeout(() => stop.abort(), timeout) : 0;
   try {
-    response = await fetch(`/api${path}`, { method, headers, credentials: 'same-origin', ...(data === undefined ? {} : { body: JSON.stringify(data) }), ...(timeout ? { signal: AbortSignal.timeout(timeout) } : {}) });
+    response = await fetch(`/api${path}`, { method, headers, credentials: 'same-origin', ...(data === undefined ? {} : { body: JSON.stringify(data) }), ...(timeout ? { signal: stop.signal } : {}) });
   } catch (error) {
-    const slow = (error as Error)?.name === 'TimeoutError' || (error as Error)?.name === 'AbortError';
+    const slow = stop.signal.aborted || (error as Error)?.name === 'TimeoutError' || (error as Error)?.name === 'AbortError';
     throw new ApiError(slow ? t('Your computer answered too slowly. Trying again.') : t('Cannot reach your computer. Trying again.'));
-  }
+  } finally { clearTimeout(timer); }
   if (etag && response.status === 304) {
     if (bodies.has(path)) return bodies.get(path) as T;
     // A 304 with no answer kept here has nothing to show: ask once more for the whole answer.
