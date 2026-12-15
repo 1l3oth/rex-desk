@@ -1,0 +1,20 @@
+const clip = (text, size) => { const value = String(text || '').replace(/\s+/g, ' ').trim(); return value.length > size ? `${value.slice(0, size - 1)}…` : value; };
+const drop = object => Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined && value !== '' && value !== null && !(Array.isArray(value) && !value.length)));
+
+export const RUNS_SHOWN = 40;
+
+// A run record holds its whole first prompt, sign-in keys and token counters: the agent needs only where each run is.
+export function runsView(store, runs, { limit = RUNS_SHOWN } = {}) {
+  const sorted = [...runs].sort((left, right) => String(right.updatedAt || right.createdAt || '').localeCompare(String(left.updatedAt || left.createdAt || '')));
+  const name = id => (id === 'main' ? 'Rex Agent' : id ? store.get('specialist', id)?.name || '' : '');
+  const taskOf = id => { if (!id) return ''; const task = store.get('task', id); return task?.taskNumber ? `#${task.taskNumber}` : id; };
+  const shown = sorted.slice(0, limit).map(run => drop({
+    id: run.id, title: clip(run.title, 80), role: run.role, state: run.state,
+    agent: name(run.roomAgent || run.specialistId), task: taskOf(run.taskId),
+    branch: run.branch, pr: run.prUrl,
+    tests: run.verification ? (run.verification.passed ? 'passed' : 'failed') : undefined,
+    startedAt: run.startedAt, endedAt: run.endedAt,
+    error: clip(run.error, 200), summary: clip(run.summary, 300),
+  }));
+  return sorted.length > shown.length ? { runs: shown, more: `${sorted.length - shown.length} older runs not shown` } : { runs: shown };
+}

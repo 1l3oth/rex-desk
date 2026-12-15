@@ -16,6 +16,7 @@ import { REACH_TOOLS, reachOn } from './agent-reach.js';
 import { rank } from './toolbox.js';
 import { orderPlan, MANAGER_ONLY, NOT_AN_AGENT } from './task-order.js';
 import { deploy, deployAccount, deployStatus, listProjects } from './deploy.js';
+import { runsView } from './tool-views.js';
 
 const runId = z.string().optional().describe('Run ID. Omit when using a run-scoped agent connection.');
 const reply = value => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
@@ -196,7 +197,7 @@ export function createMcp(desk, scope) {
       }
       return desk.dispatch(scope.runId, withTask(input)); });
   tool('desk_runs', 'Read task execution states and evidence checks without internal reasoning.', {}, () =>
-    desk.store.list('run').filter(run => scope.role !== 'worker' || run.id === scope.runId), true);
+    runsView(desk.store, desk.store.list('run').filter(run => scope.role !== 'worker' || run.id === scope.runId)), true);
   tool('desk_message', 'Send a deliberate message to the human in the dashboard. Use for meaningful findings, blockers, and reports.',
     { runId, text: z.string().min(1).max(50000) }, input => { requireEnglish(input.text, 'this message'); return desk.message(resolveRun(input.runId), input.text); });
   tool('desk_ask', 'Ask the human a question or request approval in Needs you. It returns at once: do not stop or wait. Park only the step that needs the answer, keep working on everything else, and end your turn normally. The answer comes to your chat as a new message whenever the person gives it, even hours later, and you carry on from there. Only an approval that must block (push, deleting data, spending money) may pass wait=true, and only when nothing else is left to do.',
