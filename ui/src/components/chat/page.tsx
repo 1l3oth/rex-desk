@@ -52,10 +52,11 @@ const initialsOf = (name: string) => String(name || '?').split(/\s+/).filter(Boo
 const inAppOf = (run: Run) => { const app = (run as { inApp?: { url?: string; error?: string } }).inApp; return app && !app.error ? app : null; };
 
 export function ChatPage({ runId }: { runId?: string }) {
-  const { data: snap } = useSnapshot();
+  const { data: snap, isError } = useSnapshot();
   const run = runId ? snap?.runs?.find(item => item.id === runId) : mainRun(snap);
   if (!snap) return <ChatSkeleton />;
-  if (!run && runId) return <Gone />;
+  // Only a desk that answered can say a chat is gone; while it does not answer, the chat waits under the "Cannot reach" line.
+  if (!run && runId) return isError ? <ChatSkeleton /> : <Gone />;
   if (!run) return <Welcome snap={snap} />;
   return <Chat key={run.id} snap={snap} run={run} />;
 }

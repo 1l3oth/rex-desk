@@ -1618,6 +1618,10 @@ html[data-theme=dark] #update-card{box-shadow:0 20px 60px rgb(0 0 0 / .55)}
 #sync-note{position:fixed;left:16px;bottom:16px;z-index:28;display:flex;align-items:center;gap:8px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--muted);font-size:12.5px;box-shadow:0 6px 20px rgb(0 0 0 / .18);animation:uc-rise .25s cubic-bezier(.16,1,.3,1)}
 #sync-note .sn-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);animation:uc-wait 1.8s ease-out infinite}
 @media (max-width:760px){#sync-note{bottom:calc(84px + env(safe-area-inset-bottom))}}
+/* The computer is not answering (a dropped relay, a sleeping desk): the last desk stays on screen under this line while the page tries again. */
+.offline{position:fixed;bottom:calc(112px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:28;display:flex;align-items:center;gap:8px;max-width:min(560px,calc(100vw - 48px));margin:0;text-align:left;line-height:1.35;padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--muted);font-size:12.5px;box-shadow:0 6px 20px rgb(0 0 0 / .18);animation:uc-rise .25s cubic-bezier(.16,1,.3,1)}
+.offline .of-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--warn);animation:uc-wait 1.8s ease-out infinite}
+@media (max-width:760px){.offline{bottom:calc(104px + env(safe-area-inset-bottom));border-radius:14px}}
 @media (prefers-reduced-motion:reduce){#sync-note,#sync-note .sn-dot{animation:none}}
 
 /* Agent avatars: a picture on a soft ring, so a light picture still reads on a light panel. */

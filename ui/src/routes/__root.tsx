@@ -214,5 +214,5 @@ function Offline() {
   const { isError, data } = useSnapshot();
   const restoring = useIsRestoring();
   if (restoring || !isError || !data) return null;
-  return <p className="offline" role="status">{t('Cannot reach your computer. Showing the last desk and trying again.')}</p>;
+  return <p className="offline" role="status"><i className="of-dot" aria-hidden="true" />{t('Cannot reach your computer. Showing the last desk and trying again.')}</p>;
 }
