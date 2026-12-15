@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
+import { thisComputer } from '../src/store.js';
 
 // One event, one place (de6184c3): a question shows in the island only, never also as a pop-up card; its answer is
 // confirmed once (by the island where it can say Sent, else by a toast); news with no live home (a stop) still pops up.
@@ -15,10 +16,11 @@ test('a question shows once in the island, its answer is confirmed once, and a s
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
   app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   const base = `http://127.0.0.1:${app.server.address().port}`, at = () => new Date().toISOString();
-  const agent = app.desk.specialists.create({ name: 'Shop_bot', purpose: 'Builds the shop.', rules: '' });
+  const agent = { id: 'shop', name: 'Shop_bot', slug: 'shop-bot', purpose: 'Builds the shop.', provider: 'claude', createdAt: at() };
+  app.store.put('specialist', agent.id, agent);
   // The question's run is a room session, so answering it brings no stop notice of its own into the check.
-  app.store.put('run', 'asking', { id: 'asking', role: 'coordinator', roomAgent: agent.id, specialistId: agent.id, title: 'Shop_bot', state: 'running', createdAt: at() });
-  app.store.put('run', 'work', { id: 'work', role: 'worker', specialistId: agent.id, title: 'Shop_bot', state: 'running', createdAt: at() });
+  app.store.put('run', 'asking', { id: 'asking', role: 'coordinator', roomAgent: agent.id, specialistId: agent.id, title: 'Shop_bot', provider: 'claude', computer: thisComputer(), state: 'running', createdAt: at() });
+  app.store.put('run', 'work', { id: 'work', role: 'worker', specialistId: agent.id, title: 'Shop_bot', provider: 'claude', computer: thisComputer(), state: 'running', createdAt: at() });
   const browser = await chromium.launch();
   try {
     for (const [device, size, islandSays] of [['desktop', { viewport: { width: 1280, height: 760 } }, true], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, false]]) {
@@ -29,8 +31,8 @@ test('a question shows once in the island, its answer is confirmed once, and a s
       // The desk is on screen first (its agent listed), so the question arrives as new and the island opens on it, as in use.
       await page.waitForFunction(() => document.body.textContent.includes('Shop_bot'), null, { timeout: 60000 }).catch(async error => {
         const shown = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 600)).catch(() => '');
-        const listed = await fetch(`${base}/api/state`, { headers: { 'x-rex-desk': '1' } }).then(response => response.json()).then(snap => (snap.specialists || []).map(agent => agent.name).join(', ')).catch(cause => cause.message);
-        throw new Error(`${device}: the desk did not show its agent. Page: ${shown} | Agents: ${listed} | ${error.message}`);
+        const listed = await fetch(`${base}/api/state`, { headers: { 'x-rex-desk': '1' } }).then(async response => `${response.status} ${(await response.text()).slice(0, 400)}`).catch(cause => cause.message);
+        throw new Error(`${device}: the desk did not show its agent. Page: ${shown} | State: ${listed} | ${error.message}`);
       }); await page.waitForTimeout(1500);
       const seen = () => page.evaluate(() => ({ pops: document.querySelectorAll('.nt-pop').length, island: document.querySelector('#island:not([hidden])')?.textContent || '', toast: document.querySelector('#toast.on')?.textContent || '' }));
       const ask = app.desk.beginAsk('asking', { kind: 'approval', title: `Change the discount rule? (${device})`, request: { requestedSchema: { type: 'object', properties: {}, required: [] } }, method: 'desk' }, { parked: true });
