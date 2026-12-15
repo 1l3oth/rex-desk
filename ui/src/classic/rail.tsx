@@ -21,6 +21,8 @@ import { isMac } from '../lib/keyboard';
 const WORKING = ['starting', 'running', 'queued', 'verifying'];
 const FINISHED = ['ready_for_review', 'needs_evidence', 'published', 'failed', 'interrupted', 'stopped', 'finished'];
 export const guardStopped = (run: any) => Boolean(run?.stuckStopped) && FINISHED.includes(run?.state);
+// The dot beside an agent's status words: taken from the same status the words come from, so a gray Offline never wears a green dot.
+export const agentTone = (agent: any) => ({ busy: 'working', replying: 'working', waiting: 'warn', idle: 'good' } as Record<string, string>)[agent?.status?.state || 'idle'] || '';
 export const stateTone = (run: any) => guardStopped(run) ? 'warn' : WORKING.includes(run.state) || run.state === 'waiting' ? 'working' : ['ready_for_review', 'needs_evidence', 'published'].includes(run.state) ? 'warn' : ['failed', 'interrupted'].includes(run.state) ? 'bad' : 'good';
 // What an agent is doing right now (from the server's liveStatus): a step and its tool, or what it waits on.
 export const nowText = (now: any) => !now ? '' : now.wait ? waitText(now.wait) : [t(now.verb), now.tool].filter(Boolean).join(' · ');
