@@ -22,9 +22,12 @@ process.env.APPDATA = mine;
 process.on('exit', () => { try { rmSync(mine, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch { /* a file still in use: the next run's cleanup takes it */ } });
 
 // The default theme's 3D scene draws every frame and a test browser has no graphics card, so test browsers ask for reduced motion unless a test picks motion.
+// The locale and timezone are pinned to en-US/UTC (what CI uses) so a test browser does not inherit the computer's own language or clock:
+// on a Korean or Khmer Windows the app would otherwise start in that language and English assertions would fail only on that machine.
+// A test that needs another language or clock still sets it (its own context options, or ?lang=), since those override what is below.
 try {
   const { chromium, webkit, firefox } = await import('playwright');
-  const still = options => ({ reducedMotion: 'reduce', ...(options || {}) });
+  const still = options => ({ reducedMotion: 'reduce', locale: 'en-US', timezoneId: 'UTC', ...(options || {}) });
   // Test browsers take turns with other test runs and agents on this computer, so several clones do not hold the processor at 100%.
   const { takeTurns, takeTurn } = await import('../src/browser-turns.js');
   const onWait = text => process.stderr.write(`${text} (test file ${path.basename(process.argv[1] || '')})
