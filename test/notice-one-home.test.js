@@ -27,7 +27,11 @@ test('a question shows once in the island, its answer is confirmed once, and a s
       const page = await context.newPage();
       await page.goto(`${base}/#/`, { timeout: 90000 }); await page.waitForSelector('#island', { state: 'attached', timeout: 60000 });
       // The desk is on screen first (its agent listed), so the question arrives as new and the island opens on it, as in use.
-      await page.waitForFunction(() => document.body.textContent.includes('Shop_bot'), null, { timeout: 60000 }); await page.waitForTimeout(1500);
+      await page.waitForFunction(() => document.body.textContent.includes('Shop_bot'), null, { timeout: 60000 }).catch(async error => {
+        const shown = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 600)).catch(() => '');
+        const listed = await fetch(`${base}/api/state`, { headers: { 'x-rex-desk': '1' } }).then(response => response.json()).then(snap => (snap.specialists || []).map(agent => agent.name).join(', ')).catch(cause => cause.message);
+        throw new Error(`${device}: the desk did not show its agent. Page: ${shown} | Agents: ${listed} | ${error.message}`);
+      }); await page.waitForTimeout(1500);
       const seen = () => page.evaluate(() => ({ pops: document.querySelectorAll('.nt-pop').length, island: document.querySelector('#island:not([hidden])')?.textContent || '', toast: document.querySelector('#toast.on')?.textContent || '' }));
       const ask = app.desk.beginAsk('asking', { kind: 'approval', title: `Change the discount rule? (${device})`, request: { requestedSchema: { type: 'object', properties: {}, required: [] } }, method: 'desk' }, { parked: true });
       await page.waitForFunction(text => document.querySelector('#island')?.textContent.includes(text), `(${device})`, { timeout: 60000 });
