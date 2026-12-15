@@ -21,8 +21,14 @@ export async function api<T = unknown>(path: string, { method = 'GET', data, tim
     const slow = (error as Error)?.name === 'TimeoutError' || (error as Error)?.name === 'AbortError';
     throw new ApiError(slow ? t('Your computer answered too slowly. Trying again.') : t('Cannot reach your computer. Trying again.'));
   }
-  if (etag && response.status === 304 && bodies.has(path)) return bodies.get(path) as T;
-  const text = await response.text().catch(() => '');
+  if (etag && response.status === 304) {
+    if (bodies.has(path)) return bodies.get(path) as T;
+    // A 304 with no answer kept here has nothing to show: ask once more for the whole answer.
+    etags.delete(path); if (!retried) return api<T>(path, { method, data, timeout, etag, retried: true });
+  }
+  // A relay that drops mid-answer cuts the body off after a 200: that is a failed read, never an empty answer.
+  const text = await response.text().catch(() => null);
+  if (text === null) throw new ApiError(t('The answer from your computer was cut off. Trying again.'));
   let body: Record<string, unknown> = {};
   if (text) {
     try { body = JSON.parse(text); }
