@@ -99,6 +99,16 @@ export function withImages(prompt) {
 const LOCKED_READS = new Set(['Read', 'Glob', 'Grep']);
 export const COST_SETTINGS = { promptSuggestionEnabled: false, idleCompaction: false, awaySummaryEnabled: false, crossSessionInbound: 'hold' };
 export const COST_ENV = { CLAUDE_CODE_GOAL_CHECKIN_MINUTES: '0', CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'false', CLAUDE_CODE_ENABLE_AWAY_SUMMARY: '0', CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet', CLAUDE_CODE_SUBAGENT_EFFORT: 'medium' };
+// Searches and simple checks run on Haiku (L488): a helper's own model beats CLAUDE_CODE_SUBAGENT_MODEL, and the built-in Explore has none, so it
+// followed that default to Sonnet. Any other helper stays on the default; hard fixes stay with the agent's own model.
+export const CHEAP_HELPERS = {
+  Explore: { model: 'haiku', tools: ['Read', 'Grep', 'Glob', 'Bash'],
+    description: 'Fast, cheap read-only search: find files, code, usages or facts across many files or logs when you need the answer, not the file contents. Say how wide to look. Not for reviewing code or deciding a fix.',
+    prompt: 'You search and report; you never change anything. Use Bash only to read (ls, git log, git diff, git show). Search several ways before you say something is not there. Answer with the facts asked for, each with its file path and line, and say plainly what you could not find.' },
+  checker: { model: 'haiku', tools: ['Read', 'Grep', 'Glob', 'Bash'],
+    description: 'Cheap simple checks with a clear pass or fail: run one named test file, lint or type check and report the result, or confirm that a list of facts holds. Not for finding a cause, fixing, or judging a design: do those yourself.',
+    prompt: 'You run the check you were given and report what happened; you never edit files or fix anything. Give pass or fail for each item, with the exact command and the exact error lines. If a check could not run, say so; never call it passed.' },
+};
 const TEST_COMMAND = /^\s*(npm (run )?test|npx (vitest|jest)|node --test|pnpm (run )?test|yarn test|pytest|python -m pytest|go test|cargo test|mvn( -\S+)* test|\.?\/?gradlew? test)\b/i;
 export function trimTestCommand(name, input = {}) {
   const command = String(input?.command || '');
@@ -162,6 +172,8 @@ export class ClaudeRunner {
     const { query } = this.sdk || await import('@anthropic-ai/claude-agent-sdk');
     const env = { ...subscriptionEnv(this.agentEnv || process.env), REX_AGENT_TOKEN: this.token, REX_DESK_TOKEN: this.token, REX_DESK_URL: this.mcpUrl, MCP_TOOL_TIMEOUT: '86400000' };
     if (!env.ENABLE_TOOL_SEARCH) env.ENABLE_TOOL_SEARCH = 'true';
+    // A helper model already chosen (by the person, or the one model of a local AI) holds for every helper.
+    const helpers = this.run?.locked || env.CLAUDE_CODE_SUBAGENT_MODEL !== undefined ? null : CHEAP_HELPERS;
     for (const [key, value] of Object.entries(COST_ENV)) if (env[key] === undefined) env[key] = value;
     delete env.CLAUDECODE;
     const executable = resolveCommand('claude');
@@ -183,6 +195,7 @@ export class ClaudeRunner {
       additionalDirectories: this.run?.locked ? [] : [this.artifactDirectory, this.uploadsDirectory, this.projectDirectory].filter(Boolean),
       settingSources: this.run?.locked ? [] : ['user', 'project', 'local'],
       settings: this.teamHooks && !this.run?.locked ? { ...COST_SETTINGS, hooks: this.teamHooks } : COST_SETTINGS,
+      ...(helpers ? { agents: helpers } : {}),
       ...(this.gateway ? { skills: [] } : {}),
       hooks: {
         PreToolUse: [{ hooks: [async input => {

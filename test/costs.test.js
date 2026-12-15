@@ -42,3 +42,18 @@ test('L64: an agent\'s own effort is used when the chat has none, and is checked
     assert.equal(options[0].run.effort, 'low');
   } finally { desk.closed = true; }
 });
+
+test('L488: searches and simple checks go to Haiku helpers, other helpers stay on the default, and a chosen helper model or a locked agent gets none', async () => {
+  const start = async (agentEnv, run = {}) => {
+    let seen = null; const controller = new AbortController();
+    const sdk = { query({ options }) { seen = options; return (async function* () { yield { type: 'result', subtype: 'success', result: 'ok', usage: {} }; })(); } };
+    await new ClaudeRunner({ sdk, run: { id: 'r1', permissionMode: 'bypassPermissions', ...run }, cwd: temporary('cost-helpers'), token: 't', mcpUrl: 'http://127.0.0.1:1/mcp', controller, signal: controller.signal, agentEnv, event: () => {} }).start('hi');
+    return seen;
+  };
+  const usual = await start({});
+  assert.deepEqual(Object.entries(usual.agents || {}).map(([name, agent]) => [name, agent.model]), [['Explore', 'haiku'], ['checker', 'haiku']]);
+  for (const agent of Object.values(usual.agents)) assert.ok(!agent.tools.some(tool => /Edit|Write|Agent/.test(tool)), 'a cheap helper never edits or starts helpers');
+  assert.equal(usual.env.CLAUDE_CODE_SUBAGENT_MODEL, 'sonnet', 'any other helper stays on Sonnet');
+  assert.equal((await start({ CLAUDE_CODE_SUBAGENT_MODEL: 'my-local-model' })).agents, undefined, 'a local AI has one model: no Haiku there');
+  assert.equal((await start({}, { locked: true })).agents, undefined);
+});
