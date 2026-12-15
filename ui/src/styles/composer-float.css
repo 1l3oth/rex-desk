@@ -24,10 +24,10 @@
 .chip-shield.safe { color: var(--good); }
 .chip-shield.risky { color: var(--bad); }
 
-.float-pop { position: fixed; z-index: 60; margin: 0; }
+.float-pop { position: fixed; z-index: 60; margin: 0; max-height: var(--room, none); overflow-y: auto; }
 .float-pop.ctx-panel { position: fixed; right: auto; margin: 0; }
 .set-pop { display: grid; gap: 12px; width: 330px; max-width: calc(100vw - 24px); padding: 14px; border-radius: 14px; }
-.set-pop.room-agents-pop { display: block; width: 340px; max-height: min(62vh, 520px); overflow: auto; }
+.set-pop.room-agents-pop { display: block; width: 340px; max-height: min(62vh, 520px, var(--room, 100vh)); overflow: auto; }
 .set-row { position: relative; display: grid; gap: 6px; }
 .set-label { font-size: 11px; font-weight: 600; color: var(--muted); }
 .set-seg { display: flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
@@ -43,7 +43,7 @@
 .float-bar .ring.ctx svg { width: 24px; height: 24px; }
 .float-bar .ring.ctx .ring-pct { position: absolute; font-size: 8.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); }
 
-@media (max-width: 640px) {
+@media (max-width: 760px) {
   .float-pop, .float-pop.ctx-panel { left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; max-width: none; max-height: 75vh; overflow-y: auto; border-radius: 16px; }
   .chip-model { max-width: 28vw; }
 }

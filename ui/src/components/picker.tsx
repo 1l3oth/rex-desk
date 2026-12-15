@@ -31,7 +31,8 @@ export function Picker({ label, value, items, onChange, placeholder, searchable 
     list.style.minWidth = `${Math.max(rect.width, 240)}px`; list.style.maxWidth = `${Math.min(420, window.innerWidth - 24)}px`;
     list.style.left = `${Math.max(12, Math.min(rect.left, window.innerWidth - list.offsetWidth - 12))}px`;
     if (above) { list.style.bottom = `${window.innerHeight - rect.top + 6}px`; list.style.top = 'auto'; } else { list.style.top = `${rect.bottom + 6}px`; list.style.bottom = 'auto'; }
-    list.style.maxHeight = `${Math.max(180, Math.min(360, (above ? rect.top : room) - 16))}px`;
+    // Never taller than the room on its side, or a short phone screen pushes it past the edge.
+    list.style.maxHeight = `${Math.max(96, Math.min(360, (above ? rect.top : room) - 16))}px`;
     (list.querySelector<HTMLElement>('.pop-search') || list).focus?.();
   }, [open]);
   useEffect(() => { pop.current?.querySelector('.act')?.scrollIntoView({ block: 'nearest' }); }, [active, open]);
