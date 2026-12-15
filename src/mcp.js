@@ -118,7 +118,6 @@ export function createMcp(desk, scope) {
       throw error;
     }
   };
-  const kick = (...agents) => { for (const id of new Set(agents.filter(id => id && id !== 'main'))) void desk.team.startNext(id).catch(() => {}); };
   const queuedNote = (task, agentId) => {
     const line = desk.localTasks.laneList(agentId), at = line.findIndex(item => item.id === task.id) + 1;
     const name = desk.store.get('specialist', agentId)?.name || 'The agent';
@@ -428,7 +427,6 @@ export function createMcp(desk, scope) {
       let updated = desk.localTasks.update(taskId, change, { by: author(), force });
       if (input.playbook && input.playbook !== (before.playbook || 'task')) { const steps = desk.memory.playbook(updated.projectSlug, updated.playbook).steps; updated = desk.localTasks.moveStep(updated.id, steps[0]?.id || '', { by: author(), steps }); }
       const done = applyPlan(updated, plan, me);
-      kick(before.assignee, done.assignee);
       return done; });
   tool('desk_set_task_sources', 'Record where a project keeps its tasks, after asking the person: "local" for Rex Desk tasks, and/or connected tracker names. The agent then lists only those. The main agent can set it for any agent; an agent can set its own.',
     { agent: z.string().optional().describe('Agent name or handle. Omit for yourself.'), sources: z.array(z.string()).min(1) },
@@ -512,12 +510,10 @@ export function createMcp(desk, scope) {
     const target = findAgent(input.agent);
     let giving = findTask(input.task);
     const { me, manager, plan } = planFor(giving, { handTo: [target.id], via: 'assign' });
-    const from = desk.localTasks.laneOf(giving);
     if (giving.local) giving = applyPlan(giving, plan, me);
     const roomId = input.roomId || caller?.roomTurn?.roomId || caller?.roomOf || '';
     const waits = Boolean(giving.local) && mustWait(plan, manager, target.id, giving.id);
     const run = await desk.assignTask({ specialistId: target.id, taskId: giving.id, roomId, instructions: input.instructions || '', giverRunId: caller ? scope.runId : '', wait: waits });
-    if (giving.local) kick(from);
     if (waits) return { state: 'queued', inChat: false, inRoom: false, note: queuedNote(giving, target.id) };
     return { runId: run.runId || run.id, state: run.state || 'working', inChat: Boolean(run.inChat), inRoom: Boolean(run.inRoom), ...(run.note ? { note: run.note } : {}) }; }));
   const laneBy = () => { const id = orderCaller(); return id === 'main' ? 'Rex Agent' : (desk.store.get('specialist', id)?.name || 'a manager'); };
@@ -729,12 +725,11 @@ export function createMcp(desk, scope) {
       const linked = input.taskId ? findTask(input.taskId) : null, worker = findAgent(input.agent);
       if (!linked?.local) return desk.team.delegate(scope.runId, { ...input, deskTaskId: linked ? linked.id : '' });
       const { me, manager, plan } = planFor(linked, { handTo: [worker.id], via: 'team' });
-      const from = desk.localTasks.laneOf(linked), giverId = desk.team.agentOf(scope.runId);
+      const giverId = desk.team.agentOf(scope.runId);
       if (giverId) desk.team.precheck(giverId, worker);
       applyPlan(linked, plan, me);
       const waits = mustWait(plan, manager, worker.id, linked.id);
       const given = await desk.team.delegate(scope.runId, { ...input, deskTaskId: linked.id, waitTurn: waits });
-      kick(from);
       return waits ? { ...given, state: 'queued', note: queuedNote(desk.store.get('task', linked.id), worker.id) } : given;
     }));
   tool('desk_team_answer', 'Answer the question of an agent whose task is in state needs-manager, so it carries on. If only the person can decide, ask them first, then pass their answer on.',

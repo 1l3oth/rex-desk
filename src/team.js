@@ -9,7 +9,19 @@ const short = id => String(id).slice(0, 8);
 const clip = (text, size) => { const value = String(text || '').trim(); return value.length > size ? `${value.slice(0, size)}…` : value; };
 
 export class Team {
-  constructor(desk) { this.desk = desk; }
+  constructor(desk) {
+    this.desk = desk;
+    // A queued task starts when its agent is free and, for a card, when it is first in the agent's line. Any task change can
+    // move a line (the app, a tool, a manager reordering, a step), so every one re-checks the agents with queued work, once
+    // after the write that caused it.
+    desk.store?.on?.('change', ({ kind }) => { if (kind === 'task' && !this.due) this.due = setImmediate(() => { this.due = null; this.recheck(); }); });
+  }
+  recheck() {
+    if (this.desk.closed) return;
+    let workers = [];
+    try { workers = [...new Set(this.store.list('team-task').filter(item => item.state === 'queued' && item.workerId).map(item => item.workerId))]; } catch { return; }
+    for (const workerId of workers) void this.startNext(workerId).catch(() => {});
+  }
   get store() { return this.desk.store; }
   agentOf(runId) { const run = this.store.get('run', runId); return run ? run.roomAgent || run.specialistId || (run.role === 'coordinator' && run.main ? 'main' : '') : ''; }
   nameOf(agentId) { return agentId === 'main' ? 'Rex Agent' : this.store.get('specialist', agentId)?.name || 'an agent'; }
