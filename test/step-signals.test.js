@@ -42,8 +42,8 @@ test('a matching signal moves the current task one step on; a non-matching signa
   assert.ok(!store.get('task', task.id).step);
 
   desk.localTasks.moveStep(task.id, steps[2].id, { steps });
-  const wrong = desk.applyStepSignal(run, 'publish');
-  assert.equal(wrong.moved, false, 'publish does not match the Build step');
+  const wrong = desk.applyStepSignal(run, 'answered');
+  assert.equal(wrong.moved, false, 'an OK does not match the Build step');
   const moved = desk.applyStepSignal(run, 'tests', { who: 'tests' });
   assert.equal(moved.moved, true);
   assert.equal(moved.to, 'Review');
@@ -189,15 +189,52 @@ test('a verdict is refused for the wrong agent, a self-approval, no clear review
   assert.throws(() => desk.reviewVerdict(chatRun(store, idle.id), { result: 'approved' }), /nothing to review/);
 });
 
-test('with no single clear reviewer, a verdict refuses plainly and moves nothing', async () => {
+test('any reviewer of the project may give the verdict, never one who built the task; with no reviewer it refuses plainly (L488)', async () => {
   const { desk, store } = setup();
   const one = desk.specialists.create({ name: 'Code Reviewer', projectSlug: 'shop' });
-  desk.specialists.create({ name: 'Design Reviewer', projectSlug: 'shop' });
+  const two = desk.specialists.create({ name: 'Design Reviewer', projectSlug: 'shop' });
+  const dev = desk.specialists.create({ name: 'Dev', projectSlug: 'shop' });
   const steps = desk.memory.playbook('shop').steps;
-  const task = await desk.localTasks.create({ title: 'A', project: 'shop' });
-  onStepFor(desk, store, task, steps[3].id, one.id, 'someone');
-  assert.throws(() => desk.reviewVerdict(chatRun(store, one.id), { result: 'approved' }), /no single clear reviewer/i);
-  assert.equal(desk.localTasks.taskStep(store.get('task', task.id), steps).name, 'Review', 'nothing moved');
+  const first = await desk.localTasks.create({ title: 'A', project: 'shop' });
+  onStepFor(desk, store, first, steps[3].id, two.id, dev.id);
+  assert.equal(desk.reviewVerdict(chatRun(store, two.id), { result: 'approved' }).to, 'Your OK', 'the second reviewer decides too');
+  const second = await desk.localTasks.create({ title: 'B', project: 'shop' });
+  onStepFor(desk, store, second, steps[3].id, dev.id, one.id);
+  assert.throws(() => desk.reviewVerdict(chatRun(store, dev.id), { result: 'approved' }), /Only Code Reviewer or Design Reviewer/);
+  onStepFor(desk, store, second, steps[3].id, one.id, one.id);
+  assert.throws(() => desk.reviewVerdict(chatRun(store, one.id), { result: 'approved' }), /your own task/);
+
+  const { desk: bare, store: bareStore } = setup();
+  const lone = bare.specialists.create({ name: 'Dev', projectSlug: 'shop' });
+  const task = await bare.localTasks.create({ title: 'C', project: 'shop' });
+  onStepFor(bare, bareStore, task, steps[3].id, lone.id, 'someone');
+  assert.throws(() => bare.reviewVerdict(chatRun(bareStore, lone.id), { result: 'approved' }), /No reviewer is set/);
+  assert.equal(bare.localTasks.taskStep(bareStore.get('task', task.id), steps).name, 'Review', 'nothing moved');
+});
+
+test('a push jumps the task to the step it proves and closes it on the last step; the step sets In review, and changes set In progress again (L488)', async () => {
+  const { desk, store } = setup();
+  const steps = desk.memory.playbook('shop').steps;
+  const reviewer = desk.specialists.create({ name: 'Code Reviewer', projectSlug: 'shop' });
+  const dev = desk.specialists.create({ name: 'Dev', projectSlug: 'shop' });
+
+  const pushed = await desk.localTasks.create({ title: 'Fix login', project: 'shop' });
+  desk.localTasks.update(pushed.id, { status: 'in_progress' });
+  desk.localTasks.moveStep(pushed.id, steps[2].id, { steps });
+  const jump = desk.applyStepSignal(workerRun(store, pushed.id), 'publish', { who: 'push' });
+  assert.equal(jump.to, 'Ship', 'a push on Build lands on Ship, where the work really is');
+  assert.equal(store.get('task', pushed.id).status, 'done', 'Ship is the last step, so the push closes the task');
+
+  const tested = await desk.localTasks.create({ title: 'Fix signup', project: 'shop' });
+  desk.localTasks.update(tested.id, { status: 'in_progress' });
+  desk.localTasks.moveStep(tested.id, steps[1].id, { steps });
+  assert.equal(desk.applyStepSignal(workerRun(store, tested.id), 'tests').moved, false, 'passing tests do not jump: they move only the Build step');
+  desk.localTasks.moveStep(tested.id, steps[2].id, { steps });
+  assert.equal(desk.applyStepSignal(workerRun(store, tested.id), 'tests').to, 'Review');
+  assert.equal(store.get('task', tested.id).status, 'in_review', 'on Review the task is In review');
+  onStepFor(desk, store, tested, steps[3].id, reviewer.id, dev.id);
+  assert.equal(desk.reviewVerdict(chatRun(store, reviewer.id), { result: 'changes', note: 'empty field' }).to, 'Build');
+  assert.equal(store.get('task', tested.id).status, 'in_progress', 'sent back to Build, it is In progress again');
 });
 
 test('a task marked done, by the person or by a run reaching its done phase, lands on the last step (L447)', async () => {

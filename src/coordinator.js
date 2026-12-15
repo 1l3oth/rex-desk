@@ -21,6 +21,8 @@ import { Toolbox } from './toolbox.js';
 import { AgentBrowser } from './agent-browser.js';
 import { AgentReach } from './agent-reach.js';
 import { Memory, STEP_SIGNAL_SET } from './memory.js';
+// Signals that prove the work got as far as their step, so they jump a task still on an earlier step forward to it.
+const JUMP_SIGNALS = new Set(['publish']);
 import { writeWorkNotes, readWorkNotes, NOTES_RULE } from './work-notes.js';
 import { OrbitReporter } from './orbit-report.js';
 import { OrbitTriage } from './orbit-triage.js';
@@ -2016,6 +2018,9 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const steps = this.memory.playbook(task.projectSlug || '', task.playbook).steps;
     if (steps.length) this.localTasks.moveStep(taskId, steps[0].id, { by, steps });
   }
+  // A signal moves the task from the step it completes. A push or pull request is proof the work got that far, so it jumps
+  // forward to the matching step even when the task still sits on an earlier one (L488); the other signals move only the step they match.
+  // The step also sets the status: a review step is In review, a step before it is In progress again, and the last step's signal is Done.
   applyStepSignal(runId, signal, { who = signal, toOwnerId = '', taskId = '' } = {}) {
     if (!STEP_SIGNAL_SET.has(signal)) return { moved: false, reason: 'unknown signal' };
     const id = taskId || this.stepTask(runId);
@@ -2025,28 +2030,45 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const steps = this.memory.playbook(task.projectSlug || '', task.playbook).steps;
     const current = this.localTasks.taskStep(task, steps);
     if (!current.found) return { moved: false, reason: 'no current step' };
-    if (steps[current.index].signal !== signal) return { moved: false, reason: 'signal does not match the current step' };
-    const next = steps[current.index + 1];
-    if (!next) return { moved: false, reason: 'already on the last step' };
+    let at = current.index;
+    if (steps[at].signal !== signal && JUMP_SIGNALS.has(signal)) { const ahead = steps.findIndex((step, index) => index > at && step.signal === signal); if (ahead > at) at = ahead; }
+    if (steps[at].signal !== signal) return { moved: false, reason: 'signal does not match the current step' };
+    const next = steps[at + 1];
+    if (!next) {
+      if (at === current.index) { this.stepStatus(id, 'done', `${signal}: ${who}`); return { moved: false, reason: 'already on the last step', done: true, taskId: id }; }
+      this.localTasks.moveStep(id, steps[at].id, { by: `${signal}: ${who}`.slice(0, 60), steps });
+      this.stepStatus(id, 'done', `${signal}: ${who}`);
+      this.store.event(runId || '', 'step-move', { taskId: id, from: steps[current.index].name, to: steps[at].name, signal, by: who }, true);
+      return { moved: true, taskId: id, from: steps[current.index].name, to: steps[at].name, done: true };
+    }
     if (signal === 'handoff' && !this.stepOwnerIs(next, toOwnerId)) return { moved: false, reason: 'not handed to the next step owner' };
     const moved = this.localTasks.moveStep(id, next.id, { by: `${signal}: ${who}`.slice(0, 60), steps });
     this.noteReviewEntry(id, next, this.runAgentId(runId));
+    this.statusForStep(id, next, steps, `${signal}: ${who}`);
     this.store.event(runId || '', 'step-move', { taskId: id, from: steps[current.index].name, to: next.name, round: moved.stepRound, signal, by: who }, true);
     return { moved: true, taskId: id, from: steps[current.index].name, to: next.name, round: moved.stepRound };
+  }
+  // The status that goes with a step: In review on a review step, In progress on a step before the first review step once it was In review.
+  statusForStep(taskId, step, steps, by) {
+    const task = this.store.get('task', taskId); if (!task || ['done', 'backlog', 'blocked'].includes(task.status)) return;
+    const index = steps.findIndex(item => item.id === step.id), firstReview = steps.findIndex(item => item.signal === 'review');
+    if (step.signal === 'review' && task.status !== 'in_review') this.stepStatus(taskId, 'in_review', by);
+    else if (task.status === 'in_review' && firstReview >= 0 && index < firstReview) this.stepStatus(taskId, 'in_progress', by);
+  }
+  stepStatus(taskId, status, by) {
+    const task = this.store.get('task', taskId); if (!task || task.status === status) return;
+    try { this.localTasks.update(taskId, { status }, { by: String(by).slice(0, 60) }); } catch (error) { this.store.event('', 'error', { message: `Could not set #${task.taskNumber || ''} to ${status}: ${error.message}` }); }
   }
   noteReviewEntry(taskId, step, builtBy) {
     if (String(step?.signal || '') !== 'review') return;
     const task = this.store.get('task', taskId); if (!task) return;
     this.store.put('task', taskId, { ...task, review: { builtBy: builtBy || task.review?.builtBy || '', enteredAt: now() } });
   }
-  clearReviewer(projectSlug, exceptId = '') {
-    const list = this.store.list('specialist').filter(agent => agent.id !== exceptId && agent.projectSlug === projectSlug && /review/i.test(`${agent.name} ${agent.purpose || ''}`));
-    return list.length === 1 ? list[0] : null;
-  }
-  reviewerForStep(step, task) {
+  // Who may give the verdict on a review step: the agent the step names, or else any reviewer of the project (L488).
+  reviewersForStep(step, task) {
     const role = String(step?.owner || '').trim().toLowerCase();
-    if (role && !['reviewer', 'agent', 'you'].includes(role)) return this.store.list('specialist').find(agent => [agent.name, agent.slug, agent.id].some(field => String(field || '').toLowerCase() === role)) || null;
-    return this.clearReviewer(task.projectSlug || '');
+    if (role && !['reviewer', 'agent', 'you'].includes(role)) { const named = this.store.list('specialist').find(agent => [agent.name, agent.slug, agent.id].some(field => String(field || '').toLowerCase() === role)); return named ? [named] : []; }
+    return this.store.list('specialist').filter(agent => agent.projectSlug === (task.projectSlug || '') && /review/i.test(`${agent.name} ${agent.purpose || ''}`)).sort((left, right) => left.name.localeCompare(right.name));
   }
   reviewVerdict(runId, { result, note = '', commit = '' } = {}) {
     if (!['approved', 'changes'].includes(result)) throw new Error('A verdict is "approved" or "changes".');
@@ -2061,9 +2083,9 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (!current.found) throw new Error('This task is not on a playbook step yet.');
     const step = steps[current.index];
     if (step.signal !== 'review') throw new Error(`The current step "${step.name}" is not a review step, so a verdict does not apply here. Use desk_step if you own this step.`);
-    const reviewer = this.reviewerForStep(step, task);
-    if (!reviewer) throw new Error('No single clear reviewer is set for this project, so Review cannot move by a verdict. Name the reviewer as this step\'s owner (desk_set_playbook), or its owner moves it with desk_step.');
-    if (reviewer.id !== agentId) throw new Error(`Only ${reviewer.name}, the reviewer for this step, may give its verdict.`);
+    const reviewers = this.reviewersForStep(step, task), reviewer = reviewers.find(agent => agent.id === agentId);
+    if (!reviewers.length) throw new Error('No reviewer is set for this project, so Review cannot move by a verdict. Name the reviewer as this step\'s owner (desk_set_playbook), or give an agent of this project a reviewer role (a name or purpose with "review"), or its owner moves it with desk_step.');
+    if (!reviewer) throw new Error(`Only ${reviewers.map(agent => agent.name).join(' or ')}, the reviewer${reviewers.length > 1 ? 's' : ''} for this step, may give its verdict.`);
     if (task.review?.builtBy && task.review.builtBy === agentId) throw new Error('You did the work on this task, so you cannot approve or reject your own task.');
     const covered = String(commit || '').trim().slice(0, 120);
     if (result === 'approved') {
@@ -2075,6 +2097,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const build = [...steps.slice(0, current.index)].reverse().find(item => item.signal === 'tests') || steps[current.index - 1];
     if (!build) throw new Error('There is no earlier build step to send this task back to.');
     const moved = this.localTasks.moveStep(id, build.id, { by: `review: ${reviewer.name} changes`.slice(0, 60), steps });
+    this.statusForStep(id, build, steps, `review: ${reviewer.name} changes`);
     this.store.put('task', id, { ...this.store.get('task', id), review: { ...(this.store.get('task', id).review || {}), result: 'changes', by: reviewer.name, note: String(note).slice(0, 300), commit: covered, at: now() } });
     this.store.event(runId || '', 'step-move', { taskId: id, from: step.name, to: build.name, round: moved.stepRound, signal: 'review', by: reviewer.name, result: 'changes' }, true);
     return { verdict: 'changes', taskId: id, to: build.name, round: moved.stepRound };
@@ -2100,6 +2123,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const by = `${back ? 'sent back' : 'owner'}: ${who}${note ? ` (${String(note).slice(0, 120)})` : ''}`.slice(0, 60);
     const moved = this.localTasks.moveStep(id, target.id, { by, steps });
     this.noteReviewEntry(id, target, agentId);
+    this.statusForStep(id, target, steps, by);
     this.store.event(runId || '', 'step-move', { taskId: id, from: step.name, to: target.name, round: moved.stepRound, signal: 'owner', by: who, back }, true);
     return { moved: true, taskId: id, from: step.name, to: target.name, round: moved.stepRound, back };
   }
