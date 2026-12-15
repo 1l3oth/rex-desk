@@ -391,6 +391,16 @@ fn detach(app: &tauri::AppHandle, key: &str, saved: Option<(f64, f64, f64, f64)>
     let Ok(window) = builder.build() else { return };
     #[cfg(windows)]
     allow_own_microphone(&window);
+    // The page saved where its own top-left corner was; Windows places a window by its outer frame, which reaches past
+    // that by an invisible resize border. Moving by that border puts the window back exactly, so it never creeps over time.
+    if let (true, Some((x, y, _, _)), Some(at)) = (study, saved, spot) {
+        if at == (x, y) {
+            if let (Ok(inner), Ok(outer), Ok(scale)) = (window.inner_position(), window.outer_position(), window.scale_factor()) {
+                let (dx, dy) = ((inner.x - outer.x) as f64 / scale, (inner.y - outer.y) as f64 / scale);
+                if dx != 0.0 || dy != 0.0 { let _ = window.set_position(tauri::LogicalPosition::new(x - dx, y - dy)); }
+            }
+        }
+    }
     let (handle, own) = (app.clone(), label.clone());
     window.on_window_event(move |event| {
         if let WindowEvent::Destroyed = event {

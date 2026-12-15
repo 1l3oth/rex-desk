@@ -138,7 +138,7 @@ function OwnBar() {
       onDoubleClick={event => { if (shell() && !(event.target as Element).closest('button')) askWindow('maximize'); }}>
       <b>{t('Learn Rex Desk')}</b><span className="spacer" />
       {keepOnTopWorks() ? <button type="button" className={`btn small icon study-top${top ? ' on' : ''}`} aria-pressed={top} onClick={() => setKeepOnTop(!top)} aria-label={t('Keep on top')} title={top ? t('Kept on top of other windows. Click to stop.') : t('Keep this window on top of other windows')}>{PIN_ICON}</button> : null}
-      <button type="button" className="btn small study-back" onClick={putBack} title={t('Close this window and show Learn inside the app again')}>{BACK_ICON}<span>{t('Put back in the app')}</span></button>
+      <button type="button" className="btn small study-back" onClick={putBack} aria-label={t('Put back in the app')} title={t('Close this window and show Learn inside the app again')}>{BACK_ICON}<span>{t('Put back in the app')}</span></button>
       {shell() === 'windows' ? winButtons(t('Close')) : null}
     </div>
   );

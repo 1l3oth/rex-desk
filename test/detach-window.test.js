@@ -57,7 +57,8 @@ test('the desktop window: phone to tablet size, built only from the chat key, ow
   const rust = file('desktop/src-tauri/src/main.rs');
   assert.match(rust, /const CHAT_MIN: \(f64, f64\) = \(375\.0, 667\.0\);/);
   assert.match(rust, /const CHAT_MAX: \(f64, f64\) = \(1024\.0, 1366\.0\);/);
-  assert.match(rust, /\.min_inner_size\(CHAT_MIN\.0\.min\(size\.0\), CHAT_MIN\.1\.min\(size\.1\)\)\s*\.max_inner_size\(CHAT_MAX\.0, CHAT_MAX\.1\)/);
+  assert.match(rust, /let \(least, most\) = if study \{ \(STUDY_MIN, \(4096\.0, 4096\.0\)\) \} else \{ \(CHAT_MIN, CHAT_MAX\) \};/);
+  assert.match(rust, /\.min_inner_size\(least\.0\.min\(size\.0\), least\.1\.min\(size\.1\)\)\s*\.max_inner_size\(most\.0, most\.1\)/);
   // A new chat window opens whole inside the screen's work area (never under the taskbar), at the right, clear of the main list.
   assert.match(rust, /monitor\.work_area\(\)/);
   assert.match(rust, /CHAT_SIZE\.1\.min\(tall - bar - gap\)/);
@@ -68,6 +69,21 @@ test('the desktop window: phone to tablet size, built only from the chat key, ow
   assert.match(rust, /"\/close" => \{ if from == "main" \{ let _ = window\.hide\(\); \} else \{ let _ = window\.close\(\); \} \}/, 'closing a chat window gives the chat back; the main window still hides to the tray');
   assert.match(rust, /if let WindowEvent::Destroyed = event \{\s*tell_detached\(&handle, Some\(&own\)\);/);
   assert.match(rust, /open_link\(&handle, &own, url, features\)/, 'each chat window\'s buttons act on that window only');
+});
+
+// L819: Learn in a window of its own, beside the main one, with its last size and place when they are still on a screen.
+test('the Learn window: only its own key, guide-sized beside the main window, a saved place only when it is on a screen', () => {
+  const rust = file('desktop/src-tauri/src/main.rs');
+  assert.match(rust, /"study" if id\.is_empty\(\) => "\/study"\.to_string\(\)/, 'study takes no id, so a page cannot name another address');
+  assert.match(rust, /const STUDY_SIZE: \(f64, f64\) = \(440\.0, 760\.0\);/);
+  assert.match(rust, /if mx \+ mw \+ gap \+ STUDY_SIZE\.0 <= left \+ wide \{ mx \+ mw \+ gap \}/, 'right of the main window when it fits');
+  assert.match(rust, /available_monitors\(\)/, 'a saved place counts only on a screen that is there now');
+  assert.match(rust, /inner\.x - outer\.x/, 'placed by its own corner, so it never creeps');
+  assert.match(file('ui/src/lib/detach.ts'), /if \(path === '\/study'\) return 'study:';/);
+  const study = file('ui/src/components/study.tsx');
+  assert.match(study, /event\.origin !== from \|\| data\?\.type !== 'rex-study'/, 'only the Study page this desk opened is heard');
+  assert.match(study, /\/\^#\[\\w-\]\{1,80\}\$\/\.test\(data\.at\)/, 'the lesson it reports is a plain name, never an address');
+  assert.match(study, /if \(canPopOut\(\) && isDetached\(KEY\)\) \{ popOut\(\); return; \}/, 'opening Learn again brings its window forward, never a second copy');
 });
 
 test('Split view is gone', () => {
