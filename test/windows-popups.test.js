@@ -45,6 +45,7 @@ const DETACHED = [
   ['computer.js', "spawn('say'", 'macOS only'],
   ['files.js', 'spawn(command, args', 'Explorer showing the file the person picked in its folder'],
   ['storage.js', 'spawn(command, args', 'Explorer'],
+  ['downloads.js', 'spawn(command, args', 'Explorer showing the file just saved to Downloads'],
   ['github.js', "'start', '', current.url", 'cmd only opens the browser'],
   ['server.js', "spawn(process.platform === 'win32' ? 'explorer.exe'", 'Explorer'],
   ['open-default.js', 'spawner(command, args, { detached: true', 'Explorer, or the link handler, opening the file or page the person picked; never cmd'],
