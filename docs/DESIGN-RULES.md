@@ -2,6 +2,8 @@
 
 Use the project's existing tokens, components, and patterns. Don't recreate what exists or introduce a parallel styling system.
 
+Pages, screens, panels and modals also follow [LAYOUT-RULES.md](LAYOUT-RULES.md) (Contextual Layout Before Page Creation).
+
 ## Context (fill in before building)
 - Primary task: the one job this screen must make effortless
 - User: role, environment, expertise, constraints
@@ -69,5 +71,5 @@ Compare the result against every failure mode above. Then answer:
 Revise once based on your answers. If a requirement conflicts with an existing pattern, flag the conflict rather than inventing a workaround.
 
 ## How the repo checks it
-`test/design-rules.test.js` runs `scripts/design-check.mjs` on `ui/src` in every test run and in CI. It fails on new raw colors, gradients, glow, blur or glass, spacing and radius off the scale, fields with only a placeholder, type that ignores zoom, clickable elements without focus, and translations far longer than their English. Each failure names the rule above by its line. Breaks that were there before the check are listed in `test/design-allowlist.json`; fix new code instead of adding to it.
+`test/design-rules.test.js` runs `scripts/design-check.mjs` on `ui/src` in every test run and in CI. It fails on new raw colors, gradients, glow, blur or glass, spacing and radius off the scale, fields with only a placeholder, type that ignores zoom, clickable elements without focus, translations far longer than their English, and a centered max-width column with auto side margins (from [LAYOUT-RULES.md](LAYOUT-RULES.md); allowed with a `/* layout: <what it constrains and why> */` comment on the line or just above). It reads `ui/src` and, for the layout rule, `public/*.css`. Each failure names its rule by file and line. Breaks that were there before the check are listed in `test/design-allowlist.json`; fix new code instead of adding to it.
 Run it alone with `node scripts/design-check.mjs`.

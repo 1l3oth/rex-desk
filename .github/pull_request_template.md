@@ -25,6 +25,16 @@
 3. Which states or accessibility requirements are missing?
 4. What did you assume instead of checking in the project?
 
+## Layout review (page, screen, panel or modal changes)
+
+<!-- docs/LAYOUT-RULES.md. One line each. -->
+
+1. Which existing page did you use as the layout reference?
+2. What determines this page's width?
+3. Which existing components and tokens did you reuse?
+4. If you used a centered column, what content constraint justifies it?
+5. Does this page look like it belongs beside its neighbors?
+
 ## Checklist
 
 - [ ] No secrets, `.local/` files, tracker data, or personal paths in the diff

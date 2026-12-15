@@ -1,4 +1,4 @@
-// Checks ui/src against docs/DESIGN-RULES.md, so a rule break fails the tests instead of waiting for a person to spot it.
+// Checks ui/src against docs/DESIGN-RULES.md and docs/LAYOUT-RULES.md, so a rule break fails the tests instead of waiting for a person to spot it.
 // Only new code is flagged: what was already there is listed in test/design-allowlist.json (one short id per line of code).
 //   node scripts/design-check.mjs            lists the breaks not in the allowlist
 //   node scripts/design-check.mjs --update   writes today's breaks into the allowlist (only to drop fixed ones or after a reviewed exception)
@@ -9,9 +9,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { collectKeys, loadLanguage } from './i18n-keys.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const RULES_FILE = 'docs/DESIGN-RULES.md', ALLOW_FILE = 'test/design-allowlist.json';
+const RULES_FILE = 'docs/DESIGN-RULES.md', LAYOUT_FILE = 'docs/LAYOUT-RULES.md', ALLOW_FILE = 'test/design-allowlist.json';
 
-// Each check names the line of DESIGN-RULES.md it enforces (found by its words, so the line number stays right when the file changes).
+// Each check names the line of DESIGN-RULES.md (or LAYOUT-RULES.md, when it has file) it enforces (found by its words, so the line number stays right when the file changes).
 export const RULES = {
   'raw-color': { says: 'A raw color value. Use a color token from public/chat.css (var(--ink), var(--accent)...), or currentColor in icons.', rule: "Don't let generated code drift from the project's tokens." },
   decoration: { says: 'A gradient, glow, blur or glass effect. Use a flat surface unless it shows a real layer or state.', rule: 'No blue-purple gradients, neon glow, blurred orbs' },
@@ -20,6 +20,7 @@ export const RULES = {
   'placeholder-label': { says: 'A field with a placeholder and no visible label. Put it in a <label>, or point a <label htmlFor> or aria-labelledby at it.', rule: 'Placeholder text is not a label.' },
   'locked-type': { says: 'Type that ignores zoom or is too small to read: no vw/vh font sizes, no zoom locks, nothing under 11px.', rule: "Respect system font scaling and zoom. Don't lock type sizes." },
   focus: { says: 'A clickable element a keyboard cannot reach or see: use a <button>, or give it role, tabIndex and a key handler; never remove the outline without a :focus-visible style.', rule: 'visible focus states' },
+  'centered-column': { file: LAYOUT_FILE, says: 'A centered max-width column with auto side margins. Use the layout of the nearest sibling page (full width, grid, split pane). If the content really needs a narrow measure (prose, one focused form), say so in a comment on the line or just above: /* layout: <what it constrains and why> */.', rule: 'Do not wrap a new page in a centered max-width container' },
   'translation-length': { says: 'A translation over three times as long as its English (and 40 letters longer): it will overflow where the English fits. Shorten it, or check the screen in that language.', rule: 'translated text (en, km, ko) for overflow' },
 };
 
@@ -31,6 +32,12 @@ const DECORATION = /(?:linear|radial|conic)-gradient\(|(?<![.\w])blur\(|backdrop
 const SPACE_PROP = /(?:^|[\s{;'"])(margin|padding|gap|row-gap|column-gap|rowGap|columnGap)(?:-(?:top|right|bottom|left|inline|block))?(?:Top|Right|Bottom|Left)?\s*:\s*([^;}\n,]+)/g;
 const RADIUS_PROP = /(?:^|[\s{;'"])(border-radius|borderRadius)\s*:\s*([^;}\n,]+)/g;
 const PX = /(-?\d+(?:\.\d+)?)px/g;
+// A block that both caps its width and centers itself with auto side margins: margin: 0 auto, margin-inline: auto, both sides auto, or mx-auto with max-w-.
+const CAPPED = /max-width\s*:\s*(?!none\b)|maxWidth\s*:\s*(?!['"]none)|\bmax-w-/;
+const SIDES_AUTO = /margin\s*:\s*['"]?(?:auto|[^;'"}\n]*?\s+auto(?:\s+[^;'"}\s]+)?)\s*['"]?\s*(?:[;,}\n]|$)|margin-?[iI]nline\s*:\s*['"]?auto\b|\bmx-auto\b/;
+const BOTH_SIDES = /margin-?(?:left|Left)\s*:\s*['"]?auto\b[\s\S]*margin-?(?:right|Right)\s*:\s*['"]?auto\b|margin-?(?:right|Right)\s*:\s*['"]?auto\b[\s\S]*margin-?(?:left|Left)\s*:\s*['"]?auto\b/;
+const LAYOUT_REASON = /(?:\/\/|\/\*)\s*layout:\s*\S.{8,}/;
+const LAYOUT_CSS = ['public/chat.css', 'public/chat-groups.css', 'public/glass.css', 'public/playbook.css', 'public/themes.css'];
 
 const id = (file, rule, text) => createHash('sha1').update(`${file}|${rule}|${text.replace(/\s+/g, ' ').trim()}`).digest('hex').slice(0, 10);
 const files = (directory, out = []) => {
@@ -45,7 +52,8 @@ const offScale = (value, scale) => [...value.matchAll(PX)].some(match => !scale.
 const numberOff = (value, scale) => /^\s*-?\d+(?:\.\d+)?\s*$/.test(value) && !scale.has(Math.abs(Number(value)));
 
 // The line of DESIGN-RULES.md that holds the rule's words.
-export function ruleLine(rule, text = readFileSync(path.join(root, RULES_FILE), 'utf8')) {
+export const ruleFile = rule => RULES[rule].file || RULES_FILE;
+export function ruleLine(rule, text = readFileSync(path.join(root, ruleFile(rule)), 'utf8')) {
   const at = text.split('\n').findIndex(line => line.includes(RULES[rule].rule));
   return at < 0 ? 1 : at + 1;
 }
@@ -65,6 +73,7 @@ export function scanSource(source, file) {
     else for (const match of code.matchAll(/font-?[sS]ize\s*:\s*['"]?(\d+(?:\.\d+)?)(px)?\b/g)) if ((match[2] || !css) && Number(match[1]) < 11 && Number(match[1]) > 0) { add('locked-type', index); break; }
     if (/outline\s*:\s*['"]?(?:none|0)\b/.test(code) && !/focus-visible/.test(code)) add('focus', index);
   });
+  found.push(...centeredColumns(source, file));
   if (!css) {
     // A tag runs to its closing >, over several lines when it has to.
     for (const match of source.matchAll(/<(div|span|li|p|img|section|article|td|tr|label)\b((?:[^>"'{]|"[^"]*"|'[^']*'|\{(?:[^{}]|\{[^{}]*\})*\})*)>/g)) {
@@ -80,6 +89,22 @@ export function scanSource(source, file) {
     }
   }
   return found.map(item => ({ ...item, id: id(item.file, item.rule, item.text) }));
+}
+
+// Blocks without inner braces (a CSS rule, or a style={{ ... }} object) that center a capped column, unless a layout: comment says why.
+export function centeredColumns(source, file) {
+  const found = [], lines = source.split('\n');
+  for (const match of source.matchAll(/\{[^{}]*\}|className=["'`][^"'`]*["'`]/g)) {
+    const block = match[0].replace(/\/\*[\s\S]*?\*\//g, '');
+    if (!CAPPED.test(block) || !(SIDES_AUTO.test(block) || BOTH_SIDES.test(block))) continue;
+    const start = source.slice(0, match.index).split('\n').length - 1, end = start + match[0].split('\n').length - 1;
+    if (LAYOUT_REASON.test(lines.slice(Math.max(0, start - 3), end + 1).join('\n'))) continue;
+    // The selector (or the line) that holds the block, so the id stays stable when other rules on the line change.
+    const head = file.endsWith('.css') ? (source.slice(0, match.index).split(/[}\n]/).pop() || '').trim() : '';
+    const at = start + (match[0].slice(0, match[0].search(SIDES_AUTO) < 0 ? 0 : match[0].search(SIDES_AUTO)).split('\n').length - 1);
+    found.push({ rule: 'centered-column', file, line: at + 1, text: (head ? `${head}${match[0]}` : lines[at]).replace(/\s+/g, ' ').trim().slice(0, 160) });
+  }
+  return found;
 }
 
 // Translations of texts the new look shows that are far longer than their English.
@@ -104,6 +129,8 @@ export function scan() {
   for (const full of files(path.join(root, 'ui', 'src'))) found.push(...scanSource(readFileSync(full, 'utf8'), path.relative(root, full).replaceAll('\\', '/')));
   const html = path.join(root, 'ui', 'index.html');
   if (existsSync(html)) found.push(...scanSource(readFileSync(html, 'utf8'), 'ui/index.html.css').map(item => ({ ...item, file: 'ui/index.html' })));
+  // Most page styles still live in public/*.css, so the layout rule reads those too.
+  for (const css of LAYOUT_CSS) if (existsSync(path.join(root, css))) found.push(...centeredColumns(readFileSync(path.join(root, css), 'utf8'), css).map(item => ({ ...item, id: id(item.file, item.rule, item.text) })));
   return [...found, ...scanTranslations()];
 }
 
@@ -111,7 +138,7 @@ export const loadAllowed = () => new Set(existsSync(path.join(root, ALLOW_FILE))
 
 // One plain line per break: what is wrong, where, and which line of the rules it breaks.
 export function explain(item, text) {
-  return `${item.file}:${item.line} breaks a design rule (${RULES_FILE}:${ruleLine(item.rule, text)}, ${item.rule}). ${RULES[item.rule].says}\n    ${item.text}`;
+  return `${item.file}:${item.line} breaks a design rule (${ruleFile(item.rule)}:${ruleLine(item.rule, text?.[ruleFile(item.rule)] ?? text)}, ${item.rule}). ${RULES[item.rule].says}\n    ${item.text}`;
 }
 
 export function newBreaks() { const allowed = loadAllowed(); return scan().filter(item => !allowed.has(item.id)); }
@@ -119,10 +146,10 @@ export function newBreaks() { const allowed = loadAllowed(); return scan().filte
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   if (process.argv.includes('--update')) {
     const all = scan(), ids = [...new Set(all.map(item => item.id))].sort();
-    writeFileSync(path.join(root, ALLOW_FILE), `${JSON.stringify({ note: `Design breaks that were in ui/src before the check came (${RULES_FILE}). Do not add new ones: fix the code. node scripts/design-check.mjs --update rewrites this list.`, allowed: ids }, null, 1)}\n`);
+    writeFileSync(path.join(root, ALLOW_FILE), `${JSON.stringify({ note: `Design and layout breaks that were there before the check came (${RULES_FILE}, ${LAYOUT_FILE}). Do not add new ones: fix the code. node scripts/design-check.mjs --update rewrites this list.`, allowed: ids }, null, 1)}\n`);
     console.log(`${ids.length} known breaks written to ${ALLOW_FILE}`);
   } else {
-    const text = readFileSync(path.join(root, RULES_FILE), 'utf8'), fresh = newBreaks();
+    const text = Object.fromEntries([RULES_FILE, LAYOUT_FILE].map(name => [name, readFileSync(path.join(root, name), 'utf8')])), fresh = newBreaks();
     for (const item of fresh) console.log(explain(item, text));
     console.log(fresh.length ? `${fresh.length} new design breaks.` : 'No new design breaks.');
     process.exitCode = fresh.length ? 1 : 0;

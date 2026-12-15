@@ -1,5 +1,5 @@
 {
- "note": "Design breaks that were in ui/src before the check came (docs/DESIGN-RULES.md). Do not add new ones: fix the code. node scripts/design-check.mjs --update rewrites this list.",
+ "note": "Design and layout breaks that were there before the check came (docs/DESIGN-RULES.md, docs/LAYOUT-RULES.md). Do not add new ones: fix the code. node scripts/design-check.mjs --update rewrites this list.",
  "allowed": [
   "00f35ce237",
   "0313d07031",
@@ -67,6 +67,7 @@
   "7d40ab1d80",
   "7ec7e0d75a",
   "82271141bf",
+  "86505272a5",
   "867f28cab5",
   "8a95e097e2",
   "8ab1bd2981",
@@ -108,6 +109,7 @@
   "ca4997aecf",
   "cb9cfd4184",
   "ce11322df8",
+  "d0e8d6a078",
   "d13b9ab2ea",
   "d476c19e23",
   "d4b4383a1b",
@@ -132,6 +134,7 @@
   "f587a7e8e9",
   "f665984a29",
   "f7cd44a264",
+  "f926b03d5f",
   "fde76f4bd9",
   "ff0cd453a4"
  ]

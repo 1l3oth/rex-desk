@@ -8,6 +8,7 @@
 .stage-main.float>.float-top #members:empty{display:none}
 /* The menus of the head open over the member strip under it. */
 .stage-main.float>.float-top>#head{position:relative;z-index:1}
+/* layout: the members pill is as wide as its names and sits in the middle of the chat head; it is not a page column. */
 .stage-main.float>.float-top #members>.members{margin:0 auto 6px;width:fit-content;max-width:calc(100% - 24px);padding:4px 6px;border-radius:999px}
 
 .chat-head{display:flex;align-items:center;gap:8px;padding:12px 16px;min-width:0}
