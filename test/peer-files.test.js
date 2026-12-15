@@ -95,6 +95,7 @@ test('a 40 MB video and a picture made on the other computer open here through t
     assert.equal(download404.status, 404); assert.match(download404.headers.get('content-type'), /json/);
     const why = await download404.json();
     assert.equal(why.title, 'This file is on your other computer.'); assert.match(why.body, /on Rex Laptop, which is offline/);
+    assert.equal(why.reason, 'offline'); assert.equal(why.holder, 'Rex Laptop'); assert.equal(why.retry, false, 'a computer that is off is not worth a Try again');
 
     deskA.desk.peerFiles.fetcher = async () => new Response('x', { status: 206, headers: { 'content-range': `bytes 0-0/${PEER_FILE_MAX + 1}` } });
     const huge = await (await fetch(`${base}/api/files/open?path=${encodeURIComponent(`/artifacts/${RUN}/1795570400000-huge.mp4`)}`)).json();
@@ -121,4 +122,28 @@ test('without Rex Desk Plus no file is asked from another computer, and the note
   assert.equal(await peers.ask('data/artifacts/run-1/shot.png'), null);
   assert.equal(called, 0, 'no call');
   assert.match(peers.say('data/artifacts/run-1/shot.png', 'shot.png'), /shot\.png is on another computer/);
+});
+
+test('the note tells apart a computer that is off, one that is on but did not answer, a broken link, a phone link turned off and a removed file', async () => {
+  const { PeerFiles, RETRY_REASONS } = await import('../src/peer-files.js');
+  const { evidenceId } = await import('../src/peers.js');
+  const key = 'data/artifacts/run-1/1797298173709-deck.html', hint = evidenceId('run-1', '1797298173709-deck.html');
+  const records = { [`chatfile:${hint}`]: { node: 'work' } };
+  const desk = { store: { nodeId: 'me', get: (kind, id) => records[`${kind}:${id}`] || null }, net: { token: () => 'session' }, peers: { settings: () => ({ peers: [] }), cloudSeen: new Map([['work', { name: 'Work PC' }], ['spare', { name: 'Spare' }]]), lastHeard: () => 0 } };
+  const answer = (byNode) => async url => { const node = new URL(url).pathname.split('/')[4], got = byNode[node]; if (got instanceof Error) throw got; return new Response('', { status: got }); };
+  const reason = async byNode => { const peers = new PeerFiles(desk, { fetcher: answer(byNode) }); assert.equal(await peers.ask(key), null); return { ...peers.why(key), text: peers.say(key) }; };
+
+  const off = await reason({ work: 503, spare: 404 });
+  assert.equal(off.reason, 'offline'); assert.match(off.text, /deck\.html is on Work PC, which is offline/);
+  const silent = await reason({ work: 504, spare: 404 });
+  assert.equal(silent.reason, 'no-answer'); assert.match(silent.text, /^Work PC is on, but it did not send deck\.html in time/);
+  const broken = await reason({ work: new Error('fetch failed'), spare: 404 });
+  assert.equal(broken.reason, 'failed'); assert.match(broken.text, /^Work PC is on, but the link to it failed/);
+  const phones = await reason({ work: 403, spare: 404 });
+  assert.equal(phones.reason, 'phones-off'); assert.match(phones.text, /Work PC has its phone link turned off/);
+  const removed = await reason({ work: 404, spare: 404 });
+  assert.equal(removed.reason, 'deleted'); assert.match(removed.text, /deck\.html is no longer on Work PC: it was removed there/);
+  delete records[`chatfile:${hint}`];
+  assert.equal((await reason({ work: 404, spare: 404 })).reason, 'not-found', 'without knowing which computer made it, a 404 is not called removed');
+  assert.deepEqual(RETRY_REASONS, ['no-answer', 'failed']);
 });

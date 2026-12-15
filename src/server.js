@@ -39,7 +39,7 @@ import { readyLines } from '../public/voice-phrases.js';
 import { setupPrompt } from './setup-prompt.js';
 import { handleA2aHttp, a2aSettings, setA2a, A2aRelay } from './a2a.js';
 import { PhoneRelay, waitingPage, phoneOffPage } from './phone-relay.js';
-import { PeerFiles, dataKey, servableFile, openedInside } from './peer-files.js';
+import { PeerFiles, RETRY_REASONS, dataKey, servableFile, openedInside } from './peer-files.js';
 import { handoffPrompt } from './handoff.js';
 import { cachedTaskImage, cachedTaskMedia } from './images.js';
 import { weeklyReport } from './report.js';
@@ -74,7 +74,11 @@ function missingPage(response, store, key, peerFiles = null, { download = false 
   const [title, body] = peer ? ['This file is on your other computer.', peer] : MISSING_SAYS[why?.reason] || ['This file is not on this computer yet.', 'It was made on your other computer. It arrives here once both computers are connected through your Rex Desk account. Open it on the computer that made it, or try again later.'];
   // A Download asks for the file itself: a page here would only be a failed download the window drops without a word (L824),
   // so it gets the reason as words the app shows.
-  if (download) { response.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...missingHeaders(store, key) }); return response.end(JSON.stringify({ error: `${title} ${body}`, title, body })); }
+  if (download) {
+    const said = peerFiles?.why?.(key), name = path.basename(key).replace(/^\d{10,}-/, '');
+    response.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...missingHeaders(store, key) });
+    return response.end(JSON.stringify({ error: `${title} ${body}`, title, body, name, ...(said ? { reason: said.reason, holder: said.holder || '', size: said.size || 0, retry: RETRY_REASONS.includes(said.reason) } : {}) }));
+  }
   response.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", ...missingHeaders(store, key) });
   return response.end(`<!doctype html><meta charset="utf-8"><body style="margin:0;display:grid;place-items:center;min-height:100vh;font:15px/1.6 system-ui,sans-serif;background:#16181d;color:#e6e8eb;text-align:center;padding:24px"><div style="max-width:440px"><p style="font-size:17px;font-weight:600;margin:0 0 8px">${escapeHtml(title)}</p><p style="margin:0;color:#9aa3b1">${escapeHtml(body)}</p>${why?.detail ? `<p style="margin:12px 0 0;color:#6b7380;font-size:13px">${escapeHtml(why.detail)}</p>` : ''}</div></body>`);
 }
@@ -1570,7 +1574,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const [, runId, encodedFile] = artifactMatch, file = decodeURIComponent(encodedFile);
         // A page opens at its keyed address, so a reload inside its sandbox keeps working.
         if (!keyed && request.method === 'GET' && /\.html?$/i.test(file) && !url.searchParams.has('download')) { response.writeHead(303, { Location: `/artifacts/k/${artifactKey(runId)}/${runId}/${encodedFile}${url.search}`, 'Cache-Control': 'no-store' }); return response.end(); }
-        if (desk.storage.gone(`data/artifacts/${runId}/${path.basename(file)}`)) { response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return response.end('This file was deleted.'); }
+        if (desk.storage.gone(`data/artifacts/${runId}/${path.basename(file)}`)) {
+          if (url.searchParams.has('download')) return json(response, 404, { error: 'This file was deleted from this computer.', reason: 'deleted-here', name: path.basename(file).replace(/^\d{10,}-/, '') });
+          response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); return response.end('This file was deleted.');
+        }
         const artifact = store.list('artifact').find(item => item.runId === runId && item.file === file);
         if (!artifact) {
           const picture = desk.peers.evidencePicture(runId, file);
@@ -1580,7 +1587,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           if (!existsSync(carried)) await store.cloud.files?.fetchOne?.(`data/artifacts/${runId}/${path.basename(file)}`).catch(() => false);
           if (!existsSync(carried)) await desk.peerFiles.keep(`data/artifacts/${runId}/${path.basename(file)}`).catch(() => false);
           if (existsSync(carried)) return serveFile(request, response, carried, { sandbox: /\.html?$/i.test(file) ? 'scripts' : false, download: url.searchParams.has('download') });
-          if (await desk.peerFiles.pipe(`data/artifacts/${runId}/${path.basename(file)}`, request, response, { download: url.searchParams.has('download'), headers: peerSafety(file, { page: true }) })) return;
+          // keep() has just asked the other computers; when it heard why the file cannot come, asking again only doubles the wait.
+          if (!desk.peerFiles.why(`data/artifacts/${runId}/${path.basename(file)}`) && await desk.peerFiles.pipe(`data/artifacts/${runId}/${path.basename(file)}`, request, response, { download: url.searchParams.has('download'), headers: peerSafety(file, { page: true }) })) return;
           const notHere = () => missingPage(response, store, `data/artifacts/${runId}/${path.basename(file)}`, desk.peerFiles, { download: url.searchParams.has('download') });
           return notHere();
         }
@@ -1588,7 +1596,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (!existsSync(location)) desk.peers.restoreEvidence(runId, file);
         if (!existsSync(location)) await store.cloud.files?.fetchOne?.(`data/artifacts/${runId}/${path.basename(file)}`).catch(() => false);
         if (!existsSync(location)) await desk.peerFiles.keep(`data/artifacts/${runId}/${path.basename(file)}`).catch(() => false);
-        if (!existsSync(location) && await desk.peerFiles.pipe(`data/artifacts/${runId}/${path.basename(file)}`, request, response, { download: url.searchParams.has('download'), headers: peerSafety(file, { page: artifact.page }) })) return;
+        if (!existsSync(location) && !desk.peerFiles.why(`data/artifacts/${runId}/${path.basename(file)}`) && await desk.peerFiles.pipe(`data/artifacts/${runId}/${path.basename(file)}`, request, response, { download: url.searchParams.has('download'), headers: peerSafety(file, { page: artifact.page }) })) return;
         if (!existsSync(location)) { const notHere = () => missingPage(response, store, `data/artifacts/${runId}/${path.basename(file)}`, desk.peerFiles, { download: url.searchParams.has('download') }); return notHere(); }
         return serveFile(request, response, location, { sandbox: artifact.type === 'text/html' ? (artifact.page ? 'scripts' : true) : false, download: url.searchParams.has('download') });
       }

@@ -17,15 +17,34 @@ export function fileNameOf(header: string | null, href: string) {
   try { return decodeURIComponent(last).replace(/^\d{10,}-/, ''); } catch { return last; }
 }
 
+type Missing = { error?: string; title?: string; body?: string; name?: string; reason?: string; holder?: string; retry?: boolean };
+// Why a file could not come, in the person's language: the desk sends the reason, the words are made here.
+export function missingText(answer: Missing, status: number) {
+  const name = answer.name || t('The file'), there = answer.holder || t('your other computer'), There = answer.holder || t('Your other computer');
+  switch (answer.reason) {
+    case 'offline': return t`${name} is on ${there}, which is off. Turn it on with Rex Desk open, then try again.`;
+    case 'no-answer': return t`${There} is on, but it did not send ${name} in time.`;
+    case 'failed': return t`${There} is on, but the link to it failed before ${name} came over.`;
+    case 'phones-off': return t`${There} has its phone link turned off, so it cannot send ${name}. Turn it on there in Settings, Devices, or open the file on that computer.`;
+    case 'deleted': return t`${name} was removed from ${there}, and the cloud backup does not have a copy.`;
+    case 'deleted-here': return t`${name} was deleted from this computer.`;
+    case 'not-found': return t`${name} is not on any of your computers that are on, and not in the cloud backup.`;
+    default: return answer.title ? `${t(answer.title)} ${t(answer.body || '')}`.trim() : answer.error || (status === 404 ? t('That file is not there any more.') : t`The file could not be read (${status}).`);
+  }
+}
+
+class Missed extends Error { retry: boolean; constructor(message: string, retry: boolean) { super(message); this.retry = retry; } }
+
 export async function download(href: string) {
   const say = useUi.getState().say;
+  // A file from another computer can take a few seconds: say so, instead of a click that seems to do nothing.
+  let slow = window.setTimeout(function waiting() { say(t('Getting the file…')); slow = window.setTimeout(waiting, 2500); }, 700);
   try {
     const got = await fetch(href, { credentials: 'same-origin' });
     if (!got.ok) {
-      // The desk says why (the file is on the other computer and that one is off, not in the backup yet...); words only, never its page.
-      const answer = /json/i.test(got.headers.get('content-type') || '') ? await got.json().catch(() => ({})) as { error?: string; title?: string; body?: string } : {};
-      const said = answer.title ? `${t(answer.title)} ${t(answer.body || '')}`.trim() : answer.error || '';
-      throw new Error(said ? said : got.status === 404 ? t('That file is not there any more.') : t`The file could not be read (${got.status}).`);
+      // The desk says why (the other computer is off, did not answer, the file was removed...); words only, never its page.
+      const answer = /json/i.test(got.headers.get('content-type') || '') ? await got.json().catch(() => ({})) as Missing : {};
+      throw new Missed(missingText(answer, got.status), Boolean(answer.retry));
     }
     const name = fileNameOf(got.headers.get('content-disposition'), href);
     const saved = await fetch(`/api/downloads/save?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'x-rex-desk': '1', 'Content-Type': 'application/octet-stream' }, credentials: 'same-origin', body: await got.blob() });
@@ -33,8 +52,9 @@ export async function download(href: string) {
     if (!saved.ok || !answer.path) throw new Error(answer.error || t`Saving failed (${saved.status}).`);
     say(t`Saved to Downloads: ${answer.name || name}`, false, { label: t('Show in folder'), run: () => { void api('/downloads/show', { method: 'POST', data: { path: answer.path } }).catch((error: Error) => say(error.message, true)); } });
   } catch (error) {
-    say(t`Download failed: ${(error as Error).message || t('unknown error')}`, true);
-  }
+    if (error instanceof Missed) say(error.message, true, error.retry ? { label: t('Try again'), run: () => void download(href) } : undefined);
+    else say(t`Download failed: ${(error as Error).message || t('unknown error')}`, true);
+  } finally { window.clearTimeout(slow); }
 }
 
 // One listener for every Download link: a link to this desk's own files with the download attribute.

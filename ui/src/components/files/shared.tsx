@@ -8,6 +8,7 @@ const IMAGE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i, VIDEO = /\.(mp4|webm|mov)$/i;
 const URL_PATTERN = /\bhttps?:\/\/[^\s<>()"'`\]]+[^\s<>()"'`\].,;:!?]/g;
 const WINDOWS_PATH = /(?:^|[\s`'"(])([A-Za-z]:\\(?:[^\\/:*?"<>|\r\n`]+\\)*[^\\/:*?"<>|\r\n`\s]+\.[A-Za-z0-9]{1,6})(?=$|[\s`'").,;:])/g;
 const baseName = (file: string) => String(file).split(/[\\/]/).pop() || file;
+const decoded = (text: string) => { try { return decodeURIComponent(text); } catch { return text; } };
 const isUpload = (file: string) => /[\\/]uploads[\\/][0-9a-f-]{36}[\\/]/i.test(file);
 const local = (url: string) => /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/(api|artifacts)\//.test(url);
 export type Shared = { name: string; path?: string; url: string; at: string; from: string; video?: boolean; host?: string };
@@ -28,6 +29,8 @@ export function collectSharedEntries(entries: SharedEntry[], artifacts: SharedAr
       add(files, `f:${file}`, item);
     }
     for (const match of text.matchAll(/!\[[^\]]*\]\((\/(?:artifacts|api\/uploads)\/[^)\s]+)\)/g)) add(media, `m:${match[1]}`, { ...meta, name: baseName(match[1].split('?')[0]), url: match[1], video: VIDEO.test(match[1].split('?')[0]) });
+    // A file an agent shared ([Open name](/artifacts/...)): on another computer's copy of the chat it has no artifact record, only this link.
+    for (const match of text.matchAll(/(?<!!)\[[^\]\n]+\]\((\/(?:artifacts|api\/uploads)\/[^)\s]+)\)/g)) { const url = match[1], name = decoded(baseName(url.split('?')[0])).replace(/^\d{10,}-/, ''); if (IMAGE.test(name) || VIDEO.test(name)) add(media, `m:${url}`, { ...meta, name, url, video: VIDEO.test(name) }); else add(files, `f:${url}`, { ...meta, name, path: '', url }); }
     for (const match of text.matchAll(URL_PATTERN)) { const url = match[0]; if (local(url)) continue; let host = url; try { host = new URL(url).host; } catch { /* kept whole */ } add(links, `l:${url}`, { ...meta, name: url, url, host }); }
     for (const match of (attached ? text.slice(0, attached.index) : text).matchAll(WINDOWS_PATH)) { const file = match[1]; add(files, `f:${file}`, { ...meta, name: baseName(file), path: file, url: isUpload(file) ? uploadUrl(file) : '' }); }
   }

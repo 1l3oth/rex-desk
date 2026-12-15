@@ -47,6 +47,15 @@ export function openedInside(store, key, fd) {
   return opened.isFile() && opened.ino === inside.ino && opened.dev === inside.dev && opened.ino !== 0n;
 }
 
+// The computer this file is known to come from (the chat it was shared in), not just any computer that was asked.
+const hinted = (store, key, node) => {
+  const artifact = /^data\/artifacts\/([^/]+)\/(.+)$/.exec(key), upload = /^data\/uploads\/([^/]+)\/([^/]+)$/.exec(key);
+  const nodes = artifact ? [store.get('chatcopy', artifact[1])?.node, store.get('chatfile', evidenceId(artifact[1], artifact[2]))?.node] : upload ? [store.get('chatfile', chatFileId(`/uploads/${upload[1]}/${upload[2]}`))?.node] : [];
+  return nodes.includes(node);
+};
+// Reasons worth a Try again: the other computer is on, the link just failed this time.
+export const RETRY_REASONS = ['no-answer', 'failed'];
+
 export class PeerFiles {
   constructor(desk, { fetcher = (...args) => fetch(...args), base = ACCOUNT_API, max = PEER_FILE_MAX } = {}) { this.desk = desk; this.fetcher = fetcher; this.base = base; this.max = max; this.missing = new Map(); this.inflight = new Map(); }
   get store() { return this.desk.store; }
@@ -69,12 +78,13 @@ export class PeerFiles {
     // Without Rex Desk Plus nothing comes from another computer: no call at all, just the note.
     if (this.store.cloud?.files?.plus && !this.store.cloud.files.plus()) return this.miss(key, 'not-paid');
     const holders = this.holders(key); if (!holders.length) { this.missing.delete(key); return null; }
-    let offline = '', lastError = '';
+    // What each computer answered: off (503), on but silent (504), phone link off (403), no such file (404), or the link broke.
+    let offline = '', silent = '', phonesOff = '', gone = '', broken = '', lastError = '';
     for (const node of holders) {
       const url = `${this.base}/v1/relay/peer/${encodeURIComponent(node)}/file?key=${encodeURIComponent(key)}&from=${encodeURIComponent(this.store.nodeId || '')}`;
       let response;
       try { response = await this.fetcher(url, { headers: { authorization: `Bearer ${token}`, ...(range ? { range } : {}) } }); }
-      catch (error) { lastError = error.message || String(error); continue; }
+      catch (error) { lastError = error.message || String(error); broken ||= node; continue; }
       if (response.status === 200 || response.status === 206) {
         const total = Number(/\/(\d+)$/.exec(response.headers.get('content-range') || '')?.[1] || response.headers.get('content-length') || 0);
         if (total > this.max) { await response.body?.cancel?.().catch(() => {}); return this.miss(key, 'too-big', { holder: this.nameOf(node), size: total }); }
@@ -84,12 +94,18 @@ export class PeerFiles {
       if (response.status === 401) return this.miss(key, 'signed-out');
       if (response.status === 402) return this.miss(key, 'not-paid');
       if (response.status === 413) return this.miss(key, 'too-big', { holder: this.nameOf(node), size: Number(response.headers.get('x-rex-file-size')) || 0 });
-      if (response.status === 503 || response.status === 504) { offline ||= node; continue; }
       if (response.status === 416) return response;
-      if (response.status !== 404) lastError = `HTTP ${response.status}`;
+      if (response.status === 503) { offline ||= node; continue; }
+      if (response.status === 504) { silent ||= node; continue; }
+      if (response.status === 403) { phonesOff ||= node; continue; }
+      if (response.status === 404) { if (node === holders[0] && hinted(this.store, key, node)) gone = node; continue; }
+      lastError = `HTTP ${response.status}`; broken ||= node;
     }
+    if (silent) return this.miss(key, 'no-answer', { holder: this.nameOf(silent) });
+    if (broken) return this.miss(key, 'failed', { holder: this.nameOf(broken), detail: lastError.slice(0, 200) });
+    if (phonesOff) return this.miss(key, 'phones-off', { holder: this.nameOf(phonesOff) });
     if (offline) return this.miss(key, 'offline', { holder: this.nameOf(offline) });
-    return lastError ? this.miss(key, 'failed', { detail: lastError.slice(0, 200) }) : this.miss(key, 'not-found');
+    return gone ? this.miss(key, 'deleted', { holder: this.nameOf(gone) }) : this.miss(key, 'not-found');
   }
   keep(key, { limit = KEEP_BYTES } = {}) {
     const file = dataFile(this.store, key); if (!file) return Promise.resolve(false);
@@ -151,11 +167,15 @@ export class PeerFiles {
   say(key, name = path.basename(key).replace(/^\d{10,}-/, '')) {
     const why = this.why(key); if (!why) return '';
     const where = why.holder ? `on ${why.holder}` : 'on your other computer';
+    const there = why.holder || 'your other computer';
     if (why.reason === 'offline') return `${name} is ${where}, which is offline. Turn that computer on with Rex Desk open, then try again.`;
+    if (why.reason === 'no-answer') return `${there} is on, but it did not send ${name} in time. Try again in a moment.`;
+    if (why.reason === 'phones-off') return `${there} has its phone link turned off, so it cannot send ${name}. Turn the phone link on there in Settings, Devices, or open the file on that computer.`;
+    if (why.reason === 'deleted') return `${name} is no longer ${where}: it was removed there, and the cloud backup does not have a copy.`;
     if (why.reason === 'too-big') return `${name} is too large to open from another computer (${why.size ? `${MB(why.size)}, ` : ''}the limit is ${MB(this.max)}). Open it ${where}.`;
     if (why.reason === 'signed-out') return `${name} is on your other computer. Sign this computer in to your Rex Desk account to open it here.`;
     if (why.reason === 'not-paid') return `${name} is on another computer. Open it there, or turn on Rex Desk Plus to open files from your other computers here.`;
     if (why.reason === 'not-found') return `${name} is not on any of your computers that are on right now, and it is not in the cloud backup.`;
-    return `${name} could not be brought from your other computer${why.detail ? ` (${why.detail})` : ''}. Try again in a moment.`;
+    return `${there} is on, but the link to it failed before ${name} came over${why.detail ? ` (${why.detail})` : ''}. Try again in a moment.`;
   }
 }

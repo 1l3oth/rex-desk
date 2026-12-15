@@ -3256,5 +3256,16 @@
  "Close tip": "팁 닫기",
  "Sign in with your Rex Desk account to see the guide.": "가이드를 보려면 Rex Desk 계정으로 로그인하세요.",
  "Retry": "다시 시도",
- "Loading the guide…": "가이드를 불러오는 중…"
+ "Loading the guide…": "가이드를 불러오는 중…",
+ "The file": "파일",
+ "your other computer": "다른 컴퓨터",
+ "Getting the file…": "파일을 가져오는 중…",
+ "{0} is on {1}, which is off. Turn it on with Rex Desk open, then try again.": "{0}은(는) {1}에 있는데, 그 컴퓨터가 꺼져 있어요. Rex Desk를 연 채로 켠 뒤 다시 시도하세요.",
+ "{0} has its phone link turned off, so it cannot send {1}. Turn it on there in Settings, Devices, or open the file on that computer.": "{0}에서 휴대폰 연결이 꺼져 있어서 {1}을(를) 보낼 수 없어요. 그 컴퓨터의 설정 > 기기에서 켜거나, 그 컴퓨터에서 파일을 여세요.",
+ "{0} was removed from {1}, and the cloud backup does not have a copy.": "{0}은(는) {1}에서 삭제됐고, 클라우드 백업에도 사본이 없어요.",
+ "{0} was deleted from this computer.": "{0}은(는) 이 컴퓨터에서 삭제됐어요.",
+ "{0} is not on any of your computers that are on, and not in the cloud backup.": "{0}은(는) 켜져 있는 어느 컴퓨터에도 없고, 클라우드 백업에도 없어요.",
+ "Your other computer": "다른 컴퓨터",
+ "{0} is on, but it did not send {1} in time.": "{0}은(는) 켜져 있지만 {1}을(를) 제때 보내지 못했어요.",
+ "{0} is on, but the link to it failed before {1} came over.": "{0}은(는) 켜져 있지만 {1}이(가) 오기 전에 연결이 끊겼어요."
 }
