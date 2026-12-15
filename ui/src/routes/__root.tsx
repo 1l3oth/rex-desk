@@ -10,6 +10,7 @@ import { t } from '../lib/i18n';
 import { useSnapshot } from '../lib/query';
 import { bootMarkup } from '../lib/boot';
 import { useUi } from '../lib/ui-store';
+import '../lib/downloads';
 import { Rail } from '../classic/rail';
 import { usePaneKeys, usePanes } from '../classic/panes';
 import { LeadButtons } from '../classic/stage';
@@ -101,7 +102,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
       <UpdateCard />
       {winBarKind() ? null : <SyncNote />}
       <NoticesHost />
-      <div id="toast" role="status" aria-live="polite" className={toast ? `on${toast.bad ? ' bad' : ''}` : ''}>{toast?.text || ''}</div>
+      <div id="toast" role="status" aria-live="polite" className={toast ? `on${toast.bad ? ' bad' : ''}${toast.action ? ' has-action' : ''}` : ''}><span>{toast?.text || ''}</span>{toast?.action ? <button type="button" className="toast-act" onClick={() => { const run = toast.action!.run; useUi.setState({ toast: null }); run(); }}>{toast.action.label}</button> : null}</div>
     </>
   );
 }

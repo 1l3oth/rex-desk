@@ -3239,5 +3239,11 @@
  "Kept on top of other windows. Click to stop.": "ត្រូវបានរក្សាទុកនៅលើបង្អួចផ្សេងទៀត។ ចុចដើម្បីឈប់។",
  "Keep this window on top of other windows": "រក្សាបង្អួចនេះនៅលើបង្អួចផ្សេងទៀត",
  "Put back in the app": "ដាក់ត្រឡប់ចូលកម្មវិធីវិញ",
- "Close this window and show Learn inside the app again": "បិទបង្អួចនេះ ហើយបង្ហាញការរៀននៅក្នុងកម្មវិធីវិញ"
+ "Close this window and show Learn inside the app again": "បិទបង្អួចនេះ ហើយបង្ហាញការរៀននៅក្នុងកម្មវិធីវិញ",
+ "unknown error": "កំហុសមិនស្គាល់",
+ "Download failed: {0}": "ទាញយកមិនបាន: {0}",
+ "Saved to Downloads: {0}": "បានរក្សាទុកក្នុង Downloads: {0}",
+ "That file is not there any more.": "ឯកសារនោះលែងមាននៅទីនោះទៀតហើយ។",
+ "The file could not be read ({0}).": "មិនអាចអានឯកសារបានទេ ({0})។",
+ "Saving failed ({0}).": "រក្សាទុកមិនបាន ({0})។"
 }

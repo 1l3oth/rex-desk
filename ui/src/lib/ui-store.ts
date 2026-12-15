@@ -10,13 +10,15 @@ const readTheme = (): Theme => {
 };
 const applyTheme = (theme: Theme) => { document.documentElement.dataset.theme = theme === 'system' ? (system?.matches ? 'dark' : 'light') : theme; };
 
-type Toast = { text: string; bad?: boolean } | null;
+// action: one button in the toast, like Show in folder after a download.
+export type ToastAction = { label: string; run: () => void };
+type Toast = { text: string; bad?: boolean; action?: ToastAction } | null;
 
 type UiState = {
   theme: Theme;
   toast: Toast;
   setTheme: (theme: Theme) => void;
-  say: (text: string, bad?: boolean) => void;
+  say: (text: string, bad?: boolean, action?: ToastAction) => void;
 };
 
 let toastTimer = 0;
@@ -26,7 +28,7 @@ export const useUi = create<UiState>(set => ({
   theme: readTheme(),
   toast: null,
   setTheme: theme => { try { localStorage.setItem(THEME_KEY, theme); } catch { /* storage blocked */ } applyTheme(theme); set({ theme }); },
-  say: (text, bad = false) => { clearTimeout(toastTimer); set({ toast: { text, bad } }); toastTimer = window.setTimeout(() => set({ toast: null }), bad ? 6000 : 3000); },
+  say: (text, bad = false, action) => { clearTimeout(toastTimer); set({ toast: { text, bad, ...(action ? { action } : {}) } }); toastTimer = window.setTimeout(() => set({ toast: null }), action ? 8000 : bad ? 6000 : 3000); },
 }));
 
 system?.addEventListener('change', () => { if (useUi.getState().theme === 'system') applyTheme('system'); });

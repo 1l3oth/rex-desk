@@ -4,6 +4,7 @@ import { holdIdleConnections } from './keep-alive.js';
 import { cutLog } from './cut-log.js';
 import { exitLog } from './exit-log.js';
 import { openDefault } from './open-default.js';
+import { saveDownload, showDownload } from './downloads.js';
 import { aiProvider } from './codex.js';
 import { agyCommand } from './antigravity.js';
 import http from 'node:http';
@@ -1365,6 +1366,11 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/files/doc' && request.method === 'GET') { const html = await desk.files.doc(url.searchParams.get('path') || ''); response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:;" }); response.end(html); return; }
       if (url.pathname === '/api/files/save' && request.method === 'POST') { const input = await body(request); try { return json(response, 200, desk.files.save(input.path, input)); } catch (error) { return json(response, error.status || 400, { error: error.message, conflict: error.status === 409 }); } }
       if (url.pathname === '/api/files/format' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.files.format(input.path, input.text)); }
+      // Download in the desktop app: the file's bytes go into Downloads, and Show in folder points at it there (src/downloads.js).
+      // Only the app on this computer: a phone or another computer never writes into this one's Downloads.
+      if (url.pathname.startsWith('/api/downloads/') && remoteSocket) return json(response, 403, { error: 'Saving to Downloads works only in the app on this computer.' });
+      if (url.pathname === '/api/downloads/save' && request.method === 'POST') return json(response, 200, await saveDownload(request, url.searchParams.get('name'), { size: Number(request.headers['content-length']) || 0 }));
+      if (url.pathname === '/api/downloads/show' && request.method === 'POST') { const input = await body(request); return json(response, 200, showDownload(input.path, input.how)); }
       if (url.pathname === '/api/files/reveal' && request.method === 'POST') { const input = await body(request); return json(response, 200, desk.files.reveal(input.path, input.how)); }
       if (url.pathname === '/api/worktrees' && request.method === 'GET') return json(response, 200, await desk.worktrees.list());
       const worktreeChanges = /^\/api\/worktrees\/([\w-]+)\/changes$/.exec(url.pathname);

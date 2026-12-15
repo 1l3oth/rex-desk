@@ -3239,5 +3239,11 @@
  "Kept on top of other windows. Click to stop.": "다른 창 위에 두고 있어요. 클릭하면 멈춰요.",
  "Keep this window on top of other windows": "이 창을 다른 창 위에 두기",
  "Put back in the app": "앱 안으로 되돌리기",
- "Close this window and show Learn inside the app again": "이 창을 닫고 배우기를 다시 앱 안에서 열어요"
+ "Close this window and show Learn inside the app again": "이 창을 닫고 배우기를 다시 앱 안에서 열어요",
+ "unknown error": "알 수 없는 오류",
+ "Download failed: {0}": "다운로드하지 못했어요: {0}",
+ "Saved to Downloads: {0}": "다운로드 폴더에 저장했어요: {0}",
+ "That file is not there any more.": "그 파일이 더 이상 없어요.",
+ "The file could not be read ({0}).": "파일을 읽지 못했어요 ({0}).",
+ "Saving failed ({0}).": "저장하지 못했어요 ({0})."
 }
