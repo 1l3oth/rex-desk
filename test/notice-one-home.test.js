@@ -20,7 +20,8 @@ test('a question shows once in the island, its answer is confirmed once, and a s
   app.store.put('specialist', agent.id, agent);
   // The question's run is a room session, so answering it brings no stop notice of its own into the check.
   app.store.put('run', 'asking', { id: 'asking', role: 'coordinator', roomAgent: agent.id, specialistId: agent.id, title: 'Shop_bot', provider: 'claude', computer: thisComputer(), state: 'running', createdAt: at() });
-  app.store.put('run', 'work', { id: 'work', role: 'worker', specialistId: agent.id, title: 'Shop_bot', provider: 'claude', computer: thisComputer(), state: 'running', createdAt: at() });
+  // The agent's own chat stops (a worker run would need a task, and its stop goes to the task's report instead).
+  app.store.put('run', 'work', { id: 'work', role: 'specialist', specialistId: agent.id, title: 'Shop_bot', provider: 'claude', computer: thisComputer(), state: 'running', createdAt: at() });
   const browser = await chromium.launch();
   try {
     for (const [device, size, islandSays] of [['desktop', { viewport: { width: 1280, height: 760 } }, true], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, false]]) {
