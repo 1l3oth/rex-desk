@@ -50,6 +50,27 @@ jobs:
       - run: npm run build:ui
       - run: npm run check:ui
 
+  # A change to ui/src carries its review answers: a "Design review:" block (4 answers), and for a page, screen, panel or
+  # modal a "Layout review:" block (5 answers), in each commit message of a push or in the pull request description.
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: UI changes answer the design and layout review
+        if: github.event_name == 'push'
+        run: node scripts/review-check.mjs --range "${{ github.event.before }}..${{ github.sha }}"
+      - name: UI changes answer the design and layout review
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/review-check.mjs --pr "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
+
   # The unit and browser-backed test files, split across machines by node's own --test-shard.
   test:
     needs: quick

@@ -18,7 +18,9 @@
 
 ## Design review (UI changes)
 
-<!-- docs/DESIGN-RULES.md. One line each. `node scripts/design-check.mjs` must pass. -->
+<!-- docs/DESIGN-RULES.md. One line each. `node scripts/design-check.mjs` must pass. CI fails a ui/src change without these answers. -->
+
+Design review:
 
 1. What still looks like generic AI output?
 2. Which visual choices are decorative rather than functional?
@@ -27,7 +29,9 @@
 
 ## Layout review (page, screen, panel or modal changes)
 
-<!-- docs/LAYOUT-RULES.md. One line each. -->
+<!-- docs/LAYOUT-RULES.md. One line each. Needed when a page, screen, panel or modal changes. -->
+
+Layout review:
 
 1. Which existing page did you use as the layout reference?
 2. What determines this page's width?
