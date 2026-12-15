@@ -37,7 +37,7 @@ export function ProjectPage({ id, tab: asked }: { id: string; tab?: string }) {
       {tab === 'playbook'
         ? (book.data && (book.data.slug || id) === id ? <PlaybookView key={`${id}:${current}`} slug={id} playbook={book.data} rules={rules.data ? markdown(rules.data) : ''} tasks={snap.tasks || []} owners={owners} askMain={askMain}
             saved={saved => { queryClient.setQueryData(['playbook', id, kind], saved); void queryClient.invalidateQueries({ queryKey: ['playbooks'] }); }} /> : <Loading />)
-        : <div className="page"><div className="row"><button type="button" className="btn primary small" onClick={() => nav.open?.('agent-new')}>{t`Create agent for this project`}</button></div><div className="card"><div className="md" dangerouslySetInnerHTML={{ __html: markdown(page.data ?? t('Loading…')) }} /></div></div>}
+        : <div className="page pjm"><div className="row"><button type="button" className="btn primary small" onClick={() => nav.open?.('agent-new')}>{t`Create agent for this project`}</button></div><div className="card"><div className="md" dangerouslySetInnerHTML={{ __html: markdown(page.data ?? t('Loading…')) }} /></div></div>}
     </Stage></div>
   );
 }
