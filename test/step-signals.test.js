@@ -225,6 +225,12 @@ test('a push jumps the task to the step it proves and closes it on the last step
   assert.equal(jump.to, 'Ship', 'a push on Build lands on Ship, where the work really is');
   assert.equal(store.get('task', pushed.id).status, 'done', 'Ship is the last step, so the push closes the task');
 
+  const drafted = await desk.localTasks.create({ title: 'Fix cart', project: 'shop' });
+  desk.localTasks.update(drafted.id, { status: 'in_progress' });
+  desk.localTasks.moveStep(drafted.id, steps[2].id, { steps });
+  assert.equal(desk.applyStepSignal(workerRun(store, drafted.id), 'publish', { who: 'pull request', closes: false }).to, 'Ship');
+  assert.equal(store.get('task', drafted.id).status, 'in_review', 'a pull request is not merged and has no OK yet, so it never closes the task');
+
   const tested = await desk.localTasks.create({ title: 'Fix signup', project: 'shop' });
   desk.localTasks.update(tested.id, { status: 'in_progress' });
   desk.localTasks.moveStep(tested.id, steps[1].id, { steps });

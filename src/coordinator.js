@@ -2021,7 +2021,8 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   // A signal moves the task from the step it completes. A push or pull request is proof the work got that far, so it jumps
   // forward to the matching step even when the task still sits on an earlier one (L488); the other signals move only the step they match.
   // The step also sets the status: a review step is In review, a step before it is In progress again, and the last step's signal is Done.
-  applyStepSignal(runId, signal, { who = signal, toOwnerId = '', taskId = '' } = {}) {
+  // A pull request is not merged yet and may go out with no OK from the person, so it never closes a task (closes: false): it is In review.
+  applyStepSignal(runId, signal, { who = signal, toOwnerId = '', taskId = '', closes = true } = {}) {
     if (!STEP_SIGNAL_SET.has(signal)) return { moved: false, reason: 'unknown signal' };
     const id = taskId || this.stepTask(runId);
     if (!id) return { moved: false, reason: 'no current task' };
@@ -2035,16 +2036,17 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (steps[at].signal !== signal) return { moved: false, reason: 'signal does not match the current step' };
     const next = steps[at + 1];
     if (!next) {
-      if (at === current.index) { this.stepStatus(id, 'done', `${signal}: ${who}`); return { moved: false, reason: 'already on the last step', done: true, taskId: id }; }
+      const status = closes ? 'done' : 'in_review';
+      if (at === current.index) { this.stepStatus(id, status, `${signal}: ${who}`); return { moved: false, reason: 'already on the last step', done: closes, taskId: id }; }
       this.localTasks.moveStep(id, steps[at].id, { by: `${signal}: ${who}`.slice(0, 60), steps });
-      this.stepStatus(id, 'done', `${signal}: ${who}`);
+      this.stepStatus(id, status, `${signal}: ${who}`);
       this.store.event(runId || '', 'step-move', { taskId: id, from: steps[current.index].name, to: steps[at].name, signal, by: who }, true);
-      return { moved: true, taskId: id, from: steps[current.index].name, to: steps[at].name, done: true };
+      return { moved: true, taskId: id, from: steps[current.index].name, to: steps[at].name, done: closes };
     }
     if (signal === 'handoff' && !this.stepOwnerIs(next, toOwnerId)) return { moved: false, reason: 'not handed to the next step owner' };
     const moved = this.localTasks.moveStep(id, next.id, { by: `${signal}: ${who}`.slice(0, 60), steps });
     this.noteReviewEntry(id, next, this.runAgentId(runId));
-    this.statusForStep(id, next, steps, `${signal}: ${who}`);
+    if (closes) this.statusForStep(id, next, steps, `${signal}: ${who}`); else this.stepStatus(id, 'in_review', `${signal}: ${who}`);
     this.store.event(runId || '', 'step-move', { taskId: id, from: steps[current.index].name, to: next.name, round: moved.stepRound, signal, by: who }, true);
     return { moved: true, taskId: id, from: steps[current.index].name, to: next.name, round: moved.stepRound };
   }
@@ -2056,7 +2058,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     else if (task.status === 'in_review' && firstReview >= 0 && index < firstReview) this.stepStatus(taskId, 'in_progress', by);
   }
   stepStatus(taskId, status, by) {
-    const task = this.store.get('task', taskId); if (!task || task.status === status) return;
+    const task = this.store.get('task', taskId); if (!task || task.status === status || (status === 'in_review' && task.status === 'done')) return;
     try { this.localTasks.update(taskId, { status }, { by: String(by).slice(0, 60) }); } catch (error) { this.store.event('', 'error', { message: `Could not set #${task.taskNumber || ''} to ${status}: ${error.message}` }); }
   }
   noteReviewEntry(taskId, step, builtBy) {
@@ -2534,7 +2536,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
         const saved = this.pullRequests(run), entry = { url: existing, target: plan.target, head: head.branch, fingerprint: plan.fingerprint, updatedAt: now() };
         const pullRequests = saved.some(item => item.url === existing) ? saved.map(item => item.url === existing ? { ...item, ...entry } : item) : [...saved, { ...entry, createdAt: now() }];
         this.patchRun(runId, { state: 'published', prUrl: existing, targetBranch: plan.target, pullRequests });
-        this.applyStepSignal(runId, 'publish', { who: 'pull request' });
+        this.applyStepSignal(runId, 'publish', { who: 'pull request', closes: false });
         this.message(runId, `Pushed ${head.branch} to its open pull request: ${existing} (into ${plan.target})`); return { url: existing, updated: true };
       }
       const { stdout } = await this.gh(['pr', 'create', '--draft', '--base', plan.target, '--head', head.branch,
@@ -2542,7 +2544,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       const url = String(stdout).trim();
       const pullRequests = [...this.pullRequests(run), { url, target: plan.target, head: head.branch, fingerprint: plan.fingerprint, createdAt: now() }];
       this.patchRun(runId, { state: 'published', prUrl: url, targetBranch: plan.target, pullRequests });
-      this.applyStepSignal(runId, 'publish', { who: 'pull request' });
+      this.applyStepSignal(runId, 'publish', { who: 'pull request', closes: false });
       this.message(runId, `Draft pull request created: ${url} (${head.branch} into ${plan.target})`); return { url };
     } finally { if (head.temporary) await this.removeWorktree(run, head.worktree); }
   }
