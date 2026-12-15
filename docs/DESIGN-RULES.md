@@ -1,0 +1,69 @@
+# Rex Desk design system rule (from Rex, 2026-12-15)
+
+Use the project's existing tokens, components, and patterns. Don't recreate what exists or introduce a parallel styling system.
+
+## Context (fill in before building)
+- Primary task: the one job this screen must make effortless
+- User: role, environment, expertise, constraints
+- First thing they should notice: primary element
+- Brand character: three specific traits
+
+### Rex Desk context (draft for Rex to correct)
+- Primary task: give work to AI agents and see what they are doing, in one chat per agent or group room, without leaving the app. Every screen should make it effortless to read an agent's reply and answer it, or to answer what Needs you.
+- User: a solo developer or small team lead running AI agents on their own computers. Works on Windows or Mac and checks in from the phone; uses the app in English, Khmer or Korean. Technical, but does not want to manage tools, terminals or settings to get work done. Often has several agents busy at once and comes back after a break.
+- First thing they should notice: the open chat and its message box. On other screens, the one item that needs the person now.
+- Brand character, taken from the current UI:
+  1. Native desktop app: system font (Segoe UI on Windows, the system font on Mac), title bar, flat compact sidebar; it should feel like the Claude, Codex and Grok desktop apps, not a web page.
+  2. Quiet and chat first: neutral greys with one blue accent, plain-text replies, one big rounded message box, dark first with light mirroring it.
+  3. Dense working tool: compact icon rows with tooltips instead of big text button lists, small type, sidebar space kept for agents and chats.
+
+## Build one point of view
+State your strongest visual decision before building: type, layout, density, or color. Everything else supports it. If the screen could belong to any SaaS product with a logo swap, it isn't specific enough.
+
+## Prevent these known failure modes
+
+### Visual defaults
+- No blue-purple gradients, neon glow, blurred orbs, dot grids, or decorative blobs.
+- No glassmorphism unless it communicates a real layer or state.
+- No oversized radii or pill shapes applied to everything.
+- Don't use one typeface with no contrast in scale, weight, or spacing.
+- Don't spread one accent color across buttons, icons, links, borders, and backgrounds.
+
+### Layout and hierarchy
+- Don't default to hero, subtitle, two CTAs, screenshot, feature grid, testimonials, FAQ.
+- Don't give every section equal weight or make every card identical.
+- Establish one clear primary action per view and group related content deliberately.
+- Keep navigation stable. Don't reorganize structure without a reason.
+
+### Content
+- Use real copy and realistic data lengths. No lorem ipsum.
+- No invented metrics, testimonials, logos, or uptime claims.
+- Don't stack label, sublabel, helper text, and hint saying the same thing.
+- Use proper visible labels. Placeholder text is not a label.
+
+### States and interaction
+- Design empty, loading, error, success, disabled, and long-content states.
+- Don't use modals for routine tasks or confirmations the user already committed to.
+- Motion must explain state, direct attention, or reward interaction. No decorative bouncing, wiggling, or floating badges.
+- Preserve user context. No full reloads that lose scroll position or input.
+
+### Accessibility
+- Meet contrast requirements in every theme, not just the default.
+- Include landmarks, semantic structure, visible focus states, and correct ARIA only where native semantics aren't enough.
+- Respect system font scaling and zoom. Don't lock type sizes.
+- Ensure touch targets are large enough and errors are announced clearly.
+
+### System and responsiveness
+- Reuse components before creating new ones.
+- Use the spacing scale consistently; no arbitrary one-off values.
+- Test long headings, long names, narrow viewports, and translated text (en, km, ko) for overflow.
+- Don't let generated code drift from the project's tokens.
+
+## Review before finishing
+Compare the result against every failure mode above. Then answer:
+1. Which parts still look like generic AI output?
+2. Which visual choices are decorative rather than functional?
+3. Which states or accessibility requirements are missing?
+4. What did you assume instead of checking in the project?
+
+Revise once based on your answers. If a requirement conflicts with an existing pattern, flag the conflict rather than inventing a workaround.
