@@ -3235,7 +3235,6 @@
  "This window is kept on top. Click to stop.": "បង្អួចនេះកំពុងនៅខាងលើជានិច្ច។ ចុចដើម្បីឈប់។",
  "Their answer looks risky, so your agent has not seen it. Read it, then allow or refuse it.": "ចម្លើយរបស់ពួកគេមើលទៅមានហានិភ័យ ដូច្នេះភ្នាក់ងាររបស់អ្នកមិនទាន់បានឃើញវាទេ។ សូមអានវា រួចអនុញ្ញាត ឬបដិសេធ។",
  "Held for you": "រង់ចាំអ្នក",
- "Open Learn in a window of its own, beside the app, so you can follow a step and try it at the same time": "បើកការរៀនក្នុងបង្អួចផ្ទាល់ខ្លួន នៅក្បែរកម្មវិធី ដើម្បីអានជំហាន ហើយសាកល្បងវាក្នុងពេលតែមួយ",
  "Kept on top of other windows. Click to stop.": "ត្រូវបានរក្សាទុកនៅលើបង្អួចផ្សេងទៀត។ ចុចដើម្បីឈប់។",
  "Keep this window on top of other windows": "រក្សាបង្អួចនេះនៅលើបង្អួចផ្សេងទៀត",
  "Put back in the app": "ដាក់ត្រឡប់ចូលកម្មវិធីវិញ",
@@ -3245,5 +3244,17 @@
  "Saved to Downloads: {0}": "បានរក្សាទុកក្នុង Downloads: {0}",
  "That file is not there any more.": "ឯកសារនោះលែងមាននៅទីនោះទៀតហើយ។",
  "The file could not be read ({0}).": "មិនអាចអានឯកសារបានទេ ({0})។",
- "Saving failed ({0}).": "រក្សាទុកមិនបាន ({0})។"
+ "Saving failed ({0}).": "រក្សាទុកមិនបាន ({0})។",
+ "The guide is open in its own window": "មគ្គុទ្ទេសក៍កំពុងបើកក្នុងបង្អួចផ្ទាល់ខ្លួន",
+ "Bring it back": "យកវាមកវិញ",
+ "You are offline. The guide needs the internet; connect and try again.": "អ្នកគ្មានអ៊ីនធឺណិត។ មគ្គុទ្ទេសក៍ត្រូវការអ៊ីនធឺណិត សូមភ្ជាប់ ហើយសាកម្ដងទៀត។",
+ "The guide did not load.": "មគ្គុទ្ទេសក៍មិនបានផ្ទុកទេ។",
+ "The guide did not load. Check your internet connection and try again.": "មគ្គុទ្ទេសក៍មិនបានផ្ទុកទេ។ សូមពិនិត្យការភ្ជាប់អ៊ីនធឺណិត ហើយសាកម្ដងទៀត។",
+ "Open the guide in its own window beside the app, so you can read a step and try it at the same time": "បើកមគ្គុទ្ទេសក៍ក្នុងបង្អួចផ្ទាល់ខ្លួននៅក្បែរកម្មវិធី ដើម្បីអានជំហាន ហើយសាកល្បងវាក្នុងពេលតែមួយ",
+ "Open beside the app": "បើកនៅក្បែរកម្មវិធី",
+ "Tip: open the guide in its own window and keep it beside the app, so you can try each step as you read.": "គន្លឹះ៖ បើកមគ្គុទ្ទេសក៍ក្នុងបង្អួចផ្ទាល់ខ្លួន ហើយទុកវានៅក្បែរកម្មវិធី ដើម្បីសាកល្បងជំហាននីមួយៗខណៈពេលអាន។",
+ "Close tip": "បិទគន្លឹះ",
+ "Sign in with your Rex Desk account to see the guide.": "ចូលដោយគណនី Rex Desk របស់អ្នក ដើម្បីមើលមគ្គុទ្ទេសក៍។",
+ "Retry": "សាកម្ដងទៀត",
+ "Loading the guide…": "កំពុងផ្ទុកមគ្គុទ្ទេសក៍…"
 }

@@ -413,4 +413,12 @@ test('Learn Rex Desk opens the courses with a one-time code, never the account t
     const policy = (await fetch(`${app.address}/`)).headers.get('content-security-policy');
     assert.match(policy, /frame-src 'self' https:\/\/rexdesk\.app;/);
   } finally { await app.close(); }
+  // A desk that is not signed in to a Rex Desk account says so with 409 (the guide shows its own Sign in), never 401, which would sign the browser out.
+  const local = await accountApp(temporary('study-local'), { cloudClientFactory: fakeTurso().clientFactory, accountFetcher: service.fetcher, accountApi: API });
+  try {
+    const someone = browser(local);
+    await someone('/api/auth/create', { method: 'POST', data: { email: 'local@example.com', passphrase } });
+    const answer = await someone('/api/study', { method: 'POST', data: {} });
+    assert.deepEqual([answer.status, answer.body.signedOut], [409, true]);
+  } finally { await local.close(); }
 });

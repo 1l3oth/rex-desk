@@ -793,7 +793,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       }
       if (url.pathname === '/api/study' && request.method === 'POST') {
         const token = session.account?.token || store.cloud.account?.saved?.token;
-        if (!token) throw new Error('Sign in with your Rex Desk account first (Settings, Backup and updates).');
+        // 409, not 401: a 401 here would sign this browser out of the desk; the guide shows its own Sign in instead.
+        if (!token) return json(response, 409, { error: 'Sign in with your Rex Desk account first (Settings, Backup and updates).', signedOut: true });
         return json(response, 200, { url: await studyAddress(token, await body(request), accountOptions) });
       }
       // Sign out everywhere ends every sign-in of the account and its cloud keys; chats and files here are untouched, and the next sign-in gets a fresh backup key.

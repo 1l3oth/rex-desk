@@ -3235,7 +3235,6 @@
  "This window is kept on top. Click to stop.": "이 창은 항상 위에 있습니다. 클릭하면 해제됩니다.",
  "Their answer looks risky, so your agent has not seen it. Read it, then allow or refuse it.": "상대의 답이 위험해 보여 에이전트가 아직 보지 않았습니다. 읽어 보고 허용하거나 거절하세요.",
  "Held for you": "확인 대기 중",
- "Open Learn in a window of its own, beside the app, so you can follow a step and try it at the same time": "배우기를 앱 옆의 별도 창에서 열어, 단계를 읽으면서 바로 따라 할 수 있어요",
  "Kept on top of other windows. Click to stop.": "다른 창 위에 두고 있어요. 클릭하면 멈춰요.",
  "Keep this window on top of other windows": "이 창을 다른 창 위에 두기",
  "Put back in the app": "앱 안으로 되돌리기",
@@ -3245,5 +3244,17 @@
  "Saved to Downloads: {0}": "다운로드 폴더에 저장했어요: {0}",
  "That file is not there any more.": "그 파일이 더 이상 없어요.",
  "The file could not be read ({0}).": "파일을 읽지 못했어요 ({0}).",
- "Saving failed ({0}).": "저장하지 못했어요 ({0})."
+ "Saving failed ({0}).": "저장하지 못했어요 ({0}).",
+ "The guide is open in its own window": "가이드가 별도 창에 열려 있어요",
+ "Bring it back": "다시 가져오기",
+ "You are offline. The guide needs the internet; connect and try again.": "오프라인 상태예요. 가이드는 인터넷이 필요해요. 연결한 뒤 다시 시도하세요.",
+ "The guide did not load.": "가이드를 불러오지 못했어요.",
+ "The guide did not load. Check your internet connection and try again.": "가이드를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도하세요.",
+ "Open the guide in its own window beside the app, so you can read a step and try it at the same time": "가이드를 앱 옆의 별도 창에서 열어, 단계를 읽으면서 바로 따라 할 수 있어요",
+ "Open beside the app": "앱 옆에 열기",
+ "Tip: open the guide in its own window and keep it beside the app, so you can try each step as you read.": "팁: 가이드를 별도 창에서 열어 앱 옆에 두면, 읽으면서 각 단계를 바로 따라 할 수 있어요.",
+ "Close tip": "팁 닫기",
+ "Sign in with your Rex Desk account to see the guide.": "가이드를 보려면 Rex Desk 계정으로 로그인하세요.",
+ "Retry": "다시 시도",
+ "Loading the guide…": "가이드를 불러오는 중…"
 }

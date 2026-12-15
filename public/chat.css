@@ -946,6 +946,8 @@ html.has-win-bar .page-view.pv .pv-bar{padding-top:10px}
 .study-pop,.study-back{display:inline-flex;align-items:center;gap:6px}.study-own-bar{user-select:none;-webkit-user-select:none;padding-top:8px;padding-bottom:8px}
 .shell-macos .study-own-bar{padding-left:84px}.study-own-bar .ch-win{margin-left:2px}.study-top{display:inline-grid;place-items:center;padding:0 8px}.study-top.on{color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
 @media (max-width:520px){.study-back span{display:none}}
+/* The first-time tip under the Learn bar: one line, an action and a close, never shown again once used or closed. */
+.study-tip{display:flex;align-items:center;gap:10px;padding:8px 12px 8px 16px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--accent) 9%,transparent);font-size:13px;line-height:1.4}.study-tip>span{flex:1;min-width:0}.study-tip .btn{flex:none}
 .study-wait{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:var(--muted)}.study-wait p{margin:0;max-width:44ch}
 .pv-frame{flex:1;min-height:0;width:100%;border:0;background:#fff;color-scheme:light}
 .tok{margin-top:4px;font-size:11px;color:var(--muted);opacity:.8}

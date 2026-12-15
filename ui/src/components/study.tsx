@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { api } from '../lib/api';
+import { api, type ApiError } from '../lib/api';
 import { language, t } from '../lib/i18n';
-import { askWindow, detach, detachedHere, isDetached } from '../lib/detach';
+import { askWindow, bringBack, detach, detachedHere, isDetached, useDetached } from '../lib/detach';
 import { dragOnMove } from '../lib/drag';
 import { keepOnTopWorks, setKeepOnTop, useKeepOnTop } from '../lib/keep-on-top';
 import { useUi } from '../lib/ui-store';
@@ -15,7 +15,7 @@ import { winButtons } from './chat/head';
 export const useStudy = create<{ open: boolean }>(() => ({ open: false }));
 
 const KEY = 'study:';
-const AT = 'rex-study-at', PLACE = 'rex-study-window', BACK = 'rex-study-back';
+const AT = 'rex-study-at', PLACE = 'rex-study-window', BACK = 'rex-study-back', TIP = 'rex-study-tip-seen', SIGN_IN = 'rex-study-sign-in';
 const shell = () => (window as unknown as { __REX_SHELL?: string }).__REX_SHELL || '';
 // The Learn window itself: the main page loaded at #/study in a window of its own.
 export const studyWindowHere = detachedHere && typeof location !== 'undefined' && location.hash.split('?')[0] === '#/study';
@@ -29,18 +29,32 @@ export function openStudy() {
   if (canPopOut() && isDetached(KEY)) { popOut(); return; }
   useStudy.setState({ open: true });
 }
+// Whether the guide has its own window now (the account menu says so beside Learn Rex Desk).
+export const useStudyOut = () => useDetached().has(KEY) && canPopOut();
+// The window closes and the guide shows inside the app again, on the same course.
+export function bringStudyBack() {
+  bringBack(KEY);
+  useStudy.setState({ open: true });
+}
+const saidOut = () => useUi.getState().say(t('The guide is open in its own window'), false, { label: t('Bring it back'), run: bringStudyBack });
+const settings = () => { location.hash = '#/settings?tab=backup'; };
 function popOut() {
+  write(TIP, '1');
   let extra = '';
   try {
     const place = JSON.parse(read(PLACE) || 'null') as { x: number; y: number; w: number; h: number } | null;
     if (place && [place.x, place.y, place.w, place.h].every(Number.isFinite)) extra = `&x=${Math.round(place.x)}&y=${Math.round(place.y)}&w=${Math.round(place.w)}&h=${Math.round(place.h)}`;
   } catch { /* a bad saved place: the window opens beside the main one */ }
-  if (detach(KEY, extra)) shut();
+  if (detach(KEY, extra)) { shut(); saidOut(); }
 }
 
 if (typeof window !== 'undefined' && !detachedHere) {
   // "Put back in the app" in the Learn window: it closes itself, and the main window shows Learn again.
-  window.addEventListener('storage', event => { if (event.key === BACK && event.newValue) { useStudy.setState({ open: true }); window.focus(); } });
+  window.addEventListener('storage', event => {
+    if (event.key === BACK && event.newValue) { useStudy.setState({ open: true }); window.focus(); }
+    // "Sign in" in the Learn window: the sign-in lives in this window's Settings.
+    if (event.key === SIGN_IN && event.newValue) { settings(); window.focus(); }
+  });
 }
 
 export function Study() {
@@ -73,17 +87,29 @@ export function StudyWindow() {
 }
 
 function StudyView({ own = false }: { own?: boolean }) {
-  const [src, setSrc] = useState(''), [ready, setReady] = useState(false), [error, setError] = useState('');
+  const [src, setSrc] = useState(''), [ready, setReady] = useState(false), [error, setError] = useState(''), [signedOut, setSignedOut] = useState(false);
+  const [tip, setTip] = useState(() => !own && canPopOut() && !read(TIP));
   const close = useRef<HTMLButtonElement>(null), asked = useRef(0);
   const load = useCallback(() => {
     const turn = ++asked.current;
-    setSrc(''); setReady(false); setError('');
+    setSrc(''); setReady(false); setError(''); setSignedOut(false);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { setError(t('You are offline. The guide needs the internet; connect and try again.')); return; }
     const theme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
     // The course the person was on (the page tells us, below), so a new window or a theme change keeps their place.
     const at = read(AT);
     api<{ url: string }>('/study', { method: 'POST', data: { lang: language(), theme } })
-      .then(answer => { if (turn === asked.current) setSrc(/^#[\w-]{1,80}$/.test(at) ? answer.url.split('#')[0] + at : answer.url); }, (problem: Error) => { if (turn === asked.current) setError(problem.message); });
+      .then(answer => { if (turn === asked.current) setSrc(/^#[\w-]{1,80}$/.test(at) ? answer.url.split('#')[0] + at : answer.url); }, (problem: ApiError) => {
+        if (turn !== asked.current) return;
+        if (problem.status === 409) setSignedOut(true); else setError(problem.message || t('The guide did not load.'));
+      });
   }, []);
+  // The guide counts as loaded once the page says which course it shows (below). A page that never does (no connection,
+  // the site down: the frame would hold the browser's own error page) says so, with Retry, instead of a blank or broken window.
+  useEffect(() => {
+    if (!src || ready) return;
+    const late = window.setTimeout(() => setError(t('The guide did not load. Check your internet connection and try again.')), 20000);
+    return () => clearTimeout(late);
+  }, [src, ready]);
   useEffect(() => {
     load();
     const before = document.activeElement as HTMLElement | null;
@@ -104,22 +130,29 @@ function StudyView({ own = false }: { own?: boolean }) {
       const data = event.data as { type?: string; at?: unknown } | null;
       if (event.origin !== from || data?.type !== 'rex-study' || typeof data.at !== 'string') return;
       write(AT, /^#[\w-]{1,80}$/.test(data.at) ? data.at : '');
+      setReady(true);
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, [src]);
-  const bar = own ? <OwnBar /> : (
+  const noTip = () => { write(TIP, '1'); setTip(false); };
+  const signIn = () => { if (own) write(SIGN_IN, String(Date.now())); else { shut(); settings(); } };
+  const bar = own ? <OwnBar /> : (<>
     <div className="pv-bar"><b>{t('Learn Rex Desk')}</b><span className="spacer" />
-      {canPopOut() ? <button type="button" className="btn small study-pop" onClick={popOut} title={t('Open Learn in a window of its own, beside the app, so you can follow a step and try it at the same time')}>{POP_ICON}<span>{t('Open in its own window')}</span></button> : null}
+      {canPopOut() ? <button type="button" className="btn small study-pop" onClick={popOut} title={t('Open the guide in its own window beside the app, so you can read a step and try it at the same time')}>{POP_ICON}<span>{t('Open beside the app')}</span></button> : null}
       <button ref={close} type="button" className="btn small" onClick={shut}>{t('Close')}</button></div>
-  );
+    {tip ? <div className="study-tip" role="note"><span>{t('Tip: open the guide in its own window and keep it beside the app, so you can try each step as you read.')}</span>
+      <button type="button" className="btn small primary" onClick={popOut}>{t('Open beside the app')}</button>
+      <button type="button" className="btn small icon" onClick={noTip} aria-label={t('Close tip')} title={t('Close tip')}>&times;</button></div> : null}
+  </>);
   return (
     <div className={`page-view pv study-view${own ? ' own' : ''}`} role={own ? 'main' : 'dialog'} aria-modal={own ? undefined : true} aria-label={t('Learn Rex Desk')}>
       {bar}
       <div className="study-body">
-        {error ? <div className="study-wait" role="alert"><p>{error}</p><button type="button" className="btn small" onClick={load}>{t('Try again')}</button></div>
-          : ready ? null : <div className="study-wait" role="status">{t('Loading…')}</div>}
-        {src ? <iframe className={`study-frame${ready ? ' on' : ''}`} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer" src={src} title={t('Learn Rex Desk')} onLoad={() => setReady(true)} /> : null}
+        {signedOut ? <div className="study-wait" role="alert"><p>{t('Sign in with your Rex Desk account to see the guide.')}</p><button type="button" className="btn small primary" onClick={signIn}>{t('Sign in')}</button></div>
+          : error ? <div className="study-wait" role="alert"><p>{error}</p><button type="button" className="btn small" onClick={load}>{t('Retry')}</button></div>
+          : ready ? null : <div className="study-wait" role="status"><span className="spin" aria-hidden="true" />{t('Loading the guide…')}</div>}
+        {src && !error ? <iframe className={`study-frame${ready ? ' on' : ''}`} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer" src={src} title={t('Learn Rex Desk')} /> : null}
       </div>
     </div>
   );
