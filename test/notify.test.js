@@ -41,6 +41,22 @@ test('an agent that finishes its turn shows its last words; a failure shows the 
   assert.deepEqual(shown.at(-1), ['Rex Agent stopped', 'Not signed in']);
 });
 
+test('a turn an agent runs for its manager (a team task) sends no notice and no phone push; the manager reports to the person', () => {
+  const pushed = [];
+  const { store, shown, notifier } = setup();
+  notifier.webPush = { send: notice => { pushed.push(notice); return Promise.resolve(); } };
+  store.put('run', 'r1', { ...store.get('run', 'r1'), teamTurn: 'team-1' });
+  store.event('r1', 'agent-text', { text: 'Done with the task the manager gave.' }, true);
+  store.put('run', 'r1', { ...store.get('run', 'r1'), state: 'finished' });
+  assert.equal(shown.length, 0, 'no toast for a team turn');
+  assert.equal(pushed.length, 0, 'no phone push for a team turn');
+  store.put('run', 'r1', { ...store.get('run', 'r1'), teamTurn: undefined, state: 'running' });
+  store.event('r1', 'agent-text', { text: 'A reply to the person.' }, true);
+  store.put('run', 'r1', { ...store.get('run', 'r1'), state: 'finished' });
+  assert.deepEqual(shown.at(-1), ['Rex Agent replied', 'A reply to the person.']);
+  assert.equal(pushed.length, 1, 'a turn for the person still reaches the phone');
+});
+
 test('toasts closer together than the gap are dropped', () => {
   const { store, shown } = setup({ minGapMs: 60000 });
   store.put('interaction', 'a', { id: 'a', runId: 'r1', kind: 'question', title: 'one', state: 'pending', createdAt: now() });
