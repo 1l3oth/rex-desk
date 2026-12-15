@@ -31,8 +31,9 @@ function relay(target) {
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({ server, state, port: server.address().port })));
 }
 
-for (const mode of ['cut', 'empty']) for (const { name, device } of DEVICES) {
-  test(`a relay ${mode === 'cut' ? 'that drops mid-answer' : 'that answers empty'} keeps the open chat and the list on the ${name}, never "gone"`, async () => {
+for (const mode of ['cut', 'empty', 'blip']) for (const { name, device } of DEVICES) {
+  const what = { cut: 'that drops mid-answer keeps the open chat and the list', empty: 'that answers empty keeps the open chat and the list', blip: 'that drops for a few seconds is not seen' }[mode];
+  test(`a relay ${what} on the ${name}, never "gone"`, async () => {
     const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-relay-cut-'));
     const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
     const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
@@ -50,10 +51,22 @@ for (const mode of ['cut', 'empty']) for (const { name, device } of DEVICES) {
       const page = await context.newPage();
       await page.goto(`http://127.0.0.1:${proxy.port}/#/chat/side-chat`);
       await page.waitForFunction(() => document.body.innerText.includes('Side chat reply is here.'), null, { timeout: 20000 });
+      if (mode === 'blip') {
+        // The desk's line to the relay drops and dials back a few seconds later, as it does a few times a day: the phone rides it out unseen.
+        await page.evaluate(() => { const look = () => { if (document.querySelector('.offline') || document.body.innerText.includes('That chat is gone')) window.sawTrouble = true; }; new MutationObserver(look).observe(document.body, { childList: true, subtree: true }); });
+        proxy.state.mode = 'cut';
+        app.store.event('side-chat', 'agent-text', { text: 'A later reply.' }, true);
+        await new Promise(resolve => setTimeout(resolve, 8000));
+        proxy.state.mode = 'pass';
+        await page.waitForFunction(() => document.body.innerText.includes('A later reply.'), null, { timeout: 20000 });
+        assert.equal(await page.evaluate(() => Boolean(window.sawTrouble)), false, 'a short drop shows no line and no gone screen');
+        await context.close();
+        return;
+      }
       proxy.state.mode = mode;
       // A change on the desk makes the page read the desk again, through the broken relay.
       app.store.event('side-chat', 'agent-text', { text: 'A later reply.' }, true);
-      await page.waitForFunction(() => document.querySelector('.offline') || document.body.innerText.includes('That chat is gone'), null, { timeout: 20000 });
+      await page.waitForFunction(() => document.querySelector('.offline') || document.body.innerText.includes('That chat is gone'), null, { timeout: 30000 });
       if (process.env.RELAY_CUT_SHOT) await page.screenshot({ path: path.join(process.env.RELAY_CUT_SHOT, `${mode}-${name}.png`) });
       const seen = await page.evaluate(() => document.body.innerText);
       assert.ok(!seen.includes('That chat is gone'), 'a broken read is not a gone chat');

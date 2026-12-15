@@ -210,9 +210,15 @@ function RailEdge() {
 export const presence = (state?: string) => ({ replying: 'busy', busy: 'busy', waiting: 'waiting', offline: 'off' } as Record<string, string>)[state || ''] || '';
 
 // When the computer stops answering, the last desk stays on screen with a quiet line, never a blank page.
+// The line comes only after the quiet tries of stateQuery fail (about 11 s), and the desk is asked again every 3 s until it answers.
 function Offline() {
-  const { isError, data } = useSnapshot();
+  const { isError, data, refetch, errorUpdatedAt } = useSnapshot();
   const restoring = useIsRestoring();
+  useEffect(() => {
+    if (!isError) return;
+    const timer = setTimeout(() => void refetch(), 3000);
+    return () => clearTimeout(timer);
+  }, [isError, errorUpdatedAt, refetch]);
   if (restoring || !isError || !data) return null;
   return <p className="offline" role="status"><i className="of-dot" aria-hidden="true" />{t('Cannot reach your computer. Showing the last desk and trying again.')}</p>;
 }
