@@ -21,6 +21,7 @@ import { Toolbox } from './toolbox.js';
 import { AgentBrowser } from './agent-browser.js';
 import { AgentReach } from './agent-reach.js';
 import { Memory, STEP_SIGNAL_SET } from './memory.js';
+import { changedLines } from './notes-merge.js';
 // Signals that prove the work got as far as their step, so they jump a task still on an earlier step forward to it.
 const JUMP_SIGNALS = new Set(['publish']);
 import { writeWorkNotes, readWorkNotes, NOTES_RULE } from './work-notes.js';
@@ -1079,16 +1080,17 @@ export class Desk {
       const chat = run.role === 'specialist' || (run.role === 'coordinator' && (run.main || run.roomAgent)) || this.personalRun(run);
       const owner = run.roomAgent || run.specialistId || (run.role === 'coordinator' && run.main ? 'main' : '');
       const told = reopened ? (this.store.get('blocksent', runId) || {}) : {}, toldNow = {};
-      const once = (name, text, label = value => value) => {
+      const once = (name, text, title, label = value => value) => {
         const key = text ? createHash('sha256').update(text).digest('hex').slice(0, 16) : '';
-        if (key) toldNow[name] = key;
-        return reopened && key && told[name] !== key ? label(text) : '';
+        if (key) { toldNow[name] = key; toldNow.texts = { ...toldNow.texts, [name]: text }; }
+        if (!reopened || !key || told[name] === key) return '';
+        return changedLines(told.texts?.[name], text, title) || label(text);
       };
       const project = owner ? this.projectOf(run) : '';
-      const personUpdate = once('person', owner ? this.memory.personBrief() : '', text => `(Updated) ${text}`);
-      const workflowUpdate = once('workflow', project ? this.memory.workflowText(project) : '', text => text.replace(':\n', ' (updated):\n'));
-      const lessonsUpdate = once('lessons', owner ? this.specialists.lessonsText(owner) : '');
-      const notesUpdate = once('notes', owner ? this.notes.contextText(owner) : '', text => text.replace(/^Your soul/, 'Your soul (updated)'));
+      const personUpdate = once('person', owner ? this.memory.personBrief() : '', 'What you know about the person', text => `(Updated) ${text}`);
+      const workflowUpdate = once('workflow', project ? this.memory.workflowText(project) : '', `How the person wants work done on ${project}`, text => text.replace(':\n', ' (updated):\n'));
+      const lessonsUpdate = once('lessons', owner ? this.specialists.lessonsText(owner) : '', 'Your lessons from the person');
+      const notesUpdate = once('notes', owner ? this.notes.contextText(owner) : '', 'Your soul and memory', text => text.replace(/^Your soul/, 'Your soul (updated)'));
       if (JSON.stringify(toldNow) !== JSON.stringify(this.store.get('blocksent', runId) ? Object.fromEntries(Object.entries(this.store.get('blocksent', runId)).filter(([name]) => name !== 'id')) : null)) this.store.put('blocksent', runId, { id: runId, ...toldNow });
       const styleReminder = reopened && chat ? '(Reply like a teammate in a chat: short, plain, answer first; no code or long lists unless asked. When corrected, save the lesson with desk_learn.)' : '';
       const memoryDue = reopened && chat && this.store.get('run', runId)?.memoryDue;

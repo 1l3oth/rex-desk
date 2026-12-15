@@ -54,3 +54,15 @@ test('a stale write to the run cannot bring the blocks back, and a compact makes
   });
   assert.ok(!has(prompts[3], 'Your soul'), 'an old copy of the run saved over it does not resend the soul');
 });
+test('a small change to a long memory sends only the changed lines, not the whole memory again', async () => {
+  const lines = Array.from({ length: 30 }, (_, index) => `- Fact ${index}: the shop page ${index} uses the blue theme and the small cart.`);
+  const { prompts } = await five('resend-diff', (i, desk, agent) => {
+    if (i === 1) desk.notes.put(agent.id, 'memory', lines.join('\n'));
+    if (i === 3) desk.notes.put(agent.id, 'memory', [...lines.slice(0, 29), '- Fact 29: the shop page 29 now uses the green theme.'].join('\n'));
+  });
+  assert.ok(has(prompts[0], 'Fact 5:'), 'the first prompt has the whole memory');
+  assert.ok(has(prompts[2], 'Your soul and memory changed since you last read it'), 'the change is named');
+  assert.ok(has(prompts[2], 'now uses the green theme') && has(prompts[2], 'Fact 29: the shop page 29 uses the blue theme'), 'new and removed lines are there');
+  assert.ok(!has(prompts[2], 'Fact 5:'), 'unchanged lines are not sent again');
+  assert.ok(!has(prompts[3], 'green theme'), 'and not again on the next message');
+});
