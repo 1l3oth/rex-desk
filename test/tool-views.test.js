@@ -39,3 +39,12 @@ test('desk_find shows the input of the top 3 matches only, without schema noise'
   assert.match(view.inputs, /search again with a tool's name/);
   assert.equal(findView({ found: found.slice(0, 2) }).inputs, undefined, 'no note when every match shows its input');
 });
+
+test('desk_runs lists every run still going, however old, before the newest ended ones', () => {
+  const runs = Array.from({ length: 50 }, (_, index) => ({ id: `r${index}`, state: 'finished', updatedAt: `2026-12-15T00:00:${String(index).padStart(2, '0')}Z` }));
+  runs[0] = { ...runs[0], state: 'running' };
+  const view = runsView(store({}), runs);
+  assert.equal(view.runs[0].id, 'r0');
+  assert.equal(view.runs.length, 40);
+  assert.equal(view.runs[1].id, 'r49');
+});

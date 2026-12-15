@@ -66,3 +66,7 @@ test('a small change to a long memory sends only the changed lines, not the whol
   assert.ok(!has(prompts[2], 'Fact 5:'), 'unchanged lines are not sent again');
   assert.ok(!has(prompts[3], 'green theme'), 'and not again on the next message');
 });
+test('the last soul, memory and lessons sent to an agent stay on this computer', () => {
+  const store = new Store(temporary('resend-private'));
+  try { assert.equal(store.isPrivate('blocksent', { id: 'chat', texts: { notes: 'Your memory' } }), true); } finally { store.close(); }
+});

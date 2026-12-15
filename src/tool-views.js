@@ -2,13 +2,17 @@ const clip = (text, size) => { const value = String(text || '').replace(/\s+/g, 
 const drop = object => Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined && value !== '' && value !== null && !(Array.isArray(value) && !value.length)));
 
 export const RUNS_SHOWN = 40;
+export const ENDED_STATES = new Set(['ready_for_review', 'published', 'failed', 'stopped', 'interrupted', 'finished', 'qa_passed', 'qa_failed', 'qa_blocked']);
 
 // A run record holds its whole first prompt, sign-in keys and token counters: the agent needs only where each run is.
+// Every run still going is listed, however old, so it can be stopped.
 export function runsView(store, runs, { limit = RUNS_SHOWN } = {}) {
   const sorted = [...runs].sort((left, right) => String(right.updatedAt || right.createdAt || '').localeCompare(String(left.updatedAt || left.createdAt || '')));
   const name = id => (id === 'main' ? 'Rex Agent' : id ? store.get('specialist', id)?.name || '' : '');
   const taskOf = id => { if (!id) return ''; const task = store.get('task', id); return task?.taskNumber ? `#${task.taskNumber}` : id; };
-  const shown = sorted.slice(0, limit).map(run => drop({
+  const going = sorted.filter(run => !ENDED_STATES.has(run.state)), ended = sorted.filter(run => ENDED_STATES.has(run.state));
+  const picked = [...going, ...ended.slice(0, Math.max(0, limit - going.length))];
+  const shown = picked.map(run => drop({
     id: run.id, title: clip(run.title, 80), role: run.role, state: run.state,
     agent: name(run.roomAgent || run.specialistId), task: taskOf(run.taskId),
     branch: run.branch, pr: run.prUrl,

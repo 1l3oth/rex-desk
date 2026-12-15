@@ -22,6 +22,7 @@ import { AgentBrowser } from './agent-browser.js';
 import { AgentReach } from './agent-reach.js';
 import { Memory, STEP_SIGNAL_SET } from './memory.js';
 import { changedLines } from './notes-merge.js';
+import { ENDED_STATES } from './tool-views.js';
 // Signals that prove the work got as far as their step, so they jump a task still on an earlier step forward to it.
 const JUMP_SIGNALS = new Set(['publish']);
 import { writeWorkNotes, readWorkNotes, NOTES_RULE } from './work-notes.js';
@@ -112,7 +113,7 @@ const SESSION_LOST = /No conversation found with session ID/i;
 const MODEL_MISSING =/issue with the selected model|may not have access to it|model[^.]{0,40}(does not exist|not found|is not available|is not supported)|model_not_found/i;
 export const HANDOFF_HEADINGS = ['Done', 'Waiting on', 'In progress', 'Rules from the person', 'Next step'];
 const MEMORY_REMINDER = '(Memory: if your last work had a decision, a correction from the person, a finding or a finished task worth keeping, note it with desk_soul_memory, short, while you answer.)';
-const terminalStates = new Set(['ready_for_review', 'published', 'failed', 'stopped', 'interrupted', 'finished', 'qa_passed', 'qa_failed', 'qa_blocked']);
+const terminalStates = ENDED_STATES;
 
 export const ACTIVITY_VERBS = ['Thinking', 'Reading', 'Writing', 'Running a command', 'Waiting for a command', 'Testing', 'Checking the screen', 'Rendering', 'Opening a pull request', 'Asking another agent', 'Waiting for you'];
 const TEST_COMMAND = /\b(npm (run )?test|yarn test|pnpm test|node\s+--test|jest|vitest|pytest|go test|cargo test|mocha|playwright test|rspec|phpunit|gradle test|mvn test)\b/i;
