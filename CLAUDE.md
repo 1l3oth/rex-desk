@@ -35,6 +35,6 @@ Rex Desk is a desktop app where a person works with AI agents: chats, group room
 - **Packages:** a clone's `node_modules` is a link to shared packages. Never run `npm ci` or `npm install` there, and never force-remove a worktree.
 - **Branches:** work on `temp/rex/<task>/<short-name>`. Changes go to `dev`, then `master` once CI on `dev` is green and the owner says push. Pushes and releases need the owner's word.
 - **Commits:** stage files by name, never `git add -A`. No AI co-author lines.
-- **Design:** every UI change follows [docs/DESIGN-RULES.md](docs/DESIGN-RULES.md). Before you commit it, check it against every failure mode there and answer its 4 review questions.
+- **Design:** every UI change follows [docs/DESIGN-RULES.md](docs/DESIGN-RULES.md). `node scripts/design-check.mjs` (also in `npm test`) must pass; fix the code, never grow `test/design-allowlist.json`. A UI commit ends with a `Design review:` block answering the 4 review questions in one line each, and a pull request fills them in its template.
 - **Text:** anything a person sees goes through `t()` and has Khmer in `public/i18n/km.json`.
 - **Secrets:** never in code, tests, logs, or screenshots. Temp files go on the project's drive, not C:.

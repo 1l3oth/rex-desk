@@ -8,7 +8,7 @@ Use the project's existing tokens, components, and patterns. Don't recreate what
 - First thing they should notice: primary element
 - Brand character: three specific traits
 
-### Rex Desk context (draft for Rex to correct)
+### Rex Desk context
 - Primary task: give work to AI agents and see what they are doing, in one chat per agent or group room, without leaving the app. Every screen should make it effortless to read an agent's reply and answer it, or to answer what Needs you.
 - User: a solo developer or small team lead running AI agents on their own computers. Works on Windows or Mac and checks in from the phone; uses the app in English, Khmer or Korean. Technical, but does not want to manage tools, terminals or settings to get work done. Often has several agents busy at once and comes back after a break.
 - First thing they should notice: the open chat and its message box. On other screens, the one item that needs the person now.
@@ -67,3 +67,7 @@ Compare the result against every failure mode above. Then answer:
 4. What did you assume instead of checking in the project?
 
 Revise once based on your answers. If a requirement conflicts with an existing pattern, flag the conflict rather than inventing a workaround.
+
+## How the repo checks it
+`test/design-rules.test.js` runs `scripts/design-check.mjs` on `ui/src` in every test run and in CI. It fails on new raw colors, gradients, glow, blur or glass, spacing and radius off the scale, fields with only a placeholder, type that ignores zoom, clickable elements without focus, and translations far longer than their English. Each failure names the rule above by its line. Breaks that were there before the check are listed in `test/design-allowlist.json`; fix new code instead of adding to it.
+Run it alone with `node scripts/design-check.mjs`.
