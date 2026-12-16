@@ -101,7 +101,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
 
   // A sent message shows at once with its state, and goes once the saved copy is in the chat.
   // One for one, oldest first: "ok" sent twice waits for two saved copies, not one.
-  const waiting = useMemo(() => stillSending(outbox, events), [outbox, events]);
+  const waiting = useMemo(() => stillSending(outbox, events, events.length >= limit), [outbox, events, limit]);
   useEffect(() => { outboxes.set(run.id, waiting); }, [run.id, waiting]);
 
   // The reply as it is written; it leaves when the saved message lands, or 4 s after it ends.

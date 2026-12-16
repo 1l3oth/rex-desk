@@ -8,7 +8,10 @@ export const sameWords = (text?: string) => String(text || '').split(/\n*Attache
 
 // One for one, oldest first. A message counts as taken once its saved copy is in the chat: by its words, or, when the server
 // changed them on the way (a quote, a long message, a skill call), by being the next message the person saved after it was sent.
-export function stillSending(outbox: Outgoing[], events: Said[]) {
+// cut: the page holds only the newest part of the chat. A sent message older than its first entry was saved above it, since the
+// agent worked on after it (a long run pushes the person's messages off the first page).
+export function stillSending(outbox: Outgoing[], events: Said[], cut = false) {
+  const first = cut && events.length ? Math.min(...events.map(event => when(event.createdAt)).filter(Number.isFinite)) : NaN;
   const said = events.map((event, index) => ({ index, at: when(event.createdAt), words: sameWords(event.text) })).filter((_, index) => events[index].kind === 'human-message');
   const used = new Set<number>();
   const byWords = outbox.map(item => {
@@ -20,6 +23,7 @@ export function stillSending(outbox: Outgoing[], events: Said[]) {
   return outbox.filter((item, index) => {
     if (byWords[index]) return false;
     if (!item.sent) return true;
+    if (first > when(item.at)) return false;
     const found = said.find(event => !used.has(event.index) && event.at >= when(item.at) - 10000);
     if (found) { used.add(found.index); return false; }
     return true;
