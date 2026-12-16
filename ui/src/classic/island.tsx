@@ -265,7 +265,7 @@ export function wireIsland(ctx) {
   tagIslandPhone(); requestAnimationFrame(tagIslandPhone);
   addEventListener('load', tagIslandPhone); addEventListener('pageshow', tagIslandPhone); addEventListener('resize', tagIslandPhone); addEventListener('orientationchange', tagIslandPhone);
   matchMedia('(display-mode: standalone)').addEventListener?.('change', tagIslandPhone);
-  island = document.createElement('div'); island.id = 'island'; island.className = 'island'; island.hidden = true;
+  island = document.createElement('div'); island.id = 'island'; island.className = 'island'; island.dataset.feature = 'island'; island.hidden = true;
   for (const kind of ['resize', 'hashchange']) addEventListener(kind, () => setTimeout(() => clampTitle(), 150));
   new MutationObserver(() => requestAnimationFrame(() => clampTitle())).observe(island, { attributes: true, attributeFilter: ['hidden'] });
   island.setAttribute('role', 'region'); island.setAttribute('aria-label', t('Needs you')); island.setAttribute('aria-live', 'polite');

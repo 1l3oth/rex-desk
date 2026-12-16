@@ -19,7 +19,7 @@ export function LiveWait({ plan, doing, idle, parentId, cloneId }: { plan: Plan 
   const action = doing || plain(live?.lastAction) || idle;
   const files = (live?.changedFiles || []).slice(0, 5);
   return (
-    <div className="live-wait" aria-busy="true" aria-label={t('Loading the conversation…')}>
+    <div data-feature="chat-live" className="live-wait" aria-busy="true" aria-label={t('Loading the conversation…')}>
       {step || action || files.length ? (
         <div className="lw-card" role="status">
           {step ? <div className="lw-step">{plan ? <span className="lw-segs" aria-hidden="true">{plan.steps.map((item, index) => <i key={index} className={item.phase} />)}</span> : null}<span>{step}</span></div> : null}

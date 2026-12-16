@@ -66,7 +66,7 @@ export function ChatList({ page = false }: { page?: boolean }) {
   const isOn = (row: Row) => row.key === 'main' ? current === 'main' : Boolean(row.runId && row.runId === current);
 
   return (
-    <aside className={`chats${page ? ' chats-page' : ''}`} aria-label={t('Chats')}>
+    <aside data-feature="chat-list" className={`chats${page ? ' chats-page' : ''}`} aria-label={t('Chats')}>
       <div className="chats-head">
         <h2>{t('Chats')}</h2>
         <NewMenu />

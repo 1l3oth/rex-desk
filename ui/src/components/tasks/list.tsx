@@ -113,7 +113,7 @@ function ListView({ snap }: { snap: Snapshot }) {
     : filtering ? <div className="empty"><h2>{t('Nothing matches')}</h2><p>{t('Try other words or filters.')}</p><button className="btn small" onClick={() => setFilters({ ...NO_FILTERS, source: filters.source })}>{t('Clear filters')}</button></div>
       : <div className="empty"><h2>{t('No tasks')}</h2><p>{t('Add one above, or connect a task app on the left. Each one syncs with the arrows beside its name.')}</p></div>;
   return (
-    <div className="page tk">
+    <div data-feature="tasks" className="page tk">
       <Sources snap={snap} sources={view.sources} />
       <div className="tk-main">
         {filters.source === 'all' || filters.source === 'local' ? <AddTask /> : null}

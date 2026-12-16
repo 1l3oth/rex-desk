@@ -991,7 +991,7 @@ export function VoiceMode({ chatKey, runId, agentWriting, onSend, onExit }: {
     };
   }, [chatKey, runId]);
   return (
-    <div className="vx-stage" ref={stage}>
+    <div data-feature="voice" className="vx-stage" ref={stage}>
       <button type="button" className="vx-exit" aria-label={t`End voice mode`} title={t`End voice mode (Esc)`} onClick={onExit}>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
       </button>

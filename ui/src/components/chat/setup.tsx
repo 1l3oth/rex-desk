@@ -61,7 +61,7 @@ export function SetupChecklist({ onAsk, onSettings, onAction }: SetupHandlers) {
     : step.focus ? <button type="button" className="btn small" onClick={() => document.getElementById('draft')?.focus()}>{t`Write it`}</button> : null;
   const mark = (step: SetupStep, number: string | number) => <span className={`su-mark${step.done ? ' done' : ''}`} role="img" aria-label={step.done ? t('Done') : t('Not done yet')}>{step.done ? TICK : number}</span>;
   return (
-    <section className={`su${open ? ' open' : ''}`} aria-label={t`Set up Rex Desk`}>
+    <section data-feature="setup" className={`su${open ? ' open' : ''}`} aria-label={t`Set up Rex Desk`}>
       <div className="su-head">
         <button type="button" className="su-toggle" onClick={view.toggle} aria-expanded={open}><b>{t`Set up Rex Desk`}</b><span className="su-count">{t`${done} of ${steps.length} done`}</span>{!open && next ? <span className="su-next">{t`Next:`} {next.title}</span> : null}<span className="su-chev">{CHEVRON}</span></button>
         <progress max={steps.length} value={done} aria-hidden="true" />

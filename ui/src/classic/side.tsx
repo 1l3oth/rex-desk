@@ -225,7 +225,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
     {agent.main ? null : <EarlierChats snap={snap} agent={agent} />}
   </span> : null;
   return (
-    <div ref={box} className="md-in">
+    <div ref={box} data-feature="side-panel" className="md-in">
       <SideTabs tabs={tabs} current={tab} onPick={useSideTab.getState().set} close={closeButton} />
       {tab === 'profile' ? (
         <div className="side-body aps">

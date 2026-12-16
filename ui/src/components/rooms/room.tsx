@@ -187,7 +187,7 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
 
   return (
     <>
-      <Stage title={room.name} float head={head} members={members} banner={banner} feedClass="room" feedRef={scroller} onScroll={onScroll} sideClass="info"
+      <Stage feature="room" title={room.name} float head={head} members={members} banner={banner} feedClass="room" feedRef={scroller} onScroll={onScroll} sideClass="info"
         side={sideOn ? <RoomSide snap={snap} room={room} events={events} close={() => togglePane('side')} onOpen={(kind, id) => { if (kind === 'task') location.hash = `#/task?id=${encodeURIComponent(id)}`; else if (kind === 'worktrees') location.hash = '#/worktrees'; else openMember({ id, runId: kind === 'run' ? id : '' }); }} onRemove={id => void removeMember(id)} onAdd={id => void addMember(id)} /> : null}
         composer={<Composer chatKey={chat} placeholder={t('Message, @ to ask one agent, hold Space to talk')} commands={[]} onSend={send} mentions={mentions} tasks={taskTags} top={top} foot={foot} onKey={onKey} />}>
         <div className="feed-flow" onClick={event => { const file = (event.target as Element).closest<HTMLElement>('[data-file-open]'); if (file) { event.preventDefault(); void openFile(file.dataset.fileOpen!); } }}>

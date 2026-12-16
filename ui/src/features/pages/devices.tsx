@@ -96,7 +96,7 @@ export default function Devices() {
   return (
     <div className="md-in" ref={root} onClick={click} onChange={change}>
       <Stage title={t('Devices')} meta={devices.peers.length ? t`${on} of ${devices.peers.length + 1} computers on` : t`${on} of ${devices.peers.length + 1} computer on`} top>
-        <div className="page dv">
+        <div data-feature="devices" className="page dv">
           {relay ? <Relay relay={relay} /> : null}
           <section className="dv-group"><h2>{t('Computers')}</h2><ul className="dv-list">
             <li className="dv-row"><span className="dv-ic"><Laptop /></span><div className="dv-who"><input id="dev-name" className="dv-name" type="text" defaultValue={self.name || ''} key={self.name || ''} maxLength={40} aria-label={t('Name of this computer')} spellCheck={false} onBlur={rename} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />{chips(agentsOn(self.id))}</div><span className="dv-state"><span className="dot good"></span>{t('This computer')}</span></li>

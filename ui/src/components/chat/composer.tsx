@@ -191,7 +191,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   const filePicker = <input ref={picker} type="file" id={embedded ? undefined : 'file-input'} multiple hidden onChange={event => { if (event.target.files) void add(event.target.files); event.target.value = ''; }} />;
 
   return (
-    <div className={`composer${embedded ? ' composer-embedded' : ''}`} id={embedded ? undefined : 'composer'} ref={shell}
+    <div data-feature="composer" className={`composer${embedded ? ' composer-embedded' : ''}`} id={embedded ? undefined : 'composer'} ref={shell}
       onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
       onDrop={event => { if (!event.dataTransfer.files.length) return; event.preventDefault(); void add(event.dataTransfer.files); }}>
       <div className="composer-inner">{top}{embedded ? null : <HandoffHint run={run as any} />}

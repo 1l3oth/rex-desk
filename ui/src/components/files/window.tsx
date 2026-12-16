@@ -390,7 +390,7 @@ export function FileWindow() {
   return createPortal(
     <>
       {pill}
-      <section ref={node} className={`fw${big ? ' big' : ''}${shown && tab ? '' : ' hidden'}`} aria-label={t('Files')} onDoubleClick={event => { if ((event.target as HTMLElement).closest('.fw-head') && !(event.target as HTMLElement).closest('button')) toggleBig(); }}>
+      <section ref={node} data-feature="files-window" className={`fw${big ? ' big' : ''}${shown && tab ? '' : ' hidden'}`} aria-label={t('Files')} onDoubleClick={event => { if ((event.target as HTMLElement).closest('.fw-head') && !(event.target as HTMLElement).closest('button')) toggleBig(); }}>
         <div className="fw-head">
           <div className="fw-tabs" role="tablist">
             {tabs.map((item, index) => (

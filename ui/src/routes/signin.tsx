@@ -57,8 +57,8 @@ function SignIn() {
     return () => { document.body.classList.remove('signin-body'); canvas.remove(); };
   }, []);
 
-  if (down) return <main className="signin" id="signin"><p className="si-error">{t`Rex Desk is not answering: ${down}`}</p></main>;
-  if (!auth) return <main className="signin" id="signin"><div className="boot">{t('Loading…')}</div></main>;
+  if (down) return <main data-feature="signin" className="signin" id="signin"><p className="si-error">{t`Rex Desk is not answering: ${down}`}</p></main>;
+  if (!auth) return <main data-feature="signin" className="signin" id="signin"><div className="boot">{t('Loading…')}</div></main>;
 
   const startAccount = (provider: string, form?: HTMLFormElement | null) => {
     const email = (form?.elements.namedItem('email') as HTMLInputElement | null)?.value || s.email;
@@ -166,7 +166,7 @@ function SignIn() {
       <div className="si-tabs" role="tablist">{tabs.map(([key, label]) => <button type="button" role="tab" key={key} aria-selected={key === tab} className={key === tab ? 'on' : ''} data-tab={key} onClick={() => set({ tab: key, error: '' })}>{label}</button>)}</div>
       <form id="si-form" data-mode={tab} key={tab} onSubmit={submit}>{forms[tab]}<ErrorLine /></form></section>;
   }
-  return <><WinBar bare /><main className="signin" id="signin">{card}</main></>;
+  return <><WinBar bare /><main data-feature="signin" className="signin" id="signin">{card}</main></>;
 }
 
 // The offline desk choice: the app's own picker (never a native select), its value sent as the form's email.

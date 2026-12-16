@@ -27,7 +27,7 @@ function Sheet({ close }: { close: () => void }) {
   ];
   return (
     <div className="dialog-back m-more-sheet" onClick={event => { if (event.target === event.currentTarget) close(); }}>
-      <div className="dialog m-sheet" role="dialog" aria-label={t('More')}>
+      <div data-feature="more-sheet" className="dialog m-sheet" role="dialog" aria-label={t('More')}>
         {items.map(([icon, label, run]) => <button key={label} type="button" className="m-sheet-item" onClick={go(run)}><span className="av sm icon">{icon}</span><span>{label}</span></button>)}
         <button type="button" className="btn m-sheet-close" onClick={close}>{t('Close')}</button>
       </div>

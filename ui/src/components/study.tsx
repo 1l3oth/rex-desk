@@ -138,7 +138,7 @@ function StudyView({ own = false }: { own?: boolean }) {
   const noTip = () => { write(TIP, '1'); setTip(false); };
   const signIn = () => { if (own) write(SIGN_IN, String(Date.now())); else { shut(); settings(); } };
   const bar = own ? <OwnBar /> : (<>
-    <div className="pv-bar"><b>{t('Learn Rex Desk')}</b><span className="spacer" />
+    <div data-feature="study" className="pv-bar"><b>{t('Learn Rex Desk')}</b><span className="spacer" />
       {canPopOut() ? <button type="button" className="btn small study-pop" onClick={popOut} title={t('Open the guide in its own window beside the app, so you can read a step and try it at the same time')}>{POP_ICON}<span>{t('Open beside the app')}</span></button> : null}
       <button ref={close} type="button" className="btn small" onClick={shut}>{t('Close')}</button></div>
     {tip ? <div className="study-tip" role="note"><span>{t('Tip: open the guide in its own window and keep it beside the app, so you can try each step as you read.')}</span>

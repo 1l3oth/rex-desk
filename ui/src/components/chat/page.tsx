@@ -206,7 +206,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
 
   return (
     <PinChat.Provider value={pinChat}><AgentId.Provider value={agent?.id}>
-      <Stage title={title} float head={headEl} banner={banner} feedRef={scroller} onScroll={onScroll}
+      <Stage feature="chat" title={title} float head={headEl} banner={banner} feedRef={scroller} onScroll={onScroll}
         composer={<Composer chatKey={run.id} placeholder={placeholder} working={live} commands={commands} onSend={(text, files) => send(text, files)} onStop={() => void stop()} options={options} run={run as OptionRun} ring={ring} />}
         side={agent ? <ClassicSide snap={snap} run={run} agent={run.main ? { ...agent, name: agent.name || t('Rex Agent'), main: true, status: { ...agent.status, label: agent.status?.label || stateLabel(run) } } : agent} events={events} shells={shells} close={() => { if (usePanes.getState().side) togglePane('side'); }} /> : shells.length ? <Terminal entries={shells} onClose={() => togglePane('side')} /> : null}
         sideClass={agent ? 'info' : ''}
@@ -258,7 +258,7 @@ function Welcome({ snap }: { snap: Snapshot }) {
   ];
   return (
     <>
-      <Stage title={t('Rex')} meta={t('Rex Agent')} start composer={<span className="md-in"><Composer chatKey="main" placeholder={t('Message, / for commands, hold Space to talk')} working={false} commands={commands} onSend={start} onStop={() => {}} options={options} /></span>}>
+      <Stage feature="chat" title={t('Rex')} meta={t('Rex Agent')} start composer={<span className="md-in"><Composer chatKey="main" placeholder={t('Message, / for commands, hold Space to talk')} working={false} commands={commands} onSend={start} onStop={() => {}} options={options} /></span>}>
         <div className="welcome"><RexCore size="xl" agents={(snap.specialists || []).filter(agent => agent.kind !== 'main').length} /><h2>{t('Hi, I am Rex')}</h2><p>{t('Tell me what you work on and I set everything up for you. Pick a start, or just type.')}</p>
           <div className="starters">{STARTERS.map(item => <Starter key={item.label} item={item} go={text => void start(text, [])} />)}</div></div>
       </Stage>

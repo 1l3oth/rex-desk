@@ -64,7 +64,7 @@ function KnowledgeList({ snap, profile }: { snap: Snap; profile: Profile }) {
     run(async () => { await api('/profile/notes', { method: 'POST', data: { kind, text } }); setTyped(''); (document.activeElement as HTMLElement | null)?.blur?.(); say(t('Saved. Every agent follows it from now on.')); await refresh(); });
   };
   return (
-    <div className="page kl"><BrainBar snap={snap} /><div className="kl-body">
+    <div data-feature="knowledge" className="page kl"><BrainBar snap={snap} /><div className="kl-body">
       <aside className="kl-side">
         <div className="kl-me">{profile.photo ? <img className="kl-photo" src={`/api/profile/photo?v=${encodeURIComponent(profile.photo.updatedAt || '')}`} alt={name} /> : <div className="kl-photo kl-initials" aria-hidden="true">{initials(name)}</div>}<div><h2>{name}</h2>{profile.email ? <p>{profile.email}</p> : null}</div></div>
         <div className="kl-stats"><div><b>{total}</b><span>{t`things known`}</span></div><div><b>{profile.projects.length}</b><span>{t`projects`}</span></div><div><b>{profile.agents.length}</b><span>{t`agents`}</span></div></div>

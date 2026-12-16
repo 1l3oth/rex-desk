@@ -98,7 +98,7 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
   const progress = slides ? <><span className="qcount">{t`Question ${step + 1} of ${questions.length}`}</span><span className="qdots" aria-hidden="true">{questions.map((_, index) => <i key={index} className={index === step ? 'on' : index < step ? 'done' : ''} />)}</span></> : null;
 
   return (
-    <form className={`card ask qcard${slides ? ' sliding' : ''}`} onSubmit={event => { event.preventDefault(); void answer('accept'); }} aria-busy={sending} noValidate={slides}>
+    <form data-feature="decision" className={`card ask qcard${slides ? ' sliding' : ''}`} onSubmit={event => { event.preventDefault(); void answer('accept'); }} aria-busy={sending} noValidate={slides}>
       <div className="qhead"><span className="qdot" />{ask ? (slides ? progress : t('Question')) : t('Needs your OK')} · {runTitle}</div>
       <div className="qtext md" dangerouslySetInnerHTML={{ __html: markdown(String(item.title || '').replace(/mcp__[a-z0-9_]+?__/gi, '')) }} />
       {detail ? <pre>{typeof detail === 'string' ? detail : JSON.stringify(detail, null, 2).slice(0, 1500)}</pre> : null}

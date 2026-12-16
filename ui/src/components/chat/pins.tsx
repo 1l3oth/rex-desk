@@ -158,7 +158,7 @@ export function PinnedList({ chat, loadOlder }: { chat: string; loadOlder?: (ste
   if (!pins.length) return <p className="sh-empty">{t('Nothing pinned yet. Pin a file, picture or link from the chat.')}</p>;
   const when = (at?: string) => at ? `${new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })} ${new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}` : '';
   return (
-    <ul className="sh-list pin-list">
+    <ul data-feature="pins" className="sh-list pin-list">
       {pins.map(pin => {
         const link = pin.kind === 'link', picture = pin.kind === 'media' && !pin.video && pin.url;
         const title = link ? (pin.name && pin.name !== pin.url ? pin.name : hostOf(pin.url || '')) : pin.name || '';

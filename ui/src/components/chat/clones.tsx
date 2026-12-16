@@ -37,7 +37,7 @@ function ClonePanel({ snap, agent, clones }: { snap: Snap; agent: Agent; clones:
   const view = useQuery({ queryKey: ['shadow-view', agent.id], queryFn: () => api<{ clones?: Live[] }>(`/shadow/view?agent=${encodeURIComponent(agent.id)}`), refetchInterval: 3000 });
   const byId = new Map((view.data?.clones || []).map(item => [item.clone, item]));
   return (
-    <div className="sc-panel"><div className="sc-panel-h"><b>{t`Clones of ${agent.name}`}</b><Act className="btn small danger" job={() => stopAll(agent.id)}>{t`Stop all clones`}</Act></div>
+    <div data-feature="clones" className="sc-panel"><div className="sc-panel-h"><b>{t`Clones of ${agent.name}`}</b><Act className="btn small danger" job={() => stopAll(agent.id)}>{t`Stop all clones`}</Act></div>
       <ul>{clones.map(clone => {
         const live = byId.get(clone.id), task = taskOf(snap, clone.shadowTask);
         const step = live?.step ? `${live.step}${live.stepOf ? ` (${live.stepOf})` : ''}` : '';

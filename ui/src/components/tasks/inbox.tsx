@@ -191,7 +191,7 @@ export function InboxPage() {
   // A Telegram message counts as read once it is the one on show, not only when picked.
   useEffect(() => { const tg = current?.tg; if (!tg || tg.read || seen.current.has(tg.id)) return; seen.current.add(tg.id); void markRead(tg.id).catch(() => {}); }, [current?.tg]);
   if (!snap) return null;
-  if (!current && !settled) return <Stage title={t('Needs you')} meta=""><div className="empty"><h2>{t('All clear')}</h2><p>{t('Questions, approvals and messages from your agents show up here.')}</p></div></Stage>;
+  if (!current && !settled) return <Stage feature="needs-you" title={t('Needs you')} meta=""><div className="empty"><h2>{t('All clear')}</h2><p>{t('Questions, approvals and messages from your agents show up here.')}</p></div></Stage>;
   const groups: [Grouping, string][] = [['time', t('Newest')], ['agent', t('Agent')], ['project', t('Project')]];
   const seg = (
     <div className="kg-switch ny-seg" role="radiogroup" aria-label={t('Group by')}>
@@ -200,7 +200,7 @@ export function InboxPage() {
   );
   const pick = (entry: Entry) => { setSettledId(''); set({ picked: entry.id }); setOpen(true); if (entry.tg) void markRead(entry.tg.id).catch(() => {}); };
   return (
-    <Stage title={t('Needs you')} meta={t`${entries.length} waiting`} top actions={seg} feedClass="ny-feed">
+    <Stage feature="needs-you" title={t('Needs you')} meta={t`${entries.length} waiting`} top actions={seg} feedClass="ny-feed">
       <div className={`ny${open ? ' open' : ''}`}>
         <nav className="ny-list" aria-label={t('Waiting questions')}>
           {groupEntries(entries, group).map(section => (

@@ -46,7 +46,7 @@ function ImageViewer() {
   const toWindow = () => { close(); void openFile(item.src, { view: 'preview' }); };
 
   return (
-    <dialog ref={dialog} id="img-viewer" className="iv" aria-label={t('Picture')} onClose={close} onCancel={close}
+    <dialog ref={dialog} data-feature="viewer" id="img-viewer" className="iv" aria-label={t('Picture')} onClose={close} onCancel={close}
       onClick={event => { if (event.target === dialog.current) close(); }}
       onKeyDown={event => {
         if (event.key === 'ArrowLeft') { event.preventDefault(); step(-1); } else if (event.key === 'ArrowRight') { event.preventDefault(); step(1); }

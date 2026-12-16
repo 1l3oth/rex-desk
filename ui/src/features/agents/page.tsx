@@ -275,7 +275,7 @@ function AgentProfile({ agent, snap }: { agent: any; snap: any }) {
   const tabId = ['about', 'notes', 'work', 'setup'].includes(tab) ? tab : 'about';
   const fact = (label: string, value: React.ReactNode) => <div className="agp-fact" key={label}><span>{label}</span><b>{value}</b></div>;
   return (
-      <div className="page ag agp" data-agent={agent.id}>
+      <div data-feature="agent-page" className="page ag agp" data-agent={agent.id}>
         <Head agent={agent} loop={loop} />
         <nav className="agp-tabs" role="tablist" aria-label={t('Profile sections')}>{[['about', t('Profile')], ['notes', t('Soul and memory')], ['work', t('Work')], ['setup', t('Setup')]].map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={tabId === key} className={tabId === key ? 'on' : ''} onClick={() => setTab(key)}>{label}{key === 'work' && loop.on ? <span className="agp-live" title={t('Own loop is on')} /> : null}</button>

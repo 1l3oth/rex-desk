@@ -116,7 +116,7 @@ export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', 
   const face = <span className="ch-av">{avatar}{badge ? <span className={`ch-badge${badge === 'think' ? ' think' : ''}`} data-kind={badge} title={badgeText || badgeWord(badge)} aria-label={badgeText || badgeWord(badge)}>{ICONS[badge]}</span> : null}</span>;
   const groups = [...menu.slice(0, 1), windowGroup, ...menu.slice(1)];
   return (
-    <div className="chat-head" data-working={working || undefined} onMouseDown={dragFromHead}
+    <div data-feature="chat-head" className="chat-head" data-working={working || undefined} onMouseDown={dragFromHead}
       onClickCapture={event => { if (justDragged()) { event.preventDefault(); event.stopPropagation(); } }}
       onDoubleClick={event => { if (detachedHere && shell() && !(event.target as Element).closest('button, a, input')) askWindow('maximize'); }}>
       <div className="ch-pill ch-left">

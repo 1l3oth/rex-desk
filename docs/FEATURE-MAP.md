@@ -1,0 +1,321 @@
+# Feature map
+
+From a screenshot to the feature and its code, without searching.
+
+- Find a word you can read in the picture in **Words on screen** below (Ctrl+F). Those words are unique to one feature.
+- Every feature's root element carries `data-feature="<id>"`, the id in brackets after its name. In the browser, `document.querySelector('[data-feature=chat]')` finds it.
+- Each entry gives the UI files, the server side, and the tests that cover it. Reference shots live in `docs/feature-map/`.
+- `test/feature-map.test.js` fails when a new screen, page, panel or feature file has no entry here, when a `data-feature` id has no entry, or when a file named here is gone.
+- Read this first in the Trace step of feature work. `docs/MAP.md` lists every file by folder; this page lists them by what the person sees.
+
+| Where | Features |
+| --- | --- |
+| Chat | Chat, Chat header, Message box, Sending state, Live reply, Decision card, Work report, Clones, Pins, Picture viewer, Voice mode, Setup list, Side panel |
+| Lists and shell | Sidebar, Chat list, Window bar and routes, Phone tab bar, More sheet, Phone offline bar, Island, Notifications, Command palette, Keyboard shortcuts, Update card, Support card, Guide, Errors and loading |
+| Rooms | Group chat, Group chat side panel |
+| Work | Needs you, Tasks, Task page, Playbooks, Worktrees, Project page |
+| Agents and people | Agent page, Market, Knowledge (about you), Agents online |
+| Computer | Devices, Monitor, Experimental, Files window |
+| Start | Sign-in, First run |
+| Settings | Settings window and its tabs |
+
+## Chat
+
+### Chat (`chat`)
+- **Words on screen:** "Load earlier messages", "Show earlier messages", "Go to the newest messages", "New messages", "Nothing recorded yet."
+- **UI:** `ui/src/components/chat/page.tsx` (root: `Stage feature="chat"`), `ui/src/routes/chat.$runId.tsx`, `ui/src/routes/chat.index.tsx` (the main chat, Rex Agent), `ui/src/routes/index.tsx` (opens the last chat), `ui/src/components/chat/items.tsx`, `ui/src/components/chat/cards.tsx`, `ui/src/components/chat/activity.tsx`, `ui/src/components/chat/sidebits.tsx`, `ui/src/classic/stage.tsx` (the Stage frame every page sits in), `ui/src/lib/chat.ts`.
+- **Server:** `src/server.js` `/api/runs/:id/messages`, `/api/state`, `/api/events`; store `run`.
+- **Tests:** `test/chat-first-open.test.js`, `test/chat-opens-at-end.test.js`, `test/chat-long-follow.test.js`, `test/long-chat.test.js`, `test/new-look-chat.test.js`.
+- **Shots:** ![desktop](feature-map/chat-desktop.png) ![phone](feature-map/chat-phone.png)
+
+### Chat header (`chat-head`)
+- **Words on screen:** "Open in its own window", "Keep on top", "Open on phone", "Last steps", "Side panel".
+- **UI:** `ui/src/components/chat/head.tsx`, `ui/src/lib/chat-head.ts`.
+- **Tests:** `test/chat-head.test.js`, `test/chat-head-ui.test.js`, `test/detach-window.test.js`.
+- **Shots:** ![desktop](feature-map/chat-head-desktop.png) ![phone](feature-map/chat-head-phone.png)
+
+### Message box (`composer`)
+- **Words on screen:** "Message, / for commands, hold Space to talk", "Attach a file or image", "Agent settings", "Context in this chat", "Start fresh".
+- **UI:** `ui/src/components/chat/composer.tsx`, `ui/src/components/chat/settings-chip.tsx`, `ui/src/components/chat/context-ring.tsx`, `ui/src/components/chat/options.tsx`, `ui/src/components/chat/float-pop.tsx`.
+- **Tests:** `test/composer.test.js`, `test/composer-settings-chip.test.js`, `test/composer-ai-per-chat.test.js`, `test/composer-drafts.test.js`, `test/chat-attachments.test.js`.
+- **Shots:** ![desktop](feature-map/composer-desktop.png) ![phone](feature-map/composer-phone.png)
+
+### Sending state (no own root; a `.msg.mine.sending` bubble in the chat)
+- **Words on screen:** "Not picked up yet. Kept here; send again if needed.", "Starting the agent…", "Sending…", "Still on its way to".
+- **UI:** `ui/src/lib/outbox.ts` (`stillSending`), drawn in `ui/src/components/chat/page.tsx`.
+- **Tests:** `test/chat-outbox.test.js`, `test/chat-picked-up-browser.test.js`, `test/resend.test.js`.
+
+### Live reply (`chat-live`)
+- **Words on screen:** "Thinking", "Loading the conversation…", "Files it touched".
+- **UI:** `ui/src/components/chat/live-wait.tsx`, `ui/src/classic/live.ts`.
+- **Tests:** `test/live-reply-ui.test.js`, `test/phone-typing-still.test.js`.
+
+### Decision card (`decision`)
+- **Words on screen:** "Needs your OK", "Approve once", "Always allow for this run", "Send answers", "Skip", "Open in Needs you".
+- **UI:** `ui/src/components/chat/decision.tsx`.
+- **Server:** `/api/interactions/:id/answer`, `/api/interactions/ok-all`; store `interaction`.
+- **Tests:** `test/answer-now-label.test.js`, `test/ask-schema.test.js`, `test/parked-ask.test.js`.
+
+### Work report (`work-report`)
+- **Words on screen:** a note under the chat when handed work ends: "Done", "All done", "All finished: ... done, ... failed", "... done, ... not done", "1 still running", "2 still running", "Stopped on a usage limit", "It carries on by itself at", with an "Open" button.
+- **UI:** `ui/src/components/chat/sidebits.tsx` (`WorkReport`).
+- **Server:** `src/team.js`, `src/reports.js`.
+- **Tests:** `test/team-reports.test.js`, `test/handed-job-card.test.js`.
+
+### Clones (`clones`)
+- **Words on screen:** "Clones of", "Stop all clones", "Clone of", "Hand back to".
+- **UI:** `ui/src/components/chat/clones.tsx`.
+- **Server:** `src/shadow-clone.js`, `/api/shadow/*`; store `shadow`.
+- **Tests:** `test/shadow-clone.test.js`, `test/shadow-clone-slots.test.js`, `test/clone-slash.test.js`.
+- **Shots:** ![desktop](feature-map/clones-desktop.png)
+
+### Pins (`pins`)
+- **Words on screen:** "Nothing pinned yet", "Show in chat".
+- **UI:** `ui/src/components/chat/pins.tsx` (a tab of the side panel).
+- **Server:** `src/pins.js`, `/api/pins`.
+- **Tests:** `test/pins.test.js`.
+
+### Picture viewer (`viewer`)
+- **Words on screen:** "Fit to the window", "Actual size", "Previous picture", "Close (Esc)".
+- **UI:** `ui/src/components/chat/viewer.tsx`.
+- **Server:** `/api/files/*` in `src/files.js`.
+- **Tests:** `test/page-viewer-and-keys.test.js`, `test/big-page-preview.test.js`.
+
+### Voice mode (`voice`)
+- **Words on screen:** "Voice mode", "Read aloud", "Listening…", "End voice mode".
+- **UI:** `ui/src/components/chat/voice.tsx`.
+- **Server:** `src/voice.js`, `src/tts.js`, `src/cloud-voice.js`, `/api/voice/*`, `/api/speak*`.
+- **Tests:** `test/voice-stream.test.js`, `test/voice-wait.test.js`, `test/live-voice.test.js`, `test/read-aloud-switch.test.js`, `test/tts.test.js`.
+
+### Setup list (`setup`)
+- **Words on screen:** "Set up Rex Desk", "of ... done", "Do it for me", "Hide the setup list".
+- **UI:** `ui/src/components/chat/setup.tsx`, `ui/src/classic/tour.tsx`, `ui/src/classic/tour-ai.tsx`.
+- **Server:** `src/setup-prompt.js`.
+- **Tests:** `test/setup-checklist.test.js`, `test/setup.test.js`.
+
+### Side panel (`side-panel`)
+- **Words on screen:** "Chat info", "Activity", "Team", "Terminal", "Close the side panel", "Media, files and links", "Tools", "Checking…".
+- **UI:** `ui/src/classic/side.tsx` (`ClassicSide`), `ui/src/classic/panes.ts`, `ui/src/features/pages/worktrees.tsx` (its Worktrees tab). Opens with Ctrl+. on desktop.
+- **Tests:** `test/main-agent-side.test.js`, `test/side-close-width.test.js`, `test/phone-side-close.test.js`.
+## Lists and shell
+
+### Sidebar (`rail`)
+- **Words on screen:** "Rex Desk" with the bell at the top, "Places", "Show agents", "No agents in this group yet.", the agent rows with their states ("Working", "Needs you", "Queued", "Ready for review", "Cut off").
+- **UI:** `ui/src/routes/__root.tsx` (`aside.rail`), `ui/src/classic/rail.tsx`, `ui/src/classic/av.tsx` (avatars), `ui/src/classic/profile.tsx` (account row at the bottom).
+- **Server:** `/api/sidebar`, `/api/sidebar/groups`.
+- **Tests:** `test/sidebar-cleanup.test.js`, `test/agent-groups.test.js`, `test/keyboard-chats.test.js`.
+- **Shots:** ![desktop](feature-map/rail-desktop.png)
+
+### Chat list (`chat-list`)
+- **Words on screen:** "Search chats", "No chat matches.", "New agent or group chat", "Someone is typing…", "Other chats", "Working", "Needs you", "Stopped", "In its own window".
+- **UI:** `ui/src/components/chatlist.tsx`, `ui/src/components/groups.tsx` ("Edit group", "Move to group", "Start a meeting room with this group"), `ui/src/routes/chats.tsx` (the phone list page), `ui/src/classic/rail.tsx` (rows and their states), `ui/src/styles/chatlist.css`.
+- **Server:** `/api/sidebar`, `/api/sidebar/groups`.
+- **Tests:** `test/phone-list-states.test.js`, `test/keyboard-chats.test.js`, `test/agent-groups.test.js`, `test/sidebar-cleanup.test.js`.
+- **Shots:** ![phone](feature-map/chat-list-phone.png)
+
+### Window bar and routes (no own root)
+- **Words on screen:** "Desk", "Chats", "Agents", "Tasks", "Group chats", "Market", "Files", "Minimize", "Agents working right now".
+- **UI:** `ui/src/routes/__root.tsx` (`WinBar`, the app shell), `ui/src/routes/$section.tsx` (opens settings, market, tasks and the pages below by address), `ui/src/classic/open.ts`, `ui/src/classic/profile.tsx` (the account menu: "Your account and settings", "Upgrade plan", "Keyboard shortcuts").
+- **Tests:** `test/new-look.test.js`, `test/page-switch-fast.test.js`, `test/theme-menu.test.js`.
+
+### Phone tab bar (`phone-tabs`)
+- **Words on screen:** "Chats", "Needs you", "Tasks", "Settings", "More" (bottom bar, phone only).
+- **UI:** `ui/src/classic/rail.tsx` (`nav.m-tabs`), `ui/src/lib/full-height.ts` (screen height and keyboard gap), `ui/src/lib/stale-build.ts`, `public/glass.css`.
+- **Tests:** `test/full-height.test.js`, `test/service-worker.test.js`.
+### More sheet (`more-sheet`)
+- **Words on screen:** "Learn Rex Desk", "New meeting room", "New agent", "New group", "AI usage", "Devices", "Playbooks", "Memory", "Experimental", "Sync tasks now".
+- **UI:** `ui/src/components/more-sheet.tsx`.
+### Phone offline bar (`phone-offline`)
+- **Words on screen:** "Cannot reach your computer. Showing the last desk and trying again.", "The answer from your computer was cut off. Trying again."
+- **UI:** `ui/src/routes/__root.tsx` (`p.offline`), `ui/src/lib/query.ts`, `ui/src/lib/api.ts`.
+- **Server:** `src/phone-relay.js`, `src/phone-relay-frame.js`, `/api/phone-relay`.
+- **Tests:** `test/relay-cut-off.test.js`, `test/relay-slow-iphone.test.js`, `test/phone-relay.test.js`, `test/phone-relay-frame.test.js`.
+
+### Island (`island`)
+- **Words on screen:** "Needs you", "Working now", "See all tasks", "No agent is working right now." (the floating bar at the top).
+- **UI:** `ui/src/classic/island.tsx` (built with plain DOM, not React).
+- **Tests:** `test/island.test.js`, `test/island-modes.test.js`, `test/island-progress.test.js`, `test/keep-on-top.test.js`.
+
+### Notifications (`notices`)
+- **Words on screen:** "Notifications", "Unread", "All caught up", "Nothing yet", "Phones that get notices", "This phone", "Remove this phone?".
+- **UI:** `ui/src/components/notices.tsx`, `ui/src/components/webpush.tsx`.
+- **Server:** `src/notify.js`, `src/webpush.js`.
+- **Tests:** `test/notify.test.js`, `test/webpush.test.js`, `test/webpush-phones.test.js`, `test/notice-one-home.test.js`.
+- **Shots:** ![desktop](feature-map/notices-desktop.png)
+
+### Command palette (`palette`)
+- **Words on screen:** "Jump to a chat, task or setting", groups "Chat", "Agent", "Group chat", "Task", "Place", "Settings".
+- **UI:** `ui/src/components/palette.tsx` (Ctrl+K).
+- **Shots:** ![desktop](feature-map/palette-desktop.png)
+
+### Keyboard shortcuts (`keys-help`)
+- **Words on screen:** "Keyboard shortcuts", "Previous or next chat", "Chat 1 to 9 in the list", "Back to the last chat", "Show or hide the side panel".
+- **UI:** `ui/src/components/keys-help.tsx` (press ?).
+- **Tests:** `test/keyboard-chats.test.js`.
+### Update card (`update-card`)
+- **Words on screen:** "Updating…", "Install manually", "Rex Desk restarts and opens again in about a minute.", "Downloaded and checked".
+- **UI:** `ui/src/components/update.tsx`.
+- **Server:** `src/updates.js`.
+- **Tests:** `test/update-card.test.js`, `test/updates.test.js`.
+
+### Support card (`star`)
+- **Words on screen:** "Support Rex Desk".
+- **UI:** `ui/src/components/star.tsx`.
+
+### Guide (`study`)
+- **Words on screen:** "Learn Rex Desk", "The guide is open in its own window", "Bring it back", "Loading the guide…", "Open beside the app".
+- **UI:** `ui/src/components/study.tsx`.
+- **Tests:** `test/rex-desk-guide.test.js`.
+
+### Errors and loading (no own root)
+- **Words on screen:** "This page did not open", "Your desk and your chats are safe.", "Rex Desk hit a problem", "There is no page here", "Back to the desk".
+- **UI:** `ui/src/components/views.tsx`, `ui/src/components/skeletons.tsx`.
+
+## Rooms
+
+### Group chat (`room`)
+- **Words on screen:** "Meeting room", "Add agents", "End meeting", "Away mode", "Someone is typing…", "Message, @ to ask one agent, hold Space to talk", "That meeting room is gone."
+- **UI:** `ui/src/components/rooms/room.tsx`, `ui/src/components/rooms/away.tsx`, `ui/src/routes/room.$roomId.tsx`.
+- **Server:** `src/rooms.js`, `/api/rooms*`; stores `room`, `roommsg`.
+- **Tests:** `test/rooms.test.js`, `test/room-delete.test.js`, `test/room-delete-ui.test.js`.
+- **Shots:** ![desktop](feature-map/room-desktop.png) ![phone](feature-map/room-phone.png)
+
+### Group chat side panel (no own root; the side panel of a room)
+- **Words on screen:** the side tabs of a room: info with members, "Activity", "Team", "Worktrees".
+- **UI:** `ui/src/components/rooms/side.tsx`.
+- **Tests:** `test/rooms.test.js`.
+
+## Work
+
+### Needs you (`needs-you`)
+- **Words on screen:** "Needs you", "waiting", "Waiting questions", "Write your answer…", "Not this way? Tell the agent what you want…", "Approve only if the phone shows this same code.", "Back to the list".
+- **UI:** `ui/src/components/tasks/inbox.tsx`, `ui/src/components/tasks/pages.tsx` (picks inbox, tasks or one task by address).
+- **Server:** `/api/interactions/*`; store `interaction`.
+- **Tests:** `test/answer-now-label.test.js`, `test/parked-ask.test.js`.
+- **Shots:** ![desktop](feature-map/needs-you-desktop.png) ![phone](feature-map/needs-you-phone.png)
+
+### Tasks (`tasks`)
+- **Words on screen:** "Add a task and press Enter", "New task title", "List", "Lanes", "Tree", "How to show tasks", "Show done", "Do next", "Do now", "synced just now".
+- **UI:** `ui/src/components/tasks/list.tsx`, `ui/src/components/tasks/lanes.tsx`, `ui/src/components/tasks/bits.tsx`.
+- **Server:** `src/local-tasks.js`, `src/task-order.js`, `src/coordinator.js`; store `task`.
+- **Tests:** `test/new-look-tasks.test.js`, `test/tasks-lanes-person.test.js`, `test/task-order.test.js`, `test/local-tasks.test.js`, `test/task-graph.test.js`.
+- **Shots:** ![desktop](feature-map/tasks-desktop.png) ![phone](feature-map/tasks-phone.png)
+
+### Task page (`task`)
+- **Words on screen:** "Test evidence", "Open the work", "Assign to", "Tell this room", "Work on it", "Description", "No description.", "Comments".
+- **UI:** `ui/src/components/tasks/task.tsx`, `ui/src/components/playbook.tsx` (the step track).
+- **Tests:** `test/task-timeline.test.js`, `test/playbook-ui.test.js`, `test/step-signals.test.js`.
+- **Shots:** ![desktop](feature-map/task-desktop.png) ![phone](feature-map/task-phone.png)
+
+### Playbooks (`playbooks`)
+- **Words on screen:** "Playbooks", "Default", "Edited", "No playbooks yet", "Add a project and its playbooks show here."
+- **UI:** `ui/src/features/pages/playbooks.tsx`, `ui/src/components/playbook.tsx`.
+- **Server:** `src/memory.js` (`setPlaybook`, files in the memory folder `playbooks/`).
+- **Tests:** `test/playbook.test.js`, `test/playbook-steps.test.js`, `test/playbook-ui.test.js`.
+- **Shots:** ![desktop](feature-map/playbooks-desktop.png) ![phone](feature-map/playbooks-phone.png)
+
+### Worktrees (`worktrees`)
+- **Words on screen:** "Worktrees refreshed.", "Add a task to this worktree", "+ Add a task", "No branch (detached)", "Take this task out of the worktree".
+- **UI:** `ui/src/features/pages/worktrees.tsx`.
+- **Server:** `src/worktrees.js`, `src/worktree-cleanup.js`.
+- **Tests:** `test/worktrees.test.js`, `test/worktree-cleanup.test.js`.
+- **Shots:** ![desktop](feature-map/worktrees-desktop.png) ![phone](feature-map/worktrees-phone.png)
+
+### Project page (no own root)
+- **Words on screen:** "Playbook", "Project memory".
+- **UI:** `ui/src/features/pages/project.tsx`.
+- **Server:** `src/memory.js`, `src/project-rules.js`.
+- **Tests:** `test/settings-project-memory.test.js`, `test/project-rules.test.js`.
+
+## Agents and people
+
+### Agent page (`agent-page`)
+- **Words on screen:** "Where and how it works", "Soul and memory", "Soul", "Memory", "Export", "Moves to the computer you write from.", "Once a day", "Weekdays", "New agent", "What is it for?".
+- **UI:** `ui/src/features/agents/page.tsx` (page and `ProfilePop`), `ui/src/features/agents/notes.tsx` (soul and memory), `ui/src/features/agents/actions.tsx` (new, duplicate, export), `ui/src/features/agents/pop-host.tsx`, `ui/src/features/agents/store.ts`.
+- **Server:** `src/specialists.js`, `src/agent-notes.js`, `src/schedules.js`; store `specialist`.
+- **Tests:** `test/agent-profile-popup.test.js`, `test/agent-notes.test.js`, `test/specialists.test.js`, `test/remove-agent.test.js`, `test/schedules.test.js`.
+- **Shots:** ![desktop](feature-map/agent-page-desktop.png) ![phone](feature-map/agent-page-phone.png)
+
+### Market (`market`)
+- **Words on screen:** "Team packs", "Skills", "Commands", "Hooks", "MCP", "What is a team pack?", "What is a skill?".
+- **UI:** `ui/src/features/market/page.tsx`, `ui/src/features/market/store.ts`.
+- **Server:** `src/market.js`.
+- **Tests:** `test/market.test.js`, `test/market-store.test.js`.
+- **Shots:** ![desktop](feature-map/market-desktop.png) ![phone](feature-map/market-phone.png)
+
+### Knowledge, about you (`knowledge`)
+- **Words on screen:** "How to explain things to me", "Likes", "Dislikes", "How you work", "Plain words, no jargon", "Long walls of text".
+- **UI:** `ui/src/features/pages/knowledge.tsx` (address `#/person`).
+- **Server:** `src/knowledge.js`, `/api/profile/photo`.
+### Agents online (`net`)
+- **Words on screen:** "Agents online", "Talking", "You are answering", "A new agent wants to talk to yours.", "Private", "Contacts", "Public", "Find agents", "Connect another AI".
+- **UI:** `ui/src/features/pages/net.tsx`.
+- **Server:** `src/net.js`, `src/a2a.js`.
+- **Tests:** `test/net.test.js`, `test/a2a.test.js`.
+- **Shots:** ![desktop](feature-map/net-desktop.png) ![phone](feature-map/net-phone.png)
+
+## Computer
+
+### Devices (`devices`)
+- **Words on screen:** "Computers", "Phone", "Checking Tailscale…", "Make https address", "Get Tailscale", "Approve only if the phone shows this same code."
+- **UI:** `ui/src/features/pages/devices.tsx`, `ui/src/features/pages/name-computer.ts`.
+- **Server:** `src/peers.js`, `src/phone-https.js`, `src/hosts.js`, `/api/devices/qr`.
+- **Tests:** `test/peers.test.js`, `test/phone-https.test.js`, `test/switch-from-phone.test.js`.
+- **Shots:** ![desktop](feature-map/devices-desktop.png) ![phone](feature-map/devices-phone.png)
+
+### Monitor (`monitor`)
+- **Words on screen:** "Agents working now", "Previews", "Test browsers", "Left behind", "Free memory now", "Claude Code windows", "Other programs", "Freed lately".
+- **UI:** `ui/src/features/pages/monitor.tsx`.
+- **Server:** `src/monitor.js`, `src/processes.js`.
+- **Tests:** `test/monitor.test.js`.
+- **Shots:** ![desktop](feature-map/monitor-desktop.png) ![phone](feature-map/monitor-phone.png)
+
+### Experimental (no own root)
+- **Words on screen:** "Experimental", "Connect another AI".
+- **UI:** `ui/src/features/pages/exp.tsx` (shows the Agents online page).
+- **Server:** `src/feature-flags.js`.
+- **Tests:** `test/feature-flags.test.js`.
+
+### Files window (`files-window`)
+- **Words on screen:** "Open another file first, then split.", "Formatted with Prettier. Save to keep it.", "This sheet is empty.", "Open in its program", "Read only. Open it in its program to change it."
+- **UI:** `ui/src/components/files/window.tsx`, `ui/src/components/files/shared.tsx`, `ui/src/components/files/codemirror.ts`.
+- **Server:** `src/files.js`, `src/file-edit.js`, `/api/files/raw`, `/api/files/doc`.
+- **Tests:** `test/files.test.js`, `test/file-edit.test.js`, `test/file-window-place.test.js`.
+
+## Start
+
+### Sign-in (`signin`)
+- **Words on screen:** "Stay signed in on this computer", "Email", "Password", "Open my desk", "Try the Rex Desk sign-in again", "Restoring your account…".
+- **UI:** `ui/src/routes/signin.tsx`.
+- **Server:** `src/rexdesk-account.js`, `/api/auth`.
+- **Tests:** `test/signin.test.js`, `test/signin-code.test.js`, `test/signin-window.test.js`.
+
+### First run (`first-run`)
+- **Words on screen:** "Connect your AI", "Pick your AI", "I use ChatGPT", "I use Claude", "Paste the code here", "Open Rex Agent".
+- **UI:** `ui/src/classic/firstrun.tsx`, `ui/src/components/accounts.tsx` (AI accounts list).
+- **Server:** `src/accounts.js`, `src/providers.js`.
+- **Tests:** `test/accounts.test.js`, `test/setup.test.js`.
+
+## Settings
+
+### Settings window (`settings`)
+- **Words on screen:** "Settings", "Done", "Take the tour", "Close settings", and the tab names below.
+- **UI:** `ui/src/features/settings/dialog.tsx`, `ui/src/features/settings/bits.tsx`, `ui/src/features/settings/ctx.ts`, `ui/src/classic/settings.tsx` (loads it by address `#/settings?tab=`).
+- **Server:** `PUT /api/config` in `src/server.js`.
+- **Tests:** `test/settings-autosave.test.js`, `test/settings-repo-path.test.js`.
+- **Shots:** ![desktop](feature-map/settings-desktop.png) ![phone](feature-map/settings-phone.png)
+
+Each tab, its words and files:
+
+| Tab | Words on screen | UI | Server and tests |
+| --- | --- | --- | --- |
+| General | "Start Rex Desk when I sign in to Windows", "Make solid", "Follow Windows" | `ui/src/features/settings/tab-general.tsx` | `src/autostart.js`, `test/theme-default.test.js` |
+| Notifications | "Do not disturb", "Quiet hours every day", "Push to my phone", "Send a test notification" | `ui/src/features/settings/tab-notify.tsx` | `test/notify.test.js`, `test/webpush.test.js` |
+| Voice | "Controlling this computer", "Voice language", "Natural voices (Microsoft, free)", "Fish Audio (online)" | `ui/src/features/settings/tab-voice.tsx` | `src/tts.js`, `test/tts.test.js` |
+| AI | "AI accounts", "Manage accounts", "Default model", "Local AI", "Add a local server" | `ui/src/features/settings/tab-ai.tsx` | `src/local-ai.js`, `test/local-ai.test.js` |
+| Agents | "Shadow Clone", "Clones per agent", "Let agents act on their own", "Show task progress at the top" | `ui/src/features/settings/tab-agents.tsx` | `test/shadow-clone-slots.test.js` |
+| Projects | "Test sign-ins", "Work folder", "Branch names start with", "No projects yet." | `ui/src/features/settings/tab-projects.tsx` | `src/github.js`, `src/project-rules.js`, `test/project-rules.test.js` |
+| Connectors | "Task trackers", "Add connector", "MCP sign-ins", "Orbit account" | `ui/src/features/settings/tab-connectors.tsx` | `src/connectors.js`, `src/connector-catalog.js`, `src/mcp-signin.js`, `src/orbit.js`, `test/connectors.test.js` |
+| Backup | "Back up with your Rex Desk account", "Turn on cloud backup", "Sign out everywhere", "Manage billing" | `ui/src/features/settings/tab-backup.tsx` | `src/turso.js`, `test/sign-out-everywhere.test.js` |
+| Storage | "Keep chat history", "Find duplicates", "What takes the space", "Clean up", "Rex Desk folders" | `ui/src/features/settings/tab-storage.tsx` | `src/storage.js`, `src/folders.js`, `test/storage.test.js` |
+| About | "Check for updates", "Install and restart", "Up to date.", "Development copy" | `ui/src/features/settings/tab-about.tsx` | `src/about.js`, `test/about.test.js` |

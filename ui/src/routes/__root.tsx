@@ -88,7 +88,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
     <>
       {detachedHere ? <DetachedFrame chat={chat} /> : <><WinBar /><RailEdge /></>}
       <div className={`chat-shell${listFirst ? ' show-rail' : ''}`}>
-        {detachedHere ? null : <aside className="rail" id="rail"><Rail /></aside>}
+        {detachedHere ? null : <aside data-feature="rail" className="rail" id="rail"><Rail /></aside>}
         <main className="stage" id="stage">{away ? <DetachedNote chat={chat} name={chatName(snap, chat)} /> : children ?? <Outlet />}</main>
       </div>
       <ProfilePopHost />
@@ -220,5 +220,5 @@ function Offline() {
     return () => clearTimeout(timer);
   }, [isError, errorUpdatedAt, refetch]);
   if (restoring || !isError || !data) return null;
-  return <p className="offline" role="status"><i className="of-dot" aria-hidden="true" />{t('Cannot reach your computer. Showing the last desk and trying again.')}</p>;
+  return <p data-feature="phone-offline" className="offline" role="status"><i className="of-dot" aria-hidden="true" />{t('Cannot reach your computer. Showing the last desk and trying again.')}</p>;
 }

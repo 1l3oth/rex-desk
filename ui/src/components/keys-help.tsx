@@ -32,7 +32,7 @@ export function KeysHelp() {
   if (!open) return null;
   const shut = () => useKeysHelp.setState({ open: false });
   return (
-    <div className="cp-back kh-back" onMouseDown={event => { if (event.target === event.currentTarget) shut(); }}>
+    <div data-feature="keys-help" className="cp-back kh-back" onMouseDown={event => { if (event.target === event.currentTarget) shut(); }}>
       <div className="cp kh" role="dialog" aria-modal="true" aria-labelledby="kh-title">
         <div className="kh-head"><h2 id="kh-title">{t('Keyboard shortcuts')}</h2><button ref={done} type="button" className="btn quiet" onClick={shut}>{t('Close')}</button></div>
         <dl className="kh-list">{ROWS().map(([what, combos]) => (

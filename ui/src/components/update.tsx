@@ -25,7 +25,7 @@ const SHIELD = <svg viewBox="0 0 24 24" width="16" height="16" fill="none" strok
 function Blocked({ update, version, later }: { update: Update; version: string; later: () => void }) {
   const card = useSyncExternalStore(watchCard, cardState);
   return (
-    <aside id="update-card" role="region" aria-labelledby="update-card-title" data-version={version} data-blocked="true">
+    <aside data-feature="update-card" id="update-card" role="region" aria-labelledby="update-card-title" data-version={version} data-blocked="true">
       <header className="uc-head"><span className="uc-mark uc-mark-warn">{SHIELD}</span><div className="uc-title"><h2 id="update-card-title">{t`This computer blocked the update`}</h2><p className="uc-meta">{update.current ? t`Rex Desk ${version} was not installed · you still have ${update.current}` : t`Rex Desk ${version} was not installed`}</p></div>
         <button type="button" className="uc-close" onClick={later} aria-label={t`Remind me later`}>{CLOSE}</button></header>
       <p className="uc-lead">{t`Security software on this computer stopped the installer. Nothing was changed.`}</p>
@@ -89,7 +89,7 @@ export function UpdateCard() {
   const items = failed ? [] : noteItems(update.available?.notes), open = all === version;
   const error = card.error || (failed ? revealNote(version) || failedText(failed) : update.problem || '');
   return (
-    <aside id="update-card" role="region" aria-labelledby="update-card-title" data-version={version} data-ready={String(Boolean(update.ready))} data-failed={String(Boolean(failed))}>
+    <aside data-feature="update-card" id="update-card" role="region" aria-labelledby="update-card-title" data-version={version} data-ready={String(Boolean(update.ready))} data-failed={String(Boolean(failed))}>
       <header className="uc-head"><span className="uc-mark">{ICON}</span><div className="uc-title"><h2 id="update-card-title">{title}</h2><p className="uc-meta">{meta}</p></div>
         <button type="button" className="uc-close" onClick={later} aria-label={t`Remind me later`}>{CLOSE}</button></header>
       <ul className="uc-notes" hidden={!items.length}>{items.map((text, index) => <li key={index} hidden={!open && index >= SHOWN}>{text}</li>)}</ul>

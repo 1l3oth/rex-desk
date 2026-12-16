@@ -14,7 +14,7 @@ export default function Playbooks() {
   return (
     <div className="md-in">
       <Stage title={t('Playbooks')} meta={list.length === 1 ? t('1 playbook') : t`${list.length} playbooks`} top>
-        <div className="page pbl">{projects.length ? projects.map(slug => <section className="pbl-group" key={slug}><h3>{slug}</h3><ul className="pbl-list">{list.filter((item: any) => item.slug === slug).map((item: any) => (
+        <div data-feature="playbooks" className="page pbl">{projects.length ? projects.map(slug => <section className="pbl-group" key={slug}><h3>{slug}</h3><ul className="pbl-list">{list.filter((item: any) => item.slug === slug).map((item: any) => (
           <li key={item.kind}><button type="button" className="pbl-row" onClick={() => openProject(item.slug, 'playbook', item.kind)}>
             <span className="pbl-name">{kindLabel(item.kind)}</span>
             <span className="pbl-steps">{item.steps.map((name: string, index: number) => <span key={index}>{index ? <> <span aria-hidden="true">›</span> </> : null}{item.source === 'default' ? stepText(name) : name}</span>)}</span>

@@ -85,7 +85,7 @@ function TrackerTask({ snap, task, book }: { snap: Snapshot; task: Task; book?: 
   const comments = (task.comments || []).filter(item => item && (item.text || item.content || item.body));
   return (
     <Stage title={`#${taskNumber(task)} ${taskName(task)}`} meta={task.statusName || task.status || ''} top>
-      <div className="page tp">
+      <div data-feature="task" className="page tp">
         <div className="tp-main">
           <div className="tp-head"><span className="tnum">#{taskNumber(task)}</span><h1>{taskName(task)}</h1>{task.titleEn && task.titleEn !== task.title ? <p className="orig">{task.title}</p> : null}</div>
           <Track snap={snap} task={task} book={book} />
@@ -161,7 +161,7 @@ function LocalTask({ snap, task, book }: { snap: Snapshot; task: Task; book?: Pl
   const projectItems = [{ value: '', label: t('No project') }, ...projects.map(project => ({ value: project.slug, label: project.slug })), ...(task.projectSlug && !projects.some(project => project.slug === task.projectSlug) ? [{ value: task.projectSlug, label: task.projectSlug }] : [])];
   return (
     <Stage title={task.title} meta={task.projectSlug || t('Rex Desk task')} back={() => open('tasks')} top>
-      <div className="page lt" data-lt={task.id}>
+      <div data-feature="task" className="page lt" data-lt={task.id}>
         <div className="lt-main">
           <Track snap={snap} task={task} book={book} part="steps" />
           {agentOnTask(snap, task)?.agent ? <Working snap={snap} task={task} /> : assignee ? <p className="lt-start"><button className="btn primary small" onClick={() => void start()}>{t`Start ${assignee.name} on this`}</button></p> : null}

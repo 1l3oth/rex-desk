@@ -39,7 +39,7 @@ export function StarCard() {
     setOpen(false);
   };
   return (
-    <aside id="star-card" role="region" aria-label={t('Support Rex Desk')}>
+    <aside data-feature="star" id="star-card" role="region" aria-label={t('Support Rex Desk')}>
       <button type="button" className="sc-x" aria-label={t`Not now`} onClick={() => act('close')}>×</button>
       <div className="sc-head"><span className="sc-mark"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d={SOCIAL.github.path} fill="currentColor" /></svg></span><b>{t`Like Rex Desk?`}</b></div>
       <p>{t`A star on GitHub helps more people find it, and keeps it free and open source.`}</p>

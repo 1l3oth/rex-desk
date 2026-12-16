@@ -179,7 +179,7 @@ export function SettingsDialog({ section: asked, onClose, open }: { section: str
   return createPortal(
     <StContext.Provider value={st}>
       <div ref={backRef} className="dialog-back settings" onClick={onClick}>
-        <form className={`settings-pop${list ? ' st-listing' : ' st-open'}`} aria-label={t('Settings')} onSubmit={event => event.preventDefault()}>
+        <form data-feature="settings" className={`settings-pop${list ? ' st-listing' : ' st-open'}`} aria-label={t('Settings')} onSubmit={event => event.preventDefault()}>
           <nav className="st-nav">
             <div className="st-navhead"><h1>{t('Settings')}</h1><button type="button" className="st-done" data-st-close>{t('Done')}</button></div>
             <button type="button" className="st-guide-btn" data-st-show-all><Svg size={16} inner={'<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>'} />{t('Take the tour')}</button>

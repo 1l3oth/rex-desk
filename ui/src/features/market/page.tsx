@@ -215,14 +215,14 @@ export function MarketPage() {
   const { data } = useQuery(marketQuery), box = useQuery(toolboxQuery).data;
   const { query: typed, kind, pack: openPack, set } = useMarketUi();
   const head = { title: t('Market'), meta: t('Skills, commands, hooks, MCP servers and apps your agents can use'), top: true };
-  if (!data) return <Stage {...head}><div className="page mk"><div className="st-box st-skel" role="status" aria-busy="true" aria-label={t('Loading')}>{Array.from({ length: 6 }, (_, index) => <div className="st-skel-row" key={index}><i className="st-skel-a" style={{ width: `${[38, 52, 30, 46, 40][index % 5]}%` }} /><i className="st-skel-b" style={{ width: `${[64, 48, 72, 56, 60][index % 5]}%` }} /></div>)}</div></div></Stage>;
+  if (!data) return <Stage {...head}><div data-feature="market" className="page mk"><div className="st-box st-skel" role="status" aria-busy="true" aria-label={t('Loading')}>{Array.from({ length: 6 }, (_, index) => <div className="st-skel-row" key={index}><i className="st-skel-a" style={{ width: `${[38, 52, 30, 46, 40][index % 5]}%` }} /><i className="st-skel-b" style={{ width: `${[64, 48, 72, 56, 60][index % 5]}%` }} /></div>)}</div></div></Stage>;
   const teams = data.teams || [], query = typed.trim().toLowerCase(), items = data.items || [], picks = data.picks || [], packs = data.packs || [];
   const open = packs.find((pack: any) => pack.name === openPack);
   const fit = (list: any[]) => list.filter(item => shown(item, query, kind));
   const [packsShown, itemsShown, picksShown] = [fit(packs), fit(items), fit(picks)];
   return (
     <Stage {...head} meta={data.computer ? t`On ${data.computer}. Each of your computers has its own list.` : head.meta}>
-      <div className="page mk">
+      <div data-feature="market" className="page mk">
         <div className="mk-bar"><input type="search" className="mk-search" data-mk-search placeholder={t('Search skills, commands, apps and more')} aria-label={t('Search the market')} value={typed} autoComplete="off" onChange={event => set({ query: event.target.value })} /></div>
         <div className="mk-filters"><div className="mk-seg" role="tablist" aria-label={t('Show')}>{KINDS().map(([id, label]) => <button key={id} type="button" role="tab" data-action="mk-kind" data-kind={id} aria-selected={kind === id} className={kind === id ? 'on' : ''} onClick={() => set({ kind: id })}>{label}</button>)}</div>
           {kind ? <button type="button" className="mk-link" onClick={() => explain(kind)}>{WHAT()[kind]}</button> : null}</div>

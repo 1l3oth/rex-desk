@@ -200,7 +200,7 @@ export function FirstRun({ c }: { c: TourCtx }) {
     </>;
   }
   return (
-    <div className="fr"><h2>{t`Connect your AI`}</h2>
+    <div data-feature="first-run" className="fr"><h2>{t`Connect your AI`}</h2>
       <ol className="fr-steps">{steps.map(([id, label], index) => <li key={id} className={index === at ? 'on' : index < at ? 'past' : ''}><span>{index < at ? <Tick /> : index + 1}</span>{label}</li>)}</ol>
       <div className="fr-pane">{clip(fr.step, ai)}<div className="fr-main">{body}</div></div>
     </div>

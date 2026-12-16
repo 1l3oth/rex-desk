@@ -105,7 +105,7 @@ export function WorkReport({ item }: { item: WorkReportItem }) {
   const line = report.state === 'limit' ? t`It carries on by itself at ${clock(report.until)}.` : report.line;
   const tone = report.state === 'failed' || report.failed ? 'bad' : report.state === 'limit' ? 'warn' : 'good';
   return (
-    <div className={`wr-note ${tone}`} role="status"><i aria-hidden="true" />
+    <div data-feature="work-report" className={`wr-note ${tone}`} role="status"><i aria-hidden="true" />
       <span className="wr-text"><span className="wr-head">{head}</span>{' '}
         {report.state === 'batch' ? line : report.state === 'summary' ? <>{line}{report.running ? <span className="wr-line">{report.running === 1 ? t('1 still running') : t`${report.running} still running`}</span> : null}</> : <><b>{report.title}</b> · {report.agent}{line ? <span className="wr-line">{line}</span> : null}{report.running ? <span className="wr-line">{report.running === 1 ? t('1 still running') : t`${report.running} still running`}</span> : null}</>}
       </span>

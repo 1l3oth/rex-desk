@@ -61,7 +61,7 @@ function Box({ close }: { close: () => void }) {
     else if (event.key === 'Escape') { event.preventDefault(); close(); }
   };
   return (
-    <div className="cp-back" onMouseDown={event => { if (event.target === event.currentTarget) close(); }}>
+    <div data-feature="palette" className="cp-back" onMouseDown={event => { if (event.target === event.currentTarget) close(); }}>
       <div className="cp" role="dialog" aria-label={t`Jump to`}>
         <label className="cp-input"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           <input type="text" autoFocus placeholder={t`Search or jump to a chat, agent, task or setting`} aria-label={t`Search`} autoComplete="off" spellCheck={false} value={query} onChange={event => { setQuery(event.target.value); setPicked(0); }} onKeyDown={keys} /><kbd>Esc</kbd></label>

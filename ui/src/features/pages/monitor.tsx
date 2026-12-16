@@ -50,7 +50,7 @@ export default function Monitor() {
   const cleaned = (data.cleaned || []).slice(-5).reverse();
   return (
     <div className="md-in"><Stage title={t('Monitor')} meta={data.liveRuns.length === 1 ? t`${gb(data.freeMb)} free · ${data.liveRuns.length} agent working` : t`${gb(data.freeMb)} free · ${data.liveRuns.length} agents working`} top>
-      <div className="page monitor">
+      <div data-feature="monitor" className="page monitor">
         <section className="card mo-top">
           <div className="mo-head"><div><p className="mo-free"><b>{gb(data.freeMb)}</b> {t`free of ${gb(data.totalMb)}`}{low ? <> <span className="mo-low">{t('Low')}</span></> : null}</p><p className="muted small">{t`Rex Desk itself uses ${gb(data.deskMb)} · checked ${time(data.at, true)}`}</p></div>
             <div className="mo-actions"><button type="button" className="btn primary" onClick={clean}>{t('Free memory now')}</button><button type="button" className="btn" onClick={act(async () => {})}>{t('Check again')}</button></div></div>

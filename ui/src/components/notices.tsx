@@ -73,7 +73,7 @@ function Pane({ data }: { data: Notices }) {
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', key); clearInterval(tick); };
   }, []);
   return (
-    <div ref={box} className="nt-pane" role="dialog" aria-label={t('Notifications')}>
+    <div ref={box} data-feature="notices" className="nt-pane" role="dialog" aria-label={t('Notifications')}>
       <div className="nt-pane-head"><h2>{t`Notifications`}</h2>{dnd ? <span className="nt-kind">{t`Do not disturb`}</span> : prefs.quietNow ? <span className="nt-kind">{t`Quiet hours`}</span> : null}<span className="spacer" />
         <button type="button" className="nt-gear" onClick={() => { closePane(); nav.open?.('settings', 'notify'); }} title={t`Notification settings`} aria-label={t`Notification settings`}>{GEAR}</button></div>
       <div className="nt-bar"><div className="pseg">

@@ -233,7 +233,7 @@ export function NetPage({ title, meta, flag = false }: { title?: string; meta?: 
   return (
     <div className="md-in" ref={box} onClick={click}>
       <Stage title={title || t('Agents online')} meta={meta ?? (owed ? t`${owed} need you` : t`${net.agents.filter(item => item.on).length} online`)} actions={actions} top>
-        <div className="page na"><Rail net={net} sel={sel} />{detail}</div>
+        <div data-feature="net" className="page na"><Rail net={net} sel={sel} />{detail}</div>
       </Stage>
     </div>
   );
