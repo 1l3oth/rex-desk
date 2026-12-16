@@ -207,8 +207,8 @@ export function createMcp(desk, scope) {
       return desk.dispatch(scope.runId, withTask(input)); });
   tool('desk_runs', 'Read task execution states and evidence checks without internal reasoning.', {}, () =>
     runsView(desk.store, desk.store.list('run').filter(run => scope.role !== 'worker' || run.id === scope.runId)), true);
-  tool('desk_message', 'Send a deliberate message to the human in the dashboard. Use for meaningful findings, blockers, and reports.',
-    { runId, text: z.string().min(1).max(50000) }, input => { requireEnglish(input.text, 'this message'); return desk.message(resolveRun(input.runId), input.text); });
+  tool('desk_message', 'Send a deliberate message to the human in the dashboard. Use for meaningful findings, blockers, and reports. Set push only when the person should know now even away from the computer (a blocker only they can clear, something broken, a result they asked to hear at once): it also goes to their phone. Routine updates never push.',
+    { runId, text: z.string().min(1).max(50000), push: z.boolean().default(false) }, input => { requireEnglish(input.text, 'this message'); const id = resolveRun(input.runId), sent = desk.message(id, input.text); return input.push ? { ...sent, ...desk.notifier.important(desk.run(id), input.text) } : sent; });
   tool('desk_ask', 'Ask the human a question or request approval in Needs you. It returns at once: do not stop or wait. Park only the step that needs the answer, keep working on everything else, and end your turn normally. The answer comes to your chat as a new message whenever the person gives it, even hours later, and you carry on from there. Only an approval that must block (push, deleting data, spending money) may pass wait=true, and only when nothing else is left to do.',
     { runId, message: z.string().min(1), kind: z.enum(['question', 'approval']).default('question'),
       fields: z.record(z.string(), z.object({ type: z.enum(['string', 'boolean', 'number', 'integer']), title: z.string().optional(), enum: z.array(z.string()).optional(),

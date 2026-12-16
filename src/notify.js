@@ -8,6 +8,8 @@ const KEEP = 300;
 // HTTP headers carry ASCII only; anything else (Korean, emoji) goes in as RFC 2047, which ntfy reads.
 const header = text => /^[ -~]*$/.test(text) ? text : `=?UTF-8?B?${Buffer.from(text, 'utf8').toString('base64')}?=`;
 export const TONES = ['chime', 'soft', 'pop', 'bell'];
+// Only these reach the phone: routine replies and room messages stay in the app, so a push always means something.
+export const PHONE_KINDS = new Set(['ask', 'mention', 'failed', 'important']);
 const DEFAULTS = { windows: true, inapp: true, sound: true, volume: 0.6, tone: 'chime', preview: true, roomGap: 60, dndUntil: 0, push: { on: false, server: 'https://ntfy.sh', topic: '', always: false },
   kinds: { ask: true, reply: true, room: 'all', failed: true }, report: { desktop: true, phone: false, telegram: false }, quiet: { on: false, from: '22:00', to: '08:00' } };
 
@@ -44,7 +46,7 @@ function macNotice(title, body, sound) {
 
 export class Notifier {
   constructor(store, { show = windowsToast, focused = () => false, viewing = () => '', enabled = () => true, minGapMs = 2500, copyWins = null } = {}) {
-    Object.assign(this, { store, show, focused, viewing, enabled, minGapMs, copyWins }); this.states = new Map(); this.seen = new Set(); this.lastAt = 0; this.roomToast = new Map(); this.started = false;
+    Object.assign(this, { store, show, focused, viewing, enabled, minGapMs, copyWins }); this.states = new Map(); this.seen = new Set(); this.lastAt = 0; this.roomToast = new Map(); this.importantAt = new Map(); this.started = false;
   }
   start() {
     if (this.started) return this; this.started = true;
@@ -141,11 +143,20 @@ export class Notifier {
     const alert = toast && wanted && !muted && !quiet && !looking;
     const notice = { id: randomUUID(), at: new Date().toISOString(), kind, title: clip(title, 120), body: clip(body, 400), target, key, from, read: looking || muted || !wanted, alert };
     this.store.put('notice', notice.id, notice); this.prune();
-    if (alert && prefs.push.on && (prefs.push.always || !this.focused()) && this.enabled()) void this.push({ kind, title, body: prefs.preview ? body : 'Open Rex Desk to read it.' });
-    if (alert && this.webPush && (prefs.push.always || !this.focused()) && this.enabled()) void this.webPush.send({ source, kind, title, body, target, preview: prefs.preview }).catch(() => {});
+    const phone = alert && PHONE_KINDS.has(kind) && (prefs.push.always || !this.focused()) && this.enabled();
+    if (phone && prefs.push.on) void this.push({ kind, title, body: prefs.preview ? body : 'Open Rex Desk to read it.' });
+    if (phone && this.webPush) void this.webPush.send({ source, kind, title, body, target, preview: prefs.preview }).catch(() => {});
     if (!alert || !prefs.windows || !this.enabled() || this.focused()) return notice;
     const now = Date.now(); if (now - this.lastAt < this.minGapMs) return notice; this.lastAt = now;
     this.show(title, prefs.preview ? body : 'Open Rex Desk to read it.', { target, sound: prefs.sound ? (kind === 'ask' || kind === 'mention' ? 'Reminder' : kind === 'failed' ? 'Default' : 'IM') : '' }); return notice;
+  }
+  // An agent marks one message as worth a phone push; at most one per chat every 5 minutes.
+  important(run, text) {
+    const key = run?.id || '', last = this.importantAt.get(key) || 0;
+    if (Date.now() - last < 5 * 60000) return { pushed: false, why: 'This chat sent a phone push less than 5 minutes ago; the message is in the app.' };
+    this.importantAt.set(key, Date.now());
+    const notice = this.notify({ kind: 'important', title: `${this.runTitle(run)}: important`, body: text, target: this.targetOfRun(run), source: `important:${key}:${Date.now()}` });
+    return { pushed: Boolean(notice?.alert), ...(notice?.alert ? {} : { why: 'The person is looking at this chat or has it muted, so no push was needed.' }) };
   }
   report({ kind = 'work', title, body, target = { type: 'tasks', id: '' }, agentId = '', agentName = '', source = '', quiet: still = false }) {
     const prefs = this.prefs(), key = this.keyOf(target), focused = this.focused(), looking = focused && this.viewing() === key, quiet = this.quietNow(), muted = this.muted(key);
@@ -165,7 +176,7 @@ export class Notifier {
     const { push } = this.prefs();
     try {
       const response = await (this.fetch || fetch)(`${push.server}/${push.topic}`, { method: 'POST', body: clip(body, 1000), signal: AbortSignal.timeout(10000),
-        headers: { Title: header(clip(title, 120)), Priority: kind === 'ask' || kind === 'mention' || kind === 'failed' ? '4' : '3', Tags: kind === 'failed' ? 'warning' : kind === 'ask' || kind === 'mention' ? 'raising_hand' : 'speech_balloon', ...(this.pushClick?.() ? { Click: this.pushClick() } : {}) } });
+        headers: { Title: header(clip(title, 120)), Priority: PHONE_KINDS.has(kind) ? '4' : '3', Tags: kind === 'failed' ? 'warning' : kind === 'ask' || kind === 'mention' ? 'raising_hand' : 'speech_balloon', ...(this.pushClick?.() ? { Click: this.pushClick() } : {}) } });
       this.pushError = response.ok ? '' : `ntfy answered ${response.status}.`;
     } catch (error) { this.pushError = error.message; }
     if (test && this.pushError) throw new Error(`The phone push did not go out: ${this.pushError}`);

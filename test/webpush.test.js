@@ -144,7 +144,7 @@ test('the notifier sends web push next to ntfy, skips the chat being looked at, 
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(sent.length, 1, 'no phone notice for the chat on screen');
   store.put('prefs', 'notify', { id: 'notify', preview: false, push: { on: false, topic: 'rexdesk-test' } }); focused = false; viewing = '';
-  notifier.notify({ kind: 'reply', title: 'B replied', body: 'Text', target: { type: 'run', id: 'x' }, source: 'run:x:1' });
+  notifier.notify({ kind: 'failed', title: 'B stopped', body: 'Text', target: { type: 'run', id: 'x' }, source: 'run:x:1' });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(sent.length, 2); assert.equal(sent[1].preview, false); assert.equal(ntfy.length, 1, 'ntfy off stays off');
   assert.equal(notifier.summary().prefs.webPushError, 'The phone notification did not reach any phone.');

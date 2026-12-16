@@ -18,13 +18,13 @@ async function deskWithPhone() {
   return { desk, sent, phone, presence, close: async () => { await app.close(); process.env.REX_DESK_MEMORY = memory; } };
 }
 
-test('the phone app open in front does not hold back phone notices for agent replies and Needs you', async () => {
+test('the phone app open in front does not hold back phone notices for stopped work and Needs you', async () => {
   const kit = await deskWithPhone();
   try {
     assert.equal((await kit.presence(kit.phone, { focused: true, view: 'main:' })).status, 200);
-    kit.desk.notifier.notify({ kind: 'reply', title: 'Dara replied', body: 'Done.', target: { type: 'run', id: 'r2' }, source: 'msg:a' });
+    kit.desk.notifier.notify({ kind: 'failed', title: 'Dara stopped', body: 'Not signed in.', target: { type: 'run', id: 'r2' }, source: 'msg:a' });
     kit.desk.notifier.notify({ kind: 'ask', title: 'Needs your answer', body: 'Which name?', target: { type: 'inbox', id: '' }, source: 'ask:b' });
-    assert.deepEqual(kit.sent, ['Dara replied', 'Needs your answer']);
+    assert.deepEqual(kit.sent, ['Dara stopped', 'Needs your answer']);
   } finally { await kit.close(); }
 });
 
@@ -32,7 +32,7 @@ test('the window on this computer in front still holds phone notices back', asyn
   const kit = await deskWithPhone();
   try {
     assert.equal((await kit.presence({}, { focused: true, view: 'main:' })).status, 200);
-    kit.desk.notifier.notify({ kind: 'reply', title: 'Dara replied', body: 'Done.', target: { type: 'run', id: 'r2' }, source: 'msg:a' });
+    kit.desk.notifier.notify({ kind: 'failed', title: 'Dara stopped', body: 'Not signed in.', target: { type: 'run', id: 'r2' }, source: 'msg:a' });
     assert.deepEqual(kit.sent, []);
   } finally { await kit.close(); }
 });
