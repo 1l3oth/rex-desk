@@ -2072,9 +2072,10 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   // the agent works and In review from the review step, so QA sees real progress. The step a card starts on counts as work begun.
   followTracker(task) {
     const tracked = task?.tracker && this.store.get('task', task.tracker);
-    if (!tracked || tracked.local || !this.store.get('prefs', 'trackerFollow')?.projects?.[task.projectSlug || ''] || !task.step) return;
+    if (!tracked || tracked.local || !task.step) return;
     const steps = this.memory.playbook(task.projectSlug || '', task.playbook).steps, index = steps.findIndex(step => step.id === task.step), firstReview = steps.findIndex(step => step.signal === 'review');
     if (index < 0) return;
+    if (!this.store.get('prefs', 'trackerFollow')?.projects?.[task.projectSlug || '']) return this.flagTrackerBehind(task, tracked, steps[index]);
     const phase = firstReview >= 0 && index >= firstReview ? 'review' : 'working';
     if (task.trackerPhase === phase) return;
     this.store.put('task', task.id, { ...this.store.get('task', task.id), trackerPhase: phase });
@@ -2088,6 +2089,15 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       this.store.put('task', task.id, { ...this.store.get('task', task.id), trackerPhase: '' });
       try { this.localTasks.comment(task.id, `Tracker ${label} could not be moved: ${error.message}`, { by: 'Rex Desk' }); } catch {}
     });
+  }
+  // With no standing yes, a tracker still at Request while an agent works the card is pointed out once, so QA is not left looking at Request.
+  flagTrackerBehind(task, tracked, step) {
+    const category = String(tracked.statusCategory || '').toLowerCase(), name = String(tracked.statusName || tracked.status || '').trim().toLowerCase();
+    if (task.trackerFlagged || !(['0', 'request'].includes(category) || /^(0|request|requested|todo|to do|open|요청)$/.test(name))) return;
+    this.store.put('task', task.id, { ...this.store.get('task', task.id), trackerFlagged: true });
+    const label = `#${tracked.taskNumber || tracked.externalId}`, said = `Tracker ${label} still says ${tracked.statusName || 'Request'} while this card is at ${step.name}. Move it in the tracker, or turn on the standing yes (desk_tracker_follow) so it follows the card.`;
+    try { this.localTasks.comment(task.id, said, { by: 'Rex Desk' }); } catch {}
+    this.notifier?.notify({ kind: 'tracker', title: `Tracker ${label} still says ${tracked.statusName || 'Request'}`, body: `#${task.taskNumber} is at ${step.name}. ${said.split('. ').slice(1).join('. ')}`, target: { type: 'tasks', id: task.id }, source: `tracker:${task.id}` });
   }
   stepStatus(taskId, status, by) {
     const task = this.store.get('task', taskId); if (!task || task.status === status || (status === 'in_review' && task.status === 'done')) return;

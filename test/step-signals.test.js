@@ -360,3 +360,22 @@ test('under the standing yes, the tracker task a card works on follows its step:
   assert.deepEqual(pushed.at(-1), ['mm:5577', 'review']);
   assert.match(store.get('task', card.id).comments.map(item => item.text).join('\n'), /Tracker #5577 set to review/);
 });
+
+test('with no standing yes, a tracker still at Request while the card is worked is pointed out once, in the app only (Orbit 009e6a23)', async () => {
+  const { desk, store } = setup();
+  const pushed = []; desk.sources.updateStatus = async (task, phase) => { pushed.push(phase); return {}; };
+  store.put('task', 'mm:5578', { id: 'mm:5578', sourceId: 'mm', source: 'morningmate', externalId: '5578', title: 'Lock mode', status: '0', statusName: 'Request', statusCategory: '0' });
+  const steps = desk.memory.playbook('shop').steps;
+  const card = await desk.localTasks.create({ title: 'Lock mode', project: 'shop', tracker: '5578' });
+  desk.localTasks.moveStep(card.id, steps[0].id, { steps });
+  desk.localTasks.moveStep(card.id, steps[1].id, { steps });
+  const notes = store.get('task', card.id).comments.filter(item => /still says Request/.test(item.text));
+  assert.equal(notes.length, 1, 'once per card');
+  const notice = store.list('notice').filter(item => item.kind === 'tracker');
+  assert.equal(notice.length, 1); assert.match(notice[0].title, /Tracker #5578 still says Request/);
+  assert.deepEqual(pushed, [], 'nothing is changed in the tracker without the standing yes');
+  store.put('task', 'mm:5579', { id: 'mm:5579', sourceId: 'mm', externalId: '5579', title: 'Other', statusName: 'In Development', statusCategory: '1' });
+  const moving = await desk.localTasks.create({ title: 'Other', project: 'shop', tracker: '5579' });
+  desk.localTasks.moveStep(moving.id, steps[0].id, { steps });
+  assert.equal(store.get('task', moving.id).comments.length, 0, 'a tracker already moving is left alone');
+});
