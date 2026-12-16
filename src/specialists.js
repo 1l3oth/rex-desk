@@ -47,6 +47,7 @@ const atomic = (file, text) => { mkdirSync(path.dirname(file), { recursive: true
 // Ends early (10 min on the 1 h cache, 1 min on the 5 min one) so a message sent just before still finds it warm.
 export const warmFor = ttl => ttl >= 3600 ? ttl - 600 : Math.max(0, ttl - 60);
 const warmUntil = run => { const last = run?.lastTokens; if (!last?.at || !last.cacheTtl) return ''; const until = new Date(last.at).getTime() + warmFor(last.cacheTtl) * 1000; return until > Date.now() ? new Date(until).toISOString() : ''; };
+export const LESSON_LIMIT = 30;
 export class Specialists {
   constructor(desk) { this.desk = desk; this.store = desk.store; this.memory = desk.memory; }
   // The folder belongs to the computer that made the card; one not on this computer is never used (a missing drive letter fails with "UNKNOWN: unknown error").
@@ -246,13 +247,21 @@ export class Specialists {
     const held = personal && this.desk.liveStatus?.(personal.id);
     return { state: 'idle', label: 'Asleep', runId: personal?.id || sessions[0]?.id || '', now: held || null, warmUntil: warmUntil(personal || sessions[0]), warmTtl: warmFor((personal || sessions[0])?.lastTokens?.cacheTtl || 0) };
   }
-  learn(agentId, text, by = 'agent') {
+  // A card keeps at most LESSON_LIMIT lessons. At the limit nothing is dropped: the agent merges the new one into an older one (replaces).
+  learn(agentId, text, by = 'agent', { replaces = '' } = {}) {
     agentId = brainOf(this.store, agentId);
     if (agentId === 'main') this.ensureMain();
     const agent = this.get(agentId), lesson = redactText(String(text || '').replace(/\s+/g, ' ').trim()).slice(0, 300);
     if (!lesson) throw new Error('Write the lesson first.');
-    const lessons = (agent.lessons || []).filter(item => item.text.toLowerCase() !== lesson.toLowerCase());
-    const updated = { ...agent, lessons: [...lessons, { text: lesson, at: now(), by: String(by).slice(0, 40) }].slice(-30), updatedAt: now() };
+    let lessons = (agent.lessons || []).filter(item => item.text.toLowerCase() !== lesson.toLowerCase());
+    const old = String(replaces || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (old) {
+      const matches = lessons.filter(item => item.text.toLowerCase().includes(old));
+      if (matches.length !== 1) throw new Error(`${matches.length ? 'More than one' : 'No'} saved lesson has the words "${replaces}". Nothing was saved. Give words found in only the one lesson this replaces.`);
+      lessons = lessons.filter(item => item !== matches[0]);
+    }
+    if (lessons.length >= LESSON_LIMIT) throw new Error(`You already keep ${lessons.length} lessons, the most a card holds. Nothing was saved and nothing was dropped. Merge this lesson with an older one that says something close (or is no longer needed): call desk_learn again with the merged text and replaces set to words from that older lesson. Your lessons:\n${lessons.map((item, index) => `${index + 1}. ${item.text}`).join('\n')}`);
+    const updated = { ...agent, lessons: [...lessons, { text: lesson, at: now(), by: String(by).slice(0, 40) }], updatedAt: now() };
     this.store.put('specialist', agentId, updated); if (agent.kind !== 'main') this.writeCard(updated); return { saved: true, lessons: updated.lessons.length };
   }
   forget(agentId, index) {
