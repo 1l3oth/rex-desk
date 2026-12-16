@@ -1390,7 +1390,7 @@ button.wt-task-open:hover .wt-task-name{color:var(--accent)}
   .head-actions [data-action="term-open"]{--ic:url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'2'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%3Cpath%20d%3D'M4%2017l6-6-6-6M12%2019h8'%2F%3E%3C%2Fsvg%3E")}
 
   /* under the message box: small pills in one row, the hint hidden, room for the home bar */
-  .composer{padding:8px 10px calc(6px + env(safe-area-inset-bottom))}
+  .composer{padding:8px 10px calc(14px + env(safe-area-inset-bottom))}
   .composer .box2{border-radius:22px;padding:6px 6px 6px 4px;align-items:center}
   .composer textarea{padding:8px 4px;line-height:1.4}
   #draft::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

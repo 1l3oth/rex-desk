@@ -14,7 +14,7 @@ const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_5 like Mac OS X) AppleWebK
 // "default" status bar: the page sits under the bar (top inset 0) and reaches the screen bottom, home bar inset 34.
 const DEVICES = [
   { name: 'old-install', screen: 874, view: 812, top: 62, bottom: 34, keyboard: 336, gap: [0, 16] },
-  { name: 'default-bar', screen: 874, view: 812, top: 0, bottom: 34, keyboard: 336, gap: [34, 50] },
+  { name: 'default-bar', screen: 874, view: 812, top: 0, bottom: 34, keyboard: 336, gap: [44, 60] },
 ];
 
 test('in the installed iPhone app the whole message box sits just above the bottom edge, keyboard down and up', { timeout: 240000 }, async () => {
