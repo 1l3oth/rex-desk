@@ -1449,6 +1449,13 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     this.store.put('task', taskId, updated);
     return { taskId, deskStatus: updated.deskStatus, deskNote: updated.deskNote, at: updated.deskStatusAt, by: updated.deskStatusBy };
   }
+  // An agent that tells the person something waits in Needs you must have put it there: an empty claim left Rex waiting hours on a card that did not exist.
+  checkNeedsYouClaim(runId, text) {
+    if (!/\b(sent|put|added|posted|asked|waiting|is|are)\b[^.\n]{0,40}\b(in|to|into)\s+needs\s+you\b/i.test(String(text || ''))) return;
+    const run = this.run(runId), agentId = this.runAgentId(runId), runs = new Set(this.store.list('run').filter(item => item.id === runId || (agentId && (item.specialistId === agentId || item.roomAgent === agentId))).map(item => item.id));
+    if (this.store.list('interaction').some(item => item.state === 'pending' && runs.has(item.runId))) return;
+    throw new Error(`Nothing from ${run.specialistId || run.roomAgent ? 'you' : 'this chat'} is open in Needs you, so the message was not sent. Put it there first (desk_ask, or desk_show_page with needsOk true), then tell the person.`);
+  }
   message(runId, text) {
     const run = this.run(runId), personal = run.teamOf ? (run.teamOf === 'main' ? latestLocalMain(this.store.list('run')) : this.store.get('run', this.store.get('specialist', run.teamOf)?.runId || '')) : null;
     const eventId = this.store.event(personal?.id || runId, 'message', { text: String(text).slice(0, 50000) }, true);
@@ -2047,6 +2054,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       return { moved: true, taskId: id, from: steps[current.index].name, to: steps[at].name, done: closes };
     }
     if (signal === 'handoff' && !this.stepOwnerIs(next, toOwnerId)) return { moved: false, reason: 'not handed to the next step owner' };
+    if (this.explainerMissing(task, next, steps)) return { moved: false, reason: 'no code explainer page on the task yet', taskId: id };
     const moved = this.localTasks.moveStep(id, next.id, { by: `${signal}: ${who}`.slice(0, 60), steps });
     this.noteReviewEntry(id, next, this.runAgentId(runId));
     if (closes) this.statusForStep(id, next, steps, `${signal}: ${who}`); else this.stepStatus(id, 'in_review', `${signal}: ${who}`);
@@ -2069,32 +2077,42 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const task = this.store.get('task', taskId); if (!task) return;
     this.store.put('task', taskId, { ...task, review: { builtBy: builtBy || task.review?.builtBy || '', enteredAt: now() } });
   }
+  // A code task reaches Your OK only with a code explainer page in Needs you on it, so the person never has to ask where the change is.
+  hasExplainer(taskId) { return this.store.list('interaction').some(item => item.taskId === taskId && item.kind === 'review' && (item.request?.pictures || []).some(picture => picture.page)); }
+  explainerMissing(task, target, steps) { return target?.signal === 'answered' && steps.some(step => step.signal === 'tests') && !this.hasExplainer(task.id); }
   // Who may give the verdict on a review step: the agent the step names, or else any reviewer of the project (L488).
   reviewersForStep(step, task) {
     const role = String(step?.owner || '').trim().toLowerCase();
     if (role && !['reviewer', 'agent', 'you'].includes(role)) { const named = this.store.list('specialist').find(agent => [agent.name, agent.slug, agent.id].some(field => String(field || '').toLowerCase() === role)); return named ? [named] : []; }
     return this.store.list('specialist').filter(agent => agent.projectSlug === (task.projectSlug || '') && /review/i.test(`${agent.name} ${agent.purpose || ''}`)).sort((left, right) => left.name.localeCompare(right.name));
   }
-  reviewVerdict(runId, { result, note = '', commit = '' } = {}) {
+  // taskId: a manager of the task's project (or Rex Agent) records the verdict of a reviewer that is not a Rex Desk agent (a qa-reviewer
+  // subagent), on a task it does not hold. The note names who reviewed what.
+  reviewVerdict(runId, { result, note = '', commit = '', taskId = '' } = {}) {
     if (!['approved', 'changes'].includes(result)) throw new Error('A verdict is "approved" or "changes".');
     const agentId = this.runAgentId(runId);
     if (!agentId) throw new Error('Only a project agent gives a review verdict.');
-    const id = this.stepTask(runId);
-    if (!id) throw new Error('You have no single task in hand here, so there is nothing to review.');
+    const id = taskId ? this.store.get('task', taskId)?.id || this.store.list('task').find(item => item.local && String(item.taskNumber || '') === String(taskId).replace(/^#/, ''))?.id || '' : this.stepTask(runId);
+    if (!id) throw new Error(taskId ? `No Rex Desk task ${taskId}.` : 'You have no single task in hand here, so there is nothing to review.');
     const task = this.store.get('task', id);
     if (!task?.local) throw new Error('That is not a Rex Desk task, so it has no review step.');
+    const caller = agentId === 'main' ? { id: 'main', name: 'Rex Agent' } : this.store.get('specialist', agentId);
+    const recorder = taskId ? caller : null;
+    if (recorder && agentId !== 'main' && !(caller?.manager && caller.projectSlug === (task.projectSlug || ''))) throw new Error('Only a manager of this task\'s project, or Rex Agent, records a verdict on a task it does not hold.');
+    if (recorder && !String(note).trim()) throw new Error('Say in note who reviewed and what they said, like "qa-reviewer: APPROVE WITH NOTES on abc123".');
     const steps = this.memory.playbook(task.projectSlug || '', task.playbook).steps;
     const current = this.localTasks.taskStep(task, steps);
     if (!current.found) throw new Error('This task is not on a playbook step yet.');
     const step = steps[current.index];
     if (step.signal !== 'review') throw new Error(`The current step "${step.name}" is not a review step, so a verdict does not apply here. Use desk_step if you own this step.`);
-    const reviewers = this.reviewersForStep(step, task), reviewer = reviewers.find(agent => agent.id === agentId);
+    const reviewers = recorder ? [recorder] : this.reviewersForStep(step, task), reviewer = reviewers.find(agent => agent.id === agentId);
     if (!reviewers.length) throw new Error('No reviewer is set for this project, so Review cannot move by a verdict. Name the reviewer as this step\'s owner (desk_set_playbook), or give an agent of this project a reviewer role (a name or purpose with "review"), or its owner moves it with desk_step.');
     if (!reviewer) throw new Error(`Only ${reviewers.map(agent => agent.name).join(' or ')}, the reviewer${reviewers.length > 1 ? 's' : ''} for this step, may give its verdict.`);
     if (task.review?.builtBy && task.review.builtBy === agentId) throw new Error('You did the work on this task, so you cannot approve or reject your own task.');
     const covered = String(commit || '').trim().slice(0, 120);
     if (result === 'approved') {
-      const outcome = this.applyStepSignal(runId, 'review', { who: `${reviewer.name} approved` });
+      if (this.explainerMissing(task, steps[current.index + 1], steps)) throw new Error('Not approved yet: nobody has shown the person this change. The agent that built it shares a code explainer page (before and after, what changed and why) with desk_show_page, needsOk true, on this task; then give the verdict again. Your OK needs that page in Needs you.');
+      const outcome = this.applyStepSignal(runId, 'review', { who: `${reviewer.name} approved`, taskId: id });
       if (!outcome.moved) throw new Error(outcome.reason === 'already on the last step' ? 'Review is the last step; there is nothing after it.' : `Could not move the task: ${outcome.reason}.`);
       this.store.put('task', id, { ...this.store.get('task', id), review: { ...(this.store.get('task', id).review || {}), result: 'approved', by: reviewer.name, note: String(note).slice(0, 300), commit: covered, at: now() } });
       return { verdict: 'approved', taskId: id, to: outcome.to };
@@ -2126,6 +2144,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (!target) throw new Error(back ? 'This is the first step; there is nothing before it.' : `"${step.name}" is the last step; there is nothing after it.`);
     const who = this.store.get('specialist', agentId)?.name || 'owner';
     const by = `${back ? 'sent back' : 'owner'}: ${who}${note ? ` (${String(note).slice(0, 120)})` : ''}`.slice(0, 60);
+    if (!back && this.explainerMissing(task, target, steps)) throw new Error(`Show the change first: "${target.name}" needs a code explainer page in Needs you. Make one (before and after, what changed and why) and share it with desk_show_page, needsOk true, on this task; then move the step.`);
     const moved = this.localTasks.moveStep(id, target.id, { by, steps });
     this.noteReviewEntry(id, target, agentId);
     this.statusForStep(id, target, steps, by);

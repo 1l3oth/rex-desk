@@ -23,6 +23,8 @@ const onStepFor = (desk, store, task, stepId, agentId, builtBy = '') => {
   store.put('task', task.id, { ...store.get('task', task.id), chatWork: { agentId, at: now(), pickedAt: now() }, ...(builtBy ? { review: { builtBy } } : {}) });
 };
 
+const explained = (store, task) => store.put('interaction', `page-${task.id}`, { id: `page-${task.id}`, runId: 'x', taskId: task.id, kind: 'review', state: 'pending', title: 'Is this OK?', request: { pictures: [{ url: '/artifacts/x/page.html', title: 'What changed', page: true }] } });
+
 test('default tracks carry a sensible signal per step, and an old saved step with none falls back to owner', async () => {
   const { desk } = setup();
   const code = desk.memory.playbook('shop').steps;
@@ -143,6 +145,7 @@ test('a reviewer verdict: approved moves Review on, changes sends it back to Bui
 
   const good = await desk.localTasks.create({ title: 'Login', project: 'shop' });
   onStepFor(desk, store, good, steps[3].id, reviewer.id, dev.id);
+  explained(store, good);
   const approved = desk.reviewVerdict(chat, { result: 'approved', commit: 'abc123' });
   assert.equal(approved.to, 'Your OK');
   assert.equal(desk.localTasks.taskStep(store.get('task', good.id), steps).name, 'Your OK');
@@ -197,6 +200,7 @@ test('any reviewer of the project may give the verdict, never one who built the 
   const steps = desk.memory.playbook('shop').steps;
   const first = await desk.localTasks.create({ title: 'A', project: 'shop' });
   onStepFor(desk, store, first, steps[3].id, two.id, dev.id);
+  explained(store, first);
   assert.equal(desk.reviewVerdict(chatRun(store, two.id), { result: 'approved' }).to, 'Your OK', 'the second reviewer decides too');
   const second = await desk.localTasks.create({ title: 'B', project: 'shop' });
   onStepFor(desk, store, second, steps[3].id, dev.id, one.id);
@@ -278,4 +282,57 @@ test('a shadow clone owns the steps its agent owns, by name, slug or id (Orbit b
   for (const owner of [dev.slug, dev.id, 'Dev', 'agent']) assert.equal(desk.stepOwnerIs({ owner }, 'clone1'), true, owner);
   assert.equal(desk.stepOwnerIs({ owner: 'reviewer' }, 'clone1'), false);
   assert.equal(desk.stepOwnerIs({ owner: 'you' }, 'clone1'), false);
+});
+
+test('a code task cannot reach Your OK without a code explainer page in Needs you, and desk_task lists the open Needs you items (Orbit 61af581e)', async () => {
+  const { desk, store } = setup();
+  const reviewer = desk.specialists.create({ name: 'Code Reviewer', projectSlug: 'shop' });
+  const dev = desk.specialists.create({ name: 'Dev', projectSlug: 'shop' });
+  const steps = desk.memory.playbook('shop').steps;
+  const task = await desk.localTasks.create({ title: 'Lock mode', project: 'shop' });
+  onStepFor(desk, store, task, steps[3].id, reviewer.id, dev.id);
+  assert.throws(() => desk.reviewVerdict(chatRun(store, reviewer.id), { result: 'approved' }), /nobody has shown the person this change[\s\S]*desk_show_page/);
+  assert.equal(desk.localTasks.taskStep(store.get('task', task.id), steps).name, 'Review', 'it stays on Review');
+  assert.equal(desk.applyStepSignal(chatRun(store, reviewer.id), 'review', { taskId: task.id }).moved, false, 'no signal moves it either');
+  store.put('interaction', 'plain', { id: 'plain', runId: 'x', taskId: task.id, kind: 'review', state: 'pending', title: 'Is this OK?', request: { pictures: [{ url: '/a.png', title: 'Shot' }] } });
+  assert.throws(() => desk.reviewVerdict(chatRun(store, reviewer.id), { result: 'approved' }), /explainer page/, 'a screenshot is not an explainer page');
+  explained(store, task);
+  assert.equal(desk.reviewVerdict(chatRun(store, reviewer.id), { result: 'approved' }).to, 'Your OK');
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js'), { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js'), { createMcp } = await import('../src/mcp.js');
+  const server = createMcp(desk, { role: 'specialist', runId: chatRun(store, dev.id) }), client = new Client({ name: 'test', version: '1' });
+  const [here, there] = InMemoryTransport.createLinkedPair(); await Promise.all([server.connect(there), client.connect(here)]);
+  try {
+    const read = await client.callTool({ name: 'desk_task', arguments: { taskId: task.id } });
+    assert.notEqual(read.isError, true, JSON.stringify(read));
+    const detail = JSON.parse(read.content[0].text);
+    assert.deepEqual(detail.needsYou.map(item => item.id).sort(), [`page-${task.id}`, 'plain']);
+  } finally { await client.close(); }
+});
+
+test('a manager records a qa-reviewer approval on a task it does not hold; a worker, a manager of another project and a verdict with no note are refused (Orbit 8d62d62d)', async () => {
+  const { desk, store } = setup();
+  const bot = desk.specialists.create({ name: 'Electron_bot', projectSlug: 'shop' });
+  const boss = desk.specialists.create({ name: 'Boss', projectSlug: 'shop' }); store.put('specialist', boss.id, { ...store.get('specialist', boss.id), manager: true });
+  const other = desk.specialists.create({ name: 'Other', projectSlug: 'shop' }); store.put('specialist', other.id, { ...store.get('specialist', other.id), projectSlug: 'blog', manager: true });
+  const steps = desk.memory.playbook('shop').steps;
+  const task = await desk.localTasks.create({ title: 'Lock mode', project: 'shop' });
+  onStepFor(desk, store, task, steps[3].id, bot.id, bot.id); explained(store, task);
+  assert.throws(() => desk.reviewVerdict(chatRun(store, bot.id), { result: 'approved' }), /No reviewer is set|your own task/, 'the bot that built it cannot approve');
+  assert.throws(() => desk.reviewVerdict(chatRun(store, bot.id), { result: 'approved', taskId: task.taskNumber, note: 'qa-reviewer: APPROVE' }), /Only a manager/);
+  assert.throws(() => desk.reviewVerdict(chatRun(store, other.id), { result: 'approved', taskId: task.taskNumber, note: 'qa-reviewer: APPROVE' }), /Only a manager/);
+  assert.throws(() => desk.reviewVerdict(chatRun(store, boss.id), { result: 'approved', taskId: task.taskNumber }), /who reviewed/);
+  const done = desk.reviewVerdict(chatRun(store, boss.id), { result: 'approved', taskId: task.taskNumber, note: 'qa-reviewer: APPROVE WITH NOTES', commit: 'abc123' });
+  assert.equal(done.to, 'Your OK');
+  const review = store.get('task', task.id).review;
+  assert.equal(review.by, 'Boss'); assert.match(review.note, /qa-reviewer/); assert.equal(review.commit, 'abc123');
+});
+
+test('an agent that tells the person something waits in Needs you, with nothing of its own open there, is refused (Orbit 61af581e)', async () => {
+  const { desk, store } = setup();
+  const bot = desk.specialists.create({ name: 'Electron_bot', projectSlug: 'shop' });
+  const run = chatRun(store, bot.id);
+  assert.throws(() => desk.checkNeedsYouClaim(run, 'Fixed and reviewed. I sent you a card in Needs you.'), /Nothing from you is open in Needs you/);
+  assert.doesNotThrow(() => desk.checkNeedsYouClaim(run, 'Fixed and reviewed. Tests pass.'));
+  store.put('interaction', 'q1', { id: 'q1', runId: run, kind: 'review', state: 'pending', title: 'Is this OK?' });
+  assert.doesNotThrow(() => desk.checkNeedsYouClaim(run, 'Fixed and reviewed. The explainer is waiting in Needs you.'));
 });
