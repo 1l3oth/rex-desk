@@ -51,7 +51,7 @@ test('the message box keeps a small gap while the on-screen keyboard is up, the 
     assert.equal(keyboardGap(page.win), open, why); assert.equal(page.classes.has('kb-open'), open, why);
   }
   const glass = readFileSync(new URL('../public/glass.css', import.meta.url), 'utf8');
-  assert.match(glass, /@media \(max-width:760px\)\{html\.kb-open \.composer\{padding-bottom:6px\}html\.kb-open \.m-tabs\{padding-bottom:4px\}\}/);
+  assert.match(glass, /@media \(max-width:760px\)\{html\.kb-open \.composer\{padding-bottom:12px\}html\.kb-open \.m-tabs\{padding-bottom:4px\}\}/);
 });
 
 test('a phone page left open on an old build loads the new one once the desk has updated', () => {

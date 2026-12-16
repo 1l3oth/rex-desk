@@ -68,9 +68,10 @@ test('in the installed iPhone app the whole message box sits just above the bott
       await page.waitForTimeout(400);
       const typing = await measure();
       await shot('typing');
-      assert.ok(typing.kb, 'the keyboard is seen as up');
+      if (process.env.SHOTS_DIR) console.log(`MEASURE ${DEVICE.name}: keyboard down ${idle.inner - idle.box}px, keyboard up ${typing.inner - typing.box}px`);
+    assert.ok(typing.kb, 'the keyboard is seen as up');
       assert.ok(typing.lowest <= typing.inner && typing.box <= typing.inner, `${DEVICE.name}, keyboard up: the whole message box is on screen (${JSON.stringify(typing)})`);
-      assert.ok(typing.inner - typing.box <= 16, `${DEVICE.name}, keyboard up: a small gap only (${typing.inner - typing.box}px)`);
+      assert.ok(typing.inner - typing.box >= 10 && typing.inner - typing.box <= 18, `${DEVICE.name}, keyboard up: a small gap only (${typing.inner - typing.box}px)`);
       await context.close();
     }
   } finally {

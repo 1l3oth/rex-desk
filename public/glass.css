@@ -482,7 +482,7 @@ html.embed .chat-shell{zoom:.88;height:calc(100dvh / .88);max-height:calc(100dvh
 /* iOS 26+ home-screen app (html.ios-short from ui/src/lib/full-height.ts): the page ends above the home bar, so no bottom inset is added. */
 @media (max-width:760px){html.ios-short .composer{padding-bottom:8px}html.ios-short .m-tabs{padding-bottom:4px}}
 /* Keyboard up (html.kb-open from full-height.ts): it covers the home bar, so the bottom safe-area gap is not added again. */
-@media (max-width:760px){html.kb-open .composer{padding-bottom:6px}html.kb-open .m-tabs{padding-bottom:4px}}
+@media (max-width:760px){html.kb-open .composer{padding-bottom:12px}html.kb-open .m-tabs{padding-bottom:4px}}
 /* Desktop: the window fills the page by percentage, not by screen-height units divided by the zoom. The Mac app's
    WebKit does that sum its own way, so in full screen and on big screens the window grew taller than the screen and
    the chat box fell off the bottom. A percentage of the page is the same in every engine and every text size. */
