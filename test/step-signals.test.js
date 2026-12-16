@@ -336,3 +336,27 @@ test('an agent that tells the person something waits in Needs you, with nothing 
   store.put('interaction', 'q1', { id: 'q1', runId: run, kind: 'review', state: 'pending', title: 'Is this OK?' });
   assert.doesNotThrow(() => desk.checkNeedsYouClaim(run, 'Fixed and reviewed. The explainer is waiting in Needs you.'));
 });
+
+test('under the standing yes, the tracker task a card works on follows its step: In progress while working, In review from Review, once each (Orbit 009e6a23)', async () => {
+  const { desk, store } = setup();
+  const pushed = [];
+  desk.sources.updateStatus = async (task, phase) => { pushed.push([task.id, phase]); return { status: phase }; };
+  store.put('task', 'mm:5577', { id: 'mm:5577', sourceId: 'mm', source: 'morningmate', externalId: '5577', title: 'Desktop lock mode', status: 'REQUEST' });
+  const other = await desk.localTasks.create({ title: 'x', project: 'shop' });
+  assert.throws(() => desk.localTasks.update(other.id, { tracker: '9999' }), /No tracker task/);
+  const steps = desk.memory.playbook('shop').steps;
+  const card = await desk.localTasks.create({ title: 'Lock mode', project: 'shop', tracker: '5577' });
+  assert.equal(card.tracker, 'mm:5577');
+  desk.localTasks.moveStep(card.id, steps[0].id, { steps });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(pushed, [], 'nothing moves without the standing yes');
+  store.put('prefs', 'trackerFollow', { id: 'trackerFollow', projects: { shop: true } });
+  desk.localTasks.moveStep(card.id, steps[1].id, { steps });
+  desk.localTasks.moveStep(card.id, steps[2].id, { steps });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(pushed, [['mm:5577', 'working']], 'In progress once, as soon as the agent works');
+  desk.localTasks.moveStep(card.id, steps[3].id, { steps });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(pushed.at(-1), ['mm:5577', 'review']);
+  assert.match(store.get('task', card.id).comments.map(item => item.text).join('\n'), /Tracker #5577 set to review/);
+});

@@ -34,7 +34,7 @@ export function findAnyTask(store, ref) {
 }
 
 export class LocalTasks {
-  constructor(store, { stepsOf = () => [] } = {}) { this.store = store; this.stepsOf = stepsOf; }
+  constructor(store, { stepsOf = () => [], onStep = () => {} } = {}) { this.store = store; this.stepsOf = stepsOf; this.onStep = onStep; }
   all() { return this.store.list('task').filter(task => task.local); }
   get(id) {
     const task = findTask(this.store, id);
@@ -79,7 +79,15 @@ export class LocalTasks {
     const move = { from, to: target, round, at: now(), by: text(by, 60) };
     const updated = { ...task, step: target, stepRound: round, stepHistory: [...history, move].slice(-200), updatedAt: now() };
     this.store.put('task', task.id, updated);
+    try { this.onStep(updated); } catch {}
     return updated;
+  }
+  // The tracker task (Flow, Morningmate) a Rex Desk card works on.
+  trackerId(value) {
+    const key = String(value || '').trim().replace(/^#/, ''); if (!key) return '';
+    const found = this.store.get('task', key) || this.store.list('task').find(item => !item.local && [item.externalId, item.taskNumber].some(field => String(field || '') === key));
+    if (!found || found.local) throw new Error(`No tracker task "${value}". Give the id or number of a Flow or Morningmate task from desk_tasks.`);
+    return found.id;
   }
   laneOf(task) { return String(task?.assignee || ''); }
   orderLane(tasks) {
@@ -242,6 +250,7 @@ export class LocalTasks {
       parentTaskId: pick('parentTaskId', value => value ? this.get(value).id : '') ?? '', blockedBy: pick('blockedBy', value => [].concat(value || []).filter(Boolean).map(id => this.get(id).id)) ?? [],
       assignee: pick('assignee', value => this.agentId(value)) ?? '',
       playbook: pick('playbook', value => ['bug', 'feature', 'task'].includes(String(value)) ? String(value) : '') ?? '',
+      tracker: pick('tracker', value => this.trackerId(value)) ?? '',
     };
   }
   async number(id) {

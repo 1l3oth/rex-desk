@@ -262,7 +262,7 @@ export class Desk {
     // Until the copy is ready agents run from the app folder; it waits so the window opens on a quiet disk.
     if (!runnerFactory && ownRuntime) setTimeout(() => { if (!this.closed) void prepareRuntime(this.runtimeDirectory(), { onLowSpace: body => this.notifier.notify({ kind: 'failed', title: "Not enough space for the agents' copy of Rex Desk", body, target: { type: 'notices', id: '' } }) }).then(runtime => { if (this.closed) return; this.runtime = runtime; this.dropOldRuntime(); }, () => {}); }, RUNTIME_DELAY_MS).unref();
     this.typesafeFetcher = typesafeFetcher || fetch;
-    this.localTasks = new LocalTasks(store, { stepsOf: task => this.memory?.playbook(task.projectSlug || '', task.playbook).steps || [] });
+    this.localTasks = new LocalTasks(store, { stepsOf: task => this.memory?.playbook(task.projectSlug || '', task.playbook).steps || [], onStep: task => this.followTracker(task) });
     this.sources = new Sources(store, { fetcher, onSynced: () => { void this.fillEnglishNames(); } }); this.live = new Map(); this.activity = new Map(); this.waiters = new Map(); this.tokens = new Map();
     this.query = new TrackerQuery(store, this.sources, { apiKey: () => this.openRouterKey(), env: () => this.agents.environment(this.store.config().provider), cwd: path.join(store.directory, 'coordinator'), ...(queryModel ? { model: queryModel } : {}) });
     this.presence = { focused: false, at: 0 }; this.notifier = new Notifier(store, { focused: () => this.presence.focused && Date.now() - this.presence.at < 45000, viewing: () => this.presence.view || '', enabled: () => !process.env.NODE_TEST_CONTEXT && this.store.config().notify !== false, copyWins: copy => Boolean(this.peers?.copyWins(copy)) }); this.rooms = new Rooms(this); this.memory = new Memory(memoryDirectory); if (store.cloud?.files) store.cloud.files.memoryDirectory = this.memory.directory; this.specialists = new Specialists(this); this.draining = false; this.mcpUrl = ''; this.closed = false; this.mcpSessions = new Map();
@@ -2067,6 +2067,27 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const index = steps.findIndex(item => item.id === step.id), firstReview = steps.findIndex(item => item.signal === 'review');
     if (step.signal === 'review' && task.status !== 'in_review') this.stepStatus(taskId, 'in_review', by);
     else if (task.status === 'in_review' && firstReview >= 0 && index < firstReview) this.stepStatus(taskId, 'in_progress', by);
+  }
+  // Standing yes per project (the person sets it once): the tracker task a card works on follows the card's step, In progress while
+  // the agent works and In review from the review step, so QA sees real progress. The step a card starts on counts as work begun.
+  followTracker(task) {
+    const tracked = task?.tracker && this.store.get('task', task.tracker);
+    if (!tracked || tracked.local || !this.store.get('prefs', 'trackerFollow')?.projects?.[task.projectSlug || ''] || !task.step) return;
+    const steps = this.memory.playbook(task.projectSlug || '', task.playbook).steps, index = steps.findIndex(step => step.id === task.step), firstReview = steps.findIndex(step => step.signal === 'review');
+    if (index < 0) return;
+    const phase = firstReview >= 0 && index >= firstReview ? 'review' : 'working';
+    if (task.trackerPhase === phase) return;
+    this.store.put('task', task.id, { ...this.store.get('task', task.id), trackerPhase: phase });
+    const label = `#${tracked.taskNumber || tracked.externalId}`;
+    return Promise.resolve().then(() => this.sources.updateStatus(tracked, phase)).then(result => {
+      const said = result?.skipped ? `Tracker ${label} not moved: ${result.reason}` : `Tracker ${label} set to ${phase === 'review' ? 'review' : 'in progress'} (standing yes).`;
+      this.store.event('', result?.skipped ? 'error' : 'tracker-status', { taskId: task.id, phase, message: said }, true);
+      try { this.localTasks.comment(task.id, said, { by: 'Rex Desk' }); } catch {}
+      return result;
+    }, error => {
+      this.store.put('task', task.id, { ...this.store.get('task', task.id), trackerPhase: '' });
+      try { this.localTasks.comment(task.id, `Tracker ${label} could not be moved: ${error.message}`, { by: 'Rex Desk' }); } catch {}
+    });
   }
   stepStatus(taskId, status, by) {
     const task = this.store.get('task', taskId); if (!task || task.status === status || (status === 'in_review' && task.status === 'done')) return;
