@@ -379,3 +379,19 @@ test('with no standing yes, a tracker still at Request while the card is worked 
   desk.localTasks.moveStep(moving.id, steps[0].id, { steps });
   assert.equal(store.get('task', moving.id).comments.length, 0, 'a tracker already moving is left alone');
 });
+
+test('turning the standing yes on moves the tracker of a card already at work at once; a worker cannot turn it on (Orbit 009e6a23)', async () => {
+  const { desk, store } = setup();
+  const moved = []; desk.sources.updateStatus = async (task, phase) => { moved.push(phase); return {}; };
+  store.put('task', 'mm:6000', { id: 'mm:6000', sourceId: 'mm', externalId: '6000', title: 'T', statusName: 'In Development', statusCategory: '1' });
+  const steps = desk.memory.playbook('shop').steps, card = await desk.localTasks.create({ title: 'T', project: 'shop', tracker: '6000' });
+  desk.localTasks.moveStep(card.id, steps[1].id, { steps });
+  const dev = desk.specialists.create({ name: 'Dev', projectSlug: 'shop' }), boss = desk.specialists.create({ name: 'Boss', projectSlug: 'shop' }); store.put('specialist', boss.id, { ...store.get('specialist', boss.id), manager: true });
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js'), { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js'), { createMcp } = await import('../src/mcp.js');
+  const call = async (runId, input) => { const server = createMcp(desk, { role: 'specialist', runId }), client = new Client({ name: 'test', version: '1' }); const [here, there] = InMemoryTransport.createLinkedPair(); await Promise.all([server.connect(there), client.connect(here)]); try { return await client.callTool({ name: 'desk_run', arguments: { use: 'desk_tracker_follow', input } }); } finally { await client.close(); } };
+  assert.equal((await call(chatRun(store, dev.id), { project: 'shop', on: true })).isError, true);
+  const on = await call(chatRun(store, boss.id), { project: 'shop', on: true });
+  assert.notEqual(on.isError, true, JSON.stringify(on));
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(moved, ['working']);
+});
