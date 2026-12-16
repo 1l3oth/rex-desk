@@ -5,11 +5,11 @@ import { shortView, keyboardGap } from '../ui/src/lib/full-height.ts';
 import { staleBuild } from '../ui/src/lib/stale-build.ts';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
-const fake = ({ standalone = true, portrait = true, innerHeight = 812, agent = IPHONE } = {}) => {
+const fake = ({ standalone = true, portrait = true, innerHeight = 812, agent = IPHONE, top = 62 } = {}) => {
   const classes = new Set(), props = new Map();
   const root = { classList: { toggle: (name, on) => { if (on) classes.add(name); else classes.delete(name); } }, style: { setProperty: (key, value) => props.set(key, value), removeProperty: key => props.delete(key) } };
   const queries = { '(display-mode: standalone)': standalone, '(orientation: portrait)': portrait };
-  return { classes, props, win: { innerHeight, screen: { width: 402, height: 874 }, matchMedia: query => ({ matches: Boolean(queries[query]) }), navigator: { userAgent: agent }, document: { documentElement: root } } };
+  return { classes, props, win: { getComputedStyle: () => ({ getPropertyValue: () => `${top}px` }), innerHeight, screen: { width: 402, height: 874 }, matchMedia: query => ({ matches: Boolean(queries[query]) }), navigator: { userAgent: agent }, document: { documentElement: root } } };
 };
 
 test('an installed iPhone app whose page stops above the home bar (iOS 26+) is marked, so no bottom inset is added under the message box', () => {
@@ -17,7 +17,7 @@ test('an installed iPhone app whose page stops above the home bar (iOS 26+) is m
   assert.equal(shortView(short.win), 62, 'screen 874, page 812: iOS draws its own strip over the last 62 px');
   assert.ok(short.classes.has('ios-short'));
   assert.equal(short.props.has('--app-h'), false, 'the shell is never made taller than the page');
-  for (const [why, setup] of [['the page reaches the screen bottom', { innerHeight: 874 }], ['landscape', { portrait: false, innerHeight: 402 }], ['Safari, not installed', { standalone: false }], ['Android', { agent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8)' }], ['keyboard up', { innerHeight: 520 }]]) {
+  for (const [why, setup] of [['the page reaches the screen bottom', { innerHeight: 874 }], ['landscape', { portrait: false, innerHeight: 402 }], ['Safari, not installed', { standalone: false }], ['Android', { agent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8)' }], ['keyboard up', { innerHeight: 520 }], ['re-added with the default status bar: the page sits under the bar and reaches the bottom', { top: 0 }]]) {
     const page = fake(setup);
     assert.equal(shortView(page.win), 0, why); assert.equal(page.classes.has('ios-short'), false, why);
   }

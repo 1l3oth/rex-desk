@@ -1,6 +1,7 @@
-// iOS 26+ home-screen apps (WebKit 301108/301994): the web view stops a top inset above the screen bottom and iOS draws its
-// own strip over the home bar, out of the page's reach. The layout follows the real viewport; the bottom inset is not added again.
-type Win = Pick<Window, 'innerHeight' | 'screen' | 'matchMedia' | 'navigator' | 'document'>;
+// iOS 26+ home-screen apps installed with the black-translucent status bar (WebKit 301108/301994): the web view stops a top
+// inset above the screen bottom and iOS draws its own strip there. Such an old install drops the bottom inset until it is added
+// to the home screen again with the "default" status bar, which has no strip.
+type Win = Pick<Window, 'innerHeight' | 'screen' | 'matchMedia' | 'navigator' | 'document' | 'getComputedStyle'>;
 
 export function shortView(win: Win = window): number {
   const nav = win.navigator as Navigator & { standalone?: boolean };
@@ -8,7 +9,8 @@ export function shortView(win: Win = window): number {
   const portrait = win.matchMedia('(orientation: portrait)').matches;
   const tall = portrait ? Math.max(win.screen.width, win.screen.height) : Math.min(win.screen.width, win.screen.height);
   const missing = standalone && /iPhone|iPod/.test(nav.userAgent) ? tall - win.innerHeight : 0;
-  const short = missing > 20 && missing < 140;
+  const top = parseFloat(win.getComputedStyle(win.document.documentElement).getPropertyValue('--sat')) || 0;
+  const short = top > 20 && missing > 20 && missing < 140;
   win.document.documentElement.classList.toggle('ios-short', short);
   return short ? missing : 0;
 }
