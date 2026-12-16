@@ -628,3 +628,35 @@ test('a task a clone marks done moves its card step to the last step, so the car
     assert.deepEqual(desk.taskStepDots()[task.id], [steps.length, steps.length - 1, 1, steps.at(-1).name]);
   } finally { await done(desk); }
 });
+
+test('a manager messages the clone on a task: a working clone gets it at its next turn, a finished one is reopened with it, and a stranger is refused (Orbit 96506120)', async () => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js'), { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js'), { createMcp } = await import('../src/mcp.js');
+  const { desk, agent, store, turns } = setup();
+  try {
+    const task = await desk.localTasks.create({ title: 'Log in to Morningmate', project: 'shop', assignee: agent.id });
+    const made = await desk.shadow.clone(agent.id, task.id, { by: 'you' });
+    await idle(desk);
+    const cloneRun = store.list('run').find(run => run.specialistId === made.clone);
+    const boss = desk.specialists.create({ name: 'Boss', projectSlug: 'shop' }); store.put('specialist', boss.id, { ...store.get('specialist', boss.id), manager: true });
+    const away = desk.specialists.create({ name: 'Away', projectSlug: 'shop' }); store.put('specialist', away.id, { ...store.get('specialist', away.id), projectSlug: 'blog', manager: true });
+    for (const [id, who] of [['boss-chat', boss.id], ['away-chat', away.id]]) store.put('run', id, { id, role: 'specialist', specialistId: who, state: 'finished', createdAt: new Date().toISOString() });
+    const call = async (runId, name, args) => {
+      const server = createMcp(desk, { role: 'specialist', runId }), client = new Client({ name: 'test', version: '1' });
+      const [here, there] = InMemoryTransport.createLinkedPair(); await Promise.all([server.connect(there), client.connect(here)]);
+      try { return await client.callTool({ name: 'desk_run', arguments: { use: name, input: args } }); } finally { await client.close(); }
+    };
+    const refused = await call('away-chat', 'desk_clone_say', { task: task.taskNumber, message: 'Carry on.' });
+    assert.equal(refused.isError, true); assert.match(refused.content[0].text, /not on blog|only of agents of its own project/);
+    desk.live.set(cloneRun.id, {}); store.put('run', cloneRun.id, { ...store.get('run', cloneRun.id), state: 'running' });
+    const busy = await call('boss-chat', 'desk_clone_say', { task: task.taskNumber, message: 'Rex already logged in, carry on.' });
+    assert.notEqual(busy.isError, true, JSON.stringify(busy));
+    const sent = JSON.parse(busy.content[0].text);
+    assert.equal(sent.delivered, true); assert.match(sent.when, /next turn/);
+    assert.ok((store.get('run', cloneRun.id).queued || []).some(item => JSON.stringify(item).includes('Rex already logged in')), 'queued for its next turn, not restarted');
+    desk.live.delete(cloneRun.id); store.put('run', cloneRun.id, { ...store.get('run', cloneRun.id), state: 'finished', queued: [] });
+    const reopened = JSON.parse((await call('boss-chat', 'desk_clone_say', { task: task.taskNumber, message: 'The staging password is in the vault.' })).content[0].text);
+    assert.equal(reopened.delivered, true); assert.match(reopened.when, /reopened/);
+    await idle(desk);
+    assert.ok(turns.some(turn => turn.includes('Message from Boss: The staging password is in the vault.')), 'the finished clone gets it as its next turn');
+  } finally { await done(desk); }
+});

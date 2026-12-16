@@ -214,6 +214,21 @@ export class ShadowClones {
     }
     return { agent: parent.name, clones, limits: this.limits() };
   }
+  // A manager (or the agent itself) passes the person's info to a clone: a working clone gets it at its next turn, a finished one is reopened with it.
+  async tell(cloneId, text, { by = 'you', caller = null } = {}) {
+    const clone = this.store.get('specialist', cloneId);
+    if (!clone?.shadowOf) throw new Error('That is not a clone.');
+    const parent = this.store.get('specialist', clone.shadowOf);
+    if (caller && parent) this.checkCaller(caller, parent);
+    const task = this.store.get('task', clone.shadowTask)?.taskNumber || '';
+    if (!this.here(clone)) return { delivered: false, task, why: 'The clone runs on another computer; tell it from that computer.' };
+    const runs = this.store.list('run').filter(item => item.specialistId === clone.id), run = runs.find(item => item.id === clone.runId) || runs.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0];
+    if (!run) return { delivered: false, task, why: 'The clone has no chat yet.' };
+    const message = `Message from ${by}: ${String(text || '').trim()}`;
+    const working = this.desk.live?.has?.(run.id) || ACTIVE.includes(run.state);
+    await this.desk.say(run.id, message, {});
+    return { delivered: true, task, clone: clone.id, when: working ? 'at its next turn, without a restart' : 'now: its chat was reopened with it' };
+  }
   async kill(cloneId, { by = 'you', caller = null, takeOver = true } = {}) {
     const clone = this.store.get('specialist', cloneId);
     if (!clone?.shadowOf) throw new Error('That is not a clone.');

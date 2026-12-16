@@ -44,7 +44,7 @@ export const DEFERRED_TOOLS = new Set([
   'desk_telegram', 'desk_text_person',
   'desk_tell_run', 'desk_close_run', 'desk_stop_run', 'desk_move_to_chat', 'desk_remove_agent',
   'desk_meeting_join', 'desk_meeting_leave',
-  'desk_clone', 'desk_clone_handover', 'desk_clones', 'desk_clone_kill',
+  'desk_clone', 'desk_clone_handover', 'desk_clones', 'desk_clone_kill', 'desk_clone_say',
   'desk_triage', 'desk_schedule',
 ]);
 
@@ -550,6 +550,9 @@ export function createMcp(desk, scope) {
   tool('desk_clone_kill', 'Shadow Clone: kill one of your clones (or, as a manager, one of an agent of your project). It stops at once and is removed with its chat; what it learned stays. The agent then takes that task over from the step and folder the clone reached, nothing restarted.',
     { task: z.string().min(1).describe('Task number the clone is on.') },
     async input => { const caller = desk.shadow.chatCaller(scope.runId || ''), task = findTask(input.task); const clone = desk.store.list('specialist').find(item => item.shadowOf && item.shadowTask === task.id); if (!clone) throw new Error(`No clone is on #${task.taskNumber}.`); return desk.shadow.kill(clone.id, { by: caller.name, caller }); });
+  tool('desk_clone_say', 'Shadow Clone: send a message to the clone working on a task (yours, or as a manager one of an agent of your project), like the person\'s info it needs. A working clone gets it at its next turn without a restart; a finished one is reopened with it. Says whether it was delivered.',
+    { task: z.string().min(1).describe('Task number the clone is on.'), message: z.string().min(1).max(4000) },
+    async input => { const caller = desk.shadow.chatCaller(scope.runId || ''), task = findTask(input.task); const clone = desk.store.list('specialist').find(item => item.shadowOf && item.shadowTask === task.id); if (!clone) throw new Error(`No clone is on #${task.taskNumber}.`); return desk.shadow.tell(clone.id, input.message, { by: caller.name, caller }); });
   tool('desk_clone_handover', 'Shadow Clone: hand a task to another clone of the same agent (the original or another clone), from the step it reached or from a step you name. Nothing starts again from zero. A manager or Rex Agent only.',
     { task: z.string().min(1), to: z.string().min(1).describe('Agent name, handle or clone id.'), step: z.string().optional().describe('Step id to carry on from; leave out for the step it reached.'), newClone: z.boolean().optional().describe('Hand it to a new clone of that agent (to is the agent), also a task the agent itself holds; it works in the folder and branch of the task.') },
     async input => {
