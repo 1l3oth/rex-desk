@@ -1,16 +1,16 @@
-// An installed iPhone app (home screen, black-translucent status bar) can size 100dvh as the screen minus the top inset even
-// when innerHeight is the full screen, which leaves a black band under the bars: it always takes the screen height.
+// iOS 26+ home-screen apps (WebKit 301108/301994): the web view stops a top inset above the screen bottom and iOS draws its
+// own strip over the home bar, out of the page's reach. The layout follows the real viewport; the bottom inset is not added again.
 type Win = Pick<Window, 'innerHeight' | 'screen' | 'matchMedia' | 'navigator' | 'document'>;
 
-export function fullHeight(win: Win = window): number {
-  const root = win.document.documentElement, nav = win.navigator as Navigator & { standalone?: boolean };
+export function shortView(win: Win = window): number {
+  const nav = win.navigator as Navigator & { standalone?: boolean };
   const standalone = win.matchMedia('(display-mode: standalone)').matches || nav.standalone === true;
   const portrait = win.matchMedia('(orientation: portrait)').matches;
   const tall = portrait ? Math.max(win.screen.width, win.screen.height) : Math.min(win.screen.width, win.screen.height);
-  const height = standalone && /iPhone|iPod/.test(nav.userAgent) ? Math.max(tall, win.innerHeight) : 0;
-  root.classList.toggle('app-h', Boolean(height));
-  if (height) root.style.setProperty('--app-h', `${height}px`); else root.style.removeProperty('--app-h');
-  return height;
+  const missing = standalone && /iPhone|iPod/.test(nav.userAgent) ? tall - win.innerHeight : 0;
+  const short = missing > 20 && missing < 140;
+  win.document.documentElement.classList.toggle('ios-short', short);
+  return short ? missing : 0;
 }
 
 type KeyWin = Pick<Window, 'matchMedia' | 'document' | 'innerHeight'> & { visualViewport?: Pick<VisualViewport, 'height'> | null };
@@ -28,7 +28,7 @@ export function keyboardGap(win: KeyWin = window): boolean {
 }
 
 export function wireFullHeight() {
-  const fit = () => fullHeight();
+  const fit = () => shortView();
   fit();
   for (const kind of ['resize', 'orientationchange', 'pageshow']) addEventListener(kind, fit);
   matchMedia('(display-mode: standalone)').addEventListener?.('change', fit);

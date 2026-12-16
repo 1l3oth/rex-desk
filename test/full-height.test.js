@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fullHeight, keyboardGap } from '../ui/src/lib/full-height.ts';
+import { shortView, keyboardGap } from '../ui/src/lib/full-height.ts';
 import { staleBuild } from '../ui/src/lib/stale-build.ts';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
@@ -12,23 +12,21 @@ const fake = ({ standalone = true, portrait = true, innerHeight = 812, agent = I
   return { classes, props, win: { innerHeight, screen: { width: 402, height: 874 }, matchMedia: query => ({ matches: Boolean(queries[query]) }), navigator: { userAgent: agent }, document: { documentElement: root } } };
 };
 
-test('an installed iPhone app fills the whole screen height when its viewport misses the top inset', () => {
+test('an installed iPhone app whose page stops above the home bar (iOS 26+) is marked, so no bottom inset is added under the message box', () => {
   const short = fake();
-  const full = fake({ innerHeight: 874 });
-  assert.equal(fullHeight(full.win), 874, 'iOS can report the full innerHeight while 100dvh still misses the top inset');
-  assert.ok(full.classes.has('app-h'));
-  assert.equal(fullHeight(fake({ portrait: false, innerHeight: 402 }).win), 402, 'landscape takes the short side');
-  assert.equal(fullHeight(short.win), 874);
-  assert.equal(short.props.get('--app-h'), '874px'); assert.ok(short.classes.has('app-h'));
-  for (const [why, setup] of [['Safari, not installed', { standalone: false }], ['Android', { agent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8)' }]]) {
+  assert.equal(shortView(short.win), 62, 'screen 874, page 812: iOS draws its own strip over the last 62 px');
+  assert.ok(short.classes.has('ios-short'));
+  assert.equal(short.props.has('--app-h'), false, 'the shell is never made taller than the page');
+  for (const [why, setup] of [['the page reaches the screen bottom', { innerHeight: 874 }], ['landscape', { portrait: false, innerHeight: 402 }], ['Safari, not installed', { standalone: false }], ['Android', { agent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8)' }], ['keyboard up', { innerHeight: 520 }]]) {
     const page = fake(setup);
-    assert.equal(fullHeight(page.win), 0, why); assert.equal(page.classes.has('app-h'), false, why); assert.equal(page.props.has('--app-h'), false, why);
+    assert.equal(shortView(page.win), 0, why); assert.equal(page.classes.has('ios-short'), false, why);
   }
 });
 
-test('the phone shell, Settings and the image viewer use that height, and the chat head has a status bar background', () => {
+test('the phone shell follows the real viewport, the short iPhone app drops the bottom inset, and the chat head has a status bar background', () => {
   const glass = readFileSync(new URL('../public/glass.css', import.meta.url), 'utf8'), head = readFileSync(new URL('../ui/src/components/chat/head.css', import.meta.url), 'utf8');
-  for (const part of ['html.app-h .chat-shell', 'html.app-h[data-size] .chat-shell', 'html.app-h .settings-pop', 'html.app-h .iv']) assert.ok(glass.includes(part), part);
+  assert.equal(glass.includes('app-h'), false, 'no forced screen height: the page cannot draw below its viewport');
+  assert.match(glass, /@media \(max-width:760px\)\{html\.ios-short \.composer\{padding-bottom:8px\}html\.ios-short \.m-tabs\{padding-bottom:4px\}\}/);
   assert.match(head, /@media \(max-width:760px\)\{[\s\S]*\.stage-main\.float::before\{[^}]*height:var\(--sat,0px\);[^}]*background:var\(--canvas,var\(--bg\)\)\}/);
   assert.match(readFileSync(new URL('../ui/src/main.tsx', import.meta.url), 'utf8'), /wireFullHeight\(\);/);
 });

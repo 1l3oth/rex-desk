@@ -479,8 +479,8 @@ html.embed .chat-shell{zoom:.88;height:calc(100dvh / .88);max-height:calc(100dvh
 /* Phones: no text-size zoom on the whole screen. iPhone Safari zooms the screen but not the height made to make up for
    it, which left an empty strip under the tab bar (about a tenth of the screen at Compact). Phones keep their own sizes. */
 @media (max-width:760px){html[data-size] .chat-shell{zoom:1;height:100dvh;max-height:100dvh}}
-/* An installed iPhone app gets --app-h from ui/src/lib/full-height.ts: its 100dvh misses the top inset. */
-@media (max-width:760px){html.app-h .chat-shell,html.app-h[data-size] .chat-shell{height:var(--app-h);max-height:var(--app-h)}html.app-h .settings-pop{height:var(--app-h)}html.app-h .iv{height:var(--app-h)}html.app-h .agp-pop-sheet{height:calc(var(--app-h) - 10px)}}
+/* iOS 26+ home-screen app (html.ios-short from ui/src/lib/full-height.ts): the page ends above the home bar, so no bottom inset is added. */
+@media (max-width:760px){html.ios-short .composer{padding-bottom:8px}html.ios-short .m-tabs{padding-bottom:4px}}
 /* Keyboard up (html.kb-open from full-height.ts): it covers the home bar, so the bottom safe-area gap is not added again. */
 @media (max-width:760px){html.kb-open .composer{padding-bottom:6px}html.kb-open .m-tabs{padding-bottom:4px}}
 /* Desktop: the window fills the page by percentage, not by screen-height units divided by the zoom. The Mac app's
