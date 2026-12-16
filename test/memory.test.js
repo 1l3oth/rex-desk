@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { Memory } from '../src/memory.js';
 import { temporary } from './helpers.js';
@@ -110,7 +110,7 @@ test('workflow rules learned from the person are kept per project, once, replace
   assert.throws(() => memory.learnWorkflow('missing', 'x y z'), /No project/);
 });
 
-test('the same rule saved by several agents reaches the prompt once, and the newest rules win when they do not all fit', () => {
+test('the same rule saved by several agents reaches the prompt once, and every distinct rule stays in the file and the prompt however many there are', () => {
   const root = temporary('flow'), memory = new Memory(temporary('home'));
   project(root, 'shop', { 'package.json': '{"name":"shop"}' });
   memory.scan({ roots: [root] });
@@ -123,10 +123,11 @@ test('the same rule saved by several agents reaches the prompt once, and the new
   assert.match(text, /Never push without the owner saying push\. \(\d{4}-\d{2}-\d{2}\)/, 'a different rule stays, with its date and no agent name');
   assert.ok(!/Manager|Reviewer/.test(text));
   for (let index = 0; index < 60; index++) memory.learnWorkflow('shop', `Rule number ${index} about the shop: ${'detail '.repeat(15)}`);
+  assert.match(readFileSync(path.join(memory.directory, 'workflows', 'shop.md'), 'utf8'), /Never push without the owner saying push/, 'saving the 61st rule never deletes the oldest from the file');
   const full = memory.workflowText('shop');
-  assert.ok(full.length < 6400, `fits: ${full.length}`);
-  assert.match(full, /Rule number 59 /, 'the newest rule is there');
-  assert.ok(!/Rule number 0 /.test(full), 'the oldest is left out');
+  for (let index = 0; index < 60; index++) assert.match(full, new RegExp(`Rule number ${index} `), `rule ${index} is never dropped for space`);
+  assert.match(full, /Never push without the owner saying push/, 'an old rule stays after many new ones');
+  assert.match(memory.workflow('shop'), /Rule number 0 [\s\S]*Rule number 59 /, 'the rules tool shows them all too');
 });
 
 test('dropRepeats keeps different short rules and lines that only share a few words', () => {

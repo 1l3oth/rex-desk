@@ -15,7 +15,7 @@ const DOCS = ['CLAUDE.md', 'AGENTS.md', 'CLAUDE.local.md', 'README.md', 'README'
 const MANIFESTS = ['package.json', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'go.mod', 'Cargo.toml', 'pyproject.toml', 'requirements.txt', 'Gemfile', 'composer.json', 'pubspec.yaml'];
 const SECRET_LINE = /(api[_-]?key|secret|passw(or)?d|passphrase|token|authorization|bearer|private[_-]?key)\s*[:=]\s*\S+/gi;
 
-const WORKFLOW_CHARS = 6000;
+const WORKFLOW_FILE = 400000;
 export const CHAT_STYLE = [
   '# How to write in chat',
   '',
@@ -297,15 +297,13 @@ export class Memory {
   }
   workflow(slug) {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
-    return name ? read(this.file('workflows', `${name}.md`), 6000).trim() : '';
+    return name ? read(this.file('workflows', `${name}.md`), WORKFLOW_FILE).trim() : '';
   }
   workflowText(slug) {
     const name = String(slug || '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
-    const rules = dropRepeats((name ? read(this.file('workflows', `${name}.md`), 20000) : '').split('\n').filter(line => line.startsWith('- '))
+    // Every distinct rule from the person stays: repeats are merged, nothing is cut for space (a cap once dropped two of Rex's rules unseen).
+    const kept = dropRepeats((name ? read(this.file('workflows', `${name}.md`), WORKFLOW_FILE) : '').split('\n').filter(line => line.startsWith('- '))
       .map(line => line.trimEnd().replace(/\s+\((\d{4}-\d{2}-\d{2})[^)]*\)$/, ' ($1)')));
-    // Newer rules replace older ones, so when they do not all fit, the oldest are left out.
-    const kept = []; let size = 0;
-    for (const rule of rules.reverse()) { if (size + rule.length > WORKFLOW_CHARS && kept.length) break; kept.unshift(rule); size += rule.length + 1; }
     return kept.length ? `How the person wants work done on ${slug} (learned from them; follow it, never ask again what it answers):\n${kept.join('\n')}` : '';
   }
   learnWorkflow(slug, text, { replaces = '', by = 'agent' } = {}) {
@@ -315,10 +313,10 @@ export class Memory {
     if (!rule) throw new Error('Write the rule first.');
     const file = this.file('workflows', `${name}.md`), gone = String(replaces || '').trim().toLowerCase();
     const plain = line => line.replace(/^- /, '').replace(/\s+\(\d{4}-\d{2}-\d{2}[^)]*\)$/, '').toLowerCase();
-    let rules = read(file, 20000).split('\n').filter(line => line.startsWith('- '));
+    let rules = read(file, WORKFLOW_FILE).split('\n').filter(line => line.startsWith('- '));
     if (gone) { this.markNotes(`workflows/${name}.md`, rules.filter(line => plain(line).includes(gone)), true); rules = rules.filter(line => !plain(line).includes(gone)); }
     if (rules.some(line => plain(line) === rule.toLowerCase())) return { saved: false, reason: 'Already known.' };
-    rules = [...rules, `- ${rule} (${now().slice(0, 10)}, ${String(by).slice(0, 40)})`].slice(-60);
+    rules = [...rules, `- ${rule} (${now().slice(0, 10)}, ${String(by).slice(0, 40)})`];
     mkdirSync(path.dirname(file), { recursive: true });
     atomic(file, [`# How work is done on ${name}`, '', 'Learned from what the person said in chat. Every agent on this project follows it. The person can change or delete any line.', '', ...rules, ''].join('\n'));
     this.markNotes(`workflows/${name}.md`, [rule], false);
