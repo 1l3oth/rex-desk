@@ -77,6 +77,7 @@ export default function Notify() {
         <Toggle name="kinds.ask" on={kinds.ask !== false} label={t('Questions and approvals')} help={t('An agent waits for your answer or OK.')} />
         <Toggle name="kinds.reply" on={kinds.reply !== false} label={t('Replies in personal chats')} help={t('An agent finished answering you.')} />
         <Toggle name="kinds.failed" on={kinds.failed !== false} label={t('Stopped or failed work')} />
+        <Toggle name="push.replies" on={Boolean(push.replies)} label={t('Every reply on my phone too')} help={t('Off: your phone only gets questions, approvals, messages to you and stopped work. Everything still shows here.')} />
         <label className="nt-field"><span><b>{t('Group chats')}</b><small>{t('Messages that @mention you always count, unless this is Off.')}</small></span><Sel name="kinds.room" value={kinds.room || 'all'} options={[['all', t('Every message')], ['mentions', t('Only messages to me')], ['off', t('Off')]]} /></label>
         <label className="nt-field"><span><b>{t('Busy group chats')}</b><small>{t('How often one room may pop up.')}</small></span><Sel name="roomGap" value={prefs.roomGap ?? 60} options={[[0, t('Every message')], [60, t('At most once a minute')], [300, t('Every 5 minutes')], [900, t('Every 15 minutes')]]} /></label>
       </Card>

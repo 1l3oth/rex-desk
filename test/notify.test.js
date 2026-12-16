@@ -147,3 +147,14 @@ test('only important things reach the phone: replies and room messages stay in t
   const second = notifier.important(store.get('run', 'r1'), 'Another one.');
   assert.equal(second.pushed, false); assert.match(second.why, /5 minutes/); assert.equal(pushed.length, 4, 'one agent push per chat every 5 minutes');
 });
+
+test('a person who wants every reply on the phone turns it on, and replies and room messages push again (Orbit 9f24b921)', () => {
+  const pushed = [];
+  const { store, notifier } = setup();
+  notifier.webPush = { send: notice => { pushed.push(notice.kind); return Promise.resolve(); } };
+  notifier.setPrefs({ push: { replies: true } });
+  assert.equal(notifier.prefs().push.replies, true);
+  store.event('r1', 'agent-text', { text: 'Done.' }, true);
+  store.put('run', 'r1', { ...store.get('run', 'r1'), state: 'finished' });
+  assert.deepEqual(pushed, ['reply']);
+});

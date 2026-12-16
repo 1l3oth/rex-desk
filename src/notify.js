@@ -10,7 +10,7 @@ const header = text => /^[ -~]*$/.test(text) ? text : `=?UTF-8?B?${Buffer.from(t
 export const TONES = ['chime', 'soft', 'pop', 'bell'];
 // Only these reach the phone: routine replies and room messages stay in the app, so a push always means something.
 export const PHONE_KINDS = new Set(['ask', 'mention', 'failed', 'important']);
-const DEFAULTS = { windows: true, inapp: true, sound: true, volume: 0.6, tone: 'chime', preview: true, roomGap: 60, dndUntil: 0, push: { on: false, server: 'https://ntfy.sh', topic: '', always: false },
+const DEFAULTS = { windows: true, inapp: true, sound: true, volume: 0.6, tone: 'chime', preview: true, roomGap: 60, dndUntil: 0, push: { on: false, server: 'https://ntfy.sh', topic: '', always: false, replies: false },
   kinds: { ask: true, reply: true, room: 'all', failed: true }, report: { desktop: true, phone: false, telegram: false }, quiet: { on: false, from: '22:00', to: '08:00' } };
 
 const SCRIPT = [
@@ -77,6 +77,7 @@ export class Notifier {
       const push = { ...prefs.push };
       if (input.push.on !== undefined) push.on = Boolean(input.push.on);
       if (input.push.always !== undefined) push.always = Boolean(input.push.always);
+      if (input.push.replies !== undefined) push.replies = Boolean(input.push.replies);
       if (input.push.server !== undefined) { const url = String(input.push.server).trim().replace(/\/+$/, ''); if (!/^https?:\/\/[^\s/]+(\/[^\s]*)?$/.test(url)) throw new Error('Type the ntfy server address, like https://ntfy.sh.'); push.server = url; }
       if (input.push.newTopic) push.topic = `rexdesk-${randomUUID().replaceAll('-', '').slice(0, 24)}`;
       next.push = push;
@@ -143,7 +144,7 @@ export class Notifier {
     const alert = toast && wanted && !muted && !quiet && !looking;
     const notice = { id: randomUUID(), at: new Date().toISOString(), kind, title: clip(title, 120), body: clip(body, 400), target, key, from, read: looking || muted || !wanted, alert };
     this.store.put('notice', notice.id, notice); this.prune();
-    const phone = alert && PHONE_KINDS.has(kind) && (prefs.push.always || !this.focused()) && this.enabled();
+    const phone = alert && (PHONE_KINDS.has(kind) || (prefs.push.replies && ['reply', 'room'].includes(kind))) && (prefs.push.always || !this.focused()) && this.enabled();
     if (phone && prefs.push.on) void this.push({ kind, title, body: prefs.preview ? body : 'Open Rex Desk to read it.' });
     if (phone && this.webPush) void this.webPush.send({ source, kind, title, body, target, preview: prefs.preview }).catch(() => {});
     if (!alert || !prefs.windows || !this.enabled() || this.focused()) return notice;
