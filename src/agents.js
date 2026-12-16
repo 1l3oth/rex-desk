@@ -268,10 +268,20 @@ export class AgentProfiles {
     })().finally(() => this.pending.delete(key));
     this.pending.set(key, check); return check;
   }
-  async overview({ refresh = false } = {}) {
+  // A status that is not known yet: the last account seen on the folder, marked as still checking.
+  checking(provider, profile) { const account = provider === 'openrouter' ? '' : this.lastAccount(provider, profile); return { provider, profile: provider === 'openrouter' ? '' : profile, label: provider === 'openrouter' ? 'OpenRouter key' : profileLabel(provider, profile), installed: true, loggedIn: Boolean(account), method: '', account, organization: '', plan: '', error: '', checking: true }; }
+  // quick: only what is known now, while the checks run behind. A full read waits at most `wait` ms (the phone relay gives up at 30 s).
+  async overview({ refresh = false, quick = false, wait = 12000 } = {}) {
+    const known = (provider, profile) => this.cache.get(`${provider}:${provider !== 'openrouter' && profile ? canonical(profile) : ''}`) || this.checking(provider, profile);
+    const statusOf = (provider, profile) => {
+      const check = this.status(provider, profile, { refresh });
+      if (quick) { check.catch(() => {}); return known(provider, profile); }
+      let timer; const late = new Promise(resolve => { timer = setTimeout(() => resolve(known(provider, profile)), wait); timer.unref?.(); });
+      return Promise.race([check, late]).finally(() => clearTimeout(timer));
+    };
     const providers = await Promise.all(AI_PROVIDERS.map(async provider => {
       const selected = this.selected(provider), profiles = this.profiles(provider, { configured: selected });
-      const statuses = await Promise.all(profiles.map(item => this.status(provider, item.profile, { refresh })));
+      const statuses = await Promise.all(profiles.map(item => statusOf(provider, item.profile)));
       const accountOf = index => accountKey(statuses[index]);
       const chosen = canonical(selected || ''), standIn = canonical(this.use(provider, selected) || ''), first = new Map();
       const using = item => [chosen, standIn].includes(canonical(item.profile || ''));

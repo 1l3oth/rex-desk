@@ -394,6 +394,8 @@
  "Checking soon": "곧 확인",
  "Checking the key…": "키를 확인하는 중…",
  "Checking which AI is ready on this computer…": "이 컴퓨터에서 쓸 수 있는 AI를 확인하는 중…",
+ "Rex Desk could not read your AI accounts from your computer. Press Check again.": "Rex Desk가 컴퓨터에서 AI 계정을 읽지 못했습니다. 다시 확인을 누르세요.",
+ "AI usage could not open. Check the connection and try again.": "AI 사용량을 열 수 없습니다. 연결을 확인하고 다시 시도하세요.",
  "Checking your AI accounts…": "AI 계정을 확인하는 중…",
  "Checking…": "확인하는 중…",
  "Checklist": "체크리스트",

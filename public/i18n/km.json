@@ -394,6 +394,8 @@
  "Checking soon": "ឆាប់ពិនិត្យ",
  "Checking the key…": "កំពុងពិនិត្យសោ…",
  "Checking which AI is ready on this computer…": "កំពុងពិនិត្យថា AI ណារួចរាល់លើកុំព្យូទ័រនេះ…",
+ "Rex Desk could not read your AI accounts from your computer. Press Check again.": "Rex Desk មិនអាចអានគណនី AI របស់អ្នកពីកុំព្យូទ័របានទេ។ ចុច ពិនិត្យម្ដងទៀត។",
+ "AI usage could not open. Check the connection and try again.": "មិនអាចបើកការប្រើ AI បានទេ។ ពិនិត្យការតភ្ជាប់ ហើយសាកម្ដងទៀត។",
  "Checking your AI accounts…": "កំពុងពិនិត្យគណនី AI របស់អ្នក…",
  "Checking…": "កំពុងពិនិត្យ…",
  "Checklist": "បញ្ជីត្រួតពិនិត្យ",

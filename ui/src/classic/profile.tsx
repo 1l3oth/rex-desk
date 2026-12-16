@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { openAccounts } from '../lib/open-accounts';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { t } from '../lib/i18n';
@@ -68,7 +69,7 @@ export function Profile() {
         <div className="pf-div" />
         {free ? item(() => page('backup'), PF_ICON.up, t('Upgrade plan'), null, false) : null}
         {item(() => { setOpen(false); void go({ to: '/$section', params: { section: 'person' } }); }, PF_ICON.sliders, t('Personalization'), null, false)}
-        {item(() => { setOpen(false); void import('../components/accounts').then(module => module.accountsDialog()); }, PF_ICON.chip, t('AI provider'), null, false)}
+        {item(() => { setOpen(false); void openAccounts(); }, PF_ICON.chip, t('AI provider'), null, false)}
         {item(() => page(), PF_ICON.gear, t('Settings'), null, false)}
         {item(() => { setOpen(false); useKeysHelp.setState({ open: true }); }, PF_ICON.keys, t('Keyboard shortcuts'), <span className="pf-ver">{modKey()}/</span>, false)}
         <div className="pf-div" />

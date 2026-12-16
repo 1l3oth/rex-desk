@@ -1,4 +1,5 @@
 import { t } from '../lib/i18n';
+import { openAccounts } from '../lib/open-accounts';
 import { api } from '../lib/api';
 import { queryClient } from '../lib/query';
 import { useUi } from '../lib/ui-store';
@@ -18,7 +19,7 @@ function Sheet({ close }: { close: () => void }) {
     [SVG.main, t('New meeting room'), () => nav.open?.('room-new')],
     [SVG.person, t('New agent'), () => nav.open?.('agent-new')],
     [FOLDER, t('New group'), () => groupDialog()],
-    [SVG.usage, t('AI usage'), () => void import('./accounts').then(module => module.accountsDialog())],
+    [SVG.usage, t('AI usage'), () => void openAccounts()],
     [SVG.devices, t('Devices'), () => nav.open?.('devices')],
     [SVG.tasks, t('Playbooks'), () => nav.open?.('playbooks')],
     [SVG.monitor, t('Memory'), () => nav.open?.('monitor')],

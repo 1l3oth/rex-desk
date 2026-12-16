@@ -11,7 +11,7 @@ import { Picker } from './picker';
 
 // AI accounts: usage, sign in and out, switch account, add one, and the OpenRouter key.
 type Limit = { used: number | null; resetsAt?: number; label?: string };
-type Profile = { profile: string; label: string; account?: string; loggedIn?: boolean; plan?: string; method?: string; removable?: boolean; hasKey?: boolean; error?: string; sameAs?: { profile?: string; account?: string; label?: string } };
+type Profile = { profile: string; label: string; account?: string; loggedIn?: boolean; plan?: string; method?: string; removable?: boolean; hasKey?: boolean; error?: string; checking?: boolean; sameAs?: { profile?: string; account?: string; label?: string } };
 type List = { profiles: Profile[]; selected?: string; savedMissing?: boolean };
 type Accounts = Record<string, List | undefined>;
 type Usage = { provider: string; profile?: string; id?: string; at?: number; windows?: Record<string, Limit> };
@@ -40,13 +40,28 @@ function UsageBars({ provider, profile }: { provider: string; profile?: string }
 }
 
 function Dialog({ close }: { close: () => void }) {
-  // The list the desk loaded at start shows at once; the sign-in check of every account (one command line run each, seconds) follows behind.
+  // The list shows at once from a quick read; the sign-in check of every account (one command line run each, up to a minute) follows behind.
   const [accounts, setAccounts] = useState<Accounts | null>(() => queryClient.getQueryData<Accounts>(ACCOUNTS) || null), [auto, setAuto] = useState(true), [, redraw] = useState(0);
   const [picked, setPicked] = useState(''), [msg, setMsg] = useState<{ text: string; bad: boolean } | null>(null), [adding, setAdding] = useState(false), [waiting, setWaiting] = useState(false);
-  const [checking, setChecking] = useState(false), [orKey, setOrKey] = useState(''), [orBusy, setOrBusy] = useState(false), [newName, setNewName] = useState('');
+  const [checking, setChecking] = useState(false), [failed, setFailed] = useState(false), [orKey, setOrKey] = useState(''), [orBusy, setOrBusy] = useState(false), [newName, setNewName] = useState('');
   const open = useRef(true);
-  const load = async (fresh = false) => { try { const found = await api<Accounts>(`/agents${fresh ? '?refresh=1' : ''}`); queryClient.setQueryData(ACCOUNTS, found); if (open.current) setAccounts(found); const on = (await api<{ on: boolean }>('/accounts/auto')).on; if (open.current) setAuto(on); return found; } catch { return null; } };
-  useEffect(() => { setChecking(true); void load(true).finally(() => { if (open.current) setChecking(false); }); return () => { open.current = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const read = async (how: 'quick' | 'refresh' | '') => {
+    try {
+      const found = await api<Accounts>(`/agents${how ? `?${how}=1` : ''}`, { timeout: 15000 }); queryClient.setQueryData(ACCOUNTS, found);
+      if (open.current) { setAccounts(found); setFailed(false); }
+      void api<{ on: boolean }>('/accounts/auto').then(answer => { if (open.current) setAuto(answer.on); }, () => {});
+      return found;
+    } catch { if (open.current) setFailed(true); return null; }
+  };
+  const load = (fresh = false) => read(fresh ? 'refresh' : '');
+  // A full check can outlast the phone relay's 30 s: the desk answers within 12 s, and rows still checking (or a cut-off read) are read again.
+  const check = async () => {
+    setChecking(true);
+    let found = await read('refresh') || await read('quick');
+    for (let tries = 0; tries < 20 && open.current && found && Object.values(found).some(list => list?.profiles.some(item => item.checking)); tries++) { await new Promise(resolve => setTimeout(resolve, 3000)); found = await read('quick'); }
+    if (open.current) { setChecking(false); redraw(n => n + 1); }
+  };
+  useEffect(() => { void read('quick').then(check); return () => { open.current = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape' && !document.querySelector('.pop, .confirm-back, dialog[open]')) { event.stopPropagation(); close(); } };
     document.addEventListener('keydown', key, true);
@@ -55,9 +70,17 @@ function Dialog({ close }: { close: () => void }) {
   // What a Sign out or Remove did shows as a line inside the dialog: a toast sits behind the dialog and the phone sheet.
   const say = (text: string, bad = false) => setMsg({ text, bad });
   const names = NAMES(), defaultAi = aiKey(snap()?.config?.provider), name = names[picked] ? picked : defaultAi;
-  if (!accounts) return <div className="dialog-back accounts"><div className="dialog"><p className="muted">{t`Checking your AI accounts…`}</p></div></div>;
+  const failedLine = failed ? <p className="acct-msg bad" role="alert">{t`Rex Desk could not read your AI accounts from your computer. Press Check again.`}</p> : null;
+  if (!accounts) return (
+    <div className="dialog-back accounts" onClick={event => { if (event.target === event.currentTarget) close(); }}>
+      <div className="dialog acct-loading" role="dialog" aria-label={t`AI accounts`}>
+        {failedLine || <p className="muted">{t`Checking your AI accounts…`}</p>}
+        <div className="acct-foot">{failed ? <button type="button" className="btn quiet" disabled={checking} onClick={() => { setFailed(false); void read('quick').then(check); }}>{t`Check again`}</button> : null}<button type="button" className="btn primary" onClick={close}>{t`Close`}</button></div>
+      </div>
+    </div>
+  );
   const [short, product, service] = names[name], list = accounts[name] || { profiles: [] };
-  const signedIn = list.profiles.filter(item => item.loggedIn), signedOut = list.profiles.filter(item => !item.loggedIn);
+  const signedIn = list.profiles.filter(item => item.loggedIn), signedOut = list.profiles.filter(item => !item.loggedIn && !item.checking), pending = list.profiles.some(item => item.checking);
   const run = (job: () => Promise<void>) => void job().catch((error: Error) => toast(error.message, true));
   const useDefault = (key: string) => run(async () => { await api('/config', { method: 'PUT', data: { ...snap()?.config, provider: key } }); await refresh(); setPicked(key); toast(t`New agents and chats use ${({ codex: t('Codex'), gemini: t('Gemini') } as Record<string, string>)[key] || t('Claude Code')}.`); });
   const signOut = (profile: string) => run(async () => {
@@ -96,7 +119,7 @@ function Dialog({ close }: { close: () => void }) {
         await new Promise(resolve => setTimeout(resolve, 3000));
         last = await load(true);
         const now = rowOf(last, loginProfile || started?.profile);
-        if (signInDone({ now, wasIn, was })) { done = true; if (now?.sameAs) say(sameNote(now), true); else toast(t('Signed in. You can pick this account now.')); }
+        if (!now?.checking && signInDone({ now, wasIn, was })) { done = true; if (now?.sameAs) say(sameNote(now), true); else toast(t('Signed in. You can pick this account now.')); }
       }
       // The wait ended with no change: the row still shows what it showed. The window may still be open; it is not stopped.
       if (!done && twinRow && open.current) say(sameNote(rowOf(last, again?.profile) || again || undefined), true);
@@ -114,7 +137,7 @@ function Dialog({ close }: { close: () => void }) {
   const row = (item: Profile) => { if (item.sameAs) return dup(item); const who = item.account || (name === 'gemini' && item.profile ? where(item) : item.label), on = item.profile === list.selected, usage = savedUsage(name, item.profile); return (
     <label key={item.profile} className={`acct-row${on ? ' on' : ''}`} title={item.label}><input type="radio" name="profile" value={item.profile} checked={on} onChange={() => pickProfile(item.profile)} />
       <span className="acct-main"><span className="acct-name"><b>{who}</b>{plan(item)}{on ? <span className="acct-badge">{TICK}{t`In use`}</span> : <span className="acct-use">{t`Use`}</span>}{acts(item, true)}</span>
-        <small>{[item.account ? where(item) : '', item.method, usage?.at ? t`as of ${new Date(usage.at).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })}` : ''].filter(Boolean).join(' · ')}</small><UsageBars provider={name} profile={item.profile} /></span></label>
+        <small>{[item.checking ? t('Checking…') : '', item.account ? where(item) : '', item.method, usage?.at ? t`as of ${new Date(usage.at).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })}` : ''].filter(Boolean).join(' · ')}</small><UsageBars provider={name} profile={item.profile} /></span></label>
   ); };
   // OpenRouter has no accounts: one API key (checked, kept encrypted, never shown again) and the model agents use.
   const openRouter = () => {
@@ -149,15 +172,16 @@ function Dialog({ close }: { close: () => void }) {
         <div className="acct-body">{name === 'openrouter' ? openRouter() : <>
           <div className="acct-intro"><p>{t`Agents on ${product} run on the account marked ${'\u0000'}. Click another account to switch.`.split('\u0000').map((part: string, index: number) => index ? <span key={index}><b>{t`In use`}</b>{part}</span> : part)}</p>{defaultAi === name ? <span className="acct-note">{t`New agents and chats use ${product}`}</span> : <button type="button" className="btn small" onClick={() => useDefault(name)}>{t`Use ${product} for new agents`}</button>}</div>
           {msg ? <p className={`acct-msg${msg.bad ? ' bad' : ''}`} role="status">{msg.text}</p> : null}
+          {failedLine}
           {list.savedMissing ? <p className="acct-note bad" role="status">{t`That account's folder is gone. Using the default account.`}</p> : null}
-          {signedIn.length ? <div className="acct-list">{signedIn.map(row)}</div> : <p className="acct-empty">{t`No ${service} account is signed in yet. Press Sign in: a window opens, installs ${tool} if this computer does not have it yet, and opens the sign-in in your browser.`}</p>}
+          {signedIn.length ? <div className="acct-list">{signedIn.map(row)}</div> : pending ? <p className="acct-empty">{t`Checking your AI accounts…`}</p> : <p className="acct-empty">{t`No ${service} account is signed in yet. Press Sign in: a window opens, installs ${tool} if this computer does not have it yet, and opens the sign-in in your browser.`}</p>}
           {signedOut.length ? <details className="acct-out" open={!signedIn.length || undefined}><summary>{t`Not signed in`} <span>{signedOut.length}</span></summary><ul>{signedOut.map(item => <li key={item.profile}><span className="acct-main"><b>{item.account || item.label}</b><small>{item.label !== (item.account || item.label) ? item.label : t('Not signed in')}</small></span>{acts(item, false)}<button type="button" className="btn small" onClick={() => signIn(item.profile)}>{t`Sign in`}</button></li>)}</ul></details> : null}
           <div className="acct-add">{adding ? <><input type="text" maxLength={30} autoFocus value={newName} onChange={event => setNewName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); signIn(null); } }} placeholder={t`Name for the new account, like work or personal`} aria-label={t`Name for the new account`} /><button type="button" className="btn small primary" onClick={() => signIn(null)}>{t`Create and sign in`}</button><button type="button" className="btn small" onClick={() => setAdding(false)}>{t`Cancel`}</button></>
             : <button type="button" className="btn small" onClick={() => setAdding(true)}>{t`+ Add a ${short} account`}</button>}</div>
           {waiting ? <p className="acct-wait"><span className="dot working" /> {t`Finish signing in to ${service} in the window that opened. This list updates by itself.`}</p> : null}
           <label className="acct-auto"><input type="checkbox" checked={auto} onChange={event => { const on = event.target.checked; run(async () => { setAuto((await api<{ on: boolean }>('/accounts/auto', { method: 'POST', data: { on } })).on); }); }} /><span>{t`When an account hits its usage limit, switch to another signed-in one and continue`}</span></label>
         </>}</div>
-        <div className="acct-foot"><button type="button" className="btn quiet" disabled={checking} onClick={() => { setChecking(true); void load(true).finally(() => { setChecking(false); redraw(n => n + 1); }); }}>{checking ? t('Checking…') : t`Check again`}</button><button type="button" className="btn primary" onClick={close}>{t`Done`}</button></div>
+        <div className="acct-foot"><button type="button" className="btn quiet" disabled={checking} onClick={() => void check()}>{checking ? t('Checking…') : t`Check again`}</button><button type="button" className="btn primary" onClick={close}>{t`Done`}</button></div>
       </form>
     </div>
   );
