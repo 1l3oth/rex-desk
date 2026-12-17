@@ -69,6 +69,12 @@ From a screenshot to the feature and its code, without searching.
 - **Tests:** `test/shadow-clone.test.js`, `test/shadow-clone-slots.test.js`, `test/clone-slash.test.js`.
 - **Shots:** ![desktop](feature-map/clones-desktop.png)
 
+### Babysit (`babysit`)
+- **Words on screen:** "Babysit for me", "Babysitting", "Babysit is learning first", "Learning first", "Left for you", "Watching", "Decisions", "That was wrong".
+- **UI:** `ui/src/components/chat/babysit.tsx` (picker, panel in the chat head float slot), menu item in `ui/src/components/chat/page.tsx`.
+- **Server:** `src/babysit.js`, `/api/babysit`, MCP `desk_babysit`; store `babysit`, `babysit-log`, `babysit-pause`; `heldBy` on interactions.
+- **Tests:** `test/babysit.test.js`, `test/babysit-browser.test.js`.
+
 ### Pins (`pins`)
 - **Words on screen:** "Nothing pinned yet", "Show in chat".
 - **UI:** `ui/src/components/chat/pins.tsx` (a tab of the side panel).
