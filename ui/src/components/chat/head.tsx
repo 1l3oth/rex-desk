@@ -36,6 +36,7 @@ export const ICONS = {
   move: svg(<><path d="M4 12h12" /><path d="m12 7 5 5-5 5" /><path d="M20 4v16" /></>, 1.75),
   end: svg(<><rect x="6" y="6" width="12" height="12" rx="2" /></>, 1.75),
   away: svg(<><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>, 1.75),
+  babysit: svg(<><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></>, 1.75),
   side: svg(<><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M14.5 4v16" /></>, 1.75),
   back: svg(<><rect x="3" y="4" width="18" height="16" rx="3" /><path d="m13 9-3 3 3 3M10 12h7" /></>, 1.75),
   pin: svg(<><path d="M12 17v5" /><path d="M9 3h6l-.8 7 3.3 3.4V17h-11v-3.6L9.8 10Z" /></>, 1.75),

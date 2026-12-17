@@ -3406,3 +3406,27 @@ html[data-theme=dark] .wk-pop{background:#1b1e24;color:#e6e8eb}
 .island .composer-embedded .attach{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.2)}
 .island .isl-reply{width:100%;min-width:0}
 .isl-name.head-name{flex:0 1 auto;margin-right:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;text-align:left}
+.bs-panel .sc-panel-h b{font-weight:600}
+.bs-fold{display:flex;align-items:center;gap:8px;min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;text-align:left}
+.bs-fold:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.bs-fold::before{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);flex:none;margin-top:-3px}
+.bs-fold[aria-expanded="false"]::before{transform:rotate(-45deg);margin-top:0}
+.bs-h{margin:0;padding:8px 12px 4px;color:var(--muted);font-size:11.5px;font-weight:600}
+.bs-empty{margin:0;padding:4px 12px 8px}
+.bs-why{font-size:11.5px}
+.bs-log .sc-row{flex-wrap:wrap}
+.bs-wrong{display:flex;flex-basis:100%;align-items:flex-end;gap:8px;flex-wrap:wrap}
+.bs-wrong label{display:flex;flex-direction:column;gap:4px;flex:1;min-width:180px}
+.bs-wrong label span{color:var(--muted);font-size:11.5px}
+.bs-wrong-done{color:var(--muted);font-size:11.5px;flex-basis:100%}
+.bs-dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--line)}
+.bs-dot.on{background:var(--accent)}
+.bs-tip{margin:0 0 8px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--raised);font-size:12.5px}
+.bs-state{margin:8px 0}
+.bs-error{color:var(--danger);font-size:12.5px}
+.bs-projects{margin-bottom:8px}
+.bs-pick .ra-card{display:flex;align-items:center;gap:8px}
+.bs-pick .ra-card:disabled{opacity:.6;cursor:not-allowed}
+/* layout: lines the strip up with the chat column (feed-inner, 780px) so it reads as part of the chat */
+.float-top #members .bs-panel{margin:4px auto 0;width:min(740px,calc(100% - 24px));background:var(--solid,var(--panel));box-shadow:0 4px 16px rgba(0,0,0,.08)}
+.bs-body{max-height:min(60vh,520px);overflow:auto}

@@ -26,6 +26,7 @@ import { PhoneCard } from '../webpush';
 import { ClassicSide, useSideTab } from '../../classic/side';
 import { Terminal } from './activity';
 import { CloneStrip, cloneInfo } from './clones';
+import { BabysitPanel, openBabysit, turnOff, useBabysit } from './babysit';
 import { LiveWait } from './live-wait';
 import { keepCopy, readCopy } from '../../lib/chat-copy';
 import { chatPath, placeAhead } from '../../lib/last-chat';
@@ -77,6 +78,8 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const agent = personalAgent(snap, run) || (run.main ? snap.mainAgent || snap.specialists?.find(item => item.kind === 'main') || { id: 'main', name: t('Rex Agent'), kind: 'main' } as Agent : undefined);
   const name = agent?.name || provider(run.provider);
   const clone = useMemo(() => cloneInfo(snap, agent), [snap, agent]);
+  const sitter = run.main ? 'main' : (agent as { manager?: boolean } | undefined)?.manager && !(run as { roomOf?: string }).roomOf ? agent!.id : '';
+  const babysit = useBabysit(sitter);
   const live = ['starting', 'running'].includes(run.state) && !run.inApp;
   const working = WORKING.includes(run.state);
   const events = useMemo(() => (Array.isArray(messages.data) ? messages.data : []) as ChatEvent[], [messages.data]);
@@ -182,6 +185,9 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
       ...(clone.handBack && clone.parent ? [{ id: 'hand-back', label: t`Hand back to ${clone.parent.name}`, icon: ICONS.handoff, run: () => void clone.handBack!().catch(error => say((error as Error).message, true)) }] : []),
       { id: 'kill-clone', label: t`Kill clone`, icon: ICONS.close, run: () => void (async () => { if (!await askConfirm(clone.parent ? t`Kill this clone? ${clone.parent.name} takes the task over from here.` : t`Kill this clone?`, { ok: t`Kill clone`, danger: true })) return; await clone.kill(); })().catch(error => say((error as Error).message, true)) },
     ] }] : []),
+    ...(sitter ? [{ title: t('Babysit'), items: [
+      { id: 'babysit', label: t('Babysit for me'), icon: ICONS.babysit, hint: t('Watch picked agents and unblock them from your rules and lessons'), on: Boolean(babysit.data?.on), run: () => { if (babysit.data?.on) void turnOff(sitter).catch(error => say((error as Error).message, true)); else openBabysit(sitter, run.id, !babysit.data?.tipSeen); } },
+    ] }] : []),
     ...(voice ? [{ title: t('Voice'), items: [
       { id: 'read-aloud', label: t('Read aloud'), icon: ICONS.speaker, on: reads.on, run: reads.toggle },
       { id: 'voice-mode', label: t('Voice mode'), icon: ICONS.phone, on: voiceMode.on, run: () => voiceMode.toggle() },
@@ -206,7 +212,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
 
   return (
     <PinChat.Provider value={pinChat}><AgentId.Provider value={agent?.id}>
-      <Stage feature="chat" title={title} float head={headEl} banner={banner} feedRef={scroller} onScroll={onScroll}
+      <Stage feature="chat" title={title} float head={headEl} banner={banner} members={sitter ? <BabysitPanel sitter={sitter} runId={run.id} /> : null} feedRef={scroller} onScroll={onScroll}
         composer={<Composer chatKey={run.id} placeholder={placeholder} working={live} commands={commands} onSend={(text, files) => send(text, files)} onStop={() => void stop()} options={options} run={run as OptionRun} ring={ring} />}
         side={agent ? <ClassicSide snap={snap} run={run} agent={run.main ? { ...agent, name: agent.name || t('Rex Agent'), main: true, status: { ...agent.status, label: agent.status?.label || stateLabel(run) } } : agent} events={events} shells={shells} close={() => { if (usePanes.getState().side) togglePane('side'); }} /> : shells.length ? <Terminal entries={shells} onClose={() => togglePane('side')} /> : null}
         sideClass={agent ? 'info' : ''}
