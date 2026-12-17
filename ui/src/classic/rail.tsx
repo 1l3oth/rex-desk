@@ -68,7 +68,7 @@ export function Rail() {
   const stateOf = (agent: any) => stopped(agent) ? 'stopped' : ['busy', 'replying'].includes(agent?.status?.state) ? 'working' : agent?.status?.state === 'waiting' ? 'waiting' : '';
   // An agent the search and the state filter let through; a team or group with none of them hides its heading too.
   const shows = (agent: any) => { const words = search.text.toLowerCase().split(/\s+/).filter(Boolean), text = `${agent.name} ${agent.projectSlug || ''}`.toLowerCase(); return words.every(word => text.includes(word)) && (!states.on || stateOf(agent) === states.on); };
-  const asks = (snap.interactions || []).filter((item: any) => item.state === 'pending').length + (snap.mcpExpired || []).length;
+  const asks = (snap.interactions || []).filter((item: any) => item.state === 'pending' && !item.heldBy).length + (snap.mcpExpired || []).length;
   const tgUnread = (snap.telegramInbox || []).filter((row: any) => !row.read).length;
   const busy = agents.filter(agent => agent.status?.state === 'busy').length;
   const tasks = (snap.tasks || []).filter((task: any) => task.active && !task.demo);

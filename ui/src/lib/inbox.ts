@@ -35,7 +35,7 @@ function asker(snap: Snapshot, runId = ''): Who {
 export function inboxEntries(snap: Snapshot): Entry[] {
   const desk: Who = { name: t('Rex Desk'), project: '', agent: null };
   const entries: Entry[] = [
-    ...(snap.interactions || []).filter(item => item.state === 'pending').map(item => { const who = asker(snap, item.runId); return { id: item.id, kind: 'ask' as const, item, who, at: item.createdAt || '', text: plain(item.title), sub: who.project }; }),
+    ...(snap.interactions || []).filter(item => item.state === 'pending' && !item.heldBy).map(item => { const who = asker(snap, item.runId); return { id: item.id, kind: 'ask' as const, item, who, at: item.createdAt || '', text: plain(item.title), sub: who.project }; }),
     ...(snap.wakes || []).map(wake => {
       const who = asker(snap, wake.runId), room = (snap.rooms || []).find(item => item.id === wake.roomId);
       return { id: `wake:${wake.id}`, kind: 'wake' as const, wake, who: { ...who, name: wake.from || who.name, agent: null }, at: wake.at || wake.createdAt || '', text: wake.text || '', sub: t`mentioned ${who.name} in ${room?.name || 'a room'}` };

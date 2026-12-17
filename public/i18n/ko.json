@@ -3282,8 +3282,6 @@
  "Proof checked": "증거 확인함",
  "Babysit is off. Questions come to you again.": "봐주기가 꺼졌어요. 질문은 다시 나에게 와요.",
  "Babysit for me": "대신 봐주기",
- "Pick whom to watch. It answers from your saved rules and lessons, asks you only real gaps, and shows you finished, proven results.": "지켜볼 대상을 고르세요. 저장된 규칙과 교훈으로 답하고, 정말 모르는 것만 묻고, 증거가 있는 완성된 결과만 보여줘요.",
- "New: it learns from the rules and lessons you already taught your agents. Pushes, money, deleting data, sign-ins and product choices always stay with you.": "새 기능: 에이전트에게 이미 가르친 규칙과 교훈으로 배워요. 푸시, 돈, 데이터 삭제, 로그인, 제품 결정은 항상 내가 해요.",
  "Loading agents…": "에이전트 불러오는 중…",
  "No agents to watch yet. Agents of this project show here once they exist.": "아직 지켜볼 에이전트가 없어요. 이 프로젝트의 에이전트가 생기면 여기에 보여요.",
  "Whole projects": "프로젝트 전체",
@@ -3312,5 +3310,11 @@
  "Babysitting {0}": "{0}개 봐주는 중",
  "Result ready: {0}": "결과 준비됨: {0}",
  "Question: {0}": "질문: {0}",
- "Waiting for an answer": "답변 기다리는 중"
+ "Waiting for an answer": "답변 기다리는 중",
+ "New: your agents ask it instead of you, and it answers from the rules and lessons you already taught them. When it knows nothing yet, it asks you a few questions first. Pushes, money, deleting data, sign-ins and product choices always stay with you.": "새 기능: 에이전트가 나 대신 이 매니저에게 물어보고, 매니저는 내가 이미 가르친 규칙과 교훈으로 답해요. 아직 아는 게 없으면 먼저 나에게 몇 가지를 물어봐요. 푸시, 돈, 데이터 삭제, 로그인, 제품 결정은 항상 내가 해요.",
+ "Babysit is learning first: {0} questions for you": "봐주기가 먼저 배우는 중: 나에게 질문 {0}개",
+ "Learning first": "먼저 배우는 중",
+ "Nothing is saved yet about how you want this handled. Answer {0} questions; until then its agents ask you as before.": "이 일을 어떻게 처리할지 아직 저장된 게 없어요. 질문 {0}개에 답해 주세요. 그때까지 에이전트는 전처럼 나에게 물어봐요.",
+ "Reading the playbook and writing its questions.": "플레이북을 읽고 질문을 쓰는 중이에요.",
+ "Pick whom to watch. Their questions come here instead of to you: it answers from your saved rules and lessons, asks you only real gaps, and shows you live status and finished, proven results.": "지켜볼 대상을 고르세요. 그들의 질문은 나 대신 여기로 와요. 저장된 규칙과 교훈으로 답하고, 정말 모르는 것만 묻고, 실시간 상태와 증거가 있는 완성된 결과를 보여줘요."
 }

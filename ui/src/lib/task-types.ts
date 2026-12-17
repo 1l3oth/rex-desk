@@ -48,6 +48,7 @@ export type Field = { type?: string; title?: string; description?: string; enum?
 export type Picture = { url?: string; title?: string; type?: string; note?: string; page?: boolean };
 export type Interaction = {
   id: string;
+  heldBy?: string;
   runId?: string;
   kind?: string;
   method?: string;

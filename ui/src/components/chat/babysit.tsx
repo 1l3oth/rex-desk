@@ -9,10 +9,11 @@ import { showOverlay } from '../overlay';
 
 // Babysit for me: a manager or Rex Agent watches picked agents and unblocks them from the person's saved rules and lessons.
 type Open = { type: string; id: string };
-type Watched = { id: string; runId: string; name: string; project: string; clone: boolean; working: boolean; asking: boolean; state: string; doing: string; pausedUntil: string };
+type Watched = { id: string; runId: string; name: string; project: string; clone: boolean; working: boolean; asking: boolean; state: string; doing: string; task?: string; pausedUntil: string };
 type Left = { id: string; kind: 'result' | 'question'; agent: string; text: string; reason: string; at: string; open: Open };
 type Entry = { id: string; at: string; agent: string; event: string; action: string; text: string; reason: string; wrong: { what: string } | null };
-export type BabysitView = { sitter: string; on: boolean; tipSeen: boolean; watched: Watched[]; left: Left[]; log: Entry[] };
+export type BabysitView = { sitter: string; on: boolean; tipSeen: boolean; watched: Watched[]; left: Left[]; log: Entry[]; learning?: Learning[] };
+type Learning = { project: string; waiting: number; asks: string[] };
 type Candidate = { id: string; name: string; project: string; clone: boolean; cloneOf: string; working: boolean; watched: boolean; takenBy: string };
 type Candidates = { agents: Candidate[]; projects: string[] };
 
@@ -48,8 +49,8 @@ function Picker({ sitter, runId, tip, close }: { sitter: string; runId: string; 
   return (
     <div className="dialog-back" role="presentation" tabIndex={-1} onClick={event => { if (event.target === event.currentTarget) close(); }} onKeyDown={event => { if (event.key === 'Escape') close(); }}>
       <form className="dialog ra-dialog bs-pick" aria-labelledby="bs-pick-title" onSubmit={event => { event.preventDefault(); void start(); }}>
-        <header className="ra-head"><div><h2 id="bs-pick-title">{t('Babysit for me')}</h2><p>{t('Pick whom to watch. It answers from your saved rules and lessons, asks you only real gaps, and shows you finished, proven results.')}</p></div><button type="button" className="ra-x" onClick={close} aria-label={t('Close')}>×</button></header>
-        {tip ? <p className="bs-tip" role="note">{t('New: it learns from the rules and lessons you already taught your agents. Pushes, money, deleting data, sign-ins and product choices always stay with you.')}</p> : null}
+        <header className="ra-head"><div><h2 id="bs-pick-title">{t('Babysit for me')}</h2><p>{t('Pick whom to watch. Their questions come here instead of to you: it answers from your saved rules and lessons, asks you only real gaps, and shows you live status and finished, proven results.')}</p></div><button type="button" className="ra-x" onClick={close} aria-label={t('Close')}>×</button></header>
+        {tip ? <p className="bs-tip" role="note">{t('New: your agents ask it instead of you, and it answers from the rules and lessons you already taught them. When it knows nothing yet, it asks you a few questions first. Pushes, money, deleting data, sign-ins and product choices always stay with you.')}</p> : null}
         {list.isPending ? <p className="muted bs-state">{t('Loading agents…')}</p>
           : list.isError ? <p className="bs-state bs-error" role="alert">{(list.error as Error).message} <button type="button" className="btn small" onClick={() => void list.refetch()}>{t('Try again')}</button></p>
           : !list.data.agents.length ? <p className="muted bs-state">{t('No agents to watch yet. Agents of this project show here once they exist.')}</p>
@@ -95,7 +96,8 @@ export function BabysitPanel({ sitter, runId }: { sitter: string; runId: string 
   const view = useBabysit(sitter), [folded, setFolded] = useState(true);
   const data = view.data;
   if (!data?.on) return null;
-  const lead = data.left.length ? t`Babysitting ${data.watched.length}, ${data.left.length} left for you` : t`Babysitting ${data.watched.length}`;
+  const learning = data.learning || [], asks = learning.reduce((sum, item) => sum + item.waiting, 0);
+  const lead = asks ? t`Babysit is learning first: ${asks} questions for you` : data.left.length ? t`Babysitting ${data.watched.length}, ${data.left.length} left for you` : t`Babysitting ${data.watched.length}`;
   return (
     <section data-feature="babysit" className="sc-panel bs-panel" aria-label={t('Babysit for me')}>
       <div className="sc-panel-h">
@@ -103,6 +105,10 @@ export function BabysitPanel({ sitter, runId }: { sitter: string; runId: string 
         <span className="sc-acts"><button type="button" className="btn small" onClick={() => openBabysit(sitter, runId, false)}>{t('Change')}</button><button type="button" className="btn small" onClick={() => void turnOff(sitter).catch(error => say((error as Error).message, true))}>{t('Turn off')}</button></span>
       </div>
       {folded ? null : <div className="bs-body">
+        {learning.length ? <><h3 className="bs-h">{t('Learning first')}</h3><ul>{learning.map(item => (
+          <li key={item.project} className="sc-row"><span className="sc-main"><b>{item.project}</b><small className="bs-wrap">{item.waiting ? t`Nothing is saved yet about how you want this handled. Answer ${item.waiting} questions; until then its agents ask you as before.` : t('Reading the playbook and writing its questions.')}</small></span>
+            {item.waiting ? <span className="sc-acts"><button type="button" className="btn small" onClick={() => nav.open?.('inbox', item.asks[0] || '')}>{t('Answer')}</button></span> : null}</li>
+        ))}</ul></> : null}
         <h3 className="bs-h">{t('Left for you')}</h3>
         {data.left.length ? <ul>{data.left.map(item => (
           <li key={item.id} className="sc-row"><span className="sc-main"><b>{item.kind === 'result' ? t`Result ready: ${item.agent}` : t`Question: ${item.agent}`}</b><small title={item.text}>{item.text}</small><small className="bs-why">{item.reason}</small></span>
@@ -111,7 +117,7 @@ export function BabysitPanel({ sitter, runId }: { sitter: string; runId: string 
         <h3 className="bs-h">{t('Watching')}</h3>
         {data.watched.length ? <ul>{data.watched.map(item => (
           <li key={item.id} className="sc-row"><span className={`bs-dot${item.working ? ' on' : ''}`} aria-hidden="true" />
-            <span className="sc-main"><b>{item.clone ? t`${item.name} (clone)` : item.name}</b><small>{item.pausedUntil ? t('Paused while you talk to it') : item.asking ? t('Waiting for an answer') : item.working ? item.doing || t('Working') : t('Idle')}</small></span>
+            <span className="sc-main"><b>{item.clone ? t`${item.name} (clone)` : item.name}</b><small>{item.pausedUntil ? t('Paused while you talk to it') : item.asking ? t('Waiting for an answer') : item.working ? item.doing || t('Working') : t('Idle')}</small>{item.task ? <small title={item.task}>{item.task}</small> : null}</span>
             {item.runId ? <span className="sc-acts"><button type="button" className="btn small" onClick={() => nav.open?.('run', item.runId)}>{t('Open')}</button></span> : null}</li>
         ))}</ul> : <p className="muted bs-empty">{t('Nobody in this list is working right now.')}</p>}
         <h3 className="bs-h">{t('Decisions')}</h3>

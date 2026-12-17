@@ -3282,8 +3282,6 @@
  "Proof checked": "បានពិនិត្យភស្តុតាង",
  "Babysit is off. Questions come to you again.": "ការមើលថែបានបិទ។ សំណួរមកអ្នកវិញ។",
  "Babysit for me": "មើលថែជំនួសខ្ញុំ",
- "Pick whom to watch. It answers from your saved rules and lessons, asks you only real gaps, and shows you finished, proven results.": "ជ្រើសអ្នកដែលត្រូវមើល។ វាឆ្លើយពីច្បាប់ និងមេរៀនដែលបានរក្សាទុក សួរអ្នកតែចំណុចខ្វះពិតៗ ហើយបង្ហាញលទ្ធផលដែលរួច និងមានភស្តុតាង។",
- "New: it learns from the rules and lessons you already taught your agents. Pushes, money, deleting data, sign-ins and product choices always stay with you.": "ថ្មី៖ វារៀនពីច្បាប់ និងមេរៀនដែលអ្នកបានបង្រៀនភ្នាក់ងាររួចហើយ។ ការ push លុយ ការលុបទិន្នន័យ ការចូល និងជម្រើសផលិតផល នៅតែជារបស់អ្នក។",
  "Loading agents…": "កំពុងផ្ទុកភ្នាក់ងារ…",
  "No agents to watch yet. Agents of this project show here once they exist.": "មិនទាន់មានភ្នាក់ងារត្រូវមើលទេ។ ភ្នាក់ងាររបស់គម្រោងនេះនឹងបង្ហាញនៅទីនេះ។",
  "Whole projects": "គម្រោងទាំងមូល",
@@ -3312,5 +3310,11 @@
  "Babysitting {0}": "កំពុងមើលថែ {0}",
  "Result ready: {0}": "លទ្ធផលរួចរាល់៖ {0}",
  "Question: {0}": "សំណួរ៖ {0}",
- "Waiting for an answer": "កំពុងរង់ចាំចម្លើយ"
+ "Waiting for an answer": "កំពុងរង់ចាំចម្លើយ",
+ "New: your agents ask it instead of you, and it answers from the rules and lessons you already taught them. When it knows nothing yet, it asks you a few questions first. Pushes, money, deleting data, sign-ins and product choices always stay with you.": "ថ្មី៖ ភ្នាក់ងារសួរវាជំនួសអ្នក ហើយវាឆ្លើយពីច្បាប់ និងមេរៀនដែលអ្នកបានបង្រៀនរួចហើយ។ ពេលវាមិនទាន់ដឹងអ្វីសោះ វាសួរអ្នកពីរបីសំណួរជាមុនសិន។ ការ push លុយ ការលុបទិន្នន័យ ការចូល និងជម្រើសផលិតផល នៅតែជារបស់អ្នក។",
+ "Babysit is learning first: {0} questions for you": "ការមើលថែកំពុងរៀនជាមុន៖ សំណួរ {0} សម្រាប់អ្នក",
+ "Learning first": "កំពុងរៀនជាមុន",
+ "Nothing is saved yet about how you want this handled. Answer {0} questions; until then its agents ask you as before.": "មិនទាន់មានអ្វីរក្សាទុកអំពីរបៀបដែលអ្នកចង់ឱ្យដោះស្រាយរឿងនេះទេ។ សូមឆ្លើយសំណួរ {0}។ រហូតដល់ពេលនោះ ភ្នាក់ងាររបស់វាសួរអ្នកដូចមុន។",
+ "Reading the playbook and writing its questions.": "កំពុងអានសៀវភៅការងារ ហើយសរសេរសំណួររបស់វា។",
+ "Pick whom to watch. Their questions come here instead of to you: it answers from your saved rules and lessons, asks you only real gaps, and shows you live status and finished, proven results.": "ជ្រើសអ្នកដែលត្រូវមើល។ សំណួររបស់ពួកគេមកទីនេះជំនួសឱ្យមកអ្នក៖ វាឆ្លើយពីច្បាប់ និងមេរៀនដែលបានរក្សាទុក សួរអ្នកតែចំណុចខ្វះពិតៗ ហើយបង្ហាញស្ថានភាពផ្ទាល់ និងលទ្ធផលដែលបានបញ្ចប់ និងមានភស្តុតាង។"
 }

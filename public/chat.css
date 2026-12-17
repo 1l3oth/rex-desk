@@ -3414,6 +3414,7 @@ html[data-theme=dark] .wk-pop{background:#1b1e24;color:#e6e8eb}
 .bs-h{margin:0;padding:8px 12px 4px;color:var(--muted);font-size:11.5px;font-weight:600}
 .bs-empty{margin:0;padding:4px 12px 8px}
 .bs-why{font-size:11.5px}
+.sc-main small.bs-wrap{white-space:normal}
 .bs-log .sc-row{flex-wrap:wrap}
 .bs-wrong{display:flex;flex-basis:100%;align-items:flex-end;gap:8px;flex-wrap:wrap}
 .bs-wrong label{display:flex;flex-direction:column;gap:4px;flex:1;min-width:180px}

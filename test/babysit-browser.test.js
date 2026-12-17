@@ -52,7 +52,7 @@ test('iPhone: a manager turns on Babysit for a whole project, sees its decisions
     await page.locator('.head-more').click();
     await page.locator('[data-item="babysit"]').click();
     await page.locator('.bs-pick').waitFor({ timeout: 15000 });
-    assert.match(await page.locator('.bs-tip').innerText(), /learns from the rules and lessons/, 'the first-time tip says what it learns from');
+    assert.match(await page.locator('.bs-tip').innerText(), /ask it instead of you, and it answers from the rules and lessons/, 'the first-time tip says what it learns from');
     await page.getByRole('button', { name: 'All on shop' }).click();
     assert.match(await page.locator('.bs-pick .ra-count').innerText(), /2 picked/);
     await page.getByRole('button', { name: 'Start babysitting' }).click();
