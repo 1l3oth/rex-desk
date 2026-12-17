@@ -3,6 +3,7 @@ import { aiProvider, AI_PROVIDERS, CodexRunner, codexModels, codexEffort, provid
 import { safeRemoveWorktree, prepareForInstall } from './link-guard.js';
 import { ShadowClones, brainOf } from './shadow-clone.js';
 import { Babysit } from './babysit.js';
+import { Improve } from './improve.js';
 import { openrouterModels } from './openrouter.js';
 import { AntigravityRunner, antigravityModels } from './antigravity.js';
 import { LocalAi, isLocalModel, parseLocalModel } from './local-ai.js';
@@ -278,7 +279,7 @@ export class Desk {
     this.reports = new Reports(this); this.notifier.reports = this.reports;
     this.schedules = new Schedules(store, this);
     this.notes = new AgentNotes(this);
-    this.shadow = new ShadowClones(this); this.babysit = new Babysit(this); this.notifier.held = item => this.babysit.holds(item);
+    this.shadow = new ShadowClones(this); this.babysit = new Babysit(this); this.improve = new Improve(this); this.notifier.held = item => this.babysit.holds(item);
     this.orbitReporter = new OrbitReporter({ account: () => this.orbitAccount(), feedback: () => this.feedbackSender?.() || null });
     this.orbitTriage = new OrbitTriage({ store, account: () => this.orbitAccount(), apiKey: () => this.openRouterKey(), fetcher: this.typesafeFetcher });
     this.handover = new Handover(this);
@@ -1381,6 +1382,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (!waiter && !interaction.parked) throw new Error('Agent disconnected. Resume the run to ask again.');
     validateAnswer(interaction, answer);
     this.store.put('interaction', interactionId, { ...interaction, state: 'answered', answer, answeredAt: now(), ...(by ? { answeredBy: by } : {}) });
+    if (interaction.improve) { try { this.improve.answered(interaction, answer); } catch (error) { this.store.event(interaction.runId, 'error', { message: `Getting better: ${error.message}` }, true); } return { answered: true, delivered: false }; }
     if (interaction.babysit) { void this.babysit?.answered(interaction, answer).catch(error => this.store.event(interaction.runId, 'error', { message: `Babysit: ${error.message}` }, true)); return { answered: true, delivered: false }; }
     // A risky A2A message held for the person (L759): the answer goes to the A2A task, never to the agent, which never saw the message.
     if (interaction.a2aTask) { void answerHeldA2a(this, interaction, answer).catch(error => this.store.event(interaction.runId, 'error', { message: `A2A: ${error.message}` }, true)); return { answered: true, delivered: false }; }
@@ -2163,8 +2165,8 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const text = String(note || '').replace(/\s+/g, ' ').trim(), builder = task.review?.builtBy || '';
     if (!builder || builder === reviewer.id || text.length < 20 || /^(lgtm|looks good|approved?|ok(ay)?)\b[\s.!]*$/i.test(text)) return {};
     const lesson = `${result === 'changes' ? 'Sent back' : 'Approved with a note'} by ${reviewer.name} on #${task.taskNumber || ''}: ${text}`.slice(0, 300);
-    try { this.specialists.learn(builder, lesson, `review: ${reviewer.name}`.slice(0, 40)); return { lesson: `Saved as a lesson for ${this.store.get('specialist', builder)?.name || 'the builder'}.` }; }
-    catch (error) { this.store.event('', 'error', { message: `Review lesson not saved: ${String(error.message).split('.')[0]}` }); return {}; }
+    const saved = this.improve.correction(builder, lesson, { source: `review: ${reviewer.name}`, taskId: task.id });
+    return saved.lesson ? { lesson: `Saved as a trial lesson for ${this.store.get('specialist', builder)?.name || 'the builder'}: kept only if its next tasks score as well or better.` } : {};
   }
   runAgentId(runId) {
     const run = runId && this.store.get('run', runId); if (!run) return '';
@@ -2765,5 +2767,5 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     try { mkdirSync(folder, { recursive: true }); } catch (error) { throw new Error(`Rex Desk could not make the agent's work folder ${folder} (${error.code || error.message}). Check that the drive is there and has space, or pick another Work folder in Settings, Projects.`); }
     return { TMP: folder, TEMP: folder, TMPDIR: folder };
   }
-  async shutdown() { this.closed = true; this.reports.stop(); this.babysit?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
+  async shutdown() { this.closed = true; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
 }

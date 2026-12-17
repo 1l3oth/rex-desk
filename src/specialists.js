@@ -4,6 +4,7 @@ import { modelName, thisComputer } from './store.js';
 import { modelList, effortsFor } from './choices.js';
 import { redactText } from './memory.js';
 import { brainOf } from './shadow-clone.js';
+import { loosensSafety, SAFETY_REFUSED } from './improve.js';
 import { mkdirSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { findProjectLogo } from './project-logo.js';
@@ -253,6 +254,7 @@ export class Specialists {
     if (agentId === 'main') this.ensureMain();
     const agent = this.get(agentId), lesson = redactText(String(text || '').replace(/\s+/g, ' ').trim()).slice(0, 300);
     if (!lesson) throw new Error('Write the lesson first.');
+    if (/^(trial|review|self)\b/.test(String(by)) && loosensSafety(lesson)) throw new Error(SAFETY_REFUSED);
     let lessons = (agent.lessons || []).filter(item => item.text.toLowerCase() !== lesson.toLowerCase());
     const old = String(replaces || '').replace(/\s+/g, ' ').trim().toLowerCase();
     if (old) {

@@ -40,7 +40,7 @@ export function readSkill(file) {
     if (/^".*"$/.test(value)) { try { return JSON.parse(value); } catch {} }
     return value.replace(/^["']|["']$/g, '');
   };
-  return { name: field('name') || path.basename(path.dirname(file)), description: field('description'), file, folder: path.dirname(file) };
+  return { name: field('name') || path.basename(path.dirname(file)), description: field('description'), file, folder: path.dirname(file), ...(field('origin') === 'agent' ? { origin: 'agent' } : {}) };
 }
 export function skillFolders({ home = os.homedir(), project = '', bundled = '' } = {}) {
   return [path.join(home, '.claude', 'skills'), project ? path.join(project, '.claude', 'skills') : '', bundled].filter(folder => folder && existsSync(folder));
@@ -69,7 +69,8 @@ export function rank(items, query, limit = 8) {
   const docs = items.map(item => ({ item, name: words(`${item.server || ''} ${item.name}`), body: words(`${item.description} ${Object.keys(item.inputSchema?.properties || {}).join(' ')}`) }));
   const df = word => docs.filter(doc => doc.name.includes(word) || doc.body.some(token => token.startsWith(word))).length || 1;
   const idf = Object.fromEntries(asked.map(word => [word, Math.log(1 + docs.length / df(word))]));
-  return docs.map(doc => ({ item: doc.item, score: asked.reduce((sum, word) => sum + idf[word] * ((doc.name.some(token => token.startsWith(word)) ? 3 : 0) + Math.min(3, doc.body.filter(token => token.startsWith(word)).length)), 0) }))
+  // A skill an agent wrote for itself ranks below one a person wrote (self-written skills test worse).
+  return docs.map(doc => ({ item: doc.item, score: (doc.item.origin === 'agent' ? 0.7 : 1) * asked.reduce((sum, word) => sum + idf[word] * ((doc.name.some(token => token.startsWith(word)) ? 3 : 0) + Math.min(3, doc.body.filter(token => token.startsWith(word)).length)), 0) }))
     .filter(entry => entry.score > 0).sort((a, b) => b.score - a.score).slice(0, limit).map(entry => entry.item);
 }
 
@@ -324,7 +325,7 @@ export class Toolbox {
     const hits = rank(items, query, Math.min(20, Math.max(1, Number(limit) || 8)));
     return {
       found: hits.map((item, index) => item.kind === 'skill'
-        ? { use: `skill:${item.name}`, kind: 'skill', description: clip(item.description, 400) }
+        ? { use: `skill:${item.name}`, kind: 'skill', description: clip(item.description, 400), ...(item.origin === 'agent' ? { written: 'by an agent, ranks below person-written skills' } : {}) }
         : { use: `${item.server}/${item.name}`, kind: 'tool', description: clip(item.description, 400), ...(index < 4 ? { input: item.inputSchema } : { input: 'Search again with its name to see its input.' }), ...(item.readOnly ? { readOnly: true } : {}) }),
       computer: this.computer?.() || '',
       searched: `${tools.length} tools on ${new Set(tools.map(tool => tool.server)).size} servers and ${skills.length} skills, on this computer${this.computer?.() ? ` (${this.computer()})` : ''} only`,

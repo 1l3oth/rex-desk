@@ -193,7 +193,8 @@ test('a teammate review teaches like the person: a note on changes or on an appr
   onStepFor(desk, store, sent, steps[3].id, reviewer.id, dev.id);
   desk.reviewVerdict(chat, { result: 'changes', note: 'The empty email field still submits; validate before saving' });
   assert.match(lessons().at(-1), /^Sent back by Code Reviewer on #L?\d+: The empty email field still submits/);
-  assert.equal(store.get('specialist', dev.id).lessons.at(-1).by, 'review: Code Reviewer', 'the lesson says it came from a teammate review');
+  assert.equal(store.get('specialist', dev.id).lessons.at(-1).by, 'trial: review: Code Reviewer', 'the lesson says it came from a teammate review');
+  assert.ok(store.get('specialist', dev.id).lessons.at(-1).trial, 'and it is on trial: kept only if later scores hold');
   assert.deepEqual(store.get('specialist', reviewer.id).lessons || [], [], 'the reviewer itself learns nothing from its own note');
 });
 

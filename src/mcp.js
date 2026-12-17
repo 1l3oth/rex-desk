@@ -44,7 +44,7 @@ export const DEFERRED_TOOLS = new Set([
   'desk_telegram', 'desk_text_person',
   'desk_tell_run', 'desk_close_run', 'desk_stop_run', 'desk_move_to_chat', 'desk_remove_agent',
   'desk_meeting_join', 'desk_meeting_leave',
-  'desk_clone', 'desk_clone_handover', 'desk_clones', 'desk_clone_kill', 'desk_clone_say', 'desk_tracker_follow', 'desk_babysit',
+  'desk_clone', 'desk_clone_handover', 'desk_clones', 'desk_clone_kill', 'desk_clone_say', 'desk_tracker_follow', 'desk_babysit', 'desk_getting_better',
   'desk_triage', 'desk_schedule',
 ]);
 
@@ -571,6 +571,9 @@ export function createMcp(desk, scope) {
       if (input.action === 'wrong') return sitting.wrong(sitter, String(input.entry || ''), input.what);
       return sitting.view(sitter);
     });
+  tool('desk_getting_better', 'Read how an agent is getting better (yours by default): its task scores from real results (first try, review send-backs, corrections, failed runs, tokens, time), lessons on trial and kept or reverted, skill drafts waiting for the person, and which AI or model did the same work cheaper. Read only; changes are made by Rex Desk from results, never by hand.',
+    { agent: z.string().max(80).optional().describe('Agent name or id; yours when left out.') },
+    async input => desk.improve.view(input.agent ? findAgent(input.agent).id : agentOf()?.id || 'main'));
   tool('desk_tracker_follow', 'Manager agents and Rex Agent only, and only when the person said so (their standing yes): turn on or off, for one project, that the tracker task a card works on (set with tracker on desk_create_task or desk_update_task) follows the card\'s step: In progress while the agent works, In review from the review step. Uses the statuses mapped for the tracker connection.',
     { project: z.string().min(1).describe('Project slug.'), on: z.boolean() },
     async input => { const agent = agentOf(); const run = scope.runId ? desk.store.get('run', scope.runId) : null; const main = run?.role === 'coordinator'; if (!main && !(agent?.manager && agent.projectSlug === input.project)) throw new Error('Only a manager of this project or Rex Agent sets this, and only when the person said so.'); const saved = desk.store.get('prefs', 'trackerFollow') || { id: 'trackerFollow', projects: {} }; desk.store.put('prefs', 'trackerFollow', { ...saved, projects: { ...saved.projects, [input.project]: input.on } }); const cards = input.on ? desk.store.list('task').filter(task => task.local && task.tracker && task.step && task.status !== 'done' && task.projectSlug === input.project) : []; for (const card of cards) desk.followTracker(card); return { project: input.project, follows: input.on, cardsNow: cards.map(card => card.taskNumber) }; });

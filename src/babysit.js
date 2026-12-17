@@ -427,6 +427,7 @@ export class Babysit {
     if (entry.project) { try { this.desk.memory.learnWorkflow(entry.project, lesson, { by: 'the person (That was wrong)' }); saved = 'project rule'; } catch {} }
     try { this.desk.specialists.learn(sitterId, lesson, 'person'); saved = saved ? `${saved} and lesson` : 'lesson'; } catch (error) { if (!saved) throw error; }
     this.store.put('babysit-log', entryId, { ...entry, wrong: { what: right, at: now(), saved } });
+    try { this.desk.improve?.correction(entry.agent, right, { source: 'person' }); } catch {}
     return { saved, lesson };
   }
 
@@ -514,7 +515,8 @@ export class Babysit {
     const last = doing ? { text: doing, at: run.updatedAt || '', kind: 'live' } : lasts[0] || null;
     const tokens = run?.tokensTotal || {}, used = (tokens.input || 0) + (tokens.output || 0) + (tokens.cacheWrite || 0);
     const doneToday = this.store.list('task').filter(item => item.source === 'local' && item.status === 'done' && String(item.updatedAt || '') >= today && (item.assignee === agent.id || item.chatWork?.agentId === agent.id || item.roomWork?.agentId === agent.id)).length;
-    return { id: agent.id, name: agent.name, project: this.projectOf(agent), clone: Boolean(agent.shadowOf), runId: agent.runId || '', state, pausedUntil: this.paused(agent.id) ? new Date(this.paused(agent.id)).toISOString() : '',
+    let better = null; try { const view = this.desk.improve?.view(agent.id); if (view) better = { average: view.average, change: view.change, drafts: view.drafts.filter(item => item.status === 'waiting').length, last: view.changes[0] || null }; } catch {}
+    return { id: agent.id, name: agent.name, project: this.projectOf(agent), clone: Boolean(agent.shadowOf), runId: agent.runId || '', state, better, pausedUntil: this.paused(agent.id) ? new Date(this.paused(agent.id)).toISOString() : '',
       task: task ? { id: task.id, number: task.taskNumber || '', title: task.title || '' } : null, step, last, tokens: used, proof: proofs, retries: Math.max(0, (step?.round || 1) - 1), doneToday };
   }
   openOf(entry) {
