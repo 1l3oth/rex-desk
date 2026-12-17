@@ -571,3 +571,56 @@ test('a restart does not rewrite chat copies that did not change: the copymark s
   assert.ok(writes.includes('chatcopy'), 'a new message is copied');
   assert.ok(a.desk.peers.chatCopy?.(runId) || a.desk.store.get('chatcopy', runId).events.some(event => /One more thing/.test(event.text || '')));
 });
+
+test('messages from the other computer while the agent is mid-turn all reach it, in the order they were sent, none dropped (4d5d5f76)', async () => {
+  const { a, b } = computers();
+  const plain = a.desk.runnerFactory;
+  let release = () => {};
+  a.desk.runnerFactory = options => {
+    const runner = plain(options);
+    return { ...runner, start: async prompt => { await runner.start(prompt); if (/Work on the shop/.test(prompt)) await new Promise(resolve => { release = resolve; }); } };
+  };
+  const dara = a.desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
+  await a.desk.specialistTurn(dara.id, { prompt: 'Introduce yourself.' });
+  const runId = a.desk.store.get('specialist', dara.id).runId;
+  await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
+  a.desk.peers.copyChat(runId);
+  const carry = (from, to, kinds) => to.desk.peers.applyAll(kinds.flatMap(kind => from.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
+  carry(a, b, ['specialist', 'chatcopy']);
+  await a.desk.resume(runId, { prompt: 'Work on the shop.' });
+  await waitFor(() => a.desk.live.has(runId));
+  // The turn is live, but its saved state already says it ended (the moment between a reply and the end of the turn).
+  a.desk.store.put('run', runId, { ...a.desk.store.get('run', runId), state: 'finished' });
+  const copy = b.desk.peers.chatCopy(runId);
+  for (const text of ['first late message', 'second late message', 'third late message']) await b.desk.peers.chatAction(copy, 'resume', { prompt: text });
+  // They arrive together, as after a sync that was cut off (ids are random, so arrival order is not send order).
+  carry(b, a, ['peercmd']);
+  await waitFor(() => a.desk.store.list('peercmd').every(item => item.done));
+  assert.deepEqual(a.desk.store.list('peercmd').map(item => item.error).filter(Boolean), [], 'no message failed to deliver');
+  release();
+  await waitFor(() => a.turns.some(turn => /third late message/.test(turn.prompt)));
+  await waitFor(() => !a.desk.live.has(runId));
+  const said = a.turns.map(turn => turn.prompt).join('\n');
+  const at = text => said.indexOf(text);
+  assert.ok(at('first late message') >= 0 && at('first late message') < at('second late message') && at('second late message') < at('third late message'), 'the agent sees them in order');
+});
+
+test('a message whose shared row was uploaded late, behind the read cursor, is still found and delivered (4d5d5f76)', async () => {
+  const { a, b } = computers();
+  const dara = a.desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
+  await a.desk.specialistTurn(dara.id, { prompt: 'Introduce yourself.' });
+  const runId = a.desk.store.get('specialist', dara.id).runId;
+  await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
+  a.desk.peers.copyChat(runId);
+  b.desk.peers.applyAll(['specialist', 'chatcopy'].flatMap(kind => a.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
+  await b.desk.peers.chatAction(b.desk.peers.chatCopy(runId), 'resume', { prompt: 'Relay did not answer now' });
+  const late = b.desk.store.list('peercmd').map(value => ({ kind: 'peercmd', id: value.id, deleted: false, value, v: value._v }));
+  // The normal read already moved past it; only a look at the recent commands for this computer finds it.
+  const asked = [];
+  a.desk.store.cloud = { ready: true, record() {}, remove() {}, event() {}, schedule() {}, shared() {}, enqueue() {}, pullShared: async () => [], pullCommands: async since => { asked.push(since); return late; } };
+  assert.equal(await a.desk.peers.sweepCommands(), 1);
+  await waitFor(() => a.turns.some(turn => /Relay did not answer now/.test(turn.prompt)));
+  await waitFor(() => a.desk.store.list('peercmd').every(item => item.done));
+  assert.equal(await a.desk.peers.sweepCommands(), 0, 'a delivered message is not delivered twice');
+  assert.ok(asked[1] > asked[0], 'after the first look, later looks reach back only a few hours');
+});

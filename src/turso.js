@@ -100,6 +100,12 @@ export class TursoSync {
       return { kind: row.kind, id: row.id, deleted, value: deleted || !full ? null : JSON.parse(full.value), v: row.v };
     }), all.rows);
   }
+  // Commands sent to this computer since a stamp, read whatever the shared cursor says: one uploaded late is still found.
+  async pullCommands(since, limit = 500) {
+    if (!this.ready || this.closed) return null;
+    const result = await this.client.execute({ sql: "SELECT kind,id,value,v FROM rex_shared WHERE workspace = ? AND v > ? AND kind = 'peercmd' AND deleted = 0 AND node != ? ORDER BY v LIMIT ?", args: [this.workspace, since, this.store.nodeId, limit] });
+    return result.rows.map(row => ({ kind: row.kind, id: row.id, deleted: false, value: JSON.parse(row.value), v: row.v }));
+  }
   async claimNumber(kind, id, floor = 1) {
     if (!this.ready || this.closed || !this.client) return null;
     const top = await this.client.execute({ sql: 'SELECT max(number) AS top FROM rex_numbers WHERE workspace=? AND kind=?', args: [this.workspace, kind] });
