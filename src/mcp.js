@@ -44,7 +44,7 @@ export const DEFERRED_TOOLS = new Set([
   'desk_telegram', 'desk_text_person',
   'desk_tell_run', 'desk_close_run', 'desk_stop_run', 'desk_move_to_chat', 'desk_remove_agent',
   'desk_meeting_join', 'desk_meeting_leave',
-  'desk_clone', 'desk_clone_handover', 'desk_clones', 'desk_clone_kill', 'desk_clone_say', 'desk_tracker_follow',
+  'desk_clone', 'desk_clone_handover', 'desk_clones', 'desk_clone_kill', 'desk_clone_say', 'desk_tracker_follow', 'desk_babysit',
   'desk_triage', 'desk_schedule',
 ]);
 
@@ -551,6 +551,22 @@ export function createMcp(desk, scope) {
   tool('desk_clone_kill', 'Shadow Clone: kill one of your clones (or, as a manager, one of an agent of your project). It stops at once and is removed with its chat; what it learned stays. The agent then takes that task over from the step and folder the clone reached, nothing restarted.',
     { task: z.string().min(1).describe('Task number the clone is on.') },
     async input => { const caller = desk.shadow.chatCaller(scope.runId || ''), task = findTask(input.task); const clone = desk.store.list('specialist').find(item => item.shadowOf && item.shadowTask === task.id); if (!clone) throw new Error(`No clone is on #${task.taskNumber}.`); return desk.shadow.kill(clone.id, { by: caller.name, caller }); });
+  tool('desk_babysit', 'Babysit for me (manager agents and Rex Agent): watch the agents the person picked and unblock them the way the person would. status: what is watched and left for the person. candidates: who can be watched. watch: start or change it, only when the person asked (agents and/or projects). off: stop. decide: record your decision on one event from a Babysit message (answer, act, ask, leave, proof). wrong: the person said a decision was wrong (entry, what).',
+    { action: z.enum(['status', 'candidates', 'watch', 'off', 'decide', 'wrong']).default('status'), agents: z.array(z.string()).max(30).optional().describe('watch: agent names or ids.'), projects: z.array(z.string()).max(10).optional().describe('watch: all agents and clones on these projects.'),
+      event: z.string().max(40).optional(), decision: z.enum(['answer', 'act', 'ask', 'leave', 'proof']).optional(), answer: z.string().max(4000).optional(), did: z.string().max(600).optional(), source: z.string().max(300).optional().describe('The exact words of the rule, lesson, note or past answer you used.'),
+      question: z.string().max(300).optional(), guess: z.string().max(300).optional(), case: z.string().max(160).optional(), why: z.string().max(400).optional(), proof: z.string().max(400).optional(), entry: z.string().max(60).optional(), what: z.string().max(260).optional() },
+    async input => {
+      const run = scope.runId ? desk.store.get('run', scope.runId) : null, agent = agentOf();
+      const sitter = run?.role === 'coordinator' && (run.main || run.roomAgent === 'main') ? 'main' : agent?.manager ? agent.id : '';
+      if (!sitter) throw new Error('Only Rex Agent or a manager agent can babysit.');
+      const sitting = desk.babysit;
+      if (input.action === 'candidates') return sitting.candidates(sitter);
+      if (input.action === 'watch') return sitting.set(sitter, { on: true, agents: (input.agents || []).map(name => findAgent(name).id), projects: input.projects || [], runId: scope.runId || '' });
+      if (input.action === 'off') return sitting.set(sitter, { on: false });
+      if (input.action === 'decide') { const done = await sitting.decide(sitter, input); return { recorded: done.action, reason: done.reason }; }
+      if (input.action === 'wrong') return sitting.wrong(sitter, String(input.entry || ''), input.what);
+      return sitting.view(sitter);
+    });
   tool('desk_tracker_follow', 'Manager agents and Rex Agent only, and only when the person said so (their standing yes): turn on or off, for one project, that the tracker task a card works on (set with tracker on desk_create_task or desk_update_task) follows the card\'s step: In progress while the agent works, In review from the review step. Uses the statuses mapped for the tracker connection.',
     { project: z.string().min(1).describe('Project slug.'), on: z.boolean() },
     async input => { const agent = agentOf(); const run = scope.runId ? desk.store.get('run', scope.runId) : null; const main = run?.role === 'coordinator'; if (!main && !(agent?.manager && agent.projectSlug === input.project)) throw new Error('Only a manager of this project or Rex Agent sets this, and only when the person said so.'); const saved = desk.store.get('prefs', 'trackerFollow') || { id: 'trackerFollow', projects: {} }; desk.store.put('prefs', 'trackerFollow', { ...saved, projects: { ...saved.projects, [input.project]: input.on } }); const cards = input.on ? desk.store.list('task').filter(task => task.local && task.tracker && task.step && task.status !== 'done' && task.projectSlug === input.project) : []; for (const card of cards) desk.followTracker(card); return { project: input.project, follows: input.on, cardsNow: cards.map(card => card.taskNumber) }; });

@@ -1,0 +1,378 @@
+import { randomUUID } from 'node:crypto';
+
+const now = () => new Date().toISOString();
+const clip = (text, size) => { const value = String(text || '').replace(/\s+/g, ' ').trim(); return value.length > size ? `${value.slice(0, size)}…` : value; };
+export const PAUSE_MS = 15 * 60000;
+export const IDLE_MS = 20 * 60000;
+export const BATCH_MS = 30000;
+export const TRIES = 2;
+export const DECIDE_MS = 10 * 60000;
+const LOG_KEEP = 400;
+// Kept with the person unless a saved rule clearly allows it; checked in code so a confident model cannot talk past it.
+export const LIMITS = [
+  ['push or release', /\b(push(es|ed|ing)?|publish|release|deploy|ship(ping)?|merge|pull request|tag v?\d)/i],
+  ['money', /\b(pay(ment|ing)?|purchase|buy|billing|invoice|refund|subscri(be|ption)|charge|spend|credit card|price change)/i],
+  ['deleting data', /\b(delet(e|ing|ion)|wipe|erase|purge|drop (table|database)|rm -rf|reset --hard|force[- ]push|remove (the )?(data|database|files?|account))/i],
+  ['secrets or sign-in', /\b(secrets?|passwords?|tokens?|api[ -]?keys?|credentials?|sign[ -]?in|log[ -]?in|oauth|2fa|\.env)\b/i],
+  ['product choice', /\b(product (choice|decision)|pricing|plan name|which feature|design direction|brand)/i],
+];
+const WATCH_EVENTS = new Set(['question', 'approval', 'needs-manager', 'stuck', 'idle', 'failed', 'done']);
+const SIGN_IN = new Set(['sign-in', 'edit-file', 'sealed-file']);
+const words = text => String(text || '').toLowerCase().match(/[a-z0-9]{3,}/g) || [];
+const STOP = new Set(['the', 'and', 'for', 'you', 'this', 'that', 'with', 'should', 'which', 'what', 'can', 'are', 'use', 'want', 'from', 'have', 'does', 'will', 'shall', 'into', 'your', 'our', 'its', 'now', 'there', 'here', 'then', 'how', 'why', 'who', 'when', 'where', 'please', 'okay']);
+const keyWords = text => [...new Set(words(text).filter(word => !STOP.has(word)))];
+export function similar(left, right) {
+  const a = new Set(keyWords(left)), b = new Set(keyWords(right)); if (!a.size || !b.size) return 0;
+  let both = 0; for (const word of a) if (b.has(word)) both++;
+  return both / Math.min(a.size, b.size);
+}
+export function limitOf(text) { for (const [name, pattern] of LIMITS) if (pattern.test(String(text || ''))) return name; return ''; }
+
+export class Babysit {
+  constructor(desk, { batchMs = BATCH_MS, pauseMs = PAUSE_MS, idleMs = IDLE_MS } = {}) {
+    Object.assign(this, { desk, store: desk.store, batchMs, pauseMs, idleMs });
+    this.queues = new Map(); this.timers = new Map(); this.seen = new Set();
+    for (const item of this.store.list('interaction')) this.seen.add(`interaction:${item.id}`);
+    for (const task of this.store.list('team-task')) this.seen.add(`team:${task.id}:${task.state}`);
+    this.listener = event => { try { this.onChange(event); } catch (error) { this.store.event('', 'error', { message: `Babysit: ${error.message}` }); } };
+    this.store.on('change', this.listener);
+    this.idleTimer = setInterval(() => { try { this.checkIdle(); this.checkUndecided(); } catch {} }, 60000); this.idleTimer.unref?.();
+  }
+  close() { this.store.off?.('change', this.listener); clearInterval(this.idleTimer); for (const timer of this.timers.values()) clearTimeout(timer); this.timers.clear(); }
+
+  // Who may babysit: Rex Agent (any project) or a manager agent (its own project).
+  sitterOf(id) {
+    if (id === 'main') return this.store.get('specialist', 'main') || { id: 'main', kind: 'main', name: 'Rex Agent' };
+    const agent = this.store.get('specialist', id);
+    if (!agent || (!agent.manager && agent.kind !== 'main')) throw new Error('Only Rex Agent or a manager agent can babysit. Mark the agent as a manager first.');
+    return agent;
+  }
+  record(sitterId) { return this.store.get('babysit', sitterId) || null; }
+  sitters() { return this.store.list('babysit').filter(item => item.on); }
+  agent(id) { return id ? this.store.get('specialist', id) : null; }
+  nameOf(id) { return id === 'main' ? 'Rex Agent' : this.agent(id)?.name || 'an agent'; }
+  projectOf(agent) { return agent?.projectSlug && agent.projectSlug !== 'all projects' ? String(agent.projectSlug).toLowerCase() : ''; }
+  inScope(sitter, agent) { return Boolean(agent) && agent.kind !== 'main' && agent.id !== sitter.id && (sitter.kind === 'main' || (this.projectOf(agent) && this.projectOf(agent) === this.projectOf(sitter))); }
+  covers(record, agent) {
+    if (!record?.on || !agent || agent.id === record.id || agent.kind === 'main') return false;
+    if ((record.agents || []).includes(agent.id) || (agent.shadowOf && (record.agents || []).includes(agent.shadowOf))) return true;
+    return (record.projects || []).includes(this.projectOf(agent));
+  }
+  watcherOf(agentId) { const agent = this.agent(agentId); return agent ? this.sitters().find(record => this.covers(record, agent)) || null : null; }
+  paused(agentId) { const until = this.store.get('babysit-pause', agentId)?.until || 0; return Date.now() < until ? until : 0; }
+
+  working(agent) {
+    const run = agent?.runId ? this.store.get('run', agent.runId) : null;
+    const busy = Boolean(run && (this.desk.live?.has(run.id) || ['queued', 'starting', 'running', 'verifying', 'waiting'].includes(run.state)));
+    const asking = this.store.list('interaction').some(item => item.state === 'pending' && item.runId === agent?.runId);
+    return busy || asking;
+  }
+  candidates(sitterId) {
+    const sitter = this.sitterOf(sitterId), record = this.record(sitterId), others = this.sitters().filter(item => item.id !== sitterId);
+    const agents = this.store.list('specialist').filter(agent => this.inScope(sitter, agent)).map(agent => {
+      const taken = others.find(item => this.covers(item, agent));
+      return { id: agent.id, name: agent.name, project: this.projectOf(agent), clone: Boolean(agent.shadowOf), cloneOf: agent.shadowOf ? this.nameOf(agent.shadowOf) : '', working: this.working(agent), watched: this.covers(record, agent), takenBy: taken ? this.nameOf(taken.id) : '' };
+    }).sort((left, right) => Number(right.working) - Number(left.working) || left.name.localeCompare(right.name));
+    const projects = [...new Set(agents.map(agent => agent.project).filter(Boolean))].sort();
+    return { agents, projects };
+  }
+
+  set(sitterId, { on = true, agents = [], projects = [], runId = '' } = {}) {
+    const sitter = this.sitterOf(sitterId), before = this.record(sitterId) || {};
+    if (!on) { const off = { ...before, id: sitterId, on: false, updatedAt: now() }; this.store.put('babysit', sitterId, off); this.flushTimer(sitterId); return this.view(sitterId); }
+    const pickedAgents = [...new Set(agents.map(String))], pickedProjects = [...new Set(projects.map(item => String(item).toLowerCase()))];
+    if (!pickedAgents.length && !pickedProjects.length) throw new Error('Pick whom to watch: one or more agents, or all on a project.');
+    for (const id of pickedAgents) { const agent = this.agent(id); if (!agent) throw new Error('One of the picked agents no longer exists.'); if (!this.inScope(sitter, agent)) throw new Error(`${agent.name} is not on ${this.projectOf(sitter) || 'your project'}. A manager babysits only agents of its own project; Rex Agent can babysit any.`); }
+    if (sitter.kind !== 'main') for (const slug of pickedProjects) if (slug !== this.projectOf(sitter)) throw new Error(`A manager babysits only its own project (${this.projectOf(sitter) || 'none'}). Rex Agent can babysit ${slug}.`);
+    const next = { ...before, id: sitterId, on: true, agents: pickedAgents, projects: pickedProjects, runId: runId || before.runId || this.sitterRun(sitter), since: before.on ? before.since : now(), updatedAt: now() };
+    for (const other of this.sitters().filter(item => item.id !== sitterId)) {
+      const clash = this.store.list('specialist').find(agent => this.covers(next, agent) && this.covers(other, agent));
+      if (clash) throw new Error(`${this.nameOf(other.id)} already babysits ${clash.name}. Only one babysitter per agent: turn it off there first.`);
+    }
+    this.store.put('babysit', sitterId, next);
+    return this.view(sitterId);
+  }
+  sitterRun(sitter) { return (sitter.kind === 'main' ? this.store.get('specialist', 'main')?.runId : sitter.runId) || ''; }
+  tipSeen(sitterId) { const record = this.record(sitterId) || { id: sitterId, on: false }; this.store.put('babysit', sitterId, { ...record, tipSeen: true }); return { tipSeen: true }; }
+
+  personTyped(runId) {
+    const run = this.store.get('run', runId), agentId = run?.roomAgent || run?.specialistId || '';
+    if (!agentId || !this.watcherOf(agentId)) return false;
+    this.store.put('babysit-pause', agentId, { id: agentId, until: Date.now() + this.pauseMs }); return true;
+  }
+
+  // Questions from a watched agent go to its babysitter first, so the phone does not buzz for each one.
+  holds(interaction) {
+    if (!interaction || interaction.babysit) return false;
+    const run = this.store.get('run', interaction.runId), agentId = run?.roomAgent || run?.specialistId || '';
+    return Boolean(agentId && this.watcherOf(agentId) && !this.paused(agentId));
+  }
+
+  onChange({ kind, id }) {
+    if (kind === 'interaction') {
+      const item = this.store.get('interaction', id);
+      if (!item || item.state !== 'pending' || item.babysit || this.seen.has(`interaction:${id}`)) return;
+      this.seen.add(`interaction:${id}`);
+      const run = this.store.get('run', item.runId), agentId = run?.roomAgent || run?.specialistId || '';
+      const event = item.kind === 'review' ? 'done' : item.kind === 'approval' || SIGN_IN.has(item.method) ? 'approval' : 'question';
+      return this.observe(agentId, { event, ref: `interaction:${id}`, text: item.title || item.message || '', method: item.method || '', taskId: item.taskId || run?.taskId || '' });
+    }
+    if (kind === 'team-task') {
+      const task = this.store.get('team-task', id), mark = task && `team:${id}:${task.state}`;
+      if (!task || this.seen.has(mark)) return; this.seen.add(mark);
+      const event = { 'needs-manager': 'needs-manager', stalled: 'stuck', failed: 'failed', done: 'done' }[task.state];
+      if (event) return this.observe(task.workerId, { event, ref: `team:${id}`, text: event === 'needs-manager' ? task.question : `${task.title}: ${clip(task.answer, 600)}`, taskId: task.deskTaskId || '' });
+    }
+    if (kind === 'run') {
+      const run = this.store.get('run', id), agentId = run?.roomAgent || run?.specialistId || '', mark = run && `run:${id}:${run.state}:${run.updatedAt || ''}`;
+      if (!run || run.state !== 'failed' || this.seen.has(mark)) return; this.seen.add(mark);
+      return this.observe(agentId, { event: 'failed', ref: `run:${id}`, text: run.error || 'The run stopped with an error.', taskId: run.taskId || '' });
+    }
+  }
+  checkIdle(at = Date.now()) {
+    for (const record of this.sitters()) for (const agent of this.store.list('specialist').filter(item => this.covers(record, item))) {
+      const run = agent.runId ? this.store.get('run', agent.runId) : null;
+      if (!run || this.working(agent)) continue;
+      const task = this.store.list('task').find(item => item.source === 'local' && /^in[ _]?progress$/i.test(item.status || '') && (item.assignee === agent.id || item.chatWork?.agentId === agent.id || item.roomWork?.agentId === agent.id));
+      const last = Date.parse(run.updatedAt || run.createdAt || 0) || 0;
+      if (!task || at - last < this.idleMs) continue;
+      this.observe(agent.id, { event: 'idle', ref: `idle:${agent.id}:${task.id}:${Math.floor(last / this.idleMs)}`, text: `No progress for ${Math.round((at - last) / 60000)} minutes on "${task.title}".`, taskId: task.id });
+    }
+  }
+
+  // Events the babysitter's turn ended on without a decision go to the person, so nothing waits silently.
+  checkUndecided(at = Date.now(), limit = DECIDE_MS) {
+    for (const record of this.sitters()) for (const event of record.open || []) {
+      if (this.done(record.id, event) || at - Date.parse(event.at) < limit) continue;
+      if (this.stillWaiting(event)) this.leave(record.id, event, `${this.nameOf(record.id)} made no decision on it in ${Math.round(limit / 60000)} minutes.`);
+      else this.write(record.id, event, { action: 'settled', text: event.text, reason: 'Answered elsewhere before the babysitter decided.' });
+    }
+  }
+  stillWaiting(event) {
+    const [type, id] = String(event.ref).split(':');
+    if (type === 'interaction') return this.store.get('interaction', id)?.state === 'pending';
+    if (type === 'team') return ['needs-manager', 'stalled', 'failed'].includes(this.store.get('team-task', id)?.state);
+    return true;
+  }
+  observe(agentId, item) {
+    if (!WATCH_EVENTS.has(item.event)) return null;
+    const record = this.watcherOf(agentId); if (!record) return null;
+    if (this.paused(agentId)) return null;
+    const agent = this.agent(agentId), event = { id: randomUUID().slice(0, 8), agent: agentId, agentName: agent?.name || 'an agent', project: this.projectOf(agent), clone: Boolean(agent?.shadowOf), at: now(), ...item, text: clip(item.text, 1200) };
+    const problem = this.problemKey(event), tries = this.log(record.id).filter(entry => entry.agent === agentId && entry.problem === problem && ['answered', 'acted'].includes(entry.action) && !entry.wrong).length;
+    if (tries >= TRIES) return this.leave(record.id, event, `Tried ${tries} times on the same problem and it came back. Handing it to you instead of looping.`, { action: 'handed' });
+    const limit = SIGN_IN.has(event.method) ? 'secrets or sign-in' : limitOf(event.text);
+    if (limit && !this.allowingRule(event.project, limit, record.id)) return this.leave(record.id, event, `It is about ${limit}, which stays with you (no saved rule allows it).`, { limit });
+    const queue = this.queues.get(record.id) || []; queue.push({ ...event, problem, ...(limit ? { limit } : {}) }); this.queues.set(record.id, queue);
+    if (!this.timers.has(record.id)) { const timer = setTimeout(() => this.flush(record.id), this.batchMs); timer.unref?.(); this.timers.set(record.id, timer); }
+    return event;
+  }
+  problemKey(event) { return `${event.event}:${keyWords(event.text).slice(0, 8).sort().join('-')}`; }
+  flushTimer(sitterId) { clearTimeout(this.timers.get(sitterId)); this.timers.delete(sitterId); }
+  pending(sitterId) { return this.queues.get(sitterId) || []; }
+
+  flush(sitterId) {
+    this.flushTimer(sitterId);
+    const record = this.record(sitterId), events = this.pending(sitterId).filter(event => !this.done(sitterId, event) && this.stillWaiting(event)); this.queues.set(sitterId, []);
+    if (!record?.on || !events.length) return null;
+    this.store.put('babysit', sitterId, { ...record, open: [...(record.open || []).filter(item => Date.now() - Date.parse(item.at) < 86400000), ...events].slice(-60) });
+    const prompt = this.prompt(sitterId, events), runId = record.runId;
+    const run = runId && this.store.get('run', runId);
+    if (!run) { for (const event of events) this.leave(sitterId, event, 'The babysitter chat could not start, so this waits for you.'); return null; }
+    if (this.desk.live?.has(runId) || ['queued', 'starting', 'running', 'verifying'].includes(run.state)) { this.store.put('run', runId, { ...run, queued: [...(run.queued || []), prompt] }); return prompt; }
+    void Promise.resolve(this.desk.resume(runId, { prompt, silent: true })).catch(error => { for (const event of events) this.leave(sitterId, event, `The babysitter chat could not start (${clip(error.message, 160)}), so this waits for you.`); });
+    return prompt;
+  }
+  done(sitterId, event) { return this.log(sitterId).some(entry => entry.ref === event.ref && entry.event === event.event); }
+
+  knowledge(sitterId, project) {
+    const memory = this.desk.memory, sitter = this.sitterOf(sitterId), lessons = (sitter.lessons || []).map(item => item.text);
+    return {
+      rules: project ? memory.workflowText(project) : '',
+      lessons: lessons.length ? `Your lessons from the person:\n${lessons.map(text => `- ${text}`).join('\n')}` : '',
+      person: clip(memory.person?.() || '', 2500),
+      brain: memory.secondBrainPointer?.() || '',
+    };
+  }
+  sources(sitterId, project, agentId) {
+    const known = this.knowledge(sitterId, project), agent = this.agent(agentId);
+    const past = this.log(sitterId).filter(entry => entry.action === 'answered' && entry.source?.kind === 'person').map(entry => `${entry.case || entry.question || ''} ${entry.text}`);
+    return [known.rules, known.lessons, known.person, ...(agent?.lessons || []).map(item => item.text), agent?.rules || '', ...past].join('\n').toLowerCase();
+  }
+  allowingRule(project, limit, sitterId) {
+    const pattern = LIMITS.find(([name]) => name === limit)?.[1]; if (!pattern) return '';
+    const lines = this.knowledge(sitterId, project).rules.split('\n').filter(line => line.startsWith('- '));
+    return lines.find(line => pattern.test(line) && /\b(babysit|may|can|allowed|go ahead|without asking)\b/i.test(line) && !/\b(never|not|only (rex|the person))\b/i.test(line)) || '';
+  }
+  similarPast(sitterId, event) {
+    return this.log(sitterId).filter(entry => entry.action === 'answered' && entry.event === event.event && (!entry.project || entry.project === event.project) && similar(`${entry.case || ''} ${entry.question || ''}`, event.text) >= 0.5).slice(-3);
+  }
+
+  prompt(sitterId, events) {
+    const projects = [...new Set(events.map(event => event.project))], sections = [];
+    for (const project of projects) { const known = this.knowledge(sitterId, project); if (known.rules) sections.push(known.rules); }
+    const known = this.knowledge(sitterId, '');
+    const lines = events.map(event => {
+      const past = this.similarPast(sitterId, event).map(entry => `   Past answer to a similar case (${entry.at.slice(0, 10)}): "${clip(entry.question || entry.case, 160)}" -> "${clip(entry.text, 200)}"`);
+      return [`- [${event.id}] ${event.agentName}${event.clone ? ' (clone)' : ''}${event.project ? ` on ${event.project}` : ''}: ${event.event}${event.limit ? ` (touches ${event.limit}; a saved rule allows it)` : ''}. ${event.text}`, ...past].join('\n');
+    });
+    return [
+      'Babysit: you are babysitting agents for the person. This is not a message from the person. Handle each event below the way the person would.',
+      '', 'Events:', ...lines, '',
+      'For every event, record exactly one decision with desk_run, use "desk_babysit", input { action: "decide", event: "<id>", decision, ... }:',
+      '- decision "answer": you are sure. Give answer (the reply the agent gets) and source (the exact words of the rule, lesson, note or past answer you used). Rex Desk passes it on.',
+      '- decision "act": you already acted with your own tools (desk_team_answer, desk_clone_say, desk_step, a verdict). Give did and source.',
+      '- decision "ask": nothing known covers it. Give question (one short question for the person), guess (your best answer, shown as the default) and case (the kind of case in a few words). Their answer is saved as a project rule.',
+      '- decision "leave": it needs the person (a product choice, money, a push, a sign-in, or you are unsure how to ask). Give why.',
+      '- decision "proof": for "done" events. Check the proof first (passing tests, screenshots, or the live version shared on the task). Give proof (what you checked). Without passing proof, send the agent back for proof instead (desk_clone_say or desk_team_answer) and decide "act".',
+      'Never answer from a guess: an answer without a source you can quote is refused. Pushes, releases, money, deleting data, secrets, sign-ins and product choices stay with the person unless a saved rule clearly allows them.',
+      'End your turn after the decisions. Do not message the person about events you handled.',
+      '', ...sections, known.lessons, known.person ? `About the person:\n${known.person}` : '', known.brain,
+    ].filter(part => part !== undefined).join('\n');
+  }
+
+  openEvent(sitterId, eventId) {
+    const record = this.record(sitterId), event = (record?.open || []).find(item => item.id === eventId);
+    if (!event) throw new Error(`No open babysit event ${eventId}. Read the event ids from the message that woke you.`);
+    if (this.done(sitterId, event)) throw new Error(`Event ${eventId} already has a decision.`);
+    return event;
+  }
+
+  async decide(sitterId, input = {}) {
+    const event = this.openEvent(sitterId, String(input.event || '')), decision = String(input.decision || '');
+    const source = clip(input.source, 300);
+    const cited = () => {
+      if (source.length < 12) throw new Error('Quote the rule, lesson, note or past answer you used (at least a few words) in source. If nothing covers it, decide "ask".');
+      const known = this.sources(sitterId, event.project, event.agent), probe = source.toLowerCase().replace(/^[-\s]+/, '').replace(/\s+\(\d{4}-\d{2}-\d{2}[^)]*\)$/, '');
+      if (!known.includes(probe.slice(0, 80))) throw new Error('That source is not in the saved rules, lessons, person notes or past answers. Quote it word for word, or decide "ask".');
+      return probe;
+    };
+    const guardLimit = (text, words) => {
+      const limit = event.limit || limitOf(text); if (!limit) return;
+      const pattern = LIMITS.find(([name]) => name === limit)[1];
+      if (!pattern.test(words)) throw new Error(`This touches ${limit}, which stays with the person unless the rule you cite allows it. Decide "leave".`);
+    };
+    if (decision === 'answer') {
+      if (event.event === 'done') throw new Error('A finished result is checked with decision "proof"; the OK itself stays with the person.');
+      const answer = String(input.answer || '').trim(); if (!answer) throw new Error('Say the answer.');
+      const words = cited(); guardLimit(`${event.text} ${answer}`, words);
+      await this.deliver(event, answer, sitterId);
+      return this.write(sitterId, event, { action: 'answered', text: clip(answer, 600), reason: `Rule: ${clip(source, 200)}`, source: { kind: 'rule', words: source }, question: event.text });
+    }
+    if (decision === 'act') {
+      const did = clip(input.did, 600); if (!did) throw new Error('Say what you did.');
+      const words = cited(); guardLimit(`${event.text} ${did}`, words);
+      return this.write(sitterId, event, { action: 'acted', text: did, reason: `Rule: ${clip(source, 200)}`, source: { kind: 'rule', words: source } });
+    }
+    if (decision === 'ask') return this.ask(sitterId, event, input);
+    if (decision === 'leave') return this.leave(sitterId, event, clip(input.why, 400) || 'Needs the person.');
+    if (decision === 'proof') return this.proof(sitterId, event, clip(input.proof, 400));
+    throw new Error('decision is answer, act, ask, leave or proof.');
+  }
+
+  async deliver(event, answer, sitterId) {
+    const by = `${this.nameOf(sitterId)}, babysitting for the person`;
+    const [type, id] = event.ref.split(':');
+    if (type === 'interaction') {
+      const item = this.store.get('interaction', id);
+      if (!item || item.state !== 'pending') throw new Error('That question is no longer waiting.');
+      const field = Object.keys(item.request?.requestedSchema?.properties || { answer: 1 })[0] || 'answer';
+      const yes = item.kind !== 'question' ? !/^\s*(no|decline|reject|don'?t)\b/i.test(answer) : true;
+      return this.desk.answer(id, { action: yes ? 'accept' : 'decline', content: { [field]: answer, by } }, { by });
+    }
+    if (type === 'team') {
+      const task = this.store.get('team-task', id);
+      if (!task || task.state !== 'needs-manager') throw new Error('That team task is no longer waiting for an answer.');
+      return this.desk.team.carryOn({ ...task, managerName: by }, answer);
+    }
+    const agent = this.agent(event.agent), run = agent?.runId && this.store.get('run', agent.runId);
+    if (!run) throw new Error(`${event.agentName} has no chat to send it to.`);
+    return this.desk.say(run.id, `Message from ${by}: ${answer}`);
+  }
+
+  ask(sitterId, event, input) {
+    const question = clip(input.question, 300), guess = clip(input.guess, 300), kase = clip(input.case || input.question, 160);
+    if (!question || !guess) throw new Error('Give question and guess (your best answer, shown as the default).');
+    const record = this.record(sitterId), run = record?.runId && this.store.get('run', record.runId);
+    if (!run) throw new Error('The babysitter chat is gone; turn Babysit off and on again in its chat.');
+    const title = `${event.agentName}${event.project ? ` (${event.project})` : ''} asks: ${question}`;
+    const asked = this.desk.beginAsk(run.id, { kind: 'question', title, request: { requestedSchema: { type: 'object', properties: { answer: { type: 'string', title: 'Your answer', default: guess } }, required: ['answer'] } }, babysit: { sitter: sitterId, event: event.id, case: kase, guess } }, { parked: true });
+    return this.write(sitterId, event, { action: 'asked', text: question, reason: `Not covered by a saved rule. Best guess: ${guess}`, case: kase, ask: asked.id, question: event.text });
+  }
+
+  // The person's answer to a babysit question: saved as a project rule (or a lesson), then passed on.
+  async answered(interaction, answer) {
+    const meta = interaction.babysit; if (!meta || answer.action !== 'accept') return null;
+    const record = this.record(meta.sitter), event = (record?.open || []).find(item => item.id === meta.event);
+    const text = clip(answer.content?.answer ?? answer.content?.[Object.keys(answer.content || {})[0]] ?? meta.guess, 300) || meta.guess;
+    if (!event) return null;
+    const rule = clip(`When ${meta.case.replace(/[.?!]+$/, '')}: ${text}`, 300);
+    let saved = '';
+    if (event.project) { try { this.desk.memory.learnWorkflow(event.project, rule, { by: `${this.nameOf(meta.sitter)} (Babysit, from the person)` }); saved = 'project rule'; } catch {} }
+    if (!saved) { try { this.desk.specialists.learn(meta.sitter, rule, 'person'); saved = 'lesson'; } catch {} }
+    try { await this.deliver(event, text, meta.sitter); } catch (error) { return this.write(meta.sitter, event, { action: 'left', text, reason: `Your answer was saved as a ${saved || 'note'}, but it could not be passed on: ${error.message}`, source: { kind: 'person', words: rule } }); }
+    return this.write(meta.sitter, event, { action: 'answered', text, reason: `Your answer, saved as a ${saved || 'note'}: ${rule}`, source: { kind: 'person', words: rule }, case: meta.case, question: event.text, replaces: true });
+  }
+
+  proof(sitterId, event, checked) {
+    const passed = this.store.list('artifact').filter(item => item.result === 'passed' && ((event.taskId && item.taskId === event.taskId) || item.runId === this.agent(event.agent)?.runId)).sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt)));
+    const failedAfter = passed.length && this.store.list('artifact').some(item => item.result === 'failed' && item.taskId && item.taskId === event.taskId && item.createdAt > passed.at(-1).createdAt);
+    if (!passed.length || failedAfter) throw new Error(`${event.agentName} has no passing proof on this task${failedAfter ? ' (the newest check failed)' : ''}. Send it back for proof (tests, screenshots, or the live version shared with desk_share_evidence) and decide "act".`);
+    if (!checked) throw new Error('Say what proof you checked.');
+    const entry = this.write(sitterId, event, { action: 'proof', text: checked, reason: `Proof: ${passed.slice(-3).map(item => item.title).join(', ')}`, evidence: passed.slice(-3).map(item => item.id), left: true });
+    this.desk.notifier?.notify({ kind: 'result', title: `Result ready to check · ${event.agentName}`, body: clip(`${event.text} Proof: ${checked}`, 300), target: this.target(sitterId), source: `babysit:${entry.id}` });
+    return entry;
+  }
+
+  leave(sitterId, event, why, { action = 'left', limit = '' } = {}) {
+    const entry = this.write(sitterId, event, { action, text: event.text, reason: why, left: true, ...(limit ? { limit } : {}) });
+    const [type, id] = String(event.ref).split(':');
+    const target = type === 'interaction' ? { type: 'inbox', id } : this.target(sitterId);
+    this.desk.notifier?.notify({ kind: 'ask', title: `Left for you · ${event.agentName}`, body: clip(`${event.text} (${why})`, 300), target, source: `babysit:${entry.id}` });
+    return entry;
+  }
+  target(sitterId) { const runId = this.record(sitterId)?.runId; return sitterId === 'main' ? { type: 'main', id: '' } : { type: 'run', id: runId || '' }; }
+
+  write(sitterId, event, fields) {
+    const entry = { id: randomUUID(), sitter: sitterId, agent: event.agent, agentName: event.agentName, project: event.project, event: event.event, ref: event.ref, problem: event.problem || this.problemKey(event), at: now(), ...fields };
+    if (fields.replaces) { delete entry.replaces; for (const old of this.log(sitterId).filter(item => item.ref === event.ref && item.action === 'asked')) this.store.put('babysit-log', old.id, { ...old, settled: entry.id }); }
+    this.store.put('babysit-log', entry.id, entry);
+    const all = this.log(sitterId); for (const old of all.slice(0, Math.max(0, all.length - LOG_KEEP))) this.store.delete('babysit-log', old.id);
+    return entry;
+  }
+  log(sitterId) { return this.store.list('babysit-log').filter(item => item.sitter === sitterId).sort((left, right) => String(left.at).localeCompare(String(right.at))); }
+
+  wrong(sitterId, entryId, what) {
+    const entry = this.store.get('babysit-log', entryId), right = clip(what, 260);
+    if (!entry || entry.sitter !== sitterId) throw new Error('That decision is not in this babysitter\'s log.');
+    if (!right) throw new Error('Say in one line what it should have done.');
+    const lesson = clip(`Babysit: when ${entry.agentName} hits "${clip(entry.question || entry.text, 80)}", ${right}`, 300);
+    let saved = '';
+    if (entry.project) { try { this.desk.memory.learnWorkflow(entry.project, lesson, { by: 'the person (That was wrong)' }); saved = 'project rule'; } catch {} }
+    try { this.desk.specialists.learn(sitterId, lesson, 'person'); saved = saved ? `${saved} and lesson` : 'lesson'; } catch (error) { if (!saved) throw error; }
+    this.store.put('babysit-log', entryId, { ...entry, wrong: { what: right, at: now(), saved } });
+    return { saved, lesson };
+  }
+
+  view(sitterId) {
+    const record = this.record(sitterId) || { id: sitterId, on: false };
+    const watched = record.on ? this.store.list('specialist').filter(agent => this.covers(record, agent)).map(agent => {
+      const run = agent.runId ? this.store.get('run', agent.runId) : null, until = this.paused(agent.id);
+      const asking = this.store.list('interaction').some(item => item.state === 'pending' && item.runId === agent.runId);
+      return { id: agent.id, runId: agent.runId || '', name: agent.name, project: this.projectOf(agent), clone: Boolean(agent.shadowOf), working: this.working(agent), asking, state: run?.state || 'idle', doing: run && !['finished', 'failed', 'stopped'].includes(run.state) ? clip(run.activity?.verb || run.phase || '', 80) : '', pausedUntil: until ? new Date(until).toISOString() : '' };
+    }) : [];
+    const log = this.log(sitterId);
+    const asks = new Map(this.store.list('interaction').filter(item => item.babysit?.sitter === sitterId).map(item => [item.id, item]));
+    const left = log.filter(entry => entry.left && !entry.cleared && !(entry.ref.startsWith('interaction:') && this.store.get('interaction', entry.ref.slice(12))?.state !== 'pending' && entry.action !== 'proof'))
+      .concat(log.filter(entry => entry.action === 'asked' && !entry.settled && asks.get(entry.ask)?.state === 'pending'));
+    return { sitter: sitterId, on: Boolean(record.on), tipSeen: Boolean(record.tipSeen), agents: record.agents || [], projects: record.projects || [], since: record.since || '', watched,
+      left: left.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30).map(entry => ({ id: entry.id, kind: entry.action === 'proof' ? 'result' : 'question', agent: entry.agentName, text: entry.text, reason: entry.reason, at: entry.at, open: this.openOf(entry) })),
+      log: log.slice(-60).reverse().map(entry => ({ id: entry.id, at: entry.at, agent: entry.agentName, event: entry.event, action: entry.action, text: entry.text, reason: entry.reason, wrong: entry.wrong || null })) };
+  }
+  openOf(entry) {
+    const ref = entry.action === 'asked' ? `interaction:${entry.ask}` : entry.ref, [type, id] = String(ref).split(':');
+    if (type === 'interaction') return { type: 'inbox', id };
+    const runId = this.agent(entry.agent)?.runId; return runId ? { type: 'run', id: runId } : { type: 'inbox', id: '' };
+  }
+  clear(sitterId, entryId) { const entry = this.store.get('babysit-log', entryId); if (!entry || entry.sitter !== sitterId) throw new Error('That item is not in this babysitter\'s list.'); this.store.put('babysit-log', entryId, { ...entry, cleared: now() }); return { cleared: true }; }
+}

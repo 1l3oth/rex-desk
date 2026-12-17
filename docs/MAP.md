@@ -113,6 +113,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/waits.js`: waits on CI, processes, and files; background jobs
 - `src/schedules.js`: scheduled messages
 - `src/shadow-clone.js`: clones: one copy of an agent per task
+- `src/babysit.js`: Babysit for me: a manager or Rex Agent watches picked agents, answers from saved rules, asks real gaps once, keeps hard limits with the person, checks proof
 - `src/handoff.js`: text to paste into another AI
 - `src/handover.js`: moves an agent to another computer
 - `src/work-notes.js`: live notes per task

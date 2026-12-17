@@ -9,7 +9,7 @@ const KEEP = 300;
 const header = text => /^[ -~]*$/.test(text) ? text : `=?UTF-8?B?${Buffer.from(text, 'utf8').toString('base64')}?=`;
 export const TONES = ['chime', 'soft', 'pop', 'bell'];
 // Only these reach the phone: routine replies and room messages stay in the app, so a push always means something.
-export const PHONE_KINDS = new Set(['ask', 'mention', 'failed', 'important']);
+export const PHONE_KINDS = new Set(['ask', 'mention', 'failed', 'important', 'result']);
 const DEFAULTS = { windows: true, inapp: true, sound: true, volume: 0.6, tone: 'chime', preview: true, roomGap: 60, dndUntil: 0, push: { on: false, server: 'https://ntfy.sh', topic: '', always: false, replies: false },
   kinds: { ask: true, reply: true, room: 'all', failed: true }, report: { desktop: true, phone: false, telegram: false }, quiet: { on: false, from: '22:00', to: '08:00' } };
 
@@ -104,6 +104,7 @@ export class Notifier {
       const item = this.store.get('interaction', id);
       if (!item || item.state !== 'pending' || this.seen.has(id)) return;
       this.seen.add(id);
+      if (this.held?.(item)) return;
       const about = this.reports?.taskTitle(item.runId);
       this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(item.kind) ? 'Needs your OK' : 'Needs your answer'} · ${this.runTitle(this.store.get('run', item.runId))}`, body: about ? `${about}: ${item.title}` : item.title, target: { type: 'inbox', id: item.id }, source: `ask:${item.id}` });
     } else if (kind === 'chatcopy') {
@@ -123,6 +124,7 @@ export class Notifier {
       if (run.reportTurn) return;
       if (run.teamTurn) return;
       if (run.roomAgent) return;
+      if (run.state === 'failed' && this.held?.({ runId: run.id })) return;
       if (run.state === 'failed') return this.notify({ kind: 'failed', title: `${this.runTitle(run)} stopped`, body: run.error || 'The run failed.', target: this.targetOfRun(run), source: `run:${run.id}:failed:${run.updatedAt || ''}` });
       const last = this.store.events(id, { visible: true, limit: 20 }).filter(event => ['agent-text', 'message'].includes(event.kind)).at(-1);
       this.notify({ kind: 'reply', title: `${this.runTitle(run)} replied`, body: last?.text || last?.message || 'It finished its turn.', target: this.targetOfRun(run), source: `run:${run.id}:${last?.id || run.updatedAt || ''}` });

@@ -2,6 +2,7 @@ import { feedbackText, declineNote } from './feedback.js';
 import { aiProvider, AI_PROVIDERS, CodexRunner, codexModels, codexEffort, providerTitle } from './codex.js';
 import { safeRemoveWorktree, prepareForInstall } from './link-guard.js';
 import { ShadowClones, brainOf } from './shadow-clone.js';
+import { Babysit } from './babysit.js';
 import { openrouterModels } from './openrouter.js';
 import { AntigravityRunner, antigravityModels } from './antigravity.js';
 import { LocalAi, isLocalModel, parseLocalModel } from './local-ai.js';
@@ -277,7 +278,7 @@ export class Desk {
     this.reports = new Reports(this); this.notifier.reports = this.reports;
     this.schedules = new Schedules(store, this);
     this.notes = new AgentNotes(this);
-    this.shadow = new ShadowClones(this);
+    this.shadow = new ShadowClones(this); this.babysit = new Babysit(this); this.notifier.held = item => this.babysit.holds(item);
     this.orbitReporter = new OrbitReporter({ account: () => this.orbitAccount(), feedback: () => this.feedbackSender?.() || null });
     this.orbitTriage = new OrbitTriage({ store, account: () => this.orbitAccount(), apiKey: () => this.openRouterKey(), fetcher: this.typesafeFetcher });
     this.handover = new Handover(this);
@@ -1373,19 +1374,20 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     this.answer(interactionId, { action: 'accept', content: { keys: filledKeys(content), bytes: written.bytes } });
     return { saved: true };
   }
-  answer(interactionId, answer, { quiet = false } = {}) {
+  answer(interactionId, answer, { quiet = false, by = '' } = {}) {
     const interaction = this.store.get('interaction', interactionId);
     if (!interaction || interaction.state !== 'pending') throw new Error('This question is no longer waiting for an answer.');
     const waiter = this.waiters.get(interactionId);
     if (!waiter && !interaction.parked) throw new Error('Agent disconnected. Resume the run to ask again.');
     validateAnswer(interaction, answer);
-    this.store.put('interaction', interactionId, { ...interaction, state: 'answered', answer, answeredAt: now() });
+    this.store.put('interaction', interactionId, { ...interaction, state: 'answered', answer, answeredAt: now(), ...(by ? { answeredBy: by } : {}) });
+    if (interaction.babysit) { void this.babysit?.answered(interaction, answer).catch(error => this.store.event(interaction.runId, 'error', { message: `Babysit: ${error.message}` }, true)); return { answered: true, delivered: false }; }
     // A risky A2A message held for the person (L759): the answer goes to the A2A task, never to the agent, which never saw the message.
     if (interaction.a2aTask) { void answerHeldA2a(this, interaction, answer).catch(error => this.store.event(interaction.runId, 'error', { message: `A2A: ${error.message}` }, true)); return { answered: true, delivered: false }; }
     const change = String(answer.content?.change || '').trim();
     if (interaction.cloneOk && answer.action === 'accept') void this.shadow.approved(interaction).catch(error => this.store.event(interaction.runId, 'error', { message: `Shadow Clone: ${error.message}` }, true));
     if (answer.action === 'accept' && !change && interaction.kind !== 'question' && !interaction.cloneOk && this.reviewsAllOk(interaction)) this.applyStepSignal(interaction.runId, 'answered', { who: 'the person', taskId: interaction.kind === 'review' ? interaction.taskId || '' : '' });
-    if (!waiter) { if (!quiet) this.deliverAnswer(interaction, answer); return { answered: true, delivered: !quiet }; }
+    if (!waiter) { if (!quiet) this.deliverAnswer(interaction, answer, by); return { answered: true, delivered: !quiet }; }
     this.waiters.delete(interactionId); waiter.resolve(answer);
     // Runners whose answer has no room for words (Codex and Antigravity approvals) get the person's feedback as their next message.
     if (feedbackText(answer) && ['codex-permission', 'antigravity-permission'].includes(interaction.method)) { const run = this.store.get('run', interaction.runId); if (run) this.store.put('run', run.id, { ...run, queued: [...(run.queued || []), `About "${String(interaction.title || '').slice(0, 200)}": ${answer.action === 'accept' ? `They approved it and wrote:
@@ -1419,10 +1421,10 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     }
     return { answered: [...runs.values()].flat().length, ...(failed ? { failed } : {}) };
   }
-  deliverAnswer(interaction, answer) {
+  deliverAnswer(interaction, answer, by = '') {
     const run = this.store.get('run', interaction.runId); if (!run || run.external) return;
     const change = String(answer.content?.change || '').trim(), asked = String(interaction.title || '').slice(0, 300);
-    const said = interaction.kind !== 'review' ? `The person answered your earlier question "${asked}": ${answerText(answer)}`
+    const said = interaction.kind !== 'review' ? `${by || 'The person'} answered your earlier question "${asked}": ${answerText(answer)}`
       : answer.action === 'accept' && !change ? `The person checked "${asked}"${pieceLink(interaction)} and said OK to that one.` : `The person checked "${asked}"${pieceLink(interaction)} and wants changes to that one: ${change || answerText(answer)}`;
     const prompt = `${said}\nCarry on with the step that was waiting for it.`;
     if (this.live.has(run.id) || this.closed) { this.store.put('run', run.id, { ...run, queued: [...(run.queued || []), prompt] }); return; }
@@ -2755,5 +2757,5 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     try { mkdirSync(folder, { recursive: true }); } catch (error) { throw new Error(`Rex Desk could not make the agent's work folder ${folder} (${error.code || error.message}). Check that the drive is there and has space, or pick another Work folder in Settings, Projects.`); }
     return { TMP: folder, TEMP: folder, TMPDIR: folder };
   }
-  async shutdown() { this.closed = true; this.reports.stop(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
+  async shutdown() { this.closed = true; this.reports.stop(); this.babysit?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
 }

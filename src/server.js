@@ -1329,6 +1329,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
           if (action === 'stop') { const stopped = await desk.stop(runId); const agentId = store.get('run', runId)?.specialistId; if (agentId && !desk.shadow.isClone(agentId) && desk.shadow.clonesOf(agentId).length) await desk.shadow.stopAll({ agentId, by: 'you' }); return json(response, 200, stopped); }
           // /clone typed by the person in an agent's chat is their own command: it runs here, never as text for the agent.
           const typed = String(action === 'say' ? input.text || '' : action === 'resume' ? input.prompt || '' : '').trim();
+          if (typed && ['say', 'resume'].includes(action)) desk.babysit?.personTyped(runId);
           if (/^\/clone(\s|$)/i.test(typed)) { store.event(runId, 'human-message', { text: typed, via: 'rex' }, true); let said; try { said = (await desk.shadow.command(runId, typed)).said; } catch (error) { said = error.message; } store.event(runId, 'message', { message: said }, true); return json(response, 200, { command: true, said }); }
           if (action === 'app') return json(response, 200, await desk.continueInApp(runId, input.on !== false));
           if (action === 'voice') {
@@ -1510,6 +1511,14 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/workflow' && request.method === 'GET') return json(response, 200, { text: desk.memory.workflow(url.searchParams.get('project') || '') });
       // Only the person's dashboard reaches this; no agent tool does.
       if (url.pathname === '/api/shadow/clone' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.shadow.startMany(String(input.agent || ''), [].concat(input.tasks || []).map(String).slice(0, 10), { by: 'you' })); }
+      if (url.pathname === '/api/babysit' && request.method === 'GET') { const sitter = String(url.searchParams.get('sitter') || ''); return json(response, 200, url.searchParams.has('candidates') ? desk.babysit.candidates(sitter) : desk.babysit.view(sitter)); }
+      if (url.pathname === '/api/babysit' && request.method === 'POST') {
+        const input = await body(request), sitter = String(input.sitter || ''), sitting = desk.babysit;
+        if (input.action === 'tip') return json(response, 200, sitting.tipSeen(sitter));
+        if (input.action === 'wrong') return json(response, 200, sitting.wrong(sitter, String(input.entry || ''), input.what));
+        if (input.action === 'clear') return json(response, 200, sitting.clear(sitter, String(input.entry || '')));
+        return json(response, 200, sitting.set(sitter, { on: input.on !== false, agents: Array.isArray(input.agents) ? input.agents : [], projects: Array.isArray(input.projects) ? input.projects : [], runId: String(input.runId || '') }));
+      }
       if (url.pathname === '/api/shadow/view' && request.method === 'GET') return json(response, 200, await desk.shadow.view(String(url.searchParams.get('agent') || '')));
       if (url.pathname === '/api/shadow/kill' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.shadow.kill(String(input.clone || ''), { by: 'you' })); }
       if (url.pathname === '/api/shadow/stop-all' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.shadow.stopAll({ agentId: String(input.agent || ''), by: 'you' })); }
