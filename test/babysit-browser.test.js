@@ -76,9 +76,24 @@ test('iPhone: a manager turns on Babysit for a whole project, sees its decisions
     await page.getByText('Marked wrong: ask me first on release weeks').waitFor({ timeout: 15000 });
     assert.ok(store.get('specialist', boss.id).lessons.some(item => /ask me first on release weeks/.test(item.text)), 'saved as a lesson on the manager');
 
+    await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
+    await page.locator('[data-feature="babysit-dashboard"] .bd-row').first().waitFor({ timeout: 20000 });
+    assert.equal(await page.locator('.bd-row').count(), 2, 'the dashboard lists both watched agents');
+    assert.ok(await page.getByText('Rule: Agents commit on the dev branch, never on their own branches').first().isVisible(), 'the decision with its reason');
+    desk.babysit.post(boss.id, { agent: checkout.id, kind: 'blocker', line: 'Coupon tests fail on the phone, retrying once.' });
+    await page.locator('.bd-block').getByText('Coupon tests fail on the phone, retrying once.').waitFor({ timeout: 15000 });
+    assert.match(await page.locator('.bd-row.stuck').innerText(), /Checkout Agent/, 'it updates live, with no reload, and shows the row as stuck');
+    const board = await page.evaluate(() => { const box = document.querySelector('[data-feature="babysit-dashboard"]').getBoundingClientRect(); return { right: box.right, width: innerWidth, wide: [...document.querySelectorAll('[data-feature="babysit-dashboard"] *')].filter(node => node.getBoundingClientRect().right > box.right + 1).length }; });
+    assert.ok(board.right <= board.width && board.wide === 0, `the dashboard fits the phone: ${JSON.stringify(board)}`);
+    if (process.env.SHOTS_DIR) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, 'babysit-dashboard-iphone.png'), fullPage: true });
+    await page.goBack();
+    await page.locator('[data-feature="babysit"]').waitFor({ timeout: 15000 });
+
     await page.getByRole('button', { name: 'Turn off' }).click();
     await page.locator('[data-feature="babysit"]').waitFor({ state: 'detached', timeout: 15000 });
     assert.equal(store.get('babysit', boss.id).on, false);
+    await page.goto(`http://127.0.0.1:${way.port}/#/babysit`);
+    await page.getByText('Nothing being babysat.').waitFor({ timeout: 20000 });
     assert.deepEqual(errors, []);
     await context.close();
   } finally {

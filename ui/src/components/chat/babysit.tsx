@@ -19,7 +19,7 @@ type Candidates = { agents: Candidate[]; projects: string[] };
 
 const say = (text: string, bad = false) => useUi.getState().say(text, bad);
 const key = (sitter: string) => ['babysit', sitter];
-const reload = (sitter: string) => queryClient.invalidateQueries({ queryKey: key(sitter) });
+const reload = (sitter: string) => Promise.all([queryClient.invalidateQueries({ queryKey: key(sitter) }), queryClient.invalidateQueries({ queryKey: ['babysit-dashboard'] })]);
 const clock = (at: string) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const ACTION: Record<string, () => string> = { answered: () => t('Answered'), acted: () => t('Acted'), asked: () => t('Asked you'), left: () => t('Left for you'), handed: () => t('Handed to you'), proof: () => t('Proof checked') };
 
@@ -75,7 +75,7 @@ function Picker({ sitter, runId, tip, close }: { sitter: string; runId: string; 
 }
 export const openBabysit = (sitter: string, runId: string, tip: boolean) => showOverlay(close => <Picker sitter={sitter} runId={runId} tip={tip} close={close} />);
 
-function Wrong({ sitter, entry }: { sitter: string; entry: Entry }) {
+export function Wrong({ sitter, entry }: { sitter: string; entry: Entry }) {
   const [open, setOpen] = useState(false), [text, setText] = useState(''), [busy, setBusy] = useState(false);
   if (entry.wrong) return <small className="bs-wrong-done">{t`Marked wrong: ${entry.wrong.what}`}</small>;
   if (!open) return <span className="sc-acts"><button type="button" className="btn small" onClick={() => setOpen(true)}>{t('That was wrong')}</button></span>;
@@ -102,7 +102,7 @@ export function BabysitPanel({ sitter, runId }: { sitter: string; runId: string 
     <section data-feature="babysit" className="sc-panel bs-panel" aria-label={t('Babysit for me')}>
       <div className="sc-panel-h">
         <button type="button" className="bs-fold" aria-expanded={!folded} onClick={() => setFolded(!folded)}><b>{lead}</b></button>
-        <span className="sc-acts"><button type="button" className="btn small" onClick={() => openBabysit(sitter, runId, false)}>{t('Change')}</button><button type="button" className="btn small" onClick={() => void turnOff(sitter).catch(error => say((error as Error).message, true))}>{t('Turn off')}</button></span>
+        <span className="sc-acts"><button type="button" className="btn small" onClick={() => nav.open?.('babysit', '')}>{t('Dashboard')}</button><button type="button" className="btn small" onClick={() => openBabysit(sitter, runId, false)}>{t('Change')}</button><button type="button" className="btn small" onClick={() => void turnOff(sitter).catch(error => say((error as Error).message, true))}>{t('Turn off')}</button></span>
       </div>
       {folded ? null : <div className="bs-body">
         {learning.length ? <><h3 className="bs-h">{t('Learning first')}</h3><ul>{learning.map(item => (

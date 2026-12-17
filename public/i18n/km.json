@@ -3316,5 +3316,22 @@
  "Learning first": "កំពុងរៀនជាមុន",
  "Nothing is saved yet about how you want this handled. Answer {0} questions; until then its agents ask you as before.": "មិនទាន់មានអ្វីរក្សាទុកអំពីរបៀបដែលអ្នកចង់ឱ្យដោះស្រាយរឿងនេះទេ។ សូមឆ្លើយសំណួរ {0}។ រហូតដល់ពេលនោះ ភ្នាក់ងាររបស់វាសួរអ្នកដូចមុន។",
  "Reading the playbook and writing its questions.": "កំពុងអានសៀវភៅការងារ ហើយសរសេរសំណួររបស់វា។",
- "Pick whom to watch. Their questions come here instead of to you: it answers from your saved rules and lessons, asks you only real gaps, and shows you live status and finished, proven results.": "ជ្រើសអ្នកដែលត្រូវមើល។ សំណួររបស់ពួកគេមកទីនេះជំនួសឱ្យមកអ្នក៖ វាឆ្លើយពីច្បាប់ និងមេរៀនដែលបានរក្សាទុក សួរអ្នកតែចំណុចខ្វះពិតៗ ហើយបង្ហាញស្ថានភាពផ្ទាល់ និងលទ្ធផលដែលបានបញ្ចប់ និងមានភស្តុតាង។"
+ "Pick whom to watch. Their questions come here instead of to you: it answers from your saved rules and lessons, asks you only real gaps, and shows you live status and finished, proven results.": "ជ្រើសអ្នកដែលត្រូវមើល។ សំណួររបស់ពួកគេមកទីនេះជំនួសឱ្យមកអ្នក៖ វាឆ្លើយពីច្បាប់ និងមេរៀនដែលបានរក្សាទុក សួរអ្នកតែចំណុចខ្វះពិតៗ ហើយបង្ហាញស្ថានភាពផ្ទាល់ និងលទ្ធផលដែលបានបញ្ចប់ និងមានភស្តុតាង។",
+ "Waiting": "កំពុងរង់ចាំ",
+ "Stuck": "ជាប់គាំង",
+ "No playbook step": "គ្មានជំហានសៀវភៅការងារ",
+ "The dashboard did not load": "ផ្ទាំងគ្រប់គ្រងមិនបានផ្ទុកទេ",
+ "Nothing being babysat.": "មិនមានអ្វីកំពុងមើលថែទេ។",
+ "Turn on Babysit in a manager's chat. Its \"...\" menu has Babysit for me.": "បើកការមើលថែក្នុងការជជែករបស់អ្នកគ្រប់គ្រង។ ម៉ឺនុយ \"...\" របស់វាមាន មើលថែជំនួសខ្ញុំ។",
+ "This screen updates by itself. Answer what is in Left for you; everything else the managers handle and log here with the rule they used.": "អេក្រង់នេះធ្វើបច្ចុប្បន្នភាពដោយខ្លួនឯង។ ឆ្លើយតែអ្វីដែលនៅក្នុង ទុកឱ្យអ្នក។ អ្វីផ្សេងទៀត អ្នកគ្រប់គ្រងដោះស្រាយ ហើយកត់ត្រានៅទីនេះជាមួយច្បាប់ដែលបានប្រើ។",
+ "Blockers and retries": "ឧបសគ្គ និងការសាកល្បងម្តងទៀត",
+ "Tokens used": "តូខឹនដែលបានប្រើ",
+ "Proof": "ភស្តុតាង",
+ "Screenshots, test results and versions show here as agents share them.": "រូបថតអេក្រង់ លទ្ធផលតេស្ត និងកំណែ បង្ហាញនៅទីនេះពេលភ្នាក់ងារចែករំលែក។",
+ "Step {0} of {1}: {2}": "ជំហាន {0} នៃ {1}៖ {2}",
+ "round {0}": "ជុំ {0}",
+ "{0} working · {1} waiting · {2} done today": "{0} កំពុងធ្វើ · {1} រង់ចាំ · {2} រួចថ្ងៃនេះ",
+ "tried {0} times": "បានសាកល្បង {0} ដង",
+ "watched by {0}": "មើលដោយ {0}",
+ "Dashboard": "ផ្ទាំងគ្រប់គ្រង"
 }

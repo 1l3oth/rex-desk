@@ -3432,3 +3432,47 @@ html[data-theme=dark] .wk-pop{background:#1b1e24;color:#e6e8eb}
 .float-top #members .bs-panel{margin:4px auto 0;width:min(740px,calc(100% - 24px));background:var(--solid,var(--panel));box-shadow:0 4px 16px rgba(0,0,0,.08)}
 .bs-body{max-height:min(60vh,520px);overflow:auto}
 .bs-projects .ra-chip:not(.on){background:none;color:var(--ink);border-color:var(--line)}
+/* Babysit dashboard: same page grammar as Monitor (full width, cards in a column, two-up grid below) */
+.page.bd{max-width:none;margin:0;padding:22px clamp(16px,2.5vw,36px) 36px;display:flex;flex-direction:column;gap:14px}
+.bd-h{margin:0;display:flex;align-items:baseline;gap:8px;font-size:13px;font-weight:600}
+.bd-h small{font-weight:400;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.bd-count{min-width:20px;padding:0 6px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:11.5px;text-align:center}
+.bd-tip{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0}
+.bd-tip .btn{flex:none;white-space:nowrap}
+.bd-sum{margin:0;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.bd-left .bd-main>span,.bd-left .bd-main>small,.bd-block .bd-main>span{white-space:normal;overflow-wrap:anywhere}
+.bd-empty{padding:48px 12px}
+.bd-none{margin:0}
+.bd-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.bd-item{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.bd-item:first-child{border-top:0}
+.bd-main{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.bd-main>span,.bd-main>small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bd-kind{flex:none;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--raised);color:var(--muted)}
+.bd-kind.result,.bd-kind.passed{color:var(--good);background:color-mix(in srgb,var(--good) 14%,transparent)}
+.bd-kind.question{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.bd-kind.failed{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
+.bd-left{border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
+.bd-block{border-color:color-mix(in srgb,var(--warn) 55%,var(--line));background:color-mix(in srgb,var(--warn) 6%,var(--panel))}
+.bd-rows{list-style:none;margin:0;padding:0}
+.bd-row{display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,2fr) 76px minmax(0,2fr) 64px;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.bd-row:first-child{border-top:0}
+.bd-who{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.bd-who:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.bd-who b,.bd-task>span:first-child,.bd-last>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.bd-task,.bd-last{display:flex;flex-direction:column;gap:4px;min-width:0}
+.bd-steps{display:flex;align-items:center;gap:8px;min-width:0}
+.bd-steps small{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bd-dots{display:flex;gap:4px;flex:none}
+.bd-dots i{width:8px;height:8px;border-radius:50%;background:var(--line)}
+.bd-dots i.done{background:color-mix(in srgb,var(--accent) 55%,var(--line))}
+.bd-dots i.now{background:var(--accent)}
+.bd-state{justify-self:start;font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--raised);color:var(--muted)}
+.bd-state.working{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.bd-state.waiting{color:var(--warn);background:color-mix(in srgb,var(--warn) 16%,transparent)}
+.bd-state.stuck{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
+.bd-state.done{color:var(--good);background:color-mix(in srgb,var(--good) 14%,transparent)}
+.bd-tok{display:flex;flex-direction:column;align-items:flex-end;font-variant-numeric:tabular-nums}
+.bd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px;align-items:start}
+.bd-grid .bs-wrong{padding-top:4px}
+@media(max-width:720px){.bd-row{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}.bd-task,.bd-last{grid-column:1/-1}.bd-state{grid-row:1;grid-column:2;justify-self:end}.bd-tok{grid-column:2;grid-row:3;align-self:end}.bd-last{grid-column:1;grid-row:3}}
