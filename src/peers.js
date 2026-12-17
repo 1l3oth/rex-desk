@@ -14,7 +14,8 @@ import { PhoneHttps } from './phone-https.js';
 import { chatLinks } from './chat-links.js';
 
 const now = () => new Date().toISOString();
-const STALE_CHAT_MS = 24 * 3600000;
+const STALE_CHAT_MS = 24 * 3600000, SWEEP_MS = 5 * 60000, SWEEP_BACK_MS = 3 * 3600000;
+const byTime = commands => commands.filter(Boolean).sort((left, right) => String(left.at || '').localeCompare(String(right.at || '')));
 const CHAT_DEEP_MS = 6 * 3600000, CHAT_DEEP_SPAN = 24 * 3600000;
 const SAFETY_MS = 5 * 60000, SETTLE_MS = 60000, MORE_MS = 2000, FALLBACK_MS = 20000, BEAT_MS = 60000, CLOUD_BEAT_MS = 5 * 60000, NOTE_BYTES = 16000;
 const LOOK_MS = FALLBACK_MS;
@@ -175,15 +176,16 @@ export class Peers {
     }
   }
   applyAll(changes) {
-    const delivered = [];
+    const delivered = [], arrived = [];
     for (const change of changes) {
       const value = change.kind === 'roommsg' && change.value ? { ...change.value, tasks: this.desk.rooms.tasksIn(change.value.text) } : change.value;
       const result = this.store.applyRemote(change.kind, change.id, value, change.deleted);
       if (result.isNew && change.kind === 'roommsg') delivered.push(value);
-      if (result.changed && change.kind === 'peercmd') void this.runCommand(this.store.get('peercmd', change.id));
+      if (result.changed && change.kind === 'peercmd') arrived.push(change.id);
       if (result.changed && change.kind === 'task') this.tasksArrived = true;
       if (result.changed && change.kind === 'chatfile' && value?.data) this.saveUpload(value);
     }
+    for (const command of byTime(arrived.map(id => this.store.get('peercmd', id)))) void this.runCommand(command);
     for (const message of delivered) {
       if (Date.now() - Date.parse(message.at) > QUEUE_DAYS * 86400000 || message.paused) continue;
       const room = this.store.get('room', message.roomId); if (!room) continue;
@@ -286,7 +288,11 @@ export class Peers {
         if (run.sentIds?.includes(command.id)) result = run;
         else {
           const picked = this.pickedHere(run, command.input);
-          result = ['starting', 'running', 'queued', 'waiting', 'verifying'].includes(run.state) ? await this.desk.say(run.id, text, { ...picked, echoed, sendId: command.id }) : await this.desk.resume(run.id, { ...picked, prompt: text, silent: echoed, sendId: command.id });
+          result = await this.inOrder(run.id, () => {
+            // A turn still live counts as busy even when its saved state already says it ended: resuming it would refuse the message.
+            const busy = this.desk.live.has(run.id) || ['starting', 'running', 'queued', 'waiting', 'verifying'].includes(this.store.get('run', run.id)?.state);
+            return busy ? this.desk.say(run.id, text, { ...picked, echoed, sendId: command.id }) : this.desk.resume(run.id, { ...picked, prompt: text, silent: echoed, sendId: command.id });
+          });
         }
         }
       }
@@ -295,6 +301,21 @@ export class Peers {
     const sealed = command.action === 'answer' && command.input?.answer?.sealed;
     this.store.put('peercmd', command.id, { ...this.store.get('peercmd', command.id), ...(sealed ? { input: { interactionId: command.input.interactionId } } : {}), done: true, doneAt: now(), error, runId: result?.id || '' });
     this.running.delete(command.id);
+  }
+  // Messages for one chat are handed over one at a time, in arrival order; a resume holds the line only until its turn is live.
+  async inOrder(runId, deliver) {
+    const lines = this.chatLines ||= new Map(), before = lines.get(runId) || Promise.resolve();
+    let free = () => {};
+    const mine = before.then(() => new Promise(resolve => { free = resolve; }));
+    lines.set(runId, mine);
+    await before;
+    try {
+      const sent = Promise.resolve().then(deliver);
+      const live = new Promise(resolve => { const look = setInterval(() => { if (this.desk.live.has(runId)) { clearInterval(look); resolve(); } }, 20); const done = () => { clearInterval(look); resolve(); }; sent.then(done, done); });
+      await Promise.race([live, sent.catch(() => {})]);
+      free();
+      return await sent;
+    } finally { free(); if (lines.get(runId) === mine) lines.delete(runId); }
   }
   pickedHere(run, input = {}) {
     const ai = run.provider || this.store.config().provider || 'claude', { provider, model, effort, permissionMode } = input || {};
@@ -308,7 +329,18 @@ export class Peers {
     if (!task) throw new Error(`Task #${number || input.taskId} is not on this computer yet. Sync its tracker here first.`);
     return { ...input, taskId: task.id };
   }
-  pendingCommands() { for (const command of this.store.list('peercmd').filter(item => !item.done && item.target === this.self.id)) void this.runCommand(command); }
+  // The shared cursor skips a row uploaded minutes after it was stamped, so messages to this computer are looked for again.
+  async sweepCommands() {
+    if (!this.store.cloud?.ready || !this.store.cloud.pullCommands) return 0;
+    const back = this.swept ? SWEEP_BACK_MS : STALE_CHAT_MS, since = (Date.now() - back).toString(36).padStart(9, '0');
+    const rows = await this.store.cloud.pullCommands(since);
+    if (!Array.isArray(rows)) return 0;
+    this.swept = true;
+    const missing = rows.filter(row => row.value?.target === this.self.id && !row.value.done && !this.store.get('peercmd', row.id)?.done);
+    if (missing.length) this.applyAll(missing);
+    return missing.length;
+  }
+  pendingCommands() { for (const command of byTime(this.store.list('peercmd').filter(item => !item.done && item.target === this.self.id))) void this.runCommand(command); }
 
   async pullChats({ from = '', after = '', overlap = 120000 } = {}) {
     if (!this.store.cloud?.ready || !this.store.cloud.pullChat) return false;
@@ -694,6 +726,7 @@ export class Peers {
       if ((this.timers.get('chatpush') || 0) <= Date.now()) { this.timers.set('chatpush', Date.now() + 60000); try { step('sync: settling split chats', () => this.desk.chatSplits?.settleAll()); step('sync: detecting split chats', () => this.desk.chatSplits?.detect()); step('sync: pushing chat messages', () => this.pushChats()); } catch {} finally { doing(''); } }
       if (this.tasksArrived || (this.timers.get('tasks') || 0) <= Date.now()) { this.tasksArrived = false; this.timers.set('tasks', Date.now() + 60000); await bounded(() => this.desk.localTasks?.settle()); }
       if ((this.timers.get('commands') || 0) <= Date.now()) { this.timers.set('commands', Date.now() + 3000); this.pendingCommands(); }
+      if (this.store.cloud?.ready && (this.timers.get('sweep') || 0) <= Date.now()) { this.timers.set('sweep', Date.now() + SWEEP_MS); await bounded(() => this.sweepCommands()); }
       const cloud = this.store.cloud?.ready, changed = cloud && this.sentStatus !== undefined && statusKey(this.mineStatus()) !== this.sentStatus;
       if (linked && (changed || (this.timers.get('beat') || 0) <= Date.now())) { this.timers.set('beat', Date.now() + BEAT_MS); const agents = this.mineStatus(); if (this.note({ p: { name: this.self.name, agents } })) this.sentStatus = statusKey(agents); }
       if (changed || catchUp || (this.timers.get('presence') || 0) <= Date.now()) {
