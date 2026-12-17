@@ -3476,3 +3476,17 @@ html[data-theme=dark] .wk-pop{background:#1b1e24;color:#e6e8eb}
 .bd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px;align-items:start}
 .bd-grid .bs-wrong{padding-top:4px}
 @media(max-width:720px){.bd-row{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}.bd-task,.bd-last{grid-column:1/-1}.bd-state{grid-row:1;grid-column:2;justify-self:end}.bd-tok{grid-column:2;grid-row:3;align-self:end}.bd-last{grid-column:1;grid-row:3}}
+/* Getting better tab: reuses the agent page groups and rows; adds a score bar strip and action tags */
+.gb-big{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
+.gb-delta{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.gb-delta.good{color:var(--good)}.gb-delta.bad{color:var(--bad)}
+.gb-bars{display:flex;align-items:flex-end;gap:4px;height:64px;margin:12px 2px;padding:0 2px;border-bottom:1px solid var(--g-line)}
+.gb-bar{flex:1;max-width:24px;min-width:4px;border-radius:2px 2px 0 0;background:color-mix(in srgb,var(--accent) 45%,var(--g-line))}
+.gb-bar.first{background:var(--accent)}
+.gb ul.agp-list{margin:0;padding:0;list-style:none}
+.gb ul.gb-tasks{margin-top:4px}
+.gb-tag{flex:none;align-self:flex-start;margin-top:2px;min-width:96px;text-align:center;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--raised);color:var(--muted);white-space:nowrap}
+.gb-tag.good{color:var(--good);background:color-mix(in srgb,var(--good) 14%,transparent)}
+.gb-tag.bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
+.gb-tag.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 16%,transparent)}
+@media(max-width:640px){.gb .agp-r{align-items:flex-start;flex-wrap:wrap;gap:8px}.gb .agp-rc{max-width:none}}

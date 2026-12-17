@@ -7,13 +7,14 @@ import { Stage } from '../../classic/stage';
 import { PageSkeleton } from '../../components/views';
 import { Wrong } from '../../components/chat/babysit';
 import { Viewer, openImage, openPage } from '../../components/chat/viewer';
+import { useAgentUi } from '../agents/store';
 
 // Babysit dashboard: one live screen for everything the babysitters watch, read from runs, tasks, steps, proof and the decision log.
 type Open = { type: string; id: string };
 type Proof = { id: string; title: string; at: string; result: string; type: string; url: string; agent?: string };
 type Row = { id: string; name: string; project: string; clone: boolean; runId: string; state: 'working' | 'waiting' | 'stuck' | 'done' | 'idle'; pausedUntil: string; sitterName: string;
   task: { id: string; number: string; title: string } | null; step: { name: string; index: number; total: number; names: string[]; round: number } | null;
-  last: { text: string; at: string; kind: string } | null; tokens: number; proof: Proof[]; retries: number; doneToday: number };
+  last: { text: string; at: string; kind: string } | null; tokens: number; better: { average: number | null; change: number | null; drafts: number; last: { action: string; text: string; why: string } | null } | null; proof: Proof[]; retries: number; doneToday: number };
 type Left = { id: string; kind: 'result' | 'question'; agent: string; text: string; reason: string; at: string; open: Open; sitterName: string };
 type Entry = { id: string; sitter: string; sitterName: string; at: string; agent: string; event: string; action: string; text: string; reason: string; wrong: { what: string } | null; open: Open };
 type Blocker = { id: string; agent: string; clone?: boolean; text: string; at: string; reason?: string; round?: number; retries?: number; open: Open };
@@ -76,6 +77,15 @@ export default function BabysitDashboard() {
           </li>
         ))}</ul>
       </section>
+      {data.agents.some(row => row.better?.average !== null && row.better?.average !== undefined || row.better?.last) ? <section className="card" aria-labelledby="bd-better-h">
+        <h2 id="bd-better-h" className="bd-h">{t('Getting better')}</h2>
+        <ul className="bd-list">{data.agents.filter(row => row.better && (row.better.average !== null || row.better.last)).map(row => (
+          <li key={row.id} className="bd-item"><span className="bd-main"><b>{row.clone ? t`${row.name} (clone)` : row.name}</b>
+            <span>{row.better!.average !== null ? t`Score ${row.better!.average}` : t('No score yet')}{row.better!.change ? ` (${row.better!.change > 0 ? '+' : ''}${row.better!.change})` : ''}{row.better!.drafts ? ` · ${t`${row.better!.drafts} skill drafts wait for you`}` : ''}</span>
+            {row.better!.last ? <small className="muted" title={row.better!.last.why}>{row.better!.last.text}: {row.better!.last.why}</small> : null}</span>
+            <button type="button" className="btn small" onClick={() => { useAgentUi.getState().setTab('better'); nav.open?.('specialist', row.id); }}>{t('Open')}</button></li>
+        ))}</ul>
+      </section> : null}
       <div className="bd-grid">
         <section className="card" aria-labelledby="bd-log-h">
           <h2 id="bd-log-h" className="bd-h">{t('Decisions')}</h2>

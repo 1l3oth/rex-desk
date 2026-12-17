@@ -81,6 +81,12 @@ From a screenshot to the feature and its code, without searching.
 - **Server:** `src/babysit.js` `dashboard()` and `post()`, `/api/babysit/dashboard`, MCP `desk_babysit` action `post`; skill `skills/rex-babysit-dashboard`.
 - **Tests:** `test/babysit.test.js`, `test/babysit-browser.test.js`.
 
+### Getting better (`getting-better`)
+- **Words on screen:** "Getting better", "Score from real results", "Lessons on trial", "Skill drafts", "What changed and why", "Kept", "Reverted", "Blocked".
+- **UI:** `ui/src/components/better.tsx`, a tab on the agent page (`ui/src/features/agents/page.tsx`) and a card on the Babysit dashboard.
+- **Server:** `src/improve.js` (scores on tasks, trial lessons, skill drafts, model hints, safety lock), `/api/improve`, MCP `desk_getting_better`.
+- **Tests:** `test/improve.test.js`, `test/improve-browser.test.js`.
+
 ### Pins (`pins`)
 - **Words on screen:** "Nothing pinned yet", "Show in chat".
 - **UI:** `ui/src/components/chat/pins.tsx` (a tab of the side panel).

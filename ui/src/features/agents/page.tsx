@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useRef, useState } from 'react';
+import { GettingBetter } from '../../components/better';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { t, locale, statusText } from '../../lib/i18n';
@@ -272,17 +273,17 @@ function AgentProfile({ agent, snap }: { agent: any; snap: any }) {
   const { tab, setTab } = useAgentUi();
   const loop = { on: true, every: 60, prompt: '', ...(agent.loop || {}) };
   const chosen = new Set<string>(agent.taskSources || []), options: string[][] = [['local', t('Rex Desk tasks'), t('Kept here, made by you or the agents')], ...(snap.config?.sources || []).map((source: any) => [source.id, source.name, t`${connectorName(source.type)} tasks`])];
-  const tabId = ['about', 'notes', 'work', 'setup'].includes(tab) ? tab : 'about';
+  const tabId = ['about', 'notes', 'work', 'better', 'setup'].includes(tab) ? tab : 'about';
   const fact = (label: string, value: React.ReactNode) => <div className="agp-fact" key={label}><span>{label}</span><b>{value}</b></div>;
   return (
       <div data-feature="agent-page" className="page ag agp" data-agent={agent.id}>
         <Head agent={agent} loop={loop} />
-        <nav className="agp-tabs" role="tablist" aria-label={t('Profile sections')}>{[['about', t('Profile')], ['notes', t('Soul and memory')], ['work', t('Work')], ['setup', t('Setup')]].map(([key, label]) => (
+        <nav className="agp-tabs" role="tablist" aria-label={t('Profile sections')}>{[['about', t('Profile')], ['notes', t('Soul and memory')], ['work', t('Work')], ['better', t('Getting better')], ['setup', t('Setup')]].map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={tabId === key} className={tabId === key ? 'on' : ''} onClick={() => setTab(key)}>{label}{key === 'work' && loop.on ? <span className="agp-live" title={t('Own loop is on')} /> : null}</button>
         ))}</nav>
         <div className="agp-cols">
           <div className="agp-body" role="tabpanel">
-            {tabId === 'notes' ? <NotesSection agent={agent} /> : tabId === 'work' ? <Work agent={agent} snap={snap} loop={loop} options={options} chosen={chosen} /> : tabId === 'setup' ? <Setup agent={agent} snap={snap} /> : <About agent={agent} />}
+            {tabId === 'notes' ? <NotesSection agent={agent} /> : tabId === 'work' ? <Work agent={agent} snap={snap} loop={loop} options={options} chosen={chosen} /> : tabId === 'setup' ? <Setup agent={agent} snap={snap} /> : tabId === 'better' ? <GettingBetter agent={agent.id} /> : <About agent={agent} />}
           </div>
           <aside className="agp-aside"><section className="agp-grp"><h2 className="agp-gh">{t('Where and how it works')}</h2><div className="agp-list agp-facts">
             {fact(t('Where it works'), agent.pinned || agent.follows === false ? t('Stays here') : t('Follows you'))}
