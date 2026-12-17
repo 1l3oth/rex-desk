@@ -211,6 +211,7 @@ test('a verdict is refused for the wrong agent, a self-approval, no clear review
   const t2 = await desk.localTasks.create({ title: 'B', project: 'shop' });
   onStepFor(desk, store, t2, steps[3].id, reviewer.id, reviewer.id);
   assert.throws(() => desk.reviewVerdict(chatRun(store, reviewer.id), { result: 'approved' }), /your own task/);
+  store.put('task', t2.id, { ...store.get('task', t2.id), status: 'done' });
 
   const t3 = await desk.localTasks.create({ title: 'C', project: 'shop' });
   onStepFor(desk, store, t3, steps[2].id, reviewer.id, dev.id);
