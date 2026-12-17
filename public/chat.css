@@ -3430,3 +3430,4 @@ html[data-theme=dark] .wk-pop{background:#1b1e24;color:#e6e8eb}
 /* layout: lines the strip up with the chat column (feed-inner, 780px) so it reads as part of the chat */
 .float-top #members .bs-panel{margin:4px auto 0;width:min(740px,calc(100% - 24px));background:var(--solid,var(--panel));box-shadow:0 4px 16px rgba(0,0,0,.08)}
 .bs-body{max-height:min(60vh,520px);overflow:auto}
+.bs-projects .ra-chip:not(.on){background:none;color:var(--ink);border-color:var(--line)}
