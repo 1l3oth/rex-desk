@@ -122,7 +122,7 @@ test('self-improvement can never loosen a safety rule', async () => {
 });
 
 test('model: the cheaper AI is suggested only when results are equal, never switched', async () => {
-  const { desk, store, agent, finish } = setup();
+  const { desk, store, agent } = setup();
   try {
     for (const [index, model, tokens] of [[1, 'big', 90000], [2, 'big', 95000], [3, 'big', 92000], [4, 'small', 30000], [5, 'small', 32000], [6, 'small', 31000]]) {
       const task = await desk.localTasks.create({ title: `Task ${index}`, project: 'shop', assignee: agent.id });
