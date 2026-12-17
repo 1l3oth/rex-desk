@@ -1511,6 +1511,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/workflow' && request.method === 'GET') return json(response, 200, { text: desk.memory.workflow(url.searchParams.get('project') || '') });
       // Only the person's dashboard reaches this; no agent tool does.
       if (url.pathname === '/api/shadow/clone' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.shadow.startMany(String(input.agent || ''), [].concat(input.tasks || []).map(String).slice(0, 10), { by: 'you' })); }
+      if (url.pathname === '/api/babysit/dashboard' && request.method === 'GET') return json(response, 200, desk.babysit.dashboard());
       if (url.pathname === '/api/babysit' && request.method === 'GET') { const sitter = String(url.searchParams.get('sitter') || ''); return json(response, 200, url.searchParams.has('candidates') ? desk.babysit.candidates(sitter) : desk.babysit.view(sitter)); }
       if (url.pathname === '/api/babysit' && request.method === 'POST') {
         const input = await body(request), sitter = String(input.sitter || ''), sitting = desk.babysit;

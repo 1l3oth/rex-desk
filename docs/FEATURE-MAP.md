@@ -75,6 +75,12 @@ From a screenshot to the feature and its code, without searching.
 - **Server:** `src/babysit.js`, `/api/babysit`, MCP `desk_babysit`; store `babysit`, `babysit-log`, `babysit-pause`; `heldBy` on interactions.
 - **Tests:** `test/babysit.test.js`, `test/babysit-browser.test.js`.
 
+### Babysit dashboard (`babysit-dashboard`)
+- **Words on screen:** "Babysit", "Nothing being babysat.", "Blockers and retries", "Agents", "Proof", "working", "waiting", "done today".
+- **UI:** `ui/src/features/pages/babysit.tsx` (route `#/babysit`, opened from the Babysit panel "Dashboard" button).
+- **Server:** `src/babysit.js` `dashboard()` and `post()`, `/api/babysit/dashboard`, MCP `desk_babysit` action `post`; skill `skills/rex-babysit-dashboard`.
+- **Tests:** `test/babysit.test.js`, `test/babysit-browser.test.js`.
+
 ### Pins (`pins`)
 - **Words on screen:** "Nothing pinned yet", "Show in chat".
 - **UI:** `ui/src/components/chat/pins.tsx` (a tab of the side panel).

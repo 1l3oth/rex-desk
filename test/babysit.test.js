@@ -219,3 +219,55 @@ test('Babysit never hides the person\'s own OK, and a restart puts back a held q
     again.close();
   } finally { desk.babysit.close(); }
 });
+
+test('Babysit dashboard: 2 agents and a clone update live as they work, a decision shows its reason, an unknown question is in Left for you, and done items show their proof', async () => {
+  const { store, desk, manager, app, web, clone } = setup();
+  try {
+    desk.memory.learnWorkflow('shop', 'Agents commit on the dev branch, never on their own branches', { by: 'person' });
+    assert.equal(desk.babysit.dashboard().on, false, 'empty before anyone babysits');
+    desk.babysit.set(manager.id, { projects: ['shop'], runId: manager.chat });
+    const coupon = await desk.localTasks.create({ title: 'Coupon total is wrong', project: 'shop', assignee: app.id });
+    store.put('task', coupon.id, { ...store.get('task', coupon.id), status: 'in_progress' });
+    const steps = desk.memory.playbook('shop').steps; desk.localTasks.moveStep(coupon.id, steps[1].id, { steps });
+    const exportTask = await desk.localTasks.create({ title: 'Customer export', project: 'shop', assignee: web.id });
+    store.put('task', exportTask.id, { ...store.get('task', exportTask.id), status: 'in_progress' });
+    const banner = await desk.localTasks.create({ title: 'Sale banner', project: 'shop', assignee: clone.id });
+    store.put('task', banner.id, { ...store.get('task', banner.id), status: 'in_progress' });
+    store.put('run', app.chat, { ...store.get('run', app.chat), state: 'running', tokensTotal: { input: 12000, output: 3400 } });
+
+    const first = desk.babysit.dashboard();
+    assert.deepEqual(first.agents.map(row => row.name).sort(), ['App', 'App', 'Web'], 'two agents and the clone');
+    const appRow = first.agents.find(row => row.id === app.id);
+    assert.equal(appRow.state, 'working'); assert.equal(appRow.task.title, 'Coupon total is wrong'); assert.equal(appRow.tokens, 15400);
+    assert.equal(appRow.step.name, steps[1].name); assert.equal(appRow.step.index, 1); assert.equal(appRow.step.total, steps.length, 'the playbook step with its dots');
+    assert.equal(first.summary.working, 1);
+
+    assert.throws(() => desk.babysit.post(manager.id, { agent: 'Nobody', kind: 'start', line: 'Started' }), /only about an agent/);
+    assert.throws(() => desk.babysit.post(manager.id, { agent: web.id, kind: 'start', line: 'Started the export \u2014 CSV first' }), /No dashes/);
+    assert.throws(() => desk.babysit.post(manager.id, { agent: web.id, kind: 'done', line: 'Export done.' }), /no passing proof/, 'done needs proof');
+    desk.babysit.post(manager.id, { agent: web.id, kind: 'start', line: 'Started the customer export.' });
+    desk.babysit.post(manager.id, { agent: 'clone-1', kind: 'blocker', line: 'Banner tests fail on the phone, retrying once.' });
+    const live = desk.babysit.dashboard();
+    assert.equal(live.agents.find(row => row.id === web.id).last.text, 'Started the customer export.', 'the row updates with the new line');
+    assert.equal(live.agents.find(row => row.id === 'clone-1').state, 'stuck'); assert.ok(live.blockers.some(item => /phone/.test(item.text)), 'the blocker is highlighted');
+    assert.equal(live.agents[0].state, 'stuck', 'blocked rows come first');
+
+    const q1 = ask(desk, app, 'Which branch should I commit the coupon fix to?'), q2 = ask(desk, web, 'Which export format do customers want, CSV or Excel?');
+    await wait(40);
+    await desk.babysit.decide(manager.id, { event: eventFor(store, manager.id, q1).id, decision: 'answer', answer: 'Commit it on dev.', source: 'Agents commit on the dev branch, never on their own branches' });
+    await desk.babysit.decide(manager.id, { event: eventFor(store, manager.id, q2).id, decision: 'ask', question: 'Which export format do customers get?', guess: 'CSV', case: 'the export format' });
+    const decided = desk.babysit.dashboard();
+    assert.ok(decided.log.some(entry => entry.action === 'answered' && /Rule: Agents commit on the dev branch/.test(entry.reason)), 'the decision with its reason');
+    assert.ok(decided.left.some(item => item.kind === 'question' && /export format/.test(item.text)), 'the unknown question is in Left for you');
+    assert.equal(decided.agents.find(row => row.id === web.id).state, 'waiting');
+
+    store.put('artifact', 'export-shot', { id: 'export-shot', runId: web.chat, taskId: exportTask.id, file: 'export.png', type: 'image/png', title: 'Export opens in Excel', result: 'passed', createdAt: new Date().toISOString() });
+    desk.babysit.post(manager.id, { agent: web.id, kind: 'done', line: 'Export done, waiting for your OK.' });
+    store.put('task', exportTask.id, { ...store.get('task', exportTask.id), status: 'done', updatedAt: new Date().toISOString() });
+    const done = desk.babysit.dashboard(), webRow = done.agents.find(row => row.id === web.id);
+    assert.equal(webRow.proof[0].title, 'Export opens in Excel'); assert.equal(webRow.proof[0].url, `/artifacts/${web.chat}/export.png`);
+    assert.ok(done.proof.some(item => item.id === 'export-shot' && item.agent === 'Web'), 'proof as it arrives');
+    assert.equal(done.summary.done, 1, 'done today');
+    assert.equal(desk.babysit.view(manager.id).log.some(entry => entry.action === 'update'), false, 'dashboard lines stay out of the decision log');
+  } finally { desk.babysit.close(); }
+});

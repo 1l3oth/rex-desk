@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const now = () => new Date().toISOString();
 const clip = (text, size) => { const value = String(text || '').replace(/\s+/g, ' ').trim(); return value.length > size ? `${value.slice(0, size)}…` : value; };
@@ -8,6 +10,11 @@ export const BATCH_MS = 30000;
 export const TRIES = 2;
 export const DECIDE_MS = 10 * 60000;
 const LOG_KEEP = 400;
+const STATE_ORDER = { stuck: 0, waiting: 1, working: 2, idle: 3, done: 4 };
+export const DASHBOARD_SKILL = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'rex-babysit-dashboard', 'SKILL.md');
+export const POSTS = ['start', 'step', 'decision', 'blocker', 'proof', 'done'];
+const DECISIONS = new Set(['answered', 'acted', 'asked', 'left', 'handed', 'proof', 'settled']);
+const dayStart = () => { const day = new Date(); day.setHours(0, 0, 0, 0); return day.toISOString(); };
 // Kept with the person unless a saved rule clearly allows it; checked in code so a confident model cannot talk past it.
 export const LIMITS = [
   ['push or release', /\b(push(es|ed|ing)?|publish|release|deploy|ship(ping)?|merge|pull request|tag v?\d)/i],
@@ -286,6 +293,7 @@ export class Babysit {
       '- decision "proof": for "done" events. Check the proof first (passing tests, screenshots, or the live version shared on the task). Give proof (what you checked). Without passing proof, send the agent back for proof instead (desk_clone_say or desk_team_answer) and decide "act".',
       'For an "idle" event where the agent sits waiting on the person without having asked, decide "leave" so the person gets a push; for one stuck on something you can unblock, act.',
       'Never answer from a guess: an answer without a source you can quote is refused. Pushes, releases, money, deleting data, secrets, sign-ins and product choices stay with the person unless a saved rule clearly allows them.',
+      `Keep the person's Babysit dashboard current as the rex-babysit-dashboard skill says (${DASHBOARD_SKILL}): one plain line per start, blocker and done with desk_babysit action "post".`,
       'End your turn after the decisions. Do not message the person about events you handled.',
       '', ...sections, known.lessons, known.person ? `About the person:\n${known.person}` : '', known.brain,
     ].filter(part => part !== undefined).join('\n');
@@ -436,13 +444,78 @@ export class Babysit {
     return { sitter: sitterId, on: Boolean(record.on), tipSeen: Boolean(record.tipSeen), agents: record.agents || [], projects: record.projects || [], since: record.since || '', watched,
       learning: record.on ? (record.learning || []).map(item => ({ project: item.project, waiting: item.asks.filter(id => this.store.get('interaction', id)?.state === 'pending').length, asks: item.asks })) : [],
       left: left.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30).map(entry => ({ id: entry.id, kind: entry.action === 'proof' ? 'result' : 'question', agent: entry.agentName, text: entry.text, reason: entry.reason, at: entry.at, open: this.openOf(entry) })),
-      log: log.slice(-60).reverse().map(entry => ({ id: entry.id, at: entry.at, agent: entry.agentName, event: entry.event, action: entry.action, text: entry.text, reason: entry.reason, wrong: entry.wrong || null })) };
+      log: log.filter(entry => entry.action !== 'update').slice(-60).reverse().map(entry => ({ id: entry.id, at: entry.at, agent: entry.agentName, event: entry.event, action: entry.action, text: entry.text, reason: entry.reason, wrong: entry.wrong || null })) };
   }
   taskOf(agent) { return this.store.list('task').find(item => item.source === 'local' && /^in[ _]?progress$/i.test(item.status || '') && (item.assignee === agent.id || item.chatWork?.agentId === agent.id || item.roomWork?.agentId === agent.id)) || null; }
   taskLine(agent) {
     const task = this.taskOf(agent); if (!task) return '';
     let step = ''; try { step = this.desk.memory.playbook(task.projectSlug || '', task.playbook).steps.find(item => item.id === task.step)?.name || ''; } catch {}
     return clip(`#${task.taskNumber || ''} ${task.title || ''}${step ? ` · ${step}` : ''}`, 120);
+  }
+  // One plain line from the babysitter for the dashboard. Proof and done need passing proof shared on the task first.
+  post(sitterId, { agent: who = '', kind = '', line = '' } = {}) {
+    const record = this.record(sitterId); if (!record?.on) throw new Error('Babysit is off in your chat, so there is no dashboard to update.');
+    const agent = this.agent(who) || this.store.list('specialist').find(item => this.covers(record, item) && item.name.toLowerCase() === String(who).toLowerCase());
+    if (!agent || !this.covers(record, agent)) throw new Error('Post only about an agent or clone you babysit. Read their names with desk_babysit status.');
+    if (!POSTS.includes(kind)) throw new Error(`kind is one of: ${POSTS.join(', ')}.`);
+    const text = String(line || '').replace(/\s+/g, ' ').trim();
+    if (text.length < 3 || text.length > 140) throw new Error('Write one short plain line (3 to 140 characters).');
+    if (/[\u2013\u2014]/.test(text)) throw new Error('No dashes like that in the line: use a comma or a period.');
+    if (['proof', 'done'].includes(kind) && !this.proofOf(agent).some(item => item.result === 'passed')) throw new Error(`${agent.name} has no passing proof on its task yet. Share it with desk_share_evidence first; the dashboard shows proof from there.`);
+    const task = this.taskOf(agent);
+    return this.write(sitterId, { agent: agent.id, agentName: agent.name, project: this.projectOf(agent), event: kind, ref: `post:${agent.id}:${Date.now()}`, text }, { action: 'update', kind, text, taskId: task?.id || '' });
+  }
+  proofOf(agent) {
+    const task = this.taskOf(agent) || this.lastTask(agent);
+    return this.store.list('artifact').filter(item => (task && item.taskId === task.id) || (agent.runId && item.runId === agent.runId)).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  }
+  lastTask(agent) {
+    return this.store.list('task').filter(item => item.source === 'local' && (item.assignee === agent.id || item.chatWork?.agentId === agent.id || item.roomWork?.agentId === agent.id)).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0] || null;
+  }
+
+  // The live dashboard: every sitter that is on, read from the records that already exist (runs, tasks, steps, proof, the log).
+  dashboard() {
+    const sitters = this.sitters(), today = dayStart(), agents = [], left = [], log = [], blockers = [], proof = [];
+    for (const record of sitters) {
+      const view = this.view(record.id), sitterName = this.nameOf(record.id), entries = this.log(record.id);
+      left.push(...view.left.map(item => ({ ...item, sitter: record.id, sitterName })));
+      log.push(...entries.filter(entry => DECISIONS.has(entry.action)).slice(-40).map(entry => ({ id: entry.id, sitter: record.id, sitterName, at: entry.at, agent: entry.agentName, event: entry.event, action: entry.action, text: entry.text, reason: entry.reason, wrong: entry.wrong || null, open: this.openOf(entry) })));
+      for (const agent of this.store.list('specialist').filter(item => this.covers(record, item))) {
+        const row = this.agentRow(record, agent, entries, today);
+        agents.push({ ...row, sitter: record.id, sitterName });
+        if (row.state === 'stuck') blockers.push({ id: `stuck:${agent.id}`, agent: agent.name, clone: Boolean(agent.shadowOf), text: row.last?.text || '', at: row.last?.at || '', round: row.step?.round || 1, open: { type: 'run', id: agent.runId || '' } });
+        proof.push(...row.proof.map(item => ({ ...item, agent: agent.name })));
+      }
+      for (const entry of entries.filter(item => item.action === 'handed' && !item.cleared && item.at >= today)) blockers.push({ id: entry.id, agent: entry.agentName, clone: Boolean(this.agent(entry.agent)?.shadowOf), text: entry.text, at: entry.at, reason: entry.reason, retries: TRIES, open: this.openOf(entry) });
+    }
+    const seen = new Set();
+    return {
+      on: sitters.length > 0, sitters: sitters.map(record => ({ id: record.id, name: this.nameOf(record.id), runId: record.runId || '', since: record.since || '' })),
+      summary: { working: agents.filter(item => item.state === 'working').length, waiting: agents.filter(item => item.state === 'waiting' || item.state === 'stuck').length, done: agents.reduce((sum, item) => sum + item.doneToday, 0) },
+      left: left.sort((a, b) => b.at.localeCompare(a.at)), agents: agents.sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || a.name.localeCompare(b.name)),
+      blockers: blockers.sort((a, b) => String(b.at).localeCompare(String(a.at))), log: log.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 60),
+      proof: proof.filter(item => !seen.has(item.id) && seen.add(item.id)).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 16),
+    };
+  }
+  agentRow(record, agent, entries, today) {
+    const run = agent.runId ? this.store.get('run', agent.runId) : null, task = this.taskOf(agent) || this.lastTask(agent);
+    let step = null;
+    if (task) { try { const steps = this.desk.memory.playbook(task.projectSlug || '', task.playbook).steps, found = this.desk.localTasks.taskStep(task, steps); if (found.found) step = { name: found.name || steps[found.index]?.name || '', index: found.index, total: steps.length, names: steps.map(item => item.name), round: found.round || 1 }; } catch {} }
+    const mine = entries.filter(entry => entry.agent === agent.id);
+    const open = mine.filter(entry => entry.left && !entry.cleared && entry.action !== 'proof' && this.stillWaiting(entry)), asking = this.store.list('interaction').some(item => item.state === 'pending' && item.runId === agent.runId);
+    const lastPost = mine.filter(entry => entry.action === 'update').at(-1), blocked = (lastPost?.kind === 'blocker') || open.some(entry => ['stuck', 'failed', 'idle'].includes(entry.event)) || run?.state === 'failed';
+    const done = task && (task.status === 'done' || (step && step.index === step.total - 1));
+    const state = asking ? 'waiting' : blocked ? 'stuck' : this.working(agent) ? 'working' : done ? 'done' : 'idle';
+    const moves = (task?.stepHistory || []).filter(move => move.at).map(move => ({ text: `Moved to ${move.to}${move.by ? ` (${move.by})` : ''}`, at: move.at, kind: 'step' }));
+    const proofs = this.proofOf(agent).slice(0, 4).map(item => ({ id: item.id, title: item.title || item.file, at: item.createdAt, result: item.result || 'info', type: item.type || '', url: `/artifacts/${item.runId}/${encodeURIComponent(item.file || '')}`, runId: item.runId }));
+    const lasts = [...mine.map(entry => ({ text: entry.action === 'update' ? entry.text : `${entry.action === 'answered' ? 'Answered' : entry.action === 'asked' ? 'Asked you' : entry.action === 'proof' ? 'Proof checked' : entry.action === 'acted' ? 'Manager acted' : 'Left for you'}: ${clip(entry.text, 90)}`, at: entry.at, kind: entry.action === 'update' ? entry.kind : 'decision' })),
+      ...moves, ...proofs.map(item => ({ text: `Proof: ${item.title}`, at: item.at, kind: 'proof' }))].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    const doing = run && this.working(agent) ? clip(this.desk.doing?.(run.id) || run.activity?.verb || '', 80) : '';
+    const last = doing ? { text: doing, at: run.updatedAt || '', kind: 'live' } : lasts[0] || null;
+    const tokens = run?.tokensTotal || {}, used = (tokens.input || 0) + (tokens.output || 0) + (tokens.cacheWrite || 0);
+    const doneToday = this.store.list('task').filter(item => item.source === 'local' && item.status === 'done' && String(item.updatedAt || '') >= today && (item.assignee === agent.id || item.chatWork?.agentId === agent.id || item.roomWork?.agentId === agent.id)).length;
+    return { id: agent.id, name: agent.name, project: this.projectOf(agent), clone: Boolean(agent.shadowOf), runId: agent.runId || '', state, pausedUntil: this.paused(agent.id) ? new Date(this.paused(agent.id)).toISOString() : '',
+      task: task ? { id: task.id, number: task.taskNumber || '', title: task.title || '' } : null, step, last, tokens: used, proof: proofs, retries: Math.max(0, (step?.round || 1) - 1), doneToday };
   }
   openOf(entry) {
     const ref = entry.action === 'asked' ? `interaction:${entry.ask}` : entry.ref, [type, id] = String(ref).split(':');
