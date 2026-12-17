@@ -149,3 +149,73 @@ test('hard limits and similar questions are recognised', () => {
   assert.ok(similar('Which export format do customers want, CSV or Excel?', 'Should the customer export be CSV or Excel?') >= 0.5);
   assert.ok(similar('Which export format do customers want?', 'Which branch for the coupon fix?') < 0.5);
 });
+
+test('Babysit learns first when nothing is saved: asks the person starter questions before taking over, then watched questions go to the manager instead of Needs you, and back to the person when it is turned off', async () => {
+  const { store, desk, turns, manager, app } = setup();
+  const sent = []; desk.notifier.notify = item => { sent.push(item); };
+  try {
+    const view = desk.babysit.set(manager.id, { projects: ['shop'], runId: manager.chat });
+    assert.deepEqual(view.learning.map(item => item.project), ['shop'], 'nothing saved about shop yet, so it learns first');
+    await wait(10);
+    const woke = turns.filter(turn => turn.runId === manager.chat).at(-1);
+    assert.match(woke.prompt, /learn first/); assert.match(woke.prompt, /desk_playbook/); assert.match(woke.prompt, /action: "learn"/);
+
+    const early = ask(desk, app, 'Which branch should I use?');
+    assert.equal(desk.babysit.holds(store.get('interaction', early)), false, 'while it learns, questions still reach the person');
+    assert.ok(!store.get('interaction', early).heldBy);
+
+    assert.throws(() => desk.babysit.learn(manager.id, { project: 'other', questions: [{ question: 'x', guess: 'y' }] }), /not learning/);
+    const learnt = desk.babysit.learn(manager.id, { project: 'shop', questions: [{ question: 'Which branch do agents commit to?', guess: 'dev', case: 'choosing the branch to commit to' }, { question: 'May I approve screenshots alone?', guess: 'Yes, when they cover desktop and phone', case: 'approving screenshots' }] });
+    assert.equal(learnt.asked, 2);
+    const starter = desk.babysit.view(manager.id).learning[0];
+    assert.equal(starter.waiting, 2); assert.equal(store.get('interaction', starter.asks[0]).request.requestedSchema.properties.answer.default, 'dev', 'each with the guess as the default');
+    desk.answer(starter.asks[0], { action: 'accept', content: { answer: 'dev, never own branches' } }); await wait(10);
+    assert.equal(desk.babysit.view(manager.id).learning.length, 1, 'still learning until every starter question is answered');
+    desk.answer(starter.asks[1], { action: 'decline' }); await wait(10);
+    assert.deepEqual(desk.babysit.view(manager.id).learning, [], 'done learning');
+    assert.match(desk.memory.workflowText('shop'), /When choosing the branch to commit to: dev, never own branches/, 'the answer is a project rule');
+
+    desk.answer(early, { action: 'accept', content: { answer: 'dev' } });
+    const held = ask(desk, app, 'Which branch for the coupon fix?');
+    assert.equal(store.get('interaction', held).heldBy, manager.id, 'now the question goes to the manager');
+    assert.ok(desk.snapshot().interactions.find(item => item.id === held).heldBy, 'the app sees it is with the manager and keeps it out of Needs you');
+    assert.equal(desk.specialists.status(store.get('specialist', app.id)).label !== 'Needs you', true, 'the agent does not read as needing the person');
+
+    const pushesBefore = sent.length;
+    desk.babysit.set(manager.id, { on: false });
+    assert.equal(store.get('interaction', held).heldBy, '', 'turned off: back in Needs you');
+    assert.equal(sent.length, pushesBefore + 1); assert.equal(sent.at(-1).kind, 'ask', 'with one push so it does not wait unseen');
+
+    const again = desk.babysit.set(manager.id, { projects: ['shop'], runId: manager.chat });
+    assert.deepEqual(again.learning, [], 'with a saved rule it takes over at once');
+  } finally { desk.babysit.close(); }
+});
+
+test('Babysit asks one plain starter question itself when the manager asked none in time', async () => {
+  const { store, desk, manager } = setup();
+  try {
+    desk.babysit.set(manager.id, { projects: ['shop'], runId: manager.chat });
+    desk.babysit.checkUndecided(Date.now() + 11 * 60000);
+    const item = desk.babysit.view(manager.id).learning[0];
+    assert.equal(item.waiting, 1);
+    assert.match(store.get('interaction', item.asks[0]).title, /What may Boss decide alone for agents on shop/);
+  } finally { desk.babysit.close(); }
+});
+
+test('Babysit never hides the person\'s own OK, and a restart puts back a held question its babysitter never got', async () => {
+  const { store, desk, manager, app } = setup();
+  const { Babysit } = await import('../src/babysit.js');
+  try {
+    desk.memory.learnWorkflow('shop', 'Agents commit on the dev branch, never on their own branches', { by: 'person' });
+    desk.babysit.batchMs = 60000;
+    desk.babysit.set(manager.id, { projects: ['shop'], runId: manager.chat });
+    const ok = desk.beginAsk(app.chat, { kind: 'review', title: 'Is this OK?', request: { pictures: [] } }, { parked: true }).id;
+    assert.ok(!store.get('interaction', ok).heldBy, 'Your OK stays in Needs you');
+    const lost = ask(desk, app, 'Which branch for the coupon fix?');
+    assert.equal(store.get('interaction', lost).heldBy, manager.id);
+    desk.babysit.close();
+    const again = new Babysit(desk);
+    assert.equal(store.get('interaction', lost).heldBy, '', 'the unsent batch died with the restart, so it is back with the person');
+    again.close();
+  } finally { desk.babysit.close(); }
+});

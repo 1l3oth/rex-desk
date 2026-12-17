@@ -2148,7 +2148,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       const outcome = this.applyStepSignal(runId, 'review', { who: `${reviewer.name} approved`, taskId: id });
       if (!outcome.moved) throw new Error(outcome.reason === 'already on the last step' ? 'Review is the last step; there is nothing after it.' : `Could not move the task: ${outcome.reason}.`);
       this.store.put('task', id, { ...this.store.get('task', id), review: { ...(this.store.get('task', id).review || {}), result: 'approved', by: reviewer.name, note: String(note).slice(0, 300), commit: covered, at: now() } });
-      return { verdict: 'approved', taskId: id, to: outcome.to };
+      return { verdict: 'approved', taskId: id, to: outcome.to, ...this.reviewLesson(task, reviewer, note, 'approved') };
     }
     const build = [...steps.slice(0, current.index)].reverse().find(item => item.signal === 'tests') || steps[current.index - 1];
     if (!build) throw new Error('There is no earlier build step to send this task back to.');
@@ -2156,7 +2156,15 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     this.statusForStep(id, build, steps, `review: ${reviewer.name} changes`);
     this.store.put('task', id, { ...this.store.get('task', id), review: { ...(this.store.get('task', id).review || {}), result: 'changes', by: reviewer.name, note: String(note).slice(0, 300), commit: covered, at: now() } });
     this.store.event(runId || '', 'step-move', { taskId: id, from: step.name, to: build.name, round: moved.stepRound, signal: 'review', by: reviewer.name, result: 'changes' }, true);
-    return { verdict: 'changes', taskId: id, to: build.name, round: moved.stepRound };
+    return { verdict: 'changes', taskId: id, to: build.name, round: moved.stepRound, ...this.reviewLesson(task, reviewer, note, 'changes') };
+  }
+  // Feedback from a teammate teaches like the person's does: a review note becomes a lesson on the card of the agent that built it.
+  reviewLesson(task, reviewer, note, result) {
+    const text = String(note || '').replace(/\s+/g, ' ').trim(), builder = task.review?.builtBy || '';
+    if (!builder || builder === reviewer.id || text.length < 20 || /^(lgtm|looks good|approved?|ok(ay)?)\b[\s.!]*$/i.test(text)) return {};
+    const lesson = `${result === 'changes' ? 'Sent back' : 'Approved with a note'} by ${reviewer.name} on #${task.taskNumber || ''}: ${text}`.slice(0, 300);
+    try { this.specialists.learn(builder, lesson, `review: ${reviewer.name}`.slice(0, 40)); return { lesson: `Saved as a lesson for ${this.store.get('specialist', builder)?.name || 'the builder'}.` }; }
+    catch (error) { this.store.event('', 'error', { message: `Review lesson not saved: ${String(error.message).split('.')[0]}` }); return {}; }
   }
   runAgentId(runId) {
     const run = runId && this.store.get('run', runId); if (!run) return '';

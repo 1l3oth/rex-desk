@@ -223,7 +223,7 @@ export class Specialists {
   status(agent, { questions = true } = {}) {
     if (this.desk.peers?.isRemote(agent)) return this.desk.peers.statusOf(agent);
     const main = agent.kind === 'main', runs = this.store.list('run').filter(run => main ? run.role === 'coordinator' && (run.main ? run.computer === thisComputer() : run.roomAgent === 'main') : run.specialistId === agent.id || run.roomAgent === agent.id);
-    const asking = questions ? new Set(this.store.list('interaction').filter(item => item.state === 'pending').map(item => item.runId)) : null;
+    const asking = questions ? new Set(this.store.list('interaction').filter(item => item.state === 'pending' && !item.heldBy).map(item => item.runId)) : null;
     const waits = run => asking ? asking.has(run.id) : run.state === 'waiting';
     const asked = asking && runs.filter(waits).sort((left, right) => String(right.updatedAt || right.createdAt).localeCompare(String(left.updatedAt || left.createdAt)))[0];
     if (asked) return { state: 'waiting', label: 'Needs you', runId: asked.id, ...(asked.role === 'worker' && asked.taskId ? { taskId: asked.taskId } : {}) };

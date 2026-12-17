@@ -309,7 +309,7 @@ export class TelegramBridge {
       const open = teamTasks.filter(item => item.workerId === agent.id).length;
       return `${agent.name}: ${busy ? 'working' : 'free'}${open ? `, ${open} open ${open === 1 ? 'task' : 'tasks'}` : ''}`;
     });
-    const waiting = this.store.list('interaction').filter(item => item.state === 'pending').length;
+    const waiting = this.store.list('interaction').filter(item => item.state === 'pending' && !item.heldBy).length;
     return ['Team status', ...lines, waiting ? `${waiting} ${waiting === 1 ? 'question waits' : 'questions wait'} for you in Needs you.` : 'Nothing waits for you.'].join('\n');
   }
   async pickAgent(query, found, agentId, ack) {

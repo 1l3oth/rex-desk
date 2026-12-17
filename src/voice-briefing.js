@@ -41,7 +41,7 @@ export function voiceBriefing({ store, memoryDirectory = '', now = Date.now(), s
     }
   }
 
-  const waiting = store.list('interaction').filter(item => item?.state === 'pending').slice(0, 10);
+  const waiting = store.list('interaction').filter(item => item?.state === 'pending' && !item.heldBy).slice(0, 10);
   if (waiting.length) {
     lines.push('', `## Waiting for the person (${waiting.length})`);
     for (const item of waiting) lines.push(`- ${agentName(store.get('run', item.runId)?.specialistId) || 'An agent'} asks: ${clip(item.title || item.request?.message || item.kind, 140)}`);
