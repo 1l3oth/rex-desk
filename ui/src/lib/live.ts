@@ -7,8 +7,8 @@ const FINISHED = ['ready_for_review', 'needs_evidence', 'published', 'failed', '
 const BUSY = ['busy', 'replying'];
 export const isBusy = (status: any) => BUSY.includes(status?.state || '');
 export const guardStopped = (run: any) => Boolean(run?.stuckStopped) && FINISHED.includes(run?.state);
-// The dot beside an agent's status words, from the same status the words come from: Asleep and Offline are gray, never green.
-export const AGENT_TONE: Record<string, string> = { busy: 'working', replying: 'working', waiting: 'warn', idle: 'idle', offline: 'off' };
+// The dot beside an agent's status words, from the same status the words come from: Asleep and Offline are gray, never green; Needs you is red, like its count.
+export const AGENT_TONE: Record<string, string> = { busy: 'working', replying: 'working', waiting: 'needs', idle: 'idle', offline: 'off' };
 export const agentTone = (agent: any, stopped = false) => stopped ? 'warn' : AGENT_TONE[agent?.status?.state] || '';
 export const stateTone = (run: any) => guardStopped(run) ? 'warn' : RUN_WORKING.includes(run.state) || run.state === 'waiting' ? 'working' : ['ready_for_review', 'needs_evidence', 'published'].includes(run.state) ? 'warn' : ['failed', 'interrupted'].includes(run.state) ? 'bad' : 'good';
 // What an agent is doing right now (from the server's liveStatus): a step and its tool, or what it waits on.
@@ -45,6 +45,18 @@ const own = (snap: any) => (snap?.specialists || []).filter((agent: any) => agen
 export function workers(snap: any): any[] {
   const list = own(snap).filter((agent: any) => isBusy(agent.status));
   return isBusy(mainStatus(snap)) ? [{ id: 'main', main: true }, ...list] : list;
+}
+const busyClones = (snap: any, agent: any) => own(snap).filter((clone: any) => clone.shadowOf === agent?.id && isBusy(clone.status)).length;
+// A list row's words: the agent's own, then its working clones, so a row never says Asleep while the pill counts its clone.
+export function rowWords(snap: any, agent: any, stopped = false) {
+  const words = agentWords(agent, stopped), clones = stopped || isBusy(agent?.status) ? 0 : busyClones(snap, agent);
+  return clones ? `${words} · ${clones === 1 ? t('1 clone working') : t`${clones} clones working`}` : words;
+}
+// The title bar pill: the one who works by name, or how many work.
+export function workingLabel(snap: any) {
+  const list = workers(snap);
+  if (list.length !== 1) return t`${list.length} working`;
+  return t`${list[0].main ? t('Rex Agent') : list[0].name} working`;
 }
 const stoppedAgent = (snap: any, agent: any) => Boolean(agent?.runId) && guardStopped((snap?.runs || []).find((run: any) => run.id === agent.runId));
 // The filter states one agent row answers to. A row is working when the agent or one of its clones is.

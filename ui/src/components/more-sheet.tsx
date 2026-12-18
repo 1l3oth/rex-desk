@@ -19,6 +19,7 @@ function Sheet({ close }: { close: () => void }) {
   const stopClones = () => void api<{ asked?: boolean; removed: string[] }>('/shadow/stop-all', { method: 'POST', data: { agent: '' } }).then(done => { say(done.asked && !done.removed.length ? t('Asked the other computer to stop its clones.') : done.removed.length === 1 ? t('Stopped 1 clone.') : t`Stopped ${done.removed.length} clones.`); return queryClient.refetchQueries({ queryKey: ['state'] }); }).catch((error: Error) => say(error.message, true));
   const items: [React.ReactNode, string, () => void][] = [
     [PF_ICON.learn, t('Learn Rex Desk'), openStudy],
+    [SVG.book, t('Knowledge'), () => nav.open?.('person')],
     [SVG.main, t('New meeting room'), () => nav.open?.('room-new')],
     [SVG.person, t('New agent'), () => nav.open?.('agent-new')],
     [FOLDER, t('New group'), () => groupDialog()],

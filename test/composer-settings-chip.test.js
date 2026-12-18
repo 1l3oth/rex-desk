@@ -38,7 +38,7 @@ test('the message box chip shows and changes the AI, model, effort and permissio
     const full = await chip.getAttribute('data-tip');
     for (const part of ['Claude Code', 'Opus 5.5', 'Effort: Medium', 'Permission: Auto']) assert.ok(full.includes(part), `hover text has ${part}: ${full}`);
 
-    await page.waitForFunction(() => document.querySelector('.composer .ring.ctx .ring-pct')?.textContent === '42', null, { timeout: 10000 });
+    await page.waitForFunction(() => document.querySelector('.composer .ring.ctx .ring-pct')?.textContent === 'Context 42%', null, { timeout: 10000 });
     await page.locator('.composer .ring.ctx').click();
     await page.locator('#ctx-panel').waitFor();
     await page.keyboard.press('Escape'); await page.mouse.click(5, 5);

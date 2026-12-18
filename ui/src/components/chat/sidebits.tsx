@@ -3,17 +3,8 @@ import { t, locale } from '../../lib/i18n';
 import { hhmm, type ChatEvent, type Sub } from '../../lib/chat';
 import { markdown } from '../../lib/rich';
 
-// Tabs on top of a side panel: an icon each, the open one with its name; tabs of one group sit together, a thin line parts the groups.
-const ICONS: Record<string, ReactNode> = {
-  profile: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20c1-3.6 3.8-5.5 7-5.5s6 1.9 7 5.5" /></>,
-  info: <><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5M12 8h.01" /></>,
-  activity: <path d="M3 12h4l3-7 4 14 3-7h4" />,
-  team: <><circle cx="9" cy="8" r="3" /><path d="M3.5 19c.8-3 3-4.6 5.5-4.6s4.7 1.6 5.5 4.6" /><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.8c1.5.6 2.6 1.9 3 4.2" /></>,
-  worktrees: <><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="8" r="2" /><path d="M6 7v10M18 10c0 4-6 3.5-11.2 7.4" /></>,
-  connectors: <><path d="M9 7V4M15 7V4M7 7h10v4a5 5 0 0 1-10 0z" /><path d="M12 16v4" /></>,
-  terminal: <><rect x="3" y="4.5" width="18" height="15" rx="2.5" /><path d="M7.5 10l3 2.5-3 2.5M13 15h4" /></>,
-};
-export type SideTab = { id: string; label: string; icon?: string; count?: number; owed?: boolean; group?: string };
+// Tabs on top of a side panel: each shows its name, so nothing needs a hover; tabs of one group sit together, a thin line parts the groups.
+export type SideTab = { id: string; label: string; count?: number; owed?: boolean; group?: string };
 export function SideTabs({ tabs, current, onPick, close }: { tabs: SideTab[]; current: string; onPick: (id: string) => void; close?: ReactNode }) {
   return (
     <div className="side-head stabs" role="toolbar">
@@ -22,9 +13,8 @@ export function SideTabs({ tabs, current, onPick, close }: { tabs: SideTab[]; cu
         return (
           <span key={tab.id} style={{ display: 'contents' }}>
             {split ? <span className="stab-sep" aria-hidden="true" /> : null}
-            <button type="button" className={`stab${on ? ' on' : ''}`} data-tip={tab.label} aria-label={tab.label} aria-pressed={on} onClick={() => onPick(tab.id)}>
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[tab.icon || tab.id] || ICONS.info}</svg>
-              {on ? <span className="stab-l">{tab.label}</span> : null}
+            <button type="button" className={`stab${on ? ' on' : ''}`} aria-pressed={on} onClick={() => onPick(tab.id)}>
+              <span className="stab-l">{tab.label}</span>
               {tab.count ? <span className={`stab-n${tab.owed ? ' owed' : ''}`}>{tab.count > 99 ? '99+' : tab.count}</span> : null}
             </button>
           </span>

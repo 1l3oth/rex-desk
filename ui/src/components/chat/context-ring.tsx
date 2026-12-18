@@ -3,16 +3,16 @@ import { t } from '../../lib/i18n';
 import type { Run } from '../../lib/types';
 import { FloatPop } from './float-pop';
 
-// How full the agent's memory of this chat is, as a ring with the percent inside.
+// How full the agent's memory of this chat is, in words ("Context 12%"), shown from 1%.
 export function ContextRing({ run, working }: { run: Run; working: boolean }) {
-  const used = Number((run as { contextUsed?: number }).contextUsed || 0), size = Number((run as { contextWindow?: number }).contextWindow || 200000), share = Math.min(1, used / size), round = 2 * Math.PI * 9, pct = Math.round(share * 100);
+  const used = Number((run as { contextUsed?: number }).contextUsed || 0), size = Number((run as { contextWindow?: number }).contextWindow || 200000), share = Math.min(1, used / size), pct = Math.round(share * 100);
   const kilo = (value: number) => value >= 1000000 ? `${(value / 1000000).toFixed(1)}M` : value >= 1000 ? `${Math.round(value / 1000)}k` : String(value);
   const title = t`Context: ${kilo(used)} of ${kilo(size)} (${Math.round(share * 100)}%). Click for details.${share > 0.7 ? ' Getting full: /clear starts fresh with a summary.' : ''}`;
   // Click for details (public/chat-composer.js contextDetailHtml): the window, the last reply and the whole chat.
   const [open, setOpen] = useState(false), panel = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (!open) return; const away = (event: PointerEvent) => { if (!panel.current?.contains(event.target as Node) && !(event.target as Element).closest?.('.ring.ctx')) setOpen(false); }; const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { setOpen(false); button.current?.focus(); } }; document.addEventListener('pointerdown', away); document.addEventListener('keydown', escape); return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', escape); }; }, [open]);
-  if (!used) return null;
-  return <span className="ring-host"><button ref={button} type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={`ring ctx ${share > 0.85 ? 'full' : share > 0.6 ? 'mid' : ''} ${working ? 'busy' : ''}`} data-tip={title} aria-label={title}><svg viewBox="0 0 22 22" width="24" height="24" aria-hidden="true"><circle cx="11" cy="11" r="9" className="ring-bg" /><circle cx="11" cy="11" r="9" className="ring-fill" strokeDasharray={`${(share * round).toFixed(2)} ${round.toFixed(2)}`} transform="rotate(-90 11 11)" /></svg><span className="ring-pct">{pct}</span></button>{open ? <FloatPop ref={panel} anchor={button} className="ctx-panel" id="ctx-panel"><ContextDetail run={run} /></FloatPop> : null}</span>;
+  if (pct < 1) return null;
+  return <span className="ring-host"><button ref={button} type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={`ring ctx ${share > 0.85 ? 'full' : share > 0.6 ? 'mid' : ''} ${working ? 'busy' : ''}`} data-tip={title} aria-label={title}><span className="ring-pct">{t`Context ${pct}%`}</span></button>{open ? <FloatPop ref={panel} anchor={button} className="ctx-panel" id="ctx-panel"><ContextDetail run={run} /></FloatPop> : null}</span>;
 }
 
 function ContextDetail({ run }: { run: Run }) {

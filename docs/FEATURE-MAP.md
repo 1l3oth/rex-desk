@@ -22,7 +22,7 @@ From a screenshot to the feature and its code, without searching.
 ## Chat
 
 ### Chat (`chat`)
-- **Words on screen:** "Load earlier messages", "Show earlier messages", "Go to the newest messages", "New messages", "Nothing recorded yet."
+- **Words on screen:** "Load earlier messages", "Show earlier messages", "Go to the newest messages", "New messages", "Start with one of these, or write your own below.", "What can you help me with?", "Pick up my next task", "Show my open tasks"
 - **UI:** `ui/src/components/chat/page.tsx` (root: `Stage feature="chat"`), `ui/src/routes/chat.$runId.tsx`, `ui/src/routes/chat.index.tsx` (the main chat, Rex Agent), `ui/src/routes/index.tsx` (opens the last chat), `ui/src/components/chat/items.tsx`, `ui/src/components/chat/cards.tsx`, `ui/src/components/chat/activity.tsx`, `ui/src/components/chat/sidebits.tsx`, `ui/src/classic/stage.tsx` (the Stage frame every page sits in), `ui/src/lib/chat.ts`.
 - **Server:** `src/server.js` `/api/runs/:id/messages`, `/api/state`, `/api/events`; store `run`.
 - **Tests:** `test/chat-first-open.test.js`, `test/chat-opens-at-end.test.js`, `test/chat-long-follow.test.js`, `test/long-chat.test.js`, `test/new-look-chat.test.js`.

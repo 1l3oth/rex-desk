@@ -85,7 +85,7 @@ html[data-skin=waterfest][data-theme=light] .boot-bar::after{background:#e9b949}
 .item .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item .sub{display:block;font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item .badge{background:var(--accent);color:var(--accent-ink);border-radius:10px;font-size:11px;padding:0 6px;font-weight:600}
-.item .badge.warn{background:var(--warn);color:#fff}
+.item .badge.warn{background:var(--bad);color:#fff}
 .rail-foot{display:flex;gap:8px;flex-wrap:wrap;padding:10px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
 
 .stage{display:grid;grid-template-columns:minmax(0,1fr) auto;min-width:0;min-height:0}
@@ -393,7 +393,7 @@ html[data-theme=light] .nc0{color:#3559c7}html[data-theme=light] .nc1{color:#c24
 .av.icon{background:var(--raised);color:var(--muted)}.av.icon.accent{background:linear-gradient(135deg,#5b8def,#7c5cf0);color:#fff}.av.icon.warn{background:color-mix(in srgb,var(--warn) 22%,transparent);color:var(--warn)}
 .avwrap{position:relative;display:inline-flex;flex:none}
 .sdot{position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;border:2px solid var(--panel);background:var(--muted)}
-.sdot.good{background:var(--good)}.sdot.working{background:var(--accent)}.sdot.warn{background:var(--warn)}.sdot.bad{background:var(--bad)}
+.sdot.good{background:var(--good)}.sdot.working{background:var(--accent)}.sdot.warn{background:var(--warn)}.sdot.bad,.sdot.needs{background:var(--bad)}
 .item{gap:10px;padding:6px 8px;min-width:0}.item .name{line-height:1.25}.item .sub{margin-top:1px}
 .sec{margin-top:10px}.sec-head{display:flex;align-items:center;padding:0 4px}
 .sec-toggle{flex:1;display:flex;align-items:center;gap:6px;border:0;background:none;color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:4px 4px;border-radius:6px;text-align:left}
@@ -1245,9 +1245,8 @@ body.dropping-files::after{content:attr(data-drop-hint);position:fixed;inset:10p
 
 /* The context ring: how full this chat is */
 .ring.ctx{display:inline-flex;align-items:center;gap:4px;width:auto;height:20px;border:0;background:none;animation:none;cursor:pointer;color:var(--muted);font-size:11px;font-weight:600;padding:0 2px;line-height:1}
-.ring.ctx:hover{color:var(--ink)}.ring.ctx svg{width:18px;height:18px;flex:none}
-.ring.ctx .ring-bg{fill:none;stroke:var(--line);stroke-width:2.4}.ring.ctx .ring-fill{fill:none;stroke:var(--muted);stroke-width:2.4;stroke-linecap:round}
-.ring.ctx.mid .ring-fill{stroke:var(--warn)}.ring.ctx.full .ring-fill{stroke:var(--bad)}.ring.ctx.busy .ring-fill{stroke:var(--accent)}
+.ring.ctx:hover{color:var(--ink)}
+.ring.ctx.mid .ring-pct{color:color-mix(in srgb,var(--warn) 55%,var(--ink))}.ring.ctx.full .ring-pct{color:color-mix(in srgb,var(--bad) 55%,var(--ink))}
 .ctx-panel{--solid-mix:92%;position:absolute;right:0;bottom:100%;margin-bottom:10px;width:300px;max-width:92vw;z-index:40;background:var(--panel);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.28);padding:12px 14px}
 .ctxd-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}.ctxd-head strong{font-size:14px}
 .ctxd-bar{height:6px;border-radius:3px;background:var(--raised);overflow:hidden;margin-bottom:8px}
@@ -1416,9 +1415,7 @@ button.wt-task-open:hover .wt-task-name{color:var(--accent)}
   .rail-head,.rail .tiles,.rail .sec-body.top,.rail .sec{display:none!important}
   .m-head{display:block;padding:6px 14px 8px}
   .m-bar{display:flex;align-items:center;gap:10px;min-height:52px}
-  .m-bar h2{flex:1;margin:0;font-size:28px;font-weight:750;letter-spacing:-.02em}
-  .m-me{border:0;background:none;padding:0;border-radius:50%;flex:none}
-  .m-me .av{width:36px;height:36px}
+  .m-bar h2{flex:1;margin:0;font-size:22px;font-weight:700;letter-spacing:-.01em}
   .m-round{position:relative;width:38px;height:38px;border-radius:50%;border:0;background:var(--raised);color:var(--ink);display:grid;place-items:center;flex:none}
   .m-round .tb-badge{top:-3px;left:auto;right:-4px}
   .m-search{display:flex;align-items:center;gap:8px;margin-top:6px;height:40px;padding:0 12px;border-radius:12px;background:var(--raised);color:var(--muted)}
@@ -1438,7 +1435,7 @@ button.wt-task-open:hover .wt-task-name{color:var(--accent)}
   .m-top time{flex:none;font-size:12.5px;color:var(--muted)}
   .m-sub{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
   .m-sub span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .m-row.unread .m-top b,.m-row.unread .m-sub span:first-child{color:var(--ink);font-weight:700}
+  .m-row.unread .m-top b{color:var(--ink);font-weight:700}
   .m-row.unread time{color:var(--accent)}
   .m-badge{flex:none;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:700;line-height:20px;text-align:center}
   .m-none{padding:24px;text-align:center;color:var(--muted)}
@@ -2325,8 +2322,8 @@ html[data-theme=dark] :is(.agp .pick2-btn,.agp-text,.agp input[type=time],.agp-f
 .aps-sec{display:flex;flex-direction:column;gap:8px;padding:14px 0;border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
 .aps-sec>h3,.aps-tools summary h3{margin:0;font-size:12px;font-weight:650;color:var(--muted);letter-spacing:0;text-transform:none}
 .aps-count{font-weight:500;color:color-mix(in srgb,var(--muted) 75%,transparent)}
-.aps-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:30px;font-size:12.5px}
-.aps-row>span{color:var(--muted);flex:none}.aps-row>div{min-width:0;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.aps-row{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:center;gap:8px;min-height:30px;font-size:12.5px}
+.aps-row>span{color:var(--muted)}.aps-row>div{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);font-weight:500}
 .aps-row .pick2{max-width:190px}
 .aps .switch.small{width:34px;height:20px}.aps .switch.small span::after{width:14px;height:14px}
 .aps .switch.small input:checked+span::after{transform:translateX(14px)}

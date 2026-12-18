@@ -3435,6 +3435,12 @@
  "New agent in {0}": "{0}에 새 에이전트",
  "Stop {0} clones": "분신 {0}개 중지",
  "More for {0}": "{0} 더보기",
- "Stop 1 clone in {0}": "{0}의 분신 1개 중지",
- "Stop {0} clones in {1}": "{1}의 분신 {0}개 중지"
+ "New chat": "새 채팅",
+ "Start with one of these, or write your own below.": "아래에서 하나를 골라 시작하거나 직접 입력하세요.",
+ "What can you help me with?": "무엇을 도와줄 수 있나요?",
+ "Pick up my next task": "다음 작업 맡기",
+ "Show my open tasks": "진행 중인 작업 보기",
+ "1 clone working": "클론 1개 작업 중",
+ "{0} clones working": "클론 {0}개 작업 중",
+ "Context {0}%": "컨텍스트 {0}%"
 }

@@ -23,6 +23,7 @@ export const RULES = {
   'centered-column': { file: LAYOUT_FILE, says: 'A centered max-width column with auto side margins. Use the layout of the nearest sibling page (full width, grid, split pane). If the content really needs a narrow measure (prose, one focused form), say so in a comment on the line or just above: /* layout: <what it constrains and why> */.', rule: 'Do not wrap a new page in a centered max-width container' },
   'list-gutter': { says: 'A side gutter around list rows: a list scroller with side padding, a row with side margins, or the sidebar drawn as a rounded or inset card. Rows and the sidebar fill their container edge to edge; put the space inside the row as padding (or say why with a /* layout: ... */ comment).', rule: 'Native full-bleed: sidebar and list rows' },
   'flat-pane': { says: 'A main pane (the chat or the side panel) drawn as a floating card: rounded corners, a cut shape, a margin, or a gap or padding round the panes that lets the window show between them. The panes sit flush, split by 1px hairlines (or say why with a /* layout: ... */ comment).', rule: 'The chat and the side panel are flat panes' },
+  'two-badges': { says: 'A count badge drawn in amber (var(--warn)). Unread counts use the accent, needs-you counts use red (var(--bad)).', rule: 'Two badge types only' },
   'translation-length': { says: 'A translation over three times as long as its English (and 40 letters longer): it will overflow where the English fits. Shorten it, or check the screen in that language.', rule: 'translated text (en, km, ko) for overflow' },
 };
 
@@ -76,7 +77,7 @@ export function scanSource(source, file) {
     if (/outline\s*:\s*['"]?(?:none|0)\b/.test(code) && !/focus-visible/.test(code)) add('focus', index);
   });
   found.push(...centeredColumns(source, file));
-  if (css) found.push(...listGutters(source, file));
+  if (css) found.push(...listGutters(source, file), ...badgeColors(source, file));
   if (!css) {
     // A tag runs to its closing >, over several lines when it has to.
     for (const match of source.matchAll(/<(div|span|li|p|img|section|article|td|tr|label)\b((?:[^>"'{]|"[^"]*"|'[^']*'|\{(?:[^{}]|\{[^{}]*\})*\})*)>/g)) {
@@ -133,6 +134,18 @@ export function listGutters(source, file) {
   return found;
 }
 
+// A count badge in amber: unread is the accent, needs-you is red.
+const BADGE = /\.(?:badge|m-badge|tb-badge|stab-n|isl-count)(?![\w-])|\.place b(?![\w-])|-bell b(?![\w-])/;
+export function badgeColors(source, file) {
+  const found = [];
+  for (const match of source.replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, ' ')).matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
+    if (!match[1].split(',').some(item => BADGE.test(item)) || !/(?:^|;)\s*background(?:-color)?\s*:[^;]*var\(--warn\)/.test(match[2])) continue;
+    const at = source.slice(0, match.index + match[0].indexOf(match[1].trim())).split('\n').length - 1;
+    found.push({ rule: 'two-badges', file, line: at + 1, text: `${match[1].trim()}{${match[2].trim()}}`.replace(/\s+/g, ' ').slice(0, 160) });
+  }
+  return found;
+}
+
 // Translations of texts the new look shows that are far longer than their English.
 export function scanTranslations() {
   const found = [], keys = collectKeys();
@@ -156,7 +169,7 @@ export function scan() {
   const html = path.join(root, 'ui', 'index.html');
   if (existsSync(html)) found.push(...scanSource(readFileSync(html, 'utf8'), 'ui/index.html.css').map(item => ({ ...item, file: 'ui/index.html' })));
   // Most page styles still live in public/*.css, so the layout rule reads those too.
-  for (const css of LAYOUT_CSS) if (existsSync(path.join(root, css))) { const text = readFileSync(path.join(root, css), 'utf8'); found.push(...[...centeredColumns(text, css), ...listGutters(text, css)].map(item => ({ ...item, id: id(item.file, item.rule, item.text) }))); }
+  for (const css of LAYOUT_CSS) if (existsSync(path.join(root, css))) { const text = readFileSync(path.join(root, css), 'utf8'); found.push(...[...centeredColumns(text, css), ...listGutters(text, css), ...badgeColors(text, css)].map(item => ({ ...item, id: id(item.file, item.rule, item.text) }))); }
   return [...found, ...scanTranslations()];
 }
 

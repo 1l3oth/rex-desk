@@ -223,7 +223,7 @@ html.has-win-bar .chat-shell{height:100dvh;padding-top:34px}
 .places .place.tile{flex-direction:row;align-items:center;gap:10px;padding:6px 8px;color:var(--ink)}
 .places .place.tile.active{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 .place b{min-width:22px;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--ink) 9%,transparent);font-size:11.5px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums;color:var(--muted)}
-.place b.warn{background:color-mix(in srgb,var(--warn) 22%,transparent);color:var(--warn)}
+.place b.warn{background:color-mix(in srgb,var(--bad) 82%,#000);color:#fff}
 .place:hover{background:var(--raised)}
 .place.active{background:color-mix(in srgb,var(--accent) 14%,transparent);box-shadow:inset 3px 0 0 var(--accent)}
 .rail-tools{display:flex;gap:4px;padding:8px 14px 0;border-top:1px solid var(--line)}
@@ -421,7 +421,7 @@ html,body{height:100%;overflow:hidden}
 .win-working i{width:7px;height:7px;border-radius:50%;background:var(--accent);animation:lp-ping 1.6s ease-out infinite;box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 60%,transparent)}
 .win-bell{position:relative;display:grid;place-items:center;width:34px;height:28px;margin-right:6px;border:1px solid transparent;border-radius:8px;background:none;color:var(--muted)}
 .win-bell:hover,.win-bell.active{background:var(--raised);border-color:var(--line);color:var(--ink)}
-.win-bell b{position:absolute;top:0;right:1px;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:var(--warn);color:#1a1200;font-size:9.5px;line-height:15px;text-align:center}
+.win-bell b{position:absolute;top:0;right:1px;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:var(--accent);color:var(--accent-ink,#fff);font-size:9.5px;line-height:15px;text-align:center}
 .win-bell b[hidden]{display:none}
 html.has-win-bar .places .place[data-action="nt-panel"]{display:none}
 html.has-win-bar .rail-bell{display:none}
@@ -577,7 +577,7 @@ html.has-win-bar .fw:not(.big){max-height:calc(100vh - 60px)}
 .rail .places .place:hover:not(.active) .av,.rail .places .place.active .av{color:var(--ink)}
 .rail .places .place.active{background:color-mix(in srgb,var(--accent) 16%,transparent)!important;box-shadow:none!important}
 .rail .places .place b{position:absolute;top:0;right:0;min-width:15px;height:15px;padding:0 4px;border-radius:8px;background:var(--accent);color:var(--accent-ink,#fff);font-size:9.5px;line-height:15px}
-.rail .places .place b.warn{background:var(--warn);color:#1b1300}
+.rail .places .place b.warn{background:color-mix(in srgb,var(--bad) 82%,#000);color:#fff}
 .sec-tool{display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:none;color:var(--muted);cursor:pointer}
 .sec-tool:hover,.sec-tool.open{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}
 .sec-tool.on{color:var(--accent)}
@@ -598,12 +598,11 @@ html.has-win-bar .fw:not(.big){max-height:calc(100vh - 60px)}
 @media (max-width:760px){.head-actions [data-action="room-end"],.head-actions [data-action^="away-"]{padding:0 10px;font-size:13px}.head-title{min-width:64px}}
 /* Badges, pills and chips: coloured text on its own tint is mixed toward the text colour, so it reads at 4.5:1 or more in every skin, light and dark. */
 .acct-default-badge,.tai-best,.pf-av,.chip.working{color:color-mix(in srgb,var(--accent) 55%,var(--ink))}
-.tprio,.place b.warn{color:color-mix(in srgb,var(--warn) 38%,var(--ink))}.tprio.urgent{color:color-mix(in srgb,var(--bad) 48%,var(--ink))}
-.tb-badge{background:color-mix(in srgb,var(--bad) 78%,#000)}.item .badge.warn{background:color-mix(in srgb,var(--warn) 70%,#000)}
+.tprio{color:color-mix(in srgb,var(--warn) 38%,var(--ink))}.tprio.urgent{color:color-mix(in srgb,var(--bad) 48%,var(--ink))}
+.tb-badge{background:color-mix(in srgb,var(--bad) 78%,#000)}.item .badge.warn{background:color-mix(in srgb,var(--bad) 82%,#000)}
 .src-mark.all{color:var(--ink)}
 /* The Default badge never touches the edge of its tab: tabs size to their names, and the badge keeps its own room. */
 .acct-dialog .acct-tabs{grid-auto-columns:auto}.acct-tab .acct-default-badge{flex:none;padding:1px 8px;line-height:16px}
-.rail .places .place b.warn{background:color-mix(in srgb,var(--warn) 45%,var(--panel));color:var(--ink)}
 .chip.good{color:color-mix(in srgb,var(--good) 35%,var(--ink))}.chip.bad{color:color-mix(in srgb,var(--bad) 55%,var(--ink))}.chip.warn{color:color-mix(in srgb,var(--warn) 55%,var(--ink))}
 /* Count badges in the accent colour: on a light skin whose accent is too bright for white text, the badge takes a deeper shade of it. */
 :root:not([data-theme=dark]):not([data-skin=cyberpunk]) :is(.rail .places .place b:not(.warn),.rail-bell b,.item .badge:not(.warn),span.badge){background:color-mix(in srgb,var(--accent) 66%,#000)}
@@ -669,8 +668,6 @@ html.detached.kept-on-top .island-dock:has(> .island.open){top:58px}
   .rail .sec.quiet .sec-acts .sec-add{margin-left:0}
   .rail .sec.quiet .sec-body{padding:0}
   .rail .drag-row .item{padding-right:34px}
-  .sec-stop{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 7px;border:0;border-radius:6px;background:color-mix(in srgb,var(--bad) 12%,transparent);color:color-mix(in srgb,var(--bad) 55%,var(--ink));font:inherit;font-size:11.5px;font-variant-numeric:tabular-nums;cursor:pointer}
-  .sec-stop:hover{background:color-mix(in srgb,var(--bad) 20%,transparent)}
   .rail-find{display:flex;align-items:flex-start;gap:4px;margin:8px 0 0;padding:0 8px 0 8px}
   .rail-find>:not(.rail-find-x){flex:1;min-width:0}
   .rail-find .rail-filter{margin:0}.rail-find .rail-states{margin:4px 0 0}
@@ -693,9 +690,10 @@ html.detached.kept-on-top .island-dock:has(> .island.open){top:58px}
   html:not(.detached) .chat-head :is(.ch-left,.ch-actions)::before{content:none}
   html:not(.detached) .chat-head .ch-name{font-size:14px}
 }
-/* Two badges only: a neutral count of unread messages and a needs-you count, both at the row's right edge. */
-html :is(.item .badge,.m-badge,.win-bell b,.rail-bell b,.m-round .tb-badge,.rail .places .place b,.place b,.stab-n){background:color-mix(in srgb,var(--ink) 16%,var(--panel))!important;color:var(--ink)!important}
-html :is(.item .badge.warn,.place b.warn,.rail .places .place b.warn,.m-tabs .tb-badge,.stab-n.owed){background:color-mix(in srgb,var(--warn) 48%,var(--panel))!important;color:var(--ink)!important}
+/* Two badges only, both at the row's right edge: unread is an accent count, needs-you is a red count. Light accents take a deeper shade so the text reads. */
+html :is(.item .badge,.m-badge,.win-bell b,.rail-bell b,.m-round .tb-badge,.rail .places .place b,.place b,.stab-n){background:var(--accent)!important;color:var(--accent-ink,#fff)!important}
+html:not([data-theme=dark]):not([data-skin=cyberpunk]) :is(.item .badge:not(.warn),.m-badge,.win-bell b,.rail-bell b,.m-round .tb-badge,.rail .places .place b:not(.warn),.place b:not(.warn),.stab-n:not(.owed)){background:color-mix(in srgb,var(--accent) 72%,#000)!important;color:#fff!important}
+html :is(.item .badge.warn,.place b.warn,.rail .places .place b.warn,.m-tabs .tb-badge,.stab-n.owed,.win-slot .island:not(.open) .isl-count){background:color-mix(in srgb,var(--bad) 82%,#000)!important;color:#fff!important}
 @media (min-width:761px){
   .rail .drag-row:not(.pinned) .item{padding-right:12px}
   .rail .drag-row:not(.pinned):is(:hover,:focus-within) .item .badge{visibility:hidden}
@@ -706,7 +704,41 @@ html :is(.item .badge.warn,.place b.warn,.rail .places .place b.warn,.m-tabs .tb
 .win-slot>.island-dock:not(:has(>.island.open))::before,.win-slot>.island-dock:not(:has(>.island.open))::after{display:none}
 .win-slot .island:not(.open){background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:999px;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;background-image:none}
 .win-slot .island:not(.open) .isl-label{color:var(--muted)}.win-slot .island:not(.open) .isl-label b{color:var(--ink)}
-.win-slot .island:not(.open) .isl-count{background:color-mix(in srgb,var(--warn) 48%,var(--panel));color:var(--ink)}
 /* Secondary text reads at 12px or more; an empty value is muted, never bold. */
 .aps-row .aps-empty{color:var(--muted);font-weight:400}
-@media (min-width:761px){.rail .item .sub,.rail .sec.quiet .cnt,.sec-stop,.aps-faint,.aps-tools .tl-h,.aps-tools small,.tl-list li small,.pf-rowver{font-size:12px}}
+@media (min-width:761px){.rail .item .sub,.rail .sec.quiet .cnt,.aps-faint,.aps-tools .tl-h,.aps-tools small,.tl-list li small,.pf-rowver{font-size:12px}}
+/* The tools at the foot of the sidebar: named rows under a quiet header that folds, so every control reads without a hover. */
+.rail-tools{flex-direction:column;align-items:stretch;gap:0;padding:4px 0 6px}
+.rail-tools .tools-head{display:flex;align-items:center;gap:6px;height:26px;padding:0 12px;border:0;background:none;color:var(--muted);font:inherit;font-size:12px;font-weight:500;text-align:left;cursor:pointer}
+.rail-tools .tools-head:hover{color:var(--ink)}.rail-tools .tools-head .chev{font-size:9px;opacity:0;transition:opacity .12s,transform .15s}.rail-tools :is(.tools-head:hover,.tools-head:focus-visible) .chev,.rail-tools.shut .tools-head .chev{opacity:.8}.rail-tools.shut .tools-head .chev{transform:rotate(-90deg)}
+.rail-tools .tool{display:flex;align-items:center;gap:8px;width:100%;height:30px;padding:0 12px;border:0;border-radius:0;background:none;color:var(--ink);font:inherit;font-size:13px;text-align:left}
+.rail-tools .tool .tool-ic{width:18px;height:18px}.rail-tools .tool .tool-ic svg{width:16px;height:16px}
+.rail-tools .tool:hover,.rail-tools .tool.active{background:var(--raised)}
+.rail-tools .tool-l{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rail-tools .tool.needs-name::after{position:static;margin-left:auto;background:var(--accent);box-shadow:none}
+@media (prefers-reduced-motion:reduce){.rail-tools .tools-head .chev{transition:none}}
+/* Side panel tabs are words; the open one is tinted. */
+.stab{padding:0 9px}.stab.on{padding:0 9px}.stab-l{font-weight:500}.stab.on .stab-l{font-weight:600}
+.side-head.stabs{overflow-x:auto;scrollbar-width:none}
+.dot.needs{background:var(--bad)}
+/* The title bar pill names the one who works, and stays short. */
+.win-working span{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* An empty chat offers a first step. */
+.empty.starters p{margin:0 0 14px;font-size:13px}
+.starter-row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.starter{height:32px;padding:0 14px;border:1px solid var(--line);border-radius:16px;background:var(--raised);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+.starter:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.starter:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* The phone list: a filled search bar, clones stacked on their agent's picture, and a New chat button above the tabs. */
+.m-new{display:none}
+@media (max-width:760px){
+  .m-search{background:color-mix(in srgb,var(--ink) 8%,var(--panel));border-radius:24px;height:44px;padding:0 16px}
+  .m-chats .cl-tree{position:relative}
+  .m-chats .cl-branch{position:absolute;left:6px;top:42px;z-index:1;padding:0;margin:0;gap:0}
+  .m-chats .cl-branch::before{content:none}
+  .m-chats .cl-branch .mini{width:26px;height:26px;margin-left:-8px;border-radius:50%;background:var(--panel);box-shadow:0 0 0 2px var(--panel)}
+  .m-chats .cl-branch .mini:first-child{margin-left:0}
+  .m-new{position:fixed;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:5;display:inline-flex;align-items:center;gap:8px;height:52px;padding:0 20px 0 16px;border:0;border-radius:16px;background:color-mix(in srgb,var(--accent) 72%,#000);color:#fff;font:inherit;font-size:15px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.22)}
+  html[data-theme=dark] .m-new{background:var(--accent);color:var(--accent-ink,#fff)}
+  .m-chats{padding-bottom:84px}
+}

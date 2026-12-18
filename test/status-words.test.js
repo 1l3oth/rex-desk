@@ -54,12 +54,14 @@ test('status words, counts and chips show in Korean and Khmer, and the title pil
         assert.deepEqual(leaks, [], `${lang} ${look}: app status and count words show in English`);
         if (look === 'phone') {
           const chips = await page.locator('.rail-states .state-chip').allTextContents();
-          assert.equal(chips.length, 2, 'the phone keeps Working and Stopped; Needs you has its own tab');
+          assert.equal(chips.length, 1, 'the phone shows only Working: a chip with nothing in it hides, and Needs you has its own tab');
         }
         if (look === 'desktop') {
           const pill = await page.locator('.win-working').textContent();
-          assert.match(pill, /1/, 'the title pill counts the one working clone');
+          assert.match(pill, /Checkout Agent 2/, 'the title pill names the one working clone');
           const catalog = JSON.parse(readFileSync(new URL(`../public/i18n/${lang}.json`, import.meta.url), 'utf8'));
+          const row = await page.locator(`.rail .drag-row[data-drag-id="${ids[1]}"] .item .sub`).first().innerText();
+          assert.ok(row.includes(catalog['1 clone working']), `the parent row says its clone works: ${row}`);
           assert.equal(await page.locator('.set-chip .chip-model').innerText(), catalog.Default, 'the AI\'s Default model shows translated');
         }
         await context.close();

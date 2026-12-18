@@ -158,7 +158,8 @@ html[data-skin=waterfest]{--bg:#0a1626;--panel:#102238;--raised:#173049;--line:r
 html[data-skin=waterfest] ::selection{background:rgba(233,185,73,.3)}
 html[data-skin=waterfest] .skin-fx{background:radial-gradient(42% 30% at 70% 16%,rgba(200,218,240,.14),transparent 70%),linear-gradient(180deg,#09182f 0%,#0a1c34 44%,#0c2740 62%,#0f2f4a 100%)}
 html[data-skin=waterfest] .wf-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-html[data-skin=waterfest] :is(.stage-main,.stage>.side){background:var(--glass)}
+/* The scenery shows in empty space only: messages and the side panel sit on a 65% dark layer. */
+html[data-skin=waterfest] :is(.stage-main,.stage>.side){background:linear-gradient(rgb(6 16 29/65%),rgb(6 16 29/65%)),var(--glass)}
 html[data-skin=waterfest] .stage-main:has(.welcome){background:var(--wf-stage)}
 html[data-skin=waterfest] .feed{background:transparent}
 html[data-skin=waterfest] .stage-head{background:var(--wf-frame);backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
