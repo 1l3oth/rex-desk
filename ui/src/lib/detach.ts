@@ -73,7 +73,7 @@ export function openInMain(path: string) {
   const channel = goChannel(); channel?.postMessage({ go: path }); channel?.close();
   if (shell()) ask('main');
 }
-if (typeof document !== 'undefined' && detachedHere) document.addEventListener('click', event => {
+if (detachedHere && typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('click', event => {
   const link = (event.target as Element | null)?.closest?.('a[href^="#/"]'); if (!link) return;
   const path = decodeURIComponent((link.getAttribute('href') || '').slice(1).split('?')[0]);
   if (!leavesChat(path)) return;
