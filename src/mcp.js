@@ -403,8 +403,14 @@ export function createMcp(desk, scope) {
       }
       if (input.name && input.name !== agent.name) { desk.specialists.rename(agent.id, input.name); done.push(`renamed to ${input.name}`); }
       const changes = Object.fromEntries(['rules', 'model', 'effort', 'provider'].filter(field => input[field] !== undefined).map(field => [field, input[field]]));
-      if (input.model) { const pick = await desk.pickModel(input.model, { current: agent.provider || desk.store.config().provider, only: input.provider || '' }); Object.assign(changes, { provider: pick.provider, model: pick.model }); }
+      let wanted = null;
+      if (input.model) {
+        try { const pick = await desk.pickModel(input.model, { current: agent.provider || desk.store.config().provider, only: input.provider || '' }); Object.assign(changes, { provider: pick.provider, model: pick.model }); }
+        catch (error) { if (!error.provider) throw error; wanted = { provider: error.provider, name: input.model, why: error.message }; Object.assign(changes, { provider: error.provider, model: '' }); }
+      }
       if (Object.keys(changes).length) { desk.specialists.update(agent.id, changes); done.push(`changed ${Object.keys(changes).join(', ')}`); }
+      desk.specialists.want(agent.id, wanted || (input.model ? null : undefined));
+      if (wanted) done.push(`${wanted.why} Until then it uses the account's own default model, and switches to ${wanted.name} by itself once the account offers it`);
       if (input.moveHere && desk.peers.isRemote(desk.specialists.get(agent.id))) { await desk.projectRules.move(agent.id); done.push('moved to this computer'); }
       if (input.onlyOnItsComputer !== undefined) {
         if (!agent.projectSlug) throw new Error(`${agent.name} has no project; only a project can be kept on one computer.`);

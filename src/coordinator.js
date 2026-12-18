@@ -1822,7 +1822,16 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const usable = items.filter(item => !refused.includes(item.id));
     this.store.put('models', key, { id: key, items: usable, refused, refusedItems: items.filter(item => refused.includes(item.id)), at: now() });
     this.specialists.normalizeModels();
+    this.wantedArrived(selected);
     return usable;
+  }
+  // An agent waiting for a model its account did not offer gets it as soon as a refresh shows the account offers it now.
+  wantedArrived(provider) {
+    for (const agent of this.store.list('specialist').filter(item => item.wantModel?.provider === provider)) {
+      let pick = null; try { pick = findModel(this.store, agent.wantModel.name, { only: provider }); } catch { continue; }
+      this.specialists.update(agent.id, { provider, model: pick.model }); this.specialists.want(agent.id, null);
+      if (agent.runId && this.store.get('run', agent.runId)) this.store.event(agent.runId, 'model-arrived', { message: `${pick.label} is now offered by this account, so ${agent.name} uses it from its next turn.` }, true);
+    }
   }
   // Every AI signed in here, so a model that came out last week is known without opening Settings.
   async refreshAllModels() {

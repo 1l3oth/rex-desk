@@ -72,8 +72,19 @@ test('desk_update_agent "Astra 6.3" switches a Claude agent to Codex with that m
     assert.equal(renamed.title, 'Astra is made. Which model should Astra use?');
     assert.equal(renamed.request.requestedSchema.properties.model.title, 'Model for Astra');
     assert.equal(store.get('interaction', 'q-old').title, old.title, 'a question from before the agent existed is left alone');
-    const wrong = await client.callTool({ name: 'desk_update_agent', arguments: { agent: 'Astra', model: 'Astra 6.2' } });
-    assert.equal(wrong.isError, true); assert.match(wrong.content[0].text, /not available on this Codex account/);
-    assert.equal(store.get('specialist', agent.id).model, 'gpt-6.3-astra', 'unchanged after a refusal');
+    const later = await client.callTool({ name: 'desk_update_agent', arguments: { agent: 'Astra', model: 'Astra 6.2' } });
+    assert.notEqual(later.isError, true, later.content[0].text);
+    assert.match(later.content[0].text, /not available on this Codex account.*uses the account's own default model, and switches to Astra 6.2 by itself once the account offers it/s);
+    let waiting = store.get('specialist', agent.id);
+    assert.equal(waiting.provider, 'codex'); assert.equal(waiting.model, '', 'the account decides for now');
+    assert.deepEqual(waiting.wantModel, { provider: 'codex', name: 'Astra 6.2' });
+    desk.wantedArrived('codex');
+    assert.equal(store.get('specialist', agent.id).model, '', 'still not offered');
+    store.put('models', 'codex', { id: 'codex', items: [...CODEX, { id: 'gpt-6.2-astra', label: 'GPT-6.2-Astra' }], refused: [], refusedItems: [] });
+    desk.wantedArrived('codex');
+    waiting = store.get('specialist', agent.id);
+    assert.equal(waiting.model, 'gpt-6.2-astra', 'switched once the account offers it'); assert.equal(waiting.wantModel, undefined);
+    const typo = await client.callTool({ name: 'desk_update_agent', arguments: { agent: 'Astra', model: 'Zorblax 9' } });
+    assert.equal(typo.isError, true); assert.match(typo.content[0].text, /No AI signed in here offers a model called \\\"Zorblax 9/);
   } finally { await client.close(); }
 });

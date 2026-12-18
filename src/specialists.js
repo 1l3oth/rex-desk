@@ -92,6 +92,11 @@ export class Specialists {
     if (strict) throw new Error('Choose a model from the list.');
     return '';
   }
+  // The model the person asked for that the account does not offer yet; null forgets it, undefined leaves it.
+  want(id, wanted) {
+    if (wanted === undefined) return; const item = this.get(id), { wantModel, ...rest } = item;
+    this.store.put('specialist', id, wanted ? { ...rest, wantModel: { provider: wanted.provider, name: String(wanted.name).slice(0, 80) } } : rest);
+  }
   normalizeModels() {
     for (const agent of this.store.list('specialist')) {
       const model = this.cleanModel(agent.model, { provider: agent.provider }), fixed = model !== (agent.model || '') ? { ...agent, model } : agent;
@@ -170,6 +175,7 @@ export class Specialists {
     const selectedProvider = aiProvider(provider || item.provider || 'claude');
     const updated = { ...item, provider: selectedProvider, ...(selectedProvider !== item.provider ? { model: '', profile: '' } : {}), ...(rules !== undefined ? { rules: String(rules).slice(0, 4000) } : {}), ...(unsure !== undefined ? { unsure: [].concat(unsure).map(text => String(text).trim().slice(0, 300)).filter(Boolean).slice(0, 12) } : {}),
       ...(model !== undefined ? { model: this.cleanModel(model, { strict: true, provider: selectedProvider }) } : {}), ...(effort !== undefined ? { effort: this.cleanEffort(effort, selectedProvider) } : {}), ...(taskSources !== undefined ? { taskSources: this.cleanSources(taskSources) } : {}), ...(profile !== undefined ? { profile: String(profile || '').slice(0, 500) } : {}), ...(loop !== undefined ? { loop: { ...this.loopOf(item), ...cleanLoop(loop) } } : {}), ...(cover !== undefined ? { cover: this.cleanCover(cover) } : {}), ...(avatar !== undefined ? { avatar: this.cleanAvatar(avatar) || this.nextAvatar(id) } : {}), updatedAt: now() };
+    if (model !== undefined) delete updated.wantModel;
     this.store.put('specialist', id, updated); this.writeCard(updated);
     if ((updated.model || '') !== (item.model || '') || updated.provider !== item.provider) this.syncRuns(updated);
     for (const clone of this.store.list('specialist').filter(other => other.shadowOf === id)) {
