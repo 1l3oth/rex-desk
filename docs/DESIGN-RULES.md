@@ -36,7 +36,7 @@ State your strongest visual decision before building: type, layout, density, or 
 - Don't give every section equal weight or make every card identical.
 - Establish one clear primary action per view and group related content deliberately.
 - Keep navigation stable. Don't reorganize structure without a reason.
-- Native full-bleed: sidebar and list rows, buttons and headers fill their container edge to edge on desktop and phone, like native apps. No side gutters around rows; only inner content padding.
+- Native full-bleed: sidebar and list rows, buttons and headers fill their container edge to edge on desktop and phone, like native apps. No side gutters around rows; only inner content padding. The sidebar is a flat panel flush with the window edges, one hairline from the chat, never a floating rounded card. A real exception says why in a `/* layout: ... */` comment.
 
 ### Content
 - Use real copy and realistic data lengths. No lorem ipsum.
@@ -72,7 +72,7 @@ Compare the result against every failure mode above. Then answer:
 Revise once based on your answers. If a requirement conflicts with an existing pattern, flag the conflict rather than inventing a workaround.
 
 ## How the repo checks it
-`test/design-rules.test.js` runs `scripts/design-check.mjs` on `ui/src` in every test run and in CI. It fails on new raw colors, gradients, glow, blur or glass, spacing and radius off the scale, fields with only a placeholder, type that ignores zoom, clickable elements without focus, translations far longer than their English, side gutters around list rows (a list scroller with side padding, or a row with side margins), and a centered max-width column with auto side margins (from [LAYOUT-RULES.md](LAYOUT-RULES.md); allowed with a `/* layout: <what it constrains and why> */` comment on the line or just above). It reads `ui/src` and, for the layout and gutter rules, `public/*.css`. Each failure names its rule by file and line. Breaks that were there before the check are listed in `test/design-allowlist.json`; fix new code instead of adding to it.
+`test/design-rules.test.js` runs `scripts/design-check.mjs` on `ui/src` in every test run and in CI. It fails on new raw colors, gradients, glow, blur or glass, spacing and radius off the scale, fields with only a placeholder, type that ignores zoom, clickable elements without focus, translations far longer than their English, side gutters around list rows (a list scroller with side padding, a row with side margins, or the sidebar as a rounded or inset card; allowed with a `/* layout: ... */` comment), and a centered max-width column with auto side margins (from [LAYOUT-RULES.md](LAYOUT-RULES.md); allowed with a `/* layout: <what it constrains and why> */` comment on the line or just above). It reads `ui/src` and, for the layout and gutter rules, `public/*.css`. Each failure names its rule by file and line. Breaks that were there before the check are listed in `test/design-allowlist.json`; fix new code instead of adding to it.
 Run it alone with `node scripts/design-check.mjs`.
 
 CI also runs `scripts/review-check.mjs`: every commit of a push (or the pull request description) that changes `ui/src` needs a `Design review:` block with the 4 answers above, one per line under the heading, and a change to a page, screen, panel or modal also a `Layout review:` block with the 5 answers of [LAYOUT-RULES.md](LAYOUT-RULES.md). Without them the run fails and says what is missing.

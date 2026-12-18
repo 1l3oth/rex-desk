@@ -36,6 +36,10 @@ test('the check catches each kind of break, and leaves good code alone', () => {
   assert.deepEqual(rulesOf('.rail .rail-scroll{padding:0 4px 8px}', 'ui/src/x.css'), ['list-gutter'], 'a list scroller with side padding');
   assert.deepEqual(rulesOf('.m-row{margin:0 8px}', 'ui/src/x.css'), ['list-gutter'], 'a row with side margins');
   assert.deepEqual(rulesOf('@media (min-width:761px){.rail .item{margin-left:6px}}', 'ui/src/x.css'), ['list-gutter']);
+  assert.deepEqual(rulesOf('.rail{border:1px solid var(--line);border-radius:12px}', 'ui/src/x.css'), ['list-gutter'], 'the sidebar as a rounded card');
+  assert.deepEqual(rulesOf('.rail{margin:0 0 0 10px}', 'ui/src/x.css'), ['list-gutter'], 'the sidebar pulled off the window edge');
+  assert.deepEqual(rulesOf('/* layout: a picker inside a dialog keeps its rows inset to line up with the fields. */\n.picker .drag-list{padding:0 8px}', 'ui/src/x.css'), [], 'a layout: reason lets it through');
+  assert.deepEqual(rulesOf('.rail{margin:-10px 0 -10px -10px;border-radius:0;border-right:1px solid var(--line)}', 'ui/src/x.css'), [], 'a flush sidebar with one hairline is fine');
   assert.deepEqual(rulesOf('<main className="mx-auto max-w-3xl">{body}</main>'), ['centered-column']);
 
   assert.deepEqual(rulesOf('.x{color:var(--ink);padding:8px 12px;border-radius:8px;font-size:13px;--accent:#0969da}', 'ui/src/x.css'), []);

@@ -21,7 +21,7 @@ export const RULES = {
   'locked-type': { says: 'Type that ignores zoom or is too small to read: no vw/vh font sizes, no zoom locks, nothing under 11px.', rule: "Respect system font scaling and zoom. Don't lock type sizes." },
   focus: { says: 'A clickable element a keyboard cannot reach or see: use a <button>, or give it role, tabIndex and a key handler; never remove the outline without a :focus-visible style.', rule: 'visible focus states' },
   'centered-column': { file: LAYOUT_FILE, says: 'A centered max-width column with auto side margins. Use the layout of the nearest sibling page (full width, grid, split pane). If the content really needs a narrow measure (prose, one focused form), say so in a comment on the line or just above: /* layout: <what it constrains and why> */.', rule: 'Do not wrap a new page in a centered max-width container' },
-  'list-gutter': { says: 'A side gutter around list rows: a list scroller with side padding, or a row with side margins. Rows fill their container edge to edge; put the space inside the row as padding.', rule: 'Native full-bleed: sidebar and list rows' },
+  'list-gutter': { says: 'A side gutter around list rows: a list scroller with side padding, a row with side margins, or the sidebar drawn as a rounded or inset card. Rows and the sidebar fill their container edge to edge; put the space inside the row as padding (or say why with a /* layout: ... */ comment).', rule: 'Native full-bleed: sidebar and list rows' },
   'translation-length': { says: 'A translation over three times as long as its English (and 40 letters longer): it will overflow where the English fits. Shorten it, or check the screen in that language.', rule: 'translated text (en, km, ko) for overflow' },
 };
 
@@ -38,7 +38,7 @@ const CAPPED = /max-width\s*:\s*(?!none\b)|maxWidth\s*:\s*(?!['"]none)|\bmax-w-/
 const SIDES_AUTO = /margin\s*:\s*['"]?(?:auto|[^;'"}\n]*?\s+auto(?:\s+[^;'"}\s]+)?)\s*['"]?\s*(?:[;,}\n]|$)|margin-?[iI]nline\s*:\s*['"]?auto\b|\bmx-auto\b/;
 const BOTH_SIDES = /margin-?(?:left|Left)\s*:\s*['"]?auto\b[\s\S]*margin-?(?:right|Right)\s*:\s*['"]?auto\b|margin-?(?:right|Right)\s*:\s*['"]?auto\b[\s\S]*margin-?(?:left|Left)\s*:\s*['"]?auto\b/;
 const LAYOUT_REASON = /(?:\/\/|\/\*)\s*layout:\s*\S.{8,}/;
-const LAYOUT_CSS = ['public/chat.css', 'public/chat-groups.css', 'public/glass.css', 'public/playbook.css', 'public/themes.css'];
+const LAYOUT_CSS = ['public/chat.css', 'public/chat-groups.css', 'public/glass.css', 'public/playbook.css', 'public/themes.css', 'public/khmer.css'];
 
 const id = (file, rule, text) => createHash('sha1').update(`${file}|${rule}|${text.replace(/\s+/g, ' ').trim()}`).digest('hex').slice(0, 10);
 const files = (directory, out = []) => {
@@ -110,17 +110,20 @@ export function centeredColumns(source, file) {
 }
 
 // A list scroller with side padding, or a list row with side margins, leaves a gutter: rows run edge to edge and keep their space inside.
-const LIST_BOX = /\.(?:rail-scroll|m-chats|drag-list|sec-body)(?![\w-])[^\s>+~]*$/, LIST_ROW = /\.(?:item|m-row|sec-head|drag-row)(?![\w-])[^\s>+~]*$/;
+const SIDEBAR = /\.rail(?![\w-])[^\s>+~]*$/, LIST_BOX = /\.(?:rail-scroll|m-chats|drag-list|sec-body)(?![\w-])[^\s>+~]*$/, LIST_ROW = /\.(?:item|m-row|sec-head|drag-row)(?![\w-])[^\s>+~]*$/;
 const sides = value => { const parts = value.trim().split(/\s+/); return parts.length === 1 ? [parts[0]] : [parts[1], parts[3] ?? parts[1]]; };
 const wide = value => /^-?\d*\.?\d+(?:px|rem|em)$/.test(value) && parseFloat(value) !== 0;
 export function listGutters(source, file) {
   const found = [];
   for (const match of source.replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, ' ')).matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
-    const selectors = match[1].trim().split(',').map(item => item.trim()), box = selectors.some(item => LIST_BOX.test(item)), row = selectors.some(item => LIST_ROW.test(item));
-    if (!box && !row) continue;
-    const gutter = [...match[2].matchAll(/(?:^|;)\s*(padding|margin)(-left|-right|-inline)?\s*:\s*([^;!]+)/g)].some(([, prop, side, value]) => (prop === 'margin' || box) && (side ? value.trim().split(/\s+/) : sides(value)).some(wide));
-    if (!gutter) continue;
+    const selectors = match[1].trim().split(',').map(item => item.trim()), box = selectors.some(item => LIST_BOX.test(item)), row = selectors.some(item => LIST_ROW.test(item)), card = selectors.some(item => SIDEBAR.test(item));
+    if (!box && !row && !card) continue;
+    const gutter = (box || row) && [...match[2].matchAll(/(?:^|;)\s*(padding|margin)(-left|-right|-inline)?\s*:\s*([^;!]+)/g)].some(([, prop, side, value]) => (prop === 'margin' || box) && (side ? value.trim().split(/\s+/) : sides(value)).some(wide));
+    // The sidebar itself as a floating card: rounded corners or a positive side margin that pulls it off the window edge.
+    const inset = card && (/(?:^|;)\s*border-radius\s*:\s*(?!0(?:px)?\s*(?:;|$))[\d.]/.test(match[2]) || [...match[2].matchAll(/(?:^|;)\s*margin(-left|-right|-inline)?\s*:\s*([^;!]+)/g)].some(([, side, value]) => (side ? value.trim().split(/\s+/) : sides(value)).some(part => wide(part) && parseFloat(part) > 0)));
+    if (!gutter && !inset) continue;
     const at = source.slice(0, match.index + match[0].indexOf(match[1].trim())).split('\n').length - 1;
+    if (LAYOUT_REASON.test(source.split('\n').slice(Math.max(0, at - 3), at + 1).join('\n'))) continue;
     found.push({ rule: 'list-gutter', file, line: at + 1, text: `${match[1].trim()}{${match[2].trim()}}`.replace(/\s+/g, ' ').slice(0, 160) });
   }
   return found;

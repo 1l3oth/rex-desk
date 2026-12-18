@@ -30,7 +30,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;op
 
 @media (min-width:761px){
   .chat-shell{padding:10px;gap:10px;grid-template-columns:292px minmax(0,1fr)}
-  .rail,.stage-main,.stage>.side{border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 10px 34px rgba(0,0,0,.16),inset 0 1px 0 var(--glass-edge)}
+  .stage-main,.stage>.side{border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 10px 34px rgba(0,0,0,.16),inset 0 1px 0 var(--glass-edge)}
   .stage{gap:10px}
   .stage-main{background:var(--panel);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
   .stage-main .stage-head,.stage-main .composer{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
@@ -676,3 +676,8 @@ html.detached.kept-on-top .island-dock:has(> .island.open){top:58px}
   .rail-find{flex-wrap:wrap}.rail-find-x{flex:none;font-size:16px;line-height:1}
 }
 @media (min-width:761px) and (prefers-reduced-motion:reduce){.rail .sec.quiet .chev,.rail .sec.quiet .sec-acts{transition:none}}
+/* The sidebar is a flat panel flush with the window's left, top and bottom edges, one hairline from the chat, like the Claude, Codex and Antigravity desktop apps. */
+@media (min-width:761px){
+  .rail{margin:-10px 0 -10px -10px;border:0;border-right:1px solid var(--line);border-radius:0;box-shadow:none}
+  html.has-win-bar .rail{margin-top:-6px}
+}
