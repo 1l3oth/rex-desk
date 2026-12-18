@@ -593,7 +593,9 @@ test('messages from the other computer while the agent is mid-turn all reach it,
   a.desk.store.put('run', runId, { ...a.desk.store.get('run', runId), state: 'finished' });
   const copy = b.desk.peers.chatCopy(runId);
   for (const text of ['first late message', 'second late message', 'third late message']) await b.desk.peers.chatAction(copy, 'resume', { prompt: text });
-  // They arrive together, as after a sync that was cut off (ids are random, so arrival order is not send order).
+  // They arrive together, as after a sync that was cut off (ids are random, so arrival order is not send order), and were sent within one millisecond.
+  const sameMoment = new Date().toISOString();
+  for (const item of b.desk.store.list('peercmd')) b.desk.store.put('peercmd', item.id, { ...item, at: sameMoment });
   carry(b, a, ['peercmd']);
   await waitFor(() => a.desk.store.list('peercmd').every(item => item.done));
   assert.deepEqual(a.desk.store.list('peercmd').map(item => item.error).filter(Boolean), [], 'no message failed to deliver');

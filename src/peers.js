@@ -15,7 +15,10 @@ import { chatLinks } from './chat-links.js';
 
 const now = () => new Date().toISOString();
 const STALE_CHAT_MS = 24 * 3600000, SWEEP_MS = 5 * 60000, SWEEP_BACK_MS = 3 * 3600000;
-const byTime = commands => commands.filter(Boolean).sort((left, right) => String(left.at || '').localeCompare(String(right.at || '')));
+// Messages sent within one millisecond keep their send order through n, which only grows on the computer that sent them.
+let sent = 0;
+const sendOrder = () => (sent = Math.max(sent + 1, Date.now() * 1000));
+const byTime = commands => commands.filter(Boolean).sort((left, right) => String(left.at || '').localeCompare(String(right.at || '')) || (Number(left.n) || 0) - (Number(right.n) || 0));
 const CHAT_DEEP_MS = 6 * 3600000, CHAT_DEEP_SPAN = 24 * 3600000;
 const SAFETY_MS = 5 * 60000, SETTLE_MS = 60000, MORE_MS = 2000, FALLBACK_MS = 20000, BEAT_MS = 60000, CLOUD_BEAT_MS = 5 * 60000, NOTE_BYTES = 16000;
 const LOOK_MS = FALLBACK_MS;
@@ -267,7 +270,7 @@ export class Peers {
       return this.forward(agent.node, 'POST', route, input);
     }
     const id = randomUUID(), packed = action === 'say' ? { ...input, ...this.packFiles(String(input?.text || ''), agent.node, agent.id) } : input;
-    this.store.put('peercmd', id, { id, target: agent.node, action, agentId: agent.id, input: packed, at: now(), done: false });
+    this.store.put('peercmd', id, { id, target: agent.node, action, agentId: agent.id, input: packed, at: now(), n: sendOrder(), done: false });
     return { queued: true, message: this.seen(agent.node) ? `Sent to ${agent.name} on ${this.deviceName(agent.node)} through the shared database. It starts in a few seconds.` : `${agent.name} is offline: ${this.deviceName(agent.node)} is off. It gets this when it is back.` };
   }
   async runCommand(command) {
@@ -645,7 +648,7 @@ export class Peers {
       const row = shown?.uid ? shown : this.store.db.prepare('SELECT uid, kind, visible, value, created_at FROM events WHERE run_id=? ORDER BY sequence DESC LIMIT 1').get(copy.id);
       if (row?.uid) { packed.uid = row.uid; packed.echo = { ...row }; }
     }
-    this.store.put('peercmd', id, { id, target: copy.node, action: `chat-${action === 'stop' ? 'stop' : 'say'}`, runId: copy.id, agentId: copy.agentId, input: packed, at: now(), done: false });
+    this.store.put('peercmd', id, { id, target: copy.node, action: `chat-${action === 'stop' ? 'stop' : 'say'}`, runId: copy.id, agentId: copy.agentId, input: packed, at: now(), n: sendOrder(), done: false });
     const name = this.store.get('specialist', copy.agentId)?.name || 'The agent';
     return { queued: true, message: this.online(copy.node) ? `Sent to ${name} on ${this.deviceName(copy.node)}. The reply shows here in a few seconds.` : `${this.deviceName(copy.node)} is off. ${name} gets this when it is back on.` };
   }
