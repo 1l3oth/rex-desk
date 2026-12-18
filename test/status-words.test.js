@@ -32,7 +32,7 @@ test('status words, counts and chips show in Korean and Khmer, and the title pil
   desk.rooms.create('Launch planning', [ids[0], ids[3]]);
   const port = app.server.address().port;
   const device = String(thisComputer() || os.hostname());
-  const allowed = new Set([...NAMES, ...SLUGS, ...BRANDS, device].flatMap(text => text.split(/[\s·]+/)).map(word => word.toLowerCase()));
+  const allowed = new Set([...NAMES, ...SLUGS, ...BRANDS, device].flatMap(text => text.match(/[A-Za-z][A-Za-z'-]{2,}/g) || []).map(word => word.toLowerCase()));
   const english = text => (text.match(/[A-Za-z][A-Za-z'-]{2,}/g) || []).filter(word => !allowed.has(word.toLowerCase()));
   let browser;
   try {

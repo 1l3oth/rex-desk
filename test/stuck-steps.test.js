@@ -298,8 +298,9 @@ test('a guard stop reads Stopped in the profile, the sidebar and the phone chat 
   const chat = source('chat.js');
   assert.match(chat, /const stopped = \(agent: any\) => Boolean\(agent\?\.runId\) && guardStopped\(/);
   assert.match(chat, /<WithDot dot=\{agentTone\(agent, isStopped\)\}>/, 'amber dot in the lists');
-  assert.match(chat, /const sub = isStopped \? \[t\('Stopped'\), where\]/, 'the sidebar line');
-  assert.match(chat, /stopped\(agent\) \? t\('Stopped'\) : statusText\(agent\.status\?\.label\) \|\| t\('Idle'\)/, 'the phone chat list');
+  assert.match(chat, /export function agentWords\(agent: any, stopped = false\) \{[^}]*if \(stopped\) return t\('Stopped'\);/, 'Stopped comes first in the words under a name');
+  assert.match(chat, /const sub = \[agentWords\(agent, isStopped\), where\]/, 'the sidebar line');
+  assert.match(chat, /\[agentWords\(agent, stopped\(agent\)\), agent\.projectSlug\]/, 'the phone chat list');
   assert.match(chat, /const stopped = guardStopped\(run\);/, 'the profile header');
   for (const item of ["id: 'handoff'", "id: 'add'", "id: 'window'"]) assert.ok(chat.includes(item), `${item} is in the head's More menu`);
 });
@@ -308,7 +309,8 @@ test('a More menu closes before its item opens, and a guard stop wins over the s
   const chat = source('chat.js');
   assert.match(chat, /onClick=\{\(\) => \{ setOpen\(false\); item\.run\(\); \}\}/, 'the menu closes before its item opens');
   assert.match(chat, /const mood = isStopped \? 'is-stopped' :/, 'stopped wins over idle in the list');
-  assert.match(chat, /sub: guardStopped\(main\) \? t\('Stopped'\) : nowText\(\(mainLive as any\)\.now\) \|\| \(mainLive\.state === 'idle' \? t\('Asleep'\)/, 'Rex Agent row');
+  assert.match(chat, /export function mainWords\(snap: any\) \{\s*const main = mainRun\(snap\), live = mainStatus\(snap\);\s*if \(guardStopped\(main\)\) return t\('Stopped'\);/, 'Rex Agent row: Stopped wins');
+  assert.match(chat, /sub: mainWords\(snap\)/, 'Rex Agent row');
   assert.match(chat, /badge: agent\.runId \? unread\(`run:\$\{agent\.runId\}`\) : 0, isStopped,/, 'agent rows pass the guard stop to their row');
 });
 

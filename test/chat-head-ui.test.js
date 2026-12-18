@@ -274,15 +274,19 @@ test('the floating pieces share one see-through glass with readable text, and ho
       await page.goto(`${base}/#/chat/dev-chat`);
       await page.locator('.chat-head').waitFor({ timeout: 15000 });
       await page.locator('.ch-plan-label').waitFor({ timeout: 10000 }).catch(() => {});
-      const check = async (selector, name) => {
+      const check = async (selector, name, flat = false) => {
         const seen = await page.evaluate(look, selector);
         if (!seen) { failed.push(`${theme}: no ${name}`); return; }
         if (!/blur\(24px\)/.test(seen.filter)) failed.push(`${theme}: ${name} has no glass blur (${seen.filter})`);
         if (seen.alpha < .55 || seen.alpha > .9) failed.push(`${theme}: ${name} is not see-through glass (alpha ${seen.alpha})`);
-        if (!seen.edge || !seen.sheen) failed.push(`${theme}: ${name} has no edge light or sheen`);
+        if (!flat && (!seen.edge || !seen.sheen)) failed.push(`${theme}: ${name} has no edge light or sheen`);
+        if (flat && seen.edge) failed.push(`${theme}: ${name} still wears an edge light in the plain header`);
         if (seen.worst < 4.5) failed.push(`${theme}: ${name} text contrast ${seen.worst.toFixed(2)} over busy content`);
       };
-      await check('.ch-left', 'name pill'); await check('.ch-actions', 'button pill'); await check('.composer .box2.float-box', 'message box');
+      // On the desktop the chat name sits in a plain header with a hairline under it, so its pills are flat.
+      await check('.ch-left', 'name pill', true); await check('.ch-actions', 'button pill', true);
+      const line = await page.evaluate(() => getComputedStyle(document.querySelector('.float-top')).borderBottomWidth);
+      if (!(parseFloat(line) > 0 && parseFloat(line) < 1.5)) failed.push(`${theme}: the plain header has no hairline under it (${line})`); await check('.composer .box2.float-box', 'message box');
 
       await page.locator('.head-more').hover(); await page.waitForTimeout(160);
       if (!await page.locator('.ch-menu').count()) failed.push(`${theme}: the "..." menu waits too long to open`);
