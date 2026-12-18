@@ -3452,7 +3452,6 @@
  "Two notes disagree": "두 메모가 서로 달라요",
  "From a teammate's review": "팀원 리뷰에서 나옴",
  "Kept.": "유지했어요.",
- "Dropped. Agents learn the opposite.": "버렸어요. 에이전트는 반대로 배워요.",
  "Rewritten.": "다시 썼어요.",
  "Back.": "되돌렸어요.",
  "Memory check": "기억 확인",
@@ -3463,12 +3462,15 @@
  "Keep": "유지",
  "Drop": "버리기",
  "Show all": "모두 보기",
- "Wrong: drop it, agents learn the opposite": "틀렸어요: 버리면 에이전트가 반대로 배워요",
  "Say it your way": "직접 고쳐 쓰기",
  "Rewrite": "다시 쓰기",
- "Right: keep it and stop asking": "맞아요: 유지하고 더 묻지 않기",
  "What should it say?": "뭐라고 써야 하나요?",
  "{0} suggests": "{0}의 제안",
  "{0} is trying this": "{0}이(가) 시도 중",
- "{0} kept, {1} rewritten, {2} dropped": "{0}개 유지, {1}개 다시 씀, {2}개 버림"
+ "{0} kept, {1} rewritten, {2} dropped": "{0}개 유지, {1}개 다시 씀, {2}개 버림",
+ "Dropped.": "버렸어요.",
+ "Which one is right?": "어느 쪽이 맞나요?",
+ "Drop: agents stop using this": "버리기: 에이전트가 더 이상 쓰지 않아요",
+ "Keep: right, stop asking": "유지: 맞아요, 더 묻지 않기",
+ "Use this one: {0}": "이걸로: {0}"
 }

@@ -13,7 +13,7 @@ export class MemoryCheckIn {
     const out = [], asked = new Set();
     for (const check of this.store.list('memcheck').filter(item => item.state === 'open')) {
       const note = this.linked.get(check.noteId); if (!note) continue;
-      out.push({ key: `check:${check.id}`, check: check.id, noteId: note.id, kind: check.kind || 'merge', question: check.question, text: note.body, at: check.at }); asked.add(note.id);
+      out.push({ key: `check:${check.id}`, check: check.id, noteId: note.id, kind: check.kind || 'merge', question: check.question, text: note.body, at: check.at, ...(Array.isArray(check.choices) && check.choices.length === 2 ? { choices: check.choices } : {}) }); asked.add(note.id);
     }
     for (const note of this.linked.notes()) {
       if (asked.has(note.id) || ['confirmed', 'archived'].includes(note.status)) continue;
@@ -39,7 +39,7 @@ export class MemoryCheckIn {
       const field = `q${index + 1}`;
       properties[field] = { type: 'string', title: `${item.question}\n"${clip(item.text, 280)}"`, maxLength: 4000, options: [{ label: 'Yes', description: 'It is right; stop asking.' }, { label: 'No', description: 'It is wrong; agents learn the opposite.' }] };
       const note = this.linked.get(item.noteId);
-      items.push({ field, key: item.key, noteId: item.noteId, kind: item.kind, question: item.question, text: clip(item.text, 600), name: note?.name || '', who: note ? this.who(note) : '', ...(item.check ? { check: item.check } : {}) });
+      items.push({ field, key: item.key, noteId: item.noteId, kind: item.kind, question: item.question, text: clip(item.text, 600), name: note?.name || '', who: note ? this.who(note) : '', ...(item.check ? { check: item.check } : {}), ...(item.choices ? { choices: item.choices.map(choice => String(choice || '').slice(0, 4000)) } : {}) });
     });
     const asked = this.desk.beginAsk(runId, { kind: 'question', method: 'desk', title: `Is this right? ${picked.length} thing${picked.length === 1 ? '' : 's'} your agents are unsure about`, message: 'One card a day for all agents. Pick Yes or No, or type what it should say instead. Anything left is asked again another day.', request: { requestedSchema: { type: 'object', properties, required: [] } }, memoryCheck: { items } }, { parked: true });
     this.store.put('meta', 'memory-checkin', { id: 'memory-checkin', day: today, at: at.toISOString(), interaction: asked.id, count: picked.length });
