@@ -52,7 +52,7 @@ test('every chat gets the floating head: activity badge, plan bar with the last 
       const seen = await page.evaluate(() => {
         const head = document.querySelector('.float-top').getBoundingClientRect(), feed = document.querySelector('#feed').getBoundingClientRect(), more = document.querySelector('.head-more').getBoundingClientRect();
         return { badge: document.querySelector('.ch-badge')?.dataset.kind, plan: document.querySelector('.ch-plan-label')?.textContent, segs: document.querySelectorAll('.ch-segs i').length, done: document.querySelectorAll('.ch-segs i.done').length,
-          stop: !!document.querySelector('.ch-stop'), side: !document.querySelector('.chat-head [data-pane], .chat-head .ch-extra') && document.querySelectorAll('.ch-actions > *').length === 1, name: document.querySelector('.ch-name')?.textContent,
+          stop: !!document.querySelector('.ch-stop'), side: !document.querySelector('.chat-head [data-pane]:not(.rail-show), .chat-head .ch-extra') && !document.querySelector('.chat-head .rail-show')?.getClientRects().length && document.querySelectorAll('.ch-actions > *').length === 1, name: document.querySelector('.ch-name')?.textContent,
           under: feed.top <= head.top + 1, moreIn: more.right <= innerWidth && more.left >= 0, column: document.querySelector('#feed-inner').getBoundingClientRect().width };
       });
       if (seen.badge !== 'edit') failed.push(`${label}: badge is ${seen.badge}, not edit`);

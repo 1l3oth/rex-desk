@@ -580,6 +580,18 @@ html.has-win-bar .fw:not(.big){max-height:calc(100vh - 60px)}
 .sec-tool{display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:none;color:var(--muted);cursor:pointer}
 .sec-tool:hover,.sec-tool.open{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}
 .sec-tool.on{color:var(--accent)}
+/* The sidebar's top row: places on the left, the list toggle at the far end (Ctrl+B), like the Claude and Linear sidebars. */
+.rail .places{flex-wrap:nowrap;align-items:center}.places-gap{flex:1}
+.rail .places .pane-toggle{width:34px;height:30px;border-radius:8px;color:var(--muted)}.rail .places .pane-toggle:hover{color:var(--ink);border-color:transparent;background:color-mix(in srgb,var(--ink) 6%,transparent)}
+/* A chat or page head offers the list toggle only while the list is hidden, at the same left edge the list comes back to. */
+.rail-show{display:none!important}@media (min-width:761px){html.rail-off .rail-show{display:grid!important}}.ch-left .rail-show{width:32px;height:32px}
+/* Section names in sentence case, quiet like a native sidebar; the phone keeps its big titles. */
+@media (min-width:761px){.rail .sec-toggle{font-size:12px;letter-spacing:0;text-transform:none}}
+/* The tools: plain icons in two groups, work (Playbooks, Market) and this computer (Devices, Memory, Experimental). */
+.rail-tools{align-items:center}.rail-tools .tool-ic{display:grid;place-items:center;width:26px;height:26px;color:var(--muted)}.rail-tools .tool-ic svg{width:17px;height:17px}
+.rail-tools .tool:hover .tool-ic{color:var(--ink)}.rail-tools .tool:hover{border-color:transparent}
+.tools-line{flex:none;width:1px;height:16px;margin:0 4px;background:var(--line)}
+.sec-head .sec-tool.group-new{display:grid;flex:none;width:24px;padding:0;gap:0;border-radius:6px}
 @media (min-width:761px){.sec-add{display:grid;place-items:center;width:22px;height:22px;margin-left:2px;padding:0 0 1px;border-radius:6px;background:var(--accent);color:var(--accent-ink,#fff);font-size:16px;font-weight:500}.sec-add:hover{background:color-mix(in srgb,var(--accent) 85%,#fff);color:var(--accent-ink,#fff)}}
 /* A meeting room head on a phone: the two room buttons stay short so the name and Info always fit. */
 @media (max-width:760px){.head-actions [data-action="room-end"],.head-actions [data-action^="away-"]{padding:0 10px;font-size:13px}.head-title{min-width:64px}}

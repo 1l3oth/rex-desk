@@ -66,10 +66,10 @@ test('search and the state filter sit as two small icons in the Agents header an
   assert.match(rail, /tool\('search', SEARCH_ICON, t\('Filter agents or projects'\), search\.open \|\| Boolean\(search\.text\), Boolean\(search\.text\)\)/);
   assert.match(rail, /tool\('states', FILTER_ICON, t\('Show agents'\), states\.open \|\| Boolean\(states\.on\), Boolean\(states\.on\)\)/, 'a state in use keeps its row open and marks the icon');
   assert.match(rail, /className=\{`sec-tool\$\{isOpen \? ' open' : ''\}\$\{on \? ' on' : ''\}`\}/);
-  assert.match(rail, /title=\{label\} aria-label=\{label\} aria-expanded=\{isOpen\}/);
+  assert.match(rail, /data-tip=\{label\} aria-label=\{label\} aria-expanded=\{isOpen\}/);
   assert.match(rail, /agents\.length >= 2 \|\| filtering/, 'one agent needs no search');
   assert.match(rail, /\{plus\('agents', t\('New agent'\)\)\}/);
-  assert.match(rail, /title=\{tip\(type, label\)\} aria-label=/, 'places are icons with their name in the tooltip');
+  assert.match(rail, /data-tip=\{count \? `\$\{name\} · \$\{count > 99 \? '99\+' : count\}` : name\} aria-label=/, 'places are icons with their name (and count) in the tooltip');
   assert.match(read('glass.css'), /\.sec-add\{[^}]*background:var\(--accent\)/, 'the add button is the primary colour');
 });
 

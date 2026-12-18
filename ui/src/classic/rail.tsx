@@ -15,7 +15,7 @@ import { toggleNotices } from '../components/notices';
 import { openMoreSheet } from '../components/more-sheet';
 import { PhoneListCard } from '../components/webpush';
 import { detach, useDetached } from '../lib/detach';
-import { isMac } from '../lib/keyboard';
+import { RailToggle, shortcut as keysOf } from './rail-toggle';
 
 // The classic sidebar (public/chat.js renderRail), item for item, as React. Same markup and class names,
 // so the classic styles draw it exactly as before.
@@ -33,6 +33,7 @@ const teamName = (slug: string) => String(slug || '').split(/[-_\s]+/).filter(Bo
 const here = (agent: any) => agent.status?.state !== 'offline' && !agent.remote;
 
 const COLLAPSED = 'rex-desk-collapsed';
+const FOLDER_ADD = <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M12 10.5v5M9.5 13h5" /></svg>;
 const DETACHED = <svg className="dt-mark" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="7" width="14" height="14" rx="2.5" /><path d="M10 3h9a2 2 0 0 1 2 2v9" /></svg>;
 const readCollapsed = () => { try { return new Set<string>(JSON.parse(localStorage.getItem(COLLAPSED) || '[]')); } catch { return new Set<string>(); } };
 
@@ -105,7 +106,7 @@ export function Rail() {
   const place = (type: string, icon: string, name: string, count = 0, warn = false, hint = '', sub = '') => {
     const active = path === `/${type}`;
     const label = [name, sub || hint].filter(Boolean).join(' · ');
-    return <button key={type} type="button" className={`place${active ? ' active' : ''}`} onClick={() => open(type)} aria-current={active ? 'page' : undefined} title={tip(type, label)} aria-label={count ? `${label}, ${count}` : label}><span className={`av sm icon ${warn && count ? 'warn' : ''}`}>{SVG[icon]}</span>{count ? <b className={warn ? 'warn' : ''}>{count > 99 ? '99+' : count}</b> : null}</button>;
+    return <button key={type} type="button" className={`place${active ? ' active' : ''}`} onClick={() => open(type)} aria-current={active ? 'page' : undefined} data-tip={count ? `${name} · ${count > 99 ? '99+' : count}` : name} aria-label={count ? `${label}, ${count}` : label}><span className={`av sm icon ${warn && count ? 'warn' : ''}`}>{SVG[icon]}</span>{count ? <b className={warn ? 'warn' : ''}>{count > 99 ? '99+' : count}</b> : null}</button>;
   };
   const section = (key: string, title: string, count: number, extra: React.ReactNode, body: React.ReactNode) => {
     const shut = collapsed.has(key) && !(key === 'agents' && filtering);
@@ -115,7 +116,7 @@ export function Rail() {
     const shut = foldable && folded(key);
     return <button type="button" className={`sub-sec${shut ? ' shut' : ''}`} {...(foldable ? { onClick: () => toggle(key), 'aria-expanded': !shut } : { tabIndex: -1 })}>{foldable ? <span className="chev" aria-hidden="true">▾</span> : null}{title}<span className="cnt">{count}</span></button>;
   };
-  const plus = (type: string, label: string) => <button type="button" className="sec-add" onClick={() => open(type)} title={tip(type, label)} aria-label={label}>+</button>;
+  const plus = (type: string, label: string) => <button type="button" className="sec-add" onClick={() => open(type)} data-tip={label} aria-label={label}>+</button>;
 
   const savePins = async (kind: 'agents' | 'rooms', id: string) => {
     const saved = snap.sidebar?.[kind] || {}, pins: string[] = saved.pins || [];
@@ -129,7 +130,7 @@ export function Rail() {
     return (
       <div key={entry.id} className={`drag-row${pinned ? ' pinned' : ''}`} data-drag-kind={kind} data-drag-id={entry.id} hidden={hidden}>
         {inner}
-        <button type="button" className={`pin-btn${pinned ? ' on' : ''}`} onClick={() => void savePins(kind, entry.id)} title={pinned ? t('Unpin') : t('Pin to the top')} aria-label={pinned ? t`Unpin ${entry.name}` : t`Pin ${entry.name} to the top`} aria-pressed={pinned}>{PIN}</button>
+        <button type="button" className={`pin-btn${pinned ? ' on' : ''}`} onClick={() => void savePins(kind, entry.id)} data-tip={pinned ? t('Unpin') : t('Pin to the top')} aria-label={pinned ? t`Unpin ${entry.name}` : t`Pin ${entry.name} to the top`} aria-pressed={pinned}>{PIN}</button>
       </div>
     );
   };
@@ -170,7 +171,7 @@ export function Rail() {
   const list = (rows: any[], pinned = false) => <div className="drag-list" data-list="agents">{rows.map(agent => row('agents', agent, agentRow(agent), pinned, stateOf(agent)))}</div>;
   const anyShown = !filtering || agents.some(agent => { const words = search.text.toLowerCase().split(/\s+/).filter(Boolean), text = `${agent.name} ${agent.projectSlug || ''}`.toLowerCase(); return words.every(word => text.includes(word)) && (!states.on || stateOf(agent) === states.on); });
   const chip = (state: string, label: string) => { const count = agents.filter(agent => stateOf(agent) === state).length; return <button type="button" className={`state-chip${states.on === state ? ' on' : ''}`} aria-pressed={states.on === state} disabled={!count && states.on !== state} onClick={() => setStates({ ...states, on: states.on === state ? '' : state })}>{label}<span>{count}</span></button>; };
-  const tool = (name: 'search' | 'states', icon: ReactNode, label: string, isOpen: boolean, on: boolean) => <button type="button" className={`sec-tool${isOpen ? ' open' : ''}${on ? ' on' : ''}`} onClick={() => name === 'search' ? setSearch({ open: !search.open, text: search.open ? '' : search.text }) : setStates({ open: !states.open, on: states.open ? '' : states.on })} title={label} aria-label={label} aria-expanded={isOpen}>{icon}</button>;
+  const tool = (name: 'search' | 'states', icon: ReactNode, label: string, isOpen: boolean, on: boolean) => <button type="button" className={`sec-tool${isOpen ? ' open' : ''}${on ? ' on' : ''}`} onClick={() => name === 'search' ? setSearch({ open: !search.open, text: search.open ? '' : search.text }) : setStates({ open: !states.open, on: states.open ? '' : states.on })} data-tip={label} aria-label={label} aria-expanded={isOpen}>{icon}</button>;
   const groupsCount = (snap.sidebar?.groups || []).length;
 
   const rooms: any[] = snap.rooms || [];
@@ -221,7 +222,7 @@ export function Rail() {
     for (const agent of agents) if (!placed.has(agent.id)) rows.push(agentRow(agent));
     const newest = (list: any[]) => list.map(agentRow).sort((left, right) => String(right.at).localeCompare(String(left.at))).map(row => row.node);
     const grouped = groups.map((group: any) => { const key = `group-${group.id}`, shut = folded(key); return <div key={key} className="m-group">
-      <div className="group-head"><button type="button" className={`sub-sec group-sec${shut ? ' shut' : ''}`} onClick={() => toggle(key)} aria-expanded={!shut}><span className="chev" aria-hidden="true">▾</span><span className="group-icon">{FOLDER}</span><span className="group-name">{group.name}</span><span className="cnt">{group.list.length}</span></button><button type="button" className="group-more" data-action="group-menu" data-group={group.id} title={t('Group options')} aria-label={t`Options for the group ${group.name}`}>{MORE}</button></div>
+      <div className="group-head"><button type="button" className={`sub-sec group-sec${shut ? ' shut' : ''}`} onClick={() => toggle(key)} aria-expanded={!shut}><span className="chev" aria-hidden="true">▾</span><span className="group-icon">{FOLDER}</span><span className="group-name">{group.name}</span><span className="cnt">{group.list.length}</span></button><button type="button" className="group-more" data-action="group-menu" data-group={group.id} data-tip={t('Group options')} aria-label={t`Options for the group ${group.name}`}>{MORE}</button></div>
       {shut ? null : group.list.length ? newest(group.list) : <p className="rail-empty group-empty">{t("No agents in this group yet. Use Move to group in an agent's menu, or Edit group.")}</p>}</div>; });
     rows.sort((left, right) => String(right.at).localeCompare(String(left.at)));
     return <div className="m-chats">
@@ -255,7 +256,7 @@ export function Rail() {
   return (
     <>
       <div className="rail-head"><span className="brand"><img className="brand-logo" src="/favicon.svg" alt="" width="26" height="26" /><strong>{t('Rex Desk')}</strong></span><span className="spacer" />
-        <button type="button" className="rail-bell tile" data-action="nt-panel" onClick={toggleNotices} title={t('Notifications: what your agents did')} aria-label={t('Notifications')}><span>{SVG.bell}</span>{snap.notices?.unread ? <b>{snap.notices.unread > 99 ? '99+' : snap.notices.unread}</b> : null}</button>
+        <button type="button" className="rail-bell tile" data-action="nt-panel" onClick={toggleNotices} data-tip={t('Notifications')} aria-label={t('Notifications')}><span>{SVG.bell}</span>{snap.notices?.unread ? <b>{snap.notices.unread > 99 ? '99+' : snap.notices.unread}</b> : null}</button>
       </div>{phoneHead}
       <div className="rail-scroll"><PhoneListCard />{phoneChats}
         <div className="sec-body top">
@@ -264,22 +265,23 @@ export function Rail() {
             {place('inbox', 'inbox', t('Needs you'), asks + tgUnread, true, t('Replies and approvals waiting for you'), t('Replies and approvals'))}
             {place('tasks', 'tasks', t('Tasks'), busy || openTasks, false, busy ? t`${busy} being worked on` : '', taskSummary)}
             {place('person', 'person', t('Knowledge'), 0)}
-            <button type="button" className="place" data-palette-open title={t`Search or jump to anything (${isMac() ? '⌘ K' : t('Ctrl K')})`} aria-label={t('Search')}><span className="av sm icon">{SVG.search}</span></button>
+            <button type="button" className="place" data-palette-open data-tip={t('Search')} data-keys={keysOf('K')} aria-keyshortcuts="Control+K" aria-label={t('Search')}><span className="av sm icon">{SVG.search}</span></button>
+            <span className="places-gap" /><RailToggle />
           </nav>
         </div>
         {section('rooms', t('Meeting rooms'), rooms.length, plus('rooms', t('New meeting room')), rooms.length ? roomRows : <p className="rail-empty">{t('No meeting rooms yet.')}</p>)}
         {section('agents', t('Agents'), agents.length, <>
+          {agents.length ? <button type="button" className="sec-tool group-new" data-action="group-new" data-tip={t('New group')} aria-label={t('New group')}>{FOLDER_ADD}</button> : null}
           {agents.length >= 2 || filtering ? <>{tool('search', SEARCH_ICON, t('Filter agents or projects'), search.open || Boolean(search.text), Boolean(search.text))}{tool('states', FILTER_ICON, t('Show agents'), states.open || Boolean(states.on), Boolean(states.on))}</> : null}
           {plus('agents', t('New agent'))}
         </>, <>
           {clonesCount ? <div className="cl-stopall"><span>{clonesCount === 1 ? t('1 clone') : t`${clonesCount} clones`}</span><button type="button" className="btn small danger" onClick={() => void stopClones()}>{t('Stop all clones')}</button></div> : null}
           {agents.length ? <>
-            <div className="group-new-row"><button type="button" className="group-new" data-action="group-new"><span>{FOLDER}</span><span>{t('New group')}</span></button>{groupsCount ? null : <p className="group-what">{t('A group is a folder in your agent list. Put any agents in it; it is not a chat.')}</p>}</div>
             {search.open || search.text ? <label className="rail-filter"><span>{SEARCH_ICON}</span><input type="search" autoFocus value={search.text} onChange={event => setSearch({ open: true, text: event.target.value })} onKeyDown={event => { if (event.key === 'Escape') setSearch({ open: false, text: '' }); }} placeholder={t('Filter agents or projects')} aria-label={t('Filter agents or projects')} /></label> : null}
             {states.open || states.on ? <div className="rail-states" role="group" aria-label={t('Show agents')}>{chip('working', t('Working'))}{chip('waiting', t('Needs you'))}{chip('stopped', t('Stopped'))}</div> : null}
             {agentList.pinned.length ? <>{subhead('pinned-agents', t('Pinned'), agentList.pinned.length, false)}{list(agentList.pinned, true)}</> : null}
             {agentList.grouped.map((group: any) => { const key = `group-${group.id}`, shut = folded(key); if (filtering && !group.list.some(shows)) return null; return <div key={key}>
-              <div className="group-head"><button type="button" className={`sub-sec group-sec${shut ? ' shut' : ''}`} onClick={() => toggle(key)} aria-expanded={!shut}><span className="chev" aria-hidden="true">▾</span><span className="group-icon">{FOLDER}</span><span className="group-name">{group.name}</span><span className="cnt">{group.list.length}</span></button><button type="button" className="group-more" data-action="group-menu" data-group={group.id} title={t('Group options')} aria-label={t`Options for the group ${group.name}`}>{MORE}</button></div>
+              <div className="group-head"><button type="button" className={`sub-sec group-sec${shut ? ' shut' : ''}`} onClick={() => toggle(key)} aria-expanded={!shut}><span className="chev" aria-hidden="true">▾</span><span className="group-icon">{FOLDER}</span><span className="group-name">{group.name}</span><span className="cnt">{group.list.length}</span></button><button type="button" className="group-more" data-action="group-menu" data-group={group.id} data-tip={t('Group options')} aria-label={t`Options for the group ${group.name}`}>{MORE}</button></div>
               {shut ? null : group.list.length ? list(group.list) : <p className="rail-empty group-empty">{t("No agents in this group yet. Use Move to group in an agent's menu, or Edit group.")}</p>}
             </div>; })}
             {agentList.teams.map(([slug, members]) => { const key = `team-${slug || 'none'}`; if (filtering && !members.some(shows)) return null; return <div key={key} className="team">{subhead(key, slug ? t`Team ${teamName(slug)}` : t('Other agents'), members.length, true)}{folded(key) ? null : list(members)}</div>; })}
@@ -289,11 +291,12 @@ export function Rail() {
         </>)}
       </div>{phoneTabs}
       <div className="rail-tools" role="toolbar" aria-label={t('Tools')}>
-        <button type="button" className="tool" onClick={() => open('playbooks')} title={tip('playbooks', t('Playbooks: the steps each kind of task goes through'))} aria-label={t('Playbooks')}><span className="av sm icon">{SVG.tasks}</span></button>
-        <button type="button" className="tool" onClick={() => open('monitor')} title={tip('monitor', t('Memory and what uses it'))} aria-label={t('Memory')}><span className="av sm icon">{SVG.monitor}</span></button>
-        <button type="button" className={`tool${snap.devices?.self?.named === false ? ' needs-name' : ''}`} onClick={() => open('devices')} title={tip('devices', snap.devices?.self?.named === false ? t('Name this computer') : t('Devices: your other computers and phone'))} aria-label={t('Devices')}><span className="av sm icon">{SVG.devices}</span></button>
-        <button type="button" className="tool" data-open="market" onClick={() => open('market')} title={t('Market: skills, commands and MCP servers')} aria-label={t('Market')}><span className="av sm icon">{SVG.market}</span></button>
-        <button type="button" className="tool" onClick={() => open('exp')} title={tip('exp', t('Experimental'))} aria-label={t('Experimental')}><span className="av sm icon">{EXP_ICON}</span></button>
+        <button type="button" className="tool" onClick={() => open('playbooks')} data-tip={t('Playbooks')} aria-label={t('Playbooks')}><span className="tool-ic">{SVG.tasks}</span></button>
+        <button type="button" className="tool" data-open="market" onClick={() => open('market')} data-tip={t('Market')} aria-label={t('Market')}><span className="tool-ic">{SVG.market}</span></button>
+        <span className="tools-line" aria-hidden="true" />
+        <button type="button" className={`tool${snap.devices?.self?.named === false ? ' needs-name' : ''}`} onClick={() => open('devices')} data-tip={snap.devices?.self?.named === false ? t('Name this computer') : t('Devices')} aria-label={t('Devices')}><span className="tool-ic">{SVG.devices}</span></button>
+        <button type="button" className="tool" onClick={() => open('monitor')} data-tip={t('Memory')} aria-label={t('Memory')}><span className="tool-ic">{SVG.monitor}</span></button>
+        <button type="button" className="tool" onClick={() => open('exp')} data-tip={t('Experimental')} aria-label={t('Experimental')}><span className="tool-ic">{EXP_ICON}</span></button>
       </div>
       <Profile />
     </>

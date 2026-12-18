@@ -1,0 +1,7 @@
+/* The one tooltip of the icon buttons (lib/tips.ts): the name, and the shortcut as a key. Solid, so it reads on any glass. */
+.tip-pop{position:fixed;z-index:2147483000;display:flex;align-items:center;gap:8px;max-width:280px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--solid,var(--panel));color:var(--ink);font-size:12px;font-weight:500;line-height:1.35;white-space:nowrap;pointer-events:none;box-shadow:0 4px 12px color-mix(in srgb,var(--ink) 16%,transparent);animation:tip-in .12s cubic-bezier(.22,1,.36,1)}
+.tip-pop[hidden]{display:none}
+.tip-pop span{overflow:hidden;text-overflow:ellipsis}
+.tip-pop kbd{padding:0 4px;border:1px solid var(--line);border-radius:4px;background:var(--raised);color:var(--muted);font:500 11px/1.5 var(--font,inherit);font-variant-numeric:tabular-nums}
+@keyframes tip-in{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.tip-pop{animation:none}}

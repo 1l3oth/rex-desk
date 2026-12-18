@@ -7,6 +7,7 @@ import { dragOnMove, justDragged } from '../../lib/drag';
 import { keepOnTopWorks, setKeepOnTop, useKeepOnTop } from '../../lib/keep-on-top';
 import { useSnapshot } from '../../lib/query';
 import { useFlag } from '../../lib/flags';
+import { RailToggle } from '../../classic/rail-toggle';
 import { useUi } from '../../lib/ui-store';
 import { showOverlay } from '../overlay';
 import { useHoverGrace } from '../../lib/hover-grace';
@@ -121,6 +122,7 @@ export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', 
       onClickCapture={event => { if (justDragged()) { event.preventDefault(); event.stopPropagation(); } }}
       onDoubleClick={event => { if (detachedHere && shell() && !(event.target as Element).closest('button, a, input')) askWindow('maximize'); }}>
       <div className="ch-pill ch-left">
+        {detachedHere ? null : <RailToggle className="rail-show" />}
         {detachedHere ? null : <button type="button" className="ch-back m-menu" onClick={() => document.querySelector('.chat-shell')?.classList.add('show-rail')} aria-label={t('Back to the list')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>}
         {back ? <button type="button" className="ch-back head-back" onClick={back} aria-label={t('Back')} title={t('Back')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button> : null}
         <span className="ch-avwrap">

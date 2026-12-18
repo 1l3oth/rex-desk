@@ -49,10 +49,12 @@ test('groups on a computer and a phone: make three, move agents in, rename, dele
     const page = await desk.newPage(); const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${base}/`);
     const rail = page.locator('.sec .sec-body').filter({ has: page.locator('.drag-row[data-drag-kind="agents"]') });
-    await rail.locator('.group-new').waitFor({ timeout: 20000 });
-    assert.match(await rail.locator('.group-what').innerText(), /A group is a folder in your agent list/, 'with no groups, one line says what a group is');
+    const newGroup = page.locator('.sec-head .sec-tool.group-new');
+    await newGroup.waitFor({ timeout: 20000 });
+    assert.equal(await newGroup.getAttribute('data-tip'), 'New group', 'New group is an icon in the Agents header, named in its tooltip');
+    assert.equal(await page.locator('.sec .group-what').count(), 0, 'no explainer line in the list; the New group dialog says what a group is');
     const make = async (name, ids) => {
-      await rail.locator('.group-new').click();
+      await newGroup.click();
       const dialog = page.locator('.group-dialog'); await dialog.locator('input[name="name"]').fill(name);
       for (const id of ids) await dialog.locator(`[data-pick="${id}"]`).click();
       await dialog.locator('[data-gd-go]').click(); await dialog.waitFor({ state: 'detached' });

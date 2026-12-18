@@ -53,7 +53,7 @@ test('the island hangs from the top edge like a notch, floats only on a phone, a
   assert.match(bar, /\{winBarKind\(\) \? null : <SyncNote \/>\}/, 'with a window bar the cloud note shows only in the slot');
   assert.doesNotMatch(island, /data-island-work|All work/, 'the pill has no All work button');
   const rail = read('chat-sidebar.js').replace(/\r\n/g, '\n'), page = read('chat.js');
-  assert.match(rail, /\{place\('person'[^\n]*\n\s*<button type="button" className="place" data-palette-open title=\{t`Search or jump to anything/, 'search is a small icon in the row under Rex Agent, opening the same Ctrl K box');
+  assert.match(rail, /\{place\('person'[^\n]*\n\s*<button type="button" className="place" data-palette-open data-tip=\{t\('Search'\)\} data-keys=\{keysOf\('K'\)\}/, 'search is a small icon in the row under Rex Agent, opening the same Ctrl K box, its shortcut in the tooltip');
   assert.match(page, /\|\| \{ id: 'main', name: t\('Rex Agent'\), kind: 'main' \} as Agent/, 'Rex Agent with no saved record still gets the shared side panel');
 });
 
