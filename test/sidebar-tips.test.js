@@ -46,8 +46,11 @@ test('the desktop sidebar: the list toggle hides and brings back the list, every
     assert.ok(icons.length >= 3, `icons found: ${icons.length}`);
     for (const icon of icons) { assert.ok(icon.tip, `${icon.label} has a tooltip name`); assert.equal(icon.title, '', `${icon.label} has no second, native tooltip`); }
 
-    assert.deepEqual(await page.locator('.rail .places .place-l').allTextContents(), ['Needs you', 'Tasks', 'Knowledge', 'Search', 'Playbooks', 'Market', 'Name this computer', 'More']);
+    assert.deepEqual(await page.locator('.rail .places .place-l').allTextContents(), ['Needs you', 'Tasks', 'Knowledge', 'Search', 'Playbooks', 'Market', 'Devices', 'More']);
     assert.equal(await page.locator('.rail-tools').count(), 0, 'no row of icon tools at the foot');
+    await page.locator('.rail .places .place', { hasText: 'Devices' }).click();
+    await page.locator('.newpc-dialog').waitFor({ timeout: 5000 });
+    await page.locator('[data-newpc-skip]').click();
     await page.locator('.rail .places .place', { hasText: 'More' }).click();
     assert.deepEqual(await page.locator('[role=menuitem] .m-sheet-text > span').allTextContents(), ['Memory', 'AI usage', 'Experimental']);
     await page.keyboard.press('Escape');

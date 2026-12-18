@@ -93,7 +93,7 @@ export function Rail() {
   const place = (type: string, icon: ReactNode, name: string, count = 0, warn = false, hint = '', sub = '') => {
     const active = path === `/${type}`;
     const label = [name, sub || hint].filter(Boolean).join(' · ');
-    return <button key={type} type="button" className={`place${active ? ' active' : ''}`} data-open={type === 'market' ? 'market' : undefined} onClick={() => open(type)} aria-current={active ? 'page' : undefined} title={sub || hint || undefined} aria-label={count ? `${label}, ${count}` : label}><span className="place-ic">{icon}</span><span className="place-l">{name}</span>{count ? <b className={warn ? 'warn' : ''}>{count > 99 ? '99+' : count}</b> : null}</button>;
+    return <button key={type} type="button" className={`place${active ? ' active' : ''}`} data-open={type} onClick={() => open(type)} aria-current={active ? 'page' : undefined} title={sub || hint || undefined} aria-label={count ? `${label}, ${count}` : label}><span className="place-ic">{icon}</span><span className="place-l">{name}</span>{count ? <b className={warn ? 'warn' : ''}>{count > 99 ? '99+' : count}</b> : null}</button>;
   };
   const moreTools = (event: React.MouseEvent<HTMLElement>) => { const box = event.currentTarget.getBoundingClientRect(); menu([
     { label: t('Memory'), icon: <span className="av sm icon">{SVG.memory}</span>, run: () => open('monitor') },
@@ -290,7 +290,7 @@ export function Rail() {
             <button type="button" className="place" data-palette-open aria-keyshortcuts="Control+K" aria-label={t('Search')}><span className="place-ic">{SVG.search}</span><span className="place-l">{t('Search')}</span><kbd className="place-key">{keysOf('K')}</kbd></button>
             {place('playbooks', SVG.playbook, t('Playbooks'))}
             {place('market', SVG.market, t('Market'))}
-            {place('devices', SVG.devices, snap.devices?.self?.named === false ? t('Name this computer') : t('Devices'))}
+            {place('devices', SVG.devices, t('Devices'))}
             <button type="button" className="place" onClick={moreTools} aria-haspopup="menu"><span className="place-ic">{MORE}</span><span className="place-l">{t('More')}</span></button>
           </nav>
           {item('main', '', { avatar: <WithDot dot={mainDot}><RexCore size="sm" agents={specialists.filter(agent => agent.kind !== 'main').length} /></WithDot>, name: t('Rex Agent'), sub: mainWords(snap), badge: unread('main:'), live: mainLive, isStopped: guardStopped(main), active: current === 'main' })}
