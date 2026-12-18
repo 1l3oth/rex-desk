@@ -125,6 +125,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/linked-memory.js`: linked memory notes in four layers (user, project, manager, agent): save with secret and size checks, versions, links, backlinks and wanted notes; rules, lessons and safety notes are retired only by the person; the agent tools' index, open, search and write within each viewer's layers, and the read-only markdown copy (.rexdesk/memory/START.md)
 - `src/memory-copy.js`: the one-time copy of today's memory (soul, memory, lessons, user.md, project pages, workflow rules, task notes, second brain vault) into linked notes; each source is fingerprinted so it runs again safely, and only a clean count check switches agents over; old files stay as the backup
 - `src/rule-check.js`: the rule check before an agent acts: rules and lessons matching the message or task, safety rules and the person's rules from the last 14 days always in, the rest named so none is silent; plus the safety block for a chat start
+- `src/project-restore.js`: on a computer that received the memory, each agent's project comes back: cloned from the address in its project note when missing, pulled when there and clean, once per computer
 - `src/project-rules.js`: per-project rules, moving agents between computers
 - `src/a2a.js`: A2A server for outside agents
 - `src/net.js`: messages between two people's agents

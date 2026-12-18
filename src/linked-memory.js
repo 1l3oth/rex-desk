@@ -46,7 +46,8 @@ export class LinkedMemory {
     const id = noteId(layer, scope, name), before = this.store.get('memnote', id);
     if (before && !before.deleted && before.body === checked.text && before.summary === checked.summary && before.kind === kind && String(before.actions) === String(checked.actions)) return before;
     if (before && !before.deleted) this.keepVersion(before, by);
-    const saved = { id, layer, scope: layer === 'user' ? '' : String(scope), name: String(name).trim().slice(0, 120), summary: checked.summary, body: checked.text, kind, actions: checked.actions,
+    const lineage = before?.version ? [before.version, ...(before.lineage || [])].slice(0, VERSIONS) : [];
+    const saved = { id, layer, scope: layer === 'user' ? '' : String(scope), name: String(name).trim().slice(0, 120), summary: checked.summary, body: checked.text, kind, actions: checked.actions, baseVersion: before?.version || '', lineage,
       status: input.status || before?.status || (kind === 'lesson' && source === 'eval' ? 'trial' : 'active'), source: source || before?.source || 'agent', version: randomUUID(),
       createdAt: before?.createdAt || now(), updatedAt: now(), by: String(by).slice(0, 40), ...(why ? { why: String(why).slice(0, 200) } : {}) };
     this.store.put('memnote', id, saved); this.graph = null; return saved;
@@ -170,4 +171,24 @@ export class LinkedMemory {
     put(path.join(directory, 'START.md'), start);
     return { notes: wanted.size, changed };
   }
+}
+
+// Two computers changed one note: which copy wins, or a line merge. Each save carries the versions it grew from (lineage),
+// so a copy that already holds the other's version simply wins. Otherwise added lines from both are kept, in order.
+export function mergeNotes(local, remote) {
+  if (!local || local.version === remote.version) return { take: local ? 'local' : 'remote' };
+  if ((remote.lineage || []).includes(local.version)) return { take: 'remote' };
+  if ((local.lineage || []).includes(remote.version)) return { take: 'local' };
+  const newer = String(remote._v || '') > String(local._v || '') ? 'remote' : 'local';
+  if (local.deleted || remote.deleted || local.body === remote.body) return { take: newer };
+  const lines = String(local.body).split('\n'), have = new Set(lines);
+  let at = -1;
+  for (const line of String(remote.body).split('\n')) {
+    const found = lines.indexOf(line, at + 1);
+    if (have.has(line) && found >= 0) { at = found; continue; }
+    if (have.has(line)) continue;
+    lines.splice(at + 1, 0, line); at += 1; have.add(line);
+  }
+  const lineage = [...new Set([local.version, remote.version, ...(local.lineage || []), ...(remote.lineage || [])])].slice(0, VERSIONS * 2);
+  return { take: 'merged', note: { ...local, body: lines.join('\n'), version: randomUUID(), baseVersion: local.version, lineage, updatedAt: now(), by: 'merge', status: local.status === 'confirmed' ? 'asked' : local.status } };
 }

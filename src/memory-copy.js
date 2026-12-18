@@ -184,6 +184,12 @@ export class MemoryCopy {
   }
   // Copy, check, and switch only on a clean check. Safe to run again at any start.
   copyAndCheck() {
+    // The copy runs on one computer; another one receives its notes through sync and switches without copying again.
+    const before0 = this.store.get('meta', 'linked-memory') || {};
+    if (!before0.switchedAt && this.linked.notes().some(note => note.source === 'migration' && note.node && note.node !== this.store.nodeId)) {
+      const at = new Date().toISOString(); this.store.put('meta', 'linked-memory', { ...before0, at, clean: true, switchedAt: at, received: true });
+      return { copied: null, checked: null, switched: true, received: true };
+    }
     const copied = this.run(), checked = this.check();
     const state = { at: new Date().toISOString(), clean: checked.clean, sources: checked.sources, notes: checked.notes, left: checked.left.length, missing: checked.missing.slice(0, 20), changed: checked.changed.slice(0, 20) };
     const before = this.store.get('meta', 'linked-memory') || {};

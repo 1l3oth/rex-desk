@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node
 import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { SHARED, BACKUP_PARTS, shared as isShared } from './store.js';
+import { SHARED, BACKUP_PARTS, MEMORY_KINDS, shared as isShared } from './store.js';
 import { FileBackup } from './file-backup.js';
 import { AccountLink, accountMe } from './rexdesk-account.js';
 export const FULL = /size limit|SQLITE_FULL|database or disk is full|storage (quota|limit)|exceeded.*(storage|size)/i;
@@ -342,6 +342,9 @@ export class TursoSync {
     this.restoring = true;
     const token = records.rows.find(row => row.kind === 'secret' && row.id === 'mcp-token');
     if (token) this.store.decrypt(JSON.parse(token.value));
+    // Memory comes first on a new computer: notes are in place before the (much larger) chat history downloads.
+    const memoryRows = records.rows.filter(row => MEMORY_KINDS.has(row.kind));
+    if (memoryRows.length) { this.store.transaction(() => { const insert = this.store.db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value'); for (const row of memoryRows) insert.run(row.kind, row.id, row.value); }); this.store.clearListCache(); this.store.emit('change', { kind: 'memnote', id: '' }); this.onMemory?.(); }
     const events = { rows: await this.cloudEvents() };
     this.store.transaction(() => {
       this.store.db.prepare('DELETE FROM cloud_outbox WHERE destination=?').run(this.connection.url);

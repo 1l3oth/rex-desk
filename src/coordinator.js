@@ -18,9 +18,10 @@ import { Waits, WAIT_CHECK_MS, WAIT_RULE } from './waits.js';
 import { Schedules } from './schedules.js';
 import { MODEL_PROVIDERS, findModel } from './model-match.js';
 import { AgentNotes } from './agent-notes.js';
-import { LinkedMemory } from './linked-memory.js';
+import { LinkedMemory, mergeNotes } from './linked-memory.js';
 import { MemoryCopy } from './memory-copy.js';
 import { ruleCheck, safetyText } from './rule-check.js';
+import { restoreProjects } from './project-restore.js';
 import { Handover } from './handover.js';
 import { Net } from './net.js';
 import { answerHeldA2a } from './a2a.js';
@@ -286,9 +287,9 @@ export class Desk {
     this.schedules = new Schedules(store, this);
     this.notes = new AgentNotes(this);
     this.linked = new LinkedMemory(store); store.on?.('change', event => { if (event?.kind === 'memnote') this.copyMemorySoon(); });
-    this.memoryCopy = new MemoryCopy(this);
+    this.memoryCopy = new MemoryCopy(this); store.mergeNote = mergeNotes; if (store.cloud) store.cloud.onMemory = () => this.memoryArrived();
     // The one-time copy of today's memory runs a little after start, off the start path; it skips what it copied before.
-    if (!process.env.NODE_TEST_CONTEXT) { const timer = setTimeout(() => { if (this.closed) return; try { this.memoryCopy.copyAndCheck(); } catch (error) { console.error('memory copy-in:', error.message); } }, 20000); timer.unref?.(); }
+    if (!process.env.NODE_TEST_CONTEXT) { const timer = setTimeout(() => { if (this.closed) return; try { this.memoryCopy.copyAndCheck(); } catch (error) { console.error('memory copy-in:', error.message); } if (this.store.get('meta', 'linked-memory')?.received) void restoreProjects(this).catch(error => console.error('project restore:', error.message)); }, 20000); timer.unref?.(); }
     this.shadow = new ShadowClones(this); this.babysit = new Babysit(this); this.improve = new Improve(this); this.notifier.held = item => this.babysit.holds(item);
     this.orbitReporter = new OrbitReporter({ account: () => this.orbitAccount(), feedback: () => this.feedbackSender?.() || null });
     this.orbitTriage = new OrbitTriage({ store, account: () => this.orbitAccount(), apiKey: () => this.openRouterKey(), fetcher: this.typesafeFetcher });
@@ -2836,6 +2837,12 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   memoryCopySoon() {
     if (this.closed || this.memoryCopyInTimer || !this.linkedOn()) return;
     this.memoryCopyInTimer = setTimeout(() => { this.memoryCopyInTimer = null; try { this.memoryCopy.run(); } catch (error) { console.error('memory copy-in:', error.message); } }, 3000); this.memoryCopyInTimer.unref?.();
+  }
+  // A new computer got the memory from the cloud: it uses it at once, and brings back each agent's project folder.
+  memoryArrived() {
+    const before = this.store.get('meta', 'linked-memory') || {}, at = now();
+    if (this.linked.notes().length) this.store.put('meta', 'linked-memory', { ...before, at, clean: true, received: true, switchedAt: before.switchedAt || at });
+    if (!process.env.NODE_TEST_CONTEXT) setTimeout(() => { if (!this.closed) void restoreProjects(this).catch(error => console.error('project restore:', error.message)); }, 5000).unref?.();
   }
   // Linked memory takes over the chat start only after the one-time copy checked clean.
   linkedOn() { return Boolean(this.memoryCopy?.switched()); }
