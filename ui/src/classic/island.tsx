@@ -3,8 +3,8 @@
 // The classic Needs you island (public/chat-island.js), copied as it was: the React app draws it outside its own tree and calls syncIsland on every state change.
 import { Composer } from '../components/chat/composer';
 import { answerWithFeedback } from '../lib/answer';
-import { t } from '../lib/i18n';
-import { nowText } from './rail';
+import { statusText, t } from '../lib/i18n';
+import { mainRun, mainStatus, nowText, workers } from '../lib/live';
 import { readAloudOn, toggleReadAloud, speakingNow, stopSpeaking } from '../lib/speak';
 import { openImage } from '../components/chat/viewer';
 import { useTaskUi } from '../lib/task-store';
@@ -224,11 +224,9 @@ function openInNeedsYou(ctx, id) {
 
 function workingList(ctx) {
   const snap = ctx.ui.snap, rows = [];
-  const main = (snap.runs || []).find(run => run.role === 'coordinator' && run.main && ['starting', 'running', 'queued', 'verifying'].includes(run.state));
-  if (main) { const agent = (snap.specialists || []).find(agent => agent.id === 'main') || null; rows.push({ key: 'main', name: t('Rex Agent'), agent, line: nowText(agent?.status?.now) || plain(main.title) || t('Working'), open: ['main', ''] }); }
-  for (const agent of snap.specialists || []) {
-    if (agent.id === 'main' || !['busy', 'replying'].includes(agent.status?.state)) continue;
-    const label = agent.status.label === 'Replying in a room…' ? t('Replying in a room') : agent.status.label === 'Replying…' ? t('Replying in its chat') : agent.status.label;
+  for (const agent of workers(snap)) {
+    if (agent.main) { const live = mainStatus(snap); rows.push({ key: 'main', name: t('Rex Agent'), agent: (snap.specialists || []).find(agent => agent.id === 'main' || agent.kind === 'main') || null, line: nowText(live.now) || plain(mainRun(snap)?.title || '') || t('Working'), open: ['main', ''] }); continue; }
+    const label = agent.status.label === 'Replying in a room…' ? t('Replying in a room') : agent.status.label === 'Replying…' ? t('Replying in its chat') : statusText(agent.status.label);
     rows.push({ key: agent.id, name: agent.name, agent, line: [nowText(agent.status.now), label].filter(Boolean).join(' · '), open: agent.status.state === 'busy' && agent.status.runId ? ['run', agent.status.runId] : ['specialist', agent.id] });
   }
   if (!rows.length) return <p className="wk-empty">{t`No agent is working right now.`}</p>;

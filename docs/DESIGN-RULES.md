@@ -37,6 +37,7 @@ State your strongest visual decision before building: type, layout, density, or 
 - Establish one clear primary action per view and group related content deliberately.
 - Keep navigation stable. Don't reorganize structure without a reason.
 - Native full-bleed: sidebar and list rows, buttons and headers fill their container edge to edge on desktop and phone, like native apps. No side gutters around rows; only inner content padding. The sidebar is a flat panel flush with the window edges, one hairline from the chat, never a floating rounded card. A real exception says why in a `/* layout: ... */` comment.
+- The chat and the side panel are flat panes too: they sit flush beside the sidebar with no gap, glow or margin between them, split by 1px hairlines, one surface color per pane. The chat's name is a plain header title, not a floating pill.
 
 ### Content
 - Use real copy and realistic data lengths. No lorem ipsum.

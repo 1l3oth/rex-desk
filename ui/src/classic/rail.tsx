@@ -3,7 +3,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
-import { t, statusText, waitText } from '../lib/i18n';
+import { t } from '../lib/i18n';
+import { agentStates, agentTone, agentWords, guardStopped, liveCounts, mainRun, mainStatus, mainWords, stateTone } from '../lib/live';
 import { useSnapshot } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { Av, RexCore, WithDot } from './av';
@@ -20,16 +21,7 @@ import { RailToggle, shortcut as keysOf } from './rail-toggle';
 
 // The classic sidebar (public/chat.js renderRail), item for item, as React. Same markup and class names,
 // so the classic styles draw it exactly as before.
-const WORKING = ['starting', 'running', 'queued', 'verifying'];
-const FINISHED = ['ready_for_review', 'needs_evidence', 'published', 'failed', 'interrupted', 'stopped', 'finished'];
-export const guardStopped = (run: any) => Boolean(run?.stuckStopped) && FINISHED.includes(run?.state);
-// The dot beside an agent's status words, from the same status the words come from: Asleep and Offline are gray, never green.
-export const AGENT_TONE: Record<string, string> = { busy: 'working', replying: 'working', waiting: 'warn', idle: 'idle', offline: 'off' };
-export const agentTone = (agent: any, stopped = false) => stopped ? 'warn' : AGENT_TONE[agent?.status?.state] || '';
-export const stateTone = (run: any) => guardStopped(run) ? 'warn' : WORKING.includes(run.state) || run.state === 'waiting' ? 'working' : ['ready_for_review', 'needs_evidence', 'published'].includes(run.state) ? 'warn' : ['failed', 'interrupted'].includes(run.state) ? 'bad' : 'good';
-// What an agent is doing right now (from the server's liveStatus): a step and its tool, or what it waits on.
-export const nowText = (now: any) => !now ? '' : now.wait ? waitText(now.wait) : [t(now.verb), now.tool].filter(Boolean).join(' · ');
-export const stateLabel = (run: any) => guardStopped(run) ? t('Stopped') : ({ starting: t('Preparing'), queued: t('Queued'), running: t('Working'), waiting: t('Needs you'), verifying: t('Checking'), ready_for_review: t('Ready for review'), needs_evidence: t('Needs proof'), published: t('PR created'), failed: t('Failed'), interrupted: t('Cut off'), stopped: t('Stopped'), finished: t('Finished') } as Record<string, string>)[run.state] || String(run.state || '').replaceAll('_', ' ');
+export { AGENT_TONE, agentTone, guardStopped, nowText, stateLabel, stateTone } from '../lib/live';
 const teamName = (slug: string) => String(slug || '').split(/[-_\s]+/).filter(Boolean).map(word => word.length <= 3 && word === word.toUpperCase() ? word : word[0].toUpperCase() + word.slice(1)).join(' ');
 const here = (agent: any) => agent.status?.state !== 'offline' && !agent.remote;
 
@@ -65,12 +57,12 @@ export function Rail() {
 
   const runs: any[] = snap.runs || [];
   const specialists: any[] = snap.specialists || [];
-  const main = runs.find(run => run.role === 'coordinator' && run.main && !run.roomAgent && run.computer === snap.computer) || runs.find(run => run.main);
+  const main = mainRun(snap);
   const agents = useMemo(() => specialists.filter(agent => !agent.shadowOf), [specialists]);
   const stopped = (agent: any) => Boolean(agent?.runId) && guardStopped(runs.find(run => run.id === agent.runId));
-  const stateOf = (agent: any) => stopped(agent) ? 'stopped' : ['busy', 'replying'].includes(agent?.status?.state) ? 'working' : agent?.status?.state === 'waiting' ? 'waiting' : '';
+  const stateOf = (agent: any) => agentStates(snap, agent);
   // An agent the search and the state filter let through; a team or group with none of them hides its heading too.
-  const shows = (agent: any) => { const words = search.text.toLowerCase().split(/\s+/).filter(Boolean), text = `${agent.name} ${agent.projectSlug || ''}`.toLowerCase(); return words.every(word => text.includes(word)) && (!states.on || stateOf(agent) === states.on); };
+  const shows = (agent: any) => { const words = search.text.toLowerCase().split(/\s+/).filter(Boolean), text = `${agent.name} ${agent.projectSlug || ''}`.toLowerCase(); return words.every(word => text.includes(word)) && (!states.on || stateOf(agent).includes(states.on)); };
   const asks = (snap.interactions || []).filter((item: any) => item.state === 'pending' && !item.heldBy).length + (snap.mcpExpired || []).length;
   const tgUnread = (snap.telegramInbox || []).filter((row: any) => !row.read).length;
   const busy = agents.filter(agent => agent.status?.state === 'busy').length;
@@ -78,12 +70,7 @@ export function Rail() {
   const openTasks = snap.taskCounts ? (snap.taskCounts.open || 0) + (snap.taskCounts.waiting || 0) : tasks.filter((task: any) => task.status !== 'done').length;
   const counts = snap.taskCounts;
   const taskSummary = counts && counts.open + counts.waiting + counts.done ? t`${counts.open} open · ${counts.waiting} waiting · ${counts.done} done` : '';
-  const mainLive = (() => {
-    const listed = specialists.find(agent => agent.kind === 'main')?.status; if (listed) return listed;
-    if (main && WORKING.includes(main.state)) return { state: 'replying' };
-    if (main?.state === 'waiting') return { state: 'waiting' };
-    return { state: 'idle' };
-  })();
+  const mainLive = mainStatus(snap);
 
   const mainDot = !main ? '' : stateTone(main) === 'good' ? agentTone({ status: mainLive }) : stateTone(main);
 
@@ -126,9 +113,9 @@ export function Rail() {
     try { await api('/sidebar', { method: 'POST', data: { kind, order: saved.order || [], pins: next } }); await client.invalidateQueries({ queryKey: ['state'] }); }
     catch (error) { say((error as Error).message, true); }
   };
-  const row = (kind: 'agents' | 'rooms', entry: any, inner: React.ReactNode, pinned: boolean, state = '') => {
+  const row = (kind: 'agents' | 'rooms', entry: any, inner: React.ReactNode, pinned: boolean, state: string[] = []) => {
     const words = search.text.toLowerCase().split(/\s+/).filter(Boolean), text = `${entry.name} ${entry.projectSlug || ''}`.toLowerCase();
-    const hidden = kind === 'agents' && ((words.length > 0 && !words.every(word => text.includes(word))) || Boolean(states.on && state !== states.on));
+    const hidden = kind === 'agents' && ((words.length > 0 && !words.every(word => text.includes(word))) || Boolean(states.on && !state.includes(states.on)));
     return (
       <div key={entry.id} className={`drag-row${pinned ? ' pinned' : ''}`} data-drag-kind={kind} data-drag-id={entry.id} hidden={hidden}>
         {inner}
@@ -139,8 +126,7 @@ export function Rail() {
 
   const agentRow = (agent: any) => {
     const isStopped = stopped(agent), where = agent.device || '', state = agent.status?.state;
-    const doing = nowText(agent.status?.now);
-    const sub = isStopped ? [t('Stopped'), where].filter(Boolean).join(' · ') : ['busy', 'replying'].includes(state) ? [doing || statusText(agent.status.label), where].filter(Boolean).join(' · ') : state === 'waiting' ? [statusText(agent.status.label), where].filter(Boolean).join(' · ') : state === 'offline' ? t`Offline · ${where}` : [doing || t('Asleep'), where].filter(Boolean).join(' · ');
+    const sub = [agentWords(agent, isStopped), where].filter(Boolean).join(' · ');
     const rowItem = item('specialist', agent.id, {
       avatar: <WithDot dot={agentTone(agent, isStopped)}><Av name={agent.name} agent={agent} size="sm" /></WithDot>, name: agent.name, sub,
       live: agent.device && state === 'offline' ? null : agent.status, title: [agent.device && t`Works on ${agent.device}`, agent.projectPath && `${t('Folder')}: ${agent.projectPath}`].filter(Boolean).join(' · '),
@@ -177,8 +163,8 @@ export function Rail() {
     catch (error) { say((error as Error).message, true); }
   };
   const list = (rows: any[], pinned = false) => <div className="drag-list" data-list="agents">{rows.map(agent => row('agents', agent, agentRow(agent), pinned, stateOf(agent)))}</div>;
-  const anyShown = !filtering || agents.some(agent => { const words = search.text.toLowerCase().split(/\s+/).filter(Boolean), text = `${agent.name} ${agent.projectSlug || ''}`.toLowerCase(); return words.every(word => text.includes(word)) && (!states.on || stateOf(agent) === states.on); });
-  const chip = (state: string, label: string) => { const count = agents.filter(agent => stateOf(agent) === state).length; return <button type="button" className={`state-chip${states.on === state ? ' on' : ''}`} aria-pressed={states.on === state} disabled={!count && states.on !== state} onClick={() => setStates({ ...states, on: states.on === state ? '' : state })}>{label}<span>{count}</span></button>; };
+  const anyShown = !filtering || agents.some(agent => { const words = search.text.toLowerCase().split(/\s+/).filter(Boolean), text = `${agent.name} ${agent.projectSlug || ''}`.toLowerCase(); return words.every(word => text.includes(word)) && (!states.on || stateOf(agent).includes(states.on)); });
+  const chip = (state: 'working' | 'waiting' | 'stopped', label: string) => { const count = liveCounts(snap)[state]; return <button type="button" className={`state-chip${states.on === state ? ' on' : ''}`} aria-pressed={states.on === state} disabled={!count && states.on !== state} onClick={() => setStates({ ...states, on: states.on === state ? '' : state })}>{label}<span>{count}</span></button>; };
   // A team's or group's own actions: New agent, New group, the filters, and stopping the clones its agents run.
   const listItems = (members: any[], slug: string | null, name: string): Item[] => {
     const own = clonesOf(members).length;
@@ -218,10 +204,10 @@ export function Rail() {
   const [phoneFind, setPhoneFind] = useState('');
   const ago = (value: string) => { const minutes = Math.max(0, Math.round((Date.now() - Date.parse(value)) / 60000)); return minutes < 1 ? t('now') : minutes < 60 ? t`${minutes}m` : minutes < 1440 ? t`${Math.round(minutes / 60)}h` : t`${Math.round(minutes / 1440)}d`; };
   let phoneVisible = 0; // rows the phone search and state filter let through, for its No chat matches line
-  const phoneRow = (type: string, id: string, avatar: React.ReactNode, name: string, sub: string, at: string, badge: number, state = '') => {
-    const words = phoneFind.trim().toLowerCase(), shown = (!words || name.toLowerCase().includes(words)) && (!states.on || state === states.on);
+  const phoneRow = (type: string, id: string, avatar: React.ReactNode, name: string, sub: string, at: string, badge: number, state: string[] = []) => {
+    const words = phoneFind.trim().toLowerCase(), shown = (!words || name.toLowerCase().includes(words)) && (!states.on || state.includes(states.on));
     if (shown) phoneVisible++;
-    return <button key={`${type}:${id}`} type="button" className={`m-row${badge ? ' unread' : ''}`} hidden={!shown} data-open={type} data-id={id || ''} data-name={name.toLowerCase()} onClick={() => { document.querySelector('.chat-shell')?.classList.remove('show-rail'); open(type, id); }} data-state={state}>{avatar}<span className="m-text"><span className="m-top"><b>{name}</b>{at ? <time>{ago(at)}</time> : null}</span><span className="m-sub"><span>{sub}</span>{badge ? <span className="m-badge">{badge}</span> : null}</span></span></button>;
+    return <button key={`${type}:${id}`} type="button" className={`m-row${badge ? ' unread' : ''}`} hidden={!shown} data-open={type} data-id={id || ''} data-name={name.toLowerCase()} onClick={() => { document.querySelector('.chat-shell')?.classList.remove('show-rail'); open(type, id); }} data-state={state.join(' ') || undefined}>{avatar}<span className="m-text"><span className="m-top"><b>{name}</b>{at ? <time>{ago(at)}</time> : null}</span><span className="m-sub"><span>{sub}</span>{badge ? <span className="m-badge">{badge}</span> : null}</span></span></button>;
   };
   const phoneChats = (() => {
     const last = new Map<string, any>();
@@ -231,7 +217,7 @@ export function Rail() {
       const said = last.get(room.id), who = said ? (said.from.type === 'human' ? t('You') : said.from.name || (said.from.id === 'main' ? t('Rex Agent') : specialists.find(agent => agent.id === said.from.id)?.name) || t('Agent')) : '';
       const working = room.members.some((member: any) => member.writing);
       rows.push({ at: said?.at || room.createdAt || '', node: phoneRow('room', room.id, <WithDot dot={working ? 'working' : ''}><Av name={room.name} image={room.image} roomId={room.id} members={(room.members || []).map((member: any) => member.id || member)} at={room.imageAt || ''} size="sm" agents={specialists} /></WithDot>, room.name,
-        working ? t('Someone is typing…') : said ? `${who}: ${String(said.text || '').replace(/\s+/g, ' ').slice(0, 90)}` : `${room.members.length} ${room.members.length === 1 ? 'agent' : 'agents'}`, said?.at || '', unread(`room:${room.id}`)) });
+        working ? t('Someone is typing…') : said ? `${who}: ${String(said.text || '').replace(/\s+/g, ' ').slice(0, 90)}` : room.members.length === 1 ? t`${room.members.length} agent` : t`${room.members.length} agents`, said?.at || '', unread(`room:${room.id}`)) });
     }
     // Groups first, like the classic phone list: each group is a folder of its agents, newest first; the other agents follow.
     const byId = new Map(agents.map(agent => [agent.id, agent])), placed = new Set<string>();
@@ -239,7 +225,7 @@ export function Rail() {
     const agentRow = (agent: any) => {
       const run = runs.find(item => item.id === agent.runId);
       const node = phoneRow('specialist', agent.id, <WithDot dot={agentTone(agent, stopped(agent))}><Av name={agent.name} agent={agent} size="sm" /></WithDot>, agent.name,
-            [stopped(agent) ? t('Stopped') : statusText(agent.status?.label) || t('Idle'), agent.projectSlug].filter(Boolean).join(' · '), run?.updatedAt || '', agent.runId ? unread(`run:${agent.runId}`) : 0, stateOf(agent));
+            [agentWords(agent, stopped(agent)), agent.projectSlug].filter(Boolean).join(' · '), run?.updatedAt || '', agent.runId ? unread(`run:${agent.runId}`) : 0, stateOf(agent));
       const clones = specialists.filter(item => item.shadowOf === agent.id);
       return { at: run?.updatedAt || agent.updatedAt || agent.createdAt || '', node: clones.length ? <div key={`tree:${agent.id}`} className="cl-tree">{node}<div className="cl-branch" role="group" aria-label={t('Clones')}>{clones.map(clone => <button key={clone.id} type="button" className={`mini${['busy', 'replying', 'waiting'].includes(clone?.status?.state) ? ' on' : ''}`} onClick={() => open('specialist', clone.id)} title={t`${clone.name}, clone`} aria-label={t`${clone.name}, clone`}><Av name={clone.name} agent={clone} size="xs" /></button>)}</div></div> : node };
     };
@@ -250,7 +236,7 @@ export function Rail() {
       {shut ? null : group.list.length ? newest(group.list) : <p className="rail-empty group-empty">{t("No agents in this group yet. Use Move to group in an agent's menu, or Edit group.")}</p>}</div>; });
     rows.sort((left, right) => String(right.at).localeCompare(String(left.at)));
     return <div className="m-chats">
-      {phoneRow('main', '', <WithDot dot={mainDot}><RexCore size="sm" agents={specialists.filter(agent => agent.kind !== 'main').length} /></WithDot>, t('Rex Agent'), main ? stateLabel(main) : t('Your helper for everything'), main?.updatedAt || '', unread('main:'))}
+      {phoneRow('main', '', <WithDot dot={mainDot}><RexCore size="sm" agents={specialists.filter(agent => agent.kind !== 'main').length} /></WithDot>, t('Rex Agent'), main ? mainWords(snap) : t('Your helper for everything'), main?.updatedAt || '', unread('main:'), stateOf({ main: true }))}
       {grouped}{grouped.length && rows.length ? <p className="sub-sec m-rest-head">{t('Other chats')}</p> : null}
       {rows.map(item => item.node)}
       {(phoneFind.trim() || states.on) && !phoneVisible ? <p className="m-none">{t('No chat matches.')} <button type="button" className="rail-clear" onClick={() => { setPhoneFind(''); setStates({ open: false, on: '' }); }}>{t('Clear')}</button></p> : null}
@@ -265,7 +251,7 @@ export function Rail() {
     <button type="button" className="m-round" data-action="nt-panel" onClick={toggleNotices} aria-label={t('Notifications')}><span>{PH.bell}</span>{snap.notices?.unread ? <span className="tb-badge">{snap.notices.unread > 99 ? '99+' : snap.notices.unread}</span> : null}</button>
     <button type="button" className="m-round" data-action="m-more" onClick={openMoreSheet} aria-label={t('More')}><span>{PH.more}</span></button></div>
     <label className="m-search"><span>{PH.search}</span><input id="m-search" type="search" placeholder={t('Search')} autoComplete="off" value={phoneFind} onChange={event => setPhoneFind(event.target.value)} /></label>
-    {agents.length > 3 || states.on ? <div className="rail-states" role="group" aria-label={t('Show agents')}>{chip('working', t('Working'))}{chip('waiting', t('Needs you'))}{chip('stopped', t('Stopped'))}</div> : null}</div>;
+    {agents.length > 3 || states.on ? <div className="rail-states" role="group" aria-label={t('Show agents')}>{chip('working', t('Working'))}{states.on === 'waiting' ? chip('waiting', t('Needs you')) : null}{chip('stopped', t('Stopped'))}</div> : null}</div>;
   const ic = (d: ReactNode) => <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
   const phoneTab = (run: () => void, label: string, icon: ReactNode, on = false, badge = 0) => <button type="button" className={on ? 'on' : ''} onClick={run}><span>{icon}</span>{badge ? <span className="tb-badge">{badge}</span> : null}<span>{label}</span></button>;
   const phoneTabs = <nav data-feature="phone-tabs" className="m-tabs" aria-label={t('Sections')}>
@@ -282,11 +268,11 @@ export function Rail() {
       </div>{phoneHead}
       <div className="rail-scroll"><PhoneListCard />{phoneChats}
         <div className="sec-body top">
-          {item('main', '', { avatar: <WithDot dot={mainDot}><RexCore size="sm" agents={specialists.filter(agent => agent.kind !== 'main').length} /></WithDot>, name: t('Rex Agent'), sub: guardStopped(main) ? t('Stopped') : nowText((mainLive as any).now) || (mainLive.state === 'idle' ? t('Asleep') : main ? stateLabel(main) : t('Not started')), badge: unread('main:'), live: mainLive, isStopped: guardStopped(main), active: current === 'main' })}
+          {item('main', '', { avatar: <WithDot dot={mainDot}><RexCore size="sm" agents={specialists.filter(agent => agent.kind !== 'main').length} /></WithDot>, name: t('Rex Agent'), sub: mainWords(snap), badge: unread('main:'), live: mainLive, isStopped: guardStopped(main), active: current === 'main' })}
           <nav className="places" aria-label={t('Places')}>
             {place('inbox', 'inbox', t('Needs you'), asks + tgUnread, true, t('Replies and approvals waiting for you'), t('Replies and approvals'))}
             {place('tasks', 'tasks', t('Tasks'), busy || openTasks, false, busy ? t`${busy} being worked on` : '', taskSummary)}
-            {place('person', 'person', t('Knowledge'), 0)}
+            {place('person', 'book', t('Knowledge'), 0)}
             <button type="button" className="place" data-palette-open data-tip={t('Search')} data-keys={keysOf('K')} aria-keyshortcuts="Control+K" aria-label={t('Search')}><span className="av sm icon">{SVG.search}</span></button>
             <span className="places-gap" /><RailToggle />
           </nav>
@@ -309,11 +295,11 @@ export function Rail() {
         </> : <p className="rail-empty">{t('No agents yet.')} <button type="button" className="rail-clear" onClick={() => open('agents')}>{t('New agent')}</button></p>}
       </div>{phoneTabs}
       <div className="rail-tools" role="toolbar" aria-label={t('Tools')}>
-        <button type="button" className="tool" onClick={() => open('playbooks')} data-tip={t('Playbooks')} aria-label={t('Playbooks')}><span className="tool-ic">{SVG.tasks}</span></button>
+        <button type="button" className="tool" onClick={() => open('playbooks')} data-tip={t('Playbooks')} aria-label={t('Playbooks')}><span className="tool-ic">{SVG.playbook}</span></button>
         <button type="button" className="tool" data-open="market" onClick={() => open('market')} data-tip={t('Market')} aria-label={t('Market')}><span className="tool-ic">{SVG.market}</span></button>
         <span className="tools-line" aria-hidden="true" />
         <button type="button" className={`tool${snap.devices?.self?.named === false ? ' needs-name' : ''}`} onClick={() => open('devices')} data-tip={snap.devices?.self?.named === false ? t('Name this computer') : t('Devices')} aria-label={t('Devices')}><span className="tool-ic">{SVG.devices}</span></button>
-        <button type="button" className="tool" onClick={() => open('monitor')} data-tip={t('Memory')} aria-label={t('Memory')}><span className="tool-ic">{SVG.monitor}</span></button>
+        <button type="button" className="tool" onClick={() => open('monitor')} data-tip={t('Memory')} aria-label={t('Memory')}><span className="tool-ic">{SVG.memory}</span></button>
         <button type="button" className="tool" onClick={() => open('exp')} data-tip={t('Experimental')} aria-label={t('Experimental')}><span className="tool-ic">{EXP_ICON}</span></button>
       </div>
       <Profile />

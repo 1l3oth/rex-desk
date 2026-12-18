@@ -22,7 +22,7 @@ export function SideTabs({ tabs, current, onPick, close }: { tabs: SideTab[]; cu
         return (
           <span key={tab.id} style={{ display: 'contents' }}>
             {split ? <span className="stab-sep" aria-hidden="true" /> : null}
-            <button type="button" className={`stab${on ? ' on' : ''}`} title={tab.label} aria-label={tab.label} aria-pressed={on} onClick={() => onPick(tab.id)}>
+            <button type="button" className={`stab${on ? ' on' : ''}`} data-tip={tab.label} aria-label={tab.label} aria-pressed={on} onClick={() => onPick(tab.id)}>
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[tab.icon || tab.id] || ICONS.info}</svg>
               {on ? <span className="stab-l">{tab.label}</span> : null}
               {tab.count ? <span className={`stab-n${tab.owed ? ' owed' : ''}`}>{tab.count > 99 ? '99+' : tab.count}</span> : null}

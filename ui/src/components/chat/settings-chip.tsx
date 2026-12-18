@@ -22,6 +22,8 @@ const SHIELD = (mode: string) => (
 );
 
 // One chip for the AI, model, effort and permission of the next message, and one popup to change them.
+// Claude's own model list names its default "Default (recommended)": an app word, so it shows translated; real model names do not.
+const modelLabel = (item: { id: string; label: string }) => !item.id || item.id === 'default' ? t('Default') : item.label;
 export function SettingsChip({ chatKey, run, options, disabled = false }: { chatKey: string; run?: OptionRun | null; options: ChatOptions; disabled?: boolean }) {
   const say = useUi(state => state.say);
   const [open, setOpen] = useState(false);
@@ -40,9 +42,9 @@ export function SettingsChip({ chatKey, run, options, disabled = false }: { chat
   }, [open]);
 
   const efforts = effortsOf(choices, model);
-  const models: PickItem[] = choices.models.map(item => ({ value: item.id, label: item.label, hint: item.hint, disabled: item.disabled }));
+  const models: PickItem[] = choices.models.map(item => ({ value: item.id, label: modelLabel(item), hint: item.hint, disabled: item.disabled }));
   const modes: PickItem[] = choices.modes.map(item => ({ value: item.id, label: t(item.label), hint: item.hint ? t(item.hint) : MODE_HINT[item.id] }));
-  const modelName = choices.models.find(item => item.id === model)?.label || aiName(provider);
+  const picked = choices.models.find(item => item.id === model), modelName = picked ? modelLabel(picked) : aiName(provider);
   const modeName = modes.find(item => item.value === permissionMode)?.label || '';
   const level = efforts.indexOf(effort) + 1;
   const full = [aiName(provider), modelName !== aiName(provider) ? modelName : '', effort ? t`Effort: ${EFFORT_LABEL[effort] || effort}` : '', modeName ? t`Permission: ${modeName}` : ''].filter(Boolean).join(' · ');
@@ -64,7 +66,7 @@ export function SettingsChip({ chatKey, run, options, disabled = false }: { chat
       <input type="hidden" id="opt-model" value={model} readOnly />
       <input type="hidden" id="opt-effort" value={effort} readOnly />
       <input type="hidden" id="opt-mode" value={permissionMode} readOnly />
-      <button ref={chip} type="button" className="set-chip" data-action="settings" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} title={full} aria-label={t`Agent settings: ${full}`} onClick={() => { setOpen(!open); setAsk(null); }}>
+      <button ref={chip} type="button" className="set-chip" data-action="settings" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} data-tip={full} aria-label={t`Agent settings: ${full}`} onClick={() => { setOpen(!open); setAsk(null); }}>
         <span className="chip-model">{modelName.replace(/ \(.*\)$/, '')}</span>
         {efforts.length ? <><span className="chip-sep" /><span className="chip-bars" data-level={level} aria-hidden="true">{efforts.map((id, index) => <i key={id} className={index < level ? 'on' : ''} style={{ height: `${4 + Math.round((index + 1) * 8 / efforts.length)}px` }} />)}</span></> : null}
         {permissionMode ? <><span className="chip-sep" />{SHIELD(permissionMode)}</> : null}

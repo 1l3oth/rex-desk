@@ -35,7 +35,7 @@ test('the message box chip shows and changes the AI, model, effort and permissio
     assert.equal(await chip.locator('.chip-bars i').count(), 5, 'one bar per effort level');
     assert.equal(await chip.locator('.chip-bars i.on').count(), 2, 'medium fills two bars');
     assert.equal(await chip.locator('.chip-shield.safe').count(), 1, 'auto shows the safe shield');
-    const full = await chip.getAttribute('title');
+    const full = await chip.getAttribute('data-tip');
     for (const part of ['Claude Code', 'Opus 5.5', 'Effort: Medium', 'Permission: Auto']) assert.ok(full.includes(part), `hover text has ${part}: ${full}`);
 
     await page.waitForFunction(() => document.querySelector('.composer .ring.ctx .ring-pct')?.textContent === '42', null, { timeout: 10000 });

@@ -5,7 +5,6 @@ html[data-skin=cyberpunk][data-theme=dark]{--canvas:#06030d;--line:rgba(255,43,2
   --panel:color-mix(in srgb,#120a1f var(--solid-mix),rgba(255,43,214,.04));--raised:color-mix(in srgb,#1b1030 var(--solid-mix),rgba(0,229,255,.07));
   --glass:color-mix(in srgb,#120a1f var(--solid-mix),rgba(18,8,31,.88));--glass-edge:rgba(0,229,255,.18);
   --glow-a:rgba(255,43,214,.5);--glow-b:rgba(0,229,255,.42);--glow-c:rgba(124,58,237,.4)}
-html[data-skin=cyberpunk][data-theme=dark] :is(.stage-main,.stage>.side){box-shadow:0 0 0 1px rgba(255,43,214,.18),0 0 28px rgba(255,43,214,.12),inset 0 1px 0 rgba(0,229,255,.22)}
 html[data-skin=cyberpunk] .btn.primary{box-shadow:0 0 18px color-mix(in srgb,var(--accent) 55%,transparent)}
 html[data-skin=cyberpunk] :is(.stage-head h1,.rail-head strong){letter-spacing:.04em;text-transform:uppercase;font-size:13.5px}
 
@@ -30,7 +29,7 @@ html[data-skin=crayon][data-theme=dark]{--canvas:#1d2b25;--ink:#f3efe4;--muted:#
 html[data-skin=crayon] body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.5;
   background:repeating-linear-gradient(0deg,rgba(120,90,50,.035) 0 1px,transparent 1px 4px),repeating-linear-gradient(90deg,rgba(120,90,50,.025) 0 1px,transparent 1px 5px)}
 html[data-skin=crayon][data-theme=dark] body::after{background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 4px)}
-html[data-skin=crayon] :is(.stage-main,.stage>.side,.dialog,.settings-pop,.set-pop,.ctx-panel,.ch-menu,.kg-card,.kl-side,.kl-panel){border:2px solid var(--line);border-radius:22px 9px 24px 8px / 9px 24px 8px 22px;box-shadow:3px 4px 0 color-mix(in srgb,var(--ink) 12%,transparent)}
+html[data-skin=crayon] :is(.dialog,.settings-pop,.set-pop,.ctx-panel,.ch-menu,.kg-card,.kl-side,.kl-panel){border:2px solid var(--line);border-radius:22px 9px 24px 8px / 9px 24px 8px 22px;box-shadow:3px 4px 0 color-mix(in srgb,var(--ink) 12%,transparent)}
 html[data-skin=crayon] :is(.btn,.msg.mine .bubble,.composer textarea,.place.active,.item.active){border-radius:14px 6px 15px 5px / 6px 15px 5px 14px}
 html[data-skin=crayon] .btn{border-width:2px}
 html[data-skin=crayon] .btn.primary{box-shadow:2px 3px 0 color-mix(in srgb,var(--ink) 25%,transparent)}
@@ -66,7 +65,7 @@ html[data-skin=crayon][data-theme=dark] .stage-head h1{background:linear-gradien
 :is(.rail,.stage-main,.stage>.side){position:relative}
 
 html[data-skin=cyberpunk]{--sans:"Bahnschrift","DIN Alternate","Roboto Condensed","Segoe UI",sans-serif;--cut:14px}
-html[data-skin=cyberpunk] :is(.stage-main,.stage>.side,.dialog,.settings-pop,.set-pop,.ctx-panel,.ch-menu,.kg-card,.nt-pane,.menu){border-radius:0;clip-path:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut))}
+html[data-skin=cyberpunk] :is(.dialog,.settings-pop,.set-pop,.ctx-panel,.ch-menu,.kg-card,.nt-pane,.menu){border-radius:0;clip-path:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut))}
 html[data-skin=cyberpunk] :is(.btn,.place,.item,.msg.mine .bubble,.kg-switch,.win-btn){border-radius:0;clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px)}
 /* The composer box must NOT clip itself: the slash/@/# menu opens above it and clip-path would cut it off.
    The cut-corner look sits on a ::before fill behind the content instead. */
@@ -89,7 +88,6 @@ html[data-skin=cyberpunk] .skin-fx::before{content:"";position:absolute;left:-60
 html[data-skin=cyberpunk]:not([data-theme=dark]) .skin-fx::before{opacity:.35}
 
 html[data-skin=gojo]{--sans:"Segoe UI Variable Display","SF Pro Display","Segoe UI",system-ui,sans-serif}
-html[data-skin=gojo] :is(.stage-main,.stage>.side){border-radius:26px;border-color:rgba(140,200,255,.28);box-shadow:0 0 0 1px rgba(140,200,255,.08),0 20px 60px rgba(20,60,160,.35),inset 0 1px 0 rgba(255,255,255,.18)}
 html[data-skin=gojo] :is(.stage-head h1,.welcome h2,.rail-head strong){font-weight:300;letter-spacing:.06em}
 html[data-skin=gojo] .msg.mine .bubble{border-radius:22px 22px 6px 22px;background:linear-gradient(135deg,rgba(124,199,255,.32),rgba(47,140,255,.2));border:1px solid rgba(160,210,255,.4)}
 html[data-skin=gojo] .composer .box2{border-radius:999px;box-shadow:0 0 0 1px rgba(140,200,255,.25),0 0 24px rgba(89,180,255,.22)}
@@ -110,8 +108,7 @@ html[data-skin=gojo] .skin-fx::after{content:"";position:absolute;left:50%;top:4
 
 html[data-skin=crayon]{--sans:"Ink Free","Segoe Print","Bradley Hand","Chalkboard SE","Comic Sans MS",cursive}
 html[data-skin=crayon] body{font-size:15px}
-html[data-skin=crayon] :is(.stage-main,.stage>.side,.dialog,.settings-pop,.set-pop,.ctx-panel,.ch-menu,.kg-card,.kl-side,.kl-panel){border-color:transparent!important;box-shadow:none!important}
-html[data-skin=crayon] :is(.stage-main,.stage>.side)::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:4;border:2.5px solid color-mix(in srgb,var(--ink) 70%,transparent);border-radius:20px 10px 22px 8px / 10px 22px 8px 20px;filter:url(#crayon-rough)}
+html[data-skin=crayon] :is(.dialog,.settings-pop,.set-pop,.ctx-panel,.ch-menu,.kg-card,.kl-side,.kl-panel){border-color:transparent!important;box-shadow:none!important}
 html[data-skin=crayon] .btn{border:2px solid color-mix(in srgb,var(--ink) 55%,transparent)}
 html[data-skin=crayon] .btn.primary{border-color:transparent}
 html[data-skin=crayon] .msg.mine .bubble{background:#fff3a6;color:#3a3122;border:0;border-radius:3px;box-shadow:2px 4px 0 rgba(60,45,30,.18);transform:rotate(-.6deg)}
@@ -125,7 +122,6 @@ html[data-skin=crayon] .skin-fx::after{left:-80px;bottom:-90px;background-image:
 html[data-skin=crayon][data-theme=dark] .skin-fx::before,html[data-skin=crayon][data-theme=dark] .skin-fx::after{opacity:.35}
 
 html[data-skin=sakura]{--sans:"Segoe UI Variable Text","Nunito","SF Pro Rounded","Segoe UI",system-ui,sans-serif}
-html[data-skin=sakura] :is(.stage-main,.stage>.side){border-radius:30px;border-color:rgba(232,85,154,.22)}
 html[data-skin=sakura] :is(.btn,.place,.item,.kg-switch,.kg-switch button){border-radius:999px}
 html[data-skin=sakura] .composer .box2{border-radius:28px;border-color:rgba(232,85,154,.35)}
 html[data-skin=sakura] .msg.mine .bubble{border-radius:22px 22px 6px 22px;background:linear-gradient(135deg,rgba(255,154,201,.4),rgba(190,160,255,.3));border:0}

@@ -119,9 +119,9 @@ From a screenshot to the feature and its code, without searching.
 
 ### Sidebar (`rail`)
 - **Words on screen:** "Rex Desk" with the bell at the top, "Places", "Show agents", "No agents in this group yet.", the agent rows with their states ("Working", "Needs you", "Queued", "Ready for review", "Cut off").
-- **UI:** `ui/src/routes/__root.tsx` (`aside.rail`), `ui/src/classic/rail.tsx`, `ui/src/classic/av.tsx` (avatars), `ui/src/classic/profile.tsx` (account row at the bottom).
+- **UI:** `ui/src/routes/__root.tsx` (`aside.rail`), `ui/src/classic/rail.tsx`, `ui/src/classic/av.tsx` (avatars), `ui/src/classic/profile.tsx` (account row at the bottom), `ui/src/lib/live.ts` (one source for each agent's status words, the title bar's working count and the filter chips).
 - **Server:** `/api/sidebar`, `/api/sidebar/groups`.
-- **Tests:** `test/sidebar-cleanup.test.js`, `test/agent-groups.test.js`, `test/keyboard-chats.test.js`.
+- **Tests:** `test/sidebar-cleanup.test.js`, `test/agent-groups.test.js`, `test/keyboard-chats.test.js`, `test/status-words.test.js`.
 - **Shots:** ![desktop](feature-map/rail-desktop.png)
 
 ### Chat list (`chat-list`)

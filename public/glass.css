@@ -29,9 +29,10 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;op
 .boot{background:var(--canvas)}
 
 @media (min-width:761px){
-  .chat-shell{padding:10px;gap:10px;grid-template-columns:292px minmax(0,1fr)}
-  .stage-main,.stage>.side{border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 10px 34px rgba(0,0,0,.16),inset 0 1px 0 var(--glass-edge)}
-  .stage{gap:10px}
+  .chat-shell{padding:0;gap:0;grid-template-columns:292px minmax(0,1fr)}
+  .stage-main,.stage>.side{border:0;border-radius:0;overflow:hidden;box-shadow:none}
+  .stage>.side{border-left:1px solid var(--line)}
+  .stage{gap:0}
   .stage-main{background:var(--panel);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
   .stage-main .stage-head,.stage-main .composer{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
   .stage-main .stage-head{border-bottom-color:var(--line)}
@@ -623,6 +624,7 @@ html.detached.side-beside .side.on{width:360px;box-shadow:none}
 html.detached .stage{gap:0}
 html.detached .stage-main{border:0;border-radius:0;background:none;box-shadow:none}
 html.detached .stage>.side{border-width:0 0 0 1px;border-radius:0}
+/* layout: an own window's side panel is fixed over the right edge, so the chat makes room for it. */
 html.detached.side-beside .stage-main{margin-right:360px}
 html.detached.side-sheet .dt-scrim{position:fixed;inset:0;z-index:39;background:rgb(0 0 0/28%)}
 html.detached .side.on .side-head{padding-top:10px}
@@ -678,6 +680,33 @@ html.detached.kept-on-top .island-dock:has(> .island.open){top:58px}
 @media (min-width:761px) and (prefers-reduced-motion:reduce){.rail .sec.quiet .chev,.rail .sec.quiet .sec-acts{transition:none}}
 /* The sidebar is a flat panel flush with the window's left, top and bottom edges, one hairline from the chat, like the Claude, Codex and Antigravity desktop apps. */
 @media (min-width:761px){
-  .rail{margin:-10px 0 -10px -10px;border:0;border-right:1px solid var(--line);border-radius:0;box-shadow:none}
-  html.has-win-bar .rail{margin-top:-6px}
+  .rail{border:0;border-right:1px solid var(--line);border-radius:0;box-shadow:none}
 }
+/* The chat and the side panel sit flush beside it the same way: no glow behind the panes, the title bar ends on a hairline. */
+@media (min-width:761px){
+  body::before{display:none}
+  html.has-win-bar .win-bar{border-bottom:1px solid var(--line)}
+  html:not(.detached) .stage-main.float>.float-top{background:linear-gradient(var(--panel),var(--panel)) var(--canvas);border-bottom:1px solid var(--line)}
+  html:not(.detached) .stage-main.float.head-away>.float-top{transform:none;opacity:1}
+  html:not(.detached) .chat-head{padding:6px 12px 6px 16px;min-height:52px}
+  html:not(.detached) .chat-head :is(.ch-left,.ch-actions){border:0;box-shadow:none;padding-left:0}
+  html:not(.detached) .chat-head :is(.ch-left,.ch-actions)::before{content:none}
+  html:not(.detached) .chat-head .ch-name{font-size:14px}
+}
+/* Two badges only: a neutral count of unread messages and a needs-you count, both at the row's right edge. */
+html :is(.item .badge,.m-badge,.win-bell b,.rail-bell b,.m-round .tb-badge,.rail .places .place b,.place b,.stab-n){background:color-mix(in srgb,var(--ink) 16%,var(--panel))!important;color:var(--ink)!important}
+html :is(.item .badge.warn,.place b.warn,.rail .places .place b.warn,.m-tabs .tb-badge,.stab-n.owed){background:color-mix(in srgb,var(--warn) 48%,var(--panel))!important;color:var(--ink)!important}
+@media (min-width:761px){
+  .rail .drag-row:not(.pinned) .item{padding-right:12px}
+  .rail .drag-row:not(.pinned):is(:hover,:focus-within) .item .badge{visibility:hidden}
+}
+/* In the title bar the Needs you notice is a quiet pill in the window's own colors, not a black notch; it opens as before. */
+.win-slot>.island-dock:not(:has(>.island.open)){top:7px}
+.win-slot .island:not(.open){height:26px!important}.win-slot .island:not(.open) :is(.isl-pill,.isl-done){height:24px}
+.win-slot>.island-dock:not(:has(>.island.open))::before,.win-slot>.island-dock:not(:has(>.island.open))::after{display:none}
+.win-slot .island:not(.open){background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:999px;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;background-image:none}
+.win-slot .island:not(.open) .isl-label{color:var(--muted)}.win-slot .island:not(.open) .isl-label b{color:var(--ink)}
+.win-slot .island:not(.open) .isl-count{background:color-mix(in srgb,var(--warn) 48%,var(--panel));color:var(--ink)}
+/* Secondary text reads at 12px or more; an empty value is muted, never bold. */
+.aps-row .aps-empty{color:var(--muted);font-weight:400}
+@media (min-width:761px){.rail .item .sub,.rail .sec.quiet .cnt,.sec-stop,.aps-faint,.aps-tools .tl-h,.aps-tools small,.tl-list li small,.pf-rowver{font-size:12px}}

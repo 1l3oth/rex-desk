@@ -16,11 +16,11 @@ test('the agent filter has Working, Needs you and Stopped, one at a time, and hi
   const rail = read('chat-sidebar.js');
   for (const [state, label] of [['working', 'Working'], ['waiting', 'Needs you'], ['stopped', 'Stopped']]) assert.ok(rail.includes(`chip('${state}', t('${label}'))`), label);
   assert.match(rail, /setStates\(\{ \.\.\.states, on: states\.on === state \? '' : state \}\)/, 'pressing the chip that is on shows everyone again');
-  assert.match(rail, /Boolean\(states\.on && state !== states\.on\)/);
+  assert.match(rail, /Boolean\(states\.on && !state\.includes\(states\.on\)\)/);
   assert.match(rail, /if \(filtering && !members\.some\(shows\)\) return null;/, 'a team with no agent left hides its heading');
   assert.match(rail, /filtering && !group\.list\.some\(shows\) \? null : block\(/, 'a group too');
-  assert.match(rail, /const stateOf = \(agent: any\) => stopped\(agent\) \? 'stopped' : \['busy', 'replying'\]\.includes\(agent\?\.status\?\.state\) \? 'working' : agent\?\.status\?\.state === 'waiting' \? 'waiting' : '';/);
-  assert.match(rail, /\(!states\.on \|\| state === states\.on\)/, 'the phone list filters the same way');
+  assert.match(rail, /const stateOf = \(agent: any\) => agentStates\(snap, agent\);/, 'one source for the states (lib/live.ts)');
+  assert.match(rail, /\(!states\.on \|\| state\.includes\(states\.on\)\)/, 'the phone list filters the same way');
 });
 
 test('one add per section, Notifications apart from Needs you, and the computer is named in a dialog (L122)', () => {

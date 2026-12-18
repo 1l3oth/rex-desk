@@ -216,7 +216,7 @@ export function ClassicSide({ snap, run, agent, events, shells, close }: { snap:
       <Row label={t('Account')}><Picker id="pp-profile" compact label={t('Account')} value={agent.profile || ''} onChange={value => void pickAccount(value)}
         items={[{ value: '', label: t('Same as everyone'), hint: t('The account chosen at the bottom left') }, ...profiles.map((item: any) => ({ value: item.profile, label: item.account || item.label, hint: [item.label, item.plan].filter(Boolean).join(' · ') }))]} /></Row>
       {agent.main ? null : <WhereLine snap={snap} agent={agent} />}
-      <Row label={t('Tasks from')}>{sources.join(', ') || t('Not set yet')}</Row>
+      <Row label={t('Tasks from')}>{sources.join(', ') || <span className="aps-empty">{t('Not set yet')}</span>}</Row>
       {agent.remote && !agent.pinned ? <button type="button" className="btn small aps-wide" onClick={move}>{t('Move to this computer')}</button> : null}
     </Sec>
     <Tools id={agent.main ? 'main' : agent.id} />

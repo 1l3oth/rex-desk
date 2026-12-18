@@ -40,6 +40,12 @@ test('the check catches each kind of break, and leaves good code alone', () => {
   assert.deepEqual(rulesOf('.rail{margin:0 0 0 10px}', 'ui/src/x.css'), ['list-gutter'], 'the sidebar pulled off the window edge');
   assert.deepEqual(rulesOf('/* layout: a picker inside a dialog keeps its rows inset to line up with the fields. */\n.picker .drag-list{padding:0 8px}', 'ui/src/x.css'), [], 'a layout: reason lets it through');
   assert.deepEqual(rulesOf('.rail{margin:-10px 0 -10px -10px;border-radius:0;border-right:1px solid var(--line)}', 'ui/src/x.css'), [], 'a flush sidebar with one hairline is fine');
+  assert.deepEqual(rulesOf('.stage-main,.stage>.side{border:1px solid var(--line);border-radius:12px}', 'ui/src/x.css'), ['flat-pane'], 'the chat as a rounded card');
+  assert.deepEqual(rulesOf('html[data-skin=x] :is(.stage-main,.stage>.side){clip-path:polygon(0 0,100% 0,100% 100%)}', 'ui/src/x.css'), ['flat-pane'], 'a cut-shape pane');
+  assert.deepEqual(rulesOf('.stage>.side{margin:8px}', 'ui/src/x.css'), ['flat-pane'], 'an inset side panel');
+  assert.deepEqual(rulesOf('@media (min-width:761px){.chat-shell{padding:10px;gap:10px}}', 'ui/src/x.css'), ['flat-pane'], 'a gap round the panes');
+  assert.deepEqual(rulesOf('.stage{gap:10px}', 'ui/src/x.css'), ['flat-pane'], 'a gap between the chat and the side panel');
+  assert.deepEqual(rulesOf('.stage-main,.stage>.side{border:0;border-radius:0!important;box-shadow:none}.stage>.side{border-left:1px solid var(--line)}.chat-shell{padding:40px 0 0;gap:0}', 'ui/src/x.css'), [], 'flush panes with a hairline are fine');
   assert.deepEqual(rulesOf('<main className="mx-auto max-w-3xl">{body}</main>'), ['centered-column']);
 
   assert.deepEqual(rulesOf('.x{color:var(--ink);padding:8px 12px;border-radius:8px;font-size:13px;--accent:#0969da}', 'ui/src/x.css'), []);

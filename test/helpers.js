@@ -40,7 +40,7 @@ export async function chipPick(page, id, text) {
     await (id === 'opt-provider' ? items.filter({ has: page.locator('b', { hasText: exact(text) }) }) : items.filter({ hasText: text }).first()).click();
     if (id === 'opt-provider') return;
   }
-  await page.waitForFunction(want => (document.querySelector('.composer .set-chip')?.getAttribute('title') || '').includes(want), text, { timeout: 5000 });
+  await page.waitForFunction(want => (document.querySelector('.composer .set-chip')?.getAttribute('data-tip') || '').includes(want), text, { timeout: 5000 });
 }
 
 // A phone relay without the network (peer-files, shared-page-window): sockets that replay frames, and a fetcher that carries
