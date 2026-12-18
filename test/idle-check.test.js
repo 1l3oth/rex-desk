@@ -24,7 +24,7 @@ function setup(name) {
   const made = desk.specialists.create({ name: 'App', projectSlug: 'shop' }), chat = `chat-${made.id}`;
   store.put('run', chat, { id: chat, role: 'specialist', specialistId: made.id, state: 'finished', createdAt: new Date().toISOString() });
   // The own loop is off, as on Rex's agents: the idle check runs anyway.
-  store.put('specialist', made.id, { ...store.get('specialist', made.id), repositoryId: 'repo-shop', runId: chat, loop: { ...made.loop, on: false } });
+  store.put('specialist', made.id, { ...store.get('specialist', made.id), repositoryId: 'repo-shop', runId: chat, loop: { ...made.loop, on: false, hours: { on: true, start: '00:00', end: '00:00', days: [0, 1, 2, 3, 4, 5, 6] } } });
   return { store, desk, turns, agent: store.get('specialist', made.id), chat };
 }
 const later = (minutes, from = Date.now()) => from + minutes * 60000;
@@ -91,6 +91,8 @@ test('the loop guard holds: a daily cap, work hours, a usage limit, a busy agent
     const task = await desk.localTasks.create({ title: 'Coupon total is wrong', project: 'shop', assignee: agent.id });
     const put = loop => store.put('specialist', agent.id, { ...store.get('specialist', agent.id), loop: { ...store.get('specialist', agent.id).loop, ...loop } });
     let at = new Date().setHours(0, 30, 0, 0);
+    const allDay = { on: true, start: '00:00', end: '00:00', days: [0, 1, 2, 3, 4, 5, 6] };
+    put({ hours: allDay });
     const step = async () => { at += IDLE_EVERY_MS + 60000; store.put('task', task.id, { ...store.get('task', task.id), status: store.get('task', task.id).status === 'todo' ? 'in_progress' : 'todo' }); await desk.idleCheck.tick(at); };
 
     put({ idle: false }); await step();
@@ -99,7 +101,7 @@ test('the loop guard holds: a daily cap, work hours, a usage limit, a busy agent
     const off = (new Date(at).getDay() + 3) % 7;
     put({ hours: { on: true, start: '08:00', end: '17:00', days: [off] } }); await step();
     assert.equal(turns.length, 0, 'outside work hours');
-    put({ hours: { on: false, start: '08:00', end: '17:00', days: [1, 2, 3, 4, 5] } });
+    put({ hours: allDay });
 
     store.put('run', chat, { ...store.get('run', chat), resumeAt: new Date(at + 6 * 3600000).toISOString() }); await step();
     assert.equal(turns.length, 0, 'waiting for a usage limit to reset');
@@ -118,5 +120,19 @@ test('the loop guard holds: a daily cap, work hours, a usage limit, a busy agent
     await desk.localTasks.create({ title: 'Customer export', project: 'shop', assignee: agent.id });
     at = new Date(at).setHours(24, 30, 0, 0); await desk.idleCheck.tick(at);
     assert.equal(turns.length, IDLE_WAKES_PER_DAY + 1, 'the next day it may wake again');
+  } finally { await desk.shutdown(); store.close(); }
+});
+
+test('with no work hours set, idle pick-up keeps to daytime: nothing at 3 at night, the pick-up at 9 in the morning', async () => {
+  const { store, desk, turns, agent } = setup('idle-daytime');
+  try {
+    store.put('specialist', agent.id, { ...store.get('specialist', agent.id), loop: { ...store.get('specialist', agent.id).loop, hours: { on: false, start: '08:00', end: '17:00', days: [1, 2, 3, 4, 5] } } });
+    const task = await desk.localTasks.create({ title: 'Coupon total is wrong', project: 'shop', assignee: agent.id });
+    store.put('task', task.id, { ...store.get('task', task.id), status: 'in_progress' });
+    await desk.idleCheck.tick(new Date().setHours(3, 0, 0, 0));
+    assert.equal(turns.length, 0, 'asleep at night');
+    assert.equal(desk.idleCheck.view(store.get('specialist', agent.id), new Date().setHours(3, 0, 0, 0)).offDuty, true);
+    await desk.idleCheck.tick(new Date().setHours(9, 0, 0, 0));
+    assert.equal(turns.length, 1, 'picks up its work in the morning');
   } finally { await desk.shutdown(); store.close(); }
 });

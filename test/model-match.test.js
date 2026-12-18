@@ -58,7 +58,8 @@ test('desk_update_agent "Astra 6.3" switches a Claude agent to Codex with that m
   const main = desk.specialists.ensureMain(); store.put('run', 'main-chat', { id: 'main-chat', role: 'coordinator', main: true, state: 'done', createdAt: now() });
   const old = { id: 'q-old', runId: 'main-chat', state: 'pending', title: 'Is Agent 1 of the old team done?', createdAt: '2020-01-01T00:00:00.000Z' };
   const question = { id: 'q-new', runId: 'main-chat', state: 'pending', kind: 'question', title: 'Agent 1 is made. Which model should Agent 1 use?', request: { requestedSchema: { properties: { model: { type: 'string', title: 'Model for Agent 1' } } } }, createdAt: now() };
-  store.put('interaction', old.id, old); store.put('interaction', question.id, question);
+  const approval = { id: 'a-new', runId: 'main-chat', state: 'pending', kind: 'approval', title: 'Run rm -rf D:/work/Agent 1', request: { command: 'rm -rf D:/work/Agent 1' }, createdAt: now() };
+  store.put('interaction', old.id, old); store.put('interaction', question.id, question); store.put('interaction', approval.id, approval);
   assert.ok(main);
   const server = createMcp(desk, { role: 'coordinator', runId: 'main-chat' }), client = new Client({ name: 'test', version: '1' });
   const [here, there] = InMemoryTransport.createLinkedPair();
@@ -72,6 +73,7 @@ test('desk_update_agent "Astra 6.3" switches a Claude agent to Codex with that m
     assert.equal(renamed.title, 'Astra is made. Which model should Astra use?');
     assert.equal(renamed.request.requestedSchema.properties.model.title, 'Model for Astra');
     assert.equal(store.get('interaction', 'q-old').title, old.title, 'a question from before the agent existed is left alone');
+    assert.deepEqual(store.get('interaction', 'a-new'), approval, 'an approval reads exactly what it will run');
     const later = await client.callTool({ name: 'desk_update_agent', arguments: { agent: 'Astra', model: 'Astra 6.2' } });
     assert.notEqual(later.isError, true, later.content[0].text);
     assert.match(later.content[0].text, /not available on this Codex account.*uses the account's own default model, and switches to Astra 6.2 by itself once the account offers it/s);

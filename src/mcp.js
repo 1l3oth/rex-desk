@@ -524,7 +524,7 @@ export function createMcp(desk, scope) {
     async input => {
       const caller = myAgent(), target = input.agent ? (/^(rex|main|rex agent)$/i.test(String(input.agent).replace(/^@/, '')) ? desk.specialists.ensureMain() : findAgent(input.agent)) : caller;
       if (['create', 'edit'].includes(input.action)) requireEnglish(input.text, 'the message');
-      return desk.schedules.forAgent(caller, target, input);
+      return desk.schedules.forAgent(caller, target, input, new Date(), scope.runId);
     });
   tool('desk_set_profile_photo', 'Set the person\'s profile photo on their About you page from a picture file on this computer (PNG, JPEG or WebP), for example one you found in a portfolio or profile folder while reading a project. Only call it after you asked the person with desk_ask, naming the file, and they said it is them.',
     { path: z.string().min(3).describe('Absolute path of the picture file.'), confirmed: z.literal(true).describe('True only when the person said this picture is them.') },

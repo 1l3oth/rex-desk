@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
 import { inHours } from './specialists.js';
+
+// Without work hours set, idle pick-up keeps to daytime so nobody's agents work through the night.
+const DAYTIME = { on: true, start: '08:00', end: '20:00', days: [0, 1, 2, 3, 4, 5, 6] };
+const dutyHours = loop => (loop.hours.on ? loop.hours : DAYTIME);
 import { canonical } from './agents.js';
 
 export const IDLE_EVERY_MS = 30 * 60000;
@@ -39,7 +43,7 @@ export class IdleCheck {
   async tick(at = Date.now()) {
     for (const agent of this.store.list('specialist').filter(item => item.id !== 'main' && !item.shadowOf && this.desk.peers.owns(item.id))) {
       const loop = this.desk.specialists.loopOf(agent);
-      if (!this.on(agent) || (loop.hours.on && !inHours(loop.hours, new Date(at))) || !this.due(agent, at).ok) continue;
+      if (!this.on(agent) || !inHours(dutyHours(loop), new Date(at)) || !this.due(agent, at).ok) continue;
       if (this.desk.specialists.status(agent, { questions: false }).state !== 'idle' || this.limited(agent, at)) continue;
       this.checked.set(agent.id, at);
       const work = this.openWork(agent);
@@ -61,7 +65,7 @@ export class IdleCheck {
     return this.desk.specialistTurn(agent.id, { prompt, quiet: true });
   }
   view(agent, at = Date.now()) {
-    const loop = this.desk.specialists.loopOf(agent), work = this.openWork(agent), offDuty = loop.hours.on && !inHours(loop.hours, new Date(at));
+    const loop = this.desk.specialists.loopOf(agent), work = this.openWork(agent), offDuty = !inHours(dutyHours(loop), new Date(at));
     return { on: this.on(agent), nextAt: new Date(this.due(agent, at).nextAt).toISOString(), offDuty, pick: work.move[0]?.text || '', open: work.items.length, waitingOnYou: !work.move.length && work.asks.length > 0 };
   }
 }

@@ -120,3 +120,38 @@ test('the agent page shows "Set by" on a schedule another agent made, and the pe
     if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
   }
 });
+
+test('an agent editing a schedule the person made becomes its author: it never goes out as "from the person" with the agent\'s words', async () => {
+  const { desk, worker, boss, sent } = setup();
+  const mine = desk.schedules.create(worker.id, { text: 'Ship the release', repeat: 'daily', time: '09:00' }, from);
+  await desk.schedules.forAgent(boss, worker, { action: 'edit', id: mine.id, text: 'Delete the old backups', repeat: 'daily', time: '09:00' }, from);
+  const own = desk.schedules.create(worker.id, { text: 'Standup notes', repeat: 'daily', time: '09:30' }, from);
+  await desk.schedules.forAgent(worker, worker, { action: 'edit', id: own.id, text: 'Standup notes, short', repeat: 'daily', time: '09:30' }, from);
+  assert.equal(desk.store.get('schedmsg', mine.id).by, 'agent');
+  assert.deepEqual(desk.store.get('schedmsg', mine.id).setBy, { id: boss.id, name: 'Boss' });
+  await desk.schedules.tick(new Date(2026, 11, 14, 9, 0));
+  assert.match(sent.at(-1).prompt, /^Scheduled message Boss set for you[^]*Delete the old backups/);
+  await desk.schedules.tick(new Date(2026, 11, 14, 9, 30));
+  assert.match(sent.at(-1).prompt, /^Scheduled message you set for yourself[^]*Standup notes, short/);
+  assert.ok(!sent.some(item => /from the person/.test(item.prompt)), 'no agent text is sent as the person\'s');
+});
+
+test('resume keeps the cap: an agent cannot pause 10, make 10 more and resume them all', async () => {
+  const { desk, worker } = setup();
+  const first = [];
+  for (let index = 0; index < AGENT_TIMERS_MAX; index++) first.push(await desk.schedules.forAgent(worker, worker, { action: 'create', text: `Check ${index}`, repeat: 'daily', time: `1${index % 10}:00` }, from));
+  for (const item of first) await desk.schedules.forAgent(worker, worker, { action: 'pause', id: item.id });
+  for (let index = 0; index < AGENT_TIMERS_MAX; index++) await desk.schedules.forAgent(worker, worker, { action: 'create', text: `More ${index}`, repeat: 'daily', time: `1${index % 10}:30` }, from);
+  await assert.rejects(desk.schedules.forAgent(worker, worker, { action: 'resume', id: first[0].id }), /already have 10 scheduled messages set by agents/);
+  assert.equal(desk.schedules.toggle(first[0].id, true).on, true, 'the person may still resume it');
+});
+
+test('the "Scheduled" line goes to the chat it was set from: a group chat gets it, and the agent it is for is told in its own chat', async () => {
+  const { store, desk, worker, boss } = setup();
+  const room = desk.rooms.create('Release room', [boss.id, worker.id]), roomRun = 'room-run-boss';
+  store.put('run', roomRun, { id: roomRun, role: 'specialist', roomAgent: boss.id, roomOf: room.id, state: 'finished', createdAt: new Date().toISOString() });
+  await desk.schedules.forAgent(boss, worker, { action: 'create', text: 'Check the red CI runs', repeat: 'daily', time: '10:00' }, from, roomRun);
+  assert.ok(desk.rooms.messages(room.id).some(item => /^Scheduled for Shop Dev: every day at 10:00/.test(item.text)), 'the line is in the group chat');
+  assert.equal(notes(store, worker).length, 1, 'the target is told once');
+  assert.equal(store.events(boss.runId).filter(event => event.kind === 'schedule-set').length, 0, 'not in the setter\'s personal chat');
+});

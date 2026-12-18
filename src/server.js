@@ -1409,7 +1409,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       }
       const scheduleMatch = url.pathname.match(/^\/api\/schedules\/([^/]+)$/);
       if (scheduleMatch && request.method === 'DELETE') return json(response, 200, desk.schedules.remove(scheduleMatch[1]));
-      if (scheduleMatch && request.method === 'PUT') { const input = await body(request); return json(response, 200, 'on' in input && Object.keys(input).length === 1 ? desk.schedules.toggle(scheduleMatch[1], input.on) : desk.schedules.update(scheduleMatch[1], input)); }
+      if (scheduleMatch && request.method === 'PUT') { const input = await body(request); return json(response, 200, 'on' in input && Object.keys(input).every(key => key === 'on' || key === 'by') ? desk.schedules.toggle(scheduleMatch[1], input.on, input.by) : desk.schedules.update(scheduleMatch[1], input)); }
       const specialistMatch = url.pathname.match(/^\/api\/specialists\/([^/]+)(?:\/(rename|duplicate|assign|say|loop|move|follow|chat-pick|take-run|schedules|manager|always-on))?$/);
       if (specialistMatch) {
         const [, specialistId, part] = specialistMatch;

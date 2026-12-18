@@ -36,34 +36,43 @@ export function scheduleInput(input = {}, from = new Date()) {
   return { repeat: 'custom', rule: { freq: input.freq, every: input.every ?? 1, times: input.times?.length ? input.times : [input.time], window: input.between, days: input.days, month, date: input.date, start: input.start, end }, workHours: input.workHours };
 }
 
+const setterOf = (input, agentId) => input.by === 'agent' && input.setBy?.id && input.setBy.id !== agentId ? { id: String(input.setBy.id), name: String(input.setBy.name || '').slice(0, 80) } : null;
+
 export class Schedules {
   constructor(store, desk) { this.store = store; this.desk = desk; }
   list(agentId = '') { return this.store.list('schedmsg').filter(item => !agentId || item.agentId === agentId).sort((left, right) => String(left.nextAt).localeCompare(String(right.nextAt))); }
   create(agentId, input = {}, from = new Date()) {
-    if (agentId === 'main') this.desk.specialists.ensureMain(); const target = this.desk.specialists.get(agentId);
+    if (agentId === 'main') this.desk.specialists.ensureMain(); this.desk.specialists.get(agentId);
     const { text, by = '' } = input, body = String(text || '').trim().slice(0, 4000);
     if (!body) throw new Error('Write the message to send.');
-    const rule = this.rule(input, from), setBy = by === 'agent' && input.setBy?.id && input.setBy.id !== agentId ? { id: String(input.setBy.id), name: String(input.setBy.name || '').slice(0, 80) } : null;
+    const rule = this.rule(input, from), setBy = setterOf(input, agentId);
     const item = { id: randomUUID(), agentId, text: body, ...this.shape(rule, input), sent: 0, on: true, createdAt: from.toISOString(), ...(by === 'agent' ? { by } : {}), ...(setBy ? { setBy } : {}) };
     const next = nextAt(rule, from.getTime(), 0);
     if (!next || next <= from) throw new Error('That time has already passed.');
     if (by === 'agent') this.guard(agentId, rule, next, from, setBy);
     const saved = { ...item, nextAt: next.toISOString() };
     this.store.put('schedmsg', saved.id, saved);
-    if (by === 'agent') this.proof(target, saved, setBy);
     return saved;
   }
-  // Rex Desk's own line in the agent's chat, so a schedule an agent claims is visibly saved (or visibly missing).
-  proof(target, item, setBy) {
-    const run = target?.runId && this.store.get('run', target.runId); if (!run) return;
+  // Rex Desk's own line in the chat the schedule was set from (a group chat or a personal one), so a schedule an agent claims is visibly saved;
+  // an agent set by another one is told once in its own chat.
+  proof(target, item, setBy, fromRun = '') {
+    if (!item?.nextAt || !item.rule) return;
     const next = new Date(item.nextAt).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: item.rule.tz });
-    this.store.event(run.id, 'schedule-set', { message: `Scheduled${setBy ? ` by ${setBy.name || 'another agent'}` : ''}: ${describe(item.rule)}, next ${next}. "${item.text.slice(0, 120)}"`, schedule: item.id }, true);
+    const what = `${describe(item.rule)}, next ${next}. "${item.text.slice(0, 120)}"`, own = target?.runId && this.store.get('run', target.runId);
+    const at = (fromRun && this.store.get('run', fromRun)) || own, roomId = at?.roomTurn?.roomId || at?.roomOf;
+    const here = at && at.id !== own?.id ? `Scheduled for ${target?.name || 'an agent'}: ${what}` : `Scheduled${setBy ? ` by ${setBy.name || 'another agent'}` : ''}: ${what}`;
+    if (roomId && this.desk.rooms?.system) this.desk.rooms.system(roomId, here); else if (at) this.store.event(at.id, 'schedule-set', { message: here, schedule: item.id }, true);
+    if (own && at && at.id !== own.id) this.store.event(own.id, 'schedule-set', { message: `Scheduled${setBy ? ` by ${setBy.name || 'another agent'}` : ''}: ${what}`, schedule: item.id }, true);
   }
   // Loop guard for what agents set (for themselves or each other): capped per target, nothing sooner than 5 minutes, repeats at least 15 minutes apart.
   guard(agentId, rule, next, from, setBy, skip = '') {
     if (next.getTime() - from.getTime() < AGENT_TIMER_MIN_MINUTES * 60000 - 60000) throw new Error(`A follow-up must be at least ${AGENT_TIMER_MIN_MINUTES} minutes away. For something still running, use desk_wait instead.`);
     const times = rule.freq === 'once' ? [] : nextTimes(rule, from.getTime(), 12).map(at => at.getTime());
     if (times.some((at, index) => index && at - times[index - 1] < AGENT_REPEAT_MIN_MINUTES * 60000)) throw new Error(`Repeats set by an agent must be at least ${AGENT_REPEAT_MIN_MINUTES} minutes apart.`);
+    this.cap(agentId, setBy, skip);
+  }
+  cap(agentId, setBy, skip = '') {
     if (this.list(agentId).filter(entry => entry.by === 'agent' && entry.on && entry.id !== skip).length >= AGENT_TIMERS_MAX) throw new Error(`${setBy ? 'This agent already has' : 'You already have'} ${AGENT_TIMERS_MAX} scheduled messages set by agents. Remove one no longer needed (desk_schedule action list, then remove) first.`);
   }
   rule(input, from) {
@@ -83,13 +92,15 @@ export class Schedules {
     if (!body) throw new Error('Write the message to send.');
     const rule = this.rule(input, from), sent = rule.freq === 'once' ? 0 : Number(item.sent) || 0, next = nextAt(rule, from.getTime(), sent);
     if (!next) throw new Error('With these settings it would never be sent. Change the end or the date.');
-    if (input.by === 'agent') this.guard(item.agentId, rule, next, from, item.setBy, item.id);
-    const { error, tries, held, missed, ...rest } = item;
-    const updated = { ...rest, text: body, ...this.shape(rule, input), sent, on: true, nextAt: next.toISOString(), updatedAt: from.toISOString() };
+    // Whoever edits becomes the author, so an agent's words never go out as the person's (or the other way round).
+    const agent = input.by === 'agent', setBy = setterOf(input, item.agentId);
+    if (agent) this.guard(item.agentId, rule, next, from, setBy, item.id);
+    const { error, tries, held, missed, by, setBy: _author, ...rest } = item;
+    const updated = { ...rest, ...(agent ? { by: 'agent' } : {}), ...(setBy ? { setBy } : {}), text: body, ...this.shape(rule, input), sent, on: true, nextAt: next.toISOString(), updatedAt: from.toISOString() };
     this.store.put('schedmsg', id, updated); return updated;
   }
   // desk_schedule: an agent sets, lists, edits, pauses and removes schedules for itself, or for another agent it may manage.
-  async forAgent(caller, target, input = {}, from = new Date()) {
+  async forAgent(caller, target, input = {}, from = new Date(), fromRun = '') {
     const own = caller.id === target.id;
     if (!own && !(caller.id === 'main' || caller.manager || (caller.projectSlug && caller.projectSlug === target.projectSlug))) throw new Error(`Only Rex Agent, a manager agent or an agent of the same project can set schedules for ${target.name}. Ask one of them, or desk_team_task ${target.name} to set it itself.`);
     const remote = target.id !== 'main' && this.desk.peers?.isRemote?.(target);
@@ -100,17 +111,18 @@ export class Schedules {
     if (input.action === 'list') return (await items()).map(shown);
     const setBy = own ? null : { id: caller.id, name: caller.id === 'main' ? 'Rex Agent' : caller.name };
     const plan = input.action === 'create' || input.action === 'edit' ? { text: input.text, ...scheduleInput(input, from), by: 'agent', ...(setBy ? { setBy } : {}) } : null;
-    if (input.action === 'create') return shown(remote ? await call('POST', `/api/specialists/${target.id}/schedules`, plan) : this.create(target.id, plan, from));
+    if (input.action === 'create') { const made = remote ? await call('POST', `/api/specialists/${target.id}/schedules`, plan) : this.create(target.id, plan, from); this.proof(target, made, setBy, fromRun); return shown(made); }
     const item = (await items()).find(entry => entry.id === String(input.id || ''));
     if (!item) throw new Error(`${own ? 'You have' : `${target.name} has`} no schedule with that id. Call desk_schedule with action list${own ? '' : ` and agent ${target.name}`}.`);
     if (input.action === 'remove') return remote ? await call('DELETE', `/api/schedules/${item.id}`) : this.remove(item.id);
-    if (input.action === 'pause' || input.action === 'resume') return shown(remote ? await call('PUT', `/api/schedules/${item.id}`, { on: input.action === 'resume' }) : this.toggle(item.id, input.action === 'resume'));
+    if (input.action === 'pause' || input.action === 'resume') return shown(remote ? await call('PUT', `/api/schedules/${item.id}`, { on: input.action === 'resume', by: 'agent' }) : this.toggle(item.id, input.action === 'resume', 'agent'));
     if (input.action === 'edit') return shown(remote ? await call('PUT', `/api/schedules/${item.id}`, plan) : this.update(item.id, plan, from));
     throw new Error('Pick an action: create, list, edit, pause, resume or remove.');
   }
   remove(id) { const item = this.store.get('schedmsg', id); if (!item) throw new Error('That scheduled message is gone.'); this.desk.forgetDelivery(item.pending?.delivery); this.store.delete('schedmsg', id); return { removed: true }; }
-  toggle(id, on) {
+  toggle(id, on, by = '') {
     const item = this.store.get('schedmsg', id); if (!item) throw new Error('That scheduled message is gone.');
+    if (on && !item.on && by === 'agent' && item.by === 'agent') this.cap(item.agentId, item.setBy, item.id);
     const now = new Date(), next = on ? nextRun(item, now) : null;
     if (on && !next && item.rule?.end) throw new Error('This message has reached its end. Edit it to send it again.');
     if (on && (!next || next <= now)) throw new Error('That time has already passed. Pick a new time.');

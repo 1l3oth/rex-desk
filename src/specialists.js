@@ -201,11 +201,12 @@ export class Specialists {
     return updated;
   }
   // A question still waiting in Needs you that names the agent by its old name reads with the new one (only questions asked since the agent was made).
+  // Approvals stay as they are: what the person approves must be exactly what was asked.
   renameInQuestions(before, after, since = '') {
     const old = new RegExp(`\\b${before.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g'), swap = value => typeof value === 'string' ? value.replace(old, after) : Array.isArray(value) ? value.map(swap) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, swap(inner)])) : value;
-    for (const item of this.store.list('interaction').filter(entry => entry.state === 'pending' && String(entry.createdAt || '') >= String(since || ''))) {
-      const { id, runId, state, createdAt, ...rest } = item, renamed = swap(rest);
-      if (JSON.stringify(renamed) !== JSON.stringify(rest)) this.store.put('interaction', id, { ...item, ...renamed });
+    for (const item of this.store.list('interaction').filter(entry => entry.state === 'pending' && entry.kind === 'question' && String(entry.createdAt || '') >= String(since || ''))) {
+      const renamed = { title: swap(item.title), request: swap(item.request) };
+      if (JSON.stringify(renamed) !== JSON.stringify({ title: item.title, request: item.request })) this.store.put('interaction', item.id, { ...item, ...renamed });
     }
   }
   duplicate(id, name) {
