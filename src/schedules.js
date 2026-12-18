@@ -2,6 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { inHours } from './specialists.js';
 
 export const REPEATS = ['once', 'daily', 'weekdays', 'weekly'];
+// Loop guard for what an agent sets for itself: a few active follow-ups each, none sooner than this.
+export const AGENT_TIMERS_MAX = 10, AGENT_TIMER_MIN_MINUTES = 5;
+const pad = value => String(value).padStart(2, '0');
+export function inMinutes(minutes, from = new Date()) {
+  const at = new Date(from.getTime() + Math.ceil(Number(minutes)) * 60000);
+  return { date: `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`, time: `${pad(at.getHours())}:${pad(at.getMinutes())}` };
+}
 const clock = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || '')) ? String(value) : '';
 
 export function nextRun({ time, repeat = 'once', day = null, date = '' }, from = new Date()) {
@@ -35,6 +42,10 @@ export class Schedules {
     const item = { id: randomUUID(), agentId, text: body, time, repeat, date: repeat === 'once' ? date : '', day: repeat === 'weekly' ? Number(day ?? from.getDay()) : null, on: true, createdAt: from.toISOString(), ...(by === 'agent' ? { by } : {}) };
     const next = nextRun(item, from);
     if (!next || next <= from) throw new Error('That time has already passed.');
+    if (by === 'agent') {
+      if (next.getTime() - from.getTime() < AGENT_TIMER_MIN_MINUTES * 60000 - 60000) throw new Error(`A follow-up must be at least ${AGENT_TIMER_MIN_MINUTES} minutes away. For something still running, use desk_wait instead.`);
+      if (this.list(agentId).filter(entry => entry.by === 'agent' && entry.on).length >= AGENT_TIMERS_MAX) throw new Error(`You already have ${AGENT_TIMERS_MAX} follow-ups set. Remove one you no longer need (desk_schedule action list, then remove) first.`);
+    }
     const saved = { ...item, nextAt: next.toISOString() };
     this.store.put('schedmsg', saved.id, saved); return saved;
   }

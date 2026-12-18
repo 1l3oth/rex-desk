@@ -639,9 +639,7 @@ export class Desk {
     const name = run.title.replace(/^Job · /, '');
     this.store.event(parent.id, 'message', { text: `**Background job: ${name}**\n\n${report}`, job: name }, true);
     const prompt = `Your background job "${name}" has finished. Its report (the person can read it in the chat):\n${report}\n\nTell the person the outcome now in one or two short spoken sentences, as yourself: no lists, paths, code or markdown, and do not mention the job.`;
-    const current = this.store.get('run', parent.id);
-    if (this.live.has(parent.id) || this.closed) { this.store.put('run', parent.id, { ...current, queued: [...(current.queued || []), prompt] }); return; }
-    void this.resume(parent.id, { prompt, silent: true }).catch(error => this.store.event(parent.id, 'error', { message: error.message }, true));
+    this.wake(parent.id, prompt);
   }
   takeJobResults(runId) {
     const results = this.store.get('run', runId)?.jobResults || []; if (!results.length) return '';
@@ -1186,8 +1184,11 @@ ${message}` : message;
       if (!this.closed) this.waits.turnEnded(runId);
       { const ended = this.store.get('run', runId); if (!this.closed && ended && !ended.roomAgent && ['specialist', 'coordinator'].includes(ended.role)) this.team.turnEnded(runId, ended.state === 'failed' ? ended.error || 'it failed' : ended.state === 'stopped' ? 'it was stopped' : ''); }
       if (!this.closed && await this.compactAtLimit(runId).catch(error => { this.patchRun(runId, { compactTurn: undefined }); this.store.event(runId, 'error', { message: `Compact failed: ${error.message}` }, true); return false; })) return;
-      const waiting = this.store.get('run', runId);
+      let waiting = this.store.get('run', runId);
+      if (waiting && waiting.state !== 'failed' && (waiting.queueRetried || waiting.wakeBatch)) { this.patchRun(runId, { queueRetried: undefined, wakeBatch: undefined }); waiting = this.store.get('run', runId); }
       if (waiting?.queued?.length && (['needs_evidence', 'finished'].includes(waiting.state) || (waiting.teamOf && ['failed', 'stopped'].includes(waiting.state) && !waiting.threadUnchecked)) && !this.closed) this.resumeQueued(runId, waiting);
+      // A turn that died is tried once more with what it was handed and what came meanwhile, so a crash does not strand them until the person writes again.
+      else if ((waiting?.queued?.length || waiting?.wakeBatch?.length) && waiting.state === 'failed' && !waiting.queueRetried && !this.closed) { this.patchRun(runId, { queueRetried: true, queued: [...(waiting.wakeBatch || []), ...(waiting.queued || [])], wakeBatch: undefined }); this.resumeQueued(runId, this.store.get('run', runId)); }
       else if (!this.closed) this.team.chatFree(runId);
     }
   }
@@ -1418,8 +1419,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     for (const [runId, list] of runs) {
       const run = this.store.get('run', runId); if (!run || run.external) continue;
       const prompt = `The person checked these and said OK to each:\n${list.map(item => `- "${String(item.title || '').slice(0, 300)}"${pieceLink(item)}`).join('\n')}\nCarry on with the step that was waiting for them.`;
-      if (this.live.has(run.id) || this.closed) { this.store.put('run', run.id, { ...run, queued: [...(run.queued || []), prompt] }); continue; }
-      void this.resume(run.id, { prompt, silent: true }).catch(error => this.store.event(run.id, 'error', { message: error.message }, true));
+      this.wake(run.id, prompt, { source: 'ok', id: list.map(item => item.id).join(',') });
     }
     return { answered: [...runs.values()].flat().length, ...(failed ? { failed } : {}) };
   }
@@ -1428,9 +1428,27 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const change = String(answer.content?.change || '').trim(), asked = String(interaction.title || '').slice(0, 300);
     const said = interaction.kind !== 'review' ? `${by || 'The person'} answered your earlier question "${asked}": ${answerText(answer)}`
       : answer.action === 'accept' && !change ? `The person checked "${asked}"${pieceLink(interaction)} and said OK to that one.` : `The person checked "${asked}"${pieceLink(interaction)} and wants changes to that one: ${change || answerText(answer)}`;
-    const prompt = `${said}\nCarry on with the step that was waiting for it.`;
-    if (this.live.has(run.id) || this.closed) { this.store.put('run', run.id, { ...run, queued: [...(run.queued || []), prompt] }); return; }
-    void this.resume(run.id, { prompt, silent: true }).catch(error => this.store.event(run.id, 'error', { message: error.message }, true));
+    this.wake(run.id, `${said}\nCarry on with the step that was waiting for it.`, { source: 'answer', id: interaction.id });
+  }
+  alwaysOn(agentId) {
+    const runs = this.store.list('run').filter(run => runAgentId(run) === agentId), ids = new Set(runs.map(run => run.id)), clip = value => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
+    return {
+      inbox: runs.flatMap(run => [...(run.queued || []), ...(run.teamWake || [])].map(text => ({ runId: run.id, text: clip(text) }))),
+      waits: this.waits.open().filter(item => ids.has(item.runId)).map(item => ({ runId: item.runId, on: this.waits.label(item), note: item.note, until: item.until })),
+      approvals: this.store.list('interaction').filter(item => item.state === 'pending' && ids.has(item.runId)).map(item => ({ id: item.id, runId: item.runId, title: clip(item.title || item.message), kind: item.kind, at: item.createdAt || item.at })),
+      followUps: this.schedules.list(agentId).filter(item => item.on).length,
+    };
+  }
+  // Every wake from outside the chat (CI, answers, results, timers) goes through the run's queue: a busy or failed start keeps it for the next turn, and pending ones go in together.
+  wake(runId, prompt, { source = '', id = '' } = {}) {
+    const run = this.store.get('run', runId); if (!run) return 'gone';
+    const key = source && id ? `${source}:${id}` : '';
+    if (key && run.woken?.includes(key)) return 'duplicate';
+    const queued = { ...run, queued: [...(run.queued || []), prompt], wokeAt: now(), ...(key ? { woken: [...(run.woken || []), key].slice(-200) } : {}) };
+    this.store.put('run', runId, queued);
+    if (this.live.has(runId) || this.closed || this.starting?.has(runId)) return 'queued';
+    this.resumeQueued(runId, queued);
+    return 'started';
   }
   cancelQuestions(runId) {
     for (const item of this.store.list('interaction').filter(interaction => interaction.runId === runId && interaction.state === 'pending' && !interaction.parked)) {
@@ -1778,6 +1796,8 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       await this.resume(run.id, { prompt: 'Rex Desk restarted while you were working. Continue where you left off. If you were waiting for an answer from the person, ask again.', silent: true })
         .catch(error => this.store.event(run.id, 'error', { message: error.message }, true));
     }
+    // Wakes that came while Rex Desk was closed (CI results, answers, follow-ups) are handed over now.
+    for (const run of this.store.list('run').filter(item => item.queued?.length && item.wokeAt && Date.now() - Date.parse(item.wokeAt) < 86400000 && ['finished', 'needs_evidence'].includes(item.state) && !item.external && !this.live.has(item.id))) this.resumeQueued(run.id, run);
   }
   async englishName(taskId) {
     const task = this.task(taskId);
@@ -2306,7 +2326,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   resumeQueued(runId, waiting) {
     const taken = this.nextQueuedBatch(runId, waiting.queued);
     const { turn, used, left } = this.roomTargets(waiting, taken);
-    this.store.put('run', runId, { ...waiting, queued: waiting.queued.slice(taken.length), queuedRooms: left });
+    this.store.put('run', runId, { ...waiting, queued: waiting.queued.slice(taken.length), queuedRooms: left, wakeBatch: taken });
     const telegram = this.telegram?.batchReplyTo?.(runId, taken) || undefined;
     void this.resume(runId, { prompt: taken.join('\n'), silent: true, telegram, ...(turn ? { roomTurn: turn } : {}) }).catch(error => {
       const current = this.store.get('run', runId); if (current) this.store.put('run', runId, { ...current, queued: [...taken, ...(current.queued || [])], queuedRooms: [...used, ...(current.queuedRooms || [])] });

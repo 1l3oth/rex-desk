@@ -17,6 +17,7 @@ import { rank } from './toolbox.js';
 import { orderPlan, MANAGER_ONLY, NOT_AN_AGENT } from './task-order.js';
 import { deploy, deployAccount, deployStatus, listProjects } from './deploy.js';
 import { findView, runsView } from './tool-views.js';
+import { inMinutes } from './schedules.js';
 
 const runId = z.string().optional().describe('Run ID. Omit when using a run-scoped agent connection.');
 const reply = value => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
@@ -494,17 +495,19 @@ export function createMcp(desk, scope) {
   tool('desk_triage', 'Daily triage of an Orbit goal (default RexDesk QA/VOC, status todo): a cheap typed model reads the open tasks and new comments and gives back a short ranked list: severity, bug or feature, which report fields are missing and what to ask, likely duplicates, this week or next week, and whether a reporter answered our question. Each run sends only what changed since the last one. Use it in the rex-orbit-triage routine instead of reading every task yourself.',
     { goalId: z.string().regex(/^[0-9a-f-]{36}$/i).optional().describe('Orbit goal id. Default: RexDesk QA/VOC.'), status: z.enum(['backlog', 'todo', 'in_progress', 'in_review', 'blocked']).default('todo') },
     async input => { const result = await desk.orbitTriage.run({ goalId: input.goalId, status: input.status }); desk.store.event(scope.runId || '', 'orbit-triage', { ok: Boolean(result.ok), changed: result.changed || 0 }, true); return result; }, true);
-  tool('desk_schedule', 'Your own scheduled messages: a message Rex Desk sends you at a set time (once, daily, weekdays or weekly), which starts a turn, for example "weekdays 09:00: check new tasks and tell me what needs me". create sets one, list shows yours, remove deletes one by id.',
+  tool('desk_schedule', 'Your own scheduled messages and follow-ups: a message Rex Desk sends you at a set time (once, daily, weekdays or weekly) or in a number of minutes (inMinutes), which starts a turn (once you are free). At most 10 active, at least 5 minutes away, for example "weekdays 09:00: check new tasks and tell me what needs me". create sets one, list shows yours, remove deletes one by id.',
     { action: z.enum(['create', 'list', 'remove']).default('list'), text: z.string().max(4000).optional().describe('create: what you want to be told, like "Check new tasks and tell me what needs me".'),
       time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().describe('create: local time, 24 hours, like 09:00.'), repeat: z.enum(['once', 'daily', 'weekdays', 'weekly']).default('once'),
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('create, once: the day (YYYY-MM-DD); default the next time the clock shows time.'), day: z.number().int().min(0).max(6).optional().describe('create, weekly: 0 Sunday to 6 Saturday.'),
+      inMinutes: z.number().int().min(5).max(10080).optional().describe('create, once: instead of time, follow up this many minutes from now (5 to 10080), like 30 to check back on something.'),
       id: z.string().optional().describe('remove: the schedule id from list.') },
     input => {
       const agent = myAgent(), shown = item => ({ id: item.id, text: item.text, time: item.time, repeat: item.repeat, ...(item.date ? { date: item.date } : {}), ...(item.day !== null && item.day !== undefined ? { day: item.day } : {}), on: item.on, nextAt: item.nextAt, ...(item.error ? { error: item.error } : {}) });
       if (input.action === 'list') return desk.schedules.list(agent.id).map(shown);
       if (input.action === 'remove') { const item = desk.store.get('schedmsg', String(input.id || '')); if (!item || item.agentId !== agent.id) throw new Error('No schedule of yours has that id. Call desk_schedule with action list.'); return desk.schedules.remove(item.id); }
       requireEnglish(input.text, 'the message');
-      return shown(desk.schedules.create(agent.id, { text: input.text, time: input.time, repeat: input.repeat, date: input.date || '', day: input.day ?? null, by: 'agent' }));
+      const later = input.inMinutes ? { ...inMinutes(input.inMinutes), repeat: 'once', day: null } : { time: input.time, repeat: input.repeat, date: input.date || '', day: input.day ?? null };
+      return shown(desk.schedules.create(agent.id, { text: input.text, ...later, by: 'agent' }));
     });
   tool('desk_set_profile_photo', 'Set the person\'s profile photo on their About you page from a picture file on this computer (PNG, JPEG or WebP), for example one you found in a portfolio or profile folder while reading a project. Only call it after you asked the person with desk_ask, naming the file, and they said it is them.',
     { path: z.string().min(3).describe('Absolute path of the picture file.'), confirmed: z.literal(true).describe('True only when the person said this picture is them.') },

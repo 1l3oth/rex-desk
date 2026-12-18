@@ -143,14 +143,13 @@ export class Waits {
 
 Check why it took so long, then run it again with a longer limit or report what is stuck.`
       : `The ${item.minutes}-minute wait on ${this.label(item)}${why} ran out and it has not ended yet.${item.lastError ? ` The last check said: ${item.lastError}` : ''}\n\nCheck it yourself now. Wait again with desk_wait if it is still going, or report what is stuck.`;
-    this.wake(item.runId, prompt);
+    this.wake(item.runId, prompt, item.key);
   }
 
-  wake(runId, prompt) {
-    const desk = this.desk, run = this.store.get('run', runId); if (!run || desk.closed) return;
+  wake(runId, prompt, key = '') {
+    const desk = this.desk; if (!this.store.get('run', runId)) return;
     if (desk.team?.wakeTurn?.(runId, prompt)) return;
-    if (desk.live.has(runId)) { this.store.put('run', runId, { ...run, queued: [...(run.queued || []), prompt] }); return; }
-    void desk.resume(runId, { prompt, silent: true }).catch(error => this.store.event(runId, 'error', { message: `Could not wake the chat: ${error.message}` }, true));
+    desk.wake(runId, prompt, { source: 'wait', id: key });
   }
 
   job(runId, { command, cwd = '', minutes = WAIT_DEFAULT_MINUTES, note = '' }, { launch = spawn } = {}) {
