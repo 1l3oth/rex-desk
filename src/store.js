@@ -23,7 +23,10 @@ export const thisComputer = () => process.env.REX_COMPUTER_NAME || os.hostname()
 export const isLocalMain = run => run?.role === 'coordinator' && Boolean(run.main) && !run.roomAgent && run.computer === thisComputer();
 export const latestLocalMain = runs => runs.filter(isLocalMain).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)))[0];
 export const keepLines = text => String(text || '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim();
-export const SHARED = new Set(['room', 'roommsg', 'specialist', 'peercmd', 'chatcopy', 'chatfile', 'chatsplit', 'task', 'pin', 'agentnote', 'agentnotehist', 'handover']);
+export const SHARED = new Set(['room', 'roommsg', 'specialist', 'peercmd', 'chatcopy', 'chatfile', 'chatsplit', 'task', 'pin', 'agentnote', 'agentnotehist', 'handover', 'memnote', 'memversion', 'memcheck']);
+// Linked memory notes, their versions and check questions: the ones a new computer downloads before chats.
+export const MEMORY_KINDS = new Set(['memnote', 'memversion', 'memcheck']);
+const memoryScope = (kind, value) => { const id = kind === 'memnote' ? value.id : value.noteId || String(value.id || '').split('|')[0]; const [layer, scope] = String(id || '').split(':'); return layer === 'agent' ? scope : ''; };
 export const BACKUP_PARTS = { chats: true, rooms: true, tasks: true, files: true };
 const BACKUP_PART = { roommsg: 'rooms', task: 'tasks', priority: 'tasks', chatfile: 'files', artifact: 'files' };
 export const shared = (kind, key) => SHARED.has(kind) && !(kind === 'specialist' && key === 'main') && !(kind === 'task' && !String(key).startsWith('local:')) && !(kind.startsWith('agentnote') && String(key).startsWith('main:'));
@@ -187,6 +190,13 @@ export class Store extends EventEmitter {
     this.db.prepare('DELETE FROM changes WHERE kind=? AND id=?').run(kind, key);
     this.db.prepare('INSERT INTO changes(kind,id,deleted) VALUES(?,?,?)').run(kind, key, deleted ? 1 : 0);
   }
+  // A clash on a memory note: both copies stay as versions, the merged text is saved, and it becomes an "is this right?" question.
+  keepClash(local, remote, merged) {
+    for (const copy of [local, remote]) this.put('memversion', `${copy.id}|${copy.version}`, { id: `${copy.id}|${copy.version}`, noteId: copy.id, body: copy.body, summary: copy.summary, by: copy.by, at: copy.updatedAt, replacedAt: now(), replacedBy: 'merge' });
+    this.put('memnote', merged.id, merged);
+    const check = `merge|${merged.id}|${merged.version}`;
+    this.put('memcheck', check, { id: check, noteId: merged.id, kind: 'merge', question: `Two computers changed "${merged.name}" at the same time, so their lines were merged. Is the merged note right?`, state: 'open', at: now() });
+  }
   applyRemote(kind, key, value, deleted = false) {
     if (!shared(kind, key)) return { changed: false };
     const local = this.get(kind, key);
@@ -194,6 +204,12 @@ export class Store extends EventEmitter {
     try {
       if (deleted) { if (local) this.delete(kind, key); return { changed: Boolean(local) }; }
       if (!value) return { changed: false };
+      if (kind === 'memnote' && local) {
+        const plan = this.mergeNote?.(local, value);
+        if (plan?.take === 'local') return { changed: false };
+        if (plan?.take === 'merged') { this.remote = false; this.keepClash(local, value, plan.note); return { changed: true }; }
+        if (plan?.take === 'remote') { this.put(kind, key, value); return { changed: true }; }
+      }
       if (local && String(local._v || '') >= String(value._v || '')) {
         const merged = kind === 'task' && mergeComments(local, value);
         if (!merged) return { changed: false };
@@ -238,6 +254,8 @@ export class Store extends EventEmitter {
     if (kind === 'chatcopy' || kind === 'peercmd' || kind === 'chatfile') return this.privateAgent(value.agentId);
     if (kind === 'pin') return Boolean(value.agentId) && this.privateAgent(value.agentId);
     if (kind === 'agentnote' || kind === 'agentnotehist') return value.agentId === 'main' || this.privateAgent(value.agentId);
+    // A private agent's memory never leaves this computer; Rex Agent's memory follows the person to every computer.
+    if (MEMORY_KINDS.has(kind)) return this.privateAgent(memoryScope(kind, value));
     if (kind === 'interaction' || kind === 'artifact') return this.privateRun(value.runId);
     return false;
   }
