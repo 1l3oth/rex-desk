@@ -1,17 +1,17 @@
 import { t } from '../../../public/i18n.js';
 // Per kind: [hue, size, mass]
-const KINDS: Record<string, number[]> = { you: [212, 24, 7], agent: [268, 15, 3.6], project: [158, 9.5, 2.6], brain: [38, 13, 5], branch: [200, 8.5, 2.2], fact: [200, 4, 1], lesson: [268, 4, 1], note: [226, 2.3, 0.8] };
+const KINDS: Record<string, number[]> = { you: [212, 24, 7], agent: [268, 15, 3.6], project: [158, 9.5, 2.6], brain: [38, 13, 5], branch: [200, 8.5, 2.2], fact: [200, 4, 1], lesson: [268, 4, 1], wanted: [226, 2, 0.5], note: [226, 2.3, 0.8] };
 const NAMED = new Set(['you', 'agent', 'project', 'brain', 'branch']);
 const BRANCH_HUE: Record<string, number> = { explain: 190, personality: 320, likes: 150, dislikes: 2, works: 48, about: 222 };
-const LABELS: Record<string, string> = { you: t('You'), agent: t('Agent'), project: t('Project'), brain: t('Second brain'), branch: t('About you'), fact: t('What agents know'), lesson: t('Lesson'), note: t('Note') };
+const LABELS: Record<string, string> = { you: t('You'), agent: t('Agent'), project: t('Project'), brain: t('Second brain'), branch: t('About you'), fact: t('What agents know'), lesson: t('Lesson'), wanted: t('Not written yet'), note: t('Note') };
 let live: { stop: () => void } | null = null;
 const FOCUS_NOTES = 70;
 const style = () => { try { const saved = localStorage.getItem('rex-knowledge-style'); return saved && ['tree', 'focus', 'all'].includes(saved) ? saved : 'tree'; } catch { return 'tree'; } };
 const TREE_NOTES = 200;
 
-export type GraphNode = { id: string; kind: string; label: string; text?: string; file?: string; group?: string; degree: number; hue: number; size: number; named: boolean };
+export type GraphNode = { id: string; kind: string; label: string; text?: string; file?: string; group?: string; at?: string; degree: number; hue: number; size: number; named: boolean };
 export type GraphCard = { hue: number; kind: string; title: string; text: string; friends: { index: number; hue: number; label: string }[]; file: string };
-export type GraphHooks = { onCount: (text: string) => void; onLegend: (kinds: { hue: number; label: string }[]) => void; onCard: (card: GraphCard | null) => void };
+export type GraphHooks = { onCount: (text: string) => void; onLegend: (kinds: { hue: number; label: string }[]) => void; onCard: (card: GraphCard | null) => void; onSpan?: (span: [number, number] | null) => void };
 type Drag = { index: number; px: number; py: number; moved: boolean; x: number; y: number };
 type Tree = { parent: Int32Array; depth: Int32Array; order: number[]; final: Float32Array; last: number; done?: boolean };
 export const graphStyle = style;
@@ -20,7 +20,7 @@ export const graphStyle = style;
 export function startGraph(host: HTMLElement, canvas: HTMLCanvasElement, hooks: GraphHooks) {
   const context = canvas.getContext('2d')!;
   const state = { host, nodes: [] as GraphNode[], links: new Uint32Array(0), positions: new Float32Array(0), shown: new Float32Array(0), near: [] as number[][], view: { x: 0, y: 0, k: 0.9 }, target: { x: 0, y: 0, k: 0.9 }, hover: -1, picked: -1, drag: null as Drag | null, match: null as Set<number> | null, born: performance.now(), alive: true,
-    tree: null as Tree | null, appear: null as Float32Array | null, order: [] as number[], touched: false, pinch: null as { d: number; k: number; wx: number; wy: number } | null, lifted: false };
+    tree: null as Tree | null, appear: null as Float32Array | null, times: new Float64Array(0), until: 0, order: [] as number[], touched: false, pinch: null as { d: number; k: number; wx: number; wy: number } | null, lifted: false };
   const mode = style(), tree = mode === 'tree';
   const worker: Pick<Worker, 'postMessage' | 'terminate'> & { onmessage?: Worker['onmessage'] } = tree ? { postMessage() {}, terminate() {} } : new Worker('../../../public/graph-worker.js');
   worker.onmessage = ({ data }: MessageEvent<Float32Array<ArrayBuffer>>) => { state.positions = data; if (state.shown.length !== data.length) state.shown = Float32Array.from(data); };
@@ -47,6 +47,10 @@ export function startGraph(host: HTMLElement, canvas: HTMLCanvasElement, hooks: 
     state.near = state.nodes.map(() => []);
     for (let k = 0; k < pairs.length; k += 2) { state.near[pairs[k]].push(pairs[k + 1]); state.near[pairs[k + 1]].push(pairs[k]); }
     for (const node of state.nodes) { node.hue = hueOf(node); node.size = sizeOf(node); }
+    // When each light appeared (linked memory): the time slider hides what came later. Lights without a time are always there.
+    state.times = Float64Array.from(state.nodes, node => (node.at ? Date.parse(node.at) || 0 : 0));
+    let first = Infinity, last = 0, timed = 0; for (const time of state.times) if (time) { timed++; if (time < first) first = time; if (time > last) last = time; }
+    hooks.onSpan?.(timed > 1 && last > first ? [first, last] : null);
     const hubs = new Set(state.nodes.map((node, position) => [node, position]).filter(([node]) => (node as GraphNode).kind === 'note').sort((a, b) => (b[0] as GraphNode).degree - (a[0] as GraphNode).degree).slice(0, 12).map(([, position]) => position as number));
     state.nodes.forEach((node, position) => { node.named = NAMED.has(node.kind) || hubs.has(position); });
     state.order = state.nodes.map((_, position) => position).sort((a, b) => state.nodes[b].size - state.nodes[a].size);
@@ -134,10 +138,11 @@ export function startGraph(host: HTMLElement, canvas: HTMLCanvasElement, hooks: 
     context.setTransform(ratio, 0, 0, ratio, 0, 0); context.clearRect(0, 0, width, height);
     context.translate(width / 2, height / 2); context.scale(view.k, view.k); context.translate(view.x, view.y);
     const focus = state.hover >= 0 ? state.hover : state.picked, friends = focus >= 0 ? new Set([focus, ...state.near[focus]]) : null, grow = state.tree ? 1 : Math.min(1, (now - state.born) / 900), seen = state.appear;
+    const gone = (i: number) => state.until > 0 && state.times[i] > state.until;
     const dim = (i: number) => friends ? (friends.has(i) ? 1 : 0.12) : state.match ? (state.match.has(i) ? 1 : 0.1) : 1;
     context.lineWidth = 1 / view.k;
     context.strokeStyle = dark ? `rgba(190,205,255,${state.tree ? 0.2 : 0.11})` : `rgba(40,60,110,${state.tree ? 0.22 : 0.13})`; context.beginPath();
-    for (let k = 0; k < state.links.length; k += 2) { const a = state.links[k], b = state.links[k + 1]; if (friends && (a === focus || b === focus)) continue; context.moveTo(shown[a * 2], shown[a * 2 + 1]); context.lineTo(shown[b * 2], shown[b * 2 + 1]); }
+    for (let k = 0; k < state.links.length; k += 2) { const a = state.links[k], b = state.links[k + 1]; if (gone(a) || gone(b) || (friends && (a === focus || b === focus))) continue; context.moveTo(shown[a * 2], shown[a * 2 + 1]); context.lineTo(shown[b * 2], shown[b * 2 + 1]); }
     context.globalAlpha = friends || state.match ? 0.35 : 1; context.stroke(); context.globalAlpha = 1;
     if (friends) {
       context.lineWidth = 1.6 / view.k; context.strokeStyle = `hsla(${nodes[focus].hue},90%,${dark ? 72 : 48}%,.75)`; context.beginPath();
@@ -154,7 +159,7 @@ export function startGraph(host: HTMLElement, canvas: HTMLCanvasElement, hooks: 
     for (const bright of [true, false]) {
       context.beginPath(); let any = false;
       for (let i = 0; i < nodes.length; i++) {
-        const node = nodes[i]; if (node.kind !== 'note' || i === focus || (dim(i) === 1) !== bright) continue;
+        const node = nodes[i]; if (node.kind !== 'note' || i === focus || gone(i) || (dim(i) === 1) !== bright) continue;
         const x = shown[i * 2], y = shown[i * 2 + 1]; if (x < left || x > right || y < top || y > bottom) continue;
         const radius = node.size * zoomed * grow * (seen ? seen[i] : 1); if (radius < 0.05) continue; context.moveTo(x + radius, y); context.arc(x, y, radius, 0, 6.2832); any = true;
       }
@@ -164,7 +169,7 @@ export function startGraph(host: HTMLElement, canvas: HTMLCanvasElement, hooks: 
     context.globalAlpha = 1;
     for (let i = 0; i < nodes.length; i++) {
       const node = nodes[i], x = shown[i * 2], y = shown[i * 2 + 1];
-      if (node.kind === 'note' && i !== focus) continue;
+      if ((node.kind === 'note' && i !== focus) || gone(i)) continue;
       if (x < left || x > right || y < top || y > bottom) continue;
       const big = node.size >= 8, pulse = big ? 1 + Math.sin(now / 900 + i) * 0.04 : 1, radius = node.size * zoomed * pulse * grow * (seen ? seen[i] : 1) * (i === focus ? 1.25 : 1), alpha = dim(i);
       if (radius < 0.05) continue;
@@ -187,7 +192,7 @@ export function startGraph(host: HTMLElement, canvas: HTMLCanvasElement, hooks: 
     for (const i of state.order || []) {
       if (written >= 140) break;
       const node = nodes[i], x = shown[i * 2], y = shown[i * 2 + 1];
-      if (x < left || x > right || y < top || y > bottom) continue;
+      if (gone(i) || x < left || x > right || y < top || y > bottom) continue;
       const near = friends?.has(i) || state.match?.has(i), fade = node.named || near ? 1 : Math.min(1, Math.max(0, (view.k - 1.5) / 0.7));
       if (fade <= 0.02 || (seen && seen[i] < 0.95) || (state.match && !state.match.has(i) && !friends?.has(i))) continue;
       const sx = (x + view.x) * view.k, sy = (y + view.y + node.size * zoomed * 1.25) * view.k + 3, cell = `${Math.round(sx / 110)}:${Math.round(sy / 20)}`;
@@ -259,7 +264,8 @@ export function startGraph(host: HTMLElement, canvas: HTMLCanvasElement, hooks: 
   }
 
   function stop() { if (!state.alive) return; state.alive = false; clearInterval(fitting); worker.postMessage({ type: 'stop' }); worker.terminate(); watcher.disconnect(); if (live === engine) live = null; }
-  const engine = { stop, show, search }; live = engine;
+  function until(time: number) { state.until = time; }
+  const engine = { stop, show, search, until }; live = engine;
   return engine;
 }
 

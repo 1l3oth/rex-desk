@@ -91,10 +91,11 @@ const STYLES = () => [['tree', t`Tree`], ['focus', t`Drift`], ['all', t`Everythi
 function KnowledgeGraph() {
   const host = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), engine = useRef<ReturnType<typeof startGraph> | null>(null);
   const [mode, setMode] = useState(graphStyle()), [count, setCount] = useState(''), [legend, setLegend] = useState<{ hue: number; label: string }[]>([]), [card, setCard] = useState<GraphCard | null>(null);
+  const [span, setSpan] = useState<[number, number] | null>(null), [until, setUntil] = useState(0);
   useEffect(() => {
     if (!host.current || !canvas.current) return;
-    setCount(t`Reading your knowledge…`); setLegend([]); setCard(null);
-    const graph = startGraph(host.current, canvas.current, { onCount: setCount, onLegend: setLegend, onCard: setCard }); engine.current = graph;
+    setCount(t`Reading your knowledge…`); setLegend([]); setCard(null); setSpan(null); setUntil(0);
+    const graph = startGraph(host.current, canvas.current, { onCount: setCount, onLegend: setLegend, onCard: setCard, onSpan: setSpan }); engine.current = graph;
     return () => graph.stop();
   }, [mode]);
   const pick = (value: string) => { if (value === mode) return; try { localStorage.setItem('rex-knowledge-style', value); } catch { /* private window */ } setMode(value); };
@@ -113,6 +114,8 @@ function KnowledgeGraph() {
         {card.friends.length ? <><h4>{t`Linked to`}</h4><div className="kg-links">{card.friends.map(friend => <button type="button" key={friend.index} onClick={() => engine.current?.show(friend.index)}><i style={hue(friend.hue)} />{friend.label}</button>)}</div></> : null}
         {card.file ? <button type="button" className="btn small" onClick={() => void openFile(card.file)}>{t`Open the note`}</button> : null}
       </> : null}</aside>
+      {span ? <label className="kg-time"><span>{until && until < span[1] ? t`Up to ${new Date(until).toLocaleDateString()}` : t`All of it, up to today`}</span>
+        <input type="range" min={span[0]} max={span[1]} step={Math.max(1, Math.round((span[1] - span[0]) / 200))} value={until || span[1]} aria-label={t`Replay how your memory grew`} onChange={event => { const value = Number(event.currentTarget.value); setUntil(value); engine.current?.until(value >= span[1] ? 0 : value); }} /></label> : null}
       <div className="kg-hint">{t`Drag the space to move · scroll to zoom · click a light to read it`}</div>
     </div>
   );

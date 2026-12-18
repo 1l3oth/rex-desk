@@ -25,7 +25,7 @@ export function splitSections(name, body) {
 }
 
 export class LinkedMemory {
-  constructor(store) { this.store = store; this.graph = null; store.on?.('change', event => { if (event?.kind === 'memnote') this.graph = null; }); }
+  constructor(store, { onNote = null } = {}) { this.store = store; this.graph = null; store.on?.('change', event => { if (event?.kind === 'memnote') { this.graph = null; onNote?.(); } }); }
   get(id) { const note = this.store.get('memnote', id); return note && !note.deleted ? note : null; }
   notes() { return this.store.list('memnote').filter(note => !note.deleted); }
   check({ layer, scope = '', name, summary = '', body = '', kind = 'note', actions = [] }) {
@@ -51,6 +51,11 @@ export class LinkedMemory {
       status: input.status || before?.status || (kind === 'lesson' && source === 'eval' ? 'trial' : 'active'), source: source || before?.source || 'agent', version: randomUUID(),
       createdAt: before?.createdAt || now(), updatedAt: now(), by: String(by).slice(0, 40), ...(why ? { why: String(why).slice(0, 200) } : {}) };
     this.store.put('memnote', id, saved); this.graph = null; return saved;
+  }
+  // A status change (confirmed, archived) is a new version too, so another computer takes it instead of seeing the same version.
+  setStatus(id, status, { by = '' } = {}) {
+    const note = this.get(id); if (!note) return null;
+    return this.store.put('memnote', id, { ...note, status, version: randomUUID(), baseVersion: note.version, lineage: [note.version, ...(note.lineage || [])].slice(0, VERSIONS), updatedAt: now(), ...(by ? { by: String(by).slice(0, 40) } : {}) });
   }
   keepVersion(note, by) {
     const versionId = `${note.id}|${note.version}`;
@@ -136,7 +141,7 @@ export class LinkedMemory {
   // The small index an agent starts with: one line per note it can reach, grouped by layer, within its token share.
   // Notes listed by a hub fold into it first; rules and lessons are never cut silently (counted, found by search).
   index(viewer, { budget = INDEX_TOKENS, label = (layer, scope) => scope } = {}) {
-    const notes = this.reachable(viewer), keep = notes.filter(note => KEEP_KINDS.has(note.kind)), plain = notes.filter(note => !KEEP_KINDS.has(note.kind));
+    const notes = this.reachable(viewer).filter(note => note.status !== 'archived'), keep = notes.filter(note => KEEP_KINDS.has(note.kind)), plain = notes.filter(note => !KEEP_KINDS.has(note.kind));
     const { out } = this.links(), underHub = new Set(plain.filter(note => note.kind === 'hub').flatMap(hub => out.get(hub.id) || []));
     const order = { agent: 0, project: 1, manager: 2, user: 3 }, line = note => `- [[${note.name}]]${note.kind === 'note' ? '' : ` (${note.kind})`}${note.status === 'asked' ? ' (waits for the person\'s OK)' : ''}: ${note.summary}`;
     const byRecent = (left, right) => (order[left.layer] - order[right.layer]) || String(right.updatedAt).localeCompare(String(left.updatedAt));

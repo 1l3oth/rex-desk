@@ -57,10 +57,22 @@ async function readVault(root) {
   return { nodes, links, total };
 }
 
-export async function knowledgeGraph({ profile = {}, name = 'You', agents = [], brainPath = '' } = {}) {
+// The graph from linked memory: every note and link in the database (no 1,500-note cap), each with the time it appeared,
+// so the page can replay how the memory grew. Notes nobody wrote yet (wanted) show faintly.
+export function memoryGraph(linked) {
+  const notes = linked.notes().filter(note => note.status !== 'archived'), { out, wanted } = linked.links(), at = new Map(notes.map(note => [note.id, note.createdAt || note.updatedAt || '']));
+  const kindOf = note => (['rule', 'lesson', 'safety'].includes(note.kind) ? 'lesson' : 'note');
+  const nodes = notes.map(note => ({ id: `mem:${note.id}`, kind: kindOf(note), label: note.name, text: note.summary, group: note.layer, at: at.get(note.id), parent: note.layer === 'agent' ? `agent:${note.scope}` : note.layer === 'user' ? 'brain' : `project:${note.scope}` }));
+  const links = [];
+  for (const [from, targets] of out) for (const to of targets) if (at.has(from) && at.has(to)) links.push([`mem:${from}`, `mem:${to}`, [at.get(from), at.get(to)].sort().at(-1)]);
+  for (const [slug, item] of wanted) { const id = `wanted:${slug}`; nodes.push({ id, kind: 'wanted', label: item.name, text: 'Linked to, not written yet.', group: 'wanted', at: item.from.map(from => at.get(from)).filter(Boolean).sort()[0] || '' }); for (const from of item.from) if (at.has(from)) links.push([`mem:${from}`, id, at.get(from)]); }
+  return { nodes, links };
+}
+
+export async function knowledgeGraph({ profile = {}, name = 'You', agents = [], brainPath = '', memory = null } = {}) {
   const nodes = [{ id: 'you', kind: 'you', label: name || 'You' }], links = [], ids = new Set(['you']);
   const add = (node, parent) => { if (!ids.has(node.id)) { ids.add(node.id); nodes.push(node); } if (parent) links.push([parent, node.id]); return node.id; };
-  for (const section of profile.sections || []) {
+  for (const section of memory ? [] : profile.sections || []) {
     const group = GROUPS[section.title] || section.title.toLowerCase().replace(/\W+/g, '-');
     const hub = add({ id: `kind:${group}`, kind: 'branch', label: section.title === 'About them' ? 'About you' : section.title === 'How they work' ? 'How you work' : section.title, group }, 'you');
     section.items.forEach((item, index) => add({ id: `fact:${group}:${index}`, kind: 'fact', label: short(item), text: clean(item), group }, hub));
@@ -69,7 +81,17 @@ export async function knowledgeGraph({ profile = {}, name = 'You', agents = [], 
   for (const agent of agents) {
     const id = add({ id: `agent:${agent.id}`, kind: 'agent', label: agent.name, text: agent.purpose || '', group: 'agent', agent: agent.id }, 'you');
     if (agent.project) { add({ id: `project:${agent.project}`, kind: 'project', label: agent.project, group: 'project' }); links.push([id, `project:${agent.project}`]); }
-    (agent.lessons || []).forEach((lesson, index) => add({ id: `lesson:${agent.id}:${index}`, kind: 'lesson', label: short(lesson), text: clean(lesson), group: 'lesson' }, id));
+    if (!memory) (agent.lessons || []).forEach((lesson, index) => add({ id: `lesson:${agent.id}:${index}`, kind: 'lesson', label: short(lesson), text: clean(lesson), group: 'lesson' }, id));
+  }
+  if (memory) {
+    const linked = new Set(memory.links.flatMap(([from, to]) => [from, to]));
+    if (memory.nodes.some(node => node.parent === 'brain')) add({ id: 'brain', kind: 'brain', label: 'Memory', text: `${memory.nodes.length} notes`, group: 'brain' }, 'you');
+    for (const node of memory.nodes) {
+      const { parent, ...rest } = node; add(rest);
+      if (parent && !linked.has(node.id)) { if (parent.startsWith('project:') && !ids.has(parent)) add({ id: parent, kind: 'project', label: parent.slice(8), group: 'project' }, 'you'); if (ids.has(parent)) links.push([parent, node.id]); }
+    }
+    links.push(...memory.links);
+    return { nodes, links, brain: null, memory: true };
   }
   const vault = await vaultGraph(brainPath);
   if (vault.nodes.length) {

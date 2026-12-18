@@ -3443,5 +3443,11 @@
  "Full profile": "전체 프로필",
  "Chat actions": "채팅 작업",
  "Model: {0}": "모델: {0}",
- "{0}: step {1} of {2}": "{0}: {2}단계 중 {1}단계"
+ "{0}: step {1} of {2}": "{0}: {2}단계 중 {1}단계",
+ "Stop 1 clone in {0}": "{0}의 분신 1개 중지",
+ "Stop {0} clones in {1}": "{1}의 분신 {0}개 중지",
+ "Up to {0}": "{0}까지",
+ "All of it, up to today": "오늘까지 전부",
+ "Replay how your memory grew": "기억이 자란 과정 다시 보기",
+ "Not written yet": "아직 작성 안 됨"
 }
