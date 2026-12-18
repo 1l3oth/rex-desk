@@ -1,11 +1,16 @@
 import { randomUUID } from 'node:crypto';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync, chmodSync, rmdirSync } from 'node:fs';
+import path from 'node:path';
 import { looksSecret } from './agent-notes.js';
 
 export const LAYERS = ['user', 'project', 'manager', 'agent'];
 export const MEMORY_KINDS = ['note', 'entry', 'rule', 'lesson', 'safety', 'howto', 'hub', 'stopped'];
 export const KEEP_KINDS = new Set(['rule', 'lesson', 'safety']);
 export const ACTIONS = ['commit', 'push', 'ui', 'release'];
-export const BODY_CAP = 4096, SUMMARY_CAP = 160, VERSIONS = 30;
+export const BODY_CAP = 4096, SUMMARY_CAP = 160, VERSIONS = 30, INDEX_TOKENS = 1000;
+export const tokensOf = text => Math.ceil(String(text || '').length / 4);
+const LAYER_TITLE = { user: 'About the person', project: 'Project', manager: 'Manager', agent: 'Your own' };
+const fileName = name => String(name).replace(/[\\/:*?"<>|\r\n\t]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 100) || 'note';
 const now = () => new Date().toISOString();
 const LINK = /\[\[([^\]|#\n]+)(?:#[^\]|\n]*)?(?:\|[^\]\n]*)?\]\]/g;
 
@@ -82,5 +87,87 @@ export class LinkedMemory {
     const note = this.get(id); if (!note) return null;
     const { out, back } = this.links(), brief = other => { const item = this.get(other); return item ? { id: item.id, name: item.name, summary: item.summary, kind: item.kind } : null; };
     return { ...note, links: (out.get(id) || []).map(brief).filter(Boolean), backlinks: (back.get(id) || []).map(brief).filter(Boolean) };
+  }
+  // A viewer is who reads: { agent (its brain id, or main), project, manager }. Rex Agent (main) reads and writes every layer.
+  canRead(viewer, note) {
+    if (!note) return false;
+    if (viewer.agent === 'main' || note.layer === 'user') return true;
+    if (note.layer === 'agent') return note.scope === viewer.agent;
+    return Boolean(viewer.project) && note.scope === viewer.project;
+  }
+  reachable(viewer) { return this.notes().filter(note => this.canRead(viewer, note)); }
+  find(viewer, ref) {
+    const text = String(ref || '').trim(), direct = this.get(text);
+    if (direct) { if (!this.canRead(viewer, direct)) throw new Error('That note is not in your memory.'); return direct; }
+    const slug = slugOf(text.replace(/^\[\[|\]\]$/g, '')), order = [['agent', viewer.agent], ['project', viewer.project], ['manager', viewer.project], ['user', '']];
+    for (const [layer, scope] of order) { const note = (layer === 'user' || scope) && this.get(noteId(layer, scope, text.replace(/^\[\[|\]\]$/g, ''))); if (note && this.canRead(viewer, note)) return note; }
+    return this.reachable(viewer).find(note => slugOf(note.name) === slug) || null;
+  }
+  // Where a write lands and with what status. Notes about the person are theirs: an agent may add one as a suggestion, never change one.
+  writeTarget(viewer, { layer = 'agent', scope = '' }) {
+    if (!LAYERS.includes(layer)) throw new Error(`Pick a layer: ${LAYERS.join(', ')}.`);
+    const main = viewer.agent === 'main';
+    if (layer === 'agent') return { scope: main && scope ? scope : viewer.agent };
+    if (layer === 'user') return { scope: '', suggest: !main };
+    const target = scope || viewer.project;
+    if (!target) throw new Error(`You have no project, so name the ${layer === 'project' ? 'project' : 'team'} (scope).`);
+    if (!main && target !== viewer.project) throw new Error('You write only to your own project.');
+    if (layer === 'manager' && !main && !viewer.manager) throw new Error('Only a manager agent writes manager notes.');
+    return { scope: target };
+  }
+  write(viewer, input, { by = '' } = {}) {
+    const target = this.writeTarget(viewer, input), id = noteId(input.layer || 'agent', target.scope, input.name), before = this.get(id), main = viewer.agent === 'main';
+    if (target.suggest && before) throw new Error('Notes about the person are theirs: say the change to them in chat instead.');
+    if (!main && input.kind === 'safety') throw new Error('Only the person sets safety rules.');
+    if (!main && before && ['rule', 'safety'].includes(before.kind) && ['person', 'migration'].includes(before.source)) throw new Error('That rule came from the person. Only they change it.');
+    return this.save({ ...input, layer: input.layer || 'agent', scope: target.scope, ...(target.suggest ? { status: 'asked' } : {}), source: input.source || (main ? 'main' : 'agent') }, { by, why: input.why || '' });
+  }
+  search(viewer, query, limit = 8) {
+    const words = [...new Set(String(query || '').toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || [])];
+    if (!words.length) return [];
+    return this.reachable(viewer).map(note => {
+      const name = note.name.toLowerCase(), summary = String(note.summary).toLowerCase(), body = String(note.body).toLowerCase();
+      let score = 0; for (const word of words) score += (name.includes(word) ? 3 : 0) + (summary.includes(word) ? 2 : 0) + (body.includes(word) ? 1 : 0);
+      return { note, score };
+    }).filter(item => item.score).sort((left, right) => right.score - left.score || String(right.note.updatedAt).localeCompare(String(left.note.updatedAt))).slice(0, limit)
+      .map(({ note }) => ({ id: note.id, name: note.name, layer: note.layer, kind: note.kind, summary: note.summary }));
+  }
+  // The small index an agent starts with: one line per note it can reach, grouped by layer, within its token share.
+  // Notes listed by a hub fold into it first; rules and lessons are never cut silently (counted, found by search).
+  index(viewer, { budget = INDEX_TOKENS, label = (layer, scope) => scope } = {}) {
+    const notes = this.reachable(viewer), keep = notes.filter(note => KEEP_KINDS.has(note.kind)), plain = notes.filter(note => !KEEP_KINDS.has(note.kind));
+    const { out } = this.links(), underHub = new Set(plain.filter(note => note.kind === 'hub').flatMap(hub => out.get(hub.id) || []));
+    const order = { agent: 0, project: 1, manager: 2, user: 3 }, line = note => `- [[${note.name}]]${note.kind === 'note' ? '' : ` (${note.kind})`}${note.status === 'asked' ? ' (waits for the person\'s OK)' : ''}: ${note.summary}`;
+    const byRecent = (left, right) => (order[left.layer] - order[right.layer]) || String(right.updatedAt).localeCompare(String(left.updatedAt));
+    const render = (list, more) => {
+      const groups = new Map();
+      for (const note of [...list].sort(byRecent)) { const key = `${note.layer}|${note.scope}`; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(note); }
+      const text = [...groups].map(([key, items]) => { const [layer, scope] = key.split('|'); return [`## ${LAYER_TITLE[layer]}${scope && layer !== 'agent' ? `: ${label(layer, scope)}` : ''}`, ...items.map(line)].join('\n'); });
+      if (keep.length) text.push(`${keep.length} rule${keep.length === 1 ? '' : 's'} and lessons: the ones that fit your work come to you before you act; desk_memory_search finds the rest.`);
+      if (more) text.push(`${more} more note${more === 1 ? '' : 's'}: desk_memory_search finds them.`);
+      return text.join('\n\n');
+    };
+    let list = plain, text = render(list, 0);
+    if (tokensOf(text) > budget) { list = plain.filter(note => !underHub.has(note.id)); text = render(list, plain.length - list.length); }
+    while (tokensOf(text) > budget && list.length) { list = [...list].sort(byRecent); list.pop(); text = render(list, plain.length - list.length); }
+    return { text, notes: list.length, folded: plain.length - list.length, rules: keep.length, tokens: tokensOf(text) };
+  }
+  // A read-only markdown copy for any AI or for Obsidian: START.md lists every note, each a link to its file.
+  exportMarkdown(directory, { label = (layer, scope) => scope } = {}) {
+    const notesDir = path.join(directory, 'notes'), wanted = new Map(), lines = new Map();
+    for (const note of [...this.notes()].sort((left, right) => left.name.localeCompare(right.name))) {
+      const folder = note.layer === 'user' ? 'person' : `${note.layer}-${fileName(label(note.layer, note.scope))}`;
+      let file = path.join(folder, `${fileName(note.name)}.md`); for (let n = 2; wanted.has(file); n++) file = path.join(folder, `${fileName(note.name)} ${n}.md`);
+      wanted.set(file, `---\nlayer: ${note.layer}\nkind: ${note.kind}\nstatus: ${note.status}\nupdated: ${note.updatedAt}\n---\n# ${note.name}\n\n${note.body}\n`);
+      if (!lines.has(folder)) lines.set(folder, []); lines.get(folder).push(`- [${note.name}](notes/${file.split(path.sep).join('/').replace(/ /g, '%20')})${note.kind === 'note' ? '' : ` (${note.kind})`}: ${note.summary}`);
+    }
+    const put = (file, text) => { if (existsSync(file)) { if (readFileSync(file, 'utf8') === text) return false; chmodSync(file, 0o644); } mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, text); chmodSync(file, 0o444); return true; };
+    let changed = 0; for (const [file, text] of wanted) if (put(path.join(notesDir, file), text)) changed++;
+    const sweep = folder => { if (!existsSync(folder)) return; for (const entry of readdirSync(folder, { withFileTypes: true })) { const full = path.join(folder, entry.name); if (entry.isDirectory()) { sweep(full); if (!readdirSync(full).length) rmdirSync(full); } else if (!wanted.has(path.relative(notesDir, full))) { chmodSync(full, 0o644); rmSync(full); changed++; } } };
+    sweep(notesDir);
+    const start = ['# Memory', '', 'Start here. This is a read-only copy of the memory Rex Desk keeps; edits here are lost.', 'Agents with Rex Desk tools use desk_memory_index, desk_memory_open, desk_memory_search and desk_memory_write instead.', 'Links in notes look like [[note name]], as in Obsidian.', '',
+      ...[...lines].sort(([left], [right]) => left.localeCompare(right)).flatMap(([folder, items]) => [`## ${folder === 'person' ? 'About the person' : folder}`, ...items, ''])].join('\n');
+    put(path.join(directory, 'START.md'), start);
+    return { notes: wanted.size, changed };
   }
 }

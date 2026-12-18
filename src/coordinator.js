@@ -18,6 +18,7 @@ import { Waits, WAIT_CHECK_MS, WAIT_RULE } from './waits.js';
 import { Schedules } from './schedules.js';
 import { MODEL_PROVIDERS, findModel } from './model-match.js';
 import { AgentNotes } from './agent-notes.js';
+import { LinkedMemory } from './linked-memory.js';
 import { Handover } from './handover.js';
 import { Net } from './net.js';
 import { answerHeldA2a } from './a2a.js';
@@ -282,6 +283,7 @@ export class Desk {
     this.reports = new Reports(this); this.notifier.reports = this.reports;
     this.schedules = new Schedules(store, this);
     this.notes = new AgentNotes(this);
+    this.linked = new LinkedMemory(store); store.on?.('change', event => { if (event?.kind === 'memnote') this.copyMemorySoon(); });
     this.shadow = new ShadowClones(this); this.babysit = new Babysit(this); this.improve = new Improve(this); this.notifier.held = item => this.babysit.holds(item);
     this.orbitReporter = new OrbitReporter({ account: () => this.orbitAccount(), feedback: () => this.feedbackSender?.() || null });
     this.orbitTriage = new OrbitTriage({ store, account: () => this.orbitAccount(), apiKey: () => this.openRouterKey(), fetcher: this.typesafeFetcher });
@@ -2817,5 +2819,18 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     try { mkdirSync(folder, { recursive: true }); } catch (error) { throw new Error(`Rex Desk could not make the agent's work folder ${folder} (${error.code || error.message}). Check that the drive is there and has space, or pick another Work folder in Settings, Projects.`); }
     return { TMP: folder, TEMP: folder, TMPDIR: folder };
   }
-  async shutdown() { this.closed = true; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
+  // Who reads linked memory: an agent's own brain (clones share it), its project, whether it is a manager. Rex Agent reads every layer.
+  memoryViewer(agentId) {
+    if (!agentId || agentId === 'main') return { agent: 'main', project: '', manager: true };
+    const brain = brainOf(this.store, agentId), agent = this.store.get('specialist', brain) || this.store.get('specialist', agentId) || {};
+    return { agent: brain, project: agent.projectSlug || '', manager: Boolean(agent.manager) };
+  }
+  memoryLabel(layer, scope) { if (layer !== 'agent') return scope; if (scope === 'main') return 'Rex Agent'; return this.store.get('specialist', scope)?.name || scope; }
+  // The read-only markdown copy (.rexdesk/memory/START.md and notes/) follows the notes a few seconds after a change.
+  copyMemorySoon() {
+    if (this.closed || this.memoryCopyTimer) return;
+    this.memoryCopyTimer = setTimeout(() => { this.memoryCopyTimer = null; try { this.copyMemory(); } catch (error) { console.error('memory copy:', error.message); } }, 3000); this.memoryCopyTimer.unref?.();
+  }
+  copyMemory() { return this.linked.exportMarkdown(path.join(this.memory.directory, 'memory'), { label: (layer, scope) => this.memoryLabel(layer, scope) }); }
+  async shutdown() { this.closed = true; clearTimeout(this.memoryCopyTimer); this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
 }

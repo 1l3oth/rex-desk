@@ -55,7 +55,7 @@ const UP_FRONT_NOW = new Set(['desk_schedule']);
 // name; only an external conversation disconnects) are not loaded up front for it: desk_run still reaches them.
 const MAIN_ONLY = ['desk_connect', 'desk_dispatch', 'desk_sync', 'desk_create_specialist', 'desk_rooms_all', 'desk_room_create', 'desk_room_say', 'desk_agent_say'];
 export const ROLE_DEFERRED = {
-  worker: new Set([...MAIN_ONLY, 'desk_disconnect']),
+  worker: new Set([...MAIN_ONLY, 'desk_disconnect', 'desk_memory_index', 'desk_memory_open', 'desk_memory_search', 'desk_memory_write']),
   specialist: new Set([...MAIN_ONLY, 'desk_disconnect', 'desk_branch']),
   coordinator: new Set(['desk_disconnect', 'desk_branch']),
 };
@@ -690,6 +690,28 @@ export function createMcp(desk, scope) {
       }
       const saved = notes.writeMemory(me.id, { action: input.action, text: input.text || '', section: input.section || '' }, me.name);
       return { saved: true, bytes: Buffer.byteLength(saved.text), limit: 8192 };
+    });
+  const memoryCaller = () => { const run = scope.runId && desk.run(scope.runId), id = run?.roomAgent || run?.specialistId || (run?.role === 'coordinator' && run?.main ? 'main' : ''); if (!id) throw new Error('Only an agent has a memory.'); return { viewer: desk.memoryViewer(id), by: id === 'main' ? 'Rex Agent' : desk.store.get('specialist', id)?.name || 'agent' }; };
+  const memoryLayer = z.enum(['agent', 'project', 'manager', 'user']);
+  tool('desk_memory_index', 'Your linked memory: one line per note you can reach (yours, your project\'s, your manager\'s, about the person), grouped by layer. Open a note with desk_memory_open.', {},
+    () => { const { viewer } = memoryCaller(); return desk.linked.index(viewer, { label: (layer, scope) => desk.memoryLabel(layer, scope) }); }, true);
+  tool('desk_memory_open', 'Open one memory note by its name (as written in [[links]]) or id: its text, plus one line for each note it links to and each note that links to it.',
+    { note: z.string().min(1).max(200).describe('Note name or id.') },
+    input => {
+      const { viewer } = memoryCaller(), note = desk.linked.find(viewer, input.note);
+      if (!note) return { found: false, note: input.note, similar: desk.linked.search(viewer, input.note, 5), hint: 'No note by that name. Pick one of these or search.' };
+      const { id, name, layer, kind, status, summary, body, links, backlinks, updatedAt, by } = desk.linked.open(note.id);
+      return { id, name, layer, kind, status, summary, body, links, backlinks, updatedAt, by };
+    }, true);
+  tool('desk_memory_search', 'Search your linked memory by words when you do not know a note\'s name. Returns the best matches, one line each.',
+    { query: z.string().min(2).max(300), limit: z.number().int().min(1).max(20).default(8) },
+    input => desk.linked.search(memoryCaller().viewer, input.query, input.limit), true);
+  tool('desk_memory_write', 'Save one memory note (new, or the whole new text of an existing one). Small: a name, a body of at most 4 KB, links to other notes as [[note name]]; split anything longer into notes under a hub. Layers: agent (yours, the default), project (your project\'s, shared with its agents), manager (manager agents only), user (about the person: a new note only, as a suggestion they OK). Never keys, tokens or passwords.',
+    { name: z.string().min(1).max(120), body: z.string().min(1).max(12000), layer: memoryLayer.default('agent'), summary: z.string().max(200).optional().describe('One line for the index; the first line of the body when left out.'), kind: z.enum(['note', 'howto', 'hub', 'lesson', 'rule', 'stopped']).default('note'), actions: z.array(z.enum(['commit', 'push', 'ui', 'release'])).max(4).optional().describe('For a rule or lesson: the actions it applies to.'), why: z.string().max(200).optional() },
+    input => {
+      const { viewer, by } = memoryCaller(), saved = desk.linked.write(viewer, input, { by });
+      const wanted = [...desk.linked.links().wanted.values()].filter(item => item.from.includes(saved.id)).map(item => item.name);
+      return { saved: true, id: saved.id, name: saved.name, layer: saved.layer, status: saved.status, ...(wanted.length ? { notYetWritten: wanted } : {}) };
     });
   tool('desk_meetings', 'List every meeting room (open and ended), with who called it, what it is about and who is in it, so you can rejoin an old one instead of making a new one.', {}, () => desk.rooms.list().map(meetingInfo), true);
   tool('desk_meeting_start', 'Call a meeting while you work: when you need other agents (or the person) to sync context, plan something big or decide together. Name it anything. A meeting room with that name opens again with its history; otherwise a new one is made. You host it, the agents you name join and are asked in it, and you end it with desk_meeting_end when it is done. Never wait for the person there: if they do not answer, park that small question and carry on.',
