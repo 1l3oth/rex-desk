@@ -1112,7 +1112,8 @@ export class Desk {
       const memoryDue = reopened && chat && this.store.get('run', runId)?.memoryDue;
       if (this.store.get('run', runId)?.memoryDue) this.patchRun(runId, { memoryDue: undefined });
       const memoryReminder = memoryDue ? MEMORY_REMINDER : '';
-      const rules = linked ? this.rulesFor(run, String(run.followUp || run.prompt || ''), { fresh: !reopened }) : '';
+      // A new chat keeps its first message in instructions; later ones come as followUp.
+      const rules = linked ? this.rulesFor(run, String(run.followUp || (reopened ? '' : run.instructions) || run.prompt || ''), { fresh: !reopened }) : '';
       const digest = [this.sessionDigest(run), personUpdate, workflowUpdate, lessonsUpdate, notesUpdate, rules, styleReminder, memoryReminder].filter(Boolean).join('\n\n'), base = reopened ? '' : this.prompt(run),
         latest = !reopened && !run.handoffFile && run.followUp && !base.includes(String(run.followUp).trim()) ? `The person's new message:\n${run.followUp}` : '',
         message = reopened ? run.followUp : [base, latest, run.handoffFile ? `Your earlier conversation was cleared to give you a fresh start. First read the handoff ${run.handoffFile} with the Read tool, then answer this:\n${run.followUp || '(no new message: say in one line that you read the handoff and are ready)'}` : ''].filter(Boolean).join('\n\n');
