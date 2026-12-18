@@ -4,7 +4,7 @@ import { t } from '../../lib/i18n';
 import type { Interaction, MemoryCheckItem } from '../../lib/chat';
 import '../../styles/memory-check.css';
 
-type Verdict = { kind: 'keep' } | { kind: 'drop' } | { kind: 'fix'; text: string };
+type Verdict = { kind: 'keep' } | { kind: 'drop' } | { kind: 'fix'; text: string } | { kind: 'pick'; text: string };
 type Done = Record<string, Verdict>;
 const FLING = 110, RING = 2 * Math.PI * 12;
 const saveKey = (id: string) => `rex-desk-memcheck:${id}`;
@@ -12,6 +12,7 @@ const load = (id: string): Done => { try { return JSON.parse(localStorage.getIte
 const save = (id: string, done: Done) => { try { localStorage.setItem(saveKey(id), JSON.stringify(done)); } catch { /* storage full: answers still count until a reload */ } };
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const answerOf = (verdict: Verdict) => (verdict.kind === 'keep' ? 'Yes' : verdict.kind === 'drop' ? 'No' : verdict.text);
+const topicOf = (item: MemoryCheckItem) => (item.kind === 'merge' || item.kind === 'conflict' ? item.name || '' : '');
 
 function kindLabel(item: MemoryCheckItem) {
   if (item.kind === 'merge') return t('Merged from two computers');
@@ -29,7 +30,8 @@ export function MemoryCheck({ item, onDone }: { item: Interaction; onDone: () =>
   const [last, setLast] = useState(''), [said, setSaid] = useState(''), [sent, setSent] = useState(false);
   const card = useRef<HTMLDivElement>(null), orb = useRef<HTMLSpanElement>(null), drag = useRef<{ x: number; dx: number; id: number } | null>(null);
   const left = items.filter(entry => !done[entry.field]), top = left[0], count = items.length - left.length;
-  const tally = { keep: 0, drop: 0, fix: 0 }; for (const verdict of Object.values(done)) tally[verdict.kind]++;
+  const tally = { keep: 0, drop: 0, fix: 0 }; for (const verdict of Object.values(done)) tally[verdict.kind === 'pick' ? 'keep' : verdict.kind]++;
+  const picks = top?.choices?.length === 2 ? top.choices : null;
 
   useEffect(() => { if (!last) return; const timer = setTimeout(() => setLast(''), 5000); return () => clearTimeout(timer); }, [last, count]);
   useEffect(() => { if (!items.length || left.length || sent) return; void finish(done); });
@@ -44,12 +46,12 @@ export function MemoryCheck({ item, onDone }: { item: Interaction; onDone: () =>
     if (!top) return;
     const next = { ...done, [top.field]: verdict }; save(item.id, next); setDone(next);
     setLast(top.field); setEditing(false); setOpen(false);
-    setSaid(verdict.kind === 'keep' ? t('Kept.') : verdict.kind === 'drop' ? t('Dropped. Agents learn the opposite.') : t('Rewritten.'));
+    setSaid(verdict.kind === 'keep' || verdict.kind === 'pick' ? t('Kept.') : verdict.kind === 'drop' ? t('Dropped.') : t('Rewritten.'));
   }
   async function decide(verdict: Verdict, from = 0) {
     const node = card.current; if (!node || !top || sent) return;
     if (still()) { record(verdict); return; }
-    const rotate = (dx: number) => `translateX(${dx}px) rotate(${dx / 18}deg)`;
+    const rotate = (dx: number) => `translateX(${dx}px) rotate(${dx / 30}deg)`;
     let frames: Keyframe[];
     if (verdict.kind === 'fix') {
       const box = node.getBoundingClientRect(), ring = orb.current?.getBoundingClientRect();
@@ -67,7 +69,7 @@ export function MemoryCheck({ item, onDone }: { item: Interaction; onDone: () =>
     if (!last || sent) return;
     const next = { ...done }; delete next[last]; save(item.id, next); setDone(next); setLast(''); setSaid(t('Back.'));
   }
-  function rewrite() { if (!top || sent) return; setDraft(top.text || ''); setEditing(true); }
+  function rewrite() { if (!top || sent) return; setDraft(top.choices?.[0] || top.text || ''); setEditing(true); }
   function key(event: KeyboardEvent<HTMLDivElement>) {
     if (editing) {
       if (event.key === 'Escape') { event.preventDefault(); setEditing(false); }
@@ -77,12 +79,13 @@ export function MemoryCheck({ item, onDone }: { item: Interaction; onDone: () =>
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); undo(); return; }
     if (event.ctrlKey || event.metaKey || event.altKey || (event.target as HTMLElement).closest('button')) return;
     const press = event.key.toLowerCase();
-    if (press === 'arrowright' || press === 'y') { event.preventDefault(); void decide({ kind: 'keep' }); }
-    else if (press === 'arrowleft' || press === 'n') { event.preventDefault(); void decide({ kind: 'drop' }); }
+    if (picks && (press === 'y' || press === 'n')) { event.preventDefault(); void decide({ kind: 'pick', text: picks[press === 'y' ? 0 : 1] }); }
+    else if (press === 'arrowright' || press === 'y') { event.preventDefault(); if (!picks) void decide({ kind: 'keep' }); }
+    else if (press === 'arrowleft' || press === 'n') { event.preventDefault(); if (!picks) void decide({ kind: 'drop' }); }
     else if (press === 'e') { event.preventDefault(); rewrite(); }
   }
   function down(event: PointerEvent<HTMLDivElement>) {
-    if (editing || sent || event.button !== 0 || (event.target as HTMLElement).closest('button, textarea, a')) return;
+    if (picks || editing || sent || event.button !== 0 || (event.target as HTMLElement).closest('button, textarea, a')) return;
     drag.current = { x: event.clientX, dx: 0, id: event.pointerId };
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* the pointer is already gone */ }
   }
@@ -90,7 +93,7 @@ export function MemoryCheck({ item, onDone }: { item: Interaction; onDone: () =>
     const hold = drag.current, node = card.current; if (!hold || !node || hold.id !== event.pointerId) return;
     hold.dx = event.clientX - hold.x;
     node.style.transition = 'none';
-    node.style.transform = `translateX(${hold.dx}px) rotate(${hold.dx / 18}deg)`;
+    node.style.transform = `translateX(${hold.dx}px) rotate(${hold.dx / 30}deg)`;
     node.style.setProperty('--pull', String(Math.max(-1, Math.min(1, hold.dx / FLING))));
   }
   function up(event: PointerEvent<HTMLDivElement>) {
@@ -115,25 +118,28 @@ export function MemoryCheck({ item, onDone }: { item: Interaction; onDone: () =>
       <p className="mc-live" aria-live="polite">{finished ? t('Memory is up to date.') : said}</p>
       {finished ? null : (
         <div className="mc-stack">
-          {left.slice(1, 3).reverse().map((entry, index, list) => <div key={entry.field} className={`mc-card peek p${list.length - index}`} aria-hidden="true"><div className="mc-kind">{kindLabel(entry)}</div><div className="mc-name">{entry.name}</div></div>)}
+          {left.slice(1, 3).reverse().map((entry, index, list) => <div key={entry.field} className={`mc-card peek p${list.length - index}`} aria-hidden="true" />)}
           <div key={top.field} ref={card} className={`mc-card top${editing ? ' flip' : ''}${open ? ' open' : ''}`} data-kind={top.kind} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
             <div className="mc-face front" aria-hidden={editing}>
-              <span className="mc-stamp keep" aria-hidden="true">{t('Keep')}</span><span className="mc-stamp drop" aria-hidden="true">{t('Drop')}</span>
-              <div className="mc-kind"><i />{kindLabel(top)}</div>
-              {top.name ? <div className="mc-name">{top.name}</div> : null}
-              <blockquote className="mc-text" onClick={() => setOpen(value => !value)} title={open ? '' : t('Show all')}>{top.text}</blockquote>
+              <div className="mc-kind"><i />{kindLabel(top)}{topicOf(top) ? <span className="mc-topic">{topicOf(top)}</span> : null}</div>
+              {picks ? (
+                <div className="mc-picks" role="group" aria-label={t('Which one is right?')}>
+                  <div className="mc-ask">{t('Which one is right?')}</div>
+                  {picks.map((text, index) => <button key={index} type="button" className="mc-pick" onClick={() => void decide({ kind: 'pick', text })} aria-label={t`Use this one: ${text}`}><kbd className="mc-key">{index ? 'N' : 'Y'}</kbd><span>{text}</span></button>)}
+                </div>
+              ) : <blockquote className="mc-text" onClick={() => setOpen(value => !value)} title={open ? '' : t('Show all')}>{top.text}</blockquote>}
               <div className="mc-acts">
-                <button type="button" className="mc-btn drop" onClick={() => void decide({ kind: 'drop' })} data-tip={t('Wrong: drop it, agents learn the opposite')} data-keys="N"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg><span>{t('Drop')}</span></button>
-                <button type="button" className="mc-btn fix" onClick={rewrite} data-tip={t('Say it your way')} data-keys="E"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16l1-4 8-8 3 3-8 8zM11 6l3 3" /></svg><span>{t('Rewrite')}</span></button>
-                <button type="button" className="mc-btn keep" onClick={() => void decide({ kind: 'keep' })} data-tip={t('Right: keep it and stop asking')} data-keys="Y"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8" /></svg><span>{t('Keep')}</span></button>
+                {picks ? null : <button type="button" className="mc-btn drop" onClick={() => void decide({ kind: 'drop' })} data-tip={t('Drop: agents stop using this')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg><span>{t('Drop')}</span><kbd className="mc-key">N</kbd></button>}
+                <button type="button" className="mc-btn fix" onClick={rewrite} data-tip={t('Say it your way')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16l1-4 8-8 3 3-8 8zM11 6l3 3" /></svg><span>{t('Rewrite')}</span><kbd className="mc-key">E</kbd></button>
+                {picks ? null : <button type="button" className="mc-btn keep" onClick={() => void decide({ kind: 'keep' })} data-tip={t('Keep: right, stop asking')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8" /></svg><span>{t('Keep')}</span><kbd className="mc-key">Y</kbd></button>}
               </div>
             </div>
             <div className="mc-face back" aria-hidden={!editing}>
               <div className="mc-kind">{t('What should it say?')}</div>
               {editing ? <textarea className="mc-edit" aria-label={t('What should it say?')} value={draft} onChange={event => setDraft(event.currentTarget.value)} onFocus={event => { const end = event.currentTarget.value.length; event.currentTarget.setSelectionRange(end, end); }} autoFocus rows={4} /> : null}
               <div className="mc-acts">
-                <button type="button" className="mc-btn" onClick={() => setEditing(false)} data-keys="Esc">{t('Cancel')}</button>
-                <button type="button" className="mc-btn keep" disabled={!draft.trim()} onClick={() => void decide({ kind: 'fix', text: draft.trim() })} data-keys="Ctrl+Enter">{t('Save')}</button>
+                <button type="button" className="mc-btn" onClick={() => setEditing(false)}><span>{t('Cancel')}</span><kbd className="mc-key">Esc</kbd></button>
+                <button type="button" className="mc-btn keep" disabled={!draft.trim()} onClick={() => void decide({ kind: 'fix', text: draft.trim() })}><span>{t('Save')}</span><kbd className="mc-key">Ctrl Enter</kbd></button>
               </div>
             </div>
           </div>

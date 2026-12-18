@@ -195,7 +195,7 @@ export class Store extends EventEmitter {
     for (const copy of [local, remote]) this.put('memversion', `${copy.id}|${copy.version}`, { id: `${copy.id}|${copy.version}`, noteId: copy.id, body: copy.body, summary: copy.summary, by: copy.by, at: copy.updatedAt, replacedAt: now(), replacedBy: 'merge' });
     this.put('memnote', merged.id, merged);
     const check = `merge|${merged.id}|${merged.version}`;
-    this.put('memcheck', check, { id: check, noteId: merged.id, kind: 'merge', question: `Two computers changed "${merged.name}" at the same time, so their lines were merged. Is the merged note right?`, state: 'open', at: now() });
+    this.put('memcheck', check, { id: check, noteId: merged.id, kind: 'merge', question: `Two computers changed "${merged.name}" at the same time. Which one is right?`, choices: [local.body, remote.body], state: 'open', at: now() });
   }
   applyRemote(kind, key, value, deleted = false) {
     if (!shared(kind, key)) return { changed: false };

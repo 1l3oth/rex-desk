@@ -21,7 +21,7 @@ test('one "is this right?" card a day for all agents: at most 5 questions, the c
     const { desk: d, store } = app, linked = d.linked;
     assert.equal(d.checkIn.daily(), '', 'nothing to ask, no card');
     const clash = linked.save({ layer: 'user', name: 'Plans', body: 'Ship Monday.\nShip Friday.' });
-    store.put('memcheck', 'merge|x', { id: 'merge|x', noteId: clash.id, kind: 'merge', question: 'Two computers changed "Plans" at the same time, so their lines were merged. Is the merged note right?', state: 'open', at: now() });
+    store.put('memcheck', 'merge|x', { id: 'merge|x', noteId: clash.id, kind: 'merge', question: 'Two computers changed "Plans" at the same time. Which one is right?', choices: ['Ship Monday.', 'Ship Friday.'], state: 'open', at: now() });
     const suggestion = linked.write({ agent: 'a-shop', project: 'shop', manager: false }, { layer: 'user', name: 'Likes short replies', body: 'Rex likes short replies.' }, { by: 'Shop agent' });
     const trials = [1, 2, 3, 4, 5].map(n => linked.save({ layer: 'agent', scope: 'a-shop', name: `Lesson ${n}`, body: `Try thing ${n}.`, kind: 'lesson', source: n === 1 ? 'teammate' : 'eval', status: 'trial' }));
     linked.save({ layer: 'agent', scope: 'a-shop', name: 'Old rule', body: 'Rarely used but sure.', kind: 'rule', source: 'person' });
@@ -30,14 +30,15 @@ test('one "is this right?" card a day for all agents: at most 5 questions, the c
     assert.equal(card.parked, true); assert.equal(card.runId, 'main-run');
     assert.match(card.title, /^Is this right\? 5 things your agents are unsure about/);
     assert.deepEqual(card.memoryCheck.items.map(item => item.kind), ['merge', 'suggestion', 'teammate', 'trial', 'trial']);
+    assert.deepEqual(card.memoryCheck.items[0].choices, ['Ship Monday.', 'Ship Friday.'], 'a clash card offers both versions to pick from');
     assert.deepEqual([card.memoryCheck.items[1].name, card.memoryCheck.items[1].who, card.memoryCheck.items[1].text], ['Likes short replies', 'Shop agent', 'Rex likes short replies.'], 'the card shows each note by itself, no lookup');
     assert.ok(!card.memoryCheck.items.some(item => item.noteId === noteId('agent', 'a-shop', 'Old rule')), 'a sure rule is never asked about');
     assert.deepEqual(card.request.requestedSchema.properties.q1.options.map(option => option.label), ['Yes', 'No']);
     assert.deepEqual(Object.keys(card.request.requestedSchema.properties), ['q1', 'q2', 'q3', 'q4', 'q5'], 'one question per item, no hidden extra boxes');
     assert.equal(d.checkIn.daily({ at: new Date('2026-12-19T15:00:00') }), '', 'one card a day');
 
-    d.answer(id, { action: 'accept', content: { q1: 'Yes', q2: 'Rex likes short replies with the answer first.', q3: 'No' } });
-    assert.equal(linked.get(clash.id).status, 'confirmed'); assert.equal(store.get('memcheck', 'merge|x').state, 'answered');
+    d.answer(id, { action: 'accept', content: { q1: 'Ship Friday.', q2: 'Rex likes short replies with the answer first.', q3: 'No' } });
+    assert.equal(linked.get(clash.id).body, 'Ship Friday.', 'picking a version keeps that one'); assert.equal(linked.get(clash.id).status, 'confirmed'); assert.equal(store.get('memcheck', 'merge|x').state, 'answered');
     assert.equal(linked.get(suggestion.id).body, 'Rex likes short replies with the answer first.'); assert.equal(linked.get(suggestion.id).status, 'confirmed');
     assert.equal(linked.get(trials[0].id).status, 'archived');
     assert.match(linked.get(noteId('agent', 'a-shop', 'Not so: Lesson 1')).body, /^The person said this is wrong, so do not follow it: Try thing 1\./);
