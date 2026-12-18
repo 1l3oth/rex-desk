@@ -82,3 +82,11 @@ test('a due message that cannot go yet says why on its row, and one missed while
   await desk.schedules.tick(new Date(2026, 11, 14, 16, 1));
   assert.equal(store.get('schedmsg', limited.id).held, 'limit'); assert.equal(sent.length, 2);
 });
+
+test('an agent repeat whose next time is under 5 minutes away starts at the time after it; a one-off that soon is still refused', () => {
+  const { desk, agent } = setup();
+  const local = new Date(2026, 11, 18, 17, 57), tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const made = desk.schedules.create(agent.id, { repeat: 'weekly', days: [local.getDay()], time: '18:00', tz, text: 'Week in three lines', by: 'agent' }, local);
+  assert.equal(new Date(made.nextAt).getTime(), new Date(2026, 11, 25, 18, 0).getTime(), 'next week, not refused');
+  assert.throws(() => desk.schedules.create(agent.id, { repeat: 'once', date: '2026-12-18', time: '18:00', tz, text: 'Soon', by: 'agent' }, local), /at least 5 minutes away/);
+});

@@ -13,6 +13,8 @@ export function inMinutes(minutes, from = new Date()) {
 }
 // Saved items from before the repeat rule keep their time + once/daily/weekdays/weekly and read as the same rule.
 export const ruleOf = (item, from = new Date()) => item.rule || makeRule({ ...item, repeat: item.repeat || 'once' }, { from: from.getTime() });
+// A repeat whose next time is inside the agents' 5 minute floor starts at the time after it instead of being refused.
+const soonest = (rule, next, from, sent, agent) => (agent && next && rule.freq !== 'once' && next.getTime() - from.getTime() < AGENT_TIMER_MIN_MINUTES * 60000 - 60000 ? nextAt(rule, next.getTime(), sent) || next : next);
 export function nextRun(item, from = new Date()) { return nextAt(ruleOf(item, from), from.getTime(), Number(item.sent) || 0); }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], NTH = { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth', '-1': 'last' };
@@ -47,7 +49,7 @@ export class Schedules {
     if (!body) throw new Error('Write the message to send.');
     const rule = this.rule(input, from), setBy = setterOf(input, agentId);
     const item = { id: randomUUID(), agentId, text: body, ...this.shape(rule, input), sent: 0, on: true, createdAt: from.toISOString(), ...(by === 'agent' ? { by } : {}), ...(setBy ? { setBy } : {}) };
-    const next = nextAt(rule, from.getTime(), 0);
+    const next = soonest(rule, nextAt(rule, from.getTime(), 0), from, 0, by === 'agent');
     if (!next || next <= from) throw new Error('That time has already passed.');
     if (by === 'agent') this.guard(agentId, rule, next, from, setBy);
     const saved = { ...item, nextAt: next.toISOString() };
@@ -92,7 +94,7 @@ export class Schedules {
     if (item.pending) throw new Error('This message is being sent right now. Try again in a moment.');
     const body = input.text === undefined ? item.text : String(input.text || '').trim().slice(0, 4000);
     if (!body) throw new Error('Write the message to send.');
-    const rule = this.rule(input, from), sent = rule.freq === 'once' ? 0 : Number(item.sent) || 0, next = nextAt(rule, from.getTime(), sent);
+    const rule = this.rule(input, from), sent = rule.freq === 'once' ? 0 : Number(item.sent) || 0, next = soonest(rule, nextAt(rule, from.getTime(), sent), from, sent, input.by === 'agent');
     if (!next) throw new Error('With these settings it would never be sent. Change the end or the date.');
     // Whoever edits becomes the author, so an agent's words never go out as the person's (or the other way round).
     const agent = input.by === 'agent', setBy = setterOf(input, item.agentId);
