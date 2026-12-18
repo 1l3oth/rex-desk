@@ -44,7 +44,7 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
 
   if (item.kind === 'file' || item.kind === 'terminal') return <ClassicCard item={item} />;
   if (item.kind === 'review') {
-    return <div className="qcard"><div className="qtitle">{item.title || ''}</div><div className="row"><a className="btn small primary" href="#/inbox" onClick={() => useTaskUi.getState().set({ picked: item.id, nyOpen: true })}>{t('Open in Needs you')}</a></div></div>;
+    return <div className="qcard"><div className="qtitle">{item.title || ''}</div><div className="row"><a className="btn small primary" href={`#/inbox?id=${encodeURIComponent(item.id)}`} onClick={() => useTaskUi.getState().set({ picked: item.id, nyOpen: true })}>{t('Open in Needs you')}</a></div></div>;
   }
 
   async function answer(decision: 'accept' | 'decline' | 'always') {

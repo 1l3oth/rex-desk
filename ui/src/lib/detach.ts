@@ -75,9 +75,9 @@ export function openInMain(path: string) {
 }
 if (detachedHere && typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('click', event => {
   const link = (event.target as Element | null)?.closest?.('a[href^="#/"]'); if (!link) return;
-  const path = decodeURIComponent((link.getAttribute('href') || '').slice(1).split('?')[0]);
+  const target = (link.getAttribute('href') || '').slice(1), path = decodeURIComponent(target.split('?')[0]);
   if (!leavesChat(path)) return;
-  event.preventDefault(); event.stopPropagation(); openInMain(path);
+  event.preventDefault(); event.stopPropagation(); openInMain(target);
 }, true);
 if (typeof window !== 'undefined' && !detachedHere && shell()) {
   const listen = goChannel();

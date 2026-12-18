@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
-import { answerNow, answerWithFeedback } from '../../lib/answer';
+import { answerNow, answerWithFeedback } from '../../lib/answer';
 import { Composer } from '../chat/composer';
 import { t } from '../../lib/i18n';
 import { ago, answerShape, askOutcome, groupEntries, inboxEntries, settledEntry, type Entry, type Grouping } from '../../lib/inbox';
@@ -174,7 +174,7 @@ function Detail({ snap, entry, back }: { snap: Snapshot; entry: Entry; back: () 
   return <div className="ny-detail">{head}{question}<div className="ny-dcard"><DecisionCard key={item.id} item={item as never} runTitle={runTitle(snap, item.runId)} onDone={() => void refresh()} /></div></div>;
 }
 
-export function InboxPage() {
+export function InboxPage({ linked = '' }: { linked?: string }) {
   const { snap } = useDesk();
   const { group, setGroup, picked, nyOpen, set } = useTaskUi();
   const [open, setOpen] = useState(false);
@@ -188,6 +188,8 @@ export function InboxPage() {
   useEffect(() => { if (!nyOpen && currentId && currentId !== picked) { set({ picked: currentId }); setOpen(false); } }, [nyOpen, currentId, picked, set]);
   // The island's Open, or a notification, picks its ask and shows it, on a phone too, scrolled into view; one already answered shows its outcome.
   useEffect(() => { if (!nyOpen) return; setSettledId(pickedSettled ? picked : ''); set({ nyOpen: false }); setOpen(true); requestAnimationFrame(() => document.querySelector(`.ny-item[data-ny-pick="${CSS.escape(picked)}"]`)?.scrollIntoView({ block: 'nearest' })); }, [nyOpen, picked, pickedSettled, set]);
+  // A link that names a question (a chat in its own window sends one) picks it.
+  useEffect(() => { if (linked) set({ picked: linked, nyOpen: true }); }, [linked, set]);
   // A Telegram message counts as read once it is the one on show, not only when picked.
   useEffect(() => { const tg = current?.tg; if (!tg || tg.read || seen.current.has(tg.id)) return; seen.current.add(tg.id); void markRead(tg.id).catch(() => {}); }, [current?.tg]);
   if (!snap) return null;

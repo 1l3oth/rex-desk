@@ -21,7 +21,7 @@ const PAGES: Record<string, LazyExoticComponent<ComponentType>> = {
 };
 
 export const Route = createFileRoute('/$section')({
-  validateSearch: (search: Record<string, unknown>): { id?: string; tab?: string } => ({ id: typeof search.id === 'string' ? search.id : undefined, tab: typeof search.tab === 'string' ? search.tab : undefined }),
+  validateSearch: (search: Record<string, unknown>): { id?: string; tab?: string } => ({ id: typeof search.id === 'string' || typeof search.id === 'number' ? String(search.id) : undefined, tab: typeof search.tab === 'string' ? search.tab : undefined }),
   beforeLoad: ({ params }) => { if (WAITING.has(params.section)) throw redirect({ to: '/chats' }); if (!WAITING.has(params.section) && !classicPages.has(params.section) && params.section !== 'settings') throw notFound(); },
   component: Section,
 });

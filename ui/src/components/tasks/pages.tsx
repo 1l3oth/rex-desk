@@ -12,6 +12,6 @@ function enlarge(event: React.MouseEvent<HTMLElement>) {
 }
 
 export function TaskSection({ section, id = '' }: { section: string; id?: string }) {
-  const page = section === 'inbox' ? <InboxPage /> : section === 'task' ? <TaskPage id={id} /> : <TasksPage />;
+  const page = section === 'inbox' ? <InboxPage linked={id} /> : section === 'task' ? <TaskPage id={id} /> : <TasksPage />;
   return <><div className="md-in" onClick={enlarge}>{page}</div><Viewer /></>;
 }
