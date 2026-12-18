@@ -156,7 +156,7 @@ export class Reports {
     const quiet = notes.every(note => note.board);
     if (notes.length === 1) {
       const note = notes[0], still = left(note);
-      this.send({ kind: note.state === 'done' ? 'work' : 'failed', title: `${WORD[note.state]} · ${note.agent}`, body: `${note.title}: ${note.line}${still ? ` (${still} still running)` : ''}`, target: note.taskId ? { type: 'task', id: note.taskId } : { type: 'tasks', id: '' }, agentId: note.agentId, source: `report:${note.teamId || note.taskId}:${note.state}`, quiet });
+      this.send({ kind: note.state === 'done' ? 'work' : 'failed', title: `${WORD[note.state]} · ${note.agent}`, body: `${note.title}: ${note.line}${still ? ` (${still} still running)` : ''}`, target: note.taskId ? { type: 'task', id: note.taskId } : { type: 'tasks', id: '' }, agentId: note.agentId, agent: note.agent, source: `report:${note.teamId || note.taskId}:${note.state}`, quiet });
     } else if (notes.length) {
       const still = this.running([...new Set(notes.flatMap(note => note.managerId ? this.batch(note.managerId) : []))]).length;
       this.send({ kind: notes.every(note => note.state === 'done') ? 'work' : 'failed', title: `${notes.length} updates from your agents${still ? ` · ${still} still running` : ''}`, body: notes.map(note => `${WORD[note.state]}: ${note.title} (${note.agent})`).join(' · '), target: { type: 'tasks', id: '' }, agentId: notes[0].agentId, source: `report:group:${notes.map(note => `${note.teamId || note.taskId}:${note.state}`).join(',')}`, quiet });
@@ -175,7 +175,8 @@ export class Reports {
       this.send({ kind: failed.length ? 'failed' : 'work', title: `${title} · ${this.desk.team.nameOf(record.id)}'s team`, body: titles, target: { type: 'tasks', id: '' }, agentId: record.id, source: `report:batch:${record.ids.join(',')}` });
     }
   }
-  send(note) { this.desk.notifier.report({ ...note, agentName: this.desk.team.nameOf(note.agentId) }); }
+  // An agent this desk no longer has (deleted, or on a computer not synced yet) keeps the name the report was made with, never "an agent".
+  send({ agent = '', ...note }) { const known = note.agentId === 'main' ? 'Rex Agent' : this.store.get('specialist', note.agentId)?.name; this.desk.notifier.report({ ...note, agentName: known || agent || this.desk.team.nameOf(note.agentId) }); }
   chatLine(managerId, data) {
     if (!managerId) return;
     const runId = managerId === 'main' ? this.store.list('run').find(run => run.role === 'coordinator' && run.main && !run.roomAgent)?.id : this.store.get('specialist', managerId)?.runId;

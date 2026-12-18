@@ -1,7 +1,7 @@
 import { t, locale } from '../../../public/i18n.js';
 
 // Notices: what each kind is called, who it is from, how long ago, and the short tones they play.
-export type Notice = { id: string; key: string; kind: string; title: string; body: string; at: string; read?: boolean; alert?: boolean; label?: string; from?: string; target: { type: string; id?: string } };
+export type Notice = { id: string; key: string; kind: string; title: string; body: string; at: string; read?: boolean; alert?: boolean; label?: string; from?: string; agentId?: string; project?: string; target: { type: string; id?: string } };
 export const KIND = (): Record<string, [string, string]> => ({ work: [t('Done'), 'reply'], ask: [t('Needs you'), 'ask'], reply: [t('Replied'), 'reply'], room: [t('Group chat'), 'room'], mention: [t('To you'), 'ask'], failed: [t('Stopped'), 'failed'] });
 export const TONES = (): [string, string][] => [['chime', t('Chime')], ['soft', t('Soft')], ['pop', t('Pop')], ['bell', t('Bell')]];
 export const kindOf = (item: Notice) => { const [kindLabel, tone] = KIND()[item.kind] || [t('Update'), 'reply']; return { label: item.label ? t(item.label) : kindLabel, tone }; };
@@ -13,7 +13,16 @@ export function noticeKey(view?: { type?: string; id?: string } | null) {
   return '';
 }
 export const when = (at: string) => { const minutes = Math.round((Date.now() - Date.parse(at)) / 60000); return minutes < 1 ? t('now') : minutes < 60 ? t`${minutes} min` : minutes < 1440 ? t`${Math.round(minutes / 60)} h` : new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric' }); };
-export const who = (item: Pick<Notice, 'from' | 'title'>) => item.from || String(item.title || '').replace(/ (replied|stopped|in .*|asked you.*)$/, '').replace(/^(Needs your (OK|answer) · )/, '') || t('Rex Desk');
+export const who = (item: Pick<Notice, 'from' | 'title'>) => item.from || String(item.title || '').replace(/ (replied|stopped|in .*|asked you.*)$/, '').replace(/^(Needs your (OK|answer)|Done|Failed|Stopped on a usage limit) · /, '') || t('Rex Desk');
+type Sender = { id?: string; name: string; kind?: string; avatar?: string; projectSlug?: string };
+// The agent a notice is from: by its id, else by a name only one agent has (older notices), so same-named agents never swap pictures.
+export function noticeAgent<A extends Sender>(item: Notice, agents: A[]) {
+  const name = who(item), id = item.agentId || '';
+  const byId = id ? agents.find(agent => agent.id === id || (id === 'main' && agent.kind === 'main')) : undefined;
+  const named = byId ? [] : agents.filter(agent => agent.name === name);
+  const agent = byId || (!id && named.length === 1 ? named[0] : undefined);
+  return { name: agent?.name || name, agent, project: agent?.projectSlug || item.project || '' };
+}
 
 let audio: AudioContext | null = null;
 const context = () => audio ||= new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();

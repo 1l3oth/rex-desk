@@ -98,6 +98,9 @@ export class Notifier {
     if (run?.main || agentId === 'main') return 'Rex Agent';
     return (agentId && this.store.get('specialist', agentId)?.name) || run?.title || 'An agent';
   }
+  agentOfRun(run) { return run?.main ? 'main' : run?.roomAgent || run?.specialistId || ''; }
+  // Who a notice is from, so the list draws that agent's own picture and project, even with several agents of one name.
+  sender(agentId) { const agent = agentId ? this.store.get('specialist', agentId) : null; return agentId ? { agentId, ...(agent?.projectSlug ? { project: agent.projectSlug } : {}) } : {}; }
   targetOfRun(run) { return run?.main ? { type: 'main', id: '' } : { type: 'run', id: run?.id || '' }; }
   onChange({ kind, id }) {
     if (kind === 'interaction') {
@@ -106,7 +109,7 @@ export class Notifier {
       this.seen.add(id);
       if (this.held?.(item)) return;
       const about = this.reports?.taskTitle(item.runId);
-      this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(item.kind) ? 'Needs your OK' : 'Needs your answer'} · ${this.runTitle(this.store.get('run', item.runId))}`, body: about ? `${about}: ${item.title}` : item.title, target: { type: 'inbox', id: item.id }, source: `ask:${item.id}` });
+      this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(item.kind) ? 'Needs your OK' : 'Needs your answer'} · ${this.runTitle(this.store.get('run', item.runId))}`, body: about ? `${about}: ${item.title}` : item.title, target: { type: 'inbox', id: item.id }, agentId: this.agentOfRun(this.store.get('run', item.runId)), source: `ask:${item.id}` });
     } else if (kind === 'chatcopy') {
       const copy = this.store.get('chatcopy', id);
       if (!copy || !(this.copyWins ? this.copyWins(copy) : !this.store.get('run', id))) return;
@@ -114,7 +117,7 @@ export class Notifier {
         if (!ask?.id || this.seen.has(ask.id) || (ask.state && ask.state !== 'pending') || this.store.get('interaction', ask.id)) continue;
         this.seen.add(ask.id);
         const agent = (copy.agentId && this.store.get('specialist', copy.agentId)?.name) || copy.run?.title || 'An agent';
-        this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(ask.kind) ? 'Needs your OK' : 'Needs your answer'} · ${agent}`, body: ask.title || 'An agent is waiting for you.', target: { type: 'inbox', id: ask.id }, from: agent, source: `ask:${ask.id}` });
+        this.notify({ kind: 'ask', title: `${['approval', 'review'].includes(ask.kind) ? 'Needs your OK' : 'Needs your answer'} · ${agent}`, body: ask.title || 'An agent is waiting for you.', target: { type: 'inbox', id: ask.id }, from: agent, agentId: copy.agentId || '', source: `ask:${ask.id}` });
       }
     } else if (kind === 'run') {
       const run = this.store.get('run', id); if (!run) return;
@@ -125,9 +128,9 @@ export class Notifier {
       if (run.teamTurn) return;
       if (run.roomAgent) return;
       if (run.state === 'failed' && this.held?.({ runId: run.id })) return;
-      if (run.state === 'failed') return this.notify({ kind: 'failed', title: `${this.runTitle(run)} stopped`, body: run.error || 'The run failed.', target: this.targetOfRun(run), source: `run:${run.id}:failed:${run.updatedAt || ''}` });
+      if (run.state === 'failed') return this.notify({ kind: 'failed', title: `${this.runTitle(run)} stopped`, body: run.error || 'The run failed.', target: this.targetOfRun(run), agentId: this.agentOfRun(run), source: `run:${run.id}:failed:${run.updatedAt || ''}` });
       const last = this.store.events(id, { visible: true, limit: 20 }).filter(event => ['agent-text', 'message'].includes(event.kind)).at(-1);
-      this.notify({ kind: 'reply', title: `${this.runTitle(run)} replied`, body: last?.text || last?.message || 'It finished its turn.', target: this.targetOfRun(run), source: `run:${run.id}:${last?.id || run.updatedAt || ''}` });
+      this.notify({ kind: 'reply', title: `${this.runTitle(run)} replied`, body: last?.text || last?.message || 'It finished its turn.', target: this.targetOfRun(run), agentId: this.agentOfRun(run), source: `run:${run.id}:${last?.id || run.updatedAt || ''}` });
     } else if (kind === 'roommsg') {
       const message = this.store.get('roommsg', id);
       if (!message || this.seen.has(`msg:${id}`)) return; this.seen.add(`msg:${id}`);
@@ -136,15 +139,15 @@ export class Notifier {
       const who = message.from.type === 'telegram' ? `${message.from.label} (Telegram)` : message.from.label;
       const gap = this.prefs().roomGap * 1000, quiet = !toYou && gap > 0 && Date.now() - (this.roomToast.get(message.roomId) || 0) < gap;
       if (!quiet) this.roomToast.set(message.roomId, Date.now());
-      this.notify({ kind: toYou ? 'mention' : 'room', title: toYou ? `${who} asked you in ${room?.name || 'a room'}` : `${who} in ${room?.name || 'a room'}`, body: message.text, target: { type: 'room', id: message.roomId }, toast: !quiet, from: who, source: `msg:${message.id}` });
+      this.notify({ kind: toYou ? 'mention' : 'room', title: toYou ? `${who} asked you in ${room?.name || 'a room'}` : `${who} in ${room?.name || 'a room'}`, body: message.text, target: { type: 'room', id: message.roomId }, toast: !quiet, from: who, agentId: message.from.type === 'agent' ? message.from.id || '' : '', source: `msg:${message.id}` });
     }
   }
   keyOf(target) { return `${target.type}:${target.id || ''}`; }
   wanted(kind) { const kinds = this.prefs().kinds; if (kind === 'room') return kinds.room === 'all'; if (kind === 'mention') return kinds.room !== 'off'; return kinds[kind] !== false; }
-  notify({ kind = 'reply', title, body, target = { type: 'inbox', id: '' }, toast = true, from = '', source = '' }) {
+  notify({ kind = 'reply', title, body, target = { type: 'inbox', id: '' }, toast = true, from = '', agentId = '', source = '' }) {
     const prefs = this.prefs(), key = this.keyOf(target), looking = this.focused() && this.viewing() === key, muted = this.muted(key), wanted = this.wanted(kind), quiet = this.quietNow();
     const alert = toast && wanted && !muted && !quiet && !looking;
-    const notice = { id: randomUUID(), at: new Date().toISOString(), kind, title: clip(title, 120), body: clip(body, 400), target, key, from, read: looking || muted || !wanted, alert };
+    const notice = { id: randomUUID(), at: new Date().toISOString(), kind, title: clip(title, 120), body: clip(body, 400), target, key, from, ...this.sender(agentId), read: looking || muted || !wanted, alert };
     this.store.put('notice', notice.id, notice); this.prune();
     const phone = alert && (PHONE_KINDS.has(kind) || (prefs.push.replies && ['reply', 'room'].includes(kind))) && (prefs.push.always || !this.focused()) && this.enabled();
     if (phone && prefs.push.on) void this.push({ kind, title, body: prefs.preview ? body : 'Open Rex Desk to read it.' });
@@ -158,13 +161,13 @@ export class Notifier {
     const key = run?.id || '', last = this.importantAt.get(key) || 0;
     if (Date.now() - last < 5 * 60000) return { pushed: false, why: 'This chat sent a phone push less than 5 minutes ago; the message is in the app.' };
     this.importantAt.set(key, Date.now());
-    const notice = this.notify({ kind: 'important', title: `${this.runTitle(run)}: important`, body: text, target: this.targetOfRun(run), source: `important:${key}:${Date.now()}` });
+    const notice = this.notify({ kind: 'important', title: `${this.runTitle(run)}: important`, body: text, target: this.targetOfRun(run), agentId: this.agentOfRun(run), source: `important:${key}:${Date.now()}` });
     return { pushed: Boolean(notice?.alert), ...(notice?.alert ? {} : { why: 'The person is looking at this chat or has it muted, so no push was needed.' }) };
   }
   report({ kind = 'work', title, body, target = { type: 'tasks', id: '' }, agentId = '', agentName = '', source = '', quiet: still = false }) {
     const prefs = this.prefs(), key = this.keyOf(target), focused = this.focused(), looking = focused && this.viewing() === key, quiet = this.quietNow(), muted = this.muted(key);
     const alert = !muted && !quiet && !looking && !still, text = prefs.preview ? body : 'Open Rex Desk to read it.';
-    const notice = { id: randomUUID(), at: new Date().toISOString(), kind, label: clip(String(title).split(' · ')[0], 60), title: clip(title, 120), body: clip(body, 400), target, key, from: agentName, read: looking || muted || still, alert };
+    const notice = { id: randomUUID(), at: new Date().toISOString(), kind, label: clip(String(title).split(' · ')[0], 60), title: clip(title, 120), body: clip(body, 400), target, key, from: agentName, ...this.sender(agentId), read: looking || muted || still, alert };
     this.store.put('notice', notice.id, notice); this.prune();
     if (!alert || !this.enabled()) return notice;
     if (prefs.report.phone && (prefs.push.always || !focused)) {
