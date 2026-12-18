@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import { createECDH } from 'node:crypto';
+import { WebPush } from '../src/webpush.js';
 import { createApp } from '../src/server.js';
 import { baseState, webPushState, turnOnWebPush, testWebPush, checkWebPush, hidePhoneCard } from '../ui/src/lib/webpush.ts';
 import { webPushHtml, phoneCardHtml } from './webpush-view.js';
@@ -243,4 +245,37 @@ test('the desk turns a phone on through the account service and sends its test t
     const [failed, error] = await call('/api/notices/webpush/test', { phone: 'p2' });
     assert.equal(failed, 400); assert.equal(error.error, 'Sign in to Rex Desk to get phone notifications.');
   } finally { await app.close(); }
+});
+
+test('a reinstalled iPhone app (no subscription here, the old phone still on the account) asks again, turns on, and the old dead phone is dropped by the next notice (Orbit c74d5fbc)', async () => {
+  reset(); const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148';
+  const b = browser({ ua: iphone, standalone: true }), account = [{ id: 'old-iphone', name: 'iPhone' }];
+  const ctx = desk({ '/notices/webpush': { signedIn: true, publicKey: key }, '/notices/webpush/phone': () => { account.push({ id: 'new-iphone', name: 'iPhone' }); return { id: 'new-iphone' }; }, '/notices/webpush/test': { sent: 1 }, '/notices/webpush/phones': () => ({ signedIn: true, phones: [...account] }) });
+  await checkWebPush(ctx, b.w);
+  assert.equal(webPushState.name, 'off', 'the account still lists the old phone, but this app has no subscription');
+  assert.match(phoneCardHtml(esc, b.w), /Get notified on this iPhone[\s\S]*data-action="nt-wp-on"[^>]*>Turn on</, 'the card asks again');
+  await turnOnWebPush(ctx, b.w);
+  assert.deepEqual(b.calls.map(call => call[0]), ['ask', 'subscribe']);
+  assert.equal(b.saved.get('rex-webpush-phone'), 'new-iphone'); assert.equal(webPushState.name, 'on');
+
+  const sends = [];
+  const push = new WebPush({ token: () => 'key', base: 'https://api.test', fetcher: async (url, init) => {
+    const pathname = new URL(url).pathname;
+    if (pathname === '/v1/push/phones') return new Response(JSON.stringify({ phones: account.map(phone => ({ ...phone, keys: { p256dh: createECDH('prime256v1').generateKeys().toString('base64url'), auth: Buffer.alloc(16, 1).toString('base64url') } })) }));
+    const body = JSON.parse(init.body); sends.push(body.locked.map(item => item.phone));
+    // The push service answers 410 for the endpoint of the deleted app; the account service drops it and says so.
+    return new Response(JSON.stringify({ sent: ['new-iphone'], gone: ['old-iphone'], failed: [] }));
+  } });
+  assert.deepEqual(await push.send({ source: 'n1', title: 'Rex Agent asked you', body: 'Push it?' }), { sent: 1, gone: 1, failed: 0, repeat: false });
+  account.splice(account.findIndex(phone => phone.id === 'old-iphone'), 1);
+  await push.send({ source: 'n2', title: 'Rex Agent replied', body: 'Done.' });
+  assert.deepEqual(sends, [['old-iphone', 'new-iphone'], ['new-iphone']], 'the second notice goes only to the live phone');
+});
+
+test('Not now keeps the card away for a week, then a phone that is still off is asked again; an old forever-hide is asked again too', async () => {
+  reset(); const b = browser({ ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) Mobile/15E148', standalone: true });
+  await checkWebPush(desk({ '/notices/webpush': { signedIn: true, publicKey: key }, '/notices/webpush/phones': { signedIn: true, phones: [] } }), b.w);
+  hidePhoneCard(b.w); assert.equal(phoneCardHtml(esc, b.w), '');
+  b.saved.set('rex-webpush-card', String(Date.now() - 8 * 86400000)); assert.match(phoneCardHtml(esc, b.w), /Turn on/);
+  b.saved.set('rex-webpush-card', '1'); assert.match(phoneCardHtml(esc, b.w), /Turn on/);
 });

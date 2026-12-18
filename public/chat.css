@@ -1421,6 +1421,7 @@ button.wt-task-open:hover .wt-task-name{color:var(--accent)}
   .m-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--ink);font-size:16px}
   .m-search input::-webkit-search-cancel-button{-webkit-appearance:none}
   .m-chats{display:block;padding:2px 0 12px}
+  .rail-scroll>.nt-wp-card{margin:4px 14px 10px}
   .m-row{display:flex;align-items:center;gap:12px;width:100%;padding:8px 14px;border:0;background:none;text-align:left;color:var(--ink)}
   .m-row[hidden]{display:none}
   .m-row:active{background:var(--raised)}

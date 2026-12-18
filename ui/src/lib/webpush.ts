@@ -168,8 +168,11 @@ export function webPushView(deskError = '', w: Win = here(), { seen = true } = {
 
 // The one-time card on a phone: Turn on, with its steps; put away with Not now (or Done once it works).
 const CARD_KEY = 'rex-webpush-card';
-const cardHidden = (w: Win) => { try { return w.localStorage?.getItem(CARD_KEY) === '1'; } catch { return true; } };
-export function hidePhoneCard(w: Win = here()) { try { w.localStorage?.setItem(CARD_KEY, '1'); } catch { /* private mode */ } }
+// Not now lasts a week: a phone whose notices stopped is asked again instead of staying silent for good.
+const CARD_QUIET_MS = 7 * 86400000;
+const cardHidden = (w: Win) => { try { const at = Number(w.localStorage?.getItem(CARD_KEY)); return at > 1 && Date.now() - at < CARD_QUIET_MS; } catch { return true; } };
+export function hidePhoneCard(w: Win = here()) { try { w.localStorage?.setItem(CARD_KEY, String(Date.now())); } catch { /* private mode */ } }
+export const onPhone = (w: Win = here()) => env(w).phone;
 export function phoneCardView(w: Win = here()) {
   const s = state.name;
   if (!state.checked || cardHidden(w) || !env(w).phone) return null;

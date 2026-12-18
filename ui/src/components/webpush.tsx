@@ -3,7 +3,7 @@ import { t } from '../lib/i18n';
 import { api } from '../lib/api';
 import { useUi } from '../lib/ui-store';
 import { askConfirm } from '../../../public/confirm.js';
-import { checkWebPush, hidePhoneCard, loadPhones, onWebPush, phoneCardView, phonesView, removePhone, testWebPush, thisPhone, turnOnWebPush, webPushCtx, webPushList, webPushState, webPushView, type WebPushView } from '../lib/webpush';
+import { checkWebPush, hidePhoneCard, loadPhones, onPhone, onWebPush, phoneCardView, phonesView, removePhone, testWebPush, thisPhone, turnOnWebPush, webPushCtx, webPushList, webPushState, webPushView, type WebPushView } from '../lib/webpush';
 
 // Phone notifications: the row with its one button, the account's phones, and the one-time card on a phone.
 export function useWebPush() {
@@ -54,6 +54,8 @@ export function Phones() {
 }
 
 // On Rex Agent's chat on a phone, once: Turn on, with its three steps.
+// The phone's chat list is where the app opens, so a reinstalled app asks there; computers draw nothing and ask nothing.
+export function PhoneListCard() { return onPhone() ? <PhoneCard /> : null; }
 export function PhoneCard() {
   useWebPush();
   const [, redraw] = useReducer((n: number) => n + 1, 0);
