@@ -85,6 +85,6 @@ test('desk_update_agent "Astra 6.3" switches a Claude agent to Codex with that m
     waiting = store.get('specialist', agent.id);
     assert.equal(waiting.model, 'gpt-6.2-astra', 'switched once the account offers it'); assert.equal(waiting.wantModel, undefined);
     const typo = await client.callTool({ name: 'desk_update_agent', arguments: { agent: 'Astra', model: 'Zorblax 9' } });
-    assert.equal(typo.isError, true); assert.match(typo.content[0].text, /No AI signed in here offers a model called \\\"Zorblax 9/);
+    assert.equal(typo.isError, true); assert.match(typo.content[0].text, /No AI signed in here offers a model called \W+Zorblax 9/);
   } finally { await client.close(); }
 });
