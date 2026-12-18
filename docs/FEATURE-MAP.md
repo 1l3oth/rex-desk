@@ -133,7 +133,7 @@ From a screenshot to the feature and its code, without searching.
 
 ### Window bar and routes (no own root)
 - **Words on screen:** "Desk", "Chats", "Agents", "Tasks", "Group chats", "Market", "Files", "Minimize", "Agents working right now", "Hide the list", and the island step line such as "Builder: step 2 of 5".
-- **UI:** `ui/src/routes/__root.tsx` (`WinBar`, the app shell), `ui/src/routes/$section.tsx` (opens settings, market, tasks and the pages below by address), `ui/src/classic/open.ts`, `ui/src/classic/profile.tsx` (the account menu: "Your account and settings", "Upgrade plan", "Settings", "Personalization", "AI provider", "Help" with "Keyboard shortcuts", "Learn Rex Desk", "Take the tour", "About Rex Desk", then "Log out").
+- **UI:** `ui/src/routes/__root.tsx` (`WinBar`, the app shell), `ui/src/routes/$section.tsx` (opens settings, market, tasks and the pages below by address), `ui/src/classic/open.ts`, `ui/src/classic/profile.tsx` (the account menu: "Your account and settings", "Upgrade plan", "Settings", "Keyboard shortcuts", "Help" with "Learn Rex Desk", "Take the tour", "About Rex Desk", then "Log out" or "Sign in").
 - **Tests:** `test/new-look.test.js`, `test/page-switch-fast.test.js`, `test/theme-menu.test.js`.
 
 ### Phone tab bar (`phone-tabs`)

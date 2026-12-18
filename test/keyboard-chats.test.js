@@ -148,7 +148,6 @@ test('the keyboard alone switches chats, types into the message box, walks lists
     await page.keyboard.press('Escape');
     await help.waitFor({ state: 'detached' });
     await page.locator('.pf-trigger').click();
-    await page.getByRole('menuitem', { name: 'Help', exact: true }).click();
     await page.getByRole('menuitem', { name: /Keyboard shortcuts/ }).click();
     await help.waitFor();
     await page.keyboard.press('Escape');

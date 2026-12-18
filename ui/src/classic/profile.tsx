@@ -1,5 +1,4 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { openAccounts } from '../lib/open-accounts';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { t } from '../lib/i18n';
@@ -55,20 +54,18 @@ export function Profile() {
     <div ref={foot} className="rail-foot">
       <button type="button" className="pf-trigger" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title={t('Your account and settings')}><PfAvatar who={who} image={image} /><span className="pf-meta"><b>{name}</b>{plan ? <small>{plan}</small> : null}</span>{updateNew ? <span className="pf-new" title={t('Update ready')} /> : null}</button>
       <div className="pf-menu" id="pf-menu" role="menu" aria-label={t('Account and settings')} hidden={!open}>
-        <button type="button" className="pf-item pf-acct" role="menuitem" onClick={() => page('backup')}><PfAvatar who={who} image={image} extra="lg" /><span className="pf-meta"><b>{name}</b>{plan ? <small>{plan}</small> : null}</span><span>{PF_CHEV}</span></button>
-        <div className="pf-div" />
+        {signedIn ? <div className="pf-acct" aria-hidden="true"><PfAvatar who={who} image={image} extra="lg" /><span className="pf-meta"><b>{name}</b>{plan ? <small>{plan}</small> : null}</span></div> : null}
         {free ? item(() => page('backup'), PF_ICON.up, t('Upgrade plan')) : null}
         {item(() => page(), PF_ICON.gear, t('Settings'))}
-        {sub(() => { setOpen(false); void go({ to: '/$section', params: { section: 'person' } }); }, t('Personalization'))}
-        {sub(() => { setOpen(false); void openAccounts(); }, t('AI provider'))}
+        {item(() => { setOpen(false); useKeysHelp.setState({ open: true }); }, PF_ICON.keys, t('Keyboard shortcuts'), <span className="pf-ver">{modKey()}/</span>)}
         <button type="button" className="pf-item" role="menuitem" aria-expanded={help} onClick={() => setHelp(!help)}><span>{PF_ICON.info}</span><span className="pf-label">{t('Help')}</span>{updateNew ? <span className="pf-dot good" title={t('Update ready')} /> : null}<span className={`pf-fold${help ? ' open' : ''}`}>{PF_CHEV}</span></button>
         {help ? <>
-          {sub(() => { setOpen(false); useKeysHelp.setState({ open: true }); }, t('Keyboard shortcuts'), <span className="pf-ver">{modKey()}/</span>)}
           {sub(() => { setOpen(false); openStudy(); }, t('Learn Rex Desk'), studyOut ? <span className="pf-ver">{t('In its own window')}</span> : null)}
           {sub(() => { setOpen(false); startTour(); }, t('Take the tour'))}
           {sub(() => page('about'), t('About Rex Desk'), updateNew ? <span className="pf-dot good" title={t('Update ready')} /> : null)}
         </> : null}
-        {signedIn ? <><div className="pf-div" />{item(() => void logOut(), PF_ICON.logout, t('Log out'))}</> : null}
+        <div className="pf-div" />
+        {signedIn ? item(() => void logOut(), PF_ICON.logout, t('Log out')) : item(() => page('backup'), PF_ICON.signin, t('Sign in'))}
       </div>
     </div>
   );
