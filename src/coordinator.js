@@ -20,6 +20,7 @@ import { MODEL_PROVIDERS, findModel } from './model-match.js';
 import { AgentNotes } from './agent-notes.js';
 import { LinkedMemory } from './linked-memory.js';
 import { MemoryCopy } from './memory-copy.js';
+import { ruleCheck, safetyText } from './rule-check.js';
 import { Handover } from './handover.js';
 import { Net } from './net.js';
 import { answerHeldA2a } from './a2a.js';
@@ -1098,15 +1099,17 @@ export class Desk {
       };
       const project = owner ? this.projectOf(run) : '';
       const personUpdate = once('person', owner ? this.memory.personBrief() : '', 'What you know about the person', text => `(Updated) ${text}`);
-      const workflowUpdate = once('workflow', project ? this.memory.workflowText(project) : '', `How the person wants work done on ${project}`, text => text.replace(':\n', ' (updated):\n'));
-      const lessonsUpdate = once('lessons', owner ? this.specialists.lessonsText(owner) : '', 'Your lessons from the person');
-      const notesUpdate = once('notes', owner ? this.notes.contextText(owner) : '', 'Your soul and memory', text => text.replace(/^Your soul/, 'Your soul (updated)'));
+      const linked = chat && this.linkedOn();
+      const workflowUpdate = linked ? '' : once('workflow', project ? this.memory.workflowText(project) : '', `How the person wants work done on ${project}`, text => text.replace(':\n', ' (updated):\n'));
+      const lessonsUpdate = linked ? '' : once('lessons', owner ? this.specialists.lessonsText(owner) : '', 'Your lessons from the person');
+      const notesUpdate = linked ? '' : once('notes', owner ? this.notes.contextText(owner) : '', 'Your soul and memory', text => text.replace(/^Your soul/, 'Your soul (updated)'));
       if (JSON.stringify(toldNow) !== JSON.stringify(this.store.get('blocksent', runId) ? Object.fromEntries(Object.entries(this.store.get('blocksent', runId)).filter(([name]) => name !== 'id')) : null)) this.store.put('blocksent', runId, { id: runId, ...toldNow });
       const styleReminder = reopened && chat ? '(Reply like a teammate in a chat: short, plain, answer first; no code or long lists unless asked. When corrected, save the lesson with desk_learn.)' : '';
       const memoryDue = reopened && chat && this.store.get('run', runId)?.memoryDue;
       if (this.store.get('run', runId)?.memoryDue) this.patchRun(runId, { memoryDue: undefined });
       const memoryReminder = memoryDue ? MEMORY_REMINDER : '';
-      const digest = [this.sessionDigest(run), personUpdate, workflowUpdate, lessonsUpdate, notesUpdate, styleReminder, memoryReminder].filter(Boolean).join('\n\n'), base = reopened ? '' : this.prompt(run),
+      const rules = linked ? this.rulesFor(run, String(run.followUp || run.prompt || ''), { fresh: !reopened }) : '';
+      const digest = [this.sessionDigest(run), personUpdate, workflowUpdate, lessonsUpdate, notesUpdate, rules, styleReminder, memoryReminder].filter(Boolean).join('\n\n'), base = reopened ? '' : this.prompt(run),
         latest = !reopened && !run.handoffFile && run.followUp && !base.includes(String(run.followUp).trim()) ? `The person's new message:\n${run.followUp}` : '',
         message = reopened ? run.followUp : [base, latest, run.handoffFile ? `Your earlier conversation was cleared to give you a fresh start. First read the handoff ${run.handoffFile} with the Read tool, then answer this:\n${run.followUp || '(no new message: say in one line that you read the handoff and are ready)'}` : ''].filter(Boolean).join('\n\n');
       const compacting = Boolean(this.store.get('run', runId)?.compactTurn);
@@ -1241,7 +1244,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     const config = this.store.config(), repositories = config.repositories.length > 0;
     if (run.main) return [common,
       'You are the main agent of Rex Desk, the first agent the person talks to. Keep every message short and plain. Work in small steps.', ANYWHERE_RULE, "When the person asks about memory, a slow computer, or what is running, read desk_monitor; free unused memory with desk_free_memory, and end one process with desk_end_process (anything opened outside Rex Desk only with their OK). A task on a project that has its own agent always goes to that agent with desk_assign_task (in a room, pass roomId so they do it in the room); do not do it yourself or start a new run for it, unless the person asks you to. You run the desk for the person: with desk_runs, desk_stop_run, desk_assign_task and desk_tell_run you can stop or close any run, give a task to an agent, and tell any run what to do. Do it when the person asks; when you do it on your own judgment, say what you did in one line.",
-      this.memory.chatStyle(), this.memory.personBrief(), this.specialists.lessonsText('main'), this.notes.contextText('main'), NOTICE_RULE, this.memory.secondBrainPointer(), LEARN_RULE,
+      this.memory.chatStyle(), this.memory.personBrief(), ...(this.linkedOn() ? [this.memoryStart('main')] : [this.specialists.lessonsText('main'), this.notes.contextText('main')]), NOTICE_RULE, this.memory.secondBrainPointer(), LEARN_RULE,
       'While you read projects and the second brain, notice pictures that may be the person (a portfolio, about page, avatar or profile folder). If the About you page has no photo yet, ask the person with desk_ask whether that file is them, and only if they say yes, set it with desk_set_profile_photo.',
       'The person can ask you for any kind of agent, not only one for code: a writer, a researcher, a study partner, a planner, a helper for their shop, anything. Make it with desk_create_specialist and leave project out: give it a short human name, say in purpose exactly what it is for, and put what the person told you in rules. Ask at most 2 short questions first, only if you cannot tell what they want. Never say you can only make coding agents.',
       'When the person names a project that is not in the index or not in desk_repositories, find its folder on this computer (ask if there are several) and add it yourself with desk_add_project. Never ask the person to add a repository in Settings.',
@@ -1261,7 +1264,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (run.role === 'specialist') return [common, this.specialists.identity(this.specialists.get(run.specialistId)), this.ownProjectRule(this.specialists.get(run.specialistId)), this.specialists.get(run.specialistId).manager || run.teamOf ? HANDOFF_RULE : '', run.teamOf ? teamNote : run.roomAgent ? roomNote : personalNote, run.instructions].filter(Boolean).join('\n\n');
     if (run.roomAgent === 'main') return [common, 'You are the main agent of Rex Desk: you know every project and every agent, and you help the person decide who does what. Use desk_specialists, desk_memory, desk_tasks and desk_runs to answer.', ANYWHERE_RULE, "When the person asks about memory, a slow computer, or what is running, read desk_monitor; free unused memory with desk_free_memory, and end one process with desk_end_process (anything opened outside Rex Desk only with their OK). A task on a project that has its own agent always goes to that agent with desk_assign_task (in a room, pass roomId so they do it in the room); do not do it yourself or start a new run for it, unless the person asks you to. You run the desk for the person: with desk_runs, desk_stop_run, desk_assign_task and desk_tell_run you can stop or close any run, give a task to an agent, and tell any run what to do. Do it when the person asks; when you do it on your own judgment, say what you did in one line.", this.memory.chatStyle(), this.memory.personBrief(), NOTICE_RULE, this.memory.secondBrainPointer(), this.specialists.lessonsText('main'), `${WORKFLOW_RULE} Read a project's rules with desk_workflow before you hand work on it to an agent.`, LEARN_RULE, run.teamOf ? teamNote : roomNote, run.instructions].filter(Boolean).join('\n\n');
     const task = this.task(run.taskId), who = run.specialistId && this.store.get('specialist', run.specialistId) ? `${this.specialists.identity(this.store.get('specialist', run.specialistId))}\nThis issue is assigned to you. ` : '';
-    const project = this.projectOf(run), workflow = project ? this.memory.workflowText(project) : '';
+    const project = this.projectOf(run), workflow = this.linkedOn() ? this.rulesFor(run, `${task?.title || ''} ${task?.description || ''}`, { fresh: true }) : project ? this.memory.workflowText(project) : '';
     const review = project && !this.memory.workflowConfirmed(project) ? `${firstTaskReview(project)}\n` : '';
     return `${common}\n${who}${EVIDENCE_RULE}\n${this.specialists.explainText(this.store.get('specialist', run.specialistId || '') || { projectSlug: project })}\n${workflow ?`${workflow}\n` : ''}${review}${WORKFLOW_RULE}\n${this.taskPrompt(run, task, lessons)}`;
   }
@@ -2288,7 +2291,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     return [`You were given task #${number} ${name}. Do it here in this chat, the way the person asks.`, task.url ? `Tracker link: ${task.url}` : '',
       `What it says:\n${String(task.description || task.title || '').slice(0, 4000)}`, instructions ? `Notes from the person: ${instructions}` : '',
       'Change, run and test the code in your project, share test results with desk_share_evidence, commit when it works, and send it out the way the person wants (desk_publish with worktree set to the folder you worked in and taskId). Say what you did in a short reply.',
-      this.worktrees.briefFor(task.id) || WORKTREE_RULE, this.memory.workflowText(agent.projectSlug)].filter(Boolean).join('\n\n');
+      this.worktrees.briefFor(task.id) || WORKTREE_RULE, this.linkedOn() ? '' : this.memory.workflowText(agent.projectSlug)].filter(Boolean).join('\n\n');
   }
   taskTeam(task) { return [...new Set([task?.roomWork?.agentId, ...(task?.team || [])].filter(Boolean))].filter(id => this.store.get('specialist', id)); }
   async shareTask({ taskId, add = [], pass = '', from = '', roomId = '', instructions = '', by = 'The person', quiet = false, pick = false }) {
@@ -2319,7 +2322,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       `Do the work in this session and talk about it in this room. Do it the way the person says; when they say nothing about where, use a branch ${branch} from ${base} in ${project}${team.length > 1 ? `, or a git worktree in the work folder next to it (\`git worktree add "${path.join(this.workFolderOf(project), 'worktrees', String(number).toLowerCase())}" -b ${branch} ${base}\`) so teammates do not step on each other` : ''}.`,
       this.worktrees.briefFor(taskId) || WORKTREE_RULE,
       'Post a short note in the room when you start, when something important happens, and when you are done (what changed and how you tested it). Share test results with desk_share_evidence so they show in the room and on the task. When it works, commit, and send it out the way the person wants (desk_publish with worktree set to the folder you worked in and taskId: a draft pull request, or a direct push when they say no PR); post the link here. Their message is the yes: never ask again or tell them to start a run.',
-      this.memory.workflowText(agent.projectSlug)].filter(Boolean).join('\n\n');
+      this.linkedOn() ? '' : this.memory.workflowText(agent.projectSlug)].filter(Boolean).join('\n\n');
     await this.rooms.post(roomId, { system: true, text: others.length ? `${agent.name} joins ${others.join(', ')} on #${number} ${name} here in the room.` : `${agent.name} is now working on #${number} ${name} here in the room.`, instruction: brief, to: [agent.slug] });
     return { inRoom: true, agentId: agent.id, roomId, taskId };
   }
@@ -2829,6 +2832,37 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     const brain = brainOf(this.store, agentId), agent = this.store.get('specialist', brain) || this.store.get('specialist', agentId) || {};
     return { agent: brain, project: agent.projectSlug || '', manager: Boolean(agent.manager) };
   }
+  // While the old memory tools still write the old places, their changes follow into linked memory a few seconds later.
+  memoryCopySoon() {
+    if (this.closed || this.memoryCopyInTimer || !this.linkedOn()) return;
+    this.memoryCopyInTimer = setTimeout(() => { this.memoryCopyInTimer = null; try { this.memoryCopy.run(); } catch (error) { console.error('memory copy-in:', error.message); } }, 3000); this.memoryCopyInTimer.unref?.();
+  }
+  // Linked memory takes over the chat start only after the one-time copy checked clean.
+  linkedOn() { return Boolean(this.memoryCopy?.switched()); }
+  // What a chat starts with on linked memory: the entry note, the safety rules and the index. Rules come through the rule check.
+  memoryStart(agentId) {
+    const viewer = this.memoryViewer(agentId), entry = this.linked.notes().find(note => note.layer === 'agent' && note.scope === viewer.agent && note.kind === 'entry');
+    const index = this.linked.index(viewer, { label: (layer, scope) => this.memoryLabel(layer, scope) });
+    return [entry ? `Who you are (your entry note):\n${entry.body}` : '', safetyText(this.linked, viewer),
+      `Your memory, one line per note (open one with desk_memory_open, search with desk_memory_search):\n${index.text}`,
+      'Save what is worth keeping with desk_memory_write: small notes, one topic each, linked with [[note name]]. Never keys, tokens or passwords. Lessons from the person go through desk_learn.'].filter(Boolean).join('\n\n');
+  }
+  // The rule check before an agent acts: rules and lessons matching the work, only the ones this chat has not seen yet.
+  rulesFor(run, text, { action = '', fresh = false } = {}) {
+    if (!run || !this.linkedOn()) return '';
+    const agentId = run.roomAgent || run.specialistId || (run.main ? 'main' : ''), viewer = agentId ? this.memoryViewer(agentId) : { agent: '', project: this.projectOf(run) || '', manager: false };
+    const shown = fresh && agentId ? this.linked.reachable(viewer).filter(note => note.kind === 'safety').map(note => note.id) : [];
+    const seen = fresh ? shown : this.store.get('run', run.id)?.rulesSeen || [], check = ruleCheck(this.linked, viewer, { text, action, seen });
+    if (this.store.get('run', run.id) && (fresh || check.ids.length)) this.patchRun(run.id, { rulesSeen: [...seen, ...check.ids].slice(-500) });
+    return check.text;
+  }
+  // Rules tagged for one action (commit, push, ui, release), handed back by the Rex Desk tool for that action.
+  actionRules(runId, action) {
+    const run = runId && this.store.get('run', runId); if (!run || !this.linkedOn()) return '';
+    const agentId = run.roomAgent || run.specialistId || (run.main ? 'main' : ''), viewer = agentId ? this.memoryViewer(agentId) : { agent: '', project: this.projectOf(run) || '', manager: false };
+    const tagged = this.linked.reachable(viewer).filter(note => ['rule', 'lesson', 'safety'].includes(note.kind) && note.status !== 'archived' && (note.actions || []).includes(action));
+    return tagged.length ? `Rules for this ${action}:\n${tagged.map(note => `- ${note.body.replace(/\s+/g, ' ').trim()}`).join('\n')}` : '';
+  }
   memoryLabel(layer, scope) { if (layer !== 'agent') return scope; if (scope === 'main') return 'Rex Agent'; return this.store.get('specialist', scope)?.name || scope; }
   // The read-only markdown copy (.rexdesk/memory/START.md and notes/) follows the notes a few seconds after a change.
   copyMemorySoon() {
@@ -2836,5 +2870,5 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     this.memoryCopyTimer = setTimeout(() => { this.memoryCopyTimer = null; try { this.copyMemory(); } catch (error) { console.error('memory copy:', error.message); } }, 3000); this.memoryCopyTimer.unref?.();
   }
   copyMemory() { return this.linked.exportMarkdown(path.join(this.memory.directory, 'memory'), { label: (layer, scope) => this.memoryLabel(layer, scope) }); }
-  async shutdown() { this.closed = true; clearTimeout(this.memoryCopyTimer); this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
+  async shutdown() { this.closed = true; clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
 }
