@@ -53,10 +53,11 @@
   <section class="panel p1">
     <ul class="key">
       <li><b>Memory becomes small linked notes</b> in your own database, not big text blocks pasted into every chat.</li>
-      <li><b>An agent starts with a one-page index</b> (about 2,500 tokens, today it is about 7,000) and opens only the notes it needs, by following links.</li>
+      <li><b>An agent starts small</b> (about 3,600 tokens, today about 7,000 and growing) and opens other notes only when it needs them, by following links.</li>
+      <li><b>Your rules never drop out.</b> Before the agent acts on each new message or task, Rex Desk pulls every rule and lesson that matches the work, and your safety rules are always in. Rules and lessons never fade, however rarely they are used.</li>
       <li><b>Four layers, each fact stored once:</b> you, each project, the manager, each agent. An agent sees its own notes plus the shared ones above it.</li>
       <li><b>Same memory on every computer:</b> sign in, memory downloads, missing projects are cloned or pulled, and the agent picks up from its last task notes.</li>
-      <li><b>"Is this right?"</b> At most one short check-in a day per agent, picked by the eval: unsure, old, clashing or low-scoring notes.</li>
+      <li><b>"Is this right?"</b> One combined card a day for all agents, 3 to 5 questions at most, picked by the eval. No card on days with nothing worth asking.</li>
       <li><b>Any AI can use it</b> from one entry file, through tools or a plain read-only folder of markdown.</li>
       <li><b>Nothing is lost moving over:</b> today's files are copied in, checked by count, and kept as a backup.</li>
     </ul>
@@ -96,27 +97,36 @@
   <section class="panel p2">
     <h2>At the start of a chat</h2>
     <ul>
-      <li>The agent gets its <b>entry note</b> (who it is), the <b>pinned rules</b> (your hard rules, like no co-author lines), and an <b>index</b>: one line per note it can reach, grouped by layer.</li>
-      <li>Budget about 2,500 tokens in total. When the index outgrows it, notes fold into hub notes and the index shows the hubs.</li>
+      <li>The agent gets its <b>entry note</b> (who it is), <b>about you</b>, your <b>safety rules</b> (always), and an <b>index</b>: one line per note it can reach, grouped by layer.</li>
+      <li>When the index outgrows its share, notes fold into hub notes and the index shows the hubs. Rules and lessons are never folded away; they come through the rule check below.</li>
+    </ul>
+    <h2>Rule check, before the agent acts</h2>
+    <ul>
+      <li>Runs on every new message and every new task, before the agent does anything.</li>
+      <li>Pulls the rules and lessons that match the work: from its own layer, its project and you; by kind (rule, lesson, safety); and by word search on the message, the task and the files it names.</li>
+      <li><b>Always in, whatever the match:</b> safety rules (pushes, deleting, secrets, money, customer data) and any rule you gave in the last 14 days.</li>
+      <li>Rules are also tied to actions: before a commit, a push, a UI change or a release, the Rex Desk tool for that action hands back the rules tagged for it.</li>
+      <li>If more rules match than fit, the best matches go in full and the rest are listed by name with "open these first", so none is silent.</li>
+      <li>A resumed chat gets only the matches it has not seen yet in that chat.</li>
       <li>A resumed chat only gets what changed since last time, as today.</li>
     </ul>
     <h2>While working</h2>
     <ul>
       <li>Open a note by name; its links and backlinks come with it as one-line hints. Each note is at most about 1,000 tokens.</li>
       <li>Search by words when it does not know the name.</li>
-      <li>Every note it opens is counted. That feeds the eval: notes that help good tasks rise; notes never opened fade from the index.</li>
+      <li>Every note it opens is counted. That feeds the eval: plain notes that help good tasks rise; plain notes never opened move down the index into hubs. <b>Rules, lessons and safety notes never fade.</b> Only your "No" retires one.</li>
     </ul>
     <details><summary>Budget, item by item</summary>
       <table>
         <tr><th>Part</th><th>Today</th><th>New</th></tr>
         <tr><td>Soul</td><td>~200</td><td>~300 (entry note)</td></tr>
         <tr><td>Memory</td><td>up to 2,000</td><td>in the index, opened on demand</td></tr>
-        <tr><td>Lessons</td><td>~1,800</td><td>pinned ones only, rest in the index</td></tr>
-        <tr><td>Project workflow rules</td><td>~3,500 and growing</td><td>pinned ones only, rest in the index</td></tr>
-        <tr><td>About you</td><td>~400</td><td>~400 (pinned)</td></tr>
-        <tr><td>Pinned rules total</td><td></td><td>capped at 800</td></tr>
+        <tr><td>About you</td><td>~400</td><td>~400</td></tr>
+        <tr><td>Safety rules (always in)</td><td>mixed into the rules</td><td>~400</td></tr>
+        <tr><td>Lessons and project rules</td><td>~5,300, all of them, growing</td><td>rule check: matching ones in full, up to ~1,500; the rest named in one line each</td></tr>
         <tr><td>Index</td><td></td><td>capped at 1,000</td></tr>
-        <tr><td><b>Total</b></td><td><b>~7,000 and growing</b></td><td><b>~2,500, fixed</b></td></tr>
+        <tr><td><b>Total at start</b></td><td><b>~7,000 and growing</b></td><td><b>~3,600, does not grow</b></td></tr>
+        <tr><td>Each later message</td><td>only changes</td><td>only new matches, usually under 300</td></tr>
       </table>
       <p class="soft">Token counts are rough, from this project's agents today.</p>
     </details>
@@ -154,8 +164,9 @@
     </details>
     <details><summary>The "is this right?" loop</summary>
       <ul>
-        <li><b>What gets asked:</b> a trial lesson whose scores did not clearly rise or fall; a note learned from a teammate, not from you; two notes that say different things about the same topic; a merge after a clash; a pinned rule not used in 30 days.</li>
-        <li><b>How:</b> one Needs you card a day per agent at most, up to 3 short questions, each with Yes, Fix it, No.</li>
+        <li><b>What can be asked:</b> a trial lesson whose scores did not clearly rise or fall; a note learned from a teammate, not from you; two notes that say different things about the same topic; a merge after a clash. A rule is never questioned just because it is rarely used.</li>
+        <li><b>How:</b> one combined Needs you card a day for all agents together, 3 to 5 short questions at most, each with Yes, Fix it, No. No card on days with nothing worth asking.</li>
+        <li><b>Which ones:</b> the eval ranks every open question by how much it affects task scores; the top ones go on the card, the rest wait. Agents decide everything they can themselves first.</li>
         <li><b>Yes</b> marks it confirmed and stops asking. <b>Fix it</b> opens the note text for you. <b>No</b> archives it and saves the opposite as a lesson.</li>
         <li>It plugs into Getting better: the scores pick what to ask, and your answers count as the strongest signal.</li>
       </ul>
@@ -204,7 +215,7 @@
     <details><summary>What goes where</summary>
       <ul>
         <li>Soul: one entry note per agent. Memory: one note per <code>##</code> section, under a hub note. History: kept as earlier versions.</li>
-        <li>Lessons: one note each, pinned. Workflow rules: one project note each, pinned.</li>
+        <li>Lessons: one note each, kind lesson. Workflow rules: one project note each, kind rule. Safety ones are marked safety. All go through the rule check and never fade.</li>
         <li>About you: one note per section. Project pages: "about", "how to run", and the agent notes block.</li>
         <li>Second brain: each vault file becomes a user layer note with its links; it is refreshed when a file changes.</li>
         <li>Task notes: the "where I stopped" note of the agent that holds the task.</li>
@@ -216,7 +227,7 @@
     <h2>Tables</h2>
     <table>
       <tr><th>Table</th><th>One row is</th><th>Main fields</th></tr>
-      <tr><td><code>mem_note</code></td><td>a note</td><td>id, layer, scope (project or agent), name, summary, body, kind (entry, rule, lesson, howto, hub, stopped), pinned, status (active, trial, asked, confirmed, archived), source, by, version, base version, updated, deleted</td></tr>
+      <tr><td><code>mem_note</code></td><td>a note</td><td>id, layer, scope (project or agent), name, summary, body, kind (entry, rule, lesson, safety, howto, hub, stopped), action tags (commit, push, UI, release), status (active, trial, asked, confirmed, archived), source, by, version, base version, updated, deleted</td></tr>
       <tr><td><code>mem_link</code></td><td>a link</td><td>from note, to note (or wanted name). Backlinks are the same rows looked up by "to".</td></tr>
       <tr><td><code>mem_version</code></td><td>an earlier version</td><td>note, body, by, when, why (last 30 kept)</td></tr>
       <tr><td><code>mem_use</code></td><td>a note opened in a task</td><td>note, agent, task, when; joined to task scores by the eval</td></tr>
@@ -242,7 +253,7 @@
         <li>Tables, note save with link reading, secret check and versions.</li>
         <li>Agent tools (index, open, search, write) and the entry file.</li>
         <li>The one-time copy with its check.</li>
-        <li>Chat start switches to entry note, pinned rules and index.</li>
+        <li>Chat start switches to entry note, safety rules and index, with the rule check before every action.</li>
         <li>Sync, merge on clash, memory first on a new computer, clone or pull.</li>
         <li>"Is this right?" check-ins and the graph from the database.</li>
       </ol>
