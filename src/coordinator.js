@@ -1835,6 +1835,8 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       await this.resume(main.id, { prompt, silent: true, telegram, ...(outside ? { outside } : {}) }); return this.run(main.id);
     }
     const runId = roomId ? agent.roomRuns?.[roomId] : agent.runId, run = runId ? this.store.get('run', runId) : null;
+    // An agent on another computer has its chat there: making one here would point it at a chat its own computer never gets.
+    if (!run && !roomId && agent.kind !== 'main' && this.peers?.isRemote?.(agent)) return this.peers.command(agent, 'say', { text: prompt });
     if (!run) {
       const home = agent.kind === 'main' ? path.join(this.store.directory, 'coordinator') : this.specialists.homeDirectory(agent); mkdirSync(home, { recursive: true });
       const model = this.specialists.cleanModel(agent.model, { provider: agent.provider });

@@ -624,3 +624,25 @@ test('a message whose shared row was uploaded late, behind the read cursor, is s
   assert.equal(await a.desk.peers.sweepCommands(), 0, 'a delivered message is not delivered twice');
   assert.ok(asked[1] > asked[0], 'after the first look, later looks reach back only a few hours');
 });
+
+test('a computer that does not hold an agent sends its message home instead of making a chat there, and a home that got pointed at a missing chat finds the agent\'s real chat (manager unreachable, 12-18)', async () => {
+  const { a, b } = computers();
+  const dara = a.desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
+  await a.desk.specialistTurn(dara.id, { prompt: 'Introduce yourself.' });
+  const runId = a.desk.store.get('specialist', dara.id).runId;
+  await waitFor(() => !['starting', 'running'].includes(a.desk.store.get('run', runId).state));
+  const carry = (from, to, kinds) => to.desk.peers.applyAll(kinds.flatMap(kind => from.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
+  carry(a, b, ['specialist']);
+  const sent = await b.desk.specialistTurn(dara.id, { prompt: 'From the other computer.' });
+  assert.equal(sent.queued, true, 'sent home');
+  assert.equal(b.desk.store.get('specialist', dara.id).runId, runId, 'no chat made where the agent does not live');
+  assert.equal(b.desk.store.list('run').filter(run => run.specialistId === dara.id).length, 0);
+  // What happened on 12-18: the agent's record came back pointing at a chat its home never had, and messages bounced.
+  a.desk.store.put('specialist', dara.id, { ...a.desk.store.get('specialist', dara.id), runId: 'made-elsewhere' });
+  b.desk.store.put('peercmd', 'lost-1', { id: 'lost-1', target: a.desk.peers.self.id, node: b.desk.peers.self.id, action: 'chat-say', runId: '', agentId: dara.id, input: { text: 'hey' }, at: new Date().toISOString(), done: false });
+  carry(b, a, ['peercmd']);
+  await waitFor(() => a.desk.store.get('peercmd', 'lost-1')?.done);
+  assert.ok(!a.desk.store.get('peercmd', 'lost-1').error, 'delivered, not refused');
+  await waitFor(() => a.turns.some(turn => /hey/.test(turn.prompt)));
+  assert.equal(a.desk.store.get('specialist', dara.id).runId, runId, 'pointed back at its real chat');
+});

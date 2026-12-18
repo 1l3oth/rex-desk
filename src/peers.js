@@ -231,6 +231,15 @@ export class Peers {
       if (after !== before) writeFileSync(file, after);
     }
   }
+  // The agent's personal chat here, for a message whose chat id is missing or points to a chat another computer made but never had.
+  chatOf(agentId) {
+    const agent = agentId && this.owns(agentId) ? this.store.get('specialist', agentId) : null; if (!agent) return null;
+    const current = agent.runId && this.store.get('run', agent.runId); if (current) return current;
+    const latest = this.store.list('run').filter(run => run.specialistId === agent.id && run.role === 'specialist' && !run.roomAgent && !run.roomOf && !run.teamOf && !run.taskIds?.length)
+      .sort((left, right) => String(right.updatedAt || right.createdAt || '').localeCompare(String(left.updatedAt || left.createdAt || '')))[0];
+    if (latest) this.store.put('specialist', agent.id, { ...agent, runId: latest.id, updatedAt: now() });
+    return latest || null;
+  }
   owns(agentId, message = {}) {
     if (agentId === 'main') return (message.node || this.self.id) === this.self.id;
     const agent = this.store.get('specialist', agentId);
@@ -276,7 +285,7 @@ export class Peers {
       else if (command.action === 'answer') result = this.desk.answer(command.input?.interactionId, command.input?.answer || {});
       else if (command.action === 'chat-say') {
         if (Date.now() - Date.parse(command.at || 0) > STALE_CHAT_MS) throw new Error('it waited more than a day while this computer was off, so it was not passed to the agent. Send it again if it still matters.');
-        const run = this.store.get('run', command.runId), text = await this.unpackFiles(command.input);
+        const run = this.store.get('run', command.runId) || this.chatOf(command.agentId), text = await this.unpackFiles(command.input);
         if (!run) throw new Error('That chat is no longer on this computer.');
         if (/^\/clone(\s|$)/i.test(String(text).trim())) {
           let said; try { said = (await this.desk.shadow.command(run.id, String(text).trim())).said; } catch (failure) { said = failure.message; }
