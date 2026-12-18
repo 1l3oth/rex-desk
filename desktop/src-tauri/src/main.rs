@@ -426,6 +426,8 @@ fn open_link(app: &tauri::AppHandle, from: &str, url: tauri::Url, features: taur
                 if let Some(window) = value("key").and_then(|key| chat_window(&key)).and_then(|(label, _)| app.get_webview_window(&label)) { let _ = window.close(); }
             }
             "/detached" => tell_detached(app, None),
+            // A chat window sends Needs you, settings or another chat to the main window, which comes to the front.
+            "/main" => show_window(app),
             _ => {}
         }
         if let Some(window) = app.get_webview_window(from) {

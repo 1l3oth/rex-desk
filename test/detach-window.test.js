@@ -69,6 +69,7 @@ test('the desktop window: phone to tablet size, built only from the chat key, ow
   assert.match(rust, /"\/close" => \{ if from == "main" \{ let _ = window\.hide\(\); \} else \{ let _ = window\.close\(\); \} \}/, 'closing a chat window gives the chat back; the main window still hides to the tray');
   assert.match(rust, /if let WindowEvent::Destroyed = event \{\s*tell_detached\(&handle, Some\(&own\)\);/);
   assert.match(rust, /open_link\(&handle, &own, url, features\)/, 'each chat window\'s buttons act on that window only');
+  assert.match(rust, /"\/main" => show_window\(app\),/, 'a chat window can bring the main window forward when it sends Needs you or a page there');
 });
 
 // L819: Learn in a window of its own, beside the main one, with its last size and place when they are still on a screen.

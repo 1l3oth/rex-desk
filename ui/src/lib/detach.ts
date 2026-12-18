@@ -62,6 +62,29 @@ export function bringBack(key: string) {
   popups.get(key)?.close();
 }
 
+// A chat in its own window has no list to go back with, so anything that would leave the chat (Needs you, another chat,
+// settings, a task) opens in the main window instead, which comes to the front.
+export const homePath = detachedHere ? decodeURIComponent(String(location.hash || '').replace(/^#/, '').split('?')[0]) || '/chat' : '';
+export const leavesChat = (path: string) => detachedHere && path !== homePath && !(homePath === '/chat' && path === '/chat/');
+const goChannel = () => (typeof BroadcastChannel === 'function' ? new BroadcastChannel('rex-desk-go') : null);
+export function openInMain(path: string) {
+  const opener = window.opener as Window | null;
+  try { if (opener && !opener.closed) { opener.location.hash = `#${path}`; opener.focus(); return; } } catch { /* another origin: use the channel */ }
+  const channel = goChannel(); channel?.postMessage({ go: path }); channel?.close();
+  if (shell()) ask('main');
+}
+if (typeof document !== 'undefined' && detachedHere) document.addEventListener('click', event => {
+  const link = (event.target as Element | null)?.closest?.('a[href^="#/"]'); if (!link) return;
+  const path = decodeURIComponent((link.getAttribute('href') || '').slice(1).split('?')[0]);
+  if (!leavesChat(path)) return;
+  event.preventDefault(); event.stopPropagation(); openInMain(path);
+}, true);
+if (typeof window !== 'undefined' && !detachedHere && shell()) {
+  const listen = goChannel();
+  if (listen) listen.onmessage = event => { const path = event.data?.go; if (typeof path === 'string' && path.startsWith('/')) location.hash = `#${path}`; };
+  (listen as unknown as { unref?: () => void } | null)?.unref?.();
+}
+
 if (typeof window !== 'undefined' && !detachedHere) {
   (window as unknown as { __rexDetached?: (list: string[]) => void }).__rexDetached = list => put(list);
   if (shell()) ask('detached');

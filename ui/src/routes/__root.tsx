@@ -25,7 +25,7 @@ import { SyncNote, UpdateCard } from '../components/update';
 import { NoticesHost, toggleNotices } from '../components/notices';
 import { TopPin } from '../components/chat/head';
 import { SolidSlider } from '../components/solid-slider';
-import { bringBack, chatKey, chatName, detach, detachedHere, mainRunOf, seeThroughWorks, solidKey, useDetached } from '../lib/detach';
+import { bringBack, chatKey, chatName, detach, detachedHere, homePath, leavesChat, mainRunOf, openInMain, seeThroughWorks, solidKey, useDetached } from '../lib/detach';
 import { dragOnMove } from '../lib/drag';
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
@@ -84,6 +84,8 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } document.querySelector('.chat-shell')?.classList.remove('show-rail'); }, [path]);
   const away = !detachedHere && chat && detached.has(chat);
+  // Anything that still navigates this chat window away (a key, the palette, code) goes to the main window, and this one stays on its chat.
+  useEffect(() => { if (!leavesChat(path)) return; openInMain(path); location.replace(`#${homePath}`); }, [path]);
   return (
     <>
       {detachedHere ? <DetachedFrame chat={chat} /> : <><WinBar /><RailEdge /></>}
