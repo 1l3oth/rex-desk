@@ -2070,6 +2070,8 @@
  "Every day": "매일",
  "Weekdays": "평일",
  "Every {0}": "매주 {0}",
+ "Set by {0}": "{0} 님이 설정",
+ "another agent": "다른 에이전트",
  "Next {0}": "다음 {0}",
  "Paused": "일시 중지됨",
  "Delete": "삭제",

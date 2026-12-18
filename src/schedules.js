@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { inHours } from './specialists.js';
-import { makeRule, nextAt, PRESETS, presetOf } from '../public/schedule-rule.js';
+import { makeRule, nextAt, nextTimes, PRESETS, presetOf } from '../public/schedule-rule.js';
 
 export const REPEATS = PRESETS;
 // Loop guard for what an agent sets for itself: a few active follow-ups each, none sooner than this.
-export const AGENT_TIMERS_MAX = 10, AGENT_TIMER_MIN_MINUTES = 5;
+export const AGENT_TIMERS_MAX = 10, AGENT_TIMER_MIN_MINUTES = 5, AGENT_REPEAT_MIN_MINUTES = 15;
 const pad = value => String(value).padStart(2, '0');
 export function inMinutes(minutes, from = new Date()) {
   const at = new Date(from.getTime() + Math.ceil(Number(minutes)) * 60000);
@@ -14,23 +14,38 @@ export function inMinutes(minutes, from = new Date()) {
 export const ruleOf = (item, from = new Date()) => item.rule || makeRule({ ...item, repeat: item.repeat || 'once' }, { from: from.getTime() });
 export function nextRun(item, from = new Date()) { return nextAt(ruleOf(item, from), from.getTime(), Number(item.sent) || 0); }
 
+// The desk_schedule fields as one repeat rule: a preset (once, daily, weekdays, weekly on days) or a custom rule, with start, end and inMinutes.
+export function scheduleInput(input = {}, from = new Date()) {
+  if (input.inMinutes) return { ...inMinutes(input.inMinutes, from), repeat: 'once', workHours: input.workHours };
+  const end = input.end?.type === 'date' || input.end?.type === 'count' ? input.end : undefined;
+  if (input.repeat !== 'custom') return { repeat: input.repeat || 'once', time: input.time, date: input.date || '', day: input.day ?? null, ...(input.days?.length ? { days: input.days } : {}), start: input.start, end, workHours: input.workHours };
+  const month = input.monthWeekday ? { by: 'weekday', ...input.monthWeekday } : { by: 'day', day: input.monthDay };
+  return { repeat: 'custom', rule: { freq: input.freq, every: input.every ?? 1, times: input.times?.length ? input.times : [input.time], window: input.between, days: input.days, month, date: input.date, start: input.start, end }, workHours: input.workHours };
+}
+
 export class Schedules {
   constructor(store, desk) { this.store = store; this.desk = desk; }
   list(agentId = '') { return this.store.list('schedmsg').filter(item => !agentId || item.agentId === agentId).sort((left, right) => String(left.nextAt).localeCompare(String(right.nextAt))); }
   create(agentId, input = {}, from = new Date()) {
-    if (agentId === 'main') this.desk.specialists.ensureMain(); this.desk.specialists.get(agentId);
+    if (agentId === 'main') this.desk.specialists.ensureMain(); const target = this.desk.specialists.get(agentId);
     const { text, by = '' } = input, body = String(text || '').trim().slice(0, 4000);
     if (!body) throw new Error('Write the message to send.');
-    const rule = this.rule(input, from);
-    const item = { id: randomUUID(), agentId, text: body, ...this.shape(rule, input), sent: 0, on: true, createdAt: from.toISOString(), ...(by === 'agent' ? { by } : {}) };
+    const rule = this.rule(input, from), setBy = by === 'agent' && input.setBy?.id && input.setBy.id !== agentId ? { id: String(input.setBy.id), name: String(input.setBy.name || '').slice(0, 80) } : null;
+    const item = { id: randomUUID(), agentId, text: body, ...this.shape(rule, input), sent: 0, on: true, createdAt: from.toISOString(), ...(by === 'agent' ? { by } : {}), ...(setBy ? { setBy } : {}) };
     const next = nextAt(rule, from.getTime(), 0);
     if (!next || next <= from) throw new Error('That time has already passed.');
-    if (by === 'agent') {
-      if (next.getTime() - from.getTime() < AGENT_TIMER_MIN_MINUTES * 60000 - 60000) throw new Error(`A follow-up must be at least ${AGENT_TIMER_MIN_MINUTES} minutes away. For something still running, use desk_wait instead.`);
-      if (this.list(agentId).filter(entry => entry.by === 'agent' && entry.on).length >= AGENT_TIMERS_MAX) throw new Error(`You already have ${AGENT_TIMERS_MAX} follow-ups set. Remove one you no longer need (desk_schedule action list, then remove) first.`);
-    }
+    if (by === 'agent') this.guard(agentId, rule, next, from, setBy);
     const saved = { ...item, nextAt: next.toISOString() };
-    this.store.put('schedmsg', saved.id, saved); return saved;
+    this.store.put('schedmsg', saved.id, saved);
+    if (setBy && target?.runId && this.store.get('run', target.runId)) this.store.event(target.runId, 'message', { message: `${setBy.name || 'Another agent'} set a scheduled message for ${target.name}: "${body.slice(0, 200)}". It is under Scheduled messages on ${target.name}'s page.` }, true);
+    return saved;
+  }
+  // Loop guard for what agents set (for themselves or each other): capped per target, nothing sooner than 5 minutes, repeats at least 15 minutes apart.
+  guard(agentId, rule, next, from, setBy, skip = '') {
+    if (next.getTime() - from.getTime() < AGENT_TIMER_MIN_MINUTES * 60000 - 60000) throw new Error(`A follow-up must be at least ${AGENT_TIMER_MIN_MINUTES} minutes away. For something still running, use desk_wait instead.`);
+    const times = rule.freq === 'once' ? [] : nextTimes(rule, from.getTime(), 12).map(at => at.getTime());
+    if (times.some((at, index) => index && at - times[index - 1] < AGENT_REPEAT_MIN_MINUTES * 60000)) throw new Error(`Repeats set by an agent must be at least ${AGENT_REPEAT_MIN_MINUTES} minutes apart.`);
+    if (this.list(agentId).filter(entry => entry.by === 'agent' && entry.on && entry.id !== skip).length >= AGENT_TIMERS_MAX) throw new Error(`${setBy ? 'This agent already has' : 'You already have'} ${AGENT_TIMERS_MAX} scheduled messages set by agents. Remove one no longer needed (desk_schedule action list, then remove) first.`);
   }
   rule(input, from) {
     const custom = input.rule && typeof input.rule === 'object' ? { ...input.rule, repeat: input.repeat || 'custom' } : input;
@@ -49,9 +64,30 @@ export class Schedules {
     if (!body) throw new Error('Write the message to send.');
     const rule = this.rule(input, from), sent = rule.freq === 'once' ? 0 : Number(item.sent) || 0, next = nextAt(rule, from.getTime(), sent);
     if (!next) throw new Error('With these settings it would never be sent. Change the end or the date.');
+    if (input.by === 'agent') this.guard(item.agentId, rule, next, from, item.setBy, item.id);
     const { error, tries, ...rest } = item;
     const updated = { ...rest, text: body, ...this.shape(rule, input), sent, on: true, nextAt: next.toISOString(), updatedAt: from.toISOString() };
     this.store.put('schedmsg', id, updated); return updated;
+  }
+  // desk_schedule: an agent sets, lists, edits, pauses and removes schedules for itself, or for another agent it may manage.
+  async forAgent(caller, target, input = {}, from = new Date()) {
+    const own = caller.id === target.id;
+    if (!own && !(caller.id === 'main' || caller.manager || (caller.projectSlug && caller.projectSlug === target.projectSlug))) throw new Error(`Only Rex Agent, a manager agent or an agent of the same project can set schedules for ${target.name}. Ask one of them, or desk_team_task ${target.name} to set it itself.`);
+    const remote = target.id !== 'main' && this.desk.peers?.isRemote?.(target);
+    if (remote && !this.desk.peers.direct(target.node)) throw new Error(`${target.name} works on ${this.desk.peers.deviceName(target.node)}, which cannot be reached now. Try again when it is on.`);
+    const call = (method, route, data) => this.desk.peers.forward(target.node, method, route, data);
+    const items = async () => remote ? await call('GET', `/api/specialists/${target.id}/schedules`) : this.list(target.id);
+    const shown = item => ({ id: item.id, text: item.text, repeat: item.repeat, rule: item.rule, on: item.on, nextAt: item.nextAt, ...(item.setBy ? { setBy: item.setBy.name } : {}), ...(item.error ? { error: item.error } : {}) });
+    if (input.action === 'list') return (await items()).map(shown);
+    const setBy = own ? null : { id: caller.id, name: caller.id === 'main' ? 'Rex Agent' : caller.name };
+    const plan = input.action === 'create' || input.action === 'edit' ? { text: input.text, ...scheduleInput(input, from), by: 'agent', ...(setBy ? { setBy } : {}) } : null;
+    if (input.action === 'create') return shown(remote ? await call('POST', `/api/specialists/${target.id}/schedules`, plan) : this.create(target.id, plan, from));
+    const item = (await items()).find(entry => entry.id === String(input.id || ''));
+    if (!item) throw new Error(`${own ? 'You have' : `${target.name} has`} no schedule with that id. Call desk_schedule with action list${own ? '' : ` and agent ${target.name}`}.`);
+    if (input.action === 'remove') return remote ? await call('DELETE', `/api/schedules/${item.id}`) : this.remove(item.id);
+    if (input.action === 'pause' || input.action === 'resume') return shown(remote ? await call('PUT', `/api/schedules/${item.id}`, { on: input.action === 'resume' }) : this.toggle(item.id, input.action === 'resume'));
+    if (input.action === 'edit') return shown(remote ? await call('PUT', `/api/schedules/${item.id}`, plan) : this.update(item.id, plan, from));
+    throw new Error('Pick an action: create, list, edit, pause, resume or remove.');
   }
   remove(id) { const item = this.store.get('schedmsg', id); if (!item) throw new Error('That scheduled message is gone.'); this.desk.forgetDelivery(item.pending?.delivery); this.store.delete('schedmsg', id); return { removed: true }; }
   toggle(id, on) {
@@ -76,7 +112,7 @@ export class Schedules {
       if (!fresh?.on || fresh.pending || !fresh.nextAt || Date.parse(fresh.nextAt) > at.getTime()) continue;
       item = fresh;
       (this.sending ||= new Set()).add(item.id);
-      const prompt = `${item.by === 'agent' ? 'Scheduled message you set for yourself' : 'Scheduled message from the person'} (set for ${item.time}${item.repeat === 'custom' ? ', repeating' : ''}):
+      const prompt = `${item.setBy ? `Scheduled message ${item.setBy.name || 'another agent'} set for you` : item.by === 'agent' ? 'Scheduled message you set for yourself' : 'Scheduled message from the person'} (set for ${item.time}${item.repeat === 'custom' ? ', repeating' : ''}):
 ${item.text}`, delivery = `${item.id}@${new Date().toISOString()}`;
       try {
         this.desk.expectDelivery(delivery, { agentId: item.agentId, text: prompt });

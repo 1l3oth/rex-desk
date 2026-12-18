@@ -151,7 +151,7 @@ test('desk_schedule: the manager sets a weekday 09:00 schedule for itself, and i
     assert.equal(listed.data.length, 1);
     assert.equal((await callTool(desk, { role: 'specialist', runId: 'other-chat' }, 'desk_schedule', { action: 'list' })).data.length, 0, 'each agent sees only its own');
     const refused = await callTool(desk, { role: 'specialist', runId: 'other-chat' }, 'desk_schedule', { action: 'remove', id: made.data.id });
-    assert.equal(refused.error, true); assert.match(refused.body, /No schedule of yours/);
+    assert.equal(refused.error, true); assert.match(refused.body, /You have no schedule with that id/);
     assert.equal((await callTool(desk, scope, 'desk_schedule', { action: 'create', repeat: 'daily', time: '9am', text: 'x' })).error, true, 'a bad time is refused');
 
     const sent = []; desk.specialistTurn = async (agentId, input) => { sent.push({ agentId, ...input }); for (const item of store.list('delivery').filter(entry => entry.state === 'waiting')) desk.setDelivery(item.id, { state: 'taken' }); return { id: 'turn-1' }; };
