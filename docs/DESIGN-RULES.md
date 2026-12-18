@@ -40,6 +40,7 @@ State your strongest visual decision before building: type, layout, density, or 
 - The chat and the side panel are flat panes too: they sit flush beside the sidebar with no gap, glow or margin between them, split by 1px hairlines, one surface color per pane. The chat's name is a plain header title, not a floating pill.
 - Two badge types only: an accent count for unread and a red count for needs-you, both at the row's right edge. Never an amber or gray count badge.
 - One place for each kind of button: navigation goes in the sidebar as labeled rows, chat actions in the chat header, input actions in the composer, and global alerts behind one bell. Nothing is icon-only except send, mic, +, close, back, "..." and the window controls. Targets are at least 32px on desktop and 44px on a phone.
+- Button size and spacing: an icon button has a hit area of at least 32x32 with a 20px icon on desktop and 44x44 on a phone, measured on screen at the default text size. Buttons in a group sit 8px apart. A row is spread evenly or packed together, never one button stranded after dead space; only send at the composer's right end and close at a panel's right end may stand apart, with the input or the tabs filling the space before them. `test/button-size.test.js` measures it.
 
 ### Content
 - Use real copy and realistic data lengths. No lorem ipsum.
