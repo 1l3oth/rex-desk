@@ -16,6 +16,7 @@ const connectorName = (type: string) => TRACKER_NAMES[type] || type;
 import { loopFindsNothing } from '../../../../public/agent-loop.js';
 import { answerQuestion, duplicateAgent, followAgent, moveAgent, openAgentChat, refresh, removeAgent, toast } from './actions';
 import { NotesSection } from './notes';
+import { ScheduleForm, ruleOfItem, ruleText } from './schedule-form';
 import { useAgentUi, useProfilePop } from './store';
 
 const providerName = (name: string) => name === 'gemini' ? t('Gemini (Antigravity)') : aiName(name);
@@ -30,7 +31,6 @@ function onShift(hours: any, date = new Date()) {
   return at >= start ? days.includes(date.getDay()) : at < end && days.includes((date.getDay() + 6) % 7);
 }
 const dayName = (day: number) => new Date(2024, 0, 7 + day).toLocaleDateString(locale(), { weekday: 'short' });
-const repeatLabel = (item: any) => ({ once: t('Once'), daily: t('Every day'), weekdays: t('Weekdays'), weekly: t`Every ${new Date(2024, 0, 7 + Number(item.day || 0)).toLocaleDateString(locale(), { weekday: 'long' })}` } as Record<string, string>)[item.repeat] || '';
 
 const Row = ({ label, sub = '', extra = '', children }: { label: React.ReactNode; sub?: React.ReactNode; extra?: string; children?: React.ReactNode }) => (
   <div className={`agp-r${extra}`}><div className="agp-rl"><span>{label}</span>{sub ? <small>{sub}</small> : null}</div><div className="agp-rc">{children}</div></div>
@@ -45,6 +45,7 @@ const Toggle = ({ on, label, change, disabled = false }: { on: boolean; label: s
 );
 const X = <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>;
 const BIN = <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>;
+const PEN = <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg>;
 const CHECK = <svg className="wh-check" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
 const run = async (job: () => Promise<unknown>) => { try { await job(); } catch (error) { toast((error as Error).message, true); } };
@@ -93,22 +94,18 @@ function AlwaysOn({ agent }: { agent: any }) {
 }
 
 function Schedules({ agent, snap }: { agent: any; snap: any }) {
-  const items = (snap.schedules || []).filter((item: any) => item.agentId === agent.id);
+  const items = (snap.schedules || []).filter((item: any) => item.agentId === agent.id), [editing, setEditing] = useState('');
   const when = (item: any) => item.on && item.nextAt ? t`Next ${new Date(item.nextAt).toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : item.lastAt ? t('Sent') : t('Paused');
-  const add = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); const form = event.currentTarget, data = Object.fromEntries(new FormData(form));
-    void run(async () => { await api(`/specialists/${agent.id}/schedules`, { method: 'POST', data }); form.reset(); toast(t('Scheduled.')); await refresh(); });
-  };
   return (
     <Group title={t('Scheduled messages')} note={t`Rex Desk sends these to ${agent.name} at the time you set, as if you typed them.`}>
-      {items.map((item: any) => (
-        <Row key={item.id} extra={item.on ? ' agp-sched' : ' agp-sched off'} label={<span className="agp-wrap">{item.text}</span>} sub={`${item.time} · ${repeatLabel(item)} · ${when(item)}${item.error ? ` · ${item.error}` : ''}`}>
+      {items.map((item: any) => editing === item.id ? <Block key={item.id}><ScheduleForm agent={agent} item={item} done={() => setEditing('')} /></Block> : (
+        <Row key={item.id} extra={item.on ? ' agp-sched' : ' agp-sched off'} label={<span className="agp-wrap">{item.text}</span>} sub={`${ruleText(ruleOfItem(item))} · ${when(item)}${item.error ? ` · ${item.error}` : ''}`}>
           {item.repeat === 'once' && !item.on ? null : <Toggle on={item.on} label={t('On')} change={on => run(async () => { await api(`/schedules/${item.id}`, { method: 'PUT', data: { on } }); await refresh(); })} />}
+          <button type="button" className="icon-btn agp-x" title={t('Edit')} aria-label={t('Edit')} onClick={() => setEditing(item.id)}>{PEN}</button>
           <button type="button" className="icon-btn agp-x" title={t('Delete')} aria-label={t('Delete')} onClick={() => void run(async () => { await api(`/schedules/${item.id}`, { method: 'DELETE' }); toast(t('Deleted.')); await refresh(); })}>{BIN}</button>
         </Row>
       ))}
-      <Block><form className="agp-form" onSubmit={add}><textarea className="agp-text" name="text" rows={2} maxLength={4000} required aria-label={t('Message')} placeholder={t('For example: check new tasks and tell me what needs me.')} />
-        <div className="agp-formrow"><input type="time" name="time" defaultValue="09:00" required aria-label={t('Time')} /><select name="repeat" aria-label={t('How often')} defaultValue="weekdays"><option value="once">{t('Once')}</option><option value="daily">{t('Every day')}</option><option value="weekdays">{t('Weekdays')}</option><option value="weekly">{t('Every week')}</option></select><span className="agp-grow" /><button className="btn small primary">{t('Add')}</button></div></form></Block>
+      {editing ? null : <Block><ScheduleForm agent={agent} /></Block>}
     </Group>
   );
 }

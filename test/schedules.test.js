@@ -128,7 +128,7 @@ test('a past one-time message cannot be turned back on, and a due message waits 
   const soon = new Date(Date.now() + 2 * 86400000), past = new Date(Date.now() - 2 * 86400000);
   const once = desk.schedules.create(agent.id, { text: 'Ping', time: '09:00', repeat: 'once', date: day(soon) });
   desk.schedules.toggle(once.id, false);
-  store.put('schedmsg', once.id, { ...store.get('schedmsg', once.id), date: day(past) });
+  store.put('schedmsg', once.id, { ...store.get('schedmsg', once.id), rule: { ...store.get('schedmsg', once.id).rule, date: day(past) } });
   assert.throws(() => desk.schedules.toggle(once.id, true), /already passed/);
   assert.equal(store.get('schedmsg', once.id).on, false);
   const daily = desk.schedules.create(agent.id, { text: 'Check Orbit', time: '09:00', repeat: 'daily' }, at(0, '08:00'));

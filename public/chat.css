@@ -2264,12 +2264,12 @@ html[data-theme=light] .page.agp{--g-bg:color-mix(in srgb,var(--panel) 80%,#fff)
 .agp-seg button[disabled]{cursor:default}.agp-seg button[disabled]:not(.on){opacity:.5}
 .agp-days span{padding:0 7px;min-width:34px}
 .agp-time{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
-.agp input[type=time],.agp-formrow select{height:26px;padding:0 8px;border:1px solid var(--g-line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:12.5px}
-.agp input[type=time]:focus,.agp-formrow select:focus{outline:0;border-color:var(--accent)}
-html[data-theme=dark] :is(.agp .pick2-btn,.agp-text,.agp input[type=time],.agp-formrow select){background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.agp input[type=time],.agp-form input[type=date],.agp-form input[type=number],.agp-formrow select{height:26px;padding:0 8px;border:1px solid var(--g-line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:12.5px}
+.agp input[type=time]:focus,.agp-form input[type=date]:focus,.agp-form input[type=number]:focus,.agp-formrow select:focus{outline:0;border-color:var(--accent)}
+html[data-theme=dark] :is(.agp .pick2-btn,.agp-text,.agp input[type=time],.agp-form input[type=date],.agp-form input[type=number],.agp-formrow select){background:color-mix(in srgb,var(--ink) 7%,transparent)}
 .agp .agp-rc .pick2,.agp .agp-rc [class*="pick"]>button{font-size:12.5px}
 .agp-form{display:flex;flex-direction:column;gap:8px;margin:0}
-.agp-formrow{display:flex;align-items:center;gap:6px}.agp-grow{flex:1}
+.agp-formrow{display:flex;align-items:center;gap:6px}.agp-grow{flex:1}.agp-form .agp-formrow{flex-wrap:wrap}.agp-form input[type=number]{width:64px}.agp-sbox{display:flex;flex-direction:column;gap:8px;padding:8px 10px;border-radius:8px;background:var(--g-seg)}.agp-sline{align-items:flex-start}.agp-slabel{flex:0 0 64px;padding-top:4px;color:var(--muted);font-size:12px}.agp-sfield{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;color:var(--muted);font-size:12px}.agp-stime{display:inline-flex;align-items:center;gap:2px}.agp-smore{display:block}.agp-smore>summary{cursor:pointer;color:var(--muted);font-size:12px;width:max-content}.agp-smore[open]>summary{margin-bottom:8px}.agp-smore>.agp-sline+.agp-sline,.agp-smore>.agp-scheck{margin-top:8px}.agp-scheck{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;cursor:pointer;width:max-content;max-width:100%}.agp-spreview{color:var(--muted);font-size:12px;line-height:1.4;min-width:0}.agp-spreview.bad{color:var(--danger)}
 
 /* Where it works: the mode, then the computers as plain rows; the one the agent is on is checked. */
 .agp-r{transition:background .15s}
@@ -2300,6 +2300,8 @@ html[data-theme=dark] :is(.agp .pick2-btn,.agp-text,.agp input[type=time],.agp-f
   .agp-r:has(.agp-seg){flex-wrap:wrap}.agp-r:has(.agp-seg) .agp-rc{max-width:100%;flex-basis:100%;justify-content:flex-start}
   .agp-seg{display:flex;width:100%}.agp-seg label,.agp-seg button{flex:1}.agp-seg span,.agp-seg button{width:100%;height:28px;padding:0 4px}
   .agp-days span{min-width:0}
+  .agp-sline{flex-direction:column;align-items:stretch;gap:4px}.agp-slabel{flex:none;padding-top:0}
+  .agp-form input[type=time],.agp-form input[type=date],.agp-form input[type=number],.agp-formrow select{height:auto;min-height:32px;padding:4px 8px;font-size:16px}
 }
 @media (prefers-reduced-motion:reduce){.agp *{transition:none!important}}
 

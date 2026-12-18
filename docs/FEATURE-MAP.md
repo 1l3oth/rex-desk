@@ -249,7 +249,7 @@ From a screenshot to the feature and its code, without searching.
 
 ### Agent page (`agent-page`)
 - **Words on screen:** "Where and how it works", "Soul and memory", "Soul", "Memory", "Export", "Moves to the computer you write from.", "Once a day", "Weekdays", "New agent", "What is it for?".
-- **UI:** `ui/src/features/agents/page.tsx` (page and `ProfilePop`), `ui/src/features/agents/notes.tsx` (soul and memory), `ui/src/features/agents/actions.tsx` (new, duplicate, export), `ui/src/features/agents/pop-host.tsx`, `ui/src/features/agents/store.ts`.
+- **UI:** `ui/src/features/agents/page.tsx` (page and `ProfilePop`), `ui/src/features/agents/notes.tsx` (soul and memory), `ui/src/features/agents/actions.tsx` (new, duplicate, export), `ui/src/features/agents/schedule-form.tsx` (scheduled message repeat form and preview), `ui/src/features/agents/pop-host.tsx`, `ui/src/features/agents/store.ts`.
 - **Server:** `src/specialists.js`, `src/agent-notes.js`, `src/schedules.js`; store `specialist`.
 - **Tests:** `test/agent-profile-popup.test.js`, `test/agent-notes.test.js`, `test/specialists.test.js`, `test/remove-agent.test.js`, `test/schedules.test.js`.
 - **Shots:** ![desktop](feature-map/agent-page-desktop.png) ![phone](feature-map/agent-page-phone.png)

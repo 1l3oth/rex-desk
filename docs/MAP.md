@@ -276,6 +276,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/classic/panes.ts`: the list and side panel shown or hidden; on a phone the side panel is a sheet that starts closed (Side panel in the chat head's More menu opens it); a hidden list comes back from a thin edge on the left (`RailEdge` in `ui/src/routes/__root.tsx`) or a swipe in from the left on a phone
 - `public/agent-loop.js`: loop with no task source
 - `public/ai-names.js`: AI names
+- `public/schedule-rule.js`: repeat rule for scheduled messages, shared by the server and the form preview
 - `public/ai-logos.js`: AI logos
 - `ui/src/features/pages/knowledge.tsx` and `ui/src/lib/graph.ts`: Knowledge page and its graph
 - `public/graph-worker.js`: its physics
