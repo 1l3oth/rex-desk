@@ -22,7 +22,7 @@ export function startGraph(host: HTMLElement, canvas: HTMLCanvasElement, hooks: 
   const state = { host, nodes: [] as GraphNode[], links: new Uint32Array(0), positions: new Float32Array(0), shown: new Float32Array(0), near: [] as number[][], view: { x: 0, y: 0, k: 0.9 }, target: { x: 0, y: 0, k: 0.9 }, hover: -1, picked: -1, drag: null as Drag | null, match: null as Set<number> | null, born: performance.now(), alive: true,
     tree: null as Tree | null, appear: null as Float32Array | null, times: new Float64Array(0), until: 0, order: [] as number[], touched: false, pinch: null as { d: number; k: number; wx: number; wy: number } | null, lifted: false };
   const mode = style(), tree = mode === 'tree';
-  const worker: Pick<Worker, 'postMessage' | 'terminate'> & { onmessage?: Worker['onmessage'] } = tree ? { postMessage() {}, terminate() {} } : new Worker('../../../public/graph-worker.js');
+  const worker: Pick<Worker, 'postMessage' | 'terminate'> & { onmessage?: Worker['onmessage'] } = tree ? { postMessage() {}, terminate() {} } : new Worker('/graph-worker.js');
   worker.onmessage = ({ data }: MessageEvent<Float32Array<ArrayBuffer>>) => { state.positions = data; if (state.shown.length !== data.length) state.shown = Float32Array.from(data); };
   const hueOf = (node: GraphNode) => node.kind === 'branch' || node.kind === 'fact' ? BRANCH_HUE[node.group || ''] ?? 200 : KINDS[node.kind]?.[0] ?? 210;
   const sizeOf = (node: GraphNode) => (KINDS[node.kind]?.[1] ?? 4) + (node.kind === 'note' ? Math.min(5, Math.sqrt(node.degree || 0) * 0.55) : Math.min(5, Math.sqrt(node.degree || 0) * 0.5));
