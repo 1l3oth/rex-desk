@@ -3363,5 +3363,14 @@
  "Getting better": "កំពុងប្រសើរឡើង",
  "No score yet": "មិនទាន់មានពិន្ទុ",
  "Score {0}": "ពិន្ទុ {0}",
- "{0} skill drafts wait for you": "ព្រាងជំនាញ {0} កំពុងរង់ចាំអ្នក"
+ "{0} skill drafts wait for you": "ព្រាងជំនាញ {0} កំពុងរង់ចាំអ្នក",
+ "Always on": "បើកជានិច្ច",
+ "What arrives while {0} is busy or away waits here and reaches it next, in the order it came.": "អ្វីដែលមកដល់ ពេល {0} រវល់ ឬមិននៅ រង់ចាំនៅទីនេះ ហើយទៅដល់វាបន្ទាប់ តាមលំដាប់ដែលវាមក។",
+ "Could not load this.": "មិនអាចផ្ទុកវាបានទេ។",
+ "Nothing waiting": "គ្មានអ្វីរង់ចាំទេ",
+ "Everything that came in has reached {0}.": "អ្វីៗដែលបានមកដល់ បានទៅដល់ {0} ហើយ។",
+ "Reaches it next": "ទៅដល់វាបន្ទាប់",
+ "Until {0}": "រហូតដល់ {0}",
+ "Waiting for your answer in Needs you": "កំពុងរង់ចាំចម្លើយរបស់អ្នក ក្នុង ត្រូវការអ្នក",
+ "Watching {0}": "កំពុងតាមដាន {0}"
 }

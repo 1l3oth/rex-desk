@@ -74,6 +74,21 @@ function WhereRows({ agent, snap }: { agent: any; snap: any }) {
   </>;
 }
 
+// What reaches the agent next, what it watches and what waits for the person: refreshed while open, so it reads as live.
+function AlwaysOn({ agent }: { agent: any }) {
+  const view = useQuery({ queryKey: ['always-on', agent.id], queryFn: () => api<any>(`/specialists/${agent.id}/always-on`), refetchInterval: 15_000 });
+  const data = view.data, inbox: any[] = data?.inbox || [], waits: any[] = data?.waits || [], approvals: any[] = data?.approvals || [];
+  const until = (at: string) => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  return (
+    <Group title={t('Always on')} note={t`What arrives while ${agent.name} is busy or away waits here and reaches it next, in the order it came.`}>
+      {view.isError ? <Row label={t('Could not load this.')} /> : !data ? <Row label={t('Loading…')} /> : !inbox.length && !waits.length && !approvals.length ? <Row label={t('Nothing waiting')} sub={t`Everything that came in has reached ${agent.name}.`} /> : null}
+      {inbox.map((item, index) => <Row key={`in-${item.runId}-${index}`} label={<span className="agp-wrap">{item.text}</span>} sub={t('Reaches it next')} />)}
+      {waits.map(item => <Row key={`wait-${item.runId}-${item.on}`} label={t`Watching ${item.on}`} sub={item.note ? `${item.note} · ${t`Until ${until(item.until)}`}` : t`Until ${until(item.until)}`} />)}
+      {approvals.map(item => <Row key={item.id} label={<span className="agp-wrap">{item.title}</span>} sub={t('Waiting for your answer in Needs you')} />)}
+    </Group>
+  );
+}
+
 function Schedules({ agent, snap }: { agent: any; snap: any }) {
   const items = (snap.schedules || []).filter((item: any) => item.agentId === agent.id);
   const when = (item: any) => item.on && item.nextAt ? t`Next ${new Date(item.nextAt).toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : item.lastAt ? t('Sent') : t('Paused');
@@ -203,6 +218,7 @@ function Work({ agent, snap, loop, options, chosen }: { agent: any; snap: any; l
         <Row label={t('Days')}><div className="agp-seg agp-days" role="group" aria-label={t('Work days')}>{[1, 2, 3, 4, 5, 6, 0].map(day => <label key={day}><input type="checkbox" checked={hours.days.includes(day)} onChange={event => void saveHours({ days: event.target.checked ? [...hours.days, day] : hours.days.filter((item: number) => item !== day) })} /><span>{dayName(day)}</span></label>)}</div></Row>
       </> : null}
     </Group>
+    <AlwaysOn agent={agent} />
     <Schedules agent={agent} snap={snap} />
   </>;
 }
