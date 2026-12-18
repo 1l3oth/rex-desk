@@ -38,7 +38,7 @@ test('a shared page opens full screen and readable in the dark theme, and the ke
     assert.equal((await page.locator('.pv-bar b').textContent()).trim(), 'Weekly report', 'the bar shows the page title');
     const frameBox = await page.locator('.pv-frame').boundingBox();
     assert.ok(frameBox.height > 600, `the page itself has the room (${frameBox.height}px high)`);
-    const frame = page.frames().find(item => item.url().endsWith('.html'));
+    const frame = await (await page.locator('.pv-frame').elementHandle()).contentFrame();
     await frame.waitForSelector('p');
     const ink = rgbOf(await frame.evaluate(() => getComputedStyle(document.body).color));
     const own = rgbOf(await frame.evaluate(() => getComputedStyle(document.body).backgroundColor));

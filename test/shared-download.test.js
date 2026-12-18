@@ -18,8 +18,17 @@ const saved = response => /attachment/.test(response.headers.get('content-dispos
 
 test('a shared page in a chat reply has a Download link next to it that asks the server for the file itself', () => {
   const html = markdown(`[Quarter deck](/artifacts/${RUN}/deck.html)`);
-  assert.match(html, /<button type="button" class="md-page" data-page-open="\/artifacts\/[^"]+\/deck\.html">/);
+  assert.match(html, /<button type="button" class="md-page" data-page-open="\/artifacts\/[^"]+\/deck\.html" title="Open full screen">/);
   assert.match(html, new RegExp(`<a class="md-page-dl" href="/artifacts/${RUN}/deck\\.html\\?download=1" download title="Download" aria-label="Download"></a>`));
+});
+
+test('a shared page shows inline in the same sandbox as the full view, and its title cannot break out of the frame', () => {
+  const html = markdown(`[Deck" onload="alert(1)](/artifacts/${RUN}/deck.html)`);
+  const frames = html.match(/<iframe [^>]*>/g) || [];
+  assert.equal(frames.length, 1);
+  assert.match(frames[0], /^<iframe class="md-page-frame" sandbox="allow-scripts" loading="lazy" src="\/artifacts\/[^"]+\/deck\.html" title="Preview of Deck&quot; onload=&quot;alert\(1\)">$/);
+  assert.doesNotMatch(html, /allow-same-origin/);
+  assert.equal(markdown('[Notes](/artifacts/x/notes.txt)').includes('<iframe'), false, 'only pages get a preview');
 });
 
 test('Download saves the real page, with a Korean name, here and on another computer through the relay, small or streamed', { timeout: 60000 }, async () => {

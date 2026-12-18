@@ -1,4 +1,4 @@
-import DOMPurify from 'dompurify';
+import { clean } from '../../lib/rich';
 import { esc } from '../../../../public/html.js';
 import { markdown as classicMarkdown } from '../../lib/markdown';
 import { createElement } from 'react';
@@ -35,7 +35,7 @@ export function roomMarkdown(text: string, options: { mentions: string[]; tasks:
   const key = `${options.mentions.join(' ')}
 ${text}`;
   const hit = cache.get(key); if (hit !== undefined) return hit;
-  const html = DOMPurify.sanitize(classicMarkdown(String(text || ''), options as any), { ADD_ATTR: ['target'], FORBID_TAGS: ['style', 'form', 'input'] });
+  const html = clean(classicMarkdown(String(text || ''), options as any));
   if (cache.size > 600) cache.delete(cache.keys().next().value as string);
   cache.set(key, html);
   return html;
