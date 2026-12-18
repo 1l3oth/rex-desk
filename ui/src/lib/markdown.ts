@@ -39,8 +39,8 @@ function inline(text: string, mentions: string[] = [], tasks: Tasks = {}) {
   let html = esc(text).replace(/`([^`\n]+)`/g, (_, code) => { codes.push(code); return `${CODE}${codes.length - 1}${CODE}`; });
   html = html.replace(/!\[([^\]\n]*)\]\((\/(?:artifacts|api\/uploads)\/[^\s)"'<>]+)\)/g, (_, alt, src) => /\.(webm|mp4|mov)$/i.test(src.split('?')[0])
     ? `<video class="md-media" src="${src}" controls preload="metadata" aria-label="${alt}"></video>` : `<a class="md-media-link" href="${src}" ${LINK}><img class="md-media" src="${src}" alt="${alt}" loading="lazy"></a>`);
-  // A shared page opens full screen; the arrow beside it saves the page itself, so it can be kept or sent on.
-  html = html.replace(/\[([^\]\n]+)\]\((\/artifacts\/[^\s)"'<>]+\.html?)\)/gi, (_, label, src) => `<button type="button" class="md-page" data-page-open="${src}"><span class="md-page-icon" aria-hidden="true"></span>${label}</button><a class="md-page-dl" href="${src}?download=1" download title="${esc(t('Download'))}" aria-label="${esc(t('Download'))}"></a>`);
+  // A shared page reads inline in the full view's sandbox (scripts, no Rex Desk access); spans only, since it sits inside a <p>.
+  html = html.replace(/\[([^\]\n]+)\]\((\/artifacts\/[^\s)"'<>]+\.html?)\)/gi, (_, label, src) => `<span class="md-pagecard"><iframe class="md-page-frame" sandbox="allow-scripts" loading="lazy" src="${src}" title="${t`Preview of ${label.replace(/^Open\s+/i, '')}`}"></iframe><span class="md-page-bar"><button type="button" class="md-page" data-page-open="${src}" title="${esc(t('Open full screen'))}"><span class="md-page-icon" aria-hidden="true"></span>${label}</button><a class="md-page-dl" href="${src}?download=1" download title="${esc(t('Download'))}" aria-label="${esc(t('Download'))}"></a></span></span>`);
   html = html.replace(/\[([^\]\n]+)\]\((\/(?:artifacts|api\/uploads)\/[^\s)"'<>]+)\)/g, `<a href="$2" ${LINK}>$1</a>`);
   html = html.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|mailto:[^\s)]+)\)/g, (_, label, url) => linkHtml(url, label));
   html = html.replace(/(^|[\s(])(https?:\/\/[^\s<)]*[^\s<).,;:!?])/g, (_, before, url) => `${before}${linkHtml(url)}`);
