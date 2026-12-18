@@ -782,3 +782,10 @@ html.has-win-bar .rail-head .rail-hide{display:none}
 @media (max-width:760px){.m-round{width:44px;height:44px}}
 .chat-head .pane-toggle{width:var(--hit);height:var(--hit)}
 @media (max-width:760px){.rail-states .state-chip{position:relative}.rail-states .state-chip::before{position:absolute;inset:-7px 0;content:''}}
+/* The phone chat header is a plain bar like the desktop one, not a floating pill. */
+@media (max-width:760px){
+  html:not(.detached) .stage-main.float>.float-top{background:linear-gradient(var(--panel),var(--panel)) var(--canvas);border-bottom:1px solid var(--line)}
+  html:not(.detached) .stage-main.float.head-away>.float-top{transform:none;opacity:1}
+  html:not(.detached) .chat-head :is(.ch-left,.ch-actions){border:0;box-shadow:none}
+  html:not(.detached) .chat-head :is(.ch-left,.ch-actions)::before{content:none}
+}
