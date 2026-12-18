@@ -3466,5 +3466,6 @@
  "Which one is right?": "어느 쪽이 맞나요?",
  "Drop: agents stop using this": "버리기: 에이전트가 더 이상 쓰지 않아요",
  "Keep: right, stop asking": "유지: 맞아요, 더 묻지 않기",
- "Use this one: {0}": "이걸로: {0}"
+ "Use this one: {0}": "이걸로: {0}",
+ "Neither, rewrite it": "둘 다 아님, 다시 쓰기"
 }

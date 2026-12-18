@@ -79,7 +79,8 @@ export function MemoryCheck({ item, onDone }: { item: Interaction; onDone: () =>
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); undo(); return; }
     if (event.ctrlKey || event.metaKey || event.altKey || (event.target as HTMLElement).closest('button')) return;
     const press = event.key.toLowerCase();
-    if (picks && (press === 'y' || press === 'n')) { event.preventDefault(); void decide({ kind: 'pick', text: picks[press === 'y' ? 0 : 1] }); }
+    if (picks && (press === '1' || press === '2')) { event.preventDefault(); void decide({ kind: 'pick', text: picks[Number(press) - 1] }); }
+    else if (picks && press === '3') { event.preventDefault(); rewrite(); }
     else if (press === 'arrowright' || press === 'y') { event.preventDefault(); if (!picks) void decide({ kind: 'keep' }); }
     else if (press === 'arrowleft' || press === 'n') { event.preventDefault(); if (!picks) void decide({ kind: 'drop' }); }
     else if (press === 'e') { event.preventDefault(); rewrite(); }
@@ -125,14 +126,15 @@ export function MemoryCheck({ item, onDone }: { item: Interaction; onDone: () =>
               {picks ? (
                 <div className="mc-picks" role="group" aria-label={t('Which one is right?')}>
                   <div className="mc-ask">{t('Which one is right?')}</div>
-                  {picks.map((text, index) => <button key={index} type="button" className="mc-pick" onClick={() => void decide({ kind: 'pick', text })} aria-label={t`Use this one: ${text}`}><kbd className="mc-key">{index ? 'N' : 'Y'}</kbd><span>{text}</span></button>)}
+                  {picks.map((text, index) => <button key={index} type="button" className="mc-pick" onClick={() => void decide({ kind: 'pick', text })} aria-label={t`Use this one: ${text}`}><kbd className="mc-key">{index + 1}</kbd><span>{text}</span></button>)}
+                  <button type="button" className="mc-pick other" onClick={rewrite}><kbd className="mc-key">3</kbd><span>{t('Neither, rewrite it')}</span></button>
                 </div>
               ) : <blockquote className="mc-text" onClick={() => setOpen(value => !value)} title={open ? '' : t('Show all')}>{top.text}</blockquote>}
-              <div className="mc-acts">
-                {picks ? null : <button type="button" className="mc-btn drop" onClick={() => void decide({ kind: 'drop' })} data-tip={t('Drop: agents stop using this')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg><span>{t('Drop')}</span><kbd className="mc-key">N</kbd></button>}
+              {picks ? null : <div className="mc-acts">
+                <button type="button" className="mc-btn drop" onClick={() => void decide({ kind: 'drop' })} data-tip={t('Drop: agents stop using this')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg><span>{t('Drop')}</span><kbd className="mc-key">N</kbd></button>
                 <button type="button" className="mc-btn fix" onClick={rewrite} data-tip={t('Say it your way')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16l1-4 8-8 3 3-8 8zM11 6l3 3" /></svg><span>{t('Rewrite')}</span><kbd className="mc-key">E</kbd></button>
-                {picks ? null : <button type="button" className="mc-btn keep" onClick={() => void decide({ kind: 'keep' })} data-tip={t('Keep: right, stop asking')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8" /></svg><span>{t('Keep')}</span><kbd className="mc-key">Y</kbd></button>}
-              </div>
+                <button type="button" className="mc-btn keep" onClick={() => void decide({ kind: 'keep' })} data-tip={t('Keep: right, stop asking')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8" /></svg><span>{t('Keep')}</span><kbd className="mc-key">Y</kbd></button>
+              </div>}
             </div>
             <div className="mc-face back" aria-hidden={!editing}>
               <div className="mc-kind">{t('What should it say?')}</div>
