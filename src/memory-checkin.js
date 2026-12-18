@@ -38,7 +38,8 @@ export class MemoryCheckIn {
     picked.forEach((item, index) => {
       const field = `q${index + 1}`;
       properties[field] = { type: 'string', title: `${item.question}\n"${clip(item.text, 280)}"`, maxLength: 4000, options: [{ label: 'Yes', description: 'It is right; stop asking.' }, { label: 'No', description: 'It is wrong; agents learn the opposite.' }] };
-      items.push({ field, key: item.key, noteId: item.noteId, kind: item.kind, ...(item.check ? { check: item.check } : {}) });
+      const note = this.linked.get(item.noteId);
+      items.push({ field, key: item.key, noteId: item.noteId, kind: item.kind, question: item.question, text: clip(item.text, 600), name: note?.name || '', who: note ? this.who(note) : '', ...(item.check ? { check: item.check } : {}) });
     });
     const asked = this.desk.beginAsk(runId, { kind: 'question', method: 'desk', title: `Is this right? ${picked.length} thing${picked.length === 1 ? '' : 's'} your agents are unsure about`, message: 'One card a day for all agents. Pick Yes or No, or type what it should say instead. Anything left is asked again another day.', request: { requestedSchema: { type: 'object', properties, required: [] } }, memoryCheck: { items } }, { parked: true });
     this.store.put('meta', 'memory-checkin', { id: 'memory-checkin', day: today, at: at.toISOString(), interaction: asked.id, count: picked.length });

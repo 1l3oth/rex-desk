@@ -168,6 +168,7 @@ function Detail({ snap, entry, back }: { snap: Snapshot; entry: Entry; back: () 
   }
   const item = entry.item!, shape = answerShape(item);
   if (item.state && item.state !== 'pending') return <div className="ny-detail">{head}{question}<p className="ny-outcome">{askOutcome(item)}</p></div>;
+  if ((item as { memoryCheck?: { items?: unknown[] } }).memoryCheck?.items?.length) return <div className="ny-detail">{head}<div className="ny-dcard"><DecisionCard key={item.id} item={item as never} runTitle={runTitle(snap, item.runId)} onDone={() => void refresh()} /></div></div>;
   if (shape === 'review') return <Review key={item.id} snap={snap} entry={entry} head={head} question={question} />;
   if (shape === 'approval') return <Approval item={item} head={head} question={question} />;
   if (shape === 'text') return <TextAsk key={item.id} item={item} head={head} question={question} />;
