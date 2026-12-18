@@ -54,6 +54,8 @@ export class Schedules {
     this.store.put('schedmsg', saved.id, saved);
     return saved;
   }
+  // A schedule sent over from another computer: the agent here is told once in its own chat, as on the setter's computer.
+  createHere(agentId, input = {}) { const made = this.create(agentId, input); if (made.by === 'agent') this.proof(this.desk.specialists.get(agentId), made, made.setBy); return made; }
   // Rex Desk's own line in the chat the schedule was set from (a group chat or a personal one), so a schedule an agent claims is visibly saved;
   // an agent set by another one is told once in its own chat.
   proof(target, item, setBy, fromRun = '') {

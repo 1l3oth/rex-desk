@@ -1415,7 +1415,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         const [, specialistId, part] = specialistMatch;
         let remoteAgent = store.get('specialist', specialistId);
         if (request.method === 'GET' && part === 'schedules') return json(response, 200, desk.schedules.list(specialistId));
-        if (request.method === 'POST' && part === 'schedules') return json(response, 200, desk.schedules.create(specialistId, await body(request)));
+        if (request.method === 'POST' && part === 'schedules') return json(response, 200, desk.schedules.createHere(specialistId, await body(request)));
         if (request.method === 'GET' && part === 'always-on') return json(response, 200, desk.alwaysOn(specialistId));
         if (request.method === 'POST' && part === 'take-run') return json(response, 200, desk.specialists.moveToChat(String((await body(request)).runId || ''), specialistId));
         if (request.method === 'POST' && part === 'chat-pick') { const input = await body(request); return json(response, 200, desk.chatSplits.pick(specialistId, String(input.node || ''))); }

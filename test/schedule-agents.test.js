@@ -70,6 +70,10 @@ test('an agent on another computer: routed to its home when that computer is on,
   assert.equal(calls[0].route, `/api/specialists/${worker.id}/schedules`); assert.equal(calls[0].method, 'POST');
   assert.deepEqual(calls[0].data.setBy, { id: boss.id, name: 'Boss' }); assert.equal(calls[0].data.by, 'agent');
   assert.equal(desk.schedules.list(worker.id).length, 0, 'nothing kept on the wrong computer');
+  store.put('specialist', worker.id, { ...worker, node: '' });
+  desk.schedules.createHere(worker.id, calls[0].data);
+  assert.equal(notes(store, worker).length, 1, 'the computer the agent works on tells it once in its own chat');
+  assert.match(notes(store, worker)[0].message, /^Scheduled by Boss: every day at 10:00/);
 });
 
 test('loop guard: at most 10 active set by agents per agent, repeats at least 15 minutes apart, nothing sooner than 5 minutes; the person is not capped', async () => {
