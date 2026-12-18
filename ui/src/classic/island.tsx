@@ -21,7 +21,7 @@ const track = entry => <Track view={trackView(entry.playbook, { stepId: entry.st
 function stepLine(name, entry) {
   const view = trackView(entry.playbook, { stepId: entry.stepId, round: entry.round }), at = view.steps.findIndex(step => step.phase === 'current');
   if (!view.known || at < 0) return <span className="isl-step"><span className="isl-step-l">{`${name}: ${view.working || t('Working')}`}</span></span>;
-  return <span className="isl-step"><span className="isl-step-l">{t`${name}: step ${at + 1} of ${view.steps.length}`}</span><span className="isl-step-bar" aria-hidden="true"><i style={{ '--step': `${Math.round((at + 1) / view.steps.length * 100)}%` }} /></span></span>;
+  return <span className="isl-step" data-step={view.steps[at].name}><span className="isl-step-l">{t`${name}: step ${at + 1} of ${view.steps.length}`}</span><span className="isl-step-bar" aria-hidden="true"><i style={{ '--step': `${Math.round((at + 1) / view.steps.length * 100)}%` }} /></span></span>;
 }
 
 const plain = text => String(text || '').replace(/mcp__[a-z0-9_]+?__/gi, '').replace(/\s+/g, ' ').trim();
