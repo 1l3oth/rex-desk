@@ -93,13 +93,15 @@ function AlwaysOn({ agent }: { agent: any }) {
   );
 }
 
+const HELD: Record<string, () => string> = { hours: () => t('Waiting for work hours'), limit: () => t('Waiting for the usage limit to reset'), busy: () => t('Waiting until the agent is free') };
+
 function Schedules({ agent, snap }: { agent: any; snap: any }) {
   const items = (snap.schedules || []).filter((item: any) => item.agentId === agent.id), [editing, setEditing] = useState('');
   const when = (item: any) => item.on && item.nextAt ? t`Next ${new Date(item.nextAt).toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : item.lastAt ? t('Sent') : t('Paused');
   return (
     <Group title={t('Scheduled messages')} note={t`Rex Desk sends these to ${agent.name} at the time you set, as if you typed them.`}>
       {items.map((item: any) => editing === item.id ? <Block key={item.id}><ScheduleForm agent={agent} item={item} done={() => setEditing('')} /></Block> : (
-        <Row key={item.id} extra={item.on ? ' agp-sched' : ' agp-sched off'} label={<span className="agp-wrap">{item.text}</span>} sub={`${ruleText(ruleOfItem(item))} · ${when(item)}${item.setBy ? ` · ${t`Set by ${item.setBy.name || t('another agent')}`}` : ''}${item.error ? ` · ${item.error}` : ''}`}>
+        <Row key={item.id} extra={item.on ? ' agp-sched' : ' agp-sched off'} label={<span className="agp-wrap">{item.text}</span>} sub={`${ruleText(ruleOfItem(item))} · ${when(item)}${item.setBy ? ` · ${t`Set by ${item.setBy.name || t('another agent')}`}` : ''}${item.on && item.held ? ` · ${HELD[item.held]?.() || ''}` : ''}${item.missed ? ` · ${t`Rex Desk was closed at ${new Date(item.missed).toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' })}; sent when it opened`}` : ''}${item.error ? ` · ${item.error}` : ''}`}>
           {item.repeat === 'once' && !item.on ? null : <Toggle on={item.on} label={t('On')} change={on => run(async () => { await api(`/schedules/${item.id}`, { method: 'PUT', data: { on } }); await refresh(); })} />}
           <button type="button" className="icon-btn agp-x" title={t('Edit')} aria-label={t('Edit')} onClick={() => setEditing(item.id)}>{PEN}</button>
           <button type="button" className="icon-btn agp-x" title={t('Delete')} aria-label={t('Delete')} onClick={() => void run(async () => { await api(`/schedules/${item.id}`, { method: 'DELETE' }); toast(t('Deleted.')); await refresh(); })}>{BIN}</button>

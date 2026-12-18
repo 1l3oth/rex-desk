@@ -3,6 +3,7 @@ import { inHours } from './specialists.js';
 import { makeRule, nextAt, nextTimes, PRESETS, presetOf } from '../public/schedule-rule.js';
 
 export const REPEATS = PRESETS;
+const LATE_MS = 5 * 60000;
 // Loop guard for what an agent sets for itself: a few active follow-ups each, none sooner than this.
 export const AGENT_TIMERS_MAX = 10, AGENT_TIMER_MIN_MINUTES = 5, AGENT_REPEAT_MIN_MINUTES = 15;
 const pad = value => String(value).padStart(2, '0');
@@ -13,6 +14,18 @@ export function inMinutes(minutes, from = new Date()) {
 // Saved items from before the repeat rule keep their time + once/daily/weekdays/weekly and read as the same rule.
 export const ruleOf = (item, from = new Date()) => item.rule || makeRule({ ...item, repeat: item.repeat || 'once' }, { from: from.getTime() });
 export function nextRun(item, from = new Date()) { return nextAt(ruleOf(item, from), from.getTime(), Number(item.sent) || 0); }
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], NTH = { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth', '-1': 'last' };
+export function describe(rule) {
+  const at = (rule.times || []).join(', '), days = (rule.days || []).join() === '1,2,3,4,5' ? 'weekdays' : (rule.days || []).map(day => DAYS[day]).join(', ');
+  const every = unit => rule.every === 1 ? `every ${unit}` : `every ${rule.every} ${unit}s`;
+  const head = rule.freq === 'once' ? `once on ${rule.date} at ${at}`
+    : rule.freq === 'minutes' || rule.freq === 'hours' ? `${every(rule.freq.slice(0, -1))} ${rule.window.start}-${rule.window.end}${days ? ` on ${days}` : ''}`
+    : rule.freq === 'days' ? `${every('day')} at ${at}`
+    : rule.freq === 'weeks' ? `${rule.every === 1 ? 'every' : `every ${rule.every} weeks on`} ${days} at ${at}`
+    : `${every('month')} on ${rule.month.by === 'day' ? (rule.month.day === -1 ? 'the last day' : `day ${rule.month.day}`) : `the ${NTH[rule.month.nth]} ${DAYS[rule.month.weekday]}`} at ${at}`;
+  return [head, rule.start ? `from ${rule.start}` : '', rule.end?.type === 'date' ? `until ${rule.end.date}` : rule.end?.type === 'count' ? `${rule.end.count} times` : ''].filter(Boolean).join(', ');
+}
 
 // The desk_schedule fields as one repeat rule: a preset (once, daily, weekdays, weekly on days) or a custom rule, with start, end and inMinutes.
 export function scheduleInput(input = {}, from = new Date()) {
@@ -37,8 +50,14 @@ export class Schedules {
     if (by === 'agent') this.guard(agentId, rule, next, from, setBy);
     const saved = { ...item, nextAt: next.toISOString() };
     this.store.put('schedmsg', saved.id, saved);
-    if (setBy && target?.runId && this.store.get('run', target.runId)) this.store.event(target.runId, 'message', { message: `${setBy.name || 'Another agent'} set a scheduled message for ${target.name}: "${body.slice(0, 200)}". It is under Scheduled messages on ${target.name}'s page.` }, true);
+    if (by === 'agent') this.proof(target, saved, setBy);
     return saved;
+  }
+  // Rex Desk's own line in the agent's chat, so a schedule an agent claims is visibly saved (or visibly missing).
+  proof(target, item, setBy) {
+    const run = target?.runId && this.store.get('run', target.runId); if (!run) return;
+    const next = new Date(item.nextAt).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: item.rule.tz });
+    this.store.event(run.id, 'schedule-set', { message: `Scheduled${setBy ? ` by ${setBy.name || 'another agent'}` : ''}: ${describe(item.rule)}, next ${next}. "${item.text.slice(0, 120)}"`, schedule: item.id }, true);
   }
   // Loop guard for what agents set (for themselves or each other): capped per target, nothing sooner than 5 minutes, repeats at least 15 minutes apart.
   guard(agentId, rule, next, from, setBy, skip = '') {
@@ -65,7 +84,7 @@ export class Schedules {
     const rule = this.rule(input, from), sent = rule.freq === 'once' ? 0 : Number(item.sent) || 0, next = nextAt(rule, from.getTime(), sent);
     if (!next) throw new Error('With these settings it would never be sent. Change the end or the date.');
     if (input.by === 'agent') this.guard(item.agentId, rule, next, from, item.setBy, item.id);
-    const { error, tries, ...rest } = item;
+    const { error, tries, held, missed, ...rest } = item;
     const updated = { ...rest, text: body, ...this.shape(rule, input), sent, on: true, nextAt: next.toISOString(), updatedAt: from.toISOString() };
     this.store.put('schedmsg', id, updated); return updated;
   }
@@ -106,8 +125,9 @@ export class Schedules {
       const agent = item.agentId === 'main' ? this.desk.specialists.ensureMain() : this.store.get('specialist', item.agentId);
       if (!agent) { this.store.delete('schedmsg', item.id); continue; }
       const hours = agent.loop?.hours;
-      if (item.workHours !== false && hours?.on && !inHours(hours, at)) continue;
-      if (['busy', 'replying'].includes(this.desk.specialists.status(agent)?.state)) continue;
+      const held = item.workHours !== false && hours?.on && !inHours(hours, at) ? 'hours' : this.desk.idleCheck?.limited?.(agent, at) ? 'limit' : ['busy', 'replying'].includes(this.desk.specialists.status(agent)?.state) ? 'busy' : '';
+      if (held) { this.hold(item.id, held); continue; }
+      const late = !item.held && at.getTime() - Date.parse(item.nextAt) > LATE_MS ? item.nextAt : '';
       const fresh = this.store.get('schedmsg', item.id);
       if (!fresh?.on || fresh.pending || !fresh.nextAt || Date.parse(fresh.nextAt) > at.getTime()) continue;
       item = fresh;
@@ -117,12 +137,15 @@ ${item.text}`, delivery = `${item.id}@${new Date().toISOString()}`;
       try {
         this.desk.expectDelivery(delivery, { agentId: item.agentId, text: prompt });
         const run = await this.desk.specialistTurn(item.agentId, { prompt });
+        if (run?.id && this.store.get('run', run.id)) this.store.event(run.id, 'schedule-fired', { message: `Scheduled message started this turn: "${item.text.slice(0, 120)}"`, schedule: item.id }, true);
         const current = this.store.get('schedmsg', item.id); if (!current) { this.desk.forgetDelivery(delivery); continue; }
-        this.store.put('schedmsg', item.id, { ...current, pending: { runId: String(run?.id || ''), delivery, due: at.toISOString() } });
+        this.store.put('schedmsg', item.id, { ...current, pending: { runId: String(run?.id || ''), delivery, due: at.toISOString(), ...(late ? { late } : {}) } });
         this.settle(this.store.get('schedmsg', item.id));
       } catch (error) { this.desk.forgetDelivery(delivery); this.failed(item.id, error); } finally { this.sending.delete(item.id); }
     }
   }
+  // Why a due message has not gone out yet, shown on its row: off work hours, a usage limit, or the agent busy.
+  hold(id, why) { const current = this.store.get('schedmsg', id); if (current && current.held !== why) this.store.put('schedmsg', id, { ...current, held: why }); }
   settle(item) {
     const { runId, due, delivery } = item.pending || {}, state = this.desk.deliveryState(delivery, runId);
     if (state === 'waiting' || state === 'turn') return;
@@ -135,8 +158,8 @@ ${item.text}`, delivery = `${item.id}@${new Date().toISOString()}`;
     const current = this.store.get('schedmsg', id); if (!current) return;
     const sent = (Number(current.sent) || 0) + 1, from = Math.max(at.getTime(), this.clock?.getTime() ?? Date.now());
     const next = current.repeat === 'once' && !current.rule ? null : nextAt(ruleOf(current, at), from, sent);
-    const { error, tries, pending, ...rest } = current;
-    this.store.put('schedmsg', id, { ...rest, sent, lastAt: at.toISOString(), on: Boolean(current.on) && Boolean(next), nextAt: next ? next.toISOString() : current.nextAt });
+    const { error, tries, pending, held, missed, ...rest } = current;
+    this.store.put('schedmsg', id, { ...rest, ...(pending?.late ? { missed: pending.late } : {}), sent, lastAt: at.toISOString(), on: Boolean(current.on) && Boolean(next), nextAt: next ? next.toISOString() : current.nextAt });
   }
   failed(id, error) {
     const current = this.store.get('schedmsg', id); if (!current) return;

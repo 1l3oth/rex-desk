@@ -28,7 +28,12 @@ const spellings = folder => {
   return names;
 };
 
+// The AI's own session timers die with the turn, so a schedule made with them never runs; desk_schedule is kept by Rex Desk.
+export const SESSION_TIMER = /^(?:CronCreate|ScheduleWakeup|RemoteTrigger|schedule)$/i;
+export const TIMER_HINT = 'Rex Desk blocked this: timers of your AI session end with this turn, so it would never run. Use the rex_desk tool desk_schedule instead (once, in N minutes, daily, weekdays, days of the week, every N minutes or hours, monthly); Rex Desk keeps it and starts your turn at that time. Tell the person only what desk_schedule returned.';
+
 export function guardTool(name, input = {}, places = {}) {
+  if (SESSION_TIMER.test(String(name || ''))) return TIMER_HINT;
   const data = places.data ? normal(places.data) : '', install = places.install ? normal(places.install) : '';
   if (SHELL_TOOLS.has(name)) {
     const command = String(input.command || '').toLowerCase().replace(/\\\\/g, '\\');

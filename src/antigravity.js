@@ -4,6 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { LineRpcClient } from './line-rpc.js';
+import { SESSION_TIMER, TIMER_HINT } from './app-guard.js';
 
 // Windows: agy's background updater runs "agy --version" with no console, which opens a terminal window; skip it.
 if (process.platform === 'win32') process.env.AGY_CLI_DISABLE_AUTO_UPDATE ||= 'true';
@@ -107,6 +108,7 @@ export class AntigravityRunner {
     if (method !== 'session/request_permission') throw new Error(`Unsupported Antigravity request: ${method}`);
     const allow = params.options?.find(option => /^allow/.test(option.kind)) || params.options?.[0], deny = params.options?.find(option => /^reject/.test(option.kind));
     const input = params.toolCall?.rawInput || params.toolCall?.args || {};
+    if (SESSION_TIMER.test(String(params.toolCall?.name || ''))) { this.event('agent-tool', { tool: 'Blocked by Rex Desk', failed: true, text: TIMER_HINT }); return { outcome: deny ? { outcome: 'selected', optionId: deny.optionId } : { outcome: 'cancelled' } }; }
     const rexTool = input.ServerName === 'rex_desk' && /^desk_/.test(String(input.ToolName || ''));
     // agy reads a tool's description file before its first call, and reads a long tool answer back from its own step folder;
     // for Rex Desk's own tools and this session's own steps that read is as safe as the call was.

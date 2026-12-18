@@ -11,7 +11,7 @@ import { subscriptionEnv } from './runners.js';
 export const WAIT_DEFAULT_MINUTES = 60;
 export const WAIT_MAX_MINUTES = 360;
 export const WAIT_CHECK_MS = 30000;
-export const WAIT_RULE = 'When you end a turn on something still running (a GitHub Actions run or build, a background command, a test run), name it with desk_wait first: Rex Desk wakes you with the result when it ends. Start a long test run or build with desk_job (in Full access): it outlives your turn and wakes you when it ends.';
+export const WAIT_RULE = 'When you end a turn on something still running (a GitHub Actions run or build, a background command, a test run), name it with desk_wait first: Rex Desk wakes you with the result when it ends. Start a long test run or build with desk_job (in Full access): it outlives your turn and wakes you when it ends. To be told something later or on a repeat (a reminder, a daily check, every Friday 18:00), use desk_schedule: it is the only schedule that outlives your turn. Your AI\'s own timers (CronCreate, ScheduleWakeup, /loop) end with the turn and Rex Desk blocks them. Never say you scheduled something unless desk_schedule returned it.';
 const KINDS = new Set(['ci', 'process', 'file']);
 // Heavy jobs (builds, test runs) take turns on this computer (L488): at most this many desk_job jobs run at once, across every
 // Rex Desk and agent here. A slot is a file naming the job's process; it frees itself when that process ends.

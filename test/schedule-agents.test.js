@@ -23,7 +23,7 @@ function setup() {
   return { store, desk, worker, mate, outsider, boss: store.get('specialist', boss.id), main: desk.specialists.ensureMain(), sent };
 }
 const from = new Date(2026, 11, 14, 8, 0);
-const notes = (store, agent) => store.events(agent.runId).filter(event => event.kind === 'message' && /scheduled message/.test(event.message || ''));
+const notes = (store, agent) => store.events(agent.runId).filter(event => event.kind === 'schedule-set' && /^Scheduled by /.test(event.message || ''));
 
 test('an agent schedules itself every Friday 18:00, then edits, pauses, resumes and removes it', async () => {
   const { desk, worker } = setup();
@@ -45,7 +45,7 @@ test('schedules for another agent: a manager, Rex Agent and a project mate may; 
   assert.equal(byBoss.setBy, 'Boss');
   assert.deepEqual(store.get('schedmsg', byBoss.id).setBy, { id: boss.id, name: 'Boss' });
   assert.equal(notes(store, worker).length, 1, 'the target is told once');
-  assert.match(notes(store, worker)[0].message, /Boss set a scheduled message for Shop Dev/);
+  assert.match(notes(store, worker)[0].message, /^Scheduled by Boss: every 2 hours 09:00-17:00 on weekdays, 10 times, next /);
   assert.equal((await desk.schedules.forAgent(main, worker, { action: 'create', text: 'Ping me', repeat: 'daily', time: '10:00' }, from)).setBy, 'Rex Agent');
   assert.equal((await desk.schedules.forAgent(mate, worker, { action: 'create', text: 'Review my branch', inMinutes: 30 }, from)).setBy, 'Shop QA');
   await assert.rejects(desk.schedules.forAgent(outsider, worker, { action: 'create', text: 'Spam', repeat: 'daily', time: '10:00' }, from), /Only Rex Agent, a manager agent or an agent of the same project/);

@@ -92,7 +92,7 @@ test('an agent sets a follow-up in minutes, it fires as a turn when due, and the
       await call('desk_run', { use: 'desk_schedule', input: { action: 'create', text: 'Check whether the deploy finished', inMinutes: 30 } });
       assert.match(said(await call('desk_run', { use: 'desk_schedule', input: { action: 'create', text: 'too soon', time: new Date(Date.now() + 60000).toTimeString().slice(0, 5) } })), /at least 5 minutes/);
       for (let index = 1; index < AGENT_TIMERS_MAX; index++) await call('desk_run', { use: 'desk_schedule', input: { action: 'create', text: `follow-up ${index}`, inMinutes: 60 + index } });
-      assert.match(said(await call('desk_run', { use: 'desk_schedule', input: { action: 'create', text: 'one too many', inMinutes: 90 } })), /already have 10 follow-ups/);
+      assert.match(said(await call('desk_run', { use: 'desk_schedule', input: { action: 'create', text: 'one too many', inMinutes: 90 } })), /already have 10 scheduled messages/);
     }
     return `turn ${count}`;
   }, 'always-on-timer');

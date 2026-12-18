@@ -45,8 +45,11 @@ export const DEFERRED_TOOLS = new Set([
   'desk_tell_run', 'desk_close_run', 'desk_stop_run', 'desk_move_to_chat', 'desk_remove_agent',
   'desk_meeting_join', 'desk_meeting_leave',
   'desk_clone', 'desk_clone_handover', 'desk_clones', 'desk_clone_kill', 'desk_clone_say', 'desk_tracker_follow', 'desk_babysit', 'desk_getting_better',
-  'desk_triage', 'desk_schedule',
+  'desk_triage',
 ]);
+
+// Once reached only through desk_run; agents that learned that way still can.
+const UP_FRONT_NOW = new Set(['desk_schedule']);
 
 // Tools a role can never use (main-only ones always refuse a worker or a project agent; only a worker has a branch to
 // name; only an external conversation disconnects) are not loaded up front for it: desk_run still reaches them.
@@ -69,11 +72,12 @@ export function createMcp(desk, scope) {
   const deferred = new Map();
   const keepAlive = extra => { const token = extra?._meta?.progressToken; let ticks = 0; return token === undefined ? null : setInterval(() => void extra.sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress: ++ticks, message: 'Waiting for the human in Rex Desk' } }).catch(() => {}), desk.keepAliveMs || 25000); };
   const tool = (name, description, schema, handler, readOnly = false) => {
-    if (DEFERRED_TOOLS.has(name) || ROLE_DEFERRED[scope?.role]?.has(name)) {
+    const later = DEFERRED_TOOLS.has(name) || ROLE_DEFERRED[scope?.role]?.has(name);
+    if (later || UP_FRONT_NOW.has(name)) {
       let json = { type: 'object' };
       try { json = zodToJsonSchema(z.object(schema || {}), { $refStrategy: 'none' }); } catch { /* keep the plain shape */ }
       deferred.set(name, { name, description, schema: schema || {}, handler, readOnly, json });
-      return;
+      if (later) return;
     }
     return server.registerTool(name,
       { description, inputSchema: schema, annotations: { readOnlyHint: readOnly, destructiveHint: !readOnly, openWorldHint: false } },
@@ -494,7 +498,7 @@ export function createMcp(desk, scope) {
   tool('desk_triage', 'Daily triage of an Orbit goal (default RexDesk QA/VOC, status todo): a cheap typed model reads the open tasks and new comments and gives back a short ranked list: severity, bug or feature, which report fields are missing and what to ask, likely duplicates, this week or next week, and whether a reporter answered our question. Each run sends only what changed since the last one. Use it in the rex-orbit-triage routine instead of reading every task yourself.',
     { goalId: z.string().regex(/^[0-9a-f-]{36}$/i).optional().describe('Orbit goal id. Default: RexDesk QA/VOC.'), status: z.enum(['backlog', 'todo', 'in_progress', 'in_review', 'blocked']).default('todo') },
     async input => { const result = await desk.orbitTriage.run({ goalId: input.goalId, status: input.status }); desk.store.event(scope.runId || '', 'orbit-triage', { ok: Boolean(result.ok), changed: result.changed || 0 }, true); return result; }, true);
-  tool('desk_schedule', 'Scheduled messages and follow-ups: a message Rex Desk sends an agent at set times, which starts its turn (once it is free). Yours by default; with agent, another agent\'s: Rex Agent and managers may for any agent, others for agents of their own project, and the person sees "Set by" you on its page; it is told once. Repeat: once (date, or inMinutes 5 to 10080), daily, weekdays, weekly on days (like days [5] time 18:00 for every Friday 6 PM), or custom: freq minutes|hours (every N between start and end), days|weeks (every N, times), months (monthDay 1 to 31 or -1 for the last day, or monthWeekday like {nth: 1, weekday: 1} for the first Monday; -1 is the last). Optional start date, end (date or after count times) and workHours (true: only in the agent\'s work hours). Agents may set at most 10 active per agent, at least 5 minutes away, repeats at least 15 minutes apart. Actions: create, list, edit (id + the new settings, same as create), pause, resume, remove.',
+  tool('desk_schedule', 'The only way to schedule anything (a reminder, a follow-up, a daily or weekly check): your AI\'s own timers end with your turn and are blocked. Rex Desk keeps these, sends the message at the set times and starts the agent\'s turn (once it is free), and shows a "Scheduled:" line in that agent\'s chat. Never say something is scheduled unless this tool returned it. Yours by default; with agent, another agent\'s: Rex Agent and managers may for any agent, others for agents of their own project, and the person sees "Set by" you on its page; it is told once. Repeat: once (date, or inMinutes 5 to 10080), daily, weekdays, weekly on days (like days [5] time 18:00 for every Friday 6 PM), or custom: freq minutes|hours (every N between start and end), days|weeks (every N, times), months (monthDay 1 to 31 or -1 for the last day, or monthWeekday like {nth: 1, weekday: 1} for the first Monday; -1 is the last). Optional start date, end (date or after count times) and workHours (true: only in the agent\'s work hours). Agents may set at most 10 active per agent, at least 5 minutes away, repeats at least 15 minutes apart. Actions: create, list, edit (id + the new settings, same as create), pause, resume, remove.',
     { action: z.enum(['create', 'list', 'edit', 'pause', 'resume', 'remove']).default('list'), agent: z.string().optional().describe('Another agent (name or handle) to schedule for; leave out for yourself.'),
       text: z.string().max(4000).optional().describe('create, edit: what the agent is told, like "Check new tasks and tell me what needs me".'),
       repeat: z.enum(['once', 'daily', 'weekdays', 'weekly', 'custom']).default('once'), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().describe('Local time, 24 hours, like 09:00.'),
