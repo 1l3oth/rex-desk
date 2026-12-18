@@ -79,8 +79,11 @@ function AlwaysOn({ agent }: { agent: any }) {
   const view = useQuery({ queryKey: ['always-on', agent.id], queryFn: () => api<any>(`/specialists/${agent.id}/always-on`), refetchInterval: 15_000 });
   const data = view.data, inbox: any[] = data?.inbox || [], waits: any[] = data?.waits || [], approvals: any[] = data?.approvals || [];
   const until = (at: string) => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  const idle = data?.idle, mins = idle ? Math.max(0, Math.round((Date.parse(idle.nextAt) - Date.now()) / 60000)) : 0;
+  const idleSub = !idle ? '' : !idle.on ? t('Off') : idle.offDuty ? t`Off duty until ${agent.loop?.hours?.start || '08:00'}` : [mins <= 0 ? t('Checking soon') : t`Next check in ${mins >= 60 ? `${Math.round(mins / 60)} h` : t`${mins} min`}`, idle.pick ? t`Will pick up: ${idle.pick}` : idle.waitingOnYou ? t('Waits on you in Needs you') : t('Nothing open')].join(' · ');
   return (
     <Group title={t('Always on')} note={t`What arrives while ${agent.name} is busy or away waits here and reaches it next, in the order it came.`}>
+      {idle ? <Row label={t('Pick up unfinished work')} sub={<span className="agp-wrap">{idleSub}</span>}><Toggle on={idle.on} label={t('Pick up unfinished work')} change={on => run(async () => { await put(agent, { loop: { idle: on } }); await view.refetch(); })} /></Row> : null}
       {view.isError ? <Row label={t('Could not load this.')} /> : !data ? <Row label={t('Loading…')} /> : !inbox.length && !waits.length && !approvals.length ? <Row label={t('Nothing waiting')} sub={t`Everything that came in has reached ${agent.name}.`} /> : null}
       {inbox.map((item, index) => <Row key={`in-${item.runId}-${index}`} label={<span className="agp-wrap">{item.text}</span>} sub={t('Reaches it next')} />)}
       {waits.map(item => <Row key={`wait-${item.runId}-${item.on}`} label={t`Watching ${item.on}`} sub={item.note ? `${item.note} · ${t`Until ${until(item.until)}`}` : t`Until ${until(item.until)}`} />)}

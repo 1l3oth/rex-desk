@@ -4,6 +4,7 @@ import { safeRemoveWorktree, prepareForInstall } from './link-guard.js';
 import { ShadowClones, brainOf } from './shadow-clone.js';
 import { Babysit } from './babysit.js';
 import { Improve } from './improve.js';
+import { IdleCheck } from './idle-check.js';
 import { openrouterModels } from './openrouter.js';
 import { AntigravityRunner, antigravityModels } from './antigravity.js';
 import { LocalAi, isLocalModel, parseLocalModel } from './local-ai.js';
@@ -265,6 +266,7 @@ export class Desk {
     if (!runnerFactory && ownRuntime) setTimeout(() => { if (!this.closed) void prepareRuntime(this.runtimeDirectory(), { onLowSpace: body => this.notifier.notify({ kind: 'failed', title: "Not enough space for the agents' copy of Rex Desk", body, target: { type: 'notices', id: '' } }) }).then(runtime => { if (this.closed) return; this.runtime = runtime; this.dropOldRuntime(); }, () => {}); }, RUNTIME_DELAY_MS).unref();
     this.typesafeFetcher = typesafeFetcher || fetch;
     this.localTasks = new LocalTasks(store, { stepsOf: task => this.memory?.playbook(task.projectSlug || '', task.playbook).steps || [], onStep: task => this.followTracker(task) });
+    this.idleCheck = new IdleCheck(this);
     this.sources = new Sources(store, { fetcher, onSynced: () => { void this.fillEnglishNames(); } }); this.live = new Map(); this.activity = new Map(); this.waiters = new Map(); this.tokens = new Map();
     this.query = new TrackerQuery(store, this.sources, { apiKey: () => this.openRouterKey(), env: () => this.agents.environment(this.store.config().provider), cwd: path.join(store.directory, 'coordinator'), ...(queryModel ? { model: queryModel } : {}) });
     this.presence = { focused: false, at: 0 }; this.notifier = new Notifier(store, { focused: () => this.presence.focused && Date.now() - this.presence.at < 45000, viewing: () => this.presence.view || '', enabled: () => !process.env.NODE_TEST_CONTEXT && this.store.config().notify !== false, copyWins: copy => Boolean(this.peers?.copyWins(copy)) }); this.rooms = new Rooms(this); this.memory = new Memory(memoryDirectory); if (store.cloud?.files) store.cloud.files.memoryDirectory = this.memory.directory; this.specialists = new Specialists(this); this.draining = false; this.mcpUrl = ''; this.closed = false; this.mcpSessions = new Map();
@@ -1431,12 +1433,13 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     this.wake(run.id, `${said}\nCarry on with the step that was waiting for it.`, { source: 'answer', id: interaction.id });
   }
   alwaysOn(agentId) {
-    const runs = this.store.list('run').filter(run => runAgentId(run) === agentId), ids = new Set(runs.map(run => run.id)), clip = value => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
+    const agent = this.store.get('specialist', agentId), runs = this.store.list('run').filter(run => runAgentId(run) === agentId), ids = new Set(runs.map(run => run.id)), clip = value => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
     return {
       inbox: runs.flatMap(run => [...(run.queued || []), ...(run.teamWake || [])].map(text => ({ runId: run.id, text: clip(text) }))),
       waits: this.waits.open().filter(item => ids.has(item.runId)).map(item => ({ runId: item.runId, on: this.waits.label(item), note: item.note, until: item.until })),
       approvals: this.store.list('interaction').filter(item => item.state === 'pending' && ids.has(item.runId)).map(item => ({ id: item.id, runId: item.runId, title: clip(item.title || item.message), kind: item.kind, at: item.createdAt || item.at })),
       followUps: this.schedules.list(agentId).filter(item => item.on).length,
+      ...(agent && agent.kind !== 'main' ? { idle: this.idleCheck.view(agent) } : {}),
     };
   }
   // Every wake from outside the chat (CI, answers, results, timers) goes through the run's queue: a busy or failed start keeps it for the next turn, and pending ones go in together.
@@ -1941,8 +1944,9 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       const tasks = this.specialists.ownTasks(agent), key = createHash('sha256').update(JSON.stringify(tasks.map(task => [task.id, task.status, task.statusName, task.updatedAt, task.assignee]).sort())).digest('hex').slice(0, 16);
       if (key === loop.lastKey || !tasks.length) { this.store.put('specialist', agent.id, { ...agent, loop: { ...loop, lastAt: new Date(at).toISOString(), lastKey: key } }); continue; }
       await this.runLoop(agent.id, { key, at });
-      return;
+      break;
     }
+    await this.idleCheck.tick(at);
   }
   loopNextAt(loop) {
     const quiet = Math.min(Number(loop.quiet) || 0, 2), every = loop.every * 60000 * (2 ** quiet);

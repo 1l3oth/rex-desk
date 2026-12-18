@@ -3372,5 +3372,9 @@
  "Reaches it next": "ទៅដល់វាបន្ទាប់",
  "Until {0}": "រហូតដល់ {0}",
  "Waiting for your answer in Needs you": "កំពុងរង់ចាំចម្លើយរបស់អ្នក ក្នុង ត្រូវការអ្នក",
- "Watching {0}": "កំពុងតាមដាន {0}"
+ "Watching {0}": "កំពុងតាមដាន {0}",
+ "Pick up unfinished work": "បន្តការងារដែលមិនទាន់ចប់",
+ "Will pick up: {0}": "នឹងបន្ត៖ {0}",
+ "Waits on you in Needs you": "កំពុងរង់ចាំចម្លើយរបស់អ្នកនៅក្នុង Needs you",
+ "Nothing open": "គ្មានការងារបើកចំហ"
 }

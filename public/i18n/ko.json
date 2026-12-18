@@ -3372,5 +3372,9 @@
  "Reaches it next": "다음에 전달됨",
  "Until {0}": "{0}까지",
  "Waiting for your answer in Needs you": "확인 필요에서 답을 기다려요",
- "Watching {0}": "{0} 지켜보는 중"
+ "Watching {0}": "{0} 지켜보는 중",
+ "Pick up unfinished work": "끝나지 않은 일 이어서 하기",
+ "Will pick up: {0}": "이어서 할 일: {0}",
+ "Waits on you in Needs you": "Needs you에서 답을 기다리는 중",
+ "Nothing open": "열린 일 없음"
 }

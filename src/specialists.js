@@ -14,7 +14,7 @@ export const SKILLS = path.join(path.dirname(fileURLToPath(import.meta.url)), '.
 const skillFile = name => path.join(SKILLS, name, 'SKILL.md');
 export const EXPLAIN_RENDER = `"${process.execPath}" "${path.join(SKILLS, 'rex-code-explainer', 'scripts', 'render.mjs')}"`;
 export const LOOP_EVERY = [15, 30, 60, 120, 240, 1440];
-const LOOP_DEFAULT = { on: true, every: 60, prompt: '', hours: { on: false, start: '08:00', end: '17:00', days: [1, 2, 3, 4, 5] } };
+const LOOP_DEFAULT = { on: true, idle: true, every: 60, prompt: '', hours: { on: false, start: '08:00', end: '17:00', days: [1, 2, 3, 4, 5] } };
 const clock = (value, fallback) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || '')) ? String(value) : fallback;
 export const cleanHours = (hours = {}) => ({ on: Boolean(hours.on), start: clock(hours.start, '08:00'), end: clock(hours.end, '17:00'),
   days: [...new Set((Array.isArray(hours.days) ? hours.days : [1, 2, 3, 4, 5]).map(Number).filter(day => Number.isInteger(day) && day >= 0 && day <= 6))].sort() });
@@ -26,7 +26,7 @@ export function inHours(hours, date = new Date()) {
   if (start < end) return hours.days.includes(date.getDay()) && at >= start && at < end;
   return at >= start ? hours.days.includes(date.getDay()) : at < end && hours.days.includes((date.getDay() + 6) % 7);
 }
-const cleanLoop = loop => ({ ...(loop.hours !== undefined ? { hours: cleanHours(loop.hours) } : {}), ...(loop.on !== undefined ? { on: Boolean(loop.on) } : {}), ...(loop.every !== undefined ? { every: LOOP_EVERY.includes(Number(loop.every)) ? Number(loop.every) : 60 } : {}), ...(loop.prompt !== undefined ? { prompt: String(loop.prompt || '').slice(0, 2000) } : {}) });
+const cleanLoop = loop => ({ ...(loop.hours !== undefined ? { hours: cleanHours(loop.hours) } : {}), ...(loop.on !== undefined ? { on: Boolean(loop.on) } : {}), ...(loop.idle !== undefined ? { idle: Boolean(loop.idle) } : {}), ...(loop.every !== undefined ? { every: LOOP_EVERY.includes(Number(loop.every)) ? Number(loop.every) : 60 } : {}), ...(loop.prompt !== undefined ? { prompt: String(loop.prompt || '').slice(0, 2000) } : {}) });
 export const LEAN_RULE = 'Work lean: do only what was asked, no extra features. Prove a fix with a programmatic test and run only the tests it affects; no long manual click-through (one visual check at the end, only for a UI change). Keep the task status and step up to date. Report in 2 or 3 plain lines.';
 export const HANDOFF_RULE = 'Every task you hand to another agent states: the one goal, what done looks like (the test that proves it), what is out of scope, and a report back in 2 or 3 plain lines.';
 export const REPORT_RULE = `When the person reports a problem with Rex Desk or asks for a Rex Desk feature, or you hit a Rex Desk bug yourself, file it in Orbit with desk_report_to_orbit, in the format of the rex-report-to-orbit skill (${skillFile('rex-report-to-orbit')}). If Orbit is not connected, it tells you the steps to guide the person through, one at a time.`;
