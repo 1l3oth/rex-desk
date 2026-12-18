@@ -41,7 +41,8 @@ test('an active agent filter shows and can be cleared at every list size, deskto
   assert.match(rail, /\{states\.open \|\| states\.on \? <div className="rail-states"/, 'the chips still show while a state is on');
   assert.match(rail, /\{filtering && !anyShown \? <p className="rail-empty rail-none">\{t\('No agents match\.'\)\} <button type="button" className="rail-clear" onClick=\{closeFind\}>/, 'an empty result offers Clear');
   assert.match(rail, /const closeFind = \(\) => \{ setSearch\(\{ open: false, text: '' \}\); setStates\(\{ open: false, on: '' \}\); \};/);
-  assert.match(rail, /if \(!count && states\.on !== state\) return null;/, 'a chip with nothing in it hides, and the chip that is on stays to turn off');
+  assert.match(rail, /if \(hideEmpty && !count && states\.on !== state\) return null;/, 'on the phone a chip with nothing in it hides, and the chip that is on stays to turn off');
+  assert.match(rail, /disabled=\{!count && states\.on !== state\}/, 'on the desktop an empty chip stays, disabled');
   assert.match(rail, /\|\| states\.on \? <div className="rail-states"/, 'the phone keeps its chips while a state is on');
   assert.match(rail, /<p className="m-none">\{t\('No chat matches\.'\)\} <button type="button" className="rail-clear" onClick=\{\(\) => \{ setPhoneFind\(''\); setStates\(\{ open: false, on: '' \}\); \}\}>/);
 });
