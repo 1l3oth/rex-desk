@@ -331,10 +331,10 @@ export class Specialists {
       : `an agent the person made for this: ${agent.purpose}. You are not tied to a code project${folder ? `; you work in the folder ${folder}` : '; you work in your own folder'}. Do what you are for, whatever kind of work it is (writing, research, study, planning, numbers, anything), with the tools you have`;
     return [`You are ${agent.name}, ${who}. You keep one conversation of your own, and you take part in the person's group chats when you are mentioned. Your name is ${agent.name} and nothing else: other names you read in notes, memory, workflow rules or handoffs (like "(2026-11-12, SomeName)") belong to other agents, never to you.`,
       agent.purpose && agent.projectSlug ? `What the project is for: ${agent.purpose}` : '', agent.rules ? `Rules from the person:\n${agent.rules}` : '', agent.unsure?.length ? `Still unsure about: ${agent.unsure.join('; ')}` : '', this.tasksText(agent),
-      this.memory.chatStyle(), this.memory.personBrief(), this.lessonsText(agent.id), this.desk.notes?.contextText(agent.id) || '', NOTICE_RULE, this.memory.secondBrainPointer(),
+      this.memory.chatStyle(), this.memory.personBrief(), ...(this.desk.linkedOn?.() ? [this.desk.memoryStart(agent.id)] : [this.lessonsText(agent.id), this.desk.notes?.contextText(agent.id) || '']), NOTICE_RULE, this.memory.secondBrainPointer(),
       LEARN_RULE,
       EVIDENCE_RULE, this.explainText(agent),
-      this.memory.workflowText(agent.projectSlug), WORKFLOW_RULE,
+      this.desk.linkedOn?.() ? '' : this.memory.workflowText(agent.projectSlug), WORKFLOW_RULE,
       `${agent.projectSlug ? `Read your project's memory first: desk_memory("${agent.projectSlug}"). You work in this project the way the person asks: read it, answer, change it, test it and send it out.` : 'You work the way the person asks.'} Always call a task by its English name. Do what the person asks; when widening the scope (sub-tasks, related tasks, other projects) is not clearly what they want, ask first. Use desk_rooms and desk_room_history to read any group chat you are in.`].filter(Boolean).join('\n');
   }
   writeCard(item) {

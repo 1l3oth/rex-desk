@@ -52,6 +52,7 @@ test('the copy turns every source into linked notes in the right layer, splits b
   const rules = linked.notes().filter(note => note.layer === 'project' && ['rule', 'safety'].includes(note.kind));
   assert.deepEqual(rules.map(note => `${note.kind}:${note.actions}`).sort(), ['rule:ui', 'safety:']);
   assert.ok(rules.every(note => note.source === 'person'), 'rules from the person stay the person\'s');
+  assert.deepEqual(rules.map(note => note.createdAt.slice(0, 10)).sort(), ['2026-12-01', '2026-12-02'], 'a copied rule keeps the day it was given');
   assert.equal(linked.get(noteId('agent', 'a-shop', 'Where I stopped: L7 Cart total is wrong')).kind, 'stopped');
   assert.equal(linked.get(noteId('user', '', 'Ideas')).body, 'A link to [[Plans]].');
   assert.equal(linked.get(noteId('user', '', 'Plans')).kind, 'hub', 'a big vault file becomes a hub with parts');
@@ -93,4 +94,17 @@ test('pieces keep every word of a long body: by ## section first, then by paragr
   assert.match(split.hub, /^Intro\.\n- \[\[Big - One \(part 1\)\]\]/);
   assert.ok(split.notes.every(note => Buffer.byteLength(note.body) <= BODY_CAP));
   assert.equal(split.notes.map(note => note.body).join(' ').replace(/\s+/g, ''), `${'a'.repeat(3000)}Short.`);
+});
+
+test('a lesson the person replaced leaves linked memory too, with its old text kept as a version', () => {
+  const { fake, copy } = desk(), { linked, store } = fake;
+  copy.run();
+  const before = linked.notes().filter(note => note.scope === 'a-shop' && note.kind === 'lesson');
+  assert.equal(before.length, 1);
+  store.put('specialist', 'a-shop', { ...store.get('specialist', 'a-shop'), lessons: [{ text: 'Run every browser test before a commit, at phone size too.' }, store.get('specialist', 'a-shop').lessons[1]] });
+  const after = copy.run();
+  assert.equal(after.retired, 1);
+  assert.equal(linked.get(before[0].id), null);
+  assert.equal(linked.versions(before[0].id)[0].body, before[0].body);
+  assert.match(linked.notes().find(note => note.scope === 'a-shop' && note.kind === 'lesson').body, /phone size/);
 });

@@ -66,7 +66,7 @@ export class MemoryCopy {
       if (agent.shadowOf) continue;
       for (const lesson of agent.lessons || []) {
         const text = String(lesson.text || '').trim(); if (!text) continue;
-        list.push({ key: `lesson:${agent.id}:${hash(text)}`, text, notes: () => [{ layer: 'agent', scope: agent.id, name: `Lesson: ${words(text)}`, body: text, kind: ruleKind(text, 'lesson'), actions: actionsOf(text), source: 'person' }] });
+        list.push({ key: `lesson:${agent.id}:${hash(text)}`, text, notes: () => [{ layer: 'agent', scope: agent.id, name: `Lesson: ${words(text)}`, body: text, kind: ruleKind(text, 'lesson'), actions: actionsOf(text), source: 'person', at: lesson.at || '' }] });
       }
     }
     const person = read(memory.file('user.md'));
@@ -77,8 +77,8 @@ export class MemoryCopy {
       const slug = project.slug, page = read(memory.file('projects', `${slug}.md`));
       if (page.trim()) list.push({ key: `project:${slug}`, text: page, notes: () => this.projectNotes(slug, page) });
       for (const line of read(memory.file('workflows', `${slug}.md`)).split('\n').filter(item => item.startsWith('- '))) {
-        const rule = line.slice(2).replace(/\s+\(\d{4}-\d{2}-\d{2}[^)]*\)$/, '').trim(); if (!rule) continue;
-        list.push({ key: `workflow:${slug}:${hash(rule)}`, text: rule, notes: () => [{ layer: 'project', scope: slug, name: `Rule: ${words(rule)}`, body: rule, kind: ruleKind(rule, 'rule'), actions: actionsOf(rule), source: 'person' }] });
+        const rule = line.slice(2).replace(/\s+\(\d{4}-\d{2}-\d{2}[^)]*\)$/, '').trim(), day = /\((\d{4}-\d{2}-\d{2})[^)]*\)$/.exec(line)?.[1] || ''; if (!rule) continue;
+        list.push({ key: `workflow:${slug}:${hash(rule)}`, text: rule, notes: () => [{ layer: 'project', scope: slug, name: `Rule: ${words(rule)}`, body: rule, kind: ruleKind(rule, 'rule'), actions: actionsOf(rule), source: 'person', at: day ? `${day}T00:00:00.000Z` : '' }] });
       }
     }
     for (const run of store.list('run')) {
@@ -137,7 +137,8 @@ export class MemoryCopy {
   // Copies every new or changed source. Returns what it did; nothing that was copied before is copied again.
   run() {
     const made = { copied: 0, same: 0, skipped: [], notes: 0 }, taken = new Map();
-    for (const source of this.sources()) {
+    const sources = this.sources();
+    for (const source of sources) {
       const print = this.fingerprint(source), before = this.store.get('memsource', source.key);
       if (before && before.hash === print && (before.notes || []).every(id => this.linked.get(id))) { made.same++; for (const id of before.notes || []) taken.set(id, source.key); continue; }
       const ids = [], problems = [];
@@ -147,11 +148,23 @@ export class MemoryCopy {
         try {
           const saved = this.linked.save({ ...note, name, source: note.source || 'migration' }, { by: 'Rex Desk', why: 'Copied from the old memory' });
           if (note.history?.length && !this.linked.versions(saved.id).length) for (const old of note.history) this.store.put('memversion', `${saved.id}|${old.id}`, { id: `${saved.id}|${old.id}`, noteId: saved.id, body: old.text, summary: '', by: old.by, at: old.at, replacedAt: old.replacedAt, replacedBy: old.replacedBy });
+          // A copied rule keeps the day the person gave it, so the rule check's last-14-days window means what it says.
+          if (note.at && !Number.isNaN(Date.parse(note.at)) && saved.createdAt !== note.at) this.store.put('memnote', saved.id, { ...saved, createdAt: note.at });
           ids.push(saved.id); taken.set(saved.id, source.key); made.notes++;
         } catch (error) { problems.push(`${name}: ${error.message}`); }
       }
       this.store.put('memsource', source.key, { id: source.key, hash: print, notes: ids, problems, at: new Date().toISOString() });
       if (problems.length) made.skipped.push({ key: source.key, problems }); else made.copied++;
+    }
+    // A lesson or rule the person replaced (desk_learn with replaces) is gone from its card or file: its note goes too, with its versions kept.
+    const live = new Set(sources.map(source => source.key)), agents = new Set(this.store.list('specialist').map(agent => agent.id));
+    for (const kept of this.store.list('memsource')) {
+      if (live.has(kept.id)) continue;
+      const [kind, owner] = kept.id.split(':');
+      const gone = (kind === 'lesson' && agents.has(owner)) || (kind === 'workflow' && existsSync(this.desk.memory.file('workflows', `${owner}.md`)));
+      if (!gone) continue;
+      for (const id of kept.notes || []) if (!taken.has(id)) { try { this.linked.remove(id, { by: 'person' }); made.retired = (made.retired || 0) + 1; } catch { /* already gone */ } }
+      this.store.delete('memsource', kept.id);
     }
     return made;
   }

@@ -71,7 +71,12 @@ export function createMcp(desk, scope) {
   const resolveRun = supplied => { const resolved = supplied || scope.runId; if (!resolved) throw new Error('Supply a runId.'); desk.authorize(scope, resolved); return resolved; };
   const deferred = new Map();
   const keepAlive = extra => { const token = extra?._meta?.progressToken; let ticks = 0; return token === undefined ? null : setInterval(() => void extra.sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress: ++ticks, message: 'Waiting for the human in Rex Desk' } }).catch(() => {}), desk.keepAliveMs || 25000); };
+  // The tool for an action hands back the rules tagged for it (linked memory), so a push or a release never goes out without them.
+  const ACTION_OF = { desk_verify: 'commit', desk_publish: 'push', desk_share_evidence: 'ui', desk_show_page: 'ui', desk_finish: 'release' };
+  const OLD_MEMORY = new Set(['desk_learn', 'desk_learn_person', 'desk_learn_workflow', 'desk_memory_note', 'desk_soul_memory', 'desk_task_notes']);
   const tool = (name, description, schema, handler, readOnly = false) => {
+    if (OLD_MEMORY.has(name)) { const plain = handler; handler = async (input, extra) => { const result = await plain(input, extra); desk.memoryCopySoon?.(); return result; }; }
+    if (ACTION_OF[name]) { const plain = handler; handler = async (input, extra) => { const result = await plain(input, extra), rules = desk.actionRules?.(input?.runId || scope?.runId, ACTION_OF[name]); return rules && result && typeof result === 'object' && !Array.isArray(result) ? { ...result, rules } : result; }; }
     const later = DEFERRED_TOOLS.has(name) || ROLE_DEFERRED[scope?.role]?.has(name);
     if (later || UP_FRONT_NOW.has(name)) {
       let json = { type: 'object' };
