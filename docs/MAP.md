@@ -122,6 +122,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/work-notes.js`: live notes per task
 - `src/memory.js`: project pages, notes about the person, playbooks
 - `src/knowledge.js`: knowledge graph data
+- `src/linked-memory.js`: linked memory notes in four layers (user, project, manager, agent): save with secret and size checks, versions, links, backlinks and wanted notes; rules, lessons and safety notes are retired only by the person
 - `src/project-rules.js`: per-project rules, moving agents between computers
 - `src/a2a.js`: A2A server for outside agents
 - `src/net.js`: messages between two people's agents
