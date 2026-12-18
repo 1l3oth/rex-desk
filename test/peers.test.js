@@ -646,3 +646,36 @@ test('a computer that does not hold an agent sends its message home instead of m
   await waitFor(() => a.turns.some(turn => /hey/.test(turn.prompt)));
   assert.equal(a.desk.store.get('specialist', dara.id).runId, runId, 'pointed back at its real chat');
 });
+
+test('a message to an agent by hand from the other computer (desk_agent_say) or over A2A joins its open chat: same chat, one more message, still the chat in the list (Orbit 1e4449f4)', async () => {
+  const { createMcp } = await import('../src/mcp.js');
+  const { handleA2aRpc } = await import('../src/a2a.js');
+  const { a, b } = computers();
+  const dara = a.desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
+  await a.desk.specialistTurn(dara.id, { prompt: 'Introduce yourself.' });
+  const runId = a.desk.store.get('specialist', dara.id).runId;
+  await waitFor(() => !['starting', 'running', 'queued'].includes(a.desk.store.get('run', runId).state));
+  const carry = (from, to, kinds) => to.desk.peers.applyAll(kinds.flatMap(kind => from.desk.store.list(kind).map(value => ({ kind, id: value.id, value }))));
+  const heard = () => a.turns.filter(turn => turn.run.id === runId).length;
+  carry(a, b, ['specialist']);
+  const before = heard();
+  const say = createMcp(b.desk, { role: 'coordinator', runId: '' })._registeredTools.desk_agent_say.handler;
+  await say({ agent: 'Dara', text: 'Rex Agent here: how is the shop?' }, {});
+  assert.equal(b.desk.store.list('run').filter(run => run.specialistId === dara.id).length, 0, 'the other computer made no chat for her');
+  carry(b, a, ['peercmd', 'specialist']);
+  await waitFor(() => a.desk.store.list('peercmd').every(item => item.done));
+  await waitFor(() => a.turns.some(turn => /how is the shop/.test(turn.prompt)));
+  await waitFor(() => !a.desk.live.has(runId));
+  assert.equal(a.desk.store.get('specialist', dara.id).runId, runId, 'the same chat');
+  assert.equal(heard(), before + 1, 'one more message in it');
+  assert.equal(a.desk.store.list('run').filter(run => run.specialistId === dara.id && !run.roomAgent).length, 1, 'no second chat');
+
+  a.desk.net.judge = async () => ({ verdict: 'safe' });
+  const next = heard();
+  const reply = await handleA2aRpc(a.desk, { jsonrpc: '2.0', id: 1, method: 'message/send', params: { message: { kind: 'message', role: 'user', messageId: 'm1', parts: [{ kind: 'text', text: 'Is the cart fixed?' }] }, metadata: { skillId: dara.id, from: 'Shop bot' }, configuration: { blocking: false } } });
+  assert.ok(!reply.error, JSON.stringify(reply.error));
+  await waitFor(() => a.turns.some(turn => /Is the cart fixed\?/.test(turn.prompt)));
+  await waitFor(() => !a.desk.live.has(runId));
+  assert.equal(a.desk.store.get('specialist', dara.id).runId, runId, 'A2A kept the same chat');
+  assert.equal(heard(), next + 1);
+});

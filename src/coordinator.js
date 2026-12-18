@@ -1834,7 +1834,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       if (this.live.has(main.id)) { await this.say(main.id, prompt, outside ? { outside } : {}, { raw: true }); return main; }
       await this.resume(main.id, { prompt, silent: true, telegram, ...(outside ? { outside } : {}) }); return this.run(main.id);
     }
-    const runId = roomId ? agent.roomRuns?.[roomId] : agent.runId, run = runId ? this.store.get('run', runId) : null;
+    const runId = roomId ? agent.roomRuns?.[roomId] : agent.runId, run = (runId ? this.store.get('run', runId) : null) || (!roomId && agent.kind !== 'main' ? this.peers?.chatOf?.(agent.id) : null);
     // An agent on another computer has its chat there: making one here would point it at a chat its own computer never gets.
     if (!run && !roomId && agent.kind !== 'main' && this.peers?.isRemote?.(agent)) return this.peers.command(agent, 'say', { text: prompt });
     if (!run) {
