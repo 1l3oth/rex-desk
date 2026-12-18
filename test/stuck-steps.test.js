@@ -299,8 +299,8 @@ test('a guard stop reads Stopped in the profile, the sidebar and the phone chat 
   assert.match(chat, /const stopped = \(agent: any\) => Boolean\(agent\?\.runId\) && guardStopped\(/);
   assert.match(chat, /<WithDot dot=\{agentTone\(agent, isStopped\)\}>/, 'amber dot in the lists');
   assert.match(chat, /export function agentWords\(agent: any, stopped = false\) \{[^}]*if \(stopped\) return t\('Stopped'\);/, 'Stopped comes first in the words under a name');
-  assert.match(chat, /const sub = \[agentWords\(agent, isStopped\), where\]/, 'the sidebar line');
-  assert.match(chat, /\[agentWords\(agent, stopped\(agent\)\), agent\.projectSlug\]/, 'the phone chat list');
+  assert.match(chat, /const sub = \[rowWords\(snap, agent, isStopped\), where\]/, 'the sidebar line');
+  assert.match(chat, /\[rowWords\(snap, agent, stopped\(agent\)\), agent\.projectSlug\]/, 'the phone chat list');
   assert.match(chat, /const stopped = guardStopped\(run\);/, 'the profile header');
   for (const item of ["id: 'handoff'", "id: 'add'", "id: 'window'"]) assert.ok(chat.includes(item), `${item} is in the head's More menu`);
 });

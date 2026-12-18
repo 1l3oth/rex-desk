@@ -225,7 +225,6 @@
  "About 5 GB. A good first choice with 16 GB of memory.": "ប្រហែល 5 GB។ ជម្រើសដំបូងល្អជាមួយអង្គចងចាំ 16 GB។",
  "About 5 GB. Made for code.": "ប្រហែល 5 GB។ បង្កើតសម្រាប់កូដ។",
  "About Rex Desk": "អំពី Rex Desk",
- "About Rex Desk: version, storage and what it holds": "អំពី Rex Desk: កំណែ ទំហំផ្ទុក និងអ្វីដែលវាមាន",
  "Account and settings": "គណនី និងការកំណត់",
  "About them": "អំពីពួកគេ",
  "About you": "អំពីអ្នក",
@@ -3442,5 +3441,9 @@
  "Show my open tasks": "បង្ហាញការងារដែលនៅបើករបស់ខ្ញុំ",
  "1 clone working": "ក្លូន 1 កំពុងធ្វើការ",
  "{0} clones working": "ក្លូន {0} កំពុងធ្វើការ",
- "Context {0}%": "បរិបទ {0}%"
+ "Context {0}%": "បរិបទ {0}%",
+ "Full profile": "ប្រវត្តិរូបពេញ",
+ "Chat actions": "សកម្មភាពជជែក",
+ "Model: {0}": "ម៉ូដែល៖ {0}",
+ "{0}: step {1} of {2}": "{0}: ជំហានទី {1} នៃ {2}"
 }

@@ -7,22 +7,15 @@
 .float-left, .float-right { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .float-left { flex: 1 1 auto; }
 .float-right { flex: none; }
-.float-bar .icon-btn, .float-bar .send-btn { width: 30px; height: 30px; }
+.float-bar .icon-btn, .float-bar .send-btn { width: var(--hit, 32px); height: var(--hit, 32px); }
 .float-bar .icon-btn svg { width: 17px; height: 17px; }
 .float-bar .send-btn svg { width: 15px; height: 15px; }
 
 .set-chip-host { position: relative; display: inline-flex; min-width: 0; }
-.set-chip { display: inline-flex; align-items: center; gap: 7px; height: 28px; min-width: 0; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--raised) 70%, transparent); color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
+.set-chip { display: inline-flex; align-items: center; gap: 8px; height: var(--hit, 32px); min-width: 0; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--raised) 70%, transparent); color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
 .set-chip:hover, .set-chip[aria-expanded=true] { background: var(--raised); }
 .set-chip:disabled { opacity: .5; cursor: default; }
 .chip-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
-.chip-sep { flex: none; width: 1px; height: 11px; background: var(--line); }
-.chip-bars { flex: none; display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
-.chip-bars i { width: 3px; border-radius: 1px; background: color-mix(in srgb, var(--muted) 35%, transparent); }
-.chip-bars i.on { background: var(--ink); }
-.chip-shield { flex: none; color: var(--muted); }
-.chip-shield.safe { color: var(--good); }
-.chip-shield.risky { color: var(--bad); }
 
 .float-pop { position: fixed; z-index: 60; margin: 0; max-height: var(--room, none); overflow-y: auto; }
 .float-pop.ctx-panel { position: fixed; right: auto; margin: 0; }
@@ -46,3 +39,5 @@
   .float-pop, .float-pop.ctx-panel { left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; max-width: none; max-height: 75vh; overflow-y: auto; border-radius: 16px; }
   .chip-model { max-width: 28vw; }
 }
+
+.chip-risky { color: color-mix(in srgb, var(--bad) 55%, var(--ink)); }

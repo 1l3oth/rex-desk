@@ -43,7 +43,7 @@ test('the island hangs from the top edge like a notch, floats only on a phone, a
   assert.match(css, /html\.isl-island-phone \.island:not\(\.open\) \.isl-pill[^{]*\{width:198px;height:37px/, 'the closed pill is a camera-wide black pill, avatar left, count or step dot right');
   assert.match(css, /html\.isl-island-phone \.island-dock:has\(> \.island\.open\)\{top:calc\(var\(--sat\) - 48px\)\}/, 'the open card keeps the camera top edge and grows out of it, over the page');
   assert.match(island, /function tagIslandPhone\(\)/, 'the island phone is detected in JS from display-mode, orientation and the top inset');
-  assert.match(bar, /return <>\s*<span className="win-slot" ref=\{slot\}><SyncNote \/><\/span><span className="win-fill" \/>/, 'the middle of the bar is the slot, with fill on both sides');
+  assert.match(bar, /return <>\s*<span className="win-slot" ref=\{slot\}><SyncNote \/><button type="button" className="win-working"[^\n]*<\/button><\/span><span className="win-fill" \/>/, 'the middle of the bar is the slot, with who is working beside the pill and fill on both sides');
   assert.doesNotMatch(bar + glass, /win-search/, 'no search box in the window bar; search is an icon in the sidebar');
   assert.match(bar, /if \(box && dock\) box\.append\(dock\);/, 'the pill moves into the slot');
   assert.match(island, /\(document\.querySelector\('\.win-slot'\) \|\| document\.body\)\.append\(dock\)/, 'or starts there when the bar came first');
@@ -53,7 +53,7 @@ test('the island hangs from the top edge like a notch, floats only on a phone, a
   assert.match(bar, /\{winBarKind\(\) \? null : <SyncNote \/>\}/, 'with a window bar the cloud note shows only in the slot');
   assert.doesNotMatch(island, /data-island-work|All work/, 'the pill has no All work button');
   const rail = read('chat-sidebar.js').replace(/\r\n/g, '\n'), page = read('chat.js');
-  assert.match(rail, /\{place\('person'[^\n]*\n\s*<button type="button" className="place" data-palette-open data-tip=\{t\('Search'\)\} data-keys=\{keysOf\('K'\)\}/, 'search is a small icon in the row under Rex Agent, opening the same Ctrl K box, its shortcut in the tooltip');
+  assert.match(rail, /\{place\('person'[^\n]*\n\s*<button type="button" className="place" data-palette-open aria-keyshortcuts="Control\+K" aria-label=\{t\('Search'\)\}>[^\n]*<kbd className="place-key">\{keysOf\('K'\)\}<\/kbd>/, 'search is a named row after Knowledge, opening the same Ctrl K box, its shortcut shown in the row');
   assert.match(page, /\|\| \{ id: 'main', name: t\('Rex Agent'\), kind: 'main' \} as Agent/, 'Rex Agent with no saved record still gets the shared side panel');
 });
 

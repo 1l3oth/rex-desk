@@ -118,7 +118,7 @@ From a screenshot to the feature and its code, without searching.
 ## Lists and shell
 
 ### Sidebar (`rail`)
-- **Words on screen:** "Rex Desk" with the bell at the top, "Places", "Show agents", "No agents in this group yet.", the agent rows with their states ("Working", "Needs you", "Queued", "Ready for review", "Cut off").
+- **Words on screen:** "Needs you", "Tasks", "Knowledge", "Search", "Playbooks", "Market", "Devices", "More" (named rows at the top; More holds "Memory", "AI usage", "Experimental"), "Show agents", "No agents in this group yet.", the agent rows with their states ("Working", "Needs you", "Queued", "Ready for review", "Cut off").
 - **UI:** `ui/src/routes/__root.tsx` (`aside.rail`), `ui/src/classic/rail.tsx`, `ui/src/classic/av.tsx` (avatars), `ui/src/classic/profile.tsx` (account row at the bottom), `ui/src/lib/live.ts` (one source for each agent's status words, the title bar's working count and the filter chips).
 - **Server:** `/api/sidebar`, `/api/sidebar/groups`.
 - **Tests:** `test/sidebar-cleanup.test.js`, `test/agent-groups.test.js`, `test/keyboard-chats.test.js`, `test/status-words.test.js`.
@@ -132,8 +132,8 @@ From a screenshot to the feature and its code, without searching.
 - **Shots:** ![phone](feature-map/chat-list-phone.png)
 
 ### Window bar and routes (no own root)
-- **Words on screen:** "Desk", "Chats", "Agents", "Tasks", "Group chats", "Market", "Files", "Minimize", "Agents working right now".
-- **UI:** `ui/src/routes/__root.tsx` (`WinBar`, the app shell), `ui/src/routes/$section.tsx` (opens settings, market, tasks and the pages below by address), `ui/src/classic/open.ts`, `ui/src/classic/profile.tsx` (the account menu: "Your account and settings", "Upgrade plan", "Keyboard shortcuts").
+- **Words on screen:** "Desk", "Chats", "Agents", "Tasks", "Group chats", "Market", "Files", "Minimize", "Agents working right now", "Hide the list", and the island step line such as "Builder: step 2 of 5".
+- **UI:** `ui/src/routes/__root.tsx` (`WinBar`, the app shell), `ui/src/routes/$section.tsx` (opens settings, market, tasks and the pages below by address), `ui/src/classic/open.ts`, `ui/src/classic/profile.tsx` (the account menu: "Your account and settings", "Upgrade plan", "Settings", "Personalization", "AI provider", "Help" with "Keyboard shortcuts", "Learn Rex Desk", "Take the tour", "About Rex Desk", then "Log out").
 - **Tests:** `test/new-look.test.js`, `test/page-switch-fast.test.js`, `test/theme-menu.test.js`.
 
 ### Phone tab bar (`phone-tabs`)

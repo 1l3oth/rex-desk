@@ -28,7 +28,7 @@ test('one add per section, Notifications apart from Needs you, and the computer 
   assert.doesNotMatch(rail, /rail-cta/, 'no second add button under a section');
   assert.doesNotMatch(rail, /place\('notices'/, 'Notifications is no longer a row beside Needs you');
   assert.match(rail, /className="rail-bell tile" data-action="nt-panel"[^>]*>.*snap\.notices\?\.unread/);
-  assert.match(rail, /place\('inbox', 'inbox', t\('Needs you'\), asks \+ tgUnread, true, t\('Replies and approvals waiting for you'\), t\('Replies and approvals'\)\)/);
+  assert.match(rail, /place\('inbox', SVG\.inbox, t\('Needs you'\), asks \+ tgUnread, true, t\('Replies and approvals waiting for you'\), t\('Replies and approvals'\)\)/);
   assert.doesNotMatch(rail, /newComputerCard|data-newpc/, 'no inline New computer card');
   assert.match(naming, /export function nameComputer\(\)/);
   assert.match(naming, /devices\?\.self\?\.named !== false/);
@@ -78,7 +78,7 @@ test('each team or group header holds its own New agent, New group, filters and 
   assert.match(rail, /block\('rooms', t\('Meeting rooms'\), rooms\.length, \{ acts: plus\('rooms', t\('New meeting room'\)\) \}/, 'meeting rooms use the same header');
   assert.match(css, /\.rail \.sec\.quiet \.sec-head:hover \.sec-acts,\.rail \.sec\.quiet \.sec-head:focus-within \.sec-acts\{opacity:1\}/, 'actions show on hover and on keyboard focus');
   assert.match(css, /\.rail \.rail-scroll\{padding:0 0 8px\}/, 'rows run edge to edge, their space inside');
-  assert.match(rail, /data-tip=\{count \? `\$\{name\} · \$\{count > 99 \? '99\+' : count\}` : name\} aria-label=/, 'places are icons with their name (and count) in the tooltip');
+  assert.match(rail, /<span className="place-ic">\{icon\}<\/span><span className="place-l">\{name\}<\/span>\{count \?/, 'places are named rows: icon, name, then the count');
   assert.match(css, /\.sec-add\{[^}]*background:var\(--accent\)/, 'the add button is the primary colour');
 });
 

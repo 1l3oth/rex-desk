@@ -90,11 +90,16 @@ export function Rail() {
     const mood = isStopped ? 'is-stopped' : live ? (['busy', 'replying'].includes(live.state) ? 'is-working' : live.state === 'waiting' ? 'is-waiting' : live.state === 'idle' || !live.state ? 'is-asleep' : '') : '';
     return <button type="button" className={`item ${active ? 'active' : ''} ${mood}`} onClick={() => open(type, id)} data-warm={mood === 'is-asleep' && live?.warmUntil ? live.warmUntil : undefined} data-ttl={mood === 'is-asleep' && live?.warmUntil ? Number(live.warmTtl) || 300 : undefined} title={tip(type, title) || undefined}>{avatar}<span className="name">{name}{sub ? <span className="sub">{sub}</span> : null}</span>{badge ? <span className="badge ">{badge}</span> : null}</button>;
   };
-  const place = (type: string, icon: string, name: string, count = 0, warn = false, hint = '', sub = '') => {
+  const place = (type: string, icon: ReactNode, name: string, count = 0, warn = false, hint = '', sub = '') => {
     const active = path === `/${type}`;
     const label = [name, sub || hint].filter(Boolean).join(' · ');
-    return <button key={type} type="button" className={`place${active ? ' active' : ''}`} onClick={() => open(type)} aria-current={active ? 'page' : undefined} data-tip={count ? `${name} · ${count > 99 ? '99+' : count}` : name} aria-label={count ? `${label}, ${count}` : label}><span className={`av sm icon ${warn && count ? 'warn' : ''}`}>{SVG[icon]}</span>{count ? <b className={warn ? 'warn' : ''}>{count > 99 ? '99+' : count}</b> : null}</button>;
+    return <button key={type} type="button" className={`place${active ? ' active' : ''}`} data-open={type === 'market' ? 'market' : undefined} onClick={() => open(type)} aria-current={active ? 'page' : undefined} title={sub || hint || undefined} aria-label={count ? `${label}, ${count}` : label}><span className="place-ic">{icon}</span><span className="place-l">{name}</span>{count ? <b className={warn ? 'warn' : ''}>{count > 99 ? '99+' : count}</b> : null}</button>;
   };
+  const moreTools = (event: React.MouseEvent<HTMLElement>) => { const box = event.currentTarget.getBoundingClientRect(); menu([
+    { label: t('Memory'), icon: <span className="av sm icon">{SVG.memory}</span>, run: () => open('monitor') },
+    { label: t('AI usage'), icon: <span className="av sm icon">{SVG.usage}</span>, run: () => void import('../lib/open-accounts').then(module => module.openAccounts()) },
+    { label: t('Experimental'), icon: <span className="av sm icon">{EXP_ICON}</span>, run: () => open('exp') },
+  ], { x: box.left + 12, y: box.bottom + 4 }, t('More')); };
   // One quiet header for every list in the sidebar: name, count, a chevron on hover, and that list's own actions on hover.
   const block = (key: string, title: string, count: number, { acts = null as ReactNode, live = null as ReactNode, icon = null as ReactNode } = {}, body: ReactNode = null) => {
     const shut = folded(key);
@@ -104,7 +109,6 @@ export function Rail() {
     const shut = foldable && folded(key);
     return <button type="button" className={`sub-sec${shut ? ' shut' : ''}`} {...(foldable ? { onClick: () => toggle(key), 'aria-expanded': !shut } : { tabIndex: -1 })}>{foldable ? <span className="chev" aria-hidden="true">▾</span> : null}{title}<span className="cnt">{count}</span></button>;
   };
-  const tool = (type: string, icon: ReactNode, label: string, extra = '') => <button type="button" className={`tool${extra ? ` ${extra}` : ''}${path === `/${type}` ? ' active' : ''}`} data-open={type === 'market' ? 'market' : undefined} onClick={() => open(type)} aria-current={path === `/${type}` ? 'page' : undefined}><span className="tool-ic">{icon}</span><span className="tool-l">{label}</span></button>;
   const plus = (type: string, label: string) => <button type="button" className="sec-add" onClick={() => open(type)} data-tip={label} aria-label={label}>+</button>;
 
   const savePins = async (kind: 'agents' | 'rooms', id: string) => {
@@ -274,18 +278,22 @@ export function Rail() {
   return (
     <>
       <div className="rail-head"><span className="brand"><img className="brand-logo" src="/favicon.svg" alt="" width="26" height="26" /><strong>{t('Rex Desk')}</strong></span><span className="spacer" />
+        <RailToggle className="rail-hide" />
         <button type="button" className="rail-bell tile" data-action="nt-panel" onClick={toggleNotices} data-tip={t('Notifications')} aria-label={t('Notifications')}><span>{SVG.bell}</span>{snap.notices?.unread ? <b>{snap.notices.unread > 99 ? '99+' : snap.notices.unread}</b> : null}</button>
       </div>{phoneHead}
       <div className="rail-scroll"><PhoneListCard />{phoneChats}
         <div className="sec-body top">
-          {item('main', '', { avatar: <WithDot dot={mainDot}><RexCore size="sm" agents={specialists.filter(agent => agent.kind !== 'main').length} /></WithDot>, name: t('Rex Agent'), sub: mainWords(snap), badge: unread('main:'), live: mainLive, isStopped: guardStopped(main), active: current === 'main' })}
           <nav className="places" aria-label={t('Places')}>
-            {place('inbox', 'inbox', t('Needs you'), asks + tgUnread, true, t('Replies and approvals waiting for you'), t('Replies and approvals'))}
-            {place('tasks', 'tasks', t('Tasks'), busy || openTasks, false, busy ? t`${busy} being worked on` : '', taskSummary)}
-            {place('person', 'book', t('Knowledge'), 0)}
-            <button type="button" className="place" data-palette-open data-tip={t('Search')} data-keys={keysOf('K')} aria-keyshortcuts="Control+K" aria-label={t('Search')}><span className="av sm icon">{SVG.search}</span></button>
-            <span className="places-gap" /><RailToggle />
+            {place('inbox', SVG.inbox, t('Needs you'), asks + tgUnread, true, t('Replies and approvals waiting for you'), t('Replies and approvals'))}
+            {place('tasks', SVG.tasks, t('Tasks'), busy || openTasks, false, busy ? t`${busy} being worked on` : '', taskSummary)}
+            {place('person', SVG.book, t('Knowledge'))}
+            <button type="button" className="place" data-palette-open aria-keyshortcuts="Control+K" aria-label={t('Search')}><span className="place-ic">{SVG.search}</span><span className="place-l">{t('Search')}</span><kbd className="place-key">{keysOf('K')}</kbd></button>
+            {place('playbooks', SVG.playbook, t('Playbooks'))}
+            {place('market', SVG.market, t('Market'))}
+            {place('devices', SVG.devices, snap.devices?.self?.named === false ? t('Name this computer') : t('Devices'))}
+            <button type="button" className="place" onClick={moreTools} aria-haspopup="menu"><span className="place-ic">{MORE}</span><span className="place-l">{t('More')}</span></button>
           </nav>
+          {item('main', '', { avatar: <WithDot dot={mainDot}><RexCore size="sm" agents={specialists.filter(agent => agent.kind !== 'main').length} /></WithDot>, name: t('Rex Agent'), sub: mainWords(snap), badge: unread('main:'), live: mainLive, isStopped: guardStopped(main), active: current === 'main' })}
         </div>
         {search.open || search.text || states.open || states.on ? <div className="rail-find">
           {search.open || search.text ? <label className="rail-filter"><span>{SEARCH_ICON}</span><input type="search" autoFocus value={search.text} onChange={event => setSearch({ open: true, text: event.target.value })} onKeyDown={event => { if (event.key === 'Escape') closeFind(); }} placeholder={t('Filter agents or projects')} aria-label={t('Filter agents or projects')} /></label> : null}
@@ -304,16 +312,6 @@ export function Rail() {
           {filtering && !anyShown ? <p className="rail-empty rail-none">{t('No agents match.')} <button type="button" className="rail-clear" onClick={closeFind}>{t('Clear')}</button></p> : null}
         </> : <p className="rail-empty">{t('No agents yet.')} <button type="button" className="rail-clear" onClick={() => open('agents')}>{t('New agent')}</button></p>}
       </div><button type="button" className="m-new" onClick={newChat} aria-haspopup="menu">{PH.pen}<span>{t('New chat')}</span></button>{phoneTabs}
-      <div className={`rail-tools${collapsed.has('tools') ? ' shut' : ''}`} role="group" aria-label={t('Tools')}>
-        <button type="button" className="tools-head" onClick={() => toggle('tools')} aria-expanded={!collapsed.has('tools')}><span>{t('Tools')}</span><span className="chev" aria-hidden="true">▾</span></button>
-        {collapsed.has('tools') ? null : <>
-          {tool('playbooks', SVG.playbook, t('Playbooks'))}
-          {tool('market', SVG.market, t('Market'))}
-          {tool('devices', SVG.devices, snap.devices?.self?.named === false ? t('Name this computer') : t('Devices'), snap.devices?.self?.named === false ? 'needs-name' : '')}
-          {tool('monitor', SVG.memory, t('Memory'))}
-          {tool('exp', EXP_ICON, t('Experimental'))}
-        </>}
-      </div>
       <Profile />
     </>
   );

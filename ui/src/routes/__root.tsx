@@ -8,6 +8,7 @@ import type { IconName } from '../components/icons';
 import { ErrorView, NotFound, PageSkeleton } from '../components/views';
 import { t } from '../lib/i18n';
 import { workers, workingLabel } from '../lib/live';
+import { RailToggle } from '../classic/rail-toggle';
 import { useSnapshot } from '../lib/query';
 import { bootMarkup } from '../lib/boot';
 import { useUi } from '../lib/ui-store';
@@ -141,9 +142,8 @@ function WinMiddle() {
   const deferred = updateDeferred(update);
   const working = workers(snap).length;
   return <>
-    <span className="win-slot" ref={slot}><SyncNote /></span><span className="win-fill" />
+    <span className="win-slot" ref={slot}><SyncNote /><button type="button" className="win-working" hidden={!working} aria-haspopup="menu" aria-expanded="false" title={t('Agents working right now')}><i /><span>{workingLabel(snap)}</span></button></span><span className="win-fill" />
     <button type="button" className="win-update" onClick={updateShow} hidden={!deferred} title={deferred ? t`Rex Desk ${deferred} is ${update?.ready ? 'ready to install' : 'downloading'}` : ''}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg><span>{t('Update')}</span></button>
-    <button type="button" className="win-working" hidden={!working} aria-haspopup="menu" aria-expanded="false" title={t('Agents working right now')}><i /><span>{workingLabel(snap)}</span></button>
     <button type="button" className="win-bell tile" data-action="nt-panel" onClick={toggleNotices} aria-label={t('Notifications')} data-tip={t('Notifications')}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></svg><b hidden={!unread}>{unread > 99 ? '99+' : unread}</b></button>
   </>;
 }
@@ -154,7 +154,7 @@ export function WinBar({ bare = false }: { bare?: boolean }) {
   document.documentElement.classList.add('has-win-bar', `shell-${kind}`);
   return (
     <div className={`win-bar ${kind}`} role="toolbar" aria-label={t('Window')} onMouseDown={dragWindow} onDoubleClick={event => { if (!(event.target as Element).closest('button')) askWindow('maximize'); }}>
-      <span className="win-brand"><img src="/favicon.svg" alt="" width="20" height="20" /><b>{t('Rex Desk')}</b></span><span className="win-fill" />
+      <span className="win-brand"><img src="/favicon.svg" alt="" width="20" height="20" /><b>{t('Rex Desk')}</b></span>{bare ? null : <RailToggle className="win-rail" />}<span className="win-fill" />
       {bare ? null : <><WinMiddle /><TopPin className="win-btn" /></>}
       {kind === 'windows' ? <>
         <button type="button" className="win-btn" onClick={() => askWindow('minimize')} aria-label={t('Minimize')} title={t('Minimize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 6.5h8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>

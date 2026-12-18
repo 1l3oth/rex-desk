@@ -197,7 +197,14 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
   const face = run.main ? <RexCore size="sm" agents={(snap.specialists || []).filter(item => item.kind !== 'main').length} /> : <Av name={title} agent={agent || null} size="sm" />;
   // A clone's avatar carries a small shadow badge: it is a copy of its agent, working on one task.
   const avatar = clone ? <span className="ch-clone">{face}<span className="ch-shadow" title={clone.parent ? t`Clone of ${clone.parent.name}` : t`Clone`} aria-label={clone.parent ? t`Clone of ${clone.parent.name}` : t`Clone`} /></span> : face;
-  const headEl = <ChatHead title={title} avatar={avatar} badge={doing ? badgeOf(doing) : ''} badgeText={doing ? nowText(doing) : ''} sub={sub} plan={planOf(headTask, book)} trail={trail}
+  const sidePart = useSideTab(state => state.part), sideTab = useSideTab(state => state.tab);
+  const openSide = (tab: string, part = '') => { if (sideOn && sideTab === tab && (!part || sidePart === part)) { togglePane('side'); return; } setSideTab(tab); if (part) useSideTab.getState().setPart(part); if (!sideOn) togglePane('side'); };
+  const actions = agent ? [
+    { id: 'info', label: t('Info'), on: sideOn && sideTab === 'profile' && sidePart !== 'files', run: () => openSide('profile', 'media') },
+    { id: 'files', label: t('Files'), on: sideOn && sideTab === 'profile' && sidePart === 'files', run: () => openSide('profile', 'files') },
+    { id: 'team', label: t('Team'), on: sideOn && sideTab === 'team', run: () => openSide('team') },
+  ] : [];
+  const headEl = <ChatHead actions={actions} title={title} avatar={avatar} badge={doing ? badgeOf(doing) : ''} badgeText={doing ? nowText(doing) : ''} sub={sub} plan={planOf(headTask, book)} trail={trail}
     working={stopping} onStop={() => void stop()} onProfile={run.main ? () => openProfile('main') : agent && !agent.remote ? () => openProfile(agent.id) : undefined} menu={menu}
     app={inAppOf(run)} />;
   const ring = <ContextRing run={run} working={working} />;

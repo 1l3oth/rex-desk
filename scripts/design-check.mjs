@@ -24,6 +24,7 @@ export const RULES = {
   'list-gutter': { says: 'A side gutter around list rows: a list scroller with side padding, a row with side margins, or the sidebar drawn as a rounded or inset card. Rows and the sidebar fill their container edge to edge; put the space inside the row as padding (or say why with a /* layout: ... */ comment).', rule: 'Native full-bleed: sidebar and list rows' },
   'flat-pane': { says: 'A main pane (the chat or the side panel) drawn as a floating card: rounded corners, a cut shape, a margin, or a gap or padding round the panes that lets the window show between them. The panes sit flush, split by 1px hairlines (or say why with a /* layout: ... */ comment).', rule: 'The chat and the side panel are flat panes' },
   'two-badges': { says: 'A count badge drawn in amber (var(--warn)). Unread counts use the accent, needs-you counts use red (var(--bad)).', rule: 'Two badge types only' },
+  'icon-only': { says: 'An icon-only button in the app shell (sidebar, title bar, chat header, composer, side panel). Give it a visible word; only send, mic, +, close, back, "..." and the window controls may be icons alone.', rule: 'One place for each kind of button' },
   'translation-length': { says: 'A translation over three times as long as its English (and 40 letters longer): it will overflow where the English fits. Shorten it, or check the screen in that language.', rule: 'translated text (en, km, ko) for overflow' },
 };
 
@@ -78,6 +79,7 @@ export function scanSource(source, file) {
   });
   found.push(...centeredColumns(source, file));
   if (css) found.push(...listGutters(source, file), ...badgeColors(source, file));
+  else found.push(...iconOnly(source, file));
   if (!css) {
     // A tag runs to its closing >, over several lines when it has to.
     for (const match of source.matchAll(/<(div|span|li|p|img|section|article|td|tr|label)\b((?:[^>"'{]|"[^"]*"|'[^']*'|\{(?:[^{}]|\{[^{}]*\})*\})*)>/g)) {
@@ -142,6 +144,23 @@ export function badgeColors(source, file) {
     if (!match[1].split(',').some(item => BADGE.test(item)) || !/(?:^|;)\s*background(?:-color)?\s*:[^;]*var\(--warn\)/.test(match[2])) continue;
     const at = source.slice(0, match.index + match[0].indexOf(match[1].trim())).split('\n').length - 1;
     found.push({ rule: 'two-badges', file, line: at + 1, text: `${match[1].trim()}{${match[2].trim()}}`.replace(/\s+/g, ' ').slice(0, 160) });
+  }
+  return found;
+}
+
+// An icon-only button in the shell: its content is only a drawn icon, with no word beside it.
+const SHELL_FILES = /^ui\/src\/(?:classic\/(?:rail|side|stage|rail-toggle)\.tsx|routes\/__root\.tsx|components\/chat\/(?:head|composer|sidebits)\.tsx)$/;
+const ICON_OK = /send|mic|plus|attach|close|side-x|-x\b|win-btn|win-rail|bell|more|back|m-round|ch-face|pane-toggle|sec-add|sec-tool|pin-btn|top-pin|m-menu/;
+export function iconOnly(source, file) {
+  if (!SHELL_FILES.test(file)) return [];
+  const found = [];
+  for (const match of source.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)) {
+    const kind = (/className=\{?[`"']([^`"']*)/.exec(match[1]) || [])[1] || '', action = (/data-action="([^"]*)"/.exec(match[1]) || [])[1] || '';
+    if (ICON_OK.test(`${kind} ${action}`)) continue;
+    const rest = match[2].replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/\{(?:SVG|ICONS?|PH|MORE|PIN|FOLDER|EXP_ICON|SEARCH_ICON|STOP|DETACHED|CHEV|OPEN_FULL)\b[^}]*\}/g, '').replace(/<\/?(?:span|i|b)\b[^>]*>/g, '');
+    if (/[{A-Za-z0-9×+…]/.test(rest)) continue;
+    const at = source.slice(0, match.index).split('\n').length - 1;
+    found.push({ rule: 'icon-only', file, line: at + 1, text: match[0].replace(/\s+/g, ' ').slice(0, 160) });
   }
   return found;
 }

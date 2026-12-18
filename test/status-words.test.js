@@ -32,7 +32,7 @@ test('status words, counts and chips show in Korean and Khmer, and the title pil
   desk.rooms.create('Launch planning', [ids[0], ids[3]]);
   const port = app.server.address().port;
   const device = String(thisComputer() || os.hostname());
-  const allowed = new Set([...NAMES, ...SLUGS, ...BRANDS, device].flatMap(text => text.match(/[A-Za-z][A-Za-z'-]{2,}/g) || []).map(word => word.toLowerCase()));
+  const allowed = new Set([...NAMES, ...SLUGS, ...BRANDS, device, 'Ctrl', 'Playbook'].flatMap(text => text.match(/[A-Za-z][A-Za-z'-]{2,}/g) || []).map(word => word.toLowerCase()));
   const english = text => (text.match(/[A-Za-z][A-Za-z'-]{2,}/g) || []).filter(word => !allowed.has(word.toLowerCase()));
   let browser;
   try {
@@ -62,7 +62,7 @@ test('status words, counts and chips show in Korean and Khmer, and the title pil
           const catalog = JSON.parse(readFileSync(new URL(`../public/i18n/${lang}.json`, import.meta.url), 'utf8'));
           const row = await page.locator(`.rail .drag-row[data-drag-id="${ids[1]}"] .item .sub`).first().innerText();
           assert.ok(row.includes(catalog['1 clone working']), `the parent row says its clone works: ${row}`);
-          assert.equal(await page.locator('.set-chip .chip-model').innerText(), catalog.Default, 'the AI\'s Default model shows translated');
+          assert.equal(await page.locator('.set-chip .chip-model').innerText(), catalog['Model: {0}'].replace('{0}', catalog.Default), 'the AI\'s Default model shows translated');
         }
         await context.close();
       }

@@ -25,7 +25,7 @@ test('the file window sits where it is told at the default text size, resizes wi
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
-    await context.addInitScript(() => { localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-install-guide-seen', '1'); window.__REX_SHELL = 'windows'; });
+    await context.addInitScript(() => { localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-install-guide-seen', '1'); localStorage.setItem('rex-side-off', '0'); window.__REX_SHELL = 'windows'; });
     const page = await context.newPage();
     await page.goto(`${base}/#/run/agent-chat`);
     await page.waitForFunction(() => document.body.textContent.includes('Here is the file.'), null, { timeout: 20000 });

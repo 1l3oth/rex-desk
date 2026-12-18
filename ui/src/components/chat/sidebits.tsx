@@ -7,20 +7,19 @@ import { markdown } from '../../lib/rich';
 export type SideTab = { id: string; label: string; count?: number; owed?: boolean; group?: string };
 export function SideTabs({ tabs, current, onPick, close }: { tabs: SideTab[]; current: string; onPick: (id: string) => void; close?: ReactNode }) {
   return (
-    <div className="side-head stabs" role="toolbar">
-      {tabs.map((tab, index) => {
-        const on = tab.id === current, split = index > 0 && tab.group !== tabs[index - 1].group;
+    <div className="side-head stabs">
+      <div className="stab-seg" role="tablist">{tabs.map(tab => {
+        const on = tab.id === current;
         return (
           <span key={tab.id} style={{ display: 'contents' }}>
-            {split ? <span className="stab-sep" aria-hidden="true" /> : null}
-            <button type="button" className={`stab${on ? ' on' : ''}`} aria-pressed={on} onClick={() => onPick(tab.id)}>
+            <button type="button" role="tab" className={`stab${on ? ' on' : ''}`} aria-selected={on} onClick={() => onPick(tab.id)}>
               <span className="stab-l">{tab.label}</span>
               {tab.count ? <span className={`stab-n${tab.owed ? ' owed' : ''}`}>{tab.count > 99 ? '99+' : tab.count}</span> : null}
             </button>
           </span>
         );
-      })}
-      <span className="spacer" />{close}
+      })}</div>
+      {close}
     </div>
   );
 }

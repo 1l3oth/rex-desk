@@ -414,7 +414,7 @@ html,body{height:100%;overflow:hidden}
 .win-slot>.island-dock{position:absolute;top:0;left:50%;max-width:100%}.win-slot>.island-dock:has(> .island.open){max-width:none}.win-slot .island:not(.open){max-width:100%}
 .win-slot>#sync-note{position:static;max-width:100%;height:24px;padding:0 10px;box-shadow:none;overflow:hidden;white-space:nowrap}.win-slot:has(.island:not([hidden]))>#sync-note{display:none}
 .cp kbd{padding:0 5px;border:1px solid var(--line);border-radius:5px;font:10.5px/16px var(--mono);color:var(--muted);background:color-mix(in srgb,var(--ink) 4%,transparent)}
-.win-working{display:flex;align-items:center;gap:6px;height:26px;padding:0 10px;margin-right:4px;border:0;border-radius:999px;background:color-mix(in srgb,var(--accent) 14%,transparent);color:color-mix(in srgb,var(--accent) 40%,var(--ink));font-size:12px;font-weight:600;white-space:nowrap}
+.win-working{display:flex;align-items:center;gap:6px;height:28px;padding:0 10px;margin-right:4px;border:0;border-radius:999px;background:color-mix(in srgb,var(--accent) 14%,transparent);color:color-mix(in srgb,var(--accent) 40%,var(--ink));font-size:12px;font-weight:600;white-space:nowrap}
 .win-working[hidden]{display:none}
 .win-update{display:flex;align-items:center;gap:6px;height:26px;padding:0 11px;margin-right:4px;border:0;border-radius:999px;background:var(--accent);color:#fff;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
 .win-update:hover{filter:brightness(1.08)}.win-update[hidden]{display:none}
@@ -706,27 +706,21 @@ html :is(.item .badge.warn,.place b.warn,.rail .places .place b.warn,.m-tabs .tb
 .win-slot .island:not(.open) .isl-label{color:var(--muted)}.win-slot .island:not(.open) .isl-label b{color:var(--ink)}
 /* Secondary text reads at 12px or more; an empty value is muted, never bold. */
 .aps-row .aps-empty{color:var(--muted);font-weight:400}
-@media (min-width:761px){.rail .item .sub,.rail .sec.quiet .cnt,.aps-faint,.aps-tools .tl-h,.aps-tools small,.tl-list li small,.pf-rowver{font-size:12px}}
-/* The tools at the foot of the sidebar: named rows under a quiet header that folds, so every control reads without a hover. */
-.rail-tools{flex-direction:column;align-items:stretch;gap:0;padding:4px 0 6px}
-.rail-tools .tools-head{display:flex;align-items:center;gap:6px;height:26px;padding:0 12px;border:0;background:none;color:var(--muted);font:inherit;font-size:12px;font-weight:500;text-align:left;cursor:pointer}
-.rail-tools .tools-head:hover{color:var(--ink)}.rail-tools .tools-head .chev{font-size:9px;opacity:0;transition:opacity .12s,transform .15s}.rail-tools :is(.tools-head:hover,.tools-head:focus-visible) .chev,.rail-tools.shut .tools-head .chev{opacity:.8}.rail-tools.shut .tools-head .chev{transform:rotate(-90deg)}
-.rail-tools .tool{display:flex;align-items:center;gap:8px;width:100%;height:30px;padding:0 12px;border:0;border-radius:0;background:none;color:var(--ink);font:inherit;font-size:13px;text-align:left}
-.rail-tools .tool .tool-ic{width:18px;height:18px}.rail-tools .tool .tool-ic svg{width:16px;height:16px}
-.rail-tools .tool:hover,.rail-tools .tool.active{background:var(--raised)}
-.rail-tools .tool-l{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rail-tools .tool.needs-name::after{position:static;margin-left:auto;background:var(--accent);box-shadow:none}
-@media (prefers-reduced-motion:reduce){.rail-tools .tools-head .chev{transition:none}}
-/* Side panel tabs are words; the open one is tinted. */
-.stab{padding:0 9px}.stab.on{padding:0 9px}.stab-l{font-weight:500}.stab.on .stab-l{font-weight:600}
-.side-head.stabs{overflow-x:auto;scrollbar-width:none}
+@media (min-width:761px){.rail .item .sub,.rail .sec.quiet .cnt,.aps-faint,.aps-tools .tl-h,.aps-tools small,.tl-list li small{font-size:12px}}
+/* Side panel tabs: one segmented control of words, the close X on the same line. */
+.side-head.stabs{gap:8px;padding:8px 8px 8px 12px}
+.side-head.stabs .stab-seg{display:flex;flex:1;min-width:0;gap:2px;padding:2px;border-radius:8px;background:color-mix(in srgb,var(--ink) 7%,transparent);overflow-x:auto;scrollbar-width:none}
+.stab-seg .stab{flex:1 0 auto;justify-content:center;height:var(--hit);padding:0 10px;border-radius:6px;color:var(--muted)}
+.stab-seg .stab.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0/12%);padding:0 10px}
+.stab-l{font-weight:500}.stab.on .stab-l{font-weight:600}
+.side-head.stabs .side-x{flex:none;width:var(--hit);height:var(--hit)}
 .dot.needs{background:var(--bad)}
 /* The title bar pill names the one who works, and stays short. */
 .win-working span{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* An empty chat offers a first step. */
 .empty.starters p{margin:0 0 14px;font-size:13px}
 .starter-row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
-.starter{height:32px;padding:0 14px;border:1px solid var(--line);border-radius:16px;background:var(--raised);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+.starter{height:var(--hit,32px);padding:0 14px;border:1px solid var(--line);border-radius:16px;background:var(--raised);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
 .starter:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
 .starter:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* The phone list: a filled search bar, clones stacked on their agent's picture, and a New chat button above the tabs. */
@@ -742,3 +736,48 @@ html :is(.item .badge.warn,.place b.warn,.rail .places .place b.warn,.m-tabs .tb
   html[data-theme=dark] .m-new{background:var(--accent);color:var(--accent-ink,#fff)}
   .m-chats{padding-bottom:84px}
 }
+/* A target is 32px on screen at every text size: compact draws the shell at 90%. */
+:root{--hit:32px}html[data-size=compact]{--hit:36px}
+/* Navigation: labeled rows at the top of the sidebar, like Slack or Linear; only the account row stays at the bottom. */
+@media (min-width:761px){
+  .rail .sec-body.top{padding:6px 0 4px}
+  .rail .places{display:flex;flex-direction:column;align-items:stretch;gap:0;margin:0 0 6px;padding:0}
+  .rail .places .place{position:relative;display:flex;flex:none;align-items:center;gap:8px;width:100%;height:var(--hit);min-height:var(--hit);padding:0 12px;border:0;border-radius:0;background:none;color:var(--ink);font:inherit;font-size:13px;text-align:left}
+  .rail .places .place:hover,.rail .places .place.active{background:var(--raised)}
+  .rail .places .place-ic{display:grid;place-items:center;flex:none;width:20px;height:20px;color:var(--muted)}.rail .places .place-ic svg{width:18px;height:18px}
+  .rail .places .place-l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rail .places .place b{position:static;min-width:20px;height:18px;padding:0 6px;border-radius:999px;font-size:12px;line-height:18px;text-align:center}
+  .rail .places .place-key{flex:none;font:inherit;font-size:12px;color:var(--muted)}
+  .rail-tools{display:none}
+}
+/* The title bar: the list toggle beside the name, the island and who is working as one capsule in the middle, the bell 16px from the window buttons. */
+.win-bar .win-rail{display:grid;place-items:center;width:var(--hit);height:var(--hit);margin-left:8px;border:0;border-radius:8px;background:none;color:var(--muted)}
+.win-bar .win-rail:hover{background:var(--raised);color:var(--ink)}
+html.has-win-bar .rail-head .rail-hide{display:none}
+.win-slot{gap:0;width:min(520px,calc(100% - 560px))}
+.win-slot>.island-dock:not(:has(>.island.open)){position:relative;top:0;left:auto;transform:none;order:0}
+.win-slot>.win-working{order:1;height:26px;margin:0 0 0 -1px;border:1px solid var(--line);background:var(--raised);color:var(--ink);font-weight:500}
+.win-slot:has(.island:not([hidden]):not(.open))>.win-working{border-radius:0 999px 999px 0}
+.win-slot:has(.island:not([hidden]):not(.open)) .island:not(.open){border-top-right-radius:0!important;border-bottom-right-radius:0!important}
+.win-bar .win-bell{width:var(--hit);height:var(--hit);margin-right:16px}
+/* Chat header: two or three named actions next to the title; the rest stays in "...". */
+.ch-acts{display:flex;align-items:center;gap:8px;margin-right:8px}
+.ch-act{height:var(--hit);padding:0 12px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+.ch-act:hover{background:var(--raised)}.ch-act.on{background:color-mix(in srgb,var(--accent) 13%,transparent);border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
+.ch-act:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.chat-head .head-more{width:var(--hit);height:var(--hit)}
+@media (max-width:760px){.ch-acts{display:none}}
+/* Composer: every target at least 32px. */
+.composer .foot :is(.icon-btn,.mic-btn,.attach-btn,.send-btn){min-width:var(--hit);min-height:var(--hit)}
+/* Section header controls keep their small look but take a 32px hit area. */
+@media (min-width:761px){
+  .rail .sec-head .sec-tool,.rail .pin-btn{width:var(--hit);height:var(--hit)}
+  .rail .sec-toggle{min-height:var(--hit)}
+  .rail .sec.quiet .sec-head{min-height:var(--hit)}
+  .rail .sec-add{position:relative}.rail .sec-add::before{position:absolute;inset:calc((22px - var(--hit)) / 2);content:''}
+}
+@media (min-width:761px){.side .pseg .tab{min-height:var(--hit)}.chat-head .ring,.composer .ring{min-height:var(--hit)}}
+/* A phone target is 44px. */
+@media (max-width:760px){.m-round{width:44px;height:44px}}
+.chat-head .pane-toggle{width:var(--hit);height:var(--hit)}
+@media (max-width:760px){.rail-states .state-chip{position:relative}.rail-states .state-chip::before{position:absolute;inset:-7px 0;content:''}}

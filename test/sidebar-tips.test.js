@@ -1,6 +1,6 @@
 // The sidebar's icon buttons: one tooltip style (name and shortcut) that never covers the button or leaves the window,
 // the list toggle at the end of the top row and in the chat head while the list is hidden, New group in the Agents header,
-// and the tools in two groups.
+// and the places and tools as named rows at the top.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -27,7 +27,7 @@ test('a tooltip sits under its button, flips above near the bottom, and stays in
   }
 });
 
-test('the desktop sidebar: the list toggle hides and brings back the list, every icon has the one tooltip, tools in two groups', { timeout: 120_000 }, async () => {
+test('the desktop sidebar: the list toggle hides and brings back the list, every icon has the one tooltip, places and tools are named rows', { timeout: 120_000 }, async () => {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-sidebar-tips-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: () => ({ async start() {}, async interrupt() {}, close() {} }) });
@@ -39,14 +39,18 @@ test('the desktop sidebar: the list toggle hides and brings back the list, every
     await context.addInitScript(() => { window.__REX_SHELL = 'windows'; localStorage.setItem('rex-install-guide-seen', '1'); });
     const page = await context.newPage();
     await page.goto(`http://127.0.0.1:${app.server.address().port}/#/chat`);
-    const toggle = page.locator('.rail .places .pane-toggle');
+    const toggle = page.locator('.win-bar .win-rail');
     await toggle.waitFor({ timeout: 30_000 });
 
     const icons = await page.evaluate(() => [...document.querySelectorAll('.rail button')].filter(button => button.getClientRects().length && !button.textContent.trim().replace(/\d+|\+/g, '')).map(button => ({ tip: button.dataset.tip || '', title: button.getAttribute('title') || '', label: button.getAttribute('aria-label') || '' })));
-    assert.ok(icons.length >= 10, `icons found: ${icons.length}`);
+    assert.ok(icons.length >= 3, `icons found: ${icons.length}`);
     for (const icon of icons) { assert.ok(icon.tip, `${icon.label} has a tooltip name`); assert.equal(icon.title, '', `${icon.label} has no second, native tooltip`); }
 
-    assert.deepEqual(await page.locator('.rail-tools').evaluate(bar => [...bar.children].map(child => child.getAttribute('aria-label') || (child.classList.contains('tools-line') ? '|' : ''))), ['Playbooks', 'Market', '|', 'Devices', 'Memory', 'Experimental']);
+    assert.deepEqual(await page.locator('.rail .places .place-l').allTextContents(), ['Needs you', 'Tasks', 'Knowledge', 'Search', 'Playbooks', 'Market', 'Name this computer', 'More']);
+    assert.equal(await page.locator('.rail-tools').count(), 0, 'no row of icon tools at the foot');
+    await page.locator('.rail .places .place', { hasText: 'More' }).click();
+    assert.deepEqual(await page.locator('[role=menuitem] .m-sheet-text > span').allTextContents(), ['Memory', 'AI usage', 'Experimental']);
+    await page.keyboard.press('Escape');
     assert.equal(await page.locator('.sec[data-sec="agents"], .cl-stopall:visible, .sec-tool.group-new').count(), 0, 'no global row of agent buttons above the list');
     const team = page.locator('.sec[data-sec="team-shop"] .sec-head');
     assert.equal(await team.locator('.sec-acts').evaluate(node => getComputedStyle(node).opacity), '0', 'a team header is quiet until hovered');
@@ -63,14 +67,7 @@ test('the desktop sidebar: the list toggle hides and brings back the list, every
     const row = await page.locator('.rail .sec .item').first().boundingBox(), list = await page.locator('.rail .rail-scroll').boundingBox();
     assert.ok(Math.abs(row.x - list.x) < 1 && Math.abs(list.x + list.width - (row.x + row.width)) < 1, 'rows fill the width edge to edge');
 
-    const search = page.locator('.places [data-palette-open]');
-    await search.hover(); await page.locator('.tip-pop:not([hidden])').waitFor({ timeout: 5000 });
-    assert.equal(await page.locator('.tip-pop span').textContent(), 'Search');
-    assert.equal(await page.locator('.tip-pop kbd').textContent(), 'Ctrl K', 'the shortcut is in the tooltip');
-    const tip = await page.locator('.tip-pop').boundingBox(), at = await search.boundingBox();
-    assert.ok(tip.y >= at.y + at.height, 'the tooltip is under the button, not over it');
-    await page.mouse.move(640, 400);
-    await page.locator('.tip-pop[hidden]').waitFor({ state: 'attached', timeout: 5000 });
+    assert.equal(await page.locator('.places [data-palette-open] .place-key').textContent(), 'Ctrl K', 'the Search row shows its shortcut');
 
     assert.equal(await page.locator('.rail-show').isVisible(), false, 'with the list shown, the page head has no second list button');
     await toggle.click();

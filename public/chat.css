@@ -2316,7 +2316,7 @@ html[data-theme=dark] :is(.agp .pick2-btn,.agp-text,.agp input[type=time],.agp-f
 .aps-who{flex:1;min-width:0}.aps-who h2{margin:0;font-size:15px;font-weight:650;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .aps-who p{margin:2px 0 0;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);min-width:0;white-space:nowrap;overflow:hidden}
 .aps-who a{color:inherit;overflow:hidden;text-overflow:ellipsis}.aps-who a:hover{color:var(--accent)}
-.aps-open{flex:none;display:grid;place-items:center;width:30px;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--muted);cursor:pointer}
+.aps-open{flex:none;height:var(--hit,32px);padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer}
 .aps-open:hover{color:var(--accent);border-color:var(--accent)}.aps-open:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .aps-about{flex:none;margin:0 0 10px;font-size:13px;line-height:1.5;color:var(--ink);display:block;max-height:4.5em;overflow:hidden}
 .aps-sec{display:flex;flex-direction:column;gap:8px;padding:14px 0;border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
@@ -2456,11 +2456,10 @@ button.wh-pill:hover{background:color-mix(in srgb,var(--accent) 20%,transparent)
 .stage-main.start>.composer .composer-inner{max-width:none}
 /* Profile footer: one quiet row that opens a menu above it, in the native-settings look (compact, aligned, thin icons). */
 .rail-foot{position:relative;display:block;padding:8px;border-top:1px solid var(--line)}
-.pf-row{display:flex;align-items:center;gap:8px}
-.pf-trigger{flex:1;min-width:0;display:flex;align-items:center;gap:9px;padding:6px 8px;border:1px solid transparent;border-radius:10px;background:none;color:var(--ink);text-align:left;cursor:pointer}
+.pf-trigger{width:100%;min-width:0;display:flex;align-items:center;gap:9px;padding:6px 8px;border:1px solid transparent;border-radius:10px;background:none;color:var(--ink);text-align:left;cursor:pointer}
 .pf-trigger:hover{background:var(--raised)}
 .pf-trigger[aria-expanded=true]{background:var(--raised);border-color:var(--line)}
-.pf-trigger:focus-visible,.pf-item:focus-visible,.pf-rowver:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pf-trigger:focus-visible,.pf-item:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .pf-av{position:relative;flex:none;display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;font-size:12px;font-weight:650;color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent);overflow:hidden}
 .pf-av.lg{width:36px;height:36px;font-size:13px}
 .pf-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -2468,13 +2467,10 @@ button.wh-pill:hover{background:color-mix(in srgb,var(--accent) 20%,transparent)
 .pf-meta b{font-weight:600;font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pf-meta small{font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pf-new{flex:none;width:7px;height:7px;border-radius:50%;background:var(--accent)}
-.pf-rowver{flex:none;margin-left:auto;align-self:center;border:0;background:transparent;color:var(--muted);font:600 11px/1 ui-monospace,SFMono-Regular,Consolas,monospace;padding:4px 6px;border-radius:6px;cursor:pointer;font-variant-numeric:tabular-nums;position:relative}
-.pf-rowver:hover{color:var(--ink);background:var(--raised)}
-.pf-rowver.new::after{content:"";position:absolute;top:1px;right:0;width:6px;height:6px;border-radius:50%;background:var(--accent)}
-.pf-menu{position:absolute;left:8px;right:8px;bottom:calc(100% + 6px);z-index:40;display:flex;flex-direction:column;padding:6px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(var(--panel),var(--panel)),#fff;-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);box-shadow:0 12px 34px rgba(0,0,0,.28);max-height:min(72vh,520px);overflow:auto}
+.pf-menu{position:absolute;left:8px;right:8px;bottom:calc(100% + 6px);z-index:40;display:flex;flex-direction:column;padding:6px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(var(--panel),var(--panel)),#fff;-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);box-shadow:0 1px 2px rgba(0,0,0,.16),0 18px 48px rgba(0,0,0,.42);max-height:min(72vh,520px);overflow:auto}
 html[data-theme=dark] .pf-menu{background:linear-gradient(var(--panel),var(--panel)),#10131a}
 .pf-menu[hidden]{display:none}
-.pf-item{display:flex;align-items:center;gap:11px;width:100%;padding:8px 9px;border:0;border-radius:8px;background:none;color:var(--ink);font-size:13px;text-align:left;cursor:pointer}
+.pf-item{display:flex;align-items:center;gap:11px;width:100%;min-height:36px;padding:0 9px;border:0;border-radius:8px;background:none;color:var(--ink);font-size:13px;text-align:left;cursor:pointer}
 .pf-item:hover{background:var(--raised)}
 .pf-ic{flex:none;color:var(--muted)}
 .pf-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2485,20 +2481,15 @@ html[data-theme=dark] .pf-menu{background:linear-gradient(var(--panel),var(--pan
 .pf-dot.good{background:var(--good)}.pf-dot.bad{background:var(--bad)}
 .pf-div{height:1px;margin:5px 6px;background:var(--line)}
 .pf-item .pf-new{margin-left:auto}
-.pf-ver{flex:none;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
-/* Appearance: a three-way segmented control (Light / System / Dark), like a native settings toggle. */
-.pf-appear{display:flex;align-items:center;gap:11px;padding:6px 9px}
-.pf-seg-wrap{flex:1;display:flex;gap:2px;padding:2px;border-radius:8px;background:var(--raised)}
-.pf-seg{flex:1;padding:5px 2px;border:0;border-radius:6px;background:none;color:var(--muted);font:inherit;font-size:12px;cursor:pointer;transition:background .12s,color .12s}
-.pf-seg:hover{color:var(--ink)}
-.pf-seg.on{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.18)}
-.pf-seg:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.pf-item.pf-sub{padding-left:38px;color:color-mix(in srgb,var(--ink) 82%,var(--muted))}
+.pf-fold{flex:none;display:grid;color:var(--muted);transform:rotate(90deg);transition:transform .15s}.pf-fold.open{transform:rotate(-90deg)}
+@media (prefers-reduced-motion:reduce){.pf-fold{transition:none}}
+.pf-ver{flex:none;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 @media (max-width:760px){
   .rail-foot{display:none}
   .pf-menu{left:10px;right:10px;bottom:calc(100% + 8px)}
   .pf-trigger{padding:9px 10px}
-  .pf-item{padding:11px 10px;font-size:14.5px}
-  .pf-seg{padding:8px 2px;font-size:13px}
+  .pf-item{min-height:44px;padding:0 10px;font-size:14.5px}
 }
 /* AI accounts: a settings-style list. Fixed usage columns so every row lines up, a list that scrolls inside a dialog that fits the window. */
 .acct-dialog{width:min(620px,94vw);max-width:620px;max-height:calc(100dvh - 88px);overflow:hidden}
@@ -3152,13 +3143,12 @@ html[data-skin=crayon] .isl-btn{border-radius:12px 6px 13px 5px / 6px 13px 5px 1
 /* The pill: avatar, the current step name and one dot per step; the other step names are hidden so it stays a glance. */
 .isl-prog-pill{gap:8px;max-width:min(60vw,420px)}
 .isl-prog-mini{display:flex;align-items:center;min-width:0;overflow:hidden}
-.isl-prog-mini .pbt-name{display:none}
-.isl-prog-mini .pbt-step.current .pbt-name{display:inline;font-weight:600}
-.isl-prog-mini .pbt-step{padding-right:6px}
-.isl-prog-mini .pbt-step:not(:last-child)::after{width:10px}
-.isl-prog-mini .pbt-working{max-width:130px;overflow:hidden;text-overflow:ellipsis}
-.isl-prog-mini .pbt-av{display:none}
-.isl-prog-mini .pbt-round{display:none}
+.isl-step{display:flex;flex-direction:column;gap:3px;min-width:0}
+.isl-step-l{overflow:hidden;font-size:12px;font-weight:500;text-overflow:ellipsis;white-space:nowrap}
+.isl-step-bar{display:block;height:2px;border-radius:999px;background:color-mix(in srgb,var(--ink) 14%,transparent);overflow:hidden}
+.isl-step-bar i{display:block;width:var(--step);height:100%;background:var(--accent)}
+html.isl-island-phone .island:not(.open) .isl-step-l{display:none}
+html.isl-island-phone .island:not(.open) .isl-step{width:40px}
 .isl-prog-pill .isl-count{background:rgba(255,255,255,.22);color:#fff}
 /* The open card: one compact row per task. */
 .isl-prog{display:flex;flex-direction:column;gap:12px;cursor:default}

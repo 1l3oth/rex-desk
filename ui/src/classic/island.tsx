@@ -18,6 +18,11 @@ import { Av } from './av';
 import { openProfile } from '../features/agents/store';
 import { Track } from '../components/playbook';
 const track = entry => <Track view={trackView(entry.playbook, { stepId: entry.stepId, round: entry.round })} />;
+function stepLine(name, entry) {
+  const view = trackView(entry.playbook, { stepId: entry.stepId, round: entry.round }), at = view.steps.findIndex(step => step.phase === 'current');
+  if (!view.known || at < 0) return <span className="isl-step"><span className="isl-step-l">{`${name}: ${view.working || t('Working')}`}</span></span>;
+  return <span className="isl-step"><span className="isl-step-l">{t`${name}: step ${at + 1} of ${view.steps.length}`}</span><span className="isl-step-bar" aria-hidden="true"><i style={{ '--step': `${Math.round((at + 1) / view.steps.length * 100)}%` }} /></span></span>;
+}
 
 const plain = text => String(text || '').replace(/mcp__[a-z0-9_]+?__/gi, '').replace(/\s+/g, ' ').trim();
 const SPEAKER = <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z" /><path d="M15.5 8.5a5 5 0 0 1 0 7" /></svg>;
@@ -105,7 +110,7 @@ function speaker(ctx) {
 
 function progPill(ctx, prog) {
   const entry = prog[0];
-  return <div className="isl-pill isl-prog-pill">{face(progWho(ctx, entry))}<div className="isl-prog-mini">{track(entry)}</div>{prog.length > 1 ? <span className="isl-count" aria-label={t`${prog.length - 1} more`}>+{prog.length - 1}</span> : null}{speaker(ctx)}</div>;
+  return <div className="isl-pill isl-prog-pill">{face(progWho(ctx, entry))}<div className="isl-prog-mini">{stepLine(progWho(ctx, entry).name, entry)}</div>{prog.length > 1 ? <span className="isl-count" aria-label={t`${prog.length - 1} more`}>+{prog.length - 1}</span> : null}{speaker(ctx)}</div>;
 }
 function progCard(ctx, prog) {
   const voice = speaker(ctx);
