@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linked cloud memory for agents</title>
+<style>
+  :root { color-scheme: light dark; --ink: #1d1d1f; --soft: #6e6e73; --line: #d2d2d7; --bg: #fff; --tint: #f5f5f7; --accent: #0a66d8; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #f5f5f7; --soft: #a1a1a6; --line: #3a3a3c; --bg: #1c1c1e; --tint: #2c2c2e; --accent: #4c9bff; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  header { padding: 20px 24px 0; }
+  h1 { font-size: 22px; margin: 0 0 12px; }
+  h2 { font-size: 16px; margin: 18px 0 6px; }
+  .tabs > input { position: absolute; opacity: 0; pointer-events: none; }
+  .bar { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding: 0 24px; }
+  .bar label { padding: 8px 14px; cursor: pointer; color: var(--soft); border-bottom: 2px solid transparent; }
+  .panel { display: none; padding: 8px 24px 32px; }
+  #t1:checked ~ .bar [for=t1], #t2:checked ~ .bar [for=t2], #t3:checked ~ .bar [for=t3], #t4:checked ~ .bar [for=t4], #t5:checked ~ .bar [for=t5], #t6:checked ~ .bar [for=t6] { color: var(--ink); border-color: var(--accent); }
+  #t1:checked ~ .p1, #t2:checked ~ .p2, #t3:checked ~ .p3, #t4:checked ~ .p4, #t5:checked ~ .p5, #t6:checked ~ .p6 { display: block; }
+  .tabs > input:focus-visible + * { outline: none; }
+  ul { margin: 4px 0 8px; padding-left: 20px; }
+  li { margin: 3px 0; }
+  .key li { margin: 6px 0; }
+  details { border-top: 1px solid var(--line); padding: 8px 0; }
+  summary { cursor: pointer; font-weight: 600; }
+  table { border-collapse: collapse; width: 100%; margin: 6px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; }
+  code { font: 13px ui-monospace, Consolas, monospace; background: var(--tint); padding: 1px 4px; border-radius: 4px; }
+  .ask { background: var(--tint); padding: 10px 14px; border-radius: 8px; margin-top: 14px; }
+  .soft { color: var(--soft); }
+</style>
+</head>
+<body>
+<header><h1>Linked cloud memory for agents</h1></header>
+<div class="tabs">
+  <input type="radio" name="tab" id="t1" checked>
+  <input type="radio" name="tab" id="t2">
+  <input type="radio" name="tab" id="t3">
+  <input type="radio" name="tab" id="t4">
+  <input type="radio" name="tab" id="t5">
+  <input type="radio" name="tab" id="t6">
+  <nav class="bar">
+    <label for="t1">Key points</label>
+    <label for="t2">How an agent uses it</label>
+    <label for="t3">Layers and writing</label>
+    <label for="t4">Devices and sync</label>
+    <label for="t5">Moving over</label>
+    <label for="t6">Data and numbers</label>
+  </nav>
+
+  <section class="panel p1">
+    <ul class="key">
+      <li><b>Memory becomes small linked notes</b> in your own database, not big text blocks pasted into every chat.</li>
+      <li><b>An agent starts with a one-page index</b> (about 2,500 tokens, today it is about 7,000) and opens only the notes it needs, by following links.</li>
+      <li><b>Four layers, each fact stored once:</b> you, each project, the manager, each agent. An agent sees its own notes plus the shared ones above it.</li>
+      <li><b>Same memory on every computer:</b> sign in, memory downloads, missing projects are cloned or pulled, and the agent picks up from its last task notes.</li>
+      <li><b>"Is this right?"</b> At most one short check-in a day per agent, picked by the eval: unsure, old, clashing or low-scoring notes.</li>
+      <li><b>Any AI can use it</b> from one entry file, through tools or a plain read-only folder of markdown.</li>
+      <li><b>Nothing is lost moving over:</b> today's files are copied in, checked by count, and kept as a backup.</li>
+    </ul>
+    <div class="ask">
+      <b>Three choices for you</b>
+      <ul>
+        <li>Second brain: copy it in one way (you keep editing the vault; agents write their own notes and suggest vault edits). <span class="soft">Recommended.</span></li>
+        <li>Rex Agent's memory follows you to every computer too (its chats still stay per computer). <span class="soft">Recommended.</span></li>
+        <li>Without the Everywhere plan it works the same on one computer; syncing between computers stays an Everywhere benefit. <span class="soft">Recommended.</span></li>
+      </ul>
+    </div>
+    <details><summary>Why a database beats syncing markdown files</summary>
+      <ul>
+        <li>Two computers editing one file make a "conflicted copy" or one wins silently. Here each note merges line by line and every old version is kept.</li>
+        <li>Backlinks are one quick lookup. Files need a full scan: today's graph reads at most 1,500 vault notes and your vault has about 7,600.</li>
+        <li>Each note knows its layer and who may change it. A folder of files cannot say that.</li>
+        <li>Every write is checked for keys and passwords before it is saved.</li>
+        <li>The index comes from a ready one-line summary per note, so no file has to be opened to build it.</li>
+        <li>It works on the phone, which has no file folder.</li>
+        <li>You still get markdown: a read-only copy is written out for any AI or for Obsidian.</li>
+      </ul>
+    </details>
+    <details><summary>What exists today and what changes</summary>
+      <table>
+        <tr><th>Today</th><th>Where</th><th>Becomes</th></tr>
+        <tr><td>Soul and memory (8 KB each)</td><td>agent notes in the database, synced</td><td>agent layer notes; soul is the agent's entry note</td></tr>
+        <tr><td>Lessons (30 per agent)</td><td>agent card</td><td>one note each, linked from the agent; repeats across agents move up to the project</td></tr>
+        <tr><td>About you, how to explain</td><td><code>.rexdesk/user.md</code></td><td>user layer notes, one per section</td></tr>
+        <tr><td>Project pages, workflow rules</td><td><code>.rexdesk/projects</code>, <code>workflows</code></td><td>project layer notes</td></tr>
+        <tr><td>Second brain</td><td>vault folder</td><td>user layer copy, kept in step</td></tr>
+        <tr><td>Task notes</td><td>data folder file</td><td>agent layer "where I stopped" note</td></tr>
+        <tr><td>Playbooks</td><td><code>.rexdesk/playbooks</code></td><td>stay as they are (they drive the task steps); the project note links to them</td></tr>
+      </table>
+    </details>
+  </section>
+
+  <section class="panel p2">
+    <h2>At the start of a chat</h2>
+    <ul>
+      <li>The agent gets its <b>entry note</b> (who it is), the <b>pinned rules</b> (your hard rules, like no co-author lines), and an <b>index</b>: one line per note it can reach, grouped by layer.</li>
+      <li>Budget about 2,500 tokens in total. When the index outgrows it, notes fold into hub notes and the index shows the hubs.</li>
+      <li>A resumed chat only gets what changed since last time, as today.</li>
+    </ul>
+    <h2>While working</h2>
+    <ul>
+      <li>Open a note by name; its links and backlinks come with it as one-line hints. Each note is at most about 1,000 tokens.</li>
+      <li>Search by words when it does not know the name.</li>
+      <li>Every note it opens is counted. That feeds the eval: notes that help good tasks rise; notes never opened fade from the index.</li>
+    </ul>
+    <details><summary>Budget, item by item</summary>
+      <table>
+        <tr><th>Part</th><th>Today</th><th>New</th></tr>
+        <tr><td>Soul</td><td>~200</td><td>~300 (entry note)</td></tr>
+        <tr><td>Memory</td><td>up to 2,000</td><td>in the index, opened on demand</td></tr>
+        <tr><td>Lessons</td><td>~1,800</td><td>pinned ones only, rest in the index</td></tr>
+        <tr><td>Project workflow rules</td><td>~3,500 and growing</td><td>pinned ones only, rest in the index</td></tr>
+        <tr><td>About you</td><td>~400</td><td>~400 (pinned)</td></tr>
+        <tr><td>Pinned rules total</td><td></td><td>capped at 800</td></tr>
+        <tr><td>Index</td><td></td><td>capped at 1,000</td></tr>
+        <tr><td><b>Total</b></td><td><b>~7,000 and growing</b></td><td><b>~2,500, fixed</b></td></tr>
+      </table>
+      <p class="soft">Token counts are rough, from this project's agents today.</p>
+    </details>
+    <details><summary>Any AI, from one entry file</summary>
+      <ul>
+        <li>Agents with Rex Desk tools use four tools: index, open, search, write.</li>
+        <li>Others (a small local model, a plain CLI) read <code>.rexdesk/memory/START.md</code>: the same index, with each line a link to a read-only markdown copy of the note.</li>
+        <li>Links in notes are written <code>[[note name]]</code>, the same as Obsidian, so the copy opens in Obsidian too.</li>
+      </ul>
+    </details>
+  </section>
+
+  <section class="panel p3">
+    <h2>The four layers</h2>
+    <table>
+      <tr><th>Layer</th><th>Holds</th><th>Who reads</th><th>Who writes</th></tr>
+      <tr><td>You</td><td>about you, how to explain, second brain</td><td>every agent</td><td>you; agents suggest, you OK</td></tr>
+      <tr><td>Project</td><td>what it is for, how to run and test it, the repo, rules, playbooks</td><td>agents of that project</td><td>agents of that project</td></tr>
+      <tr><td>Manager</td><td>how the manager runs its team</td><td>the manager and its team</td><td>manager agents</td></tr>
+      <tr><td>Agent</td><td>soul, own notes, lessons, where it stopped</td><td>that agent and its clones</td><td>that agent</td></tr>
+    </table>
+    <ul>
+      <li><b>Stored once:</b> when two agents of a project write the same lesson, it is offered as one project note and both agents link to it.</li>
+      <li>Clones already share their original's memory; that stays.</li>
+      <li>Self-improvement can never loosen a safety rule, as today.</li>
+    </ul>
+    <details><summary>Writing and splitting notes</summary>
+      <ul>
+        <li>Every note has a name, a one-line summary (used in the index) and a body of at most 4 KB.</li>
+        <li>Too big: the write is refused with "split it", or split by its <code>##</code> headings into child notes under a hub note that links them.</li>
+        <li>A link to a note that does not exist yet is kept as a "wanted" note, shown faintly in the graph.</li>
+        <li>Links are read from the text on every save. They are never edited by hand, so they never clash between devices.</li>
+        <li>Every save keeps the old version (last 30), as soul and memory do today.</li>
+      </ul>
+    </details>
+    <details><summary>The "is this right?" loop</summary>
+      <ul>
+        <li><b>What gets asked:</b> a trial lesson whose scores did not clearly rise or fall; a note learned from a teammate, not from you; two notes that say different things about the same topic; a merge after a clash; a pinned rule not used in 30 days.</li>
+        <li><b>How:</b> one Needs you card a day per agent at most, up to 3 short questions, each with Yes, Fix it, No.</li>
+        <li><b>Yes</b> marks it confirmed and stops asking. <b>Fix it</b> opens the note text for you. <b>No</b> archives it and saves the opposite as a lesson.</li>
+        <li>It plugs into Getting better: the scores pick what to ask, and your answers count as the strongest signal.</li>
+      </ul>
+    </details>
+    <details><summary>Watching it grow</summary>
+      <ul>
+        <li>The Knowledge page graph reads notes and links from the database, so it shows the whole vault, not the first 1,500.</li>
+        <li>A time slider replays when each note and link appeared.</li>
+      </ul>
+    </details>
+  </section>
+
+  <section class="panel p4">
+    <h2>Same memory on every computer</h2>
+    <ul>
+      <li>Your computer keeps a full copy and works offline. Saves go to the cloud right after, as chats do today.</li>
+      <li>On a new computer, memory downloads first, before chats.</li>
+      <li>For each project with an agent, its note holds the repo address and branch. If the folder is missing, Rex Desk clones it into your projects folder; if it is there, it pulls (only when nothing is uncommitted).</li>
+      <li>The agent then reads its "where I stopped" note and carries on.</li>
+    </ul>
+    <details><summary>When two computers change the same note</summary>
+      <ul>
+        <li>Each save says which version it started from.</li>
+        <li>If the cloud moved on meanwhile, the lines are merged: added lines from both are kept, a line both changed keeps both versions side by side.</li>
+        <li>A merge like that becomes a "is this right?" question. Both versions stay in history, so nothing is lost.</li>
+      </ul>
+    </details>
+    <details><summary>Privacy</summary>
+      <ul>
+        <li>Notes live only in your own database (your Turso, your account). Nothing goes to a shared server.</li>
+        <li>Every write is checked for keys, tokens and passwords and refused if one is found, using the check soul and memory use today.</li>
+        <li>Notes of private agents never upload, as with their files today.</li>
+        <li>No customer data: agents never open other people's databases.</li>
+      </ul>
+    </details>
+  </section>
+
+  <section class="panel p5">
+    <h2>Moving today's memory over</h2>
+    <ul>
+      <li>A one-time copy at the first start of the new version, on one computer; others receive it through sync.</li>
+      <li>It can run again safely: each source is remembered by a fingerprint, so nothing is copied twice.</li>
+      <li>After the copy, a check compares counts and fingerprints of every source with the notes made. Only a clean check switches agents to the new memory.</li>
+      <li>The old files and records stay untouched as a backup for two releases.</li>
+    </ul>
+    <details><summary>What goes where</summary>
+      <ul>
+        <li>Soul: one entry note per agent. Memory: one note per <code>##</code> section, under a hub note. History: kept as earlier versions.</li>
+        <li>Lessons: one note each, pinned. Workflow rules: one project note each, pinned.</li>
+        <li>About you: one note per section. Project pages: "about", "how to run", and the agent notes block.</li>
+        <li>Second brain: each vault file becomes a user layer note with its links; it is refreshed when a file changes.</li>
+        <li>Task notes: the "where I stopped" note of the agent that holds the task.</li>
+      </ul>
+    </details>
+  </section>
+
+  <section class="panel p6">
+    <h2>Tables</h2>
+    <table>
+      <tr><th>Table</th><th>One row is</th><th>Main fields</th></tr>
+      <tr><td><code>mem_note</code></td><td>a note</td><td>id, layer, scope (project or agent), name, summary, body, kind (entry, rule, lesson, howto, hub, stopped), pinned, status (active, trial, asked, confirmed, archived), source, by, version, base version, updated, deleted</td></tr>
+      <tr><td><code>mem_link</code></td><td>a link</td><td>from note, to note (or wanted name). Backlinks are the same rows looked up by "to".</td></tr>
+      <tr><td><code>mem_version</code></td><td>an earlier version</td><td>note, body, by, when, why (last 30 kept)</td></tr>
+      <tr><td><code>mem_use</code></td><td>a note opened in a task</td><td>note, agent, task, when; joined to task scores by the eval</td></tr>
+      <tr><td><code>mem_check</code></td><td>a "is this right?" question</td><td>note, question, why asked, answer, when</td></tr>
+    </table>
+    <details><summary>Where they live</summary>
+      <ul>
+        <li>Notes, versions and checks sync with the same engine as chats and tasks, in their own cloud table so a new computer can fetch memory first.</li>
+        <li>Links and uses are worked out on each computer from the notes, so they need no sync and cannot clash. A word search index is local too.</li>
+      </ul>
+    </details>
+    <details><summary>Throughput checkpoint</summary>
+      <table>
+        <tr><th>Check</th><th>Answer</th></tr>
+        <tr><td>How much</td><td>About 10,000 notes for you today (7,600 from the vault, the rest from agents and projects), around 15 MB. Small for one database.</td></tr>
+        <tr><td>Hot path</td><td>Chat start and note opens read the local copy: a few milliseconds, no network. A task writes a handful of notes.</td></tr>
+        <tr><td>Sync</td><td>Only changed notes move, by the existing cursor. A new computer's first download is a few batches, under a minute.</td></tr>
+        <tr><td>When it fails</td><td>Offline or cloud down: everything keeps working locally, saves wait in the outbox and go later.</td></tr>
+      </table>
+    </details>
+    <details><summary>Build order after your OK</summary>
+      <ol>
+        <li>Tables, note save with link reading, secret check and versions.</li>
+        <li>Agent tools (index, open, search, write) and the entry file.</li>
+        <li>The one-time copy with its check.</li>
+        <li>Chat start switches to entry note, pinned rules and index.</li>
+        <li>Sync, merge on clash, memory first on a new computer, clone or pull.</li>
+        <li>"Is this right?" check-ins and the graph from the database.</li>
+      </ol>
+    </details>
+  </section>
+</div>
+</body>
+</html>
