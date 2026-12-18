@@ -19,6 +19,7 @@ import { Schedules } from './schedules.js';
 import { MODEL_PROVIDERS, findModel } from './model-match.js';
 import { AgentNotes } from './agent-notes.js';
 import { LinkedMemory } from './linked-memory.js';
+import { MemoryCopy } from './memory-copy.js';
 import { Handover } from './handover.js';
 import { Net } from './net.js';
 import { answerHeldA2a } from './a2a.js';
@@ -284,6 +285,9 @@ export class Desk {
     this.schedules = new Schedules(store, this);
     this.notes = new AgentNotes(this);
     this.linked = new LinkedMemory(store); store.on?.('change', event => { if (event?.kind === 'memnote') this.copyMemorySoon(); });
+    this.memoryCopy = new MemoryCopy(this);
+    // The one-time copy of today's memory runs a little after start, off the start path; it skips what it copied before.
+    if (!process.env.NODE_TEST_CONTEXT) { const timer = setTimeout(() => { if (this.closed) return; try { this.memoryCopy.copyAndCheck(); } catch (error) { console.error('memory copy-in:', error.message); } }, 20000); timer.unref?.(); }
     this.shadow = new ShadowClones(this); this.babysit = new Babysit(this); this.improve = new Improve(this); this.notifier.held = item => this.babysit.holds(item);
     this.orbitReporter = new OrbitReporter({ account: () => this.orbitAccount(), feedback: () => this.feedbackSender?.() || null });
     this.orbitTriage = new OrbitTriage({ store, account: () => this.orbitAccount(), apiKey: () => this.openRouterKey(), fetcher: this.typesafeFetcher });
