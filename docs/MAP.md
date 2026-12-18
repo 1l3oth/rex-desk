@@ -98,6 +98,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/agent-host.js`: that separate process
 - `src/line-rpc.js`: JSON-RPC client over a program's stdin and stdout
 - `src/models.js`: models the signed-in Claude Code offers
+- `src/model-match.js`: finds the AI and model a person names in plain words ("Astra 6.3") across every AI
 - `src/choices.js`: model, effort, and mode lists
 - `src/agents.js`: sign-in, status, and sign-out of AI accounts
 - `src/typesafe.js`: typed AI questions through OpenRouter

@@ -389,9 +389,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.mcpUrl = `${address}/mcp`; desk.reattachHosts(); desk.projectRules.watch(); void desk.findPullRequests();
     try { desk.splitJoinedReviews(); } catch (error) { store.event('', 'error', { message: `Splitting joined reviews: ${error.message}` }); }
     void desk.resumeInterrupted(); desk.reports.start(); desk.notifier.start(); void desk.fillEnglishNames(); desk.memory.ensure(); desk.rooms.cleanup(); desk.specialists.normalizeModels(); desk.specialists.ensureMain();
-    if (!process.env.NODE_TEST_CONTEXT) void desk.refreshModels().catch(error => store.event('', 'models-error', { message: error.message }));
-    if (!process.env.NODE_TEST_CONTEXT && store.config().provider !== 'gemini') void desk.refreshModels({ provider: 'gemini' }).catch(() => {});
-    if (!process.env.NODE_TEST_CONTEXT && store.config().provider !== 'openrouter' && desk.agents.openrouterKey()) void desk.refreshModels({ provider: 'openrouter' }).catch(() => {});
+    if (!process.env.NODE_TEST_CONTEXT) void desk.refreshAllModels().catch(error => store.event('', 'models-error', { message: error.message }));
     if (!process.env.NODE_TEST_CONTEXT) void desk.localAi.status().catch(() => {});
   }
   async function closeSession({ forget = false } = {}) {
@@ -1718,6 +1716,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     try { desk.storage.hiddenTick(); } catch (error) { store.event('', 'hidden-clean-error', { message: error.message }, true); }
     try { desk.storage.historyTick(); } catch (error) { store.event('', 'history-clean-error', { message: error.message }, true); }
     void desk.schedules.tick().catch(error => store.event('', 'schedule-message-error', { message: error.message }, true));
+    if (!process.env.NODE_TEST_CONTEXT && Date.now() - (desk.modelsAt || Date.now()) > 24 * 3600000) { desk.modelsAt = Date.now(); void desk.refreshAllModels().catch(() => {}); }
     if (++ticks % 8 === 0) void desk.findPullRequests();
     if (ticks % 4 === 0) remoteOpen(); // Tailscale may start after Rex Desk
     if (ticks % 4 === 0) void desk.worktrees.scan().catch(() => {});

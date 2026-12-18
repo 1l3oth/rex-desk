@@ -190,7 +190,17 @@ export class Specialists {
     const item = this.get(id), { name: clean, slug } = this.checkName(name, id);
     if (slug !== item.slug) rmSync(this.cardFile(item), { force: true });
     const updated = { ...item, name: clean, slug, updatedAt: now() };
-    this.store.put('specialist', id, updated); this.writeCard(updated); return updated;
+    this.store.put('specialist', id, updated); this.writeCard(updated);
+    if (clean !== item.name) this.renameInQuestions(item.name, clean, item.createdAt);
+    return updated;
+  }
+  // A question still waiting in Needs you that names the agent by its old name reads with the new one (only questions asked since the agent was made).
+  renameInQuestions(before, after, since = '') {
+    const old = new RegExp(`\\b${before.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g'), swap = value => typeof value === 'string' ? value.replace(old, after) : Array.isArray(value) ? value.map(swap) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, swap(inner)])) : value;
+    for (const item of this.store.list('interaction').filter(entry => entry.state === 'pending' && String(entry.createdAt || '') >= String(since || ''))) {
+      const { id, runId, state, createdAt, ...rest } = item, renamed = swap(rest);
+      if (JSON.stringify(renamed) !== JSON.stringify(rest)) this.store.put('interaction', id, { ...item, ...renamed });
+    }
   }
   duplicate(id, name) {
     const item = this.get(id);

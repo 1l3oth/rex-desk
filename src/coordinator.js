@@ -16,6 +16,7 @@ import { catalogItem, catalogItemByUrl } from './connector-catalog.js';
 import { Team } from './team.js';
 import { Waits, WAIT_CHECK_MS, WAIT_RULE } from './waits.js';
 import { Schedules } from './schedules.js';
+import { MODEL_PROVIDERS, findModel } from './model-match.js';
 import { AgentNotes } from './agent-notes.js';
 import { Handover } from './handover.js';
 import { Net } from './net.js';
@@ -1822,6 +1823,20 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     this.store.put('models', key, { id: key, items: usable, refused, refusedItems: items.filter(item => refused.includes(item.id)), at: now() });
     this.specialists.normalizeModels();
     return usable;
+  }
+  // Every AI signed in here, so a model that came out last week is known without opening Settings.
+  async refreshAllModels() {
+    const slow = () => new Promise(resolve => { const timer = setTimeout(resolve, 25000); timer.unref?.(); });
+    const providers = MODEL_PROVIDERS.filter(provider => provider !== 'openrouter' || this.agents.openrouterKey());
+    await Promise.all(providers.map(provider => Promise.race([this.refreshModels({ provider }).catch(() => []), slow()])));
+    this.modelsAt = Date.now();
+  }
+  // A model the person named in plain words ("Astra 6.3"): its AI and id; the lists are refreshed once before saying no.
+  async pickModel(text, { current = '', only = '' } = {}) {
+    const look = () => findModel(this.store, text, { current, only, openrouter: Boolean(this.agents.openrouterKey()) });
+    try { return look(); } catch (error) { if (error.ambiguous) throw error; }
+    await this.refreshAllModels();
+    return look();
   }
   async fillEnglishNames(limit = 40) {
     if (!this.openRouterKey() || this.namingBusy) return; this.namingBusy = true;
