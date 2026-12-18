@@ -6,7 +6,7 @@ import { RULES, explain, newBreaks, ruleFile, ruleLine, scanSource } from '../sc
 const read = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 const rules = { 'docs/DESIGN-RULES.md': read('docs/DESIGN-RULES.md'), 'docs/LAYOUT-RULES.md': read('docs/LAYOUT-RULES.md') };
 
-test('new code keeps docs/DESIGN-RULES.md and docs/LAYOUT-RULES.md: no new raw colors, effects, off-scale sizes, unlabeled fields, locked type, unfocusable clicks, overlong translations or unexplained centered columns', () => {
+test('new code keeps docs/DESIGN-RULES.md and docs/LAYOUT-RULES.md: no new raw colors, effects, off-scale sizes, unlabeled fields, locked type, unfocusable clicks, overlong translations, side gutters around list rows or unexplained centered columns', () => {
   const fresh = newBreaks();
   assert.equal(fresh.length, 0, `\n${fresh.map(item => explain(item, rules)).join('\n')}\nFix the code. Run node scripts/design-check.mjs to see them again.`);
 });
@@ -33,6 +33,9 @@ test('the check catches each kind of break, and leaves good code alone', () => {
   assert.deepEqual(rulesOf('.page{max-width:960px;margin-inline:auto}', 'ui/src/x.css'), ['centered-column']);
   assert.deepEqual(rulesOf('.page{max-width:960px;\n  margin-left:auto;\n  margin-right:auto}', 'ui/src/x.css'), ['centered-column']);
   assert.deepEqual(rulesOf("<main style={{ maxWidth: 720, margin: '0 auto' }}>{body}</main>"), ['centered-column']);
+  assert.deepEqual(rulesOf('.rail .rail-scroll{padding:0 4px 8px}', 'ui/src/x.css'), ['list-gutter'], 'a list scroller with side padding');
+  assert.deepEqual(rulesOf('.m-row{margin:0 8px}', 'ui/src/x.css'), ['list-gutter'], 'a row with side margins');
+  assert.deepEqual(rulesOf('@media (min-width:761px){.rail .item{margin-left:6px}}', 'ui/src/x.css'), ['list-gutter']);
   assert.deepEqual(rulesOf('<main className="mx-auto max-w-3xl">{body}</main>'), ['centered-column']);
 
   assert.deepEqual(rulesOf('.x{color:var(--ink);padding:8px 12px;border-radius:8px;font-size:13px;--accent:#0969da}', 'ui/src/x.css'), []);
@@ -42,6 +45,7 @@ test('the check catches each kind of break, and leaves good code alone', () => {
   assert.deepEqual(rulesOf('/* layout: release notes are prose, so they keep a readable line length. */\n.notes{max-width:68ch;margin:0 auto}', 'ui/src/x.css'), []);
   assert.deepEqual(rulesOf('.owner{margin-left:auto;max-width:45%}', 'ui/src/x.css'), []);
   assert.deepEqual(rulesOf('.page{max-width:none;margin:0 auto}', 'ui/src/x.css'), []);
+  assert.deepEqual(rulesOf('.rail .rail-scroll{padding:0 0 8px}.rail .item{padding:4px 12px;margin:2px 0}.sec-head .cnt{margin-left:6px}', 'ui/src/x.css'), [], 'inner padding, top and bottom space and things inside a row are fine');
   assert.deepEqual(rulesOf('/* layout: wide */\n.page{max-width:960px;margin:0 auto}', 'ui/src/x.css'), ['centered-column'], 'a reason has to say something');
 });
 

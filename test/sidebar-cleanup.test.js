@@ -76,7 +76,7 @@ test('each team or group header holds its own New agent, New group, filters and 
   assert.match(rail, /groupMenu\(group\.id, at\(event\), listItems\(group\.list, null, group\.name\)\)/, 'a group menu has the same actions under its own');
   assert.match(rail, /block\('rooms', t\('Meeting rooms'\), rooms\.length, \{ acts: plus\('rooms', t\('New meeting room'\)\) \}/, 'meeting rooms use the same header');
   assert.match(css, /\.rail \.sec\.quiet \.sec-head:hover \.sec-acts,\.rail \.sec\.quiet \.sec-head:focus-within \.sec-acts\{opacity:1\}/, 'actions show on hover and on keyboard focus');
-  assert.match(css, /\.rail \.rail-scroll\{padding:0 4px 8px\}/, 'rows run edge to edge with one small inset');
+  assert.match(css, /\.rail \.rail-scroll\{padding:0 0 8px\}/, 'rows run edge to edge, their space inside');
   assert.match(rail, /data-tip=\{count \? `\$\{name\} · \$\{count > 99 \? '99\+' : count\}` : name\} aria-label=/, 'places are icons with their name (and count) in the tooltip');
   assert.match(css, /\.sec-add\{[^}]*background:var\(--accent\)/, 'the add button is the primary colour');
 });

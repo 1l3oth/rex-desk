@@ -61,7 +61,7 @@ test('the desktop sidebar: the list toggle hides and brings back the list, every
     await page.locator('.rail-find-x').click();
     assert.equal(await page.locator('.rail-find').count(), 0, 'the filter closes and every agent shows again');
     const row = await page.locator('.rail .sec .item').first().boundingBox(), list = await page.locator('.rail .rail-scroll').boundingBox();
-    assert.ok(row.x - list.x <= 4 && list.x + list.width - (row.x + row.width) <= 4, 'rows fill the width');
+    assert.ok(Math.abs(row.x - list.x) < 1 && Math.abs(list.x + list.width - (row.x + row.width)) < 1, 'rows fill the width edge to edge');
 
     const search = page.locator('.places [data-palette-open]');
     await search.hover(); await page.locator('.tip-pop:not([hidden])').waitFor({ timeout: 5000 });

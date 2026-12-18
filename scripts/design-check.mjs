@@ -21,6 +21,7 @@ export const RULES = {
   'locked-type': { says: 'Type that ignores zoom or is too small to read: no vw/vh font sizes, no zoom locks, nothing under 11px.', rule: "Respect system font scaling and zoom. Don't lock type sizes." },
   focus: { says: 'A clickable element a keyboard cannot reach or see: use a <button>, or give it role, tabIndex and a key handler; never remove the outline without a :focus-visible style.', rule: 'visible focus states' },
   'centered-column': { file: LAYOUT_FILE, says: 'A centered max-width column with auto side margins. Use the layout of the nearest sibling page (full width, grid, split pane). If the content really needs a narrow measure (prose, one focused form), say so in a comment on the line or just above: /* layout: <what it constrains and why> */.', rule: 'Do not wrap a new page in a centered max-width container' },
+  'list-gutter': { says: 'A side gutter around list rows: a list scroller with side padding, or a row with side margins. Rows fill their container edge to edge; put the space inside the row as padding.', rule: 'Native full-bleed: sidebar and list rows' },
   'translation-length': { says: 'A translation over three times as long as its English (and 40 letters longer): it will overflow where the English fits. Shorten it, or check the screen in that language.', rule: 'translated text (en, km, ko) for overflow' },
 };
 
@@ -74,6 +75,7 @@ export function scanSource(source, file) {
     if (/outline\s*:\s*['"]?(?:none|0)\b/.test(code) && !/focus-visible/.test(code)) add('focus', index);
   });
   found.push(...centeredColumns(source, file));
+  if (css) found.push(...listGutters(source, file));
   if (!css) {
     // A tag runs to its closing >, over several lines when it has to.
     for (const match of source.matchAll(/<(div|span|li|p|img|section|article|td|tr|label)\b((?:[^>"'{]|"[^"]*"|'[^']*'|\{(?:[^{}]|\{[^{}]*\})*\})*)>/g)) {
@@ -107,6 +109,23 @@ export function centeredColumns(source, file) {
   return found;
 }
 
+// A list scroller with side padding, or a list row with side margins, leaves a gutter: rows run edge to edge and keep their space inside.
+const LIST_BOX = /\.(?:rail-scroll|m-chats|drag-list|sec-body)(?![\w-])[^\s>+~]*$/, LIST_ROW = /\.(?:item|m-row|sec-head|drag-row)(?![\w-])[^\s>+~]*$/;
+const sides = value => { const parts = value.trim().split(/\s+/); return parts.length === 1 ? [parts[0]] : [parts[1], parts[3] ?? parts[1]]; };
+const wide = value => /^-?\d*\.?\d+(?:px|rem|em)$/.test(value) && parseFloat(value) !== 0;
+export function listGutters(source, file) {
+  const found = [];
+  for (const match of source.replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, ' ')).matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
+    const selectors = match[1].trim().split(',').map(item => item.trim()), box = selectors.some(item => LIST_BOX.test(item)), row = selectors.some(item => LIST_ROW.test(item));
+    if (!box && !row) continue;
+    const gutter = [...match[2].matchAll(/(?:^|;)\s*(padding|margin)(-left|-right|-inline)?\s*:\s*([^;!]+)/g)].some(([, prop, side, value]) => (prop === 'margin' || box) && (side ? value.trim().split(/\s+/) : sides(value)).some(wide));
+    if (!gutter) continue;
+    const at = source.slice(0, match.index + match[0].indexOf(match[1].trim())).split('\n').length - 1;
+    found.push({ rule: 'list-gutter', file, line: at + 1, text: `${match[1].trim()}{${match[2].trim()}}`.replace(/\s+/g, ' ').slice(0, 160) });
+  }
+  return found;
+}
+
 // Translations of texts the new look shows that are far longer than their English.
 export function scanTranslations() {
   const found = [], keys = collectKeys();
@@ -130,7 +149,7 @@ export function scan() {
   const html = path.join(root, 'ui', 'index.html');
   if (existsSync(html)) found.push(...scanSource(readFileSync(html, 'utf8'), 'ui/index.html.css').map(item => ({ ...item, file: 'ui/index.html' })));
   // Most page styles still live in public/*.css, so the layout rule reads those too.
-  for (const css of LAYOUT_CSS) if (existsSync(path.join(root, css))) found.push(...centeredColumns(readFileSync(path.join(root, css), 'utf8'), css).map(item => ({ ...item, id: id(item.file, item.rule, item.text) })));
+  for (const css of LAYOUT_CSS) if (existsSync(path.join(root, css))) { const text = readFileSync(path.join(root, css), 'utf8'); found.push(...[...centeredColumns(text, css), ...listGutters(text, css)].map(item => ({ ...item, id: id(item.file, item.rule, item.text) }))); }
   return [...found, ...scanTranslations()];
 }
 
