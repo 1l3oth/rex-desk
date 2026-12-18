@@ -3437,5 +3437,9 @@
  "at {0}": "{0}",
  "{0} times": "{0}회",
  "Only during {0}'s work hours": "{0}의 근무 시간에만",
- "Next: {0}": "다음: {0}"
+ "Next: {0}": "다음: {0}",
+ "Up to {0}": "{0}까지",
+ "All of it, up to today": "오늘까지 전부",
+ "Replay how your memory grew": "기억이 자란 과정 다시 보기",
+ "Not written yet": "아직 작성 안 됨"
 }

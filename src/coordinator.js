@@ -22,6 +22,7 @@ import { LinkedMemory, mergeNotes } from './linked-memory.js';
 import { MemoryCopy } from './memory-copy.js';
 import { ruleCheck, safetyText } from './rule-check.js';
 import { restoreProjects } from './project-restore.js';
+import { MemoryCheckIn, CHECKIN_HOUR } from './memory-checkin.js';
 import { Handover } from './handover.js';
 import { Net } from './net.js';
 import { answerHeldA2a } from './a2a.js';
@@ -286,8 +287,10 @@ export class Desk {
     this.reports = new Reports(this); this.notifier.reports = this.reports;
     this.schedules = new Schedules(store, this);
     this.notes = new AgentNotes(this);
-    this.linked = new LinkedMemory(store); store.on?.('change', event => { if (event?.kind === 'memnote') this.copyMemorySoon(); });
-    this.memoryCopy = new MemoryCopy(this); store.mergeNote = mergeNotes; if (store.cloud) store.cloud.onMemory = () => this.memoryArrived();
+    this.linked = new LinkedMemory(store, { onNote: () => this.copyMemorySoon() });
+    this.memoryCopy = new MemoryCopy(this); this.checkIn = new MemoryCheckIn(this); store.mergeNote = mergeNotes; if (store.cloud) store.cloud.onMemory = () => this.memoryArrived();
+    // The daily "is this right?" card goes up once a day from the morning on, only when something is worth asking.
+    if (!process.env.NODE_TEST_CONTEXT) { const hourly = setInterval(() => { if (!this.closed && this.linkedOn() && new Date().getHours() >= CHECKIN_HOUR) { try { this.checkIn.daily(); } catch (error) { console.error('memory check-in:', error.message); } } }, 3600000); hourly.unref?.(); (this.localTimers ||= []).push(hourly); }
     // The one-time copy of today's memory runs a little after start, off the start path; it skips what it copied before.
     if (!process.env.NODE_TEST_CONTEXT) { const timer = setTimeout(() => { if (this.closed) return; try { this.memoryCopy.copyAndCheck(); } catch (error) { console.error('memory copy-in:', error.message); } if (this.store.get('meta', 'linked-memory')?.received) void restoreProjects(this).catch(error => console.error('project restore:', error.message)); }, 20000); timer.unref?.(); }
     this.shadow = new ShadowClones(this); this.babysit = new Babysit(this); this.improve = new Improve(this); this.notifier.held = item => this.babysit.holds(item);
@@ -1396,6 +1399,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     if (!waiter && !interaction.parked) throw new Error('Agent disconnected. Resume the run to ask again.');
     validateAnswer(interaction, answer);
     this.store.put('interaction', interactionId, { ...interaction, state: 'answered', answer, answeredAt: now(), ...(by ? { answeredBy: by } : {}) });
+    if (interaction.memoryCheck) { try { this.checkIn.answered(interaction, answer); } catch (error) { this.store.event(interaction.runId, 'error', { message: `Memory check-in: ${error.message}` }, true); } return { answered: true, delivered: false }; }
     if (interaction.improve) { try { this.improve.answered(interaction, answer); } catch (error) { this.store.event(interaction.runId, 'error', { message: `Getting better: ${error.message}` }, true); } return { answered: true, delivered: false }; }
     if (interaction.babysit) { void this.babysit?.answered(interaction, answer).catch(error => this.store.event(interaction.runId, 'error', { message: `Babysit: ${error.message}` }, true)); return { answered: true, delivered: false }; }
     // A risky A2A message held for the person (L759): the answer goes to the A2A task, never to the agent, which never saw the message.

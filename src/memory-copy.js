@@ -66,7 +66,9 @@ export class MemoryCopy {
       if (agent.shadowOf) continue;
       for (const lesson of agent.lessons || []) {
         const text = String(lesson.text || '').trim(); if (!text) continue;
-        list.push({ key: `lesson:${agent.id}:${hash(text)}`, text, notes: () => [{ layer: 'agent', scope: agent.id, name: `Lesson: ${words(text)}`, body: text, kind: ruleKind(text, 'lesson'), actions: actionsOf(text), source: 'person', at: lesson.at || '' }] });
+        // A trial lesson (from the eval or a teammate's review) is not the person's yet: the daily check-in asks about it.
+        const trial = Boolean(lesson.trial), teammate = trial && /review|teammate/i.test(String(lesson.by || ''));
+        list.push({ key: `lesson:${agent.id}:${hash(text)}`, text: `${text}${trial ? '|trial' : ''}`, notes: () => [{ layer: 'agent', scope: agent.id, name: `Lesson: ${words(text)}`, body: text, kind: ruleKind(text, 'lesson'), actions: actionsOf(text), source: trial ? (teammate ? 'teammate' : 'eval') : 'person', status: trial ? 'trial' : 'active', at: lesson.at || '' }] });
       }
     }
     const person = read(memory.file('user.md'));

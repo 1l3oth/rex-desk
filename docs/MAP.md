@@ -126,6 +126,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/memory-copy.js`: the one-time copy of today's memory (soul, memory, lessons, user.md, project pages, workflow rules, task notes, second brain vault) into linked notes; each source is fingerprinted so it runs again safely, and only a clean count check switches agents over; old files stay as the backup
 - `src/rule-check.js`: the rule check before an agent acts: rules and lessons matching the message or task, safety rules and the person's rules from the last 14 days always in, the rest named so none is silent; plus the safety block for a chat start
 - `src/project-restore.js`: on a computer that received the memory, each agent's project comes back: cloned from the address in its project note when missing, pulled when there and clean, once per computer
+- `src/memory-checkin.js`: the daily "is this right?" card for all agents together: merges, agents' suggestions about the person, teammate and trial lessons, ranked, 3 to 5 at most; Yes confirms, Fix it saves the person's text, No archives the note and keeps the opposite as a lesson
 - `src/project-rules.js`: per-project rules, moving agents between computers
 - `src/a2a.js`: A2A server for outside agents
 - `src/net.js`: messages between two people's agents

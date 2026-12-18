@@ -109,7 +109,7 @@ import { scanRoots } from './placement.js';
 import { tursoSignIn, provisionDatabase } from './turso-setup.js';
 import { followDataMove, followMemoryMove, planDataMove, moveMedia, folderStatus, memoryFolder } from './folders.js';
 import { readdirSync } from 'node:fs';
-import { knowledgeGraph } from './knowledge.js';
+import { knowledgeGraph, memoryGraph } from './knowledge.js';
 import { BackoffPoll } from './poll-backoff.js';
 import { FeatureFlags } from './feature-flags.js';
 import { officialBuild } from './build-info.js';
@@ -1533,7 +1533,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/knowledge' && request.method === 'GET') {
         const brainPath = /Where:\s*`([^`]+)`/.exec(desk.memory.secondBrain())?.[1] || '';
         const agents = desk.specialists.list().map(agent => ({ id: agent.id, name: agent.name, purpose: agent.purpose || '', project: agent.kind === 'main' ? '' : agent.projectSlug, lessons: (agent.lessons || []).map(lesson => lesson.text) }));
-        return json(response, 200, await knowledgeGraph({ profile: desk.memory.profile(), name: store.config().name || '', agents, brainPath }));
+        return json(response, 200, await knowledgeGraph({ profile: desk.memory.profile(), name: store.config().name || '', agents, brainPath, memory: desk.linkedOn() ? memoryGraph(desk.linked) : null }));
       }
       if (url.pathname === '/api/profile/notes' && request.method === 'POST') { const input = await body(request); const result = desk.memory.personNote(String(input.kind || ''), input.text, { lasting: true, replaces: input.replaces || '' }); notify(); return json(response, 200, result); }
       if (url.pathname === '/api/profile/notes' && request.method === 'DELETE') { const input = await body(request); const result = desk.memory.forgetPersonNote(String(input.kind || ''), input.text); notify(); return json(response, 200, result); }
