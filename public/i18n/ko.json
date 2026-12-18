@@ -3431,5 +3431,12 @@
  "at {0}": "{0}",
  "{0} times": "{0}회",
  "Only during {0}'s work hours": "{0}의 근무 시간에만",
- "Next: {0}": "다음: {0}"
+ "Next: {0}": "다음: {0}",
+ "Stop 1 clone": "분신 1개 중지",
+ "Close the filter": "필터 닫기",
+ "New agent in {0}": "{0}에 새 에이전트",
+ "Stop {0} clones": "분신 {0}개 중지",
+ "More for {0}": "{0} 더보기",
+ "Stop 1 clone in {0}": "{0}의 분신 1개 중지",
+ "Stop {0} clones in {1}": "{1}의 분신 {0}개 중지"
 }

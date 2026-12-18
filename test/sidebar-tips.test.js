@@ -47,7 +47,21 @@ test('the desktop sidebar: the list toggle hides and brings back the list, every
     for (const icon of icons) { assert.ok(icon.tip, `${icon.label} has a tooltip name`); assert.equal(icon.title, '', `${icon.label} has no second, native tooltip`); }
 
     assert.deepEqual(await page.locator('.rail-tools').evaluate(bar => [...bar.children].map(child => child.getAttribute('aria-label') || (child.classList.contains('tools-line') ? '|' : ''))), ['Playbooks', 'Market', '|', 'Devices', 'Memory', 'Experimental']);
-    assert.equal(await page.locator('.sec-head .sec-tool.group-new').count(), 1, 'New group sits in the Agents header');
+    assert.equal(await page.locator('.sec[data-sec="agents"], .cl-stopall:visible, .sec-tool.group-new').count(), 0, 'no global row of agent buttons above the list');
+    const team = page.locator('.sec[data-sec="team-shop"] .sec-head');
+    assert.equal(await team.locator('.sec-acts').evaluate(node => getComputedStyle(node).opacity), '0', 'a team header is quiet until hovered');
+    await team.hover();
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.sec[data-sec="team-shop"] .sec-acts')).opacity === '1');
+    assert.equal(await team.locator('.sec-add').getAttribute('data-tip'), 'New agent in Shop');
+    await team.locator('.sec-acts .sec-tool').click();
+    assert.deepEqual(await page.locator('.group-menu [role=menuitem] .m-sheet-text > span').allTextContents(), ['New agent in Shop', 'New group', 'Filter agents or projects', 'Show agents']);
+    await page.locator('.group-menu [role=menuitem]', { hasText: 'Filter agents or projects' }).click();
+    await page.locator('.rail-find .rail-filter input').fill('docs');
+    await page.waitForFunction(() => [...document.querySelectorAll('.rail .drag-row[data-drag-kind="agents"]')].filter(row => !row.hidden).length === 1);
+    await page.locator('.rail-find-x').click();
+    assert.equal(await page.locator('.rail-find').count(), 0, 'the filter closes and every agent shows again');
+    const row = await page.locator('.rail .sec .item').first().boundingBox(), list = await page.locator('.rail .rail-scroll').boundingBox();
+    assert.ok(row.x - list.x <= 4 && list.x + list.width - (row.x + row.width) <= 4, 'rows fill the width');
 
     const search = page.locator('.places [data-palette-open]');
     await search.hover(); await page.locator('.tip-pop:not([hidden])').waitFor({ timeout: 5000 });

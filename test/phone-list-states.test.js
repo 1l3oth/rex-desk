@@ -12,7 +12,9 @@ test('a room row and room view show typing only from member.writing, never from 
   }
 });
 
-test('the clones bar counts only clones that are working, not idle ones left from another computer', () => {
-  const code = read('ui/src/classic/rail.tsx');
-  assert.match(code, /const clonesCount = specialists\.filter\(item => item\.shadowOf && \['busy', 'replying', 'waiting'\]\.includes\(item\.status\?\.state \|\| ''\)\)\.length;/);
+test('Stop clones counts only clones that are working, not idle ones left from another computer', () => {
+  const code = read('ui/src/classic/rail.tsx'), sheet = read('ui/src/components/more-sheet.tsx');
+  assert.match(code, /const cloneWorks = \(item: any\) => Boolean\(item\.shadowOf\) && \['busy', 'replying', 'waiting'\]\.includes\(item\.status\?\.state \|\| ''\);/);
+  assert.match(code, /const clonesCount = specialists\.filter\(cloneWorks\)\.length;/);
+  assert.match(sheet, /\.filter\(item => item\.shadowOf && \['busy', 'replying', 'waiting'\]\.includes\(item\.status\?\.state \|\| ''\)\)\.length;/, 'the phone More sheet counts the same way');
 });

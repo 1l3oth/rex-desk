@@ -49,9 +49,9 @@ test('groups on a computer and a phone: make three, move agents in, rename, dele
     const page = await desk.newPage(); const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${base}/`);
     const rail = page.locator('.sec .sec-body').filter({ has: page.locator('.drag-row[data-drag-kind="agents"]') });
-    const newGroup = page.locator('.sec-head .sec-tool.group-new');
-    await newGroup.waitFor({ timeout: 20000 });
-    assert.equal(await newGroup.getAttribute('data-tip'), 'New group', 'New group is an icon in the Agents header, named in its tooltip');
+    const heads = page.locator('.sec[data-sec^="team-"] .sec-head, .sec[data-sec^="group-"] .sec-head');
+    await heads.first().waitFor({ timeout: 20000 });
+    const newGroup = { click: async () => { const head = heads.first(); await head.hover(); await head.locator('.sec-acts .sec-tool').last().click(); await page.locator('.group-menu .m-sheet-item', { has: page.getByText('New group', { exact: true }) }).click(); } };
     assert.equal(await page.locator('.sec .group-what').count(), 0, 'no explainer line in the list; the New group dialog says what a group is');
     const make = async (name, ids) => {
       await newGroup.click();
@@ -60,34 +60,35 @@ test('groups on a computer and a phone: make three, move agents in, rename, dele
       await dialog.locator('[data-gd-go]').click(); await dialog.waitFor({ state: 'detached' });
     };
     await make('Marketing', ['ana', 'cam']); await make('Shop', ['ben']); await make('Study', []);
-    await page.waitForFunction(() => document.querySelectorAll('.sec .group-head').length >= 3);
+    await page.waitForFunction(() => document.querySelectorAll('[data-sec^="group-"] .sec-head').length >= 3);
     const moveVia = async (id, group) => { await rail.locator(`.drag-row[data-drag-id="${id}"]`).click({ button: 'right' }); await page.locator('.group-menu .m-sheet-item', { hasText: group }).first().click(); };
     await moveVia('eli', 'Study'); await moveVia('dee', 'Study');
-    await page.waitForFunction(() => [...document.querySelectorAll('.sec .group-head')].some(head => head.textContent.includes('Study') && head.querySelector('.cnt')?.textContent === '2'));
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-sec^="group-"] .sec-head')].some(head => head.textContent.includes('Study') && head.querySelector('.cnt')?.textContent === '2'));
     assert.deepEqual(names((await json(base, '/api/state')).sidebar.groups), ['Marketing:ana,cam', 'Shop:ben', 'Study:eli,dee']);
-    const groupMenu = async name => { const head = rail.locator('.group-head', { hasText: name }); await head.hover(); await head.locator('.group-more').click(); };
+    const groupHead = name => page.locator('.sec[data-sec^="group-"] .sec-head', { hasText: name });
+    const groupMenu = async name => { const head = groupHead(name); await head.hover(); await head.locator('.sec-acts .sec-tool').click(); };
     await groupMenu('Shop'); await page.locator('.group-menu .m-sheet-item', { hasText: 'Edit group' }).click();
     await page.locator('.group-dialog input[name="name"]').fill('Store'); await page.locator('.group-dialog [data-gd-go]').click();
     await page.locator('.group-dialog').waitFor({ state: 'detached' });
     if (shots) await page.screenshot({ path: path.join(shots, 'desktop-groups.png') });
     await groupMenu('Marketing'); await page.locator('.group-menu .m-sheet-item', { hasText: 'Delete group' }).click();
     await page.locator('.confirm [data-confirm="yes"]').click();
-    await page.waitForFunction(() => ![...document.querySelectorAll('.sec .group-head')].some(head => head.textContent.includes('Marketing')));
+    await page.waitForFunction(() => ![...document.querySelectorAll('[data-sec^="group-"] .sec-head')].some(head => head.textContent.includes('Marketing')));
     for (const id of ['ana', 'cam']) assert.equal(await rail.locator(`.drag-row[data-drag-id="${id}"]`).count(), 1, `${id} is still in the list`);
     assert.deepEqual(names((await json(base, '/api/state')).sidebar.groups), ['Store:ben', 'Study:eli,dee']);
     await groupMenu('Study'); assert.match(await page.locator('.group-menu').innerText(), /Start a meeting room with this group[\s\S]*2 agents join a new group chat/);
     await page.keyboard.press('Escape'); await page.locator('.group-menu').waitFor({ state: 'detached' }).catch(() => page.locator('.group-menu').evaluate(node => node.remove()));
-    await rail.locator('.group-head', { hasText: 'Store' }).locator('.group-sec').click();
-    await page.waitForFunction(() => [...document.querySelectorAll('.sec .group-head')].some(head => head.textContent.includes('Store') && head.querySelector('.group-sec.shut')));
+    await groupHead('Store').locator('.sec-toggle').click();
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-sec^="group-"] .sec-head')].some(head => head.textContent.includes('Store') && head.closest('.sec.shut')));
     if (shots) await page.screenshot({ path: path.join(shots, 'desktop-after-delete.png') });
     assert.deepEqual(errors, []);
 
     const port = app.server.address().port; await app.close?.(); app = await start(port); base = `http://127.0.0.1:${app.server.address().port}`;
     assert.deepEqual(names((await json(base, '/api/state')).sidebar.groups), ['Store:ben', 'Study:eli,dee'], 'kept after a restart');
     await page.goto(`${base}/`);
-    await page.waitForFunction(() => [...document.querySelectorAll('.sec .group-head')].length === 2, null, { timeout: 20000 });
-    assert.equal(await rail.locator('.group-head', { hasText: 'Store' }).locator('.group-sec.shut').count(), 1, 'Store is still folded');
-    assert.equal(await rail.locator('.group-head', { hasText: 'Study' }).locator('.group-sec.shut').count(), 0, 'Study is still open');
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-sec^="group-"] .sec-head')].length === 2, null, { timeout: 20000 });
+    assert.equal(await page.locator('.sec.shut[data-sec^="group-"] .sec-head', { hasText: 'Store' }).count(), 1, 'Store is still folded');
+    assert.equal(await page.locator('.sec.shut[data-sec^="group-"] .sec-head', { hasText: 'Study' }).count(), 0, 'Study is still open');
     if (shots) await page.screenshot({ path: path.join(shots, 'desktop-after-restart.png') });
     await desk.close();
 
