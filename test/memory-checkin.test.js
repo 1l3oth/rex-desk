@@ -30,6 +30,7 @@ test('one "is this right?" card a day for all agents: at most 5 questions, the c
     assert.equal(card.parked, true); assert.equal(card.runId, 'main-run');
     assert.match(card.title, /^Is this right\? 5 things your agents are unsure about/);
     assert.deepEqual(card.memoryCheck.items.map(item => item.kind), ['merge', 'suggestion', 'teammate', 'trial', 'trial']);
+    assert.deepEqual([card.memoryCheck.items[1].name, card.memoryCheck.items[1].who, card.memoryCheck.items[1].text], ['Likes short replies', 'Shop agent', 'Rex likes short replies.'], 'the card shows each note by itself, no lookup');
     assert.ok(!card.memoryCheck.items.some(item => item.noteId === noteId('agent', 'a-shop', 'Old rule')), 'a sure rule is never asked about');
     assert.deepEqual(card.request.requestedSchema.properties.q1.options.map(option => option.label), ['Yes', 'No']);
     assert.deepEqual(Object.keys(card.request.requestedSchema.properties), ['q1', 'q2', 'q3', 'q4', 'q5'], 'one question per item, no hidden extra boxes');

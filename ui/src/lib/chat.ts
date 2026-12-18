@@ -170,8 +170,10 @@ export type Interaction = {
   id: string; runId?: string; state?: string; kind?: string; title?: string; createdAt?: string; answeredAt?: string;
   request?: { requestedSchema?: { properties?: Record<string, Field>; required?: string[] }; questions?: { id?: string; question: string; options?: Option[]; multiSelect?: boolean }[]; command?: string; input?: unknown; allowAlways?: boolean };
   answer?: { action?: string; content?: Record<string, unknown> };
+  memoryCheck?: { items: MemoryCheckItem[] };
 };
 export type Option = { label: string; description?: string };
+export type MemoryCheckItem = { field: string; key: string; noteId: string; kind: string; question?: string; text?: string; name?: string; who?: string; check?: string };
 export type Field = { type?: string; title?: string; enum?: string[]; options?: Option[]; multiSelect?: boolean };
 export type Answered = { role: 'qa-ask'; at: string; title: string; labels: string[] } | { role: 'qa-answer'; at: string; approval: boolean; action: string; rows: { label: string; value: unknown }[]; feedback?: string; files?: string[] };
 export function answeredItems(item: Interaction): Answered[] {
