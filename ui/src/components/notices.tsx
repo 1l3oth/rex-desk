@@ -5,8 +5,8 @@ import { api } from '../lib/api';
 import { queryClient, useSnapshot } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { readOtherReply } from '../lib/speak';
-import { kindOf, noticeKey, playTone, when, who, type Notice } from '../lib/notices';
-import type { Snapshot } from '../lib/types';
+import { kindOf, noticeAgent, noticeKey, playTone, when, who, type Notice } from '../lib/notices';
+import type { Agent, Snapshot } from '../lib/types';
 import { askConfirm } from '../../../public/confirm.js';
 import { Av } from '../classic/av';
 import { nav } from '../classic/open';
@@ -49,7 +49,7 @@ if (typeof window !== 'undefined') (window as unknown as { __rexOpenLink: (type:
 const openItem = async (item: Notice) => { await read(item.key); await goTo(item.target.type, item.target.id || ''); };
 
 const GEAR = <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1" /></svg>;
-function Pane({ data }: { data: Notices }) {
+function Pane({ data, agents }: { data: Notices; agents: Agent[] }) {
   const filter = useNotices(state => state.filter), box = useRef<HTMLDivElement>(null), [, setTick] = useState(0);
   const prefs = data.prefs || {}, list = data.recent.filter(item => filter === 'all' || !item.read), dnd = prefs.dndUntil && prefs.dndUntil > Date.now();
   // Under the window bar's bell, right-aligned; otherwise beside the list, level with the bell row, never past the bottom.
@@ -80,16 +80,16 @@ function Pane({ data }: { data: Notices }) {
         <button type="button" className={`tab ${filter === 'all' ? 'on' : ''}`} onClick={() => useNotices.setState({ filter: 'all' })}>{t`All`}</button>
         <button type="button" className={`tab ${filter === 'unread' ? 'on' : ''}`} onClick={() => useNotices.setState({ filter: 'unread' })}>{t('Unread')}{data.unread ? <span className="tcount">{data.unread}</span> : null}</button>
       </div><span className="spacer" />{data.unread ? <button type="button" className="btn small quiet" onClick={() => void api('/notices/read', { method: 'POST', data: { all: true } }).then(refresh, (error: Error) => say(error.message, true))}>{t`Mark all as read`}</button> : null}</div>
-      {list.length ? <ul className="nt-list">{list.map(item => { const kind = kindOf(item), name = who(item); return (
+      {list.length ? <ul className="nt-list">{list.map(item => { const kind = kindOf(item), from = noticeAgent(item, agents); return (
         <li key={item.id} className={`nt-row${item.read ? '' : ' unread'}`}><button type="button" className="nt-open" onClick={() => void openItem(item)}>
-          <Av name={name} size="sm" /><span className="nt-text"><span className="nt-top"><b>{item.title}</b><span className={`nt-kind ${kind.tone}`}>{kind.label}</span></span><small>{item.body}</small></span><span className="nt-when">{when(item.at)}{item.read ? null : <i className="nt-dot" />}</span></button></li>
+          <Av name={from.name} agent={from.agent} size="sm" /><span className="nt-text"><span className="nt-top"><b>{item.title}</b><span className={`nt-kind ${kind.tone}`}>{kind.label}</span></span>{from.project ? <span className="nt-project">{from.project}</span> : null}<small>{item.body}</small></span><span className="nt-when">{when(item.at)}{item.read ? null : <i className="nt-dot" />}</span></button></li>
       ); })}</ul> : <div className="nt-empty"><b>{filter === 'unread' ? t('All caught up') : t('Nothing yet')}</b><small>{t`When an agent replies, asks you something or stops, it shows here.`}</small></div>}
     </div>
   );
 }
 
 function PopUp({ pop, data }: { pop: Pop; data: Snap }) {
-  const { item, more } = pop, prefs = data.notices?.prefs || {}, kind = kindOf(item), name = who(item);
+  const { item, more } = pop, prefs = data.notices?.prefs || {}, kind = kindOf(item), from = noticeAgent(item, data.specialists || []), name = from.name;
   const chat = item.target.type === 'room' ? (data.rooms || []).find(room => room.id === item.target.id)?.name : '';
   const canReply = ['room', 'run', 'main'].includes(item.target.type);
   const [text, setText] = useState(''), timer = useRef(0), card = useRef<HTMLDivElement>(null);
@@ -106,7 +106,7 @@ function PopUp({ pop, data }: { pop: Pop; data: Snap }) {
   const open = () => { dropPop(pop.id); void openItem(item); };
   return (
     <div ref={card} className={`nt-pop ${kind.tone}`} role="status" onMouseEnter={() => clearTimeout(timer.current)} onMouseLeave={() => { if (!card.current?.contains(document.activeElement)) arm(); }} onFocus={() => clearTimeout(timer.current)}>
-      <div className="nt-pop-head"><Av name={name} size="sm" /><span className="nt-pop-who"><b>{name}</b><small>{t`${[chat, kind.label].filter(Boolean).join(' · ')} · now`}</small></span>
+      <div className="nt-pop-head"><Av name={name} agent={from.agent} size="sm" /><span className="nt-pop-who"><b>{name}</b><small>{t`${[from.project, chat, kind.label].filter(Boolean).join(' · ')} · now`}</small></span>
         <button type="button" className="nt-pop-link" onClick={() => { dropPop(pop.id); void read(item.key).then(refresh); }}>{t`Mark read`}</button><button type="button" className="nt-pop-x" onClick={() => dropPop(pop.id)} aria-label={t`Dismiss`} title={t`Dismiss`}>×</button></div>
       <button type="button" className="nt-pop-body" onClick={open}>{prefs.preview === false ? <em>{t`New message`}</em> : String(item.body).replace(/\*\*/g, '').replace(/\s+/g, ' ')}{more ? <span className="nt-more">{t`+${more} more`}</span> : null}</button>
       <div className="nt-pop-row">{canReply ? <form className="nt-reply" onSubmit={event => void reply(event)}><input type="text" placeholder={t`Reply…`} aria-label={t`Reply`} maxLength={4000} value={text} onChange={event => setText(event.target.value)} /><button type="submit" className="btn small primary">{t`Send`}</button></form> : null}<button type="button" className="btn small" onClick={open}>{t`Open`}</button></div>
@@ -162,7 +162,7 @@ export function NoticesHost() {
   useEffect(() => { document.querySelector('.tile[data-action="nt-panel"]')?.classList.toggle('active', pane); }, [pane]);
   if (!data) return null;
   return <>
-    {pane ? <Pane data={data.notices || { recent: [], unread: 0 }} /> : null}
+    {pane ? <Pane data={data.notices || { recent: [], unread: 0 }} agents={data.specialists || []} /> : null}
     {pops.length ? <div className="nt-stack" aria-live="polite">{pops.map(pop => <PopUp key={pop.id} pop={pop} data={data} />)}</div> : null}
   </>;
 }
