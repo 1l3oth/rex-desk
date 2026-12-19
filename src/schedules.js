@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { inHours } from './specialists.js';
 import { makeRule, nextAt, nextTimes, PRESETS, presetOf } from '../public/schedule-rule.js';
 
-export const REPEATS = PRESETS;
 const LATE_MS = 5 * 60000;
 // Loop guard for what an agent sets for itself: a few active follow-ups each, none sooner than this.
 export const AGENT_TIMERS_MAX = 10, AGENT_TIMER_MIN_MINUTES = 5, AGENT_REPEAT_MIN_MINUTES = 15;
