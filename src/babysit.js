@@ -6,13 +6,13 @@ const now = () => new Date().toISOString();
 const clip = (text, size) => { const value = String(text || '').replace(/\s+/g, ' ').trim(); return value.length > size ? `${value.slice(0, size)}…` : value; };
 export const PAUSE_MS = 15 * 60000;
 export const IDLE_MS = 20 * 60000;
-export const BATCH_MS = 30000;
-export const TRIES = 2;
-export const DECIDE_MS = 10 * 60000;
+const BATCH_MS = 30000;
+const TRIES = 2;
+const DECIDE_MS = 10 * 60000;
 const LOG_KEEP = 400;
 const STATE_ORDER = { stuck: 0, waiting: 1, working: 2, idle: 3, done: 4 };
-export const DASHBOARD_SKILL = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'rex-babysit-dashboard', 'SKILL.md');
-export const POSTS = ['start', 'step', 'decision', 'blocker', 'proof', 'done'];
+const DASHBOARD_SKILL = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'rex-babysit-dashboard', 'SKILL.md');
+const POSTS = ['start', 'step', 'decision', 'blocker', 'proof', 'done'];
 const DECISIONS = new Set(['answered', 'acted', 'asked', 'left', 'handed', 'proof', 'settled']);
 const dayStart = () => { const day = new Date(); day.setHours(0, 0, 0, 0); return day.toISOString(); };
 // Kept with the person unless a saved rule clearly allows it; checked in code so a confident model cannot talk past it.
