@@ -81,7 +81,7 @@ test('a script that fails after the countdown started pauses it, and nothing rel
   assert.equal(reloads.count, 1, 'reloads only after the retry has finished');
 });
 
-function watchOpenPage(answer, navigator = { language: 'en' }) {
+function watchOpenPage(answer, navigator = { language: 'en' }, clock = { now: 0 }) {
   const intervals = [], covers = [], asked = [], location = { origin: 'http://rex.test', href: 'http://rex.test/', reloads: 0, reload() { this.reloads++; } };
   const noop = () => {};
   const element = () => { const el = { dataset: {}, style: {}, html: '', button: { onclick: null } }; Object.defineProperty(el, 'innerHTML', { set(html) { el.html = html; }, get() { return el.html; } }); el.querySelector = () => el.button; return el; };
@@ -91,10 +91,11 @@ function watchOpenPage(answer, navigator = { language: 'en' }) {
     fetch: async (url, options) => { asked.push(options); const reply = answer(); if (reply instanceof Error) throw reply; return reply; },
     document: { querySelector: () => null, createElement: () => element(), head: { append: noop }, body: { append: el => covers.push(el) } },
     addEventListener: noop, setTimeout: () => 0, setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; }, clearInterval: noop, URL,
+    Date: { now: () => clock.now },
   };
   vm.runInNewContext(readFileSync(new URL('../public/boot-watch.js', import.meta.url), 'utf8'), sandbox);
   const watch = intervals.find(item => item.ms === 4000);
-  return { tick: () => watch.fn(), covers, location, asked };
+  return { tick: () => { clock.now += 4000; return watch.fn(); }, covers, location, asked, sandbox };
 }
 
 test('a phone signed out over the relay shows a signed-out screen with a Sign in button, not "server stopped"', async () => {
@@ -118,16 +119,39 @@ test('a 401 from the relay also reads as signed out', async () => {
   assert.match(page.covers[0].innerHTML, /You are signed out/);
 });
 
-test('a server that does not answer still shows "server stopped", after two missed checks, and reloads when it is back', async () => {
+test('a server that does not answer for 15 seconds shows "server stopped", and reloads when it is back', async () => {
   let reply = new TypeError('Failed to fetch');
   const page = watchOpenPage(() => reply);
-  await page.tick();
-  assert.equal(page.covers.length, 0, 'one miss is not enough');
+  for (let i = 0; i < 4; i++) await page.tick();
+  assert.equal(page.covers.length, 0, '12 seconds without an answer is not a stopped server yet');
   await page.tick();
   assert.match(page.covers[0].innerHTML, /server stopped/);
   reply = { ok: true, status: 200, type: 'basic' };
   await page.tick();
   assert.equal(page.location.reloads, 1);
+});
+
+test('a relay drop of a few seconds (503 desk offline, then a failed fetch) never shows "server stopped"', async () => {
+  const replies = [{ ok: false, status: 503, type: 'basic' }, new TypeError('Load failed'), { ok: false, status: 503, type: 'basic' }, { ok: true, status: 200, type: 'basic' }];
+  const page = watchOpenPage(() => replies.shift() ?? { ok: true, status: 200, type: 'basic' });
+  for (let i = 0; i < 4; i++) await page.tick();
+  assert.equal(page.covers.length, 0);
+  assert.equal(page.location.reloads, 0, 'nothing was covered, so nothing reloads');
+  for (let i = 0; i < 3; i++) await page.tick();
+  assert.equal(page.covers.length, 0, 'a second short drop later starts its count again');
+});
+
+test('checks while the phone is asleep or in the background do not count toward "server stopped"', async () => {
+  let reply = new TypeError('Load failed');
+  const page = watchOpenPage(() => reply);
+  page.sandbox.document.hidden = true;
+  for (let i = 0; i < 10; i++) await page.tick();
+  page.sandbox.document.hidden = false;
+  await page.tick(); await page.tick();
+  assert.equal(page.covers.length, 0, 'the first failed checks after waking up are not a stopped server');
+  reply = { ok: true, status: 200, type: 'basic' };
+  await page.tick();
+  assert.equal(page.covers.length, 0);
 });
 
 test('a device that lost its network says so at once, not "server stopped", and reloads when the desk answers again', async () => {
