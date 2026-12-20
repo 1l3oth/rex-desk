@@ -4,7 +4,7 @@ import { relayFrame, readRelayFrame, RELAY_OP } from './phone-relay-frame.js';
 
 export const RELAY_URL = 'wss://api.rexdesk.dev/v1/relay/desk';
 const PENDING_MS = 10 * 60000, MAX_PENDING = 5, MAX_BODY = 50 * 1024 * 1024, CHUNK = 64 * 1024;
-const RETRY_MS = [2000, 5000, 15000, 30000, 60000];
+const RETRY_MS = [2000, 5000, 15000, 30000, 60000], QUICK_MS = 500;
 const REPLACED_MS = 30000, MAX_REPLACED = 3, STABLE_MS = 60000, REPLACED_SLOW_MS = 5 * 60000;
 const PING_MS = 20000, DEAD_MS = 70000, STALL_MS = 2000;
 const HOP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'proxy-connection', 'te', 'trailer', 'content-length']);
@@ -110,9 +110,11 @@ export class PhoneRelay {
   }
   closed(socket, what) {
     this.release(socket); if (this.socket !== socket) return;
+    const wasOnline = this.state === 'online';
     this.socket = null; this.account = ''; this.dropStreams(); this.failed(what);
     const stay = STOP_CODES[what.code]; this.state = stay || 'offline';
-    if (!stay) this.retry(); else if (what.code === 4001) this.retryReplaced();
+    // The relay's edge cuts a working line every hour or two: dial back at once so phones barely notice.
+    if (!stay) this.retry(wasOnline ? QUICK_MS : 0); else if (what.code === 4001) this.retryReplaced();
   }
   keepAlive(socket) {
     this.release(socket);
@@ -134,6 +136,7 @@ export class PhoneRelay {
     own.stable = setTimeout(() => { if (this.socket === socket) this.replacedTries = 0; }, STABLE_MS); own.stable.unref?.();
   }
   failed(what) {
+    this.downAt ??= Date.now();
     this.problem = relayProblem(what);
     const message = [this.problem.reason, this.problem.detail].filter(Boolean).join(': ');
     this.store.event('', 'phone-relay-error', { message }); console.warn(`Phone relay: ${message}`);
@@ -148,17 +151,19 @@ export class PhoneRelay {
     this.replacedTries = Math.min(this.replacedTries + 1, MAX_REPLACED);
     this.timer = setTimeout(() => { this.timer = null; this.start(); }, wait); this.timer.unref?.();
   }
-  retry() {
+  retry(quick = 0) {
     if (!this.wanted() || this.desk.closed || this.timer) return;
     // A little spread, so desks cut off together do not all dial back in the same second.
-    const base = RETRY_MS[Math.min(this.tries++, RETRY_MS.length - 1)], wait = Math.round(base * (0.8 + this.spread() * 0.4));
+    const base = quick || RETRY_MS[Math.min(this.tries++, RETRY_MS.length - 1)], wait = Math.round(base * (0.8 + this.spread() * 0.4));
     this.timer = setTimeout(() => { this.timer = null; this.start(); }, wait); this.timer.unref?.();
   }
   send(op, streamId, payload) { if (this.socket?.readyState === 1) this.socket.send(relayFrame(op, streamId, payload)); }
   dropStreams() { for (const stream of this.streams.values()) stream.request?.destroy(); this.streams.clear(); }
 
   onFrame({ op, streamId, payload }) {
-    if (op === RELAY_OP.WELCOME) { this.gzip = false; this.state = 'online'; this.tries = 0; this.markStable(this.socket); this.problem = null; try { const hello = JSON.parse(payload.toString('utf8')); this.publicUrl = String(hello.url || ''); this.account = cleanId(hello.account); this.gzip = hello.gzip === true; } catch {} this.desk.peers?.relayUp?.(); return; }
+    if (op === RELAY_OP.WELCOME) { this.gzip = false; this.state = 'online'; this.tries = 0; this.markStable(this.socket); this.problem = null; try { const hello = JSON.parse(payload.toString('utf8')); this.publicUrl = String(hello.url || ''); this.account = cleanId(hello.account); this.gzip = hello.gzip === true; } catch {} this.desk.peers?.relayUp?.();
+      if (this.downAt != null) { this.lastGapMs = Date.now() - this.downAt; this.downAt = null; console.warn(`Phone relay: back after ${(this.lastGapMs / 1000).toFixed(1)}s`); }
+      return; }
     if (op === RELAY_OP.SYNC) { this.desk.peers?.onSync?.(payload.toString('utf8')); return; }
     if (op === RELAY_OP.PING) return this.send(RELAY_OP.PONG, streamId, payload);
     if (op === RELAY_OP.REQ) return this.openStream(streamId, JSON.parse(payload.toString('utf8')));

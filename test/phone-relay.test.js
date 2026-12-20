@@ -380,3 +380,23 @@ test('a relay that passes compressed answers on gets the desk asked for gzip; an
     assert.deepEqual(seen, ['gzip', '']);
   } finally { server.close(); }
 });
+
+test('a working line the relay cuts is dialled back within a second, and the gap is logged once it is back', () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+  const warn = mock.method(console, 'warn', () => {});
+  try {
+    const { desk } = fakeDesk(1), sockets = [];
+    const relay = new PhoneRelay(desk, { socket: () => { const socket = fakeSocket(); sockets.push(socket); return socket; }, spread: () => 0.5 });
+    relay.setEnabled(true); sockets[0].emit('open'); sockets[0].play(RELAY_OP.WELCOME, 0, Buffer.from('{}'));
+    assert.equal(relay.state, 'online');
+    sockets[0].emit('close', { code: 1006 });
+    mock.timers.tick(499); assert.equal(sockets.length, 1); mock.timers.tick(1); assert.equal(sockets.length, 2, 'dialled again in half a second');
+    mock.timers.tick(500); sockets[1].emit('open'); sockets[1].play(RELAY_OP.WELCOME, 0, Buffer.from('{}'));
+    assert.equal(relay.state, 'online');
+    assert.ok(warn.mock.calls.some(call => /back after 1\.0s/.test(call.arguments[0])), 'the gap is logged');
+    sockets[1].emit('close', { code: 1006 }); mock.timers.tick(500); sockets[2].emit('close', { code: 1006 });
+    mock.timers.tick(1999); assert.equal(sockets.length, 3, 'a dial that fails goes back to the usual waits');
+    mock.timers.tick(1); assert.equal(sockets.length, 4);
+    relay.stop();
+  } finally { warn.mock.restore(); mock.timers.reset(); }
+});
