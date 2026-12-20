@@ -51,7 +51,7 @@ Find the job in the first table, open that file, and search for the name given. 
 
 **Shadow clone.** `ShadowClones.clone` makes a worktree (`worktree`, `linkPackages`), `prompt` briefs the clone, and `bringBack` merges its commits. `src/link-guard.js` `safeRemoveWorktree` removes the `node_modules` link before the folder.
 
-**Phone.** The desk keeps one socket to `api.rexdesk.dev` (`PhoneRelay` in `src/phone-relay.js`, frames in `src/phone-relay-frame.js`). Each request is replayed on the local server, so the phone shows the same `public/` files. The other end is `rex-desk-api/src/relay.ts`.
+**Phone.** The desk keeps one socket to `api.rexdesk.dev` (`PhoneRelay` in `src/phone-relay.js`, frames in `src/phone-relay-frame.js`). Each request is replayed on the local server, so the phone shows the same `public/` files. The other end is `rex-desk-api/src/relay.ts`. The relay's edge cuts a working socket every hour or two (code 1006): the desk dials back in half a second, and the phone's `public/boot-watch.js` says "server stopped" only after 15 s without an answer.
 
 **Account sign-in.** `ui/src/routes/signin.tsx` calls `src/server.js`, which uses `accountSignIn` and `AccountLink` in `src/rexdesk-account.js`. Local passphrase accounts are in `src/accounts.js`. AI sign-ins are in `src/agents.js`.
 
