@@ -37,15 +37,16 @@ html.xmas .welcome>p::after{content:var(--xmas-hello,"");display:block;margin-to
   clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);filter:drop-shadow(0 0 3px rgba(232,180,90,.9));animation:xm-spark 1.3s ease-out forwards}
 @keyframes xm-spark{0%{opacity:0;transform:scale(.3) rotate(0)}25%{opacity:1;transform:scale(1.15) rotate(25deg)}100%{opacity:0;transform:scale(.8) rotate(60deg)}}
 
+/* The still, phone and rest rules below use !important: the lights' own rule is far more specific and would win otherwise. */
 /* Phone: the same colours, fewer flakes (xmas.ts), lights that stay still and no frost line. */
 @media (max-width:760px){
   html.xmas :is(.rail,.stage-main,.stage>.side)::after{content:none}
-  html.xmas .composer-inner::before,html.xmas .composer-inner::after{animation:none}
+  html.xmas .composer-inner::before,html.xmas .composer-inner::after{animation:none!important}
 }
 /* Reduced motion: lights stay lit and still, and the sparkle only fades. */
 @media (prefers-reduced-motion:reduce){
-  html.xmas .composer-inner::before,html.xmas .composer-inner::after{animation:none}
+  html.xmas .composer-inner::before,html.xmas .composer-inner::after{animation:none!important}
   .xmas-spark{animation:xm-fade 1.3s ease-out forwards}
 }
 @keyframes xm-fade{0%{opacity:0}30%{opacity:1}100%{opacity:0}}
-html.xmas-rest .composer-inner::before,html.xmas-rest .composer-inner::after,html.fx-rest.xmas .composer-inner::before,html.fx-rest.xmas .composer-inner::after{animation-play-state:paused}
+html.xmas-rest .composer-inner::before,html.xmas-rest .composer-inner::after,html.fx-rest.xmas .composer-inner::before,html.fx-rest.xmas .composer-inner::after{animation-play-state:paused!important}

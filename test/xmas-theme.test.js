@@ -53,6 +53,8 @@ test('the Christmas look comes and goes with the season, the Settings switch and
     for (let tries = 0; tries < 6 && quiet >= 3; tries++) quiet = await frames(page, 2000);
     assert.ok(quiet < 3, `the resting snow still asked for ${quiet} frames in 2 s`);
     assert.equal(await page.evaluate(() => document.documentElement.classList.contains('xmas-rest')), true, 'the lights rest with the snow');
+    const lights = page => page.evaluate(() => { const box = document.querySelector('.composer:not(.composer-embedded)>.composer-inner'); return box ? ['::before', '::after'].map(part => { const style = getComputedStyle(box, part); return style.animationName === 'none' ? 'still' : style.animationPlayState; }).join(' ') : 'no composer'; });
+    assert.equal(await lights(page), 'paused paused', 'the string lights stop twinkling while the snow rests');
     await page.evaluate(() => dispatchEvent(new PointerEvent('pointermove')));
     assert.ok(await frames(page, 800) >= 5, 'the snow moves again after the mouse moves');
     // A finished agent gets a small sparkle on its picture.
@@ -91,6 +93,7 @@ test('the Christmas look comes and goes with the season, the Settings switch and
       await page.evaluate(() => dispatchEvent(new PointerEvent('pointermove')));
       const moved = await frames(page, 1000);
       assert.ok(moved < 3, `the snow asked for ${moved} frames with reduced motion`);
+      assert.equal(await page.evaluate(() => { const box = document.querySelector('.composer:not(.composer-embedded)>.composer-inner'); return box ? ['::before', '::after'].map(part => getComputedStyle(box, part).animationName).join(' ') : 'no composer'; }), 'none none', 'the lights stay still with reduced motion');
       await context.close(); }
   } finally {
     await browser.close(); await app.close();
