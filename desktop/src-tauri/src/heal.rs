@@ -14,10 +14,12 @@ use std::{
 
 // Runs in the top page of every Rex Desk window (initialization script). One frame request at a time, only while the window
 // is visible and in front, so it costs nothing at rest and never wakes a hidden or minimized window.
-pub const PAINT_WATCH: &str = r#"(()=>{if(window.top!==window||window.__rexPaintWatch)return;window.__rexPaintWatch=1;let since=0,told=0;
+// A tick that comes late (the computer woke from sleep, or the page was busy for seconds) starts the wait again: a late
+// timer can run before the frame it waits for, which is not a hung GPU.
+pub const PAINT_WATCH: &str = r#"(()=>{if(window.top!==window||window.__rexPaintWatch)return;window.__rexPaintWatch=1;let since=0,told=0,tick=0;
 const frame=()=>{since=0};
 setInterval(()=>{if(document.visibilityState!=='visible'||!document.hasFocus()){since=0;return}
-const now=performance.now();if(!since){since=now;requestAnimationFrame(frame);return}
+const now=performance.now(),late=tick&&now-tick>3000;tick=now;if(late){since=0;return}if(!since){since=now;requestAnimationFrame(frame);return}
 const ms=now-since;if(ms<6000||now-told<20000)return;told=now;
 window.open('https://rexdesk.window/stalled?ms='+Math.round(ms)+'&at='+encodeURIComponent(location.pathname+location.hash).slice(0,200),'_blank')},2000)})();"#;
 
