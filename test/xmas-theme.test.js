@@ -16,46 +16,48 @@ test('the stylesheet sets Christmas colours but never the status colours', () =>
   assert.match(readFileSync('src/server.js', 'utf8'), /'\/xmas.css': 'xmas.css'/);
 });
 
-test('the Christmas look comes and goes with the season, the Settings switch and reduced motion', async () => {
+test('the Christmas theme is picked in Settings like any other theme, and its snow and lights rest when nobody uses the window', async () => {
   const dir = mkdtempSync(path.join(process.env.REX_TEST_TMP || process.env.TEMP || process.cwd(), 'rex-xmas-'));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
   app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const browser = await chromium.launch();
-  const open = async (day, { saved = '', reducedMotion = 'no-preference', hash = '#/chat', skin = 'midnight', theme = '' } = {}) => {
+  const open = async ({ skin = 'christmas', theme = '', reducedMotion = 'no-preference', hash = '#/chat' } = {}) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', reducedMotion });
     const page = await context.newPage();
-    await page.clock.setFixedTime(new Date(day));
     await page.addInitScript(value => {
       localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-desk-skin', value.skin); if (value.theme) localStorage.setItem('rex-desk-theme', value.theme);
-      if (value.saved) localStorage.setItem('rex-desk-xmas', value.saved); else localStorage.removeItem('rex-desk-xmas');
       globalThis.rexSnowRestMs = 1500;
       Document.prototype.hasFocus = () => true; // a test browser window may never get focus
       globalThis.frames = 0;
       const ask = window.requestAnimationFrame.bind(window);
       window.requestAnimationFrame = callback => { globalThis.frames++; return ask(callback); };
-    }, { saved, skin, theme });
+    }, { skin, theme });
     await page.goto(`${base}/${hash}`);
     await page.waitForSelector('.rail', { timeout: 30_000 });
     return { page, context };
   };
-  const look = page => page.evaluate(() => ({ on: document.documentElement.classList.contains('xmas'), snow: Boolean(document.querySelector('canvas.xmas-snow')), saved: localStorage.getItem('rex-desk-xmas') }));
+  const look = page => page.evaluate(() => ({ on: document.documentElement.classList.contains('xmas'), snow: Boolean(document.querySelector('canvas.xmas-snow')) }));
   const frames = (page, ms = 1000) => page.evaluate(async wait => { const from = globalThis.frames; await new Promise(done => setTimeout(done, wait)); return globalThis.frames - from; }, ms);
   const colours = page => page.evaluate(() => { const style = getComputedStyle(document.documentElement); return ['--good', '--warn', '--bad'].map(name => style.getPropertyValue(name).trim()).join(' '); });
   const accent = page => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+  const lights = page => page.evaluate(() => { const box = document.querySelector('.composer:not(.composer-embedded)>.composer-inner'); return box ? ['::before', '::after'].map(part => { const style = getComputedStyle(box, part); return style.animationName === 'none' ? 'still' : style.animationPlayState; }).join(' ') : 'no composer'; });
   try {
-    // December: on by itself, with one snow canvas, and the same text and status colours as without it.
-    const { page, context } = await open('2026-12-20T10:00:00');
-    assert.deepEqual(await look(page), { on: true, snow: true, saved: null });
-    const festive = await colours(page), red = await accent(page);
-    assert.ok(['#b3122e', '#f25c63'].includes(red), `Christmas red is the accent in December, not ${red}`);
-    // Snow falls while the window is used, rests after a quiet moment, and starts again on the next touch.
+    // Another theme: no Christmas layer at all.
+    { const { page, context } = await open({ skin: 'midnight' }); assert.deepEqual(await look(page), { on: false, snow: false }); await context.close(); }
+    // The Christmas theme: one snow canvas, Christmas red, and the same status colours as any other theme.
+    const { page, context } = await open({ theme: 'light' });
+    assert.deepEqual(await look(page), { on: true, snow: true });
+    assert.equal(await accent(page), '#b3122e', 'Christmas red is the accent');
+    const festive = await colours(page);
+    const working = await page.evaluate(() => { const dot = document.createElement('i'); dot.className = 'dot working'; document.body.append(dot); const value = getComputedStyle(dot).getPropertyValue('--accent').trim(); dot.remove(); return value; });
+    assert.equal(working, '#1d6b3e', 'working shows in evergreen, not the red of Stop');
+    // Snow falls while the window is used, rests after a quiet moment with the lights, and starts again on the next touch.
     let quiet = Infinity;
     for (let tries = 0; tries < 6 && quiet >= 3; tries++) quiet = await frames(page, 2000);
     assert.ok(quiet < 3, `the resting snow still asked for ${quiet} frames in 2 s`);
     assert.equal(await page.evaluate(() => document.documentElement.classList.contains('xmas-rest')), true, 'the lights rest with the snow');
-    const lights = page => page.evaluate(() => { const box = document.querySelector('.composer:not(.composer-embedded)>.composer-inner'); return box ? ['::before', '::after'].map(part => { const style = getComputedStyle(box, part); return style.animationName === 'none' ? 'still' : style.animationPlayState; }).join(' ') : 'no composer'; });
     assert.equal(await lights(page), 'paused paused', 'the string lights stop twinkling while the snow rests');
     await page.evaluate(() => dispatchEvent(new PointerEvent('pointermove')));
     assert.ok(await frames(page, 800) >= 5, 'the snow moves again after the mouse moves');
@@ -67,38 +69,24 @@ test('the Christmas look comes and goes with the season, the Settings switch and
       const seen = Boolean(item.querySelector('.xmas-spark')); item.remove(); return seen;
     });
     assert.equal(spark, true, 'an agent that stops working sparkles');
-    // The Settings switch turns it off for this season.
+    // Settings lists it with the other themes; picking another theme takes the whole layer away.
     await page.goto(`${base}/#/settings`);
-    const box = page.locator('.st-check:has([data-xmas])');
-    await box.waitFor({ timeout: 15_000 });
-    assert.equal(await box.locator('input').isChecked(), true);
-    await box.click();
-    assert.deepEqual(await look(page), { on: false, snow: false, saved: 'off:2026' });
-    const plain = await colours(page);
-    assert.equal(festive, plain, 'status colours are the same with and without the Christmas look');
-    assert.notEqual(await accent(page), red, 'the usual accent comes back when it is off');
+    const christmas = page.locator('[data-st-skin=christmas]');
+    await christmas.waitFor({ timeout: 15_000 });
+    assert.equal(await christmas.getAttribute('aria-checked'), 'true', 'Christmas is the picked theme');
+    await page.locator('[data-st-skin=midnight]').click();
+    await page.waitForFunction(() => !document.documentElement.classList.contains('xmas'));
+    assert.deepEqual(await look(page), { on: false, snow: false });
+    assert.equal(festive, await colours(page), 'status colours are the same with and without the Christmas theme');
+    assert.notEqual(await accent(page), '#b3122e', 'the other theme brings its own accent back');
+    await christmas.click();
+    await page.waitForFunction(() => document.documentElement.classList.contains('xmas'));
+    assert.deepEqual(await look(page), { on: true, snow: true }, 'picking Christmas again turns it back on');
     await context.close();
-
-    // Turned off this season: still off on Jan 3, back by itself next December.
-    { const { page, context } = await open('2027-01-03T10:00:00', { saved: 'off:2026' }); assert.equal((await look(page)).on, false); await context.close(); }
-    { const { page, context } = await open('2027-12-01T09:00:00', { saved: 'off:2026' }); assert.equal((await look(page)).on, true); await context.close(); }
-    // After Jan 6 it is off by itself and Settings has no switch.
-    { const { page, context } = await open('2027-01-07T09:00:00', { hash: '#/settings' });
-      assert.deepEqual(await look(page), { on: false, snow: false, saved: null });
-      await page.waitForSelector('select[name=theme]', { timeout: 15_000 });
-      assert.equal(await page.locator('[data-xmas]').count(), 0, 'no Christmas switch out of season');
-      await context.close(); }
-    // The Khmer skins load their own colours too: in light mode they still give way to Christmas red, and working shows in evergreen.
-    for (const skin of ['lacquer', 'tonle', 'waterfest']) {
-      const { page, context } = await open('2026-12-20T10:00:00', { skin, theme: 'light' });
-      const seen = await page.evaluate(() => { const dot = document.createElement('i'); dot.className = 'dot working'; document.body.append(dot);
-        const out = { theme: document.documentElement.dataset.theme, accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(), working: getComputedStyle(dot).getPropertyValue('--accent').trim() }; dot.remove(); return out; });
-      assert.deepEqual(seen, { theme: 'light', accent: '#b3122e', working: '#1d6b3e' }, `${skin} in light mode`);
-      await context.close();
-    }
-    // Reduced motion: the flakes are drawn once and never move.
-    { const { page, context } = await open('2026-12-24T20:00:00', { reducedMotion: 'reduce' });
-      assert.deepEqual(await look(page), { on: true, snow: true, saved: null });
+    // Dark: Christmas Eve red.
+    { const { page, context } = await open({ theme: 'dark' }); assert.equal(await accent(page), '#f25c63'); await context.close(); }
+    // Reduced motion: the flakes are drawn once and never move, and the lights stay still.
+    { const { page, context } = await open({ reducedMotion: 'reduce' });
       let still = Infinity;
       for (let tries = 0; tries < 6 && still >= 3; tries++) still = await frames(page, 1500); // the page itself settles first
       await page.evaluate(() => dispatchEvent(new PointerEvent('pointermove')));

@@ -1,4 +1,4 @@
-/* The Christmas look (ui/src/classic/xmas.ts adds html.xmas from Dec 1 to Jan 6).
+/* The Christmas theme (ui/src/classic/xmas.ts adds html.xmas while it is the picked theme).
    Christmas colours over the whole app (red, evergreen, gold), snow behind the panels, lights on the message box, a frost
    line on the panels, a seasonal line in empty states and a small sparkle. The status colours (good, warn, bad) stay as they
    are. Loaded after khmer.css so it wins over every skin's own colours. */

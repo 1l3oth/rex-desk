@@ -1,22 +1,10 @@
-// The Christmas look (public/xmas.css): on by itself from Dec 1 to Jan 6, off after that, and one switch in Settings > General
-// turns it off at any time. It adds snow behind the glass panels, a frost line on the panels, warm lights along the message box,
-// a quiet line in empty states and a small gold sparkle when an agent finishes. Text and button colours stay as they are.
+// The Christmas theme (public/xmas.css): one of the themes in Settings > General, picked like any other. While it is the
+// theme, it adds Christmas colours, snow behind the glass panels, a frost line on the panels, warm lights along the message
+// box, a quiet line in empty states and a small gold sparkle when an agent finishes.
 import { t } from '../lib/i18n';
 
-const KEY = 'rex-desk-xmas';
 const root = document.documentElement;
-
-// Dec 1 to Jan 6, in the computer's own time.
-export const inSeason = (day = new Date()) => (day.getMonth() === 11) || (day.getMonth() === 0 && day.getDate() <= 6);
-const saved = () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } };
-// "off" turns it off for this season only: the choice is kept with the year, so next December it comes back by itself.
-const season = (day = new Date()) => String(day.getMonth() === 0 ? day.getFullYear() - 1 : day.getFullYear());
-// "never" keeps it off in every season (tests that look at a skin's own scene set it).
-export const xmasOn = () => inSeason() && saved() !== `off:${season()}` && saved() !== 'never';
-export function setXmas(on: boolean) {
-  try { if (on) localStorage.removeItem(KEY); else localStorage.setItem(KEY, `off:${season()}`); } catch { /* private window */ }
-  apply();
-}
+export const xmasOn = () => root.dataset.skin === 'christmas';
 
 let snow: { stop: () => void } | null = null;
 function apply() {
@@ -117,10 +105,6 @@ let wired = false;
 export function wireXmas() {
   if (wired) return; wired = true;
   apply(); sparkleOnFinish();
-  // The switch in Settings > General.
-  document.addEventListener('change', event => {
-    const box = (event.target as Element).closest?.<HTMLInputElement>('[data-xmas]'); if (box) setXmas(box.checked);
-  });
-  // A window left open over New Year's turns it off on Jan 7 without a reload.
-  setInterval(() => { if (root.classList.contains('xmas') !== xmasOn()) apply(); }, 60 * 60 * 1000);
+  // Picking a theme in Settings changes data-skin; the Christmas layer follows it.
+  new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ['data-skin'] });
 }

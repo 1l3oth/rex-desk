@@ -12,7 +12,7 @@ function dressSkin(fx: HTMLElement) {
   waterfest?.dispose?.(); waterfest = null;
   fx.replaceChildren();
   const skin = root.dataset.skin, reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // The Christmas look (xmas.ts) brings its own snow, so no second scene runs beside it.
+  // The Christmas theme (xmas.ts) brings its own snow.
   if (root.classList.contains('xmas')) return;
   // Water Festival handles its own pausing and still frame, so it mounts even with reduced motion.
   if (skin === 'waterfest') {
@@ -45,7 +45,7 @@ export function wireSkins() {
   rough.append(svgEl('filter', { id: 'crayon-rough' }, [svgEl('feTurbulence', { type: 'fractalNoise', baseFrequency: 0.035, numOctaves: 2, seed: 3 }), svgEl('feDisplacementMap', { in: 'SourceGraphic', scale: 4 })]));
   document.body.append(rough);
   dressSkin(fx);
-  // Dressed again when the skin changes or the Christmas look turns on or off, not on every other class change.
+  // Dressed again when the skin changes or the Christmas theme turns on or off, not on every other class change.
   let dressed = `${root.dataset.skin}|${root.classList.contains('xmas')}`;
   new MutationObserver(() => { const now = `${root.dataset.skin}|${root.classList.contains('xmas')}`; if (now !== dressed) { dressed = now; dressSkin(fx); } }).observe(root, { attributes: true, attributeFilter: ['data-skin', 'class'] });
   // Effects stop while Rex Desk is hidden or minimised, so a theme never uses the computer when nobody is looking.
