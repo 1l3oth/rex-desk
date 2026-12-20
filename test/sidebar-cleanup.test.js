@@ -70,7 +70,7 @@ test('search and the state filter sit as two small icons in the Agents header an
   assert.match(rail, /agents\.length >= 2 \|\| filtering/, 'one agent needs no search');
   assert.match(rail, /\{plus\('agents', t\('New agent'\)\)\}/);
   assert.match(rail, /title=\{tip\(type, label\)\} aria-label=/, 'places are icons with their name in the tooltip');
-  assert.match(read('glass.css'), /\.sec-add\{[^}]*background:var\(--accent\)/, 'the add button is the primary colour');
+  assert.match(read('glass.css'), /\.sec-add\{[^}]*background:none;color:var\(--muted\)/, 'the add button is a quiet icon like search and filter, not a coloured square');
 });
 
 test('a search or state filter shows matching agents inside folded teams, and clearing it folds them back unchanged (0.0.135 review)', () => {

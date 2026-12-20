@@ -581,7 +581,7 @@ html.has-win-bar .fw:not(.big){max-height:calc(100vh - 60px)}
 .sec-tool{display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:none;color:var(--muted);cursor:pointer}
 .sec-tool:hover,.sec-tool.open{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}
 .sec-tool.on{color:var(--accent)}
-@media (min-width:761px){.sec-add{display:grid;place-items:center;width:22px;height:22px;margin-left:2px;padding:0 0 1px;border-radius:6px;background:var(--accent);color:var(--accent-ink,#fff);font-size:16px;font-weight:500}.sec-add:hover{background:color-mix(in srgb,var(--accent) 85%,#fff);color:var(--accent-ink,#fff)}}
+@media (min-width:761px){.sec-add{display:grid;place-items:center;width:24px;height:24px;margin-left:2px;padding:0 0 1px;border:0;border-radius:6px;background:none;color:var(--muted);font-size:18px;font-weight:400}.sec-add:hover{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}}
 /* A meeting room head on a phone: the two room buttons stay short so the name and Info always fit. */
 @media (max-width:760px){.head-actions [data-action="room-end"],.head-actions [data-action^="away-"]{padding:0 10px;font-size:13px}.head-title{min-width:64px}}
 /* Badges, pills and chips: coloured text on its own tint is mixed toward the text colour, so it reads at 4.5:1 or more in every skin, light and dark. */
@@ -638,3 +638,13 @@ html.detached .composer .foot .pick2-label{min-width:0;overflow:hidden;text-over
 html.embed .head-detach{display:none!important}
 html.detached:not(.kept-on-top) .island-dock,html.detached.kept-on-top .island-dock:not(:has(> .island.asking.open)){display:none!important}
 html.detached.kept-on-top .island-dock:has(> .island.open){top:58px}
+/* Left sidebar: its small buttons reach the 32px target on screen; icons keep their size, only the hit area grows. Compact text zooms to .9, so its target is 36px. */
+:root{--hit:32px}html[data-size=compact]{--hit:36px}
+@media (min-width:761px){
+  .places .place:not(.tile),.rail-tools .tool,.rail .sec-tool,.rail .sec-add{min-width:var(--hit);min-height:var(--hit)}
+  .rail .sec-toggle,.rail .group-new,.rail .sub-sec{min-height:var(--hit)}
+}
+/* The top icon row and the bottom tool row both spread their icons with equal space between them and on each side. */
+@media (min-width:761px){.rail .places,.rail-tools{flex-wrap:nowrap;justify-content:space-evenly;gap:0;padding-left:0;padding-right:0}}
+/* Quiet + buttons stay findable from the keyboard. */
+.sec-add:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
