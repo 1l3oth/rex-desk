@@ -91,10 +91,13 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const { rows, hasEarlier, shells } = useMemo(() => {
     const { items, hasEarlier } = transcript(events, showEarlier);
     const cleared = showEarlier ? '' : events.reduce((latest, event) => event.kind === 'chat-cleared' && !event.keep && String(event.createdAt || '') > latest ? String(event.createdAt) : latest, '');
-    const answered = interactions.filter(item => item.state !== 'pending' && (!cleared || String(item.createdAt || '') >= cleared)).flatMap(answeredItems);
+    // Only the newest page of messages is loaded: a question answered before its first message would sit right above the
+    // recent ones and hide the gap, so it waits until "Load earlier messages" brings its part of the chat in.
+    const since = events.length >= limit ? events.reduce((oldest, event) => { const at = String(event.createdAt || ''); return at && (!oldest || at < oldest) ? at : oldest; }, '') : '';
+    const answered = interactions.filter(item => item.state !== 'pending' && (!cleared || String(item.createdAt || '') >= cleared) && (!since || String(item.answeredAt || item.createdAt || '') >= since)).flatMap(answeredItems);
     const all = [...items, ...answered].sort((left, right) => String(left.at).localeCompare(String(right.at)));
     return { rows: toRows(all), hasEarlier, shells: items.filter((item): item is Step => item.role === 'tool' && (item.tool === 'Bash' || item.tool === 'PowerShell') && Boolean(item.id)) };
-  }, [events, interactions, showEarlier]);
+  }, [events, interactions, showEarlier, limit]);
   const pending = interactions.filter(item => item.state === 'pending');
   const replies = useMemo(() => rows.flatMap(row => row.kind === 'item' && row.item.role === 'agent' ? [{ id: row.item.uid || String(row.item.at), text: row.item.text }] : []), [rows]);
   const voiceMode = useVoiceMode(run.id);
