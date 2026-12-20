@@ -1,27 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
 import { createECDH } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { webkit, devices } from 'playwright';
 import { createApp } from '../src/server.js';
 import { webkitTurn } from './webkit-turn.js';
+import { relay } from './phone-relay.js';
 
 const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 const keys = () => ({ p256dh: createECDH('prime256v1').generateKeys().toString('base64url'), auth: Buffer.alloc(16, 1).toString('base64url') });
 const KEY = 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U';
-
-// The phone reaches the desk through the relay, which gives up after 30 s; this one passes everything through like it.
-function relay(target) {
-  const server = http.createServer((request, response) => {
-    const upstream = http.request({ host: '127.0.0.1', port: target, method: request.method, path: request.url, headers: request.headers }, reply => { response.writeHead(reply.statusCode, reply.headers); reply.pipe(response); });
-    upstream.setTimeout(30000, () => { upstream.destroy(); response.writeHead(504); response.end('desk did not answer'); });
-    upstream.on('error', () => response.destroy());
-    request.pipe(upstream);
-  });
-  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port })));
-}
 
 test('iPhone: a reinstalled Home Screen app opens on Chats and asks to turn notifications on there; the tap subscribes and saves this phone (Orbit c74d5fbc)', { timeout: 150000 }, async () => {
   const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-wp-reinstall-'));
