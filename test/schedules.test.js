@@ -373,21 +373,47 @@ test('path 9, Rex Desk restarts while a scheduled message is in flight in a turn
   assert.equal(t.launches.length, 2, 'sent again'); assert.equal(t.item().on, false, 'sent once the new turn took it');
 });
 
-test('path 10, two Codex steers overlap: the first accepted settles only its own message, the second refused stays due', async () => {
-  let notify, finish, starts = 0, steers = 0, acceptFirst, refuseSecond;
+// A desk whose agent runs on a fake Codex: the first turn stays open until finish(), later turns end by themselves.
+// steer() answers each turn/steer call, so a test decides which steers are accepted or refused and when.
+function codexDesk(steer) {
+  const codex = { starts: 0, notify: null, finish: null };
   const clientFactory = options => ({ open: async () => {}, close() {}, request: async (method) => {
     if (method === 'account/read') return { account: { type: 'chatgpt' } };
     if (method === 'thread/start' || method === 'thread/resume') return { thread: { id: THREAD } };
     if (method === 'turn/start') {
-      const id = `u${++starts}`;
-      if (starts === 1) { notify = options.onNotification; finish = () => options.onNotification('turn/completed', { threadId: THREAD, turn: { id, status: 'completed' } }); }
+      const id = `u${++codex.starts}`;
+      if (codex.starts === 1) { codex.notify = options.onNotification; codex.finish = () => options.onNotification('turn/completed', { threadId: THREAD, turn: { id, status: 'completed' } }); }
       else setTimeout(() => { options.onNotification('item/completed', { threadId: THREAD, item: { type: 'agentMessage', text: 'Done.' } }); options.onNotification('turn/completed', { threadId: THREAD, turn: { id, status: 'completed' } }); }, 5);
       return { turn: { id } };
     }
-    if (method === 'turn/steer') return ++steers === 1 ? new Promise(done => { acceptFirst = () => done({}); }) : new Promise((done, fail) => { refuseSecond = () => fail(new Error('turn/steer refused')); });
+    if (method === 'turn/steer') return steer();
     return {};
   } });
-  const t = deskWith(options => new CodexRunner({ ...options, clientFactory }), 'codex');
+  codex.t = deskWith(options => new CodexRunner({ ...options, clientFactory }), 'codex');
+  return codex;
+}
+
+// A desk whose agent runs in its own process (HostRunner), with post() standing in for the process's inbox.
+// run(turns) runs the test body and always stops the hosts' timers after it.
+async function hostDesk(name, post) {
+  const { HostRunner } = await import('../src/hosts.js');
+  const { appendFileSync } = await import('node:fs');
+  const hosts = [], directory = temporary(name);
+  const t = deskWith(options => {
+    const host = new HostRunner(options, { directory, pollMs: 20, spawner: () => ({ pid: process.pid, unref() {} }) });
+    host.port = async () => 1; host.post = post;
+    hosts.push(host); return host;
+  });
+  const journal = (index, entry) => appendFileSync(hosts[index].state.journal, `${JSON.stringify(entry)}\n`);
+  const waitFor = async (check, label) => { for (let step = 0; step < 150 && !check(); step++) await new Promise(done => setTimeout(done, 20)); assert.ok(check(), label); };
+  const run = async turns => { try { await turns(); } finally { for (const host of hosts) { clearInterval(host.timer); host.detached = true; } t.desk.live.clear(); } };
+  return { t, hosts, journal, waitFor, run };
+}
+
+test('path 10, two Codex steers overlap: the first accepted settles only its own message, the second refused stays due', async () => {
+  let steers = 0, acceptFirst, refuseSecond;
+  const codex = codexDesk(() => ++steers === 1 ? new Promise(done => { acceptFirst = () => done({}); }) : new Promise((done, fail) => { refuseSecond = () => fail(new Error('turn/steer refused')); }));
+  const { t } = codex, notify = (...args) => codex.notify(...args), finish = () => codex.finish();
   t.store.delete('schedmsg', t.once.id);
   const first = t.desk.schedules.create(t.agent.id, { text: 'First ping', time: '09:00', repeat: 'once' }, at(0, '08:00'));
   const second = t.desk.schedules.create(t.agent.id, { text: 'Second ping', time: '09:01', repeat: 'once' }, at(0, '08:00'));
@@ -406,24 +432,13 @@ test('path 10, two Codex steers overlap: the first accepted settles only its own
   assert.ok(t.runOf().queued.some(text => text.includes('Second ping')), 'the refused one is back in the queue');
   finish(); await t.settled(); await t.desk.schedules.tick(at(0, '09:05'));
   assert.equal(t.store.get('schedmsg', first.id).on, false, 'first sent');
-  assert.equal(starts, 2, 'the next turn took the second'); assert.equal(t.store.get('schedmsg', second.id).on, false, 'second sent once that turn took it');
+  assert.equal(codex.starts, 2, 'the next turn took the second'); assert.equal(t.store.get('schedmsg', second.id).on, false, 'second sent once that turn took it');
 });
 
 test('path 11, "Ping the team" accepted and "Ping" refused at the same set time: each steer settles only its own ticket', async () => {
-  let notify, finish, starts = 0, steers = 0, acceptFirst, refuseSecond;
-  const clientFactory = options => ({ open: async () => {}, close() {}, request: async (method) => {
-    if (method === 'account/read') return { account: { type: 'chatgpt' } };
-    if (method === 'thread/start' || method === 'thread/resume') return { thread: { id: THREAD } };
-    if (method === 'turn/start') {
-      const id = `u${++starts}`;
-      if (starts === 1) { notify = options.onNotification; finish = () => options.onNotification('turn/completed', { threadId: THREAD, turn: { id, status: 'completed' } }); }
-      else setTimeout(() => { options.onNotification('item/completed', { threadId: THREAD, item: { type: 'agentMessage', text: 'Done.' } }); options.onNotification('turn/completed', { threadId: THREAD, turn: { id, status: 'completed' } }); }, 5);
-      return { turn: { id } };
-    }
-    if (method === 'turn/steer') return ++steers === 1 ? new Promise(done => { acceptFirst = () => done({}); }) : new Promise((done, fail) => { refuseSecond = () => fail(new Error('turn/steer refused')); });
-    return {};
-  } });
-  const t = deskWith(options => new CodexRunner({ ...options, clientFactory }), 'codex');
+  let steers = 0, acceptFirst, refuseSecond;
+  const codex = codexDesk(() => ++steers === 1 ? new Promise(done => { acceptFirst = () => done({}); }) : new Promise((done, fail) => { refuseSecond = () => fail(new Error('turn/steer refused')); }));
+  const { t } = codex, notify = (...args) => codex.notify(...args), finish = () => codex.finish();
   t.store.delete('schedmsg', t.once.id);
   const team = t.desk.schedules.create(t.agent.id, { text: 'Ping the team', time: '09:00', repeat: 'once' }, at(0, '08:00'));
   void t.desk.specialistTurn(t.agent.id, { prompt: 'Look at the logs' }); await new Promise(done => setTimeout(done, 100));
@@ -442,7 +457,7 @@ test('path 11, "Ping the team" accepted and "Ping" refused at the same set time:
   assert.ok(t.runOf().queued.some(text => text.endsWith('\nPing')), 'the refused one is back in the queue');
   finish(); await t.settled(); await t.desk.schedules.tick(at(0, '09:05'));
   assert.equal(t.store.get('schedmsg', team.id).on, false, '"Ping the team" sent');
-  assert.equal(starts, 2, 'the next turn took "Ping"'); assert.equal(t.store.get('schedmsg', ping.id).on, false, '"Ping" sent once that turn took it');
+  assert.equal(codex.starts, 2, 'the next turn took "Ping"'); assert.equal(t.store.get('schedmsg', ping.id).on, false, '"Ping" sent once that turn took it');
 });
 
 test('path 12, a lost "Ping" takes only its own entry out of the queue, never "Ping the team"', () => {
@@ -456,20 +471,9 @@ test('path 12, a lost "Ping" takes only its own entry out of the queue, never "P
 });
 
 test('path 13, two steers with the same words resolve out of order: each acknowledgment settles its own message', async () => {
-  let notify, finish, starts = 0; const steers = [];
-  const clientFactory = options => ({ open: async () => {}, close() {}, request: async (method) => {
-    if (method === 'account/read') return { account: { type: 'chatgpt' } };
-    if (method === 'thread/start' || method === 'thread/resume') return { thread: { id: THREAD } };
-    if (method === 'turn/start') {
-      const id = `u${++starts}`;
-      if (starts === 1) { notify = options.onNotification; finish = () => options.onNotification('turn/completed', { threadId: THREAD, turn: { id, status: 'completed' } }); }
-      else setTimeout(() => { options.onNotification('item/completed', { threadId: THREAD, item: { type: 'agentMessage', text: 'Done.' } }); options.onNotification('turn/completed', { threadId: THREAD, turn: { id, status: 'completed' } }); }, 5);
-      return { turn: { id } };
-    }
-    if (method === 'turn/steer') return new Promise((done, fail) => steers.push({ accept: () => done({}), refuse: () => fail(new Error('turn/steer refused')) }));
-    return {};
-  } });
-  const t = deskWith(options => new CodexRunner({ ...options, clientFactory }), 'codex');
+  const steers = [];
+  const codex = codexDesk(() => new Promise((done, fail) => steers.push({ accept: () => done({}), refuse: () => fail(new Error('turn/steer refused')) })));
+  const { t } = codex, notify = (...args) => codex.notify(...args), finish = () => codex.finish();
   t.store.delete('schedmsg', t.once.id);
   const first = t.desk.schedules.create(t.agent.id, { text: 'Ping', time: '09:00', repeat: 'once' }, at(0, '08:00'));
   void t.desk.specialistTurn(t.agent.id, { prompt: 'Look at the logs' }); await new Promise(done => setTimeout(done, 100));
@@ -488,22 +492,13 @@ test('path 13, two steers with the same words resolve out of order: each acknowl
   assert.notEqual(state(first), 'taken', 'the refused first message is not counted as sent');
   finish(); await t.settled(); await t.desk.schedules.tick(at(0, '09:05'));
   assert.equal(t.store.get('schedmsg', second.id).on, false, 'second sent');
-  assert.equal(starts, 2, 'the next turn took the first'); assert.equal(t.store.get('schedmsg', first.id).on, false, 'first sent once that turn took it');
+  assert.equal(codex.starts, 2, 'the next turn took the first'); assert.equal(t.store.get('schedmsg', first.id).on, false, 'first sent once that turn took it');
 });
 
 test('path 14, an agent in its own process leaves a scheduled message unread: its ticket goes back with it, so a clean end does not count it as sent', async () => {
-  const { HostRunner } = await import('../src/hosts.js');
-  const { appendFileSync } = await import('node:fs');
-  const hosts = [], posted = [], directory = temporary('host-journal');
-  const t = deskWith(options => {
-    const host = new HostRunner(options, { directory, pollMs: 20, spawner: () => ({ pid: process.pid, unref() {} }) });
-    host.port = async () => 1; host.post = async (route, data) => { if (route === '/inbox') posted.push(data); };
-    hosts.push(host); return host;
-  });
-  const journal = (index, entry) => appendFileSync(hosts[index].state.journal, `${JSON.stringify(entry)}\n`);
-  const waitFor = async (check, label) => { for (let step = 0; step < 150 && !check(); step++) await new Promise(done => setTimeout(done, 20)); assert.ok(check(), label); };
-  try { await hostTurns(); } finally { for (const host of hosts) { clearInterval(host.timer); host.detached = true; } t.desk.live.clear(); }
-  async function hostTurns() {
+  const posted = [];
+  const { t, hosts, journal, waitFor, run } = await hostDesk('host-journal', async (route, data) => { if (route === '/inbox') posted.push(data); });
+  await run(async () => {
   void t.desk.specialistTurn(t.agent.id, { prompt: 'Look at the logs' });
   await waitFor(() => hosts[0]?.state?.journal, 'the agent process started');
   journal(0, { type: 'event', kind: 'session', data: { sessionId: SESSION } }); journal(0, { type: 'event', kind: 'prompt-accepted', data: {} });
@@ -519,23 +514,14 @@ test('path 14, an agent in its own process leaves a scheduled message unread: it
   journal(1, { type: 'event', kind: 'prompt-accepted', data: {} }); journal(1, { type: 'done' });
   await t.settled(); await t.desk.schedules.tick(at(0, '09:05'));
   assert.equal(t.item().on, false, 'sent once the next turn took it'); assert.equal(hosts.length, 2, 'sent once');
-  }
+  });
 });
 
 test('path 15, a hand-over still on its way to an agent in its own process when its reply ends: refused, it stays due and is not counted as sent', async () => {
-  const { HostRunner } = await import('../src/hosts.js');
-  const { appendFileSync } = await import('node:fs');
-  const hosts = [], posted = [], directory = temporary('host-journal-race');
+  const posted = [];
   let refuse = null;
-  const t = deskWith(options => {
-    const host = new HostRunner(options, { directory, pollMs: 20, spawner: () => ({ pid: process.pid, unref() {} }) });
-    host.port = async () => 1; host.post = (route, data) => { if (route !== '/inbox') return Promise.resolve(); posted.push(data); return posted.length === 1 ? new Promise((resolve, reject) => { refuse = () => reject(new Error('The reply is over.')); }) : Promise.resolve(); };
-    hosts.push(host); return host;
-  });
-  const journal = (index, entry) => appendFileSync(hosts[index].state.journal, `${JSON.stringify(entry)}\n`);
-  const waitFor = async (check, label) => { for (let step = 0; step < 150 && !check(); step++) await new Promise(done => setTimeout(done, 20)); assert.ok(check(), label); };
-  try { await hostTurns(); } finally { for (const host of hosts) { clearInterval(host.timer); host.detached = true; } t.desk.live.clear(); }
-  async function hostTurns() {
+  const { t, hosts, journal, waitFor, run } = await hostDesk('host-journal-race', (route, data) => { if (route !== '/inbox') return Promise.resolve(); posted.push(data); return posted.length === 1 ? new Promise((resolve, reject) => { refuse = () => reject(new Error('The reply is over.')); }) : Promise.resolve(); });
+  await run(async () => {
   void t.desk.specialistTurn(t.agent.id, { prompt: 'Look at the logs' });
   await waitFor(() => hosts[0]?.state?.journal, 'the agent process started');
   journal(0, { type: 'event', kind: 'session', data: { sessionId: SESSION } }); journal(0, { type: 'event', kind: 'prompt-accepted', data: {} });
@@ -552,23 +538,13 @@ test('path 15, a hand-over still on its way to an agent in its own process when 
   journal(1, { type: 'event', kind: 'prompt-accepted', data: {} }); journal(1, { type: 'done' });
   await t.settled(); await t.desk.schedules.tick(at(0, '09:05'));
   assert.equal(t.item().on, false, 'sent once the next turn took it'); assert.equal(hosts.length, 2, 'sent once');
-  }
+  });
 });
 
 test('path 16, a hand-over an agent in its own process never confirms (its send timed out): a clean end leaves it due', async () => {
-  const { HostRunner } = await import('../src/hosts.js');
-  const { appendFileSync } = await import('node:fs');
-  const hosts = [], directory = temporary('host-journal-timeout');
   let tried = false;
-  const t = deskWith(options => {
-    const host = new HostRunner(options, { directory, pollMs: 20, spawner: () => ({ pid: process.pid, unref() {} }) });
-    host.port = async () => 1; host.post = async route => { if (route === '/inbox') { tried = true; const error = new Error('The operation was aborted due to timeout'); error.name = 'TimeoutError'; throw error; } };
-    hosts.push(host); return host;
-  });
-  const journal = (index, entry) => appendFileSync(hosts[index].state.journal, `${JSON.stringify(entry)}\n`);
-  const waitFor = async (check, label) => { for (let step = 0; step < 150 && !check(); step++) await new Promise(done => setTimeout(done, 20)); assert.ok(check(), label); };
-  try { await hostTurns(); } finally { for (const host of hosts) { clearInterval(host.timer); host.detached = true; } t.desk.live.clear(); }
-  async function hostTurns() {
+  const { t, hosts, journal, waitFor, run } = await hostDesk('host-journal-timeout', async route => { if (route === '/inbox') { tried = true; const error = new Error('The operation was aborted due to timeout'); error.name = 'TimeoutError'; throw error; } });
+  await run(async () => {
   void t.desk.specialistTurn(t.agent.id, { prompt: 'Look at the logs' });
   await waitFor(() => hosts[0]?.state?.journal, 'the agent process started');
   journal(0, { type: 'event', kind: 'session', data: { sessionId: SESSION } }); journal(0, { type: 'event', kind: 'prompt-accepted', data: {} });
@@ -579,22 +555,13 @@ test('path 16, a hand-over an agent in its own process never confirms (its send 
   assert.notEqual(t.store.list('delivery')[0]?.state, 'taken', 'never confirmed, never counted as sent');
   await t.desk.schedules.tick(at(0, '09:02'));
   assert.equal(t.item().on, true, 'still due');
-  }
+  });
 });
 
 test('path 17, an agent in its own process took a scheduled message into its inbox, then a general acknowledgment came before it read it: left unread, it still goes back and is not counted as sent', async () => {
-  const { HostRunner } = await import('../src/hosts.js');
-  const { appendFileSync } = await import('node:fs');
-  const hosts = [], posted = [], directory = temporary('host-journal-ack');
-  const t = deskWith(options => {
-    const host = new HostRunner(options, { directory, pollMs: 20, spawner: () => ({ pid: process.pid, unref() {} }) });
-    host.port = async () => 1; host.post = async (route, data) => { if (route === '/inbox') posted.push(data); };
-    hosts.push(host); return host;
-  });
-  const journal = (index, entry) => appendFileSync(hosts[index].state.journal, `${JSON.stringify(entry)}\n`);
-  const waitFor = async (check, label) => { for (let step = 0; step < 150 && !check(); step++) await new Promise(done => setTimeout(done, 20)); assert.ok(check(), label); };
-  try { await hostTurns(); } finally { for (const host of hosts) { clearInterval(host.timer); host.detached = true; } t.desk.live.clear(); }
-  async function hostTurns() {
+  const posted = [];
+  const { t, hosts, journal, waitFor, run } = await hostDesk('host-journal-ack', async (route, data) => { if (route === '/inbox') posted.push(data); });
+  await run(async () => {
   void t.desk.specialistTurn(t.agent.id, { prompt: 'Look at the logs' });
   await waitFor(() => hosts[0]?.state?.journal, 'the agent process started');
   await t.desk.schedules.tick(at(0, '09:00'));
@@ -612,7 +579,7 @@ test('path 17, an agent in its own process took a scheduled message into its inb
   journal(1, { type: 'event', kind: 'prompt-accepted', data: {} }); journal(1, { type: 'done' });
   await t.settled(); await t.desk.schedules.tick(at(0, '09:05'));
   assert.equal(t.item().on, false, 'sent once the next turn took it'); assert.equal(hosts.length, 2, 'sent once');
-  }
+  });
 });
 test('a turn\'s start binds only the scheduled messages its prompt carries: one not in it stays waiting for the turn that sends it', async () => {
   const prompts = [];
