@@ -339,6 +339,8 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `scripts/browser-test.js`: the recorded end-to-end test (`npm run test:browser`)
 - `scripts/verify.js`: syntax check of every file
 - `scripts/design-check.mjs`: new code in ui/src that breaks docs/DESIGN-RULES.md, or a centered page column that breaks docs/LAYOUT-RULES.md
+- `scripts/black-screen-heal-test.ps1`: freezes a test desk's WebView2 GPU process (port 4337, never 4317) and checks the window draws again by itself (`desktop/src-tauri/src/heal.rs`)
+- `scripts/webview2-watch.ps1`: read-only log of which WebView2 process is replaced while the window heals
 - `scripts/review-check.mjs`: CI check that a ui/src change carries its Design review (and Layout review) answers in the commit message or pull request description
 - `scripts/i18n-keys.mjs`: texts with no Khmer yet
 - `scripts/release-desktop.mjs`: publishes the installers
