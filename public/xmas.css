@@ -1,7 +1,7 @@
 /* The Christmas look (ui/src/classic/xmas.ts adds html.xmas from Dec 1 to Jan 6).
-   Festive at the edges, calm in the middle: only the background, the panel edges, the message box edge, empty states and a
-   small sparkle change. Text, inputs, buttons, menus, code and the status colours (good, warn, bad) stay exactly as they are.
-   Accents are evergreen and candle gold, with one cranberry bulb in the light string. */
+   Christmas colours over the whole app (red, evergreen, gold), snow behind the panels, lights on the message box, a frost
+   line on the panels, a seasonal line in empty states and a small sparkle. The status colours (good, warn, bad) stay as they
+   are. Loaded after khmer.css so it wins over every skin's own colours. */
 /* The Christmas colours: red, evergreen and gold over the whole app. The skin's own colours give way while it is on;
    status colours (good, warn, bad) keep their meaning. Every text colour here passes AA on the panels it sits on. */
 /* Candy cane (light): warm snow-white panels, Christmas red for buttons, links and your own messages, evergreen glow. */
@@ -23,6 +23,8 @@ html.xmas.xmas[data-theme=dark]{--xm-gold:#e9b949;--xm-berry:#f25c63;--xm-pine:#
 /* Headings and the brand name in gold (dark) or red (light), the active row marked in red. */
 html.xmas :is(.stage-head h1,.welcome h2,.rail-head strong){color:var(--xm-berry)}
 html.xmas[data-theme=dark] :is(.stage-head h1,.welcome h2,.rail-head strong){color:var(--xm-gold)}
+/* Working, replying and thinking show in evergreen, not the red accent, so they never read like Stop or an error. */
+html.xmas :is(.working,.busy,.replying,.thinking,.win-working,.item.is-working .avwrap,.sc-av.on,.ch-badge,.lw-dot,.lw-segs){--accent:var(--xm-pine)}
 html.xmas .btn.primary{background:var(--accent);border-color:transparent;color:var(--accent-ink)}
 
 .xmas-snow{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}

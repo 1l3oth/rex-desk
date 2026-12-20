@@ -23,19 +23,19 @@ test('the Christmas look comes and goes with the season, the Settings switch and
   app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const browser = await chromium.launch();
-  const open = async (day, { saved = '', reducedMotion = 'no-preference', hash = '#/chat' } = {}) => {
+  const open = async (day, { saved = '', reducedMotion = 'no-preference', hash = '#/chat', skin = 'midnight', theme = '' } = {}) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', reducedMotion });
     const page = await context.newPage();
     await page.clock.setFixedTime(new Date(day));
     await page.addInitScript(value => {
-      localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-desk-skin', 'midnight');
-      if (value) localStorage.setItem('rex-desk-xmas', value); else localStorage.removeItem('rex-desk-xmas');
+      localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-desk-skin', value.skin); if (value.theme) localStorage.setItem('rex-desk-theme', value.theme);
+      if (value.saved) localStorage.setItem('rex-desk-xmas', value.saved); else localStorage.removeItem('rex-desk-xmas');
       globalThis.rexSnowRestMs = 1500;
       Document.prototype.hasFocus = () => true; // a test browser window may never get focus
       globalThis.frames = 0;
       const ask = window.requestAnimationFrame.bind(window);
       window.requestAnimationFrame = callback => { globalThis.frames++; return ask(callback); };
-    }, saved);
+    }, { saved, skin, theme });
     await page.goto(`${base}/${hash}`);
     await page.waitForSelector('.rail', { timeout: 30_000 });
     return { page, context };
@@ -88,6 +88,14 @@ test('the Christmas look comes and goes with the season, the Settings switch and
       await page.waitForSelector('select[name=theme]', { timeout: 15_000 });
       assert.equal(await page.locator('[data-xmas]').count(), 0, 'no Christmas switch out of season');
       await context.close(); }
+    // The Khmer skins load their own colours too: in light mode they still give way to Christmas red, and working shows in evergreen.
+    for (const skin of ['lacquer', 'tonle', 'waterfest']) {
+      const { page, context } = await open('2026-12-20T10:00:00', { skin, theme: 'light' });
+      const seen = await page.evaluate(() => { const dot = document.createElement('i'); dot.className = 'dot working'; document.body.append(dot);
+        const out = { theme: document.documentElement.dataset.theme, accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(), working: getComputedStyle(dot).getPropertyValue('--accent').trim() }; dot.remove(); return out; });
+      assert.deepEqual(seen, { theme: 'light', accent: '#b3122e', working: '#1d6b3e' }, `${skin} in light mode`);
+      await context.close();
+    }
     // Reduced motion: the flakes are drawn once and never move.
     { const { page, context } = await open('2026-12-24T20:00:00', { reducedMotion: 'reduce' });
       assert.deepEqual(await look(page), { on: true, snow: true, saved: null });
