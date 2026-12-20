@@ -19,6 +19,7 @@ test('the Water Festival scene stops drawing while nobody uses the window, and m
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block', reducedMotion: 'no-preference' })).newPage();
     await page.addInitScript(() => {
       localStorage.setItem('rex-desk-skin', 'waterfest');
+      localStorage.setItem('rex-desk-xmas', 'never'); // the Christmas look (Dec 1 to Jan 6) brings its own snow instead of the scene
       globalThis.rexSceneRestMs = 1500;
       Document.prototype.hasFocus = () => true; // a CI browser window may never get focus
       globalThis.frames = 0;

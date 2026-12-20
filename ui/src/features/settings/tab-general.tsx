@@ -8,6 +8,7 @@ import { seeThroughHere, setSolid } from '../../../../public/see-through.js';
 import { SolidSlider } from '../../components/solid-slider';
 import { api, useSt } from './ctx';
 import { Check, Field, Panel, Tip } from './bits';
+import { inSeason, xmasOn } from '../../classic/xmas';
 
 const SKINS: [string, () => string, string, string, string][] = [['midnight', () => t('Midnight'), '#5b8def', '#7c5cf0', '#0e1220'], ['cyberpunk', () => t('Cyberpunk'), '#ff2bd6', '#00e5ff', '#06030d'], ['gojo', () => t('Gojo'), '#59b4ff', '#e6f2ff', '#040817'], ['crayon', () => t('Crayon'), '#e4572e', '#ffd166', '#fbf5e6'], ['sakura', () => t('Sakura'), '#ff7ab8', '#c4a8ff', '#fff2f7'], ['forest', () => t('Forest'), '#3ddc84', '#a3d977', '#06100b'], ['sunset', () => t('Sunset'), '#ff7a45', '#ff5a8a', '#120708'], ['angkor', () => t('Angkor'), '#a3402a', '#e7967a', '#f3e2d8'], ['lacquer', () => t('Royal lacquer'), '#d8a94b', '#8e2a1c', '#0f0a09'], ['tonle', () => t('Tonle Sap'), '#f392b5', '#76c2a3', '#08151a'], ['waterfest', () => t('Water Festival'), '#e9b949', '#4aa3c4', '#0a1626']];
 const SIZES: [string, () => string, () => string][] = [['compact', () => t('Compact'), () => t('More fits on screen')], ['normal', () => t('Normal'), () => t('As before')], ['large', () => t('Large'), () => t('Easier to read')]];
@@ -49,6 +50,7 @@ export default function General() {
       <Field label={t('Light or dark')}>
         <select name="theme" defaultValue={w.rexTheme?.preference || 'system'}>{[['system', t('Follow Windows')], ['dark', t('Dark')], ['light', t('Light')]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
       </Field>
+      {inSeason() ? <Check on={xmasOn()} label={t('Christmas look')} help={t('Soft snow behind the panels and warm lights until January 6. It turns off by itself after that.')} data={{ 'data-xmas': '', 'data-own-save': '' }} /> : null}
       {autostart.isFetched ? <Check name="autostart" on={Boolean(autostart.data?.enabled)} label={t('Start Rex Desk when I sign in to Windows')} help={t('So schedules, away mode and your phone keep working without opening the app.')} /> : null}
     </Panel>
   );
