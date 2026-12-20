@@ -110,11 +110,12 @@ export class PhoneRelay {
   }
   closed(socket, what) {
     this.release(socket); if (this.socket !== socket) return;
-    const wasOnline = this.state === 'online';
+    const held = this.state === 'online' && Date.now() - this.onlineAt >= STABLE_MS;
     this.socket = null; this.account = ''; this.dropStreams(); this.failed(what);
     const stay = STOP_CODES[what.code]; this.state = stay || 'offline';
-    // The relay's edge cuts a working line every hour or two: dial back at once so phones barely notice.
-    if (!stay) this.retry(wasOnline ? QUICK_MS : 0); else if (what.code === 4001) this.retryReplaced();
+    // The relay's edge cuts a working line every hour or two: dial back at once so phones barely notice. Only a line that held,
+    // so a relay that drops each desk right after letting it in is not dialled every half second by all of them.
+    if (!stay) this.retry(held ? QUICK_MS : 0); else if (what.code === 4001) this.retryReplaced();
   }
   keepAlive(socket) {
     this.release(socket);
@@ -161,7 +162,7 @@ export class PhoneRelay {
   dropStreams() { for (const stream of this.streams.values()) stream.request?.destroy(); this.streams.clear(); }
 
   onFrame({ op, streamId, payload }) {
-    if (op === RELAY_OP.WELCOME) { this.gzip = false; this.state = 'online'; this.tries = 0; this.markStable(this.socket); this.problem = null; try { const hello = JSON.parse(payload.toString('utf8')); this.publicUrl = String(hello.url || ''); this.account = cleanId(hello.account); this.gzip = hello.gzip === true; } catch {} this.desk.peers?.relayUp?.();
+    if (op === RELAY_OP.WELCOME) { this.gzip = false; this.state = 'online'; this.onlineAt = Date.now(); this.tries = 0; this.markStable(this.socket); this.problem = null; try { const hello = JSON.parse(payload.toString('utf8')); this.publicUrl = String(hello.url || ''); this.account = cleanId(hello.account); this.gzip = hello.gzip === true; } catch {} this.desk.peers?.relayUp?.();
       if (this.downAt != null) { this.lastGapMs = Date.now() - this.downAt; this.downAt = null; console.warn(`Phone relay: back after ${(this.lastGapMs / 1000).toFixed(1)}s`); }
       return; }
     if (op === RELAY_OP.SYNC) { this.desk.peers?.onSync?.(payload.toString('utf8')); return; }
