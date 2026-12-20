@@ -9,9 +9,9 @@ const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {
 
 // The Christmas look: on by itself from Dec 1 to Jan 6, off after that, one switch in Settings turns it off for the season.
 // Text and status colours never change, the snow rests when nobody uses the window, and reduced motion gets no moving snow.
-test('the stylesheet only touches the background, edges and lights, never text or status colours', () => {
+test('the stylesheet sets Christmas colours but never the status colours', () => {
   const css = readFileSync('public/xmas.css', 'utf8');
-  for (const name of ['--ink', '--muted', '--good', '--warn', '--bad', '--accent', '--panel', '--raised', '--line']) assert.doesNotMatch(css, new RegExp(`${name}:`), `xmas.css must not change ${name}`);
+  for (const name of ['--good', '--warn', '--bad']) assert.doesNotMatch(css, new RegExp(`${name}:`), `xmas.css must not change ${name}`);
   assert.match(readFileSync('ui/index.html', 'utf8'), /<link rel="stylesheet" href="\/xmas.css">/);
   assert.match(readFileSync('src/server.js', 'utf8'), /'\/xmas.css': 'xmas.css'/);
 });
@@ -42,12 +42,14 @@ test('the Christmas look comes and goes with the season, the Settings switch and
   };
   const look = page => page.evaluate(() => ({ on: document.documentElement.classList.contains('xmas'), snow: Boolean(document.querySelector('canvas.xmas-snow')), saved: localStorage.getItem('rex-desk-xmas') }));
   const frames = (page, ms = 1000) => page.evaluate(async wait => { const from = globalThis.frames; await new Promise(done => setTimeout(done, wait)); return globalThis.frames - from; }, ms);
-  const colours = page => page.evaluate(() => { const style = getComputedStyle(document.documentElement); return ['--ink', '--muted', '--good', '--warn', '--bad', '--accent'].map(name => style.getPropertyValue(name).trim()).join(' '); });
+  const colours = page => page.evaluate(() => { const style = getComputedStyle(document.documentElement); return ['--good', '--warn', '--bad'].map(name => style.getPropertyValue(name).trim()).join(' '); });
+  const accent = page => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
   try {
     // December: on by itself, with one snow canvas, and the same text and status colours as without it.
     const { page, context } = await open('2026-12-20T10:00:00');
     assert.deepEqual(await look(page), { on: true, snow: true, saved: null });
-    const festive = await colours(page);
+    const festive = await colours(page), red = await accent(page);
+    assert.ok(['#b3122e', '#f25c63'].includes(red), `Christmas red is the accent in December, not ${red}`);
     // Snow falls while the window is used, rests after a quiet moment, and starts again on the next touch.
     let quiet = Infinity;
     for (let tries = 0; tries < 6 && quiet >= 3; tries++) quiet = await frames(page, 2000);
@@ -73,7 +75,8 @@ test('the Christmas look comes and goes with the season, the Settings switch and
     await box.click();
     assert.deepEqual(await look(page), { on: false, snow: false, saved: 'off:2026' });
     const plain = await colours(page);
-    assert.equal(festive, plain, 'text, accent and status colours are the same with and without the Christmas look');
+    assert.equal(festive, plain, 'status colours are the same with and without the Christmas look');
+    assert.notEqual(await accent(page), red, 'the usual accent comes back when it is off');
     await context.close();
 
     // Turned off this season: still off on Jan 3, back by itself next December.

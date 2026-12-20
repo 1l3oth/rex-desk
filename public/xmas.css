@@ -2,12 +2,28 @@
    Festive at the edges, calm in the middle: only the background, the panel edges, the message box edge, empty states and a
    small sparkle change. Text, inputs, buttons, menus, code and the status colours (good, warn, bad) stay exactly as they are.
    Accents are evergreen and candle gold, with one cranberry bulb in the light string. */
-html.xmas{--xm-gold:#e8b45a;--xm-berry:#b3324a;
-  --canvas:#edf2f9;--glow-a:rgba(255,255,255,.95);--glow-b:rgba(130,172,232,.5);--glow-c:rgba(180,204,240,.6);
-  --glass-shadow:0 18px 50px rgba(52,92,160,.2);--xm-frost:rgba(150,185,232,.85)}
-/* Silent Night: deep pine-navy with a warm gold glow. */
-html.xmas[data-theme=dark]{--canvas:#07121a;--glow-a:rgba(214,160,70,.42);--glow-b:rgba(22,110,78,.58);--glow-c:rgba(30,60,130,.55);
-  --glass-shadow:0 22px 60px rgba(0,0,0,.55);--xm-frost:rgba(232,240,252,.5)}
+/* The Christmas colours: red, evergreen and gold over the whole app. The skin's own colours give way while it is on;
+   status colours (good, warn, bad) keep their meaning. Every text colour here passes AA on the panels it sits on. */
+/* Candy cane (light): warm snow-white panels, Christmas red for buttons, links and your own messages, evergreen glow. */
+html.xmas.xmas{--xm-gold:#c7862a;--xm-berry:#b3122e;--xm-pine:#1d6b3e;
+  --bg:color-mix(in srgb,#fbf6ee var(--solid-mix),rgba(255,250,242,.3));--panel:color-mix(in srgb,#fffdf8 var(--solid-mix),rgba(255,253,248,.4));
+  --raised:color-mix(in srgb,#f2eadc var(--solid-mix),rgba(255,246,232,.42));--glass:color-mix(in srgb,#fffdf8 var(--solid-mix),rgba(255,252,246,.86));--solid:#fffdf8;
+  --line:rgba(120,30,30,.14);--ink:#2a1a14;--muted:#6a574c;--accent:#b3122e;--accent-ink:#fff;--mine:rgba(179,18,46,.1);
+  --canvas:#eef0e4;--glow-a:rgba(196,30,58,.3);--glow-b:rgba(29,120,62,.55);--glow-c:rgba(232,180,90,.4);
+  --glass-edge:rgba(255,255,255,.8);--glass-shadow:0 18px 50px rgba(110,30,30,.16);--xm-frost:rgba(179,18,46,.55);
+  scrollbar-color:rgba(179,18,46,.3) transparent}
+/* Christmas Eve (dark): deep evergreen panels, warm candle-white text, Christmas red and gold. */
+html.xmas.xmas[data-theme=dark]{--xm-gold:#e9b949;--xm-berry:#f25c63;--xm-pine:#3fae6a;
+  --bg:color-mix(in srgb,#0d1f16 var(--solid-mix),rgba(6,20,12,.22));--panel:color-mix(in srgb,#112519 var(--solid-mix),rgba(30,70,45,.1));
+  --raised:color-mix(in srgb,#183323 var(--solid-mix),rgba(60,120,80,.12));--glass:color-mix(in srgb,#112519 var(--solid-mix),rgba(14,34,22,.86));--solid:#112519;
+  --line:rgba(233,185,73,.16);--ink:#f5efe2;--muted:#b4c2b0;--accent:#f25c63;--accent-ink:#2a0508;--mine:rgba(242,92,99,.2);
+  --canvas:#04110a;--glow-a:rgba(214,40,57,.5);--glow-b:rgba(22,120,70,.6);--glow-c:rgba(233,185,73,.4);
+  --glass-edge:rgba(233,185,73,.14);--glass-shadow:0 22px 60px rgba(0,0,0,.55);--xm-frost:rgba(233,185,73,.7);
+  scrollbar-color:rgba(233,185,73,.3) transparent}
+/* Headings and the brand name in gold (dark) or red (light), the active row marked in red. */
+html.xmas :is(.stage-head h1,.welcome h2,.rail-head strong){color:var(--xm-berry)}
+html.xmas[data-theme=dark] :is(.stage-head h1,.welcome h2,.rail-head strong){color:var(--xm-gold)}
+html.xmas .btn.primary{background:var(--accent);border-color:transparent;color:var(--accent-ink)}
 
 .xmas-snow{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
 
