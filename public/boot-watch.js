@@ -76,7 +76,9 @@
       return reply.type === 'opaqueredirect' || reply.status === 401 ? 'signed-out' : 'down';
     } catch { return 'down'; }
   }
-  let misses = 0, cover = null;
+  // A relay drop or a phone waking from sleep fails a check or two for a few seconds; only a longer silence is a stopped server.
+  const STOPPED_AFTER_MS = 15000;
+  let downSince = 0, cover = null;
   // Over every window of the app, but under the strip that keeps an iPhone's clock readable (chat.css, 94).
   const showCover = (kind, html) => {
     if (cover?.dataset.kind === kind) return;
@@ -93,18 +95,20 @@
       return;
     }
     if (document.querySelector('#root > .boot')) return;
+    if (document.hidden) { downSince = 0; return; }
     try { sessionStorage.removeItem('rex-boot-retries'); } catch {}
     const state = await deskState();
-    if (state === 'up') { misses = 0; if (cover) location.reload(); return; }
+    if (state === 'up') { downSince = 0; if (cover) location.reload(); return; }
     if (state === 'signed-out') {
-      misses = 0;
+      downSince = 0;
       showCover('signed-out', '<h2>' + L('You are signed out', 'អ្នកបានចាកចេញហើយ', '로그아웃되었어요') + '</h2><p>' + L('Sign in again to open Rex Desk on this device.', 'សូមចូលម្តងទៀត ដើម្បីបើក Rex Desk លើឧបករណ៍នេះ។', '이 기기에서 Rex Desk를 열려면 다시 로그인하세요.') + '</p><div class="boot-actions"><button type="button" class="btn primary">' + L('Sign in', 'ចូល', '로그인') + '</button></div>');
       cover.querySelector('button').onclick = () => { location.href = '/'; };
       return;
     }
     // This device lost its network: the desk may be fine, so say that instead of "server stopped".
-    if (globalThis.navigator?.onLine === false) { misses = 0; showCover('offline', '<h2>' + L('No connection', 'គ្មានការតភ្ជាប់', '연결 없음') + '</h2><p>' + L('This device is offline. Rex Desk reconnects by itself when the network is back.', 'ឧបករណ៍នេះគ្មានអ៊ីនធឺណិត។ Rex Desk នឹងតភ្ជាប់ឡើងវិញដោយខ្លួនឯង ពេលបណ្ដាញត្រឡប់មកវិញ។', '이 기기가 오프라인이에요. 네트워크가 돌아오면 Rex Desk가 자동으로 다시 연결해요.') + '</p><i class="boot-bar"></i>'); return; }
-    if (++misses < 2 || cover?.dataset.kind === 'stopped') return;
+    if (globalThis.navigator?.onLine === false) { downSince = 0; showCover('offline', '<h2>' + L('No connection', 'គ្មានការតភ្ជាប់', '연결 없음') + '</h2><p>' + L('This device is offline. Rex Desk reconnects by itself when the network is back.', 'ឧបករណ៍នេះគ្មានអ៊ីនធឺណិត។ Rex Desk នឹងតភ្ជាប់ឡើងវិញដោយខ្លួនឯង ពេលបណ្ដាញត្រឡប់មកវិញ។', '이 기기가 오프라인이에요. 네트워크가 돌아오면 Rex Desk가 자동으로 다시 연결해요.') + '</p><i class="boot-bar"></i>'); return; }
+    downSince ||= Date.now();
+    if (Date.now() - downSince < STOPPED_AFTER_MS || cover?.dataset.kind === 'stopped') return;
     showCover('stopped', '<h2>' + L('Rex Desk server stopped', 'ម៉ាស៊ីនមេ Rex Desk បានឈប់', 'Rex Desk 서버가 멈췄어요') + '</h2><p>' + L('Reconnecting by itself when it is back. The desktop app restarts it for you.', 'នឹងតភ្ជាប់ឡើងវិញដោយខ្លួនឯងនៅពេលវាត្រឡប់មកវិញ។ កម្មវិធីលើកុំព្យូទ័រចាប់ផ្ដើមវាឡើងវិញឱ្យអ្នក។', '돌아오면 자동으로 다시 연결해요. 데스크톱 앱이 대신 다시 시작해요.') + '</p><i class="boot-bar"></i>');
   }, 4000);
 })();
