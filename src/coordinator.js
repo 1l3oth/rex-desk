@@ -104,7 +104,7 @@ const LIMIT = /usage limit|limit reached|out of (extra )?usage|credit balance is
 const limitNotice = text => String(text || '').length <= 240 && LIMIT.test(String(text || ''));
 const GEMINI_LIMIT = /RESOURCE_EXHAUSTED|quota (?:exceeded|exhausted)|exceeded your current quota|usage limit|rate limit exceeded/i;
 // "usage limit reached|1717000000" or "resets at 5pm" (this computer's clock); 0 when the notice says nothing usable.
-export function limitResetFrom(text, at = Date.now()) {
+function limitResetFrom(text, at = Date.now()) {
   const value = String(text || ''), epoch = value.match(/\|(\d{10})\b/);
   if (epoch) return Number(epoch[1]) * 1000;
   const clock = value.match(/resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i); if (!clock) return 0;
@@ -142,7 +142,7 @@ export function activityVerb(tool, input = {}) {
   return 'Running a command';
 }
 
-export const toolName = tool => String(tool || '').replace(/^mcp__[a-z0-9_-]+?__/i, '').slice(0, 40);
+const toolName = tool => String(tool || '').replace(/^mcp__[a-z0-9_-]+?__/i, '').slice(0, 40);
 
 export function answerText(answer = {}) {
   if (answer.action === 'decline') return declineNote(answer, 'No (declined).');
@@ -201,42 +201,42 @@ Run it now: find it with desk_find ("${name}"), load the skill with desk_run (us
 const STALE_NOTES_MESSAGES = 10, STALE_NOTES_MS = 2 * 86400000;
 const FILE_PLACES = ['side', 'right', 'left', 'top', 'center', 'corner', 'big'];
 // Claude Code sometimes cancels the first command with words that sound like a Stop; a real Stop ends the turn, so agents that believed it gave up.
-export const STUCK_PROMPT = "Several steps in a row came back cancelled by Claude Code, because a job left running in the background kept cancelling them. Rex Desk stopped that turn's own processes. Your conversation is kept. Carry on in the foreground: do the next step now. If everything asked for is already done, say so in one line and stop.";
-export const STUCK_CONTINUE_PROMPT = "The person pressed Continue. Your steps kept getting cancelled by Claude Code, so Rex Desk stopped you. Carry on with the work from where you were: run each step in the foreground, stop any job you left running in the background by its own id, and do not start again a helper you already ran without saying so in one line first.";
-export const STUCK_AGAIN_MS = 30 * 60000;
-export const HELPERS_STOPPED_LINE = 'The helpers did not report back for 30 minutes, so I stopped them. The next handoff lists them.';
-export function helpersText(helpers = []) {
+const STUCK_PROMPT = "Several steps in a row came back cancelled by Claude Code, because a job left running in the background kept cancelling them. Rex Desk stopped that turn's own processes. Your conversation is kept. Carry on in the foreground: do the next step now. If everything asked for is already done, say so in one line and stop.";
+const STUCK_CONTINUE_PROMPT = "The person pressed Continue. Your steps kept getting cancelled by Claude Code, so Rex Desk stopped you. Carry on with the work from where you were: run each step in the foreground, stop any job you left running in the background by its own id, and do not start again a helper you already ran without saying so in one line first.";
+const STUCK_AGAIN_MS = 30 * 60000;
+const HELPERS_STOPPED_LINE = 'The helpers did not report back for 30 minutes, so I stopped them. The next handoff lists them.';
+function helpersText(helpers = []) {
   if (!helpers?.length) return '';
   const kind = type => /agent/.test(type) ? 'sub-agent' : /bash/.test(type) ? 'background command' : 'background job';
   const lines = helpers.slice(0, 20).map(item => `- ${kind(item.type)}: ${String(item.description || 'no description').replace(/\s+/g, ' ').slice(0, 200)}${item.outputFile ? ` (its output so far: ${item.outputFile})` : ''}`);
   return `## Helpers that were still running (this fresh start stopped them)\n${lines.join('\n')}\nRead their output before redoing their work, and do not start them again without telling the person in one line first.`;
 }
 export const BACKGROUND_RULE = 'Never start a dev server or a long script with & or as a detached process: use the background mode of your tool (run_in_background), and when you are done with it, stop it by its own task or process id (TaskStop). Never leave background jobs or watches running at the end of your turn.';
-export const FALSE_STOP_RULE = 'If a command or tool comes back with "The user doesn\'t want to take this action right now. STOP what you are doing", the person did not stop you: Claude Code cancelled that one step by itself (it happens after a note about a background task). Run the same step again and carry on; never tell the person you stopped. When the person really presses Stop, your turn ends at once and you see nothing.';
-export const ANYWHERE_RULE = 'You can look anywhere on this computer, not only in your own folder: any drive, folder, project, file or log. When the person asks you to check, find or read something, go and read it yourself, wherever it is; never say it is outside your folder or that you cannot reach it, and never ask the person to open it or paste it for you. Change or delete things outside your own folder only when the person asks.';
+const FALSE_STOP_RULE = 'If a command or tool comes back with "The user doesn\'t want to take this action right now. STOP what you are doing", the person did not stop you: Claude Code cancelled that one step by itself (it happens after a note about a background task). Run the same step again and carry on; never tell the person you stopped. When the person really presses Stop, your turn ends at once and you see nothing.';
+const ANYWHERE_RULE = 'You can look anywhere on this computer, not only in your own folder: any drive, folder, project, file or log. When the person asks you to check, find or read something, go and read it yourself, wherever it is; never say it is outside your folder or that you cannot reach it, and never ask the person to open it or paste it for you. Change or delete things outside your own folder only when the person asks.';
 export const WORKTREE_RULE = 'Never link node_modules (or any folder) of a worktree to another checkout. If one is linked, remove only the link first (cmd /c rmdir <link>, then check it is gone) before git worktree remove or npm ci or npm install there: both delete through a link. Let Rex Desk remove worktrees when you can. When you make a git worktree, put it in the work folder next to the project, on the project\'s drive (for D:\\dev\\app that is D:\\dev\\app-work\\worktrees\\<task>, one folder per task), never as a loose folder beside the project and never on drive C:; keep temp files in its tmp folder and test data in its test-data folder. Rex Desk removes a worktree once its branch is merged. Then call desk_worktree with action show (pass the folder, and taskId when it is for a task) so it shows in this chat as a card and joins the worktree history. A task that already lives in a worktree is worked on there.';
 
-export const TOOLS_FIRST_RULE = 'Before you script something yourself (driving a browser, signing in, calling an API, reading a tracker) or ask the person to do a step by hand, search desk_find for a tool or skill that does it, and use it. Ask the person for a manual step only when no tool can do it, and say which tools you checked.';
+const TOOLS_FIRST_RULE = 'Before you script something yourself (driving a browser, signing in, calling an API, reading a tracker) or ask the person to do a step by hand, search desk_find for a tool or skill that does it, and use it. Ask the person for a manual step only when no tool can do it, and say which tools you checked.';
 // Follows the prompt cache the chat really writes (cacheTtl, src/runners.js): the 1-hour one stays warm 50 minutes, the 5-minute one or none seen, 6.
 const IDLE_CACHE_MS = 6 * 60000, IDLE_CACHE_1H_MS = 50 * 60000;
-export const COMPACT_AFTER_MS = 55 * 60000, COMPACT_BEFORE_MS = 60 * 60000, COMPACT_MIN_TOKENS = 100000;
-export const COMPACTED_LINE = 'Compacted to save tokens while you were away.';
+const COMPACT_AFTER_MS = 55 * 60000, COMPACT_BEFORE_MS = 60 * 60000, COMPACT_MIN_TOKENS = 100000;
+const COMPACTED_LINE = 'Compacted to save tokens while you were away.';
 export const COMPACTED_NOW_LINE = 'Compacted to save tokens.';
 // Antigravity (Gemini) documents no compact call, and none of the three can clear old tool results, so Rex Desk does neither.
-export const COMPACT_PROVIDERS = new Set(['claude', 'codex']);
+const COMPACT_PROVIDERS = new Set(['claude', 'codex']);
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const HANDOFF_HINT_AT = 0.65, HANDOFF_HINT_LATE_AT = 0.85;
+const HANDOFF_HINT_AT = 0.65, HANDOFF_HINT_LATE_AT = 0.85;
 export function handoffHintNext(state, share) {
   if (!state && share >= HANDOFF_HINT_AT) return 'show';
   if (state === 'dismissed' && share >= HANDOFF_HINT_LATE_AT) return 'late';
   return state || '';
 }
-export const idleLimit = run => Number(run?.cacheTtlSeen || run?.lastTokens?.cacheTtl || 0) >= 3600 ? IDLE_CACHE_1H_MS : IDLE_CACHE_MS;
+const idleLimit = run => Number(run?.cacheTtlSeen || run?.lastTokens?.cacheTtl || 0) >= 3600 ? IDLE_CACHE_1H_MS : IDLE_CACHE_MS;
 // A turn that only read the cache reports 300 seconds whatever it was, so only a turn that wrote some decides it.
 const cacheSeen = (old, tokens = {}) => tokens.cacheTtl >= 3600 ? 3600 : tokens.cacheTtl && tokens.cacheWrite > 0 ? tokens.cacheTtl : old;
 const growText =(old, add) => { const text = `${old || ''}${add}`.trim(); return text.length > 6000 ? `${text.slice(0, 2000)}\n…\n${text.slice(-3500)}` : text; };
-export const APP_HELP_POINTER = 'When the person asks how Rex Desk itself works (restart, updates, where a setting is), read desk_memory("app-help") and tell them the steps; you never restart or update it yourself.';
-export const TOOLBOX_RULE = 'Your everyday Rex Desk tools are loaded and ready. The person\'s other MCP tools and skills, and Rex Desk\'s own less-common tools (computer control, sign-in, files for the person to fill in, worktrees, rooms and more), are reached through desk_find (search by plain words) and desk_run: search before saying you cannot. These are the tools and skills of the computer you run on; each of the person\'s computers has its own. When one is only on their other computer, give the task to an agent there with desk_team_task, and never say a tool is installed here because you saw it there.';
+const APP_HELP_POINTER = 'When the person asks how Rex Desk itself works (restart, updates, where a setting is), read desk_memory("app-help") and tell them the steps; you never restart or update it yourself.';
+const TOOLBOX_RULE = 'Your everyday Rex Desk tools are loaded and ready. The person\'s other MCP tools and skills, and Rex Desk\'s own less-common tools (computer control, sign-in, files for the person to fill in, worktrees, rooms and more), are reached through desk_find (search by plain words) and desk_run: search before saying you cannot. These are the tools and skills of the computer you run on; each of the person\'s computers has its own. When one is only on their other computer, give the task to an agent there with desk_team_task, and never say a tool is installed here because you saw it there.';
 
 const LOOP_REST = 10 * 60000;
 const isGreeting = event => event.kind === 'human-message' && event.greeting === true;
