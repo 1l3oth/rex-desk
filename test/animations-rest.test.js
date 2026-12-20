@@ -27,22 +27,26 @@ test('endless animations hold still at rest and when the window is not in front,
     await page.waitForFunction(() => document.documentElement.dataset.skin && globalThis.__rexRest, null, { timeout: 30_000 });
     const states = () => page.evaluate(() => {
       const of = id => document.getElementById(id).getAnimations()[0]?.playState;
-      return { ring: of('t-ring'), once: of('t-once'), rest: document.documentElement.classList.contains('at-rest') };
+      return { ring: of('t-ring'), once: of('t-once'), asleep: of('t-asleep'), rest: document.documentElement.classList.contains('at-rest') };
     });
     await page.evaluate(() => {
       // The page's content policy refuses an inline <style>; a constructed sheet is allowed.
       const sheet = new CSSStyleSheet();
-      sheet.replaceSync('@keyframes t-spin{to{transform:rotate(360deg)}} #t-ring{animation:t-spin 1s linear infinite} #t-once{animation:t-spin 30s linear 1}');
+      sheet.replaceSync('@keyframes t-spin{to{transform:rotate(360deg)}} #t-ring{animation:t-spin 1s linear infinite} #t-once{animation:t-spin 30s linear 1} #t-asleep{animation:t-spin 1s linear infinite} #t-ring.asleep,#t-asleep.asleep{animation-play-state:paused}');
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-      for (const id of ['t-ring', 't-once']) { const el = document.createElement('div'); el.id = id; el.style.cssText = 'width:20px;height:20px;position:fixed;top:0;left:0'; document.body.append(el); }
+      for (const id of ['t-ring', 't-once', 't-asleep']) { const el = document.createElement('div'); el.id = id; if (id === 't-asleep') el.className = 'asleep'; el.style.cssText = 'width:20px;height:20px;position:fixed;top:0;left:0'; document.body.append(el); }
       dispatchEvent(new PointerEvent('pointermove'));
     });
     assert.equal((await states()).ring, 'running', 'an endless ring runs while the person uses the window');
     await page.waitForTimeout(2600);
-    assert.deepEqual(await states(), { ring: 'paused', once: 'running', rest: true }, 'at rest the ring holds still and a one-shot animation still finishes');
+    assert.deepEqual(await states(), { ring: 'paused', once: 'running', asleep: 'paused', rest: true }, 'at rest the ring holds still and a one-shot animation still finishes');
     await page.evaluate(() => dispatchEvent(new PointerEvent('pointermove')));
-    assert.deepEqual(await states(), { ring: 'running', once: 'running', rest: false }, 'the next move runs it again');
+    assert.deepEqual(await states(), { ring: 'running', once: 'running', asleep: 'paused', rest: false }, 'the next move runs it again, and a ring the page keeps still (a sleeping agent) stays still');
+    await page.evaluate(() => document.getElementById('t-ring').classList.add('asleep'));
+    assert.equal((await states()).ring, 'paused', 'after a rest the page styles still decide: a ring that falls asleep stops');
+    await page.evaluate(() => document.getElementById('t-ring').classList.remove('asleep'));
     await page.evaluate(() => { globalThis.focused = false; dispatchEvent(new Event('blur')); });
+    await page.waitForFunction(() => document.documentElement.classList.contains('at-rest'), null, { timeout: 2000 });
     assert.equal((await states()).ring, 'paused', 'it holds still at once when the window is not in front');
     await page.evaluate(() => { globalThis.focused = true; dispatchEvent(new Event('focus')); });
     assert.equal((await states()).ring, 'running');
