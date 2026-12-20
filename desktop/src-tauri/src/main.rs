@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod heal;
 mod link;
 #[cfg(windows)]
 mod native;
@@ -45,7 +46,12 @@ fn fix_size(window: &tauri::WebviewWindow) {
     }
 }
 
-const ADDRESS: &str = "127.0.0.1:4317";
+// The server's port: 4317, or in a debug build only REX_DESK_TEST_PORT, so a test desk never meets the real one.
+fn port() -> u16 {
+    if cfg!(debug_assertions) { if let Some(port) = std::env::var("REX_DESK_TEST_PORT").ok().and_then(|v| v.parse().ok()) { return port; } }
+    4317
+}
+fn address() -> String { format!("127.0.0.1:{}", port()) }
 static PENDING_LINK: Mutex<Option<link::Target>> = Mutex::new(None);
 
 // A click on a Rex Desk notification starts the program with its link. The window comes to the front on that screen; while
@@ -207,7 +213,7 @@ fn allow_own_microphone(window: &tauri::WebviewWindow) {
             args.PermissionKind(&mut kind)?;
             let mut uri = windows::core::PWSTR::null();
             args.Uri(&mut uri)?;
-            let own = tauri::Url::parse(&webview2_com::take_pwstr(uri)).map(|url| url.scheme() == "http" && url.host_str() == Some("127.0.0.1") && url.port() == Some(4317)).unwrap_or(false);
+            let own = tauri::Url::parse(&webview2_com::take_pwstr(uri)).map(|url| url.scheme() == "http" && url.host_str() == Some("127.0.0.1") && url.port() == Some(port())).unwrap_or(false);
             if kind != COREWEBVIEW2_PERMISSION_KIND_MICROPHONE || !own { return Ok(()) }
             // A modal box inside this callback could hang the request (WebView2 reentrancy): defer it, return, then ask.
             let later = Later(args.clone(), args.GetDeferral()?);
@@ -377,6 +383,7 @@ fn detach(app: &tauri::AppHandle, key: &str, saved: Option<(f64, f64, f64, f64)>
         .additional_browser_args(BROWSER_ARGS)
         .on_new_window(move |url, features| open_link(&handle, &own, url, features))
         .initialization_script(SHELL_SCRIPT)
+        .initialization_script(heal::PAINT_WATCH)
         .background_color(tauri::window::Color(10, 14, 25, 255))
         .title("Rex Desk")
         .inner_size(size.0, size.1)
@@ -391,6 +398,8 @@ fn detach(app: &tauri::AppHandle, key: &str, saved: Option<(f64, f64, f64, f64)>
     let Ok(window) = builder.build() else { return };
     #[cfg(windows)]
     allow_own_microphone(&window);
+    #[cfg(windows)]
+    if let Ok(runtime) = runtime() { heal::watch_failures(&window, runtime.data); }
     // The page saved where its own top-left corner was; Windows places a window by its outer frame, which reaches past
     // that by an invisible resize border. Moving by that border puts the window back exactly, so it never creeps over time.
     if let (true, Some((x, y, _, _)), Some(at)) = (study, saved, spot) {
@@ -436,6 +445,11 @@ fn open_link(app: &tauri::AppHandle, from: &str, url: tauri::Url, features: taur
                 "/maximize" => { if window.is_maximized().unwrap_or(false) { let _ = window.unmaximize(); } else { let _ = window.maximize(); } }
                 "/close" => { if from == "main" { let _ = window.hide(); } else { let _ = window.close(); } }
                 "/drag" => { let _ = window.start_dragging(); }
+                // The page stopped painting while on screen (heal.rs): end the hung GPU process, or reload, and log it.
+                #[cfg(windows)]
+                "/stalled" => {
+                    if let Ok(runtime) = runtime() { heal::stalled(&window, runtime.data, &value("ms").unwrap_or_default(), &value("at").unwrap_or_default()); }
+                }
                 // A chat's own window grows to the right to make room for its side panel, and shrinks back when it closes.
                 "/grow" if from != "main" => {
                     let by = value("w").and_then(|value| value.parse::<f64>().ok()).unwrap_or(0.0);
@@ -472,7 +486,7 @@ fn open_link(app: &tauri::AppHandle, from: &str, url: tauri::Url, features: taur
         let _ = Command::new("open").arg(url.as_str()).spawn();
         return tauri::webview::NewWindowResponse::Deny;
     }
-    let own = url.host_str() == Some("127.0.0.1") && url.port() == Some(4317);
+    let own = url.host_str() == Some("127.0.0.1") && url.port() == Some(port());
     if !own {
         if matches!(url.scheme(), "http" | "https" | "mailto") {
             #[cfg(windows)]
@@ -509,11 +523,11 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 // answer counts (an older server says "not found"). On a busy computer an answer may take a few seconds.
 fn server_running() -> bool {
     use std::io::Read;
-    let address: SocketAddr = ADDRESS.parse().expect("valid address");
-    let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_millis(2000)) else { return false };
+    let target: SocketAddr = address().parse().expect("valid address");
+    let Ok(mut stream) = TcpStream::connect_timeout(&target, Duration::from_millis(2000)) else { return false };
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
-    if stream.write_all(b"GET /api/boot HTTP/1.0\r\nHost: 127.0.0.1:4317\r\nConnection: close\r\n\r\n").is_err() {
+    if stream.write_all(format!("GET /api/boot HTTP/1.0\r\nHost: {}\r\nConnection: close\r\n\r\n", address()).as_bytes()).is_err() {
         return false;
     }
     let mut head = [0u8; 5];
@@ -560,9 +574,9 @@ fn server_url(runtime: &Runtime) -> tauri::Url {
     let key = fs::read_to_string(runtime.data.join("window.key")).unwrap_or_default();
     let key = key.trim();
     let address = if !key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-        format!("http://{ADDRESS}/?window={key}")
+        format!("http://{}/?window={key}", address())
     } else {
-        format!("http://{ADDRESS}")
+        format!("http://{}", address())
     };
     address.parse().expect("valid URL")
 }
@@ -684,7 +698,7 @@ fn start_server(runtime: &Runtime) -> std::io::Result<Child> {
         .arg("src/server.js")
         .current_dir(&runtime.app)
         .env("REX_DATA_DIR", &runtime.data)
-        .env("PORT", "4317")
+        .env("PORT", port().to_string())
         .stdin(std::process::Stdio::null())
         .stdout(log_file(runtime, "server.log")?)
         .stderr(log_file(runtime, "server-error.log")?);
@@ -849,6 +863,7 @@ fn main() {
                 .additional_browser_args(BROWSER_ARGS)
                 .on_new_window(move |url, features| open_link(&handle, "main", url, features))
                 .initialization_script(SHELL_SCRIPT)
+        .initialization_script(heal::PAINT_WATCH)
                 .background_color(tauri::window::Color(10, 14, 25, 255))
                 .title("Rex Desk Beta")
                 .inner_size(1440.0, 900.0)
@@ -861,6 +876,8 @@ fn main() {
             let window = builder.build()?;
             #[cfg(windows)]
             allow_own_microphone(&window);
+            #[cfg(windows)]
+            if let Ok(runtime) = runtime() { heal::watch_failures(&window, runtime.data); }
             let open = MenuItem::with_id(app, "open", "Open Rex Desk", true, None::<&str>)?;
             let again = MenuItem::with_id(app, "restart", "Restart Rex Desk server", true, None::<&str>)?;
             let solid = MenuItem::with_id(app, "solid", "Make the window solid", true, None::<&str>)?;
