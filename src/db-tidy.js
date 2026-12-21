@@ -145,7 +145,22 @@ export function warmDatabase(file, { fromBytes = 64 * MB } = {}) {
   });
 }
 
+// Thousands of writes in a row: SQLite would move its log into the database on the thread that answers the page, over a second
+// at a time on a hard disk. During `task` a worker does that instead.
+export async function logElsewhere(db, file, task) {
+  const worker = new Worker(new URL(import.meta.url), { workerData: { log: true, file } }), gone = new Promise(resolve => { worker.once('exit', resolve); });
+  let alive = true; const back = () => { if (alive) { alive = false; try { db.exec('PRAGMA wal_autocheckpoint=1000'); } catch { /* closed */ } } };
+  worker.once('error', error => { console.error('database log:', error.message); back(); });
+  db.exec('PRAGMA wal_autocheckpoint=0');
+  try { return await task(); } finally { worker.postMessage('stop'); await gone; back(); }
+}
+function moveLog(file) {
+  const db = new DatabaseSync(file), move = () => db.exec('PRAGMA wal_checkpoint(PASSIVE)'), timer = setInterval(move, 5000);
+  db.exec('PRAGMA busy_timeout=5000'); parentPort.once('message', () => { clearInterval(timer); move(); db.close(); });
+}
+
 if (!isMainThread && workerData?.warm) readAhead(workerData.file);
+if (!isMainThread && workerData?.log) moveLog(workerData.file);
 if (!isMainThread && workerData?.tidy) work(workerData).catch(error => parentPort.postMessage({ error: error.message }));
 
 // Runs the tidy for a database file. stage(text) gets plain progress lines for the boot page; log(text) a summary line.

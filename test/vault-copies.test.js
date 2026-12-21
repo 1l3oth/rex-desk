@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { Store } from '../src/store.js';
+import { LinkedMemory, mergeNotes } from '../src/linked-memory.js';
+import { VaultCopies } from '../src/vault-copies.js';
+import { Peers } from '../src/peers.js';
+import { uploadedOf } from '../src/turso.js';
+import { temporary } from './helpers.js';
+
+const COPY = { by: 'Rex Desk', why: 'Copied from the old memory' };
+// A desk with many vault copies, notes of every other kind, and the copies that must stay.
+function desk(count = 450) {
+  const store = new Store(temporary('vault-copies')), linked = new LinkedMemory(store), fake = { store, linked, closed: false };
+  store.mergeNote = mergeNotes;
+  for (let n = 0; n < count; n++) linked.save({ layer: 'user', name: `Page ${n}`, body: `Vault text ${n}. See [[Page ${(n + 1) % count}]].`, source: 'vault' }, COPY);
+  linked.save({ layer: 'user', name: 'Page 7', body: 'I changed this one.', source: 'vault', status: 'confirmed' }, { by: 'person' });
+  // Changed by an agent, then copied over again: the earlier version still says an agent wrote it.
+  linked.save({ layer: 'user', name: 'Page 8', body: 'An agent wrote this.', source: 'vault' }, { by: 'Shop agent' }); linked.save({ layer: 'user', name: 'Page 8', body: 'Copied again.', source: 'vault' }, COPY);
+  linked.save({ layer: 'agent', scope: 'a-shop', name: 'My plan', body: 'Follow [[Page 20]].' }, { by: 'Shop agent' });
+  linked.save({ layer: 'agent', scope: 'a-shop', name: 'A lesson', body: 'Test first.', kind: 'lesson', source: 'person' });
+  linked.save({ layer: 'project', scope: 'shop', name: 'A rule', body: 'Never push on Friday.', kind: 'safety', source: 'person' });
+  linked.save({ layer: 'manager', scope: 'shop', name: 'Rhythm', body: 'Weekly.' });
+  linked.save({ layer: 'user', name: 'Likes tea', body: 'Green tea.', source: 'person' });
+  const copies = new VaultCopies(fake, { wait: 0 }), others = () => linked.notes().filter(note => note.source !== 'vault').map(note => `${note.id}|${note.version}|${note._v}`).sort();
+  const names = () => linked.notes().filter(note => note.source === 'vault').map(note => note.name).sort(), texts = () => new Map(linked.notes().map(note => { const { _v, ...rest } = note; void _v; return [note.id, JSON.stringify(rest)]; }));
+  return { store, linked, fake, copies, others, names, texts };
+}
+
+test('the vault copies come out after a checked backup; changed ones, linked ones and every other note stay; and all of it can be put back', async () => {
+  const { store, linked, copies, others, names, texts } = desk(), before = others(), all = texts();
+  assert.deepEqual([copies.status().left, copies.status().kept], [447, { changed: 2, linked: 1 }]);
+  assert.equal(names().length, 450, 'looking changes nothing');
+  copies.start('remove'); assert.throws(() => copies.start('remove'), /still working/); await copies.job;
+  const done = copies.status();
+  assert.equal(done.state, 'done', done.problem); assert.equal(done.removed, 447); assert.equal(done.left, 0);
+  assert.deepEqual(names(), ['Page 20', 'Page 7', 'Page 8']); assert.deepEqual(others(), before, 'no other note was touched');
+  assert.ok(statSync(done.backup).size > 0); assert.equal(path.dirname(done.backup), path.join(store.directory, 'memory-backups'));
+  linked.save({ layer: 'user', name: 'Page 30', body: 'Written after the clean-up.' }, { by: 'person' });
+  copies.start('restore'); await copies.job;
+  assert.equal(copies.status().state, 'restored'); assert.equal(copies.status().restored, 446);
+  const back = texts(); assert.equal(back.size, all.size);
+  for (const [id, text] of all) if (!id.endsWith(':page-30')) assert.equal(back.get(id), text, id);
+  assert.equal(linked.notes().find(note => note.name === 'Page 30').body, 'Written after the clean-up.', 'a newer note is never written over');
+});
+
+test('stopped halfway it says so, goes on later with its first backup, and that backup holds everything', async () => {
+  const { store, linked, copies, others, names, texts, fake } = desk(), before = others(), all = texts();
+  const drop = store.deleteMany.bind(store); let batches = 0; store.deleteMany = (...args) => { drop(...args); if (++batches === 2) copies.start('stop'); };
+  copies.start('remove'); await copies.job; store.deleteMany = drop;
+  const half = copies.status(); assert.equal(half.state, 'stopped'); assert.ok(half.removed > 0 && half.left > 0); assert.equal(half.removed + half.left, 447); assert.equal(names().length, 450 - half.removed);
+  // Between the two halves an agent links one copy: it stays.
+  linked.save({ layer: 'agent', scope: 'a-shop', name: 'New link', body: 'See [[Page 449]].' });
+  const again = new VaultCopies(fake, { wait: 0 }); again.start('remove'); await again.job;
+  assert.equal(again.status().state, 'done'); assert.equal(again.status().removed, 446); assert.equal(again.status().backup, half.backup);
+  assert.deepEqual(names(), ['Page 20', 'Page 449', 'Page 7', 'Page 8']); assert.deepEqual(others().filter(item => !item.includes('new-link')), before);
+  assert.equal(readdirSync(path.join(store.directory, 'memory-backups')).length, 2);
+  again.start('restore'); await again.job; const back = texts(); for (const [id, text] of all) assert.equal(back.get(id), text, id);
+});
+
+test('nothing goes when the backup does not read back, and it never starts by itself', async () => {
+  const { copies, names, store } = desk(120);
+  assert.equal(copies.status().state, ''); assert.throws(() => copies.start('restore'), /no backup/); assert.throws(() => copies.start('anything'), /Pick/);
+  const rows = copies.rows; copies.rows = async function* (file) { let n = 0; for await (const item of rows.call(copies, file)) if (n++ !== 5) yield item; };
+  const log = console.error; console.error = () => {}; try { copies.start('remove'); await copies.job; } finally { console.error = log; }
+  assert.equal(copies.status().state, 'stopped'); assert.match(copies.status().problem, /did not read back/); assert.equal(names().length, 120); assert.equal(store.list('memnote').length, 125);
+});
+
+test('sync: the removal is a few statements, reaches the other computer, and old copies sent back by an older version stay out', async () => {
+  const here = desk(300), there = desk(300), sent = [];
+  here.store.cloud.connection = { url: 'libsql://made-up' }; Object.defineProperty(here.store.cloud, 'enabled', { get: () => true }); here.store.cloud.schedule = () => {}; here.store.cloud.enqueue = (sql, args) => sent.push({ sql, args: JSON.stringify(args) });
+  here.copies.start('remove'); await here.copies.job;
+  const notes = sent.filter(item => /memnote/.test(item.args)); assert.ok(notes.length <= 24, 'a few statements for hundreds of notes, not two for each note');
+  const { records, shared } = uploadedOf(notes); assert.equal(records.length, 297); assert.ok(shared && records.every(item => item.deleted && item.v >= shared));
+  // The other computer changed one of them; it keeps that one and sends it again.
+  there.linked.save({ layer: 'user', name: 'Page 50', body: 'Changed over there.', source: 'vault' }, { by: 'person' });
+  const echoed = []; there.store.cloud.removeMany = (kind, ids) => echoed.push(...ids);
+  Peers.prototype.applyAll.call({ store: there.store, desk: {}, saveUpload() {}, runCommand() {} }, records, { cloud: true });
+  assert.deepEqual(there.names(), ['Page 20', 'Page 50', 'Page 7', 'Page 8']); assert.equal(echoed.length, 0, 'what came from the cloud is not sent back to it');
+  const old = desk(5).linked.notes().find(note => note.name === 'Page 1');
+  assert.equal(here.store.applyRemote('memnote', old.id, old).changed, false); assert.equal(here.linked.get(old.id), null);
+  const changed = there.linked.notes().find(note => note.name === 'Page 50'); assert.equal(here.store.applyRemote('memnote', changed.id, changed).changed, true, 'a changed one still comes in');
+});

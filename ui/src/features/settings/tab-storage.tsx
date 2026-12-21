@@ -6,6 +6,7 @@ import { askConfirm } from '../../../../public/confirm.js';
 import { api, refresh, toast, useSt } from './ctx';
 import { Panel, Pick, Svg, Tip } from './bits';
 import { Skeleton } from './tab-projects';
+import { VaultCopies } from './vault-copies';
 
 const size = (value: number) => { const units = ['B', 'KB', 'MB', 'GB', 'TB']; let amount = Number(value) || 0, at = 0; while (amount >= 1024 && at < units.length - 1) { amount /= 1024; at += 1; } return `${amount.toFixed(amount >= 100 || at === 0 ? 0 : 1)} ${units[at]}`; };
 const day = (iso: string) => iso ? new Date(iso).toLocaleDateString(locale(), { year: 'numeric', month: 'short', day: 'numeric' }) : '';
@@ -212,7 +213,7 @@ export default function Storage() {
         <h2>{t('Storage')}</h2>
         {storage.ready ? <>
           <p className="muted">{t("Only Rex Desk's own data is here. Your project folders and notes are never touched.")}</p>
-          {history}{storage.usageCard}{storage.cleanCard}{storage.browser}
+          {history}{storage.usageCard}{storage.cleanCard}<VaultCopies />{storage.browser}
         </> : <>{history}<p className="muted">{storage.error || t('Counting what Rex Desk keeps…')}</p></>}
         {folders}
       </Panel>

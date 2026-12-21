@@ -23,9 +23,11 @@ export function uploadedOf(pending) {
   for (const item of pending) {
     const args = JSON.parse(item.args);
     if (/^INSERT INTO rex_shared\(/.test(item.sql)) {
-      const [kind, id, value, deleted, v] = args; if (v && (!shared || String(v) < shared)) shared = String(v);
-      let parsed = null; try { parsed = deleted ? null : JSON.parse(value); } catch { continue; }
-      records.push({ kind, id, value: parsed, deleted: Boolean(Number(deleted)), v: String(v) });
+      for (let at = 0; at < args.length; at += 7) {
+        const [kind, id, value, deleted, v] = args.slice(at, at + 7); if (v && (!shared || String(v) < shared)) shared = String(v);
+        let parsed = null; try { parsed = deleted ? null : JSON.parse(value); } catch { continue; }
+        records.push({ kind, id, value: parsed, deleted: Boolean(Number(deleted)), v: String(v) });
+      }
     }
     else if (/^INSERT INTO rex_chat\(workspace,uid,run_id,kind,/.test(item.sql)) { const [, uid, run_id, kind, visible, value, created_at, v] = args; rows.push({ uid, run_id, kind, visible, value, created_at, v, deleted: 0 }); }
     else if (/^INSERT INTO rex_chat\(workspace,uid,run_id,v,/.test(item.sql)) { const [, uid, run_id, v] = args; rows.push({ uid, run_id, kind: null, visible: null, value: null, created_at: null, v, deleted: 1 }); }
@@ -127,6 +129,14 @@ export class TursoSync {
   }
   record(kind, id, value) { if (this.store.isPrivate(kind, value)) return; this.shared(kind, id, value); this.enqueue('INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?) ON CONFLICT(workspace,kind,id) DO UPDATE SET value=excluded.value', [this.workspace, kind, id, JSON.stringify(value)]); }
   remove(kind, id) { this.shared(kind, id, null, true); this.enqueue('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, kind, id]); }
+  // One statement for up to 100 removed records instead of two for each.
+  removeMany(kind, ids) {
+    for (let at = 0; at < ids.length; at += 100) {
+      const part = ids.slice(at, at + 100), sent = part.filter(id => isShared(kind, id));
+      if (sent.length) this.enqueue(`INSERT INTO rex_shared(kind,id,value,deleted,v,node,workspace) VALUES${sent.map(() => '(?,?,?,?,?,?,?)').join(',')} ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value,deleted=excluded.deleted,v=excluded.v,node=excluded.node,workspace=excluded.workspace WHERE excluded.v > rex_shared.v`, sent.flatMap(id => [kind, id, '', 1, this.store.stamp(), this.store.nodeId, this.workspace]));
+      this.enqueue(`DELETE FROM rex_records WHERE workspace=? AND kind=? AND id IN (${part.map(() => '?').join(',')})`, [this.workspace, kind, ...part]);
+    }
+  }
   removeEvent(sequence) { this.enqueue('DELETE FROM rex_events WHERE workspace=? AND sequence=?', [this.workspace, Number(sequence)]); }
   chatEvent(row) {
     if (!this.store.sharesEvent(row)) return;

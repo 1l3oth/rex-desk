@@ -3470,5 +3470,19 @@
  "Neither, rewrite it": "មិនមែនទាំងពីរ សរសេរឡើងវិញ",
  "Quiet here. Happy holidays.": "ស្ងាត់ណាស់នៅទីនេះ។ រីករាយថ្ងៃបុណ្យ។",
  "Happy holidays from Rex Desk.": "Rex Desk សូមជូនពររីករាយថ្ងៃបុណ្យ។",
- "Christmas": "បុណ្យណូអែល"
+ "Christmas": "បុណ្យណូអែល",
+ "Take {0} copied notes out of memory? A backup is made first, so you can put them back. Your notes folder and everything else agents remember stay as they are.": "យកកំណត់ចំណាំចម្លង {0} ចេញពីការចងចាំឬ?\n\nការបម្រុងទុកត្រូវធ្វើមុនសិន ដូច្នេះអ្នកអាចដាក់វាត្រឡប់វិញបាន។ ថតកំណត់ចំណាំរបស់អ្នក និងអ្វីៗផ្សេងទៀតដែលភ្នាក់ងារចងចាំ នៅដដែល។",
+ "Take them out": "យកចេញ",
+ "Put the copied notes back into memory? Notes written since then stay as they are.": "ដាក់កំណត់ចំណាំចម្លងត្រឡប់ទៅក្នុងការចងចាំវិញឬ?\n\nកំណត់ចំណាំដែលសរសេរក្រោយនោះ នៅដដែល។",
+ "Put them back": "ដាក់ត្រឡប់វិញ",
+ "Kept: {0} ({1} changed after the copy, {2} linked from other notes).": "រក្សាទុក៖ {0} (កែក្រោយពេលចម្លង {1}, មានតំណពីកំណត់ចំណាំផ្សេង {2})។",
+ "Making a backup and checking it…": "កំពុងធ្វើការបម្រុងទុក និងពិនិត្យវា…",
+ "Putting them back: {0} so far.": "កំពុងដាក់ត្រឡប់វិញ៖ {0} មកដល់ពេលនេះ។",
+ "Taking them out: {0} of {1}.": "កំពុងយកចេញ៖ {0} ក្នុងចំណោម {1}។",
+ "{0} notes were copied from your notes folder. Agents read that folder directly now, so the copies only take up space.": "កំណត់ចំណាំ {0} ត្រូវបានចម្លងពីថតកំណត់ចំណាំរបស់អ្នក។ ឥឡូវភ្នាក់ងារអានថតនោះដោយផ្ទាល់ ដូច្នេះច្បាប់ចម្លងគ្រាន់តែស៊ីទំហំផ្ទុកប៉ុណ្ណោះ។",
+ "{0} copied notes were taken out.": "បានយកកំណត់ចំណាំចម្លង {0} ចេញហើយ។",
+ "Copied notes in memory": "កំណត់ចំណាំចម្លងក្នុងការចងចាំ",
+ "Stopped. {0} are out so far.": "បានឈប់។ បានយកចេញ {0} មកដល់ពេលនេះ។",
+ "Backup: {0}": "ការបម្រុងទុក៖ {0}",
+ "Go on": "បន្ត"
 }
