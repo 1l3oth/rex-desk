@@ -1,6 +1,7 @@
 // "Is this right?": one Needs you card a day for all agents together, 3 to 5 short questions at most, none on days with nothing
 // worth asking. A rule is never questioned for being rarely used; only what is unsure is asked.
-export const CHECKIN_MAX = 5, CHECKIN_HOUR = 9;
+const CHECKIN_MAX = 5;
+export const CHECKIN_HOUR = 9;
 const WEIGHT = { merge: 4, conflict: 4, suggestion: 3, teammate: 2, trial: 1 };
 const day = (at = new Date()) => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
 const clip = (text, size) => { const plain = String(text || '').replace(/\s+/g, ' ').trim(); return plain.length > size ? `${plain.slice(0, size - 1)}…` : plain; };
