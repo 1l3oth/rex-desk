@@ -25,12 +25,14 @@ async function desk(t, { holdCheck = false } = {}) {
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); await app.close(); });
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  await context.addInitScript(() => { localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-install-guide-seen', '1'); });
+  await context.addInitScript(() => { localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-install-guide-seen', '1'); localStorage.setItem('rex-lang', 'en'); });
   await context.route('**/api/state', route => route.fulfill({ json: state }));
   await context.route('**/api/runs/*/messages*', route => { const run = /runs\/([^/]+)\/messages/.exec(route.request().url())[1]; return route.fulfill({ json: words(run, run === 'r-two' ? 80 : 4) }); });
   // The sign-in check runs one command line per account and takes seconds; here it never answers.
   await context.route('**/api/agents?refresh=1', route => holdCheck ? undefined : route.fulfill({ json: accounts }));
   await context.route('**/api/agents', route => route.fulfill({ json: accounts }));
+  // The accounts window reads this first; left to the real server, a computer with no signed-in account answers "Checking".
+  await context.route('**/api/agents?quick=1', route => route.fulfill({ json: accounts }));
   await context.route('**/api/local-ai', route => route.fulfill({ json: { servers: [{ id: 'ollama', kind: 'ollama', name: 'Ollama', url: 'http://127.0.0.1:11434', running: false, models: [] }], pulls: [] } }));
   return { app, page: await context.newPage() };
 }
