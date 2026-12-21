@@ -3,10 +3,10 @@ import { performance } from 'node:perf_hooks';
 import http from 'node:http';
 import { watchStalls } from '../src/stall-watch.js';
 const seconds = Number(process.argv[3]), lines = [];
-const own = console.error; console.error = (...args) => { const text = args.join(' '); if (/Opened the desk|Read the notes ahead/.test(text)) lines.push(text.replace(/^\S+ /, '')); own(...args); };
+const own = console.error; console.error = (...args) => { const text = args.join(' '); if (/Opened the desk|Read the notes ahead/.test(text)) lines.push(`${((performance.now() - born) / 1000).toFixed(1)}s ${text.replace(/^\S+ /, '')}`); own(...args); };
 watchStalls({ logFile: process.argv[2] + '/pauses.log' });
-const born = performance.now(), gaps = []; let last = born;
-setInterval(() => { const at = performance.now(); if (at - last > 1000) gaps.push(Math.round(at - last)); last = at; }, 100);
+const born = performance.now(), gaps = [], stalls = [], slow = []; let last = born;
+setInterval(() => { const at = performance.now(); if (at - last > 1000) gaps.push(Math.round(at - last)); if (at - last > 200) stalls.push(`${((at - born) / 1000).toFixed(1)}s:${Math.round(at - last)}`); last = at; }, 100);
 const { createApp } = await import('../src/server.js');
 const app = await createApp({ dataDirectory: process.argv[2], port: 0, requireAccount: false, runnerFactory: () => ({ async start() {}, async interrupt() {}, close() {} }) });
 const get = where => new Promise((resolve, reject) => { http.get(app.address + where, answer => { let body = ''; answer.on('data', part => { body += part; }); answer.on('end', () => resolve(body)); }).on('error', reject); });
@@ -14,7 +14,7 @@ let chatsAt = 0;
 for (;;) { try { const body = await get('/api/state'); if (app.desk && body.includes('chat-0')) { chatsAt = performance.now(); break; } } catch {} await new Promise(r => setTimeout(r, 200)); }
 const after = gaps.length; const states = [];
 const end = performance.now() + seconds * 1000;
-while (performance.now() < end) { const at = performance.now(); try { await get('/api/state'); states.push(Math.round(performance.now() - at)); } catch {} await new Promise(r => setTimeout(r, 1500)); }
+while (performance.now() < end) { const at = performance.now(); try { await get('/api/state'); const ms = Math.round(performance.now() - at); states.push(ms); if (ms > 150) slow.push(`${((at - born) / 1000).toFixed(1)}s:${ms}`); } catch {} await new Promise(r => setTimeout(r, 1500)); }
 const later = gaps.slice(after);
-console.log('RESULT', JSON.stringify({ chatsAfter: Math.round((chatsAt - born) / 100) / 10, pausesAfterOpen: later.length, worstAfterOpen: Math.max(0, ...later), stateWorst: Math.max(0, ...states), log: lines }));
+console.log('RESULT', JSON.stringify({ chatsAfter: Math.round((chatsAt - born) / 100) / 10, pausesAfterOpen: later.length, worstAfterOpen: Math.max(0, ...later), stateWorst: Math.max(0, ...states), slowStates: slow, mainStalls: stalls, log: lines }));
 process.exit(0);

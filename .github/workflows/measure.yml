@@ -15,11 +15,12 @@ jobs:
       - name: make one desk
         run: |
           git worktree add ../before d7e64d0 && cp -r bench ../before/ && ln -s "$PWD/node_modules" ../before/node_modules
+          git worktree add ../plain 38848ae && cp -r bench ../plain/ && ln -s "$PWD/node_modules" ../plain/node_modules
           node bench/make.mjs "$RUNNER_TEMP/desk" && node bench/notes.mjs "$RUNNER_TEMP/desk"
           (cd ../before && timeout 300 node bench/run.mjs "$RUNNER_TEMP/desk" 3 | tail -1)
           mv "$RUNNER_TEMP/desk" "$RUNNER_TEMP/same"; ls -la "$RUNNER_TEMP/same"
       - name: rounds
         run: |
-          A="$PWD"; B="$(cd ../before && pwd)"; one() { echo "ROUND $1"; bash "$A/bench/round.sh" "$2" "$3" "$4" || echo "ROUND FAILED"; }
-          if [ $(( ${{ matrix.desk }} % 2 )) = 1 ]; then O="before after after before"; else O="after before before after"; fi
-          for v in $O; do [ $v = before ] && D="$B" || D="$A"; one $v "$D" start.mjs 120; done
+          A="$PWD"; B="$(cd ../before && pwd)"; P="$(cd ../plain && pwd)"; one() { echo "ROUND $1"; bash "$A/bench/round.sh" "$2" "$3" "$4" || echo "ROUND FAILED"; }
+          if [ $(( ${{ matrix.desk }} % 2 )) = 1 ]; then O="before plain rest rest plain before"; else O="rest plain before before plain rest"; fi
+          for v in $O; do case $v in before) D="$B";; plain) D="$P";; *) D="$A";; esac; one $v "$D" start.mjs 120; done
