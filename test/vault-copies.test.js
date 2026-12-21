@@ -123,3 +123,23 @@ test('what arrives while catching up at start counts at once: a copy that a new 
   assert.deepEqual(copies.status().kept, { changed: 3, linked: 3 }); copies.start('remove'); await copies.job;
   assert.deepEqual(names(), ['Page 14', 'Page 15', 'Page 16', 'Page 20', 'Page 7', 'Page 8']);
 });
+
+test('three computers: one that never pressed the button, and a new one, do not take in copies an older version sends again; putting back reaches both', async () => {
+  const here = desk(30), third = desk(30), apply = (store, changes) => Peers.prototype.applyAll.call({ store, desk: {}, saveUpload() {}, runCommand() {} }, changes, { cloud: true });
+  const mark = () => ({ kind: 'memgone', id: 'vault', value: here.store.get('memgone', 'vault'), deleted: false }), before = here.linked.notes().filter(note => note.source === 'vault');
+  here.copies.start('remove'); await here.copies.job; const kept = here.names();
+  apply(third.store, [mark(), ...before.filter(note => !here.linked.get(note.id)).map(note => ({ kind: 'memnote', id: note.id, value: null, deleted: true, v: 'z' }))]); assert.deepEqual(third.names(), kept);
+  // An older version finds its copies gone and copies the vault again.
+  await new Promise(resolve => { setTimeout(resolve, 5); });
+  const again = desk(30).linked.notes().filter(note => note.source === 'vault' && !here.linked.get(note.id)); assert.ok(again.length > 20);
+  apply(third.store, again.map(note => ({ kind: 'memnote', id: note.id, value: note, deleted: false }))); assert.deepEqual(third.names(), kept, 'they stay out of the third computer');
+  const cloud = third.store.cloud; cloud.flush = async () => {}; cloud.state = 'connected'; cloud.status = () => ({ pending: 0 });
+  const rows = [...third.store.db.prepare('SELECT kind,id,value FROM records').all(), ...again.map(note => ({ kind: 'memnote', id: note.id, value: JSON.stringify(note) }))];
+  cloud.cloudRecords = async () => rows; assert.equal((await cloud.pullLatest()).pulled, true); assert.deepEqual(third.names(), kept, 'nor when it catches up at start');
+  const fresh = new Store(temporary('new-computer')), names = () => new LinkedMemory(fresh).notes().filter(note => note.source === 'vault').map(note => note.name).sort();
+  Object.assign(fresh.cloud, { connection: { url: 'libsql://made-up' }, cloudRecords: async () => rows.filter(row => row.kind.startsWith('mem') || row.kind === 'secret').filter(row => row.kind !== 'secret'), cloudEvents: async () => [], adoptIdentity: async () => ({}) });
+  await fresh.cloud.restoreIfAvailable(); assert.deepEqual(names(), kept, 'a new computer gets only what stayed');
+  here.copies.start('restore'); await here.copies.job;
+  apply(third.store, [mark(), ...here.linked.notes().filter(note => note.source === 'vault').map(note => ({ kind: 'memnote', id: note.id, value: note, deleted: false }))]);
+  assert.equal(third.names().length, before.length, 'put back on one computer, they come back on the other');
+});

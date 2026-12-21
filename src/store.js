@@ -23,9 +23,9 @@ export const thisComputer = () => process.env.REX_COMPUTER_NAME || os.hostname()
 export const isLocalMain = run => run?.role === 'coordinator' && Boolean(run.main) && !run.roomAgent && run.computer === thisComputer();
 export const latestLocalMain = runs => runs.filter(isLocalMain).sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)))[0];
 export const keepLines = text => String(text || '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim();
-export const SHARED = new Set(['room', 'roommsg', 'specialist', 'peercmd', 'chatcopy', 'chatfile', 'chatsplit', 'task', 'pin', 'agentnote', 'agentnotehist', 'handover', 'memnote', 'memversion', 'memcheck']);
+export const SHARED = new Set(['room', 'roommsg', 'specialist', 'peercmd', 'chatcopy', 'chatfile', 'chatsplit', 'task', 'pin', 'agentnote', 'agentnotehist', 'handover', 'memnote', 'memversion', 'memcheck', 'memgone']);
 // Linked memory notes, their versions and check questions: the ones a new computer downloads before chats.
-export const MEMORY_KINDS = new Set(['memnote', 'memversion', 'memcheck']);
+export const MEMORY_KINDS = new Set(['memnote', 'memversion', 'memcheck', 'memgone']);
 const memoryScope = (kind, value) => { const id = kind === 'memnote' ? value.id : value.noteId || String(value.id || '').split('|')[0]; const [layer, scope] = String(id || '').split(':'); return layer === 'agent' ? scope : ''; };
 export const BACKUP_PARTS = { chats: true, rooms: true, tasks: true, files: true };
 const BACKUP_PART = { roommsg: 'rooms', task: 'tasks', priority: 'tasks', chatfile: 'files', artifact: 'files' };

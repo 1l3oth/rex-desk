@@ -19,6 +19,11 @@ export const nextSize = (size, took) => (took > 100 ? Math.max(1, Math.floor(siz
 // A copy nobody changed: still from the vault, never confirmed or answered, and every text it ever had came from the copy itself.
 export const untouchedCopy = (note, changed = new Set()) => Boolean(note && !note.deleted && note.source === 'vault' && note.layer === 'user' && (note.status || 'active') === 'active' && COPIER.has(note.by) && !changed.has(note.id));
 
+// Every computer of the account learns that the copies were taken out: a shared record, which older versions ignore. A computer
+// still on an older version copies its vault again later; what it sends then has a newer stamp than this record.
+export const TAKEN_OUT = { kind: 'memgone', id: 'vault' };
+export const cameBack = (note, mark) => Boolean(mark?.removed && untouchedCopy(note) && String(note._v || '') > String(mark._v || ''));
+
 export class VaultCopies {
   constructor(desk, { wait = 25 } = {}) {
     this.desk = desk; this.store = desk.store; this.linked = desk.linked; this.wait = wait; this.job = null; this.stopping = false; this.edited = null; this.links = null; this.own = false;
@@ -29,11 +34,14 @@ export class VaultCopies {
       else if (event?.kind === 'memversion' && this.edited) { const version = this.store.get('memversion', event.id); if (version && !COPIER.has(version.by)) this.edited.add(version.noteId); }
     });
     // Another computer that still runs an older version copies its vault again: those notes are not taken in once they were removed here.
-    this.store.refuseNote = note => ['removing', 'stopped', 'done'].includes(this.saved().state) && untouchedCopy(note);
+    // Where they were taken out, any copy is refused; elsewhere only one newer than that. Put back anywhere means put back everywhere.
+    this.store.refuseNote = (note, mark = this.mark()) => (mark && !mark.removed ? false : cameBack(note, mark) || (['removing', 'stopped', 'done'].includes(this.saved().state) && untouchedCopy(note)));
     this.store.keepsNote = note => note?.source === 'vault' && !note.deleted && (!untouchedCopy(note, this.changed()) || this.linkedTo().has(note.id));
   }
   // Kept on this computer: the backups it names are files here (see isPrivate in store.js).
   saved() { return this.store.get('vaultcopies', 'state') || {}; }
+  mark() { return this.store.get(TAKEN_OUT.kind, TAKEN_OUT.id); }
+  tellOthers(removed) { this.store.put(TAKEN_OUT.kind, TAKEN_OUT.id, { id: TAKEN_OUT.id, removed, at: new Date().toISOString() }); }
   save(patch) { return this.store.put('vaultcopies', 'state', { ...this.saved(), ...patch, at: new Date().toISOString() }); }
   // Records of one kind in small reads, with room for the app between them.
   async* pages(kind, columns = 'value') {
@@ -68,7 +76,12 @@ export class VaultCopies {
   }
   any() { return this.linked.notes().some(note => note.source === 'vault'); }
   // Every open window asks this at start, so a desk without copies reads nothing more, and the count is kept until a note changes.
-  async look() { if (!this.job && !this.counted && this.any()) await this.load(); return this.status(); }
+  async look() {
+    if (!this.job && !this.counted && this.any()) await this.load();
+    // Taken out by 0.0.211 to 0.0.213, which told no other computer.
+    if (this.saved().state === 'done' && !this.mark()) this.tellOthers(true);
+    return this.status();
+  }
   plan() {
     if (!this.any()) return { remove: [], changed: [], linked: [] };
     const changed = this.changed(), linkedTo = this.linkedTo(), plan = { remove: [], changed: [], linked: [] };
@@ -129,6 +142,7 @@ export class VaultCopies {
     this.forget(); await this.load();
     // Every backup since the last put-back is kept: what an earlier run took out is only in the earlier ones.
     const made = await this.backup(), plan = this.plan(), others = new Map(this.store.list('memnote').filter(note => note.source !== 'vault').map(note => [note.id, note.version]));
+    this.tellOthers(true);
     this.save({ state: 'removing', backups: [...kept, made.file], total: removed + plan.remove.length, kept: { changed: plan.changed.length, linked: plan.linked.length }, others: others.size });
     for (let at = 0, size = 10, turn = 0; at < plan.remove.length; turn++) {
       if (this.halted()) { this.save({ state: 'stopped', removed }); return; }
@@ -147,7 +161,7 @@ export class VaultCopies {
   // Puts back what is missing. A note that is there now stays as it is, so nothing written since is lost.
   async restore() {
     const { backups = [], problem = '' } = this.saved(); let restored = 0, batch = [], size = 10, spent = 0;
-    this.save({ state: 'restoring', restored: 0 });
+    this.save({ state: 'restoring', restored: 0 }); this.tellOthers(false);
     const flush = async () => { const began = performance.now(); this.store.putMany(batch); size = nextSize(size, performance.now() - began + spent); spent = 0; restored += batch.filter(item => item.kind === 'memnote').length; batch = []; await pause(this.wait); };
     // Newest first, so a note in several backups comes back as it was last.
     for (const file of [...backups].reverse()) for await (const { row } of this.rows(file)) {

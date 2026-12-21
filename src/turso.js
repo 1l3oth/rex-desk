@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { SHARED, BACKUP_PARTS, MEMORY_KINDS, shared as isShared } from './store.js';
+import { TAKEN_OUT, cameBack } from './vault-copies.js';
 import { FileBackup } from './file-backup.js';
 import { AccountLink, accountMe } from './rexdesk-account.js';
 export const FULL = /size limit|SQLITE_FULL|database or disk is full|storage (quota|limit)|exceeded.*(storage|size)/i;
@@ -330,7 +331,8 @@ export class TursoSync {
     const local = new Map(db.prepare('SELECT kind,id,value FROM records').all().map(row => [key(row.kind, row.id), row]));
     const remoteKeys = new Set(remote.map(row => key(row.kind, row.id)));
     // The same two rules as in applyRemote: vault copies taken out here stay out, and one that must stay here is not dropped.
-    const refused = row => row.kind === 'memnote' && !local.has(key(row.kind, row.id)) && Boolean(this.store.refuseNote?.(JSON.parse(row.value)));
+    const marks = [remote.find(row => row.kind === TAKEN_OUT.kind && row.id === TAKEN_OUT.id), local.get(key(TAKEN_OUT.kind, TAKEN_OUT.id))].filter(Boolean).map(row => JSON.parse(row.value)).sort((left, right) => (String(left._v) < String(right._v) ? 1 : -1));
+    const refused = row => row.kind === 'memnote' && !local.has(key(row.kind, row.id)) && Boolean(this.store.refuseNote?.(JSON.parse(row.value), marks[0]));
     const changed = remote.filter(row => !own(row) && local.get(key(row.kind, row.id))?.value !== row.value && !refused(row));
     this.store.transaction(() => {
       const put = db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value');
@@ -353,6 +355,9 @@ export class TursoSync {
   async restoreIfAvailable() {
     const records = { rows: await this.cloudRecords() };
     if (!records.rows.length) return;
+    // A new computer does not take in vault copies that an older version sent again after they were taken out.
+    const mark = JSON.parse(records.rows.find(row => row.kind === TAKEN_OUT.kind && row.id === TAKEN_OUT.id)?.value || 'null');
+    if (mark?.removed) records.rows = records.rows.filter(row => row.kind !== 'memnote' || !cameBack(JSON.parse(row.value), mark));
     this.restoring = true;
     const token = records.rows.find(row => row.kind === 'secret' && row.id === 'mcp-token');
     if (token) this.store.decrypt(JSON.parse(token.value));
