@@ -1,6 +1,6 @@
 # Code signing policy
 
-Rex Desk's Windows installers will be signed with a **Certum Open Source Code Signing** certificate. This page says who signs them, what gets signed, and how you can check a signature.
+Rex Desk's Windows installers are signed and timestamped with a **Certum Open Source Code Signing** certificate. This page says who signs them, what gets signed, and how you can check a signature.
 
 ## Who signs
 
@@ -24,24 +24,24 @@ Only files built from this public repository, by the **Desktop installers** work
 
 Each release on the [Releases page](https://github.com/1l3oth/rex-desk/releases) names the commit it was built from, so anyone can read the exact code behind a signed file. The certificate is never used for other people's software, for files built outside this workflow, or for anything that is not Rex Desk.
 
-Until the certificate is issued, the installers are unsigned, and Windows SmartScreen warns you the first time you run one (see the [README](../README.md#download)).
+A signature does not switch SmartScreen off: Windows may still show a notice on a new version, until enough people have run it (see the [README](../README.md#download)).
 
 ### Where each file stands today
 
 | File | Signed by an operating-system certificate | Checked before an update installs |
 |---|---|---|
-| Windows `.exe` and `.msi` | Not yet (Certum certificate on its way) | The `.exe` update is checked against the Rex Desk release key |
+| Windows `.exe` and `.msi` | Yes (Certum, timestamped) | The `.exe` update is checked against the Rex Desk release key |
 | macOS `.dmg` and app | Ad hoc only (no Apple Developer ID yet) | The packed app is checked against the Rex Desk release key |
 | Linux `.AppImage` | No (Linux has no central code signing) | The AppImage update is checked against the Rex Desk release key |
 | Linux `.deb` | No (there is no Rex Desk apt repository yet, so no signed apt index) | Installed by apt or your deployment tool; check its SHA-256 against `latest.json` |
 
-Every file's SHA-256 is published in <https://downloads.rexdesk.dev/stable/latest.json>. Companies whose policy requires signed packages should wait for the signed releases, or sign and host the `.msi` or `.deb` in their own repository after checking the SHA-256.
+Every file's SHA-256 is published in <https://downloads.rexdesk.dev/stable/latest.json>. Companies whose policy requires signed packages can use the signed `.msi` on Windows; for Linux, sign and host the `.deb` in their own repository after checking the SHA-256.
 
 ## How releases are made
 
 1. Every change is a commit in this repository. Outside contributions come in as pull requests, and the maintainer reviews each one before it is merged.
 2. The tests run on every pull request and every push to `master` in the CI workflow ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
-3. The maintainer starts the Desktop installers workflow by hand. It builds the installers from that commit, signs the update with the Rex Desk release key, uploads it, then downloads it back and checks that signature. Once the Certum certificate is issued, this step also signs the Windows files with it.
+3. The maintainer starts the Desktop installers workflow by hand. It builds the installers from that commit, signs the Windows files with the Certum certificate and checks those signatures, signs the update with the Rex Desk release key, uploads it, then downloads it back and checks that signature.
 4. Installed apps update only from files signed with the Rex Desk release key, and they check that signature before installing an update.
 
 ## Check a signature
@@ -52,7 +52,7 @@ On Windows, right-click the `.exe` or `.msi`, choose **Properties**, then **Digi
 signtool verify /pa /v "Rex.Desk_<version>_x64-setup.exe"
 ```
 
-If a file claims to be Rex Desk but is unsigned after the certificate is issued, or is signed by anyone else, don't run it, and report it as described below.
+If a file claims to be Rex Desk but is a Windows installer from 0.0.208 or later with no signature, or is signed by anyone else, don't run it, and report it as described below.
 
 ## What Rex Desk does on your computer
 

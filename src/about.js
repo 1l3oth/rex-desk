@@ -28,7 +28,7 @@ export async function aboutRexDesk({ store, rooms = [], update = {}, install = '
   let disk = null;
   try { const info = await statfs(store.directory); disk = { free: info.bavail * info.bsize, total: info.blocks * info.bsize }; } catch {}
   const value = {
-    version: update.current || '', channel: update.stage || '', supported: Boolean(update.supported), latest: update.available?.version || '', ready: Boolean(update.ready),
+    version: update.current || '', supported: Boolean(update.supported), latest: update.available?.version || '', ready: Boolean(update.ready),
     counts: {
       agents: store.list('specialist').filter(agent => agent.kind !== 'main').length,
       chats: new Set(runs.map(run => run.specialistId || run.roomId || run.id)).size,

@@ -20,7 +20,7 @@ Recorded in the real app with made-up demo projects.
 
 ## Download
 
-Get the newest build from the [Releases page](https://github.com/1l3oth/rex-desk/releases) or from [rexdesk.app](https://rexdesk.app). Rex Desk is in beta.
+Get the newest build from the [Releases page](https://github.com/1l3oth/rex-desk/releases) or from [rexdesk.app](https://rexdesk.app).
 
 | System | File |
 |---|---|
@@ -34,9 +34,9 @@ The installers bundle Node.js and the Rex Desk server, so you don't need to inst
 
 How each one updates: the Windows `.exe`, the macOS app and the Linux AppImage update themselves (Settings, Updates). The `.msi` and the `.deb` are for IT: install the newer `.msi` or `.deb` over the old one (`msiexec /i ... /qn`, or `sudo apt install ./....deb`, or your deployment tool); your data stays. On Linux your data is in `~/.local/share/Rex Desk`.
 
-The installers are **not code-signed yet**. A Certum open-source code signing certificate is on its way; [docs/CODE-SIGNING.md](docs/CODE-SIGNING.md) says what will be signed and how to check it. Until then your computer warns you the first time:
+The **Windows installers are code-signed**; [docs/CODE-SIGNING.md](docs/CODE-SIGNING.md) says what is signed and how to check it. Your computer may still show a notice the first time:
 
-- **Windows:** if SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**.
+- **Windows:** SmartScreen may still show "Windows protected your PC" on a new version, until enough people have run it. Check that the publisher is Vong Pichdaraboth, then choose **More info**, then **Run anyway**.
 - **Linux:** there is no system warning. To check a file, compare its SHA-256 (`sha256sum <file>`) with the `sha256` for it in <https://downloads.rexdesk.dev/stable/latest.json>.
 - **macOS:** open the `.dmg` and drag Rex Desk to Applications. The first time, right-click Rex Desk and choose **Open**. If macOS says the app is damaged, run this once in Terminal:
 

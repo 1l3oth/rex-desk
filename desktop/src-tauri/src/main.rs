@@ -890,7 +890,7 @@ fn main() {
         .initialization_script(heal::PAINT_WATCH)
         .on_page_load(|window, load| if load.event() == tauri::webview::PageLoadEvent::Finished { tell_sight(&window, true) })
                 .background_color(tauri::window::Color(10, 14, 25, 255))
-                .title("Rex Desk Beta")
+                .title("Rex Desk")
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(480.0, 480.0)
                 .maximized(true);
