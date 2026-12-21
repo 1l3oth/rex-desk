@@ -5,7 +5,8 @@
 // Motion that means an agent is working (WORKING below) keeps moving while the window can be seen, in front or not, so a
 // glance at a second monitor tells who works. At rest it moves slowly in small steps, all in the same frame:
 // held like the rest, with its time moved on by a timer. Setting the time of a held animation does not cut it off from the
-// page's styles, unlike pause() and play(). Hidden or minimized, and with reduced motion, it stops too.
+// page's styles, unlike pause() and play(). Hidden or minimized, and with reduced motion, it stops too. A minimized desktop
+// window still calls itself visible, so the shell says when the window is out of sight (tell_sight in desktop main.rs).
 // They are held by a style rule, never by pause() and play(): an animation the page code has paused or played stops
 // listening to the page's own styles, so a sleeping agent's still ring would start turning, and the skins' own rest rules
 // would stop working. The rule marks only elements that carry an endless animation; one-shot ones (a panel sliding in,
@@ -42,7 +43,9 @@ let stepping: Animation[] = [];
 let even = false;
 
 const targetOf = (animation: Animation) => (animation.effect as KeyframeEffect | null)?.target;
-const seen = () => document.visibilityState === 'visible' && !reduced.matches;
+const visible = () => document.visibilityState === 'visible' && !(globalThis as { __rexOutOfSight?: boolean }).__rexOutOfSight;
+const inUse = () => visible() && document.hasFocus();
+const seen = () => visible() && !reduced.matches;
 
 function hold() {
   const all = document.getAnimations().filter(endless);
@@ -81,7 +84,7 @@ function wake() {
     window.clearInterval(sweep); sweep = 0; stopSteps();
     for (const element of document.querySelectorAll(`[${MARK}]`)) element.removeAttribute(MARK);
   }
-  if (document.visibilityState !== 'visible' || !document.hasFocus()) { rest(); return; }
+  if (!inUse()) { rest(); return; }
   timer = window.setTimeout(rest, restAfter());
 }
 // Clicking into a frame inside the page blurs the page but the window is still in front: hasFocus() says so.
@@ -92,11 +95,14 @@ export function wireRest() {
   if (wired) return; wired = true;
   addRule();
   let last = 0;
-  const moved = () => { const now = performance.now(); if (still || now - last > 500) { last = now; wake(); } };
+  // The mouse passing over a window that is not in front changes nothing: waking each time would hold the steps back.
+  const moved = () => { if (still && !inUse()) return; const now = performance.now(); if (still || now - last > 500) { last = now; wake(); } };
   for (const type of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(type, moved, { passive: true, capture: true });
   addEventListener('focus', wake);
   addEventListener('blur', left);
-  document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? wake() : rest()));
+  const sight = () => (visible() ? wake() : rest());
+  document.addEventListener('visibilitychange', sight);
+  addEventListener('rex-sight', sight);
   reduced.addEventListener('change', wake);
   wake();
 }

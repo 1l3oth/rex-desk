@@ -22,12 +22,32 @@ use tauri::{
     Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 
+// A minimized window, or one closed to the tray, still says "visible" to its page in WebView2, so the page is told here: the
+// motion that shows who is working stops then (ui/src/lib/rest.ts). Asked again after every page load, which forgets it.
+static OUT_OF_SIGHT: Mutex<Vec<String>> = Mutex::new(Vec::new());
+fn tell_sight(window: &tauri::WebviewWindow, loaded: bool) {
+    let out = window.is_minimized().unwrap_or(false) || !window.is_visible().unwrap_or(true);
+    let label = window.label().to_string();
+    let changed = {
+        let mut list = OUT_OF_SIGHT.lock().unwrap_or_else(|e| e.into_inner());
+        let was = list.contains(&label);
+        if out && !was { list.push(label) } else if !out && was { list.retain(|item| *item != label) }
+        was != out
+    };
+    if changed || loaded { let _ = window.eval(&sight_script(out)); }
+}
+fn sight_script(out: bool) -> String { format!("window.__rexOutOfSight={out};window.dispatchEvent(new Event('rex-sight'))") }
+fn sight_event(window: &tauri::WebviewWindow, event: &WindowEvent) {
+    if matches!(event, WindowEvent::Resized(_) | WindowEvent::Focused(_)) { tell_sight(window, false); }
+}
+
 fn show_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
         fix_size(&window);
         let _ = window.set_focus();
+        tell_sight(&window, false);
     }
 }
 
@@ -366,6 +386,7 @@ fn detach(app: &tauri::AppHandle, key: &str, saved: Option<(f64, f64, f64, f64)>
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+        tell_sight(&window, false);
         return;
     }
     let Some(mut url) = app.get_webview_window("main").and_then(|main| main.url().ok()) else { return };
@@ -384,6 +405,7 @@ fn detach(app: &tauri::AppHandle, key: &str, saved: Option<(f64, f64, f64, f64)>
         .on_new_window(move |url, features| open_link(&handle, &own, url, features))
         .initialization_script(SHELL_SCRIPT)
         .initialization_script(heal::PAINT_WATCH)
+        .on_page_load(|window, load| if load.event() == tauri::webview::PageLoadEvent::Finished { tell_sight(&window, true) })
         .background_color(tauri::window::Color(10, 14, 25, 255))
         .title("Rex Desk")
         .inner_size(size.0, size.1)
@@ -411,7 +433,9 @@ fn detach(app: &tauri::AppHandle, key: &str, saved: Option<(f64, f64, f64, f64)>
         }
     }
     let (handle, own) = (app.clone(), label.clone());
+    let seen = window.clone();
     window.on_window_event(move |event| {
+        sight_event(&seen, event);
         if let WindowEvent::Destroyed = event {
             tell_detached(&handle, Some(&own));
             if !pinned(&handle, Some(&own)) { pages_follow(&handle, false); }
@@ -443,7 +467,7 @@ fn open_link(app: &tauri::AppHandle, from: &str, url: tauri::Url, features: taur
             match url.path() {
                 "/minimize" => { let _ = window.minimize(); }
                 "/maximize" => { if window.is_maximized().unwrap_or(false) { let _ = window.unmaximize(); } else { let _ = window.maximize(); } }
-                "/close" => { if from == "main" { let _ = window.hide(); } else { let _ = window.close(); } }
+                "/close" => { if from == "main" { let _ = window.hide(); tell_sight(&window, false); } else { let _ = window.close(); } }
                 "/drag" => { let _ = window.start_dragging(); }
                 // The page stopped painting while on screen (heal.rs): end the hung GPU process, or reload, and log it.
                 #[cfg(windows)]
@@ -864,6 +888,7 @@ fn main() {
                 .on_new_window(move |url, features| open_link(&handle, "main", url, features))
                 .initialization_script(SHELL_SCRIPT)
         .initialization_script(heal::PAINT_WATCH)
+        .on_page_load(|window, load| if load.event() == tauri::webview::PageLoadEvent::Finished { tell_sight(&window, true) })
                 .background_color(tauri::window::Color(10, 14, 25, 255))
                 .title("Rex Desk Beta")
                 .inner_size(1440.0, 900.0)
@@ -919,10 +944,12 @@ fn main() {
             tray.build(app)?;
             let hide_on_close = window.clone();
             window.on_window_event(move |event| {
+                sight_event(&hide_on_close, event);
                 match event {
                     WindowEvent::CloseRequested { api, .. } => {
                         api.prevent_close();
                         let _ = hide_on_close.hide();
+                        tell_sight(&hide_on_close, false);
                     }
                     WindowEvent::Focused(true) => fix_size(&hide_on_close),
                     _ => {}

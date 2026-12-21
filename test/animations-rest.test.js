@@ -97,6 +97,14 @@ test('motion that means an agent is working goes on with the window not in front
   await atRest();
   assert.deepEqual(await moved(), { ...all(true), 't-spin': false }, 'the same with another app in front');
   assert.equal(await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect.getTiming().iterations === Infinity).length), 0, 'in steps: nothing asks for every frame');
+  assert.deepEqual(await page.evaluate(async () => { const timer = setInterval(() => dispatchEvent(new PointerEvent('pointermove')), 40); try { return await globalThis.moved(); } finally { clearInterval(timer); } }),
+    { ...all(true), 't-spin': false }, 'the mouse moving over a window that is not in front does not hold it back');
+  // A minimized desktop window, or one closed to the tray, still calls itself visible: the shell tells the page.
+  const sight = out => page.evaluate(out => { globalThis.__rexOutOfSight = out; dispatchEvent(new Event('rex-sight')); }, out);
+  await sight(true);
+  assert.deepEqual(await moved(), { ...all(false), 't-spin': false }, 'out of sight by word of the shell, all of it stops');
+  await sight(false);
+  assert.deepEqual(await moved(), { ...all(true), 't-spin': false }, 'back in sight, the working motion goes on');
   await page.evaluate(() => globalThis.show('hidden'));
   assert.deepEqual(await moved(), { ...all(false), 't-spin': false }, 'hidden or minimized, all of it stops');
   await page.evaluate(() => globalThis.show('visible'));

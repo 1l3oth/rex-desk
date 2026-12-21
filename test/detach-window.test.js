@@ -66,7 +66,7 @@ test('the desktop window: phone to tablet size, built only from the chat key, ow
   assert.match(rust, /Some\(\(x, y\)\) => builder\.position\(x, y\)/);
   assert.doesNotMatch(rust, /\.inner_size\(430\.0, 780\.0\)/, 'no fixed size that ignores the screen');
   assert.match(rust, /c\.is_ascii_alphanumeric\(\) \|\| c == '-' \|\| c == '_'/, 'only a plain id becomes a window address');
-  assert.match(rust, /"\/close" => \{ if from == "main" \{ let _ = window\.hide\(\); \} else \{ let _ = window\.close\(\); \} \}/, 'closing a chat window gives the chat back; the main window still hides to the tray');
+  assert.match(rust, /"\/close" => \{ if from == "main" \{ let _ = window\.hide\(\); tell_sight\(&window, false\); \} else \{ let _ = window\.close\(\); \} \}/, 'closing a chat window gives the chat back; the main window still hides to the tray');
   assert.match(rust, /if let WindowEvent::Destroyed = event \{\s*tell_detached\(&handle, Some\(&own\)\);/);
   assert.match(rust, /open_link\(&handle, &own, url, features\)/, 'each chat window\'s buttons act on that window only');
   assert.match(rust, /"\/main" => show_window\(app\),/, 'a chat window can bring the main window forward when it sends Needs you or a page there');
