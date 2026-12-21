@@ -370,15 +370,15 @@ jobs:
           cat > notes.md <<EOF
           Rex Desk ${version} desktop installers, built from ${GITHUB_SHA::7}.
 
-          These installers are not code-signed yet.
-          - **Windows:** run the .exe. If SmartScreen says "Windows protected your PC", choose More info, then Run anyway. If .exe installers are blocked on your computer, use the .msi, or unzip the portable .zip and run rex-desk.exe inside it.
+          The Windows installers are code-signed. Windows may still show a SmartScreen notice on a new version.
+          - **Windows:** run the .exe. If SmartScreen says "Windows protected your PC", choose More info, check that the publisher is Vong Pichdaraboth, then Run anyway. If .exe installers are blocked on your computer, use the .msi, or unzip the portable .zip and run rex-desk.exe inside it.
           - **Windows for IT:** the .msi installs for every user on the computer and works with the usual deployment tools (Intune, Group Policy, SCCM): \`msiexec /i <file>.msi /qn\`.
           - **Linux (Ubuntu 22.04+, Debian 12+):** \`sudo apt install ./<file>.deb\`. Other distributions: make the .AppImage executable and run it; it updates itself.
           - **Check a Linux download:** \`gpg --import rex-desk-linux.asc\`, then \`gpg --verify <file>.asc <file>\` should say Good signature from Rex Desk Releases.
           - **macOS (Apple Silicon):** open the .dmg and drag Rex Desk to Applications. The first time, right-click Rex Desk and choose Open. If macOS says the app is damaged, run \`xattr -cr "/Applications/Rex Desk.app"\` in Terminal once.
           EOF
           mapfile -t files < <(find dist -type f -name '*.exe' -o -type f -name '*.msi' -o -type f -name '*.dmg' -o -type f -name '*.zip' -o -type f -name '*.tar.gz' -o -type f -name '*.deb' -o -type f -name '*.AppImage' -o -type f -name '*.asc' -o -type f -name 'SHA256SUMS-linux.txt')
-          gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Rex Desk ${version} (unsigned build ${GITHUB_RUN_NUMBER})" --notes-file notes.md
+          gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Rex Desk ${version} (build ${GITHUB_RUN_NUMBER})" --notes-file notes.md
 
   # Installs what was just built on a clean GitHub machine, opens it and checks that its server answers (GET /api/boot on
   # 127.0.0.1:4317). Windows: the .exe and the .msi each upgrade the version people have now (stable latest.json) to this

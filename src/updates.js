@@ -79,7 +79,7 @@ export class Updates {
     if (platform.startsWith('linux')) { executable = appImage || ''; if (!appImage) platform = `${platform}-deb`; }
     if (platform.startsWith('win32') && executable && msi(executable)) platform = `${platform}-msi`;
     Object.assign(this, { fetcher, version, executable, key, platform, directory: path.join(dataDirectory, 'updates') });
-    this.state = { supported: Boolean(version && executable && updaters[platform]), current: version || '', stage: 'Beta', checkedAt: '', available: null, ready: false, error: '', installFailed: null };
+    this.state = { supported: Boolean(version && executable && updaters[platform]), current: version || '', checkedAt: '', available: null, ready: false, error: '', installFailed: null };
     this.state.installFailed = this.lastInstall();
   }
   lastInstall() {

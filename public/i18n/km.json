@@ -1670,7 +1670,7 @@
  "Using this computer's voice: {0}": "កំពុងប្រើសំឡេងរបស់កុំព្យូទ័រនេះ: {0}",
  "Version {0} is downloaded and ready.": "កំណែ {0} ត្រូវបានទាញយក ហើយរួចរាល់។",
  "Version {0} is on its way.": "កំណែ {0} កំពុងមកដល់។",
- "Version {0}{1}": "កំណែ {0}{1}",
+ "Version {0}": "កំណែ {0}",
  "view": "មើល",
  "Voice": "សំឡេង",
  "Voice commands run on Windows and macOS.": "ពាក្យបញ្ជាសំឡេងដំណើរការលើ Windows និង macOS។",

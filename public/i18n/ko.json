@@ -1670,7 +1670,7 @@
  "Using this computer's voice: {0}": "이 컴퓨터의 음성 사용 중: {0}",
  "Version {0} is downloaded and ready.": "버전 {0}을(를) 다운로드했고 준비됐어요.",
  "Version {0} is on its way.": "버전 {0}이(가) 오는 중이에요.",
- "Version {0}{1}": "버전 {0}{1}",
+ "Version {0}": "버전 {0}",
  "view": "보기",
  "Voice": "음성",
  "Voice commands run on Windows and macOS.": "음성 명령은 Windows와 macOS에서 작동해요.",

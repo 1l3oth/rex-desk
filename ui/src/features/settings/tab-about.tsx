@@ -26,7 +26,7 @@ export default function About() {
   const install = async () => { put({ installing: true }); const problem = await installUpdate(api).catch((error: Error) => error.message); put({ installing: false }); if (problem) toast(problem, true); };
   const data = about.data, c = data?.counts || {};
   return <>
-    <div className="ab-hero">{MARK}<div><h2>{t('Rex Desk')}</h2><p className="ab-ver">{version ? t`Version ${version}${update.stage ? ` · ${update.stage}` : ''}` : t('Development copy')}</p><p className={`ab-status${update.ready || update.available ? ' new' : ''}`}>{status}</p>
+    <div className="ab-hero">{MARK}<div><h2>{t('Rex Desk')}</h2><p className="ab-ver">{version ? t`Version ${version}` : t('Development copy')}</p><p className={`ab-status${update.ready || update.available ? ' new' : ''}`}>{status}</p>
       <div className="ab-actions">{update.supported ? <button type="button" className="btn small" disabled={checking} onClick={() => void check()}>{checking ? t('Checking…') : t('Check for updates')}</button> : null}{update.ready ? <button type="button" className="btn small primary" disabled={Boolean(installing)} onClick={() => void install()}>{installing ? t('Updating…') : t('Install and restart')}</button> : null}</div></div></div>
     {data?.error ? <p className="error-text">{t(data.error)}</p> : <>
       <h3>{t('What it holds')}</h3>
