@@ -26,11 +26,12 @@ function setup() {
   let clock = Date.parse('2026-12-01T09:00:00Z');
   const tick = () => new Date(clock += 3600000).toISOString();
   // A task the agent finishes; sendBacks review send-backs and corrections from the person on the way.
-  const finish = async (title, { sendBacks = 0, corrections = [] } = {}) => {
+  const finish = async (title, { sendBacks = 0, corrections = [], notes = 'Read the page, change the words, run its test' } = {}) => {
     const task = await desk.localTasks.create({ title, project: 'shop', assignee: agent.id });
     const started = tick();
     store.put('task', task.id, { ...store.get('task', task.id), startedAt: started, stepHistory: Array.from({ length: sendBacks }, () => ({ to: 'Build', by: 'review: Reviewer changes', at: started })) });
     for (const text of corrections) desk.improve.correction(agent.id, text, { source: 'person', taskId: task.id });
+    if (notes) { mkdirSync(path.join(store.directory, 'task-notes'), { recursive: true }); writeFileSync(path.join(store.directory, 'task-notes', `${String(task.id).replace(/[^a-z0-9._-]+/gi, '-')}.md`), `## Done\n- ${notes}\n`); }
     const done = tick();
     store.put('task', task.id, { ...store.get('task', task.id), status: 'done', doneAt: done, updatedAt: done });
     return store.get('task', task.id);
@@ -82,6 +83,8 @@ test('three similar tasks draft a skill gated by the eval and the person\'s one 
   try {
     for (const title of ['Translate the settings page to Korean', 'Translate the billing page to Korean']) await finish(title);
     assert.equal((store.get('specialist', agent.id).skillDrafts || []).length, 0, 'two are not enough');
+    for (const page of ['cart', 'order', 'help']) await finish(`Photograph the ${page} shelf again`, { notes: '' });
+    assert.equal((store.get('specialist', agent.id).skillDrafts || []).length, 0, 'three tasks with nothing written down give no skill to keep');
     await finish('Translate the profile page to Korean');
     const draft = store.get('specialist', agent.id).skillDrafts[0];
     assert.equal(draft.status, 'waiting', draft.eval.why); assert.equal(draft.tasks.length, 3); assert.match(draft.eval.why, /scored 100/);

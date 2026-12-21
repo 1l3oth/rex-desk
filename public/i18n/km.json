@@ -3486,7 +3486,6 @@
  "Backup: {0}": "ការបម្រុងទុក៖ {0}",
  "Go on": "បន្ត",
  "{0} copied notes taken out": "បានយកកំណត់ចំណាំដែលបានចម្លង {0} ចេញ",
- "Notes copied from your notes folder": "កំណត់ចំណាំដែលបានចម្លងពីថតកំណត់ចំណាំរបស់អ្នក",
  "Taking them out: {0} of {1}": "កំពុងយកចេញ៖ {0} ក្នុងចំណោម {1}",
  "Agents read your notes folder directly.": "ភ្នាក់ងារអានថតកំណត់ចំណាំរបស់អ្នកដោយផ្ទាល់។",
  "{0} copies in memory": "ច្បាប់ចម្លង {0} នៅក្នុងការចងចាំ",
@@ -3509,5 +3508,11 @@
  "Do not keep": "កុំរក្សាទុក",
  "Turn drafts off in Settings > Agents.": "បិទសេចក្តីព្រាងនៅ ការកំណត់ > ភ្នាក់ងារ។",
  "Let agents draft skills": "ឱ្យភ្នាក់ងារព្រាងជំនាញ",
- "After three similar tasks with good scores, an agent writes a skill from them and asks you before it is kept. Off: no more drafts. Skills you already kept stay.": "ក្រោយកិច្ចការស្រដៀងគ្នាបីដែលមានពិន្ទុល្អ ភ្នាក់ងារសរសេរជំនាញពីវា ហើយសួរអ្នកមុនពេលរក្សាទុក។ បិទ៖ លែងមានសេចក្តីព្រាង។ ជំនាញដែលអ្នកបានរក្សាទុកនៅដដែល។"
+ "After three similar tasks with good scores, an agent writes a skill from them and asks you before it is kept. Off: no more drafts. Skills you already kept stay.": "ក្រោយកិច្ចការស្រដៀងគ្នាបីដែលមានពិន្ទុល្អ ភ្នាក់ងារសរសេរជំនាញពីវា ហើយសួរអ្នកមុនពេលរក្សាទុក។ បិទ៖ លែងមានសេចក្តីព្រាង។ ជំនាញដែលអ្នកបានរក្សាទុកនៅដដែល។",
+ "Remove copied notes?": "យកកំណត់ចំណាំដែលបានចម្លងចេញឬទេ?",
+ "Removing copied notes": "កំពុងយកកំណត់ចំណាំដែលបានចម្លងចេញ",
+ "Ask me in a week": "សួរខ្ញុំម្តងទៀតក្នុងមួយសប្តាហ៍",
+ "Show full text": "បង្ហាញអត្ថបទពេញ",
+ "Show less": "បង្ហាញតិច",
+ "{0} drafted a skill from {1} similar tasks. Keep it?": "{0} បានព្រាងជំនាញពីកិច្ចការស្រដៀងគ្នា {1}។ រក្សាទុកឬទេ?"
 }

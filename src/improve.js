@@ -134,8 +134,9 @@ export class Improve {
     const name = `${(card.slug || card.name || 'agent').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${words.slice(0, 3).join('-') || 'routine'}`.slice(0, 60).replace(/-+$/, '');
     const notes = used.map(item => this.notesOf(item)).filter(Boolean);
     const pitfalls = (card.corrections || []).filter(entry => used.some(item => item.id === entry.taskId)).map(entry => `- ${entry.text}`);
+    if (!notes.length && !pitfalls.length) return null; // Nothing was written down, so there is nothing to keep; a later task with notes asks.
     const body = [`# ${words.length ? words.join(' ') : 'Routine work'}`, '', `Drafted by ${card.name} from ${used.length} finished tasks: ${used.map(item => `#${item.taskNumber} ${item.title}`).join('; ')}.`, '',
-      '## Steps that worked', ...(notes.length ? notes.map(text => `- ${clip(text, 400)}`) : ['- Follow the same steps as the tasks above; read their task notes.']), '',
+      '## Steps that worked', ...(notes.length ? notes.map(text => `- ${clip(text, 400)}`) : ['- No steps were written down, only the mistakes below.']), '',
       ...(pitfalls.length ? ['## Mistakes to avoid', ...pitfalls, ''] : []), '## Safety', '- Confirm before acting, never delete data, never push or release, never share secrets. These rules come before this skill.'].join('\n');
     const description = `How ${card.name} does "${words.join(' ') || task.title}" work, drafted from its own finished tasks (agent-written).`;
     const avg = Math.round(mean(used.map(item => item.score.quality)));

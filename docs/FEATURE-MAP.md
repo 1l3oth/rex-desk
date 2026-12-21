@@ -57,7 +57,7 @@ From a screenshot to the feature and its code, without searching.
 - **Tests:** `test/answer-now-label.test.js`, `test/ask-schema.test.js`, `test/parked-ask.test.js`.
 
 ### Skill draft (`skill-draft`)
-- **Words on screen:** "Keep this skill", "Do not keep", "What changes", "Saved as", "Turn drafts off in Settings > Agents."
+- **Words on screen:** "Keep this skill", "Do not keep", "Show full text", "What changes", "Saved as", "Turn drafts off in Settings > Agents."
 - **UI:** `ui/src/components/chat/skill-draft.tsx` (inside the decision card, in the chat and in Needs you).
 - **Server:** `src/improve.js`.
 - **Tests:** `test/improve.test.js`, `test/skill-draft-card.test.js`.
@@ -183,7 +183,7 @@ From a screenshot to the feature and its code, without searching.
 - **Tests:** `test/update-card.test.js`, `test/updates.test.js`.
 
 ### Copied notes card (`copies-card`)
-- **Words on screen:** "Notes copied from your notes folder", "Remove copies", "Not now", "copied notes taken out".
+- **Words on screen:** "Remove copied notes?", "Remove copies", "Ask me in a week", "copied notes taken out".
 - **UI:** `ui/src/components/copies-card.tsx`.
 - **Server:** `src/vault-copies.js`.
 - **Tests:** `test/copies-card.test.js`, `test/vault-copies.test.js`, `test/vault-copies-customers.test.js`.

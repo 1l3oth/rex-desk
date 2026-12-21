@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import type { SkillAsk } from './chat';
 import type { Agent, Expired, Interaction, PhoneAsk, Snapshot, Task, TeamTask, TelegramRow, Wake } from './task-types';
 
 export type Who = { name: string; project: string; agent: Agent | null };
@@ -18,6 +19,8 @@ export type Entry = {
 };
 
 const plain = (text = '') => String(text).replace(/mcp__[a-z0-9_]+?__/gi, '');
+// A skill draft is asked by Rex Desk itself, so its row speaks the person's language; an agent's own question stays as written.
+const askText = (item: Interaction) => { const skill = item.request?.skill as SkillAsk | undefined; return skill ? t`${skill.agent} drafted a skill from ${skill.tasks.length} similar tasks. Keep it?` : plain(item.title); };
 
 function asker(snap: Snapshot, runId = ''): Who {
   const run = (snap.runs || []).find(item => item.id === runId);
@@ -35,7 +38,7 @@ function asker(snap: Snapshot, runId = ''): Who {
 export function inboxEntries(snap: Snapshot): Entry[] {
   const desk: Who = { name: t('Rex Desk'), project: '', agent: null };
   const entries: Entry[] = [
-    ...(snap.interactions || []).filter(item => item.state === 'pending' && !item.heldBy).map(item => { const who = asker(snap, item.runId); return { id: item.id, kind: 'ask' as const, item, who, at: item.createdAt || '', text: plain(item.title), sub: who.project }; }),
+    ...(snap.interactions || []).filter(item => item.state === 'pending' && !item.heldBy).map(item => { const who = asker(snap, item.runId); return { id: item.id, kind: 'ask' as const, item, who, at: item.createdAt || '', text: askText(item), sub: who.project }; }),
     ...(snap.wakes || []).map(wake => {
       const who = asker(snap, wake.runId), room = (snap.rooms || []).find(item => item.id === wake.roomId);
       return { id: `wake:${wake.id}`, kind: 'wake' as const, wake, who: { ...who, name: wake.from || who.name, agent: null }, at: wake.at || wake.createdAt || '', text: wake.text || '', sub: t`mentioned ${who.name} in ${room?.name || 'a room'}` };
@@ -52,7 +55,7 @@ export function settledEntry(snap: Snapshot, id: string): Entry | null {
   const item = id ? (snap.interactions || []).find(entry => entry.id === id && entry.state !== 'pending') : null;
   if (!item) return null;
   const who = asker(snap, item.runId);
-  return { id: item.id, kind: 'ask', item, who, at: item.createdAt || '', text: plain(item.title), sub: who.project };
+  return { id: item.id, kind: 'ask', item, who, at: item.createdAt || '', text: askText(item), sub: who.project };
 }
 export function askOutcome(item: Interaction) {
   const action = item.answer?.action || '', said = item.request?.skill ? '' : Object.values(item.answer?.content || {}).map(value => Array.isArray(value) ? value.join(', ') : String(value ?? '')).filter(Boolean).join(' · ');
