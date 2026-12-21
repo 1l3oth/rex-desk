@@ -332,17 +332,18 @@ export class TursoSync {
     // The same two rules as in applyRemote: vault copies taken out here stay out, and one that must stay here is not dropped.
     const refused = row => row.kind === 'memnote' && !local.has(key(row.kind, row.id)) && Boolean(this.store.refuseNote?.(JSON.parse(row.value)));
     const changed = remote.filter(row => !own(row) && local.get(key(row.kind, row.id))?.value !== row.value && !refused(row));
-    const stays = new Set([...local.values()].filter(row => row.kind === 'memnote' && !remoteKeys.has(key(row.kind, row.id)) && this.store.keepsNote?.(JSON.parse(row.value))).map(row => row.id));
     this.store.transaction(() => {
       const put = db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value');
       for (const row of changed) put.run(row.kind, row.id, row.value);
-      this.store.privateAgents = null; this.store.clearListCache();
+      // Asked after the new rows are in: a note that just arrived can link to a copy, which then stays.
+      this.store.privateAgents = null; this.store.rewritten();
+      const stays = new Set([...local.values()].filter(row => row.kind === 'memnote' && !remoteKeys.has(key(row.kind, row.id)) && this.store.keepsNote?.(JSON.parse(row.value))).map(row => row.id));
       const gone = [...local.values()].filter(row => !own(row) && !remoteKeys.has(key(row.kind, row.id)) && !(row.kind === 'memnote' && stays.has(row.id)) && !this.store.isPrivate(row.kind, JSON.parse(row.value)));
       const drop = db.prepare('DELETE FROM records WHERE kind=? AND id=?');
       for (const row of gone) drop.run(row.kind, row.id);
       this.store.privateAgents = null;
     });
-    this.store.clearListCache();
+    this.store.rewritten();
     const records = { rows: remote }, events = { rows: arrived };
     this.store.token = this.store.decrypt(this.store.get('secret', 'mcp-token'));
     const alive = pid => { if (!pid) return false; try { process.kill(Number(pid), 0); return true; } catch { return false; } };
@@ -357,7 +358,7 @@ export class TursoSync {
     if (token) this.store.decrypt(JSON.parse(token.value));
     // Memory comes first on a new computer: notes are in place before the (much larger) chat history downloads.
     const memoryRows = records.rows.filter(row => MEMORY_KINDS.has(row.kind));
-    if (memoryRows.length) { this.store.transaction(() => { const insert = this.store.db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value'); for (const row of memoryRows) insert.run(row.kind, row.id, row.value); }); this.store.clearListCache(); this.store.emit('change', { kind: 'memnote', id: '' }); this.onMemory?.(); }
+    if (memoryRows.length) { this.store.transaction(() => { const insert = this.store.db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value'); for (const row of memoryRows) insert.run(row.kind, row.id, row.value); }); this.store.rewritten(); this.onMemory?.(); }
     const events = { rows: await this.cloudEvents() };
     this.store.transaction(() => {
       this.store.db.prepare('DELETE FROM cloud_outbox WHERE destination=?').run(this.connection.url);
@@ -366,7 +367,7 @@ export class TursoSync {
       const event = this.store.db.prepare('INSERT OR REPLACE INTO events(sequence,run_id,kind,visible,value,created_at) VALUES(?,?,?,?,?,?)');
       for (const row of events.rows) event.run(Number(row.sequence), row.run_id, row.kind, Number(row.visible), row.value, row.created_at);
     });
-    this.store.clearListCache();
+    this.store.rewritten();
     this.store.token = this.store.decrypt(this.store.get('secret', 'mcp-token'));
     await this.adoptIdentity(events.rows);
     for (const run of this.store.list('run')) if (['running', 'queued', 'waiting', 'starting', 'verifying'].includes(run.state)) this.store.put('run', run.id, { ...run, state: 'interrupted', error: 'Restored from Turso. Resume this run explicitly.' });

@@ -174,6 +174,8 @@ export class Store extends EventEmitter {
   }
   cacheDrop(kind, key) { this.lists?.get(kind)?.rows.delete(key); }
   clearListCache() { this.lists?.clear(); }
+  // After rows were written straight into the table: whoever keeps something worked out from memory notes works it out again.
+  rewritten() { this.clearListCache(); for (const kind of ['memversion', 'memnote']) this.emit('change', { kind, id: '' }); }
   listBy(kind, field, value) { return this.db.prepare(`SELECT value FROM records WHERE kind=? AND json_extract(value, '$.' || ?)=?`).all(kind, field, value).map(row => JSON.parse(row.value)); }
   // Indexes db-tidy.js builds once in the background on an existing database; code uses them only when they are there.
   hasIndex(name) { this.indexes ??= new Set(this.db.prepare("SELECT name FROM sqlite_master WHERE type='index'").all().map(row => row.name)); return this.indexes.has(name); }

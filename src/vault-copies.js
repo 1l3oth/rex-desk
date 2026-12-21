@@ -24,7 +24,8 @@ export class VaultCopies {
     this.desk = desk; this.store = desk.store; this.linked = desk.linked; this.wait = wait; this.job = null; this.stopping = false; this.edited = null; this.links = null; this.own = false;
     this.store.on('change', event => {
       if (event?.kind === 'memnote' && !this.own) this.links = null;
-      if (event?.kind === 'memversion' && this.edited && event.id) { const version = this.store.get('memversion', event.id); if (version && !COPIER.has(version.by)) this.edited.add(version.noteId); }
+      if (event?.kind === 'memversion' && !event.id) this.forget();
+      else if (event?.kind === 'memversion' && this.edited) { const version = this.store.get('memversion', event.id); if (version && !COPIER.has(version.by)) this.edited.add(version.noteId); }
     });
     // Another computer that still runs an older version copies its vault again: those notes are not taken in once they were removed here.
     this.store.refuseNote = note => ['removing', 'stopped', 'done'].includes(this.saved().state) && untouchedCopy(note);
@@ -42,17 +43,16 @@ export class VaultCopies {
       size = nextSize(size, performance.now() - began); after = rows.at(-1).id; yield rows; await pause(Math.min(this.wait, 5));
     }
   }
+  forget() { this.links = null; this.edited = null; this.loaded = false; }
   // Notes a person or an agent changed at some point: their earlier versions say who wrote them. Read once, then kept up to date.
   async load() {
-    if (this.loaded) return;
-    this.loading ??= (async () => {
-      const seen = this.edited ||= new Set();
+    while (!this.loaded) await (this.loading ??= (async () => {
+      const seen = this.edited = new Set();
       try {
         for await (const rows of this.pages('memversion', "json_extract(value, '$.by') AS by, json_extract(value, '$.noteId') AS note")) { if (this.desk.closed) throw new Error('Rex Desk is closing.'); for (const row of rows) if (!COPIER.has(row.by)) seen.add(row.note); }
-        this.loaded = true;
+        this.loaded = this.edited === seen; // Not when everything was rewritten meanwhile: then it reads again.
       } finally { this.loading = null; }
-    })();
-    await this.loading;
+    })());
   }
   changed() {
     if (!this.loaded) { this.edited = new Set(this.store.list('memversion').filter(version => !COPIER.has(version.by)).map(version => version.noteId)); this.loaded = true; }
@@ -120,7 +120,7 @@ export class VaultCopies {
     const before = this.saved(), kept = before.state === 'restored' ? [] : before.backups || [];
     let removed = kept.length ? before.removed || 0 : 0;
     this.save({ state: 'backup', problem: '', removed, restored: 0 });
-    await this.load();
+    this.forget(); await this.load();
     // Every backup since the last put-back is kept: what an earlier run took out is only in the earlier ones.
     const made = await this.backup(), plan = this.plan(), others = new Map(this.store.list('memnote').filter(note => note.source !== 'vault').map(note => [note.id, note.version]));
     this.save({ state: 'removing', backups: [...kept, made.file], total: removed + plan.remove.length, kept: { changed: plan.changed.length, linked: plan.linked.length }, others: others.size });

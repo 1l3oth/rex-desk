@@ -111,3 +111,15 @@ test('catching up at start does not bring removed copies back, keeps what must s
   cloud.flush = async () => {}; cloud.state = 'connected'; cloud.status = () => ({ pending: 0 }); cloud.cloudRecords = async () => [...rows, { kind: 'memnote', id: old.id, value: JSON.stringify(old) }];
   const result = await cloud.pullLatest(); assert.equal(result.pulled, true, result.reason); assert.deepEqual(names(), kept); assert.equal(copies.status().state, 'done');
 });
+
+test('what arrives while catching up at start counts at once: a copy that a new note links to, or that a person changed before, stays', async () => {
+  const { store, linked, copies, names } = desk(30), cloud = store.cloud; await copies.load(); assert.equal(copies.status().left, 27);
+  const find = name => linked.notes().find(note => note.name === name), row = (kind, value) => ({ kind, id: value.id, value: JSON.stringify(value) }), a = find('Page 14'), b = find('Page 15'), c = find('Page 16');
+  const link = { ...find('My plan'), id: 'agent:a-far:far-plan', scope: 'a-far', name: 'Far plan', body: 'See [[Page 14]] and [[Page 16]].' };
+  // The cloud lacks page 16, so catching up would drop it, but the note arriving with it links to it.
+  const rows = [...store.db.prepare('SELECT kind,id,value FROM records').all().filter(item => item.id !== c.id), row('memnote', link), row('memversion', { id: `${b.id}|old`, noteId: b.id, body: 'Mine', by: 'person', at: b.updatedAt, replacedAt: b.updatedAt })];
+  cloud.flush = async () => {}; cloud.state = 'connected'; cloud.status = () => ({ pending: 0 }); cloud.cloudRecords = async () => rows;
+  assert.equal((await cloud.pullLatest()).pulled, true); assert.ok(names().includes(c.name)); assert.ok(linked.links().back.get(a.id).includes(link.id), 'the links between notes are fresh too');
+  assert.deepEqual(copies.status().kept, { changed: 3, linked: 3 }); copies.start('remove'); await copies.job;
+  assert.deepEqual(names(), ['Page 14', 'Page 15', 'Page 16', 'Page 20', 'Page 7', 'Page 8']);
+});
