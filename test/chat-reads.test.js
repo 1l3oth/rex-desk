@@ -74,6 +74,20 @@ test('a message taken back while the first read is under way does not come back 
   store.delete('chatlinks', RUN); store.chats.clear(); const waiting = allChatLinks(store, RUN); store.close(); await assert.rejects(waiting, /could not be read/);
 });
 
+test('a message taken back after the worker read it, before its answer is used, stays gone', async () => {
+  const store = new Store(temporary('chat-reads-late'));
+  for (let n = 0; n < 600; n++) store.event(RUN, 'human-message', { text: `https://l.example/${n}` }, true);
+  for (const what of ['links', 'tail']) {
+    const { answered } = store.chats; let late = 0;
+    // The answer is in, with the message in it; the message goes at that very moment.
+    store.chats.answered = answer => { if (!late++) store.unsendEvent(RUN, store.db.prepare('SELECT max(sequence) AS top FROM events').get().top); return answered.call(store.chats, answer); };
+    if (what === 'links') assert.deepEqual(await allChatLinks(store, RUN), whole(store));
+    else { await new Promise(resolve => { store.chats.tail(RUN, resolve); }); let kept; while (!(kept = store.chats.tail(RUN))) await new Promise(resolve => setTimeout(resolve, 20)); assert.deepEqual(kept.map(event => event.uid), tailOf(store).map(event => event.uid)); }
+    assert.ok(late > 0); store.chats.answered = answered;
+  }
+  store.close();
+});
+
 test('the list of work is not worked out again when nothing it shows changed', async t => {
   const app = await createApp({ dataDirectory: temporary('work-kept'), port: 0, requireAccount: false, catchUp: false, runnerFactory: () => ({ async start() {}, async interrupt() {}, close() {} }) }), { store, desk } = app;
   t.after(() => app.close());
