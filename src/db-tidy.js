@@ -145,12 +145,17 @@ function readAhead(file, later) {
     else db.prepare(`SELECT sum(length(value)) FROM records WHERE kind IN (SELECT DISTINCT kind FROM records WHERE kind NOT IN (${skip}))`).get('chatfile', ...LATER_KINDS);
   } finally { db.close(); }
 }
+// `stop()` ends a read still going (the desk closing) so its handle never keeps the file from being moved or replaced.
 export function warmDatabase(file, { fromBytes = 64 * MB, later = false } = {}) {
-  try { if (statSync(file).size < fromBytes) return Promise.resolve(false); } catch { return Promise.resolve(false); }
-  return new Promise(resolve => {
-    const worker = new Worker(new URL(import.meta.url), { workerData: { warm: true, file, later } });
+  const none = Object.assign(Promise.resolve(false), { stop() {} });
+  try { if (statSync(file).size < fromBytes) return none; } catch { return none; }
+  let worker;
+  const read = new Promise(resolve => {
+    worker = new Worker(new URL(import.meta.url), { workerData: { warm: true, file, later } });
     worker.once('error', () => resolve(false)); worker.once('exit', code => resolve(code === 0));
   });
+  if (later) worker.unref();
+  return Object.assign(read, { stop: () => worker.terminate().then(() => {}, () => {}) });
 }
 
 // Thousands of writes in a row: SQLite would move its log into the database on the thread that answers the page, over a second
