@@ -29,6 +29,14 @@ pub enum Step { RestartGpu, Reload }
 
 static LAST: Mutex<Option<Instant>> = Mutex::new(None);
 
+// Windows with nothing loaded: a chat window just made, or one whose page process ended. While the server does not answer
+// they would stay empty and dark, so main.rs gives them the start page.
+static BLANK: Mutex<Vec<String>> = Mutex::new(Vec::new());
+fn blanks() -> std::sync::MutexGuard<'static, Vec<String>> { BLANK.lock().unwrap_or_else(|e| e.into_inner()) }
+pub fn blank(label: &str) { let mut list = blanks(); if !list.iter().any(|item| item == label) { list.push(label.into()); } }
+pub fn loaded(label: &str, url: &tauri::Url) { if url.scheme() != "about" { blanks().retain(|item| item != label); } }
+pub fn is_blank(label: &str) -> bool { blanks().iter().any(|item| item == label) }
+
 pub fn next_step(last: Option<Instant>, now: Instant) -> Step {
     match last {
         Some(at) if now.duration_since(at).as_secs() < 60 => Step::Reload,
@@ -114,6 +122,7 @@ pub fn watch_failures(window: &tauri::WebviewWindow, data: PathBuf) {
                 if more.ProcessDescription(&mut text).is_ok() { what = webview2_com::take_pwstr(text); }
             }
             let reload = kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED;
+            if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED { blank(&label); }
             if reload { if let Some(core) = sender { let _ = core.Reload(); } }
             log(&data, &format!("process-failed window={label} kind={} reason={} exit={code} what={what:?}{}", kind.0, reason.0, if reload { " -> reloaded the view" } else { "" }));
             Ok(())
@@ -134,6 +143,16 @@ mod tests {
         assert_eq!(next_step(None, now), Step::RestartGpu);
         assert_eq!(next_step(Some(now), now + Duration::from_secs(20)), Step::Reload);
         assert_eq!(next_step(Some(now), now + Duration::from_secs(61)), Step::RestartGpu);
+    }
+
+    #[test]
+    fn a_window_is_blank_until_something_real_loads() {
+        blank("chat-test-1");
+        blank("chat-test-1");
+        loaded("chat-test-1", &"about:blank".parse().unwrap());
+        assert!(is_blank("chat-test-1"));
+        loaded("chat-test-1", &"http://127.0.0.1:4317/".parse().unwrap());
+        assert!(!is_blank("chat-test-1"));
     }
 
     #[test]
