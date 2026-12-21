@@ -407,7 +407,7 @@ fn detach(app: &tauri::AppHandle, key: &str, saved: Option<(f64, f64, f64, f64)>
         .initialization_script(SHELL_SCRIPT)
         .initialization_script(format!("window.__REX_PORT = {};", port()))
         .initialization_script(heal::PAINT_WATCH)
-        .on_page_load(|window, load| { heal::loaded(window.label(), load.url()); if load.event() == tauri::webview::PageLoadEvent::Finished { tell_sight(&window, true) } })
+        .on_page_load(|window, load| { heal::loaded(window.label(), load.url()); if load.event() == tauri::webview::PageLoadEvent::Started { desk_loaded(window.label(), load.url()); } if load.event() == tauri::webview::PageLoadEvent::Finished { tell_sight(&window, true) } })
         .background_color(tauri::window::Color(10, 14, 25, 255))
         .title("Rex Desk")
         .inner_size(size.0, size.1)
@@ -573,14 +573,32 @@ fn start_page(note: &str) -> tauri::Url {
 // A window with nothing on it (opened, reloaded or restored while the server does not answer) gets the start page until the
 // server answers (open_desk_again). A window that shows something is left alone, and so is one that gives
 // no answer: its page may only be busy, and moving it would lose typed text.
-static ON_START_PAGE: Mutex<Vec<String>> = Mutex::new(Vec::new());
+// With each window: when the desk was last asked for in it. It leaves the list only once the desk has really loaded (desk_loaded):
+// the server can freeze again in between, and only the program moves a window off a start page with a note.
+static ON_START_PAGE: Mutex<Vec<(String, Option<Instant>)>> = Mutex::new(Vec::new());
+const ASK_AGAIN: Duration = Duration::from_secs(15);
+fn start_pages() -> std::sync::MutexGuard<'static, Vec<(String, Option<Instant>)>> { ON_START_PAGE.lock().unwrap_or_else(|e| e.into_inner()) }
 fn to_start_page(window: &tauri::WebviewWindow, note: &str) {
-    if let Ok(mut list) = ON_START_PAGE.lock() { list.push(window.label().to_string()); }
+    { let mut list = start_pages(); list.retain(|(label, _)| label != window.label()); list.push((window.label().to_string(), None)); }
     let _ = window.navigate(start_page(note));
+}
+// Told when a page starts to show, not when a load ends: a load that a crash or the start page cut off ends too, with the
+// desk's address.
+fn desk_loaded(label: &str, url: &tauri::Url) {
+    if url.host_str() == Some("127.0.0.1") { start_pages().retain(|(item, _)| item != label); }
+}
+// The windows to open the desk in now. One already asked gets time to load before it is asked again.
+fn due(list: &mut [(String, Option<Instant>)], now: Instant) -> Vec<String> {
+    list.iter_mut().filter(|(_, asked)| asked.is_none_or(|at| now.duration_since(at) >= ASK_AGAIN)).map(|(label, asked)| { *asked = Some(now); label.clone() }).collect()
 }
 // Says whether the main window was one of them.
 fn open_desk_again(app: &tauri::AppHandle, runtime: &Runtime) -> bool {
-    let labels = ON_START_PAGE.lock().map(|mut list| std::mem::take(&mut *list)).unwrap_or_default();
+    let (labels, main) = {
+        let open = app.webview_windows();
+        let mut list = start_pages();
+        list.retain(|(label, _)| open.contains_key(label));
+        (due(&mut list, Instant::now()), list.iter().any(|(label, _)| label == "main"))
+    };
     for label in &labels {
         let Some(window) = app.get_webview_window(label) else { continue };
         let url = if let Some((_, page)) = chat_key(label).and_then(|key| chat_window(&key)) {
@@ -594,7 +612,7 @@ fn open_desk_again(app: &tauri::AppHandle, runtime: &Runtime) -> bool {
         };
         let _ = window.navigate(url);
     }
-    labels.iter().any(|label| label == "main")
+    main
 }
 fn show_start_if_empty(app: &tauri::AppHandle, note: &str) {
     const SHOWS: &str = "Boolean(document.body && document.body.childElementCount && location.protocol !== 'chrome-error:')";
@@ -941,7 +959,7 @@ fn main() {
                 .initialization_script(SHELL_SCRIPT)
                 .initialization_script(format!("window.__REX_PORT = {};", port()))
         .initialization_script(heal::PAINT_WATCH)
-        .on_page_load(|window, load| { heal::loaded(window.label(), load.url()); if load.event() == tauri::webview::PageLoadEvent::Finished { tell_sight(&window, true) } })
+        .on_page_load(|window, load| { heal::loaded(window.label(), load.url()); if load.event() == tauri::webview::PageLoadEvent::Started { desk_loaded(window.label(), load.url()); } if load.event() == tauri::webview::PageLoadEvent::Finished { tell_sight(&window, true) } })
                 .background_color(tauri::window::Color(10, 14, 25, 255))
                 .title("Rex Desk")
                 .inner_size(1440.0, 900.0)
@@ -1072,4 +1090,23 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("error while running Rex Desk");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_stays_on_the_list_until_the_desk_has_loaded() {
+        let now = Instant::now();
+        let mut list = vec![("main".to_string(), None), ("chat-main-".to_string(), None)];
+        assert_eq!(due(&mut list, now).len(), 2);
+        assert!(due(&mut list, now + Duration::from_secs(4)).is_empty(), "a slow load is not started over");
+        assert_eq!(due(&mut list, now + Duration::from_secs(16)).len(), 2, "a load that was lost is asked for again");
+        start_pages().push(("chat-test-2".into(), Some(now)));
+        desk_loaded("chat-test-2", &start_page("busy=1"));
+        assert!(start_pages().iter().any(|(label, _)| label == "chat-test-2"), "the start page itself does not count");
+        desk_loaded("chat-test-2", &"http://127.0.0.1:4317/".parse().unwrap());
+        assert!(!start_pages().iter().any(|(label, _)| label == "chat-test-2"));
+    }
 }
