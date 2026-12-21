@@ -329,12 +329,15 @@ export class TursoSync {
     if (this.status().pending) return { pulled: false, reason: 'Local changes arrived while pulling; they upload first.' };
     const local = new Map(db.prepare('SELECT kind,id,value FROM records').all().map(row => [key(row.kind, row.id), row]));
     const remoteKeys = new Set(remote.map(row => key(row.kind, row.id)));
-    const changed = remote.filter(row => !own(row) && local.get(key(row.kind, row.id))?.value !== row.value);
+    // The same two rules as in applyRemote: vault copies taken out here stay out, and one that must stay here is not dropped.
+    const refused = row => row.kind === 'memnote' && !local.has(key(row.kind, row.id)) && Boolean(this.store.refuseNote?.(JSON.parse(row.value)));
+    const changed = remote.filter(row => !own(row) && local.get(key(row.kind, row.id))?.value !== row.value && !refused(row));
+    const stays = new Set([...local.values()].filter(row => row.kind === 'memnote' && !remoteKeys.has(key(row.kind, row.id)) && this.store.keepsNote?.(JSON.parse(row.value))).map(row => row.id));
     this.store.transaction(() => {
       const put = db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value');
       for (const row of changed) put.run(row.kind, row.id, row.value);
       this.store.privateAgents = null; this.store.clearListCache();
-      const gone = [...local.values()].filter(row => !own(row) && !remoteKeys.has(key(row.kind, row.id)) && !this.store.isPrivate(row.kind, JSON.parse(row.value)));
+      const gone = [...local.values()].filter(row => !own(row) && !remoteKeys.has(key(row.kind, row.id)) && !(row.kind === 'memnote' && stays.has(row.id)) && !this.store.isPrivate(row.kind, JSON.parse(row.value)));
       const drop = db.prepare('DELETE FROM records WHERE kind=? AND id=?');
       for (const row of gone) drop.run(row.kind, row.id);
       this.store.privateAgents = null;

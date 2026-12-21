@@ -53,7 +53,7 @@ test('stopped halfway it says so, goes on later with its first backup, and that 
   // Between the two halves an agent links one copy: it stays.
   linked.save({ layer: 'agent', scope: 'a-shop', name: 'New link', body: 'See [[Page 449]].' });
   const again = new VaultCopies(fake, { wait: 0 }); again.start('remove'); await again.job;
-  assert.equal(again.status().state, 'done'); assert.equal(again.status().removed, 446); assert.equal(again.status().backup, half.backup);
+  assert.equal(again.status().state, 'done'); assert.equal(again.status().removed, 446); assert.equal(again.status().backup, path.dirname(half.backup), 'both backups count, so it names their folder');
   assert.deepEqual(names(), ['Page 20', 'Page 449', 'Page 7', 'Page 8']); assert.deepEqual(others().filter(item => !item.includes('new-link')), before);
   assert.equal(readdirSync(path.join(store.directory, 'memory-backups')).length, 2);
   again.start('restore'); await again.job; const back = texts(); for (const [id, text] of all) assert.equal(back.get(id), text, id);
@@ -81,4 +81,33 @@ test('sync: the removal is a few statements, reaches the other computer, and old
   const old = desk(5).linked.notes().find(note => note.name === 'Page 1');
   assert.equal(here.store.applyRemote('memnote', old.id, old).changed, false); assert.equal(here.linked.get(old.id), null);
   const changed = there.linked.notes().find(note => note.name === 'Page 50'); assert.equal(here.store.applyRemote('memnote', changed.id, changed).changed, true, 'a changed one still comes in');
+});
+
+test('a second removal later keeps the first backup too, and putting back returns the notes of both; odd line breaks in a note do no harm', async () => {
+  const { linked, copies, names, texts } = desk(60);
+  linked.save({ layer: 'user', name: 'Pasted', body: 'One\u2028two\u2029three\u0085four', source: 'vault' }, COPY); const all = texts();
+  copies.start('remove'); await copies.job; assert.equal(copies.status().state, 'done', copies.status().problem); assert.deepEqual(names(), ['Page 20', 'Page 7', 'Page 8']);
+  linked.save({ layer: 'agent', scope: 'a-shop', name: 'My plan', body: 'No link any more.' }, { by: 'Shop agent' });
+  assert.equal(copies.status().left, 1); copies.start('remove'); await copies.job; assert.deepEqual(names(), ['Page 7', 'Page 8']); assert.equal(copies.status().removed, 59);
+  copies.start('restore'); await copies.job; assert.equal(copies.status().restored, 59);
+  const back = texts(); for (const [id, text] of all) if (!id.endsWith(':my-plan')) assert.equal(back.get(id), text, id);
+});
+
+test('sync: a copy linked only from a note that never leaves this computer stays; a removal and a put-back in one packet end as put back', () => {
+  const { store, linked, names } = desk(30), apply = changes => Peers.prototype.applyAll.call({ store, desk: {}, saveUpload() {}, runCommand() {} }, changes, { cloud: true });
+  const gone = note => ({ kind: 'memnote', id: note.id, value: null, deleted: true, v: 'z' }), find = name => linked.notes().find(note => note.name === name);
+  linked.save({ layer: 'agent', scope: 'a-private', name: 'Secret plan', body: 'Uses [[Page 12]].' });
+  const page = find('Page 3'); apply([gone(find('Page 12')), gone(find('Page 13')), gone(page), { kind: 'memnote', id: page.id, value: { ...page, _v: store.stamp() }, deleted: false }]);
+  assert.ok(names().includes('Page 12')); assert.ok(!names().includes('Page 13')); assert.ok(names().includes('Page 3'));
+});
+
+test('catching up at start does not bring removed copies back, keeps what must stay, and what this computer did stays on it', async () => {
+  const { store, linked, copies, names } = desk(20), cloud = store.cloud, old = linked.notes().find(note => note.name === 'Page 5'), written = [];
+  const enqueue = cloud.enqueue; cloud.enqueue = (sql, args) => written.push(JSON.stringify(args)); Object.defineProperty(cloud, 'enabled', { get: () => true, configurable: true }); cloud.schedule = () => {};
+  copies.start('remove'); await copies.job; cloud.enqueue = enqueue; assert.ok(!written.some(item => item.includes('vaultcopies')), 'the state and the backup path are not sent');
+  const kept = names(); assert.deepEqual(kept, ['Page 20', 'Page 7', 'Page 8'].filter(name => kept.includes(name)));
+  // The cloud still holds an old copy, and lacks one that must stay here.
+  const rows = store.db.prepare('SELECT kind,id,value FROM records').all().filter(row => !row.id.endsWith(':page-7') && row.kind !== 'vaultcopies');
+  cloud.flush = async () => {}; cloud.state = 'connected'; cloud.status = () => ({ pending: 0 }); cloud.cloudRecords = async () => [...rows, { kind: 'memnote', id: old.id, value: JSON.stringify(old) }];
+  const result = await cloud.pullLatest(); assert.equal(result.pulled, true, result.reason); assert.deepEqual(names(), kept); assert.equal(copies.status().state, 'done');
 });
