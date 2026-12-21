@@ -908,6 +908,8 @@ export class Desk {
     } finally { this.draining = false; }
   }
   async execute(runId, controller, { attach = null } = {}) {
+    // A chat on linked memory starts with the notes (memoryStart, rulesFor): read cold on this thread they froze the desk.
+    if (this.notesPending && this.linkedOn()) await this.notesWarm();
     // heldResult: Claude can report a result and then fail on the usage limit, so a Telegram reply waits for that check.
     let run = this.run(runId), token, handedOn = false, heldResult = null, turnFailed = false, limitWait = false, codexHome, turnAccount;
     const bound = new Set();
@@ -2865,6 +2867,12 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   }
   // Linked memory takes over the chat start only after the one-time copy checked clean.
   linkedOn() { return Boolean(this.memoryCopy?.switched()); }
+  // Waits, at most `cap` ms, until the background read after start has the notes warm; asks for that read first if it has not begun.
+  async notesWarm(cap = 20000) {
+    if (!this.notesPending) return;
+    this.chatsShown?.(); let timer;
+    await Promise.race([this.notesHot, new Promise(resolve => { timer = setTimeout(resolve, cap); timer.unref?.(); })]); clearTimeout(timer);
+  }
   // What a chat starts with on linked memory: the entry note, the safety rules and the index. Rules come through the rule check.
   memoryStart(agentId) {
     const viewer = this.memoryViewer(agentId), entry = this.linked.notes().find(note => note.layer === 'agent' && note.scope === viewer.agent && note.kind === 'entry');
@@ -2902,5 +2910,5 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     this.memoryCopyNext = (this.memoryCopying || Promise.resolve()).then(start); this.memoryCopying = this.memoryCopyNext.catch(() => {});
     return this.memoryCopyNext;
   }
-  async shutdown() { this.closed = true; void this.stopNotes?.(); clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); await this.vaultCopies.close(); await this.memoryCopying; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
+  async shutdown() { this.closed = true; await this.stopNotes?.(); clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); await this.vaultCopies.close(); await this.memoryCopying; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
 }

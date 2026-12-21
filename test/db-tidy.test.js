@@ -131,6 +131,18 @@ test('a desk made after the first compact shipped is regrouped once it is big, a
   assert.equal((await tidyDatabase(file, { options })).compacted, true, 'doubled: once more');
 }));
 
+test('the notes read after start warms the notes first and stops between two steps when the desk closes', () => inFolder(async directory => {
+  const file = path.join(directory, 'notes.sqlite'), db = new DatabaseSync(file), body = 'x'.repeat(2000);
+  db.exec('CREATE TABLE records (kind TEXT, id TEXT, value TEXT NOT NULL, PRIMARY KEY(kind,id))');
+  const put = db.prepare('INSERT INTO records VALUES (?, ?, ?)');
+  db.exec('BEGIN'); for (let i = 0; i < 2000; i++) put.run('memnote', `n${i}`, body); for (let i = 0; i < 60000; i++) put.run('memversion', `v${i}`, body); db.exec('COMMIT'); db.close();
+  const reading = warmDatabase(file, { fromBytes: 1, later: true });
+  await reading.notes;
+  const at = Date.now(); await reading.stop();
+  assert.ok(Date.now() - at < 3000, `stopped in ${Date.now() - at} ms`);
+  renameSync(file, `${file}.moved`); renameSync(`${file}.moved`, file);
+}));
+
 test('reading ahead changes nothing and leaves a small or missing database alone', () => inFolder(async (directory, file) => {
   const before = dataOf(file);
   assert.equal(await warmDatabase(path.join(directory, 'none.sqlite')), false);
