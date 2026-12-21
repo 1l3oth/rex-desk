@@ -14,7 +14,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: make one desk
         run: |
-          git worktree add ../before e79bad7 && cp -r bench ../before/ && ln -s "$PWD/node_modules" ../before/node_modules
+          git worktree add ../before d7e64d0 && cp -r bench ../before/ && ln -s "$PWD/node_modules" ../before/node_modules
           node bench/make.mjs "$RUNNER_TEMP/desk"
           (cd ../before && timeout 300 node bench/run.mjs "$RUNNER_TEMP/desk" 3 | tail -1)
           mv "$RUNNER_TEMP/desk" "$RUNNER_TEMP/same"; ls -la "$RUNNER_TEMP/same"
