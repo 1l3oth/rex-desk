@@ -79,7 +79,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/toolbox.js`: `desk_find` and `desk_run`: the person's other MCP tools and skills
 - `src/processes.js`: running programs (finds claude, codex and gh in their install folders when PATH is stale), git helpers, making worktrees, free ports
 - `src/headless.js`: starts programs with no console window on Windows
-- `src/stall-watch.js`: logs what the server was doing when it froze
+- `src/stall-watch.js`: logs every freeze over 2 seconds with what the server was doing
 - `src/keep-alive.js`: keeps idle local connections open so agent tool calls are not reset
 - `src/cut-log.js`: logs every connection the server cuts or that ends before its answer
 - `src/exit-log.js`: logs why the server exits, or that the last one was stopped from outside
@@ -328,7 +328,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/picker.tsx`: the app's own dropdown
 - `public/confirm.js`: the app's own "Are you sure?"
 - `public/layers.js`: which popup is on top
-- `public/boot-watch.js`: notice when the page fails to load
+- `public/boot-watch.js`: notice when the page fails to load, and show a small "Reconnecting" line while the server does not answer
 - `public/theme.js`: theme and text size
 - `public/see-through.js`: see-through window value (Windows), shared by `ui/src/components/solid-slider.tsx` in the window bar and Settings
 - `public/win-bar.js`: desktop window bar

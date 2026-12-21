@@ -20,6 +20,21 @@ test('a stuck server writes to the log how long it was stuck and what it was doi
   } finally { stopStallWatch(); }
 });
 
+test('by default every freeze over 2 seconds is logged with what was running, a shorter pause is not', async () => {
+  const logFile = path.join(mkdtempSync(path.join(os.tmpdir(), 'rex-desk-stall-')), 'server-error.log');
+  watchStalls({ logFile });
+  const block = ms => { const until = Date.now() + ms; while (Date.now() < until) { /* busy */ } }, rest = ms => new Promise(resolve => setTimeout(resolve, ms));
+  try {
+    await rest(600);
+    doing('a short job'); block(1200); doing(''); await rest(600);
+    doing('sync shared: applyAll (2 rows)'); block(2050); doing('');
+    for (let i = 0; i < 60 && !(existsSync(logFile) && /was stuck/.test(readFileSync(logFile, 'utf8'))); i++) await rest(100);
+    const log = readFileSync(logFile, 'utf8');
+    assert.match(log, /was stuck for 2\.\ds while: sync shared: applyAll \(2 rows\)/);
+    assert.doesNotMatch(log, /a short job/);
+  } finally { stopStallWatch(); }
+});
+
 test('a freeze names the database step really running with its time, and a slow step is logged by name', async () => {
   const logFile = path.join(mkdtempSync(path.join(os.tmpdir(), 'rex-desk-stall-')), 'server-error.log');
   watchStalls({ logFile, threshold: 400, every: 50 });

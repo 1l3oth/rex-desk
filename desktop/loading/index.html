@@ -99,7 +99,7 @@
     button.hidden = false;
   }
   // An opaque no-cors reply means it is up; a refused connection rejects.
-  const server = 'http://127.0.0.1:4317/';
+  const server = 'http://127.0.0.1:' + (window.__REX_PORT || 4317) + '/';
   async function openRexDesk() { try { await fetch(server + 'api/boot', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(3000) }); location.replace(server); return true; } catch { return false; } }
   let shown = '';
   async function lastError() {

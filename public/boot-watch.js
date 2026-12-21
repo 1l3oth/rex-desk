@@ -51,7 +51,7 @@
       // A retry may have been planned while the server was being asked: never reload over it.
       if (retrying) { left = 0; return waitRetry(); }
       // Signed out: a reload is sent on to the sign-in page by the relay.
-      if (state !== 'down') location.reload();
+      if (state !== 'down' && state !== 'frozen') location.reload();
       else { why.textContent = L('The Rex Desk server is not running. The desktop app starts it again by itself; in a browser, run Start-RexDesk.ps1.', 'ម៉ាស៊ីនមេ Rex Desk មិនកំពុងដំណើរការទេ។ កម្មវិធីលើកុំព្យូទ័របើកវាម្ដងទៀតដោយខ្លួនឯង។ ក្នុងកម្មវិធីរុករក សូមដំណើរការ Start-RexDesk.ps1។', 'Rex Desk 서버가 실행되고 있지 않아요. 데스크톱 앱은 자동으로 다시 시작하고, 브라우저에서는 Start-RexDesk.ps1을 실행하세요.'); left = 5; setTimeout(tick, 1000); }
     };
     tick();
@@ -69,46 +69,60 @@
     } catch { /* the server is still starting */ }
   }, 800);
   // Do not follow the relay's sign-in redirect: it fails like a stopped server and kept signed-out phones on "server stopped".
+  // A frozen server still takes the connection and never answers, so the question has its own time limit.
+  const ANSWER_WITHIN_MS = 5000;
   async function deskState() {
     try {
-      const reply = await fetch('/api/auth', { cache: 'no-store', redirect: 'manual' });
+      const reply = await fetch('/api/auth', { cache: 'no-store', redirect: 'manual', signal: globalThis.AbortSignal?.timeout?.(ANSWER_WITHIN_MS) });
       if (reply.ok) return 'up';
       return reply.type === 'opaqueredirect' || reply.status === 401 ? 'signed-out' : 'down';
-    } catch { return 'down'; }
+    } catch (error) { return error?.name === 'TimeoutError' ? 'frozen' : 'down'; }
   }
   // A relay drop or a phone waking from sleep fails a check or two for a few seconds; only a longer silence is a stopped server.
   const STOPPED_AFTER_MS = 15000;
-  let downSince = 0, cover = null;
+  let downSince = 0, cover = null, note = null, stopped = false, asking = false;
+  // The desk stays on screen, unsent text included; only this small line says the server is away.
+  const showNote = () => {
+    // The network is back but the desk is not: "No connection" would be wrong now.
+    if (cover?.dataset.kind === 'offline') { cover.remove(); cover = null; }
+    if (note || cover) return;
+    note = document.createElement('p'); note.className = 'offline reconnecting'; note.setAttribute('role', 'status'); note.dataset.feature = 'reconnecting';
+    note.innerHTML = '<i class="of-dot" aria-hidden="true"></i>' + L('Rex Desk is not answering. Reconnecting…', 'Rex Desk មិនឆ្លើយតបទេ។ កំពុងភ្ជាប់ឡើងវិញ…', 'Rex Desk가 응답하지 않아요. 다시 연결하는 중…');
+    document.body.append(note);
+  };
+  const hideNote = () => { note?.remove(); note = null; };
   // Over every window of the app, but under the strip that keeps an iPhone's clock readable (chat.css, 94).
   const showCover = (kind, html) => {
     if (cover?.dataset.kind === kind) return;
     if (!cover) { cover = document.createElement('div'); cover.className = 'boot boot-msg'; cover.style.zIndex = '93'; document.body.append(cover); }
     cover.dataset.kind = kind; cover.innerHTML = MARK + html;
   };
-  setInterval(async () => {
+  const check = async () => {
     // The first load failed (server restarting for an update): reload once it answers.
     if (document.querySelector('#root > .boot-failed[data-retrying]')) return;
     if (document.querySelector('#root > .boot-failed')) {
       // At most 5 tries in a row, so a server that answers but cannot open the page does not reload it forever.
       let tries = 0; try { tries = Number(sessionStorage.getItem('rex-boot-retries')) || 0; } catch {}
-      if (tries < 5 && await deskState() !== 'down') { try { sessionStorage.setItem('rex-boot-retries', String(tries + 1)); } catch {} location.reload(); }
+      if (tries < 5 && !['down', 'frozen'].includes(await deskState())) { try { sessionStorage.setItem('rex-boot-retries', String(tries + 1)); } catch {} location.reload(); }
       return;
     }
     if (document.querySelector('#root > .boot')) return;
-    if (document.hidden) { downSince = 0; return; }
+    if (document.hidden) { if (!stopped) downSince = 0; return; }
     try { sessionStorage.removeItem('rex-boot-retries'); } catch {}
     const state = await deskState();
-    if (state === 'up') { downSince = 0; if (cover) location.reload(); return; }
+    // Back after a freeze: nothing was lost, so the page goes on as it is. Back after a real stop: it loads again.
+    if (state === 'up') { downSince = 0; hideNote(); if (cover || stopped) location.reload(); return; }
     if (state === 'signed-out') {
-      downSince = 0;
+      downSince = 0; hideNote();
       showCover('signed-out', '<h2>' + L('You are signed out', 'អ្នកបានចាកចេញហើយ', '로그아웃되었어요') + '</h2><p>' + L('Sign in again to open Rex Desk on this device.', 'សូមចូលម្តងទៀត ដើម្បីបើក Rex Desk លើឧបករណ៍នេះ។', '이 기기에서 Rex Desk를 열려면 다시 로그인하세요.') + '</p><div class="boot-actions"><button type="button" class="btn primary">' + L('Sign in', 'ចូល', '로그인') + '</button></div>');
       cover.querySelector('button').onclick = () => { location.href = '/'; };
       return;
     }
     // This device lost its network: the desk may be fine, so say that instead of "server stopped".
-    if (globalThis.navigator?.onLine === false) { downSince = 0; showCover('offline', '<h2>' + L('No connection', 'គ្មានការតភ្ជាប់', '연결 없음') + '</h2><p>' + L('This device is offline. Rex Desk reconnects by itself when the network is back.', 'ឧបករណ៍នេះគ្មានអ៊ីនធឺណិត។ Rex Desk នឹងតភ្ជាប់ឡើងវិញដោយខ្លួនឯង ពេលបណ្ដាញត្រឡប់មកវិញ។', '이 기기가 오프라인이에요. 네트워크가 돌아오면 Rex Desk가 자동으로 다시 연결해요.') + '</p><i class="boot-bar"></i>'); return; }
+    if (globalThis.navigator?.onLine === false) { downSince = 0; hideNote(); showCover('offline', '<h2>' + L('No connection', 'គ្មានការតភ្ជាប់', '연결 없음') + '</h2><p>' + L('This device is offline. Rex Desk reconnects by itself when the network is back.', 'ឧបករណ៍នេះគ្មានអ៊ីនធឺណិត។ Rex Desk នឹងតភ្ជាប់ឡើងវិញដោយខ្លួនឯង ពេលបណ្ដាញត្រឡប់មកវិញ។', '이 기기가 오프라인이에요. 네트워크가 돌아오면 Rex Desk가 자동으로 다시 연결해요.') + '</p><i class="boot-bar"></i>'); return; }
+    if (state === 'frozen') { if (!stopped) downSince = 0; showNote(); return; }
     downSince ||= Date.now();
-    if (Date.now() - downSince < STOPPED_AFTER_MS || cover?.dataset.kind === 'stopped') return;
-    showCover('stopped', '<h2>' + L('Rex Desk server stopped', 'ម៉ាស៊ីនមេ Rex Desk បានឈប់', 'Rex Desk 서버가 멈췄어요') + '</h2><p>' + L('Reconnecting by itself when it is back. The desktop app restarts it for you.', 'នឹងតភ្ជាប់ឡើងវិញដោយខ្លួនឯងនៅពេលវាត្រឡប់មកវិញ។ កម្មវិធីលើកុំព្យូទ័រចាប់ផ្ដើមវាឡើងវិញឱ្យអ្នក។', '돌아오면 자동으로 다시 연결해요. 데스크톱 앱이 대신 다시 시작해요.') + '</p><i class="boot-bar"></i>');
-  }, 4000);
+    if (Date.now() - downSince >= STOPPED_AFTER_MS) { stopped = true; showNote(); }
+  };
+  setInterval(async () => { if (asking) return; asking = true; try { await check(); } finally { asking = false; } }, 4000);
 })();
