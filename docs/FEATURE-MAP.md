@@ -176,6 +176,12 @@ From a screenshot to the feature and its code, without searching.
 - **Server:** `src/updates.js`.
 - **Tests:** `test/update-card.test.js`, `test/updates.test.js`.
 
+### Copied notes card (`copies-card`)
+- **Words on screen:** "Notes copied from your notes folder", "Remove copies", "Not now", "copied notes taken out".
+- **UI:** `ui/src/components/copies-card.tsx`.
+- **Server:** `src/vault-copies.js`.
+- **Tests:** `test/copies-card.test.js`, `test/vault-copies.test.js`, `test/vault-copies-customers.test.js`.
+
 ### Support card (`star`)
 - **Words on screen:** "Support Rex Desk".
 - **UI:** `ui/src/components/star.tsx`.
