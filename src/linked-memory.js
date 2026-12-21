@@ -5,8 +5,8 @@ import { looksSecret } from './agent-notes.js';
 
 export const LAYERS = ['user', 'project', 'manager', 'agent'];
 export const MEMORY_KINDS = ['note', 'entry', 'rule', 'lesson', 'safety', 'howto', 'hub', 'stopped'];
-export const KEEP_KINDS = new Set(['rule', 'lesson', 'safety']);
-export const ACTIONS = ['commit', 'push', 'ui', 'release'];
+const KEEP_KINDS = new Set(['rule', 'lesson', 'safety']);
+const ACTIONS = ['commit', 'push', 'ui', 'release'];
 export const BODY_CAP = 4096, SUMMARY_CAP = 160, VERSIONS = 30, INDEX_TOKENS = 1000;
 export const tokensOf = text => Math.ceil(String(text || '').length / 4);
 const LAYER_TITLE = { user: 'About the person', project: 'Project', manager: 'Manager', agent: 'Your own' };
