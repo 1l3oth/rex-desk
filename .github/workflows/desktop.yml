@@ -364,14 +364,23 @@ jobs:
       - name: Publish a pre-release with both installers
         env:
           GH_TOKEN: ${{ github.token }}
+          # The same check as the build job: with it the build fails unless every Windows file has a valid signature.
+          CERTUM_READY: ${{ secrets.CERTUM_OTP_URI != '' && secrets.CERTUM_USERNAME != '' && secrets.CERTUM_CERT_SHA1 != '' }}
         run: |
           version=$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")
+          if [ "$CERTUM_READY" = true ]; then
+            signing="The Windows installers are code-signed. Windows may still show a SmartScreen notice on a new version."
+            publisher="check the publisher (docs/CODE-SIGNING.md in the repository says how), "
+          else
+            signing="The Windows installers in this build are not code-signed, so Windows shows a SmartScreen notice."
+            publisher=""
+          fi
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then tag="$GITHUB_REF_NAME"; else tag="desktop-v${version}-build${GITHUB_RUN_NUMBER}"; fi
           cat > notes.md <<EOF
           Rex Desk ${version} desktop installers, built from ${GITHUB_SHA::7}.
 
-          The Windows installers are code-signed. Windows may still show a SmartScreen notice on a new version.
-          - **Windows:** run the .exe. If SmartScreen says "Windows protected your PC", choose More info, check that the publisher is Vong Pichdaraboth, then Run anyway. If .exe installers are blocked on your computer, use the .msi, or unzip the portable .zip and run rex-desk.exe inside it.
+          ${signing}
+          - **Windows:** run the .exe. If SmartScreen says "Windows protected your PC", choose More info, ${publisher}then Run anyway. If .exe installers are blocked on your computer, use the .msi, or unzip the portable .zip and run rex-desk.exe inside it.
           - **Windows for IT:** the .msi installs for every user on the computer and works with the usual deployment tools (Intune, Group Policy, SCCM): \`msiexec /i <file>.msi /qn\`.
           - **Linux (Ubuntu 22.04+, Debian 12+):** \`sudo apt install ./<file>.deb\`. Other distributions: make the .AppImage executable and run it; it updates itself.
           - **Check a Linux download:** \`gpg --import rex-desk-linux.asc\`, then \`gpg --verify <file>.asc <file>\` should say Good signature from Rex Desk Releases.

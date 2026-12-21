@@ -36,7 +36,7 @@ How each one updates: the Windows `.exe`, the macOS app and the Linux AppImage u
 
 The **Windows installers are code-signed**; [docs/CODE-SIGNING.md](docs/CODE-SIGNING.md) says what is signed and how to check it. Your computer may still show a notice the first time:
 
-- **Windows:** SmartScreen may still show "Windows protected your PC" on a new version, until enough people have run it. Check that the publisher is Vong Pichdaraboth, then choose **More info**, then **Run anyway**.
+- **Windows:** SmartScreen may still show "Windows protected your PC" on a new version, until enough people have run it. Choose **More info**, check that the publisher includes Vong Pichdaraboth, then choose **Run anyway**.
 - **Linux:** there is no system warning. To check a file, compare its SHA-256 (`sha256sum <file>`) with the `sha256` for it in <https://downloads.rexdesk.dev/stable/latest.json>.
 - **macOS:** open the `.dmg` and drag Rex Desk to Applications. The first time, right-click Rex Desk and choose **Open**. If macOS says the app is damaged, run this once in Terminal:
 
