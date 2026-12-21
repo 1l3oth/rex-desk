@@ -1,4 +1,5 @@
 import { now } from './store.js';
+import { messagesFrom, placeIn } from './shown-rows.js';
 
 export class ChatSplits {
   constructor(desk) { this.desk = desk; this.store = desk.store; }
@@ -26,7 +27,7 @@ export class ChatSplits {
       if (answered && !split && agent.node === this.self) continue;
       if (agent.node === this.self) {
         if (split?.open && !split.sides?.some(item => item.node === this.self)) {
-          const rows = this.store.db.prepare("SELECT kind, value, created_at FROM events WHERE run_id=? AND visible=1 AND uid LIKE ? || '.%' ORDER BY sequence").all(agent.runId, this.self);
+          const ready = this.store.shown.ready(agent.runId), rows = this.store.db.prepare(`SELECT e.kind, e.value, e.created_at FROM ${messagesFrom(ready)} AND e.uid LIKE ? || '.%' ORDER BY ${placeIn(ready)}`).all(agent.runId, this.self);
           this.store.put('chatsplit', agent.id, { ...split, sides: [...split.sides, this.side(rows, this.self)] });
         }
         continue;
