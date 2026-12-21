@@ -6,7 +6,7 @@ const app = await createApp({ dataDirectory: process.argv[2], port: 0, requireAc
 const get = where => new Promise((resolve, reject) => { http.get(app.address + where, answer => { answer.resume(); answer.on('end', resolve); }).on('error', reject); });
 for (;;) { try { await get('/api/state'); if (app.desk) break; } catch {} await new Promise(r => setTimeout(r, 200)); }
 const { store, desk } = app; desk.peers.watchChats();
-const long = []; let last = performance.now(), worst = 0;
+console.log('open after', Math.round(performance.now() / 1000), 's'); const long = []; let last = performance.now(), worst = 0;
 setInterval(() => { const at = performance.now(), late = at - last - 20; last = at; if (late > 250) long.push(Math.round(late)); worst = Math.max(worst, late); }, 20);
 let n = 0; for (let a = 0; a < 3; a++) setInterval(() => { n += 1; store.event(`chat-${a}`, n % 5 ? 'agent-operation' : 'agent-text', { text: `Working ${n} ${n % 40 ? '' : `https://new.example/${n}`} ${'word '.repeat(200)}` }, n % 5 === 0); if (n % 10 === 0) store.put('run', `chat-${a}`, { ...store.get('run', `chat-${a}`), updatedAt: new Date().toISOString() }); }, 150 + a * 30);
 const states = []; let asking = false;
