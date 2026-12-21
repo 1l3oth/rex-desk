@@ -166,19 +166,18 @@ export class LinkedMemory {
     // One pass over the sorted notes: each line's length is added up and the walk stops at the first that cannot fit, so the time
     // does not grow with how many are left out. It used to drop one note and write the whole list again, which took minutes with 34,000 notes.
     const fit = list => {
-      const sorted = [...list].sort(byRecent), groups = new Map(), sizes = [0];
+      const sorted = [...list].sort(byRecent), groups = new Map(), sizes = [0], placed = [];
       let size = 0;
       for (const note of sorted) {
         const key = `${note.layer}|${note.scope}`;
         if (!groups.has(key)) { const title = `## ${LAYER_TITLE[note.layer]}${note.scope && note.layer !== 'agent' ? `: ${label(note.layer, note.scope)}` : ''}`; size += title.length + (groups.size ? 2 : 0); groups.set(key, [title]); }
         const text = line(note); size += text.length + 1; if (size > room) break;
-        groups.get(key).push(text); sizes.push(size);
+        groups.get(key).push(text); placed.push(key); sizes.push(size);
       }
       let count = sizes.length - 1;
       const tail = () => [rules, rest(plain.length - count)].filter(Boolean).join('\n\n'), whole = () => { const end = tail(); return sizes[count] + (end ? end.length + (sizes[count] ? 2 : 0) : 0); };
-      while (count && whole() > room) count--;
-      let left = count; const text = [];
-      for (const lines of groups.values()) { if (left <= 0) break; const taken = lines.slice(0, left + 1); left -= taken.length - 1; text.push(taken.join('\n')); }
+      while (count && whole() > room) { count--; groups.get(placed.pop()).pop(); }
+      const text = [...groups.values()].filter(lines => lines.length > 1).map(lines => lines.join('\n'));
       return { text: [...text, tail()].filter(Boolean).join('\n\n'), count, all: count === sorted.length };
     };
     let shown = fit(plain);
@@ -207,7 +206,11 @@ export class LinkedMemory {
         const names = folder.isDirectory() ? (await disk.readdir(path.join(notesDir, folder.name)).catch(() => [])).map(name => path.join(folder.name, name)) : [folder.name];
         for (const file of names) { if (stopped()) return { notes: wanted.size, changed, stopped: true }; if (!wanted.has(file)) await drop(file); }
       }
-    } else for (const file of [...done.keys()]) if (!wanted.has(file)) await drop(file);
+    } else for (const file of [...done.keys()]) if (!wanted.has(file)) {
+      // Thousands of notes can go at once: quitting does not wait for all their files, and the next pass takes the rest.
+      if (stopped()) return { notes: wanted.size, changed, stopped: true };
+      await drop(file);
+    }
     for (const [file, { note, mark, clash }] of wanted) {
       if (++step % 200 === 0) await pause();
       if (done.get(file) === mark) continue;

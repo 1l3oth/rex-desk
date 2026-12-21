@@ -178,8 +178,10 @@ export class Peers {
       if (fresh.peers.find(item => item.id === peer.id)?.error !== error.message) this.store.put('peers', 'main', { ...fresh, peers: fresh.peers.map(item => item.id === peer.id ? { ...item, error: error.message } : item) });
     }
   }
-  applyAll(changes) {
-    const delivered = [], arrived = [];
+  // Removed memory notes arrive by the thousand after a clean-up on another computer: those go in one transaction, and are not sent to the cloud again when they came from it.
+  applyAll(changes, { cloud = false } = {}) {
+    const delivered = [], arrived = [], gone = changes.filter(change => change.kind === 'memnote' && change.deleted && this.store.get('memnote', change.id) && !(this.store.get('memnote', change.id).source === 'vault' && this.store.keepsNote?.(this.store.get('memnote', change.id)))).map(change => change.id);
+    if (gone.length > 1) { this.store.deleteMany('memnote', gone, { cloud: !cloud }); const taken = new Set(gone); changes = changes.filter(change => !(change.kind === 'memnote' && taken.has(change.id))); }
     for (const change of changes) {
       const value = change.kind === 'roommsg' && change.value ? { ...change.value, tasks: this.desk.rooms.tasksIn(change.value.text) } : change.value;
       const result = this.store.applyRemote(change.kind, change.id, value, change.deleted);
@@ -408,7 +410,12 @@ export class Peers {
       for (let page = 0; page < 50; page++) {
         const rows = await waitStep(`sync shared: cloud page ${page + 1}`, () => this.store.cloud.pullShared(since));
         if (!Array.isArray(rows)) return false;
-        if (rows?.length) step(`sync shared: applyAll (${rows.length} rows, page ${page + 1})`, () => this.applyAll(rows));
+        // A page full of removed memory notes goes in small pieces: on a slow disk 400 at once would hold up the app for seconds.
+        const many = (rows || []).filter(row => row.kind === 'memnote' && row.deleted).length > 25;
+        for (let from = 0, size = many ? 25 : 400; from < (rows || []).length; from += size) {
+          const part = rows.slice(from, from + size); step(`sync shared: applyAll (${part.length} rows, page ${page + 1})`, () => this.applyAll(part, { cloud: true }));
+          if (many) await new Promise(resolve => { setTimeout(resolve, 10); });
+        }
         for (const row of rows || []) { const [time, , ...node] = String(row.v).split('.'), stamp = parseInt(time, 36) || 0, from = node.join('.'); if (from && stamp > ((this.newestFrom ||= new Map()).get(from) || 0)) { if (this.newestFrom.has(from)) this.hear(from); this.newestFrom.set(from, stamp); } }
         const count = rows?.scanned ?? rows?.length ?? 0, last = rows?.last || (rows?.length ? String(rows.at(-1).v) : '');
         if (last) { newest = Math.max(newest, parseInt(last.split('.')[0], 36) || 0); if (last > newestV) newestV = last; }

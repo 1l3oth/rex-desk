@@ -23,6 +23,7 @@ import { MemoryCopy } from './memory-copy.js';
 import { ruleCheck, safetyText } from './rule-check.js';
 import { restoreProjects } from './project-restore.js';
 import { MemoryCheckIn, CHECKIN_HOUR } from './memory-checkin.js';
+import { VaultCopies } from './vault-copies.js';
 import { Handover } from './handover.js';
 import { Net } from './net.js';
 import { answerHeldA2a } from './a2a.js';
@@ -288,7 +289,7 @@ export class Desk {
     this.schedules = new Schedules(store, this);
     this.notes = new AgentNotes(this);
     this.linked = new LinkedMemory(store, { onNote: () => this.copyMemorySoon() });
-    this.memoryCopy = new MemoryCopy(this); this.checkIn = new MemoryCheckIn(this); store.mergeNote = mergeNotes; if (store.cloud) store.cloud.onMemory = () => this.memoryArrived();
+    this.memoryCopy = new MemoryCopy(this); this.vaultCopies = new VaultCopies(this); this.checkIn = new MemoryCheckIn(this); store.mergeNote = mergeNotes; if (store.cloud) store.cloud.onMemory = () => this.memoryArrived();
     // The daily "is this right?" card goes up once a day from the morning on, only when something is worth asking.
     if (!process.env.NODE_TEST_CONTEXT) { const hourly = setInterval(() => { if (!this.closed && this.linkedOn() && new Date().getHours() >= CHECKIN_HOUR) { try { this.checkIn.daily(); } catch (error) { console.error('memory check-in:', error.message); } } }, 3600000); hourly.unref?.(); (this.localTimers ||= []).push(hourly); }
     // The one-time copy of today's memory runs a little after start, off the start path; it skips what it copied before.
@@ -2888,5 +2889,5 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     this.memoryCopyNext = (this.memoryCopying || Promise.resolve()).then(start); this.memoryCopying = this.memoryCopyNext.catch(() => {});
     return this.memoryCopyNext;
   }
-  async shutdown() { this.closed = true; clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); await this.memoryCopying; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
+  async shutdown() { this.closed = true; clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); await this.vaultCopies.close(); await this.memoryCopying; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
 }

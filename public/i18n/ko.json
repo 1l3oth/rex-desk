@@ -3473,5 +3473,19 @@
  "Drop: agents stop using this": "버리기: 에이전트가 더 이상 쓰지 않아요",
  "Keep: right, stop asking": "유지: 맞아요, 더 묻지 않기",
  "Use this one: {0}": "이걸로: {0}",
- "Neither, rewrite it": "둘 다 아님, 다시 쓰기"
+ "Neither, rewrite it": "둘 다 아님, 다시 쓰기",
+ "Take {0} copied notes out of memory? A backup is made first, so you can put them back. Your notes folder and everything else agents remember stay as they are.": "메모리에서 복사된 노트 {0}개를 뺄까요? 먼저 백업을 만들기 때문에 다시 넣을 수 있어요. 노트 폴더와 에이전트가 기억하는 다른 내용은 그대로 있어요.",
+ "Take them out": "빼기",
+ "Put the copied notes back into memory? Notes written since then stay as they are.": "복사된 노트를 메모리에 다시 넣을까요? 그 뒤에 쓴 노트는 그대로 있어요.",
+ "Put them back": "다시 넣기",
+ "Kept: {0} ({1} changed after the copy, {2} linked from other notes).": "남는 노트: {0}개 (복사 후 바뀐 것 {1}개, 다른 노트에서 연결된 것 {2}개).",
+ "Making a backup and checking it…": "백업을 만들고 확인하는 중…",
+ "Putting them back: {0} so far.": "다시 넣는 중: 지금까지 {0}개.",
+ "Taking them out: {0} of {1}.": "빼는 중: {1}개 중 {0}개.",
+ "{0} notes were copied from your notes folder. Agents read that folder directly now, so the copies only take up space.": "노트 폴더에서 노트 {0}개가 복사됐어요. 이제 에이전트가 그 폴더를 직접 읽으니 복사본은 자리만 차지해요.",
+ "{0} copied notes were taken out.": "복사된 노트 {0}개를 뺐어요.",
+ "Copied notes in memory": "메모리에 복사된 노트",
+ "Stopped. {0} are out so far.": "멈췄어요. 지금까지 {0}개를 뺐어요.",
+ "Backup: {0}": "백업: {0}",
+ "Go on": "계속하기"
 }

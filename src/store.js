@@ -190,6 +190,12 @@ export class Store extends EventEmitter {
     this.db.prepare('DELETE FROM changes WHERE kind=? AND id=?').run(kind, key);
     this.db.prepare('INSERT INTO changes(kind,id,deleted) VALUES(?,?,?)').run(kind, key, deleted ? 1 : 0);
   }
+  // The same for many: the list of changes has no index, so it is read once for all of them instead of once for each.
+  logChanges(kind, keys, deleted = false) {
+    const sent = this.nodeId ? keys.filter(key => shared(kind, key)) : [];
+    for (let at = 0; at < sent.length; at += 500) { const part = sent.slice(at, at + 500); this.db.prepare(`DELETE FROM changes WHERE kind=? AND id IN (${part.map(() => '?').join(',')})`).run(kind, ...part); }
+    const add = this.db.prepare('INSERT INTO changes(kind,id,deleted) VALUES(?,?,?)'); for (const key of sent) add.run(kind, key, deleted ? 1 : 0);
+  }
   // A clash on a memory note: both copies stay as versions, the merged text is saved, and it becomes an "is this right?" question.
   keepClash(local, remote, merged) {
     for (const copy of [local, remote]) this.put('memversion', `${copy.id}|${copy.version}`, { id: `${copy.id}|${copy.version}`, noteId: copy.id, body: copy.body, summary: copy.summary, by: copy.by, at: copy.updatedAt, replacedAt: now(), replacedBy: 'merge' });
@@ -200,6 +206,11 @@ export class Store extends EventEmitter {
   applyRemote(kind, key, value, deleted = false) {
     if (!shared(kind, key)) return { changed: false };
     const local = this.get(kind, key);
+    if (kind === 'memnote') {
+      // Copies of the notes vault that were taken out stay out, and one changed here is not lost to another computer's removal: it is sent again.
+      if (!deleted && !local && value && this.refuseNote?.(value)) return { changed: false };
+      if (deleted && local && local.source === 'vault' && this.keepsNote?.(local)) { this.put(kind, key, local); return { changed: false }; }
+    }
     this.remote = true;
     try {
       if (deleted) { if (local) this.delete(kind, key); return { changed: Boolean(local) }; }
@@ -282,6 +293,20 @@ export class Store extends EventEmitter {
     return value;
   }
   delete(kind, key) { if (kind === 'specialist') this.privateAgents = null; const noted = this.noteWrite(kind, key); if (noted) noted.after = null; this.transaction(() => { this.db.prepare('DELETE FROM records WHERE kind=? AND id=?').run(kind, key); this.logChange(kind, key, true); this.cloud?.remove(kind, key); this.cacheDrop(kind, key); }); this.cloud?.schedule(); this.emit('change', { kind, id: key }); }
+  // Many records in one go, one transaction and one change notice: used for thousands of memory notes, where one by one would flood the app and the cloud.
+  deleteMany(kind, keys, { cloud = true } = {}) {
+    if (!keys.length) return;
+    this.transaction(() => { const drop = this.db.prepare('DELETE FROM records WHERE kind=? AND id=?'); for (const key of keys) { drop.run(kind, key); this.cacheDrop(kind, key); } this.logChanges(kind, keys, true); if (cloud) this.cloud?.removeMany(kind, keys); });
+    this.cloud?.schedule(); this.emit('change', { kind, id: '' });
+  }
+  putMany(items) {
+    this.transaction(() => { for (const kind of new Set(items.map(item => item.kind))) this.logChanges(kind, items.filter(item => item.kind === kind).map(item => item.id)); for (const { kind, id: key, value: given } of items) {
+      const value = shared(kind, key) && this.nodeId ? { ...given, node: given.node || this.nodeId, _v: this.stamp() } : given, text = JSON.stringify(value);
+      this.db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value').run(kind, key, text);
+      this.cloud?.record(kind, key, value); this.cacheSet(kind, key, text);
+    } });
+    this.cloud?.schedule(); for (const kind of new Set(items.map(item => item.kind))) this.emit('change', { kind, id: '' });
+  }
   newUid(sequence) { return `${this.nodeId}.${sequence}.${randomBytes(4).toString('hex')}`; }
   event(runId, kind, value, visible = false) {
     let uid = '';
