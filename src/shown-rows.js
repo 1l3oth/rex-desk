@@ -70,14 +70,18 @@ function fillIn({ file, flags, wait, step, rest }) {
       }
     };
     // Rows made from here on are in the list already.
-    const top = Number(db.prepare('SELECT max(sequence) AS top FROM events').get().top || 0), hidden = new Set();
+    const top = Number(db.prepare('SELECT max(sequence) AS top FROM events').get().top || 0);
+    // Kept as a sorted list of numbers, 8 bytes each: a desk can have millions of hidden rows.
+    let hidden = new Float64Array(1 << 16), count = 0;
     const hiddenRows = db.prepare('SELECT created_at, kind, sequence FROM events INDEXED BY event_hidden WHERE visible=0 AND (created_at, kind, sequence) > (?,?,?) ORDER BY created_at, kind, sequence LIMIT ?');
     for (let from = ['', '', 0]; ;) {
       const rows = piece(() => hiddenRows.all(...from, step)); if (!rows) return;
-      for (const row of rows) hidden.add(Number(row.sequence));
+      for (const row of rows) { if (count === hidden.length) { const more = new Float64Array(hidden.length * 2); more.set(hidden); hidden = more; } hidden[count++] = Number(row.sequence); }
       if (rows.length < step) break;
       const last = rows.at(-1); from = [last.created_at, last.kind, last.sequence];
     }
+    hidden = hidden.subarray(0, count).sort();
+    const isHidden = sequence => { let low = 0, high = count - 1; while (low <= high) { const mid = (low + high) >> 1; if (hidden[mid] === sequence) return true; if (hidden[mid] < sequence) low = mid + 1; else high = mid - 1; } return false; };
     const inChat = db.prepare('SELECT sequence FROM events INDEXED BY event_run WHERE run_id=? AND sequence>? AND sequence<=? ORDER BY sequence LIMIT ?'), nextChat = db.prepare('SELECT run_id FROM events INDEXED BY event_run WHERE run_id>? ORDER BY run_id LIMIT 1');
     const add = db.prepare('INSERT OR IGNORE INTO event_shown VALUES(?,?)'), keep = db.prepare('INSERT INTO event_shown_state VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET run_id=excluded.run_id, sequence=excluded.sequence, done=excluded.done');
     let state = stateOf(db) || { run_id: '', sequence: 0, done: 0 };
@@ -86,7 +90,7 @@ function fillIn({ file, flags, wait, step, rest }) {
         const rows = inChat.all(state.run_id, state.sequence, top, step), last = rows.length < step, chat = last ? nextChat.get(state.run_id)?.run_id : state.run_id;
         const after = { run_id: chat ?? state.run_id, sequence: last ? 0 : Number(rows.at(-1).sequence), done: chat === undefined ? 1 : 0 };
         db.exec('BEGIN IMMEDIATE');
-        try { for (const { sequence } of rows) if (!hidden.has(Number(sequence))) add.run(state.run_id, sequence); keep.run(after.run_id, after.sequence, after.done); db.exec('COMMIT'); } catch (error) { db.exec('ROLLBACK'); throw error; }
+        try { for (const { sequence } of rows) if (!isHidden(Number(sequence))) add.run(state.run_id, sequence); keep.run(after.run_id, after.sequence, after.done); db.exec('COMMIT'); } catch (error) { db.exec('ROLLBACK'); throw error; }
         return after;
       });
       if (!next) return;

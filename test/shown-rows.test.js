@@ -40,10 +40,12 @@ test('an old desk answers the same before, while and after the list is filled, a
 });
 
 test('stopped again and again in the middle, it goes on where it was and misses nothing', async () => {
-  const folder = oldDesk(temporary('shown-stop')); let stops = 0, last = '';
+  const folder = oldDesk(temporary('shown-stop')); let stops = 0, last = { run_id: '', sequence: 0 };
+  // The chat first, then the place in it, the way SQLite orders them (a text key would put the chat with no id last).
+  const behind = state => state.run_id < last.run_id || (state.run_id === last.run_id && Number(state.sequence) < Number(last.sequence));
   for (; stops < 200; stops++) {
     const store = new Store(folder), filling = store.shown.fill({ ...quick, rest: 1 }); let steps = 0;
-    const done = await new Promise(resolve => { store.shown.worker?.on('message', state => { assert.ok(`${state.run_id}|${String(state.sequence).padStart(9, '0')}` >= last || state.done, 'never back to an earlier place'); last = `${state.run_id}|${String(state.sequence).padStart(9, '0')}`; if (++steps === 3) resolve(false); }); void filling.then(resolve); });
+    const done = await new Promise(resolve => { store.shown.worker?.on('message', state => { assert.ok(state.done || !behind(state), 'never back to an earlier place'); last = state; if (++steps === 3) resolve(false); }); void filling.then(resolve); });
     store.event('a-quiet', 'agent-text', { text: `Between ${stops}` }, true); same(store, `stop ${stops}`); store.close();
     if (done) break;
   }
