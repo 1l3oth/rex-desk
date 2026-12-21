@@ -1,4 +1,4 @@
-import { TIDY_INDEXES } from './db-tidy.js';
+import { TIDY_INDEXES, logMover } from './db-tidy.js';
 import { aiProvider } from './codex.js';
 import { connector, defaultBase, currentBase } from './connectors.js';
 import { DatabaseSync } from 'node:sqlite';
@@ -537,5 +537,6 @@ export class Store extends EventEmitter {
     const left = Buffer.from(token), right = Buffer.from(this.token);
     return left.length === right.length && timingSafeEqual(left, right);
   }
-  close() { this.db.close(); }
+  moveLogElsewhere(options) { this.mover ||= logMover(this.db, path.join(this.directory, 'desk.sqlite'), options); }
+  close() { this.mover?.stop(); this.mover = null; this.db.close(); }
 }

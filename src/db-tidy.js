@@ -154,6 +154,29 @@ export async function logElsewhere(db, file, task) {
   db.exec('PRAGMA wal_autocheckpoint=0');
   try { return await task(); } finally { worker.postMessage('stop'); await gone; back(); }
 }
+// The same for as long as the desk is open. The worker has its own connection and SQLite's own locks, so a crash or a quit at
+// any moment leaves what SQLite always leaves: the log stays until the next open has moved all of it. This connection still
+// moves the log itself past 64 MB, or as before when the worker ends.
+const LOG_PAGES = 1000, LOG_PAGES_MOST = 16000, STOP = 0, STATE = 1, OPEN = 1, CLOSED = 2;
+export function logMover(db, file, { every = 5000, calm = 30000 } = {}) {
+  const flags = new Int32Array(new SharedArrayBuffer(8)), worker = new Worker(new URL(import.meta.url), { workerData: { mover: true, file, flags, every, calm } });
+  let stopped = false; const back = () => { if (!stopped) { stopped = true; try { db.exec(`PRAGMA wal_autocheckpoint=${LOG_PAGES}`); } catch { /* closed */ } } };
+  worker.once('error', error => { console.error('database log:', error.message); back(); }); worker.once('exit', back); worker.unref();
+  db.exec(`PRAGMA wal_autocheckpoint=${LOG_PAGES_MOST}`);
+  // Returns once the worker has let go of the file, so the desk's own close is the last one and the file can be replaced.
+  return { worker, stop() { back(); Atomics.store(flags, STOP, 1); Atomics.notify(flags, STOP); if (Atomics.load(flags, STATE) === OPEN) Atomics.wait(flags, STATE, OPEN, 10000); } };
+}
+function keepMoving({ file, flags, every, calm }) {
+  if (Atomics.load(flags, STOP)) return;
+  Atomics.store(flags, STATE, OPEN);
+  let db;
+  try {
+    db = new DatabaseSync(file); db.exec('PRAGMA busy_timeout=5000');
+    // Each move costs the desk one short disk write when its log starts over, so a quiet desk moves it less often.
+    let wait = every;
+    while (Atomics.wait(flags, STOP, 0, wait) === 'timed-out') wait = db.prepare('PRAGMA wal_checkpoint(PASSIVE)').get().log >= LOG_PAGES ? every : calm;
+  } finally { db?.close(); Atomics.store(flags, STATE, CLOSED); Atomics.notify(flags, STATE); }
+}
 function moveLog(file) {
   const db = new DatabaseSync(file), move = () => db.exec('PRAGMA wal_checkpoint(PASSIVE)'), timer = setInterval(move, 5000);
   db.exec('PRAGMA busy_timeout=5000'); parentPort.once('message', () => { clearInterval(timer); move(); db.close(); });
@@ -161,6 +184,7 @@ function moveLog(file) {
 
 if (!isMainThread && workerData?.warm) readAhead(workerData.file);
 if (!isMainThread && workerData?.log) moveLog(workerData.file);
+if (!isMainThread && workerData?.mover) keepMoving(workerData);
 if (!isMainThread && workerData?.tidy) work(workerData).catch(error => parentPort.postMessage({ error: error.message }));
 
 // Runs the tidy for a database file. stage(text) gets plain progress lines for the boot page; log(text) a summary line.

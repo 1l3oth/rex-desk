@@ -80,7 +80,8 @@ export class VaultCopies {
     if (action === 'restore' && !this.saved().backups?.length) throw new Error('There is no backup to put back.');
     if (!['remove', 'restore'].includes(action)) throw new Error('Pick remove, stop or restore.');
     this.stopping = false;
-    this.job = logElsewhere(this.store.db, path.join(this.store.directory, 'desk.sqlite'), () => (action === 'remove' ? this.remove() : this.restore())).catch(error => { this.save({ state: 'stopped', problem: error.message }); console.error('vault copies:', error.message); }).finally(() => { this.job = null; this.store.emit('change', { kind: 'meta' }); });
+    const work = async () => (action === 'remove' ? this.remove() : this.restore());
+    this.job = (this.store.mover ? work() : logElsewhere(this.store.db, path.join(this.store.directory, 'desk.sqlite'), work)).catch(error => { this.save({ state: 'stopped', problem: error.message }); console.error('vault copies:', error.message); }).finally(() => { this.job = null; this.store.emit('change', { kind: 'meta' }); });
     return this.status();
   }
   halted() { return this.stopping || this.desk.closed; }

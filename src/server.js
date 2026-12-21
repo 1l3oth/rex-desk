@@ -1,5 +1,5 @@
 import { tidyDatabase, warmDatabase } from './db-tidy.js';
-import { watchStalls, watchAnswers, openRequests, doing } from './stall-watch.js';
+import { watchStalls, watchAnswers, openRequests, doing, requestName } from './stall-watch.js';
 import { holdIdleConnections } from './keep-alive.js';
 import { cutLog } from './cut-log.js';
 import { exitLog } from './exit-log.js';
@@ -322,6 +322,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.computer = computer;
     desk.feedbackSender = () => feedbackSender({ official: officialBuild(), flags: featureFlags.values(), accountToken: flagToken, ...(accountApi ? { accountBase: accountApi } : {}), ...(accountFetcher ? { fetcher: accountFetcher } : {}) });
     if (catchUp) {
+      store.moveLogElsewhere();
       watchStalls({ logFile: path.join(dataRoot, 'server-error.log') });
       // Windows must not move the server's memory to the page file (a black window for minutes on a hard drive).
       keepInMemory();
@@ -583,9 +584,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   const inFlight = new Map();
   let cuts = null;
   const handler = async (request, response) => {
-    inFlight.set(request, { response, at: Date.now(), what: `${request.method} ${String(request.url || '').split('?')[0].slice(0, 120)}` });
+    inFlight.set(request, { response, at: Date.now(), what: requestName(request) });
     response.once('close', () => { const item = inFlight.get(request); inFlight.delete(request); if (cuts && item) cuts.closed(request, response, item.what, item.at); });
-    doing(`${request.method} ${String(request.url || '').split('?')[0].slice(0, 120)}`);
+    doing(requestName(request));
     const early = (() => { try { const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.localAddress), page = new URL(request.url, 'http://local').pathname; return local && request.method === 'GET' && (page === '/api/boot' || (!page.startsWith('/api/') && page !== '/mcp' && !page.startsWith(BRIDGE_PATH) && !page.startsWith('/artifacts/'))); } catch { return false; } })();
     if (early && new URL(request.url, 'http://local').pathname === '/api/boot') return json(response, 200, { stage: bootStage, ready: !bootStage });
     if (!early) await opening;
