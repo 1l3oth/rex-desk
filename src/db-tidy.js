@@ -131,16 +131,24 @@ function work({ file, options }) {
   });
 }
 
-// Reads what opening a desk reads (every record but the files in chats) into Windows' memory, so a cold disk keeps this thread
-// waiting instead of the one that answers the page.
-function readAhead(file) {
-  const db = new DatabaseSync(file);
-  try { db.exec('PRAGMA busy_timeout=5000'); db.prepare("SELECT sum(length(value)) FROM records WHERE kind IN (SELECT DISTINCT kind FROM records WHERE kind<>'chatfile')").get(); } finally { db.close(); }
+// Read only after the window shows the chats: notes, their versions and the agents' notebooks are not on its first page, and
+// on a desk with thousands of copied notes they were most of a start that took minutes on a hard disk. Their pages read later
+// go in small steps (vault-copies.js), and a second read-ahead warms them in the background. Files in chats are never read ahead.
+export const LATER_KINDS = ['memnote', 'memversion', 'memcheck', 'memsource', 'agentnote', 'agentnotehist', 'handover', 'babysit'];
+// Reads what opening a desk reads into Windows' memory, so a cold disk keeps this thread waiting instead of the one that
+// answers the page. `later`: the kinds above instead.
+function readAhead(file, later) {
+  const db = new DatabaseSync(file), skip = ['chatfile', ...LATER_KINDS].map(() => '?').join(',');
+  try {
+    db.exec('PRAGMA busy_timeout=5000');
+    if (later) db.prepare(`SELECT sum(length(value)) FROM records WHERE kind IN (${LATER_KINDS.map(() => '?').join(',')})`).get(...LATER_KINDS);
+    else db.prepare(`SELECT sum(length(value)) FROM records WHERE kind IN (SELECT DISTINCT kind FROM records WHERE kind NOT IN (${skip}))`).get('chatfile', ...LATER_KINDS);
+  } finally { db.close(); }
 }
-export function warmDatabase(file, { fromBytes = 64 * MB } = {}) {
+export function warmDatabase(file, { fromBytes = 64 * MB, later = false } = {}) {
   try { if (statSync(file).size < fromBytes) return Promise.resolve(false); } catch { return Promise.resolve(false); }
   return new Promise(resolve => {
-    const worker = new Worker(new URL(import.meta.url), { workerData: { warm: true, file } });
+    const worker = new Worker(new URL(import.meta.url), { workerData: { warm: true, file, later } });
     worker.once('error', () => resolve(false)); worker.once('exit', code => resolve(code === 0));
   });
 }
@@ -182,7 +190,7 @@ function moveLog(file) {
   db.exec('PRAGMA busy_timeout=5000'); parentPort.once('message', () => { clearInterval(timer); move(); db.close(); });
 }
 
-if (!isMainThread && workerData?.warm) readAhead(workerData.file);
+if (!isMainThread && workerData?.warm) readAhead(workerData.file, workerData.later);
 if (!isMainThread && workerData?.log) moveLog(workerData.file);
 if (!isMainThread && workerData?.mover) keepMoving(workerData);
 if (!isMainThread && workerData?.tidy) work(workerData).catch(error => parentPort.postMessage({ error: error.message }));

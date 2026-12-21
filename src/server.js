@@ -316,6 +316,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     doing('open session: start');
     if (address) startDesk(desk, store);
     mark('start');
+    // The rest is read ahead once the window can show the chats; the log says how long it took.
+    const laterAt = Date.now();
+    // The copy of today's memory a little after start reads every note: it waits for this, so it never reads a cold disk itself.
+    desk.notesReady = warmDatabase(path.join(folder, 'desk.sqlite'), { later: true }).then(read => { if (read) console.error(`${new Date().toISOString()} Read the notes ahead in ${((Date.now() - laterAt) / 1000).toFixed(1)} s`); }, () => {});
     doing('');
     const took = (Date.now() - began) / 1000, line = `${new Date().toISOString()} Opened the desk in ${took.toFixed(1)} s (${timing.join(', ')})`;
     if (took >= 5) console.error(line); else if (catchUp) console.log(line);
