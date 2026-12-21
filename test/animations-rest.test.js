@@ -88,7 +88,7 @@ test('motion that means an agent is working goes on with the window not in front
   });
   const moved = () => page.evaluate(() => globalThis.moved());
   const atRest = () => page.waitForFunction(() => document.documentElement.classList.contains('at-rest'), null, { timeout: 3000 });
-  const all = value => ({ 'avwrap::before': value, 'avwrap::after': value, sub: value, 'win-working': value, 'ch-badge think': value, dots: value, 'mini on::before': value });
+  const all = value => ({ 'avwrap::before': value, 'avwrap::after': value, 'sub::after': value, 'win-working': value, 'ch-badge think': value, dots: value, 'mini on::before': value });
   await page.evaluate(() => dispatchEvent(new PointerEvent('pointermove')));
   assert.deepEqual(await moved(), { ...all(true), 't-spin': true }, 'all of it runs while the person uses the window');
   await atRest();
@@ -96,7 +96,10 @@ test('motion that means an agent is working goes on with the window not in front
   await page.evaluate(() => { globalThis.front(true); globalThis.front(false); });
   await atRest();
   assert.deepEqual(await moved(), { ...all(true), 't-spin': false }, 'the same with another app in front');
-  assert.equal(await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect.getTiming().iterations === Infinity).length), 0, 'in steps: nothing asks for every frame');
+  assert.equal(await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect.getTiming().iterations === Infinity).length), 0, 'nothing asks for every frame of the screen');
+  // Smooth, not in steps: one clock moves it about 30 times a second.
+  const frames = await page.evaluate(async () => { const ring = document.querySelector('#t-row .avwrap').getAnimations({ subtree: true })[0], seen = new Set(); const end = performance.now() + 1000; while (performance.now() < end) { seen.add(ring.currentTime); await new Promise(done => requestAnimationFrame(done)); } return seen.size; });
+  assert.ok(frames >= 20 && frames <= 40, `the ring moved ${frames} times in a second`);
   assert.deepEqual(await page.evaluate(async () => { const timer = setInterval(() => dispatchEvent(new PointerEvent('pointermove')), 40); try { return await globalThis.moved(); } finally { clearInterval(timer); } }),
     { ...all(true), 't-spin': false }, 'the mouse moving over a window that is not in front does not hold it back');
   // A minimized desktop window, or one closed to the tray, still calls itself visible: the shell tells the page.
