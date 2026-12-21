@@ -17,30 +17,46 @@ export async function worktreeList(repository) {
   }
   return items.slice(1);
 }
+// Cheap Git questions first; the files on disk are looked at last, and only for work that is already merged.
+// Ignored folders are named, never walked: listing every file of a node_modules kept a slow disk busy for minutes.
 export async function canRemove(directory, base) {
   if (!existsSync(directory)) return { ok: false, reason: 'the folder is missing' };
-  const dirty = await git(directory, ['status', '--porcelain', '--ignored', '--untracked-files=all']).catch(() => null);
-  if (dirty === null) return { ok: false, reason: 'not a readable git worktree' };
-  if (dirty) return { ok: false, reason: dirty.split(/\r?\n/).every(line => line.startsWith('!!')) ? 'has ignored local files' : 'has uncommitted or untracked files' };
-  const head = await git(directory, ['rev-parse', 'HEAD']), tip = await git(directory, ['rev-parse', base]).catch(() => '');
+  const head = await git(directory, ['rev-parse', 'HEAD']).catch(() => ''), tip = await git(directory, ['rev-parse', base]).catch(() => '');
+  if (!head) return { ok: false, reason: 'not a readable git worktree' };
   if (!tip) return { ok: false, reason: `${base} not found` };
   if (head === tip) return { ok: false, reason: `same commit as ${base}, no work merged yet` };
+  const merged = await git(directory, ['merge-base', '--is-ancestor', head, base]).then(() => true, () => false);
+  if (!merged) return { ok: false, reason: notMerged(base) };
   const branch = await git(directory, ['rev-parse', '--abbrev-ref', 'HEAD']).catch(() => 'HEAD');
   const log = branch === 'HEAD' ? '' : await git(directory, ['reflog', 'show', '--format=%gs', branch]).catch(() => '');
   if (!log.split(/\r?\n/).some(line => /^(commit|merge|cherry-pick|rebase|pull|reset)/.test(line))) return { ok: false, reason: 'no work committed on this branch yet' };
-  const merged = await git(directory, ['merge-base', '--is-ancestor', head, base]).then(() => true, () => false);
-  return merged ? { ok: true } : { ok: false, reason: `branch not merged into ${base}` };
+  const dirty = await git(directory, ['--no-optional-locks', 'status', '--porcelain', '--ignored=matching', '--untracked-files=normal']).catch(() => null);
+  if (dirty === null) return { ok: false, reason: 'not a readable git worktree' };
+  if (dirty) return { ok: false, files: true, reason: dirty.split(/\r?\n/).every(line => line.startsWith('!!')) ? 'has ignored local files' : 'has uncommitted or untracked files' };
+  return { ok: true };
+}
+const notMerged = base => `branch not merged into ${base}`;
+async function mergedBranches(repository, base) {
+  return new Set((await git(repository, ['for-each-ref', `--merged=${base}`, '--format=%(refname)', 'refs/heads'])).split(/\r?\n/).filter(Boolean));
 }
 // git worktree remove follows a node_modules junction and deletes the packages it points to: links go first, and it refuses if one remains.
 export async function removeWorktree(repository, directory) {
   await safeRemoveWorktree(repository, directory);
 }
-export async function removeMerged(repository, candidates, { base = 'origin/master', keep = () => false, dryRun = false } = {}) {
+// A merged worktree with files left in it is looked at again after a week, or once it has a new commit.
+export const LOOK_AGAIN_MS = 7 * 24 * 3600000;
+export async function removeMerged(repository, candidates, { base = 'origin/master', keep = () => false, dryRun = false, seen = {}, stop = () => false, now = Date.now() } = {}) {
   const removed = [], kept = [], busy = 'an agent is still working in it';
+  const merged = candidates.length ? await mergedBranches(repository, base).catch(() => null) : null;
   for (const item of candidates) {
+    if (stop()) return { removed, kept, stopped: true };
     if (await keep(item)) { kept.push({ ...item, reason: busy }); continue; }
+    if (merged && item.branch && !merged.has(`refs/heads/${item.branch}`)) { kept.push({ ...item, reason: notMerged(base) }); continue; }
+    const last = seen[item.path];
+    if (last && last.head === item.head && now - last.at < LOOK_AGAIN_MS) { kept.push({ ...item, reason: last.reason }); continue; }
+    delete seen[item.path];
     const check = await canRemove(item.path, base);
-    if (!check.ok) { kept.push({ ...item, reason: check.reason }); continue; }
+    if (!check.ok) { if (check.files) seen[item.path] = { head: item.head, reason: check.reason, at: now }; kept.push({ ...item, reason: check.reason }); continue; }
     if (dryRun) { if (await keep(item)) kept.push({ ...item, reason: busy }); else removed.push(item); continue; }
     const release = takeLock(item.path);
     if (!release) { kept.push({ ...item, reason: 'another cleanup is removing it' }); continue; }
