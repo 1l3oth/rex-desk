@@ -3493,7 +3493,7 @@
  "An earlier version copied your notes folder into memory, which slows Rex Desk down. Agents read the folder itself now, so the copies are not needed.": "이전 버전이 노트 폴더를 메모리에 복사해서 Rex Desk가 느려졌어요. 이제 에이전트가 폴더를 직접 읽으니 복사본은 필요 없어요.",
  "Your own files stay where they are.": "내 파일은 그대로 있어요.",
  "A backup is made first, and you can put them back in Settings > Storage.": "먼저 백업을 만들고, 설정 > 저장 공간에서 되돌릴 수 있어요.",
- "Copies you or an agent changed, and those other notes link to, stay.": "나나 에이전트가 고친 복사본, 다른 노트가 연결한 복사본은 남아요.",
+ "Copies that were changed, or that other notes link to, stay.": "고친 복사본이나 다른 노트가 연결한 복사본은 남아요.",
  "Remove copies": "복사본 빼기",
  "A backup was made first. Settings > Storage can put them back.": "먼저 백업을 만들었어요. 설정 > 저장 공간에서 되돌릴 수 있어요."
 }

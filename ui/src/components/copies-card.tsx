@@ -37,7 +37,7 @@ export function CopiesCard() {
         <ul className="uc-notes">
           <li>{t('Your own files stay where they are.')}</li>
           <li>{t('A backup is made first, and you can put them back in Settings > Storage.')}</li>
-          <li>{t('Copies you or an agent changed, and those other notes link to, stay.')}</li>
+          <li>{t('Copies that were changed, or that other notes link to, stay.')}</li>
         </ul></>}
       <p className="uc-error" role="alert" hidden={!data.problem}>{data.problem ? t(data.problem) : ''}</p>
       <footer className="uc-foot"><div className="uc-actions">

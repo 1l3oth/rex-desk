@@ -3493,7 +3493,7 @@
  "An earlier version copied your notes folder into memory, which slows Rex Desk down. Agents read the folder itself now, so the copies are not needed.": "កំណែមុនបានចម្លងថតកំណត់ចំណាំរបស់អ្នកចូលក្នុងការចងចាំ ដែលធ្វើឱ្យ Rex Desk យឺត។ ឥឡូវភ្នាក់ងារអានថតនោះដោយផ្ទាល់ ដូច្នេះមិនត្រូវការច្បាប់ចម្លងទេ។",
  "Your own files stay where they are.": "ឯកសាររបស់អ្នកនៅដដែល។",
  "A backup is made first, and you can put them back in Settings > Storage.": "ការបម្រុងទុកត្រូវបានធ្វើមុន ហើយអ្នកអាចដាក់វាត្រឡប់វិញនៅក្នុង ការកំណត់ > ទំហំផ្ទុក។",
- "Copies you or an agent changed, and those other notes link to, stay.": "ច្បាប់ចម្លងដែលអ្នក ឬភ្នាក់ងារបានកែ និងដែលកំណត់ចំណាំផ្សេងភ្ជាប់ទៅ នៅដដែល។",
+ "Copies that were changed, or that other notes link to, stay.": "ច្បាប់ចម្លងដែលបានកែ ឬដែលកំណត់ចំណាំផ្សេងភ្ជាប់ទៅ នៅដដែល។",
  "Remove copies": "យកច្បាប់ចម្លងចេញ",
  "A backup was made first. Settings > Storage can put them back.": "បានធ្វើការបម្រុងទុកមុន។ ការកំណត់ > ទំហំផ្ទុក អាចដាក់វាត្រឡប់វិញបាន។"
 }

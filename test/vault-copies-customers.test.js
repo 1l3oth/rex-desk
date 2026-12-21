@@ -35,6 +35,20 @@ test('a brand new user, or a desk that never had a vault, has nothing to take ou
   } finally { gone(root); }
 });
 
+test('the check every window makes at start reads no history on a desk without copies, and keeps its count until a note changes', async () => {
+  const { root, folder } = home('Rex Desk data');
+  try {
+    const { linked, copies } = desk(folder); let reads = 0, plans = 0;
+    const load = copies.load.bind(copies), plan = copies.plan.bind(copies);
+    copies.load = () => { reads++; return load(); }; copies.plan = () => { plans++; return plan(); };
+    assert.equal((await copies.look()).left, 0); assert.equal(reads, 0); assert.equal(copies.loaded, undefined, 'the older versions were not read');
+    for (let n = 0; n < 3; n++) linked.save({ layer: 'user', name: `Page ${n}`, body: `Vault text ${n}.`, source: 'vault' }, COPY);
+    plans = 0; assert.equal((await copies.look()).left, 3); assert.equal((await copies.look()).left, 3); assert.equal(plans, 1, 'counted once');
+    linked.save({ layer: 'user', name: 'Page 1', body: 'Mine now.' }, { by: 'person' });
+    const after = await copies.look(); assert.equal(after.left, 2); assert.equal(after.kept.changed, 1);
+  } finally { gone(root); }
+});
+
 test('a small vault (a few notes, hubs cut in parts) comes out whole after a backup, and goes back', async () => {
   const { root, folder } = home('Données Rex 데스크');
   try {

@@ -23,6 +23,7 @@ export class VaultCopies {
   constructor(desk, { wait = 25 } = {}) {
     this.desk = desk; this.store = desk.store; this.linked = desk.linked; this.wait = wait; this.job = null; this.stopping = false; this.edited = null; this.links = null; this.own = false;
     this.store.on('change', event => {
+      if (['memnote', 'memversion'].includes(event?.kind)) this.counted = null;
       if (event?.kind === 'memnote' && !this.own) this.links = null;
       if (event?.kind === 'memversion' && !event.id) this.forget();
       else if (event?.kind === 'memversion' && this.edited) { const version = this.store.get('memversion', event.id); if (version && !COPIER.has(version.by)) this.edited.add(version.noteId); }
@@ -43,7 +44,7 @@ export class VaultCopies {
       size = nextSize(size, performance.now() - began); after = rows.at(-1).id; yield rows; await pause(Math.min(this.wait, 5));
     }
   }
-  forget() { this.links = null; this.edited = null; this.loaded = false; }
+  forget() { this.counted = null; this.links = null; this.edited = null; this.loaded = false; }
   // Notes a person or an agent changed at some point: their earlier versions say who wrote them. Read once, then kept up to date.
   async load() {
     while (!this.loaded) await (this.loading ??= (async () => {
@@ -65,13 +66,17 @@ export class VaultCopies {
     for (const note of this.linked.notes()) if (note.source !== 'vault') for (const link of this.linked.linksOf(note)) { const id = this.linked.resolve(link.slug, note); if (id) ids.add(id); }
     this.links = ids; return ids;
   }
+  any() { return this.linked.notes().some(note => note.source === 'vault'); }
+  // Every open window asks this at start, so a desk without copies reads nothing more, and the count is kept until a note changes.
+  async look() { if (!this.job && !this.counted && this.any()) await this.load(); return this.status(); }
   plan() {
+    if (!this.any()) return { remove: [], changed: [], linked: [] };
     const changed = this.changed(), linkedTo = this.linkedTo(), plan = { remove: [], changed: [], linked: [] };
     for (const note of this.linked.notes()) if (note.source === 'vault') (!untouchedCopy(note, changed) ? plan.changed : linkedTo.has(note.id) ? plan.linked : plan.remove).push(note.id);
     return plan;
   }
   status() {
-    const { state = '', backups = [], removed = 0, restored = 0, total = 0, problem = '', kept = null, others = null, at = '' } = this.saved(), plan = this.job ? null : this.plan();
+    const { state = '', backups = [], removed = 0, restored = 0, total = 0, problem = '', kept = null, others = null, at = '' } = this.saved(), plan = this.job ? null : this.counted ??= this.plan();
     return { state: !this.job && ['backup', 'removing', 'restoring'].includes(state) ? 'stopped' : state, running: Boolean(this.job), backup: backups.length > 1 ? path.dirname(backups[0]) : backups[0] || '', removed, restored, total, problem, kept: plan ? { changed: plan.changed.length, linked: plan.linked.length } : kept, left: plan ? plan.remove.length : null, others, at };
   }
   start(action) {

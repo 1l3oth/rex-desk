@@ -33,6 +33,7 @@ test('copied notes: a card appears by itself, "Not now" puts it off, "Remove cop
   }
   const { page, card, errors } = await open('en'); await card.getByText('119 copies in memory').waitFor();
   assert.match(await card.innerText(), /Your own files stay where they are/); await shot(page, 'en-desktop');
+  const [box, send] = await Promise.all([card.boundingBox(), page.locator('.send-btn').first().boundingBox()]); assert.ok(send && box.y + box.height <= send.y, 'the send button stays free');
   await card.locator('.uc-actions').getByRole('button', { name: 'Not now' }).click(); assert.equal(await card.count(), 0); assert.equal(vaultCopies.job, null, 'Not now changes nothing');
   await page.reload(); await page.waitForTimeout(1200); assert.equal(await card.count(), 0, 'put off for a week');
   await page.evaluate(() => localStorage.removeItem('rex-copies-later')); await page.reload(); await card.waitFor();

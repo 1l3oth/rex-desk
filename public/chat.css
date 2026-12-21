@@ -1570,6 +1570,8 @@ html[data-theme=dark] :is(#update-card,#copies-card){box-shadow:0 20px 60px rgb(
 @media (max-width:760px){:is(#update-card,#copies-card){right:12px;left:12px;bottom:calc(84px + env(safe-area-inset-bottom));width:auto}:is(#update-card,#copies-card) .uc-foot{flex-wrap:wrap}:is(#update-card,#copies-card) .uc-actions{width:100%;justify-content:flex-end}}
 @media (prefers-reduced-motion:reduce){:is(#update-card,#copies-card),:is(#update-card,#copies-card) .uc-wait{animation:none}}
 #copies-card .uc-path{margin:2px 16px 4px 14px;font:11.5px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--muted);overflow-wrap:anywhere}
+/* It stays until the person answers, so it sits above the message box and its send button. */
+@media (min-width:761px){#copies-card{bottom:108px;max-height:calc(100dvh - 128px)}}
 /* The copied notes card waits while an update card holds the corner. */
 body:has(#update-card) #copies-card{display:none}
 /* Sign in: the Rex Desk account front door */
