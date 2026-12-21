@@ -7,7 +7,7 @@ import type { Interaction } from '../../lib/chat';
 // changes. The buttons say "keep", since a kept skill stays until its file is deleted.
 export function SkillDraft({ item, runTitle, onDone }: { item: Interaction; runTitle: string; onDone: () => void }) {
   const [sending, setSending] = useState(false), skill = item.request!.skill!;
-  const answer = async (decision: 'accept' | 'decline') => { setSending(true); if (await answerNow(item, decision)) onDone(); setSending(false); };
+  const answer = async (decision: 'accept' | 'decline') => { setSending(true); if (await answerNow(item, decision, decision === 'accept' ? { seen: skill.seen } : {})) onDone(); setSending(false); };
   return (
     <section data-feature="skill-draft" className="card ask qcard sk-ask" aria-label={t('Skill draft')} aria-busy={sending}>
       <div className="qhead"><span className="qdot" />{t('Needs your OK')} · {runTitle}</div>

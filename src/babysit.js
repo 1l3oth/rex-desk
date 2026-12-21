@@ -166,7 +166,7 @@ export class Babysit {
 
   // Questions from a watched agent go to its babysitter first, so the phone does not buzz for each one.
   holds(interaction) {
-    if (!interaction || interaction.babysit) return false;
+    if (!interaction || interaction.babysit || interaction.improve) return false;
     const run = this.store.get('run', interaction.runId), agentId = run?.roomAgent || run?.specialistId || '', record = agentId && this.watcherOf(agentId);
     return Boolean(record && !this.paused(agentId) && !this.learningOf(record.id, this.projectOf(this.agent(agentId))));
   }
@@ -174,7 +174,7 @@ export class Babysit {
   onChange({ kind, id }) {
     if (kind === 'interaction') {
       const item = this.store.get('interaction', id);
-      if (!item || item.state !== 'pending' || item.babysit || this.seen.has(`interaction:${id}`)) return;
+      if (!item || item.state !== 'pending' || item.babysit || item.improve || this.seen.has(`interaction:${id}`)) return;
       this.seen.add(`interaction:${id}`);
       const run = this.store.get('run', item.runId), agentId = run?.roomAgent || run?.specialistId || '';
       const event = item.kind === 'review' ? 'done' : item.kind === 'approval' || SIGN_IN.has(item.method) ? 'approval' : 'question';

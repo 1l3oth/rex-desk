@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { Store, defaults } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
-import { loosensSafety, ticketOf, TRIAL_TASKS } from '../src/improve.js';
+import { Improve, loosensSafety, ticketOf, TRIAL_TASKS } from '../src/improve.js';
 import { rank, listSkills } from '../src/toolbox.js';
 import { temporary } from './helpers.js';
 
@@ -90,7 +90,10 @@ test('three similar tasks draft a skill gated by the eval and the person\'s one 
     assert.equal(desk.improve.view(agent.id).drafts[0].status, 'waiting', 'the view lists it as waiting for acceptance');
     const shown = ask.request.skill;
     assert.equal(shown.project, 'shop'); assert.equal(shown.tasks.length, 3); assert.equal(shown.file, path.join(repo, '.claude', 'skills', draft.name, 'SKILL.md')); assert.ok(!existsSync(shown.file), 'nothing is written before the yes');
-    desk.answer(draft.ask, { action: 'accept', content: {} });
+    for (const content of [{}, { seen: 'an older text' }, { answer: 'yes' }]) assert.throws(() => desk.answer(draft.ask, { action: 'accept', content }), /Read the whole skill/, 'a yes from a card that did not show this text does not count');
+    for (const action of ['accept', 'decline']) assert.throws(() => desk.answer(draft.ask, { action, content: { seen: shown.seen } }, { by: 'babysitter' }), /Only the person/);
+    assert.equal(store.get('interaction', draft.ask).state, 'pending'); assert.ok(!existsSync(shown.file));
+    desk.answer(draft.ask, { action: 'accept', content: { seen: shown.seen } });
     assert.equal(readFileSync(shown.file, 'utf8'), shown.text, 'what is saved is word for word what the card showed');
     const accepted = store.get('specialist', agent.id).skillDrafts[0];
     assert.equal(accepted.status, 'accepted'); assert.ok(existsSync(accepted.file));
@@ -125,10 +128,29 @@ test('review rounds of one ticket count as one task, a no is not asked again, an
     assert.equal(drafts().length, 1, 'switched off: no draft'); assert.equal(store.publicConfig().skillDrafts, false);
     store.saveConfig({ ...store.config(), skillDrafts: true });
     await finish('Translate the checkout page to Korean'); assert.equal(drafts().length, 2);
-    const { file } = store.get('interaction', drafts()[1].ask).request.skill;
+    const { file, seen } = store.get('interaction', drafts()[1].ask).request.skill;
     mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, 'Mine.');
-    desk.answer(drafts()[1].ask, { action: 'accept', content: {} });
+    desk.answer(drafts()[1].ask, { action: 'accept', content: { seen } });
     assert.equal(readFileSync(file, 'utf8'), 'Mine.', 'a skill already there is never overwritten'); assert.match(drafts()[1].eval.why, /already a skill/); assert.ok(file.startsWith(repo));
+  } finally { desk.improve.close(); desk.babysit.close(); }
+});
+
+test('a skill draft goes to the person, never to a babysitter, and one asked by an older version gets its text at start', async () => {
+  const { desk, store, agent, runId, finish } = setup();
+  try {
+    const boss = desk.specialists.create({ name: 'Boss', projectSlug: 'shop' }), chat = `chat-${boss.id}`;
+    store.put('run', chat, { id: chat, role: 'specialist', specialistId: boss.id, state: 'finished', createdAt: new Date().toISOString() }); store.put('specialist', boss.id, { ...store.get('specialist', boss.id), runId: chat, manager: true });
+    desk.memory.learnWorkflow('shop', 'Agents commit on the dev branch, never on their own branches', { by: 'person' });
+    desk.babysit.batchMs = 60000; desk.babysit.set(boss.id, { projects: ['shop'], runId: chat });
+    const other = desk.beginAsk(runId, { kind: 'approval', title: 'Use the dev branch for this?', request: { requestedSchema: { type: 'object', properties: {} } } }, { parked: true }).id;
+    assert.equal(store.get('interaction', other).heldBy, boss.id, 'the babysitter does watch this agent');
+    for (const page of ['settings', 'billing', 'profile']) await finish(`Translate the ${page} page to Korean`);
+    const { ask } = store.get('specialist', agent.id).skillDrafts[0], item = store.get('interaction', ask);
+    assert.ok(!item.heldBy); assert.equal(desk.babysit.holds(item), false); assert.ok(!desk.babysit.pending(boss.id).some(event => event.ref.endsWith(ask)));
+    const { skill, ...old } = item.request; store.put('interaction', ask, { ...item, heldBy: boss.id, request: old });
+    assert.throws(() => desk.answer(ask, { action: 'accept', content: {} }), /Read the whole skill/);
+    new Improve(desk).close();
+    assert.deepEqual(store.get('interaction', ask).request.skill, skill); assert.ok(!store.get('interaction', ask).heldBy, 'back with the person');
   } finally { desk.improve.close(); desk.babysit.close(); }
 });
 

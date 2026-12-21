@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { similar } from './babysit.js';
@@ -30,7 +30,7 @@ export class Improve {
     this.listener = event => { try { this.onChange(event); } catch (error) { this.store.event('', 'error', { message: `Getting better: ${error.message}` }); } };
     this.store.on('change', this.listener);
     // Drafts asked about before the card showed the whole skill get it too.
-    for (const item of this.store.list('interaction')) if (item.improve && item.state === 'pending' && !item.request?.skill) { const card = this.card(item.improve.agent), draft = card?.skillDrafts?.find(entry => entry.id === item.improve.draft); if (draft) this.store.put('interaction', item.id, { ...item, request: this.skillRequest(card, draft) }); }
+    for (const item of this.store.list('interaction')) if (item.improve && item.state === 'pending' && (!item.request?.skill?.seen || item.heldBy)) { const card = this.card(item.improve.agent), draft = card?.skillDrafts?.find(entry => entry.id === item.improve.draft); if (draft) this.store.put('interaction', item.id, { ...item, heldBy: undefined, request: this.skillRequest(card, draft) }); }
   }
   close() { this.store.off?.('change', this.listener); }
 
@@ -180,7 +180,15 @@ export class Improve {
   skillRequest(card, draft) {
     const project = this.store.config().repositories?.find(repo => repo.id === card.repositoryId && repo.path)?.name || '';
     const tasks = draft.tasks.map(id => this.store.get('task', id)).filter(Boolean).map(task => `#${task.taskNumber} ${task.title}`);
-    return { requestedSchema: { type: 'object', properties: {} }, skill: { name: draft.name, agent: card.name, project, tasks, file: this.skillFile(card, draft), text: this.skillText(card, draft) } };
+    const file = this.skillFile(card, draft), text = this.skillText(card, draft);
+    return { requestedSchema: { type: 'object', properties: {} }, skill: { name: draft.name, agent: card.name, project, tasks, file, text, seen: createHash('sha256').update(`${file}\n${text}`).digest('hex').slice(0, 16) } };
+  }
+  // Only the person answers a draft, and a yes counts only from a card that showed this very text: an older page, another
+  // computer on an older version, a chat app or OK all never did.
+  checkAnswer(interaction, answer, by = '') {
+    if (by) throw new Error('Only the person can decide about a skill draft. Leave it to them.');
+    const seen = interaction.request?.skill?.seen;
+    if (answer.action === 'accept' && (!seen || answer.content?.seen !== seen)) throw new Error('Read the whole skill before keeping it: reload Rex Desk here, or open it on the computer the agent runs on.');
   }
   // The person's one answer on a draft: accepted drafts become a project skill marked agent-written, which ranks below person-written ones.
   answered(interaction, answer) {

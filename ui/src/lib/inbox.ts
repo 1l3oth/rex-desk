@@ -55,7 +55,7 @@ export function settledEntry(snap: Snapshot, id: string): Entry | null {
   return { id: item.id, kind: 'ask', item, who, at: item.createdAt || '', text: plain(item.title), sub: who.project };
 }
 export function askOutcome(item: Interaction) {
-  const action = item.answer?.action || '', said = Object.values(item.answer?.content || {}).map(value => Array.isArray(value) ? value.join(', ') : String(value ?? '')).filter(Boolean).join(' · ');
+  const action = item.answer?.action || '', said = item.request?.skill ? '' : Object.values(item.answer?.content || {}).map(value => Array.isArray(value) ? value.join(', ') : String(value ?? '')).filter(Boolean).join(' · ');
   if (item.state === 'answered' && action === 'accept') return said ? t`You answered: ${said}` : t('You approved it.');
   if (item.state === 'answered' && action === 'always') return t('You allowed it from now on.');
   if (item.state === 'answered') return t('You declined it.');

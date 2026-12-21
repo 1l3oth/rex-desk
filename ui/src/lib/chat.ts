@@ -172,7 +172,7 @@ export type Interaction = {
   answer?: { action?: string; content?: Record<string, unknown> };
   memoryCheck?: { items: MemoryCheckItem[] };
 };
-export type SkillAsk = { name: string; agent: string; project: string; tasks: string[]; file: string; text: string };
+export type SkillAsk = { name: string; agent: string; project: string; tasks: string[]; file: string; text: string; seen: string };
 export type Option = { label: string; description?: string };
 export type MemoryCheckItem = { field: string; key: string; noteId: string; kind: string; question?: string; text?: string; name?: string; who?: string; check?: string; choices?: string[] };
 export type Field = { type?: string; title?: string; enum?: string[]; options?: Option[]; multiSelect?: boolean };
