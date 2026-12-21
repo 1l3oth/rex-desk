@@ -292,7 +292,7 @@ export class Desk {
     // The daily "is this right?" card goes up once a day from the morning on, only when something is worth asking.
     if (!process.env.NODE_TEST_CONTEXT) { const hourly = setInterval(() => { if (!this.closed && this.linkedOn() && new Date().getHours() >= CHECKIN_HOUR) { try { this.checkIn.daily(); } catch (error) { console.error('memory check-in:', error.message); } } }, 3600000); hourly.unref?.(); (this.localTimers ||= []).push(hourly); }
     // The one-time copy of today's memory runs a little after start, off the start path; it skips what it copied before.
-    if (!process.env.NODE_TEST_CONTEXT) { const timer = setTimeout(() => { if (this.closed) return; try { this.memoryCopy.copyAndCheck(); } catch (error) { console.error('memory copy-in:', error.message); } if (this.store.get('meta', 'linked-memory')?.received) void restoreProjects(this).catch(error => console.error('project restore:', error.message)); }, 20000); timer.unref?.(); }
+    if (!process.env.NODE_TEST_CONTEXT) { const timer = setTimeout(async () => { if (this.closed) return; try { await this.memoryCopy.loaded(() => this.closed || this.memoryCopy.copyAndCheck()); } catch (error) { console.error('memory copy-in:', error.message); } if (this.store.get('meta', 'linked-memory')?.received) void restoreProjects(this).catch(error => console.error('project restore:', error.message)); }, 20000); timer.unref?.(); }
     this.shadow = new ShadowClones(this); this.babysit = new Babysit(this); this.improve = new Improve(this); this.notifier.held = item => this.babysit.holds(item);
     this.orbitReporter = new OrbitReporter({ account: () => this.orbitAccount(), feedback: () => this.feedbackSender?.() || null });
     this.orbitTriage = new OrbitTriage({ store, account: () => this.orbitAccount(), apiKey: () => this.openRouterKey(), fetcher: this.typesafeFetcher });
@@ -2841,7 +2841,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   // While the old memory tools still write the old places, their changes follow into linked memory a few seconds later.
   memoryCopySoon() {
     if (this.closed || this.memoryCopyInTimer || !this.linkedOn()) return;
-    this.memoryCopyInTimer = setTimeout(() => { this.memoryCopyInTimer = null; try { this.memoryCopy.run(); } catch (error) { console.error('memory copy-in:', error.message); } }, 3000); this.memoryCopyInTimer.unref?.();
+    this.memoryCopyInTimer = setTimeout(async () => { this.memoryCopyInTimer = null; try { await this.memoryCopy.loaded(() => this.closed || this.memoryCopy.run()); } catch (error) { console.error('memory copy-in:', error.message); } }, 3000); this.memoryCopyInTimer.unref?.();
   }
   // A new computer got the memory from the cloud: it uses it at once, and brings back each agent's project folder.
   memoryArrived() {
@@ -2879,8 +2879,14 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   // The read-only markdown copy (.rexdesk/memory/START.md and notes/) follows the notes a few seconds after a change.
   copyMemorySoon() {
     if (this.closed || this.memoryCopyTimer) return;
-    this.memoryCopyTimer = setTimeout(() => { this.memoryCopyTimer = null; try { this.copyMemory(); } catch (error) { console.error('memory copy:', error.message); } }, 3000); this.memoryCopyTimer.unref?.();
+    this.memoryCopyTimer = setTimeout(async () => { this.memoryCopyTimer = null; try { await this.copyMemory(); } catch (error) { console.error('memory copy:', error.message); } }, 3000); this.memoryCopyTimer.unref?.();
   }
-  copyMemory() { return this.linked.exportMarkdown(path.join(this.memory.directory, 'memory'), { label: (layer, scope) => this.memoryLabel(layer, scope) }); }
-  async shutdown() { this.closed = true; clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
+  // One copy at a time: a change during a copy asks for one more after it, never several.
+  copyMemory() {
+    if (this.memoryCopyNext) return this.memoryCopyNext;
+    const start = () => { this.memoryCopyNext = null; return this.closed ? null : this.linked.exportMarkdown(path.join(this.memory.directory, 'memory'), { label: (layer, scope) => this.memoryLabel(layer, scope), stopped: () => this.closed }); };
+    this.memoryCopyNext = (this.memoryCopying || Promise.resolve()).then(start); this.memoryCopying = this.memoryCopyNext.catch(() => {});
+    return this.memoryCopyNext;
+  }
+  async shutdown() { this.closed = true; clearTimeout(this.memoryCopyTimer); clearTimeout(this.memoryCopyInTimer); await this.memoryCopying; this.reports.stop(); this.babysit?.close(); this.improve?.close(); this.waits.stop(); this.stopDiskWatch?.(); this.net.stop(); this.a2aRelay?.stop(); this.storage?.close(); void this.toolbox.closeAll().catch(() => {}); void this.agentBrowser.closeAll().catch(() => {}); for (const timer of this.localTimers || []) { clearTimeout(timer); clearInterval(timer); } this.peers.stop(); await Promise.allSettled([...this.live.entries()].map(([runId, active]) => active.runner instanceof HostRunner ? active.runner.detach() : this.stop(runId))); await this.evidence.stopAll(); await this.closeMcpSessions(); }
 }

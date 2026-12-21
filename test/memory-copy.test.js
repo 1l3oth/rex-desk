@@ -54,23 +54,34 @@ test('the copy turns every source into linked notes in the right layer, splits b
   assert.ok(rules.every(note => note.source === 'person'), 'rules from the person stay the person\'s');
   assert.deepEqual(rules.map(note => note.createdAt.slice(0, 10)).sort(), ['2026-12-01', '2026-12-02'], 'a copied rule keeps the day it was given');
   assert.equal(linked.get(noteId('agent', 'a-shop', 'Where I stopped: L7 Cart total is wrong')).kind, 'stopped');
-  assert.equal(linked.get(noteId('user', '', 'Ideas')).body, 'A link to [[Plans]].');
-  assert.equal(linked.get(noteId('user', '', 'Plans')).kind, 'hub', 'a big vault file becomes a hub with parts');
   assert.ok(linked.notes().every(note => Buffer.byteLength(note.body) <= BODY_CAP));
-  assert.ok(!linked.notes().some(note => /Settings, never copied/.test(note.body)));
   assert.equal(store.get('meta', 'linked-memory').notes, result.checked.notes);
 });
 
 test('the copy runs again safely: nothing twice, only what changed, and the old files stay as they were', () => {
-  const { fake, copy, vault, put } = desk();
+  const { fake, copy, put } = desk();
   const before = readFileSync(fake.memory.file('user.md'), 'utf8');
   const first = copy.run(), count = fake.linked.notes().length;
   const second = copy.run();
   assert.equal(second.copied, 0); assert.equal(second.same, first.copied); assert.equal(fake.linked.notes().length, count);
-  put(path.join(vault, 'Daily', 'Ideas.md'), 'Changed idea.');
+  put(fake.memory.file('projects', 'shop.md'), readFileSync(fake.memory.file('projects', 'shop.md'), 'utf8').replace('Sells socks', 'Sells hats'));
   const third = copy.run();
-  assert.equal(third.copied, 1); assert.equal(fake.linked.get(noteId('user', '', 'Ideas')).body, 'Changed idea.');
+  assert.equal(third.copied, 1); assert.match(fake.linked.get(noteId('project', 'shop', 'shop: about')).body, /Sells hats/);
   assert.equal(readFileSync(fake.memory.file('user.md'), 'utf8'), before);
+});
+
+// One vault of 7,800 files became 34,000 notes and froze the app: agents get the pointer to the vault, never a copy of it.
+test('the person\'s notes vault is never copied into memory, and what an earlier version copied is left alone', async () => {
+  const { fake, copy, vault, put } = desk(), { linked, store } = fake;
+  for (let n = 0; n < 50; n++) put(path.join(vault, 'wiki', `Page ${n}.md`), `# Page ${n}\n\nVAULT TEXT ${n}`);
+  put(path.join(vault, 'Loose.md'), 'VAULT TEXT loose');
+  const old = linked.save({ layer: 'user', name: 'Page 3', body: 'Copied by an earlier version.', source: 'vault' }); store.put('memsource', 'vault:wiki/Page 3.md', { id: 'vault:wiki/Page 3.md', hash: 'x', notes: [old.id] });
+  copy.copyAndCheck(); await copy.loaded(() => copy.run()); await copy.loaded(() => copy.copyAndCheck());
+  assert.deepEqual(linked.notes().filter(note => note.source === 'vault').map(note => note.name), ['Page 3']);
+  assert.ok(!linked.notes().some(note => /VAULT TEXT|Long paragraph about plans/.test(note.body)), 'nothing from the vault is in memory');
+  assert.ok(!store.list('memsource').some(item => item.id.startsWith('vault:') && item.id !== 'vault:wiki/Page 3.md'));
+  assert.equal(copy.check().clean, true);
+  assert.match(fake.memory.secondBrainPointer(), new RegExp(`second brain.*${vault.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}`), 'agents still get the pointer');
 });
 
 test('a source with a secret in it is left out by name, and a changed source keeps the switch off until copied', () => {
