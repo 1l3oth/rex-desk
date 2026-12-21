@@ -15,6 +15,14 @@ export function doing(text) {
   label.fill(0); label.set(bytes.subarray(0, 511)); began[0] = Date.now();
 }
 
+// A request as the log may name it: the call, never an id, a file name or a person's words that are part of its address.
+export function requestName({ method, url }) {
+  const [first = '', second = '', ...rest] = String(url || '').split('?')[0].split('/').filter(Boolean), plain = part => (/^[a-z][a-z-]{0,30}$/.test(part) ? part : '…');
+  if (first !== 'api') return `${method} /${first && plain(first)}${second ? '/…' : ''}`;
+  const last = rest.at(-1);
+  return `${method} /api/${plain(second)}${rest.length > 1 ? '/…' : ''}${last ? `/${rest.length > 1 && /\d|%/.test(rest.at(-2)) ? plain(last) : '…'}` : ''}`;
+}
+
 // The port the server answers on: from then on the watch also asks it /api/boot every few seconds from its own thread,
 // so a server whose main thread is free but that takes no connections (seen 12-12, 0.0.189) says so in the log.
 export function watchAnswers(port) { counts[0] = Number(port) || 0; }
