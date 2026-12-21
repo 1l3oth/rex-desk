@@ -1,4 +1,4 @@
-import { tidyDatabase, warmDatabase } from './db-tidy.js';
+import { readsAhead, tidyDatabase, warmDatabase } from './db-tidy.js';
 import { watchStalls, watchAnswers, openRequests, doing, requestName } from './stall-watch.js';
 import { holdIdleConnections } from './keep-alive.js';
 import { cutLog } from './cut-log.js';
@@ -316,16 +316,18 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     doing('open session: start');
     if (address) startDesk(desk, store);
     mark('start');
-    // The rest is read ahead once the window has its chats (or after 30 s with no window): read at once, it took the disk from
-    // the window's first page and the chats came later than before. The log says how long it took.
+    // The rest is read ahead once the window has its chats (or after 30 s with no window, or when a chat or a memory tool needs
+    // the notes first): read at once, it took the disk from the window's first page and the chats came later than before.
     // The copy of today's memory a little after start reads every note: it waits for this, so it never reads a cold disk itself.
-    let shown; const asked = new Promise(resolve => { shown = resolve; }), noWindow = setTimeout(() => shown(), 30000); noWindow.unref?.();
-    desk.chatsShown = () => shown();
+    let shown, reading = null; const asked = new Promise(resolve => { shown = resolve; }), noWindow = setTimeout(() => shown(), 30000); noWindow.unref?.();
+    desk.chatsShown = () => shown(); desk.notesPending = readsAhead(path.join(folder, 'desk.sqlite'));
+    desk.stopNotes = () => { clearTimeout(noWindow); shown(); return reading ? reading.stop() : Promise.resolve(); };
     desk.notesReady = asked.then(() => {
       clearTimeout(noWindow); if (desk.closed) return;
-      const laterAt = Date.now(), notes = warmDatabase(path.join(folder, 'desk.sqlite'), { later: true }); desk.stopNotes = notes.stop;
-      return notes.then(read => { if (read) console.error(`${new Date().toISOString()} Read the notes ahead in ${((Date.now() - laterAt) / 1000).toFixed(1)} s`); }, () => {});
+      const laterAt = Date.now(); reading = warmDatabase(path.join(folder, 'desk.sqlite'), { later: true });
+      return reading.then(read => { if (read) console.error(`${new Date().toISOString()} Read the notes ahead in ${((Date.now() - laterAt) / 1000).toFixed(1)} s`); }, () => {});
     });
+    desk.notesHot = asked.then(() => reading?.notes).finally(() => { desk.notesPending = false; });
     doing('');
     const took = (Date.now() - began) / 1000, line = `${new Date().toISOString()} Opened the desk in ${took.toFixed(1)} s (${timing.join(', ')})`;
     if (took >= 5) console.error(line); else if (catchUp) console.log(line);

@@ -73,8 +73,11 @@ export function createMcp(desk, scope) {
   const keepAlive = extra => { const token = extra?._meta?.progressToken; let ticks = 0; return token === undefined ? null : setInterval(() => void extra.sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress: ++ticks, message: 'Waiting for the human in Rex Desk' } }).catch(() => {}), desk.keepAliveMs || 25000); };
   // The tool for an action hands back the rules tagged for it (linked memory), so a push or a release never goes out without them.
   const ACTION_OF = { desk_verify: 'commit', desk_publish: 'push', desk_share_evidence: 'ui', desk_show_page: 'ui', desk_finish: 'release' };
+  // Linked-memory tools read every note: in the first minute after start they wait (capped) for the notes to be warm.
+  const LINKED_MEMORY = new Set(['desk_memory_index', 'desk_memory_open', 'desk_memory_search', 'desk_memory_write']);
   const OLD_MEMORY = new Set(['desk_learn', 'desk_learn_person', 'desk_learn_workflow', 'desk_memory_note', 'desk_soul_memory', 'desk_task_notes']);
   const tool = (name, description, schema, handler, readOnly = false) => {
+    if (LINKED_MEMORY.has(name) || ACTION_OF[name]) { const plain = handler; handler = async (input, extra) => { if (desk.notesPending && desk.linkedOn?.()) await desk.notesWarm(); return plain(input, extra); }; }
     if (OLD_MEMORY.has(name)) { const plain = handler; handler = async (input, extra) => { const result = await plain(input, extra); desk.memoryCopySoon?.(); return result; }; }
     if (ACTION_OF[name]) { const plain = handler; handler = async (input, extra) => { const result = await plain(input, extra), rules = desk.actionRules?.(input?.runId || scope?.runId, ACTION_OF[name]); return rules && result && typeof result === 'object' && !Array.isArray(result) ? { ...result, rules } : result; }; }
     const later = DEFERRED_TOOLS.has(name) || ROLE_DEFERRED[scope?.role]?.has(name);
