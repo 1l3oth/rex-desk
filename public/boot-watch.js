@@ -70,13 +70,14 @@
   }, 800);
   // Do not follow the relay's sign-in redirect: it fails like a stopped server and kept signed-out phones on "server stopped".
   // A frozen server still takes the connection and never answers, so the question has its own time limit.
+  // Safari's engine (the Mac window, iPhones) names that limit AbortError; nothing else aborts this question.
   const ANSWER_WITHIN_MS = 5000;
   async function deskState() {
     try {
       const reply = await fetch('/api/auth', { cache: 'no-store', redirect: 'manual', signal: globalThis.AbortSignal?.timeout?.(ANSWER_WITHIN_MS) });
       if (reply.ok) return 'up';
       return reply.type === 'opaqueredirect' || reply.status === 401 ? 'signed-out' : 'down';
-    } catch (error) { return error?.name === 'TimeoutError' ? 'frozen' : 'down'; }
+    } catch (error) { return ['TimeoutError', 'AbortError'].includes(error?.name) ? 'frozen' : 'down'; }
   }
   // A relay drop or a phone waking from sleep fails a check or two for a few seconds; only a longer silence is a stopped server.
   const STOPPED_AFTER_MS = 15000;
