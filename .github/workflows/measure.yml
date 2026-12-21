@@ -3,7 +3,7 @@ on: { push: { branches: ['temp/measure-start'] } }
 jobs:
   measure:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 70
     strategy: { fail-fast: false, matrix: { desk: [1, 2] } }
     env: { READS: 400 }
     steps:
