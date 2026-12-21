@@ -53,7 +53,9 @@ export class Notifier {
     for (const run of this.store.list('run')) this.states.set(run.id, run.state);
     for (const item of this.store.list('interaction')) this.seen.add(item.id);
     for (const item of this.store.list('roommsg')) this.seen.add(`msg:${item.id}`);
-    for (const copy of this.store.list('chatcopy')) for (const ask of copy.asks || []) this.seen.add(ask.id);
+    // Only the ids of the questions in each chat copy. Reading the whole copies here (their last 400 messages each) took about
+    // half a second on the server's own thread right after the window opened, and the window's next answer waited for it.
+    for (const { id } of this.store.db.prepare("SELECT json_extract(ask.value, '$.id') AS id FROM records, json_each(records.value, '$.asks') AS ask WHERE records.kind='chatcopy'").all()) if (id) this.seen.add(id);
     this.store.on('change', event => { try { this.onChange(event); } catch {} });
     return this;
   }
