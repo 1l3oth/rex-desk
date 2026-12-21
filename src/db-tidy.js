@@ -136,26 +136,48 @@ function work({ file, options }) {
 // go in small steps (vault-copies.js), and a second read-ahead warms them in the background. Files in chats are never read ahead.
 export const LATER_KINDS = ['memnote', 'memversion', 'memcheck', 'memsource', 'agentnote', 'agentnotehist', 'handover', 'babysit'];
 // Reads what opening a desk reads into Windows' memory, so a cold disk keeps this thread waiting instead of the one that
-// answers the page. `later`: the kinds above instead.
-function readAhead(file, later) {
+// answers the page.
+function readAhead(file) {
   const db = new DatabaseSync(file), skip = ['chatfile', ...LATER_KINDS].map(() => '?').join(',');
   try {
     db.exec('PRAGMA busy_timeout=5000');
-    if (later) db.prepare(`SELECT sum(length(value)) FROM records WHERE kind IN (${LATER_KINDS.map(() => '?').join(',')})`).get(...LATER_KINDS);
-    else db.prepare(`SELECT sum(length(value)) FROM records WHERE kind IN (SELECT DISTINCT kind FROM records WHERE kind NOT IN (${skip}))`).get('chatfile', ...LATER_KINDS);
+    db.prepare(`SELECT sum(length(value)) FROM records WHERE kind IN (SELECT DISTINCT kind FROM records WHERE kind NOT IN (${skip}))`).get('chatfile', ...LATER_KINDS);
   } finally { db.close(); }
 }
-// `stop()` ends a read still going (the desk closing) so its handle never keeps the file from being moved or replaced.
+// The kinds above, one at a time in steps of 256 rows: a stop (the desk closing) lands between two steps, where one long query
+// would hold the file and the disk until it ended. Notes go first, and the desk hears when they are warm.
+function readLater(file, stop) {
+  const db = new DatabaseSync(file), stopped = new Int32Array(stop);
+  try {
+    db.exec('PRAGMA busy_timeout=5000');
+    const step = db.prepare('SELECT id, length(value) AS size FROM records WHERE kind=? AND id>? ORDER BY id LIMIT 256');
+    for (const kind of LATER_KINDS) {
+      for (let after = '', rows; !Atomics.load(stopped, 0) && (rows = step.all(kind, after)).length;) after = rows.at(-1).id;
+      if (Atomics.load(stopped, 0)) return;
+      if (kind === 'memnote') parentPort.postMessage('notes');
+    }
+  } finally { db.close(); }
+}
+// `later`: the read after the window has its chats. Its `notes` settles once the notes are warm (or the read ended), and
+// `stop()` ends it between two steps and settles once its handle is closed, so the file can be moved or replaced.
+// Only a database this big is read ahead; a smaller one is quick to read where it is needed.
+export function readsAhead(file, fromBytes = 64 * MB) { try { return statSync(file).size >= fromBytes; } catch { return false; } }
 export function warmDatabase(file, { fromBytes = 64 * MB, later = false } = {}) {
-  const none = Object.assign(Promise.resolve(false), { stop() {} });
-  try { if (statSync(file).size < fromBytes) return none; } catch { return none; }
-  let worker;
+  const none = Object.assign(Promise.resolve(false), { notes: Promise.resolve(), stop: () => Promise.resolve() });
+  if (!readsAhead(file, fromBytes)) return none;
+  const stop = new SharedArrayBuffer(4);
+  let worker, warm;
+  const notes = new Promise(resolve => { warm = resolve; });
   const read = new Promise(resolve => {
-    worker = new Worker(new URL(import.meta.url), { workerData: { warm: true, file, later } });
+    worker = new Worker(new URL(import.meta.url), { workerData: { warm: true, file, later, stop } });
     worker.once('error', () => resolve(false)); worker.once('exit', code => resolve(code === 0));
   });
+  worker.on('message', message => { if (message === 'notes') warm(); });
+  void read.finally(warm);
   if (later) worker.unref();
-  return Object.assign(read, { stop: () => worker.terminate().then(() => {}, () => {}) });
+  // A step that hangs past 10 s (a disk that stopped answering) is cut off: the thread is ended, as before.
+  const end = () => { Atomics.store(new Int32Array(stop), 0, 1); const cut = setTimeout(() => void worker.terminate().catch(() => {}), 10000); cut.unref?.(); return read.then(() => { clearTimeout(cut); }); };
+  return Object.assign(read, { notes, stop: end });
 }
 
 // Thousands of writes in a row: SQLite would move its log into the database on the thread that answers the page, over a second
@@ -195,7 +217,7 @@ function moveLog(file) {
   db.exec('PRAGMA busy_timeout=5000'); parentPort.once('message', () => { clearInterval(timer); move(); db.close(); });
 }
 
-if (!isMainThread && workerData?.warm) readAhead(workerData.file, workerData.later);
+if (!isMainThread && workerData?.warm) { if (workerData.later) readLater(workerData.file, workerData.stop); else readAhead(workerData.file); }
 if (!isMainThread && workerData?.log) moveLog(workerData.file);
 if (!isMainThread && workerData?.mover) keepMoving(workerData);
 if (!isMainThread && workerData?.tidy) work(workerData).catch(error => parentPort.postMessage({ error: error.message }));
