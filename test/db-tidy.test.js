@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, existsSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -137,5 +137,9 @@ test('reading ahead changes nothing and leaves a small or missing database alone
   assert.equal(await warmDatabase(file), false, 'small');
   assert.equal(await warmDatabase(file, { fromBytes: 1 }), true);
   assert.equal(await warmDatabase(file, { fromBytes: 1, later: true }), true, 'the notes, after the window shows the chats');
+  // Stopped when the desk closes (it may have finished first): no handle is left, so the file can be moved.
+  const stopped = warmDatabase(file, { fromBytes: 1, later: true }); await stopped.stop(); await stopped;
+  renameSync(file, `${file}.moved`); renameSync(`${file}.moved`, file);
+  await warmDatabase(file).stop();
   assert.equal(dataOf(file), before);
 }));
