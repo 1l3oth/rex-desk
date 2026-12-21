@@ -3,6 +3,10 @@ import { statSync } from 'node:fs';
 import http from 'node:http';
 import { performance } from 'node:perf_hooks';
 import { createApp } from '../src/server.js';
+import { DatabaseSync, StatementSync } from 'node:sqlite';
+const slow = (what, run) => { const at = performance.now(); try { return run(); } finally { const ms = performance.now() - at; if (ms > 400) console.log(new Date().toISOString(), 'slow call', Math.round(ms), String(what).replace(/\s+/g, ' ').slice(0, 220), new Error().stack.split('\n').slice(3, 9).map(line => line.trim().replace(/.*\/(src|bench)\//, '$1/')).join(' < ')); } };
+for (const name of ['all', 'get', 'run']) { const own = StatementSync.prototype[name]; StatementSync.prototype[name] = function (...args) { return slow(this.sourceSQL, () => own.apply(this, args)); }; }
+{ const own = DatabaseSync.prototype.exec; DatabaseSync.prototype.exec = function (sql) { return slow(sql, () => own.call(this, sql)); }; }
 const seconds = Number(process.argv[3]);
 watchStalls({ logFile: process.argv[2] + '/pauses.log' });
 const born = performance.now(); let lastLook = born; setInterval(() => { const at = performance.now(); if (at - lastLook > 1000) console.log(new Date().toISOString(), 'early pause', Math.round(at - lastLook)); lastLook = at; }, 50);
