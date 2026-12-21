@@ -365,6 +365,7 @@ export class TursoSync {
       const insert = this.store.db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value');
       for (const row of records.rows) insert.run(row.kind, row.id, row.value);
       const event = this.store.db.prepare('INSERT OR REPLACE INTO events(sequence,run_id,kind,visible,value,created_at) VALUES(?,?,?,?,?,?)');
+      this.store.db.exec("DELETE FROM records WHERE kind='chatlinks'");
       for (const row of events.rows) event.run(Number(row.sequence), row.run_id, row.kind, Number(row.visible), row.value, row.created_at);
     });
     this.store.rewritten();

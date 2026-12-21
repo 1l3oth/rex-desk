@@ -10,12 +10,14 @@ const clip = (text, size) => { const value = String(text ?? '').replace(/\s+/g, 
 const plain = line => String(line).replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\*\*|__|`/g, '').replace(/^\s*(#{1,6}|[-*>]|\d+\.)\s+/, '').trim();
 export const resultLine = (text, size = 160) => clip(String(text || '').split('\n').map(plain).find(line => line && !/^[|:\- ]+$/.test(line)) || '', size);
 const lastLine = (text, size = 160) => clip(String(text || '').split('\n').map(plain).filter(line => line && !/^[|:\- ]+$/.test(line)).at(-1) || '', size);
+// What the list of work shows comes from these; a change in anything else leaves it as it is.
+const SHOWN = new Set(['team-task', 'task', 'run', 'interaction', 'report-state', 'specialist', 'config']), KEEP_MS = 15000;
 const WORD = { done: 'Done', failed: 'Failed', limit: 'Stopped on a usage limit' };
 const clock = at => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
 export class Reports {
   constructor(desk, { quietMs = 4000, maxMs = 15000 } = {}) {
-    Object.assign(this, { desk, quietMs, maxMs, queue: [], timer: null, firstAt: 0, started: false, limited: new Set(), board: new Map(), runs: new Map(), noted: new Map() });
+    Object.assign(this, { desk, quietMs, maxMs, queue: [], timer: null, firstAt: 0, started: false, limited: new Set(), board: new Map(), runs: new Map(), noted: new Map(), kept: null });
   }
   get store() { return this.desk.store; }
 
@@ -42,9 +44,12 @@ export class Reports {
   }
   remember(key, state, extra = {}) { this.store.put('report-state', key, { id: key, state, at: now(), ...extra }); }
 
-  askOf(runId, since = '') { return runId ? this.store.list('interaction').find(item => item.runId === runId && item.state === 'pending' && String(item.createdAt || '') >= String(since || '')) || null : null; }
-  outcome(task) {
-    if (task.state === 'done') return this.askOf(task.runId, task.startedAt) ? '' : 'done';
+  // Everyone waiting on the person, by chat: looked up once for a whole list instead of through every question for every chat.
+  asksByRun() { const asks = new Map(); for (const item of this.store.list('interaction')) if (item.state === 'pending') asks.set(item.runId, [...(asks.get(item.runId) || []), item]); return asks; }
+  askOf(runId, since = '', asks = null) {
+    if (asks) return (asks.get(runId) || []).find(item => String(item.createdAt || '') >= String(since || '')) || null; return runId ? this.store.list('interaction').find(item => item.runId === runId && item.state === 'pending' && String(item.createdAt || '') >= String(since || '')) || null : null; }
+  outcome(task, asks = null) {
+    if (task.state === 'done') return this.askOf(task.runId, task.startedAt, asks) ? '' : 'done';
     return FAILED.has(task.state) ? 'failed' : task.state === 'canceled' ? 'canceled' : '';
   }
   limitOf(task, run) {
@@ -187,7 +192,9 @@ export class Reports {
 
   said(runId, since = '') {
     if (!runId) return '';
-    const event = this.store.events(runId, { visible: true, limit: 60 }).filter(item => (item.kind === 'agent-text' || (item.kind === 'message' && !item.team)) && item.text && String(item.createdAt || '') >= String(since || '')).at(-1);
+    // The kept last messages; a long chat not read yet has no line until the worker has it.
+    const recent = this.store.chats.tail(runId, failed => { if (failed) return; this.kept = null; this.store.emit('change', { kind: 'work' }); });
+    const event = (recent || []).slice(-60).filter(item => (item.kind === 'agent-text' || (item.kind === 'message' && !item.team)) && item.text && String(item.createdAt || '') >= String(since || '')).at(-1);
     return lastLine(event?.text);
   }
   stepOf(taskId, books) {
@@ -197,15 +204,26 @@ export class Reports {
     const step = this.desk.localTasks.taskStep(task, books.get(slug));
     return step.found ? { name: step.name, index: step.index, total: step.total, done: task.status === 'done' } : null;
   }
-  list(at = Date.now()) {
-    const books = new Map(), items = [], covered = new Set(), queued = new Map();
+  // The page asks for this list with every update. It is worked out again only after something it shows changed, or after 15 seconds.
+  list(at) {
+    this.watch(); const now = at ?? Date.now();
+    if (at === undefined && this.kept && now - this.kept.at < KEEP_MS && now >= this.kept.at) return this.kept.items;
+    const items = this.build(now); if (at === undefined) this.kept = { at: now, items, runs: new Set(items.map(item => item.runId)) };
+    return items;
+  }
+  watch() {
+    if (this.watching) return; this.watching = true;
+    this.store.on('change', ({ kind, runId }) => { if (this.kept && (SHOWN.has(kind) || (kind === 'event' && this.kept.runs.has(runId)))) this.kept = null; });
+  }
+  build(at) {
+    const asks = this.asksByRun(), books = new Map(), items = [], covered = new Set(), queued = new Map();
     const team = this.store.list('team-task').filter(task => !task.foreign).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
     for (const task of team) {
       const place = task.state === 'queued' ? (queued.get(task.workerId) || 0) + 1 : 0; if (place) queued.set(task.workerId, place);
-      const outcome = this.outcome(task);
+      const outcome = this.outcome(task, asks);
       if (outcome === 'canceled' || (outcome && at - Date.parse(task.endedAt || task.createdAt) > DAY)) continue;
       const run = task.runId ? this.store.get('run', task.runId) : null, until = !outcome && task.state === 'working' ? this.limitOf(task, run) : '';
-      const asking = !outcome && (task.state === 'done' || (task.state === 'working' && this.askOf(task.runId, task.startedAt)));
+      const asking = !outcome && (task.state === 'done' || (task.state === 'working' && this.askOf(task.runId, task.startedAt, asks)));
       const state = outcome || (asking ? 'waiting' : task.state === 'queued' ? 'queued' : task.state === 'needs-manager' ? 'manager' : until ? 'limit' : 'working');
       const taskId = task.boardTaskId || task.deskTaskId || '';
       for (const id of [task.boardTaskId, task.deskTaskId]) if (id) covered.add(id);
@@ -213,12 +231,12 @@ export class Reports {
         since: task.startedAt || task.createdAt, endedAt: outcome ? task.endedAt || '' : '', step: this.stepOf(taskId, books), taskId, runId: task.runId || '',
         line: state === 'done' || state === 'failed' ? resultLine(task.answer) : state === 'manager' ? resultLine(task.question) : this.said(task.runId, task.startedAt) });
     }
-    const live = this.store.list('run').filter(run => BUSY.has(run.state) || run.resumeAt || this.askOf(run.id));
+    const live = this.store.list('run').filter(run => BUSY.has(run.state) || run.resumeAt || this.askOf(run.id, '', asks));
     for (const run of live) {
       const taskId = this.desk.sessionTask(run.id), task = taskId && !covered.has(taskId) ? this.store.get('task', taskId) : null;
       if (!task || task.status === 'done' || task.active === false) continue;
       covered.add(taskId);
-      const agentId = this.desk.runAgentId(run.id) || task.assignee || '', state = run.resumeAt ? 'limit' : this.askOf(run.id) ? 'waiting' : 'working';
+      const agentId = this.desk.runAgentId(run.id) || task.assignee || '', state = run.resumeAt ? 'limit' : this.askOf(run.id, '', asks) ? 'waiting' : 'working';
       items.push({ id: `board:${taskId}`, title: task.title, agentId, agentName: this.desk.team.nameOf(agentId), managerName: '', state, position: 0, until: run.resumeAt || '', since: run.turnStartedAt || task.startedAt || run.createdAt, endedAt: '',
         step: this.stepOf(taskId, books), taskId, runId: run.id, line: this.said(run.id, run.turnStartedAt) });
     }

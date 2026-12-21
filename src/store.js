@@ -1,4 +1,5 @@
 import { TIDY_INDEXES, logMover } from './db-tidy.js';
+import { ChatReads } from './chat-reads.js';
 import { aiProvider } from './codex.js';
 import { connector, defaultBase, currentBase } from './connectors.js';
 import { DatabaseSync } from 'node:sqlite';
@@ -90,7 +91,7 @@ const reachPlatforms = (saved = {}) => Object.fromEntries(['youtube', 'github', 
 
 export class Store extends EventEmitter {
   constructor(directory, { key, auth, cloud } = {}) {
-    super();
+    super(); this.setMaxListeners(30); // One for each part of the desk that follows changes.
     this.directory = path.resolve(directory);
     mkdirSync(this.directory, { recursive: true, mode: 0o700 });
     mkdirSync(path.join(this.directory, 'artifacts'), { recursive: true });
@@ -127,6 +128,7 @@ export class Store extends EventEmitter {
     this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS event_uid ON events(uid)');
     this.db.exec('CREATE INDEX IF NOT EXISTS event_unsent ON events(run_id, sequence, uid) WHERE visible=1 AND pushed IS NULL');
     if (this.fresh) this.db.exec(TIDY_INDEXES);
+    this.chats = new ChatReads(this);
     if (!this.get('meta', 'changes-backfilled')) {
       this.transaction(() => {
         for (const kind of SHARED) for (const row of this.db.prepare('SELECT id, value FROM records WHERE kind=?').all(kind)) {
@@ -175,9 +177,11 @@ export class Store extends EventEmitter {
   cacheDrop(kind, key) { this.lists?.get(kind)?.rows.delete(key); }
   clearListCache() { this.lists?.clear(); }
   // After rows were written straight into the table: whoever keeps something worked out from memory notes works it out again.
-  rewritten() { this.clearListCache(); for (const kind of ['memversion', 'memnote']) this.emit('change', { kind, id: '' }); }
+  rewritten() { this.clearListCache(); this.chats?.clear(); for (const kind of ['memversion', 'memnote']) this.emit('change', { kind, id: '' }); }
   listBy(kind, field, value) { return this.db.prepare(`SELECT value FROM records WHERE kind=? AND json_extract(value, '$.' || ?)=?`).all(kind, field, value).map(row => JSON.parse(row.value)); }
   // Indexes db-tidy.js builds once in the background on an existing database; code uses them only when they are there.
+  // One record from the kept list, for code that reads the same many records on every page request. Never change what it returns.
+  peek(kind, key) { if (!this.lists?.has(kind)) this.list(kind); return this.lists.get(kind).rows.get(key); }
   hasIndex(name) { this.indexes ??= new Set(this.db.prepare("SELECT name FROM sqlite_master WHERE type='index'").all().map(row => row.name)); return this.indexes.has(name); }
   field(kind, key, field) { return this.db.prepare(`SELECT json_extract(value, '$.' || ?) AS field FROM records WHERE kind=? AND id=?`).get(field, kind, key)?.field; }
   transaction(callback) {
@@ -261,7 +265,7 @@ export class Store extends EventEmitter {
   isPrivate(kind, value) {
     if (!value) return false;
     // blocksent keeps the last soul, memory and lessons an agent was sent: they stay on this computer.
-    if (kind === 'mcpauth' || kind === 'copymark' || kind === 'blocksent' || kind === 'vaultcopies') return true;
+    if (kind === 'mcpauth' || kind === 'copymark' || kind === 'chatlinks' || kind === 'blocksent' || kind === 'vaultcopies') return true;
     if (BACKUP_PART[kind] && this.backupOff(BACKUP_PART[kind])) return true;
     if (kind === 'run') return this.privateAgent(value.specialistId) || this.privateAgent(value.roomAgent);
     if (kind === 'chatcopy' || kind === 'peercmd' || kind === 'chatfile') return this.privateAgent(value.agentId);
@@ -538,5 +542,5 @@ export class Store extends EventEmitter {
     return left.length === right.length && timingSafeEqual(left, right);
   }
   moveLogElsewhere(options) { this.mover ||= logMover(this.db, path.join(this.directory, 'desk.sqlite'), options); }
-  close() { this.mover?.stop(); this.mover = null; this.db.close(); }
+  close() { this.closed = true; this.chats?.close(); this.mover?.stop(); this.mover = null; this.db.close(); }
 }

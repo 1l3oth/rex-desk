@@ -25,6 +25,8 @@ test('a chat copy carries what the chat shared, and the other computer lists it 
     home.desk.shareEvidence(RUN, { file: chart, title: 'Sign-up chart' });
     for (let i = 0; i < 200; i++) home.desk.message(RUN, `Progress note ${i + 1}.`);
     home.desk.peers.copyChat(RUN);
+    // A long chat is read by a worker the first time; the copy is made when it is in.
+    for (let n = 0; n < 500 && !home.store.get('chatcopy', RUN); n++) await new Promise(resolve => setTimeout(resolve, 20));
 
     const copy = home.store.get('chatcopy', RUN);
     assert.ok(!copy.events.some(event => /artifacts\//.test(event.text || '')), 'the sharing messages are past what the copy keeps');
