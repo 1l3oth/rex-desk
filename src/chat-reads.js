@@ -5,6 +5,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { messagesFrom, placeIn, shownReady } from './shown-rows.js';
 
 export const TAIL = 400;
 const HERE = 200, STEP = 500, CHATS = 24, SAVE_MS = 120000, RUN = 0, IDLE = 0, READING = 1, STOP = 1;
@@ -18,23 +19,25 @@ const parsed = text => { try { return JSON.parse(text) || {}; } catch { return n
 export function urlsIn(text) { return [...new Set([...String(text || '').matchAll(URL_PATTERN)].map(match => match[0]).filter(url => !local(url)))]; }
 
 // Rows after `after`, up to and with `top`. The range is cut by the index alone, so one step never reads more than `size` rows.
-function edge(db, runId, after, top, size) { return Number(db.prepare('SELECT sequence FROM events WHERE run_id=? AND sequence>? AND sequence<=? ORDER BY sequence LIMIT 1 OFFSET ?').get(runId, after, top, size - 1)?.sequence || top); }
-function linkRows(db, runId, after, upTo) {
-  const found = [];
-  for (const row of db.prepare(`SELECT sequence, kind, value, created_at FROM events WHERE run_id=? AND sequence>? AND sequence<=? AND visible=1 AND kind IN (${marks}) AND value LIKE '%http%' ORDER BY sequence`).all(runId, after, upTo, ...LINK_KINDS)) {
+// With the list of messages the hidden rows are not counted, so a step holds that many messages.
+function edge(db, runId, after, top, size, ready) { return Number(db.prepare(`SELECT sequence FROM ${ready ? 'event_shown' : 'events'} WHERE run_id=? AND sequence>? AND sequence<=? ORDER BY sequence LIMIT 1 OFFSET ?`).get(runId, after, top, size - 1)?.sequence || top); }
+function linkRows(db, runId, after, upTo, ready) {
+  const found = [], place = placeIn(ready);
+  for (const row of db.prepare(`SELECT e.sequence, e.kind, e.value, e.created_at FROM ${messagesFrom(ready)} AND ${place}>? AND ${place}<=? AND e.kind IN (${marks}) AND e.value LIKE '%http%' ORDER BY ${place}`).all(runId, after, upTo, ...LINK_KINDS)) {
     const event = parsed(row.value); if (!event) continue;
     const you = row.kind === 'human-message' || row.kind === 'app-message';
     urlsIn(event.text || event.message).forEach((url, index) => found.push([url, Number(row.sequence), String(row.created_at || ''), you, index]));
   }
   return found;
 }
-const TAIL_ROWS = 'SELECT sequence, uid, kind, visible, value, created_at FROM events WHERE run_id=? AND sequence>? AND sequence<=? AND visible=1 ORDER BY sequence DESC LIMIT ?';
+const tailRows = ready => `SELECT e.sequence, e.uid, e.kind, e.visible, e.value, e.created_at FROM ${messagesFrom(ready)} AND ${placeIn(ready)}>? AND ${placeIn(ready)}<=? ORDER BY ${placeIn(ready)} DESC LIMIT ?`;
 // Work output deep in a chat is hidden rows; the newest visible ones are looked for backwards, a step at a time.
 function* tailSteps(db, runId, after, top) {
+  if (shownReady(db, runId)) { yield db.prepare(tailRows(true)).all(runId, after, top, TAIL); return; }
   let rows = [], end = top;
   while (rows.length < TAIL && end > after) {
     const start = Number(db.prepare('SELECT sequence FROM events WHERE run_id=? AND sequence>? AND sequence<=? ORDER BY sequence DESC LIMIT 1 OFFSET ?').get(runId, after, end, STEP)?.sequence || after);
-    rows = [...rows, ...db.prepare(TAIL_ROWS).all(runId, start, end, TAIL - rows.length)]; end = start; yield rows;
+    rows = [...rows, ...db.prepare(tailRows(false)).all(runId, start, end, TAIL - rows.length)]; end = start; yield rows;
   }
   return rows;
 }
@@ -73,7 +76,7 @@ export class ChatReads {
     const kept = this.tails.get(runId), after = kept?.through || 0, top = this.top(runId);
     if (top > after) {
       if (this.far(runId, after)) { this.ask('tail', runId, after, top, ready); return null; }
-      this.addTail(runId, top, this.db.prepare(TAIL_ROWS).all(runId, after, top, TAIL));
+      this.addTail(runId, top, this.db.prepare(tailRows(this.store.shown.ready(runId))).all(runId, after, top, TAIL));
     } else if (kept) { this.tails.delete(runId); this.tails.set(runId, kept); }
     return this.tails.get(runId)?.events || [];
   }
@@ -91,7 +94,7 @@ export class ChatReads {
     const top = this.top(runId);
     if (top > kept.through) {
       if (this.far(runId, kept.through)) { this.ask('links', runId, kept.through, top, ready); return null; }
-      this.addLinks(runId, top, linkRows(this.db, runId, kept.through, top));
+      this.addLinks(runId, top, linkRows(this.db, runId, kept.through, top, this.store.shown.ready(runId)));
     }
     if (Date.now() - kept.savedAt > SAVE_MS && kept.through) this.save(runId, kept);
     return kept.places;
@@ -178,7 +181,7 @@ async function read({ file, flags }) {
       db = new DatabaseSync(file, { readOnly: true }); db.exec('PRAGMA busy_timeout=5000');
       if (job.what === 'hidden') rows = findHidden(db, job);
       else if (job.what === 'tail') { for (const found of tailSteps(db, job.runId, job.after, job.top)) { rows = found; if (stopped()) return; await pause(5); } }
-      else for (let after = job.after; after < job.top;) { const upTo = edge(db, job.runId, after, job.top, STEP); for (const row of linkRows(db, job.runId, after, upTo)) rows.push(row); after = upTo; if (stopped()) return; await pause(5); }
+      else for (let after = job.after, ready = shownReady(db, job.runId); after < job.top;) { const upTo = edge(db, job.runId, after, job.top, STEP, ready); for (const row of linkRows(db, job.runId, after, upTo, ready)) rows.push(row); after = upTo; if (stopped()) return; await pause(5); }
     } catch (problem) { error = problem.message; } finally {
       try { db?.close(); } catch { /* it never opened */ }
       Atomics.store(flags, 1, IDLE); Atomics.notify(flags, 1);

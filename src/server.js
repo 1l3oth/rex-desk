@@ -322,7 +322,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.computer = computer;
     desk.feedbackSender = () => feedbackSender({ official: officialBuild(), flags: featureFlags.values(), accountToken: flagToken, ...(accountApi ? { accountBase: accountApi } : {}), ...(accountFetcher ? { fetcher: accountFetcher } : {}) });
     if (catchUp) {
-      store.moveLogElsewhere();
+      store.moveLogElsewhere(); void store.shown.fill({ log: line => console.error(`${new Date().toISOString()} ${line}`) });
       watchStalls({ logFile: path.join(dataRoot, 'server-error.log') });
       // Windows must not move the server's memory to the page file (a black window for minutes on a hard drive).
       keepInMemory();

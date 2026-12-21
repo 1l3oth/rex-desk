@@ -1,4 +1,5 @@
 import { TIDY_INDEXES, logMover } from './db-tidy.js';
+import { ShownRows, messagesFrom, placeIn } from './shown-rows.js';
 import { ChatReads } from './chat-reads.js';
 import { aiProvider } from './codex.js';
 import { connector, defaultBase, currentBase } from './connectors.js';
@@ -128,7 +129,7 @@ export class Store extends EventEmitter {
     this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS event_uid ON events(uid)');
     this.db.exec('CREATE INDEX IF NOT EXISTS event_unsent ON events(run_id, sequence, uid) WHERE visible=1 AND pushed IS NULL');
     if (this.fresh) this.db.exec(TIDY_INDEXES);
-    this.chats = new ChatReads(this);
+    this.shown = new ShownRows(this); this.chats = new ChatReads(this);
     if (!this.get('meta', 'changes-backfilled')) {
       this.transaction(() => {
         for (const kind of SHARED) for (const row of this.db.prepare('SELECT id, value FROM records WHERE kind=?').all(kind)) {
@@ -349,7 +350,8 @@ export class Store extends EventEmitter {
     return JSON.parse(row.value);
   }
   events(runId, { visible = false, after = 0, limit = 500 } = {}) {
-    return this.db.prepare(`SELECT * FROM events WHERE run_id=? AND sequence>? ${visible ? 'AND visible=1' : ''} ORDER BY sequence DESC LIMIT ?`)
+    const ready = visible && this.shown.ready(runId), place = placeIn(ready);
+    return this.db.prepare(visible ? `SELECT e.* FROM ${messagesFrom(ready)} AND ${place}>? ORDER BY ${place} DESC LIMIT ?` : 'SELECT * FROM events WHERE run_id=? AND sequence>? ORDER BY sequence DESC LIMIT ?')
       .all(runId, after, limit).reverse().map(row => ({ sequence: row.sequence, uid: row.uid, kind: row.kind, visible: Boolean(row.visible), ...JSON.parse(row.value), createdAt: row.created_at }));
   }
   lastEvent(runId, kind, accept = () => true) {
@@ -542,5 +544,5 @@ export class Store extends EventEmitter {
     return left.length === right.length && timingSafeEqual(left, right);
   }
   moveLogElsewhere(options) { this.mover ||= logMover(this.db, path.join(this.directory, 'desk.sqlite'), options); }
-  close() { this.closed = true; this.chats?.close(); this.mover?.stop(); this.mover = null; this.db.close(); }
+  close() { this.closed = true; this.chats?.close(); this.shown?.close(); this.mover?.stop(); this.mover = null; this.db.close(); }
 }

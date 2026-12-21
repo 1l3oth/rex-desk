@@ -88,6 +88,7 @@ import { pullLiveCheckout } from './live-checkout.js';
 import { createWorktree, git, slug, freePort, shellCommand, fingerprint, ghCommand } from './processes.js';
 import { ghProblem } from './github.js';
 import { hideTelegramTag, TURN_FAILED } from './telegram.js';
+import { messagesFrom, placeIn } from './shown-rows.js';
 const RUNTIME_DELAY_MS = 60000;
 
 const exec = promisify(execFile);
@@ -1948,7 +1949,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     marks.delete(run.id);
     if (!mark) { marks.set(run.id, { sequence: top, at }); return ''; }
     const self = this.store.nodeId, shown = new Set(mark.shown || []);
-    const rows = this.store.db.prepare("SELECT sequence, kind, value, created_at, uid FROM events WHERE run_id=? AND sequence>? AND visible=1 AND kind IN ('human-message','agent-text') AND uid NOT LIKE ? || '.%' ORDER BY created_at, sequence")
+    const rows = this.store.db.prepare(`SELECT e.sequence, e.kind, e.value, e.created_at, e.uid FROM ${messagesFrom(this.store.shown.ready(run.id))} AND ${placeIn(this.store.shown.ready(run.id))}>? AND e.kind IN ('human-message','agent-text') AND e.uid NOT LIKE ? || '.%' ORDER BY e.created_at, e.sequence`)
       .all(run.id, Number(mark.sequence) || 0, self).filter(row => !shown.has(row.uid));
     const last = rows.findLastIndex(row => row.kind === 'agent-text');
     const firstSeen = {}, stale = Date.now() - 60 * 60 * 1000;
