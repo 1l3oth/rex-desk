@@ -239,7 +239,7 @@ body.live-replying #feed-inner .bubble.typing{display:none}
 .sk-ask .sk-text{margin:0;max-height:min(320px,40dvh);overflow:auto;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
 .sk-text:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .sk-ask .row{flex-wrap:wrap}
-@media (max-width:760px){.sk-facts{grid-template-columns:minmax(0,1fr);gap:2px}.sk-facts dd+dt{margin-top:6px}.sk-ask .row button{min-height:40px}}
+@media (max-width:760px){.sk-facts{grid-template-columns:minmax(0,1fr);gap:2px}.sk-facts dd+dt{margin-top:6px}.sk-ask .row button{min-height:40px}.sk-ask .sk-text{max-height:min(320px,28dvh)}}
 .sugg{display:flex;flex-direction:column;gap:6px}
 .sugg-chip{display:flex;align-items:flex-start;gap:10px;text-align:left;width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 12px;font-size:13.5px}
 .sugg-chip .num{flex:none;width:20px;height:20px;border-radius:6px;background:var(--raised);color:var(--muted);display:grid;place-items:center;font-size:12px;font-weight:600;margin-top:1px}
@@ -1580,6 +1580,7 @@ html[data-theme=dark] :is(#update-card,#copies-card){box-shadow:0 20px 60px rgb(
 @media (prefers-reduced-motion:reduce){:is(#update-card,#copies-card),:is(#update-card,#copies-card) .uc-wait{animation:none}}
 #copies-card .uc-path{margin:2px 16px 4px 14px;font:11.5px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--muted);overflow-wrap:anywhere}
 /* It stays until the person answers, so it sits above the message box and its send button. */
+#copies-card .uc-lead+.uc-notes{border-top:0;padding-top:4px}
 @media (min-width:761px){#copies-card{bottom:108px;max-height:calc(100dvh - 128px)}}
 /* The copied notes card waits while an update card holds the corner. */
 body:has(#update-card) #copies-card{display:none}
