@@ -14,9 +14,11 @@
 const restAfter = () => (globalThis as { rexRestMs?: number }).rexRestMs ?? 4000;
 const root = document.documentElement;
 const MARK = 'data-rest-hold';
-// Five frames a second at half speed: eight a second took twice the load. The shine over a row's text is painted anew each
+// Eight frames a second at half speed (was five): smoother, for a few points more of a core on a slow laptop. Smooth
+// at the screen's own rate cost 85 to 95% of a core there, and one turning ring on an empty page 22%. The shine over a row's text is painted anew each
 // time, so it moves every other frame.
-const STEP_MS = 200, SPEED = 0.5, SHINE = '.sub';
+const SHINE = '.sub';
+const stepMs = () => (globalThis as { rexStepMs?: number }).rexStepMs ?? 125, speed = () => (globalThis as { rexSpeed?: number }).rexSpeed ?? 0.5;
 // Drawn only while an agent works: its row in the list, its clones, the title bar count, the island's step, the chat's live parts.
 const WORKING = [
   '.item.is-working .avwrap', '.item.is-working .sub', '.item.is-working .rex-core *', '.mini.on', '.win-working i', '.island .pbt-step.current .pbt-dot',
@@ -54,7 +56,7 @@ function hold() {
     if (animation.playState === 'running' && target && !target.hasAttribute(MARK)) target.setAttribute(MARK, '');
   }
   stepping = seen() ? all.filter(animation => targetOf(animation)?.matches(`[${MARK}]:is(${WORKING})`)) : [];
-  if (stepping.length && !stepper) stepper = window.setInterval(step, STEP_MS);
+  if (stepping.length && !stepper) stepper = window.setInterval(step, stepMs());
   else if (!stepping.length) stopSteps();
 }
 function step() {
@@ -63,7 +65,7 @@ function step() {
   even = !even;
   for (const animation of stepping) {
     const shine = targetOf(animation)?.matches(SHINE);
-    if (!shine || even) animation.currentTime = Number(animation.currentTime) + STEP_MS * SPEED * (shine ? 2 : 1);
+    if (!shine || even) animation.currentTime = Number(animation.currentTime) + stepMs() * speed() * (shine ? 2 : 1);
   }
   if (!stepping.length) stopSteps();
 }
