@@ -30,7 +30,7 @@ test('a skill draft shows its whole text, where it goes and what it changes befo
     const page = await context.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${app.address}/#/inbox?id=${ask}`); const card = page.locator('[data-feature="skill-draft"]').first(); await card.waitFor({ timeout: 30000 }); return { page, card, errors };
   };
-  const shot = async (page, name) => { if (shots) { await page.waitForTimeout(400); await page.screenshot({ path: path.join(shots, `${name}.png`) }); } };
+  const shot = async (page, name) => { if (shots) { await page.waitForTimeout(400); if (page.viewportSize().width < 500) await page.evaluate(() => { const note = document.createElement('div'); note.textContent = 'Emulated, not a real iPhone'; note.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#111;color:#fff;font:600 12px/22px system-ui;text-align:center'; document.body.append(note); }); await page.screenshot({ path: path.join(shots, `${name}.png`) }); } };
   for (const [lang, keep] of [['ko', '이 스킬 저장'], ['km', 'រក្សាទុកជំនាញនេះ'], ['en', 'Keep this skill']]) for (const [size, viewport] of [['desktop', undefined], ['phone', { width: 390, height: 844 }]]) {
     const { page, card, errors } = await open(lang, viewport); await card.getByRole('button', { name: keep }).waitFor(); await shot(page, `skill-${lang}-${size}`);
     assert.ok(await card.evaluate(node => { const box = node.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; }), `${lang} ${size}: it fits`); assert.deepEqual(errors, []); await page.context().close();

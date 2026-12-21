@@ -21,11 +21,11 @@ test('copied notes: a card appears by itself, "Not now" puts it off, "Remove cop
     const looks = page.waitForResponse(response => response.url().endsWith('/api/memory/vault-copies'));
     await page.goto(`${app.address}/`); await looks; return { page, errors, card: page.locator('#copies-card') };
   };
-  const shot = async (page, name) => { if (shots) { await page.waitForTimeout(400); await page.screenshot({ path: path.join(shots, `${name}.png`) }); } };
+  const shot = async (page, name) => { if (shots) { await page.waitForTimeout(400); if (page.viewportSize().width < 500) await page.evaluate(() => { const note = document.createElement('div'); note.textContent = 'Emulated, not a real iPhone'; note.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#111;color:#fff;font:600 12px/22px system-ui;text-align:center'; document.body.append(note); }); await page.screenshot({ path: path.join(shots, `${name}.png`) }); } };
   const none = await open('en'); await none.page.waitForTimeout(800); assert.equal(await none.card.count(), 0, 'a desk without copies never sees it');
   for (let n = 0; n < 120; n++) linked.save({ layer: 'user', name: `Page ${n}`, body: `Text ${n}`, source: 'vault' }, { by: 'Rex Desk' });
   linked.save({ layer: 'user', name: 'Page 3', body: 'Mine now.' }, { by: 'person' });
-  for (const [lang, title] of [['ko', '노트 폴더에서 복사된 노트'], ['km', 'កំណត់ចំណាំដែលបានចម្លង']]) {
+  for (const [lang, title] of [['en', 'Notes copied from your notes folder'], ['ko', '노트 폴더에서 복사된 노트'], ['km', 'កំណត់ចំណាំដែលបានចម្លង']]) {
     for (const [size, viewport] of [['desktop', undefined], ['phone', { width: 390, height: 844 }]]) {
       const { page, card, errors } = await open(lang, viewport); await card.getByText(title).waitFor(); await shot(page, `${lang}-${size}`);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${lang} ${size}: nothing runs off the screen`); assert.deepEqual(errors, []); await page.context().close();
