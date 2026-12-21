@@ -180,8 +180,10 @@ export class Peers {
   }
   // Removed memory notes arrive by the thousand after a clean-up on another computer: those go in one transaction, and are not sent to the cloud again when they came from it.
   applyAll(changes, { cloud = false } = {}) {
-    const delivered = [], arrived = [], gone = changes.filter(change => change.kind === 'memnote' && change.deleted && this.store.get('memnote', change.id) && !(this.store.get('memnote', change.id).source === 'vault' && this.store.keepsNote?.(this.store.get('memnote', change.id)))).map(change => change.id);
-    if (gone.length > 1) { this.store.deleteMany('memnote', gone, { cloud: !cloud }); const taken = new Set(gone); changes = changes.filter(change => !(change.kind === 'memnote' && taken.has(change.id))); }
+    // A note taken out and put back in one packet: only its last change counts.
+    const last = new Map(changes.map((change, at) => [`${change.kind}|${change.id}`, at])); changes = changes.filter((change, at) => change.kind !== 'memnote' || last.get(`memnote|${change.id}`) === at);
+    const delivered = [], arrived = [], gone = changes.filter(change => { if (change.kind !== 'memnote' || !change.deleted) return false; const note = this.store.get('memnote', change.id); return note && !this.store.keepsNote?.(note); }).map(change => change.id);
+    if (gone.length > 1) { const drop = () => this.store.deleteMany('memnote', gone, { cloud: !cloud }), copies = this.desk.vaultCopies; if (copies) copies.quietly(drop); else drop(); const taken = new Set(gone); changes = changes.filter(change => !(change.kind === 'memnote' && taken.has(change.id))); }
     for (const change of changes) {
       const value = change.kind === 'roommsg' && change.value ? { ...change.value, tasks: this.desk.rooms.tasksIn(change.value.text) } : change.value;
       const result = this.store.applyRemote(change.kind, change.id, value, change.deleted);
@@ -411,7 +413,7 @@ export class Peers {
         const rows = await waitStep(`sync shared: cloud page ${page + 1}`, () => this.store.cloud.pullShared(since));
         if (!Array.isArray(rows)) return false;
         // A page full of removed memory notes goes in small pieces: on a slow disk 400 at once would hold up the app for seconds.
-        const many = (rows || []).filter(row => row.kind === 'memnote' && row.deleted).length > 25;
+        const many = (rows || []).filter(row => row.kind === 'memnote' && row.deleted).length > 25; if (many) await this.desk.vaultCopies?.load();
         for (let from = 0, size = many ? 25 : 400; from < (rows || []).length; from += size) {
           const part = rows.slice(from, from + size); step(`sync shared: applyAll (${part.length} rows, page ${page + 1})`, () => this.applyAll(part, { cloud: true }));
           if (many) await new Promise(resolve => { setTimeout(resolve, 10); });

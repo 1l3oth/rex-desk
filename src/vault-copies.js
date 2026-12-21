@@ -3,7 +3,6 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { logElsewhere } from './db-tidy.js';
-import readline from 'node:readline';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip, createGzip } from 'node:zlib';
@@ -29,10 +28,11 @@ export class VaultCopies {
     });
     // Another computer that still runs an older version copies its vault again: those notes are not taken in once they were removed here.
     this.store.refuseNote = note => ['removing', 'stopped', 'done'].includes(this.saved().state) && untouchedCopy(note);
-    this.store.keepsNote = note => !untouchedCopy(note, this.changed());
+    this.store.keepsNote = note => note?.source === 'vault' && !note.deleted && (!untouchedCopy(note, this.changed()) || this.linkedTo().has(note.id));
   }
-  saved() { return this.store.get('meta', 'vault-copies') || {}; }
-  save(patch) { return this.store.put('meta', 'vault-copies', { ...this.saved(), ...patch, at: new Date().toISOString() }); }
+  // Kept on this computer: the backups it names are files here (see isPrivate in store.js).
+  saved() { return this.store.get('vaultcopies', 'state') || {}; }
+  save(patch) { return this.store.put('vaultcopies', 'state', { ...this.saved(), ...patch, at: new Date().toISOString() }); }
   // Records of one kind in small reads, with room for the app between them.
   async* pages(kind, columns = 'value') {
     const read = new Map(); let after = '', size = 10;
@@ -46,15 +46,18 @@ export class VaultCopies {
   async load() {
     if (this.loaded) return;
     this.loading ??= (async () => {
-      const seen = this.edited = new Set();
+      const seen = this.edited ||= new Set();
       try {
         for await (const rows of this.pages('memversion', "json_extract(value, '$.by') AS by, json_extract(value, '$.noteId') AS note")) { if (this.desk.closed) throw new Error('Rex Desk is closing.'); for (const row of rows) if (!COPIER.has(row.by)) seen.add(row.note); }
         this.loaded = true;
-      } catch (error) { this.edited = null; throw error; } finally { this.loading = null; }
+      } finally { this.loading = null; }
     })();
     await this.loading;
   }
-  changed() { return this.loaded ? this.edited : new Set(this.store.list('memversion').filter(version => !COPIER.has(version.by)).map(version => version.noteId)); }
+  changed() {
+    if (!this.loaded) { this.edited = new Set(this.store.list('memversion').filter(version => !COPIER.has(version.by)).map(version => version.noteId)); this.loaded = true; }
+    return this.edited;
+  }
   // What stays: copies someone changed, and copies a note from outside the vault links to. Links between copies do not count.
   linkedTo() {
     if (this.links) return this.links;
@@ -68,13 +71,13 @@ export class VaultCopies {
     return plan;
   }
   status() {
-    const { state = '', backup = '', removed = 0, restored = 0, total = 0, problem = '', kept = null, others = null, at = '' } = this.saved(), plan = this.job ? null : this.plan();
-    return { state: !this.job && ['backup', 'removing', 'restoring'].includes(state) ? 'stopped' : state, running: Boolean(this.job), backup, removed, restored, total, problem, kept: plan ? { changed: plan.changed.length, linked: plan.linked.length } : kept, left: plan ? plan.remove.length : null, others, at };
+    const { state = '', backups = [], removed = 0, restored = 0, total = 0, problem = '', kept = null, others = null, at = '' } = this.saved(), plan = this.job ? null : this.plan();
+    return { state: !this.job && ['backup', 'removing', 'restoring'].includes(state) ? 'stopped' : state, running: Boolean(this.job), backup: backups.length > 1 ? path.dirname(backups[0]) : backups[0] || '', removed, restored, total, problem, kept: plan ? { changed: plan.changed.length, linked: plan.linked.length } : kept, left: plan ? plan.remove.length : null, others, at };
   }
   start(action) {
     if (action === 'stop') { this.stopping = true; return this.status(); }
     if (this.job) throw new Error('Rex Desk is still working on these notes. Stop it first, or wait until it is done.');
-    if (action === 'restore' && !this.saved().backup) throw new Error('There is no backup to put back.');
+    if (action === 'restore' && !this.saved().backups?.length) throw new Error('There is no backup to put back.');
     if (!['remove', 'restore'].includes(action)) throw new Error('Pick remove, stop or restore.');
     this.stopping = false;
     this.job = logElsewhere(this.store.db, path.join(this.store.directory, 'desk.sqlite'), () => (action === 'remove' ? this.remove() : this.restore())).catch(error => { this.save({ state: 'stopped', problem: error.message }); console.error('vault copies:', error.message); }).finally(() => { this.job = null; this.store.emit('change', { kind: 'meta' }); });
@@ -103,16 +106,24 @@ export class VaultCopies {
     if (read.digest('hex') !== wrote.digest('hex') || KINDS.some(kind => found[kind] !== counts[kind])) throw new Error('The backup did not read back the same. Nothing was taken out.');
     return { file, counts, held, bytes: (await stat(file)).size };
   }
-  async* rows(file) { for await (const line of readline.createInterface({ input: createReadStream(file).pipe(createGunzip()), crlfDelay: Infinity })) if (line) yield { line, row: JSON.parse(line) }; }
+  // Split on newlines only: node's readline also breaks a line at U+2028, which text pasted from the web often holds.
+  async* rows(file) {
+    const zipped = createReadStream(file), text = createGunzip(); zipped.on('error', error => text.destroy(error)); zipped.pipe(text).setEncoding('utf8');
+    let rest = '';
+    try {
+      for await (const chunk of text) { const lines = (rest + chunk).split('\n'); rest = lines.pop(); for (const line of lines) if (line) yield { line, row: JSON.parse(line) }; }
+      if (rest) yield { line: rest, row: JSON.parse(rest) };
+    } finally { zipped.destroy(); text.destroy(); }
+  }
 
   async remove() {
-    const before = this.saved(), again = before.backup && before.state !== 'restored' && before.state !== 'done';
-    this.save({ state: 'backup', problem: '', removed: again ? before.removed || 0 : 0, restored: 0 });
+    const before = this.saved(), kept = before.state === 'restored' ? [] : before.backups || [];
+    let removed = kept.length ? before.removed || 0 : 0;
+    this.save({ state: 'backup', problem: '', removed, restored: 0 });
     await this.load();
-    // A stopped removal keeps its first backup: that one holds every copy.
+    // Every backup since the last put-back is kept: what an earlier run took out is only in the earlier ones.
     const made = await this.backup(), plan = this.plan(), others = new Map(this.store.list('memnote').filter(note => note.source !== 'vault').map(note => [note.id, note.version]));
-    let removed = again ? before.removed || 0 : 0;
-    this.save({ state: 'removing', backup: again ? before.backup : made.file, total: removed + plan.remove.length, kept: { changed: plan.changed.length, linked: plan.linked.length }, others: others.size });
+    this.save({ state: 'removing', backups: [...kept, made.file], total: removed + plan.remove.length, kept: { changed: plan.changed.length, linked: plan.linked.length }, others: others.size });
     for (let at = 0, size = 10, turn = 0; at < plan.remove.length; turn++) {
       if (this.halted()) { this.save({ state: 'stopped', removed }); return; }
       // Asked again for each batch: a note someone changed or linked to since the start stays, and one the backup lacks is never taken out.
@@ -129,12 +140,13 @@ export class VaultCopies {
   quietly(work) { this.own = true; try { return work(); } finally { this.own = false; } }
   // Puts back what is missing. A note that is there now stays as it is, so nothing written since is lost.
   async restore() {
-    const { backup, problem = '' } = this.saved(); let restored = 0, batch = [], size = 10, spent = 0;
+    const { backups = [], problem = '' } = this.saved(); let restored = 0, batch = [], size = 10, spent = 0;
     this.save({ state: 'restoring', restored: 0 });
     const flush = async () => { const began = performance.now(); this.store.putMany(batch); size = nextSize(size, performance.now() - began + spent); spent = 0; restored += batch.filter(item => item.kind === 'memnote').length; batch = []; await pause(this.wait); };
-    for await (const { row } of this.rows(backup)) {
+    // Newest first, so a note in several backups comes back as it was last.
+    for (const file of [...backups].reverse()) for await (const { row } of this.rows(file)) {
       if (this.halted()) { this.save({ state: 'stopped', restored }); return; }
-      const began = performance.now(), there = !KINDS.includes(row.kind) || this.store.get(row.kind, row.id); spent += performance.now() - began;
+      const began = performance.now(), there = !KINDS.includes(row.kind) || batch.some(item => item.id === row.id && item.kind === row.kind) || this.store.get(row.kind, row.id); spent += performance.now() - began;
       if (there) { if (spent > 50) { spent = 0; await pause(this.wait); } continue; }
       batch.push({ kind: row.kind, id: row.id, value: JSON.parse(row.value) }); if (batch.length >= size) await flush();
     }

@@ -209,7 +209,7 @@ export class Store extends EventEmitter {
     if (kind === 'memnote') {
       // Copies of the notes vault that were taken out stay out, and one changed here is not lost to another computer's removal: it is sent again.
       if (!deleted && !local && value && this.refuseNote?.(value)) return { changed: false };
-      if (deleted && local && local.source === 'vault' && this.keepsNote?.(local)) { this.put(kind, key, local); return { changed: false }; }
+      if (deleted && local && this.keepsNote?.(local)) { this.put(kind, key, local); return { changed: false }; }
     }
     this.remote = true;
     try {
@@ -259,7 +259,7 @@ export class Store extends EventEmitter {
   isPrivate(kind, value) {
     if (!value) return false;
     // blocksent keeps the last soul, memory and lessons an agent was sent: they stay on this computer.
-    if (kind === 'mcpauth' || kind === 'copymark' || kind === 'blocksent') return true;
+    if (kind === 'mcpauth' || kind === 'copymark' || kind === 'blocksent' || kind === 'vaultcopies') return true;
     if (BACKUP_PART[kind] && this.backupOff(BACKUP_PART[kind])) return true;
     if (kind === 'run') return this.privateAgent(value.specialistId) || this.privateAgent(value.roomAgent);
     if (kind === 'chatcopy' || kind === 'peercmd' || kind === 'chatfile') return this.privateAgent(value.agentId);
