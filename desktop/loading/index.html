@@ -100,12 +100,15 @@
   }
   // An opaque no-cors reply means it is up; a refused connection rejects.
   const server = 'http://127.0.0.1:' + (window.__REX_PORT || 4317) + '/';
-  async function openRexDesk() { try { await fetch(server + 'api/boot', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(3000) }); location.replace(server); return true; } catch { return false; } }
+  // With a note (busy, down) the program put this page here and it alone opens the desk again: it knows which chat the window
+  // showed, and two of them moving one window could reload a desk the person is already working in.
+  const noted = /[?&](busy|down)\b/.test(location.search);
+  async function openRexDesk() { try { await fetch(server + 'api/boot', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(3000) }); if (!noted) location.replace(server); return true; } catch { return false; } }
   let shown = '';
   async function lastError() {
     try { const message = await window.__TAURI_INTERNALS__.invoke('startup_error'); if (message && message !== shown && !button.disabled) { shown = message; showError(message); } } catch {}
   }
-  setInterval(() => { openRexDesk(); lastError(); }, 2000);
+  setInterval(() => { if (!noted) openRexDesk(); lastError(); }, 2000);
   button.addEventListener('click', async () => {
     button.disabled = true; status.className = ''; status.textContent = 'Restarting Rex Desk…';
     try { await window.__TAURI_INTERNALS__.invoke('restart_server'); status.textContent = 'Rex Desk is back. Opening it…'; openRexDesk(); }

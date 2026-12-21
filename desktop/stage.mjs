@@ -6,6 +6,8 @@ import { execFileSync } from 'node:child_process';
 const desktop = path.dirname(fileURLToPath(import.meta.url)), project = path.resolve(desktop, '..');
 const payload = path.join(desktop, 'src-tauri', 'payload'), app = path.join(payload, 'app'), modules = path.join(app, 'node_modules');
 if (Number(process.versions.node.split('.')[0]) < 24) throw new Error(`Stage with Node.js 24 or newer; this is ${process.version}.`);
+// Two connections write the desk's database (src/db-tidy.js). SQLite before 3.51.3 could damage it when both moved its log at once.
+if (process.versions.sqlite.split('.').map(Number).reduce((sum, part) => sum * 1000 + part, 0) < 3051003) throw new Error(`Stage with a Node.js that has SQLite 3.51.3 or newer; this one has ${process.versions.sqlite}.`);
 if (!existsSync(path.join(project, 'node_modules', 'playwright'))) throw new Error('Run npm ci in the project folder first.');
 // The new look is built here, so an installer always carries public/app from the same source as the server.
 execFileSync(process.execPath, [path.join(project, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--config', 'ui/vite.config.ts', '--logLevel', 'warn'], { cwd: project, stdio: 'inherit' });
