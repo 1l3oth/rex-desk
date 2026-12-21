@@ -132,9 +132,10 @@ test('a stopped server (no connection for 15 seconds) keeps the desk on screen w
   assert.equal(page.location.reloads, 1);
 });
 
-const frozen = () => Object.assign(new Error('signal timed out'), { name: 'TimeoutError' });
-test('a frozen server shows the small note at the first unanswered check, and nothing reloads when it answers again', async () => {
-  let reply = frozen();
+// Chrome's engine says TimeoutError, Safari's (the Mac window, iPhones) AbortError.
+const frozen = (name = 'TimeoutError') => Object.assign(new Error('signal timed out'), { name });
+for (const name of ['TimeoutError', 'AbortError']) test(`a frozen server (${name}) shows the small note at the first unanswered check, and nothing reloads when it answers again`, async () => {
+  let reply = frozen(name);
   const page = watchOpenPage(() => reply);
   for (let i = 0; i < 60; i++) await page.tick();
   assert.equal(page.covers.length, 1, 'one note, however long the freeze');
