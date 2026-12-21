@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { BODY_CAP, noteId, splitSections } from './linked-memory.js';
 import { PERSON_SECTIONS } from './memory.js';
@@ -7,12 +8,11 @@ import { brainOf } from './shadow-clone.js';
 
 // The one-time copy of today's memory into linked notes. Each source is remembered by a fingerprint, so it can run again
 // and copies only what changed. The old files and records are never touched: they stay as the backup.
+// The person's notes vault is never copied: it stays in its folder and agents get only the pointer to it (secondBrainPointer).
+// Copied in, one vault became 34,000 notes and froze the app.
 const SAFETY = /\b(push|pushes|pushed|delet\w*|secret\w*|passwords?|tokens?|api keys?|money|pay\w*|charge\w*|refund\w*|customer data|customers?'? (?:data|databases?)|force)\b/i;
 const ACTION_WORDS = { commit: /\bcommits?\b/i, push: /\bpush(?:es|ed)?\b/i, ui: /\b(ui|screens?|design|layout|css|page|pages)\b/i, release: /\b(release|ship|shipping|version)\b/i };
-const VAULT_SKIP = new Set(['.obsidian', '.git', '.trash', 'node_modules']);
-export const VAULT_LIMIT = 20000;
 const hash = text => createHash('sha256').update(String(text)).digest('hex').slice(0, 24);
-const read = file => { try { return readFileSync(file, 'utf8'); } catch { return ''; } };
 const words = (text, count = 8) => String(text).replace(/\[\[|\]\]/g, '').replace(/[^\p{L}\p{N}' -]+/gu, ' ').trim().split(/\s+/).slice(0, count).join(' ');
 const actionsOf = text => Object.entries(ACTION_WORDS).filter(([, pattern]) => pattern.test(text)).map(([action]) => action);
 const ruleKind = (text, plain) => (SAFETY.test(text) ? 'safety' : plain);
@@ -45,7 +45,7 @@ export class MemoryCopy {
   constructor(desk) { this.desk = desk; this.store = desk.store; this.linked = desk.linked; }
   // Every source today, each with a key, its text (for the fingerprint) and the notes it becomes.
   sources() {
-    const list = [], store = this.store, memory = this.desk.memory;
+    const list = [], store = this.store, memory = this.desk.memory, read = file => this.read(file);
     const agentName = id => (id === 'main' ? 'Rex Agent' : store.get('specialist', id)?.name || id);
     for (const note of store.list('agentnote')) {
       if (!note.text?.trim() || !['soul', 'memory'].includes(note.kind)) continue;
@@ -85,18 +85,11 @@ export class MemoryCopy {
     }
     for (const run of store.list('run')) {
       const file = run.workNotes?.file, agent = run.roomAgent || run.specialistId || (run.main ? 'main' : '');
-      if (!file || !agent || !existsSync(file)) continue;
+      if (!file || !agent) continue;
       const text = read(file).trim(), task = run.workNotes.taskId ? store.get('task', run.workNotes.taskId) : null;
       if (!text) continue;
       const label = task ? `#${task.taskNumber || task.externalId} ${task.titleEn || task.title}` : run.title || run.id;
       list.push({ key: `worknotes:${path.basename(file)}`, text, notes: () => [{ layer: 'agent', scope: brainOf(store, agent), name: `Where I stopped: ${words(label, 10)}`, body: pieces('x', text).notes[0].body, kind: 'stopped' }] });
-    }
-    for (const file of this.vaultFiles()) {
-      list.push({ key: `vault:${file.relative}`, text: null, file: file.full, notes: () => {
-        const body = read(file.full).replace(/^---\n[\s\S]*?\n---\n/, '').trim(); if (!body) return [];
-        const split = pieces(file.name, body), source = 'vault';
-        return split.hub ? [{ layer: 'user', name: file.name, body: split.hub, kind: 'hub', source }, ...split.notes.map(part => ({ layer: 'user', name: part.name, body: part.body, source }))] : [{ layer: 'user', name: file.name, body: split.notes[0].body, source }];
-      } });
     }
     return list;
   }
@@ -117,31 +110,20 @@ export class MemoryCopy {
     const agents = part('Notes from agents').replace(/<!--[^>]*-->/g, '').trim(); if (agents) put(`${slug}: notes from agents`, agents);
     return notes;
   }
-  vaultFolder() { return /Where:\s*`([^`]+)`/.exec(this.desk.memory.secondBrain() || '')?.[1] || ''; }
-  vaultFiles() {
-    const root = this.vaultFolder(); if (!root || !existsSync(root)) return [];
-    const out = [];
-    const walk = folder => {
-      let entries; try { entries = readdirSync(folder, { withFileTypes: true }); } catch { return; }
-      for (const entry of entries) {
-        if (out.length >= VAULT_LIMIT) return;
-        const full = path.join(folder, entry.name);
-        if (entry.isDirectory()) { if (!VAULT_SKIP.has(entry.name) && !entry.name.startsWith('.')) walk(full); continue; }
-        if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) out.push({ full, relative: path.relative(root, full).split(path.sep).join('/'), name: entry.name.slice(0, -3) });
-      }
-    };
-    walk(root); return out;
+  // Reads the files the copy needs without blocking the app; run and check then use these texts.
+  async load() {
+    const { memory } = this.desk, files = [memory.file('user.md'), ...memory.list().flatMap(({ slug }) => [memory.file('projects', `${slug}.md`), memory.file('workflows', `${slug}.md`)]), ...this.store.list('run').map(run => run.workNotes?.file).filter(Boolean)];
+    const texts = new Map(); for (const file of new Set(files)) texts.set(file, await readFile(file, 'utf8').catch(() => ''));
+    this.texts = texts;
   }
-  fingerprint(source) {
-    if (source.text !== null) return hash(source.text);
-    try { const stat = statSync(source.file); return hash(`${stat.size}:${stat.mtimeMs}`); } catch { return ''; }
-  }
+  read(file) { if (this.texts?.has(file)) return this.texts.get(file); try { return readFileSync(file, 'utf8'); } catch { return ''; } }
+  async loaded(work) { await this.load(); try { return work(); } finally { this.texts = null; } }
   // Copies every new or changed source. Returns what it did; nothing that was copied before is copied again.
   run() {
     const made = { copied: 0, same: 0, skipped: [], notes: 0 }, taken = new Map();
     const sources = this.sources();
     for (const source of sources) {
-      const print = this.fingerprint(source), before = this.store.get('memsource', source.key);
+      const print = hash(source.text), before = this.store.get('memsource', source.key);
       if (before && before.hash === print && (before.notes || []).every(id => this.linked.get(id))) { made.same++; for (const id of before.notes || []) taken.set(id, source.key); continue; }
       const ids = [], problems = [];
       for (const note of source.notes()) {
@@ -178,7 +160,7 @@ export class MemoryCopy {
     for (const source of sources) {
       const kept = this.store.get('memsource', source.key);
       if (!kept) { missing.push(source.key); continue; }
-      if (kept.hash !== this.fingerprint(source)) changed.push(source.key);
+      if (kept.hash !== hash(source.text)) changed.push(source.key);
       const gone = (kept.notes || []).filter(id => !this.linked.get(id)); if (gone.length) missing.push(...gone);
       notes += (kept.notes || []).length; if (kept.problems?.length) left.push({ key: source.key, problems: kept.problems });
     }

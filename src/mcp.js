@@ -715,7 +715,7 @@ export function createMcp(desk, scope) {
     { name: z.string().min(1).max(120), body: z.string().min(1).max(12000), layer: memoryLayer.default('agent'), summary: z.string().max(200).optional().describe('One line for the index; the first line of the body when left out.'), kind: z.enum(['note', 'howto', 'hub', 'lesson', 'rule', 'stopped']).default('note'), actions: z.array(z.enum(['commit', 'push', 'ui', 'release'])).max(4).optional().describe('For a rule or lesson: the actions it applies to.'), why: z.string().max(200).optional() },
     input => {
       const { viewer, by } = memoryCaller(), saved = desk.linked.write(viewer, input, { by });
-      const wanted = [...desk.linked.links().wanted.values()].filter(item => item.from.includes(saved.id)).map(item => item.name);
+      const wanted = desk.linked.wantedBy(saved.id);
       return { saved: true, id: saved.id, name: saved.name, layer: saved.layer, status: saved.status, ...(wanted.length ? { notYetWritten: wanted } : {}) };
     });
   tool('desk_meetings', 'List every meeting room (open and ended), with who called it, what it is about and who is in it, so you can rejoin an old one instead of making a new one.', {}, () => desk.rooms.list().map(meetingInfo), true);

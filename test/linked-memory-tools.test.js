@@ -61,25 +61,59 @@ test('the index stays inside its token share: hub children fold first, then the 
   assert.equal(tokensOf('abcd'), 1);
 });
 
-test('the markdown copy: START.md lists every note with a link to a read-only file, and follows changes and deletes', () => {
+test('the markdown copy: one read-only file per note, a START.md with counts and main notes, and it follows changes and deletes', async () => {
   const memory = new LinkedMemory(new Store(temporary('linked-copy'))), dir = temporary('linked-copy-out');
   memory.save({ layer: 'user', name: 'How to explain', body: 'Plain words.' });
   const note = memory.save({ layer: 'agent', scope: 'a-shop', name: 'Cart: plan', body: 'See [[How to explain]].' });
-  assert.deepEqual(memory.exportMarkdown(dir, { label: (layer, scope) => (scope === 'a-shop' ? 'Shop agent' : scope) }), { notes: 2, changed: 2 });
+  assert.deepEqual(await memory.exportMarkdown(dir, { label: (layer, scope) => (scope === 'a-shop' ? 'Shop agent' : scope) }), { notes: 2, changed: 2 });
   const start = readFileSync(path.join(dir, 'START.md'), 'utf8');
   assert.match(start, /^# Memory\n\nStart here\./);
-  assert.match(start, /- \[Cart: plan\]\(notes\/agent-Shop%20agent\/Cart-%20plan\.md\): See/);
+  assert.match(start, /## agent-Shop agent\n1 note in \[notes\/agent-Shop agent\]\(notes\/agent-Shop%20agent\/\)/);
+  assert.doesNotMatch(start, /Cart: plan/, 'a plain note has no line of its own');
   const file = path.join(dir, 'notes', 'agent-Shop agent', 'Cart- plan.md');
   assert.match(readFileSync(file, 'utf8'), /# Cart: plan\n\nSee \[\[How to explain\]\]\./);
   assert.throws(() => writeFileSync(file, 'edited'), /EPERM|EACCES/, 'the copy is read only');
-  assert.deepEqual(memory.exportMarkdown(dir, { label: (layer, scope) => (scope === 'a-shop' ? 'Shop agent' : scope) }), { notes: 2, changed: 0 }, 'nothing changed, nothing rewritten');
+  assert.deepEqual(await memory.exportMarkdown(dir, { label: (layer, scope) => (scope === 'a-shop' ? 'Shop agent' : scope) }), { notes: 2, changed: 0 }, 'nothing changed, nothing rewritten');
   memory.save({ layer: 'agent', scope: 'a-shop', name: 'Cart: plan', body: 'Updated.' });
-  memory.exportMarkdown(dir, { label: (layer, scope) => (scope === 'a-shop' ? 'Shop agent' : scope) });
+  await memory.exportMarkdown(dir, { label: (layer, scope) => (scope === 'a-shop' ? 'Shop agent' : scope) });
   assert.match(readFileSync(file, 'utf8'), /Updated\./);
   memory.remove(note.id, { by: 'a-shop' });
-  memory.exportMarkdown(dir, { label: (layer, scope) => (scope === 'a-shop' ? 'Shop agent' : scope) });
+  await memory.exportMarkdown(dir, { label: (layer, scope) => (scope === 'a-shop' ? 'Shop agent' : scope) });
   assert.equal(existsSync(file), false);
   assert.equal(existsSync(path.join(dir, 'notes', 'agent-Shop agent')), false);
+});
+
+test('a changed note is written again even when its file is newer, a restart rewrites nothing, and only leftovers are removed', async () => {
+  const store = new Store(temporary('linked-copy-again')), memory = new LinkedMemory(store), dir = temporary('linked-copy-again-out'), file = name => path.join(dir, 'notes', 'person', name);
+  const note = memory.save({ layer: 'user', name: 'Tea', body: 'Green.' }); memory.save({ layer: 'user', name: 'Bread', body: 'Rye.' });
+  await memory.exportMarkdown(dir);
+  writeFileSync(path.join(dir, 'notes', 'person', 'Left over.md'), 'old');
+  const again = new LinkedMemory(store);
+  assert.deepEqual(await again.exportMarkdown(dir), { notes: 2, changed: 1 }, 'only the leftover file goes');
+  assert.equal(existsSync(file('Left over.md')), false);
+  // Another computer's change can carry an older time than the file here.
+  const third = new LinkedMemory(store); store.put('memnote', note.id, { ...note, body: 'Black.', version: 'other', updatedAt: '2026-01-01T00:00:00.000Z' });
+  assert.equal((await third.exportMarkdown(dir)).changed, 1); assert.match(readFileSync(file('Tea.md'), 'utf8'), /Black\./);
+  assert.equal((await third.exportMarkdown(dir, { stopped: () => true })).changed, 0);
+});
+
+test('with thousands of notes a chat start, a save and the note files stay quick, and START.md stays small', async () => {
+  const store = new Store(temporary('linked-many')), memory = new LinkedMemory(store), dir = temporary('linked-many-out'), many = 6000;
+  store.transaction(() => { for (let n = 0; n < many; n++) { const hub = n % 11 === 0, name = `Page ${n}`, id = noteId('user', '', name), body = hub ? Array.from({ length: 10 }, (_, k) => `- [[Page ${n + k + 1}]]`).join('\n') : `Text ${n}. See [[Page ${(n * 7) % many}]] and [[Missing ${n}]].`;
+    store.db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?)').run('memnote', id, JSON.stringify({ id, layer: 'user', scope: '', name, summary: `Summary of page ${n}, long enough to fill the start page if every note had a line.`, body, kind: hub ? 'hub' : 'note', status: 'active', source: 'vault', version: `v${n}`, updatedAt: new Date(1766000000000 + n).toISOString() })); } });
+  memory.save({ layer: 'agent', scope: 'a-shop', name: 'Mine', body: 'See [[Page 5]] and [[Nowhere]].' });
+  const took = work => { const from = performance.now(); work(); return performance.now() - from; };
+  // The old index needed over 40 seconds here. The limit is wide, for a busy test computer.
+  assert.ok(took(() => assert.match(memory.index(shop).text, /\[\[Mine\]\]/)) < 2000, 'index');
+  memory.save({ layer: 'agent', scope: 'a-shop', name: 'Mine too', body: 'x' });
+  assert.ok(took(() => memory.index(shop)) < 2000, 'index after a save');
+  assert.deepEqual(memory.wantedBy(noteId('agent', 'a-shop', 'Mine')), ['Nowhere']);
+  // The files stand in for a slow disk: nothing is written, only counted.
+  const wrote = []; memory.putFile = async (file, text) => { wrote.push([file, text]); return true; };
+  assert.equal((await memory.exportMarkdown(dir)).notes, many + 2);
+  const start = wrote.at(-1); assert.match(start[0], /START\.md$/); assert.ok(Buffer.byteLength(start[1]) < 50000, `${start[1].length} bytes`); assert.match(start[1], /6000 notes in \[notes\/person\]/);
+  wrote.length = 0; memory.save({ layer: 'agent', scope: 'a-shop', name: 'Mine', body: 'Changed.' }); await memory.exportMarkdown(dir);
+  assert.deepEqual(wrote.map(([file]) => path.basename(file)), ['Mine.md', 'START.md'], 'one saved note writes one note file');
 });
 
 test('agents use the four memory tools over MCP, each inside its own layers, and the desk writes START.md', async () => {
@@ -116,9 +150,10 @@ test('agents use the four memory tools over MCP, each inside its own layers, and
     assert.match((await call(blogAgent, 'desk_memory_open', { note: own.id })).error, /not in your memory/);
     assert.match(JSON.stringify(await call(worker, 'desk_run', { use: 'desk_memory_index' })), /Only an agent has a memory/);
 
-    app.desk.copyMemory();
+    await app.desk.copyMemory();
     const start = readFileSync(path.join(memoryDir, 'memory', 'START.md'), 'utf8');
-    assert.match(start, /## agent-Shop agent\n- \[Cart plan\]\(notes\/agent-Shop%20agent\/Cart%20plan\.md\)/);
+    assert.match(start, /## agent-Shop agent\n1 note in /);
+    assert.ok(existsSync(path.join(memoryDir, 'memory', 'notes', 'agent-Shop agent', 'Cart plan.md')));
     assert.ok(!(statSync(path.join(memoryDir, 'memory', 'notes', 'project-shop', 'How to run.md')).mode & 0o200), 'read only');
   } finally {
     for (const client of clients) await client.close().catch(() => {});

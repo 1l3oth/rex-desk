@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync, chmodSync, rmdirSync } from 'node:fs';
+import disk from 'node:fs/promises';
 import path from 'node:path';
 import { looksSecret } from './agent-notes.js';
 
@@ -25,7 +25,22 @@ export function splitSections(name, body) {
 }
 
 export class LinkedMemory {
-  constructor(store, { onNote = null } = {}) { this.store = store; this.graph = null; store.on?.('change', event => { if (event?.kind === 'memnote') { this.graph = null; onNote?.(); } }); }
+  constructor(store, { onNote = null } = {}) {
+    this.store = store; this.graph = null; this.names = null; this.worked = new WeakMap(); this.touched = new Set();
+    store.on?.('change', event => { if (event?.kind === 'memnote') { this.graph = null; this.names = null; if (event.id) this.touched.add(event.id); onNote?.(); } });
+  }
+  // What is worked out from a note's text, kept until that note changes: a save must not make the next chat start read every note again.
+  linksOf(note) {
+    let kept = this.worked.get(note); if (!kept) { kept = linkNames(note.body).map(name => ({ name, slug: slugOf(name) })); this.worked.set(note, kept); }
+    return kept;
+  }
+  // Notes by name, built once per change, so finding a linked note never walks all of them.
+  byName() {
+    if (this.names) return this.names;
+    const slugs = new Map();
+    for (const note of this.notes()) { const slug = note.id.slice(note.id.lastIndexOf(':') + 1), same = slugs.get(slug); if (same) same.push(note); else slugs.set(slug, [note]); }
+    this.names = slugs; return slugs;
+  }
   get(id) { const note = this.store.get('memnote', id); return note && !note.deleted ? note : null; }
   notes() { return this.store.list('memnote').filter(note => !note.deleted); }
   check({ layer, scope = '', name, summary = '', body = '', kind = 'note', actions = [] }) {
@@ -68,20 +83,22 @@ export class LinkedMemory {
     if (KEEP_KINDS.has(note.kind) && by !== 'person') throw new Error('Rules, lessons and safety notes are retired only by the person.');
     this.keepVersion(note, by); this.store.put('memnote', id, { ...note, deleted: true, body: '', updatedAt: now(), by: String(by).slice(0, 40) }); this.graph = null; return true;
   }
-  resolve(name, from) {
-    const slug = slugOf(name), candidates = [noteId(from.layer, from.scope, name)];
-    if (from.layer === 'agent' || from.layer === 'manager') candidates.push(...this.notes().filter(note => note.layer === 'project' && slugOf(note.name) === slug).map(note => note.id));
-    candidates.push(noteId('user', '', name));
-    return candidates.find(id => this.get(id)) || this.notes().find(note => slugOf(note.name) === slug)?.id || '';
+  // Which note a [[link]] in `from` means: its own layer first, then the project, the person, then any note of that name.
+  resolve(slug, from) {
+    const same = this.byName().get(slug); if (!same) return '';
+    const scope = from.layer === 'user' ? '' : from.scope, inProject = from.layer === 'agent' || from.layer === 'manager';
+    return (same.find(note => note.layer === from.layer && note.scope === scope) || (inProject && same.find(note => note.layer === 'project')) || same.find(note => note.layer === 'user') || same[0]).id;
   }
+  // The names one note links to that no note has yet.
+  wantedBy(id) { const note = this.get(id); return note ? this.linksOf(note).filter(link => !this.resolve(link.slug, note)).map(link => link.name) : []; }
   links() {
     if (this.graph) return this.graph;
     const out = new Map(), back = new Map(), wanted = new Map();
     for (const note of this.notes()) {
       const targets = [];
-      for (const name of linkNames(note.body)) {
-        const target = this.resolve(name, note);
-        if (!target) { const slug = slugOf(name); if (!wanted.has(slug)) wanted.set(slug, { name, from: [] }); wanted.get(slug).from.push(note.id); continue; }
+      for (const { name, slug } of this.linksOf(note)) {
+        const target = this.resolve(slug, note);
+        if (!target) { if (!wanted.has(slug)) wanted.set(slug, { name, from: [] }); wanted.get(slug).from.push(note.id); continue; }
         if (target === note.id) continue;
         targets.push(target); if (!back.has(target)) back.set(target, []); back.get(target).push(note.id);
       }
@@ -142,40 +159,93 @@ export class LinkedMemory {
   // Notes listed by a hub fold into it first; rules and lessons are never cut silently (counted, found by search).
   index(viewer, { budget = INDEX_TOKENS, label = (layer, scope) => scope } = {}) {
     const notes = this.reachable(viewer).filter(note => note.status !== 'archived'), keep = notes.filter(note => KEEP_KINDS.has(note.kind)), plain = notes.filter(note => !KEEP_KINDS.has(note.kind));
-    const { out } = this.links(), underHub = new Set(plain.filter(note => note.kind === 'hub').flatMap(hub => out.get(hub.id) || []));
     const order = { agent: 0, project: 1, manager: 2, user: 3 }, line = note => `- [[${note.name}]]${note.kind === 'note' ? '' : ` (${note.kind})`}${note.status === 'asked' ? ' (waits for the person\'s OK)' : ''}: ${note.summary}`;
-    const byRecent = (left, right) => (order[left.layer] - order[right.layer]) || String(right.updatedAt).localeCompare(String(left.updatedAt));
-    const render = (list, more) => {
-      const groups = new Map();
-      for (const note of [...list].sort(byRecent)) { const key = `${note.layer}|${note.scope}`; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(note); }
-      const text = [...groups].map(([key, items]) => { const [layer, scope] = key.split('|'); return [`## ${LAYER_TITLE[layer]}${scope && layer !== 'agent' ? `: ${label(layer, scope)}` : ''}`, ...items.map(line)].join('\n'); });
-      if (keep.length) text.push(`${keep.length} rule${keep.length === 1 ? '' : 's'} and lessons: the ones that fit your work come to you before you act; desk_memory_search finds the rest.`);
-      if (more) text.push(`${more} more note${more === 1 ? '' : 's'}: desk_memory_search finds them.`);
-      return text.join('\n\n');
+    const recent = note => String(note.updatedAt), byRecent = (left, right) => (order[left.layer] - order[right.layer]) || (recent(left) < recent(right) ? 1 : recent(left) > recent(right) ? -1 : 0);
+    const room = budget * 4, rules = keep.length ? `${keep.length} rule${keep.length === 1 ? '' : 's'} and lessons: the ones that fit your work come to you before you act; desk_memory_search finds the rest.` : '';
+    const rest = more => (more ? `${more} more note${more === 1 ? '' : 's'}: desk_memory_search finds them.` : '');
+    // One pass over the sorted notes: each line's length is added up and the walk stops at the first that cannot fit, so the time
+    // does not grow with how many are left out. It used to drop one note and write the whole list again, which took minutes with 34,000 notes.
+    const fit = list => {
+      const sorted = [...list].sort(byRecent), groups = new Map(), sizes = [0];
+      let size = 0;
+      for (const note of sorted) {
+        const key = `${note.layer}|${note.scope}`;
+        if (!groups.has(key)) { const title = `## ${LAYER_TITLE[note.layer]}${note.scope && note.layer !== 'agent' ? `: ${label(note.layer, note.scope)}` : ''}`; size += title.length + (groups.size ? 2 : 0); groups.set(key, [title]); }
+        const text = line(note); size += text.length + 1; if (size > room) break;
+        groups.get(key).push(text); sizes.push(size);
+      }
+      let count = sizes.length - 1;
+      const tail = () => [rules, rest(plain.length - count)].filter(Boolean).join('\n\n'), whole = () => { const end = tail(); return sizes[count] + (end ? end.length + (sizes[count] ? 2 : 0) : 0); };
+      while (count && whole() > room) count--;
+      let left = count; const text = [];
+      for (const lines of groups.values()) { if (left <= 0) break; const taken = lines.slice(0, left + 1); left -= taken.length - 1; text.push(taken.join('\n')); }
+      return { text: [...text, tail()].filter(Boolean).join('\n\n'), count, all: count === sorted.length };
     };
-    let list = plain, text = render(list, 0);
-    if (tokensOf(text) > budget) { list = plain.filter(note => !underHub.has(note.id)); text = render(list, plain.length - list.length); }
-    while (tokensOf(text) > budget && list.length) { list = [...list].sort(byRecent); list.pop(); text = render(list, plain.length - list.length); }
-    return { text, notes: list.length, folded: plain.length - list.length, rules: keep.length, tokens: tokensOf(text) };
+    let shown = fit(plain);
+    if (!shown.all) { const underHub = new Set(plain.filter(note => note.kind === 'hub').flatMap(hub => this.linksOf(hub).map(link => this.resolve(link.slug, hub)).filter(id => id !== hub.id))); shown = fit(plain.filter(note => !underHub.has(note.id))); }
+    return { text: shown.text, notes: shown.count, folded: plain.length - shown.count, rules: keep.length, tokens: tokensOf(shown.text) };
   }
-  // A read-only markdown copy for any AI or for Obsidian: START.md lists every note, each a link to its file.
-  exportMarkdown(directory, { label = (layer, scope) => scope } = {}) {
-    const notesDir = path.join(directory, 'notes'), wanted = new Map(), lines = new Map();
-    for (const note of [...this.notes()].sort((left, right) => left.name.localeCompare(right.name))) {
-      const folder = note.layer === 'user' ? 'person' : `${note.layer}-${fileName(label(note.layer, note.scope))}`;
-      let file = path.join(folder, `${fileName(note.name)}.md`); for (let n = 2; wanted.has(file); n++) file = path.join(folder, `${fileName(note.name)} ${n}.md`);
-      wanted.set(file, `---\nlayer: ${note.layer}\nkind: ${note.kind}\nstatus: ${note.status}\nupdated: ${note.updatedAt}\n---\n# ${note.name}\n\n${note.body}\n`);
-      if (!lines.has(folder)) lines.set(folder, []); lines.get(folder).push(`- [${note.name}](notes/${file.split(path.sep).join('/').replace(/ /g, '%20')})${note.kind === 'note' ? '' : ` (${note.kind})`}: ${note.summary}`);
+  // A read-only markdown copy for any AI or for Obsidian: one file per note, and a START.md that stays small.
+  // It writes only what changed and never blocks: the work is cut into short pieces and every file call is asynchronous.
+  // It once read all 34,000 files again after each saved note, on the thread that answers the app, and froze it.
+  async exportMarkdown(directory, { label = (layer, scope) => scope, stopped = () => false } = {}) {
+    const notesDir = path.join(directory, 'notes'), first = this.copied?.directory !== directory, done = first ? new Map() : this.copied.files;
+    const touched = this.touched, wanted = new Map(), folders = new Map(), used = new Set(); this.touched = new Set();
+    const pause = () => new Promise(resolve => setImmediate(resolve)); let step = 0, changed = 0, failed = 0;
+    for (const note of this.notes()) {
+      const folder = note.layer === 'user' ? 'person' : `${note.layer}-${fileName(label(note.layer, note.scope))}`, base = fileName(note.name);
+      let file = path.join(folder, `${base}.md`), n = 1; while (used.has(file.toLowerCase())) file = path.join(folder, `${base} ${++n}.md`);
+      used.add(file.toLowerCase()); wanted.set(file, { note, mark: `${note.id}|${note.version}`, clash: n > 1 });
+      if (!folders.has(folder)) folders.set(folder, { count: 0, main: [] });
+      const group = folders.get(folder); group.count++; if (note.kind === 'hub' || note.kind === 'entry') group.main.push({ note, file });
+      if (++step % 200 === 0) { await pause(); if (stopped()) return { notes: wanted.size, changed, stopped: true }; }
     }
-    const put = (file, text) => { if (existsSync(file)) { if (readFileSync(file, 'utf8') === text) return false; chmodSync(file, 0o644); } mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, text); chmodSync(file, 0o444); return true; };
-    let changed = 0; for (const [file, text] of wanted) if (put(path.join(notesDir, file), text)) changed++;
-    const sweep = folder => { if (!existsSync(folder)) return; for (const entry of readdirSync(folder, { withFileTypes: true })) { const full = path.join(folder, entry.name); if (entry.isDirectory()) { sweep(full); if (!readdirSync(full).length) rmdirSync(full); } else if (!wanted.has(path.relative(notesDir, full))) { chmodSync(full, 0o644); rmSync(full); changed++; } } };
-    sweep(notesDir);
-    const start = ['# Memory', '', 'Start here. This is a read-only copy of the memory Rex Desk keeps; edits here are lost.', 'Agents with Rex Desk tools use desk_memory_index, desk_memory_open, desk_memory_search and desk_memory_write instead.', 'Links in notes look like [[note name]], as in Obsidian.', '',
-      ...[...lines].sort(([left], [right]) => left.localeCompare(right)).flatMap(([folder, items]) => [`## ${folder === 'person' ? 'About the person' : folder}`, ...items, ''])].join('\n');
-    put(path.join(directory, 'START.md'), start);
-    return { notes: wanted.size, changed };
+    const drop = async file => { const full = path.join(notesDir, file); try { await disk.chmod(full, 0o644); await disk.rm(full); changed++; } catch (error) { if (error.code !== 'ENOENT') failed++; } await disk.rmdir(path.dirname(full)).catch(() => {}); done.delete(file); };
+    // The first pass after a start looks at what an earlier version left; later passes know what they wrote.
+    if (first) {
+      for (const folder of await disk.readdir(notesDir, { withFileTypes: true }).catch(() => [])) {
+        const names = folder.isDirectory() ? (await disk.readdir(path.join(notesDir, folder.name)).catch(() => [])).map(name => path.join(folder.name, name)) : [folder.name];
+        for (const file of names) { if (stopped()) return { notes: wanted.size, changed, stopped: true }; if (!wanted.has(file)) await drop(file); }
+      }
+    } else for (const file of [...done.keys()]) if (!wanted.has(file)) await drop(file);
+    for (const [file, { note, mark, clash }] of wanted) {
+      if (++step % 200 === 0) await pause();
+      if (done.get(file) === mark) continue;
+      if (stopped()) return { notes: wanted.size, changed, stopped: true };
+      const full = path.join(notesDir, file), text = `---\nlayer: ${note.layer}\nkind: ${note.kind}\nstatus: ${note.status}\nupdated: ${note.updatedAt}\n---\n# ${note.name}\n\n${note.body}\n`;
+      try {
+        // A file written after the note last changed, with the right length, is current: no need to read it.
+        const there = first && !clash && !touched.has(note.id) ? await disk.stat(full).catch(() => null) : null;
+        if (!(there && there.size === Buffer.byteLength(text) && there.mtimeMs >= Date.parse(note.updatedAt)) && await this.putFile(full, text)) changed++;
+        done.set(file, mark);
+      } catch { failed++; }
+    }
+    this.copied = { directory, files: done };
+    await this.putFile(path.join(directory, 'START.md'), startPage(folders, wanted.size));
+    return { notes: wanted.size, changed, ...(failed ? { failed } : {}) };
   }
+  async putFile(file, text) {
+    const before = await disk.readFile(file, 'utf8').catch(() => null); if (before === text) return false;
+    if (before === null) await disk.mkdir(path.dirname(file), { recursive: true }); else await disk.chmod(file, 0o644);
+    await disk.writeFile(file, text); await disk.chmod(file, 0o444); return true;
+  }
+}
+
+// START.md: how many notes each folder holds and its main notes, never one line per note, so it stays small whatever the memory holds.
+export const START_ROOM = 40000;
+function startPage(folders, total) {
+  const link = file => `notes/${file.split(path.sep).join('/').replace(/ /g, '%20')}`, count = number => `${number} note${number === 1 ? '' : 's'}`;
+  const all = [...folders].sort(([left], [right]) => (left === 'person' ? -1 : right === 'person' ? 1 : left.localeCompare(right))), listed = all.slice(0, 150), share = Math.floor(START_ROOM / Math.max(1, listed.length));
+  const text = ['# Memory', '', 'Start here. This is a read-only copy of the memory Rex Desk keeps; edits here are lost.', 'Agents with Rex Desk tools use desk_memory_index, desk_memory_open, desk_memory_search and desk_memory_write instead.', 'Links in notes look like [[note name]], as in Obsidian. A note\'s file is named after it, inside its folder.', '', `${count(total)} in ${all.length} folder${all.length === 1 ? '' : 's'}.`, ''];
+  for (const [folder, { count: held, main }] of listed) {
+    const lines = [`## ${folder === 'person' ? 'About the person' : folder}`, `${count(held)} in [notes/${folder}](${link(folder)}/)`];
+    let room = share - Buffer.byteLength(lines.join('\n')) - 40, shown = 0;
+    for (const { note, file } of main) { const line = `- [${note.name}](${link(file)}): ${note.summary}`; room -= Buffer.byteLength(line) + 1; if (room < 0) break; lines.push(line); shown++; }
+    if (shown < main.length) lines.push(`- ${main.length - shown} more main notes`);
+    text.push(...lines, '');
+  }
+  if (all.length > listed.length) text.push(`${all.length - listed.length} more folders in [notes](notes/).`, '');
+  return text.join('\n');
 }
 
 // Two computers changed one note: which copy wins, or a line merge. Each save carries the versions it grew from (lineage),
