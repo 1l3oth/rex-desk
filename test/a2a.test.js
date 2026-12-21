@@ -99,7 +99,8 @@ test('a risky A2A message waits in Needs you and the agent never sees it; Approv
     await settle();
     assert.equal(prompts.length, seen, 'the agent got neither held message');
     assert.ok(!prompts.some(prompt => /\.env file|customer list/.test(prompt)));
-    const [secret, list] = store.list('interaction').filter(item => item.a2aTask).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+    // Found by their words: two questions made in the same millisecond have no order by time.
+    const asks = store.list('interaction').filter(item => item.a2aTask), secret = asks.find(item => /\.env file/.test(item.request.input)), list = asks.find(item => /customer list/.test(item.request.input));
     assert.equal(desk.answer(secret.id, { action: 'decline' }).delivered, false);
     await settle();
     assert.equal((await handleA2aRpc(desk, { jsonrpc: '2.0', id: 4, method: 'tasks/get', params: { id: secret.a2aTask } })).result.status.state, 'rejected');

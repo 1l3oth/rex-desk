@@ -51,6 +51,8 @@ test('an agent has one chat on both computers: the whole history arrives, and a 
   await b.desk.peers.pullChats();
   assert.deepEqual(texts(b.store, runId), texts(a.store, runId), 'the home laptop has the whole chat');
   assert.equal(texts(b.store, runId).length, 202);
+  // A long chat is read by a worker the first time; the copy is made when it is in.
+  a.desk.peers.copyChat(runId); await waitFor(() => a.store.get('chatcopy', runId));
 
   a.desk.peers.copyChat(runId); records(b, a);
   const copy = b.desk.peers.chatCopy(runId);

@@ -129,11 +129,11 @@ export class ChatReads {
   }
   settle(job, failed = '') { if (job.hidden) return job.hidden([]); for (const ready of job.ready) { try { ready(failed); } catch { /* the next change asks again */ } } }
   answered({ id, rows, error }) {
-    const job = this.jobs.get(id); this.jobs.delete(id);
-    if (!job || this.store.closed) return;
+    // First what went while the worker read: this answer may still carry it, and only a job on the list is marked for that.
+    if (this.store.closed) return; this.drain();
+    const job = this.jobs.get(id); this.jobs.delete(id); if (!job) return;
     if (error) console.error('chat reader:', error);
     if (job.hidden) return job.hidden(rows || []);
-    this.drain();
     const kept = this[job.what === 'tail' ? 'tails' : 'links'].get(job.runId);
     // Only an answer that starts where the kept part ends is added.
     if (!error && !job.stale && (kept?.through || 0) === job.after) { if (job.what === 'tail') this.addTail(job.runId, job.top, rows); else { this.addLinks(job.runId, job.top, rows); this.save(job.runId, this.links.get(job.runId)); } }
