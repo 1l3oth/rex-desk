@@ -25,7 +25,7 @@ const LOOK_MS = FALLBACK_MS;
 const older = (left, right) => !left ? right || '' : !right ? left : left < right ? left : right;
 const justBelow = version => Math.max(0, (parseInt(String(version).split('.')[0], 36) || 0) - 1).toString(36).padStart(9, '0');
 const statusKey = agents => JSON.stringify(Object.entries(agents || {}).sort(([left], [right]) => left.localeCompare(right)).map(([id, item]) => [id, item?.state || '', item?.label || '', item?.runId || '', item?.taskId || '']));
-const SWEEP_WAIT_MS = 90000, STEP_MS = 30000, ONLINE_MS = 15000, CLOUD_MS = 90000, PAGE = 400, QUEUE_DAYS = 7, COPY_EVENTS = 400, COPY_KEEP = 160, COPY_TEXT = 6000, COPY_TOOL = 1500, REPEAT_MS = 10 * 60000, PICTURE_BYTES = 2 * 1024 * 1024, CARRY_BYTES = 8 * 1024 * 1024;
+const SWEEP_WAIT_MS = 90000, STEP_MS = 30000, ONLINE_MS = 15000, CLOUD_MS = 90000, PAGE = 400, QUEUE_DAYS = 7, COPY_KEEP = 160, COPY_TEXT = 6000, COPY_TOOL = 1500, REPEAT_MS = 10 * 60000, PICTURE_BYTES = 2 * 1024 * 1024, CARRY_BYTES = 8 * 1024 * 1024;
 const isPageArtifact = item => Boolean(item.page) || /\.html?$/i.test(item.file);
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 // What a chat shared (names, not the files) rides with its copy, so the chat info lists on another computer show every shared
@@ -457,13 +457,16 @@ export class Peers {
   copyChat(runId, artifacts = null) {
     const run = this.store.get('run', runId); if (!this.copies(run)) return;
     const top = Number(this.store.db.prepare('SELECT max(sequence) AS top FROM events WHERE run_id=?').get(runId)?.top || 0);
-    const pending = this.store.listBy('interaction', 'runId', runId).filter(item => item.state === 'pending').map(item => item.id).join(',');
-    const listed = artifacts || this.store.listBy('artifact', 'runId', runId);
+    const waiting = this.store.list('interaction').filter(item => item.runId === runId && item.state === 'pending'), pending = waiting.map(item => item.id).join(',');
+    const listed = artifacts || this.store.list('artifact').filter(item => item.runId === runId);
     const key = `s2|${top}|${run.updatedAt || run.createdAt || ''}|${run.state || ''}|${pending}|${listed.length}`, mark = this.store.get('copymark', runId);
     if (artifacts && mark?.key === key) return;
     const trim = (value, max) => typeof value === 'string' && value.length > max ? `${value.slice(0, max)}…` : value;
+    // Only new messages are read here. The first read of a long chat is done by a worker, and the copy is made when it is in.
+    const again = failed => { if (failed) return; try { this.copyChat(runId); } catch { /* the next change copies it */ } };
+    const recent = this.store.chats.tail(runId, again), links = chatLinks(this.store, runId, again); if (!recent || !links) return;
     const events = [];
-    for (const event of this.store.events(runId, { visible: true, limit: COPY_EVENTS })) {
+    for (const event of recent) {
       const last = events.at(-1);
       if (event.kind === 'human-message' && last?.kind === 'human-message' && last.text === trim(event.text, COPY_TEXT)) continue;
       const max = /tool/.test(event.kind) ? COPY_TOOL : COPY_TEXT;
@@ -471,9 +474,9 @@ export class Peers {
     }
     events.splice(0, Math.max(0, events.length - COPY_KEEP));
     const slim = Object.fromEntries(Object.entries(this.desk.withActivity?.(run) || run).filter(([key, value]) => !['queued', 'mirror', 'prompt'].includes(key) && JSON.stringify(value ?? '').length < 4000));
-    const asks = this.store.listBy('interaction', 'runId', runId).filter(item => item.state === 'pending')
+    const asks = waiting
       .map(item => Object.fromEntries(Object.entries(item).filter(([, value]) => JSON.stringify(value ?? '').length < 20000)));
-    const shared = sharedList(listed), links = chatLinks(this.store, runId);
+    const shared = sharedList(listed);
     const body = JSON.stringify({ slim, events, asks, shared, links }), hash = createHash('sha256').update(body).digest('base64url');
     if ((this.copied ||= new Map()).get(runId) !== hash && mark?.hash !== hash) this.store.put('chatcopy', runId, { id: runId, agentId: run.specialistId, run: slim, events, asks, shared, links, at: now() });
     this.copied.set(runId, hash);

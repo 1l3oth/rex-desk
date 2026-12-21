@@ -119,7 +119,7 @@ import { createSurvey } from './survey.js';
 import { bridge } from './local-ai.js';
 import { marketList, setToolOff, setItemTeam, setHookTeam, addTeamHook, removeTeamHook, placeInstalled, HOOK_EVENTS_OK } from './market.js';
 import { devSkipSetup } from './dev-setup.js';
-import { chatLinks, copiedLinks } from './chat-links.js';
+import { allChatLinks, copiedLinks } from './chat-links.js';
 
 const exec = promisify(execFile);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -1307,13 +1307,13 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (copy) {
           // An agent's chat is in full on every computer (rex_chat); the copy's own short list is only for older versions.
           const shared = action === 'messages' && store.syncedChat(runId) ? store.events(runId, { visible: true, limit: historyLimit(url) }) : [];
-          if (request.method === 'GET' && action === 'links') return json(response, 200, copiedLinks(store, copy));
+          if (request.method === 'GET' && action === 'links') return json(response, 200, await copiedLinks(store, copy));
           if (request.method === 'GET') return json(response, 200, action === 'messages' ? (shared.length ? shared : copy.events || []) : { ...copy.run, remote: copy.node, cloudCopy: true });
           if (request.method === 'POST') return json(response, 200, await desk.peers.chatAction(copy, action, await body(request)));
         }
         if (request.method === 'GET') {
           if (action === 'messages') return json(response, 200, store.events(runId, { visible: true, limit: historyLimit(url) }));
-          if (action === 'links') return json(response, 200, chatLinks(store, runId));
+          if (action === 'links') return json(response, 200, await allChatLinks(store, runId));
           return json(response, 200, desk.run(runId));
         }
         if (request.method === 'POST') {
@@ -1716,7 +1716,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     void desk.rooms.awayTick().catch(error => store.event('', 'away-error', { message: error.message }, true));
     void desk.loopTick().catch(error => store.event('', 'loop-error', { message: error.message }, true));
     void desk.resumeTick().catch(error => store.event('', 'resume-error', { message: error.message }, true));
-    try { desk.storage.hiddenTick(); } catch (error) { store.event('', 'hidden-clean-error', { message: error.message }, true); }
+    void desk.storage.hiddenTick().catch(error => { if (!store.closed) store.event('', 'hidden-clean-error', { message: error.message }, true); });
     try { desk.storage.historyTick(); } catch (error) { store.event('', 'history-clean-error', { message: error.message }, true); }
     void desk.schedules.tick().catch(error => store.event('', 'schedule-message-error', { message: error.message }, true));
     if (!process.env.NODE_TEST_CONTEXT && Date.now() - (desk.modelsAt || Date.now()) > 24 * 3600000) { desk.modelsAt = Date.now(); void desk.refreshAllModels().catch(() => {}); }
