@@ -558,6 +558,15 @@ fn server_running() -> bool {
     stream.read_exact(&mut head).is_ok() && &head == b"HTTP/"
 }
 
+// The start page inside the program. Not read from the window: right after it is built its address is still about:blank,
+// and opening that with a note added gave an empty dark window for as long as the server was frozen.
+fn start_page(note: &str) -> tauri::Url {
+    let base = if cfg!(windows) { "http://tauri.localhost/index.html" } else { "tauri://localhost/index.html" };
+    let mut page: tauri::Url = base.parse().expect("valid address");
+    page.set_query(Some(note));
+    page
+}
+
 fn server_process_alive(runtime: &Runtime) -> bool {
     let Ok(text) = fs::read_to_string(runtime.data.join("runtime.lock")) else { return false };
     let Ok(pid) = text.trim().parse::<u32>() else { return false };
@@ -887,6 +896,7 @@ fn main() {
                 .additional_browser_args(BROWSER_ARGS)
                 .on_new_window(move |url, features| open_link(&handle, "main", url, features))
                 .initialization_script(SHELL_SCRIPT)
+                .initialization_script(format!("window.__REX_PORT = {};", port()))
         .initialization_script(heal::PAINT_WATCH)
         .on_page_load(|window, load| if load.event() == tauri::webview::PageLoadEvent::Finished { tell_sight(&window, true) })
                 .background_color(tauri::window::Color(10, 14, 25, 255))
@@ -955,7 +965,6 @@ fn main() {
                     _ => {}
                 }
             });
-            let home = window.url().ok();
             if let (Some(target), Ok(mut pending)) = (link::from_args(&std::env::args().collect::<Vec<_>>()), PENDING_LINK.lock()) {
                 *pending = Some(target);
             }
@@ -981,12 +990,15 @@ fn main() {
                 }
                 let _ = window.navigate(home_url(&runtime));
                 let mut down = 0u32;
+                // Its process ended, so the page needs a fresh load once it is back; a server that was only frozen needs none.
+                let mut gone = false;
                 let mut away = false;
                 loop {
                     thread::sleep(Duration::from_secs(2));
                     if server_running() {
                         down = 0;
-                        if away {
+                        if gone {
+                            gone = false;
                             away = false;
                             let _ = window.navigate(home_url(&runtime));
                         }
@@ -997,19 +1009,16 @@ fn main() {
                         continue;
                     }
                     let alive = server_process_alive(&runtime);
-                    if !away {
-                        away = true;
-                        if let Some(mut page) = home.clone() {
-                            page.set_query(Some(if alive { "busy=1" } else { "down=1" }));
-                            let _ = window.navigate(page);
-                        }
-                    }
+                    // The window keeps what it shows: the page itself says it is reconnecting (public/boot-watch.js).
                     if alive && down < 150 {
                         continue;
                     }
+                    gone = true;
                     if (!alive && (down == 4 || down % 30 == 0)) || (alive && down % 150 == 0) {
-                        if let Err(error) = restart(&runtime) {
-                            let _ = window.eval(&format!("showError({error:?})"));
+                        // It cannot start again by itself: the start page says why (startup_error) and has the Restart button.
+                        if restart(&runtime).is_err() && !away {
+                            away = true;
+                            let _ = window.navigate(start_page("down=1"));
                         }
                     }
                 }

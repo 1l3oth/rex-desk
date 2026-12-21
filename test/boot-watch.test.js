@@ -84,11 +84,11 @@ test('a script that fails after the countdown started pauses it, and nothing rel
 function watchOpenPage(answer, navigator = { language: 'en' }, clock = { now: 0 }) {
   const intervals = [], covers = [], asked = [], location = { origin: 'http://rex.test', href: 'http://rex.test/', reloads: 0, reload() { this.reloads++; } };
   const noop = () => {};
-  const element = () => { const el = { dataset: {}, style: {}, html: '', button: { onclick: null } }; Object.defineProperty(el, 'innerHTML', { set(html) { el.html = html; }, get() { return el.html; } }); el.querySelector = () => el.button; return el; };
+  const element = () => { const el = { dataset: {}, style: {}, html: '', button: { onclick: null } }; Object.defineProperty(el, 'innerHTML', { set(html) { el.html = html; }, get() { return el.html; } }); el.querySelector = () => el.button; el.setAttribute = noop; el.remove = () => { el.gone = true; }; return el; };
   const sandbox = {
     localStorage: { getItem: () => null }, navigator, location,
     sessionStorage: { getItem: () => null, setItem: noop, removeItem: noop },
-    fetch: async (url, options) => { asked.push(options); const reply = answer(); if (reply instanceof Error) throw reply; return reply; },
+    fetch: async (url, options) => { asked.push(options); const reply = await answer(); if (reply instanceof Error) throw reply; return reply; },
     document: { querySelector: () => null, createElement: () => element(), head: { append: noop }, body: { append: el => covers.push(el) } },
     addEventListener: noop, setTimeout: () => 0, setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; }, clearInterval: noop, URL,
     Date: { now: () => clock.now },
@@ -119,16 +119,62 @@ test('a 401 from the relay also reads as signed out', async () => {
   assert.match(page.covers[0].innerHTML, /You are signed out/);
 });
 
-test('a server that does not answer for 15 seconds shows "server stopped", and reloads when it is back', async () => {
+test('a stopped server (no connection for 15 seconds) keeps the desk on screen with a small note, and reloads when it is back', async () => {
   let reply = new TypeError('Failed to fetch');
   const page = watchOpenPage(() => reply);
   for (let i = 0; i < 4; i++) await page.tick();
   assert.equal(page.covers.length, 0, '12 seconds without an answer is not a stopped server yet');
   await page.tick();
-  assert.match(page.covers[0].innerHTML, /server stopped/);
+  assert.match(page.covers[0].className, /reconnecting/, 'a small note, never a cover over the desk');
+  assert.match(page.covers[0].innerHTML, /Reconnecting/);
   reply = { ok: true, status: 200, type: 'basic' };
   await page.tick();
   assert.equal(page.location.reloads, 1);
+});
+
+const frozen = () => Object.assign(new Error('signal timed out'), { name: 'TimeoutError' });
+test('a frozen server shows the small note at the first unanswered check, and nothing reloads when it answers again', async () => {
+  let reply = frozen();
+  const page = watchOpenPage(() => reply);
+  for (let i = 0; i < 60; i++) await page.tick();
+  assert.equal(page.covers.length, 1, 'one note, however long the freeze');
+  assert.match(page.covers[0].innerHTML, /Reconnecting/);
+  reply = { ok: true, status: 200, type: 'basic' };
+  await page.tick();
+  assert.equal(page.covers[0].gone, true, 'the note goes away');
+  assert.equal(page.location.reloads, 0, 'unsent text and the place on the page stay');
+});
+
+test('each check has a time limit, and a slow check is never asked twice at once', async () => {
+  let answer; const limit = { limit: true };
+  const page = watchOpenPage(() => new Promise(resolve => { answer = resolve; }));
+  page.sandbox.AbortSignal = { timeout: ms => { limit.ms = ms; return limit; } };
+  const first = page.tick(); await page.tick(); await page.tick();
+  assert.equal(page.asked.length, 1);
+  assert.equal(page.asked[0].signal, limit); assert.equal(limit.ms, 5000);
+  answer({ ok: true, status: 200, type: 'basic' }); await first;
+  void page.tick(); assert.equal(page.asked.length, 2);
+});
+
+test('a freeze that ends in a real stop reloads once the server is back', async () => {
+  let reply = frozen();
+  const page = watchOpenPage(() => reply);
+  await page.tick();
+  reply = new TypeError('Failed to fetch');
+  for (let i = 0; i < 5; i++) await page.tick();
+  reply = frozen(); await page.tick();
+  assert.equal(page.covers.length, 1);
+  reply = { ok: true, status: 200, type: 'basic' }; await page.tick();
+  assert.equal(page.location.reloads, 1);
+});
+
+test('the network is back but the desk does not answer: the note replaces "No connection"', async () => {
+  const navigator = { language: 'en', onLine: false };
+  let reply = new TypeError('Failed to fetch');
+  const page = watchOpenPage(() => reply, navigator);
+  await page.tick(); assert.match(page.covers[0].innerHTML, /No connection/);
+  navigator.onLine = true; reply = frozen(); await page.tick();
+  assert.equal(page.covers[0].gone, true); assert.match(page.covers[1].innerHTML, /Reconnecting/);
 });
 
 test('a relay drop of a few seconds (503 desk offline, then a failed fetch) never shows "server stopped"', async () => {
