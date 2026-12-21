@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { SHARED, BACKUP_PARTS, MEMORY_KINDS, shared as isShared } from './store.js';
+import { TAKEN_OUT, leftOut } from './vault-copies.js';
 import { FileBackup } from './file-backup.js';
 import { AccountLink, accountMe } from './rexdesk-account.js';
 export const FULL = /size limit|SQLITE_FULL|database or disk is full|storage (quota|limit)|exceeded.*(storage|size)/i;
@@ -323,20 +324,23 @@ export class TursoSync {
     await this.flush();
     if (this.state !== 'connected' || this.status().pending) return { pulled: false, reason: this.error || 'Local changes are still uploading.' };
     const remote = await this.cloudRecords();
-    if (!remote.length) return { pulled: false, reason: 'The cloud copy is empty.' };
+    if (!remote.length) { this.caughtUp = true; return { pulled: false, reason: 'The cloud copy is empty.' }; }
     const db = this.store.db, key = (kind, id) => `${kind}\u0000${id}`, own = row => row.kind === 'peers' && row.id === 'main';
     const arrived = [];
     if (this.status().pending) return { pulled: false, reason: 'Local changes arrived while pulling; they upload first.' };
     const local = new Map(db.prepare('SELECT kind,id,value FROM records').all().map(row => [key(row.kind, row.id), row]));
     const remoteKeys = new Set(remote.map(row => key(row.kind, row.id)));
     // The same two rules as in applyRemote: vault copies taken out here stay out, and one that must stay here is not dropped.
-    const refused = row => row.kind === 'memnote' && !local.has(key(row.kind, row.id)) && Boolean(this.store.refuseNote?.(JSON.parse(row.value)));
-    const changed = remote.filter(row => !own(row) && local.get(key(row.kind, row.id))?.value !== row.value && !refused(row));
+    const marks = [remote.find(row => row.kind === TAKEN_OUT.kind && row.id === TAKEN_OUT.id), local.get(key(TAKEN_OUT.kind, TAKEN_OUT.id))].filter(Boolean).map(row => JSON.parse(row.value)).sort((left, right) => (String(left._v) < String(right._v) ? 1 : -1));
+    const isNew = row => row.kind === 'memnote' && !local.has(key(row.kind, row.id)), changed = remote.filter(row => !own(row) && local.get(key(row.kind, row.id))?.value !== row.value);
     this.store.transaction(() => {
       const put = db.prepare('INSERT INTO records(kind,id,value) VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value');
-      for (const row of changed) put.run(row.kind, row.id, row.value);
-      // Asked after the new rows are in: a note that just arrived can link to a copy, which then stays.
+      // Asked after the other new rows are in: a note that just arrived can link to a copy, which then stays, and an earlier version can say that a person changed it.
+      const asked = [], copies = new Map(); for (const row of changed) { const note = isNew(row) && JSON.parse(row.value); if (note?.source === 'vault') { asked.push(row); copies.set(row, note); } else put.run(row.kind, row.id, row.value); }
       this.store.privateAgents = null; this.store.rewritten();
+      const taken = asked.filter(row => !this.store.refuseNote?.(copies.get(row), marks[0]));
+      for (const row of taken) put.run(row.kind, row.id, row.value);
+      if (taken.length) this.store.rewritten();
       const stays = new Set([...local.values()].filter(row => row.kind === 'memnote' && !remoteKeys.has(key(row.kind, row.id)) && this.store.keepsNote?.(JSON.parse(row.value))).map(row => row.id));
       const gone = [...local.values()].filter(row => !own(row) && !remoteKeys.has(key(row.kind, row.id)) && !(row.kind === 'memnote' && stays.has(row.id)) && !this.store.isPrivate(row.kind, JSON.parse(row.value)));
       const drop = db.prepare('DELETE FROM records WHERE kind=? AND id=?');
@@ -348,11 +352,14 @@ export class TursoSync {
     this.store.token = this.store.decrypt(this.store.get('secret', 'mcp-token'));
     const alive = pid => { if (!pid) return false; try { process.kill(Number(pid), 0); return true; } catch { return false; } };
     for (const run of this.store.list('run')) if (['running', 'queued', 'waiting', 'starting', 'verifying'].includes(run.state) && !live.has(run.id) && !alive(run.host?.pid)) this.store.put('run', run.id, { ...run, state: 'interrupted', error: 'Opened on another computer. Resume this run explicitly.' });
-    this.notify(); return { pulled: true, records: records.rows.length, events: events.rows.length };
+    this.caughtUp = true; this.notify(); return { pulled: true, records: records.rows.length, events: events.rows.length };
   }
   async restoreIfAvailable() {
     const records = { rows: await this.cloudRecords() };
     if (!records.rows.length) return;
+    // A new computer does not take in vault copies that an older version sent again after they were taken out.
+    const mark = JSON.parse(records.rows.find(row => row.kind === TAKEN_OUT.kind && row.id === TAKEN_OUT.id)?.value || 'null');
+    const out = leftOut(records.rows, mark); if (out.size) records.rows = records.rows.filter(row => row.kind !== 'memnote' || !out.has(row.id));
     this.restoring = true;
     const token = records.rows.find(row => row.kind === 'secret' && row.id === 'mcp-token');
     if (token) this.store.decrypt(JSON.parse(token.value));
