@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createWorktree } from '../src/processes.js';
@@ -64,6 +64,52 @@ test('a merged worktree stays while it holds ignored files or a live chat works 
   assert.match(why['201'], /ignored/); assert.match(why['202'], /still working/);
   assert.ok(existsSync(path.join(made['201'], '.env')), 'the ignored file is still there');
   await desk.shutdown(); store.close();
+});
+
+test('the cleanup runs once a day, only while no agent works, looks at files of merged work only, and remembers what it saw', async () => {
+  const { Store } = await import('../src/store.js');
+  const { Desk } = await import('../src/coordinator.js');
+  const { LOOK_AGAIN_MS } = await import('../src/worktree-cleanup.js');
+  const root = temporary('tidy-quiet'), project = path.join(root, 'app');
+  git(root, 'init', '-q', '-b', 'master', project);
+  git(project, 'config', 'user.email', 't@t'); git(project, 'config', 'user.name', 't');
+  writeFileSync(path.join(project, '.gitignore'), 'node_modules/\n'); git(project, 'add', '.'); git(project, 'commit', '-qm', 'first');
+  const trees = path.join(workFolder(project), 'worktrees'), made = {};
+  for (const name of ['701', '702', '703', '704']) {
+    made[name] = (await createWorktree({ path: project, baseBranch: 'master' }, trees, `fix/${name}`, { name })).directory;
+    writeFileSync(path.join(made[name], `${name}.txt`), 'x'); git(made[name], 'add', '.'); git(made[name], 'commit', '-qm', 'work');
+    if (name !== '704') git(project, 'merge', '-q', '--no-edit', `fix/${name}`);
+  }
+  git(project, 'commit', '-q', '--allow-empty', '-m', 'later'); git(project, 'update-ref', 'refs/remotes/origin/master', 'master');
+  mkdirSync(path.join(made['701'], 'node_modules', 'pkg'), { recursive: true }); writeFileSync(path.join(made['701'], 'node_modules', 'pkg', 'index.js'), '');
+  writeFileSync(path.join(made['702'], 'notes.txt'), 'not saved');
+  writeFileSync(path.join(made['704'], 'notes.txt'), 'not saved');
+  const store = new Store(temporary('tidy-quiet-store'));
+  store.saveConfig({ ...store.publicConfig(), repositories: [{ name: 'app', path: project, baseBranch: 'master' }] });
+  const desk = new Desk(store, { root: temporary('tidy-quiet-root'), runnerFactory: () => ({}), memoryDirectory: temporary('tidy-quiet-memory') });
+  const names = items => items.map(item => path.basename(item.path)).sort(), saved = () => store.get('meta', 'worktree-tidy');
+  desk.live.set('r1', {});
+  assert.equal(await desk.tidyWhenQuiet(), null, 'an agent works: nothing is looked at'); assert.ok(!saved());
+  desk.live.delete('r1');
+  const [first] = await desk.tidyWhenQuiet();
+  assert.deepEqual(names(first.removed), ['703']); assert.ok(!existsSync(made['703']));
+  const why = Object.fromEntries(first.kept.map(item => [path.basename(item.path), item.reason]));
+  assert.match(why['701'], /ignored/); assert.match(why['702'], /uncommitted/);
+  assert.match(why['704'], /not merged/, 'open work is told from Git alone, its files are not looked at');
+  assert.deepEqual(names(Object.keys(saved().seen).map(folder => ({ path: folder }))), ['701', '702']);
+  assert.equal(await desk.tidyWhenQuiet(), null, 'not again the same day');
+  // The person cleans 702: a remembered answer holds for a week, then it is looked at again.
+  rmSync(path.join(made['702'], 'notes.txt'));
+  assert.equal((await desk.tidyWhenQuiet({ everyMs: 0 }))[0].removed.length, 0);
+  store.put('meta', 'worktree-tidy', { ...saved(), seen: Object.fromEntries(Object.entries(saved().seen).map(([folder, item]) => [folder, { ...item, at: item.at - LOOK_AGAIN_MS }])) });
+  assert.deepEqual(names((await desk.tidyWhenQuiet({ everyMs: 0 }))[0].removed), ['702']);
+  assert.ok(existsSync(path.join(made['701'], 'node_modules', 'pkg', 'index.js')) && existsSync(path.join(made['704'], 'notes.txt')));
+  // An agent starts halfway: it stops, and the day is not counted as done.
+  const before = saved().at, usual = desk.tidyWorktrees.bind(desk);
+  desk.tidyWorktrees = options => { desk.live.set('r2', {}); return usual(options); };
+  const [stopped] = await desk.tidyWhenQuiet({ everyMs: 0 });
+  assert.equal(stopped.stopped, true); assert.equal(stopped.removed.length + stopped.kept.length, 0); assert.equal(saved().at, before);
+  desk.live.clear(); await desk.shutdown(); store.close();
 });
 
 test('a chat that resumes in a worktree during the Git checks keeps it', async () => {

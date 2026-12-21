@@ -157,7 +157,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/flow-runtime.js`: Flow and Morningmate presets
 - `src/sites.js`: test server or production
 - `src/worktrees.js`: worktree history
-- `src/worktree-cleanup.js`: removes merged, clean worktrees
+- `src/worktree-cleanup.js`: removes merged, clean worktrees, once a day while no agent works; looks at the files of a merged one only, and remembers what it found
 - `src/work-folder.js`: where worktrees and temp files go
 - `src/link-guard.js`: removes links before a folder is deleted or installed
 - `src/live-checkout.js`: pulls the checkout the desk runs from

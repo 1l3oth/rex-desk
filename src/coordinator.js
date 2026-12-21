@@ -267,7 +267,7 @@ export class Desk {
     this.localAi = new LocalAi(store);
     if (!runnerFactory) {
       const look = () => { if (!this.closed) void this.localAi.status().catch(() => {}); };
-      this.localTimers = [setTimeout(look, 5000), setInterval(look, 120000)]; if (!process.env.NODE_TEST_CONTEXT) { const tidy = () => { if (!this.closed) { this.dropOldRuntime(); void this.tidyWorktrees().catch(() => {}); } }; this.localTimers.push(setInterval(() => void this.compactSweep().catch(() => {}), 60000), setTimeout(tidy, 60000), setInterval(tidy, 30 * 60000), setInterval(() => void this.team.check().catch(() => {}), 5 * 60000)); }; for (const timer of this.localTimers) timer.unref?.();
+      this.localTimers = [setTimeout(look, 5000), setInterval(look, 120000)]; if (!process.env.NODE_TEST_CONTEXT) { const tidy = () => { if (!this.closed) this.dropOldRuntime(); }; this.localTimers.push(setInterval(() => void this.compactSweep().catch(() => {}), 60000), setTimeout(tidy, 60000), setInterval(tidy, 30 * 60000), setInterval(() => void this.tidyWhenQuiet().catch(() => {}), 10 * 60000), setInterval(() => void this.team.check().catch(() => {}), 5 * 60000)); }; for (const timer of this.localTimers) timer.unref?.();
     }
     // Until the copy is ready agents run from the app folder; it waits so the window opens on a quiet disk.
     if (!runnerFactory && ownRuntime) setTimeout(() => { if (!this.closed) void prepareRuntime(this.runtimeDirectory(), { onLowSpace: body => this.notifier.notify({ kind: 'failed', title: "Not enough space for the agents' copy of Rex Desk", body, target: { type: 'notices', id: '' } }) }).then(runtime => { if (this.closed) return; this.runtime = runtime; this.dropOldRuntime(); }, () => {}); }, RUNTIME_DELAY_MS).unref();
@@ -2807,7 +2807,20 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       await waitUnlocked([folder]);
     }
   }
-  async tidyWorktrees() {
+  // Once a day, and only while no agent works; an agent that starts stops it, and the next quiet moment goes on.
+  async tidyWhenQuiet({ everyMs = 24 * 3600000 } = {}) {
+    const last = this.store.get('meta', 'worktree-tidy') || {};
+    if (this.closed || this.tidying || this.live.size || Date.now() - (Date.parse(last.at || '') || 0) < everyMs) return null;
+    this.tidying = true;
+    try {
+      const seen = { ...last.seen }, results = await this.tidyWorktrees({ seen, stop: () => this.closed || this.live.size > 0 });
+      if (this.closed) return results;
+      for (const folder of Object.keys(seen)) if (!existsSync(folder)) delete seen[folder];
+      this.store.put('meta', 'worktree-tidy', { at: results.some(result => result.stopped) ? last.at || '' : now(), seen });
+      return results;
+    } finally { this.tidying = false; }
+  }
+  async tidyWorktrees({ seen = {}, stop = () => false } = {}) {
     const claimed = () => [...(this.startFolders || new Map())].filter(([runId]) => this.live.has(runId)).map(([, folder]) => path.resolve(folder).toLowerCase());
     const used = item => usedBy([...busyFolders(this.store.list('run'), { live: run => this.live.has(run.id) }), ...claimed()], item);
     const results = [];
@@ -2816,7 +2829,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
       const root = this.worktreeRootFor(repository);
       try {
         const items = (await worktreeList(repository.path)).filter(item => inside(root, item.path));
-        results.push({ repository: repository.name, ...await removeMerged(repository.path, items, { base: `origin/${repository.targetBranch || repository.baseBranch || 'master'}`, keep: used }) });
+        results.push({ repository: repository.name, ...await removeMerged(repository.path, items, { base: `origin/${repository.targetBranch || repository.baseBranch || 'master'}`, keep: used, seen, stop }) });
       } catch {}
     }
     if (results.some(result => result.removed.length)) void this.worktrees.scan({ force: true }).catch(() => {});
