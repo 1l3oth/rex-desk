@@ -37,6 +37,7 @@ function who(ctx, item) {
 
 const asks = ctx => ctx.pending().slice().sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt)));
 const kindOf = item => {
+  if (item.request?.skill) return 'skill';
   if (item.kind === 'review') return 'review';
   const properties = Object.keys(item.request?.requestedSchema?.properties || {});
   return item.kind === 'approval' && !properties.length && !item.request?.questions?.length ? 'approval' : 'other';
@@ -71,6 +72,8 @@ function actions(ctx, item) {
   const kind = kindOf(item), openButton = <button type="button" className="isl-btn" data-island-open={item.id}>{t`Open`}</button>;
   if (state.change === item.id) return <IslandReply item={item} />;
   const reply = label => <button type="button" className="isl-btn" data-island-change-open>{label}</button>;
+  // A skill is read in full before it is kept, so the island only opens it.
+  if (kind === 'skill') return <div className="isl-act">{openButton}</div>;
   if (kind === 'approval') return <form className="isl-act" data-interaction={item.id} data-island-form noValidate><button className="isl-btn" name="decision" value="decline" formNoValidate>{t`Deny`}</button>{reply(t('Reply'))}{openButton}<button className="isl-btn primary" name="decision" value="accept">{t`Approve`}</button></form>;
   if (kind === 'review') return <form className="isl-act" data-interaction={item.id} data-island-form noValidate>{reply(t`Change`)}{openButton}<button className="isl-btn primary" name="decision" value="accept">{t`Approve`}</button></form>;
   return <div className="isl-act">{reply(t('Reply'))}{openButton}</div>;

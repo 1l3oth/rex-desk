@@ -231,6 +231,15 @@ body.live-replying #feed-inner .bubble.typing{display:none}
 .qcard .qinput,.qcard select{padding:7px 11px;border-radius:10px;font-size:13.5px}
 .send-btn.wide{height:32px;padding:0 16px;font-size:13px}.qcard .row{gap:6px}.qhint{font-size:11px}
 
+/* A skill an agent drafted: what changes, where it goes, then the file word for word. */
+.sk-name{margin:0;font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.sk-from{margin:0;font-size:12.5px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.sk-facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0;font-size:13px;line-height:1.5}
+.sk-facts dt{color:var(--muted)}.sk-facts dd{margin:0;overflow-wrap:anywhere}.sk-facts code{font-size:12px}
+.sk-ask .sk-text{margin:0;max-height:min(320px,40dvh);overflow:auto;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.sk-text:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.sk-ask .row{flex-wrap:wrap}
+@media (max-width:760px){.sk-facts{grid-template-columns:minmax(0,1fr);gap:2px}.sk-facts dd+dt{margin-top:6px}.sk-ask .row button{min-height:40px}}
 .sugg{display:flex;flex-direction:column;gap:6px}
 .sugg-chip{display:flex;align-items:flex-start;gap:10px;text-align:left;width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 12px;font-size:13.5px}
 .sugg-chip .num{flex:none;width:20px;height:20px;border-radius:6px;background:var(--raised);color:var(--muted);display:grid;place-items:center;font-size:12px;font-weight:600;margin-top:1px}

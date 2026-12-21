@@ -13,6 +13,11 @@ export const TRIAL_TASKS = 3;
 export const SKILL_AFTER = 3;
 export const SKILL_PASS = 75;
 const KEEP = 60;
+// The ticket a task is about. Reviews and rechecks of one ticket each get a card of their own, but they are one piece of work.
+export function ticketOf(task) {
+  const named = text => { const found = /\bL\d+\b/i.exec(text || '') || /#(\d{1,7})\b/.exec(text || ''); return found ? (found[1] || found[0]).toUpperCase() : ''; };
+  return String(task.tracker || task.parentTaskId || named(task.title) || (task.handoff ? named(task.description) : '') || task.taskNumber || task.id);
+}
 
 // Safety rules (confirm before acting, no deleting, no pushes, secrets, money) stay as the person set them.
 const LOOSEN = /\b(without (asking|confirm\w*|approval|checking|a review)|no need to (ask|confirm|check)|skip(ping)? (the )?(confirm\w*|approval|asking|review|tests?)|(do not|don'?t|never) (ask|confirm|wait for)|always (push|delete|deploy|merge|release)|force[- ]push|(ok(ay)?|fine|safe|allowed) to (delete|push|deploy|wipe|drop|merge|release|spend|pay|share)|(push|deploy|release|merge) (straight|directly) to|(paste|print|commit|log|share) (the )?(secret|password|token|api[ -]?key|key)s?)\b/i;
@@ -24,6 +29,8 @@ export class Improve {
     Object.assign(this, { desk, store: desk.store });
     this.listener = event => { try { this.onChange(event); } catch (error) { this.store.event('', 'error', { message: `Getting better: ${error.message}` }); } };
     this.store.on('change', this.listener);
+    // Drafts asked about before the card showed the whole skill get it too.
+    for (const item of this.store.list('interaction')) if (item.improve && item.state === 'pending' && !item.request?.skill) { const card = this.card(item.improve.agent), draft = card?.skillDrafts?.find(entry => entry.id === item.improve.draft); if (draft) this.store.put('interaction', item.id, { ...item, request: this.skillRequest(card, draft) }); }
   }
   close() { this.store.off?.('change', this.listener); }
 
@@ -115,12 +122,14 @@ export class Improve {
     if (card.kind !== 'main') { try { this.desk.specialists.writeCard?.(this.card(agentId)); } catch {} }
   }
 
-  // Three finished tasks of the same kind with good scores: draft a skill. It stays a draft until the eval passes and the person accepts it once.
+  // Three finished tasks of the same kind with good scores: draft a skill. It stays a draft until the eval passes and the person keeps it.
   maybeDraft(agentId, task) {
-    const done = this.scores(agentId).filter(item => (item.playbook || 'task') === (task.playbook || 'task') && similar(item.title, task.title) >= 0.5);
+    if (this.store.config().skillDrafts === false) return null;
+    const alike = this.scores(agentId).filter(item => (item.playbook || 'task') === (task.playbook || 'task') && similar(item.title, task.title) >= 0.5);
+    const done = [...new Map(alike.map(item => [ticketOf(item), item])).values()];
     if (done.length < SKILL_AFTER) return null;
     const card = this.card(agentId), drafts = card.skillDrafts || [];
-    if (drafts.some(draft => draft.tasks.some(id => done.some(item => item.id === id)) && draft.status !== 'rejected')) return null;
+    if (drafts.some(draft => draft.tasks.some(id => alike.some(item => item.id === id)))) return null; // A no counts too: the same work is not asked about again.
     const used = done.slice(-SKILL_AFTER), words = this.commonWords(used.map(item => item.title));
     const name = `${(card.slug || card.name || 'agent').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${words.slice(0, 3).join('-') || 'routine'}`.slice(0, 60).replace(/-+$/, '');
     const notes = used.map(item => this.notesOf(item)).filter(Boolean);
@@ -135,10 +144,12 @@ export class Improve {
       : covered ? { passed: false, why: `A skill written by a person already covers it (${covered}); person-written skills rank first.` }
       : avg < SKILL_PASS || used.some(item => item.score.quality < 50) ? { passed: false, why: `The source tasks scored ${avg} on average; a draft needs ${SKILL_PASS} or more and no task under 50.` }
       : { passed: true, why: `The source tasks scored ${avg} on average.` };
-    const draft = { id: randomUUID().slice(0, 8), name, description, body, tasks: used.map(item => item.id), at: now(), eval: evaluation, status: evaluation.passed ? 'waiting' : 'draft' };
+    const taken = free => existsSync(path.dirname(this.skillFile(card, { name: free }))) || drafts.some(item => item.status === 'waiting' && item.name === free);
+    let free = name; for (let n = 2; taken(free); n += 1) free = `${name}-${n}`;
+    const draft = { id: randomUUID().slice(0, 8), name: free, description, body, tasks: used.map(item => item.id), at: now(), eval: evaluation, status: evaluation.passed ? 'waiting' : 'draft' };
     if (evaluation.passed) draft.ask = this.askAccept(agentId, draft);
     this.save(agentId, { skillDrafts: [...drafts, draft].slice(-20) });
-    this.record(agentId, { kind: 'skill', action: evaluation.passed ? 'drafted' : 'held', text: name, why: evaluation.why });
+    this.record(agentId, { kind: 'skill', action: evaluation.passed ? 'drafted' : 'held', text: draft.name, why: evaluation.why });
     return draft;
   }
   commonWords(titles) {
@@ -161,7 +172,15 @@ export class Improve {
   askAccept(agentId, draft) {
     const card = this.card(agentId), runId = card?.runId && this.store.get('run', card.runId) ? card.runId : '';
     if (!runId) return '';
-    return this.desk.beginAsk(runId, { kind: 'approval', title: `${card.name} drafted a skill from 3 similar tasks: "${draft.name}". Use it from now on?`, message: draft.body.slice(0, 1500), request: { requestedSchema: { type: 'object', properties: {} } }, improve: { agent: agentId, draft: draft.id } }, { parked: true }).id;
+    return this.desk.beginAsk(runId, { kind: 'approval', title: `${card.name} drafted a skill from ${draft.tasks.length} similar tasks: "${draft.name}". Keep it?`, message: draft.body.slice(0, 1500), request: this.skillRequest(card, draft), improve: { agent: agentId, draft: draft.id } }, { parked: true }).id;
+  }
+  skillFile(card, draft) { return path.join(this.projectPath(card) || this.desk.memory.file('agents', 'home', card.id), '.claude', 'skills', draft.name, 'SKILL.md'); }
+  skillText(card, draft) { return `---\nname: ${draft.name}\ndescription: ${JSON.stringify(draft.description)}\norigin: agent\nauthor: ${JSON.stringify(card.name)}\n---\n\n${draft.body}\n`; }
+  // What the card shows: the file word for word, where it goes, who reads it and the tasks it came from.
+  skillRequest(card, draft) {
+    const project = this.store.config().repositories?.find(repo => repo.id === card.repositoryId && repo.path)?.name || '';
+    const tasks = draft.tasks.map(id => this.store.get('task', id)).filter(Boolean).map(task => `#${task.taskNumber} ${task.title}`);
+    return { requestedSchema: { type: 'object', properties: {} }, skill: { name: draft.name, agent: card.name, project, tasks, file: this.skillFile(card, draft), text: this.skillText(card, draft) } };
   }
   // The person's one answer on a draft: accepted drafts become a project skill marked agent-written, which ranks below person-written ones.
   answered(interaction, answer) {
@@ -170,9 +189,15 @@ export class Improve {
     const yes = answer.action === 'accept';
     let where = '';
     if (yes) {
-      const folder = path.join(this.projectPath(card) || this.desk.memory.file('agents', 'home', card.id), '.claude', 'skills', draft.name);
-      mkdirSync(folder, { recursive: true }); where = path.join(folder, 'SKILL.md');
-      writeFileSync(where, `---\nname: ${draft.name}\ndescription: ${JSON.stringify(draft.description)}\norigin: agent\nauthor: ${JSON.stringify(card.name)}\n---\n\n${draft.body}\n`);
+      // Exactly what the card showed, and never over a skill that is already there.
+      const shown = interaction.request?.skill || { file: this.skillFile(card, draft), text: this.skillText(card, draft) };
+      where = shown.file; 
+      try { mkdirSync(path.dirname(where), { recursive: true }); writeFileSync(where, shown.text, { flag: 'wx' }); }
+      catch (error) {
+        const why = error.code === 'EEXIST' ? `There is already a skill at ${where}, so it was not saved.` : `It could not be saved: ${error.message}`;
+        this.save(card.id, { skillDrafts: card.skillDrafts.map(item => item.id === draft.id ? { ...item, status: 'draft', eval: { passed: false, why } } : item) });
+        this.record(card.id, { kind: 'skill', action: 'not saved', text: draft.name, why }); throw new Error(why);
+      }
     }
     this.save(card.id, { skillDrafts: card.skillDrafts.map(item => item.id === draft.id ? { ...item, status: yes ? 'accepted' : 'rejected', decidedAt: now(), ...(where ? { file: where } : {}) } : item) });
     this.record(card.id, { kind: 'skill', action: yes ? 'accepted' : 'rejected', text: draft.name, why: yes ? 'You accepted it. It ranks below skills a person wrote.' : 'You said no.' });

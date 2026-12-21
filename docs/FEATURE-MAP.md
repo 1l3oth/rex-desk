@@ -56,6 +56,12 @@ From a screenshot to the feature and its code, without searching.
 - **Server:** `/api/interactions/:id/answer`, `/api/interactions/ok-all`; store `interaction`.
 - **Tests:** `test/answer-now-label.test.js`, `test/ask-schema.test.js`, `test/parked-ask.test.js`.
 
+### Skill draft (`skill-draft`)
+- **Words on screen:** "Keep this skill", "Do not keep", "What changes", "Saved as", "Turn drafts off in Settings > Agents."
+- **UI:** `ui/src/components/chat/skill-draft.tsx` (inside the decision card, in the chat and in Needs you).
+- **Server:** `src/improve.js`.
+- **Tests:** `test/improve.test.js`, `test/skill-draft-card.test.js`.
+
 ### Work report (`work-report`)
 - **Words on screen:** a note under the chat when handed work ends: "Done", "All done", "All finished: ... done, ... failed", "... done, ... not done", "1 still running", "2 still running", "Stopped on a usage limit", "It carries on by itself at", with an "Open" button.
 - **UI:** `ui/src/components/chat/sidebits.tsx` (`WorkReport`).
@@ -337,7 +343,7 @@ Each tab, its words and files:
 | Notifications | "Do not disturb", "Quiet hours every day", "Push to my phone", "Send a test notification" | `ui/src/features/settings/tab-notify.tsx` | `test/notify.test.js`, `test/webpush.test.js` |
 | Voice | "Controlling this computer", "Voice language", "Natural voices (Microsoft, free)", "Fish Audio (online)" | `ui/src/features/settings/tab-voice.tsx` | `src/tts.js`, `test/tts.test.js` |
 | AI | "AI accounts", "Manage accounts", "Default model", "Local AI", "Add a local server" | `ui/src/features/settings/tab-ai.tsx` | `src/local-ai.js`, `test/local-ai.test.js` |
-| Agents | "Shadow Clone", "Clones per agent", "Let agents act on their own", "Show task progress at the top" | `ui/src/features/settings/tab-agents.tsx` | `test/shadow-clone-slots.test.js` |
+| Agents | "Shadow Clone", "Clones per agent", "Let agents act on their own", "Show task progress at the top", "Let agents draft skills" | `ui/src/features/settings/tab-agents.tsx` | `test/shadow-clone-slots.test.js` |
 | Projects | "Test sign-ins", "Work folder", "Branch names start with", "No projects yet." | `ui/src/features/settings/tab-projects.tsx` | `src/github.js`, `src/project-rules.js`, `test/project-rules.test.js` |
 | Connectors | "Task trackers", "Add connector", "MCP sign-ins", "Orbit account" | `ui/src/features/settings/tab-connectors.tsx` | `src/connectors.js`, `src/connector-catalog.js`, `src/mcp-signin.js`, `src/orbit.js`, `test/connectors.test.js` |
 | Backup | "Back up with your Rex Desk account", "Turn on cloud backup", "Sign out everywhere", "Manage billing" | `ui/src/features/settings/tab-backup.tsx` | `src/turso.js`, `test/sign-out-everywhere.test.js` |

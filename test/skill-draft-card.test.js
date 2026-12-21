@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { createApp } from '../src/server.js';
+import { temporary } from './helpers.js';
+
+const built = existsSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'app', 'index.html'));
+const shots = process.env.SHOTS_DIR;
+
+test('a skill draft shows its whole text, where it goes and what it changes before the person keeps it; English, Korean, Khmer, desktop and phone', { skip: !built && 'npm run build:ui first' }, async t => {
+  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = temporary('skill-memory'); t.after(() => { if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory; });
+  const app = await createApp({ dataDirectory: temporary('skill-card'), port: 0, requireAccount: false, runnerFactory: () => ({ run: async () => ({}) }) }), { store, desk } = app;
+  let browser; t.after(async () => { await browser?.close(); await app.close(); });
+  const repo = path.join(temporary('skill-shop'), 'shop'); mkdirSync(repo, { recursive: true }); writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ name: 'shop', description: 'Online shop' }));
+  for (const args of [['init', '-q', '-b', 'main'], ['add', '.'], ['commit', '-q', '-m', 'start']]) execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo, windowsHide: true });
+  store.saveConfig({ ...store.config(), tourDismissed: true, name: 'Rex', repositories: [{ id: 'repo-shop', name: 'shop', path: repo, baseBranch: 'main' }] });
+  desk.memory.scan({ roots: [path.dirname(repo)] });
+  const agent = desk.specialists.create({ name: 'Translator', projectSlug: 'shop' }), runId = `chat-${agent.id}`;
+  store.put('run', runId, { id: runId, role: 'specialist', specialistId: agent.id, state: 'finished', createdAt: new Date().toISOString() });
+  store.put('specialist', agent.id, { ...store.get('specialist', agent.id), runId, repositoryId: 'repo-shop' });
+  for (const page of ['settings', 'billing', 'profile']) { const task = await desk.localTasks.create({ title: `Translate the ${page} page to Korean`, project: 'shop', assignee: agent.id }); store.put('task', task.id, { ...store.get('task', task.id), status: 'done', doneAt: new Date().toISOString() }); }
+  const ask = store.get('specialist', agent.id).skillDrafts[0].ask, { file, text } = store.get('interaction', ask).request.skill;
+  browser = await chromium.launch();
+  const open = async (lang, viewport = { width: 1280, height: 800 }) => {
+    const context = await browser.newContext({ viewport }); await context.addInitScript(lang => { localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-install-guide-seen', '1'); localStorage.setItem('rex-lang', lang); }, lang);
+    const page = await context.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message));
+    await page.goto(`${app.address}/#/inbox?id=${ask}`); const card = page.locator('[data-feature="skill-draft"]').first(); await card.waitFor({ timeout: 30000 }); return { page, card, errors };
+  };
+  const shot = async (page, name) => { if (shots) { await page.waitForTimeout(400); await page.screenshot({ path: path.join(shots, `${name}.png`) }); } };
+  for (const [lang, keep] of [['ko', '이 스킬 저장'], ['km', 'រក្សាទុកជំនាញនេះ'], ['en', 'Keep this skill']]) for (const [size, viewport] of [['desktop', undefined], ['phone', { width: 390, height: 844 }]]) {
+    const { page, card, errors } = await open(lang, viewport); await card.getByRole('button', { name: keep }).waitFor(); await shot(page, `skill-${lang}-${size}`);
+    assert.ok(await card.evaluate(node => { const box = node.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; }), `${lang} ${size}: it fits`); assert.deepEqual(errors, []); await page.context().close();
+  }
+  const { page, card, errors } = await open('en');
+  assert.equal(await card.locator('.sk-text').textContent(), text, 'the whole file, word for word');
+  assert.ok((await card.innerText()).includes(file)); assert.match(await card.innerText(), /Agents on shop can use it/); assert.doesNotMatch(await page.locator('body').innerText(), /Approve once/); assert.ok(!existsSync(file));
+  await card.getByRole('button', { name: 'Keep this skill' }).click(); await card.waitFor({ state: 'detached' });
+  for (let n = 0; n < 50 && !existsSync(file); n++) await page.waitForTimeout(100);
+  assert.equal(readFileSync(file, 'utf8'), text); assert.deepEqual(errors, []);
+});

@@ -3495,5 +3495,19 @@
  "A backup is made first, and you can put them back in Settings > Storage.": "먼저 백업을 만들고, 설정 > 저장 공간에서 되돌릴 수 있어요.",
  "Copies that were changed, or that other notes link to, stay.": "고친 복사본이나 다른 노트가 연결한 복사본은 남아요.",
  "Remove copies": "복사본 빼기",
- "A backup was made first. Settings > Storage can put them back.": "먼저 백업을 만들었어요. 설정 > 저장 공간에서 되돌릴 수 있어요."
+ "A backup was made first. Settings > Storage can put them back.": "먼저 백업을 만들었어요. 설정 > 저장 공간에서 되돌릴 수 있어요.",
+ "Skill draft": "스킬 초안",
+ "Keep the skill \"{0}\"?": "\"{0}\" 스킬을 저장할까요?",
+ "{0} wrote it from {1} finished tasks:": "{0}이(가) 끝낸 작업 {1}개로 썼어요:",
+ "What changes": "바뀌는 점",
+ "Agents on {0} can use it when a task fits. Skills a person wrote come first.": "{0}의 에이전트가 맞는 작업에 쓸 수 있어요. 사람이 쓴 스킬이 먼저예요.",
+ "{0} can use it when a task fits. Skills a person wrote come first.": "{0}이(가) 맞는 작업에 쓸 수 있어요. 사람이 쓴 스킬이 먼저예요.",
+ "Saved as": "저장 위치",
+ "One new file. It stays until you delete it.": "새 파일 하나예요. 지울 때까지 남아요.",
+ "Full text of the skill": "스킬 전체 글",
+ "Keep this skill": "이 스킬 저장",
+ "Do not keep": "저장 안 함",
+ "Turn drafts off in Settings > Agents.": "설정 > 에이전트에서 초안을 끌 수 있어요.",
+ "Let agents draft skills": "에이전트가 스킬 초안 쓰기",
+ "After three similar tasks with good scores, an agent writes a skill from them and asks you before it is kept. Off: no more drafts. Skills you already kept stay.": "점수가 좋은 비슷한 작업 세 개가 끝나면, 에이전트가 스킬을 쓰고 저장하기 전에 물어봐요. 끄면 초안을 더 쓰지 않아요. 이미 저장한 스킬은 남아요."
 }

@@ -168,10 +168,11 @@ export function transcript(all: ChatEvent[], showEarlier = false): { items: Item
 // Answered questions sit in the chat as the question and the answer, at the time each was made.
 export type Interaction = {
   id: string; runId?: string; state?: string; kind?: string; title?: string; createdAt?: string; answeredAt?: string;
-  request?: { requestedSchema?: { properties?: Record<string, Field>; required?: string[] }; questions?: { id?: string; question: string; options?: Option[]; multiSelect?: boolean }[]; command?: string; input?: unknown; allowAlways?: boolean };
+  request?: { requestedSchema?: { properties?: Record<string, Field>; required?: string[] }; questions?: { id?: string; question: string; options?: Option[]; multiSelect?: boolean }[]; command?: string; input?: unknown; allowAlways?: boolean; skill?: SkillAsk };
   answer?: { action?: string; content?: Record<string, unknown> };
   memoryCheck?: { items: MemoryCheckItem[] };
 };
+export type SkillAsk = { name: string; agent: string; project: string; tasks: string[]; file: string; text: string };
 export type Option = { label: string; description?: string };
 export type MemoryCheckItem = { field: string; key: string; noteId: string; kind: string; question?: string; text?: string; name?: string; who?: string; check?: string; choices?: string[] };
 export type Field = { type?: string; title?: string; enum?: string[]; options?: Option[]; multiSelect?: boolean };

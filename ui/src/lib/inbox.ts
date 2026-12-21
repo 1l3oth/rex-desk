@@ -78,7 +78,7 @@ export function answerShape(item: Interaction) {
   if (item.kind === 'file' || item.kind === 'terminal') return 'card';
   const request = item.request || {}, properties = Object.entries(request.requestedSchema?.properties || {});
   if (item.kind === 'review') return 'review';
-  if (request.questions?.length) return 'card';
+  if (request.skill || request.questions?.length) return 'card';
   if (item.kind === 'approval') return properties.length ? 'card' : 'approval';
   return properties.length === 1 && [undefined, 'string'].includes(properties[0][1].type) && !properties[0][1].multiSelect ? 'text' : 'card';
 }
