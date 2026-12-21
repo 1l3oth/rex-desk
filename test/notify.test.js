@@ -126,6 +126,20 @@ test('an agent that moved to another computer still alerts, though its old chat 
   assert.equal(shown.length, 1, 'the copy this computer wrote of its own chat stays quiet');
 });
 
+test('questions already in a chat copy when the desk starts are not told again, and the copies themselves are not read whole', () => {
+  const store = new Store(temporary('notify-start')), shown = [];
+  store.put('specialist', 'sp1', { id: 'sp1', name: 'Sokha', kind: 'specialist', node: 'there' });
+  store.put('run', 'old1', { id: 'old1', title: 'Sokha chat', specialistId: 'sp1', state: 'finished', createdAt: now() });
+  const ask = { id: 'mq1', runId: 'old1', kind: 'question', title: 'Which branch?', state: 'pending', createdAt: now() };
+  store.put('chatcopy', 'old1', { id: 'old1', node: 'there', agentId: 'sp1', run: { id: 'old1' }, events: [], asks: [ask, { title: 'no id' }], at: now() });
+  store.put('chatcopy', 'none', { id: 'none', node: 'there', run: { id: 'none' }, events: [] });
+  store.clearListCache(); const list = store.list.bind(store), read = []; store.list = kind => { read.push(kind); return list(kind); };
+  const notifier = new Notifier(store, { show: (title, body) => shown.push([title, body]), minGapMs: 0 }).start();
+  assert.ok(!read.includes('chatcopy')); assert.ok(notifier.seen.has('mq1'));
+  store.put('chatcopy', 'old1', { ...store.get('chatcopy', 'old1'), at: now() });
+  assert.equal(shown.length, 0, 'a question it knew at start does not pop up'); assert.equal(notifier.seen.size, 1, 'nothing else was taken as seen');
+});
+
 test('only important things reach the phone: replies and room messages stay in the app, questions and failures push, and an agent can push one message it marks important (Orbit 9f24b921)', () => {
   const pushed = [];
   const { store, shown, notifier } = setup();
