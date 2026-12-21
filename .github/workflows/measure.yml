@@ -19,6 +19,7 @@ jobs:
       - name: measure
         run: |
           sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
-          DEV=$(lsblk -no PKNAME "$(findmnt -no SOURCE -T "$RUNNER_TEMP")" | head -1); echo "disk $DEV"
+          MM=$(findmnt -no MAJ:MIN -T "$RUNNER_TEMP"); SYS=$(readlink -f /sys/dev/block/$MM); [ -f "$SYS/partition" ] && SYS=$(dirname "$SYS")
+          DEV=$(basename "$SYS"); WHOLE=$(cat "$SYS/dev"); echo "disk $DEV $WHOLE"; test -b "/dev/$DEV"
           [ ${{ matrix.round }} = before ] && cd ../before
-          sudo timeout 900 systemd-run --scope -q -p MemoryMax=900M -p "IOReadIOPSMax=/dev/$DEV ${{ matrix.reads }}" -p "IOReadBandwidthMax=/dev/$DEV 40M" env NODE_ENV=production CI=1 "$(which node)" bench/run.mjs "$RUNNER_TEMP/desk" 300
+          sudo timeout 900 systemd-run --scope -q -p MemoryMax=900M -p "IOReadIOPSMax=/dev/$DEV ${{ matrix.reads }}" -p "IOReadBandwidthMax=/dev/$DEV 40M" bash -c 'M=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/io.max; echo "CAP $(cat $M)"; grep -q riops=${{ matrix.reads }} $M || exit 9; exec env NODE_ENV=production CI=1 "$0" bench/run.mjs "$1" 300' "$(which node)" "$RUNNER_TEMP/desk"
