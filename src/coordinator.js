@@ -1632,7 +1632,10 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (!agentId || !['specialist', 'coordinator'].includes(run.role) || !['finished', 'needs_evidence'].includes(run.state)) return false;
     if (at - (Date.parse(run.memoryNudgedAt || 0) || 0) < 20 * 60000) return false;
     const since = Date.parse(run.turnStartedAt || 0) || 0;
-    const tools = this.store.events(runId, { limit: 300 }).filter(event => event.kind === 'agent-tool' && !event.parent && Date.parse(event.createdAt) >= since - 1000);
+    // With the list of messages only this turn's tool calls are read; the work output between them stayed on the disk (1 to 1.6 s an agent on a slow one).
+    const ready = this.store.shown.ready(runId), place = placeIn(ready);
+    const rows = ready ? this.store.db.prepare(`SELECT e.value, e.created_at FROM ${messagesFrom(true)} AND e.kind='agent-tool' ORDER BY ${place} DESC LIMIT 300`).all(runId).map(row => ({ kind: 'agent-tool', ...JSON.parse(row.value), createdAt: row.created_at })) : this.store.events(runId, { limit: 300 });
+    const tools = rows.filter(event => event.kind === 'agent-tool' && !event.parent && Date.parse(event.createdAt) >= since - 1000);
     const marked = tools.some(event => /git commit|desk_update_task|desk_take_task|desk_publish|desk_finish|desk_create_task/.test(`${event.tool} ${JSON.stringify(event.input || {}).slice(0, 400)}`));
     if (tools.length < 3 && !marked) return false;
     this.patchRun(runId, { memoryDue: true, memoryNudgedAt: new Date(at).toISOString() });
