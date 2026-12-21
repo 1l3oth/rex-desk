@@ -136,5 +136,6 @@ test('reading ahead changes nothing and leaves a small or missing database alone
   assert.equal(await warmDatabase(path.join(directory, 'none.sqlite')), false);
   assert.equal(await warmDatabase(file), false, 'small');
   assert.equal(await warmDatabase(file, { fromBytes: 1 }), true);
+  assert.equal(await warmDatabase(file, { fromBytes: 1, later: true }), true, 'the notes, after the window shows the chats');
   assert.equal(dataOf(file), before);
 }));
