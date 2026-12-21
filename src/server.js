@@ -316,10 +316,16 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     doing('open session: start');
     if (address) startDesk(desk, store);
     mark('start');
-    // The rest is read ahead once the window can show the chats; the log says how long it took.
-    const laterAt = Date.now();
+    // The rest is read ahead once the window has its chats (or after 30 s with no window): read at once, it took the disk from
+    // the window's first page and the chats came later than before. The log says how long it took.
     // The copy of today's memory a little after start reads every note: it waits for this, so it never reads a cold disk itself.
-    desk.notesReady = warmDatabase(path.join(folder, 'desk.sqlite'), { later: true }).then(read => { if (read) console.error(`${new Date().toISOString()} Read the notes ahead in ${((Date.now() - laterAt) / 1000).toFixed(1)} s`); }, () => {});
+    let shown; const asked = new Promise(resolve => { shown = resolve; }), noWindow = setTimeout(() => shown(), 30000); noWindow.unref?.();
+    desk.chatsShown = () => shown();
+    desk.notesReady = asked.then(() => {
+      clearTimeout(noWindow); if (desk.closed) return;
+      const laterAt = Date.now(), notes = warmDatabase(path.join(folder, 'desk.sqlite'), { later: true }); desk.stopNotes = notes.stop;
+      return notes.then(read => { if (read) console.error(`${new Date().toISOString()} Read the notes ahead in ${((Date.now() - laterAt) / 1000).toFixed(1)} s`); }, () => {});
+    });
     doing('');
     const took = (Date.now() - began) / 1000, line = `${new Date().toISOString()} Opened the desk in ${took.toFixed(1)} s (${timing.join(', ')})`;
     if (took >= 5) console.error(line); else if (catchUp) console.log(line);
@@ -565,7 +571,6 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     }
     return json(response, 404, { error: 'Unknown sign-in action.' });
   }
-  if (!accounts) await openSession(null, null);
   // Opening a remembered sign-in pulls the newest backup and can take a while; the server listens first or the desktop app counts it failed. Requests wait for it.
   let opening = Promise.resolve();
   if (!accounts) await openSession(null, null);
@@ -750,7 +755,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         throw new Error('Unknown action.');
       }
       if (url.pathname === '/api/about' && request.method === 'GET') return json(response, 200, await aboutRexDesk({ store, rooms: desk.rooms.list(), update: updates.status(), install: process.env.REX_DESK_EXE ? path.dirname(process.env.REX_DESK_EXE) : root, fresh: url.searchParams.has('fresh') }));
-      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { ...relaySlim(snapshot), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), update: { ...updates.status(), whenIdle: updateWhenIdle, busy: busyAgents(store) }, cloudSync: session.cloud || null, flags: featureFlags.values(), account: { email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
+      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { ...relaySlim(snapshot), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), update: { ...updates.status(), whenIdle: updateWhenIdle, busy: busyAgents(store) }, cloudSync: session.cloud || null, flags: featureFlags.values(), account: { email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
       if (['/api/database/turso-start', '/api/database/turso-finish', '/api/database/connect'].includes(url.pathname)) ownDatabaseOnly();
       if (url.pathname === '/api/database/turso-start' && request.method === 'POST') { tursoPending?.cancel(); tursoPending = await tursoSignIn(); return json(response, 200, { url: tursoPending.url }); }
       if (url.pathname === '/api/database/turso-finish' && request.method === 'POST') {
