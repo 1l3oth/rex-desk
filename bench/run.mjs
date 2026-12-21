@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs';
 import http from 'node:http';
 import { performance } from 'node:perf_hooks';
 import { createApp } from '../src/server.js';
@@ -7,7 +8,7 @@ const get = where => new Promise((resolve, reject) => { http.get(app.address + w
 for (;;) { try { await get('/api/state'); if (app.desk) break; } catch {} await new Promise(r => setTimeout(r, 200)); }
 const { store, desk } = app; desk.peers.watchChats();
 console.log('open after', Math.round(performance.now() / 1000), 's'); const long = []; let last = performance.now(), worst = 0;
-setInterval(() => { const at = performance.now(), late = at - last - 20; last = at; if (late > 250) long.push(Math.round(late)); worst = Math.max(worst, late); }, 20);
+setInterval(() => { const at = performance.now(), late = at - last - 20; last = at; if (late > 250) { long.push(Math.round(late)); let wal = 0; try { wal = Math.round(statSync(process.argv[2] + '/desk.sqlite-wal').size / 1048576); } catch {} console.log(new Date().toISOString(), 'pause', Math.round(late), 'log MB', wal); } worst = Math.max(worst, late); }, 20);
 let n = 0; for (let a = 0; a < 3; a++) setInterval(() => { n += 1; store.event(`chat-${a}`, n % 5 ? 'agent-operation' : 'agent-text', { text: `Working ${n} ${n % 40 ? '' : `https://new.example/${n}`} ${'word '.repeat(200)}` }, n % 5 === 0); if (n % 10 === 0) store.put('run', `chat-${a}`, { ...store.get('run', `chat-${a}`), updatedAt: new Date().toISOString() }); }, 150 + a * 30);
 const states = []; let asking = false;
 setInterval(async () => { if (asking) return; asking = true; const at = performance.now(); try { await get('/api/state'); states.push(performance.now() - at); } catch {} asking = false; }, 1500);
