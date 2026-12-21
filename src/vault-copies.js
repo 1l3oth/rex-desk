@@ -3,6 +3,7 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { logElsewhere } from './db-tidy.js';
+import { linkNames, slugOf } from './linked-memory.js';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGunzip, createGzip } from 'node:zlib';
@@ -23,19 +24,37 @@ export const untouchedCopy = (note, changed = new Set()) => Boolean(note && !not
 // still on an older version copies its vault again later; what it sends then has a newer stamp than this record.
 export const TAKEN_OUT = { kind: 'memgone', id: 'vault' };
 export const cameBack = (note, mark) => Boolean(mark?.removed && untouchedCopy(note) && String(note._v || '') > String(mark._v || ''));
+// The note itself does not say everything: a merged or copied-again one can hold a person's words in its earlier versions, and
+// another note can link to it. A link is matched by name only, because the copy it means is not here yet.
+const slugIn = id => id.slice(id.lastIndexOf(':') + 1);
+const linksFrom = (note, slugs) => { if (!note.deleted && note.source !== 'vault') for (const name of linkNames(note.body)) slugs.add(slugOf(name)); };
+// For a new computer, where nothing is in the store yet: which of the arriving copies are left out.
+export function leftOut(rows, mark) {
+  const out = new Set(); if (!mark?.removed) return out;
+  const changed = new Set(), slugs = new Set(), copies = [];
+  for (const row of rows) {
+    if (row.kind === 'memversion') { const version = JSON.parse(row.value); if (!COPIER.has(version.by)) changed.add(version.noteId); }
+    if (row.kind === 'memnote') { const note = JSON.parse(row.value); linksFrom(note, slugs); if (cameBack(note, mark)) copies.push(note.id); }
+  }
+  for (const id of copies) if (!changed.has(id) && !slugs.has(slugIn(id))) out.add(id);
+  return out;
+}
 
 export class VaultCopies {
   constructor(desk, { wait = 25 } = {}) {
-    this.desk = desk; this.store = desk.store; this.linked = desk.linked; this.wait = wait; this.job = null; this.stopping = false; this.edited = null; this.links = null; this.own = false;
+    this.desk = desk; this.store = desk.store; this.linked = desk.linked; this.wait = wait; this.job = null; this.stopping = false; this.edited = null; this.links = null; this.slugs = null; this.own = false;
     this.store.on('change', event => {
       if (['memnote', 'memversion'].includes(event?.kind)) this.counted = null;
       if (event?.kind === 'memnote' && !this.own) this.links = null;
+      // Copies link to each other only, so one arriving after another does not make it read every note again.
+      if (event?.kind === 'memnote' && this.slugs && !this.own && (!event.id || this.store.get('memnote', event.id)?.source !== 'vault')) this.slugs = null;
       if (event?.kind === 'memversion' && !event.id) this.forget();
       else if (event?.kind === 'memversion' && this.edited) { const version = this.store.get('memversion', event.id); if (version && !COPIER.has(version.by)) this.edited.add(version.noteId); }
     });
     // Another computer that still runs an older version copies its vault again: those notes are not taken in once they were removed here.
     // Where they were taken out, any copy is refused; elsewhere only one newer than that. Put back anywhere means put back everywhere.
-    this.store.refuseNote = (note, mark = this.mark()) => (mark && !mark.removed ? false : cameBack(note, mark) || (['removing', 'stopped', 'done'].includes(this.saved().state) && untouchedCopy(note)));
+    // One that someone changed before, or that another note links to, always comes in.
+    this.store.refuseNote = (note, mark = this.mark()) => (mark && !mark.removed ? false : cameBack(note, mark) || (['removing', 'stopped', 'done'].includes(this.saved().state) && untouchedCopy(note))) && !this.changed().has(note.id) && !this.wanted().has(slugIn(note.id));
     this.store.keepsNote = note => note?.source === 'vault' && !note.deleted && (!untouchedCopy(note, this.changed()) || this.linkedTo().has(note.id));
   }
   // Kept on this computer: the backups it names are files here (see isPrivate in store.js).
@@ -52,7 +71,7 @@ export class VaultCopies {
       size = nextSize(size, performance.now() - began); after = rows.at(-1).id; yield rows; await pause(Math.min(this.wait, 5));
     }
   }
-  forget() { this.counted = null; this.links = null; this.edited = null; this.loaded = false; }
+  forget() { this.counted = null; this.links = null; this.slugs = null; this.edited = null; this.loaded = false; }
   // Notes a person or an agent changed at some point: their earlier versions say who wrote them. Read once, then kept up to date.
   async load() {
     while (!this.loaded) await (this.loading ??= (async () => {
@@ -74,12 +93,18 @@ export class VaultCopies {
     for (const note of this.linked.notes()) if (note.source !== 'vault') for (const link of this.linked.linksOf(note)) { const id = this.linked.resolve(link.slug, note); if (id) ids.add(id); }
     this.links = ids; return ids;
   }
+  // The names that notes from outside the vault link to, also when no note has that name here.
+  wanted() {
+    if (!this.slugs) { this.slugs = new Set(); for (const note of this.linked.notes()) if (note.source !== 'vault') for (const link of this.linked.linksOf(note)) this.slugs.add(link.slug); }
+    return this.slugs;
+  }
   any() { return this.linked.notes().some(note => note.source === 'vault'); }
   // Every open window asks this at start, so a desk without copies reads nothing more, and the count is kept until a note changes.
   async look() {
     if (!this.job && !this.counted && this.any()) await this.load();
-    // Taken out by 0.0.211 to 0.0.213, which told no other computer.
-    if (this.saved().state === 'done' && !this.mark()) this.tellOthers(true);
+    // Taken out by 0.0.211 to 0.0.213, which told no other computer. With a cloud copy it first hears what the others did: one may have put them back.
+    const { cloud } = this.store;
+    if (this.saved().state === 'done' && !this.mark() && (!cloud?.enabled || cloud.caughtUp)) this.tellOthers(true);
     return this.status();
   }
   plan() {
