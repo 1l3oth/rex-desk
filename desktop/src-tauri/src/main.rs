@@ -390,7 +390,8 @@ fn detach(app: &tauri::AppHandle, key: &str, saved: Option<(f64, f64, f64, f64)>
         return;
     }
     let Some(mut url) = app.get_webview_window("main").and_then(|main| main.url().ok()) else { return };
-    if url.scheme() != "http" {
+    // The start page is http too on Windows; a chat window opens only from the desk itself.
+    if url.host_str() != Some("127.0.0.1") {
         return;
     }
     url.set_path("/");
@@ -404,8 +405,9 @@ fn detach(app: &tauri::AppHandle, key: &str, saved: Option<(f64, f64, f64, f64)>
         .additional_browser_args(BROWSER_ARGS)
         .on_new_window(move |url, features| open_link(&handle, &own, url, features))
         .initialization_script(SHELL_SCRIPT)
+        .initialization_script(format!("window.__REX_PORT = {};", port()))
         .initialization_script(heal::PAINT_WATCH)
-        .on_page_load(|window, load| if load.event() == tauri::webview::PageLoadEvent::Finished { tell_sight(&window, true) })
+        .on_page_load(|window, load| { heal::loaded(window.label(), load.url()); if load.event() == tauri::webview::PageLoadEvent::Finished { tell_sight(&window, true) } })
         .background_color(tauri::window::Color(10, 14, 25, 255))
         .title("Rex Desk")
         .inner_size(size.0, size.1)
@@ -417,6 +419,7 @@ fn detach(app: &tauri::AppHandle, key: &str, saved: Option<(f64, f64, f64, f64)>
     let builder = builder.decorations(false).shadow(true);
     #[cfg(target_os = "macos")]
     let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).accept_first_mouse(true);
+    heal::blank(&label);
     let Ok(window) = builder.build() else { return };
     #[cfg(windows)]
     allow_own_microphone(&window);
@@ -565,6 +568,46 @@ fn start_page(note: &str) -> tauri::Url {
     let mut page: tauri::Url = base.parse().expect("valid address");
     page.set_query(Some(note));
     page
+}
+
+// A window with nothing on it (opened, reloaded or restored while the server does not answer) gets the start page until the
+// server answers (open_desk_again). A window that shows something is left alone, and so is one that gives
+// no answer: its page may only be busy, and moving it would lose typed text.
+static ON_START_PAGE: Mutex<Vec<String>> = Mutex::new(Vec::new());
+fn to_start_page(window: &tauri::WebviewWindow, note: &str) {
+    if let Ok(mut list) = ON_START_PAGE.lock() { list.push(window.label().to_string()); }
+    let _ = window.navigate(start_page(note));
+}
+// Says whether the main window was one of them.
+fn open_desk_again(app: &tauri::AppHandle, runtime: &Runtime) -> bool {
+    let labels = ON_START_PAGE.lock().map(|mut list| std::mem::take(&mut *list)).unwrap_or_default();
+    for label in &labels {
+        let Some(window) = app.get_webview_window(label) else { continue };
+        let url = if let Some((_, page)) = chat_key(label).and_then(|key| chat_window(&key)) {
+            let mut url = server_url(runtime);
+            url.set_path("/");
+            url.set_query(Some("embed=1&detached=1"));
+            url.set_fragment(Some(&page));
+            url
+        } else {
+            home_url(runtime)
+        };
+        let _ = window.navigate(url);
+    }
+    labels.iter().any(|label| label == "main")
+}
+fn show_start_if_empty(app: &tauri::AppHandle, note: &str) {
+    const SHOWS: &str = "Boolean(document.body && document.body.childElementCount && location.protocol !== 'chrome-error:')";
+    for (label, window) in app.webview_windows() {
+        if label != "main" && !label.starts_with("chat-") { continue; }
+        // Nothing has loaded in it yet. Asking the page gives no answer then: WebView2 keeps the question until something loads.
+        if heal::is_blank(&label) { to_start_page(&window, note); continue; }
+        let (tell, told) = std::sync::mpsc::channel();
+        if window.eval_with_callback(SHOWS, move |answer| { let _ = tell.send(answer); }).is_err() { continue; }
+        if told.recv_timeout(Duration::from_secs(2)).map(|answer| answer.trim() == "false").unwrap_or(false) {
+            to_start_page(&window, note);
+        }
+    }
 }
 
 fn server_process_alive(runtime: &Runtime) -> bool {
@@ -898,7 +941,7 @@ fn main() {
                 .initialization_script(SHELL_SCRIPT)
                 .initialization_script(format!("window.__REX_PORT = {};", port()))
         .initialization_script(heal::PAINT_WATCH)
-        .on_page_load(|window, load| if load.event() == tauri::webview::PageLoadEvent::Finished { tell_sight(&window, true) })
+        .on_page_load(|window, load| { heal::loaded(window.label(), load.url()); if load.event() == tauri::webview::PageLoadEvent::Finished { tell_sight(&window, true) } })
                 .background_color(tauri::window::Color(10, 14, 25, 255))
                 .title("Rex Desk")
                 .inner_size(1440.0, 900.0)
@@ -997,14 +1040,16 @@ fn main() {
                     thread::sleep(Duration::from_secs(2));
                     if server_running() {
                         down = 0;
+                        let opened = open_desk_again(window.app_handle(), &runtime);
                         if gone {
                             gone = false;
                             away = false;
-                            let _ = window.navigate(home_url(&runtime));
+                            if !opened { let _ = window.navigate(home_url(&runtime)); }
                         }
                         continue;
                     }
                     down += 1;
+                    show_start_if_empty(window.app_handle(), "busy=1");
                     if down < 4 || RESTARTING.load(Ordering::SeqCst) {
                         continue;
                     }
@@ -1018,7 +1063,7 @@ fn main() {
                         // It cannot start again by itself: the start page says why (startup_error) and has the Restart button.
                         if restart(&runtime).is_err() && !away {
                             away = true;
-                            let _ = window.navigate(start_page("down=1"));
+                            to_start_page(&window, "down=1");
                         }
                     }
                 }
