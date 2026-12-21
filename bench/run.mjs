@@ -1,8 +1,11 @@
+import { watchStalls } from '../src/stall-watch.js';
 import { statSync } from 'node:fs';
 import http from 'node:http';
 import { performance } from 'node:perf_hooks';
 import { createApp } from '../src/server.js';
 const seconds = Number(process.argv[3]);
+watchStalls({ logFile: process.argv[2] + '/pauses.log' });
+const born = performance.now(); let lastLook = born; setInterval(() => { const at = performance.now(); if (at - lastLook > 1000) console.log(new Date().toISOString(), 'early pause', Math.round(at - lastLook)); lastLook = at; }, 50);
 const app = await createApp({ dataDirectory: process.argv[2], port: 0, requireAccount: false, runnerFactory: () => ({ async start() {}, async interrupt() {}, close() {} }) });
 const get = where => new Promise((resolve, reject) => { http.get(app.address + where, answer => { answer.resume(); answer.on('end', resolve); }).on('error', reject); });
 for (;;) { try { await get('/api/state'); if (app.desk) break; } catch {} await new Promise(r => setTimeout(r, 200)); }

@@ -4,7 +4,7 @@ jobs:
   measure:
     runs-on: ubuntu-latest
     timeout-minutes: 22
-    strategy: { fail-fast: false, matrix: { round: [after], reads: [150, 400] } }
+    strategy: { fail-fast: false, matrix: { round: [before, after], reads: [400] } }
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -22,5 +22,5 @@ jobs:
           MM=$(stat -c %Hd:%Ld "$RUNNER_TEMP"); SYS=$(readlink -f /sys/dev/block/$MM); [ -f "$SYS/partition" ] && SYS=$(dirname "$SYS")
           DEV=$(basename "$SYS"); WHOLE=$(cat "$SYS/dev"); echo "disk $DEV $WHOLE"; test -b "/dev/$DEV"
           [ ${{ matrix.round }} = before ] && cd ../before
-          sudo timeout 900 systemd-run --scope -q -p MemoryMax=900M -p "IOReadIOPSMax=/dev/$DEV ${{ matrix.reads }}" -p "IOReadBandwidthMax=/dev/$DEV 40M" bash -c 'M=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/io.max; echo "CAP $(cat $M)"; grep -q riops=${{ matrix.reads }} $M || exit 9; exec env NODE_ENV=production CI=1 "$0" bench/run.mjs "$1" 300' "$(which node)" "$RUNNER_TEMP/desk"
-          cat "$RUNNER_TEMP/desk/server-error.log" | cut -c1-900
+          sudo timeout 900 systemd-run --scope -q -p MemoryMax=900M -p "IOReadIOPSMax=/dev/$DEV ${{ matrix.reads }}" -p "IOReadBandwidthMax=/dev/$DEV 40M" bash -c 'M=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/io.max; echo "CAP $(cat $M)"; grep -q riops=${{ matrix.reads }} $M || exit 9; exec env NODE_ENV=production CI=1 "$0" bench/run.mjs "$1" 120' "$(which node)" "$RUNNER_TEMP/desk"
+          cat "$RUNNER_TEMP/desk/pauses.log" | cut -c1-900
