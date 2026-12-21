@@ -1,0 +1,22 @@
+name: Measure pauses
+on: { push: { branches: ['temp/measure-213'] } }
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
+      - run: |
+          git worktree add ../before e79bad7 && cp -r bench ../before/ && ln -s "$PWD/node_modules" ../before/node_modules
+          node bench/make.mjs "$RUNNER_TEMP/desk" && ls -la "$RUNNER_TEMP/desk"
+          DEV=$(lsblk -no PKNAME "$(findmnt -no SOURCE -T "$RUNNER_TEMP")" | head -1); echo "disk $DEV"
+          for round in before after; do
+            rm -rf "$RUNNER_TEMP/$round"; cp -r "$RUNNER_TEMP/desk" "$RUNNER_TEMP/$round"; sync; echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null
+            DIR="$PWD"; [ $round = before ] && DIR="$PWD/../before"
+            echo "== $round"
+            (cd "$DIR" && sudo systemd-run --scope -q -p MemoryMax=700M -p "IOReadIOPSMax=/dev/$DEV 100" -p "IOReadBandwidthMax=/dev/$DEV 20M" env NODE_ENV=production CI=1 "$(which node)" bench/run.mjs "$RUNNER_TEMP/$round" 420) 2>&1 | tail -40
+          done
