@@ -152,7 +152,7 @@ function readLater(file, stop) {
     db.exec('PRAGMA busy_timeout=5000');
     const step = db.prepare('SELECT id, length(value) AS size FROM records WHERE kind=? AND id>? ORDER BY id LIMIT 256');
     for (const kind of LATER_KINDS) {
-      for (let after = '', rows; !Atomics.load(stopped, 0) && (rows = step.all(kind, after)).length;) after = rows.at(-1).id;
+      for (let after = '', rows; !Atomics.load(stopped, 0) && (rows = step.all(kind, after)).length;) { after = rows.at(-1).id; Atomics.wait(stopped, 0, 0, 25); }
       if (Atomics.load(stopped, 0)) return;
       if (kind === 'memnote') parentPort.postMessage('notes');
     }
