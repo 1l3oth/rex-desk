@@ -1,7 +1,9 @@
 // A throwaway desk as big as a busy one: one long chat, its hidden work output, many other chats with their copies.
 import { Store } from '../src/store.js';
 const store = new Store(process.argv[2]), now = Date.now(), DAY = 86400000;
-const filler = n => { let text = ''; while (text.length < n) text += Math.random().toString(36).slice(2) + ' '; return text.slice(0, n); };
+// The same desk every time.
+let seed = 7; const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+const filler = n => { let text = ''; while (text.length < n) text += random().toString(36).slice(2) + ' '; return text.slice(0, n); };
 const add = store.db.prepare('INSERT INTO events(run_id,kind,visible,value,created_at,uid,pushed) VALUES(?,?,?,?,?,?,1)');
 for (let a = 0; a < 3; a++) {
   store.put('run', `chat-${a}`, { id: `chat-${a}`, role: 'specialist', specialistId: `s${a}`, state: 'finished', createdAt: new Date(now - 40 * DAY).toISOString() });
