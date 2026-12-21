@@ -45,7 +45,7 @@ test('stopped again and again in the middle, it goes on where it was and misses 
   const behind = state => state.run_id < last.run_id || (state.run_id === last.run_id && Number(state.sequence) < Number(last.sequence));
   for (; stops < 200; stops++) {
     const store = new Store(folder), filling = store.shown.fill({ ...quick, rest: 1 }); let steps = 0;
-    const done = await new Promise(resolve => { store.shown.worker?.on('message', state => { assert.ok(state.done || !behind(state), 'never back to an earlier place'); last = state; if (++steps === 3) resolve(false); }); void filling.then(resolve); });
+    const done = await new Promise(resolve => { store.shown.worker?.on('message', state => { assert.ok(state.done || !behind(state), 'never back to an earlier place'); last = state; if (++steps === 3) { store.shown.close(); resolve(false); } }); void filling.then(resolve); });
     store.event('a-quiet', 'agent-text', { text: `Between ${stops}` }, true); same(store, `stop ${stops}`); store.close();
     if (done) break;
   }
