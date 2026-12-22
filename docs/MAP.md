@@ -64,7 +64,7 @@ Find the job in the first table, open that file, and search for the name given. 
 
 **Feature flags.** `FeatureFlags` in `src/feature-flags.js` keeps what the account server allows (`/v1/flags`, or `/flags` signed out) in `feature-flags.json` in the data folder, refreshes it in the background and never makes anything wait. `/api/state` hands it to the page as `flags`; `useFlag` in `ui/src/lib/flags.ts` hides a feature that is off. Admins switch flags per plan on the account server's Features page.
 
-**Release.** `.github/workflows/desktop.yml` stamps the version (`desktop/version.mjs`), packs Node and the server (`desktop/stage.mjs`), builds the Tauri app in `desktop/src-tauri/`, tries the installers, and publishes with `scripts/release-desktop.mjs`. Installed apps update through `src/updates.js` and `ui/src/components/update.tsx`. An install that security software refused or ended before its first log line is `why: 'blocked'`, which the card shows as its own view; `desktop/src-tauri/windows/hooks.nsh` gives the update's installer window plain text.
+**Release.** `.github/workflows/desktop.yml` stamps the version (`desktop/version.mjs`), packs Node and the server (`desktop/stage.mjs`), builds the Tauri app in `desktop/src-tauri/` (one job per system), tries each installer and clicks through the installed app on all three systems (`scripts/click-app/`) as soon as its build is ready, and, only when all of that passed, publishes with `scripts/release-desktop.mjs`. Installed apps update through `src/updates.js` and `ui/src/components/update.tsx`. An install that security software refused or ended before its first log line is `why: 'blocked'`, which the card shows as its own view; `desktop/src-tauri/windows/hooks.nsh` gives the update's installer window plain text.
 
 ## Server: `src/`
 
@@ -355,6 +355,10 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `scripts/i18n-keys.mjs`: texts with no Khmer yet
 - `scripts/release-desktop.mjs`: publishes the installers
 - `scripts/try-installers.ps1`, `scripts/try-installers.sh`: try them in CI (every wait capped; `test/try-installers.test.js`)
+- `scripts/click-app/click-app.mjs`: the click test of the installed app in CI, step by step, with a picture of each and a video when it fails (`test/click-app.test.js`)
+  - `native.mjs` with `windows-ui.cs` and `macos-ui.swift` clicks on Windows and Mac; `linux.mjs` with `finder.mjs` on Linux; `wait.mjs` caps every wait
+  - `stand-ins.mjs`: the stand-in account service and AI, so no key is needed; `recorder.mjs`: pictures and video; `picture.mjs` (with `windows-read.ps1` on Windows): reads the words in a picture, so a step counts only when its text is really on screen
+  - `report.mjs`: one result page and one line per system from a finished run
 - `scripts/computer-windows.ps1`: Windows worker of `src/computer.js`
 - `scripts/electron-isolation.cjs`: keeps a tested Electron app apart
 - `scripts/tidy-worktrees.mjs`: removes old loose worktrees
