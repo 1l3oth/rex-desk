@@ -109,6 +109,11 @@ export async function forgetDesk() {
   await Promise.race([change(store => { store.clear(); }).catch(() => {}), new Promise(resolve => { setTimeout(resolve, 2000); })]);
 }
 
+// The last desk is cut short (texts, sources, sign-ins), so nothing may be saved from it: lib/api.ts refuses every change while it
+// shows, pages with forms wait for the real desk, and open dialogs close when it comes.
+let shown: QueryClient | undefined;
+export const showsLastDesk = () => Boolean(shown?.getQueryData<Snapshot>(['state'])?.kept);
+
 let placed: () => void;
 const arrived = new Promise<void>(resolve => { placed = resolve; });
 const wait = (ms: number) => new Promise(resolve => { setTimeout(resolve, ms); });
@@ -123,7 +128,7 @@ export async function showLastDesk(client: QueryClient) {
     const id = await opening(); if (gone || client.getQueryData(['state'])) return;
     if (id === undefined) continue;
     if (!id || id !== savedOwner || !desk) return;
-    claim(id); client.setQueryData(['state'], { ...desk, kept: true }, { updatedAt: 1 }); desk = undefined; placed(); return;
+    claim(id); shown = client; client.setQueryData(['state'], { ...desk, kept: true }, { updatedAt: 1 }); desk = undefined; placed(); return;
   }
 }
 

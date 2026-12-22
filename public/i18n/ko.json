@@ -3489,5 +3489,6 @@
  "Looking for models that fit this computer…": "이 컴퓨터에 맞는 모델을 찾는 중…",
  "Could not get suggestions from Ollama. Type a model name below.": "Ollama에서 추천을 받지 못했습니다. 아래에 모델 이름을 입력하세요.",
  "A model name from ollama.com": "ollama.com의 모델 이름",
- "{0} · {1} downloads": "{0} · 다운로드 {1}회"
+ "{0} · {1} downloads": "{0} · 다운로드 {1}회",
+ "Rex Desk is still opening. Nothing was changed. Try again in a moment.": "Rex Desk가 아직 열리는 중이에요. 바뀐 것은 없어요. 잠시 후 다시 해 보세요."
 }
