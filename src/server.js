@@ -1687,6 +1687,9 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   } catch (error) { await closeSession(); unlinkSync(lockPath); throw error; }
   address = `http://127.0.0.1:${server.address().port}`;
   listenPort = server.address().port;
+  // The first web call of the server (the model lists at start) made Node build its HTTP reader first: 0.4 s with nothing
+  // answered, right as the window showed its chats. One call to itself builds it now, while the desk is still being read.
+  if (!process.env.NODE_TEST_CONTEXT) void fetch(`${address}/api/boot`, { signal: AbortSignal.timeout(10000) }).then(answer => answer.body?.cancel(), () => {});
   if (catchUp) {
     watchAnswers(listenPort);
     cuts = cutLog();
