@@ -16,8 +16,8 @@ const DATA_PLACES = [
   ['handoffs', 'Chat handoffs', 'handoffs'],
   ['runtime', 'Agent copies of the app', 'runtime'],
 ];
-export const HISTORY_DAYS = [0, 365, 180, 90, 30];
-export const RAW_DAYS = 7;
+const HISTORY_DAYS = [0, 365, 180, 90, 30];
+const RAW_DAYS = 7;
 const SLICE_MS = 20;
 const CHAT_KINDS = ['human-message', 'message', 'app-message', 'turn-start', 'agent-text', 'agent-text-partial', 'agent-tool', 'agent-tool-result', 'agent-result', 'agent-operation', 'agent-file', 'subagent-text', 'subagent-done'];
 const FRESH_MS = 30000;

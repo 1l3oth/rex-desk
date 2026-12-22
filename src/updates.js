@@ -5,7 +5,7 @@ import os from 'node:os';
 
 const INSTALL_ROOM = 500 * 1024 * 1024;
 export const freeSpace = folder => { try { const disk = statfsSync(folder); return Number(disk.bavail) * Number(disk.bsize); } catch { return Infinity; } };
-export const driveOf = folder => { const resolved = path.resolve(String(folder || '.')); return /^[a-z]:/i.test(resolved) ? resolved.slice(0, 2).toUpperCase() : resolved; };
+const driveOf = folder => { const resolved = path.resolve(String(folder || '.')); return /^[a-z]:/i.test(resolved) ? resolved.slice(0, 2).toUpperCase() : resolved; };
 const mb = bytes => Math.max(0, Math.round(bytes / 1048576));
 export function plainProblem(error, folder, free = freeSpace) {
   const message = String(error?.message || error || '');
@@ -35,11 +35,11 @@ export function verifyInstaller(bytes, manifest, key = releaseKeys) {
 }
 
 // Keys are Node's platform and processor names, as in latest.json "platforms"; suffixes are lower case.
-export const manualDownloads = { 'darwin-arm64': '.dmg', 'linux-x64': '.appimage' };
+const manualDownloads = { 'darwin-arm64': '.dmg', 'linux-x64': '.appimage' };
 // A Mac app run from a disk image or App Translocation cannot replace itself: it must be moved into Applications first.
 export const macAppNeedsMove = app => /^\/Volumes\//.test(String(app || '')) || /\/AppTranslocation\//.test(String(app || ''));
 export const updaters = { 'win32-x64': '-setup.exe', 'darwin-arm64': '.app.tar.gz', 'linux-x64': '.appimage' };
-export const appImageOf = (env = process.env) => String(env.APPIMAGE || '');
+const appImageOf = (env = process.env) => String(env.APPIMAGE || '');
 export const fromMsi = (executable, env = process.env) => {
   const file = path.win32.resolve(String(executable || '')).toLowerCase();
   return [env.ProgramFiles, env.ProgramW6432, env['ProgramFiles(x86)']].filter(Boolean).some(folder => file.startsWith(path.win32.resolve(folder).toLowerCase() + path.win32.sep));

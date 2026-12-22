@@ -7,7 +7,7 @@ import path from 'node:path';
 import { freeBytes } from './disk.js';
 import { libraryModels } from './ollama-library.js';
 
-export const OLLAMA_URL = (process.env.OLLAMA_HOST ? (/^https?:\/\//.test(process.env.OLLAMA_HOST) ? process.env.OLLAMA_HOST : `http://${process.env.OLLAMA_HOST}`) : 'http://127.0.0.1:11434').replace(/\/$/, '');
+const OLLAMA_URL = (process.env.OLLAMA_HOST ? (/^https?:\/\//.test(process.env.OLLAMA_HOST) ? process.env.OLLAMA_HOST : `http://${process.env.OLLAMA_HOST}`) : 'http://127.0.0.1:11434').replace(/\/$/, '');
 const KINDS = ['ollama', 'openai'];
 const cleanUrl = value => {
   const text = String(value || '').trim().replace(/\/+$/, '');
@@ -17,7 +17,7 @@ const cleanUrl = value => {
 };
 const slug = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'server';
 
-export const localModelId = (serverId, model) => `local:${serverId}/${model}`;
+const localModelId = (serverId, model) => `local:${serverId}/${model}`;
 export function parseLocalModel(id) {
   const match = String(id || '').match(/^local:([a-z0-9-]+)\/(.+)$/);
   return match ? { serverId: match[1], model: match[2] } : null;
@@ -292,21 +292,21 @@ export async function bridge(localAi, serverId, pathname, request, response, bod
   response.end();
 }
 
-export function findOllama() {
+function findOllama() {
   const places = process.platform === 'win32' ? [path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama', 'ollama.exe'), path.join(process.env.ProgramFiles || '', 'Ollama', 'ollama.exe')]
     : ['/usr/local/bin/ollama', '/opt/homebrew/bin/ollama', '/usr/bin/ollama', '/Applications/Ollama.app/Contents/Resources/ollama'];
   const found = places.find(place => place && existsSync(place)); if (found) return found;
   try { return execFileSync(process.platform === 'win32' ? 'where' : 'which', ['ollama'], { windowsHide: true, timeout: 10000, encoding: 'utf8' }).split(/\r?\n/)[0].trim(); } catch { return ''; }
 }
 // Works from the home folder: a program left in Rex Desk's own folder keeps an update from renaming it.
-export function startOllama(executable) {
+function startOllama(executable) {
   if (!executable) return;
   // Windows: in a console that is never shown, so the programs Ollama starts for a model open no window either.
   const [command, args] = process.platform === 'win32' ? headless(executable, ['serve']) : [executable, ['serve']];
   const child = spawn(command, args, { cwd: os.homedir(), detached: true, windowsHide: true, stdio: 'ignore' });
   child.on('error', () => {}); child.unref();
 }
-export function runInstaller(platform = process.platform) {
+function runInstaller(platform = process.platform) {
   const [command, args] = platform === 'win32' ? ['winget', ['install', '--id', 'Ollama.Ollama', '-e', '--silent', '--accept-source-agreements', '--accept-package-agreements']]
     : platform === 'darwin' ? ['brew', ['install', 'ollama']] : ['sh', ['-c', 'curl -fsSL https://ollama.com/install.sh | sh']];
   return new Promise(resolve => {

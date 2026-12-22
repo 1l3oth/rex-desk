@@ -9,7 +9,7 @@ const KEEP = 300;
 const header = text => /^[ -~]*$/.test(text) ? text : `=?UTF-8?B?${Buffer.from(text, 'utf8').toString('base64')}?=`;
 export const TONES = ['chime', 'soft', 'pop', 'bell'];
 // Only these reach the phone: routine replies and room messages stay in the app, so a push always means something.
-export const PHONE_KINDS = new Set(['ask', 'mention', 'failed', 'important', 'result']);
+const PHONE_KINDS = new Set(['ask', 'mention', 'failed', 'important', 'result']);
 const DEFAULTS = { windows: true, inapp: true, sound: true, volume: 0.6, tone: 'chime', preview: true, roomGap: 60, dndUntil: 0, push: { on: false, server: 'https://ntfy.sh', topic: '', always: false, replies: false },
   kinds: { ask: true, reply: true, room: 'all', failed: true }, report: { desktop: true, phone: false, telegram: false }, quiet: { on: false, from: '22:00', to: '08:00' } };
 
@@ -25,7 +25,7 @@ const SCRIPT = [
   "$id = if ($env:REX_TOAST_APP) { $env:REX_TOAST_APP } else { '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe' }",
   '[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show([Windows.UI.Notifications.ToastNotification]::new($xml))',
 ].join('; ');
-export const TOAST_APP = 'com.rexdesk.desktop';
+const TOAST_APP = 'com.rexdesk.desktop';
 // Without REX_DESK_LINKS (a source checkout, an older app) the toast carries no link: Windows would have nothing to open it.
 export function toastLink(target, scheme = process.env.REX_DESK_LINKS || '') {
   if (!/^[a-z][a-z0-9.-]{1,30}$/.test(scheme)) return '';
@@ -33,7 +33,7 @@ export function toastLink(target, scheme = process.env.REX_DESK_LINKS || '') {
   const id = ['task', 'run', 'room', 'inbox'].includes(type) && target.id ? encodeURIComponent(target.id).replace(/[!'()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`) : '';
   return `${scheme}://open${type ? `/${type}` : ''}${id ? `/${id}` : ''}`;
 }
-export function windowsToast(title, body, { sound = 'Default', target = null } = {}) {
+function windowsToast(title, body, { sound = 'Default', target = null } = {}) {
   if (process.platform === 'darwin') { macNotice(title, body, sound); return; }
   if (process.platform !== 'win32') return;
   execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', SCRIPT],

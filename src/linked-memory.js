@@ -8,7 +8,8 @@ export const LAYERS = ['user', 'project', 'manager', 'agent'];
 export const MEMORY_KINDS = ['note', 'entry', 'rule', 'lesson', 'safety', 'howto', 'hub', 'stopped'];
 const KEEP_KINDS = new Set(['rule', 'lesson', 'safety']);
 const ACTIONS = ['commit', 'push', 'ui', 'release'];
-export const BODY_CAP = 4096, SUMMARY_CAP = 160, VERSIONS = 30, INDEX_TOKENS = 1000;
+export const BODY_CAP = 4096;
+const SUMMARY_CAP = 160, VERSIONS = 30, INDEX_TOKENS = 1000;
 export const tokensOf = text => Math.ceil(String(text || '').length / 4);
 const LAYER_TITLE = { user: 'About the person', project: 'Project', manager: 'Manager', agent: 'Your own' };
 const fileName = name => String(name).replace(/[\\/:*?"<>|\r\n\t]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 100) || 'note';
@@ -237,7 +238,7 @@ export class LinkedMemory {
 }
 
 // START.md: how many notes each folder holds and its main notes, never one line per note, so it stays small whatever the memory holds.
-export const START_ROOM = 40000;
+const START_ROOM = 40000;
 function startPage(folders, total) {
   const link = file => `notes/${file.split(path.sep).join('/').replace(/ /g, '%20')}`, count = number => `${number} note${number === 1 ? '' : 's'}`;
   const all = [...folders].sort(([left], [right]) => (left === 'person' ? -1 : right === 'person' ? 1 : left.localeCompare(right))), listed = all.slice(0, 150), share = Math.floor(START_ROOM / Math.max(1, listed.length));

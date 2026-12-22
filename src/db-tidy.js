@@ -44,7 +44,7 @@ export const TIDY_INDEXES = `CREATE INDEX IF NOT EXISTS event_unsent_kind ON eve
   CREATE INDEX IF NOT EXISTS event_hidden ON events(created_at, kind) WHERE visible=0;`;
 
 // What a database needs, read from its header and schema only (no table reads).
-export function tidyPlan(db, file, { regroupMb = REGROUP_MB, freeBytes } = {}) {
+function tidyPlan(db, file, { regroupMb = REGROUP_MB, freeBytes } = {}) {
   const number = sql => Number(Object.values(db.prepare(sql).get() || {})[0] || 0);
   const pageSize = number('PRAGMA page_size'), pages = number('PRAGMA page_count'), free = number('PRAGMA freelist_count');
   const autoVacuum = number('PRAGMA auto_vacuum'), groupedMb = number('PRAGMA user_version');
@@ -134,7 +134,7 @@ function work({ file, options }) {
 // Read only after the window shows the chats: notes, their versions and the agents' notebooks are not on its first page, and
 // on a desk with thousands of copied notes they were most of a start that took minutes on a hard disk. Their pages read later
 // go in small steps (vault-copies.js), and a second read-ahead warms them in the background. Files in chats are never read ahead.
-export const LATER_KINDS = ['memnote', 'memversion', 'memcheck', 'memsource', 'agentnote', 'agentnotehist', 'handover', 'babysit'];
+const LATER_KINDS = ['memnote', 'memversion', 'memcheck', 'memsource', 'agentnote', 'agentnotehist', 'handover', 'babysit'];
 // Reads what opening a desk reads into Windows' memory, so a cold disk keeps this thread waiting instead of the one that
 // answers the page.
 function readAhead(file) {
