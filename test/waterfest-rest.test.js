@@ -25,14 +25,17 @@ test('the Water Festival scene stops drawing while nobody uses the window, and m
     });
     await page.goto(`http://127.0.0.1:${app.server.address().port}/`);
     await page.waitForSelector('canvas.wf-canvas', { state: 'attached', timeout: 30_000 });
-    // A slow CI machine mounts the scene late, so wait (up to 12 s) for a quiet 2 s; the old scene is never quiet.
+    // A slow CI machine draws only a frame or two a second: the mouse keeps moving until 5 are asked for.
+    const move = most => page.evaluate(async most => { const from = globalThis.frames, end = Date.now() + most; do { dispatchEvent(new PointerEvent('pointermove')); await new Promise(done => setTimeout(done, 500)); } while (globalThis.frames - from < 5 && Date.now() < end); return globalThis.frames - from; }, most);
+    // The scene takes seconds to start, which is quiet too: only after it has really drawn does quiet mean rest.
+    const started = await move(40_000);
+    // A machine with no WebGL at all never draws the scene, so there is nothing to rest or wake.
+    if (started < 5 && !await page.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2')))) { t.skip('this machine cannot draw WebGL'); return; }
+    assert.ok(started >= 5, `the scene never started drawing (${started} frames)`);
     let resting = Infinity;
-    for (let tries = 0; tries < 6 && resting >= 3; tries++) resting = await page.evaluate(async () => { const from = globalThis.frames; await new Promise(done => setTimeout(done, 2000)); return globalThis.frames - from; });
-    assert.ok(resting < 3, `the idle scene still asked for ${resting} frames in 2 s`);
-    // A slow CI machine draws only a frame or two a second: the mouse keeps moving until 5 are asked for, up to 20 s.
-    const awake = await page.evaluate(async () => { const from = globalThis.frames, end = Date.now() + 20_000; do { dispatchEvent(new PointerEvent('pointermove')); await new Promise(done => setTimeout(done, 500)); } while (globalThis.frames - from < 5 && Date.now() < end); return globalThis.frames - from; });
-    // A machine with no WebGL at all never draws the scene, so there is nothing to wake.
-    if (!awake && !await page.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2')))) { t.skip('this machine cannot draw WebGL'); return; }
+    for (let tries = 0; tries < 4 && resting >= 3; tries++) resting = await page.evaluate(async () => { const from = globalThis.frames; await new Promise(done => setTimeout(done, 4000)); return globalThis.frames - from; });
+    assert.ok(resting < 3, `the idle scene still asked for ${resting} frames in 4 s`);
+    const awake = await move(20_000);
     const why = awake >= 5 ? '' : JSON.stringify(await page.evaluate(() => { const canvas = document.querySelector('canvas.wf-canvas'); return { onPage: Boolean(canvas?.isConnected), failed: Boolean(canvas?.hidden), size: `${canvas?.width}x${canvas?.height}`, hidden: document.hidden, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, skin: document.documentElement.dataset.skin }; }));
     assert.ok(awake >= 5, `the scene did not move again after the mouse moved (${awake} frames) ${why}`);
   } finally {
