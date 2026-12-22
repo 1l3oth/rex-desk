@@ -99,6 +99,12 @@ function AddTask() {
   );
 }
 
+// What to do when nobody works: a started task goes on from its own page, and only a task nobody has is given to an agent.
+function nextStep(snap: Snapshot, groups: { key: string; tasks: Task[] }[]) {
+  if (groups[0]?.key === 'started') return t('Open a started task to carry on.');
+  return holderOf(snap, groups[0].tasks[0]).agent ? t('Open the first task below and press Start.') : t('Give the first task below to an agent and it starts.');
+}
+
 function ListView({ snap }: { snap: Snapshot }) {
   const { filters, setFilters } = useTaskUi();
   const view = listView(snap, filters), filtering = isFiltering(filters), count = view.working.length;
@@ -114,7 +120,7 @@ function ListView({ snap }: { snap: Snapshot }) {
     <div className="tsk-in">
       {count || !filtering ? <section className="tsk-band" aria-label={said}>
         <h2>{said}</h2>
-        {count ? <Seats count={count}>{view.working.map(item => <Seat key={item.agent.id} snap={snap} {...item} />)}</Seats> : view.groups.length ? <p>{t('Give the first task below to an agent and it starts.')}</p> : null}
+        {count ? <Seats count={count}>{view.working.map(item => <Seat key={item.agent.id} snap={snap} {...item} />)}</Seats> : view.groups.length ? <p>{nextStep(snap, view.groups)}</p> : null}
       </section> : null}
       <div className="tk-list">
         {local && filters.state !== 'done' ? <AddTask /> : null}
@@ -138,7 +144,7 @@ export function TasksPage() {
     body = <div className="tsk-in">{view === 'lanes' ? <Lanes snap={snap} local={local} /> : <Tree snap={snap} local={local} />}</div>;
   }
   return (
-    <Stage title={t('Tasks')} top actions={phone ? null : <>{search}{filter}<ViewSwitch /></>}>
+    <Stage title={phone && view !== 'list' ? `${t('Tasks')} · ${view === 'lanes' ? t('Lanes') : t('Tree')}` : t('Tasks')} top actions={phone ? null : <>{search}{filter}<ViewSwitch /></>}>
       <div data-feature="tasks" className="page tk">{phone ? <div className="tsk-bar">{search}{filter}</div> : null}{body}</div>
     </Stage>
   );

@@ -119,10 +119,33 @@ test('List: who is working shows on top, one tile each, and its chat opens from 
   await page.waitForURL(/r1|a1/);
 });
 
+test('An agent that asked says so in the sidebar, on its card and in its lane, all at once', { skip }, async t => {
+  const app = await createApp({ dataDirectory: temporary('new-look-tasks-ask'), port: 0, requireAccount: false, runnerFactory: () => ({ run: async () => ({}) }) }), { store, desk: real } = app;
+  let browser; t.after(async () => { await browser?.close(); await app.close(); });
+  store.saveConfig({ ...store.config(), tourDismissed: true });
+  const agent = real.specialists.create({ name: 'Release Agent', purpose: 'Puts new versions live' });
+  store.put('run', 'ask-run', { id: 'ask-run', role: 'specialist', specialistId: agent.id, state: 'running', title: 'Release Agent', createdAt: at(5) });
+  store.put('specialist', agent.id, { ...store.get('specialist', agent.id), runId: 'ask-run' });
+  const made = await real.localTasks.create({ title: 'Release version 2.4', status: 'in_progress', assignee: agent.id });
+  real.beginAsk('ask-run', { kind: 'question', method: 'desk', title: 'Publish it now?', request: { requestedSchema: { type: 'object', properties: { answer: { type: 'string' } }, required: ['answer'] } } }, { parked: true });
+  browser = await chromium.launch(); const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, locale: 'en-US' });
+  await page.goto(`${app.address}/#/tasks`);
+  const seat = page.locator('.tsk-seat', { hasText: made.title }); await seat.waitFor({ timeout: 20000 });
+  const row = page.locator(`[data-id="${agent.id}"]`).first();
+  assert.match(await seat.innerText(), /Waiting for you/); assert.match(await row.innerText(), /Needs you/); assert.doesNotMatch(await row.innerText(), /Working/);
+  await page.getByRole('tab', { name: 'Lanes' }).click();
+  assert.match(await page.locator('.tv-who', { hasText: 'Release Agent' }).innerText(), /Waiting for you/);
+});
+
 test('List: with nobody working it says so and the list still stands', { skip }, async t => {
   const quiet = await open(t);
   await quiet.page.getByRole('heading', { name: 'Nobody is working right now' }).waitFor({ timeout: 20000 });
   assert.equal(await quiet.page.locator('.tsk-seat').count(), 0);
+  await quiet.page.getByText('Open a started task to carry on.').waitFor();
+  const free = desk(); free.tasks = [task(8, { title: 'Paint the sign' }), task(9, { title: 'Old one', status: 'done' })];
+  await (await open(t, { state: free })).page.getByText('Give the first task below to an agent and it starts.').waitFor({ timeout: 20000 });
+  const given = desk(); given.tasks = [task(8, { title: 'Paint the sign', assignee: 'a1' })];
+  await (await open(t, { state: given })).page.getByText('Open the first task below and press Start.').waitFor({ timeout: 20000 });
 });
 
 test('List: only waiting agents are not called working, and the tiles stand equally high', { skip }, async t => {
@@ -186,6 +209,7 @@ test('On a phone the filter is a sheet with the view switch on top, and nothing 
   await page.getByRole('button', { name: /^Filter(:|$)/ }).click();
   await page.getByRole('tab', { name: 'Tree' }).click();
   await page.locator('.tv-row').first().waitFor();
+  assert.equal((await page.locator('.head-title').first().innerText()).trim(), 'Tasks · Tree', 'the title says which view is on');
 });
 
 test('Lanes and Tree: Do now, chips, fold and jump to a card', { skip }, async t => {
@@ -373,7 +397,7 @@ test('Every other control on Lanes and Tree: Do next, dragging, pieces, done, an
   await page.getByRole('menuitemcheckbox', { name: 'Show done' }).click();
   assert.equal(await page.getByRole('menuitemcheckbox', { name: 'Show done' }).getAttribute('aria-checked'), 'true');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'See the 1 piece' }).click();
+  await page.getByRole('button', { name: '0 of 1 pieces' }).click();
   await page.locator('.page.lt[data-lt="t1"]').waitFor();
   await page.goBack();
   await card('Check the prices').locator('.tv-title').click();

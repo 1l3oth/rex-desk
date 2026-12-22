@@ -148,7 +148,7 @@ export function dueWord(day: string, format: (day: Date, options: Intl.DateTimeF
   if (days === 0) return t('due today');
   if (days === 1) return t('due tomorrow');
   const date = format(at, { month: 'short', day: 'numeric' });
-  if (days < 0) return t`late, was due ${date}`;
+  if (days < 0) return t`late, ${date}`;
   return t`due ${days < 7 ? format(at, { weekday: 'long' }) : date}`;
 }
 

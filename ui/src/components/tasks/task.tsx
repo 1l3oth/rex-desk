@@ -222,7 +222,7 @@ function LocalTask({ snap, task, book }: { snap: Snapshot; task: Task; book?: Pl
         <ul className="lt-links">
           {parent ? linkRow(t('Part of'), parent, x(t('Unlink from this task'), () => void save({ parentTaskId: '' }))) : null}
           {blockers.map(item => linkRow(t('Waits for'), item, x(t('Stop waiting for this task'), () => void save({ blockedBy: (task.blockedBy || []).filter(id => id !== item.id) }))))}
-          {waiters.map(item => linkRow(t('Starts after this:'), item))}
+          {waiters.map(item => linkRow(t('After this comes:'), item))}
         </ul>
         {canBlock.length && (blockers.length || extra === 'waits') ? <Picker id="lt-block-add" label={t('Add a task it waits for')} value="" placeholder={t('Add a task it waits for…')} searchable={canBlock.length > 6} items={canBlock.map(item => ({ value: item.id, label: `#${item.taskNumber} ${item.title}`, hint: statusWord(item.status) }))} onChange={value => { if (value) void save({ blockedBy: [...(task.blockedBy || []), value] }); }} /> : null}
         {extra === 'parent' ? <Picker id="lt-parent-add" label={t('Make this a part of')} value="" placeholder={t('Make this a part of…')} searchable={parents.length > 6} items={parents.map(item => ({ value: item.id, label: `#${item.taskNumber} ${item.title}`, hint: statusWord(item.status) }))} onChange={value => { if (value) { setExtra(''); void save({ parentTaskId: value }); } }} /> : null}

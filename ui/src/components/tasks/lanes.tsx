@@ -43,9 +43,9 @@ function LaneCard({ snap, task, all, agent, index, lane, nextAt }: { snap: Snaps
       onDragEnd={event => { event.currentTarget.classList.remove('dragging'); document.querySelectorAll('.tv-drop').forEach(item => item.classList.remove('tv-drop')); dragged = ''; }}>
       <div className="tv-card-top"><button type="button" className="tv-title" title={`#${task.taskNumber}`} onClick={() => open('task', task.id)}>{task.title}</button>{task.dueDate ? isLate(task) ? <span className="tv-due tsk-urgent">{t`late, ${shortDay(task.dueDate)}`}</span> : <span className="tv-due">{shortDay(task.dueDate)}</span> : null}</div>
       {parent ? <p className="tv-part">{t`part of ${parent.title}`}</p> : null}
-      <div className="tv-card-mid">{(snap.specialists || []).some(item => item.shadowOf && item.shadowTask === task.id) ? clone : <Face agent={agent} snap={snap} />}<TvStat task={task} />{pieces.length ? <span className="tv-count">{t`${doneCount(pieces)} of ${pieces.length}`}</span> : null}</div>
+      <div className="tv-card-mid">{(snap.specialists || []).some(item => item.shadowOf && item.shadowTask === task.id) ? clone : <Face agent={agent} snap={snap} />}<TvStat task={task} /></div>
       <StepBar snap={snap} task={task} />
-      {pieces.length ? <button type="button" className="tv-link" onClick={() => open('task', task.id)}>{pieces.length === 1 ? t('See the 1 piece') : t`See the ${pieces.length} pieces`}</button> : null}
+      {pieces.length ? <button type="button" className="tv-link" onClick={() => open('task', task.id)}>{t`${doneCount(pieces)} of ${pieces.length} pieces`}</button> : null}
       {lane && index > 0 && !running ? <LaneButtons task={task} showNext={index !== nextAt} /> : null}
     </article>
   );
@@ -116,7 +116,7 @@ function TreeLine({ snap, row, unlink = false }: { snap: Snapshot; row: TreeRow;
       <button type="button" className="tv-name" title={`#${task.taskNumber}`} onClick={jump}>{task.title}{note ? <small title={note}>{note}</small> : null}</button>
       <Face agent={agents.get(task.assignee || '')} snap={snap} />
       <StepDots snap={snap} task={task} />
-      <span className="tv-count">{pieces ? t`${done} of ${pieces}` : ''}</span>
+      <span className="tv-count">{pieces ? t`${done} of ${pieces} pieces` : ''}</span>
       <TvStat task={task} />
       {unlink ? <button type="button" className="ag-x tv-x" aria-label={t('Unlink this piece')} title={t('Unlink this piece')} onClick={() => void unlinkPiece()}><XIcon /></button> : null}
     </div>
