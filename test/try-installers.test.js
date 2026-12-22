@@ -7,12 +7,32 @@ import { temporary } from './helpers.js';
 
 const script = path.resolve('scripts/try-installers.ps1');
 const source = readFileSync(script, 'utf8');
-const workflow = readFileSync('.github/workflows/desktop.yml', 'utf8');
+const workflow = readFileSync('.github/workflows/desktop.yml', 'utf8').replace(/\r\n/g, '\n');
+const jobs = Object.fromEntries(workflow.slice(workflow.indexOf('\njobs:\n') + 7).split(/^(?= {2}[\w-]+:$)/m).slice(1).map(text => [text.match(/^ {2}([\w-]+):/)[1], text]));
+const needs = job => (jobs[job].match(/^ {4}needs: \[?([^\]\n]*)\]?$/m)?.[1] || '').split(',').map(name => name.trim()).filter(Boolean);
+const waitsFor = job => new Set(needs(job).flatMap(name => [name, ...waitsFor(name)]));
+
+test('nothing reaches people before every system was built and tried', () => {
+  const ships = Object.keys(jobs).filter(name => /^(build|try)-/.test(name));
+  assert.ok(ships.length >= 5, ships.join());
+  for (const job of ['publish', 'release']) {
+    assert.deepEqual(ships.filter(name => !waitsFor(job).has(name)), [], `${job} waits for every build and try`);
+    assert.doesNotMatch(jobs[job].match(/^ {4}if: .*$/m)[0], /always\(|failure\(|cancelled\(/, `${job} must not run after a failed check`);
+  }
+  for (const name of ships) assert.doesNotMatch(jobs[name], /continue-on-error/, name);
+});
+
+test('each system is tried as soon as its own build is ready', () => {
+  for (const name of Object.keys(jobs).filter(name => name.startsWith('try-'))) assert.deepEqual(needs(name), [name.replace('try-', 'build-')]);
+});
+
+test('a notes correction waits for no build', () => { assert.deepEqual([...waitsFor('notes')], ['check']); });
 
 test('the installer check never waits without a limit', () => {
-  const tryJob = workflow.slice(workflow.indexOf('\n  try:'));
-  assert.match(tryJob, /runs-on: \$\{\{ matrix\.os \}\}\r?\n(?:\s*#.*\r?\n)?\s*timeout-minutes: 20\r?\n/);
-  for (const step of ['Try the Windows installers', 'Try the Linux packages']) assert.match(tryJob, new RegExp(`- name: ${step}\\r?\\n\\s*timeout-minutes: 12\\r?\\n`));
+  for (const [job, step] of [['try-windows', 'Try the Windows installers'], ['try-linux', 'Try the Linux packages']]) {
+    assert.match(jobs[job], /^ {4}timeout-minutes: 20$/m);
+    assert.match(jobs[job], new RegExp(`- name: ${step}\\n\\s*timeout-minutes: 12\\n`));
+  }
   assert.doesNotMatch(source.replace(/^\s*#.*$/gm, ''), /Start-Process[^\n]*-Wait\b/i, 'Start-Process -Wait also waits for every program the installer leaves running');
   for (const call of source.match(/Invoke-(?:WebRequest|RestMethod)[^\n]*/g)) assert.match(call, /@net|OperationTimeoutSeconds/, call);
   assert.match(source, /\$net = @\{[^}]*ConnectionTimeoutSeconds = \d+[^}]*OperationTimeoutSeconds = \d+/);
