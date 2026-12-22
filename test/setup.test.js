@@ -23,6 +23,7 @@ test('agent profiles are discovered from home and Orca folders and selected per 
   assert.match(claude[2].label, /^Orca profile 6090b7ff/);
   assert.equal(profileEnvironment('claude', 'C:\\profile', { CLAUDE_CONFIG_DIR: 'C:\\other' }).CLAUDE_CONFIG_DIR, path.resolve('C:\\profile'));
   assert.equal(profileEnvironment('claude', '', { CLAUDE_CONFIG_DIR: 'C:\\other' }).CLAUDE_CONFIG_DIR, undefined);
+  for (const provider of ['claude', 'codex', 'gemini']) assert.equal(profileEnvironment(provider, '', { PORT: '4317' }).PORT, undefined, `${provider} agents never get Rex Desk's own port`);
   assert.equal(parseClaudeStatus('{"loggedIn":false}').loggedIn, false);
 });
 
