@@ -280,7 +280,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   let progressAt = 0;
   updates.onProgress = () => { if (Date.now() - progressAt > 500) { progressAt = Date.now(); notify(); } };
   let updateWhenIdle = false;
-  let bootStage = 'Starting Rex Desk';
+  let bootStage = 'Starting Rex Desk', openingId;
   let restartWanted = false, session = null, address = '', tursoPending = null, tursoFound = null, accountPending = null, accountFound = null;
   const accountOptions = { ...(accountFetcher ? { fetcher: accountFetcher } : {}), ...(accountApi ? { base: accountApi } : {}) };
   const flagToken = () => session?.account?.token || session?.store?.cloud?.account?.saved?.token || '';
@@ -413,6 +413,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.peers?.goodbye?.(); desk.phoneRelay?.stop(); desk.mcpSignIn.stop(); await desk.telegram?.stop(); await desk.agentBots?.stop(); await desk.shutdown(); await store.cloud.close(); store.close(); notify();
   }
   const speakerOf = () => (session.speaker ||= new Speaker(session.store));
+  // Which account's desk this is: a window shows the last desk it kept only for the same one (ui/src/lib/last-desk.ts).
+  const deskId = () => session.id || 'single';
   const role = () => accounts ? accounts.role(session?.email) : 'superadmin';
   const cookieOf = request => /(?:^|;\s*)rex_session=([^;]+)/.exec(request.headers.cookie || '')?.[1];
   // Lasts 30 days: a cookie with no lifetime is dropped when macOS restarts WebKit's network process, which signed the person out mid-work.
@@ -576,8 +578,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
   // Opening a remembered sign-in pulls the newest backup and can take a while; the server listens first or the desktop app counts it failed. Requests wait for it.
   let opening = Promise.resolve();
   if (!accounts) await openSession(null, null);
-  else { bootStage = 'Opening your desk'; opening = accounts.rememberedSession().then(remembered => remembered && openSession(remembered.entry, remembered.vaultKey, { staySignedIn: true, remembered: true })).catch(() => { session = null; }); }
-  void opening.finally(() => { bootStage = ''; });
+  else { bootStage = 'Opening your desk'; opening = accounts.rememberedSession().then(remembered => { openingId = remembered?.entry.id || ''; return remembered && openSession(remembered.entry, remembered.vaultKey, { staySignedIn: true, remembered: true }); }).catch(() => { session = null; }); }
+  void opening.finally(() => { bootStage = ''; openingId = ''; });
   function busyAgents(store) {
     if (!store) return [];
     // A chat open in the Claude app is a session waiting, not work; nor is an agent in Rex Desk's private copy (host.outside), which the update leaves running.
@@ -599,7 +601,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     response.once('close', () => { const item = inFlight.get(request); inFlight.delete(request); if (cuts && item) cuts.closed(request, response, item.what, item.at); });
     doing(requestName(request));
     const early = (() => { try { const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.socket.localAddress), page = new URL(request.url, 'http://local').pathname; return local && request.method === 'GET' && (page === '/api/boot' || (!page.startsWith('/api/') && page !== '/mcp' && !page.startsWith(BRIDGE_PATH) && !page.startsWith('/artifacts/'))); } catch { return false; } })();
-    if (early && new URL(request.url, 'http://local').pathname === '/api/boot') return json(response, 200, { stage: bootStage, ready: !bootStage });
+    if (early && new URL(request.url, 'http://local').pathname === '/api/boot') return json(response, 200, { stage: bootStage, ready: !bootStage, account: session ? deskId() : openingId });
     if (!early) await opening;
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Referrer-Policy', 'no-referrer');
@@ -757,7 +759,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         throw new Error('Unknown action.');
       }
       if (url.pathname === '/api/about' && request.method === 'GET') return json(response, 200, await aboutRexDesk({ store, rooms: desk.rooms.list(), update: updates.status(), install: process.env.REX_DESK_EXE ? path.dirname(process.env.REX_DESK_EXE) : root, fresh: url.searchParams.has('fresh') }));
-      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { ...relaySlim(snapshot), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), update: { ...updates.status(), whenIdle: updateWhenIdle, busy: busyAgents(store) }, cloudSync: session.cloud || null, flags: featureFlags.values(), account: { email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
+      if (url.pathname === '/api/state') { const snapshot = desk.snapshot(); setImmediate(() => desk.chatsShown?.()); return jsonCached(response, request, 200, { ...snapshot, ...(response.rexRemote ? { ...relaySlim(snapshot), mcpExpired: (snapshot.mcpExpired || []).map(item => ({ ...item, elsewhere: true })) } : {}), update: { ...updates.status(), whenIdle: updateWhenIdle, busy: busyAgents(store) }, cloudSync: session.cloud || null, flags: featureFlags.values(), account: { id: deskId(), email: session.email, role: role() }, code: codeVersion(), build: encodeURIComponent(buildToken()), surveyStamp, ...(devSkipSetup() && !response.rexRemote ? { devSkipSetup: true } : {}) }); }
       if (['/api/database/turso-start', '/api/database/turso-finish', '/api/database/connect'].includes(url.pathname)) ownDatabaseOnly();
       if (url.pathname === '/api/database/turso-start' && request.method === 'POST') { tursoPending?.cancel(); tursoPending = await tursoSignIn(); return json(response, 200, { url: tursoPending.url }); }
       if (url.pathname === '/api/database/turso-finish' && request.method === 'POST') {
