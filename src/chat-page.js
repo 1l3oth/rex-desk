@@ -4,7 +4,9 @@
 const STEPS = new Set(['agent-tool', 'agent-tool-result', 'subagent-text', 'subagent-done', 'command-output', 'dev-output']);
 const PERSON = new Set(['human-message', 'app-message']), SAID = new Set([...PERSON, 'agent-text', 'message']);
 // The newest page has at least FIRST messages of both sides together, an older one PAGE, and at least OWN of the person, up to MOST.
-const FIRST = 12, PAGE = 20, OWN = 2, MOST = 100, STEP_ROWS = 80;
+const FIRST = 12, PAGE = 20, OWN = 2, MOST = 60, STEP_ROWS = 80;
+// The plan bar over a chat lists its last steps, so the newest page has these whole wherever they are.
+const TRAIL = 5;
 // On a slow disk every row read counts, and the desk waits for it: an answer stops after WALK rows and the next page goes on from
 // there. Only the newest page looks further, up to FAR, for the person's last message.
 const WALK = 1000, FAR = 4000;
@@ -26,16 +28,16 @@ const short = ({ change, ...row }) => ({ ...row, input: Object.fromEntries(Objec
 // screen has already; no mark goes across it, so what it knows and what is new never overlap.
 export function chatPage(db, runId, { before = 0, newest = 60, since = 0 } = {}) {
   const keep = [], subs = new Map(), whole = before ? 0 : Math.min(200, newest), enough = before ? PAGE : FIRST;
-  let gap = null, crossed = !since, walked = 0, shown = 0, said = 0, own = 0, cursor = before || 0, more = false;
+  let gap = null, crossed = !since, walked = 0, shown = 0, said = 0, own = 0, steps = before ? TRAIL : 0, cursor = before || 0, more = false;
   const close = () => { if (gap?.count) keep.push(...gap.ends, gap); gap = null; };
   for (const { sequence, kind, visible, head } of walk(db, runId, before || Number.MAX_SAFE_INTEGER)) {
-    if ((walked >= WALK && (before || own)) || walked >= FAR || (shown >= whole && ((said >= enough && own >= OWN) || said >= MOST))) { more = true; break; }
+    if ((walked >= WALK && (before || own)) || walked >= FAR || (shown >= whole && ((said >= enough && own >= OWN && steps >= TRAIL) || said >= MOST))) { more = true; break; }
     walked += 1; cursor = Number(sequence); if (!crossed && cursor <= since) { crossed = true; close(); for (const helper of subs.values()) helper.hidden = null; }
     if (!visible) continue;
     shown += 1;
     if (SAID.has(kind)) said += 1;
     if (PERSON.has(kind)) own += 1;
-    if (shown <= whole || !STEPS.has(kind)) { close(); keep.push(cursor); continue; }
+    if (shown <= whole || !STEPS.has(kind)) { if (kind === 'agent-tool' && !whose(head).parent) steps += 1; close(); keep.push(cursor); continue; }
     const { parent, sub } = whose(head);
     if (parent) {
       if (!subs.has(parent)) subs.set(parent, { steps: 0, said: false, hidden: null });
@@ -49,8 +51,8 @@ export function chatPage(db, runId, { before = 0, newest = 60, since = 0 } = {})
     gap ||= { to: cursor, from: cursor, count: 0, ends: [] };
     gap.from = cursor;
     // The newest step shows on the folded line, with its result, so it does not look like it still runs.
-    if (!gap.count && (kind === 'agent-tool' || (kind === 'agent-tool-result' && gap.ends.length < 5))) gap.ends.push(cursor);
-    if (kind === 'agent-tool') gap.count += 1;
+    if ((!gap.count || steps < TRAIL) && (kind === 'agent-tool' || (kind === 'agent-tool-result' && gap.ends.length < TRAIL * 2))) gap.ends.push(cursor);
+    if (kind === 'agent-tool') { gap.count += 1; steps += 1; }
   }
   close();
   const rows = [];

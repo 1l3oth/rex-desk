@@ -78,6 +78,13 @@ test('a page of a busy chat is counted in messages, and every page before it fol
   assert.equal((await read('limit=60')).length, 60, 'a window from before still gets plain rows');
 });
 
+test('the last steps come with the newest page even when a long talk followed them', async t => {
+  const { read, human, agent, store } = await busyDesk(t);
+  store.transaction(() => { for (let index = 0; index < 25; index++) { human(`Ask ${index}`); agent(`Tell ${index}`); } });
+  const page = await read('limit=40&talk=1'), steps = page.filter(row => row.kind === 'agent-tool');
+  assert.ok(steps.length >= 5, `${steps.length}`); assert.ok(steps.slice(-5).every(row => page.some(item => item.kind === 'agent-tool-result' && item.id === row.id)), 'each with its result');
+});
+
 test('a sub-agent stays a card of its own, with its number of steps, however long ago it worked', async t => {
   const { read, store, step, human, agent } = await busyDesk(t), event = (kind, data) => store.event('busy', kind, data, true);
   const inner = (parent, index) => event('agent-tool', { id: `${parent}-${index}`, tool: 'Read', parent, input: { file_path: `${'long/'.repeat(100)}${index}` } });
