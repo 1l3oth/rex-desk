@@ -197,6 +197,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/chat-split.js`: two copies of one chat after a move
 - `src/chat-links.js`: every link a chat shared, for the chat info Links list
 - `src/chat-reads.js`: the last messages and links kept of each chat, so only new rows are read; long reads in a worker
+- `src/shown-rows.js`: a small list of which rows of a chat are messages, filled in the background, so the newest messages are found without reading hidden work output
 - `src/phone-relay.js`: phone through `api.rexdesk.dev`
 - `src/phone-relay-frame.js`: its binary frames
 - `src/phone-https.js`: phone through Tailscale

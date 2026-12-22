@@ -88,6 +88,7 @@ import { pullLiveCheckout } from './live-checkout.js';
 import { createWorktree, git, slug, freePort, shellCommand, fingerprint, ghCommand } from './processes.js';
 import { ghProblem } from './github.js';
 import { hideTelegramTag, TURN_FAILED } from './telegram.js';
+import { messagesFrom, placeIn } from './shown-rows.js';
 const RUNTIME_DELAY_MS = 60000;
 
 const exec = promisify(execFile);
@@ -1633,7 +1634,12 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     if (!agentId || !['specialist', 'coordinator'].includes(run.role) || !['finished', 'needs_evidence'].includes(run.state)) return false;
     if (at - (Date.parse(run.memoryNudgedAt || 0) || 0) < 20 * 60000) return false;
     const since = Date.parse(run.turnStartedAt || 0) || 0;
-    const tools = this.store.events(runId, { limit: 300 }).filter(event => event.kind === 'agent-tool' && !event.parent && Date.parse(event.createdAt) >= since - 1000);
+    // With the list of messages only this turn's tool calls are read; the work output between them stayed on the disk (1 to 1.6 s an agent on a slow one).
+    const ready = this.store.shown.ready(runId), place = placeIn(ready);
+    // The turn's first row is found from the time index alone; without that bound a chat with few tool calls was read back to its start.
+    const from = ready && since && Number(this.store.db.prepare('SELECT min(sequence) AS first FROM events INDEXED BY event_run_time WHERE run_id=? AND created_at>=?').get(runId, new Date(Math.max(0, since - 1000)).toISOString())?.first || 0);
+    const rows = !ready || !since ? this.store.events(runId, { limit: 300 }) : !from ? [] : this.store.db.prepare(`SELECT e.value, e.created_at FROM ${messagesFrom(true)} AND ${place}>=? AND e.kind='agent-tool' ORDER BY ${place} DESC LIMIT 300`).all(runId, from).map(row => ({ kind: 'agent-tool', ...JSON.parse(row.value), createdAt: row.created_at }));
+    const tools = rows.filter(event => event.kind === 'agent-tool' && !event.parent && Date.parse(event.createdAt) >= since - 1000);
     const marked = tools.some(event => /git commit|desk_update_task|desk_take_task|desk_publish|desk_finish|desk_create_task/.test(`${event.tool} ${JSON.stringify(event.input || {}).slice(0, 400)}`));
     if (tools.length < 3 && !marked) return false;
     this.patchRun(runId, { memoryDue: true, memoryNudgedAt: new Date(at).toISOString() });
@@ -1950,7 +1956,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     marks.delete(run.id);
     if (!mark) { marks.set(run.id, { sequence: top, at }); return ''; }
     const self = this.store.nodeId, shown = new Set(mark.shown || []);
-    const rows = this.store.db.prepare("SELECT sequence, kind, value, created_at, uid FROM events WHERE run_id=? AND sequence>? AND visible=1 AND kind IN ('human-message','agent-text') AND uid NOT LIKE ? || '.%' ORDER BY created_at, sequence")
+    const rows = this.store.db.prepare(`SELECT e.sequence, e.kind, e.value, e.created_at, e.uid FROM ${messagesFrom(this.store.shown.ready(run.id))} AND ${placeIn(this.store.shown.ready(run.id))}>? AND e.kind IN ('human-message','agent-text') AND e.uid NOT LIKE ? || '.%' ORDER BY e.created_at, e.sequence`)
       .all(run.id, Number(mark.sequence) || 0, self).filter(row => !shown.has(row.uid));
     const last = rows.findLastIndex(row => row.kind === 'agent-text');
     const firstSeen = {}, stale = Date.now() - 60 * 60 * 1000;
