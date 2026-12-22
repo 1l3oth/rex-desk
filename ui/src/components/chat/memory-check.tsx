@@ -69,7 +69,7 @@ export function MemoryCheck({ item, onDone }: { item: Interaction; onDone: () =>
     if (!last || sent) return;
     const next = { ...done }; delete next[last]; save(item.id, next); setDone(next); setLast(''); setSaid(t('Back.'));
   }
-  function rewrite() { if (!top || sent) return; setDraft(top.choices?.[0] || top.text || ''); setEditing(true); }
+  function rewrite() { if (!top || sent) return; setDraft(top.choices?.[0] || top.full || top.text || ''); setEditing(true); }
   function key(event: KeyboardEvent<HTMLDivElement>) {
     if (editing) {
       if (event.key === 'Escape') { event.preventDefault(); setEditing(false); }
