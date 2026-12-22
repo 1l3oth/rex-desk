@@ -5,6 +5,7 @@
 import { createHmac } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { execFileSync, spawn } from 'node:child_process';
+import { storeCerts } from './build.mjs';
 
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -113,6 +114,19 @@ function toEnv() {
   console.log(`SimplySign token: ${algorithm}, ${otp.digits} digits, every ${otp.period} s.`);
 }
 
+// Not hasCert: a PowerShell 7 step leaves powershell.exe without the Cert: drive it reads.
+const inStore = sha1 => storeCerts().some(cert => cert.Thumbprint.toUpperCase() === sha1);
+
+// --ready: after the login script, waits for the certificate and turns signing on, without a word about whose it is.
+export async function ready({ sha1, envFile }, { has = inStore, wait = () => sleep(3000), tries = 40 } = {}) {
+  const wanted = String(sha1 || '').replace(/[^0-9a-f]/gi, '').toUpperCase();
+  if (!wanted) throw new Error('CERTUM_CERT_SHA1 is needed.');
+  console.log(`::add-mask::${wanted}`);
+  for (let i = 0; !has(wanted); i++) { if (i >= tries) throw new Error('The code signing certificate never reached CurrentUser\\My.'); await wait(); }
+  appendFileSync(envFile, `REXDESK_SIGN=1\nREXDESK_SIGN_THUMBPRINT=${wanted}\n`);
+  console.log('The code signing certificate is ready.');
+}
+
 if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, '/')}` || process.argv[1]?.endsWith('certum-login.mjs')) {
-  try { if (process.argv.includes('--env')) toEnv(); else await main(); } catch (error) { console.error(error.message); process.exit(1); }
+  try { if (process.argv.includes('--env')) toEnv(); else if (process.argv.includes('--ready')) await ready({ sha1: process.env.CERTUM_CERT_SHA1, envFile: process.env.GITHUB_ENV }); else await main(); } catch (error) { console.error(error.message); process.exit(1); }
 }
