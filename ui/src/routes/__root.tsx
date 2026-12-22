@@ -7,6 +7,7 @@ import { useIsRestoring } from '@tanstack/react-query';
 import type { IconName } from '../components/icons';
 import { ErrorView, NotFound, PageSkeleton } from '../components/views';
 import { t } from '../lib/i18n';
+import { workingCount } from '../lib/clones';
 import { useSnapshot } from '../lib/query';
 import { bootMarkup } from '../lib/boot';
 import { useUi } from '../lib/ui-store';
@@ -136,7 +137,7 @@ function WinMiddle() {
   const unread = snap?.notices?.unread || 0, update = (snap as any)?.update; // eslint-disable-line @typescript-eslint/no-explicit-any
   useSyncExternalStore(watchCard, cardState);
   const deferred = updateDeferred(update);
-  const working = (snap?.specialists || []).filter(agent => ['busy', 'replying'].includes(agent.status?.state || '')).length + ((snap?.runs || []).some(run => run.role === 'coordinator' && run.main && ['starting', 'running', 'queued', 'verifying'].includes(run.state)) ? 1 : 0);
+  const working = workingCount(snap);
   return <>
     <span className="win-slot" ref={slot}><SyncNote /></span><span className="win-fill" />
     <button type="button" className="win-update" onClick={updateShow} hidden={!deferred} title={deferred ? t`Rex Desk ${deferred} is ${update?.ready ? 'ready to install' : 'downloading'}` : ''}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg><span>{t('Update')}</span></button>
