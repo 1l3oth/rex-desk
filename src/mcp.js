@@ -560,7 +560,7 @@ export function createMcp(desk, scope) {
     const target = findAgent(input.agent);
     let giving = findTask(input.task);
     const roomId = input.roomId || caller?.roomTurn?.roomId || caller?.roomOf || '';
-    mayBringIn(desk.store, scope.runId, roomId ? desk.rooms.room(roomId) : null, [target.id]);
+    mayBringIn(desk.store, scope.runId, desk.store.get('room', roomId), [target.id]);
     const { me, manager, plan } = planFor(giving, { handTo: [target.id], via: 'assign' });
     if (giving.local) giving = applyPlan(giving, plan, me);
     const waits = Boolean(giving.local) && mustWait(plan, manager, target.id, giving.id);
@@ -646,7 +646,7 @@ export function createMcp(desk, scope) {
       const roomId = input.roomId || run?.roomTurn?.roomId || run?.roomOf || '';
       const who = me && me !== 'main' ? desk.store.get('specialist', me)?.name : 'Rex Agent';
       const task = findTask(input.task), add = (input.add || []).map(name => findAgent(name).id), pass = input.passTo ? findAgent(input.passTo).id : '';
-      mayBringIn(desk.store, scope.runId, roomId ? desk.rooms.room(roomId) : null, [...add, pass]);
+      mayBringIn(desk.store, scope.runId, desk.store.get('room', roomId), [...add, pass]);
       const { manager, plan } = planFor(task, { handTo: [...(pass ? [pass] : []), ...add], via: 'room' });
       if (task.local) applyPlan(task, plan, me);
       const later = task.local ? [...add, pass].filter(id => id && mustWait(plan, manager, id, task.id)) : [];
