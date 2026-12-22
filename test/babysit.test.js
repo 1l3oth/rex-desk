@@ -281,5 +281,11 @@ test('A failing minute check of Babysit is written down once and does not stop t
     desk.babysit.checkUndecided = () => { undecided += 1; };
     desk.babysit.checkMinute(); desk.babysit.checkMinute();
     assert.deepEqual(messages, ['Babysit: idle check broke']); assert.equal(undecided, 2);
+    // A full disk: the check fails and so does writing it down. The desk goes on, and writes it once it can.
+    const works = store.event; store.event = () => { throw new Error('database or disk is full'); };
+    desk.babysit.checkIdle = () => { throw new Error('database or disk is full'); };
+    desk.babysit.checkMinute(); assert.equal(undecided, 3);
+    store.event = works; desk.babysit.checkMinute(); desk.babysit.checkMinute();
+    assert.deepEqual(messages.slice(1), ['Babysit: database or disk is full']); assert.equal(undecided, 5);
   } finally { desk.babysit.close(); store.close(); }
 });

@@ -56,7 +56,8 @@ export class Babysit {
     for (const check of ['checkIdle', 'checkUndecided']) {
       try { this[check](); this.checkErrors.delete(check); } catch (error) {
         if (this.checkErrors.get(check) === error.message) continue;
-        this.checkErrors.set(check, error.message); this.store.event('', 'error', { message: `Babysit: ${error.message}` });
+        // The write can fail for the same reason (a full disk), and nothing above the timer would catch it. It is tried again next minute.
+        try { this.store.event('', 'error', { message: `Babysit: ${error.message}` }); this.checkErrors.set(check, error.message); } catch {}
       }
     }
   }
