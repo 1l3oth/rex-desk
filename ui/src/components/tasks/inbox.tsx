@@ -50,7 +50,7 @@ function WholeLine({ snap, line, bring }: { snap: Snapshot; line: Entry[]; bring
 
 function Undo() {
   const { who, canUndo } = useHeld();
-  return <span className="yd-undo" role="status">{who ? <>{t`Sent to ${who}.`}{canUndo ? <button type="button" onClick={undoHeld}>{t('Undo')}</button> : null}</> : null}</span>;
+  return <span className="yd-undo" role="status">{who ? <><span>{t`Sent to ${who}.`}</span>{canUndo ? <button type="button" onClick={undoHeld}>{t('Undo')}</button> : null}</> : null}</span>;
 }
 
 type Box = { width: number; height: number; top: number };

@@ -643,12 +643,13 @@ test('Needs you: the row under the answers has the same parts in the same order 
 
 test('Needs you: a changed stretch stays on one line when it fits its tile', { skip }, async t => {
   const sides = ['Ask me things in the evening, after 8 PM.', 'Ask me things in the morning, before 10 AM.'], state = oneAsk('question', { requestedSchema: { properties: { q1: { type: 'string' } } } });
-  state.interactions[0].memoryCheck = { items: [{ field: 'q1', key: 'a', noteId: 'n1', kind: 'merge', name: 'Time', text: 'x', full: 'x', choices: sides, differ: sides.map(side => [side]) }] };
+  state.interactions[0].memoryCheck = { items: [{ field: 'q1', key: 'a', noteId: 'n1', kind: 'merge', name: 'Time', text: 'x', full: 'x', choices: sides, differ: sides.map(side => [side]), from: ['Work PC', 'Home PC'] }] };
   const { page } = await open(t, { state, hash: '/inbox' });
   await asks(page, 'Which one is right?');
   for (const width of [1440, 1280, 390]) {
     await page.setViewportSize({ width, height: 844 }); await settle(page);
     assert.deepEqual(await page.locator('.yd-tile mark').evaluateAll(nodes => nodes.map(node => Math.round(node.clientHeight / parseFloat(getComputedStyle(node).lineHeight)))), [1, 1], `${width}`);
+    const tile = await page.locator('.yd-tile').last().boundingBox(), row = await page.locator('.yd-row').boundingBox(); assert.ok(tile.y + tile.height <= row.y, `${width}: the answers end above the row`);
   }
 });
 
@@ -672,7 +673,8 @@ test('Needs you: the pill at the top names whoever stands in front, and only cou
   await page.locator('.yd-say').waitFor({ timeout: 20000 }); await settle(page);
   for (const [id, want] of [['q1', /^Builder needs you/], ['q2', /^Checker needs you/], ['q1', /^Builder needs you/]]) {
     await page.getByRole('button', { name: /^\d+ in line$/ }).first().click(); await page.locator(`[data-ny-pick=${id}]`).click(); await settle(page);
-    assert.match(await pill.innerText(), want);
+    assert.match(await pill.innerText(), want); await page.waitForTimeout(700);
+    assert.ok(await page.locator('#island').evaluate(node => Math.abs(node.offsetWidth - node.firstElementChild.offsetWidth) < 3), 'as wide as its words');
   }
   await page.locator('.yd-all, .yd-count > button').first().click(); await page.locator('.yd-all button', { hasText: 'Hello there' }).click(); await settle(page);
   assert.equal(await pill.innerText(), '3 in line');
@@ -750,4 +752,14 @@ test('Needs you: OK does not leave typed words behind, a failed OK all says why,
   await page.locator('.yd-on .attach button').click();
   await press(page, /OK all 2/); await press(page, /Yes, all 2/); await waitSent('POST', /ok-all$/);
   await page.getByText('Nothing is waiting any more.').first().waitFor();
+});
+
+test('Needs you: at phone size Undo is in the title row and covers no answer', { skip }, async t => {
+  const ask = (id, minutes) => ({ id, runId: 'r1', kind: 'approval', state: 'pending', title: `Ask ${id}?`, createdAt: at(minutes), request: { command: 'npm test' } });
+  const { page } = await open(t, { state: desk({ interactions: [ask('q1', 1), ask('q2', 2)] }), hash: '/inbox' });
+  await page.setViewportSize({ width: 390, height: 844 }); await asks(page, 'Ask q1?'); await settle(page);
+  await press(page, /No, not now/); await asks(page, 'Ask q2?'); await settle(page);
+  const undo = await page.locator('.yd-undo').boundingBox(), page_ = await page.locator('.yd').boundingBox();
+  assert.ok(undo.y + undo.height <= page_.y + 1 && undo.x >= 0 && undo.x + undo.width <= 390, JSON.stringify(undo));
+  await page.locator('.yd-undo button').click(); await asks(page, 'Ask q1?');
 });

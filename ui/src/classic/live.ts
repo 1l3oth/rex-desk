@@ -71,7 +71,8 @@ export function wireLive() {
   queryClient.getQueryCache().subscribe(event => { if (event.query.queryKey[0] === 'state' && event.type === 'updated') seen(); });
   seen();
   wireIsland(live); addEventListener('hashchange', () => syncIsland(live));
-  useTaskUi.subscribe((now, was) => { if (now.front !== was.front || now.atDesk !== was.atDesk) syncIsland(live); });
+  // Once the page's own update is over: the pill draws late inside one, and would be measured with its old words.
+  useTaskUi.subscribe((now, was) => { if (now.front !== was.front || now.atDesk !== was.atDesk) queueMicrotask(() => syncIsland(live)); });
   initGroups();
   // A file link anywhere (a reply, a task, a card) opens in the file window, as classic wireFiles did.
   document.addEventListener('click', event => {

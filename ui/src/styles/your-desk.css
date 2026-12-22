@@ -147,6 +147,7 @@ html[data-theme=dark] .yd-tile { box-shadow: 0 10px 22px -14px var(--bg); }
   .yd-on { padding: 4px 16px 16px; gap: 10px; }
   .yd-main { flex-direction: column; max-height: 290px; gap: 10px; }
   .yd-main.with-paper { max-height: none; }
+  .yd-main:has(.long small) { max-height: none; flex: none; }
   .yd-tiles, .yd-tiles.many { flex: 1 1 auto; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(58px, 1fr); gap: 10px; }
   .yd-main.with-paper .yd-tiles { flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .yd-main.with-paper .yd-tile small { display: none; }
@@ -177,8 +178,12 @@ html[data-theme=dark] .yd-tile { box-shadow: 0 10px 22px -14px var(--bg); }
   .yd-count { margin-left: auto; }
   .yd-count > .yd-quiet { min-height: 44px; }
   .yd-all { left: auto; right: 0; }
-  .yd-undo { position: fixed; z-index: 45; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); transform: translateX(-50%); }
-  .yd-undo:not(:empty) { padding: 0 6px 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--solid, var(--panel)); }
+  /* In the title row, in place of the count for those seconds: over the desk it would cover an answer or the message box. */
+  .stage-head:has(.yd-undo > *) .yd-count { display: none; }
+  .stage-head:has(.yd-undo > *) .head-title { flex: none; }
+  .stage-head:has(.yd-undo > *) .head-actions { flex: 1; min-width: 0; justify-content: flex-end; }
+  .yd-undo { min-width: 0; }
+  .yd-undo > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .yd-undo button { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .yd-say, .yd-on, .yd-warn { animation: none; } .yd-agent, .yd-tile, .yd-ok { transition: none; } }

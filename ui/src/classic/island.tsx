@@ -268,7 +268,7 @@ function tagIslandPhone() {
 
 export function wireIsland(ctx) {
   ctxRef = ctx;
-  useHeld.subscribe((now, was) => { if (now.hidden !== was.hidden) syncIsland(); });
+  useHeld.subscribe((now, was) => { if (now.hidden !== was.hidden) queueMicrotask(() => syncIsland()); });
   tagIslandPhone(); requestAnimationFrame(tagIslandPhone);
   addEventListener('load', tagIslandPhone); addEventListener('pageshow', tagIslandPhone); addEventListener('resize', tagIslandPhone); addEventListener('orientationchange', tagIslandPhone);
   matchMedia('(display-mode: standalone)').addEventListener?.('change', tagIslandPhone);

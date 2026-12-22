@@ -63,7 +63,7 @@ function Approval({ item, name, ...sheet }: SheetProps & { item: Interaction; na
     ...(request.allowAlways ? [{ key: 'always', label: t('Always allow'), note: t('It never asks for this again'), press: (tile: HTMLElement) => give('always', {}, tile) }] : []),
   ];
   // A held A2A message (L759): the agent never saw it, so words for it would have nowhere to go.
-  return <Sheet {...sheet} paper={command ? <CommandPaper command={command} /> : null} tiles={tiles} write={item.method === 'a2a' ? null : <Write box={box} placeholder={t('Or say no, and what you want instead')} onSend={say} />} />;
+  return <Sheet {...sheet} paper={command ? <CommandPaper command={command} /> : null} tiles={tiles} write={item.method === 'a2a' ? null : <Write box={box} placeholder={t('Or say no, and why')} onSend={say} />} />;
 }
 
 function TextAsk({ item, ...sheet }: SheetProps & { item: Interaction }) {
@@ -120,7 +120,7 @@ function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
   const ready = field.multiSelect || !question.required || form.answerOf(key), typed = spokenText(form.noteOf(key) || (picked.length ? '' : form.answerOf(key))).text;
   return (
     <Sheet key={key} {...sheet} text={questions.length === 1 && !field.title ? sheet.text : title} more={about && about !== title ? about : null} step={questions.length > 1 ? t`${step + 1} of ${questions.length}` : ''} tiles={tiles} big={!tiles.length}
-      write={field.type === 'boolean' && !approval ? null : <Write box={box} placeholder={typed || (approval && !asksWords ? t('Or say no, and what you want instead') : tiles.length ? t('Or say it your way') : t('Write your answer…'))} onSend={write} />}
+      write={field.type === 'boolean' && !approval ? null : <Write box={box} placeholder={typed || (approval && !asksWords ? t('Or say no, and why') : tiles.length ? t('Or say it your way') : t('Write your answer…'))} onSend={write} />}
       row={<>{step ? <button type="button" className="yd-quiet" onClick={() => move(step - 1)}>{t('Back')}</button> : null}
         {approval && last && item.request?.allowAlways ? <button type="button" className="yd-quiet" title={t('It never asks for this again')} onClick={event => on(event.currentTarget, 'always')}>{t('Always allow')}</button> : null}</>}
       skip={approval ? <button type="button" className="yd-quiet" onClick={event => leave(event.currentTarget)}>{t('No, not now')}</button> : <Skip onSkip={leave} />}
