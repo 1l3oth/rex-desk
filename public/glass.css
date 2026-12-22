@@ -721,9 +721,9 @@ html :is(.item .badge.warn,.place b.warn,.rail .places .place b.warn,.m-tabs .tb
 /* An empty chat offers a first step. */
 .empty.starters p{margin:0 0 14px;font-size:13px}
 .starter-row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
-.starter{height:var(--hit,32px);padding:0 14px;border:1px solid var(--line);border-radius:16px;background:var(--raised);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
-.starter:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
-.starter:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.starter-row .starter{height:var(--hit,32px);padding:0 14px;border:1px solid var(--line);border-radius:16px;background:var(--raised);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+.starter-row .starter:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.starter-row .starter:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* The phone list: a filled search bar, clones stacked on their agent's picture, and a New chat button above the tabs. */
 .m-new{display:none}
 @media (max-width:760px){

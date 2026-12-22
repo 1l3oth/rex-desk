@@ -188,6 +188,8 @@ html[data-skin=waterfest][data-theme=light]{--bg:#eef4fb;--panel:#ffffff;--raise
 html[data-skin=waterfest][data-theme=light] ::selection{background:rgba(184,131,26,.2)}
 html[data-skin=waterfest][data-theme=light] .skin-fx{background:radial-gradient(40% 30% at 70% 16%,rgba(255,236,190,.5),transparent 70%),linear-gradient(180deg,#cfe0f2 0%,#d8e7f3 48%,#cbe0ec 100%)}
 html[data-skin=waterfest][data-theme=light] .wf-canvas{opacity:.5}
+html[data-skin=waterfest][data-theme=light] .stage-main{background:var(--glass)}
+html[data-skin=waterfest][data-theme=light] :is(.stage>.side,.stage>.side .side-body,.stage>.side .aps){background:rgb(252 253 255/94%)!important}
 html[data-skin=waterfest][data-theme=light] .stage-main:has(.welcome){background:var(--wf-stage)}
 html[data-skin=waterfest][data-theme=light] .stage-head,html[data-skin=waterfest][data-theme=light] .composer{background:var(--wf-frame)}
 html[data-skin=waterfest][data-theme=light] :is(.stage-head h1,.st-nav h1,.dialog h2,.welcome h2){color:#8a5f12}
