@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { startStandIns } from './stand-ins.mjs';
-import { shows } from './picture.mjs';
+import { says } from './picture.mjs';
 import { record, shoot } from './recorder.mjs';
 import { until } from './wait.mjs';
 
@@ -25,7 +25,7 @@ async function step(name, text, act) {
   const started = Date.now(), picture = path.join(out, `${String(steps.length + 1).padStart(2, '0')}-${name.toLowerCase().replace(/[^a-z]+/g, '-')}.png`);
   try {
     await act(); await see(text);
-    await until(`"${text}" to be in the picture`, async () => { await ui.front(); const box = await ui.where(text); shoot(picture); return shows(picture, box); }, 30);
+    await until(`"${text}" to be in the picture`, async () => { await ui.front(); shoot(picture); return says(await ui.read(picture), text); }, 45);
     steps.push({ name, passed: true, seconds: Math.round((Date.now() - started) / 1000) }); console.log(`passed  ${name}`);
   } catch (error) {
     try { shoot(picture); } catch (problem) { console.log(`no picture: ${problem.message}`); }
@@ -36,7 +36,8 @@ let failed = '';
 try {
   await step('Open the installed app', 'Sign in to your desk', async () => { ui = await (await import(system === 'linux' ? './linux.mjs' : './native.mjs')).open({ app: given.app, work, env: { ...process.env, REX_DESK_API: standIns.accountUrl } }); });
   await step('Sign in with a demo account', 'Welcome to Rex Desk', async () => { await ui.click('Continue with email'); await ui.type('Password', 'demo-password-1'); await ui.type('Type it again', 'demo-password-1'); await ui.click('Set up my desk'); });
-  await step('Finish the first run', 'Needs you', async () => { await ui.type('What should agents call you?', 'Demo'); await ui.click('Next'); await see('A little about you'); await ui.click('Next'); await ui.click('I use Ollama'); await until('the first run to close', async () => !(await ui.text()).includes('Pick your AI')); });
+  // The account row is at the very bottom of the window, so a window that is cut off fails here.
+  await step('Finish the first run', 'Demo Person', async () => { await ui.type('What should agents call you?', 'Demo'); await ui.click('Next'); await see('A little about you'); await ui.click('Next'); await ui.click('I use Ollama'); await until('the first run to close', async () => !(await ui.text()).includes('Pick your AI')); });
   await step('Open the chat and send a message', ANSWER, async () => { await ui.type('Message', 'Hello, please write a note'); await ui.click('Send'); });
   await step('Open a file', INSIDE, async () => { await ui.click(note); });
   await step('Change a setting', 'Agents call you by this name.', async () => {

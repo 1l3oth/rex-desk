@@ -3,6 +3,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { read } from './picture.mjs';
 import { sleep, until } from './wait.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -25,13 +26,9 @@ export async function open({ app, env, work }) {
   };
   const holds = async (name, text) => Boolean((await pick(name, 'field'))?.names.some(shown => shown === text || shown === '•'.repeat(text.length)));
   await until('Rex Desk in the window', async () => (await list()).some(item => item.kind === 'button' && item.names.includes('Continue with email')), 240);
-  const zoom = Number(process.platform === 'darwin' ? await ui('zoom') : 1);
   return {
     front: () => ui('front', pid),
-    where: async text => {
-      const item = (await list()).findLast(item => item.seen && item.w > 0 && item.h > 0 && item.names.some(name => name.toLowerCase().includes(text.toLowerCase())));
-      return item && { x: item.x * zoom, y: item.y * zoom, w: item.w * zoom, h: item.h * zoom };
-    },
+    read: file => read(file, tool),
     click: name => press(name, 'button'),
     // The browser opened for the sign-in can take the keyboard at any moment, so what was typed is read back (a password reads as dots).
     type: async (name, text) => {

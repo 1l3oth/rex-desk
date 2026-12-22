@@ -1,6 +1,7 @@
 // Linux: WebKit's own test driver starts the installed app and clicks in its window.
 import { execFileSync, spawn } from 'node:child_process';
-import { find, place } from './finder.mjs';
+import { find } from './finder.mjs';
+import { read } from './picture.mjs';
 import { until } from './wait.mjs';
 
 const BASE = 'http://127.0.0.1:4444', ELEMENT = 'element-6066-11e4-a52e-4f735466cecf';
@@ -25,11 +26,7 @@ export async function open({ app, env }) {
   });
   return {
     front,
-    where: async text => {
-      const box = await run(`return (${place})(arguments[0])`, [text]); if (!box) return null;
-      const corner = execFileSync('xdotool', ['search', '--onlyvisible', '--class', 'rex-desk', 'getwindowgeometry', '--shell'], { encoding: 'utf8' });
-      return { ...box, x: box.x + Number(/^X=(-?\d+)/m.exec(corner)[1]), y: box.y + Number(/^Y=(-?\d+)/m.exec(corner)[1]) };
-    },
+    read,
     click: name => press(name, 'button'),
     type: async (name, text) => { const id = await press(name, 'field'); await ask('POST', `${at}/element/${id}/clear`, {}); await ask('POST', `${at}/element/${id}/value`, { text }); },
     text: () => run('return document.body.innerText'),

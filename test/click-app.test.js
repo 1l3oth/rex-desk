@@ -1,43 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
-import path from 'node:path';
-import { deflateSync } from 'node:zlib';
-import { decode, drawn, shows } from '../scripts/click-app/picture.mjs';
+import { says } from '../scripts/click-app/picture.mjs';
 import { line, page, verdict } from '../scripts/click-app/report.mjs';
-import { temporary } from './helpers.js';
 
-// A small picture: a title bar with writing on top, as a real window has, and `inside` below it.
-function picture(file, inside, filter = 0) {
-  const width = 200, height = 100, step = 3, rows = Array.from({ length: height }, (_, y) => Buffer.from(Array.from({ length: width }, (_x, x) => (y < 10 ? (x % 7 < 2 ? [255, 255, 255] : [120, 160, 210]) : inside(x, y))).flat()));
-  const packed = rows.map((row, y) => Buffer.from([filter, ...row.map((value, at) => {
-    const left = at >= step ? row[at - step] : 0, up = y ? rows[y - 1][at] : 0, corner = y && at >= step ? rows[y - 1][at - step] : 0;
-    const a = Math.abs(up - corner), b = Math.abs(left - corner), c = Math.abs(left + up - 2 * corner);
-    return value - [0, left, up, (left + up) >> 1, a <= b && a <= c ? left : b <= c ? up : corner][filter];
-  })]));
-  const chunk = (type, body) => { const size = Buffer.alloc(4); size.writeUInt32BE(body.length); return Buffer.concat([size, Buffer.from(type), body, Buffer.alloc(4)]); };
-  const head = Buffer.alloc(13); head.writeUInt32BE(width, 0); head.writeUInt32BE(height, 4); head[8] = 8; head[9] = 2;
-  writeFileSync(file, Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.concat(packed))), chunk('IEND', Buffer.alloc(0))]));
-  return file;
-}
-const place = { x: 20, y: 40, w: 100, h: 16 };
-
-test('a window that has not drawn its text yet does not count as a picture of the step', () => {
-  const dir = temporary('click-app'), text = (x, y) => (y >= 42 && y < 54 && x >= 20 && x < 120 && x % 6 < 2 ? [40, 50, 60] : [235, 240, 245]);
-  assert.equal(shows(picture(path.join(dir, 'black.png'), () => [10, 14, 22]), place), false, 'an almost black window');
-  assert.equal(shows(picture(path.join(dir, 'light.png'), (x, y) => (Math.hypot(x - 170, y - 80) < 9 ? [255, 255, 255] : [218, 230, 242])), place), false, 'an empty light window with a loading dot');
-  assert.equal(shows(picture(path.join(dir, 'text.png'), text), place), true);
-  assert.equal(shows(path.join(dir, 'text.png'), null), false, 'the text has no place in the window');
-  assert.equal(shows(path.join(dir, 'text.png'), { ...place, y: 400 }), false, 'its place is outside the picture');
-});
-
-test('a picture is read the same however it was packed', () => {
-  const dir = temporary('click-app'), inside = (x, y) => [x, y * 2, (x * y) % 256];
-  for (const filter of [0, 1, 2, 3, 4]) {
-    const read = decode(picture(path.join(dir, `${filter}.png`), inside, filter));
-    for (const [x, y] of [[0, 10], [57, 33], [199, 99]]) assert.deepEqual(read.pixel(x, y), inside(x, y), `filter ${filter}`);
-    assert.ok(drawn(read, place) > 0.02);
-  }
+// Word for word what the readers found in pictures of real runs.
+test('a step counts only when the words in its picture hold its text', () => {
+  const signingIn = 'Rex Desk\nEnglish\nDemo Person\ndemo@example.com\nCreate a password\nPassword\nType it again\nStay signed in on this computer\nSigning in...';
+  assert.equal(says(signingIn, 'Welcome to Rex Desk'), false, 'a busy picture of another screen');
+  assert.equal(says('', 'Welcome to Rex Desk'), false, 'an empty window');
+  assert.equal(says('Rex Desk\nHello from the stand-in Al. |wrote it down i', 'Hello from the stand-in AI.'), true, 'the reader takes I for l');
+  assert.equal(says('1 This file was opened by the click test.', 'This file was opened by the click test.'), true);
 });
 
 test('a system passed only when every job of it did; no machine is "not tested", never passed', () => {
