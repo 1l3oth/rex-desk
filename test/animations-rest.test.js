@@ -39,6 +39,8 @@ const setUp = page => page.evaluate(() => {
   // Every endless animation on the page (a sleeping agent's ring is still on purpose): does it run by itself at normal speed, and
   // does it stand somewhere new on every drawn frame?
   globalThis.motion = async (ms = 1000) => {
+    // A new or resumed animation stands still until the browser has started it, a few frames on a busy computer: count from there.
+    await Promise.all(document.getAnimations().filter(a => a.pending).map(a => a.ready.catch(() => {}))); await new Promise(requestAnimationFrame);
     const list = document.getAnimations().filter(a => a.effect.getTiming().iterations === Infinity && !a.effect.target.closest('.is-asleep')), last = list.map(a => Number(a.currentTime)), first = [...last], fresh = list.map(() => 0);
     let frames = 0; const from = document.timeline.currentTime;
     while (document.timeline.currentTime - from < ms) { await new Promise(requestAnimationFrame); frames++; list.forEach((a, i) => { if (Number(a.currentTime) !== last[i]) { fresh[i]++; last[i] = Number(a.currentTime); } }); }
