@@ -1,0 +1,26 @@
+name: Click probe (ships nothing)
+on:
+  push:
+    branches: [temp/rex/L1108/click-probe]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  card:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        with: [scene]
+        n: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: npm run build:ui
+        shell: bash
+      - shell: bash
+        env: { REXDESK_BROWSER_SLOTS: 2 }
+        run: |
+          F=test/zz-card.test.js; [ "${{ matrix.with }}" = scene ] && F="$F test/waterfest-rest.test.js"
+          node --import ./test/setup-tmp.js --test --test-timeout=600000 --test-force-exit $F
