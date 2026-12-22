@@ -54,6 +54,15 @@ async function open(t, { state = desk(), hash = '/tasks', routes = {} } = {}) {
   return { page, sent, waitSent };
 }
 
+// At the desk an answer waits for Undo; closing the window sends it at once, as here.
+const sendNow = async page => { await page.locator('.yd-undo button').waitFor(); await page.evaluate(() => dispatchEvent(new Event('pagehide'))); };
+const asks = (page, text) => page.locator('.yd-say', { hasText: text }).waitFor({ timeout: 20000 });
+const bring = async (page, text) => {
+  if (await page.locator('.yd-say', { hasText: text }).count()) return;
+  await page.getByRole('button', { name: /^\d+ in line$/ }).click();
+  await page.locator('.yd-all button', { hasText: text }).click(); await asks(page, text); await page.waitForTimeout(400);
+};
+
 test('List: search, filters, sources, sync, add and connectors, in the classic markup', { skip }, async t => {
   const { page, waitSent } = await open(t);
   const list = page.locator('.tk-list');
@@ -155,32 +164,89 @@ test('A tracker task assigns to an agent and a room', { skip }, async t => {
   assert.deepEqual((await waitSent('POST', /\/specialists\/a1\/assign$/)).data, { taskId: 'x1', roomId: '' });
 });
 
-test('Needs you: groups, picks, approvals, quick answers, wake-ups and the chat card', { skip }, async t => {
+test('Needs you: agents stand in line, an answer sends the front one off, and Later and a click on someone change the line', { skip }, async t => {
   const state = desk({
     interactions: [
-      { id: 'q1', runId: 'r1', kind: 'approval', state: 'pending', title: 'Run the tests?', createdAt: at(3), request: { command: 'npm test' } },
+      { id: 'q1', runId: 'r1', kind: 'approval', state: 'pending', title: 'Run the tests? They take a minute.', createdAt: at(3), request: { command: 'npm test' } },
       { id: 'q2', runId: 'r1', kind: 'question', state: 'pending', title: 'Which colour?', createdAt: at(2), request: { requestedSchema: { properties: { colour: { type: 'string', options: [{ label: 'Blue' }, { label: 'Red' }] } } } } },
-      { id: 'q3', runId: 'r1', kind: 'question', state: 'pending', title: 'Two things', createdAt: at(1), request: { questions: [{ id: 'a', question: 'First?' }, { id: 'b', question: 'Second?' }] } },
+      { id: 'q3', runId: 'r1', kind: 'question', state: 'pending', title: 'What name?', createdAt: at(1), request: { requestedSchema: { properties: { answer: { type: 'string' } } } } },
     ],
     wakes: [{ id: 'w1', runId: 'r1', roomId: 'room1', from: 'Checker', text: 'Wake up please', at: at(4) }],
   });
-  const { page, waitSent } = await open(t, { state, hash: '/inbox' });
-  await page.locator('.ny-list').waitFor({ timeout: 20000 });
-  assert.equal(await page.locator('.ny-item').count(), 4);
-  await page.locator('.ny-pane .qcard').waitFor();
-  await page.getByRole('radio', { name: 'Agent' }).click();
-  await page.locator('.ny-sec', { hasText: 'Builder' }).waitFor();
-  await page.getByRole('radio', { name: 'Newest' }).click();
-  await page.locator('.ny-item', { hasText: 'Which colour?' }).click();
-  await page.locator('.ny-opts .btn', { hasText: 'Blue' }).click();
-  assert.deepEqual((await waitSent('POST', /\/interactions\/q2\/answer$/)).data, { action: 'accept', content: { colour: 'Blue' } });
-  await page.locator('.ny-item', { hasText: 'Run the tests?' }).click();
-  await page.locator('.ny-cmd', { hasText: 'npm test' }).waitFor();
-  await page.getByRole('button', { name: 'Approve' }).click();
-  assert.deepEqual((await waitSent('POST', /\/interactions\/q1\/answer$/)).data, { action: 'accept', content: {} });
-  await page.locator('.ny-item', { hasText: 'Wake up please' }).click();
-  await page.getByRole('button', { name: 'Wake it up' }).click();
+  const { page, sent, waitSent } = await open(t, { state, hash: '/inbox' });
+  await asks(page, 'What name?');
+  assert.equal(await page.locator('.yd-agent').count(), 4);
+  assert.equal(await page.locator('.yd-count').innerText(), '4 in line');
+  await page.getByRole('button', { name: 'Later', exact: true }).click();
+  await asks(page, 'Which colour?'); await page.waitForTimeout(400);
+  // A key answers, and Undo takes it back before the agent hears anything.
+  await page.keyboard.press('1');
+  await page.locator('.yd-undo', { hasText: 'Sent to Builder chat.' }).waitFor();
+  await asks(page, 'Run the tests?');
+  assert.equal(await page.locator('.yd-count').innerText(), '3 in line');
+  await page.locator('.yd-undo button').click();
+  await asks(page, 'Which colour?'); await page.waitForTimeout(400);
+  assert.equal(sent.filter(call => call.method === 'POST' && /answer$/.test(call.path)).length, 0, 'an undone answer was never sent');
+  await page.locator('.yd-tile', { hasText: 'Red' }).click();
+  await asks(page, 'Run the tests?');
+  assert.equal(await page.locator('.yd-say h2').innerText(), 'Run the tests?');
+  assert.match(await page.locator('.yd-rest').innerText(), /They take a minute/);
+  await page.locator('.yd-cmd', { hasText: 'npm test' }).waitFor(); await page.waitForTimeout(400);
+  // The next answer sends the one before it.
+  await page.getByRole('button', { name: /Yes, go ahead/ }).click();
+  assert.deepEqual((await waitSent('POST', /\/interactions\/q2\/answer$/)).data, { action: 'accept', content: { colour: 'Red' } });
+  await asks(page, 'Wake up please'); await page.waitForTimeout(400);
+  await page.locator('button.yd-agent').first().click();
+  await asks(page, 'What name?'); await page.waitForTimeout(400);
+  // Typed words come back into the box with Undo; a number typed there is no answer key.
+  const box = page.locator('.yd-big textarea');
+  await box.fill('Shop'); await box.press('1'); await box.press('Enter');
+  await asks(page, 'Wake up please');
+  await page.locator('.yd-undo button').click();
+  await asks(page, 'What name?');
+  assert.equal(await box.inputValue(), 'Shop1');
+  await bring(page, 'Wake up please');
+  await page.getByRole('button', { name: /Wake it up/ }).click(); await sendNow(page);
   await waitSent('POST', /\/rooms\/x\/wakes\/w1$/);
+});
+
+test('Needs you: an answer nobody takes back goes out by itself, and leaving the page sends it at once', { skip }, async t => {
+  const ask = (id, minutes, title) => ({ id, runId: 'r1', kind: 'approval', state: 'pending', title, createdAt: at(minutes), request: {} });
+  const { page, sent, waitSent } = await open(t, { state: desk({ interactions: [ask('q1', 1, 'First?'), ask('q2', 2, 'Second?')] }), hash: '/inbox' });
+  await asks(page, 'First?');
+  await page.getByRole('button', { name: /Yes, go ahead/ }).click();
+  await asks(page, 'Second?');
+  assert.equal(sent.some(call => /answer$/.test(call.path)), false, 'it waits while Undo is on screen');
+  await page.waitForTimeout(6200);
+  assert.ok(await waitSent('POST', /\/interactions\/q1\/answer$/));
+  assert.equal(await page.locator('.yd-undo button').count(), 0);
+  await page.getByRole('button', { name: /No, not now/ }).click();
+  await page.locator('.yd-undo button').waitFor();
+  await page.evaluate(() => { location.hash = '#/tasks'; });
+  assert.deepEqual((await waitSent('POST', /\/interactions\/q2\/answer$/)).data, { action: 'decline', content: {} });
+});
+
+test('Needs you: a Memory check shows only what differs, keeps both, and your own words start from the whole note', { skip }, async t => {
+  const whole = 'Ask me in the evening.\nAsk me in the morning.\nNever on Sunday.';
+  const items = [
+    { field: 'q1', key: 'a', noteId: 'n1', kind: 'merge', name: 'Best time', text: whole, full: whole, choices: ['Ask me in the evening.', 'Ask me in the morning.\nNever on Sunday.'], differ: [['Ask me in the evening.'], ['Ask me in the morning.']] },
+    { field: 'q2', key: 'b', noteId: 'n2', kind: 'merge', name: 'Other', text: whole, full: whole, choices: ['Ask me in the evening.', 'Ask me in the morning.\nNever on Sunday.'], differ: [['Ask me in the evening.'], ['Ask me in the morning.']] },
+    { field: 'q3', key: 'c', noteId: 'n3', kind: 'suggestion', name: 'Short', who: 'Builder', text: 'Likes short replies.' },
+  ];
+  const { page, waitSent } = await open(t, { state: desk({ interactions: [{ id: 'm1', runId: 'r1', kind: 'question', state: 'pending', title: 'Is this right?', createdAt: at(1), request: { requestedSchema: { properties: { q1: { type: 'string' }, q2: { type: 'string' }, q3: { type: 'string' } } } }, memoryCheck: { items } }] }), hash: '/inbox' });
+  await asks(page, 'Which one is right?');
+  assert.deepEqual(await page.locator('.yd-tile mark').allInnerTexts(), ['evening', 'morning']);
+  assert.equal(await page.locator('.yd-tile', { hasText: 'Sunday' }).count(), 0, 'a line both agree on is not on the tile');
+  await page.locator('.yd-tile', { hasText: 'Both are right' }).click();
+  await page.locator('.yd-who', { hasText: '2 of 3' }).waitFor();
+  await page.getByRole('button', { name: 'Write it your way' }).click();
+  assert.equal(await page.locator('#yd-note').inputValue(), whole);
+  await page.locator('#yd-note').fill('Ask me at noon.\nNever on Sunday.');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await asks(page, 'Is this right about you?');
+  await page.reload(); await asks(page, 'Is this right about you?');
+  await page.locator('.yd-tile', { hasText: 'No, drop it' }).click(); await sendNow(page);
+  assert.deepEqual((await waitSent('POST', /\/interactions\/m1\/answer$/)).data, { action: 'accept', content: { q1: 'Yes', q2: 'Ask me at noon.\nNever on Sunday.', q3: 'No' } });
 });
 
 // A picked option must look picked and stay picked, also when its label holds a comma ("Yes, ship it").
@@ -190,64 +256,68 @@ test('Needs you: picked options show as picked, with commas in their labels, sin
     { id: 'parts', question: 'Which parts?', multiSelect: true, options: [{ label: 'Cart, checkout' }, { label: 'Prices' }, { label: 'Help, guide' }] },
   ] } }] });
   const { page, waitSent } = await open(t, { state, hash: '/inbox' });
-  const chip = label => page.locator('.ny-pane .sugg-chip', { hasText: label });
-  const shown = async label => chip(label).evaluate(button => button.classList.contains('on') && button.getAttribute('aria-pressed') === 'true' && button.querySelector('.num').textContent === '✓');
-  await chip('Yes, ship it').waitFor({ timeout: 20000 });
-  await chip('Yes, ship it').click();
-  assert.ok(await shown('Yes, ship it'), 'a single pick with a comma shows as picked');
-  assert.ok(!await shown('No, wait'));
-  await page.locator('.ny-pane .qnext').click();
-  await chip('Cart, checkout').click(); await chip('Help, guide').click(); await chip('Prices').click(); await chip('Prices').click();
-  assert.ok(await shown('Cart, checkout') && await shown('Help, guide') && !await shown('Prices'), 'multi picks with commas show, and a second click unpicks');
-  await chip('Help, guide').click();
-  assert.ok(!await shown('Help, guide'), 'a picked label with a comma can be unpicked');
-  await chip('Help, guide').click();
+  const tile = label => page.locator('.yd-tile', { hasText: label }), on = async label => (await tile(label).getAttribute('aria-pressed')) === 'true';
+  await tile('Yes, ship it').waitFor({ timeout: 20000 });
+  assert.equal(await page.locator('.yd-say h2').innerText(), 'Ship now?');
+  await tile('Yes, ship it').click();
+  await asks(page, 'Which parts?');
+  await tile('Cart, checkout').click(); await tile('Help, guide').click(); await tile('Prices').click(); await tile('Prices').click();
+  assert.ok(await on('Cart, checkout') && await on('Help, guide') && !await on('Prices'), 'multi picks with commas show, and a second click unpicks');
   await page.reload();
-  await chip('Cart, checkout').waitFor({ timeout: 20000 });
-  assert.ok(await shown('Cart, checkout') && await shown('Help, guide'), 'the picks stay after a reload');
-  await page.locator('.ny-pane .qback').click();
-  assert.ok(await shown('Yes, ship it'), 'going back shows the first pick');
-  await page.locator('.ny-pane .qnext').click();
-  await page.locator('.ny-pane .qsend').click();
+  await tile('Cart, checkout').waitFor({ timeout: 20000 });
+  assert.ok(await on('Cart, checkout') && await on('Help, guide'), 'the picks stay after a reload');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await asks(page, 'Ship now?');
+  assert.ok(await on('Yes, ship it') && !await on('No, wait'), 'going back shows the first pick');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await asks(page, 'Which parts?');
+  await page.locator('.yd-row').getByRole('button', { name: 'Send', exact: true }).last().click(); await sendNow(page);
   assert.deepEqual((await waitSent('POST', /\/interactions\/q9\/answer$/)).data, { action: 'accept', content: { go: 'Yes, ship it', parts: 'Cart, checkout, Help, guide' } });
 });
 
 test('Needs you: each shared piece has its own OK, the next piece from the same agent opens, and OK all says what it covers first', { skip }, async t => {
-  const piece = (id, minutes, title) => ({ id, runId: 'r1', kind: 'review', state: 'pending', parked: true, createdAt: at(minutes), title: `Is this OK? #L1 ${title}`, request: { pictures: [{ type: 'image/png', url: '/icon.svg', title }] } });
+  const piece = (id, minutes, title) => ({ id, runId: 'r1', kind: 'review', state: 'pending', parked: true, createdAt: at(minutes), title: `Is this OK? #L1 ${title}`, request: { pictures: [{ type: 'image/png', url: '/favicon.svg', title }] } });
   const state = desk({ runs: [{ id: 'r1', specialistId: 'a1', state: 'idle', title: 'Builder chat' }, { id: 'r2', specialistId: 'a2', state: 'idle', title: 'Checker chat' }],
     interactions: [{ id: 'q0', runId: 'r2', kind: 'question', state: 'pending', title: 'Checker asks', createdAt: at(0.5), request: { requestedSchema: { properties: { answer: { type: 'string' } } } } }, piece('pa', 1, 'Cart total'), piece('pb', 2, 'Login button'), piece('pc', 3, 'Menu order')] });
   const { page, sent, waitSent } = await open(t, { state, hash: '/inbox', routes: { 'POST /interactions/pa/answer': route => { state.interactions.find(item => item.id === 'pa').state = 'answered'; return route.fulfill({ json: { answered: true } }); }, 'POST /interactions/ok-all': route => route.fulfill({ json: { answered: 2 } }) } });
-  await page.locator('.ny-list').waitFor({ timeout: 20000 });
-  assert.match(await page.locator('.stage-head').first().innerText(), /4 waiting/, 'the count is the real number of pieces');
-  const pane = page.locator('.ny-pane');
-  await page.locator('.ny-item', { hasText: 'Cart total' }).click();
-  await pane.getByText('Cart total').first().waitFor();
-  await pane.getByRole('button', { name: 'OK', exact: true }).click();
+  await asks(page, 'Checker asks');
+  assert.equal(await page.locator('.yd-count').innerText(), '4 in line', 'the count is the real number of pieces');
+  await bring(page, 'Cart total');
+  await bring(page, 'Checker asks'); await bring(page, 'Cart total');
+  await page.locator('.yd-tile', { hasText: 'Looks good' }).click();
+  await asks(page, 'Login button');
+  await sendNow(page);
   assert.deepEqual((await waitSent('POST', /\/interactions\/pa\/answer$/)).data, { action: 'accept', content: {} });
-  await pane.locator('.ny-dq', { hasText: 'Login button' }).waitFor();
-  assert.equal(await page.locator('.ny-item.on').innerText().then(text => /Login button/.test(text)), true, 'the next piece from the same agent opens, not the newest question');
-  sent.length = 0;
-  await pane.getByRole('button', { name: 'OK all 2', exact: true }).click();
-  const box = pane.locator('.ny-okall');
-  await box.waitFor();
-  assert.match(await box.innerText(), /OK all 2 from Builder chat\?[\s\S]*#L1 Login button[\s\S]*#L1 Menu order/);
+  await page.waitForTimeout(400); sent.length = 0;
+  await page.getByRole('button', { name: 'OK all 2', exact: true }).click();
+  await asks(page, 'Say yes to all 2 from Builder chat?');
+  assert.match(await page.locator('.yd-list').innerText(), /#L1 Login button[\s\S]*#L1 Menu order/);
   assert.equal(sent.filter(call => call.method === 'POST').length, 0, 'nothing is sent before the second press');
-  await box.getByRole('button', { name: 'Cancel' }).click();
-  await box.waitFor({ state: 'detached' });
-  await pane.getByRole('button', { name: 'OK all 2', exact: true }).click();
-  await box.getByRole('button', { name: 'OK all 2', exact: true }).click();
+  await page.locator('.yd-tile', { hasText: 'No, one by one' }).click();
+  await page.getByRole('button', { name: 'OK all 2', exact: true }).click();
+  await page.locator('.yd-tile', { hasText: 'Yes, all 2' }).click();
   assert.deepEqual((await waitSent('POST', /\/interactions\/ok-all$/)).data, { ids: ['pb', 'pc'] });
-  // On a phone the piece opens from the list: its What to change box keeps its one-line height, never cut to 0 while the pane was hidden.
-  await page.setViewportSize({ width: 400, height: 800 });
-  await page.reload(); await page.locator('.ny-list').waitFor();
-  await page.locator('.ny-item.on').click();
-  const area = await pane.locator('.composer textarea').evaluate(area => ({ height: area.clientHeight, needs: area.scrollHeight }));
-  assert.ok(area.height > 0 && area.height >= area.needs, `the box shows its placeholder whole: ${JSON.stringify(area)}`);
+  // On a phone the same question fits: its answers and the box for your own words are in view.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload(); await asks(page, 'Checker asks'); await bring(page, 'Login button');
+  assert.ok(await page.locator('.head-title h1').evaluate(node => node.scrollWidth <= node.clientWidth), 'the title is whole on a phone');
+  for (const box of await page.locator('.yd-tile, .yd-row').all()) { const { x, y, width, height } = await box.boundingBox(); assert.ok(x >= 0 && x + width <= 390 && y + height <= 844, JSON.stringify({ x, y, width, height })); }
 });
 
-test('Needs you with nothing waiting says all clear', { skip }, async t => {
+test('Needs you: before and after of one change lie on top of each other, and the line between them moves', { skip }, async t => {
+  const pictures = [{ type: 'image/svg+xml', url: '/favicon.svg?a', title: 'Cart before' }, { type: 'image/svg+xml', url: '/favicon.svg?b', title: 'Cart after' }];
+  const { page } = await open(t, { state: desk({ interactions: [{ id: 'p1', runId: 'r1', kind: 'review', state: 'pending', title: 'Is this OK? Cart', createdAt: at(1), request: { pictures } }] }), hash: '/inbox' });
+  const range = page.getByRole('slider', { name: 'Compare before and after' });
+  await range.waitFor({ timeout: 20000 });
+  await range.focus(); await page.keyboard.press('Home');
+  assert.equal(await page.locator('.yd-compare').evaluate(box => box.style.getPropertyValue('--yd-cut')), '0%');
+  await page.locator('.yd-tile', { hasText: 'Change it' }).click();
+  assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA', 'Change it goes to the box for your words');
+});
+
+test('Needs you with nothing waiting says the desk is clear', { skip }, async t => {
   const { page } = await open(t, { hash: '/inbox' });
-  await page.getByText('All clear').waitFor({ timeout: 20000 });
+  await page.getByText('Your desk is clear').waitFor({ timeout: 20000 });
 });
 
 test('Every other control on Lanes and Tree: Do next, dragging, pieces, done, and opening a card', { skip }, async t => {
@@ -338,7 +408,7 @@ test('Needs you: deny, always allow, typed answers, skip, reviews, phones, sign-
       ask('q2', 2, { kind: 'approval', title: 'Always me', request: { command: 'x', allowAlways: true } }),
       ask('q3', 3, { kind: 'question', title: 'Type here', request: words }),
       ask('q4', 4, { kind: 'question', title: 'Skip me', request: words }),
-      ask('q5', 5, { kind: 'review', title: 'OK this', request: { pictures: [{ type: 'image/png', url: '/icon.svg', title: 'Shot' }, { type: 'text/html', url: '/artifacts/r1/page.html', title: 'Page', page: true }] } }),
+      ask('q5', 5, { kind: 'review', title: 'OK this', request: { pictures: [{ type: 'image/png', url: '/favicon.svg', title: 'Shot' }, { type: 'text/html', url: '/artifacts/r1/page.html', title: 'Page', page: true }] } }),
       ask('q6', 6, { kind: 'review', title: 'Change this', request: { pictures: [] } }),
     ],
     wakes: [{ id: 'w1', runId: 'r1', roomId: 'room1', from: 'Checker', text: 'Dismiss me', at: at(7) }],
@@ -347,34 +417,32 @@ test('Needs you: deny, always allow, typed answers, skip, reviews, phones, sign-
     telegramInbox: [{ id: 'g1', chatName: 'Chat', text: 'Hello there', at: at(11), runId: 'r1', agentId: 'a1' }],
   });
   const { page, sent, waitSent } = await open(t, { state, hash: '/inbox', routes: { 'POST /mcp-sign-in/start': route => route.fulfill({ json: { url: 'about:blank' } }) } });
-  await page.locator('.ny-list').waitFor({ timeout: 20000 });
-  const pane = page.locator('.ny-pane');
-  const press = async (item, button, prepare) => { await page.locator('.ny-item', { hasText: item }).click(); await pane.getByText(item).first().waitFor(); await prepare?.(); sent.length = 0; await pane.getByRole('button', { name: button, exact: true }).click(); };
-  const answered = async (id, want) => assert.deepEqual((await waitSent('POST', new RegExp(`/interactions/${id}/answer$`)))?.data, want);
-  await press('Deny me', 'Deny'); await answered('q1', { action: 'decline', content: {} });
-  await press('Always me', 'Always allow'); await answered('q2', { action: 'accept', content: { always: true } });
+  await asks(page, 'Deny me');
+  const press = async (item, button, prepare) => { await bring(page, item); await prepare?.(); sent.length = 0; await page.locator('.yd-on').getByRole('button', { name: button }).last().click(); };
+  const answered = async (id, want, undo = true) => { if (undo) await sendNow(page); assert.deepEqual((await waitSent('POST', new RegExp(`/interactions/${id}/answer$`)))?.data, want); await page.waitForTimeout(400); };
+  const write = words => () => page.locator('.yd-on .composer textarea').fill(words);
+  await press('Deny me', /No, not now/); await answered('q1', { action: 'decline', content: {} });
+  await press('Always me', /Always allow/); await answered('q2', { action: 'accept', content: { always: true } });
   // The answer box is the chat message box (L660): words, pictures and files, sent with its Send button.
-  await press('Type here', 'Send', () => pane.locator('.composer textarea').fill('My words')); await answered('q3', { action: 'accept', content: { answer: 'My words' } });
-  await press('Skip me', 'Skip'); await answered('q4', { action: 'decline', content: {} });
-  await press('OK this', 'Open Page');
-  await page.locator('.pv iframe[src*="page.html"]').waitFor({ state: 'attached' });
-  await page.locator('.pv').getByRole('button', { name: 'Close' }).click();
-  await pane.locator('img.md-media').dispatchEvent('click');
+  await press('Type here', /^Send$/, write('My words')); await answered('q3', { action: 'accept', content: { answer: 'My words' } });
+  await press('Skip me', /^Skip$/); await answered('q4', { action: 'decline', content: {} });
+  await bring(page, 'OK this');
+  await page.locator('.yd-shot img.md-media').click();
   await page.locator('#img-viewer[open], dialog[open]').first().waitFor();
   await page.keyboard.press('Escape');
-  await press('OK this', 'OK'); await answered('q5', { action: 'accept', content: {} });
-  await press('Change this', 'Send', () => pane.locator('.composer textarea').fill('Bigger')); await answered('q6', { action: 'accept', content: { change: 'Bigger' } });
-  await press('Dismiss me', 'Dismiss'); assert.ok(await waitSent('DELETE', /\/rooms\/x\/wakes\/w1$/));
-  await press('Phone one', 'Deny'); assert.deepEqual((await waitSent('POST', /\/phone-relay$/)).data, { action: 'deny', device: 'p1' });
-  await press('Phone two', 'Approve'); assert.deepEqual((await waitSent('POST', /\/phone-relay$/)).data, { action: 'approve', device: 'p2', code: '654321' });
-  await press('sign-in expired', 'Sign in again'); assert.deepEqual((await waitSent('POST', /\/mcp-sign-in\/start$/)).data, { name: 'tool' });
-  await page.getByRole('radio', { name: 'Project' }).click();
-  assert.equal(await page.getByRole('radio', { name: 'Project' }).getAttribute('aria-checked'), 'true');
-  await page.setViewportSize({ width: 400, height: 800 });
-  await page.getByRole('button', { name: 'Back to the list' }).click();
-  await page.locator('.ny:not(.open)').waitFor();
-  await page.setViewportSize({ width: 1280, height: 820 });
-  await press('Hello there', 'Open chat');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('button', { name: 'Open Page' }).click();
+  await page.locator('.pv iframe[src*="page.html"]').waitFor({ state: 'attached' });
+  await page.locator('.pv').getByRole('button', { name: 'Close' }).click();
+  await press('OK this', /Looks good/); await answered('q5', { action: 'accept', content: {} });
+  await press('Change this', /^Send$/, write('Bigger')); await answered('q6', { action: 'accept', content: { change: 'Bigger' } });
+  await press('Dismiss me', /Dismiss/); await sendNow(page); assert.ok(await waitSent('DELETE', /\/rooms\/x\/wakes\/w1$/)); await page.waitForTimeout(400);
+  // A phone at the door is let in or kept out at once: no Undo there.
+  await press('Phone one', /Deny/); assert.deepEqual((await waitSent('POST', /\/phone-relay$/)).data, { action: 'deny', device: 'p1' }); await page.waitForTimeout(900);
+  await press('Phone two', /Approve/); assert.deepEqual((await waitSent('POST', /\/phone-relay$/)).data, { action: 'approve', device: 'p2', code: '654321' }); await page.waitForTimeout(900);
+  await press('sign-in expired', /Sign in again/); assert.deepEqual((await waitSent('POST', /\/mcp-sign-in\/start$/)).data, { name: 'tool' });
+  await page.bringToFront();
+  await press('Hello there', /Open chat/);
   await page.waitForURL(/r1/);
 });
 
@@ -390,16 +458,14 @@ test('Needs you: an answer takes the card away at once, and a refused one puts i
     'POST /interactions/q2/answer': route => route.fulfill({ status: 409, json: { error: 'This question is no longer waiting for an answer.' } }),
   };
   const { page, waitSent } = await open(t, { state, hash: '/inbox', routes });
-  const item = title => page.locator('.ny-item', { hasText: title });
-  await item('Run the tests?').click();
-  await page.locator('.ny-cmd', { hasText: 'npm test' }).waitFor({ timeout: 20000 });
-  await page.getByRole('button', { name: 'Approve' }).click();
+  await bring(page, 'Run the tests?');
+  await page.getByRole('button', { name: /Yes, go ahead/ }).click();
+  await asks(page, 'Push the branch?'); await sendNow(page);
   await waitSent('POST', /\/interactions\/q1\/answer$/);
-  await item('Run the tests?').waitFor({ state: 'detached', timeout: 500 });
-  release();
-  await item('Push the branch?').click();
-  await page.getByRole('button', { name: 'Approve' }).click();
+  assert.equal(await page.locator('.yd-count').innerText(), '1 in line', 'it is gone while the answer is still on its way');
+  release(); await page.waitForTimeout(400);
+  await page.getByRole('button', { name: /Yes, go ahead/ }).click(); await sendNow(page);
   await page.getByText('This question is no longer waiting for an answer.').waitFor({ timeout: 5000 });
-  await item('Push the branch?').waitFor({ timeout: 2000 });
-  assert.equal(await item('Run the tests?').count(), 0);
+  await asks(page, 'Push the branch?');
+  assert.equal(await page.locator('.yd-count').innerText(), '1 in line');
 });

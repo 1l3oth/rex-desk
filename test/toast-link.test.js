@@ -67,14 +67,14 @@ test('one report opens its task, a grouped note opens Tasks (the Work page is go
     await page.evaluate(() => { const back = document.createElement('div'); back.className = 'dialog-back settings'; document.body.append(back); });
     await click(links[2]);
     await page.waitForFunction(() => location.hash === '#/inbox' && !document.querySelector('.dialog-back.settings'), null, { timeout: 30000 });
-    await page.waitForSelector('.ny-item.on[data-ny-pick="ask-1"]', { timeout: 30000 });
+    await page.locator('.yd-say', { hasText: 'Before or after tax?' }).waitFor({ timeout: 30000 });
     await waitFor(() => desk.store.list('notice').filter(item => item.key === 'inbox:ask-1').every(item => item.read), 'the question to be marked read');
     assert.ok(desk.store.list('notice').filter(item => item.key === 'inbox:ask-2').every(item => !item.read), 'opening one question leaves the other one unread');
     desk.store.put('interaction', 'ask-1', { ...desk.store.get('interaction', 'ask-1'), state: 'answered', answer: { action: 'accept', content: { answer: 'After tax' } } });
-    await page.waitForFunction(() => !document.querySelector('.ny-item[data-ny-pick="ask-1"]'), null, { timeout: 30000 });
+    await page.locator('.yd-say', { hasText: 'Which coupon code?' }).waitFor({ timeout: 30000 });
     await click(links[2]);
-    await page.waitForFunction(() => document.querySelector('.ny-pane .ny-outcome')?.textContent.includes('After tax'), null, { timeout: 30000 });
-    assert.match(await page.textContent('.ny-pane .ny-dq'), /Before or after tax\?/, 'an answered question still opens, with what became of it');
+    await page.waitForFunction(() => document.querySelector('.yd-outcome')?.textContent.includes('After tax'), null, { timeout: 30000 });
+    assert.match(await page.textContent('.yd-say h2'), /Before or after tax\?/, 'an answered question still opens, with what became of it');
     await page.context().close();
     const fresh = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
     await fresh.goto(`http://127.0.0.1:${app.server.address().port}/#/work`, { waitUntil: 'domcontentloaded', timeout: 60000 });

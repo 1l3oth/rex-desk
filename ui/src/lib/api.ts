@@ -25,7 +25,7 @@ export async function api<T = unknown>(path: string, { method = 'GET', data, tim
   // slow line) is never cut off part way: that threw away every read on a phone, and the page then had nothing to show.
   const stop = new AbortController(), timer = timeout ? setTimeout(() => stop.abort(), timeout) : 0;
   try {
-    response = await fetch(`/api${path}`, { method, headers, credentials: 'same-origin', ...(data === undefined ? {} : { body: JSON.stringify(data) }), ...(timeout ? { signal: stop.signal } : {}) });
+    response = await fetch(`/api${path}`, { method, headers, credentials: 'same-origin', ...(method !== 'GET' && document.visibilityState === 'hidden' ? { keepalive: true } : {}), ...(data === undefined ? {} : { body: JSON.stringify(data) }), ...(timeout ? { signal: stop.signal } : {}) });
   } catch (error) {
     const slow = stop.signal.aborted || (error as Error)?.name === 'TimeoutError' || (error as Error)?.name === 'AbortError';
     throw new ApiError(slow ? t('Your computer answered too slowly. Trying again.') : t('Cannot reach your computer. Trying again.'), 0, true);

@@ -9,7 +9,6 @@ export type Entry = {
   at: string;
   text: string;
   sub: string;
-  unread?: boolean;
   item?: Interaction;
   wake?: Wake;
   phone?: PhoneAsk;
@@ -42,7 +41,7 @@ export function inboxEntries(snap: Snapshot): Entry[] {
     }),
     ...(snap.phones?.pending || []).map(phone => ({ id: `phone:${phone.id}`, kind: 'phone' as const, phone, who: desk, at: phone.createdAt || '', text: t`${phone.name} wants to open your desk`, sub: t('Phone') })),
     ...(snap.mcpExpired || []).map(row => ({ id: `mcp:${row.id}`, kind: 'mcp' as const, mcp: row, who: desk, at: row.at || '', text: t`${row.label || row.name} sign-in expired`, sub: t('Sign-in') })),
-    ...(snap.telegramInbox || []).map(row => ({ id: `tg:${row.id}`, kind: 'telegram' as const, tg: row, who: { name: row.chatName || t('Telegram'), project: '', agent: null }, at: row.at || '', text: row.text || '', sub: t('Telegram'), unread: !row.read })),
+    ...(snap.telegramInbox || []).filter(row => !row.read).map(row => ({ id: `tg:${row.id}`, kind: 'telegram' as const, tg: row, who: { name: row.chatName || t('Telegram'), project: '', agent: null }, at: row.at || '', text: row.text || '', sub: t('Telegram') })),
   ];
   return entries.sort((left, right) => String(right.at).localeCompare(String(left.at)));
 }
@@ -62,17 +61,6 @@ export function askOutcome(item: Interaction) {
   return t('The agent stopped waiting for this before it was answered.');
 }
 
-export type Grouping = 'time' | 'agent' | 'project';
-export function groupEntries(entries: Entry[], by: Grouping) {
-  const sections = new Map<string, Entry[]>();
-  for (const entry of entries) {
-    const label = by === 'agent' ? entry.who.name : by === 'project' ? entry.who.project || t('No project') : '';
-    if (!sections.has(label)) sections.set(label, []);
-    sections.get(label)!.push(entry);
-  }
-  return [...sections].map(([label, list]) => ({ label, entries: list }));
-}
-
 // One question with a plain text or pick-one answer is answered right in the list; anything bigger opens the full card.
 export function answerShape(item: Interaction) {
   if (item.kind === 'file' || item.kind === 'terminal') return 'card';
@@ -81,6 +69,16 @@ export function answerShape(item: Interaction) {
   if (request.questions?.length) return 'card';
   if (item.kind === 'approval') return properties.length ? 'card' : 'approval';
   return properties.length === 1 && [undefined, 'string'].includes(properties[0][1].type) && !properties[0][1].multiSelect ? 'text' : 'card';
+}
+
+// How long someone has been standing in line, in words.
+export function waited(value: string, now = Date.now()) {
+  const minutes = Math.max(0, Math.round((now - new Date(value).getTime()) / 60000));
+  if (!Number.isFinite(minutes)) return '';
+  if (minutes < 1) return t('just came');
+  if (minutes < 60) return t`waiting ${minutes} min`;
+  const hours = Math.round(minutes / 60); if (hours < 24) return hours === 1 ? t('waiting 1 hour') : t`waiting ${hours} hours`;
+  const days = Math.round(hours / 24); return days === 1 ? t('waiting 1 day') : t`waiting ${days} days`;
 }
 
 export function ago(value: string, now = Date.now()) {

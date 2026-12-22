@@ -3,68 +3,34 @@ import { useState } from 'react';
 import { answerNow, answerWithFeedback } from '../../lib/answer';
 import { Composer } from './composer';
 import { t } from '../../lib/i18n';
-import type { Field, Interaction } from '../../lib/chat';
+import { dropAskDraft, useAskForm, type Question } from '../../lib/ask-form';
+import type { Interaction } from '../../lib/chat';
 import { markdown } from '../../lib/rich';
 import { useUi } from '../../lib/ui-store';
 import { useTaskUi } from '../../lib/task-store';
-import { MemoryCheck } from './memory-check';
-
-type Question = { key: string; field: Field; required: boolean };
-// What the person picked or typed so far, kept per question until it is sent, so a reload (or another window) shows it again.
-// Picks stay a list: a label may hold a comma ("Yes, ship it"), so they are never cut out of one text.
-type Draft = { values: Record<string, string>; picks: Record<string, string[]>; step: number };
-const draftKey = (id: string) => `rex-desk-ask:${id}`;
-function loadDraft(id: string): Draft {
-  try { const saved = JSON.parse(localStorage.getItem(draftKey(id)) || 'null'); if (saved && typeof saved === 'object') return { values: saved.values || {}, picks: saved.picks || {}, step: Number(saved.step) || 0 }; } catch { /* a broken save starts fresh */ }
-  return { values: {}, picks: {}, step: 0 };
-}
-const saveDraft = (id: string, draft: Draft) => { try { localStorage.setItem(draftKey(id), JSON.stringify(draft)); } catch { /* storage full: picks still show until a reload */ } };
-const dropDraft = (id: string) => { try { localStorage.removeItem(draftKey(id)); } catch { /* nothing kept */ } };
 
 // A question or an approval an agent is waiting on, answered right in the chat.
 export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; runTitle: string; onDone: () => void }) {
   const say = useUi(state => state.say);
-  const request = item.request || {}, properties = request.requestedSchema?.properties || {}, required = request.requestedSchema?.required || [];
-  const questions: Question[] = [
-    ...Object.entries(properties).map(([key, field]) => ({ key, field, required: required.includes(key) })),
-    ...(request.questions || []).map(question => ({ key: question.id || question.question, field: { type: 'string', title: question.question, options: question.options, multiSelect: question.multiSelect }, required: true })),
-  ];
-  const [draft, setDraft] = useState(() => loadDraft(item.id));
-  const { values, picks, step } = draft;
-  const change = (next: (draft: Draft) => Draft) => setDraft(current => { const updated = next(current); saveDraft(item.id, updated); return updated; });
-  const setStep = (to: number) => change(current => ({ ...current, step: to }));
+  const request = item.request || {}, form = useAskForm(item), { questions, picks, step, setStep, set, setPicks, answerOf, typed } = form;
   const [sending, setSending] = useState(false);
   const ask = item.kind !== 'approval', slides = ask && questions.length > 1;
   const detail = ask ? null : request.command || request.input || null;
-  // Typing an own answer replaces the picks; a pick replaces what was typed.
-  const set = (key: string, value: string) => change(current => ({ ...current, values: { ...current.values, [key]: value }, picks: { ...current.picks, [key]: [] } }));
-  const setPicks = (key: string, list: string[]) => change(current => ({ ...current, values: { ...current.values, [key]: '' }, picks: { ...current.picks, [key]: list } }));
-  // What the agent gets is unchanged: one label, or the picked labels joined with ", ".
-  const answerOf = (key: string) => (picks[key]?.length ? picks[key].join(', ') : values[key] || '');
-  const done = () => { dropDraft(item.id); onDone(); };
+  const done = () => { dropAskDraft(item.id); onDone(); };
 
-  if (item.memoryCheck?.items?.length) return <MemoryCheck item={item} onDone={onDone} />;
   if (item.kind === 'file' || item.kind === 'terminal') return <ClassicCard item={item} />;
-  if (item.kind === 'review') {
+  if (item.kind === 'review' || item.memoryCheck?.items?.length) {
     return <div className="qcard"><div className="qtitle">{item.title || ''}</div><div className="row"><a className="btn small primary" href={`#/inbox?id=${encodeURIComponent(item.id)}`} onClick={() => useTaskUi.getState().set({ picked: item.id, nyOpen: true })}>{t('Open in Needs you')}</a></div></div>;
   }
 
   async function answer(decision: 'accept' | 'decline' | 'always') {
     if (decision !== 'decline') {
-      const missing = questions.findIndex(question => question.required && !answerOf(question.key));
+      const missing = form.missing();
       if (missing >= 0) { setStep(missing); say(t('Answer this one first, or press Skip.'), true); return; }
     }
     setSending(true);
     if (await answerNow(item, decision, typed())) done();
     setSending(false);
-  }
-  function typed() {
-    const content: Record<string, unknown> = {};
-    for (const { key, field } of questions) {
-      const value = answerOf(key); if (value === '') continue;
-      content[key] = field.type === 'boolean' ? value === 'true' : ['number', 'integer'].includes(field.type || '') ? Number(value) : value;
-    }
-    return content;
   }
   // The chat's own message box under the card (L660): words, pasted or dropped pictures and files go to the agent with the answer.
   async function reply(text: string, files: string[]) {

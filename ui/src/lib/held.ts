@@ -1,0 +1,37 @@
+import { create } from 'zustand';
+
+// An answer given at the desk waits here for a few seconds before it is sent, so Undo is real: until then nobody was told anything.
+// A new answer, leaving the page or closing the window sends the one before at once.
+export const UNDO_MS = 6000;
+type Job = { id: string; send: () => Promise<boolean>; restore?: () => void; failed?: () => void };
+
+export const useHeld = create<{ who: string; canUndo: boolean; hidden: string[] }>(() => ({ who: '', canUndo: false, hidden: [] }));
+let job: Job | null = null, timer = 0;
+
+const show = (id: string) => useHeld.setState(state => ({ hidden: state.hidden.filter(other => other !== id) }));
+const hide = (id: string) => useHeld.setState(state => ({ hidden: [...state.hidden.filter(other => other !== id), id] }));
+const quiet = () => { clearTimeout(timer); timer = 0; useHeld.setState({ who: '', canUndo: false }); };
+function deliver(one: Job) {
+  void one.send().catch(() => false).then(sent => { if (!sent) { one.restore?.(); one.failed?.(); } show(one.id); });
+}
+
+export function flushHeld() {
+  const one = job; job = null; quiet();
+  if (one) deliver(one);
+}
+// now: it carries something Undo could not bring back (attached files), so it goes out at once.
+export function hold(who: string, one: Job, { now = false } = {}) {
+  flushHeld(); hide(one.id);
+  if (now) deliver(one); else job = one;
+  useHeld.setState({ who, canUndo: !now });
+  timer = window.setTimeout(flushHeld, UNDO_MS);
+}
+export function undoHeld() {
+  const one = job; job = null; quiet();
+  if (one) { one.restore?.(); show(one.id); }
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushHeld(); });
+  addEventListener('pagehide', flushHeld);
+}

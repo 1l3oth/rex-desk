@@ -18,7 +18,7 @@ export const useKeysHelp = create<{ open: boolean }>(() => ({ open: false }));
 const CHAT_PATH = /^\/(chat(\/[^/]+)?|room\/[^/]+)$/;
 const OVERLAY = '[role=dialog],[role=menu],[role=listbox],[aria-modal=true],.st-nav,.cp-back';
 // Rows that Up and Down walk through, each list on its own.
-const LISTS = ['#rail .item, #rail .place', '.ny-item', '.tk-row'];
+const LISTS = ['#rail .item, #rail .place', '.yd-all button', '.tk-row'];
 const shown = (element: Element) => (element as HTMLElement).offsetParent !== null || (element as HTMLElement).getClientRects().length > 0;
 const typing = (element: Element | null) => Boolean(element && (element.closest('input,textarea,select,[contenteditable=""],[contenteditable=true]')));
 const composer = () => [...document.querySelectorAll<HTMLTextAreaElement>('#composer textarea')].find(shown) || null;

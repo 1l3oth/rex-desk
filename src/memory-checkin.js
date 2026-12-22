@@ -2,7 +2,7 @@
 // worth asking. A rule is never questioned for being rarely used; only what is unsure is asked.
 import path from 'node:path';
 import { logElsewhere } from './db-tidy.js';
-import { covers, openDisputes, settle } from './memory-clash.js';
+import { covers, differing, openDisputes, settle } from './memory-clash.js';
 import { nextSize } from './vault-copies.js';
 
 const ANSWER_MAX = 40000;
@@ -54,7 +54,7 @@ export class MemoryCheckIn {
       const field = `q${index + 1}`;
       properties[field] = { type: 'string', title: `${item.question}\n"${clip(item.text, 280)}"`, maxLength: ANSWER_MAX, options: [{ label: 'Yes', description: 'It is right; stop asking.' }, { label: 'No', description: 'It is wrong; agents learn the opposite.' }] };
       const note = this.linked.get(item.noteId);
-      items.push({ field, key: item.key, noteId: item.noteId, kind: item.kind, question: item.question, ...whole(item.text), name: note?.name || '', who: note ? this.who(note) : '', ...(item.check ? { check: item.check } : {}), ...(item.choices ? { choices: item.choices.map(choice => String(choice || '')) } : {}) });
+      items.push({ field, key: item.key, noteId: item.noteId, kind: item.kind, question: item.question, ...whole(item.text), name: note?.name || '', who: note ? this.who(note) : '', ...(item.check ? { check: item.check } : {}), ...(item.choices ? { choices: item.choices.map(choice => String(choice || '')), differ: differing(note, item.choices) } : {}) });
     });
     const asked = this.desk.beginAsk(runId, { kind: 'question', method: 'desk', title: cardTitle(picked.length), message: 'One card a day for all agents. Pick Yes or No, or type what it should say instead. Anything left is asked again another day.', request: { requestedSchema: { type: 'object', properties, required: [] } }, memoryCheck: { items } }, { parked: true });
     this.store.put('meta', 'memory-checkin', { id: 'memory-checkin', day: today, at: at.toISOString(), interaction: asked.id, count: picked.length });
@@ -110,7 +110,7 @@ export class MemoryCheckIn {
       for (const item of card.memoryCheck.items || []) {
         const note = this.linked.get(item.noteId), check = item.check && this.store.get('memcheck', item.check);
         if (item.check ? !check || seen.has(item.noteId) || !worthAsking(check, note) : !note || (item.kind === 'suggestion' && !suggested(note))) continue;
-        seen.add(item.noteId); items.push({ ...item, ...(check?.choices ? { choices: check.choices } : {}), ...whole(note.body) });
+        seen.add(item.noteId); items.push({ ...item, ...(check?.choices ? { choices: check.choices, differ: differing(note, check.choices) } : {}), ...whole(note.body) });
       }
       if (JSON.stringify(items) === JSON.stringify(card.memoryCheck.items)) continue;
       const asked = card.request?.requestedSchema || {}, properties = Object.fromEntries(items.map(item => [item.field, { ...asked.properties?.[item.field], maxLength: ANSWER_MAX }]));

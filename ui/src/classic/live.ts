@@ -16,6 +16,7 @@ import { markdown } from '../lib/rich';
 import { queryClient } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { nav } from './open';
+import { useHeld } from '../lib/held';
 
 const viewOf = (): { type: string; id: string } => {
   const [path, query = ''] = location.hash.replace(/^#/, '').split('?'), parts = path.split('/').filter(Boolean).map(decodeURIComponent);
@@ -43,7 +44,7 @@ export const live: any = {
     else await api('/main', { method: 'POST', data: { prompt: text } });
     nav.open?.('main', ''); await queryClient.refetchQueries({ queryKey: ['state'] });
   },
-  pending: (runId = '') => (ui.snap?.interactions || []).filter((item: any) => item.state === 'pending' && (!runId || item.runId === runId)),
+  pending: (runId = '') => (ui.snap?.interactions || []).filter((item: any) => item.state === 'pending' && !useHeld.getState().hidden.includes(item.id) && (!runId || item.runId === runId)),
   runById: (id: string) => (ui.snap?.runs || []).find((run: any) => run.id === id),
   draftKey: () => { const view = viewOf(); return `${view.type}:${view.id || ''}`; },
   openChatFor: (agentId: string) => {

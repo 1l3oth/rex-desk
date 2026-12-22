@@ -8,6 +8,7 @@ import { nowText } from './rail';
 import { readAloudOn, toggleReadAloud, speakingNow, stopSpeaking } from '../lib/speak';
 import { openImage } from '../components/chat/viewer';
 import { useTaskUi } from '../lib/task-store';
+import { useHeld } from '../lib/held';
 import { trackView } from '../lib/playbook';
 import { Fragment, useRef, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -157,8 +158,9 @@ function expand() {
 function clampTitle(tries = 8) {
   // A page opened straight from its address draws its title a moment after the pill.
   const title = document.querySelector('.stage-head .head-title'); if (!title) { if (tries > 0) setTimeout(() => clampTitle(tries - 1), 250); return; }
-  const shown = island && !island.hidden && island.getBoundingClientRect().width > 0;
-  title.style.maxWidth = shown ? `${Math.max(120, Math.floor(island.getBoundingClientRect().left - title.getBoundingClientRect().left - 16))}px` : '';
+  // A pill that ends above the words (the thin line on a phone) covers nothing.
+  const pill = island?.getBoundingClientRect(), row = title.getBoundingClientRect(), covers = island && !island.hidden && pill.width > 0 && pill.bottom > (row.top + row.bottom) / 2 - 10;
+  title.style.maxWidth = covers ? `${Math.max(120, Math.floor(pill.left - row.left - 16))}px` : '';
 }
 function fit() {
   const inner = island.firstElementChild; if (!inner) return;
@@ -219,7 +221,6 @@ const fold = () => { state.hover = false; state.folded = true; state.userOpen = 
 function openInNeedsYou(ctx, id) {
   if (!id) return;
   fold(); useTaskUi.getState().set({ picked: id, nyOpen: true }); ctx.open('inbox');
-  requestAnimationFrame(() => document.querySelector(`.ny-item[data-ny-pick="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' }));
 }
 
 function workingList(ctx) {
@@ -262,6 +263,7 @@ function tagIslandPhone() {
 
 export function wireIsland(ctx) {
   ctxRef = ctx;
+  useHeld.subscribe((now, was) => { if (now.hidden !== was.hidden) syncIsland(); });
   tagIslandPhone(); requestAnimationFrame(tagIslandPhone);
   addEventListener('load', tagIslandPhone); addEventListener('pageshow', tagIslandPhone); addEventListener('resize', tagIslandPhone); addEventListener('orientationchange', tagIslandPhone);
   matchMedia('(display-mode: standalone)').addEventListener?.('change', tagIslandPhone);

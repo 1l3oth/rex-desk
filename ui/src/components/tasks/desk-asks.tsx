@@ -1,0 +1,185 @@
+import { useState } from 'react';
+import { api } from '../../lib/api';
+import { answerNow, answerWithFeedback } from '../../lib/answer';
+import { dropAskDraft, isNumber, optionsOf, useAskForm } from '../../lib/ask-form';
+import { changedPart } from '../../lib/desk-line';
+import { useHeld } from '../../lib/held';
+import { t } from '../../lib/i18n';
+import { answerShape, askOutcome, inboxEntries, type Entry } from '../../lib/inbox';
+import { dropNotes, loadNotes, rewriteStart, saveNotes } from '../../lib/memory-check';
+import type { MemoryCheckItem } from '../../lib/chat';
+import type { Interaction, Snapshot } from '../../lib/task-types';
+import { Composer, setDraft } from '../chat/composer';
+import { DecisionCard } from '../chat/decision';
+import { useDesk } from './bits';
+import { PicturesPaper } from './desk-pictures';
+import { CommandPaper, NoteEditor, Sheet, useDeskLine, type SheetProps, type Tile } from './desk-sheet';
+
+type AskProps = { snap: Snapshot; entry: Entry; profile: string };
+const markRead = (id: string) => api('/telegram/inbox/read', { method: 'POST', data: { id } });
+const runTitle = (snap: Snapshot, runId = '') => { const run = (snap.runs || []).find(item => item.id === runId); const task = run?.taskId ? (snap.tasks || []).find(item => item.id === run.taskId) : null; return task?.titleEn || run?.title || (run as { branch?: string } | undefined)?.branch || t`Run ${String(runId).slice(0, 8)}`; };
+
+// The chat's own message box on the desk (L660): words, pasted or dropped pictures and files go to the agent.
+function Write({ item, placeholder, onSend }: { item: Interaction; placeholder: string; onSend: (text: string, files: string[]) => boolean }) {
+  return <Composer embedded chatKey={`ask:${item.id}`} commands={[]} placeholder={placeholder} onSend={async (text, files) => (text.trim() || files.length) ? onSend(text, files) : false} />;
+}
+
+function useSend(item: Interaction, next = '') {
+  const desk = useDeskLine(), { refresh } = useDesk();
+  const sent = async (call: Promise<boolean>) => { const ok = await call; if (ok) { dropAskDraft(item.id); void refresh(); } return ok; };
+  return {
+    give: (decision: string, content: Record<string, unknown>, from?: HTMLElement | null, restore?: () => void) => desk.answer({ from, restore, next, send: () => sent(answerNow(item, decision, content, { shown: true })) }),
+    // Undo puts typed words back in the box. Files cannot be put back, so an answer that carries some goes out at once.
+    say: (text: string, files: string[]) => { desk.answer({ next, now: files.length > 0, restore: () => setDraft(`ask:${item.id}`, text), send: () => sent(answerWithFeedback(item, text, files, {}, { shown: true })) }); return true; },
+  };
+}
+const Skip = ({ onSkip }: { onSkip: (from: HTMLElement) => void }) => <button type="button" className="yd-quiet" title={t('Tell the agent you will not answer this')} onClick={event => onSkip(event.currentTarget)}>{t('Skip')}</button>;
+
+function Approval({ item, name, ...sheet }: SheetProps & { item: Interaction; name: string }) {
+  const { give, say } = useSend(item), request = item.request || {}, command = request.command || request.input || '';
+  const tiles: Tile[] = [
+    { key: 'yes', yes: true, label: t('Yes, go ahead'), note: t`${name} starts right away`, press: tile => give('accept', {}, tile) },
+    { key: 'no', label: t('No, not now'), note: t('Nothing is done'), press: tile => give('decline', {}, tile) },
+    ...(request.allowAlways ? [{ key: 'always', label: t('Always allow'), note: t('It never asks for this again'), press: (tile: HTMLElement) => give('always', {}, tile) }] : []),
+  ];
+  // A held A2A message (L759): the agent never saw it, so words for it would have nowhere to go.
+  return <Sheet {...sheet} paper={command ? <CommandPaper command={command} /> : null} tiles={tiles} write={item.method === 'a2a' ? null : <Write item={item} placeholder={t('Or tell it what you want')} onSend={say} />} />;
+}
+
+function TextAsk({ item, ...sheet }: SheetProps & { item: Interaction }) {
+  const { give, say } = useSend(item), [[name, property]] = Object.entries(item.request?.requestedSchema?.properties || {});
+  const tiles = optionsOf(property).map(option => ({ key: option.label, label: option.label, note: option.description, press: (tile: HTMLElement) => give('accept', { [name]: option.label }, tile) }));
+  return <Sheet {...sheet} tiles={tiles} big={!tiles.length} write={<Write item={item} placeholder={tiles.length ? t('Or say it your way') : t('Write your answer…')} onSend={say} />} row={<Skip onSkip={from => give('decline', {}, from)} />} />;
+}
+
+// Several questions in one ask: one at a time, each with its own tiles. All answers go out together after the last.
+function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
+  const { give } = useSend(item), { say } = useDesk(), form = useAskForm(item), { questions, step } = form, [files, setFiles] = useState<string[]>([]);
+  const question = questions[step], last = step >= questions.length - 1;
+  if (!question) return <Sheet {...sheet} tiles={[{ key: 'yes', yes: true, label: item.kind === 'approval' ? t('Yes, go ahead') : t('Got it'), press: tile => give('accept', {}, tile) }]} row={<Skip onSkip={from => give('decline', {}, from)} />} />;
+  const { key, field } = question, picked = form.picks[key] || [];
+  const on = (from?: HTMLElement | null, more = files) => {
+    if (!last) { form.setStep(step + 1); return; }
+    const missing = form.missing(); if (missing >= 0) { form.setStep(missing); say(t('Answer this one first, or press Skip.'), true); return; }
+    give('accept', { ...form.typed(), ...(more.length ? { files: more } : {}) }, from);
+  };
+  const choose = (value: string, tile: HTMLElement) => { form.setPicks(key, [value]); on(tile); };
+  const tiles: Tile[] = field.type === 'boolean'
+    ? [{ key: 'true', label: t('Yes'), on: form.answerOf(key) === 'true', pick: true, press: tile => { form.set(key, 'true'); on(tile); } }, { key: 'false', label: t('No'), on: form.answerOf(key) === 'false', pick: true, press: tile => { form.set(key, 'false'); on(tile); } }]
+    : optionsOf(field).map(option => ({ key: option.label, label: option.label, note: option.description, pick: true, on: picked.includes(option.label), press: tile => field.multiSelect ? form.setPicks(key, picked.includes(option.label) ? picked.filter(label => label !== option.label) : [...picked, option.label]) : choose(option.label, tile) }));
+  const write = (text: string, added: string[]) => {
+    const words = text.trim(); if (words && isNumber(field) && !Number.isFinite(Number(words))) { say(t('Type a number here.'), true); return false; }
+    const all = [...files, ...added]; setFiles(all);
+    if (words) form.set(key, words); on(null, all); return true;
+  };
+  const title = field.title || key, about = title === sheet.text || questions.length === 1 && !field.title ? '' : sheet.text;
+  const go = field.multiSelect || !question.required || form.answerOf(key);
+  return (
+    <Sheet key={key} {...sheet} text={questions.length === 1 && !field.title ? sheet.text : title} more={about && about !== title ? about : null} step={questions.length > 1 ? t`${step + 1} of ${questions.length}` : ''} tiles={tiles} big={!tiles.length}
+      write={field.type === 'boolean' ? null : <Write item={item} placeholder={tiles.length ? t('Or say it your way') : form.answerOf(key) || t('Write your answer…')} onSend={write} />}
+      row={<>{step ? <button type="button" className="yd-quiet" onClick={() => form.setStep(step - 1)}>{t('Back')}</button> : null}<Skip onSkip={from => give('decline', {}, from)} />
+        {go ? <button type="button" className="btn primary" onClick={event => on(event.currentTarget)}>{last ? t('Send') : t('Next')}</button> : null}</>} />
+  );
+}
+
+// One shared piece with its own answer (L745). The next piece from the same agent comes up after it; OK all shows what it covers first.
+function Review({ snap, item, ...sheet }: SheetProps & { snap: Snapshot; item: Interaction }) {
+  const { entry } = sheet, desk = useDeskLine(), { refresh } = useDesk(), [sure, setSure] = useState(false);
+  const held = useHeld(state => state.hidden), pieces = inboxEntries(snap).filter(other => other.item?.kind === 'review' && other.who.name === entry.who.name && !held.includes(other.id));
+  const at = pieces.findIndex(other => other.id === item.id), next = [...pieces.slice(at + 1), ...pieces.slice(0, Math.max(at, 0))][0]?.id || '';
+  const { give, say } = useSend(item, next), pictures = item.request?.pictures || [];
+  const okAll = (from: HTMLElement) => desk.answer({ from, now: true, send: async () => { await api('/interactions/ok-all', { method: 'POST', data: { ids: pieces.map(other => other.id) } }); await refresh(); return true; } });
+  if (sure) return (
+    <Sheet key="all" {...sheet} text={t`Say yes to all ${pieces.length} from ${entry.who.name}?`} paper={<ul className="yd-paper yd-list">{pieces.map(other => <li key={other.id}>{other.text.replace(/^Is this OK\?\s*/, '')}</li>)}</ul>}
+      tiles={[{ key: 'all', yes: true, label: t`Yes, all ${pieces.length}`, press: okAll }, { key: 'back', label: t('No, one by one'), press: () => setSure(false) }]} />
+  );
+  return (
+    <Sheet {...sheet} paper={pictures.length ? <PicturesPaper pictures={pictures} /> : null}
+      tiles={[{ key: 'yes', yes: true, label: t('Looks good'), note: t`${entry.who.name} carries on`, press: tile => give('accept', {}, tile) },
+        { key: 'change', label: t('Change it'), note: t('Say what in a few words'), press: tile => tile.closest('.yd-on')?.querySelector('textarea')?.focus() }]}
+      write={<Write item={item} placeholder={t('Say what to change')} onSend={say} />}
+      row={pieces.length > 1 ? <button type="button" className="yd-quiet" onClick={() => setSure(true)}>{t`OK all ${pieces.length}`}</button> : null} />
+  );
+}
+
+const LINES = 3;
+// Only the lines that differ, with the differing words marked; "Show all" when a side has more than three.
+function Side({ lines, other, open }: { lines: string[]; other: string[]; open: boolean }) {
+  return <>{(open ? lines : lines.slice(0, LINES)).map((line, index) => { const [start, middle, end] = changedPart(line, other[index] || ''); return <span key={index} className="yd-line">{other[index] && middle && (start || end) ? <>{start}<mark>{middle}</mark>{end}</> : line}</span>; })}{!open && lines.length > LINES ? <span className="yd-line">…</span> : null}</>;
+}
+const nonEmpty = (text: string) => text.split('\n').map(line => line.trim()).filter(Boolean);
+function noteWords(note: MemoryCheckItem) {
+  const who = note.who || t('An agent');
+  if (note.kind === 'merge') return { ask: t('Which one is right?'), why: t('Your two computers saved different answers.') };
+  if (note.kind === 'conflict') return { ask: t('Which one is right?'), why: t('Two notes disagree') };
+  if (note.kind === 'suggestion') return { ask: t('Is this right about you?'), why: t`${who} noted it.` };
+  if (note.kind === 'teammate') return { ask: t('Is this right?'), why: t("From a teammate's review") };
+  return { ask: t('Is this right?'), why: t`${who} is trying this` };
+}
+
+// The daily Memory check: a few notes, one at a time. Nothing is sent before the last one is answered.
+function MemoryAsk({ item, notes, ...sheet }: SheetProps & { item: Interaction; notes: MemoryCheckItem[] }) {
+  const { give } = useSend(item), [answers, setAnswers] = useState(() => loadNotes(item.id)), [editing, setEditing] = useState(false), [open, setOpen] = useState(false);
+  const done = notes.filter(note => answers[note.field]), note = notes.find(other => !answers[other.field]) || notes[notes.length - 1];
+  const keep = (next: Record<string, string>) => { saveNotes(item.id, next); setAnswers(next); setEditing(false); setOpen(false); };
+  const answer = (value: string, from: HTMLElement) => {
+    const next = { ...answers, [note.field]: value };
+    if (notes.some(other => !next[other.field])) { keep(next); return; }
+    // Undo brings back the last note, with the ones before it still answered.
+    give('accept', next, from, () => saveNotes(item.id, answers)); dropNotes(item.id);
+  };
+  const { ask, why } = noteWords(note), pair = note.choices?.length === 2 ? note.choices : null;
+  const step = notes.length > 1 ? t`${Math.min(done.length + 1, notes.length)} of ${notes.length}` : '';
+  if (editing) return <Sheet key={`${note.field}:edit`} {...sheet} text={t('What should it say?')} more={t('This is the whole note. What you save replaces it.')} step={step}><NoteEditor start={rewriteStart(note)} onSave={answer} onCancel={() => setEditing(false)} /></Sheet>;
+  const sides = pair ? note.differ || pair.map(nonEmpty) : [], more = sides.some(lines => lines.length > LINES);
+  const tiles: Tile[] = pair ? [
+    ...pair.map((side, index) => ({ key: `side${index}`, label: <Side lines={sides[index]} other={sides[1 - index]} open={open} />, press: (tile: HTMLElement) => answer(side, tile) })),
+    { key: 'both', label: t('Both are right'), note: t('Keep the two of them'), press: tile => answer('Yes', tile) },
+  ] : [
+    { key: 'yes', yes: true, label: t('Yes, keep it'), note: t('Your agents follow it'), press: tile => answer('Yes', tile) },
+    { key: 'no', label: t('No, drop it'), note: t('They learn it is not so'), press: tile => answer('No', tile) },
+  ];
+  return (
+    <Sheet key={note.field} {...sheet} text={ask} step={step} more={pair ? [note.name, why].filter(Boolean).join('. ') : why} paper={pair ? null : <div className="yd-paper yd-note">{rewriteStart(note)}</div>} tiles={tiles}
+      row={<>{done.length && done.length < notes.length ? <button type="button" className="yd-quiet" onClick={() => { const next = { ...answers }; delete next[done[done.length - 1].field]; keep(next); }}>{t('Back')}</button> : null}
+        {more ? <button type="button" className="yd-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t('Show less') : t('Show all')}</button> : null}
+        <button type="button" className="yd-quiet" onClick={() => setEditing(true)}>{t('Write it your way')}</button></>} />
+  );
+}
+
+// Whoever stands in front, whatever they ask.
+export function FrontAsk({ snap, entry, profile, onDone }: AskProps & { onDone?: () => void }) {
+  const desk = useDeskLine(), { open, refresh, say } = useDesk(), [busy, setBusy] = useState(false);
+  const sheet = { entry, profile, text: entry.text };
+  const call = (method: string, path: string, data?: unknown) => async () => { try { await api(path, { method, data }); await refresh(); return true; } catch (error) { say((error as Error).message, true); return false; } };
+  if (entry.phone) {
+    const { id, code: raw } = entry.phone, code = String(raw || '');
+    return <Sheet {...sheet} more={t('Approve only if the phone shows this same code.')} paper={<div className="yd-paper yd-code" aria-label={t('Code')}>{code.slice(0, 3)} {code.slice(3)}</div>}
+      tiles={[{ key: 'yes', yes: true, label: t('Approve'), note: t('The code is the same'), press: from => desk.answer({ from, now: true, send: call('POST', '/phone-relay', { action: 'approve', device: id, code }) }) },
+        { key: 'no', label: t('Deny'), note: t('This phone stays out'), press: from => desk.answer({ from, now: true, send: call('POST', '/phone-relay', { action: 'deny', device: id }) }) }]} />;
+  }
+  if (entry.tg) {
+    const tg = entry.tg, read = () => markRead(tg.id).then(() => refresh()).then(() => true);
+    return <Sheet {...sheet} tiles={[
+      { key: 'open', yes: true, label: t('Open chat'), press: () => { void markRead(tg.id).catch(() => {}); if (tg.roomId) open('room', tg.roomId); else if (tg.agentId === 'main') open('main'); else open('run', tg.runId || ''); } },
+      { key: 'read', label: t('Got it'), note: t('No answer needed'), press: from => desk.answer({ from, send: read }) }]} />;
+  }
+  if (entry.mcp) {
+    const mcp = entry.mcp, name = mcp.label || mcp.name;
+    const how = mcp.elsewhere ? `${t`Agents cannot use ${name} until you sign in again.`} ${t('Finish sign-in on the computer running Rex Desk.')}` : t`Agents cannot use ${name} until you sign in again. Rex Desk opens your browser and does the rest. Do this on the computer that runs Rex Desk.`;
+    const again = async () => { if (busy) return; setBusy(true); try { const { url } = await api<{ url: string }>('/mcp-sign-in/start', { method: 'POST', data: { name: mcp.name } }); window.open(url, '_blank', 'noopener'); } catch (error) { say((error as Error).message, true); } finally { setBusy(false); } };
+    return <Sheet {...sheet} more={how} tiles={mcp.elsewhere ? [] : [{ key: 'again', yes: true, label: t('Sign in again'), press: () => void again() }]} />;
+  }
+  if (entry.wake) {
+    const path = `/rooms/x/wakes/${entry.wake.id}`;
+    return <Sheet {...sheet} tiles={[{ key: 'wake', yes: true, label: t('Wake it up'), note: t('It reads this and answers'), press: from => desk.answer({ from, send: call('POST', path, {}) }) }, { key: 'no', label: t('Dismiss'), note: t('Nothing is done'), press: from => desk.answer({ from, send: call('DELETE', path) }) }]} />;
+  }
+  const item = entry.item!, shape = answerShape(item), notes = item.memoryCheck?.items || [];
+  if (item.state && item.state !== 'pending') return <Sheet {...sheet} more={<p className="yd-outcome">{askOutcome(item)}</p>} tiles={onDone ? [{ key: 'done', label: t('Back to the line'), press: onDone }] : []} />;
+  if (notes.length) return <MemoryAsk {...sheet} item={item} notes={notes} />;
+  if (item.kind === 'file' || item.kind === 'terminal') return <Sheet {...sheet}><div className="yd-card"><DecisionCard item={item as never} runTitle={runTitle(snap, item.runId)} onDone={() => void refresh()} /></div></Sheet>;
+  if (shape === 'review') return <Review {...sheet} snap={snap} item={item} />;
+  if (shape === 'approval') return <Approval {...sheet} item={item} name={entry.who.name} />;
+  if (shape === 'text') return <TextAsk {...sheet} item={item} />;
+  return <Steps {...sheet} item={item} />;
+}
