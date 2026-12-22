@@ -24,7 +24,7 @@ export function Waiting({ error, retry }: { error: unknown; retry: () => void })
   const message = error instanceof Error && error.message ? error.message : t('Cannot reach your computer. Trying again.');
   // The desk-wide line already says it (Offline in __root): one line, not two.
   const desk = useSnapshot();
-  if (desk.isError && desk.data) return null;
+  if (desk.data && (desk.isError || desk.data.kept)) return null;
   return <p data-feature="chat-waiting" className="offline" role="status"><i className="of-dot" aria-hidden="true" />{message}</p>;
 }
 

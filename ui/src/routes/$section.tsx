@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from 'react';
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router';
 import { PageSkeleton } from '../components/views';
+import { useKept } from '../lib/query';
 import { classicPages, loaded, loadAgent, loadMarket, loadSettings } from '../classic/open';
 
 // Settings and the classic pages load only when opened.
@@ -29,8 +30,11 @@ export const Route = createFileRoute('/$section')({
 function Section() {
   const { section } = Route.useParams();
   const { id, tab } = Route.useSearch();
+  const kept = useKept();
   const AgentPage = loaded.agent?.AgentPage || LazyAgent, MarketPage = loaded.market?.MarketPage || LazyMarket;
   const ClassicSettings = loaded.settings?.ClassicSettings || LazySettings;
+  // The last desk is only for reading chats: a form filled from it would save cut texts, so these pages wait for the real one.
+  if (kept) return <PageSkeleton />;
   if (section === 'settings') return <Suspense fallback={<PageSkeleton />}><ClassicSettings tab={tab} /></Suspense>;
   if (section === 'specialist' && id) return <Suspense fallback={<PageSkeleton />}><AgentPage id={id} /></Suspense>;
   if (section === 'market') return <Suspense fallback={<PageSkeleton />}><MarketPage /></Suspense>;

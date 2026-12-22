@@ -4,6 +4,7 @@ import { t } from '../../lib/i18n';
 import { LanguagePick } from '../../components/language-pick';
 import { askConfirm } from '../../../../public/confirm.js';
 import { signOutPhone } from '../../lib/webpush';
+import { forgetDesk } from '../../lib/last-desk';
 import { seeThroughHere, setSolid } from '../../../../public/see-through.js';
 import { SolidSlider } from '../../components/solid-slider';
 import { api, useSt } from './ctx';
@@ -20,7 +21,7 @@ export default function General() {
   const account = snap.account;
   const signOut = async () => {
     if (!await askConfirm(t('Sign out of Rex Desk on this computer? Running agents of this account stop.'))) return;
-    await signOutPhone(api); await api('/auth/logout', { method: 'POST', data: {} }); location.href = '/signin';
+    await signOutPhone(api); await api('/auth/logout', { method: 'POST', data: {} }); await forgetDesk(); location.href = '/signin';
   };
   return (
     <Panel>

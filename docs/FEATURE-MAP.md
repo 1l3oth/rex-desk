@@ -152,7 +152,8 @@ From a screenshot to the feature and its code, without searching.
 ### Chat waits for a slow desk (`chat-waiting`)
 - **Words on screen:** "Your computer answered too slowly. Trying again.", "Cannot reach your computer. Trying again." (one quiet line over the chat, never the "This page did not open" page).
 - **UI:** `ui/src/components/views.tsx` (`Waiting`), `ui/src/lib/api.ts` (`quietError`), `ui/src/components/chat/page.tsx`, `ui/src/components/rooms/room.tsx`, `ui/src/routes/chat.index.tsx`, `ui/src/routes/chat.$runId.tsx`, `ui/src/routes/room.$roomId.tsx`.
-- **Tests:** `test/chat-slow-open.test.js`.
+- **Kept messages:** `ui/src/lib/last-desk.ts` (the last desk and the 24 chats opened last, in this browser, for one account, cleared on sign-out); `/api/boot` names the account while the desk opens.
+- **Tests:** `test/chat-slow-open.test.js`, `test/chat-last-desk.test.js`.
 
 ### Island (`island`)
 - **Words on screen:** "Needs you", "Working now", "See all tasks", "No agent is working right now." (the floating bar at the top).

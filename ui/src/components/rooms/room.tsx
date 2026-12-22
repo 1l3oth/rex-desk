@@ -44,6 +44,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
   const { data: snap, isError, error, refetch } = useSnapshot();
   if (!snap) return isError && !quietError(error) ? <ErrorView error={error} reset={() => void refetch()} /> : <>{isError ? <Waiting error={error} retry={() => void refetch({ cancelRefetch: false })} /> : null}<RoomSkeleton /></>;
   const room = (snap.rooms || []).find(item => item.id === roomId);
+  if (!room && (isError || snap.kept)) return <RoomSkeleton />;
   if (!room) return <Stage title={t('Meeting room')}><div className="empty"><h2>{t('That meeting room is gone.')}</h2></div></Stage>;
   return <Room key={room.id} snap={snap} room={room} />;
 }
@@ -189,7 +190,7 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
   return (
     <>
       <Stage feature="room" title={room.name} float head={head} members={members} banner={banner} feedClass="room" feedRef={scroller} onScroll={onScroll} sideClass="info"
-        side={sideOn ? <RoomSide snap={snap} room={room} events={events} close={() => togglePane('side')} onOpen={(kind, id) => { if (kind === 'task') location.hash = `#/task?id=${encodeURIComponent(id)}`; else if (kind === 'worktrees') location.hash = '#/worktrees'; else openMember({ id, runId: kind === 'run' ? id : '' }); }} onRemove={id => void removeMember(id)} onAdd={id => void addMember(id)} /> : null}
+        side={sideOn ? <RoomSide key={snap.kept ? 'kept' : 'desk'} snap={snap} room={room} events={events} close={() => togglePane('side')} onOpen={(kind, id) => { if (kind === 'task') location.hash = `#/task?id=${encodeURIComponent(id)}`; else if (kind === 'worktrees') location.hash = '#/worktrees'; else openMember({ id, runId: kind === 'run' ? id : '' }); }} onRemove={id => void removeMember(id)} onAdd={id => void addMember(id)} /> : null}
         composer={<Composer chatKey={chat} placeholder={t('Message, @ to ask one agent, hold Space to talk')} commands={[]} onSend={send} mentions={mentions} tasks={taskTags} top={top} foot={foot} onKey={onKey} />}>
         <div className="feed-flow" onClick={event => { const file = (event.target as Element).closest<HTMLElement>('[data-file-open]'); if (file) { event.preventDefault(); void openFile(file.dataset.fileOpen!); } }}>
           {messages.length ? messages.map(render)

@@ -29,7 +29,7 @@ import { Terminal } from './activity';
 import { CloneStrip, cloneInfo } from './clones';
 import { BabysitPanel, openBabysit, turnOff, useBabysit } from './babysit';
 import { LiveWait } from './live-wait';
-import { keepCopy, readCopy } from '../../lib/chat-copy';
+import { keepCopy, readCopy } from '../../lib/last-desk';
 import { chatPath, placeAhead } from '../../lib/last-chat';
 import { cloneSlash } from '../../lib/clones';
 import { Viewer } from './viewer';
@@ -58,7 +58,7 @@ export function ChatPage({ runId }: { runId?: string }) {
   const run = runId ? snap?.runs?.find(item => item.id === runId) : mainRun(snap);
   if (!snap) return <>{isError ? <Waiting error={error} retry={() => void refetch({ cancelRefetch: false })} /> : null}<ChatSkeleton /></>;
   // Only a desk that answered can say a chat is gone; while it does not answer, the chat waits under the "Cannot reach" line.
-  if (!run && runId) return isError ? <ChatSkeleton /> : <Gone />;
+  if (!run && runId) return isError || snap.kept ? <ChatSkeleton /> : <Gone />;
   if (!run) return <Welcome snap={snap} />;
   return <Chat key={run.id} snap={snap} run={run} />;
 }
@@ -73,9 +73,12 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const [outbox, setOutbox] = useState<Outgoing[]>(() => outboxes.get(run.id) || []);
   // Local first: open at once from the copy this computer kept of the chat; the server's messages replace it as they come.
   // The copy holds only the newest messages, so a reload that goes back to a place higher up waits for the full list instead.
-  const copy = useMemo(() => placeAhead(chatPath()) > 80 ? undefined : readCopy(run.id), [run.id]);
+  const last = useMemo(() => readCopy(run.id), [run.id]), ahead = useMemo(() => placeAhead(chatPath()) > 80, [run.id]);
+  const copy = ahead && !snap.kept ? undefined : last;
   const messages = useQuery({ ...messagesQuery(run.id, limit), placeholderData: previous => keepPreviousData(previous) ?? copy });
   useEffect(() => { if (!messages.data || messages.isPlaceholderData) return; const data = messages.data as ChatEvent[], timer = setTimeout(() => keepCopy(run.id, data), 800); return () => clearTimeout(timer); }, [run.id, messages.data, messages.isPlaceholderData]);
+  // A read that failed drops its placeholder: the copy stays on screen until the desk answers.
+  const held = (messages.data ?? (messages.isError ? last : undefined)) as ChatEvent[] | undefined;
   const agent = personalAgent(snap, run) || (run.main ? snap.mainAgent || snap.specialists?.find(item => item.kind === 'main') || { id: 'main', name: t('Rex Agent'), kind: 'main' } as Agent : undefined);
   const name = agent?.name || provider(run.provider);
   const clone = useMemo(() => cloneInfo(snap, agent), [snap, agent]);
@@ -83,7 +86,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const babysit = useBabysit(sitter);
   const live = ['starting', 'running'].includes(run.state) && !run.inApp;
   const working = WORKING.includes(run.state);
-  const events = useMemo(() => (Array.isArray(messages.data) ? messages.data : []) as ChatEvent[], [messages.data]);
+  const events = useMemo(() => Array.isArray(held) ? held : [], [held]);
   const interactions = useMemo(() => (snap.interactions || []).filter(item => item.runId === run.id), [snap.interactions, run.id]);
   const options = useChatOptions(run.id, run as OptionRun);
   const pinChat = agent ? pinChatKey('agent', agent.id) : null;
@@ -103,7 +106,7 @@ function Chat({ snap, run }: { snap: Snapshot; run: Run }) {
   const replies = useMemo(() => rows.flatMap(row => row.kind === 'item' && row.item.role === 'agent' ? [{ id: row.item.uid || String(row.item.at), text: row.item.text }] : []), [rows]);
   const voiceMode = useVoiceMode(run.id);
   const voice = useFlag('voice');
-  const reads = useReadAloud(run.id, replies, { ready: !(!messages.data && messages.isPending), writing: live });
+  const reads = useReadAloud(run.id, replies, { ready: !(!held && messages.isPending), writing: live });
   useSpeakLive(run.id, run.id);
 
   // A sent message shows at once with its state, and goes once the saved copy is in the chat.
@@ -161,7 +164,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
   // The feed: only the messages on screen are drawn (TanStack Virtual), and it follows the newest while you are at the end.
   const scroller = useRef<HTMLDivElement>(null), content = useRef<HTMLDivElement>(null);
   const [atEnd, setAtEnd] = useState(true);
-  const loading = !messages.data && messages.isPending;
+  const loading = !held && messages.isPending;
   const { onScroll, toEnd } = useFollowEnd(scroller, !loading, setAtEnd, true);
 
   const where = agent?.device || t('the other computer');
@@ -225,7 +228,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
     <PinChat.Provider value={pinChat}><AgentId.Provider value={agent?.id}>
       <Stage feature="chat" title={title} float head={headEl} banner={banner} members={sitter ? <BabysitPanel sitter={sitter} runId={run.id} /> : null} feedRef={scroller} onScroll={onScroll}
         composer={<Composer chatKey={run.id} placeholder={placeholder} working={live} commands={commands} onSend={(text, files) => send(text, files)} onStop={() => void stop()} options={options} run={run as OptionRun} ring={ring} />}
-        side={agent ? <ClassicSide snap={snap} run={run} agent={run.main ? { ...agent, name: agent.name || t('Rex Agent'), main: true, status: { ...agent.status, label: agent.status?.label || stateLabel(run) } } : agent} events={events} shells={shells} close={() => { if (usePanes.getState().side) togglePane('side'); }} /> : shells.length ? <Terminal entries={shells} onClose={() => togglePane('side')} /> : null}
+        side={agent ? <ClassicSide key={snap.kept ? 'kept' : 'desk'} snap={snap} run={run} agent={run.main ? { ...agent, name: agent.name || t('Rex Agent'), main: true, status: { ...agent.status, label: agent.status?.label || stateLabel(run) } } : agent} events={events} shells={shells} close={() => { if (usePanes.getState().side) togglePane('side'); }} /> : shells.length ? <Terminal entries={shells} onClose={() => togglePane('side')} /> : null}
         sideClass={agent ? 'info' : ''}
         toEnd={<button type="button" className="to-end" id="to-end" hidden={atEnd} onClick={toEnd} aria-label={t('Go to the newest messages')}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7" /></svg><span className="to-end-new">{t('New messages')}</span></button>}>
         <div ref={content} className="feed-flow" aria-busy={loading}>

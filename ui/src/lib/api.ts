@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { forgetDesk, showsLastDesk } from './last-desk';
 
 export class ApiError extends Error {
   status: number;
@@ -15,6 +16,8 @@ type Options = { method?: string; data?: unknown; timeout?: number; etag?: boole
 
 // Same contract as the classic page: JSON over /api with the x-rex-desk header, plain errors, sign-in on 401.
 export async function api<T = unknown>(path: string, { method = 'GET', data, timeout = 0, etag = false, retried = false }: Options = {}): Promise<T> {
+  // The desk on screen is only the cut copy of the last one: saving from it would write the cut texts and empty lists back.
+  if (method !== 'GET' && showsLastDesk()) throw new ApiError(t('Rex Desk is still opening. Nothing was changed. Try again in a moment.'));
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'x-rex-desk': '1' };
   if (etag && etags.has(path)) headers['If-None-Match'] = etags.get(path)!;
   let response: Response;
@@ -49,7 +52,7 @@ export async function api<T = unknown>(path: string, { method = 'GET', data, tim
       if (auth?.current) return api<T>(path, { method, data, timeout, etag, retried: true });
     }
     // An ended sign-in also stops this phone's notices first, as the classic page did (signOutPhone(null): no account call).
-    if (!location.hash.startsWith('#/signin')) { await import('../lib/webpush').then(module => module.signOutPhone(null)).catch(() => {}); location.hash = '#/signin'; }
+    if (!location.hash.startsWith('#/signin')) { await forgetDesk().catch(() => {}); await import('../lib/webpush').then(module => module.signOutPhone(null)).catch(() => {}); location.hash = '#/signin'; }
     throw new ApiError(t('Sign in to Rex Desk.'), 401);
   }
   if (!response.ok) throw new ApiError(typeof body.error === 'string' ? t(body.error) : t`Request failed (${response.status})`, response.status);

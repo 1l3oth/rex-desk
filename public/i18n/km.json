@@ -3492,5 +3492,6 @@
  "Looking for models that fit this computer…": "កំពុងស្វែងរកម៉ូដែលដែលសមនឹងកុំព្យូទ័រនេះ…",
  "Could not get suggestions from Ollama. Type a model name below.": "មិនអាចទទួលបានការណែនាំពី Ollama ទេ។ វាយឈ្មោះម៉ូដែលខាងក្រោម។",
  "A model name from ollama.com": "ឈ្មោះម៉ូដែលពី ollama.com",
- "{0} · {1} downloads": "{0} · ទាញយក {1} ដង"
+ "{0} · {1} downloads": "{0} · ទាញយក {1} ដង",
+ "Rex Desk is still opening. Nothing was changed. Try again in a moment.": "Rex Desk កំពុងបើកនៅឡើយ។ គ្មានអ្វីត្រូវបានផ្លាស់ប្ដូរទេ។ សូមព្យាយាមម្ដងទៀតបន្តិចទៀតនេះ។"
 }
