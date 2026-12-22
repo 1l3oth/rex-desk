@@ -1,10 +1,5 @@
 import { aiProvider } from './codex.js';
-export const MODELS = [
-  { id: 'claude-opus-5-5', label: 'Opus 5.5' },
-  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
-  { id: 'claude-haiku-5-5', label: 'Haiku 5.5' },
-  { id: 'claude-fable-5-1', label: 'Fable 5.1' },
-];
+import { modelName } from './store.js';
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 export const MODES = [
   { id: 'bypassPermissions', label: 'Dangerous' },
@@ -15,7 +10,17 @@ export const MODES = [
 ];
 
 const localModels = store => { const items = store?.get?.('models', 'local')?.items; return Array.isArray(items) ? items : []; };
-export const modelList = (store, provider = 'claude') => { const saved = store?.get?.('models', provider === 'claude' ? 'list' : provider)?.items; const own = Array.isArray(saved) && saved.length ? saved : provider === 'claude' ? MODELS : []; return provider === 'claude' ? [...own, ...localModels(store)] : own; };
+// Empty until that AI has listed its models: never filled from the code, so an old name cannot show.
+export const listedModels = (store, provider = 'claude') => { const saved = store?.get?.('models', provider === 'claude' ? 'list' : provider)?.items; return Array.isArray(saved) ? saved : []; };
+export const modelList = (store, provider = 'claude') => provider === 'claude' ? [...listedModels(store, provider), ...localModels(store)] : listedModels(store, provider);
+const TYPED = /^[\w~][\w.\-:/~[\]]{0,119}$/;
+// The model id to use for what was picked, or typed while the AI has not listed its models yet; '' when it is not offered.
+export function offeredModel(store, provider, model) {
+  const text = String(model || '').trim();
+  if (modelList(store, provider).some(item => item.id === text)) return text;
+  if (text.startsWith('local:') || listedModels(store, provider).length) return '';
+  const id = modelName(provider, text); return TYPED.test(id) ? id : '';
+}
 export const pickerModels = (store, provider = 'claude') => { const refused = store?.get?.('models', provider === 'claude' ? 'list' : provider)?.refusedItems || []; return [...modelList(store, provider), ...refused.map(item => ({ ...item, hint: 'Not on your plan: it needs a higher one', disabled: true }))]; };
 export const GEMINI_MODES = [
   { id: 'bypassPermissions', label: 'Skip permissions', hint: 'Approves every tool request without asking' },
@@ -45,7 +50,7 @@ export const modesFor = provider => provider === 'gemini' ? GEMINI_MODES : provi
 export function runOptions(input = {}, store) {
   const provider = aiProvider(input.provider || store?.config?.().provider || 'claude');
   const out = input.provider ? { provider } : {};
-  if (input.model) { if (!modelList(store, provider).some(item => item.id === input.model)) throw new Error('Choose one of the listed models.'); out.model = input.model; }
+  if (input.model) { out.model = offeredModel(store, provider, input.model); if (!out.model) throw new Error('Choose one of the listed models.'); }
   if (input.effort) { if (!effortsFor(provider).includes(input.effort)) throw new Error(`Choose ${effortsFor(provider).join(', ')} effort.`); out.effort = input.effort; }
   if (input.permissionMode) { if (!modesFor(provider).some(item => item.id === input.permissionMode)) throw new Error(`Choose ${modesFor(provider).map(item => item.label).join(', ')}.`); out.permissionMode = input.permissionMode; }
   return out;

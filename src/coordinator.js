@@ -44,8 +44,9 @@ import { ClaudeRunner, existingMcpConnections } from './runners.js';
 import { Notifier } from './notify.js';
 import { WebPush } from './webpush.js';
 import { Reports } from './reports.js';
-import { modesFor, effortsFor, defaultModeFor, runOptions, modelList, pickerModels } from './choices.js';
-import { fetchModels } from './models.js';
+import { modesFor, effortsFor, defaultModeFor, runOptions, modelList, listedModels, pickerModels } from './choices.js';
+import { fetchModels, newestFirst } from './models.js';
+import { CliUpdates } from './cli-updates.js';
 import path from 'node:path';
 import os from 'node:os';
 import { mkdirSync, writeFileSync, existsSync, statSync, copyFileSync, readFileSync, rmSync, realpathSync } from 'node:fs';
@@ -265,6 +266,8 @@ export class Desk {
     this.threadHere = threadHere; this.store = store; this.root = root; this.runnerFactory = runnerFactory; this.namingFetcher = namingFetcher; this.namingCommand = namingCommand; this.imageFetcher = imageFetcher;
     this.agents = new AgentProfiles(store, agentCommand ? { run: agentCommand } : {});
     this.localAi = new LocalAi(store);
+    this.modelLoads = new Map();
+    this.cliUpdates = new CliUpdates({ store, busy: provider => this.cliBusy(provider), updated: provider => this.refreshModels({ provider }) });
     if (!runnerFactory) {
       const look = () => { if (!this.closed) void this.localAi.status().catch(() => {}); };
       this.localTimers = [setTimeout(look, 5000), setInterval(look, 120000)]; if (!process.env.NODE_TEST_CONTEXT) { const tidy = () => { if (!this.closed) this.dropOldRuntime(); }; this.localTimers.push(setInterval(() => void this.compactSweep().catch(() => {}), 60000), setTimeout(tidy, 60000), setInterval(tidy, 30 * 60000), setInterval(() => void this.tidyWhenQuiet().catch(() => {}), 10 * 60000), setInterval(() => void this.team.check().catch(() => {}), 5 * 60000)); }; for (const timer of this.localTimers) timer.unref?.();
@@ -394,7 +397,7 @@ export class Desk {
       work: this.reports.list(),
       teamTasks: this.store.list('team-task').sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 200).map(task => ({ id: task.id, managerId: task.managerId, managerName: task.managerName || '', workerId: task.workerId, workerName: task.workerName, deskTaskId: task.deskTaskId || '', title: task.title, state: task.state, startedAt: task.startedAt || '', limitAt: task.limitAt || '', limitResumeAt: task.limitResumeAt || '', question: task.question || '', answer: String(task.answer || '').slice(0, 1500), remote: Boolean(task.remote), createdAt: task.createdAt, endedAt: task.endedAt || '' })),
       artifacts: this.sharedArtifacts(), pins: this.pins.list(), sync: this.store.list('sync').filter(item => this.store.config().sources.some(source => source.id === item.sourceId)), statuses: this.store.list('statuses'),
-      directories: this.store.list('directory'), catalog: this.store.list('repository').map(item => ({ id: item.id, name: item.name, path: item.path, configuredId: item.configuredId, branches: item.branches.length, scannedAt: item.scannedAt })), database: this.store.cloud.status(), syncing: this.sources.syncing, schedule: this.store.get('schedule', 'last') || null, projectRules: this.projectRules.list(), agentBrowser: this.agentBrowser.status(), agentReach: this.agentReach.status(), choices: { models: modelList(this.store, this.store.config().provider), efforts: effortsFor(this.store.config().provider), modes: modesFor(this.store.config().provider), providers: Object.fromEntries(AI_PROVIDERS.map(provider => [provider, { models: pickerModels(this.store, provider), efforts: effortsFor(provider), modes: modesFor(provider) }])) }, mainAgent: (m => m && { ...m, status: this.specialists.status(m) })(this.store.get('specialist', 'main')), specialists: this.specialists.list().map(agent => ({ ...agent, status: this.specialists.status(agent), device: this.peers.deviceName(agent.node), remote: this.peers.isRemote(agent) })), shadow: { available: this.shadow.available(), ...this.shadow.limits() }, memory: { directory: this.memory.directory, projects: this.memory.list().length, scannedAt: this.memory.state().scannedAt || null, secondBrain: Boolean(this.memory.secondBrain()), brainCandidates: this.memory.secondBrain() ? [] : this.memory.secondBrainCandidates() }, ...this.rooms.snapshot() };
+      directories: this.store.list('directory'), catalog: this.store.list('repository').map(item => ({ id: item.id, name: item.name, path: item.path, configuredId: item.configuredId, branches: item.branches.length, scannedAt: item.scannedAt })), database: this.store.cloud.status(), syncing: this.sources.syncing, schedule: this.store.get('schedule', 'last') || null, projectRules: this.projectRules.list(), agentBrowser: this.agentBrowser.status(), agentReach: this.agentReach.status(), cli: this.cliUpdates.view(), choices: { models: modelList(this.store, this.store.config().provider), efforts: effortsFor(this.store.config().provider), modes: modesFor(this.store.config().provider), providers: Object.fromEntries(AI_PROVIDERS.map(provider => [provider, { models: pickerModels(this.store, provider), modelsError: this.modelLoads.get(provider)?.error || '', efforts: effortsFor(provider), modes: modesFor(provider) }])) }, mainAgent: (m => m && { ...m, status: this.specialists.status(m) })(this.store.get('specialist', 'main')), specialists: this.specialists.list().map(agent => ({ ...agent, status: this.specialists.status(agent), device: this.peers.deviceName(agent.node), remote: this.peers.isRemote(agent) })), shadow: { available: this.shadow.available(), ...this.shadow.limits() }, memory: { directory: this.memory.directory, projects: this.memory.list().length, scannedAt: this.memory.state().scannedAt || null, secondBrain: Boolean(this.memory.secondBrain()), brainCandidates: this.memory.secondBrain() ? [] : this.memory.secondBrainCandidates() }, ...this.rooms.snapshot() };
   }
   // Files shared in chats here, then those of chats on another computer that this one has not got a record of (L765).
   sharedArtifacts() {
@@ -911,6 +914,7 @@ export class Desk {
     // A chat on linked memory starts with the notes (memoryStart, rulesFor): read cold on this thread they froze the desk.
     if (this.notesPending && this.linkedOn()) await this.notesWarm();
     // heldResult: Claude can report a result and then fail on the usage limit, so a Telegram reply waits for that check.
+    if (this.cliUpdates.holding.size) await this.cliUpdates.ready(this.store.get('run', runId)?.provider || 'claude');
     let run = this.run(runId), token, handedOn = false, heldResult = null, turnFailed = false, limitWait = false, codexHome, turnAccount;
     const bound = new Set();
     const handovers = value => (value == null ? [] : Array.isArray(value) ? value : [value]).filter(item => item && typeof item === 'object');
@@ -1834,8 +1838,31 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
   }
   async refreshModels({ sdk, provider } = {}) {
     const selected = provider || this.store.config().provider;
-    const items = selected === 'openrouter' ? await openrouterModels() : selected === 'codex' ? await codexModels({ env: this.agents.environment(selected) }) : selected === 'gemini' ? await antigravityModels({ env: this.agents.environment(selected) }) : await fetchModels({ env: this.agents.environment(selected), sdk });
-    if (!items.length) return modelList(this.store, selected);
+    this.modelLoads.set(selected, { at: Date.now(), loading: true });
+    try {
+      const usable = await this.loadModels(selected, sdk);
+      this.modelLoads.set(selected, { at: Date.now(), error: listedModels(this.store, selected).length ? '' : 'It listed no models.' });
+      return usable;
+    } catch (error) { this.modelLoads.set(selected, { at: Date.now(), error: error.message }); throw error; }
+  }
+  // An AI signed in after the last look has no list yet: it is asked at once instead of tomorrow.
+  async loadMissingModels(ready) {
+    const wanted = ready.filter(provider => !listedModels(this.store, provider).length && !this.modelLoads.get(provider)?.loading && Date.now() - (this.modelLoads.get(provider)?.at || 0) > 15000);
+    await Promise.all(wanted.map(provider => this.refreshModels({ provider }).catch(() => [])));
+    return wanted.length > 0;
+  }
+  // OpenRouter agents run through Claude Code too.
+  cliBusy(provider) {
+    return [...this.live.keys()].some(id => { const own = this.store.get('run', id)?.provider || 'claude'; return own === provider || (provider === 'claude' && own === 'openrouter'); });
+  }
+  async dailyModels() { await this.cliUpdates.checkAll(); await this.refreshAllModels(); }
+  async askModels(selected, sdk) {
+    return selected === 'openrouter' ? openrouterModels() : selected === 'codex' ? codexModels({ env: this.agents.environment(selected) }) : selected === 'gemini' ? antigravityModels({ env: this.agents.environment(selected) }) : fetchModels({ env: this.agents.environment(selected), sdk });
+  }
+  async loadModels(selected, sdk) {
+    const listed = await this.askModels(selected, sdk);
+    if (!listed.length) return modelList(this.store, selected);
+    const items = selected === 'openrouter' ? listed : newestFirst(listed);
     const key = selected === 'claude' ? 'list' : selected, refused = this.store.get('models', key)?.refused || [];
     const usable = items.filter(item => !refused.includes(item.id));
     this.store.put('models', key, { id: key, items: usable, refused, refusedItems: items.filter(item => refused.includes(item.id)), at: now() });
@@ -1858,7 +1885,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     await Promise.all(providers.map(provider => Promise.race([this.refreshModels({ provider }).catch(() => []), slow()])));
     this.modelsAt = Date.now();
   }
-  // A model the person named in plain words ("Astra 6.3"): its AI and id; the lists are refreshed once before saying no.
+  // A model the person named in plain words (like "Astra"): its AI and id; the lists are refreshed once before saying no.
   async pickModel(text, { current = '', only = '' } = {}) {
     const look = () => findModel(this.store, text, { current, only, openrouter: Boolean(this.agents.openrouterKey()) });
     try { return look(); } catch (error) { if (error.ambiguous) throw error; }

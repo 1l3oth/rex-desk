@@ -6,12 +6,13 @@ import path from 'node:path';
 import { Store } from '../src/store.js';
 import { LocalAi, toOpenAi, fromOpenAi, streamToAnthropic, parseLocalModel } from '../src/local-ai.js';
 import { modelList } from '../src/choices.js';
+import { listClaudeModels } from './helpers.js';
 
 const store = () => new Store(path.join(mkdtempSync(path.join(os.tmpdir(), 'rex-desk-local-ai-')), 'data'));
 const reply = data => ({ ok: true, status: 200, json: async () => data });
 
 test('local models join the Claude Code model list, and only ones that can use tools', async () => {
-  const s = store();
+  const s = store(); listClaudeModels(s);
   const fetcher = async (url, options = {}) => {
     if (url.endsWith('/api/tags')) return reply({ models: [{ name: 'qwen3:8b', size: 5e9, details: { parameter_size: '8B' } }, { name: 'tiny:1b', size: 1e9, details: {} }] });
     if (url.endsWith('/api/show')) return reply({ capabilities: JSON.parse(options.body).model === 'qwen3:8b' ? ['completion', 'tools'] : ['completion'], model_info: { 'qwen3.context_length': 40960 } });
@@ -84,11 +85,14 @@ test('a streamed OpenAI answer comes back as Claude stream events, text and tool
 });
 
 test('Set up installs Ollama when it is missing, starts it, and downloads a starter model that fits the computer', async () => {
+  const library = ['newcoder|4b,30b|9,000', 'lesser|2b|100', 'cloudonly||'].map(item => { const [name, sizes, downloads] = item.split('|'); return `<a href="/library/${name}">${downloads ? `<span title="${downloads} downloads"></span>` : ''}${sizes.split(',').map(size => `<span>${size}</span>`).join('')}</a>`; }).join('');
   const s = store(), steps = []; let installed = false, running = false, pulled = false;
   const fetcher = async (url) => {
+    if (url.startsWith('https://ollama.com/')) return { ok: true, status: 200, text: async () => library };
+    if (url.startsWith('https://registry.ollama.ai/')) return reply({ layers: [{ size: url.endsWith('/30b') ? 19e9 : 2.6e9 }] });
     if (!running) throw new Error('not running');
     if (url.endsWith('/api/version')) return reply({ version: '1' });
-    if (url.endsWith('/api/tags')) return reply({ models: pulled ? [{ name: 'qwen3:4b', size: 2.6e9, details: {} }] : [] });
+    if (url.endsWith('/api/tags')) return reply({ models: pulled ? [{ name: 'newcoder:4b', size: 2.6e9, details: {} }] : [] });
     if (url.endsWith('/api/show')) return reply({ capabilities: ['completion', 'tools'], model_info: {} });
     if (url.endsWith('/api/pull')) { steps.push('pull'); pulled = true; return { ok: true, status: 200, body: [new TextEncoder().encode('{"status":"success"}\n')] }; }
     throw new Error(`unexpected ${url}`);
@@ -96,11 +100,11 @@ test('Set up installs Ollama when it is missing, starts it, and downloads a star
   const local = new LocalAi(s, { fetcher });
   const job = local.setup({ platform: 'win32', wait: 10, memory: 16 * 2 ** 30, free: () => 50e9,
     find: () => installed ? 'ollama.exe' : '', run: async () => { steps.push('install'); installed = true; return true; }, start: () => { steps.push('start'); running = true; } });
-  assert.equal(job.model, 'qwen3:4b', 'a small model for an ordinary laptop');
   for (let i = 0; i < 400 && job.state === 'downloading'; i++) await new Promise(resolve => setTimeout(resolve, 25));
   assert.equal(job.state, 'done', job.error);
+  assert.equal(job.model, 'newcoder:4b', 'the most downloaded model that fits, not the 19 GB one');
   assert.deepEqual(steps, ['install', 'start', 'pull']);
-  assert.ok(modelList(s, 'claude').some(item => item.id === 'local:ollama/qwen3:4b'));
+  assert.ok(modelList(s, 'claude').some(item => item.id === 'local:ollama/newcoder:4b'));
 
   pulled = false;
   const full = new LocalAi(s, { fetcher }).setup({ wait: 10, free: () => 1e9, find: () => 'ollama.exe', run: async () => true, start: () => {} });

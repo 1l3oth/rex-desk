@@ -1,23 +1,12 @@
 const NAMES = { km: 'Khmer', en: 'English', ko: 'Korean' };
 const ISO3 = { km: 'khm', en: 'eng', ko: 'kor' };
 
-let cachedModel = { id: '', at: 0 };
-async function geminiModel(fetcher) {
-  if (cachedModel.id && Date.now() - cachedModel.at < 86400000) return cachedModel.id;
-  try {
-    const response = await fetcher('https://openrouter.ai/api/v1/models', { signal: AbortSignal.timeout(15000) });
-    const { data = [] } = await response.json();
-    const audio = data.filter(model => /^google\/gemini-[\d.]+-flash/.test(model.id) && !/lite|image|tts|thinking/i.test(model.id) && model.architecture?.input_modalities?.includes('audio'));
-    const version = id => Number(/gemini-([\d.]+)/.exec(id)?.[1] || 0) - (/preview|exp/.test(id) ? 0.01 : 0);
-    const best = audio.sort((left, right) => version(right.id) - version(left.id))[0];
-    if (best) { cachedModel = { id: best.id, at: Date.now() }; return best.id; }
-  } catch {}
-  return 'google/gemini-2.5-flash';
-}
+// OpenRouter's own name for the newest Gemini Flash.
+const GEMINI_FLASH = '~google/gemini-flash-latest';
 
 export async function transcribeGemini(wav, language, key, { fetcher = fetch } = {}) {
   if (!key) throw new Error('Gemini needs your OpenRouter key. Add it in Settings → AI.');
-  const model = await geminiModel(fetcher);
+  const model = GEMINI_FLASH;
   const response = await fetcher('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST', signal: AbortSignal.timeout(60000),
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'X-Title': 'Rex Desk' },

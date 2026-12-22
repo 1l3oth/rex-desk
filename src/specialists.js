@@ -1,7 +1,7 @@
 import { aiProvider } from './codex.js';
 import { randomUUID } from 'node:crypto';
 import { modelName, thisComputer } from './store.js';
-import { modelList, effortsFor } from './choices.js';
+import { listedModels, modelList, offeredModel, effortsFor } from './choices.js';
 import { redactText } from './memory.js';
 import { brainOf } from './shadow-clone.js';
 import { loosensSafety, SAFETY_REFUSED } from './improve.js';
@@ -88,7 +88,7 @@ export class Specialists {
     const sameModel = full && list.find(item => item.label.toLowerCase() === `${full[1]} ${full[2]}.${full[3]}`); if (sameModel) return sameModel.id;
     const word = text.toLowerCase(), family = /^[a-z]+$/.test(word) && list.find(item => item.id.toLowerCase().includes(word) || item.label.toLowerCase().includes(word));
     if (family) return family.id;
-    if (provider !== 'claude' && !list.length) return text;
+    if (!listedModels(this.store, provider).length && !text.startsWith('local:')) { const typed = offeredModel(this.store, provider, text); if (typed) return typed; }
     if (strict) throw new Error('Choose a model from the list.');
     return '';
   }
