@@ -32,6 +32,7 @@ import { githubAccounts, startGithubLogin, cancelGithubLogin, switchGithubAccoun
 import { autostartStatus, repairAutostart, setAutostart } from './autostart.js';
 import { issueBranch } from './branches.js';
 import { profileEnvironment, discoverProfiles } from './agents.js';
+import { CLI_PROVIDERS } from './cli-updates.js';
 import { kindOf, mimeOf } from './files.js';
 import { NEURAL_VOICES } from './voice-out.js';
 import { Speaker } from './tts.js';
@@ -402,7 +403,10 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     desk.mcpUrl = `${address}/mcp`; desk.reattachHosts(); desk.projectRules.watch(); void desk.findPullRequests();
     try { desk.splitJoinedReviews(); } catch (error) { store.event('', 'error', { message: `Splitting joined reviews: ${error.message}` }); }
     void desk.resumeInterrupted(); desk.reports.start(); desk.notifier.start(); void desk.fillEnglishNames(); desk.memory.ensure(); desk.rooms.cleanup(); desk.specialists.normalizeModels(); desk.specialists.ensureMain();
-    if (!process.env.NODE_TEST_CONTEXT) void desk.refreshAllModels().catch(error => store.event('', 'models-error', { message: error.message }));
+    if (!process.env.NODE_TEST_CONTEXT) {
+      void desk.refreshAllModels().then(notify, error => store.event('', 'models-error', { message: error.message }));
+      const first = setTimeout(() => { if (session?.desk === desk) void desk.cliUpdates.checkAll().then(notify, () => {}); }, 30000); first.unref?.();
+    }
     if (!process.env.NODE_TEST_CONTEXT) void desk.localAi.status().catch(() => {});
   }
   async function closeSession({ forget = false } = {}) {
@@ -994,6 +998,7 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/local-ai/setup' && request.method === 'POST') return json(response, 200, desk.localAi.setup());
       if (url.pathname === '/api/local-ai/pull' && request.method === 'POST') return json(response, 200, desk.localAi.pull((await body(request)).model));
       if (url.pathname === '/api/local-ai/models' && request.method === 'DELETE') { const status = await desk.localAi.remove(String(url.searchParams.get('model') || '')); desk.specialists.normalizeModels(); return json(response, 200, status); }
+      if (url.pathname === '/api/local-ai/suggestions' && request.method === 'GET') return json(response, 200, { items: await desk.localAi.suggestions() });
       if (url.pathname === '/api/local-ai/huggingface' && request.method === 'GET') return json(response, 200, { items: await desk.localAi.searchHuggingFace(url.searchParams.get('q')) });
       if (url.pathname === '/api/agents/tools' && request.method === 'GET') {
         const run = desk.toolsRunOf(url.searchParams.get('agent') || 'main'), slash = desk.slashTools(run);
@@ -1022,7 +1027,14 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
       if (url.pathname === '/api/agents/add' && request.method === 'POST') { const input = await body(request), provider = aiProvider(input.provider || 'claude'); const created = desk.agents.addProfile(provider, input.name); return json(response, 200, created.restored ? created : { ...created, ...desk.agents.login(provider, created.profile) }); }
       if (url.pathname === '/api/accounts/auto' && request.method === 'GET') return json(response, 200, { on: !store.get('accounts', 'auto')?.off });
       if (url.pathname === '/api/accounts/auto' && request.method === 'POST') { const on = (await body(request)).on !== false; store.put('accounts', 'auto', { id: 'auto', off: !on }); return json(response, 200, { on }); }
-      if (url.pathname === '/api/agents' && request.method === 'GET') { void desk.refreshClaudeUsage().then(notify, () => {}); return json(response, 200, await desk.agents.overview({ refresh: url.searchParams.has('refresh'), quick: url.searchParams.has('quick') })); }
+      if (url.pathname === '/api/agents' && request.method === 'GET') { void desk.refreshClaudeUsage().then(notify, () => {}); const overview = await desk.agents.overview({ refresh: url.searchParams.has('refresh'), quick: url.searchParams.has('quick') });
+        if (!process.env.NODE_TEST_CONTEXT) void desk.loadMissingModels(Object.keys(overview).filter(provider => overview[provider]?.profiles?.some(item => item.loggedIn))).then(ran => { if (ran) notify(); }, () => {});
+        return json(response, 200, overview); }
+      if (url.pathname === '/api/models/refresh' && request.method === 'POST') { const input = await body(request), provider = aiProvider(input.provider || 'claude');
+        // A test desk never starts the person's real AI programs.
+        if (!process.env.NODE_TEST_CONTEXT || Object.hasOwn(desk, 'askModels')) { const asked = input.again ? desk.refreshModels({ provider }).catch(() => []) : desk.loadMissingModels([provider]); notify(); await asked; notify(); }
+        return json(response, 200, { error: desk.modelLoads.get(provider)?.error || '' }); }
+      if (url.pathname === '/api/cli/update' && request.method === 'POST') { const { provider } = await body(request); if (!CLI_PROVIDERS.includes(provider)) return json(response, 400, { error: 'Choose Claude Code, Codex or Gemini.' }); const job = desk.cliUpdates.check(provider); notify(); void job.then(notify); return json(response, 200, { started: true }); }
       if (url.pathname === '/api/agents/profile' && request.method === 'POST') {
         const input = await body(request);
         input.provider = aiProvider(input.provider || 'claude');
@@ -1733,7 +1745,8 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
     void desk.storage.hiddenTick().catch(error => { if (!store.closed) store.event('', 'hidden-clean-error', { message: error.message }, true); });
     try { desk.storage.historyTick(); } catch (error) { store.event('', 'history-clean-error', { message: error.message }, true); }
     void desk.schedules.tick().catch(error => store.event('', 'schedule-message-error', { message: error.message }, true));
-    if (!process.env.NODE_TEST_CONTEXT && Date.now() - (desk.modelsAt || Date.now()) > 24 * 3600000) { desk.modelsAt = Date.now(); void desk.refreshAllModels().catch(() => {}); }
+    if (!process.env.NODE_TEST_CONTEXT && Date.now() - (desk.modelsAt || Date.now()) > 24 * 3600000) { desk.modelsAt = Date.now(); void desk.dailyModels().then(notify, () => {}); }
+    void desk.cliUpdates.tick().then(ran => { if (ran) notify(); }, () => {});
     if (++ticks % 8 === 0) void desk.findPullRequests();
     if (ticks % 4 === 0) remoteOpen(); // Tailscale may start after Rex Desk
     if (ticks % 4 === 0) void desk.worktrees.scan().catch(() => {});

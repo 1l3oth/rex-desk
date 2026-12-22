@@ -47,7 +47,7 @@ export const defaults = {
   control: { enabled: true, confirm: true, agents: false, language: 'en', allow: ['quit_app'] },
   autonomy: true,
 };
-// Claude Code accepts family aliases (opus, sonnet, haiku, fable) or full IDs such as claude-opus-5-5. Typed shorthand is normalized.
+// Claude Code accepts family aliases (opus, sonnet, haiku, fable) or full IDs with a version. Typed shorthand is normalized.
 export function modelName(provider, value) {
   const text = String(value || '').trim();
   if (!text || provider !== 'claude') return text;

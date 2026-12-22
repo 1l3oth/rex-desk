@@ -6,7 +6,7 @@ import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { HUMAN } from './rooms.js';
 import { keepLines } from './store.js';
-import { effortsFor, modelList, modesFor } from './choices.js';
+import { effortsFor, modesFor, offeredModel } from './choices.js';
 import { MERGED_FILES, mergeNotes, mergeForgotten, parseNotes, noteKey } from './notes-merge.js';
 const parseNotesHas = (text, match) => [...parseNotes(text).sections.values()].some(items => items.some(line => match(noteKey(line))));
 import { execFile } from 'node:child_process';
@@ -336,7 +336,7 @@ export class Peers {
   pickedHere(run, input = {}) {
     const ai = run.provider || this.store.config().provider || 'claude', { provider, model, effort, permissionMode } = input || {};
     if (provider && provider !== ai) return {};
-    return { ...(model && modelList(this.store, ai).some(item => item.id === model) ? { model } : {}), ...(effort && effortsFor(ai).includes(effort) ? { effort } : {}),
+    return { ...(offeredModel(this.store, ai, model) ? { model } : {}), ...(effort && effortsFor(ai).includes(effort) ? { effort } : {}),
       ...(permissionMode && modesFor(ai).some(item => item.id === permissionMode) ? { permissionMode } : {}) };
   }
   localTask(input = {}) {

@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
-import { temporary } from './helpers.js';
+import { listClaudeModels, temporary } from './helpers.js';
 
 const waitFor = async predicate => { for (let attempt = 0; attempt < 240; attempt++) { if (predicate()) return; await new Promise(resolve => setTimeout(resolve, 25)); } throw new Error('timed out'); };
 
@@ -15,7 +15,7 @@ function computers() {
     const turns = [];
     const desk = new Desk(new Store(temporary(name)), { root: temporary(`${name}-root`), memoryDirectory: temporary(`${name}-memory`), peerTransport: async () => { throw new Error('fetch failed'); },
       runnerFactory: options => ({ start: async prompt => { turns.push({ run: { ...options.run }, prompt }); options.event('session', { sessionId: '7c3a8d71-d78d-409a-9a84-91fb162c1be3' }); options.event('agent-text', { text: 'done' }); }, interrupt: async () => {} }) });
-    desk.memory.scan({ roots: [projects] });
+    listClaudeModels(desk.store); desk.memory.scan({ roots: [projects] });
     return { desk, turns };
   };
   const a = make('switch-a'), b = make('switch-b');

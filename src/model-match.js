@@ -5,7 +5,7 @@ export const MODEL_PROVIDERS = ['claude', 'codex', 'gemini', 'openrouter'];
 const listKey = provider => provider === 'claude' ? 'list' : provider;
 const words = text => String(text || '').toLowerCase().split(/[\s\-_/:,()]+/).filter(Boolean);
 
-// "astra 6.3" finds gpt-6.3-astra: every word the person said is in the model's id or name, in any order; fewer extra words wins.
+// Every word the person said ("astra", or with its version) is in the model's id or name, in any order; fewer extra words wins.
 export function matchIn(list, text) {
   const said = String(text || '').trim().toLowerCase(), want = words(said); if (!want.length) return null;
   const exact = list.find(item => item.id.toLowerCase() === said || String(item.label || '').toLowerCase() === said); if (exact) return exact;

@@ -8,7 +8,7 @@ import { agyCommand, antigravityMcpInstalled, antigravityModels, parseAgyModels 
 import { checkOpenRouterKey, openrouterEnvironment, openrouterHome } from './openrouter.js';
 
 // Antigravity has no status command (listing models works only when signed in); its sign-in is `agy acp --login`.
-const cli = provider => provider === 'gemini' ? { command: agyCommand(), args: [] } : resolveCommand(provider);
+export const cli = provider => provider === 'gemini' ? { command: agyCommand(), args: [] } : resolveCommand(provider);
 const statusArgs = { claude: ['auth', 'status', '--json'], codex: ['login', 'status'], gemini: ['models'] };
 const loginArgs = { claude: ['auth', 'login'], codex: ['login'], gemini: ['acp', '--login'] };
 // Antigravity has no sign-out command (type /logout in the agy prompt), so Rex Desk opens agy in a window and says so.

@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { freeBytes } from './disk.js';
+import { libraryModels } from './ollama-library.js';
 
 export const OLLAMA_URL = (process.env.OLLAMA_HOST ? (/^https?:\/\//.test(process.env.OLLAMA_HOST) ? process.env.OLLAMA_HOST : `http://${process.env.OLLAMA_HOST}`) : 'http://127.0.0.1:11434').replace(/\/$/, '');
 const KINDS = ['ollama', 'openai'];
@@ -90,7 +91,7 @@ export class LocalAi {
 
   pull(name) {
     const model = String(name || '').trim().replace(/^https:\/\/huggingface\.co\//i, 'hf.co/');
-    if (!/^[\w.\-/:]{2,200}$/.test(model)) throw new Error('Give a model name, like qwen3:8b or hf.co/Qwen/Qwen3-8B-GGUF.');
+    if (!/^[\w.\-/:]{2,200}$/.test(model)) throw new Error('Give a model name from ollama.com, or hf.co/ and a Hugging Face model.');
     const server = this.server('ollama');
     const existing = [...this.pulls.values()].find(item => !item.setup && item.model === model && item.state === 'downloading'); if (existing) return existing;
     const job = { id: randomUUID(), model, state: 'downloading', status: 'Starting', completed: 0, total: 0, error: '' };
@@ -121,8 +122,7 @@ export class LocalAi {
   }
   setup({ platform = process.platform, run = runInstaller, start = startOllama, find = findOllama, memory = os.totalmem(), free = freeBytes, wait = 3000 } = {}) {
     const busy = [...this.pulls.values()].find(item => item.setup && item.state === 'downloading'); if (busy) return busy;
-    const [model, size] = memory >= 24 * 2 ** 30 ? ['qwen3:8b', 5.2e9] : ['qwen3:4b', 2.6e9];
-    const job = { id: randomUUID(), setup: true, model, state: 'downloading', status: 'Checking this computer', completed: 0, total: 0, error: '' };
+    const job = { id: randomUUID(), setup: true, model: '', state: 'downloading', status: 'Checking this computer', completed: 0, total: 0, error: '' };
     this.pulls.set(job.id, job);
     const server = this.server('ollama');
     const answers = async () => { try { await getJson(`${server.url}/api/version`, { fetcher: this.fetcher, timeoutMs: 2500 }); return true; } catch { return false; } };
@@ -140,6 +140,11 @@ export class LocalAi {
         }
         const have = await this.serverModels(server).catch(() => []);
         if (!have.some(item => item.tools)) {
+          job.status = 'Choosing a model for this computer';
+          // A quarter of the memory: what an ordinary computer runs at a usable speed.
+          const [starter] = await libraryModels({ memory, share: 0.25, fetcher: this.fetcher }).catch(() => []);
+          if (!starter) throw new Error('Could not get the list of models from Ollama. Check your internet, then press Set up again, or download a model by its name in Settings, Local AI.');
+          const { id: model, size } = starter; job.model = model;
           // Ollama keeps models in the home folder: say so plainly when the disk has no room, before a long download fails.
           if (free(os.homedir()) < size + 2 * 2 ** 30) throw new Error(`Not enough free space for a model (about ${sizeLabel(size)} is needed, plus 2 GB to spare). Free some space, then press Set up again.`);
           job.status = `Downloading ${model}`;
@@ -160,6 +165,14 @@ export class LocalAi {
     const response = await this.fetcher(`${server.url}/api/delete`, { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: String(name) }) });
     if (!response.ok) throw new Error(`Ollama could not remove it (${response.status}).`);
     return this.status();
+  }
+  // One size for each model, the biggest that fits; asked again after a day.
+  async suggestions({ memory = os.totalmem() } = {}) {
+    if (this.suggested && Date.now() - this.suggested.at < 86400000) return this.suggested.items;
+    const best = new Map();
+    for (const item of await libraryModels({ memory, fetcher: this.fetcher })) { const name = item.id.split(':')[0]; if (!best.has(name) || best.get(name).size < item.size) best.set(name, item); }
+    const items = [...best.values()].slice(0, 4); if (items.length) this.suggested = { at: Date.now(), items };
+    return items;
   }
   async searchHuggingFace(query) {
     const text = String(query || '').trim().slice(0, 80); if (!text) return [];
