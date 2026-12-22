@@ -85,7 +85,7 @@ function missingPage(response, store, key, peerFiles = null, { download = false 
 }
 // Over the phone relay the whole desk goes on every change: an agent's full instructions and a task's raw tracker copy are never shown
 // by the page, and together they were about a fifth of it (8.8 MB on a busy desk), enough to push a phone's read past its limit.
-export const relaySlim = snapshot => ({ runs: (snapshot.runs || []).map(({ instructions, ...run }) => run), tasks: (snapshot.tasks || []).map(({ raw, ...task }) => task) });
+const relaySlim = snapshot => ({ runs: (snapshot.runs || []).map(({ instructions, ...run }) => run), tasks: (snapshot.tasks || []).map(({ raw, ...task }) => task) });
 
 export const LOCAL_VOICE_WAIT_MS = 20000;
 // ffmpeg (REX_FFMPEG or PATH, not bundled) only turns Telegram voice notes (Ogg/Opus) into WAV; without it they are posted as audio.
@@ -225,7 +225,7 @@ export function serveFile(request, response, file, { sandbox = false, download =
 }
 
 // The installed app (REX_DESK_VERSION) uses 4317; a checkout is development on 4318; PORT overrides. A self-updated checkout with no port stays on 4317.
-export const defaultPort = () => Number(process.env.PORT || (process.env.REX_DESK_VERSION || process.env.REX_RESTART_AFTER ? 4317 : 4318));
+const defaultPort = () => Number(process.env.PORT || (process.env.REX_DESK_VERSION || process.env.REX_RESTART_AFTER ? 4317 : 4318));
 
 // A Mac's WebKit gives up on a request held about 60 s ("Load failed"), so the sign-in check is asked short and repeated.
 const WAITING = Symbol('waiting');

@@ -1,21 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
-import { createApp } from '../src/server.js';
-import { temporary } from './helpers.js';
+import { deskAndBrowser } from './test-browser.js';
+import { needsPage } from './test-desk.js';
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const built = existsSync(path.join(root, 'public', 'app', 'index.html'));
-const skip = !built && 'npm run build:ui first';
 const state = { computer: 'pc', specialists: [{ id: 'main', kind: 'main', name: 'Main agent', runId: 'r-main' }], runs: [{ id: 'r-main', role: 'coordinator', main: true, computer: 'pc', state: 'finished', provider: 'claude' }], tasks: [], interactions: [] };
 
 async function open(t, say) {
-  const app = await createApp({ dataDirectory: temporary('composer-drafts'), port: 0, requireAccount: false, runnerFactory: () => ({ run: async () => ({}) }) });
-  const browser = await chromium.launch();
-  t.after(async () => { await browser.close(); await app.close(); });
+  const { app, browser } = await deskAndBrowser(t, 'composer-drafts');
   const page = await browser.newPage({ viewport: { width: 1100, height: 760 } });
   await page.route('**/api/state', route => route.fulfill({ json: state }));
   await page.route('**/api/runs/*/messages*', route => route.fulfill({ json: [{ kind: 'agent-text', uid: 'a', text: 'Hello', createdAt: new Date().toISOString() }] }));
@@ -25,7 +16,7 @@ async function open(t, say) {
   return page;
 }
 
-test('words typed while a message is still sending start a new message instead of joining it', { skip }, async t => {
+test('words typed while a message is still sending start a new message instead of joining it', { skip: needsPage }, async t => {
   const sent = [];
   let release;
   const held = new Promise(done => { release = done; });
@@ -42,7 +33,7 @@ test('words typed while a message is still sending start a new message instead o
   assert.doesNotMatch(JSON.stringify(sent[0]), /second/);
 });
 
-test('an unsent draft comes back after the page reloads', { skip }, async t => {
+test('an unsent draft comes back after the page reloads', { skip: needsPage }, async t => {
   const page = await open(t);
   await page.locator('#draft').fill('half a thought');
   await page.waitForTimeout(600);

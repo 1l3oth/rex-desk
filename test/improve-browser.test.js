@@ -1,23 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { webkit, devices } from 'playwright';
 import { createApp } from '../src/server.js';
-import { webkitTurn } from './webkit-turn.js';
-import { relay } from './phone-relay.js';
+import { onIphone } from './test-browser.js';
+import { quietRunner, shopProject, testFolder } from './test-desk.js';
 
-const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 
 test('iPhone: an agent page shows Getting better: score trend, a lesson kept, a reverted one with its reason, and a skill draft waiting for the OK', { timeout: 150000 }, async () => {
-  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-better-phone-'));
-  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
-  const repo = path.join(dir, 'projects', 'shop'); mkdirSync(repo, { recursive: true });
-  writeFileSync(path.join(repo, 'package.json'), JSON.stringify({ name: 'shop', description: 'Online shop' }));
-  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo });
-  git('init', '-q', '-b', 'main'); git('add', '.'); git('commit', '-q', '-m', 'start');
-  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, catchUp: false, runnerFactory });
+  const { dir, remove } = testFolder('better-phone');
+  const repo = shopProject(dir, { git: true, description: 'Online shop' });
+  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, catchUp: false, runnerFactory: quietRunner });
   const { store, desk } = app;
   store.saveConfig({ ...store.config(), tourDismissed: true });
   desk.memory.scan({ roots: [path.dirname(repo)] });
@@ -31,30 +23,24 @@ test('iPhone: an agent page shows Getting better: score trend, a lesson kept, a 
   for (const title of ['Translate the settings page to Korean', 'Translate the billing page to Korean', 'Translate the profile page to Korean']) await finish(title);
   desk.improve.trial(agent.id, 'Always write a long summary of every file you read', { why: 'Self-review' });
   for (const title of ['Fix the price filter', 'Fix the size picker', 'Fix the wish list']) await finish(title, 1);
-  const way = await relay(app.server.address().port);
-  let release, browser;
   try {
-    release = await webkitTurn(); browser = await webkit.launch();
-    const context = await browser.newContext({ ...devices['iPhone 13'], locale: 'en-US', serviceWorkers: 'block' });
-    await context.addInitScript(() => { localStorage.setItem('rex-install-guide-seen', '1'); localStorage.setItem('rex-lang', 'en'); });
-    const page = await context.newPage(), errors = []; page.on('pageerror', error => errors.push(error.message));
-    await page.goto(`http://127.0.0.1:${way.port}/#/specialist?id=${agent.id}`);
-    await page.getByRole('tab', { name: 'Getting better' }).click({ timeout: 30000 });
-    await page.locator('[data-feature="getting-better"]').waitFor({ timeout: 20000 });
-    assert.equal(await page.locator('.gb-bar').count(), 7, 'one bar per scored task');
-    await page.getByText('Run the phone tests before saying it is done').first().waitFor();
-    assert.ok(await page.locator('.gb-tag.good', { hasText: 'Kept' }).count() >= 1, 'the kept lesson');
-    assert.ok(await page.locator('.gb-tag.bad', { hasText: 'Reverted' }).count() >= 1, 'the reverted lesson with its reason');
-    assert.ok(await page.getByText(/Scores fell/).first().isVisible());
-    assert.equal(await page.getByRole('button', { name: 'Review' }).count(), 1, 'the skill draft waits for the OK');
-    const fit = await page.evaluate(() => { const box = document.querySelector('[data-feature="getting-better"]').getBoundingClientRect(); return { right: box.right, width: innerWidth, wide: [...document.querySelectorAll('[data-feature="getting-better"] *')].filter(node => node.getBoundingClientRect().right > box.right + 1).length }; });
-    assert.ok(fit.right <= fit.width && fit.wide === 0, `it fits the phone: ${JSON.stringify(fit)}`);
-    if (process.env.SHOTS_DIR) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, 'better-iphone.png'), fullPage: true });
-    assert.deepEqual(errors, []);
-    await context.close();
+    await onIphone(app, async ({ page, errors, address }) => {
+      await page.goto(`${address}/#/specialist?id=${agent.id}`);
+      await page.getByRole('tab', { name: 'Getting better' }).click({ timeout: 30000 });
+      await page.locator('[data-feature="getting-better"]').waitFor({ timeout: 20000 });
+      assert.equal(await page.locator('.gb-bar').count(), 7, 'one bar per scored task');
+      await page.getByText('Run the phone tests before saying it is done').first().waitFor();
+      assert.ok(await page.locator('.gb-tag.good', { hasText: 'Kept' }).count() >= 1, 'the kept lesson');
+      assert.ok(await page.locator('.gb-tag.bad', { hasText: 'Reverted' }).count() >= 1, 'the reverted lesson with its reason');
+      assert.ok(await page.getByText(/Scores fell/).first().isVisible());
+      assert.equal(await page.getByRole('button', { name: 'Review' }).count(), 1, 'the skill draft waits for the OK');
+      const fit = await page.evaluate(() => { const box = document.querySelector('[data-feature="getting-better"]').getBoundingClientRect(); return { right: box.right, width: innerWidth, wide: [...document.querySelectorAll('[data-feature="getting-better"] *')].filter(node => node.getBoundingClientRect().right > box.right + 1).length }; });
+      assert.ok(fit.right <= fit.width && fit.wide === 0, `it fits the phone: ${JSON.stringify(fit)}`);
+      if (process.env.SHOTS_DIR) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, 'better-iphone.png'), fullPage: true });
+      assert.deepEqual(errors, []);
+    });
   } finally {
-    await browser?.close(); release?.(); way.server.closeAllConnections?.(); way.server.close(); await app.close?.();
-    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* the desk may still hold a file a moment */ }
+    await app.close?.();
+    remove();
   }
 });

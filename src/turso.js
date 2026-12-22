@@ -9,7 +9,7 @@ import { SHARED, BACKUP_PARTS, MEMORY_KINDS, shared as isShared } from './store.
 import { FileBackup } from './file-backup.js';
 import { AccountLink, accountMe } from './rexdesk-account.js';
 export const FULL = /size limit|SQLITE_FULL|database or disk is full|storage (quota|limit)|exceeded.*(storage|size)/i;
-export const SPACE_MS = 30 * 60000;
+const SPACE_MS = 30 * 60000;
 import { development } from './folders.js';
 
 const DEV_CLOUD_OFF = 'This is a development copy of Rex Desk, so cloud backup is off. Start it with REX_DEV_CLOUD=1 to use a cloud database.';

@@ -6,11 +6,11 @@ import type { Run, Snapshot } from '../../lib/types';
 import '../../styles/chat-extra.css';
 
 // Local extensions of the snapshot until the shared types gain these fields (see the notes).
-export type Choice = { id: string; label: string; hint?: string; disabled?: boolean; efforts?: string[]; follows?: string; pinned?: boolean };
-export type Choices = { models: Choice[]; efforts: string[]; modes: Choice[]; modelsError?: string; providers?: Record<string, Choices> };
+type Choice = { id: string; label: string; hint?: string; disabled?: boolean; efforts?: string[]; follows?: string; pinned?: boolean };
+type Choices = { models: Choice[]; efforts: string[]; modes: Choice[]; modelsError?: string; providers?: Record<string, Choices> };
 export type OptionRun = Run & { effort?: string; permissionMode?: string; sessionId?: string };
-export type OptionSnap = Snapshot & { choices?: Choices; config?: { provider?: string; models?: Record<string, string>; defaultMode?: string; localLight?: boolean } };
-export type SentOptions = { provider?: string; model?: string; effort?: string; permissionMode?: string };
+type OptionSnap = Snapshot & { choices?: Choices; config?: { provider?: string; models?: Record<string, string>; defaultMode?: string; localLight?: boolean } };
+type SentOptions = { provider?: string; model?: string; effort?: string; permissionMode?: string };
 export type ChatOptions = { provider: string; model: string; effort: string; permissionMode: string; choices: Choices; payload: () => SentOptions; localNeedsSetup: boolean; sent: () => void };
 
 export const LOCAL = 'local';

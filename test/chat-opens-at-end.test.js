@@ -1,14 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 import { thisComputer } from '../src/store.js';
+import { DEVICES, quietRunner, testFolder } from './test-desk.js';
 
-const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
-const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
-const SIZES = { phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: IPHONE }, desktop: { viewport: { width: 1280, height: 800 } } };
+const SIZES = Object.fromEntries(DEVICES.map(({ name, device }) => [name, device]));
 const SHOTS = process.env.CHAT_END_SHOTS;
 
 // How far the feed is from its end, in pixels (0 = the newest message is in view at the bottom).
@@ -19,9 +17,8 @@ const settle = async (page, last) => {
 };
 
 test('a chat opens at its newest message on phone and desktop: first open, switching chats, reload, new messages', async () => {
-  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-chat-end-'));
-  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
-  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+  const { dir, remove } = testFolder('chat-end');
+  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: quietRunner });
   app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   for (const [id, name] of [['chat-a', 'Builder'], ['chat-b', 'Tester']]) {
     app.store.put('run', id, { id, role: 'specialist', computer: thisComputer(), title: name, provider: 'claude', state: 'completed', createdAt: new Date().toISOString(), taskIds: [] });
@@ -67,7 +64,6 @@ test('a chat opens at its newest message on phone and desktop: first open, switc
     }
   } finally {
     await browser.close(); await app.close?.();
-    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch {}
+    remove();
   }
 });
