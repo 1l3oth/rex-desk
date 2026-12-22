@@ -89,3 +89,9 @@ test('a process that holds the slot never waits on itself: a run\'s browser star
   run(); assert.equal(readdirSync(folder).length, 1, 'the check still holds it');
   check(); assert.equal(readdirSync(folder).length, 0, 'given back when both are done');
 });
+
+test('a shared test file that opens a browser is one setup-tmp.js knows, so the tests that use it wait for their turn before they start', () => {
+  const setup = readFileSync(path.join(import.meta.dirname, 'setup-tmp.js'), 'utf8');
+  const openers = readdirSync(import.meta.dirname).filter(name => name.endsWith('.js') && !name.endsWith('.test.js') && /^import .+ from 'playwright'/m.test(readFileSync(path.join(import.meta.dirname, name), 'utf8')));
+  assert.deepEqual(openers.filter(name => !setup.includes(name.replace('.', '\\.'))), [], 'add it to the browserFile check in setup-tmp.js');
+});

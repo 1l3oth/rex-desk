@@ -1,19 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 import { thisComputer } from '../src/store.js';
+import { quietRunner, testFolder } from './test-desk.js';
 
-const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 
 // Someone who lives in the desk all day switches chats and types without the mouse, as in Slack and Discord.
 test('the keyboard alone switches chats, types into the message box, walks lists and comes back after Escape', async () => {
-  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-keys-'));
-  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
-  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+  const { dir, remove } = testFolder('keys');
+  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: quietRunner });
   const browser = await chromium.launch();
   try {
     await fetch(`${app.address}/api/config`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-rex-desk': '1' }, body: JSON.stringify({ ...app.store.config(), tourDismissed: true, name: 'Rex' }) });
@@ -170,16 +168,14 @@ test('the keyboard alone switches chats, types into the message box, walks lists
   } finally {
     await browser.close();
     await app.close?.();
-    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows may hold a file a moment */ }
+    remove();
   }
 });
 
 // A desk with Ann's chat open in its own window; page is the main window, popup the chat's.
 async function withOwnWindow(run) {
-  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-keys-'));
-  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
-  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+  const { dir, remove } = testFolder('keys');
+  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: quietRunner });
   const browser = await chromium.launch();
   try {
     await fetch(`${app.address}/api/config`, { method: 'PUT', headers: { 'content-type': 'application/json', 'x-rex-desk': '1' }, body: JSON.stringify({ ...app.store.config(), tourDismissed: true, name: 'Rex' }) });
@@ -198,8 +194,7 @@ async function withOwnWindow(run) {
   } finally {
     await browser.close();
     await app.close?.();
-    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows may hold a file a moment */ }
+    remove();
   }
 }
 

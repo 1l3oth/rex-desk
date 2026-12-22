@@ -1,18 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 import { chipOptions, listClaudeModels } from './helpers.js';
+import { shopProject, testFolder } from './test-desk.js';
 
 test('the message box chip shows and changes the AI, model, effort and permission, and the ring shows how full the context is', async () => {
-  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-chip-'));
-  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
+  const { dir, remove } = testFolder('chip');
   const turns = [];
   const runnerFactory = options => ({ async start(prompt) { turns.push({ run: { ...options.run }, prompt }); options.event('context', { used: 84000, window: 200000 }); options.event('agent-text', { text: 'Done.' }); }, async interrupt() {}, close() {} });
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
-  const project = path.join(dir, 'projects', 'shop'); mkdirSync(path.join(project, '.git'), { recursive: true }); writeFileSync(path.join(project, 'package.json'), JSON.stringify({ name: 'shop' }));
+  shopProject(dir);
   const desk = app.desk; listClaudeModels(app.store); desk.memory.scan({ roots: [path.join(dir, 'projects')] });
   const dara = desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
   await desk.specialistTurn(dara.id, { prompt: 'Hello.' });
@@ -74,17 +73,15 @@ test('the message box chip shows and changes the AI, model, effort and permissio
     await page.screenshot({ path: path.join(process.env.REX_SHOT_DIR || dir, 'chip-phone.png') });
   } finally {
     await browser.close(); await app.close?.();
-    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { }
+    remove();
   }
 });
 
 test('before an AI lists its models the box takes a typed name, and the newest list takes its place with the page open', async () => {
-  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-typed-'));
-  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
+  const { dir, remove } = testFolder('typed');
   const turns = [], runnerFactory = options => ({ async start() { turns.push(options.run.model); options.event('agent-text', { text: 'Done.' }); }, async interrupt() {}, close() {} });
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory }), desk = app.desk;
-  const project = path.join(dir, 'projects', 'shop'); mkdirSync(path.join(project, '.git'), { recursive: true }); writeFileSync(path.join(project, 'package.json'), JSON.stringify({ name: 'shop' }));
+  shopProject(dir);
   desk.memory.scan({ roots: [path.join(dir, 'projects')] });
   let answer; desk.askModels = () => new Promise((resolve, reject) => { answer = { resolve, reject }; });
   const dara = desk.specialists.create({ name: 'Dara', projectSlug: 'shop' }); await desk.specialistTurn(dara.id, { prompt: 'Hello.' });
@@ -107,7 +104,6 @@ test('before an AI lists its models the box takes a typed name, and the newest l
     await page.locator('[data-pick="opt-model"] .pick2-btn', { hasText: 'Opus 9' }).waitFor();
     assert.deepEqual(await chipOptions(page, 'opt-model'), ['Opus 9\nAlways the newest Opus', 'Opus 8\nStays on this version']);
   } finally {
-    await browser.close(); await app.close(); if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    rmSync(dir, { recursive: true, force: true });
+    await browser.close(); await app.close(); remove();
   }
 });
