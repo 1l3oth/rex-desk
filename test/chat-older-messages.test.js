@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, devices, webkit } from 'playwright';
 import { createApp } from '../src/server.js';
 import { thisComputer } from '../src/store.js';
-import { joinNewest, joinOlder, joinSteps, newestOf, pageOf, trimmed } from '../ui/src/lib/chat-log.ts';
+import { joinNewest, joinOlder, joinRoom, joinRoomOlder, joinSteps, newestOf, pageOf, trimmed } from '../ui/src/lib/chat-log.ts';
 import { temporary } from './helpers.js';
 import { webkitTurn } from './webkit-turn.js';
 
@@ -76,6 +76,41 @@ test('a page of a busy chat is counted in messages, and every page before it fol
   for (let index = 0; index < 400; index++) step(); all += 400;
   const far = joinNewest(list, await read(`limit=60&talk=1&since=${newestOf(list)}`)); assert.equal(counted(far), all); assert.equal(said(far)[0], 'Question 1 from me');
   assert.equal((await read('limit=60')).length, 60, 'a window from before still gets plain rows');
+});
+
+test('a long turn does not make the page shorten its list again and again', () => {
+  const list = [{ kind: 'page', more: true, before: 1 }, { kind: 'human-message', sequence: 1, text: 'Ask' }, ...Array.from({ length: 900 }, (_, index) => ({ kind: 'agent-tool', sequence: index + 2, id: `t${index}` }))];
+  assert.equal(trimmed(list), list, 'nothing to cut: the very same list');
+  const longer = [list[0], ...Array.from({ length: 50 }, (_, index) => ({ kind: 'agent-text', sequence: index - 60, text: 'Old' })), ...list.slice(1)], cut = trimmed(longer);
+  assert.equal(cut.length, list.length); assert.equal(trimmed(cut), cut);
+});
+
+test('a step does not look like it still runs when a message came between it and its result', async t => {
+  const { read, store, step, human, agent } = await busyDesk(t), event = (kind, data) => store.event('busy', kind, data, true);
+  store.transaction(() => {
+    step(); event('agent-tool', { id: 'slow', tool: 'Bash', input: { command: 'sleep 9' } }); human('Are you there?'); event('agent-tool-result', { id: 'slow', text: 'slept' }); agent('Yes');
+    step(); event('agent-tool', { id: 'slow2', tool: 'Bash', input: { command: 'sleep 9' } }); human('Still there?'); event('agent-tool-result', { id: 'slow2', text: 'slept' }); for (let index = 0; index < 9; index++) step(); agent('Yes, still');
+    for (let index = 0; index < 60; index++) step();
+  });
+  const list = joinNewest(undefined, await read('limit=40&talk=1')), at = id => list.filter(row => row.id === id).map(row => row.kind);
+  assert.deepEqual(at('slow'), ['agent-tool', 'agent-tool-result']); assert.deepEqual(at('slow2'), ['agent-tool', 'agent-tool-result']);
+  assert.equal(new Set(list.map(row => row.sequence).filter(Boolean)).size, list.filter(row => row.sequence).length, 'no line twice');
+});
+
+test('the newest page is not looked for further back than needed when the page has it already', async t => {
+  const { read, store, step } = await busyDesk(t); store.transaction(() => { for (let index = 0; index < 900; index++) step(); });
+  const first = joinNewest(undefined, await read('limit=60&talk=1')); assert.ok(said(first).includes('The last thing I asked'), 'a chat that opens looks far enough');
+  step(); const answer = await read(`limit=60&talk=1&since=${newestOf(first)}`);
+  assert.ok(newestOf(first) - pageOf(answer).before <= 1000); const next = joinNewest(first, answer);
+  assert.ok(said(next).includes('The last thing I asked')); assert.equal(counted(next), counted(first) + 1);
+});
+
+test('a group chat that starts over after a long time away leaves no hole', () => {
+  const lines = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => ({ id: `m${from + index}`, seq: from + index })), page = (before, all) => lines(1, all).filter(line => line.seq < before).slice(-150);
+  let list = joinRoom([], lines(251, 400)); list = joinRoomOlder(list, page(251, 400), 251); assert.equal(list.length, 300);
+  const late = page(101, 400), over = joinRoom(list, lines(551, 700)); assert.equal(joinRoomOlder(over, late, 101), over, 'an answer for the list from before is dropped');
+  list = over; while (list[0].seq > 1) list = joinRoomOlder(list, page(list[0].seq, 700), list[0].seq);
+  assert.deepEqual(list.map(line => line.seq), lines(1, 700).map(line => line.seq));
 });
 
 test('the last steps come with the newest page even when a long talk followed them', async t => {
