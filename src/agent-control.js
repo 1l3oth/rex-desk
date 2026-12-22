@@ -17,6 +17,13 @@ export function mayUse(store, runId, what, rest, own = () => false) {
   throw new Error(`Only Rex Agent or a manager agent, from its own chat, can ${what}. ${rest}`);
 }
 
+// For what only Rex Agent does. A helper, an outside app and a task run pass no role check, so this looks at the run itself.
+export function mainOnly(store, runId, what, rest) {
+  const caller = chatCaller(store, runId);
+  if (caller?.kind === 'main') return caller;
+  throw new Error(`Only the main agent, from its own chat, can ${what}. ${rest}`);
+}
+
 // project: true for a setting every agent of the project follows, which an agent cannot set as its own.
 export function mayChange(store, runId, target, { project = false } = {}) {
   const caller = chatCaller(store, runId);

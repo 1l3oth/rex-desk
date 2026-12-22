@@ -6,7 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Store } from '../src/store.js';
 import { Desk } from '../src/coordinator.js';
-import { createMcp } from '../src/mcp.js';
+import { DEFERRED_TOOLS, createMcp } from '../src/mcp.js';
 import { mayChange } from '../src/agent-control.js';
 import { temporary } from './helpers.js';
 
@@ -131,4 +131,48 @@ for (const [tool, { args, done }] of Object.entries(OWN)) test(`${tool}: a worke
   }
   const { error } = await call(desk, refused['a worker agent'], 'desk_run', { use: tool, input: args });
   assert.ok(done(store, agents), error);
+});
+
+const MAIN_ONLY = {
+  desk_stop_run: { args: { runId: 'stuck' }, read: store => store.get('run', 'stuck').state },
+  desk_room_delete: { args: { room: 'team-room' }, read: store => Boolean(store.get('room', 'team-room')) },
+};
+for (const [tool, { args, read }] of Object.entries(MAIN_ONLY)) test(`${tool}: only Rex Agent, never a helper or an outside app`, async () => {
+  const { store, desk, allowed, refused } = withThings(), before = read(store), { 'Rex Agent': rex, ...managers } = allowed;
+  for (const [who, scope] of Object.entries({ ...refused, ...managers })) {
+    assert.match((await call(desk, scope, 'desk_run', { use: tool, input: args })).error || '', /Only the main agent.*The person can also/, who);
+    assert.deepEqual(read(store), before, `${who} changed nothing`);
+  }
+  const { error } = await call(desk, rex, 'desk_run', { use: tool, input: args });
+  assert.notDeepEqual(read(store), before, error);
+});
+
+const MEETING_CALLS = [['desk_meeting_join', { room: 'Team' }], ['desk_meeting_join', { room: 'team-room' }], ['desk_meeting_leave', { room: 'Team' }], ['desk_meeting_end', { room: 'Team' }], ['desk_meeting_start', { name: ' team ', agents: ['Banker'], message: 'Hello' }]];
+const useMeeting = (desk, scope, tool, input) => (DEFERRED_TOOLS.has(tool) ? call(desk, scope, 'desk_run', { use: tool, input }) : call(desk, scope, tool, input));
+const withTaskRun = made => { made.store.put('run', 'target-task', { id: 'target-task', role: 'worker', specialistId: made.agents.target.id, taskId: 't7', state: 'running', createdAt: new Date().toISOString() }); return { ...made, taskRun: { role: 'worker', runId: 'target-task' } }; };
+
+test('the meeting tools leave an ordinary group chat alone, for every caller, also the task run of an agent in it', async () => {
+  const { store, desk, allowed, refused, taskRun } = withTaskRun(withThings()), before = JSON.stringify(store.get('room', 'team-room')), rooms = store.list('room').length;
+  for (const [who, scope] of Object.entries({ ...allowed, ...refused, 'a task run of a member': taskRun })) for (const [tool, args] of MEETING_CALLS) {
+    assert.match((await useMeeting(desk, scope, tool, args)).error || '', /ordinary group chat|Only a specialist agent has group chats/, `${who}: ${tool}`);
+    assert.equal(JSON.stringify(store.get('room', 'team-room')), before, `${who}: ${tool} changed nothing`);
+  }
+  assert.equal(store.list('room').length, rooms, 'no second chat with the same name');
+  const worker = refused['a worker agent'];
+  await call(desk, worker, 'desk_run', { use: 'desk_meeting_join', input: { room: 'team-room' } });
+  assert.match((await call(desk, worker, 'desk_run', { use: 'desk_room_manage', input: { roomId: 'team-room', name: 'Taken' } })).error || '', /Only Rex Agent or a manager agent/, 'joining is no way in');
+});
+
+test('a room made as a meeting still works: an agent joins it, leaves it, and its host ends it and opens it again', async () => {
+  const { store, desk, agents, refused, taskRun } = withTaskRun(withThings()), worker = refused['a worker agent'], use = (scope, tool, input) => useMeeting(desk, scope, tool, input);
+  desk.rooms.post = async () => {};
+  assert.ok((await use(taskRun, 'desk_meeting_start', { name: 'Plan', agents: ['Boss'] })).data);
+  const room = () => desk.rooms.meetings()[0], members = () => room().members;
+  assert.deepEqual(members(), [agents.target.id, agents.boss.id]);
+  assert.ok((await use(worker, 'desk_meeting_join', { room: 'plan' })).data); assert.ok(members().includes(agents.builder.id));
+  assert.match((await use(worker, 'desk_meeting_end', { room: 'Plan' })).error, /Only Target/);
+  assert.ok((await use(worker, 'desk_meeting_leave', { room: 'Plan' })).data); assert.ok(!members().includes(agents.builder.id));
+  assert.ok((await use(taskRun, 'desk_meeting_end', { room: 'Plan' })).data); assert.ok(room().endedAt);
+  assert.ok((await use(taskRun, 'desk_meeting_start', { name: 'Plan' })).data); assert.equal(room().endedAt, '');
+  assert.equal(store.list('room').length, 3);
 });

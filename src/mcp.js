@@ -14,7 +14,7 @@ import { toolsOff, runAgentId, useIsOff } from './market.js';
 import { browserChoice, OBSCURA_TOOLS } from './agent-browser.js';
 import { REACH_TOOLS, reachOn } from './agent-reach.js';
 import { rank } from './toolbox.js';
-import { mayChange, mayUse } from './agent-control.js';
+import { mainOnly, mayChange, mayUse } from './agent-control.js';
 import { AI_PROVIDERS } from './codex.js';
 import { orderPlan, MANAGER_ONLY, NOT_AN_AGENT } from './task-order.js';
 import { deploy, deployAccount, deployStatus, listProjects } from './deploy.js';
@@ -554,7 +554,7 @@ export function createMcp(desk, scope) {
   tool('desk_set_playbook', 'Set or replace a project\'s playbook steps (3 to 8; each a name, an optional owner ("you" is the person) and a "done when" line). The person and manager agents set these; other agents only read them.', { project: z.string().optional().describe('Project slug. Defaults to your own project.'), steps: z.array(z.object({ id: z.string().optional(), name: z.string().min(1).max(60), owner: z.string().max(60).optional(), doneWhen: z.string().max(120).optional() })).min(3).max(8), kind: z.enum(['task', 'bug', 'feature']).optional().describe('Which playbook: task (everyday, the default), bug or feature.') }, input => { desk.authorize(scope, null, { coordinator: true }); const run = scope.runId && desk.run(scope.runId); const project = input.project || (run && desk.projectOf(run)); if (!project) throw new Error('Name the project.'); const saved = desk.memory.setPlaybook(project, input.steps, { by: 'Rex Agent', kind: input.kind || 'task' }); return saved; });
   const findAgent = text => { const key = String(text || '').replace(/^@/, '').toLowerCase(); const agent = desk.specialists.list().find(item => [item.id, item.name, item.slug].some(value => String(value || '').toLowerCase() === key)); if (!agent) throw new Error(`No agent "${text}". Read desk_specialists.`); return agent; };
   const findTask = text => { const task = findAnyTask(desk.store, text); if (!task) throw new Error(`No task "${text}". Read desk_tasks.`); return task; };
-  tool('desk_stop_run', 'Main agent only: stop a working run, or close a stuck one, when the person asks or a run is clearly stuck. Its branch and worktree are kept.', { runId: z.string().min(1) }, async input => { desk.authorize(scope, null, { coordinator: true }); return desk.stop(desk.run(input.runId).id); });
+  tool('desk_stop_run', 'Main agent only: stop a working run, or close a stuck one, when the person asks or a run is clearly stuck. Its branch and worktree are kept.', { runId: z.string().min(1) }, async input => { mainOnly(desk.store, scope.runId, 'stop any run', 'The person can also press Stop on its screen.'); return desk.stop(desk.run(input.runId).id); });
   tool('desk_assign_task', 'Give a task to an agent (yourself included), as the person asked. With roomId, the agent does the task right there in the room, in its room session, and reports in the room (no separate run). Without a room, the agent does it in its personal chat (no separate run).', { agent: z.string().describe('Agent name, handle or id.'), task: z.string().describe('Task number (like 49760) or id.'), roomId: z.string().optional().describe('Room to report in.'), instructions: z.string().max(4000).optional() }, async input => whole(async () => { const caller = scope.runId ? desk.store.get('run', scope.runId) : null;
     const target = findAgent(input.agent);
     let giving = findTask(input.task);
@@ -668,7 +668,7 @@ export function createMcp(desk, scope) {
   tool('desk_room_delete', 'Main agent only: delete a group chat for good, with all its messages, on every device, only when the person asks to delete that chat. Name it exactly (its full name or id). A chat in use (an agent answering there now, or messages in the last day) is not deleted until you have told the person and call again with confirmInUse: true. Agents in it are not deleted.',
     { room: z.string().min(1).describe('The group chat\'s exact name or id, from desk_rooms_all.'), confirmInUse: z.boolean().default(false).describe('True only after the person heard the chat is in use and still wants it deleted.') },
     input => {
-      desk.authorize(scope, null, { coordinator: true });
+      mainOnly(desk.store, scope.runId, 'delete a group chat', 'The person can also do it in the group chat.');
       const key = String(input.room).trim().toLowerCase(), matches = desk.rooms.list().filter(item => item.id === input.room || String(item.name || '').trim().toLowerCase() === key);
       if (!matches.length) throw new Error(`No group chat named exactly "${input.room}". Read desk_rooms_all and use its full name or id.`);
       if (matches.length > 1) throw new Error(`${matches.length} group chats are named "${input.room}". Use the id of the one the person means (desk_rooms_all).`);
@@ -693,7 +693,7 @@ export function createMcp(desk, scope) {
       await desk.specialistTurn(agent.id, { prompt: input.text });
       return { sent: true, agent: agent.name };
     });
-  const meetingRoom = text => { const key = String(text || '').trim().toLowerCase(); const room = desk.rooms.list().find(item => item.id === text || String(item.name || '').toLowerCase() === key); if (!room) throw new Error(`No meeting room "${text}". Read desk_meetings.`); return room; };
+  const meetingRoom = text => { const key = String(text || '').trim().toLowerCase(); const room = desk.rooms.meetings().find(item => item.id === text || String(item.name || '').toLowerCase() === key); if (!room) throw new Error(`No meeting room "${text}". Read desk_meetings. An ordinary group chat is not a meeting: the person, Rex Agent, a manager agent or an agent in it changes who is there.`); return room; };
   const meetingInfo = room => ({ id: room.id, name: room.name, topic: room.topic || '', host: room.host === 'you' ? 'the person' : room.host ? desk.rooms.member(room.host).name : '', state: room.endedAt ? 'ended' : 'open', members: room.members.map(id => desk.rooms.member(id).name), lastMessageAt: desk.rooms.messages(room.id, { limit: 1 }).at(-1)?.at || room.createdAt });
   tool('desk_soul_memory', 'Your own soul (who you are) and memory (your notebook), kept by Rex Desk and given to you every session. read: see both. add: one short note to your memory. replace: rewrite one "## section" of your memory. rewrite: replace your whole memory (to tidy it; 8 KB at most). propose: a new soul, which waits for the person\'s yes. Write to memory after a decision, a correction from the person, a finding worth keeping, or a finished task. Never write keys, tokens or passwords.',
     { action: z.enum(['read', 'add', 'replace', 'rewrite', 'propose']), text: z.string().max(12000).optional().describe('The note, the section text, the whole memory, or the whole proposed soul, in Markdown.'), section: z.string().max(120).optional().describe('For replace: the ## heading of the section.'), reason: z.string().max(300).optional().describe('For propose: why, in one line.') },
@@ -729,7 +729,7 @@ export function createMcp(desk, scope) {
       const wanted = desk.linked.wantedBy(saved.id);
       return { saved: true, id: saved.id, name: saved.name, layer: saved.layer, status: saved.status, ...(wanted.length ? { notYetWritten: wanted } : {}) };
     });
-  tool('desk_meetings', 'List every meeting room (open and ended), with who called it, what it is about and who is in it, so you can rejoin an old one instead of making a new one.', {}, () => desk.rooms.list().map(meetingInfo), true);
+  tool('desk_meetings', 'List every meeting room (open and ended), with who called it, what it is about and who is in it, so you can rejoin an old one instead of making a new one.', {}, () => desk.rooms.meetings().map(meetingInfo), true);
   tool('desk_meeting_start', 'Call a meeting while you work: when you need other agents (or the person) to sync context, plan something big or decide together. Name it anything. A meeting room with that name opens again with its history; otherwise a new one is made. You host it, the agents you name join and are asked in it, and you end it with desk_meeting_end when it is done. Never wait for the person there: if they do not answer, park that small question and carry on.',
     { name: z.string().min(1).max(80).describe('Meeting room name, new or old.'), agents: z.array(z.string()).max(12).default([]).describe('Agents to invite, by name or handle (see desk_team). Add "you" to ask the person too.'), topic: z.string().max(300).optional().describe('What it is about, in one line.'), message: z.string().max(4000).optional().describe('Your first message; @mention who should answer.') },
     async input => {
