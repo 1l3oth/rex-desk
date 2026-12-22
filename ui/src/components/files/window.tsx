@@ -239,7 +239,7 @@ function Pane({ tab, at, on }: { tab: Tab; at: 0 | 1; on: boolean }) {
 
 const MIN_W = 420, MIN_H = 260;
 type Geo = { x: number; y: number; w: number; h: number };
-let dodged: { big: boolean; at: Geo; hid: boolean } | null = null;
+let dodged: { big: boolean; at: Geo; hid: boolean; over?: boolean } | null = null; // over: it sits above the message box and keeps its bottom there
 const box = () => document.querySelector<HTMLElement>('section.fw');
 const loadGeo = (): Geo | null => { try { return JSON.parse(localStorage.getItem(GEO) || 'null'); } catch { return null; } };
 const saveGeo = (geo: Geo) => { try { localStorage.setItem(GEO, JSON.stringify(geo)); } catch { /* private window */ } };
@@ -307,8 +307,13 @@ function dodge() {
   // Beside the chat when the side panel is open, else above the message box, so the file can be read while typing. A phone hides it: its keyboard takes that room.
   const room = phone() ? null : above();
   if (side && side.width >= 280 && !small()) setBox({ x: side.left, y: 8, w: side.width - 8, h: innerHeight - 16 }, { keep: false, minW: 280 });
-  else if (room) { put({ big: false }); node.classList.remove('big'); setStyle(node, room); refreshActive(); }
+  else if (room) { dodged.over = true; put({ big: false }); node.classList.remove('big'); setStyle(node, room); refreshActive(); }
   else { dodged.hid = true; put({ shown: false }); remember(); }
+}
+// The message box grew or shrank (a long message, a picture, a sent message): a file above it ends where the box begins.
+function follow() {
+  if (alone || !st().shown || st().big || phone()) return;
+  const node = box(), room = small() || dodged?.over ? above() : null; if (node && room) { setStyle(node, room); refreshActive(); }
 }
 function undodge() {
   const before = dodged; if (!before) return; dodged = null;
@@ -399,8 +404,14 @@ function Body() {
 
 export function FileWindow() {
   const { tabs, active, second, shown, big } = useFiles(), tab = tabs[active], node = useRef<HTMLElement>(null), [, setAway] = useState(0), any = tabs.length > 0;
-  // The message box may have grown while the file was away.
-  useLayoutEffect(() => { if (shown && small()) place(); }, [shown]);
+  // Follows the message box while the file is open. Opening another chat brings another box, so it is looked up again when the page changes.
+  useLayoutEffect(() => {
+    if (!shown || !any) return;
+    let seen: Element | null = null;
+    const size = new ResizeObserver(follow), look = () => { const now = document.getElementById('composer'); if (now === seen) return; size.disconnect(); seen = now; if (now) size.observe(now); };
+    look(); addEventListener('hashchange', look); document.addEventListener('input', look);
+    return () => { size.disconnect(); removeEventListener('hashchange', look); document.removeEventListener('input', look); };
+  }, [shown, any]);
   useLayoutEffect(() => {
     const section = node.current; if (!section) return;
     place();
@@ -475,7 +486,7 @@ export function useFileWindow() {
     // Only the person's own click or typing moves the file. The cursor alone does not: the app puts it back in the message box after every click
     // (homeFocus), so the Files button or a file link would open a file and hide it in the same moment. A phone has no such return: there a tap on the box counts.
     const inBox = (event: Event) => Boolean((event.target as Element | null)?.closest?.('#composer'));
-    const onUse = (event: Event) => { if (!inBox(event)) return; if (event.type === 'input' && small() && !st().big && !phone() && st().shown) place(); dodge(); };
+    const onUse = (event: Event) => { if (inBox(event)) dodge(); };
     const onFocus = (event: FocusEvent) => { if (phone() && inBox(event)) dodge(); };
     const guard = (event: BeforeUnloadEvent) => { if (st().tabs.some(dirty)) { event.preventDefault(); event.returnValue = ''; } };
     const onResize = () => { if (dodged && !dodged.hid) dodged = null; place(); };
