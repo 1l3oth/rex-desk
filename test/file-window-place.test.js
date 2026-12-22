@@ -57,7 +57,11 @@ test('the file window sits where it is told at the default text size, resizes wi
     await box.waitFor({ state: 'visible' });
 
     // Over the narrow side panel, then big and back: it comes back whole on screen, so its own buttons stay in reach.
+    // Hidden first: typing in the chat may have put it over the panel already, and only the new order opens it again.
+    await page.locator('.fw [data-fw="hide"]').click();
+    await box.waitFor({ state: 'hidden' });
     app.desk.showFile('agent-chat', { file, place: 'side' });
+    await box.waitFor({ state: 'visible' });
     await page.waitForFunction(x => Math.abs(document.querySelector('section.fw').getBoundingClientRect().left - x) <= 2, placed.side.left, { timeout: 20000 });
     await page.locator('.fw [data-fw="big"]').click();
     await page.locator('.fw [data-fw="big"]').click();
