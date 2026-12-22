@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -84,7 +84,8 @@ test('the file window sits where it is told at the default text size, resizes wi
 // The bug: "I click open a file and it does not open". The click left the focus on nothing, the app put the cursor back in the message box,
 // and the file window took that for typing and hid itself.
 test('a file opens once, for the chat it belongs to, and stays open while the person types', { skip: !built && 'npm run build:ui first' }, async () => {
-  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-fw-own-'));
+  // The long name of the folder: GitHub's temp folder comes as RUNNER~1, and a path with ~ is not a file link in the chat.
+  const dir = realpathSync.native(mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-fw-own-')));
   const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
   app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
