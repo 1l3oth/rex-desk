@@ -3,7 +3,7 @@
 // The classic Needs you island (public/chat-island.js), copied as it was: the React app draws it outside its own tree and calls syncIsland on every state change.
 import { Composer } from '../components/chat/composer';
 import { answerWithFeedback } from '../lib/answer';
-import { t } from '../lib/i18n';
+import { statusText, t } from '../lib/i18n';
 import { nowText } from './rail';
 import { readAloudOn, toggleReadAloud, speakingNow, stopSpeaking } from '../lib/speak';
 import { openImage } from '../components/chat/viewer';
@@ -228,7 +228,7 @@ function workingList(ctx) {
   if (main) { const agent = (snap.specialists || []).find(agent => agent.id === 'main') || null; rows.push({ key: 'main', name: t('Rex Agent'), agent, line: nowText(agent?.status?.now) || plain(main.title) || t('Working'), open: ['main', ''] }); }
   for (const agent of snap.specialists || []) {
     if (agent.id === 'main' || !['busy', 'replying'].includes(agent.status?.state)) continue;
-    const label = agent.status.label === 'Replying in a room…' ? t('Replying in a room') : agent.status.label === 'Replying…' ? t('Replying in its chat') : agent.status.label;
+    const label = agent.status.label === 'Replying in a room…' ? t('Replying in a room') : agent.status.label === 'Replying…' ? t('Replying in its chat') : statusText(agent.status.label);
     rows.push({ key: agent.id, name: agent.name, agent, line: [nowText(agent.status.now), label].filter(Boolean).join(' · '), open: agent.status.state === 'busy' && agent.status.runId ? ['run', agent.status.runId] : ['specialist', agent.id] });
   }
   if (!rows.length) return <p className="wk-empty">{t`No agent is working right now.`}</p>;
