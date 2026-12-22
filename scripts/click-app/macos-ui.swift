@@ -1,6 +1,7 @@
 // Reads the Mac window through its accessibility list and acts with real mouse and keyboard events. Same commands as windows-ui.cs.
 import AppKit
 import ApplicationServices
+import Vision
 
 let args = CommandLine.arguments
 func value(_ item: AXUIElement, _ name: String) -> AnyObject? { var out: AnyObject?; return AXUIElementCopyAttributeValue(item, name as CFString, &out) == .success ? out : nil }
@@ -29,8 +30,10 @@ case "list", "reveal":
     for window in value(AXUIElementCreateApplication(pid_t(args[2])!), kAXWindowsAttribute) as? [AXUIElement] ?? [] { frame = box(window); walk(window, 0) }
     if args[1] == "reveal" { AXUIElementPerformAction(items[Int(args[3])!], "AXScrollToVisible" as CFString) }
     else { print(String(data: try! JSONSerialization.data(withJSONObject: out), encoding: .utf8)!) }
-case "zoom":
-    print(NSScreen.main?.backingScaleFactor ?? 1)
+case "read":
+    let words = VNRecognizeTextRequest(); words.recognitionLevel = .accurate; words.recognitionLanguages = ["en-US"]
+    try! VNImageRequestHandler(url: URL(fileURLWithPath: args[2])).perform([words])
+    for line in words.results ?? [] { print(line.topCandidates(1).first?.string ?? "") }
 case "front":
     NSRunningApplication(processIdentifier: pid_t(args[2])!)?.activate(options: [.activateAllWindows]); usleep(300_000)
 case "click":
