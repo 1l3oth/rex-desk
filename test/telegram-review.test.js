@@ -152,14 +152,14 @@ test('a bot saved in two places is read by one of them only, the same one on eve
 });
 
 function fakeBots(how) {
-  const live = new Map(), state = { max: 0, polls: [], aborted: [] };
+  const live = new Map(), state = { max: 0, polls: [], aborted: [], last: '' };
   state.fetch = async (url, options) => {
     const [, bot, method] = String(url).match(/bot([^/]+)\/(\w+)/), text = decodeURIComponent(bot), id = Number(text.split(':')[0]), kind = how[text] || 'ok';
     if (kind === 'revoked') return Response.json({ ok: false, error_code: 401, description: 'Unauthorized' });
     if (method === 'getMe') return Response.json({ ok: true, result: { id, username: `fake${id}_bot` } });
     if (method !== 'getUpdates') return Response.json({ ok: true, result: { message_id: 1 } });
     if (kind === 'offline') throw new TypeError('fetch failed');
-    state.polls.push(text); live.set(id, (live.get(id) || 0) + 1); state.max = Math.max(state.max, live.get(id));
+    state.polls.push(text); state.last = text; live.set(id, (live.get(id) || 0) + 1); state.max = Math.max(state.max, live.get(id));
     const wait = JSON.parse(options?.body || '{}').timeout === 0 ? 5 : kind === 'hang' ? 5000 : 40;
     try {
       await new Promise((resolve, reject) => {
@@ -177,7 +177,8 @@ async function readerDesk(name, how) {
   const save = (id, connectorId, values) => { store.put('connector', id, { id, connectorId, at: new Date().toISOString() }); store.put('secret', `connector:${id}`, store.encrypt(JSON.stringify(values))); };
   const agent = (id, value) => { store.put('agentbot', id, { id, botId: 777, botUsername: 'fake777_bot', ownerChatId: '', groups: [], pending: [], offset: 0 }); store.put('secret', `agentbot:${id}`, store.encrypt(JSON.stringify({ botToken: value }))); };
   const readers = async (ms = 600) => { fake.polls.length = 0; await new Promise(resolve => setTimeout(resolve, ms)); return [...new Set(fake.polls)].sort(); };
-  const settles = async expected => { const until = Date.now() + 7000; let now = await readers(300); while (JSON.stringify(now) !== JSON.stringify(expected) && Date.now() < until) now = await readers(300); return now; };
+  // A held poll asks once in 5 s, so a list cleared just after that ask looks empty: wait on the last asker instead.
+  const settles = async expected => { const until = Date.now() + 60000; while (fake.last !== expected && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 20)); const later = await readers(300); return [...new Set([fake.last, ...later])]; };
   const start = () => { for (const part of parts) part.start(); };
   const close = async () => { await Promise.all(parts.map(part => part.stop())); await made.close(); };
   return { ...made, store, fake, save, agent, readers, settles, start, close };
@@ -226,11 +227,11 @@ test('a reader that is disconnected ends its poll before the next one asks, for 
     d.start();
     assert.deepEqual(await d.readers(300), [token(777, 'A')]);
     assert.equal(await call('DELETE', '/api/connectors/links/mine'), 200);
-    assert.deepEqual(await d.settles([token(777, 'C')]), [token(777, 'C')], "Dev's own bot reads next");
+    assert.deepEqual(await d.settles(token(777, 'C')), [token(777, 'C')], "Dev's own bot reads next");
     assert.ok(d.fake.aborted.includes(token(777, 'A')), "the personal bot's poll was cancelled");
     assert.equal(d.fake.max, 1, 'never two polls of one bot at once');
     assert.equal(await call('POST', '/api/agents/dev/telegram/disconnect'), 200);
-    assert.deepEqual(await d.settles([token(777, 'B')]), [token(777, 'B')], "then QA's own bot");
+    assert.deepEqual(await d.settles(token(777, 'B')), [token(777, 'B')], "then QA's own bot");
     assert.equal(d.fake.max, 1);
     d.save('mine2', 'telegram', { botToken: token(777, 'E') });
     await assert.rejects(d.app.desk.telegram.link(), /also saved as QA's own bot/);
