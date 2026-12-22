@@ -276,8 +276,9 @@ export class AgentProfiles {
     const statusOf = (provider, profile) => {
       const check = this.status(provider, profile, { refresh });
       if (quick) { check.catch(() => {}); return known(provider, profile); }
-      let timer; const late = new Promise(resolve => { timer = setTimeout(() => resolve(known(provider, profile)), wait); timer.unref?.(); });
-      return Promise.race([check, late]).finally(() => clearTimeout(timer));
+      let timer; const late = new Promise(resolve => { timer = setTimeout(resolve, wait); timer.unref?.(); });
+      // Read here, not in the timer: once the desk has closed the read fails, and nothing would catch that in a timer.
+      return Promise.race([check, late]).finally(() => clearTimeout(timer)).then(status => status || known(provider, profile));
     };
     const providers = await Promise.all(AI_PROVIDERS.map(async provider => {
       const selected = this.selected(provider), profiles = this.profiles(provider, { configured: selected });
