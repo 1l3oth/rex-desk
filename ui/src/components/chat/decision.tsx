@@ -8,6 +8,7 @@ import { markdown } from '../../lib/rich';
 import { useUi } from '../../lib/ui-store';
 import { useTaskUi } from '../../lib/task-store';
 import { MemoryCheck } from './memory-check';
+import { SkillDraft } from './skill-draft';
 
 type Question = { key: string; field: Field; required: boolean };
 // What the person picked or typed so far, kept per question until it is sent, so a reload (or another window) shows it again.
@@ -44,6 +45,7 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
   const done = () => { dropDraft(item.id); onDone(); };
 
   if (item.memoryCheck?.items?.length) return <MemoryCheck item={item} onDone={onDone} />;
+  if (request.skill) return <SkillDraft item={item} onDone={onDone} />;
   if (item.kind === 'file' || item.kind === 'terminal') return <ClassicCard item={item} />;
   if (item.kind === 'review') {
     return <div className="qcard"><div className="qtitle">{item.title || ''}</div><div className="row"><a className="btn small primary" href={`#/inbox?id=${encodeURIComponent(item.id)}`} onClick={() => useTaskUi.getState().set({ picked: item.id, nyOpen: true })}>{t('Open in Needs you')}</a></div></div>;

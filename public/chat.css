@@ -231,6 +231,17 @@ body.live-replying #feed-inner .bubble.typing{display:none}
 .qcard .qinput,.qcard select{padding:7px 11px;border-radius:10px;font-size:13.5px}
 .send-btn.wide{height:32px;padding:0 16px;font-size:13px}.qcard .row{gap:6px}.qhint{font-size:11px}
 
+/* A skill an agent drafted: what changes, where it goes, then the file word for word. */
+.sk-name{margin:0;font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.sk-from{margin:0;font-size:12.5px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.sk-facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0;font-size:13px;line-height:1.5}
+.sk-facts dt{color:var(--muted)}.sk-facts dd{margin:0;overflow-wrap:anywhere}.sk-facts code{font-size:12px}
+.sk-ask .sk-text{margin:0;max-height:min(320px,40dvh);overflow:hidden;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:12px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.sk-ask .sk-text.open{max-height:none}.sk-ask .sk-text.cut{border-bottom-color:transparent;border-radius:10px 10px 0 0;-webkit-mask-image:linear-gradient(#000 calc(100% - 56px),transparent);mask-image:linear-gradient(#000 calc(100% - 56px),transparent)}
+.sk-more{display:inline-flex;align-items:center;min-height:32px;padding:0 4px;border:0;border-radius:6px;background:none;color:var(--accent);font-size:13px;font-weight:500;cursor:pointer}
+.sk-more:hover{text-decoration:underline;text-underline-offset:2px}.sk-more:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.sk-ask .row{flex-wrap:wrap}
+@media (max-width:760px){.sk-facts{grid-template-columns:minmax(0,1fr);gap:2px}.sk-facts dd+dt{margin-top:6px}.sk-ask .row button{min-height:40px}.sk-ask .sk-text:not(.open){max-height:min(320px,28dvh)}.sk-more{min-height:40px}}
 .sugg{display:flex;flex-direction:column;gap:6px}
 .sugg-chip{display:flex;align-items:flex-start;gap:10px;text-align:left;width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 12px;font-size:13.5px}
 .sugg-chip .num{flex:none;width:20px;height:20px;border-radius:6px;background:var(--raised);color:var(--muted);display:grid;place-items:center;font-size:12px;font-weight:600;margin-top:1px}
@@ -1541,34 +1552,42 @@ button.wt-task-open:hover .wt-task-name{color:var(--accent)}
 
 .pc-who small.pc-path{font-family:var(--mono,monospace);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Update ready: a floating notice bottom-right (it floats, so it takes the overlay shadow, like the toast). */
-#update-card{position:fixed;right:20px;bottom:20px;z-index:29;width:min(360px,calc(100vw - 32px));max-height:calc(100dvh - 40px);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);box-shadow:0 16px 48px rgb(31 35 40 / .18);animation:uc-rise .25s cubic-bezier(.16,1,.3,1)}
-html[data-theme=dark] #update-card{box-shadow:0 20px 60px rgb(0 0 0 / .55)}
+:is(#update-card,#copies-card){position:fixed;right:20px;bottom:20px;z-index:29;width:min(360px,calc(100vw - 32px));max-height:calc(100dvh - 40px);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);box-shadow:0 16px 48px rgb(31 35 40 / .18);animation:uc-rise .25s cubic-bezier(.16,1,.3,1)}
+html[data-theme=dark] :is(#update-card,#copies-card){box-shadow:0 20px 60px rgb(0 0 0 / .55)}
 @keyframes uc-rise{from{opacity:0;transform:translateY(6px)}}
-#update-card .uc-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:start;padding:14px 12px 10px 14px}
-#update-card .uc-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
-#update-card h2{margin:1px 0 2px;font-size:14px;font-weight:600;line-height:1.35;text-wrap:balance}
-#update-card .uc-meta{margin:0;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
-#update-card .uc-close{display:grid;place-items:center;width:26px;height:26px;margin:-2px -2px 0 0;border:0;border-radius:6px;background:none;color:var(--muted);cursor:pointer}
-#update-card .uc-close:hover{background:var(--raised);color:var(--ink)}
-#update-card .uc-notes{margin:0;padding:10px 16px 4px 14px;list-style:none;border-top:1px solid var(--line);overflow:auto;min-height:0}
-#update-card .uc-notes li{position:relative;padding:3px 0 3px 16px;font-size:13px;line-height:1.5;max-width:60ch}
-#update-card .uc-notes li::before{content:"";position:absolute;left:3px;top:.72em;width:5px;height:5px;border-radius:50%;background:var(--muted);opacity:.7}
-#update-card .uc-more{align-self:flex-start;margin:2px 0 4px 30px;padding:2px 0;border:0;background:none;color:var(--accent);font-size:12.5px;cursor:pointer}
-#update-card .uc-more:hover{text-decoration:underline;text-underline-offset:2px}
-#update-card .uc-lead{margin:0;padding:10px 16px 2px 14px;border-top:1px solid var(--line);font-size:13px;line-height:1.5;max-width:60ch}
-#update-card .uc-steps{margin:0;padding:4px 16px 4px 34px;font-size:13px;line-height:1.5}
-#update-card .uc-steps li{padding:3px 0;max-width:58ch}
-#update-card .uc-mark-warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
-#update-card .uc-error{margin:6px 14px 0;padding:8px 10px;border-radius:8px;font-size:12.5px;color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}
-#update-card .uc-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px 12px 14px;margin-top:6px;border-top:1px solid var(--line)}
-#update-card .uc-hint{flex:1 1 140px;margin:0;font-size:12px;line-height:1.4;color:var(--muted)}
-#update-card .uc-actions{display:flex;gap:6px;flex:none;margin-left:auto}
-#update-card .uc-wait{display:inline-block;width:7px;height:7px;margin:0 7px 1px 1px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 40%,transparent);animation:uc-wait 1.8s ease-out infinite;vertical-align:middle}
+:is(#update-card,#copies-card) .uc-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:start;padding:14px 12px 10px 14px}
+:is(#update-card,#copies-card) .uc-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+:is(#update-card,#copies-card) h2{margin:1px 0 2px;font-size:14px;font-weight:600;line-height:1.35;text-wrap:balance}
+:is(#update-card,#copies-card) .uc-meta{margin:0;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+:is(#update-card,#copies-card) .uc-close{display:grid;place-items:center;width:26px;height:26px;margin:-2px -2px 0 0;border:0;border-radius:6px;background:none;color:var(--muted);cursor:pointer}
+:is(#update-card,#copies-card) .uc-close:hover{background:var(--raised);color:var(--ink)}
+:is(#update-card,#copies-card) .uc-notes{margin:0;padding:10px 16px 4px 14px;list-style:none;border-top:1px solid var(--line);overflow:auto;min-height:0}
+:is(#update-card,#copies-card) .uc-notes li{position:relative;padding:3px 0 3px 16px;font-size:13px;line-height:1.5;max-width:60ch}
+:is(#update-card,#copies-card) .uc-notes li::before{content:"";position:absolute;left:3px;top:.72em;width:5px;height:5px;border-radius:50%;background:var(--muted);opacity:.7}
+:is(#update-card,#copies-card) .uc-more{align-self:flex-start;margin:2px 0 4px 30px;padding:2px 0;border:0;background:none;color:var(--accent);font-size:12.5px;cursor:pointer}
+:is(#update-card,#copies-card) .uc-more:hover{text-decoration:underline;text-underline-offset:2px}
+:is(#update-card,#copies-card) .uc-lead{margin:0;padding:10px 16px 2px 14px;border-top:1px solid var(--line);font-size:13px;line-height:1.5;max-width:60ch}
+:is(#update-card,#copies-card) .uc-steps{margin:0;padding:4px 16px 4px 34px;font-size:13px;line-height:1.5}
+:is(#update-card,#copies-card) .uc-steps li{padding:3px 0;max-width:58ch}
+:is(#update-card,#copies-card) .uc-mark-warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+:is(#update-card,#copies-card) .uc-error{margin:6px 14px 0;padding:8px 10px;border-radius:8px;font-size:12.5px;color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,transparent)}
+:is(#update-card,#copies-card) .uc-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px 12px 14px;margin-top:6px;border-top:1px solid var(--line)}
+:is(#update-card,#copies-card) .uc-hint{flex:1 1 140px;margin:0;font-size:12px;line-height:1.4;color:var(--muted)}
+:is(#update-card,#copies-card) .uc-actions{display:flex;gap:6px;flex:none;margin-left:auto}
+:is(#update-card,#copies-card) .uc-wait{display:inline-block;width:7px;height:7px;margin:0 7px 1px 1px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 40%,transparent);animation:uc-wait 1.8s ease-out infinite;vertical-align:middle}
 @keyframes uc-wait{70%{box-shadow:0 0 0 5px transparent}100%{box-shadow:0 0 0 0 transparent}}
-#update-card .btn:disabled{opacity:.6;cursor:progress}
-#update-card :is(button):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-@media (max-width:760px){#update-card{right:12px;left:12px;bottom:calc(84px + env(safe-area-inset-bottom));width:auto}#update-card .uc-foot{flex-wrap:wrap}#update-card .uc-actions{width:100%;justify-content:flex-end}}
-@media (prefers-reduced-motion:reduce){#update-card,#update-card .uc-wait{animation:none}}
+:is(#update-card,#copies-card) .btn:disabled{opacity:.6;cursor:progress}
+:is(#update-card,#copies-card) :is(button):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+@media (max-width:760px){:is(#update-card,#copies-card){right:12px;left:12px;bottom:calc(84px + env(safe-area-inset-bottom));width:auto}:is(#update-card,#copies-card) .uc-foot{flex-wrap:wrap}:is(#update-card,#copies-card) .uc-actions{width:100%;justify-content:flex-end}}
+@media (prefers-reduced-motion:reduce){:is(#update-card,#copies-card),:is(#update-card,#copies-card) .uc-wait{animation:none}}
+#copies-card .uc-path{margin:2px 16px 4px 14px;font:11.5px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--muted);overflow-wrap:anywhere}
+/* It stays until the person answers, so it sits above the message box and its send button. */
+#copies-card .uc-lead+.uc-notes{border-top:0;padding-top:4px}
+#copies-card .uc-bar{margin:2px 14px 8px}
+@media (max-width:760px){#copies-card .uc-actions .btn{min-height:44px}#copies-card .uc-close{width:44px;height:44px;margin:-9px -8px -8px 0}}
+@media (min-width:761px){#copies-card{bottom:108px;max-height:calc(100dvh - 128px)}}
+/* The copied notes card waits while an update card holds the corner. */
+body:has(#update-card) #copies-card{display:none}
 /* Sign in: the Rex Desk account front door */
 .si-title{margin:2px 0 4px;font-size:20px;letter-spacing:-.01em;line-height:1.25}
 .si-card>.si-note{margin-bottom:14px;line-height:1.5}
@@ -1659,11 +1678,11 @@ body:has(>.reconnecting) .offline:not(.reconnecting){display:none}
 #update-card .uc-pct{min-width:4ch;font-size:12px;font-weight:600;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}
 #update-card .uc-notes{overflow-x:hidden}
 @media (max-width:760px){#update-card .uc-dl .uc-actions{width:auto}}
-#update-card .uc-bar{height:6px;border-radius:6px;background:color-mix(in srgb,var(--ink) 10%,transparent);overflow:hidden}
-#update-card .uc-bar i{display:block;height:100%;border-radius:6px;background:var(--accent);transition:width .4s cubic-bezier(.16,1,.3,1)}
-#update-card .uc-bar-unknown i{animation:uc-slide 1.4s ease-in-out infinite}
+:is(#update-card,#copies-card) .uc-bar{height:6px;border-radius:6px;background:color-mix(in srgb,var(--ink) 10%,transparent);overflow:hidden}
+:is(#update-card,#copies-card) .uc-bar i{display:block;height:100%;border-radius:6px;background:var(--accent);transition:width .4s cubic-bezier(.16,1,.3,1)}
+:is(#update-card,#copies-card) .uc-bar-unknown i{animation:uc-slide 1.4s ease-in-out infinite}
 @keyframes uc-slide{from{transform:translateX(-100%)}to{transform:translateX(330%)}}
-@media (prefers-reduced-motion:reduce){#update-card .uc-bar i{transition:none;animation:none}}
+@media (prefers-reduced-motion:reduce){:is(#update-card,#copies-card) .uc-bar i{transition:none;animation:none}}
 /* A group chat with no picture of its own: two members' avatars overlapped, like a messenger group. */
 .av.av-pair{position:relative;overflow:visible;background:none}
 .av.av-pair img{position:absolute;width:68%;height:68%;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px var(--panel)}

@@ -1402,6 +1402,7 @@ Rex Desk keeps notes about the projects on this computer (what each is for, how 
     const waiter = this.waiters.get(interactionId);
     if (!waiter && !interaction.parked) throw new Error('Agent disconnected. Resume the run to ask again.');
     validateAnswer(interaction, answer);
+    if (interaction.improve) this.improve.checkAnswer(interaction, answer, by);
     this.store.put('interaction', interactionId, { ...interaction, state: 'answered', answer, answeredAt: now(), ...(by ? { answeredBy: by } : {}) });
     if (interaction.memoryCheck) { try { this.checkIn.answered(interaction, answer); } catch (error) { this.store.event(interaction.runId, 'error', { message: `Memory check-in: ${error.message}` }, true); } return { answered: true, delivered: false }; }
     if (interaction.improve) { try { this.improve.answered(interaction, answer); } catch (error) { this.store.event(interaction.runId, 'error', { message: `Getting better: ${error.message}` }, true); } return { answered: true, delivered: false }; }

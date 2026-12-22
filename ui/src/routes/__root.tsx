@@ -23,6 +23,7 @@ import { Palette } from '../components/palette';
 import { KeysHelp } from '../components/keys-help';
 import { Study, StudyWindow, studyWindowHere } from '../components/study';
 import { SyncNote, UpdateCard } from '../components/update';
+import { CopiesCard } from '../components/copies-card';
 import { NoticesHost, toggleNotices } from '../components/notices';
 import { TopPin } from '../components/chat/head';
 import { SolidSlider } from '../components/solid-slider';
@@ -107,6 +108,7 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
       <KeysHelp />
       <Study />
       <UpdateCard />
+      <CopiesCard />
       {winBarKind() ? null : <SyncNote />}
       <NoticesHost />
       <div id="toast" role="status" aria-live="polite" className={toast ? `on${toast.bad ? ' bad' : ''}${toast.action ? ' has-action' : ''}` : ''}><span>{toast?.text || ''}</span>{toast?.action ? <button type="button" className="toast-act" onClick={() => { const run = toast.action!.run; useUi.setState({ toast: null }); run(); }}>{toast.action.label}</button> : null}</div>
