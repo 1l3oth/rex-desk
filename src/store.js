@@ -221,13 +221,13 @@ export class Store extends EventEmitter {
     const add = this.db.prepare('INSERT INTO changes(kind,id,deleted) VALUES(?,?,?)'); for (const key of sent) add.run(kind, key, deleted ? 1 : 0);
   }
   // A clash on a memory note: both copies stay as versions and the merged text is saved. It becomes an "is this right?" question
-  // only when the two disagree about the person. One id per note, so two computers joining the same copies ask once.
+  // only when the two disagree about the person. `ask` names the disagreement, so two computers joining the same copies share one question and a second disagreement gets its own.
   keepClash(local, remote, merged, ask) {
     for (const copy of [local, remote]) this.put('memversion', `${copy.id}|${copy.version}`, { id: `${copy.id}|${copy.version}`, noteId: copy.id, body: copy.body, summary: copy.summary, by: copy.by, at: copy.updatedAt, replacedAt: now(), replacedBy: 'merge' });
     this.put('memnote', merged.id, merged);
     if (!ask) return;
-    const check = `merge|${merged.id}`;
-    this.put('memcheck', check, { id: check, noteId: merged.id, kind: 'merge', question: `Two computers changed "${merged.name}" at the same time. Which one is right?`, choices: [local.body, remote.body], state: 'open', at: now() });
+    const check = `merge|${merged.id}|${ask}`;
+    this.put('memcheck', check, { id: check, noteId: merged.id, kind: 'merge', question: `Two computers changed "${merged.name}" at the same time. Which one is right?`, choices: [local.body, remote.body], sure: true, state: 'open', at: now() });
   }
   applyRemote(kind, key, value, deleted = false, version = '') {
     if (!shared(kind, key)) return { changed: false };
