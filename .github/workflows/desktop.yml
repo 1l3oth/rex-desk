@@ -549,3 +549,30 @@ jobs:
       - name: Try the Linux packages
         timeout-minutes: 12
         run: bash scripts/try-installers.sh built
+
+  # The logs of this repository are public. Whatever happened before, the last job reads them all and fails the run when one
+  # shows who signs, a key or a token. It prints counts only.
+  check-logs:
+    name: check logs
+    needs: [check, notes, build-windows, build-linux, build-macos, try-windows, try-linux, click-windows, click-linux, click-macos, publish, release]
+    if: always()
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        if: needs.build-windows.result == 'success'
+        with:
+          name: rex-desk-windows
+          path: built
+      - name: Look for the signer, keys and tokens in this run's logs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CERTUM_CERT_SHA1: ${{ secrets.CERTUM_CERT_SHA1 }}
+        run: node desktop/check-log.mjs built
