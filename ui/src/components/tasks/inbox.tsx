@@ -106,8 +106,13 @@ export function InboxPage({ linked = '' }: { linked?: string }) {
     return () => watch.disconnect();
   }, [showing]);
 
+  const rest = () => { free.current = Date.now() + PAUSE; }, short = () => (stage.current?.clientHeight || 0) <= 460;
+  // Undo leaving from under a warning moves the answers too.
+  const told = useHeld(state => state.who), warned = Boolean(warning.id);
+  useEffect(() => { if (warned && short()) rest(); }, [told]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!snap) return null;
-  const busy = () => flying.current || Date.now() < free.current, rest = () => { free.current = Date.now() + PAUSE; };
+  const busy = () => flying.current || Date.now() < free.current;
   const calm = () => { clearTimeout(quiet.current); setWarning(CALM); }, pause = () => { rest(); calm(); };
   const bring = (id: string) => { if (busy()) return; setSettledId(''); pause(); set({ line: toFront(names, id) }); };
   const later = () => { if (!line.length) return; pause(); set({ line: toBack(names, line[0].id) }); };
@@ -128,7 +133,8 @@ export function InboxPage({ linked = '' }: { linked?: string }) {
     flying.current = false; pause();
   };
   // The way out can come up where the finger is: the second half of a double tap never presses it.
-  const warn = (text: string, way?: Way) => { clearTimeout(quiet.current); setWarning({ id: front?.id || '', text, way }); if (way) rest(); else quiet.current = window.setTimeout(calm, 6000); };
+  // In a short window (460 px, as in your-desk.css) a warning moves the answers when it comes and when it goes: a tap at that moment counts for nothing.
+  const warn = (text: string, way?: Way) => { clearTimeout(quiet.current); setWarning({ id: front?.id || '', text, way }); if (way || short()) rest(); if (!way) quiet.current = window.setTimeout(() => { calm(); if (short()) rest(); }, 6000); };
   const desk: Desk = { answer, later, count: settled ? 0 : line.length, busy, pause, warn };
   const standing = settled ? [settled] : line;
   return (

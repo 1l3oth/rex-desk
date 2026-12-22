@@ -97,11 +97,12 @@ function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
     const feedback = form.feedback(); give(decision, { ...form.typed(), ...(feedback ? { feedback } : {}) }, from, form.files(), form.filesOf(key));
   };
   const number = isNumber(field), asksWords = field.type !== 'boolean' && !optionsOf(field).length;
+  const badNumber = (words: string) => { if (!number || !words || Number.isFinite(Number(words))) return false; say(t('Type a number here.')); return true; };
   // Words beside a pick add to it; alone they are the answer. false: they do not fit here, and the person was told.
   const fill = (text: string, added: string[]) => {
     if (approval && !asksWords && (text || added.length)) { box.stop(() => leave(null)); return false; }
     const words = number || approval ? spokenText(text).text.trim() : text.trim();
-    if (words && number && !Number.isFinite(Number(words))) { say(t('Type a number here.')); return false; }
+    if (badNumber(words)) return false;
     if (words) { if (form.picksNow(key).length) form.setNote(key, words); else form.set(key, words); }
     form.setFiles(key, added); return true;
   };
@@ -121,7 +122,7 @@ function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
   const write = (text: string, added: string[]) => {
     if (desk.busy()) return false;
     if (approval && !asksWords) { form.setFiles(key, added); return reply(text, added, form.typed(), form.files()); }
-    if (approval && last) { say(t('Press Yes, go ahead to send this with your yes.')); return false; }
+    if (approval && last) { if (!badNumber(spokenText(text).text.trim())) say(t('Press Yes, go ahead to send this with your yes.')); return false; }
     if (!fill(text, added)) return false;
     go('accept', null); return true;
   };
