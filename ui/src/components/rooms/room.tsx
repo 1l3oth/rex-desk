@@ -7,6 +7,8 @@ import { hhmm, tokenText, type ChatEvent } from '../../lib/chat';
 import { t } from '../../lib/i18n';
 import { useFollowEnd } from '../../lib/follow-end';
 import { messagesQuery, useSnapshot } from '../../lib/query';
+import { joinRoom, joinRoomOlder } from '../../lib/chat-log';
+import { useHold, useNear } from '../../lib/older';
 import type { Snapshot } from '../../lib/types';
 import { useUi } from '../../lib/ui-store';
 import { Av, initials } from '../../classic/av';
@@ -33,6 +35,8 @@ import { RoomAgents, RoomSide } from './side';
 
 // A group chat (public/chat-rooms.js roomStage) in the same markup and classes, so the classic styles draw it as before.
 /* eslint-disable @typescript-eslint/no-explicit-any */
+// How many messages of each room come with the desk (src/rooms.js snapshot), and with each older part.
+const ROOM_PAGE = 150;
 type Reply = { id: string; name: string; text: string } | null;
 const REPLY_ICON = <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 4L2 8l4 4M2 8h8a4 4 0 0 1 4 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 const MIC = <svg className="vmic" viewBox="0 0 16 16" width="12" height="12" role="img"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.4" /><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>;
@@ -63,7 +67,10 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
   const events = useMemo(() => new Map(runIds.map((id, index) => [id, (logs[index]?.data || []) as ChatEvent[]])), [runIds, logs]);
   Object.assign(ctx.ui, { snap, events }); ctx.render = () => setTick(value => value + 1);
 
-  const messages: AnyMessage[] = useMemo(() => [...new Map(((snap.messages || []) as AnyMessage[]).filter(message => message.roomId === room.id).map(message => [message.id, message])).values()].sort((left, right) => left.seq - right.seq), [snap.messages, room.id]);
+  const newest: AnyMessage[] = useMemo(() => [...new Map(((snap.messages || []) as AnyMessage[]).filter(message => message.roomId === room.id).map(message => [message.id, message])).values()].sort((left, right) => left.seq - right.seq), [snap.messages, room.id]);
+  // The desk sends the newest messages of a room; the ones before them are read from this computer while scrolling up.
+  const kept = useRef<AnyMessage[]>([]), [read, setRead] = useState({ count: 0, first: 0 });
+  const messages: AnyMessage[] = useMemo(() => kept.current = joinRoom(kept.current, newest), [newest, read]);
   const byId = useMemo(() => new Map(messages.map(message => [message.id, message])), [messages]);
   const handles: string[] = room.members.map((member: any) => member.handle).filter(Boolean);
   const tasks = useMemo(() => Object.fromEntries(((snap.tasks || []) as any[]).map(task => [taskNumber(task), task.titleEn || task.title])), [snap.tasks]);
@@ -107,6 +114,14 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
   // The feed follows the newest message while you are at the end.
   const scroller = useRef<HTMLDivElement>(null);
   const { onScroll } = useFollowEnd(scroller, messages.length > 0, undefined, true);
+  const olderMark = useRef<HTMLDivElement>(null), hold = useHold(scroller, messages), older = newest.length >= ROOM_PAGE && messages[0].seq !== read.first && !snap.kept;
+  const near = useNear(olderMark, older, messages[0], async () => {
+    const before = messages[0].seq, rows = await api<AnyMessage[]>(`/rooms/${room.id}/messages?before=${before}&limit=${ROOM_PAGE}`, { timeout: 15_000 });
+    if (!Array.isArray(rows)) throw new Error('no list');
+    hold(); kept.current = joinRoomOlder(kept.current, rows, before);
+    // first: the room's very first line, once it is here.
+    setRead(({ count }) => ({ count: count + 1, first: rows.length < ROOM_PAGE ? rows[0]?.seq ?? before : 0 }));
+  });
 
   let previous: AnyMessage = null;
   const quote = (message: AnyMessage) => {
@@ -193,6 +208,7 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
         side={sideOn ? <RoomSide key={snap.kept ? 'kept' : 'desk'} snap={snap} room={room} events={events} close={() => togglePane('side')} onOpen={(kind, id) => { if (kind === 'task') location.hash = `#/task?id=${encodeURIComponent(id)}`; else if (kind === 'worktrees') location.hash = '#/worktrees'; else openMember({ id, runId: kind === 'run' ? id : '' }); }} onRemove={id => void removeMember(id)} onAdd={id => void addMember(id)} /> : null}
         composer={<Composer chatKey={chat} placeholder={t('Message, @ to ask one agent, hold Space to talk')} commands={[]} onSend={send} mentions={mentions} tasks={taskTags} top={top} foot={foot} onKey={onKey} />}>
         <div className="feed-flow" onClick={event => { const file = (event.target as Element).closest<HTMLElement>('[data-file-open]'); if (file) { event.preventDefault(); void openFile(file.dataset.fileOpen!); } }}>
+          {older ? <div ref={olderMark} className="load-earlier"><span className="muted small">{near.busy ? t('Loading…') : ' '}</span></div> : null}
           {messages.length ? messages.map(render)
             : <div className="empty"><h2>{room.name}</h2><p>{t('Mention an agent with @ to talk to it, and a task with #. Agents answer only when they are mentioned, and each one reads this room before it answers.')}</p></div>}
           {asks.map(item => <div key={item.id} className="msg rmsg"><div className="ravcol"><Av name={owner.get(String(item.runId))!} size="sm" /></div><DecisionCard item={item} runTitle={owner.get(String(item.runId))!} onDone={() => void refresh()} /></div>)}

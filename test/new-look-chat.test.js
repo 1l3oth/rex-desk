@@ -29,20 +29,22 @@ async function open(t, { messages, say, phone, snap = state, hash = '#/chat', ro
   return page;
 }
 
-test('a long chat opens at the newest message, with Load earlier messages above', { skip: !built && 'npm run build:ui first' }, async t => {
-  const page = await open(t, { messages: route => route.fulfill({ json: long }) });
+test('a long chat opens at the newest message, with Load earlier messages above while older ones come in', { skip: !built && 'npm run build:ui first' }, async t => {
+  // A computer on an older version answers with plain rows: the longer page, asked for by itself, stays on its way here.
+  const page = await open(t, { messages: route => { const limit = Number(new URL(route.request().url()).searchParams.get('limit')); return limit > 60 ? undefined : route.fulfill({ json: long.slice(-limit) }); } });
   await page.getByText('Reply number 1999').waitFor({ timeout: 20000 });
-  await page.getByRole('button', { name: 'Load earlier messages' }).waitFor({ timeout: 10000 });
+  await page.locator('.load-earlier button').waitFor({ timeout: 10000 });
 });
 
-test('an old answered question waits above the gap until Load earlier brings its part of the chat in', { skip: !built && 'npm run build:ui first' }, async t => {
+test('an old answered question waits above the gap until scrolling up brings its part of the chat in', { skip: !built && 'npm run build:ui first' }, async t => {
   const asked = (id, minutes) => ({ id, runId: 'r-main', state: 'answered', kind: 'question', title: `Asked ${id}`, createdAt: at(minutes), answeredAt: at(minutes), request: { requestedSchema: { properties: { feedback: { type: 'string', title: 'What to change' } } } }, answer: { action: 'accept', content: { feedback: `Said ${id}` } } });
   const snap = { ...state, interactions: [asked('old', 100), asked('new', 10)] };
-  const page = await open(t, { snap, messages: route => { const limit = Number(new URL(route.request().url()).searchParams.get('limit')) || 60; return route.fulfill({ json: long.slice(-limit) }); } });
+  let late; const held = new Promise(done => { late = done; });
+  const page = await open(t, { snap, messages: async route => { const limit = Number(new URL(route.request().url()).searchParams.get('limit')) || 60; if (limit > 60) await held; return route.fulfill({ json: long.slice(-limit) }); } });
   await page.getByText('Reply number 1999').waitFor({ timeout: 20000 });
   await page.getByText('Asked new').first().waitFor({ timeout: 10000 });
   assert.equal(await page.getByText('Asked old').count(), 0, 'the question from before the loaded page is not shown on top of the newest messages');
-  await page.getByRole('button', { name: 'Load earlier messages' }).click();
+  await page.locator('#feed').evaluate(feed => { feed.scrollTop = 0; }); late();
   await page.getByText('Asked old').first().waitFor({ timeout: 10000 });
 });
 

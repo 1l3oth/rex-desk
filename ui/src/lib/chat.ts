@@ -28,13 +28,21 @@ export type ChatEvent = {
   title?: string;
   cost?: number;
   paidByApi?: boolean;
+  from?: number;
+  to?: number;
+  count?: number;
+  missing?: number;
+  read?: number;
+  more?: boolean;
+  before?: number;
 };
 
 export type Tokens = { input?: number; output?: number; cacheRead?: number; cacheWrite?: number };
 
 export type FileChange = { file: string; added: number; removed: number; created?: boolean; hidden?: boolean; diff: string[]; more?: number };
-export type Step = { role: 'tool'; id?: string; tool?: string; input?: Record<string, unknown>; change?: FileChange; failed?: boolean; text?: string; output?: ChatEvent; at: string };
-export type Sub = { role: 'subagent'; id: string; input: Record<string, unknown>; steps: Partial<Step>[]; text: string; done: boolean; failed: boolean; result?: string; at: string; endedAt?: string };
+// behind: steps of this row that are not read yet, only their number.
+export type Step = { role: 'tool'; behind?: { from: number; to: number; missing: number; read?: number }; id?: string; tool?: string; input?: Record<string, unknown>; change?: FileChange; failed?: boolean; text?: string; output?: ChatEvent; at: string };
+export type Sub = { role: 'subagent'; id: string; input: Record<string, unknown>; steps: Partial<Step>[]; more?: number; text: string; done: boolean; failed: boolean; result?: string; at: string; endedAt?: string };
 export type Item =
   | { role: 'human'; text: string; voice: boolean; at: string; sequence?: number }
   | { role: 'agent'; text: string; at: string; uid: string; tokens?: Tokens }
@@ -48,7 +56,7 @@ export type Item =
 
 export const WORKING = ['starting', 'running', 'queued', 'waiting', 'verifying'];
 export const FINISHED = ['ready_for_review', 'published', 'failed', 'stopped', 'interrupted', 'finished', 'qa_passed', 'qa_failed', 'qa_blocked'];
-export const FIRST_PAGE = 60;
+export const FIRST_PAGE = 40;
 
 export const mainRun = (snap?: Snapshot) => snap?.runs?.find(run => run.role === 'coordinator' && run.main && !run.roomAgent && run.computer === snap.computer);
 export const personalAgent = (snap: Snapshot | undefined, run?: Run) => run ? snap?.specialists?.find(agent => agent.runId === run.id) : undefined;
@@ -121,6 +129,9 @@ export function transcript(all: ChatEvent[], showEarlier = false): { items: Item
   let lastSwitch: { tokens?: Tokens | number | null } | null = null;
   for (const event of events) {
     const when = at(event);
+    if (event.kind === 'page') continue;
+    if (event.kind === 'steps' && event.parent) { const sub = subs.get(event.parent); if (sub) sub.more = (sub.more || 0) + event.missing!; continue; }
+    if (event.kind === 'steps') { items.push({ role: 'tool', at: when, behind: { from: event.from!, to: event.to!, missing: event.missing!, read: event.read } }); continue; }
     if (event.kind === 'chat-cleared') { const item = { role: 'cleared' as const, text: event.text || '', why: event.why, minutes: event.minutes, keep: event.keep, at: when, earlier: hasEarlier, tokens: event.usage || event.tokens || null }; items.push(item); lastSwitch = item; continue; }
     if (event.kind === 'agent-tool' && event.tool === 'Agent') {
       const sub: Sub = { role: 'subagent', id: event.id || '', input: event.input || {}, steps: [], text: '', done: false, failed: false, at: when };
