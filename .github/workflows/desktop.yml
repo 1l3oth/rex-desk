@@ -382,7 +382,7 @@ jobs:
     name: click linux
     needs: build-linux
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 28
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -393,8 +393,8 @@ jobs:
           name: rex-desk-linux
           path: built
       - name: Install Rex Desk
-        timeout-minutes: 6
-        run: cp "$(find built -name '*.deb')" rex-desk.deb && sudo apt-get update -qq && sudo apt-get install -y -qq xvfb imagemagick tesseract-ocr webkit2gtk-driver openbox xdotool "$PWD/rex-desk.deb"
+        timeout-minutes: 14
+        run: cp "$(find built -name '*.deb')" rex-desk.deb && printf 'Acquire::Retries "4";\nAcquire::http::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/80-patient && sudo apt-get update -q && sudo apt-get install -y -q xvfb imagemagick tesseract-ocr webkit2gtk-driver openbox xdotool "$PWD/rex-desk.deb"
       # Firefox takes the sign-in page: Chrome would open with a terms window on top.
       - name: Click through Rex Desk
         timeout-minutes: 12
