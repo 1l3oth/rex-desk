@@ -29,14 +29,16 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
       if (missing >= 0) { setStep(missing); say(t('Answer this one first, or press Skip.'), true); return; }
     }
     setSending(true);
-    if (await answerNow(item, decision, typed())) done();
+    // Words and files given on the Needs you page before the person came here go along too.
+    const feedback = decision === 'decline' ? '' : form.feedback(), files = form.files();
+    if (await answerNow(item, decision, { ...typed(), ...(feedback ? { feedback } : {}), ...(files.length ? { files } : {}) })) done();
     setSending(false);
   }
   // The chat's own message box under the card (L660): words, pasted or dropped pictures and files go to the agent with the answer.
   async function reply(text: string, files: string[]) {
     if (!text.trim() && !files.length) return false;
     setSending(true);
-    const sent = await answerWithFeedback(item, text, files, typed());
+    const sent = await answerWithFeedback(item, text, [...form.files(), ...files], typed());
     setSending(false); if (sent) done();
     return sent;
   }

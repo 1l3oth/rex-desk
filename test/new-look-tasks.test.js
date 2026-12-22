@@ -577,10 +577,39 @@ test('Needs you: Send takes along the words and the file still in the box', { sk
   assert.deepEqual(await answerOf(waitSent), want, 'after a refusal the file goes along again');
 });
 
+const two = { requestedSchema: { properties: { part: { type: 'string', title: 'Which part?', options: [{ label: 'Cart' }, { label: 'Prices' }] }, when: { type: 'string', title: 'When?', options: [{ label: 'Today' }, { label: 'Monday' }] } }, required: ['part', 'when'] } };
+const tile = (page, name) => page.locator('.yd-tile', { hasText: name }).click();
+
+test('Needs you: with several questions, words typed before the pick go along with it', { skip }, async t => {
+  const { page, waitSent } = await open(t, { state: oneAsk('question', two), hash: '/inbox' });
+  await asks(page, 'Which part?'); await type(page, 'but not before noon'); await tile(page, 'Cart');
+  await asks(page, 'When?'); await settle(page); await tile(page, 'Today'); await sendNow(page);
+  assert.deepEqual(await answerOf(waitSent), { action: 'accept', content: { part: 'Cart', when: 'Today', feedback: 'Which part?: but not before noon' } });
+});
+
+test('Needs you: a file from an earlier question goes along after Later, a reload, a refusal and with Skip', { skip }, async t => {
+  let refuse = true;
+  const state = oneAsk('question', two); state.interactions.push({ ...state.interactions[0], id: 'z2', title: 'Another one', createdAt: at(1), request: { requestedSchema: { properties: { name: { type: 'string' } }, required: ['name'] } } });
+  const { page, sent, waitSent } = await open(t, { state, hash: '/inbox', routes: { ...uploads, 'POST /interactions/z1/answer': route => refuse ? route.fulfill({ status: 409, json: { error: 'Try again.' } }) : route.fulfill({ json: {} }) } });
+  const front = async text => { if (!await page.locator('.yd-say', { hasText: text }).count()) { await page.getByRole('button', { name: /^\d+ in line$/ }).click(); await settle(page); await page.locator('.yd-all button', { hasText: 'The ask' }).click(); await asks(page, text); } await settle(page); };
+  await front('Which part?'); await attach(page); await tile(page, 'Cart'); await asks(page, 'When?'); await settle(page);
+  await press(page, /^Later$/); await asks(page, 'Another one'); await settle(page); await page.reload(); await page.locator('.yd-say').waitFor(); await settle(page);
+  await front('When?'); await tile(page, 'Today');
+  const want = { action: 'accept', content: { part: 'Cart', when: 'Today', files: ['D:/up/shot.txt'] } };
+  assert.deepEqual(await answerOf(waitSent), want);
+  await page.getByText('Try again.').first().waitFor(); await front('When?'); await page.locator('.yd-on .attach .nm', { hasText: 'shot.txt' }).waitFor(); await settle(page);
+  sent.length = 0; await tile(page, 'Today');
+  assert.deepEqual(await answerOf(waitSent), want, 'the file goes along once, not twice');
+  await page.waitForTimeout(700); await front('When?'); await settle(page);
+  await press(page, /^Back$/); await asks(page, 'Which part?'); await settle(page); await attach(page); await tile(page, 'Cart'); await asks(page, 'When?'); await settle(page);
+  refuse = false; sent.length = 0; await press(page, /^Skip$/);
+  assert.deepEqual(await answerOf(waitSent), { action: 'decline', content: { files: ['D:/up/shot.txt'] } });
+});
+
 test('Needs you: a yes stops while words are in the box, and a No takes them along', { skip }, async t => {
   const { page, sent, waitSent } = await open(t, { state: oneAsk('approval', { command: 'npm run deploy', allowAlways: true }), hash: '/inbox' });
   await asks(page, 'The ask'); await type(page, 'only on staging');
-  for (const name of [/Yes, go ahead/, /Always allow/]) { await press(page, name); await page.getByText('Your words are still in the box.').first().waitFor(); await quietly(page, sent); }
+  for (const name of [/Yes, go ahead/, /Always allow/]) { await press(page, name); await page.getByText('The arrow sends them as a no.').first().waitFor(); await quietly(page, sent); }
   assert.equal(await page.locator('.yd-on .composer textarea').inputValue(), 'only on staging');
   await press(page, /No, not now/); await page.locator('.yd-undo button').click(); await asks(page, 'The ask'); await settle(page);
   assert.equal(await page.locator('.yd-on .composer textarea').inputValue(), 'only on staging', 'Undo puts them back');
