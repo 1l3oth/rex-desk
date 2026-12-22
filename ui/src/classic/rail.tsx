@@ -67,6 +67,8 @@ export function Rail() {
   const agents = useMemo(() => specialists.filter(agent => !agent.shadowOf), [specialists]);
   const stopped = (agent: any) => Boolean(agent?.runId) && guardStopped(runs.find(run => run.id === agent.runId));
   const stateOf = (agent: any) => stopped(agent) ? 'stopped' : ['busy', 'replying'].includes(agent?.status?.state) ? 'working' : agent?.status?.state === 'waiting' ? 'waiting' : '';
+  // An agent at rest whose clone works says so, so its row agrees with the count of who works now.
+  const cloneWords = (agent: any) => { if (stopped(agent) || ['busy', 'replying'].includes(agent.status?.state)) return ''; const count = specialists.filter(clone => clone.shadowOf === agent.id && ['busy', 'replying'].includes(clone.status?.state)).length; return !count ? '' : count === 1 ? t('1 clone working') : t`${count} clones working`; };
   // An agent the search and the state filter let through; a team or group with none of them hides its heading too.
   const shows = (agent: any) => { const words = search.text.toLowerCase().split(/\s+/).filter(Boolean), text = `${agent.name} ${agent.projectSlug || ''}`.toLowerCase(); return words.every(word => text.includes(word)) && (!states.on || stateOf(agent) === states.on); };
   const asks = (snap.interactions || []).filter((item: any) => item.state === 'pending' && !item.heldBy).length + (snap.mcpExpired || []).length;
@@ -137,7 +139,7 @@ export function Rail() {
   const agentRow = (agent: any) => {
     const isStopped = stopped(agent), where = agent.device || '', state = agent.status?.state;
     const doing = nowText(agent.status?.now);
-    const sub = isStopped ? [t('Stopped'), where].filter(Boolean).join(' · ') : ['busy', 'replying'].includes(state) ? [doing || statusText(agent.status.label), where].filter(Boolean).join(' · ') : state === 'waiting' ? [statusText(agent.status.label), where].filter(Boolean).join(' · ') : state === 'offline' ? t`Offline · ${where}` : [doing || t('Asleep'), where].filter(Boolean).join(' · ');
+    const sub = isStopped ? [t('Stopped'), where].filter(Boolean).join(' · ') : ['busy', 'replying'].includes(state) ? [doing || statusText(agent.status.label), where].filter(Boolean).join(' · ') : state === 'waiting' ? [statusText(agent.status.label), cloneWords(agent), where].filter(Boolean).join(' · ') : state === 'offline' ? t`Offline · ${where}` : [doing || t('Asleep'), cloneWords(agent), where].filter(Boolean).join(' · ');
     const rowItem = item('specialist', agent.id, {
       avatar: <WithDot dot={agentTone(agent, isStopped)}><Av name={agent.name} agent={agent} size="sm" /></WithDot>, name: agent.name, sub,
       live: agent.device && state === 'offline' ? null : agent.status, title: [agent.device && t`Works on ${agent.device}`, agent.projectPath && `${t('Folder')}: ${agent.projectPath}`].filter(Boolean).join(' · '),
@@ -214,7 +216,7 @@ export function Rail() {
     const agentRow = (agent: any) => {
       const run = runs.find(item => item.id === agent.runId);
       const node = phoneRow('specialist', agent.id, <WithDot dot={agentTone(agent, stopped(agent))}><Av name={agent.name} agent={agent} size="sm" /></WithDot>, agent.name,
-            [stopped(agent) ? t('Stopped') : statusText(agent.status?.label) || t('Idle'), agent.projectSlug].filter(Boolean).join(' · '), run?.updatedAt || '', agent.runId ? unread(`run:${agent.runId}`) : 0, stateOf(agent));
+            [stopped(agent) ? t('Stopped') : statusText(agent.status?.label) || t('Idle'), cloneWords(agent), agent.projectSlug].filter(Boolean).join(' · '), run?.updatedAt || '', agent.runId ? unread(`run:${agent.runId}`) : 0, stateOf(agent));
       const clones = specialists.filter(item => item.shadowOf === agent.id);
       return { at: run?.updatedAt || agent.updatedAt || agent.createdAt || '', node: clones.length ? <div key={`tree:${agent.id}`} className="cl-tree">{node}<div className="cl-branch" role="group" aria-label={t('Clones')}>{clones.map(clone => <button key={clone.id} type="button" className={`mini${['busy', 'replying', 'waiting'].includes(clone?.status?.state) ? ' on' : ''}`} onClick={() => open('specialist', clone.id)} title={t`${clone.name}, clone`} aria-label={t`${clone.name}, clone`}><Av name={clone.name} agent={clone} size="xs" /></button>)}</div></div> : node };
     };
