@@ -220,11 +220,13 @@ export class Store extends EventEmitter {
     for (let at = 0; at < sent.length; at += 500) { const part = sent.slice(at, at + 500); this.db.prepare(`DELETE FROM changes WHERE kind=? AND id IN (${part.map(() => '?').join(',')})`).run(kind, ...part); }
     const add = this.db.prepare('INSERT INTO changes(kind,id,deleted) VALUES(?,?,?)'); for (const key of sent) add.run(kind, key, deleted ? 1 : 0);
   }
-  // A clash on a memory note: both copies stay as versions, the merged text is saved, and it becomes an "is this right?" question.
-  keepClash(local, remote, merged) {
+  // A clash on a memory note: both copies stay as versions and the merged text is saved. It becomes an "is this right?" question
+  // only when the two disagree about the person. One id per note, so two computers joining the same copies ask once.
+  keepClash(local, remote, merged, ask) {
     for (const copy of [local, remote]) this.put('memversion', `${copy.id}|${copy.version}`, { id: `${copy.id}|${copy.version}`, noteId: copy.id, body: copy.body, summary: copy.summary, by: copy.by, at: copy.updatedAt, replacedAt: now(), replacedBy: 'merge' });
     this.put('memnote', merged.id, merged);
-    const check = `merge|${merged.id}|${merged.version}`;
+    if (!ask) return;
+    const check = `merge|${merged.id}`;
     this.put('memcheck', check, { id: check, noteId: merged.id, kind: 'merge', question: `Two computers changed "${merged.name}" at the same time. Which one is right?`, choices: [local.body, remote.body], state: 'open', at: now() });
   }
   applyRemote(kind, key, value, deleted = false, version = '') {
@@ -245,7 +247,7 @@ export class Store extends EventEmitter {
       if (kind === 'memnote' && local) {
         const plan = this.mergeNote?.(local, value);
         if (plan?.take === 'local') return { changed: false };
-        if (plan?.take === 'merged') { this.remote = false; this.keepClash(local, value, plan.note); return { changed: true }; }
+        if (plan?.take === 'merged') { this.remote = false; this.keepClash(local, value, plan.note, plan.ask); return { changed: true }; }
         if (plan?.take === 'remote') { this.put(kind, key, value); return { changed: true }; }
       }
       if (local && String(local._v || '') >= String(value._v || '')) {

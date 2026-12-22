@@ -44,6 +44,42 @@ test('two computers changing one note at once: lines from both are kept, both co
   assert.equal(lb.get(first.id).body, merged.body, 'the merge then wins everywhere');
 });
 
+// The same note, changed on two computers since they last talked, then sent across.
+function clash(note, base, here, there, status) {
+  const { a, b, la, lb } = twoComputers(), first = la.save({ ...note, body: base, ...(status ? { status } : {}) });
+  send(a, b, 'memnote', first.id); la.save({ ...note, body: here }); lb.save({ ...note, body: there });
+  const mine = la.get(first.id), theirs = lb.get(first.id); send(b, a, 'memnote', first.id);
+  return { a, b, la, lb, mine, theirs, id: first.id, merged: la.get(first.id), open: a.list('memcheck').filter(item => item.state === 'open') };
+}
+const PLANS = { layer: 'user', name: 'Plans' };
+
+test('a join that holds both sides asks nothing, and keeps the joined note and both old versions', () => {
+  const quiet = [
+    ['the same words', PLANS, 'Intro.', 'Ship on Friday.', '-  Ship on **Friday**'],
+    ['each side added its own', PLANS, 'Intro.', 'Intro.\nLikes green tea.', 'Intro.\nWorks at night from home.'],
+    ['one side only says more', PLANS, 'Intro.', 'Likes tea.', 'Likes tea with milk.'],
+    ['an agent\'s own note', { layer: 'agent', scope: 'a-shop', name: 'Now' }, 'Intro.', 'Ship on Friday.', 'Ship on Monday.'],
+    ['a project note', { layer: 'project', scope: 'shop', name: 'About' }, 'Intro.', 'Ship on Friday.', 'Ship on Monday.'],
+    ['a copy from the notes vault', { ...PLANS, source: 'vault' }, 'Intro.', 'Ship on Friday.', 'Ship on Monday.'],
+  ];
+  for (const [why, note, base, here, there] of quiet) {
+    const { la, id, mine, theirs, merged, open } = clash(note, base, here, there, 'confirmed');
+    assert.equal(open.length, 0, why); assert.equal(merged.by, 'merge', why); assert.equal(merged.status, 'confirmed', `${why}: nobody is asked, so it does not wait for an OK`);
+    for (const line of `${here}\n${there}`.split('\n')) assert.ok(merged.body.split('\n').includes(line), `${why}: ${line}`);
+    const versions = la.versions(id).map(item => item.body); assert.ok(versions.includes(mine.body) && versions.includes(theirs.body), why);
+  }
+});
+
+test('a real disagreement about the person is asked once per note, also when both computers join the same two copies', () => {
+  for (const [here, there] of [['Ship on Friday.', 'Ship on Monday.'], ['Wants dark mode.', 'Wants no dark mode.'], ['ខ្ញុំចូលចិត្តតែក្តៅ', 'ខ្ញុំចូលចិត្តតែត្រជាក់']]) assert.equal(clash(PLANS, 'Intro.', here, there).open.length, 1, here);
+  const { a, b, la, mine, id, open } = clash(PLANS, 'Intro.', 'Ship on Friday.', 'Ship on Monday.', 'confirmed');
+  assert.equal(la.get(id).status, 'asked'); assert.deepEqual(open[0].choices, ['Ship on Friday.', 'Ship on Monday.']);
+  b.applyRemote('memnote', id, mine); // The other computer joins them too, with the sides swapped, and both send their question.
+  assert.deepEqual(b.list('memcheck')[0].choices, ['Ship on Monday.', 'Ship on Friday.']);
+  for (const [from, to] of [[a, b], [b, a]]) { send(from, to, 'memnote', id); for (const check of from.list('memcheck')) send(from, to, 'memcheck', check.id); }
+  assert.equal(a.list('memcheck').length, 1); assert.equal(b.list('memcheck').length, 1);
+});
+
 test('memory syncs, except a private agent\'s; Rex Agent\'s memory follows to every computer', () => {
   const { a, la } = twoComputers();
   a.put('specialist', 'secret-agent', { id: 'secret-agent', name: 'Private', noCloud: true });
