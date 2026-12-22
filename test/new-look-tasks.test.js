@@ -54,7 +54,7 @@ async function open(t, { state = desk(), hash = '/tasks', routes = {} } = {}) {
   return { page, sent, waitSent };
 }
 
-const busy = { state: 'busy', label: 'Working', runId: 'r1', now: { verb: 'Editing', tool: 'cart.js' } };
+const busy = { state: 'busy', label: 'Working', runId: 'r1', now: { verb: 'Writing', tool: 'cart.js' } };
 const filterBy = async (page, row, option) => {
   await page.getByRole('button', { name: /^Filter(:|$)/ }).click();
   await page.getByRole('menuitem', { name: row, exact: true }).click();
@@ -108,7 +108,7 @@ test('List: who is working shows on top, one tile each, and its chat opens from 
   const { page } = await open(t, { state });
   const seat = name => page.locator('.tsk-seat', { hasText: name });
   await seat('Fix the cart').waitFor({ timeout: 20000 });
-  await page.getByRole('heading', { name: '2 agents are working' }).waitFor();
+  await page.getByRole('heading', { name: '1 agent is working' }).waitFor();
   assert.match(await seat('Fix the cart').innerText(), /Builder · Urgent[\s\S]*Build, 2 of 4/);
   assert.match(await seat('Cart button piece').innerText(), /Waiting for you/);
   assert.equal(await page.locator('.tsk-seat').count(), 2, 'an agent with two started tasks is shown once, on the first in its line');
@@ -122,6 +122,27 @@ test('List: with nobody working it says so and the list still stands', { skip },
   const quiet = await open(t);
   await quiet.page.getByRole('heading', { name: 'Nobody is working right now' }).waitFor({ timeout: 20000 });
   assert.equal(await quiet.page.locator('.tsk-seat').count(), 0);
+});
+
+test('List: only waiting agents are not called working, and the tiles stand equally high', { skip }, async t => {
+  const waiting = id => ({ state: 'waiting', label: 'Needs you', runId: id });
+  const state = desk({ specialists: [{ ...agents[0], status: waiting('r1') }, { ...agents[1], status: waiting('r2') }] });
+  state.tasks[4].status = 'in_progress'; state.tasks[4].dueDate = '2020-03-09'; state.tasks[4].title = 'Let every customer pick a color for the cart button before they pay';
+  const { page } = await open(t, { state });
+  await page.getByRole('heading', { name: '2 agents are waiting for you' }).waitFor({ timeout: 20000 });
+  const heights = await page.locator('.tsk-tile').evaluateAll(tiles => tiles.map(tile => Math.round(tile.getBoundingClientRect().height)));
+  assert.equal(new Set(heights).size, 1, heights.join(' '));
+  await page.evaluate(() => localStorage.setItem('rex-lang', 'km')); await page.reload();
+  await page.locator('.tsk-due', { hasText: '9 មីនា' }).waitFor();
+});
+
+test('Tree: no hint about an arrow when no task has pieces', { skip }, async t => {
+  const state = desk(); state.tasks = state.tasks.filter(item => item.id !== 't5');
+  const { page } = await open(t, { state });
+  await page.locator('.tk-list').waitFor({ timeout: 20000 });
+  await page.getByRole('tab', { name: 'Tree' }).click();
+  await page.locator('.tv-row').first().waitFor();
+  assert.equal(await page.locator('.tv-hint').count(), 0);
 });
 
 test('On a phone the filter is a sheet with the view switch on top, and nothing runs off the side', { skip }, async t => {
@@ -157,6 +178,7 @@ test('Lanes and Tree: Do now, chips, fold and jump to a card', { skip }, async t
   assert.equal(await page.locator('.tv-card.dim').count(), 0);
   await page.getByRole('tab', { name: 'Tree' }).click();
   await page.locator('.tv-row', { hasText: 'Cart button piece' }).waitFor();
+  await page.locator('.tv-hint').waitFor();
   await page.getByRole('button', { name: 'Fold' }).first().click();
   assert.equal(await page.locator('.tv-row', { hasText: 'Cart button piece' }).count(), 0);
   await page.getByRole('button', { name: 'Unfold' }).first().click();

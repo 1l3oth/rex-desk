@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
-import { t, locale } from '../../lib/i18n';
+import { dateText, t } from '../../lib/i18n';
 import { attachmentText, spokenText } from '../../lib/chat';
-import { useSnapshot } from '../../lib/query';
 import { markdown } from '../../lib/rich';
 import { stepText } from '../../lib/playbook';
 import { agentOnTask, agentsById, canWaitFor, holderOf, isLate, PRIORITIES, priorityWord, projectOf, STATUSES, statusWord, stepDots, taskName, taskNumber, workingNow } from '../../lib/tasks';
@@ -123,7 +122,7 @@ function Assign({ snap, task, done }: { snap: Snapshot; task: Task; done?: () =>
 function TrackerTask({ snap, task, book }: { snap: Snapshot; task: Task; book?: Playbook | null }) {
   useNames([task]);
   const source = (snap.config?.sources || []).find(item => item.id === task.sourceId) || { type: task.source || '', name: task.sourceName || '' };
-  const when = (value?: string) => value ? new Date(value).toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+  const when = (value?: string) => value ? dateText(new Date(value), { month: 'short', day: 'numeric', year: 'numeric' }) : '';
   const fact = (label: string, value?: string) => value ? <Prop label={label}><b>{value}</b></Prop> : null;
   const details = <div className="lt-props">{fact(t('Status'), task.statusName || task.status)}{fact(t('Source'), source.name)}{fact(t('Project'), task.projectName)}{fact(t('Reporter'), task.reporter)}{fact(t('Assignees'), (task.assignees || []).join(', '))}{fact(t('Due'), when(task.dueDate))}{fact(t('Created'), when(task.createdAt))}
     {task.url ? <a className="ctl lt-open" href={task.url} target="_blank" rel="noopener noreferrer">{t`Open in ${source.name || t('the task app')}`}</a> : null}</div>;
@@ -193,7 +192,7 @@ function LocalTask({ snap, task, book }: { snap: Snapshot; task: Task; book?: Pl
   const details = (
     <div className="lt-props">
       <Prop label={t('Status')} mark={<i className={`tsk-dot ${task.status || ''}`} />}><Picker id="lt-status" label={t('Status')} value={task.status || ''} items={STATUSES.map(value => ({ value, label: statusWord(value) }))} onChange={value => void save({ status: value })} /></Prop>
-      <Prop label={t('Priority')} tone={['urgent', 'high'].includes(task.priority || '') && task.status !== 'done' ? 'hot' : ''}><Picker id="lt-priority" label={t('Priority')} value={task.priority || 'normal'} items={PRIORITIES.map(value => ({ value, label: priorityWord(value) }))} onChange={value => void save({ priority: value })} /></Prop>
+      <Prop label={t('Priority')} tone={task.priority === 'urgent' && task.status !== 'done' ? 'hot' : ''}><Picker id="lt-priority" label={t('Priority')} value={task.priority || 'normal'} items={PRIORITIES.map(value => ({ value, label: priorityWord(value) }))} onChange={value => void save({ priority: value })} /></Prop>
       <Prop label={t('Agent')} tone={task.assignee ? '' : 'none'} mark={assignee ? <BigFace agent={assignee} snap={snap} /> : null}><Picker id="lt-assignee" label={t('Agent')} value={task.assignee || ''} searchable={agents.length > 6} items={[{ value: '', label: t('Nobody yet') }, ...agents.map(item => ({ value: item.id, label: item.name, hint: item.projectSlug }))]} onChange={setAssignee} /></Prop>
       <Prop label={t('Due')} tone={isLate(task) ? 'hot' : task.dueDate ? '' : 'none'}><DayField id="lt-due" label={t('Due')} empty={t('No day')} value={task.dueDate || ''} onChange={value => void save({ dueDate: value })} /></Prop>
       <Prop label={t('Project')}><Picker id="lt-project" label={t('Project')} value={task.projectSlug || ''} items={projectItems} onChange={value => void save({ project: value })} /></Prop>
@@ -239,12 +238,10 @@ function Blank({ children }: { children: ReactNode }) {
 }
 
 export function TaskPage({ id }: { id: string }) {
-  const { snap, open } = useDesk(), query = useSnapshot();
+  const { snap, open } = useDesk();
   const task = (snap?.tasks || []).find(item => item.id === id);
   const book = useQuery({ queryKey: ['playbook', task?.projectSlug || '', task?.playbook || 'task'], queryFn: () => api<Playbook>(`/playbook?project=${encodeURIComponent(task?.projectSlug || '')}&kind=${encodeURIComponent(task?.playbook || 'task')}`).catch(() => null), enabled: Boolean(task), staleTime: 30_000 }).data;
-  if (!snap) return query.isError
-    ? <Blank><div className="tsk-none"><h2>{t('This task did not load')}</h2><p>{t('Your computer did not answer. Nothing is lost.')}</p><button type="button" className="ctl main" disabled={query.isFetching} onClick={() => void query.refetch()}>{query.isFetching ? t('Trying…') : t('Try again')}</button></div></Blank>
-    : <Blank><div className="lt-main tsk-wait" role="status" aria-label={t('Loading the task')}><i /><b /><i /><i /></div></Blank>;
+  if (!snap) return null;
   if (!task) return <Blank><div className="tsk-none"><h2>{t('That task is gone.')}</h2><button type="button" className="ctl" onClick={() => open('tasks')}>{t('See all tasks')}</button></div></Blank>;
   return task.local ? <LocalTask key={task.id} snap={snap} task={task} book={book} /> : <TrackerTask key={task.id} snap={snap} task={task} book={book} />;
 }

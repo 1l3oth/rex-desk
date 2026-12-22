@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { locale, t } from '../lib/i18n';
+import { dateText, t } from '../lib/i18n';
 import '../styles/controls.css';
 
 const line = (d: ReactNode, size = 16, width = 2) => <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
@@ -152,13 +152,13 @@ export function DayField({ id, label, value, onChange, empty }: { id?: string; l
   };
   const first = new Date(at.getFullYear(), at.getMonth(), 1), start = plus(first, -((first.getDay() + 6) % 7)), days = Array.from({ length: 42 }, (_, index) => plus(start, index));
   return <>
-    <button ref={button} id={id} type="button" className={`ctl-field${day ? '' : ' none'}`} aria-label={label} aria-haspopup="dialog" aria-expanded={open} onClick={show}>{day ? day.toLocaleDateString(locale(), { month: 'short', day: 'numeric', ...(day.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }) : empty}</button>
+    <button ref={button} id={id} type="button" className={`ctl-field${day ? '' : ' none'}`} aria-label={label} aria-haspopup="dialog" aria-expanded={open} onClick={show}>{day ? dateText(day, { month: 'short', day: 'numeric', ...(day.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }) : empty}</button>
     {open ? createPortal(
       <div ref={pop} className="ctl-month" role="dialog" aria-label={label} onKeyDown={keys}>
-        <div className="ctl-month-head"><b aria-live="polite">{at.toLocaleDateString(locale(), { month: 'long', year: 'numeric' })}</b>
+        <div className="ctl-month-head"><b aria-live="polite">{dateText(at, { month: 'long', year: 'numeric' })}</b>
           <button type="button" className="ctl icon" aria-label={t('Month before')} onClick={() => setAt(month(-1))}>{ICONS.back}</button><button type="button" className="ctl icon" aria-label={t('Next month')} onClick={() => setAt(month(1))}>{ICONS.more}</button></div>
-        <div className="ctl-days">{days.slice(0, 7).map(item => <span key={item.getDay()} aria-hidden="true">{item.toLocaleDateString(locale(), { weekday: 'narrow' })}</span>)}
-          {days.map(item => { const id = key(item); return <button key={id} type="button" data-day={id} tabIndex={id === focused ? 0 : -1} aria-current={id === today ? 'date' : undefined} aria-pressed={id === value} className={item.getMonth() === at.getMonth() ? '' : 'out'} aria-label={item.toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' })} onClick={() => pick(id)}>{item.getDate()}</button>; })}</div>
+        <div className="ctl-days">{days.slice(0, 7).map(item => <span key={item.getDay()} aria-hidden="true">{dateText(item, { weekday: 'narrow' })}</span>)}
+          {days.map(item => { const id = key(item); return <button key={id} type="button" data-day={id} tabIndex={id === focused ? 0 : -1} aria-current={id === today ? 'date' : undefined} aria-pressed={id === value} className={item.getMonth() === at.getMonth() ? '' : 'out'} aria-label={dateText(item, { weekday: 'long', month: 'long', day: 'numeric' })} onClick={() => pick(id)}>{item.getDate()}</button>; })}</div>
         <div className="ctl-month-foot"><button type="button" className="ctl text" onClick={() => pick(today)}>{t('Today')}</button>{value ? <button type="button" className="ctl text" onClick={() => pick('')}>{t('Clear')}</button> : null}</div>
       </div>, document.body) : null}
   </>;

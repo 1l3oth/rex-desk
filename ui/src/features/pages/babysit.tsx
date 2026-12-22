@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearch } from '@tanstack/react-router';
-import { t, locale } from '../../lib/i18n';
+import { dateText, locale, t } from '../../lib/i18n';
 import { api } from '../../lib/api';
 import { stepText } from '../../lib/playbook';
 import { useUi } from '../../lib/ui-store';
@@ -28,8 +28,8 @@ const TIP = 'rex-babysit-dashboard-tip', FEW = 6;
 const say = (text: string, bad = false) => useUi.getState().say(text, bad);
 const clock = (at: string) => {
   if (!at) return '';
-  const day = new Date(at), time = day.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
-  return day.toDateString() === new Date().toDateString() ? time : `${day.toLocaleDateString(locale(), { month: 'short', day: 'numeric' })}, ${time}`;
+  const day = new Date(at), time = dateText(day, { hour: '2-digit', minute: '2-digit' });
+  return day.toDateString() === new Date().toDateString() ? time : `${dateText(day, { month: 'short', day: 'numeric' })}, ${time}`;
 };
 const names = (list: string[]) => new Intl.ListFormat(locale(), { type: 'conjunction' }).format(list);
 const tokens = (count: number) => count >= 1e6 ? `${(count / 1e6).toFixed(1)}M` : count >= 1e3 ? `${Math.round(count / 1e3)}k` : String(count);

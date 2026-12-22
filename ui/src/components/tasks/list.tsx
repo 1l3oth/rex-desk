@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
-import { locale, t } from '../../lib/i18n';
-import { useSnapshot } from '../../lib/query';
+import { dateText, t } from '../../lib/i18n';
 import { stepText } from '../../lib/playbook';
 import { dueWord, holderOf, isFiltering, isLate, listView, NO_FILTERS, projectOf, rowNote, stepDots, taskName } from '../../lib/tasks';
 import { useTaskUi } from '../../lib/task-store';
@@ -28,7 +27,7 @@ export function useNames(tasks: Task[]) {
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-const dayWords = (day: string) => dueWord(day, (date, options) => date.toLocaleDateString(locale(), options));
+const dayWords = (day: string) => dueWord(day, dateText);
 
 function Seat({ snap, task, agent, runId }: { snap: Snapshot; task: Task; agent: Agent; runId: string }) {
   const { open, openAgent } = useDesk();
@@ -39,7 +38,7 @@ function Seat({ snap, task, agent, runId }: { snap: Snapshot; task: Task; agent:
     <article className="tsk-seat">
       <BigFace agent={agent} snap={snap} />
       <div className="tsk-tile">
-        <small>{agent.name}{urgent ? <> · <span className="tsk-urgent">{urgent}</span></> : null}{due ? <>{urgent ? ', ' : ' · '}<span className={isLate(task) ? 'tsk-urgent' : ''}>{due}</span></> : null}</small>
+        <small>{agent.name}{urgent ? <> · <span className={task.priority === 'urgent' ? 'tsk-urgent' : ''}>{urgent}</span></> : null}{due ? <>{urgent ? ', ' : ' · '}<span className={`tsk-due${isLate(task) ? ' tsk-urgent' : ''}`}>{due}</span></> : null}</small>
         <button type="button" className="tsk-name" onClick={() => open('task', task.id)}>{taskName(task)}</button>
         <StepBar snap={snap} task={task} />
         <div className="tsk-foot"><span>{waiting ? <span className="tsk-waits">{t('Waiting for you')}</span> : steps && steps.index >= 0 && name ? <><b>{stepText(name)}</b>, {t`${steps.index + 1} of ${steps.total}`}</> : nowText((agent.status as { now?: unknown } | undefined)?.now) || t('Working')}</span><button type="button" className="ctl" onClick={chat}>{t('Open chat')}</button></div>
@@ -69,7 +68,7 @@ function TaskRow({ snap, task }: { snap: Snapshot; task: Task }) {
   return (
     <button type="button" className="tk-row" onClick={() => open('task', task.id)}>
       <i className={`tsk-dot ${task.status || ''}`} />
-      <span className="tsk-text">{taskName(task)}{urgent ? <small className="tsk-urgent">{task.priority === 'urgent' ? t('Urgent') : t('High')}</small> : null}{note ? <small>{note}</small> : null}</span>
+      <span className="tsk-text"><span>{taskName(task)}</span>{urgent ? <small className={task.priority === 'urgent' ? 'tsk-urgent' : ''}>{task.priority === 'urgent' ? t('Urgent') : t('High')}</small> : null}{note ? <small className="tsk-note" title={note}>{note}</small> : null}</span>
       <span className="tsk-who">{agent ? <><BigFace agent={agent} snap={snap} />{agent.name}</> : t('Nobody yet')}</span>
       <time className={isLate(task) ? 'tsk-urgent' : ''}>{task.dueDate ? shortDay(task.dueDate) : ''}</time>
     </button>
@@ -105,7 +104,8 @@ function ListView({ snap }: { snap: Snapshot }) {
   const view = listView(snap, filters), filtering = isFiltering(filters), count = view.working.length;
   useNames(view.shown);
   const local = filters.source === 'all' || filters.source === 'local';
-  const said = count === 1 ? t('1 agent is working') : count ? t`${count} agents are working` : t('Nobody is working right now');
+  const active = view.working.filter(item => item.agent.status?.state !== 'waiting').length;
+  const said = active === 1 ? t('1 agent is working') : active ? t`${active} agents are working` : count === 1 ? t('1 agent is waiting for you') : count ? t`${count} agents are waiting for you` : t('Nobody is working right now');
   const none = filtering
     ? <div className="tsk-none"><h2>{t('Nothing matches')}</h2><p>{t('Try other words or filters.')}</p><button type="button" className="ctl" onClick={() => setFilters(NO_FILTERS)}>{t('Clear filters')}</button></div>
     : <div className="tsk-none"><h2>{t('No tasks yet')}</h2><p>{t('Add one above, or ask an agent to plan a project for you.')}</p></div>;
@@ -124,20 +124,12 @@ function ListView({ snap }: { snap: Snapshot }) {
   );
 }
 
-function Wait() {
-  return <div className="tsk-in tsk-wait" role="status" aria-label={t('Loading tasks')}><div className="tsk-band"><i /><div className="tsk-seats"><b /><b /><b /></div></div><div className="tk-list">{[0, 1, 2, 3].map(index => <div key={index} className="tk-row"><i className="tsk-dot" /><i /><i /></div>)}</div></div>;
-}
-
-function Failed({ again, busy }: { again: () => void; busy: boolean }) {
-  return <div className="tsk-in"><div className="tsk-none"><h2>{t('Your tasks did not load')}</h2><p>{t('Your computer did not answer. Nothing is lost.')}</p><button type="button" className="ctl main" disabled={busy} onClick={again}>{busy ? t('Trying…') : t('Try again')}</button></div></div>;
-}
-
 export function TasksPage() {
-  const { snap } = useDesk(), query = useSnapshot(), phone = usePhone();
+  const { snap } = useDesk(), phone = usePhone();
   const { view, filters, setFilters } = useTaskUi();
   const search = <SearchField id="task-filter" label={t('Search tasks')} value={filters.text} onChange={text => setFilters({ text })} />;
   const filter = snap ? <TaskFilter snap={snap} projects={listView(snap, NO_FILTERS).projects} /> : null;
-  let body = query.isError ? <Failed busy={query.isFetching} again={() => void query.refetch()} /> : <Wait />;
+  let body: React.ReactNode = null;
   if (snap && view === 'list') body = <ListView snap={snap} />;
   else if (snap) {
     const needle = filters.text.toLowerCase().replace(/#/g, '');

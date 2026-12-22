@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
-import { t, locale } from '../../lib/i18n';
+import { dateText, t } from '../../lib/i18n';
 import { useSnapshot } from '../../lib/query';
 import { useUi } from '../../lib/ui-store';
+import { stepText } from '../../lib/playbook';
 import { stepDots } from '../../lib/tasks';
 import type { Agent, Snapshot, Task } from '../../lib/task-types';
 import { useClassicOpen } from '../../classic/open';
@@ -22,8 +23,8 @@ export function useDesk() {
 
 export const useProjects = () => useQuery({ queryKey: ['memory'], queryFn: () => api<{ projects?: { slug: string }[] }>('/memory'), staleTime: 30_000 }).data?.projects || [];
 
-export const shortDay = (day: string) => new Date(`${day}T00:00`).toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
-export const dayTime = (value?: string) => value ? new Date(value).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+export const shortDay = (day: string) => dateText(new Date(`${day}T00:00`), { month: 'short', day: 'numeric' });
+export const dayTime = (value?: string) => value ? dateText(new Date(value), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
 
 export const XIcon = () => <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>;
 
@@ -51,7 +52,7 @@ const working = (agent: Agent) => ['busy', 'replying', 'waiting'].includes(Strin
 export function CloneTag({ snap, task, onOpen }: { snap: Snapshot; task: Task; onOpen: (agent: Agent) => void }) {
   const clone = (snap.specialists || []).find(item => item.shadowOf && item.shadowTask === task.id);
   if (!clone) return null;
-  const step = snap.taskSteps?.[task.id]?.[3] || '', label = step ? t`Clone · ${step}` : t('Clone');
+  const step = snap.taskSteps?.[task.id]?.[3] || '', label = step ? t`Clone · ${stepText(step)}` : t('Clone');
   const go = (event: React.SyntheticEvent) => { event.preventDefault(); event.stopPropagation(); onOpen(clone); };
   return (
     <span className={`tk-clone${working(clone) ? ' on' : ''}`} role="link" tabIndex={0} title={t`${clone.name}, clone on #${task.taskNumber}`} onClick={go} onKeyDown={event => { if (event.key === 'Enter') go(event); }}>

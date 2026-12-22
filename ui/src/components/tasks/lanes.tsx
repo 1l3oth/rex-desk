@@ -121,7 +121,7 @@ export function Tree({ snap, local }: { snap: Snapshot; local: Task[] }) {
   const { chip, showDone, showBacklog, folded } = useTaskUi();
   const rows = treeRows(snap, local, { status: chip, done: showDone, backlog: showBacklog, folded: new Set(folded) });
   if (!rows.length) return <div className="tsk-none"><h2>{chip ? t('Nothing matches') : t('No tasks yet')}</h2><p>{chip ? t('Try other words or filters.') : t('Add a task in List. Pieces of a task (its subtasks) grow under it here.')}</p></div>;
-  return <><p className="tv-hint">{t('Fold a branch with the arrow. Click any task to jump to it in Lanes.')}</p><div className="tv-tree" role="tree">{rows.map(row => <TreeLine key={row.task.id} snap={snap} row={row} />)}</div></>;
+  return <>{rows.some(row => row.pieces) ? <p className="tv-hint">{t('Fold a branch with the arrow. Choose any task to jump to it in Lanes.')}</p> : null}<div className="tv-tree" role="tree">{rows.map(row => <TreeLine key={row.task.id} snap={snap} row={row} />)}</div></>;
 }
 
 export function Pieces({ snap, task, local }: { snap: Snapshot; task: Task; local: Task[] }) {

@@ -21,7 +21,7 @@ export function TaskFilter({ snap, projects }: { snap: Snapshot; projects: strin
   const pick = (key: keyof ListFilters, label: string, items: MenuChoice[]) => ({ kind: 'pick' as const, id: `task-filter-${key}`, key, label, value: filters[key] as string, items, onPick: (value: string) => setFilters({ [key]: value }) });
   const byProject = pick('project', t('Project'), [{ value: '', label: t('All') }, ...projects.map(value => ({ value, label: value }))]);
   const picks = list ? [
-    pick('state', t('Status'), [{ value: 'open', label: t('Open') }, ...['in_progress', 'in_review', 'done'].map(value => ({ value, label: statusWord(value) })), { value: 'all', label: t('All') }]),
+    pick('state', t('Status'), [{ value: 'open', label: t('Still open') }, ...['in_progress', 'in_review', 'done'].map(value => ({ value, label: statusWord(value) })), { value: 'all', label: t('All') }]),
     pick('agent', t('Agent'), [{ value: '', label: t('Any') }, { value: 'none', label: t('Nobody yet') }, ...(snap.specialists || []).filter(agent => !agent.shadowOf).map(agent => ({ value: agent.id, label: agent.name }))]),
     pick('priority', t('Priority'), [{ value: '', label: t('Any') }, ...PRIORITIES.map(value => ({ value, label: priorityWord(value) }))]),
     byProject,

@@ -29,6 +29,7 @@ const defaultText = (): Record<string, string> => ({
   'the change is pushed or the pull request is open': t`the change is pushed or the pull request is open`,
   'the draft is ready': t`the draft is ready`, 'delivered to you': t`delivered to you`,
   'Fix': t`Fix`, 'Report': t`Report`, 'Pull request': t`Pull request`, 'PR review': t`PR review`, 'Merge': t`Merge`,
+  'Trace': t`Trace`, 'Design': t`Design`, 'Verify': t`Verify`, 'Self-review': t`Self-review`,
   'the real cause is found and shown': t`the real cause is found and shown`, 'the fix is in and the tests pass': t`the fix is in and the tests pass`,
   'the reviewer says OK; changes go back to Fix and become a lesson': t`the reviewer says OK; changes go back to Fix and become a lesson`,
   'you have a short report of the cause and the fix': t`you have a short report of the cause and the fix`, 'the pull request is open': t`the pull request is open`,
