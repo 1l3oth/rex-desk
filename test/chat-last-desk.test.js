@@ -127,3 +127,35 @@ test('another account on this computer never sees the kept messages, and signing
   await page.reload(); await page.locator('#signin').waitFor({ timeout: 30000 });
   await until(async () => await kept(page) === '[]', 'signing out leaves nothing');
 }));
+
+// The kept desk is cut short: texts at 300 or 2000 letters, no test sign-ins, connections by name only. Nothing may be saved from it.
+test('nothing is saved from the kept desk, and settings and agent pages open with the real one', { timeout: 300000 }, () => bench({ single: true, device: DEVICES[0].device }, async ({ app, proxy, context }) => {
+  fill(app.store);
+  const rules = `Keep every price in one row. ${'Check each width before you say done. '.repeat(20)}Last rule.`;
+  app.store.put('specialist', 'shop-agent', { id: 'shop-agent', name: 'Shop agent', handle: 'shop', project: 'shop', repository: 'shop', provider: 'claude', rules, unsure: [], createdAt: new Date().toISOString() });
+  app.store.saveConfig({ ...app.store.config(), testAccounts: [{ site: 'localhost', username: 'qa@example.com', password: 'x' }], sources: [{ id: 'conn1', type: 'morningmate', name: 'MM test', baseUrl: 'https://mm.example.test', projectIds: [], userId: '' }] });
+  const saved = () => JSON.stringify([app.store.publicConfig?.() ?? app.store.config(), app.store.get('specialist', 'shop-agent').rules]), before = saved();
+  let page = await context.newPage();
+  await page.goto(`${proxy.address}/#/chat/shop-chat`); await says(page, 'the button stays put');
+  await until(async () => (await kept(page)).includes('the button stays put') && (await kept(page)).includes('Keep every price in one row'), 'the desk is kept');
+  await page.close();
+
+  proxy.state.held = true;
+  page = await context.newPage(); const changes = [];
+  page.on('request', request => { const { pathname } = new URL(request.url()); if (request.method() !== 'GET' && /^\/api\/(config|specialists|runs|rooms)/.test(pathname)) changes.push(`${request.method()} ${pathname}`); });
+  await page.goto(`${proxy.address}/#/chat/shop-chat`); await says(page, 'the button stays put', 15000);
+  // Any change goes through the same place: a message is refused, told, and stays in the box.
+  const box = page.locator('.composer textarea').first(); await box.fill('Is it live yet?'); await box.press('Enter');
+  await page.locator('#toast.on').filter({ hasText: 'still opening' }).waitFor({ timeout: 5000 }); assert.equal(await box.inputValue(), 'Is it live yet?', 'the message is not lost');
+  await page.evaluate(() => { location.hash = '#/specialist?id=shop-agent'; }); await page.waitForTimeout(2500);
+  assert.equal(await page.locator('#sp-rules').count(), 0, 'no form with cut rules');
+  await page.evaluate(() => { location.hash = '#/settings?tab=projects'; }); await page.waitForTimeout(2500);
+  assert.equal(await page.locator('.settings-pop').count(), 0, 'no settings form from the kept desk');
+  assert.deepEqual(changes, [], 'no change was sent');
+
+  proxy.state.open(); await page.locator('.settings-pop').waitFor({ timeout: 30000 });
+  await page.evaluate(() => document.querySelector('[data-st-section="projects"]').click());
+  await page.locator('[name="ta.0.username"]').waitFor({ state: 'attached', timeout: 15000 });
+  assert.equal(await page.locator('[name="ta.0.username"]').inputValue(), 'qa@example.com', 'the page that waited has the real sign-ins');
+  assert.equal(saved(), before, 'the settings, sign-ins, connections and rules are as they were');
+}));

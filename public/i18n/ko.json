@@ -3487,5 +3487,6 @@
  "Copied notes in memory": "메모리에 복사된 노트",
  "Stopped. {0} are out so far.": "멈췄어요. 지금까지 {0}개를 뺐어요.",
  "Backup: {0}": "백업: {0}",
- "Go on": "계속하기"
+ "Go on": "계속하기",
+ "Rex Desk is still opening. Nothing was changed. Try again in a moment.": "Rex Desk가 아직 열리는 중이에요. 바뀐 것은 없어요. 잠시 후 다시 해 보세요."
 }
