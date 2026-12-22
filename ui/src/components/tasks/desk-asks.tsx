@@ -31,7 +31,7 @@ function useSend(item: Interaction, next = '', key = `ask:${item.id}`) {
     key, handle,
     read: () => { const inside = handle.current?.read() || { text: '', files: [], uploading: false }; if (!inside.uploading) return inside; tell(t('Wait for the upload to finish.')); return null; },
     // On an approval the arrow means "not this way", so the message must not read as a yes with those words.
-    stop: () => tell(item.kind === 'approval' ? t('Your words are still in the box. The arrow sends them as a no. To say yes, clear the box first.') : t('Your words are still in the box. Send them with the arrow, or clear the box first.')),
+    stop: () => tell(item.kind === 'approval' ? t('Nothing was sent: a yes cannot take your words along. Clear the box to say yes, or press the arrow to say no with your words.') : t('Nothing was sent: your words are still in the box. Press the arrow to send them, or clear the box first.')),
   };
   const sent = async (call: Promise<boolean>) => { const ok = await call; if (ok) { dropAskDraft(item.id); dropNotes(item.id); void refresh(); } return ok; };
   // What is still in the box goes along with the answer. Not with a yes: that starts at once and many agents never get to hear
@@ -63,13 +63,13 @@ function Approval({ item, name, ...sheet }: SheetProps & { item: Interaction; na
     ...(request.allowAlways ? [{ key: 'always', label: t('Always allow'), note: t('It never asks for this again'), press: (tile: HTMLElement) => give('always', {}, tile) }] : []),
   ];
   // A held A2A message (L759): the agent never saw it, so words for it would have nowhere to go.
-  return <Sheet {...sheet} paper={command ? <CommandPaper command={command} /> : null} tiles={tiles} write={item.method === 'a2a' ? null : <Write box={box} placeholder={t('Or tell it what you want')} onSend={say} />} />;
+  return <Sheet {...sheet} paper={command ? <CommandPaper command={command} /> : null} tiles={tiles} write={item.method === 'a2a' ? null : <Write box={box} placeholder={t('Or say no, and what you want instead')} onSend={say} />} />;
 }
 
 function TextAsk({ item, ...sheet }: SheetProps & { item: Interaction }) {
   const { box, give, say } = useSend(item), [[name, property]] = Object.entries(item.request?.requestedSchema?.properties || {});
   const tiles = optionsOf(property).map(option => ({ key: option.label, label: option.label, note: option.description, press: (tile: HTMLElement) => give('accept', { [name]: option.label }, tile) }));
-  return <Sheet {...sheet} tiles={tiles} big={!tiles.length} write={<Write box={box} placeholder={tiles.length ? t('Or say it your way') : t('Write your answer…')} onSend={say} />} row={<Skip onSkip={from => give('decline', {}, from)} />} />;
+  return <Sheet {...sheet} tiles={tiles} big={!tiles.length} write={<Write box={box} placeholder={tiles.length ? t('Or say it your way') : t('Write your answer…')} onSend={say} />} skip={<Skip onSkip={from => give('decline', {}, from)} />} />;
 }
 
 // Several questions in one ask: one at a time, each with its own tiles. All answers go out together after the last.
@@ -80,7 +80,7 @@ function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
   const show = (to: number) => { if (questions[to]) seedFiles(questions.length > 1 ? `ask:${item.id}:${questions[to].key}` : `ask:${item.id}`, form.filesOf(questions[to].key)); };
   useState(() => show(step));
   const question = questions[step], last = step >= questions.length - 1, approval = item.kind === 'approval';
-  if (!question) return <Sheet {...sheet} tiles={[{ key: 'yes', yes: true, label: item.kind === 'approval' ? t('Yes, go ahead') : t('Got it'), press: tile => give('accept', {}, tile) }]} row={<Skip onSkip={from => give('decline', {}, from)} />} />;
+  if (!question) return <Sheet {...sheet} tiles={[{ key: 'yes', yes: true, label: item.kind === 'approval' ? t('Yes, go ahead') : t('Got it'), press: tile => give('accept', {}, tile) }]} skip={<Skip onSkip={from => give('decline', {}, from)} />} />;
   const { key, field } = question, picked = form.picks[key] || [];
   const move = (to: number) => { if (desk.busy()) return; desk.pause(); show(to); form.setStep(to); };
   // Each question keeps its files until the whole answer has arrived, so a refused one can still be changed or skipped with them.
@@ -120,11 +120,11 @@ function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
   const ready = field.multiSelect || !question.required || form.answerOf(key), typed = spokenText(form.noteOf(key) || (picked.length ? '' : form.answerOf(key))).text;
   return (
     <Sheet key={key} {...sheet} text={questions.length === 1 && !field.title ? sheet.text : title} more={about && about !== title ? about : null} step={questions.length > 1 ? t`${step + 1} of ${questions.length}` : ''} tiles={tiles} big={!tiles.length}
-      write={field.type === 'boolean' && !approval ? null : <Write box={box} placeholder={typed || (approval && !asksWords ? t('Or tell it what you want') : tiles.length ? t('Or say it your way') : t('Write your answer…'))} onSend={write} />}
+      write={field.type === 'boolean' && !approval ? null : <Write box={box} placeholder={typed || (approval && !asksWords ? t('Or say no, and what you want instead') : tiles.length ? t('Or say it your way') : t('Write your answer…'))} onSend={write} />}
       row={<>{step ? <button type="button" className="yd-quiet" onClick={() => move(step - 1)}>{t('Back')}</button> : null}
-        {approval ? <button type="button" className="yd-quiet" onClick={event => leave(event.currentTarget)}>{t('No, not now')}</button> : <Skip onSkip={leave} />}
-        {approval && last && item.request?.allowAlways ? <button type="button" className="yd-quiet" title={t('It never asks for this again')} onClick={event => on(event.currentTarget, 'always')}>{t('Always allow')}</button> : null}
-        {ready || approval && last ? <button type="button" className="btn primary" onClick={event => on(event.currentTarget)}>{!last ? t('Next') : approval ? t('Yes, go ahead') : t('Send')}</button> : null}</>} />
+        {approval && last && item.request?.allowAlways ? <button type="button" className="yd-quiet" title={t('It never asks for this again')} onClick={event => on(event.currentTarget, 'always')}>{t('Always allow')}</button> : null}</>}
+      skip={approval ? <button type="button" className="yd-quiet" onClick={event => leave(event.currentTarget)}>{t('No, not now')}</button> : <Skip onSkip={leave} />}
+      send={ready || approval && last ? <button type="button" className="btn primary" onClick={event => on(event.currentTarget)}>{!last ? t('Next') : approval ? t('Yes, go ahead') : t('Send')}</button> : null} />
   );
 }
 
@@ -152,7 +152,7 @@ function Review({ snap, item, ...sheet }: SheetProps & { snap: Snapshot; item: I
 const LINES = 3;
 // Only the lines that differ, with the differing words marked; "Show all" when a side has more than three.
 function Side({ lines, other, open }: { lines: string[]; other: string[]; open: boolean }) {
-  return <>{(open ? lines : lines.slice(0, LINES)).map((line, index) => { const [start, middle, end] = changedPart(line, other[index] || ''); return <span key={index} className="yd-line">{other[index] && middle && (start || end) ? <>{start}<mark>{middle}</mark>{end}</> : line}</span>; })}{!open && lines.length > LINES ? <span className="yd-line">…</span> : null}</>;
+  return <>{(open ? lines : lines.slice(0, LINES)).map((line, index) => { const [before, changed, after] = changedPart(line, other[index] || ''), middle = changed.trim(), start = before + changed.slice(0, changed.indexOf(middle)), end = changed.slice(changed.indexOf(middle) + middle.length) + after; return <span key={index} className="yd-line">{other[index] && middle && (start || end) ? <>{start}<mark>{middle}</mark>{end}</> : line}</span>; })}{!open && lines.length > LINES ? <span className="yd-line">…</span> : null}</>;
 }
 const nonEmpty = (text: string) => text.split('\n').map(line => line.trim()).filter(Boolean);
 function noteWords(note: MemoryCheckItem) {
@@ -177,23 +177,25 @@ function MemoryAsk({ item, notes, ...sheet }: SheetProps & { item: Interaction; 
     // The last one is not saved here, so Undo brings back that note with the ones before it still answered.
     give('accept', Object.fromEntries(Object.entries(next).filter(([, words]) => words)), from);
   };
+  const from = (side: number) => { const names = note.from; if (!names?.some(Boolean)) return undefined; return names[side] ? t`Saved on ${names[side]}` : t('Saved on your other computer'); };
   const { ask, why } = noteWords(note), pair = note.choices?.length === 2 ? note.choices : null;
   const step = notes.length > 1 ? t`${Math.min(done.length + 1, notes.length)} of ${notes.length}` : '';
   if (editing) return <Sheet key={`${note.field}:edit`} {...sheet} text={t('What should it say?')} more={t('This is the whole note. What you save replaces it.')} step={step}><NoteEditor start={rewriteStart(note)} onSave={answer} onCancel={() => setEditing(false)} /></Sheet>;
   const sides = pair ? note.differ || pair.map(nonEmpty) : [], more = sides.some(lines => lines.length > LINES);
   const tiles: Tile[] = pair ? [
-    ...pair.map((side, index) => ({ key: `side${index}`, label: <Side lines={sides[index]} other={sides[1 - index]} open={open} />, press: (tile: HTMLElement) => answer(side, tile) })),
+    ...pair.map((side, index) => ({ key: `side${index}`, label: <Side lines={sides[index]} other={sides[1 - index]} open={open} />, note: from(index), press: (tile: HTMLElement) => answer(side, tile) })),
     { key: 'both', label: t('Both are right'), note: t('Keep the two of them'), press: tile => answer('Yes', tile) },
   ] : [
     { key: 'yes', yes: true, label: t('Yes, keep it'), note: t('Your agents follow it'), press: tile => answer('Yes', tile) },
     { key: 'no', label: t('No, drop it'), note: t('They learn it is not so'), press: tile => answer('No', tile) },
   ];
+  // Same place as the message box, but it opens the whole note: what is saved replaces all of it, so it is never typed blind.
   return (
     <Sheet key={note.field} {...sheet} text={ask} step={step} more={pair ? [note.name, why].filter(Boolean).join('. ') : why} paper={pair ? null : <div className="yd-paper yd-note">{rewriteStart(note)}</div>} tiles={tiles}
       row={<>{done.length && done.length < notes.length ? <button type="button" className="yd-quiet" onClick={() => { const next = { ...answers }; delete next[done[done.length - 1].field]; keep(next); }}>{t('Back')}</button> : null}
-        {more ? <button type="button" className="yd-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t('Show less') : t('Show all')}</button> : null}
-        <button type="button" className="yd-quiet" onClick={() => setEditing(true)}>{t('Write it your way')}</button>
-        <button type="button" className="yd-quiet" title={t('It is asked another day')} onClick={event => answer('', event.currentTarget)}>{t('Skip')}</button></>} />
+        {more ? <button type="button" className="yd-quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t('Show less') : t('Show all')}</button> : null}</>}
+      write={<button type="button" className="yd-writes" onClick={() => setEditing(true)}>{t('Or say it your way')}</button>}
+      skip={<button type="button" className="yd-quiet" title={t('It is asked another day')} onClick={event => answer('', event.currentTarget)}>{t('Skip')}</button>} />
   );
 }
 

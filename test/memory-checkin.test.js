@@ -54,6 +54,18 @@ test('one "is this right?" card a day for all agents: at most 5 questions, the c
 const check = (store, id, noteId, choices) => store.put('memcheck', id, { id, noteId, kind: 'merge', question: 'Which one is right?', choices, state: 'open', at: now() });
 const TEN = new Date('2026-12-22T10:00:00');
 
+test('each side of a clash says which computer it was saved on, and nothing when that is not known', async () => {
+  for (const [nodes, want] of [[self => [self, 'n-home'], ['Work PC', 'Home PC']], [self => ['n-gone', self], ['', 'Work PC']], [() => undefined, undefined], [self => [self, self], undefined]]) {
+    const { app, close } = await desk();
+    try {
+      const { desk: d, store } = app; d.peers.save({ name: 'Work PC', peers: [{ id: 'n-home', name: 'Home PC', url: '' }] });
+      const note = d.linked.save({ layer: 'user', name: 'Plans', body: 'Ship on Monday.\nShip on Friday.' });
+      store.put('memcheck', 'merge|x', { id: 'merge|x', noteId: note.id, kind: 'merge', question: 'Which one is right?', choices: ['Ship on Monday.', 'Ship on Friday.'], nodes: nodes(store.nodeId), state: 'open', at: now() });
+      assert.deepEqual(store.get('interaction', d.checkIn.daily({ at: TEN })).memoryCheck.items[0].from, want);
+    } finally { await close(); }
+  }
+});
+
 test('questions of an earlier version: only a real disagreement about the person is asked, once for its note', async () => {
   const { app, close } = await desk();
   try {

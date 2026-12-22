@@ -7,6 +7,8 @@ import { openImage, openPage } from '../chat/viewer';
 const isImage = (picture: Picture) => String(picture.type).startsWith('image/');
 const ARROW = (left: boolean) => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={left ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} /></svg>;
 
+const Full = ({ onOpen }: { onOpen: () => void }) => <button type="button" className="yd-tag full" onClick={onOpen}>{t('Full size')}</button>;
+
 // Before and after lie on top of each other; the line between them is dragged, or moved with the arrow keys.
 function Compare({ pair }: { pair: [Picture, Picture] }) {
   const [cut, setCut] = useState(50), [before, after] = pair, list = pair.map(picture => ({ src: picture.url || '', alt: picture.title || '' }));
@@ -16,6 +18,7 @@ function Compare({ pair }: { pair: [Picture, Picture] }) {
       <input type="range" min="0" max="100" value={cut} aria-label={t('Compare before and after')} onChange={event => setCut(Number(event.target.value))} />
       <button type="button" className="yd-tag" onClick={() => openImage(list[0].src, list)} title={t('Open picture')}>{t('Before')}</button>
       <button type="button" className="yd-tag right" onClick={() => openImage(list[1].src, list)} title={t('Open picture')}>{t('After')}</button>
+      <Full onOpen={() => openImage(list[1].src, list)} />
     </div>
   );
 }
@@ -34,7 +37,7 @@ export function PicturesPaper({ pictures }: { pictures: Picture[] }) {
   const turn = (by: number) => setAt((at + by + pictures.length) % pictures.length);
   return (
     <figure className="yd-paper yd-shot">
-      <div className="yd-look"><One key={picture.url} picture={picture} /></div>
+      <div className="yd-look"><One key={picture.url} picture={picture} />{isImage(picture) ? <Full onOpen={() => openImage(picture.url || '', pictures.filter(isImage).map(one => ({ src: one.url || '', alt: one.title || '' })))} /> : null}</div>
       <figcaption>
         <span><b>{picture.title}</b>{picture.note ? <small>{picture.note}</small> : null}</span>
         {pictures.length > 1 ? <span className="yd-turn"><button type="button" aria-label={t('Previous')} onClick={() => turn(-1)}>{ARROW(true)}</button>{t`${at + 1} of ${pictures.length}`}<button type="button" aria-label={t('Next')} onClick={() => turn(1)}>{ARROW(false)}</button></span> : null}

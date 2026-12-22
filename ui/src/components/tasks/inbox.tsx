@@ -84,6 +84,10 @@ export function InboxPage({ linked = '' }: { linked?: string }) {
   const settled = snap && settledId ? settledEntry(snap, settledId) : null, front = settled || line[0];
   const pickedSettled = Boolean(snap && picked && !all.some(entry => entry.id === picked) && settledEntry(snap, picked));
 
+  // The pill at the top names whoever stands in front here, never someone else in line.
+  const frontId = front?.id || '', waiting = line.length;
+  useEffect(() => { set({ front: frontId, atDesk: waiting }); }, [frontId, waiting, set]);
+  useEffect(() => () => set({ front: '', atDesk: null }), [set]);
   const signature = names.join('\n');
   useEffect(() => { if (snap && signature !== order.join('\n')) set({ line: signature ? signature.split('\n') : [] }); }, [snap, signature, order, set]);
   // A link that names a question (a chat in its own window sends one) picks it; the island's Open and a notification do the same. One already answered shows its outcome.

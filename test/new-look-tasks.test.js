@@ -231,17 +231,18 @@ test('Needs you: an answer nobody takes back goes out by itself, and leaving the
 test('Needs you: a Memory check shows only what differs, keeps both, and your own words start from the whole note', { skip }, async t => {
   const whole = 'Ask me in the evening.\nAsk me in the morning.\nNever on Sunday.';
   const items = [
-    { field: 'q1', key: 'a', noteId: 'n1', kind: 'merge', name: 'Best time', text: whole, full: whole, choices: ['Ask me in the evening.', 'Ask me in the morning.\nNever on Sunday.'], differ: [['Ask me in the evening.'], ['Ask me in the morning.']] },
+    { field: 'q1', key: 'a', noteId: 'n1', kind: 'merge', name: 'Best time', text: whole, full: whole, choices: ['Ask me in the evening.', 'Ask me in the morning.\nNever on Sunday.'], differ: [['Ask me in the evening.'], ['Ask me in the morning.']], from: ['Work PC', ''] },
     { field: 'q2', key: 'b', noteId: 'n2', kind: 'merge', name: 'Other', text: whole, full: whole, choices: ['Ask me in the evening.', 'Ask me in the morning.\nNever on Sunday.'], differ: [['Ask me in the evening.'], ['Ask me in the morning.']] },
     { field: 'q3', key: 'c', noteId: 'n3', kind: 'suggestion', name: 'Short', who: 'Builder', text: 'Likes short replies.' },
   ];
   const { page, waitSent } = await open(t, { state: desk({ interactions: [{ id: 'm1', runId: 'r1', kind: 'question', state: 'pending', title: 'Is this right?', createdAt: at(1), request: { requestedSchema: { properties: { q1: { type: 'string' }, q2: { type: 'string' }, q3: { type: 'string' } } } }, memoryCheck: { items } }] }), hash: '/inbox' });
   await asks(page, 'Which one is right?');
   assert.deepEqual(await page.locator('.yd-tile mark').allInnerTexts(), ['evening', 'morning']);
+  assert.deepEqual(await page.locator('.yd-tile small').allInnerTexts(), ['Saved on Work PC', 'Saved on your other computer', 'Keep the two of them']);
   assert.equal(await page.locator('.yd-tile', { hasText: 'Sunday' }).count(), 0, 'a line both agree on is not on the tile');
   await page.locator('.yd-tile', { hasText: 'Both are right' }).click();
   await page.locator('.yd-who', { hasText: '2 of 3' }).waitFor(); await settle(page);
-  await page.getByRole('button', { name: 'Write it your way' }).click();
+  await page.getByRole('button', { name: 'Or say it your way' }).click();
   assert.equal(await page.locator('#yd-note').inputValue(), whole);
   await page.locator('#yd-note').fill('Ask me at noon.\nNever on Sunday.');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -625,6 +626,75 @@ test('Needs you: begun here and finished in the chat card, the words and the fil
   assert.equal(data.content.part, 'Cart'); assert.equal(data.content.feedback, 'Which part?: but not before noon\nany day is fine'); assert.deepEqual(data.content.files, ['D:/up/shot.txt']);
 });
 
+test('Needs you: the row under the answers has the same parts in the same order for every kind of question', { skip }, async t => {
+  const note = { field: 'q1', key: 'a', noteId: 'n1', kind: 'merge', name: 'Time', text: 'x', full: 'x', choices: ['In the evening.', 'In the morning.'], differ: [['In the evening.'], ['In the morning.']] };
+  const ask = (id, kind, title, request, more = {}) => ({ id, runId: 'r1', kind, state: 'pending', title, createdAt: at(1), request, ...more });
+  const { page } = await open(t, { state: desk({ interactions: [
+    ask('k1', 'approval', 'Approve this?', { command: 'npm test' }), ask('k2', 'question', 'Several?', two), ask('k3', 'question', 'One pick?', { requestedSchema: { properties: { day: { type: 'string', options: [{ label: 'Today' }, { label: 'Monday' }] } }, required: ['day'] } }),
+    ask('k4', 'review', 'Is this OK? Cart', { pictures: [] }), ask('k5', 'question', 'Is this right?', { requestedSchema: { properties: { q1: { type: 'string' } } } }, { memoryCheck: { items: [note] } }),
+  ] }), hash: '/inbox' });
+  const rows = { k1: ['box', 'Later'], k2: ['box', 'Skip', 'Later'], k3: ['box', 'Skip', 'Later'], k4: ['box', 'Later'], k5: ['box', 'Skip', 'Later'] };
+  await page.locator('.yd-say').waitFor({ timeout: 20000 });
+  for (const [id, want] of Object.entries(rows)) {
+    await settle(page); await page.getByRole('button', { name: /^\d+ in line$/ }).click(); await page.locator(`[data-ny-pick=${id}]`).click(); await settle(page);
+    assert.deepEqual(await page.locator('.yd-row > *').evaluateAll(nodes => nodes.map(node => node.matches('.yd-write') ? 'box' : node.innerText)), want, id);
+  }
+});
+
+test('Needs you: a changed stretch stays on one line when it fits its tile', { skip }, async t => {
+  const sides = ['Ask me things in the evening, after 8 PM.', 'Ask me things in the morning, before 10 AM.'], state = oneAsk('question', { requestedSchema: { properties: { q1: { type: 'string' } } } });
+  state.interactions[0].memoryCheck = { items: [{ field: 'q1', key: 'a', noteId: 'n1', kind: 'merge', name: 'Time', text: 'x', full: 'x', choices: sides, differ: sides.map(side => [side]) }] };
+  const { page } = await open(t, { state, hash: '/inbox' });
+  await asks(page, 'Which one is right?');
+  for (const width of [1440, 1280, 390]) {
+    await page.setViewportSize({ width, height: 844 }); await settle(page);
+    assert.deepEqual(await page.locator('.yd-tile mark').evaluateAll(nodes => nodes.map(node => Math.round(node.clientHeight / parseFloat(getComputedStyle(node).lineHeight)))), [1, 1], `${width}`);
+  }
+});
+
+test('Needs you: a picture opens full size inside the app, and number keys answer nothing meanwhile', { skip }, async t => {
+  const picture = title => ({ type: 'image/svg+xml', url: `/favicon.svg?${title}`, title });
+  const { page, sent } = await open(t, { state: oneAsk('review', { pictures: [picture('Before'), picture('After')] }), hash: '/inbox' });
+  await page.locator('.yd-compare').waitFor({ timeout: 20000 }); await settle(page);
+  await page.getByRole('button', { name: 'Full size' }).click();
+  const viewer = page.locator('#img-viewer[open]'); await viewer.waitFor();
+  const { width, height } = await viewer.boundingBox(); assert.ok(width > 1100 && height > 700, `${width}x${height}`);
+  await page.keyboard.press('1'); await quietly(page, sent);
+  await page.keyboard.press('Escape'); await viewer.waitFor({ state: 'detached' }).catch(() => {}); assert.equal(await page.locator('#img-viewer[open]').count(), 0);
+  assert.equal(await page.locator('.yd-compare').count(), 1, 'and the question is still there');
+});
+
+test('Needs you: the pill at the top names whoever stands in front, and only counts when that one cannot', { skip }, async t => {
+  const state = desk({ runs: [{ id: 'r1', specialistId: 'a1', state: 'idle' }, { id: 'r2', specialistId: 'a2', state: 'idle' }], interactions: [
+    { id: 'q1', runId: 'r1', kind: 'approval', state: 'pending', title: 'Older?', createdAt: at(9), request: {} }, { id: 'q2', runId: 'r2', kind: 'approval', state: 'pending', title: 'Newer?', createdAt: at(1), request: {} }],
+  telegramInbox: [{ id: 'g1', agentId: 'a1', agent: 'Builder', text: 'Hello there', at: at(3), runId: 'r1' }] });
+  const { page } = await open(t, { state, hash: '/inbox' }), pill = page.locator('#island .isl-label');
+  await page.locator('.yd-say').waitFor({ timeout: 20000 }); await settle(page);
+  for (const [id, want] of [['q1', /^Builder needs you/], ['q2', /^Checker needs you/], ['q1', /^Builder needs you/]]) {
+    await page.getByRole('button', { name: /^\d+ in line$/ }).first().click(); await page.locator(`[data-ny-pick=${id}]`).click(); await settle(page);
+    assert.match(await pill.innerText(), want);
+  }
+  await page.locator('.yd-all, .yd-count > button').first().click(); await page.locator('.yd-all button', { hasText: 'Hello there' }).click(); await settle(page);
+  assert.equal(await pill.innerText(), '3 in line');
+});
+
+test('Needs you: the small text is easy to read in dark and light', { skip }, async t => {
+  const { page } = await open(t, { state: oneAsk('approval', { command: 'npm run deploy' }), hash: '/inbox' });
+  await asks(page, 'The ask');
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate(name => { document.documentElement.dataset.theme = name; }, theme); await settle(page);
+    const found = await page.evaluate(() => {
+      const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+      const paint = (...colours) => { pen.clearRect(0, 0, 1, 1); for (const colour of colours) { pen.fillStyle = colour; pen.fillRect(0, 0, 1, 1); } return [...pen.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+      const light = rgb => { const [r, g, b] = rgb.map(part => { const c = part / 255; return c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+      const ratio = (node, on, pseudo) => { const back = getComputedStyle(on).backgroundColor, a = light(paint(back, getComputedStyle(node, pseudo).color)), b = light(paint(back)); return (Math.max(a, b) + .05) / (Math.min(a, b) + .05); };
+      const pick = selector => document.querySelector(selector);
+      return { yes: ratio(pick('.yd-tile.yes small'), pick('.yd-tile.yes')), no: ratio(pick('.yd-tile:not(.yes) small'), pick('.yd-tile:not(.yes)')), box: ratio(pick('.yd-on textarea'), pick('.yd-on .box2'), '::placeholder') };
+    });
+    for (const [name, value] of Object.entries(found)) assert.ok(value >= 4.5, `${theme} ${name}: ${value.toFixed(2)}`);
+  }
+});
+
 test('Needs you: the warning lies above the answers, on a computer and at phone size', { skip }, async t => {
   const { page } = await open(t, { state: oneAsk('approval', { command: 'npm run deploy', allowAlways: true }), hash: '/inbox' });
   for (const [width, height] of [[1280, 820], [390, 844], [390, 420]]) {
@@ -641,7 +711,7 @@ test('Needs you: the warning lies above the answers, on a computer and at phone 
 test('Needs you: a yes stops while words are in the box, and a No takes them along', { skip }, async t => {
   const { page, sent, waitSent } = await open(t, { state: oneAsk('approval', { command: 'npm run deploy', allowAlways: true }), hash: '/inbox' });
   await asks(page, 'The ask'); await type(page, 'only on staging');
-  for (const name of [/Yes, go ahead/, /Always allow/]) { await press(page, name); await page.getByText('The arrow sends them as a no.').first().waitFor(); await quietly(page, sent); }
+  for (const name of [/Yes, go ahead/, /Always allow/]) { await press(page, name); await page.getByText('Nothing was sent: a yes cannot').first().waitFor(); await quietly(page, sent); }
   assert.equal(await page.locator('.yd-on .composer textarea').inputValue(), 'only on staging');
   await press(page, /No, not now/); await page.locator('.yd-undo button').click(); await asks(page, 'The ask'); await settle(page);
   assert.equal(await page.locator('.yd-on .composer textarea').inputValue(), 'only on staging', 'Undo puts them back');
@@ -653,7 +723,7 @@ test('Needs you: an approval with fields stops too, and one that asks for words 
   const request = { requestedSchema: { properties: { branch: { type: 'string', title: 'Which branch?', enum: ['dev', 'master'] }, version: { type: 'string', title: 'Which version?' } }, required: ['branch', 'version'] } };
   const { page, sent, waitSent } = await open(t, { state: oneAsk('approval', request), hash: '/inbox' });
   await asks(page, 'Which branch?'); await type(page, 'only on staging');
-  await page.locator('.yd-tile', { hasText: 'dev' }).click(); await page.getByText('Your words are still in the box.').first().waitFor(); await quietly(page, sent);
+  await page.locator('.yd-tile', { hasText: 'dev' }).click(); await page.getByText('Nothing was sent: a yes cannot').first().waitFor(); await quietly(page, sent);
   await type(page, ''); await press(page, /^Next$/); await asks(page, 'Which version?'); await settle(page);
   await press(page, /Yes, go ahead/); await page.getByText('Answer this one first.').first().waitFor(); await quietly(page, sent);
   await write(page, '1.2.0'); await page.getByText('Press Yes, go ahead').first().waitFor(); await quietly(page, sent);
@@ -673,7 +743,7 @@ test('Needs you: OK does not leave typed words behind, a failed OK all says why,
   const piece = (id, minutes, title) => ({ id, runId: 'r1', kind: 'review', state: 'pending', parked: true, createdAt: at(minutes), title: `Is this OK? ${title}`, request: { pictures: [] } });
   const { page, sent, waitSent } = await open(t, { state: desk({ interactions: [piece('pa', 1, 'Cart'), piece('pb', 2, 'Login')] }), hash: '/inbox', routes: { ...uploads, 'POST /interactions/ok-all': route => route.fulfill({ status: 409, json: { error: 'Nothing is waiting any more.' } }) } });
   await asks(page, 'Cart'); await type(page, 'Bigger');
-  for (const name of [/Looks good/, /OK all 2/]) { await press(page, name); await page.getByText('Your words are still in the box.').first().waitFor(); await quietly(page, sent); }
+  for (const name of [/Looks good/, /OK all 2/]) { await press(page, name); await page.getByText('Nothing was sent: your words').first().waitFor(); await quietly(page, sent); }
   await type(page, ''); await attach(page); await press(page, /^Later$/); await asks(page, 'Login'); await settle(page);
   assert.equal(await page.locator('.yd-on .attach').count(), 0);
   await press(page, /^Later$/); await asks(page, 'Cart'); await page.locator('.yd-on .attach .nm', { hasText: 'shot.txt' }).waitFor(); await settle(page);

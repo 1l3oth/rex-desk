@@ -17,6 +17,7 @@ import { queryClient } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { nav } from './open';
 import { useHeld } from '../lib/held';
+import { useTaskUi } from '../lib/task-store';
 
 const viewOf = (): { type: string; id: string } => {
   const [path, query = ''] = location.hash.replace(/^#/, '').split('?'), parts = path.split('/').filter(Boolean).map(decodeURIComponent);
@@ -70,6 +71,7 @@ export function wireLive() {
   queryClient.getQueryCache().subscribe(event => { if (event.query.queryKey[0] === 'state' && event.type === 'updated') seen(); });
   seen();
   wireIsland(live); addEventListener('hashchange', () => syncIsland(live));
+  useTaskUi.subscribe((now, was) => { if (now.front !== was.front || now.atDesk !== was.atDesk) syncIsland(live); });
   initGroups();
   // A file link anywhere (a reply, a task, a card) opens in the file window, as classic wireFiles did.
   document.addEventListener('click', event => {

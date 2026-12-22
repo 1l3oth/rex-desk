@@ -45,11 +45,14 @@ function Tiles({ tiles, first }: { tiles: Tile[]; first: number }) {
 
 export type SheetProps = {
   entry: Entry; profile?: string; text: string; /** Small words under the question, after its own rest. */ more?: React.ReactNode; step?: string;
-  paper?: React.ReactNode; tiles?: Tile[]; write?: React.ReactNode; big?: boolean; row?: React.ReactNode; children?: React.ReactNode;
+  paper?: React.ReactNode; tiles?: Tile[]; write?: React.ReactNode; big?: boolean; /** Buttons only this question has. */ row?: React.ReactNode; skip?: React.ReactNode; send?: React.ReactNode; children?: React.ReactNode;
 };
 
+// The row under the answers is the same everywhere: your own words, what only this question has, Skip, Later, Send.
+// An approval or shared piece has no Skip: No, not now and Change it already say it, and the agent would hear the same.
+// Later needs someone else in line. A phone, sign-in or room wake-up takes no words: no agent is there to read them.
 // One question: big words beside the agent, and on the desk what it is about, the answers as tiles, and a box for your own words.
-export function Sheet({ entry, profile = '', text, more = null, step = '', paper = null, tiles = [], write = null, big = false, row = null, children = null }: SheetProps) {
+export function Sheet({ entry, profile = '', text, more = null, step = '', paper = null, tiles = [], write = null, big = false, row = null, skip = null, send = null, children = null }: SheetProps) {
   const desk = useDeskLine(), { head, rest } = splitAsk(text);
   const later = desk.count > 1 ? <button type="button" className="yd-quiet" onClick={() => { if (!desk.busy()) desk.later(); }} title={t('Let this one wait and take the next')}>{t('Later')}</button> : null;
   const about = [entry.sub, waited(entry.at), step].filter(Boolean).join(', ');
@@ -65,7 +68,7 @@ export function Sheet({ entry, profile = '', text, more = null, step = '', paper
         {children}
         {paper || tiles.length ? <div className={`yd-main${paper ? ' with-paper' : ''}`}>{paper}{tiles.length ? <Tiles tiles={tiles} first={1} /> : null}</div> : null}
         {big && write ? <div className="yd-big">{write}</div> : null}
-        <div className="yd-row">{!big && write ? <div className="yd-write">{write}</div> : <span className="yd-gap" />}{row}{later}</div>
+        <div className="yd-row">{!big && write ? <div className="yd-write">{write}</div> : <span className="yd-gap" />}{row}{skip}{later}{send}</div>
       </div>
     </>
   );

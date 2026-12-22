@@ -128,6 +128,8 @@ function html(ctx, list, prog) {
     return <div className="isl-pill only-voice">{speaker(ctx)}<span className="isl-label">{t`Reading replies aloud`}</span></div>;
   }
   state.index = Math.min(state.index, list.length - 1);
+  const { atDesk, front } = useTaskUi.getState();
+  if (atDesk !== null && !state.open && !list.some(item => item.id === front)) { state.shownId = ''; return <div className="isl-pill only-voice"><span className="isl-label">{t`${atDesk} in line`}</span>{speaker(ctx)}</div>; }
   const item = list[state.index], asker = who(ctx, item), many = list.length > 1;
   state.shownId = item.id;
   if (!state.open) return <div className="isl-pill">{face(asker)}<span className="isl-label"><b>{asker.name}</b> {t`needs you`}</span>{many ? <span className="isl-count">{list.length}</span> : <span className="isl-count isl-one" aria-hidden="true">1</span>}{speaker(ctx)}</div>;
@@ -179,14 +181,17 @@ export function syncIsland(ctx = ctxRef) {
   if (!ctx?.ui?.snap || !island) return;
   drawWorking();
   const list = asks(ctx), ids = list.map(item => item.id), prog = progress(ctx);
-  if (state.seen) { const fresh = ids.findIndex(id => !state.seen.has(id)); if (fresh >= 0) { state.open = true; state.folded = false; state.userOpen = false; state.index = fresh; } }
+  // On the Needs you page the pill follows the question in front, and a new one joins the line there instead of opening here.
+  const { atDesk, front } = useTaskUi.getState();
+  if (atDesk !== null && !state.open && ids.includes(front)) state.index = ids.indexOf(front);
+  if (state.seen && atDesk === null) { const fresh = ids.findIndex(id => !state.seen.has(id)); if (fresh >= 0) { state.open = true; state.folded = false; state.userOpen = false; state.index = fresh; } }
   state.seen = new Set([...(state.seen || []), ...ids]);
   if (!list.length) { state.change = ''; if (!state.userOpen) state.open = false; }
   if (!prog.length && !list.length) state.open = false;
   const show = Boolean(state.done || list.length || prog.length || aloudHere(ctx));
   const working = Boolean(prog.length) && !list.length;
   const progSig = !working ? prog.map(entry => `${entry.taskId}:${entry.agentId}`).join('|') : prog.map(entry => `${entry.taskId}:${entry.stepId}:${entry.round}:${entry.activity?.verb || ''}:${progMinutes(entry)}:${entry.changedAt}`).join('|');
-  const sig = JSON.stringify([show, state.open, state.index, state.done, state.change, ids, list[state.index]?.title, (list[state.index]?.request?.pictures || []).map(picture => picture?.url).join(), progSig, aloudHere(ctx), speakingNow(), (ctx.ui.snap.specialists || []).map(agent => agent.id + agent.name).join()]);
+  const sig = JSON.stringify([atDesk, front, show, state.open, state.index, state.done, state.change, ids, list[state.index]?.title, (list[state.index]?.request?.pictures || []).map(picture => picture?.url).join(), progSig, aloudHere(ctx), speakingNow(), (ctx.ui.snap.specialists || []).map(agent => agent.id + agent.name).join()]);
   if (sig === state.sig) return;
   if (state.open && island.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
   state.sig = sig;
