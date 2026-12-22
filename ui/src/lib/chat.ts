@@ -56,7 +56,7 @@ export type Item =
 
 export const WORKING = ['starting', 'running', 'queued', 'waiting', 'verifying'];
 export const FINISHED = ['ready_for_review', 'published', 'failed', 'stopped', 'interrupted', 'finished', 'qa_passed', 'qa_failed', 'qa_blocked'];
-export const FIRST_PAGE = 60;
+export const FIRST_PAGE = 40;
 
 export const mainRun = (snap?: Snapshot) => snap?.runs?.find(run => run.role === 'coordinator' && run.main && !run.roomAgent && run.computer === snap.computer);
 export const personalAgent = (snap: Snapshot | undefined, run?: Run) => run ? snap?.specialists?.find(agent => agent.runId === run.id) : undefined;

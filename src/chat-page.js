@@ -4,7 +4,7 @@
 const STEPS = new Set(['agent-tool', 'agent-tool-result', 'subagent-text', 'subagent-done', 'command-output', 'dev-output']);
 const PERSON = new Set(['human-message', 'app-message']), SAID = new Set([...PERSON, 'agent-text', 'message']);
 // The newest page has at least FIRST messages of both sides together, an older one PAGE, and at least OWN of the person, up to MOST.
-const FIRST = 12, PAGE = 20, OWN = 2, MOST = 100, STEP_ROWS = 200;
+const FIRST = 12, PAGE = 20, OWN = 2, MOST = 100, STEP_ROWS = 80;
 // On a slow disk every row read counts, and the desk waits for it: an answer stops after WALK rows and the next page goes on from
 // there. Only the newest page looks further, up to FAR, for the person's last message.
 const WALK = 1000, FAR = 4000;

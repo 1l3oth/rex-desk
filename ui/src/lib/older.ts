@@ -6,25 +6,25 @@ const AHEAD = 900;
 
 // In the feed's own pixels: the text size setting zooms the page, and a rectangle comes back zoomed.
 const topOf = (box: HTMLElement, row: Element) => { const edge = box.getBoundingClientRect(); return (row.getBoundingClientRect().top - edge.top) / (edge.height / box.offsetHeight || 1) + box.scrollTop; };
-// The first row on screen; inside an open list of steps that began above, the first step on screen.
-function firstSeen(box: HTMLElement) {
-  const edge = box.getBoundingClientRect().top, seen = (row: Element) => { const at = row.getBoundingClientRect(); return at.height > 0 && at.bottom > edge + 1; };
-  const row = [...box.querySelectorAll('.feed-flow > :not(.load-earlier)')].find(seen); if (!row) return null;
-  if (row.getBoundingClientRect().top >= edge || !row.matches('.steps')) return row;
-  return [...row.querySelectorAll('li.step:not(.behind)')].find(seen) || row;
+// The rows on screen, the first one first; inside an open list of steps that began above, its steps. More than one, because the row
+// of steps at the very top is drawn anew when the steps before it join it.
+function onScreen(box: HTMLElement) {
+  const { top, bottom } = box.getBoundingClientRect(), seen = (row: Element) => { const at = row.getBoundingClientRect(); return at.height > 0 && at.bottom > top + 1 && at.top < bottom; };
+  const rows = [...box.querySelectorAll('.feed-flow > :not(.load-earlier)')].filter(seen), [first] = rows; if (!first) return [];
+  return first.getBoundingClientRect().top < top && first.matches('.steps') ? [...[...first.querySelectorAll('li.step:not(.behind)')].filter(seen), ...rows.slice(1), first] : rows;
 }
 
 // hold() is called right before older rows go on screen; `drawn` changes when they are.
 export function useHold(scroller: RefObject<HTMLDivElement | null>, drawn: unknown) {
-  const held = useRef<{ row: Element; at: number; anchor: string } | null>(null);
+  const held = useRef<{ rows: { row: Element; at: number }[]; anchor: string } | null>(null);
   const hold = useCallback(() => {
-    const box = scroller.current, row = box && firstSeen(box); if (!box || !row) return;
-    held.current = { row, at: topOf(box, row), anchor: held.current?.anchor ?? box.style.overflowAnchor };
+    const box = scroller.current; if (!box) return;
+    held.current = { rows: onScreen(box).map(row => ({ row, at: topOf(box, row) })), anchor: held.current?.anchor ?? box.style.overflowAnchor };
     box.style.overflowAnchor = 'none';
   }, [scroller]);
   useLayoutEffect(() => {
     const box = scroller.current, was = held.current; held.current = null; if (!box || !was) return;
-    if (was.row.isConnected) { const moved = topOf(box, was.row) - was.at; if (moved) box.scrollTop += moved; }
+    const kept = was.rows.find(item => item.row.isConnected), moved = kept ? topOf(box, kept.row) - kept.at : 0; if (moved) box.scrollTop += moved;
     requestAnimationFrame(() => { if (!held.current && box.style.overflowAnchor === 'none') box.style.overflowAnchor = was.anchor; });
   }, [drawn, scroller]);
   return hold;
