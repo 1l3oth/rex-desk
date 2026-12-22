@@ -186,7 +186,7 @@ export class Peers {
     if (gone.length > 1) { const drop = () => this.store.deleteMany('memnote', gone, { cloud: !cloud }), copies = this.desk.vaultCopies; if (copies) copies.quietly(drop); else drop(); const taken = new Set(gone); changes = changes.filter(change => !(change.kind === 'memnote' && taken.has(change.id))); }
     for (const change of changes) {
       const value = change.kind === 'roommsg' && change.value ? { ...change.value, tasks: this.desk.rooms.tasksIn(change.value.text) } : change.value;
-      const result = this.store.applyRemote(change.kind, change.id, value, change.deleted);
+      const result = this.store.applyRemote(change.kind, change.id, value, change.deleted, change.v);
       if (result.isNew && change.kind === 'roommsg') delivered.push(value);
       if (result.changed && change.kind === 'peercmd') arrived.push(change.id);
       if (result.changed && change.kind === 'task') this.tasksArrived = true;
