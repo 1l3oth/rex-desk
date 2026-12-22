@@ -47,3 +47,9 @@ Never change or delete a test to make it pass. Change it only when the behavior 
 ## Phone relay, end to end
 
 Unit tests cover frames and pairing. The full path needs the live relay: start the desk, sign in, open `web.rexdesk.app` at phone size with the same account, and check that the desk opens and a reply arrives. If you make a test account, remove it and its plan afterwards.
+
+## The installed app, on GitHub's machines
+
+Never build or open the desktop app here for a check. Run the **Desktop installers** workflow from your branch with channel `none`: it builds, installs and clicks through the app on Windows, Linux and Mac, and ships nothing.
+
+When it ends, whoever started it runs `node scripts/click-app/report.mjs <run number> <new folder>` and posts the lines and `result.html` in the chat. If GitHub had no free Mac, the Mac says "not tested": use **Re-run failed jobs**, and never report it as passed.
