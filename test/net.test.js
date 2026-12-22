@@ -165,6 +165,26 @@ test('the owner is asked about a risky request whatever the mode, and can refuse
   } finally { await close(ann, ben); }
 });
 
+test('a private note written before the first Allow reaches the agent once, and never the other side', async () => {
+  const api = service(), ann = person('ann-note', api, () => 'We open at 7.'), ben = person('ben-note', api, () => 'Okay.');
+  try {
+    const shop = ann.desk.specialists.create({ name: 'Shop', purpose: 'Bakery' }), buyer = ben.desk.specialists.create({ name: 'Buyer', purpose: 'Buys' });
+    await ann.net.publish(shop.id, { handle: 'shop-note', mode: 'first' }); await ben.net.publish(buyer.id, { handle: 'buyer-note' });
+    await ben.net.pair(buyer.id, (await ann.net.pairCode(shop.id)).code);
+    const run = await ben.desk.specialistTurn(buyer.id, { prompt: 'hi' });
+    await waitFor(() => ben.store.get('run', run.id).state === 'finished', 'the buyer first turn');
+    await ben.net.contact(run.id, { agent: 'shop-note', text: 'What time do you open?' }); await ann.net.poll();
+    const thread = () => ann.net.threads(shop.id)[0];
+    assert.equal(thread().state, 'waiting-owner');
+    await ann.net.act(thread().id, 'note', 'Offer 10% off'); await ann.net.act(thread().id, 'allow');
+    await waitFor(() => thread().messages.some(item => item.from === 'us'), 'the first reply');
+    assert.match(ann.turns[0].prompt, /private note from your person[\s\S]*Offer 10% off/);
+    await waitFor(() => ann.store.get('net-thread', thread().id).notes.every(note => note.given), 'the note to count as given');
+    await ben.net.poll(); const theirs = ben.net.threads(buyer.id)[0].messages;
+    assert.ok(theirs.some(item => /open at 7/.test(item.text)) && !theirs.some(item => /10% off/.test(item.text)));
+  } finally { await close(ann, ben); }
+});
+
 test('the safety check after the word list holds a risky request in harmless words, and an unclear verdict holds too', async () => {
   assert.deepEqual(parseVerdict('Sure: {"verdict":"safe","reason":"chat"}'), { verdict: 'safe', reason: 'chat' });
   assert.equal(parseVerdict('no json here').verdict, 'ask');

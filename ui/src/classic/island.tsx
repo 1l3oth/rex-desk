@@ -157,7 +157,8 @@ function expand() {
 function clampTitle(tries = 8) {
   // A page opened straight from its address draws its title a moment after the pill.
   const title = document.querySelector('.stage-head .head-title'); if (!title) { if (tries > 0) setTimeout(() => clampTitle(tries - 1), 250); return; }
-  const shown = island && !island.hidden && island.getBoundingClientRect().width > 0;
+  // In a phone browser the pill is a thin line above the row, so the title keeps its whole width.
+  const shown = island && !island.hidden && island.getBoundingClientRect().width > 0 && island.getBoundingClientRect().bottom > title.getBoundingClientRect().top;
   title.style.maxWidth = shown ? `${Math.max(120, Math.floor(island.getBoundingClientRect().left - title.getBoundingClientRect().left - 16))}px` : '';
 }
 function fit() {
