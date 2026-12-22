@@ -97,6 +97,15 @@ test('motion that means an agent is working goes on with the window not in front
   await atRest();
   assert.deepEqual(await moved(), { ...all(true), 't-spin': false }, 'the same with another app in front');
   assert.equal(await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect.getTiming().iterations === Infinity).length), 0, 'in steps: nothing asks for every frame');
+  // Rex 12-22: 15 frames a second at normal speed, right from the moment the window goes behind another.
+  const pace = await page.evaluate(async () => {
+    globalThis.front(true); globalThis.front(false); await new Promise(done => setTimeout(done, 50));
+    const ring = document.querySelector('#t-row .avwrap').getAnimations({ subtree: true })[0], from = Number(ring.currentTime), began = performance.now(), seen = new Set([from]);
+    while (performance.now() - began < 2000) { await new Promise(done => requestAnimationFrame(done)); seen.add(Number(ring.currentTime)); }
+    return { speed: (Number(ring.currentTime) - from) / (performance.now() - began), frames: (seen.size - 1) / 2 };
+  });
+  assert.ok(pace.speed > 0.85 && pace.speed < 1.15, `normal speed (${pace.speed})`);
+  assert.ok(pace.frames >= 10 && pace.frames <= 17, `about 15 frames a second (${pace.frames})`);
   assert.deepEqual(await page.evaluate(async () => { const timer = setInterval(() => dispatchEvent(new PointerEvent('pointermove')), 40); try { return await globalThis.moved(); } finally { clearInterval(timer); } }),
     { ...all(true), 't-spin': false }, 'the mouse moving over a window that is not in front does not hold it back');
   // A minimized desktop window, or one closed to the tray, still calls itself visible: the shell tells the page.
