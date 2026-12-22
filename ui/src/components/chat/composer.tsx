@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '../../lib/i18n';
 import { VOICE_NOTE, uploadUrl } from '../../lib/chat';
 import { useUi } from '../../lib/ui-store';
@@ -58,6 +58,8 @@ export const setDraft = (chatKey: string, text: string) => { drafts.set(chatKey,
 // Words and files of an answer that was taken back or refused: they are in the box again when its question is.
 const names = new Map<string, string>(), returned = new Map<string, Upload[]>();
 export const putBack = (chatKey: string, text: string, paths: string[] = []) => { setDraft(chatKey, text); returned.set(chatKey, paths.map(path => ({ name: names.get(path) || path.split(/[\\/]/).pop() || path, path }))); };
+// For a page whose own buttons answer too: what is still in the box, and emptying it once it went along.
+export type BoxHandle = { read: () => { text: string; files: string[]; uploading: boolean }; clear: () => void };
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 
 async function upload(file: File): Promise<Upload> {
@@ -68,12 +70,12 @@ async function upload(file: File): Promise<Upload> {
   return { name: body.name || file.name, path: body.path };
 }
 
-export function Composer({ chatKey, placeholder, disabled = false, commands, onSend, options, run, ring = null, mentions, tasks, top = null, foot = null, onKey, embedded = false }: {
+export function Composer({ chatKey, placeholder, disabled = false, commands, onSend, options, run, ring = null, mentions, tasks, top = null, foot = null, onKey, embedded = false, handle }: {
   chatKey: string; placeholder: string; working?: boolean; disabled?: boolean; commands: Command[];
   onSend: (text: string, files: string[]) => Promise<boolean>; onStop?: () => void;
   options?: ChatOptions; run?: OptionRun | null; ring?: React.ReactNode;
   mentions?: Tag[]; tasks?: Tag[]; top?: React.ReactNode; foot?: React.ReactNode; onKey?: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void;
-  /** A second box on the screen (a Needs you card): no page-wide ids, no hold-to-talk, only Attach in its + menu. */ embedded?: boolean;
+  /** A second box on the screen (a Needs you card): no page-wide ids, no hold-to-talk, only Attach in its + menu. */ embedded?: boolean; handle?: React.Ref<BoxHandle>;
 }) {
   const say = useUi(state => state.say);
   const box = useRef<HTMLTextAreaElement>(null), picker = useRef<HTMLInputElement>(null), shell = useRef<HTMLDivElement>(null);
@@ -83,7 +85,12 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   const [pick, setPick] = useState(0);
   const [plusOpen, setPlusOpen] = useState(false);
 
-  useEffect(() => { setText(drafts.get(chatKey) || ''); setFiles(returned.get(chatKey) || []); }, [chatKey]);
+  const inside = useRef({ text, files }); inside.current = { text, files };
+  useEffect(() => {
+    setText(drafts.get(chatKey) || ''); setFiles(returned.get(chatKey) || []);
+    // A Needs you question that has to wait keeps its files, as it keeps its words.
+    return () => { const ready = inside.current.files.filter(file => file.path); if (embedded && ready.length) returned.set(chatKey, ready); };
+  }, [chatKey, embedded]);
   useLayoutEffect(() => {
     const area = box.current; if (!area) return;
     const was = area.style.height; area.style.transition = 'none'; area.style.height = 'auto';
@@ -134,6 +141,12 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     }
   }
 
+  const empty = () => { endDictation(); live.reset(); change(''); setFiles([]); returned.delete(chatKey); inside.current = { text: '', files: [] }; };
+  useImperativeHandle(handle, () => ({
+    read: () => { const words = inside.current.text.trim(), all = inside.current.files; return { text: words + (words && dictated.current ? VOICE_NOTE : ''), files: all.filter(file => file.path).map(file => file.path), uploading: all.some(file => !file.path) }; },
+    clear: empty,
+  }));
+
   async function send() {
     if (busy) return;
     const command = slash && matches.length ? matches[Math.min(pick, matches.length - 1)] : null;
@@ -141,11 +154,10 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     const typed = text.trim(), ready = files.filter(file => file.path);
     if (!typed && !ready.length) return;
     if (files.some(file => !file.path)) { say(t('Wait for the upload to finish.'), true); return; }
-    endDictation(); live.reset();
     setBusy(true);
     const words = typed + (typed && dictated.current ? VOICE_NOTE : '');
     // Emptied before the send answers, so keys typed meanwhile start a new message instead of joining this one.
-    change(''); setFiles([]); returned.delete(chatKey);
+    empty();
     const sent = await onSend(words, ready.map(file => file.path)).catch(error => { say((error as Error).message, true); return false; });
     setBusy(false);
     if (!sent && !(drafts.get(chatKey) || '')) {

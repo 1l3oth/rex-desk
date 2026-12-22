@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { answerNow, answerWithFeedback } from '../../lib/answer';
 import { dropAskDraft, isNumber, optionsOf, useAskForm } from '../../lib/ask-form';
@@ -9,7 +9,7 @@ import { answerShape, askOutcome, inboxEntries, type Entry } from '../../lib/inb
 import { dropNotes, loadNotes, rewriteStart, saveNotes } from '../../lib/memory-check';
 import { spokenText, type MemoryCheckItem } from '../../lib/chat';
 import type { Interaction, Snapshot } from '../../lib/task-types';
-import { Composer, putBack } from '../chat/composer';
+import { Composer, putBack, type BoxHandle } from '../chat/composer';
 import { DecisionCard } from '../chat/decision';
 import { useDesk } from './bits';
 import { PicturesPaper } from './desk-pictures';
@@ -20,51 +20,83 @@ const markRead = (id: string) => api('/telegram/inbox/read', { method: 'POST', d
 const runTitle = (snap: Snapshot, runId = '') => { const run = (snap.runs || []).find(item => item.id === runId); const task = run?.taskId ? (snap.tasks || []).find(item => item.id === run.taskId) : null; return task?.titleEn || run?.title || (run as { branch?: string } | undefined)?.branch || t`Run ${String(runId).slice(0, 8)}`; };
 
 // The chat's own message box on the desk (L660): words, pasted or dropped pictures and files go to the agent.
-function Write({ item, placeholder, onSend }: { item: Interaction; placeholder: string; onSend: (text: string, files: string[]) => boolean }) {
-  return <Composer embedded chatKey={`ask:${item.id}`} commands={[]} placeholder={placeholder} onSend={async (text, files) => (text.trim() || files.length) ? onSend(text, files) : false} />;
+function Write({ box, placeholder, onSend }: { box: Box; placeholder: string; onSend: (text: string, files: string[]) => boolean }) {
+  return <Composer embedded handle={box.handle} chatKey={box.key} commands={[]} placeholder={placeholder} onSend={async (text, files) => (text.trim() || files.length) ? onSend(text, files) : false} />;
 }
 
-function useSend(item: Interaction, next = '') {
-  const desk = useDeskLine(), { refresh } = useDesk(), box = `ask:${item.id}`;
+type Box = { key: string; handle: React.RefObject<BoxHandle | null>; read: () => { text: string; files: string[] } | null; stop: () => void };
+function useSend(item: Interaction, next = '', key = `ask:${item.id}`) {
+  const desk = useDeskLine(), { refresh, say: tell } = useDesk(), handle = useRef<BoxHandle>(null);
+  const box: Box = {
+    key, handle,
+    read: () => { const inside = handle.current?.read() || { text: '', files: [], uploading: false }; if (!inside.uploading) return inside; tell(t('Wait for the upload to finish.'), true); return null; },
+    stop: () => tell(t('Your words are still in the box. Send them with the arrow, or clear the box first.'), true),
+  };
   const sent = async (call: Promise<boolean>) => { const ok = await call; if (ok) { dropAskDraft(item.id); dropNotes(item.id); void refresh(); } return ok; };
+  // What is still in the box goes along with the answer. Not with a yes: that starts at once and many agents never get to hear
+  // the words ("only on staging"), so it stops and says so.
+  const give = (decision: string, content: Record<string, unknown>, from?: HTMLElement | null, more: string[] = []) => {
+    if (desk.busy()) return;
+    const inside = box.read(); if (!inside) return;
+    if ((inside.text || inside.files.length) && decision !== 'decline' && item.kind !== 'question') { box.stop(); return; }
+    const files = [...more, ...inside.files], feedback = [content.feedback, inside.text].filter(Boolean).join('\n');
+    const whole = { ...content, ...(feedback ? { feedback } : {}), ...(files.length ? { files } : {}) };
+    const taken = desk.answer({ from, next, now: files.length > 0, restore: files.length || inside.text ? () => putBack(key, spokenText(inside.text).text, files) : undefined, send: () => sent(answerNow(item, decision, whole, { shown: true })) });
+    if (taken) handle.current?.clear();
+  };
   // An answer that carries files goes out at once, with no Undo. A refused or undone one has its words and files in the box again.
   return {
-    give: (decision: string, content: Record<string, unknown>, from?: HTMLElement | null, files: string[] = []) => desk.answer({ from, next, now: files.length > 0, restore: files.length ? () => putBack(box, '', files) : undefined, send: () => sent(answerNow(item, decision, files.length ? { ...content, files } : content, { shown: true })) }),
-    say: (text: string, files: string[], values: Record<string, unknown> = {}) => desk.answer({ next, now: files.length > 0, restore: () => putBack(box, spokenText(text).text, files), send: () => sent(answerWithFeedback(item, text, files, values, { shown: true })) }),
+    box, give,
+    say: (text: string, files: string[], values: Record<string, unknown> = {}) => desk.answer({ next, now: files.length > 0, restore: () => putBack(key, spokenText(text).text, files), send: () => sent(answerWithFeedback(item, text, files, values, { shown: true })) }),
   };
 }
 const Skip = ({ onSkip }: { onSkip: (from: HTMLElement) => void }) => <button type="button" className="yd-quiet" title={t('Tell the agent you will not answer this')} onClick={event => onSkip(event.currentTarget)}>{t('Skip')}</button>;
 
 function Approval({ item, name, ...sheet }: SheetProps & { item: Interaction; name: string }) {
-  const { give, say } = useSend(item), request = item.request || {}, command = request.command || request.input || '';
+  const { box, give, say } = useSend(item), request = item.request || {}, command = request.command || request.input || '';
   const tiles: Tile[] = [
     { key: 'yes', yes: true, label: t('Yes, go ahead'), note: t`${name} starts right away`, press: tile => give('accept', {}, tile) },
     { key: 'no', label: t('No, not now'), note: t('Nothing is done'), press: tile => give('decline', {}, tile) },
     ...(request.allowAlways ? [{ key: 'always', label: t('Always allow'), note: t('It never asks for this again'), press: (tile: HTMLElement) => give('always', {}, tile) }] : []),
   ];
   // A held A2A message (L759): the agent never saw it, so words for it would have nowhere to go.
-  return <Sheet {...sheet} paper={command ? <CommandPaper command={command} /> : null} tiles={tiles} write={item.method === 'a2a' ? null : <Write item={item} placeholder={t('Or tell it what you want')} onSend={say} />} />;
+  return <Sheet {...sheet} paper={command ? <CommandPaper command={command} /> : null} tiles={tiles} write={item.method === 'a2a' ? null : <Write box={box} placeholder={t('Or tell it what you want')} onSend={say} />} />;
 }
 
 function TextAsk({ item, ...sheet }: SheetProps & { item: Interaction }) {
-  const { give, say } = useSend(item), [[name, property]] = Object.entries(item.request?.requestedSchema?.properties || {});
+  const { box, give, say } = useSend(item), [[name, property]] = Object.entries(item.request?.requestedSchema?.properties || {});
   const tiles = optionsOf(property).map(option => ({ key: option.label, label: option.label, note: option.description, press: (tile: HTMLElement) => give('accept', { [name]: option.label }, tile) }));
-  return <Sheet {...sheet} tiles={tiles} big={!tiles.length} write={<Write item={item} placeholder={tiles.length ? t('Or say it your way') : t('Write your answer…')} onSend={say} />} row={<Skip onSkip={from => give('decline', {}, from)} />} />;
+  return <Sheet {...sheet} tiles={tiles} big={!tiles.length} write={<Write box={box} placeholder={tiles.length ? t('Or say it your way') : t('Write your answer…')} onSend={say} />} row={<Skip onSkip={from => give('decline', {}, from)} />} />;
 }
 
 // Several questions in one ask: one at a time, each with its own tiles. All answers go out together after the last.
-// An approval with fields is said yes to only with its own Yes button; words in the box mean "not this way", as in the chat.
+// An approval with fields is said yes to only with its own Yes button. Words in the box mean "not this way", as in the chat,
+// except where the approval asks for words itself ("Which version?"): there they are the answer that Yes takes along.
 function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
-  const { give, say: reply } = useSend(item), desk = useDeskLine(), { say } = useDesk(), form = useAskForm(item), { questions, step } = form, [files, setFiles] = useState<string[]>([]);
+  const form = useAskForm(item), { questions, step } = form, { box, give, say: reply } = useSend(item, '', questions.length > 1 ? `ask:${item.id}:${questions[step].key}` : undefined), desk = useDeskLine(), { say } = useDesk(), [files, setFiles] = useState<string[]>([]);
   const question = questions[step], last = step >= questions.length - 1, approval = item.kind === 'approval';
   if (!question) return <Sheet {...sheet} tiles={[{ key: 'yes', yes: true, label: item.kind === 'approval' ? t('Yes, go ahead') : t('Got it'), press: tile => give('accept', {}, tile) }]} row={<Skip onSkip={from => give('decline', {}, from)} />} />;
   const { key, field } = question, picked = form.picks[key] || [];
   const move = (to: number) => { if (desk.busy()) return; desk.pause(); form.setStep(to); };
   const finish = (decision: string, from?: HTMLElement | null, more = files) => {
-    const missing = form.missing(); if (missing >= 0) { form.setStep(missing); say(t('Answer this one first, or press Skip.'), true); return; }
+    const missing = form.missing(); if (missing >= 0) { form.setStep(missing); say(approval ? t('Answer this one first.') : t('Answer this one first, or press Skip.'), true); return; }
     const feedback = form.feedback(); give(decision, { ...form.typed(), ...(feedback ? { feedback } : {}) }, from, more);
   };
-  const on = (from?: HTMLElement | null, more = files) => { if (last) finish('accept', from, more); else move(step + 1); };
+  const number = isNumber(field), asksWords = field.type !== 'boolean' && !optionsOf(field).length;
+  // Words beside a pick add to it; alone they are the answer. null: they do not fit here, and the person was told.
+  const fill = (text: string, added: string[]) => {
+    if (approval && !asksWords && (text || added.length)) { box.stop(); return null; }
+    const words = number || approval ? spokenText(text).text.trim() : text.trim();
+    if (words && number && !Number.isFinite(Number(words))) { say(t('Type a number here.'), true); return null; }
+    if (words) { if (picked.length) form.setNote(key, words); else form.set(key, words); }
+    const all = [...files, ...added]; setFiles(all); return all;
+  };
+  const go = (decision: string, from: HTMLElement | null, all: string[]) => { if (last) finish(decision, from, all); else move(step + 1); };
+  const on = (from: HTMLElement, decision = 'accept') => {
+    if (desk.busy()) return;
+    const inside = box.read(), all = inside && fill(inside.text, inside.files); if (!all) return;
+    box.handle.current?.clear(); go(decision, from, all);
+  };
   const picks = (tile: HTMLElement) => { if (!(approval && last)) on(tile); };
   const choose = (value: string, tile: HTMLElement) => { form.setPicks(key, [value]); picks(tile); };
   const tiles: Tile[] = field.type === 'boolean'
@@ -72,24 +104,20 @@ function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
     : optionsOf(field).map(option => ({ key: option.label, label: option.label, note: option.description, pick: true, on: picked.includes(option.label), press: tile => field.multiSelect ? form.setPicks(key, picked.includes(option.label) ? picked.filter(label => label !== option.label) : [...picked, option.label]) : choose(option.label, tile) }));
   const write = (text: string, added: string[]) => {
     if (desk.busy()) return false;
-    const number = isNumber(field), words = number ? spokenText(text).text.trim() : text.trim(), counts = number && words !== '' && Number.isFinite(Number(words)), all = [...files, ...added];
-    if (approval && !counts) return reply(text, all, form.typed());
-    if (words && number && !counts) { say(t('Type a number here.'), true); return false; }
-    setFiles(all);
-    // Words beside picked options add to them; alone they are the answer.
-    if (words) { if (field.multiSelect && picked.length) form.setNote(key, words); else form.set(key, words); }
-    if (approval && last) return true;
-    on(null, all); return true;
+    if (approval && (!asksWords || number && !Number.isFinite(Number(spokenText(text).text)))) return reply(text, [...files, ...added], form.typed());
+    if (approval && last) { say(t('Press Yes, go ahead to send this with your yes.'), true); return false; }
+    const all = fill(text, added); if (!all) return false;
+    go('accept', null, all); return true;
   };
   const title = field.title || key, about = title === sheet.text || questions.length === 1 && !field.title ? '' : sheet.text;
-  const go = field.multiSelect || !question.required || form.answerOf(key), typed = spokenText(form.noteOf(key) || (picked.length ? '' : form.answerOf(key))).text;
+  const ready = field.multiSelect || !question.required || form.answerOf(key), typed = spokenText(form.noteOf(key) || (picked.length ? '' : form.answerOf(key))).text;
   return (
     <Sheet key={key} {...sheet} text={questions.length === 1 && !field.title ? sheet.text : title} more={about && about !== title ? about : null} step={questions.length > 1 ? t`${step + 1} of ${questions.length}` : ''} tiles={tiles} big={!tiles.length}
-      write={field.type === 'boolean' && !approval ? null : <Write item={item} placeholder={typed || (approval ? t('Or tell it what you want') : tiles.length ? t('Or say it your way') : t('Write your answer…'))} onSend={write} />}
+      write={field.type === 'boolean' && !approval ? null : <Write box={box} placeholder={typed || (approval && !asksWords ? t('Or tell it what you want') : tiles.length ? t('Or say it your way') : t('Write your answer…'))} onSend={write} />}
       row={<>{step ? <button type="button" className="yd-quiet" onClick={() => move(step - 1)}>{t('Back')}</button> : null}
         {approval ? <button type="button" className="yd-quiet" onClick={event => give('decline', {}, event.currentTarget)}>{t('No, not now')}</button> : <Skip onSkip={from => give('decline', {}, from)} />}
-        {approval && last && item.request?.allowAlways ? <button type="button" className="yd-quiet" title={t('It never asks for this again')} onClick={event => finish('always', event.currentTarget)}>{t('Always allow')}</button> : null}
-        {go || approval && last ? <button type="button" className="btn primary" onClick={event => on(event.currentTarget)}>{!last ? t('Next') : approval ? t('Yes, go ahead') : t('Send')}</button> : null}</>} />
+        {approval && last && item.request?.allowAlways ? <button type="button" className="yd-quiet" title={t('It never asks for this again')} onClick={event => on(event.currentTarget, 'always')}>{t('Always allow')}</button> : null}
+        {ready || approval && last ? <button type="button" className="btn primary" onClick={event => on(event.currentTarget)}>{!last ? t('Next') : approval ? t('Yes, go ahead') : t('Send')}</button> : null}</>} />
   );
 }
 
@@ -98,8 +126,9 @@ function Review({ snap, item, ...sheet }: SheetProps & { snap: Snapshot; item: I
   const { entry } = sheet, desk = useDeskLine(), { refresh } = useDesk(), [sure, setSure] = useState(false);
   const held = useHeld(state => state.hidden), pieces = inboxEntries(snap).filter(other => other.item?.kind === 'review' && other.who.name === entry.who.name && !held.includes(other.id));
   const at = pieces.findIndex(other => other.id === item.id), next = [...pieces.slice(at + 1), ...pieces.slice(0, Math.max(at, 0))][0]?.id || '';
-  const { give, say } = useSend(item, next), pictures = item.request?.pictures || [];
-  const okAll = (from: HTMLElement) => desk.answer({ from, now: true, send: async () => { await api('/interactions/ok-all', { method: 'POST', data: { ids: pieces.map(other => other.id) } }); await refresh(); return true; } });
+  const { box, give, say } = useSend(item, next), { say: tell } = useDesk(), pictures = item.request?.pictures || [];
+  const okAll = (from: HTMLElement) => desk.answer({ from, now: true, send: async () => { try { await api('/interactions/ok-all', { method: 'POST', data: { ids: pieces.map(other => other.id) } }); await refresh(); return true; } catch (error) { tell((error as Error).message, true); return false; } } });
+  const askAll = () => { const inside = box.read(); if (!inside) return; if (inside.text || inside.files.length) box.stop(); else setSure(true); };
   if (sure) return (
     <Sheet key="all" {...sheet} text={t`Say yes to all ${pieces.length} from ${entry.who.name}?`} paper={<ul className="yd-paper yd-list">{pieces.map(other => <li key={other.id}>{other.text.replace(/^Is this OK\?\s*/, '')}</li>)}</ul>}
       tiles={[{ key: 'all', yes: true, label: t`Yes, all ${pieces.length}`, press: okAll }, { key: 'back', label: t('No, one by one'), press: () => setSure(false) }]} />
@@ -108,8 +137,8 @@ function Review({ snap, item, ...sheet }: SheetProps & { snap: Snapshot; item: I
     <Sheet {...sheet} paper={pictures.length ? <PicturesPaper pictures={pictures} /> : null}
       tiles={[{ key: 'yes', yes: true, label: t('Looks good'), note: t`${entry.who.name} carries on`, press: tile => give('accept', {}, tile) },
         { key: 'change', label: t('Change it'), note: t('Say what in a few words'), press: tile => tile.closest('.yd-on')?.querySelector('textarea')?.focus() }]}
-      write={<Write item={item} placeholder={t('Say what to change')} onSend={say} />}
-      row={pieces.length > 1 ? <button type="button" className="yd-quiet" onClick={() => setSure(true)}>{t`OK all ${pieces.length}`}</button> : null} />
+      write={<Write box={box} placeholder={t('Say what to change')} onSend={say} />}
+      row={pieces.length > 1 ? <button type="button" className="yd-quiet" onClick={askAll}>{t`OK all ${pieces.length}`}</button> : null} />
   );
 }
 

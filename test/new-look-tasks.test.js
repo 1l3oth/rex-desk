@@ -556,3 +556,67 @@ test('Needs you: number keys answer nothing while the line list or the + menu is
   await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('1');
   await page.locator('.yd-undo button').waitFor();
 });
+
+const type = (page, words) => page.locator('.yd-on .composer textarea').fill(words);
+const press = (page, name) => page.locator('.yd-on').getByRole('button', { name }).last().click();
+const attach = async page => { await page.locator('.yd-on input[type=file]').first().setInputFiles({ name: 'shot.txt', mimeType: 'text/plain', buffer: Buffer.from('{}') }); await page.locator('.yd-on .attach .nm', { hasText: 'shot.txt' }).waitFor(); };
+const uploads = { 'POST /uploads': route => route.fulfill({ json: { name: 'shot.txt', path: 'D:/up/shot.txt' } }) };
+const quietly = async (page, sent) => { await page.waitForTimeout(700); assert.equal(await page.locator('.yd-undo button').count(), 0); assert.equal(sent.some(call => /answer$|ok-all$/.test(call.path)), false); };
+const parts = { requestedSchema: { properties: { parts: { type: 'string', title: 'Which parts?', multiSelect: true, options: [{ label: 'Cart' }, { label: 'Prices' }] } }, required: ['parts'] } };
+
+test('Needs you: Send takes along the words and the file still in the box', { skip }, async t => {
+  let refuse = true;
+  const { page, sent, waitSent } = await open(t, { state: oneAsk('question', parts), hash: '/inbox', routes: { ...uploads, 'POST /interactions/z1/answer': route => refuse ? route.fulfill({ status: 409, json: { error: 'Try again.' } }) : route.fulfill({ json: {} }) } });
+  await asks(page, 'Which parts?');
+  await page.locator('.yd-tile', { hasText: 'Cart' }).click(); await type(page, 'but not before noon'); await attach(page);
+  await press(page, /^Send$/);
+  const want = { action: 'accept', content: { parts: 'Cart', feedback: 'but not before noon', files: ['D:/up/shot.txt'] } };
+  assert.deepEqual(await answerOf(waitSent), want);
+  await page.getByText('Try again.').first().waitFor(); await page.locator('.yd-on .attach .nm', { hasText: 'shot.txt' }).waitFor(); await settle(page);
+  refuse = false; sent.length = 0; await press(page, /^Send$/);
+  assert.deepEqual(await answerOf(waitSent), want, 'after a refusal the file goes along again');
+});
+
+test('Needs you: a yes stops while words are in the box, and a No takes them along', { skip }, async t => {
+  const { page, sent, waitSent } = await open(t, { state: oneAsk('approval', { command: 'npm run deploy', allowAlways: true }), hash: '/inbox' });
+  await asks(page, 'The ask'); await type(page, 'only on staging');
+  for (const name of [/Yes, go ahead/, /Always allow/]) { await press(page, name); await page.getByText('Your words are still in the box.').first().waitFor(); await quietly(page, sent); }
+  assert.equal(await page.locator('.yd-on .composer textarea').inputValue(), 'only on staging');
+  await press(page, /No, not now/); await page.locator('.yd-undo button').click(); await asks(page, 'The ask'); await settle(page);
+  assert.equal(await page.locator('.yd-on .composer textarea').inputValue(), 'only on staging', 'Undo puts them back');
+  await press(page, /No, not now/); await sendNow(page);
+  assert.deepEqual(await answerOf(waitSent), { action: 'decline', content: { feedback: 'only on staging' } });
+});
+
+test('Needs you: an approval with fields stops too, and one that asks for words is approved with them', { skip }, async t => {
+  const request = { requestedSchema: { properties: { branch: { type: 'string', title: 'Which branch?', enum: ['dev', 'master'] }, version: { type: 'string', title: 'Which version?' } }, required: ['branch', 'version'] } };
+  const { page, sent, waitSent } = await open(t, { state: oneAsk('approval', request), hash: '/inbox' });
+  await asks(page, 'Which branch?'); await type(page, 'only on staging');
+  await page.locator('.yd-tile', { hasText: 'dev' }).click(); await page.getByText('Your words are still in the box.').first().waitFor(); await quietly(page, sent);
+  await type(page, ''); await press(page, /^Next$/); await asks(page, 'Which version?'); await settle(page);
+  await press(page, /Yes, go ahead/); await page.getByText('Answer this one first.').first().waitFor(); await quietly(page, sent);
+  await write(page, '1.2.0'); await page.getByText('Press Yes, go ahead').first().waitFor(); await quietly(page, sent);
+  assert.equal(await page.locator('.yd-on .composer textarea').inputValue(), '1.2.0', 'Enter says nothing yet and keeps the words');
+  await press(page, /Yes, go ahead/); await sendNow(page);
+  assert.deepEqual(await answerOf(waitSent), { action: 'accept', content: { branch: 'dev', version: '1.2.0' } });
+});
+
+test('Needs you: a no typed where an approval asks for words goes out as a no', { skip }, async t => {
+  const request = { requestedSchema: { properties: { version: { type: 'string', title: 'Which version?' } }, required: ['version'] } };
+  const { page, waitSent } = await open(t, { state: oneAsk('approval', request), hash: '/inbox' });
+  await asks(page, 'The ask'); await type(page, 'No, do not release'); await press(page, /No, not now/); await sendNow(page);
+  assert.deepEqual(await answerOf(waitSent), { action: 'decline', content: { feedback: 'No, do not release' } });
+});
+
+test('Needs you: OK does not leave typed words behind, a failed OK all says why, and Later keeps a file', { skip }, async t => {
+  const piece = (id, minutes, title) => ({ id, runId: 'r1', kind: 'review', state: 'pending', parked: true, createdAt: at(minutes), title: `Is this OK? ${title}`, request: { pictures: [] } });
+  const { page, sent, waitSent } = await open(t, { state: desk({ interactions: [piece('pa', 1, 'Cart'), piece('pb', 2, 'Login')] }), hash: '/inbox', routes: { ...uploads, 'POST /interactions/ok-all': route => route.fulfill({ status: 409, json: { error: 'Nothing is waiting any more.' } }) } });
+  await asks(page, 'Cart'); await type(page, 'Bigger');
+  for (const name of [/Looks good/, /OK all 2/]) { await press(page, name); await page.getByText('Your words are still in the box.').first().waitFor(); await quietly(page, sent); }
+  await type(page, ''); await attach(page); await press(page, /^Later$/); await asks(page, 'Login'); await settle(page);
+  assert.equal(await page.locator('.yd-on .attach').count(), 0);
+  await press(page, /^Later$/); await asks(page, 'Cart'); await page.locator('.yd-on .attach .nm', { hasText: 'shot.txt' }).waitFor(); await settle(page);
+  await page.locator('.yd-on .attach button').click();
+  await press(page, /OK all 2/); await press(page, /Yes, all 2/); await waitSent('POST', /ok-all$/);
+  await page.getByText('Nothing is waiting any more.').first().waitFor();
+});
