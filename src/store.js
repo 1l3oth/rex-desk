@@ -121,7 +121,7 @@ export class Store extends EventEmitter {
     if (!existsSync(nodeFile)) writeFileSync(nodeFile, this.fresh ? randomUUID() : this.cloud.workspace, { mode: 0o600 });
     this.nodeId = readFileSync(nodeFile, 'utf8').trim() || this.cloud.workspace; this.clock = 0;
     // How far the cloud was read before: what is written now must come after it, or the other computers read past it.
-    const read = this.get('peers', 'main'); this.sawStamp(read?.chatAt); if (Number(read?.tursoAt)) this.stampAt = Math.max(this.stampAt || 0, Number(read.tursoAt));
+    const read = this.get('peers', 'main'); this.sawStamp(read?.chatAt); if (Number(read?.tursoAt)) this.stampAt = Math.max(this.stampAt || 0, Number(read.tursoAt) + 1);
     this.db.exec('CREATE TABLE IF NOT EXISTS changes (seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, id TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0)');
     const columns = this.db.prepare('PRAGMA table_info(events)').all().map(column => column.name);
     if (!columns.includes('uid')) this.db.exec('ALTER TABLE events ADD COLUMN uid TEXT');
@@ -207,6 +207,8 @@ export class Store extends EventEmitter {
   }
   // The copy held here can be from before the last start, so its stamp is looked at again before it is changed or removed.
   sawRecord(kind, key) { this.sawStamp((this.versionRead ||= this.db.prepare("SELECT json_extract(value,'$._v') AS v FROM records WHERE kind=? AND id=?")).get(kind, key)?.v); }
+  // Is the copy here newer than this stamp? A removal straight from another computer has no stamp: then it is not.
+  newerThan(kind, key, version) { return Boolean(version) && String(this.get(kind, key)?._v || '') > String(version); }
   logChange(kind, key, deleted = false) {
     if (!shared(kind, key) || !this.nodeId) return;
     this.db.prepare('DELETE FROM changes WHERE kind=? AND id=?').run(kind, key);
@@ -236,8 +238,9 @@ export class Store extends EventEmitter {
     }
     this.remote = true;
     try {
-      // Passed on with the stamp it was removed with: a new one could beat the same record made again meanwhile. Only a copy here that is newer still needs one.
-      if (deleted) { if (local) this.delete(kind, key, String(local._v || '') <= String(version || '') ? version : ''); return { changed: Boolean(local) }; }
+      // An old removal arriving again never takes away a newer copy. One that counts is passed on with the stamp it was removed with: a new one could beat the same record made again meanwhile.
+      if (deleted && this.newerThan(kind, key, version)) return { changed: false };
+      if (deleted) { if (local) this.delete(kind, key, version); return { changed: Boolean(local) }; }
       if (!value) return { changed: false };
       if (kind === 'memnote' && local) {
         const plan = this.mergeNote?.(local, value);
