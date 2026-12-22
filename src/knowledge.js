@@ -25,7 +25,7 @@ function vaultFiles(root) {
 }
 
 const cache = new Map();
-export function vaultGraph(root, { now = Date.now() } = {}) {
+function vaultGraph(root, { now = Date.now() } = {}) {
   if (!root) return Promise.resolve({ nodes: [], links: [], total: 0 });
   const cached = cache.get(root); if (cached && now - cached.at < KEEP_MS) return cached.graph;
   const graph = readVault(root).catch(() => ({ nodes: [], links: [], total: 0 }));

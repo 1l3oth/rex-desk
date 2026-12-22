@@ -6,13 +6,13 @@ const now = () => new Date().toISOString();
 const clip = (text, size) => { const value = String(text || '').replace(/\s+/g, ' ').trim(); return value.length > size ? `${value.slice(0, size)}…` : value; };
 export const PAUSE_MS = 15 * 60000;
 export const IDLE_MS = 20 * 60000;
-export const BATCH_MS = 30000;
-export const TRIES = 2;
-export const DECIDE_MS = 10 * 60000;
+const BATCH_MS = 30000;
+const TRIES = 2;
+const DECIDE_MS = 10 * 60000;
 const LOG_KEEP = 400;
 const STATE_ORDER = { stuck: 0, waiting: 1, working: 2, idle: 3, done: 4 };
-export const DASHBOARD_SKILL = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'rex-babysit-dashboard', 'SKILL.md');
-export const POSTS = ['start', 'step', 'decision', 'blocker', 'proof', 'done'];
+const DASHBOARD_SKILL = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills', 'rex-babysit-dashboard', 'SKILL.md');
+const POSTS = ['start', 'step', 'decision', 'blocker', 'proof', 'done'];
 const DECISIONS = new Set(['answered', 'acted', 'asked', 'left', 'handed', 'proof', 'settled']);
 const dayStart = () => { const day = new Date(); day.setHours(0, 0, 0, 0); return day.toISOString(); };
 // Kept with the person unless a saved rule clearly allows it; checked in code so a confident model cannot talk past it.
@@ -48,7 +48,18 @@ export class Babysit {
     }
     this.listener = event => { try { this.onChange(event); } catch (error) { this.store.event('', 'error', { message: `Babysit: ${error.message}` }); } };
     this.store.on('change', this.listener);
-    this.idleTimer = setInterval(() => { try { this.checkIdle(); this.checkUndecided(); } catch {} }, 60000); this.idleTimer.unref?.();
+    this.checkErrors = new Map();
+    this.idleTimer = setInterval(() => this.checkMinute(), 60000); this.idleTimer.unref?.();
+  }
+  // Each check runs even when the other fails. The same failure is written once, not every minute.
+  checkMinute() {
+    for (const check of ['checkIdle', 'checkUndecided']) {
+      try { this[check](); this.checkErrors.delete(check); } catch (error) {
+        if (this.checkErrors.get(check) === error.message) continue;
+        // The write can fail for the same reason (a full disk), and nothing above the timer would catch it. It is tried again next minute.
+        try { this.store.event('', 'error', { message: `Babysit: ${error.message}` }); this.checkErrors.set(check, error.message); } catch {}
+      }
+    }
   }
   close() { this.store.off?.('change', this.listener); clearInterval(this.idleTimer); for (const timer of this.timers.values()) clearTimeout(timer); this.timers.clear(); }
 

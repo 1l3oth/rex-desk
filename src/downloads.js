@@ -10,7 +10,7 @@ import { openDefault } from './open-default.js';
 // The window's own download handling saved files without any sign, so people thought nothing happened.
 const LIMIT = 500 * 1024 * 1024;
 
-export const downloadsFolder = () => process.env.REX_DESK_DOWNLOADS || path.join(os.homedir(), 'Downloads');
+const downloadsFolder = () => process.env.REX_DESK_DOWNLOADS || path.join(os.homedir(), 'Downloads');
 
 // Only a plain file name: no folders, no leading dots, nothing Windows refuses; a timestamp prefix from the data folder is dropped.
 export function safeName(value) {
