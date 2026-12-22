@@ -1,12 +1,13 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { ChatEvent } from './chat';
+import { lately } from './chat-log';
 import type { Snapshot } from './types';
 
 // Local first: this browser keeps a small copy of the last desk (the list, the rooms' newest messages) and of the chats opened
 // last. A chat opens at once from it, and a window that starts while the desk still opens shows it instead of the start screen.
 // It belongs to one account (owner): nothing is handed out before the server named the same one, another account wipes it, and
 // signing out clears it. IndexedDB, so neither reading nor writing it holds up the page.
-const CHATS = 24, EVENTS = 60, RUNS = 200, ROOMS = 24, ROOM_MESSAGES = 60, LONG = 2000, PICTURE = 60_000;
+const CHATS = 24, RUNS = 200, ROOMS = 24, ROOM_MESSAGES = 60, LONG = 2000, PICTURE = 60_000;
 const FIRST_MS = 1500, ASK_MS = 500, SAVE_MS = 15_000;
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Copy = { at: number; events: ChatEvent[] };
@@ -66,7 +67,7 @@ export function readCopy(runId: string): ChatEvent[] | undefined { return owner 
 
 export function keepCopy(runId: string, events: ChatEvent[]) {
   if (!runId || !events.length || !owner || gone) return;
-  const copy = { at: Date.now(), events: slim(events.slice(-EVENTS)) };
+  const copy = { at: Date.now(), events: slim(lately(events)) };
   chats.delete(runId); chats.set(runId, copy);
   const drop = [...chats.keys()].slice(0, Math.max(0, chats.size - CHATS)); for (const id of drop) chats.delete(id);
   save(`chat:${runId}`, copy, drop.map(id => `chat:${id}`));
