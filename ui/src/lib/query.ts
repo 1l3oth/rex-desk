@@ -30,6 +30,9 @@ export const stateQuery = queryOptions({
 });
 
 export const useSnapshot = () => useQuery(stateQuery);
+// Whether the last desk shows (lib/last-desk.ts). Draws again only when that changes, not on every change of the desk: a page that
+// was still loading would start over and lose the open tab.
+export const useKept = () => useQuery({ ...stateQuery, select: desk => Boolean(desk?.kept) }).data ?? false;
 
 // A run's newest messages; "Load earlier" asks for a longer page. The last page stays on screen while the next one loads.
 export const messagesQuery = (runId: string, limit: number) => queryOptions({
