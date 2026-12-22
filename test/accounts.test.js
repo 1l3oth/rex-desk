@@ -106,6 +106,7 @@ test('the same account opens on another computer from its own Turso database and
   try {
     assert.match((await atWork('/api/auth/cloud', { method: 'POST', data: { url, authToken, email: 'owner@example.com', passphrase: 'wrong passphrase' } })).body.error, /password is wrong/);
     const opened = await atWork('/api/auth/cloud', { method: 'POST', data: { url, authToken, email: 'owner@example.com', passphrase } });
+    assert.equal(opened.status, 200, `opening the account at work failed: ${opened.body.error}`);
     assert.equal(opened.body.current.role, 'superadmin');
     assert.ok((await atWork('/api/state')).body.tasks.some(task => task.id === 'task-home'), 'Work restores what was done at home');
     work.store.put('task', 'task-work', { id: 'task-work', title: 'Created at work', active: true });
