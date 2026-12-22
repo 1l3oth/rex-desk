@@ -97,6 +97,8 @@ fn home_url(runtime: &Runtime) -> tauri::Url {
     url
 }
 static OPENED: AtomicUsize = AtomicUsize::new(0);
+// The label of the files' own window (/files), so a click on a file in any chat can bring it to the front.
+static FILES_WINDOW: Mutex<String> = Mutex::new(String::new());
 static SOLID: AtomicUsize = AtomicUsize::new(100);
 const LEAST_SOLID: usize = 20;
 
@@ -464,6 +466,11 @@ fn open_link(app: &tauri::AppHandle, from: &str, url: tauri::Url, features: taur
             "/detached" => tell_detached(app, None),
             // A chat window sends Needs you, settings or another chat to the main window, which comes to the front.
             "/main" => show_window(app),
+            // A file opened from a chat went to the files' own window: that window comes to the front.
+            "/files" => {
+                let label = FILES_WINDOW.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                if let Some(window) = app.get_webview_window(&label) { let _ = window.unminimize(); let _ = window.set_focus(); }
+            }
             _ => {}
         }
         if let Some(window) = app.get_webview_window(from) {
@@ -527,6 +534,7 @@ fn open_link(app: &tauri::AppHandle, from: &str, url: tauri::Url, features: taur
         return tauri::webview::NewWindowResponse::Deny;
     }
     let label = format!("page-{}", OPENED.fetch_add(1, Ordering::Relaxed));
+    if url.path() == "/files" { *FILES_WINDOW.lock().unwrap_or_else(|e| e.into_inner()) = label.clone(); }
     let built = WebviewWindowBuilder::new(app, label, WebviewUrl::External("about:blank".parse().unwrap()))
         .disable_drag_drop_handler()
         .additional_browser_args(BROWSER_ARGS)

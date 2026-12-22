@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { chatKey, detachedHere, homePath, isDetached, mainRunOf } from '../../lib/detach';
 import { t } from '../../lib/i18n';
 import { useSnapshot } from '../../lib/query';
 import { FileWindow, downloadUrl, fileWindowOrder, openFile, openImage, openPage, placeWindow, useFileWindow, useFiles, type Place } from '../files/window';
@@ -112,9 +113,11 @@ function PageView() {
 // Mount once on the chat page: the file window, the picture lightbox and the page view, plus the agent's own orders (show a file, move or hide the window).
 export function Viewer() {
   const { data } = useSnapshot();
-  const snap = data as (typeof data & { shownFile?: { id?: string; path?: string; line?: number; endLine?: number; place?: Place }; fileWindow?: { id?: string; action?: string; place?: Place; file?: string } }) | undefined;
+  const snap = data as (typeof data & { shownFile?: { id?: string; path?: string; line?: number; endLine?: number; place?: Place; chat?: string }; fileWindow?: { id?: string; chat?: string; action?: string; place?: Place; file?: string } }) | undefined;
   const lastShown = useRef<string | null>(null), lastOrder = useRef<string | null>(null);
   useFileWindow();
+  // An agent's file belongs to one window: the chat's own window when it has one, else the main window.
+  const ours = (chat = '') => (detachedHere ? chatKey(homePath, mainRunOf(data)) === chat : !isDetached(chat));
   // A shared page button anywhere (a chat reply, the island) opens the page here, full screen; a shared file opens in the file window.
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
@@ -139,14 +142,15 @@ export function Viewer() {
     if (lastShown.current === null) { lastShown.current = shown?.id || ''; if (data) return; }
     if (!shown?.id || !shown.path || shown.id === lastShown.current) return;
     lastShown.current = shown.id;
-    void openFile(shown.path, { line: shown.line, endLine: shown.endLine || 0 }).then(() => { if (shown.place) requestAnimationFrame(() => placeWindow(shown.place!)); });
+    if (!ours(shown.chat)) return;
+    void openFile(shown.path, { line: shown.line, endLine: shown.endLine || 0, front: false }).then(() => { if (shown.place) requestAnimationFrame(() => placeWindow(shown.place!)); });
   }, [snap?.shownFile, data]);
   useEffect(() => {
     const order = snap?.fileWindow;
     if (lastOrder.current === null) { lastOrder.current = order?.id || ''; if (data) return; }
     if (!order?.id || order.id === lastOrder.current) return;
     lastOrder.current = order.id;
-    fileWindowOrder(order);
+    if (ours(order.chat)) fileWindowOrder(order);
   }, [snap?.fileWindow, data]);
 
   return <><FileWindow /><ImageViewer /><PageView /></>;

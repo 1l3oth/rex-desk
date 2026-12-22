@@ -23,7 +23,7 @@ const shown = (element: Element) => (element as HTMLElement).offsetParent !== nu
 const typing = (element: Element | null) => Boolean(element && (element.closest('input,textarea,select,[contenteditable=""],[contenteditable=true]')));
 const composer = () => [...document.querySelectorAll<HTMLTextAreaElement>('#composer textarea')].find(shown) || null;
 const chats = () => [...document.querySelectorAll<HTMLElement>('#rail .item')].filter(shown);
-const phone = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (max-width: 760px)').matches;
+export const phone = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (max-width: 760px)').matches;
 
 const state = { now: '', nowKey: '', before: '', spots: [] as HTMLElement[] };
 

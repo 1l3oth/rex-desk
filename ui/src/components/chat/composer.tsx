@@ -8,6 +8,8 @@ import { MicButton, endDictation, openVoiceSettings, useHoldToTalk, useLiveText,
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { nav } from '../../classic/open';
+import { phone } from '../../lib/keyboard';
+import { useFiles } from '../files/window';
 
 // A hint, not a card: it never hands off by itself (public/chat-composer.js handoffHintHtml).
 function HandoffHint({ run }: { run?: { id: string; handoffHint?: string } | null }) {
@@ -171,7 +173,21 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', escape); };
   }, [plusOpen]);
 
-  const menuHost = <div id={embedded ? undefined : 'menu'} className={embedded ? 'menu-host' : undefined}>{menu.length ? <div className="menu" role="listbox">{menu.map((command, index) => <button key={command.name} type="button" role="option" className={index === pick ? 'on' : ''} onMouseDown={event => event.preventDefault()} onClick={() => pickMenu(command)}><strong>{command.mark ?? '/'}{command.name}</strong>{command.hint ? <small>{command.hint}</small> : null}</button>)}</div> : null}</div>;
+  // The file window lies over the chat, so while a file is open the list goes to the browser's top layer, at the same place above the box.
+  // On a phone the file is away while the person types.
+  const list = useRef<HTMLDivElement>(null), fileOpen = useFiles(state => state.shown), menuOpen = menu.length > 0;
+  useLayoutEffect(() => {
+    const pop = list.current, host = pop?.closest('.box2'); if (!pop || !host || !fileOpen || phone() || !pop.showPopover) return;
+    const place = () => {
+      // The app frame is zoomed by the text size, and so is the list: screen pixels are turned into its own.
+      const rect = host.getBoundingClientRect(), zoom = rect.width / (host as HTMLElement).offsetWidth || 1, px = (value: number) => `${value / zoom}px`;
+      Object.assign(pop.style, { left: px(rect.left), bottom: px(innerHeight - rect.top), maxWidth: px(rect.width), maxHeight: `min(420px, 60vh, ${px(Math.max(120, rect.top - 16))})` });
+    };
+    pop.popover = 'manual'; pop.showPopover(); place();
+    const watch = new ResizeObserver(place); watch.observe(host); watch.observe(document.body);
+    return () => { watch.disconnect(); pop.removeAttribute('popover'); pop.removeAttribute('style'); };
+  }, [menuOpen, fileOpen]);
+  const menuHost = <div id={embedded ? undefined : 'menu'} className={embedded ? 'menu-host' : undefined}>{menu.length ? <div ref={list} className="menu" role="listbox">{menu.map((command, index) => <button key={command.name} type="button" role="option" className={index === pick ? 'on' : ''} onMouseDown={event => event.preventDefault()} onClick={() => pickMenu(command)}><strong>{command.mark ?? '/'}{command.name}</strong>{command.hint ? <small>{command.hint}</small> : null}</button>)}</div> : null}</div>;
   const plusButton = <button type="button" className="icon-btn" data-action="plus" aria-label={t('Add')} title={t('Add')} onClick={() => { setPick(0); setPlusOpen(!plusOpen); }}>{ICON.plus}</button>;
   const field = <textarea ref={box} id={embedded ? undefined : 'draft'} rows={1} value={text} placeholder={hint || placeholder} disabled={disabled}
     onChange={event => { change(event.target.value); setCaret(event.target.selectionStart); }}
