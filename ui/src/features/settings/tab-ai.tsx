@@ -8,13 +8,8 @@ import { AiList, loadTourAi, localAiQuery, seedTourAi, type TourCtx } from '../.
 import { api, fire, toast, useSt } from './ctx';
 import { Field, Panel, Pick, Svg, Tip } from './bits';
 import { Skeleton } from './tab-projects';
+import { ModelPick, modelItems, type ModelChoice } from '../../components/model-pick';
 
-const SUGGESTED = (): [string, string, string][] => [
-  ['qwen3:4b', t('Qwen3 4B'), t('About 3 GB. Runs on most laptops; fine for small jobs.')],
-  ['qwen3:8b', t('Qwen3 8B'), t('About 5 GB. A good first choice with 16 GB of memory.')],
-  ['qwen2.5-coder:7b', t('Qwen2.5 Coder 7B'), t('About 5 GB. Made for code.')],
-  ['qwen3-coder:30b', t('Qwen3 Coder 30B'), t('About 19 GB. Much better at code; needs a strong computer.')],
-];
 const ICON: Record<string, string> = {
   chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
   server: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
@@ -27,6 +22,7 @@ const withCode = (template: string, url: string) => { const [before, after = '']
 function useLocalAi() {
   const client = useQueryClient();
   const query = useQuery({ ...localAiQuery, refetchInterval: q => ((q.state.data as any)?.pulls || []).some((item: any) => item.state === 'downloading') ? 2000 : false });
+  const suggested = useQuery({ queryKey: ['local-ai-suggestions'], queryFn: () => api<{ items: { id: string; size: number; downloads: number }[] }>('/local-ai/suggestions'), enabled: Boolean((query.data as any)?.servers?.some((item: any) => item.id === 'ollama' && item.running)), staleTime: 3_600_000, retry: 1 });
   const [hf, setHf] = useState<any>({});
   const [adding, setAdding] = useState<any>(null);
   const nameRef = useRef<HTMLInputElement>(null), hfRef = useRef<HTMLInputElement>(null), addRef = useRef<HTMLDivElement>(null);
@@ -49,7 +45,7 @@ function useLocalAi() {
   const drop = async (id: string) => { if (!await askConfirm(t('Remove this server from Rex Desk? The app itself and its models stay on your computer.'))) return; try { setData(await api(`/local-ai/servers?id=${encodeURIComponent(id)}`, { method: 'DELETE' })); } catch (error) { toast((error as Error).message); } };
   const modelRow = (server: any, model: any) => <li className="la-model" key={model.name}><div><b>{model.name}</b><small>{[model.params, size(model.size)].filter(Boolean).join(' · ')}{model.tools ? null : <> · <span className="error-text">{t('Cannot use tools, so agents cannot work with it')}</span></>}</small></div>
     {server.kind === 'ollama' ? <button type="button" className="btn" onClick={() => void remove(model.name)}>{t('Remove')}</button> : null}</li>;
-  const pullRow = (job: any) => { const percent = job.total ? Math.floor((job.completed / job.total) * 100) : 0; return <li className="la-pull" key={job.model}><div><b>{job.model}</b><small>{job.state === 'failed' ? <span className="error-text">{t(job.error)}</span> : `${job.status}${job.total ? ` · ${percent}% of ${size(job.total)}` : ''}`}</small></div>{job.state === 'downloading' && job.total ? <progress max="100" value={percent}></progress> : null}</li>; };
+  const pullRow = (job: any) => { const percent = job.total ? Math.floor((job.completed / job.total) * 100) : 0; return <li className="la-pull" key={job.id || job.model}><div><b>{job.model || t('Local AI')}</b><small>{job.state === 'failed' ? <span className="error-text">{t(job.error)}</span> : `${job.status}${job.total ? ` · ${percent}% of ${size(job.total)}` : ''}`}</small></div>{job.state === 'downloading' && job.total ? <progress max="100" value={percent}></progress> : null}</li>; };
   return <>
     <p className="muted">{t('Agents can use an AI model that runs on this computer instead of an online AI. It is free and private, but on most computers it is much slower and makes more mistakes than an online AI like Claude, ChatGPT or Gemini. To use one, pick it in an agent\'s model list, where it shows as "on this computer".')}</p>
     <div className="st-folder la-card"><Icon name="chip" /><div className="st-folder-text"><b>{t('Ollama')}</b>
@@ -58,13 +54,14 @@ function useLocalAi() {
     </div><div className="la-actions">{ollama.running ? null : <button type="button" className="btn primary" onClick={() => void setup()}>{t('Set up for me')}</button>}<button type="button" className="btn" onClick={() => { setData(undefined); void reload(); }}>{t('Check again')}</button></div></div>
     {pulls.length ? <><h3>{working ? t('Working on it') : t('Did not finish')}</h3><ul className="la-models">{pulls.map(pullRow)}</ul></> : null}
     {ollama.running ? <>
-      <h3>{t('Download a model')}</h3>
+      <h3 id="la-download">{t('Download a model')}</h3>
       <p className="muted">{t('Models are big files. Ollama keeps them in its own folder, usually on drive C.')}</p>
-      <div className="la-suggest">{SUGGESTED().map(([id, title, help]) => <button type="button" className="la-pick" key={id} onClick={() => void pull(id)}><b>{title}</b><small>{help}</small></button>)}</div>
-      <div className="la-row"><input ref={nameRef} data-la-name data-own-save placeholder={t('Any Ollama model, like gemma3:12b')} spellCheck={false} aria-label={t('Model name')} /><button type="button" className="btn" onClick={() => void pull(nameRef.current?.value.trim() || '')}>{t('Download')}</button></div>
-      <h3>{t('From Hugging Face')}</h3>
+      {suggested.data?.items.length ? <div className="la-suggest">{suggested.data.items.map(item => <button type="button" className="la-pick" key={item.id} onClick={() => void pull(item.id)}><b>{item.id}</b><small>{t`${size(item.size)} · ${item.downloads.toLocaleString()} downloads`}</small></button>)}</div>
+        : <p className="muted" role="status">{suggested.isPending ? t('Looking for models that fit this computer…') : t('Could not get suggestions from Ollama. Type a model name below.')}</p>}
+      <div className="la-row"><input ref={nameRef} data-la-name data-own-save placeholder={t('A model name from ollama.com')} spellCheck={false} aria-labelledby="la-download" /><button type="button" className="btn" onClick={() => void pull(nameRef.current?.value.trim() || '')}>{t('Download')}</button></div>
+      <h3 id="la-hf">{t('From Hugging Face')}</h3>
       <p className="muted">{t('Search the models people share on Hugging Face. Only ones Ollama can run (GGUF files) are shown.')}</p>
-      <div className="la-row"><input ref={hfRef} data-la-hf data-own-save defaultValue={hf.query || ''} placeholder={t('Search, like Qwen3 coder')} spellCheck={false} aria-label={t('Search Hugging Face')} /><button type="button" className="btn" onClick={() => void search()}>{hf.busy ? t('Searching…') : t('Search')}</button></div>
+      <div className="la-row"><input ref={hfRef} data-la-hf data-own-save defaultValue={hf.query || ''} placeholder={t('Search by name or maker')} spellCheck={false} aria-labelledby="la-hf" /><button type="button" className="btn" onClick={() => void search()}>{hf.busy ? t('Searching…') : t('Search')}</button></div>
       {hf.error ? <p className="error-text">{t(hf.error)}</p> : null}
       {hf.items ? (hf.items.length ? <ul className="la-models">{hf.items.map((item: any) => <li className="la-model" key={item.pull}><div><b>{item.repo}</b><small>{t`${item.downloads.toLocaleString()} downloads`}</small></div><button type="button" className="btn" onClick={() => void pull(item.pull)}>{t('Download')}</button></li>)}</ul> : <p className="muted">{t('Nothing found.')}</p>) : null}
     </> : null}
@@ -94,18 +91,20 @@ function useAiList() {
     run: work => { void work().catch((error: Error) => toast(error.message, true)).finally(() => alive.current && draw()); },
     finish: async () => {}, openSettings: () => document.querySelector('[data-st-part-localai]')?.scrollIntoView({ block: 'start' }),
   };
-  return <AiList c={c} />;
+  return <AiList c={c} versions />;
 }
 
 export default function Ai() {
   const { snap, config, close } = useSt();
   const provider = config().provider || 'claude';
+  const models: ModelChoice[] = snap.choices?.models || [];
   const list = useAiList(), local = useLocalAi();
   return (
     <Panel>
       <h2>{t('AI')}</h2>
       <h3 className="st-part" data-st-part-accounts>{t('AI accounts')}</h3>
-      <Field label={t('Default model')} help={t('An agent can have its own model on its card.')}><Pick id="st-model" name="model" label={t('Default model')} value={config().models?.[provider] || ''} items={[{ value: '', label: t`${aiName(provider)} default` }, ...(snap.choices?.models || []).map((model: any) => ({ value: model.id, label: model.label }))]} /></Field>
+      <Field label={t('Default model')} help={t('An agent can have its own model on its card.')}>{models.length ? <Pick id="st-model" name="model" label={t('Default model')} value={config().models?.[provider] || ''} items={[{ value: '', label: t`${aiName(provider)} default` }, ...modelItems(models)]} />
+        : <ModelPick id="st-model" name="model" ai={provider} aiLabel={aiName(provider)} value={config().models?.[provider] || ''} models={models} error={snap.choices?.providers?.[provider]?.modelsError} />}</Field>
       <p className="muted">{t('The AI your agents think with. Press Set up or Sign in on one: Rex Desk installs what is missing, then opens the sign-in in your browser. Press Use this on one to make it the AI new agents use.')}</p>
       {list}
       <h3>{t('More accounts')}</h3><p className="muted">{t('Add a second account of the same AI, switch between them, and see how much of each plan is used.')}</p>

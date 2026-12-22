@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from '../../lib/i18n';
 import { useUi } from '../../lib/ui-store';
 import { Picker, type PickItem } from '../picker';
+import { ModelPick, modelLabel } from '../model-pick';
 import { FloatPop } from './float-pop';
 import { EFFORT_HINT, EFFORT_LABEL, LOCAL, MODE_HINT, aiName, effortsOf, sentProvider, useChatPicks, type ChatOptions, type OptionRun } from './options';
 import '../../styles/composer-float.css';
@@ -14,8 +15,6 @@ const PROVIDERS: PickItem[] = [
   { value: LOCAL, label: t('Local AI'), hint: t('A model on this computer: free and private, no account needed') },
 ];
 // One chip for the AI, model, effort and permission of the next message, and one popup to change them.
-// Claude's own model list names its default "Default (recommended)": an app word, so it shows translated; real model names do not.
-const modelLabel = (item: { id: string; label: string }) => !item.id || item.id === 'default' ? t('Default') : item.label;
 export function SettingsChip({ chatKey, run, options, disabled = false }: { chatKey: string; run?: OptionRun | null; options: ChatOptions; disabled?: boolean }) {
   const say = useUi(state => state.say);
   const [open, setOpen] = useState(false);
@@ -34,9 +33,8 @@ export function SettingsChip({ chatKey, run, options, disabled = false }: { chat
   }, [open]);
 
   const efforts = effortsOf(choices, model);
-  const models: PickItem[] = choices.models.map(item => ({ value: item.id, label: modelLabel(item), hint: item.hint, disabled: item.disabled }));
   const modes: PickItem[] = choices.modes.map(item => ({ value: item.id, label: t(item.label), hint: item.hint ? t(item.hint) : MODE_HINT[item.id] }));
-  const picked = choices.models.find(item => item.id === model), modelName = picked ? modelLabel(picked) : aiName(provider);
+  const picked = choices.models.find(item => item.id === model), modelName = picked ? modelLabel(picked) : choices.models.length ? aiName(provider) : model || t('Default');
   const modeName = modes.find(item => item.value === permissionMode)?.label || '';
   const full = [aiName(provider), modelName !== aiName(provider) ? modelName : '', effort ? t`Effort: ${EFFORT_LABEL[effort] || effort}` : '', modeName ? t`Permission: ${modeName}` : ''].filter(Boolean).join(' · ');
 
@@ -78,7 +76,7 @@ ${aiName(ask)} cannot continue the current session. It starts a new one and firs
               </div>
             ) : null}
           </div>
-          {models.length ? <div className="set-row"><div className="set-label">{t('Model')}</div><Picker id="opt-model" field={false} label={t('Model')} value={model} items={models} searchable={models.length > 8} onChange={value => pickField(chatKey, 'model', value)} /></div> : null}
+          <div className="set-row"><div className="set-label" id="opt-model-name">{t('Model')}</div><ModelPick id="opt-model" labelId="opt-model-name" live field={false} ai={sentProvider(provider)} aiLabel={aiName(provider)} value={model} models={choices.models} error={choices.modelsError} onChange={value => pickField(chatKey, 'model', value)} /></div>
           {efforts.length ? (
             <div className="set-row">
               <div className="set-label">{t('Effort')}</div>

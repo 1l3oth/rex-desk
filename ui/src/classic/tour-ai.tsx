@@ -1,8 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { api } from '../lib/api';
-import { t } from '../lib/i18n';
-import { queryClient, stateQuery } from '../lib/query';
+import { t, locale } from '../lib/i18n';
+import { queryClient, stateQuery, useSnapshot } from '../lib/query';
 import { AiLogo, hasAiLogo } from '../components/ai-logo';
+import '../styles/model-pick.css';
 import { Skeleton } from '../components/chat/sidebits';
 
 // The classic "Choose your AI" step (public/chat-tour-ai.js), same markup and classes.
@@ -77,7 +78,19 @@ export function TourAi({ c }: { c: TourCtx }) {
   return <><h2>{t`Choose your AI`}</h2><p>{t`Your agents need an AI to think with. Pick one you already pay for, or the free one. You can add more later in Settings.`}</p><AiList c={c} /></>;
 }
 
-export function AiList({ c }: { c: TourCtx }) {
+type Cli = { version?: string; previous?: string; updatedAt?: string; state?: string; error?: string };
+// The version of the AI's program on this computer, which Rex Desk keeps up to date by itself.
+function CliVersion({ id, say }: { id: string; say: TourCtx['say'] }) {
+  const cli = ((useSnapshot().data as any)?.cli || {})[id] as Cli | undefined;
+  if (!cli?.version) return null;
+  const when = cli.updatedAt ? new Date(cli.updatedAt) : null, today = when?.toDateString() === new Date().toDateString();
+  const news = cli.state === 'updating' ? t('Checking for an update…') : cli.state === 'waiting' ? t('Updates when its agents finish') : cli.state === 'off' ? t('Its updates are turned off in Claude Code') : cli.state === 'failed' ? t`Update failed: ${cli.error || ''}`
+    : !when ? t('Up to date') : today ? t`Updated today from ${cli.previous || ''}` : t`Updated ${when.toLocaleDateString(locale(), { month: 'short', day: 'numeric' })}`;
+  const again = () => { void api('/cli/update', { method: 'POST', data: { provider: id } }).catch((error: Error) => say(error.message, true)); };
+  return <small className="tai-version">{t`Version ${cli.version}`} · {news}{cli.state === 'failed' ? <> <button type="button" className="model-again" onClick={again}>{t('Try again')}</button></> : null}</small>;
+}
+
+export function AiList({ c, versions = false }: { c: TourCtx; versions?: boolean }) {
   const { s } = c;
   if (!s.ai?.loaded) return <Skeleton rows={3} />;
   const chosen = snapConfig().provider || 'claude', anyReady = AIS.some(ai => statusOf(s, ai).ready);
@@ -125,7 +138,7 @@ export function AiList({ c }: { c: TourCtx }) {
       <li key={ai.id} className={`tai-row${picked ? ' on' : ''}`}>
         <span className="tai-mark">{hasAiLogo(ai.id === 'local' ? 'ollama' : ai.id) ? <AiLogo id={ai.id === 'local' ? 'ollama' : ai.id} size={24} /> : CHIP}</span>
         <span className="tai-text"><b>{ai.name}{ai.best ? <span className="tai-best">{ai.best}</span> : null}</b><small>{ai.needs}</small>
-          <small className={`tai-status${status.ready ? ' good' : status.failed ? ' bad' : ''}`}>{status.ready ? <Tick /> : null}{status.text}{picked ? ` · ${t('In use')}` : ''}</small></span>
+          <small className={`tai-status${status.ready ? ' good' : status.failed ? ' bad' : ''}`}>{status.ready ? <Tick /> : null}{status.text}{picked ? ` · ${t('In use')}` : ''}</small>{versions && ai.id !== 'local' ? <CliVersion id={ai.id} say={c.say} /> : null}</span>
         <span className="tai-action">{action}</span>
       </li>
     );

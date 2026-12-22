@@ -1,0 +1,6 @@
+.model-type { display: grid; gap: 6px; width: 100%; min-width: 0; }
+.model-type input { width: 100%; min-height: 32px; box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; }
+.model-type input:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.model-type small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.model-again { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.model-again:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

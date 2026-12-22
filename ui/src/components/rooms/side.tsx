@@ -15,6 +15,7 @@ import type { Snapshot } from '../../lib/types';
 import { useUi } from '../../lib/ui-store';
 import { Av } from '../../classic/av';
 import { Picker, type PickItem } from '../picker';
+import { ModelPick } from '../model-pick';
 import { PinnedList, chatPinsOf } from '../chat/pins';
 import { refresh, runIdsOf, startedOn, type AnyRoom } from './classic';
 
@@ -207,13 +208,13 @@ export function RoomAgents({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
       {agents.map(agent => {
         const ai = agentAi(agent), choices = all.providers?.[ai === 'local' ? 'claude' : ai] || all;
         const listed = (ai === 'claude' || ai === 'local' ? (choices.models || []).filter((model: any) => isLocal(model.id) === (ai === 'local')) : choices.models || []) as any[];
-        const models: PickItem[] = [...(ai === 'local' ? [] : [{ value: '', label: t('Default'), hint: t('The model set in Settings') }]), ...listed.map(model => ({ value: model.id, label: model.label, hint: model.hint, disabled: model.disabled }))];
+        const lead: PickItem[] = ai === 'local' ? [] : [{ value: '', label: t('Default'), hint: t('The model set in Settings') }];
         const seat = room.members.find((member: any) => member.id === agent.id) || {};
         return (
           <section key={agent.id} className="ag-sec room-agent" data-agent={agent.id}>
             <div className="rperson-main ra-head"><Av name={agent.name} agent={agent.id === 'main' ? null : agent} size="sm" /><span className="rperson-text"><b>{agent.name}</b><small>{seat.project || ''}{seat.label ? <> · <span className={`st ${seat.state}`}>{seat.label}</span></> : null}</small></span></div>
             <label className="room-agent-row"><span>AI</span><Picker id={`ra-provider-${agent.id}`} label="AI" value={ai} items={ais} compact onChange={value => void save(agent, 'provider', value)} /></label>
-            <label className="room-agent-row"><span>{t('Model')}</span><Picker id={`ra-model-${agent.id}`} label={t('Model')} value={agent.model || ''} items={models} compact onChange={value => void save(agent, 'model', value)} /></label>
+            <label className="room-agent-row"><span>{t('Model')}</span><ModelPick id={`ra-model-${agent.id}`} compact ai={ai === 'local' ? 'claude' : ai} aiLabel={aiName(ai)} value={agent.model || ''} models={listed} error={choices.modelsError} lead={lead} onChange={value => void save(agent, 'model', value)} /></label>
           </section>
         );
       })}
