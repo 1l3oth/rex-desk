@@ -8,13 +8,14 @@ import { openProfile } from '../../features/agents/store';
 
 // What the page gives the question in front: how to send its answer, how to let it wait, and how many wait.
 export type Send = { from?: HTMLElement | null; send: () => Promise<boolean>; restore?: () => void; now?: boolean; next?: string };
-export type Desk = { answer: (job: Send) => void; later: () => void; count: number; busy: () => boolean };
-export const DeskContext = createContext<Desk>({ answer: () => {}, later: () => {}, count: 0, busy: () => false });
+// answer says whether it was taken. pause: the question changed, so a second click of the same press lands on nothing.
+export type Desk = { answer: (job: Send) => boolean; later: () => void; count: number; busy: () => boolean; pause: () => void };
+export const DeskContext = createContext<Desk>({ answer: () => false, later: () => {}, count: 0, busy: () => false, pause: () => {} });
 export const useDeskLine = () => useContext(DeskContext);
 
 export type Tile = { key: string; label: React.ReactNode; note?: string; yes?: boolean; on?: boolean; pick?: boolean; press: (tile: HTMLButtonElement) => void };
 // Closed menus stay in the page, hidden: only one the person sees takes the keys.
-const somethingOnTop = () => [...document.querySelectorAll('dialog[open],[role=dialog],[role=menu],[aria-modal=true],.island.open')].some(node => node.getClientRects().length > 0);
+const somethingOnTop = () => [...document.querySelectorAll('dialog[open],[role=dialog],[role=menu],[role=listbox],[aria-modal=true],.island.open,.yd-all')].some(node => node.getClientRects().length > 0);
 
 function Tiles({ tiles, first }: { tiles: Tile[]; first: number }) {
   const desk = useDeskLine(), box = useRef<HTMLDivElement>(null);

@@ -20,11 +20,16 @@ export function flushHeld() {
   if (one) deliver(one);
 }
 // now: it carries something Undo could not bring back (attached files), so it goes out at once.
+// It is kept from the first moment; call what this returns when its tile has reached the agent. Closing in between still sends it.
 export function hold(who: string, one: Job, { now = false } = {}) {
-  flushHeld(); hide(one.id);
-  if (now) deliver(one); else job = one;
-  useHeld.setState({ who, canUndo: !now });
-  timer = window.setTimeout(flushHeld, UNDO_MS);
+  flushHeld(); job = one;
+  return () => {
+    if (job !== one) return;
+    hide(one.id);
+    if (now) { job = null; deliver(one); }
+    useHeld.setState({ who, canUndo: !now });
+    timer = window.setTimeout(flushHeld, UNDO_MS);
+  };
 }
 export function undoHeld() {
   const one = job; job = null; quiet();

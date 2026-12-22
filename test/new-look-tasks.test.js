@@ -35,7 +35,7 @@ async function open(t, { state = desk(), hash = '/tasks', routes = {} } = {}) {
   const app = await createApp({ dataDirectory: temporary('new-look-tasks'), port: 0, requireAccount: false, runnerFactory: () => ({ run: async () => ({}) }) });
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); await app.close(); });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+  const page = await browser.newPage({ locale: 'en-US', viewport: { width: 1280, height: 820 } });
   const sent = [];
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url()), call = { method: route.request().method(), path: url.pathname.replace(/^\/api/, ''), data: route.request().postDataJSON?.() ?? null };
@@ -56,11 +56,13 @@ async function open(t, { state = desk(), hash = '/tasks', routes = {} } = {}) {
 
 // At the desk an answer waits for Undo; closing the window sends it at once, as here.
 const sendNow = async page => { await page.locator('.yd-undo button').waitFor(); await page.evaluate(() => dispatchEvent(new Event('pagehide'))); };
+// After a question changes, presses count again half a second later (so a double click answers one question, not two).
+const settle = page => page.waitForTimeout(600);
 const asks = (page, text) => page.locator('.yd-say', { hasText: text }).waitFor({ timeout: 20000 });
 const bring = async (page, text) => {
   if (await page.locator('.yd-say', { hasText: text }).count()) return;
   await page.getByRole('button', { name: /^\d+ in line$/ }).click();
-  await page.locator('.yd-all button', { hasText: text }).click(); await asks(page, text); await page.waitForTimeout(400);
+  await settle(page); await page.locator('.yd-all button', { hasText: text }).click(); await asks(page, text); await page.waitForTimeout(600);
 };
 
 test('List: search, filters, sources, sync, add and connectors, in the classic markup', { skip }, async t => {
@@ -178,26 +180,26 @@ test('Needs you: agents stand in line, an answer sends the front one off, and La
   assert.equal(await page.locator('.yd-agent').count(), 4);
   assert.equal(await page.locator('.yd-count').innerText(), '4 in line');
   await page.getByRole('button', { name: 'Later', exact: true }).click();
-  await asks(page, 'Which colour?'); await page.waitForTimeout(400);
+  await asks(page, 'Which colour?'); await page.waitForTimeout(600);
   // A key answers, and Undo takes it back before the agent hears anything.
   await page.keyboard.press('1');
   await page.locator('.yd-undo', { hasText: 'Sent to Builder chat.' }).waitFor();
   await asks(page, 'Run the tests?');
   assert.equal(await page.locator('.yd-count').innerText(), '3 in line');
   await page.locator('.yd-undo button').click();
-  await asks(page, 'Which colour?'); await page.waitForTimeout(400);
+  await asks(page, 'Which colour?'); await page.waitForTimeout(600);
   assert.equal(sent.filter(call => call.method === 'POST' && /answer$/.test(call.path)).length, 0, 'an undone answer was never sent');
   await page.locator('.yd-tile', { hasText: 'Red' }).click();
   await asks(page, 'Run the tests?');
   assert.equal(await page.locator('.yd-say h2').innerText(), 'Run the tests?');
   assert.match(await page.locator('.yd-rest').innerText(), /They take a minute/);
-  await page.locator('.yd-cmd', { hasText: 'npm test' }).waitFor(); await page.waitForTimeout(400);
+  await page.locator('.yd-cmd', { hasText: 'npm test' }).waitFor(); await page.waitForTimeout(600);
   // The next answer sends the one before it.
   await page.getByRole('button', { name: /Yes, go ahead/ }).click();
   assert.deepEqual((await waitSent('POST', /\/interactions\/q2\/answer$/)).data, { action: 'accept', content: { colour: 'Red' } });
-  await asks(page, 'Wake up please'); await page.waitForTimeout(400);
+  await asks(page, 'Wake up please'); await page.waitForTimeout(600);
   await page.locator('button.yd-agent').first().click();
-  await asks(page, 'What name?'); await page.waitForTimeout(400);
+  await asks(page, 'What name?'); await page.waitForTimeout(600);
   // Typed words come back into the box with Undo; a number typed there is no answer key.
   const box = page.locator('.yd-big textarea');
   await box.fill('Shop'); await box.press('1'); await box.press('Enter');
@@ -238,13 +240,13 @@ test('Needs you: a Memory check shows only what differs, keeps both, and your ow
   assert.deepEqual(await page.locator('.yd-tile mark').allInnerTexts(), ['evening', 'morning']);
   assert.equal(await page.locator('.yd-tile', { hasText: 'Sunday' }).count(), 0, 'a line both agree on is not on the tile');
   await page.locator('.yd-tile', { hasText: 'Both are right' }).click();
-  await page.locator('.yd-who', { hasText: '2 of 3' }).waitFor();
+  await page.locator('.yd-who', { hasText: '2 of 3' }).waitFor(); await settle(page);
   await page.getByRole('button', { name: 'Write it your way' }).click();
   assert.equal(await page.locator('#yd-note').inputValue(), whole);
   await page.locator('#yd-note').fill('Ask me at noon.\nNever on Sunday.');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await asks(page, 'Is this right about you?');
-  await page.reload(); await asks(page, 'Is this right about you?');
+  await page.reload(); await asks(page, 'Is this right about you?'); await settle(page);
   await page.locator('.yd-tile', { hasText: 'No, drop it' }).click(); await sendNow(page);
   assert.deepEqual((await waitSent('POST', /\/interactions\/m1\/answer$/)).data, { action: 'accept', content: { q1: 'Yes', q2: 'Ask me at noon.\nNever on Sunday.', q3: 'No' } });
 });
@@ -260,17 +262,17 @@ test('Needs you: picked options show as picked, with commas in their labels, sin
   await tile('Yes, ship it').waitFor({ timeout: 20000 });
   assert.equal(await page.locator('.yd-say h2').innerText(), 'Ship now?');
   await tile('Yes, ship it').click();
-  await asks(page, 'Which parts?');
+  await asks(page, 'Which parts?'); await settle(page);
   await tile('Cart, checkout').click(); await tile('Help, guide').click(); await tile('Prices').click(); await tile('Prices').click();
   assert.ok(await on('Cart, checkout') && await on('Help, guide') && !await on('Prices'), 'multi picks with commas show, and a second click unpicks');
   await page.reload();
   await tile('Cart, checkout').waitFor({ timeout: 20000 });
   assert.ok(await on('Cart, checkout') && await on('Help, guide'), 'the picks stay after a reload');
   await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await asks(page, 'Ship now?');
+  await asks(page, 'Ship now?'); await settle(page);
   assert.ok(await on('Yes, ship it') && !await on('No, wait'), 'going back shows the first pick');
   await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await asks(page, 'Which parts?');
+  await asks(page, 'Which parts?'); await settle(page);
   await page.locator('.yd-row').getByRole('button', { name: 'Send', exact: true }).last().click(); await sendNow(page);
   assert.deepEqual((await waitSent('POST', /\/interactions\/q9\/answer$/)).data, { action: 'accept', content: { go: 'Yes, ship it', parts: 'Cart, checkout, Help, guide' } });
 });
@@ -288,7 +290,7 @@ test('Needs you: each shared piece has its own OK, the next piece from the same 
   await asks(page, 'Login button');
   await sendNow(page);
   assert.deepEqual((await waitSent('POST', /\/interactions\/pa\/answer$/)).data, { action: 'accept', content: {} });
-  await page.waitForTimeout(400); sent.length = 0;
+  await page.waitForTimeout(600); sent.length = 0;
   await page.getByRole('button', { name: 'OK all 2', exact: true }).click();
   await asks(page, 'Say yes to all 2 from Builder chat?');
   assert.match(await page.locator('.yd-list').innerText(), /#L1 Login button[\s\S]*#L1 Menu order/);
@@ -419,7 +421,7 @@ test('Needs you: deny, always allow, typed answers, skip, reviews, phones, sign-
   const { page, sent, waitSent } = await open(t, { state, hash: '/inbox', routes: { 'POST /mcp-sign-in/start': route => route.fulfill({ json: { url: 'about:blank' } }) } });
   await asks(page, 'Deny me');
   const press = async (item, button, prepare) => { await bring(page, item); await prepare?.(); sent.length = 0; await page.locator('.yd-on').getByRole('button', { name: button }).last().click(); };
-  const answered = async (id, want, undo = true) => { if (undo) await sendNow(page); assert.deepEqual((await waitSent('POST', new RegExp(`/interactions/${id}/answer$`)))?.data, want); await page.waitForTimeout(400); };
+  const answered = async (id, want, undo = true) => { if (undo) await sendNow(page); assert.deepEqual((await waitSent('POST', new RegExp(`/interactions/${id}/answer$`)))?.data, want); await page.waitForTimeout(600); };
   const write = words => () => page.locator('.yd-on .composer textarea').fill(words);
   await press('Deny me', /No, not now/); await answered('q1', { action: 'decline', content: {} });
   await press('Always me', /Always allow/); await answered('q2', { action: 'accept', content: { always: true } });
@@ -436,7 +438,7 @@ test('Needs you: deny, always allow, typed answers, skip, reviews, phones, sign-
   await page.locator('.pv').getByRole('button', { name: 'Close' }).click();
   await press('OK this', /Looks good/); await answered('q5', { action: 'accept', content: {} });
   await press('Change this', /^Send$/, write('Bigger')); await answered('q6', { action: 'accept', content: { change: 'Bigger' } });
-  await press('Dismiss me', /Dismiss/); await sendNow(page); assert.ok(await waitSent('DELETE', /\/rooms\/x\/wakes\/w1$/)); await page.waitForTimeout(400);
+  await press('Dismiss me', /Dismiss/); await sendNow(page); assert.ok(await waitSent('DELETE', /\/rooms\/x\/wakes\/w1$/)); await page.waitForTimeout(600);
   // A phone at the door is let in or kept out at once: no Undo there.
   await press('Phone one', /Deny/); assert.deepEqual((await waitSent('POST', /\/phone-relay$/)).data, { action: 'deny', device: 'p1' }); await page.waitForTimeout(900);
   await press('Phone two', /Approve/); assert.deepEqual((await waitSent('POST', /\/phone-relay$/)).data, { action: 'approve', device: 'p2', code: '654321' }); await page.waitForTimeout(900);
@@ -463,9 +465,94 @@ test('Needs you: an answer takes the card away at once, and a refused one puts i
   await asks(page, 'Push the branch?'); await sendNow(page);
   await waitSent('POST', /\/interactions\/q1\/answer$/);
   assert.equal(await page.locator('.yd-count').innerText(), '1 in line', 'it is gone while the answer is still on its way');
-  release(); await page.waitForTimeout(400);
+  release(); await page.waitForTimeout(600);
   await page.getByRole('button', { name: /Yes, go ahead/ }).click(); await sendNow(page);
   await page.getByText('This question is no longer waiting for an answer.').waitFor({ timeout: 5000 });
   await asks(page, 'Push the branch?');
   assert.equal(await page.locator('.yd-count').innerText(), '1 in line');
+});
+
+const oneAsk = (kind, request, title = 'The ask') => desk({ interactions: [{ id: 'z1', runId: 'r1', kind, state: 'pending', title, createdAt: at(1), request }] });
+const write = async (page, words) => { const box = page.locator('.yd-on .composer textarea'); await box.fill(words); await box.press('Enter'); };
+const answerOf = async waitSent => (await waitSent('POST', /\/interactions\/z1\/answer$/))?.data;
+
+test('Needs you: words typed on an approval with fields never say yes; only its Yes button does', { skip }, async t => {
+  const request = { allowAlways: true, requestedSchema: { properties: { branch: { type: 'string', title: 'Which branch?', enum: ['dev', 'master'] } }, required: ['branch'] } };
+  const { page, sent, waitSent } = await open(t, { state: oneAsk('approval', request), hash: '/inbox' });
+  await asks(page, 'Which branch?');
+  await page.locator('.yd-tile', { hasText: 'dev' }).click(); await settle(page);
+  assert.equal(await page.locator('.yd-undo button').count(), 0, 'picking a branch is not yet a yes');
+  await write(page, 'No'); await sendNow(page);
+  const data = await answerOf(waitSent);
+  assert.equal(data.action, 'decline'); assert.equal(data.content.feedback, 'No');
+  sent.length = 0; await page.reload(); await asks(page, 'Which branch?');
+  await page.locator('.yd-tile', { hasText: 'dev' }).click();
+  await page.getByRole('button', { name: 'Yes, go ahead', exact: true }).click(); await sendNow(page);
+  assert.deepEqual(await answerOf(waitSent), { action: 'accept', content: { branch: 'dev' } });
+});
+
+test('Needs you: words beside picked options go along with them', { skip }, async t => {
+  const request = { requestedSchema: { properties: { parts: { type: 'string', title: 'Which parts?', multiSelect: true, options: [{ label: 'Cart' }, { label: 'Prices' }] } }, required: ['parts'] } };
+  const { page, waitSent } = await open(t, { state: oneAsk('question', request), hash: '/inbox' });
+  await asks(page, 'Which parts?');
+  await page.locator('.yd-tile', { hasText: 'Cart' }).click();
+  await write(page, 'but not before noon'); await sendNow(page);
+  assert.deepEqual(await answerOf(waitSent), { action: 'accept', content: { parts: 'Cart', feedback: 'but not before noon' } });
+});
+
+test('Needs you: a double click answers one question, not the next one too', { skip }, async t => {
+  const request = { questions: [{ id: 'one', question: 'First one?', options: [{ label: 'A1' }, { label: 'B1' }] }, { id: 'two', question: 'Second one?', options: [{ label: 'A2' }, { label: 'B2' }] }] };
+  const { page, sent } = await open(t, { state: oneAsk('question', request), hash: '/inbox' });
+  await asks(page, 'First one?');
+  await page.locator('.yd-tile').first().dblclick();
+  await asks(page, 'Second one?'); await settle(page);
+  assert.equal(await page.locator('.yd-tile[aria-pressed=true]').count(), 0);
+  assert.equal(await page.locator('.yd-undo button').count(), 0);
+  assert.equal(sent.some(call => /answer$/.test(call.path)), false);
+});
+
+test('Needs you: closing the window while the tile still flies sends the answer', { skip }, async t => {
+  const { page, waitSent } = await open(t, { state: oneAsk('approval', { command: 'npm test' }), hash: '/inbox' });
+  await asks(page, 'The ask');
+  await page.evaluate(() => { document.querySelector('.yd-tile').click(); dispatchEvent(new Event('pagehide')); });
+  assert.deepEqual(await answerOf(waitSent), { action: 'accept', content: {} });
+});
+
+test('Needs you: a refused answer with a file has its words and its file in the box again', { skip }, async t => {
+  const routes = { 'POST /uploads': route => route.fulfill({ json: { name: 'shot.txt', path: 'D:/up/shot.txt' } }), 'POST /interactions/z1/answer': route => route.fulfill({ status: 409, json: { error: 'Try again.' } }) };
+  const { page, waitSent } = await open(t, { state: oneAsk('approval', { command: 'npm test' }), hash: '/inbox', routes });
+  await asks(page, 'The ask');
+  await page.locator('.yd-on input[type=file]').first().setInputFiles({ name: 'shot.txt', mimeType: 'text/plain', buffer: Buffer.from('{}') });
+  await page.locator('.yd-on .attach .nm', { hasText: 'shot.txt' }).waitFor();
+  await write(page, 'Like this');
+  assert.equal((await answerOf(waitSent)).action, 'decline');
+  await page.getByText('Try again.').first().waitFor();
+  await page.locator('.yd-on .attach .nm', { hasText: 'shot.txt' }).waitFor();
+  assert.equal(await page.locator('.yd-on .composer textarea').inputValue(), 'Like this');
+});
+
+test('Needs you: a Memory check note can be skipped, and Undo brings back only the last one', { skip }, async t => {
+  const items = ['q1', 'q2'].map((field, index) => ({ field, key: field, noteId: field, kind: 'suggestion', name: field, who: 'Builder', text: `Note ${index + 1}` }));
+  const state = oneAsk('question', { requestedSchema: { properties: { q1: { type: 'string' }, q2: { type: 'string' } } } }); state.interactions[0].memoryCheck = { items };
+  const { page, waitSent } = await open(t, { state, hash: '/inbox' });
+  await page.locator('.yd-note', { hasText: 'Note 1' }).waitFor({ timeout: 20000 });
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
+  await page.locator('.yd-note', { hasText: 'Note 2' }).waitFor(); await settle(page);
+  await page.locator('.yd-tile', { hasText: 'No, drop it' }).click();
+  await page.locator('.yd-undo button').click();
+  await page.locator('.yd-note', { hasText: 'Note 2' }).waitFor(); await settle(page);
+  await page.locator('.yd-tile', { hasText: 'Yes, keep it' }).click(); await sendNow(page);
+  assert.deepEqual(await answerOf(waitSent), { action: 'accept', content: { q2: 'Yes' } });
+});
+
+test('Needs you: number keys answer nothing while the line list or the + menu is open', { skip }, async t => {
+  const { page, sent } = await open(t, { state: oneAsk('approval', { command: 'npm test' }), hash: '/inbox' });
+  await asks(page, 'The ask');
+  const quiet = async why => { await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('1'); await page.waitForTimeout(700); assert.equal(await page.locator('.yd-undo button').count(), 0, why); assert.equal(sent.some(call => /answer$/.test(call.path)), false, why); };
+  await page.getByRole('button', { name: '1 in line', exact: true }).click(); await page.locator('.yd-all').waitFor();
+  await quiet('the line list is open'); await page.keyboard.press('Escape'); await page.locator('.yd-all').waitFor({ state: 'detached' });
+  await page.locator('.yd-on .composer button[data-action=plus]').first().click();
+  await quiet('the + menu is open'); await page.keyboard.press('Escape'); await page.mouse.click(5, 400);
+  await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('1');
+  await page.locator('.yd-undo button').waitFor();
 });

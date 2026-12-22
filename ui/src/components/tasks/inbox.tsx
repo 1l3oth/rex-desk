@@ -15,6 +15,8 @@ import '../../styles/your-desk.css';
 const TG_ICON = <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 2 11 13" /><path d="M22 2 15 22l-4-9-9-4z" /></svg>;
 const PHONE_ICON = <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2" /><path d="M11 18.5h2" /></svg>;
 const CHECK = <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
+// Longer than a double click, so its second half never answers the next question.
+const PAUSE = 500;
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function Face({ snap, entry, size = '' }: { snap: Snapshot; entry: Entry; size?: string }) {
@@ -76,7 +78,7 @@ export function InboxPage({ linked = '' }: { linked?: string }) {
   const { snap } = useDesk();
   const { line: order, picked, nyOpen, set } = useTaskUi(), hidden = useHeld(state => state.hidden);
   const [settledId, setSettledId] = useState(''), [leaving, setLeaving] = useState<Entry | null>(null), [box, setBox] = useState<Box | null>(null);
-  const busy = useRef(false), stage = useRef<HTMLDivElement | null>(null), gone = useRef(0);
+  const flying = useRef(false), free = useRef(0), stage = useRef<HTMLDivElement | null>(null), gone = useRef(0);
   const all = useMemo(() => snap ? inboxEntries(snap) : [], [snap]);
   const names = lineUp(order, all.map(entry => entry.id)), line = names.filter(id => !hidden.includes(id)).map(id => all.find(entry => entry.id === id)!);
   const settled = snap && settledId ? settledEntry(snap, settledId) : null, front = settled || line[0];
@@ -100,13 +102,13 @@ export function InboxPage({ linked = '' }: { linked?: string }) {
   }, [showing]);
 
   if (!snap) return null;
-  const rest = (ms: number) => { busy.current = true; setTimeout(() => { busy.current = false; }, still() ? 60 : ms); };
-  const bring = (id: string) => { if (busy.current) return; setSettledId(''); rest(350); set({ line: toFront(names, id) }); };
-  const later = () => { if (!line.length) return; rest(350); set({ line: toBack(names, line[0].id) }); };
+  const busy = () => flying.current || Date.now() < free.current, pause = () => { free.current = Date.now() + PAUSE; };
+  const bring = (id: string) => { if (busy()) return; setSettledId(''); pause(); set({ line: toFront(names, id) }); };
+  const later = () => { if (!line.length) return; pause(); set({ line: toBack(names, line[0].id) }); };
   // The answer flies to the agent, who goes back to work; the next one steps up. A press meant for this one never lands on the next.
-  const answer = async ({ from, send, restore, now, next }: Send) => {
-    if (busy.current || !front) return;
-    busy.current = true; const who = front;
+  const answer = (job: Send) => { if (busy() || !front) return false; flying.current = true; void give(job, front); return true; };
+  const give = async ({ from, send, restore, now, next }: Send, who: Entry) => {
+    const land = hold(who.who.name, { id: who.id, send, restore, failed: () => set({ line: behindFirst(useTaskUi.getState().line, who.id) }) }, { now });
     const face = stage.current?.querySelector('.yd-agent.front');
     if (from && face && !still()) {
       const a = from.getBoundingClientRect(), b = face.getBoundingClientRect(), zoom = a.width / (from.offsetWidth || a.width) || 1;
@@ -115,11 +117,11 @@ export function InboxPage({ linked = '' }: { linked?: string }) {
     }
     const current = useTaskUi.getState().line;
     if (next && current.includes(next)) set({ line: [who.id, ...toFront(current, next).filter(id => id !== who.id)] });
-    hold(who.who.name, { id: who.id, send, restore, failed: () => set({ line: behindFirst(useTaskUi.getState().line, who.id) }) }, { now });
+    land();
     setLeaving(who); clearTimeout(gone.current); gone.current = window.setTimeout(() => setLeaving(null), 700);
-    rest(350);
+    flying.current = false; pause();
   };
-  const desk: Desk = { answer: job => void answer(job), later, count: settled ? 0 : line.length, busy: () => busy.current };
+  const desk: Desk = { answer, later, count: settled ? 0 : line.length, busy, pause };
   const standing = settled ? [settled] : line;
   return (
     <Stage feature="needs-you" title={t('Needs you')} chips={line.length ? <WholeLine snap={snap} line={line} bring={bring} /> : null} top actions={<Undo />} feedClass="yd-feed">

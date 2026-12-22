@@ -55,12 +55,16 @@ const saveDrafts = () => { clearTimeout(draftsTimer); try { sessionStorage.setIt
 const keepDrafts = () => { clearTimeout(draftsTimer); draftsTimer = window.setTimeout(saveDrafts, 300); };
 addEventListener('pagehide', saveDrafts);
 export const setDraft = (chatKey: string, text: string) => { drafts.set(chatKey, text); keepDrafts(); };
+// Words and files of an answer that was taken back or refused: they are in the box again when its question is.
+const names = new Map<string, string>(), returned = new Map<string, Upload[]>();
+export const putBack = (chatKey: string, text: string, paths: string[] = []) => { setDraft(chatKey, text); returned.set(chatKey, paths.map(path => ({ name: names.get(path) || path.split(/[\\/]/).pop() || path, path }))); };
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 
 async function upload(file: File): Promise<Upload> {
   const response = await fetch(`/api/uploads?name=${encodeURIComponent(file.name || 'pasted-file')}`, { method: 'POST', headers: { 'x-rex-desk': '1' }, body: file });
   const body = await response.json().catch(() => ({}));
   if (!response.ok || !body.path) throw new Error(body.error ? t(body.error) : t('Upload failed.'));
+  names.set(body.path, body.name || file.name);
   return { name: body.name || file.name, path: body.path };
 }
 
@@ -79,7 +83,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   const [pick, setPick] = useState(0);
   const [plusOpen, setPlusOpen] = useState(false);
 
-  useEffect(() => { setText(drafts.get(chatKey) || ''); setFiles([]); }, [chatKey]);
+  useEffect(() => { setText(drafts.get(chatKey) || ''); setFiles(returned.get(chatKey) || []); }, [chatKey]);
   useLayoutEffect(() => {
     const area = box.current; if (!area) return;
     const was = area.style.height; area.style.transition = 'none'; area.style.height = 'auto';
@@ -141,7 +145,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     setBusy(true);
     const words = typed + (typed && dictated.current ? VOICE_NOTE : '');
     // Emptied before the send answers, so keys typed meanwhile start a new message instead of joining this one.
-    change(''); setFiles([]);
+    change(''); setFiles([]); returned.delete(chatKey);
     const sent = await onSend(words, ready.map(file => file.path)).catch(error => { say((error as Error).message, true); return false; });
     setBusy(false);
     if (!sent && !(drafts.get(chatKey) || '')) {
@@ -216,7 +220,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
             <span key={`${file.name}:${index}`} className={`attach ${file.error ? 'bad' : ''}`}>
               {file.path && IMAGE.test(file.path) ? <img className="thumb" src={uploadUrl(file.path)} alt="" /> : <span>{ICON.file}</span>}
               <span className="nm">{file.name}</span>{file.path ? null : <span className="sp" />}
-              <button type="button" aria-label={t('Remove')} onClick={() => setFiles(current => current.filter((_, at) => at !== index))}>×</button>
+              <button type="button" aria-label={t('Remove')} onClick={() => { returned.delete(chatKey); setFiles(current => current.filter((_, at) => at !== index)); }}>×</button>
             </span>
           ))}
         </div>
