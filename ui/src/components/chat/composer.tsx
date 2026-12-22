@@ -57,7 +57,10 @@ addEventListener('pagehide', saveDrafts);
 export const setDraft = (chatKey: string, text: string) => { drafts.set(chatKey, text); keepDrafts(); };
 // Words and files of an answer that was taken back or refused: they are in the box again when its question is.
 const names = new Map<string, string>(), returned = new Map<string, Upload[]>();
-export const putBack = (chatKey: string, text: string, paths: string[] = []) => { setDraft(chatKey, text); returned.set(chatKey, paths.map(path => ({ name: names.get(path) || path.split(/[\\/]/).pop() || path, path }))); };
+const uploadsOf = (paths: string[]): Upload[] => paths.map(path => ({ name: names.get(path) || path.split(/[\\/]/).pop() || path, path }));
+export const putBack = (chatKey: string, text: string, paths: string[] = []) => { setDraft(chatKey, text); returned.set(chatKey, uploadsOf(paths)); };
+// Files saved with an unfinished answer show in its box again, unless the box already knows better.
+export const seedFiles = (chatKey: string, paths: string[]) => { if (paths.length && !returned.has(chatKey)) returned.set(chatKey, uploadsOf(paths)); };
 // For a page whose own buttons answer too: what is still in the box, and emptying it once it went along.
 export type BoxHandle = { read: () => { text: string; files: string[]; uploading: boolean }; clear: () => void };
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i;
@@ -89,7 +92,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   useEffect(() => {
     setText(drafts.get(chatKey) || ''); setFiles(returned.get(chatKey) || []);
     // A Needs you question that has to wait keeps its files, as it keeps its words.
-    return () => { const ready = inside.current.files.filter(file => file.path); if (embedded && ready.length) returned.set(chatKey, ready); };
+    return () => { const ready = inside.current.files.filter(file => file.path); if (embedded && (ready.length || returned.has(chatKey))) returned.set(chatKey, ready); };
   }, [chatKey, embedded]);
   useLayoutEffect(() => {
     const area = box.current; if (!area) return;

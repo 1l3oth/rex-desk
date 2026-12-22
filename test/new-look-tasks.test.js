@@ -597,13 +597,45 @@ test('Needs you: a file from an earlier question goes along after Later, a reloa
   await front('When?'); await tile(page, 'Today');
   const want = { action: 'accept', content: { part: 'Cart', when: 'Today', files: ['D:/up/shot.txt'] } };
   assert.deepEqual(await answerOf(waitSent), want);
-  await page.getByText('Try again.').first().waitFor(); await front('When?'); await page.locator('.yd-on .attach .nm', { hasText: 'shot.txt' }).waitFor(); await settle(page);
+  await page.getByText('Try again.').first().waitFor(); await front('When?');
+  assert.equal(await page.locator('.yd-on .attach').count(), 0, 'the file stays with its own question');
   sent.length = 0; await tile(page, 'Today');
   assert.deepEqual(await answerOf(waitSent), want, 'the file goes along once, not twice');
   await page.waitForTimeout(700); await front('When?'); await settle(page);
-  await press(page, /^Back$/); await asks(page, 'Which part?'); await settle(page); await attach(page); await tile(page, 'Cart'); await asks(page, 'When?'); await settle(page);
+  await press(page, /^Back$/); await asks(page, 'Which part?'); await settle(page); await page.locator('.yd-on .attach .nm', { hasText: 'shot.txt' }).waitFor();
   refuse = false; sent.length = 0; await press(page, /^Skip$/);
   assert.deepEqual(await answerOf(waitSent), { action: 'decline', content: { files: ['D:/up/shot.txt'] } });
+});
+
+test('Needs you: a file taken out of its question again does not go along', { skip }, async t => {
+  const { page, waitSent } = await open(t, { state: oneAsk('question', two), hash: '/inbox', routes: uploads });
+  await asks(page, 'Which part?'); await attach(page); await tile(page, 'Cart'); await asks(page, 'When?'); await settle(page);
+  await press(page, /^Back$/); await asks(page, 'Which part?'); await settle(page);
+  await page.locator('.yd-on .attach button').click(); await tile(page, 'Prices'); await asks(page, 'When?'); await settle(page);
+  await tile(page, 'Today'); await sendNow(page);
+  assert.deepEqual(await answerOf(waitSent), { action: 'accept', content: { part: 'Prices', when: 'Today' } });
+});
+
+test('Needs you: begun here and finished in the chat card, the words and the file still go along', { skip }, async t => {
+  const { page, waitSent } = await open(t, { state: oneAsk('question', two), hash: '/inbox', routes: uploads });
+  await asks(page, 'Which part?'); await type(page, 'but not before noon'); await attach(page); await tile(page, 'Cart'); await asks(page, 'When?');
+  await page.evaluate(() => { location.hash = '#/run/r1'; });
+  const box = page.locator('.qreply textarea'); await box.waitFor({ timeout: 20000 }); await box.fill('any day is fine'); await box.press('Enter');
+  const data = await answerOf(waitSent);
+  assert.equal(data.content.part, 'Cart'); assert.equal(data.content.feedback, 'Which part?: but not before noon\nany day is fine'); assert.deepEqual(data.content.files, ['D:/up/shot.txt']);
+});
+
+test('Needs you: the warning lies above the answers, on a computer and at phone size', { skip }, async t => {
+  const { page } = await open(t, { state: oneAsk('approval', { command: 'npm run deploy', allowAlways: true }), hash: '/inbox' });
+  for (const [width, height] of [[1280, 820], [390, 844], [390, 420]]) {
+    await page.setViewportSize({ width, height }); await asks(page, 'The ask'); await type(page, 'only on staging'); await settle(page);
+    await press(page, /Yes, go ahead/); await page.locator('.yd-warn').waitFor(); await page.waitForTimeout(300);
+    const box = selector => page.locator(selector).evaluateAll(nodes => nodes.map(node => { const { top, bottom } = node.getBoundingClientRect(); return { top, bottom }; }));
+    const [warning] = await box('.yd-warn'), [say] = await box('.yd-say h2'), tiles = await box('.yd-tile, .yd-cmd');
+    assert.ok(warning.bottom <= Math.min(...tiles.map(tile => tile.top)) + 1, `${width}x${height}: above the answers`);
+    assert.ok(warning.top >= say.bottom - 1, `${width}x${height}: below the question`);
+    await page.locator('.yd-warn').waitFor({ state: 'detached', timeout: 10000 });
+  }
 });
 
 test('Needs you: a yes stops while words are in the box, and a No takes them along', { skip }, async t => {

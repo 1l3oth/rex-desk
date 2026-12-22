@@ -9,7 +9,7 @@ import { answerShape, askOutcome, inboxEntries, type Entry } from '../../lib/inb
 import { dropNotes, loadNotes, rewriteStart, saveNotes } from '../../lib/memory-check';
 import { spokenText, type MemoryCheckItem } from '../../lib/chat';
 import type { Interaction, Snapshot } from '../../lib/task-types';
-import { Composer, putBack, type BoxHandle } from '../chat/composer';
+import { Composer, putBack, seedFiles, type BoxHandle } from '../chat/composer';
 import { DecisionCard } from '../chat/decision';
 import { useDesk } from './bits';
 import { PicturesPaper } from './desk-pictures';
@@ -26,30 +26,31 @@ function Write({ box, placeholder, onSend }: { box: Box; placeholder: string; on
 
 type Box = { key: string; handle: React.RefObject<BoxHandle | null>; read: () => { text: string; files: string[] } | null; stop: () => void };
 function useSend(item: Interaction, next = '', key = `ask:${item.id}`) {
-  const desk = useDeskLine(), { refresh, say: tell } = useDesk(), handle = useRef<BoxHandle>(null);
+  const desk = useDeskLine(), { refresh } = useDesk(), tell = desk.warn, handle = useRef<BoxHandle>(null);
   const box: Box = {
     key, handle,
-    read: () => { const inside = handle.current?.read() || { text: '', files: [], uploading: false }; if (!inside.uploading) return inside; tell(t('Wait for the upload to finish.'), true); return null; },
+    read: () => { const inside = handle.current?.read() || { text: '', files: [], uploading: false }; if (!inside.uploading) return inside; tell(t('Wait for the upload to finish.')); return null; },
     // On an approval the arrow means "not this way", so the message must not read as a yes with those words.
-    stop: () => tell(item.kind === 'approval' ? t('Your words are still in the box. The arrow sends them as a no. To say yes, clear the box first.') : t('Your words are still in the box. Send them with the arrow, or clear the box first.'), true),
+    stop: () => tell(item.kind === 'approval' ? t('Your words are still in the box. The arrow sends them as a no. To say yes, clear the box first.') : t('Your words are still in the box. Send them with the arrow, or clear the box first.')),
   };
   const sent = async (call: Promise<boolean>) => { const ok = await call; if (ok) { dropAskDraft(item.id); dropNotes(item.id); void refresh(); } return ok; };
   // What is still in the box goes along with the answer. Not with a yes: that starts at once and many agents never get to hear
   // the words ("only on staging"), so it stops and says so.
-  const give = (decision: string, content: Record<string, unknown>, from?: HTMLElement | null, more: string[] = []) => {
+  // more: files of all its questions. own: those of the one in front, which are in its box again when the answer is refused.
+  const give = (decision: string, content: Record<string, unknown>, from?: HTMLElement | null, more: string[] = [], own: string[] = []) => {
     if (desk.busy()) return false;
     const inside = box.read(); if (!inside) return false;
     if ((inside.text || inside.files.length) && decision !== 'decline' && item.kind !== 'question') { box.stop(); return false; }
-    const files = [...new Set([...more, ...inside.files])], feedback = [content.feedback, inside.text].filter(Boolean).join('\n');
+    const files = [...new Set([...more, ...inside.files])], back = [...new Set([...own, ...inside.files])], feedback = [content.feedback, inside.text].filter(Boolean).join('\n');
     const whole = { ...content, ...(feedback ? { feedback } : {}), ...(files.length ? { files } : {}) };
-    const taken = desk.answer({ from, next, now: files.length > 0, restore: files.length || inside.text ? () => putBack(key, spokenText(inside.text).text, files) : undefined, send: () => sent(answerNow(item, decision, whole, { shown: true })) });
+    const taken = desk.answer({ from, next, now: files.length > 0, restore: back.length || inside.text ? () => putBack(key, spokenText(inside.text).text, back) : undefined, send: () => sent(answerNow(item, decision, whole, { shown: true })) });
     if (taken) handle.current?.clear();
     return taken;
   };
   // An answer that carries files goes out at once, with no Undo. A refused or undone one has its words and files in the box again.
   return {
     box, give,
-    say: (text: string, files: string[], values: Record<string, unknown> = {}) => desk.answer({ next, now: files.length > 0, restore: () => putBack(key, spokenText(text).text, files), send: () => sent(answerWithFeedback(item, text, files, values, { shown: true })) }),
+    say: (text: string, files: string[], values: Record<string, unknown> = {}, more: string[] = []) => desk.answer({ next, now: files.length + more.length > 0, restore: () => putBack(key, spokenText(text).text, files), send: () => sent(answerWithFeedback(item, text, [...new Set([...more, ...files])], values, { shown: true })) }),
   };
 }
 const Skip = ({ onSkip }: { onSkip: (from: HTMLElement) => void }) => <button type="button" className="yd-quiet" title={t('Tell the agent you will not answer this')} onClick={event => onSkip(event.currentTarget)}>{t('Skip')}</button>;
@@ -75,26 +76,27 @@ function TextAsk({ item, ...sheet }: SheetProps & { item: Interaction }) {
 // An approval with fields is said yes to only with its own Yes button. Words in the box mean "not this way", as in the chat,
 // except where the approval asks for words itself ("Which version?"): there they are the answer that Yes takes along.
 function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
-  const form = useAskForm(item), { questions, step } = form, { box, give, say: reply } = useSend(item, '', questions.length > 1 ? `ask:${item.id}:${questions[step].key}` : undefined), desk = useDeskLine(), { say } = useDesk();
+  const form = useAskForm(item), { questions, step } = form, { box, give, say: reply } = useSend(item, '', questions.length > 1 ? `ask:${item.id}:${questions[step].key}` : undefined), desk = useDeskLine(), say = desk.warn;
+  const show = (to: number) => { if (questions[to]) seedFiles(questions.length > 1 ? `ask:${item.id}:${questions[to].key}` : `ask:${item.id}`, form.filesOf(questions[to].key)); };
+  useState(() => show(step));
   const question = questions[step], last = step >= questions.length - 1, approval = item.kind === 'approval';
   if (!question) return <Sheet {...sheet} tiles={[{ key: 'yes', yes: true, label: item.kind === 'approval' ? t('Yes, go ahead') : t('Got it'), press: tile => give('accept', {}, tile) }]} row={<Skip onSkip={from => give('decline', {}, from)} />} />;
   const { key, field } = question, picked = form.picks[key] || [];
-  const move = (to: number) => { if (desk.busy()) return; desk.pause(); form.setStep(to); };
-  // Files wait with the answers so far. Once they are on their way a refusal puts them in the box, so they are not kept twice.
-  const handOver = (taken: boolean) => { if (taken) form.setFiles([]); return taken; };
-  const leave = (from: HTMLElement) => handOver(give('decline', {}, from, form.files()));
+  const move = (to: number) => { if (desk.busy()) return; desk.pause(); show(to); form.setStep(to); };
+  // Each question keeps its files until the whole answer has arrived, so a refused one can still be changed or skipped with them.
+  const leave = (from: HTMLElement) => { if (desk.busy()) return; const inside = box.read(); if (!inside) return; form.setFiles(key, inside.files); give('decline', {}, from, form.files()); };
   const finish = (decision: string, from?: HTMLElement | null) => {
-    const missing = form.missing(); if (missing >= 0) { form.setStep(missing); say(approval ? t('Answer this one first.') : t('Answer this one first, or press Skip.'), true); return; }
-    const feedback = form.feedback(); handOver(give(decision, { ...form.typed(), ...(feedback ? { feedback } : {}) }, from, form.files()));
+    const missing = form.missing(); if (missing >= 0) { show(missing); form.setStep(missing); say(approval ? t('Answer this one first.') : t('Answer this one first, or press Skip.')); return; }
+    const feedback = form.feedback(); give(decision, { ...form.typed(), ...(feedback ? { feedback } : {}) }, from, form.files(), form.filesOf(key));
   };
   const number = isNumber(field), asksWords = field.type !== 'boolean' && !optionsOf(field).length;
   // Words beside a pick add to it; alone they are the answer. false: they do not fit here, and the person was told.
   const fill = (text: string, added: string[]) => {
     if (approval && !asksWords && (text || added.length)) { box.stop(); return false; }
     const words = number || approval ? spokenText(text).text.trim() : text.trim();
-    if (words && number && !Number.isFinite(Number(words))) { say(t('Type a number here.'), true); return false; }
+    if (words && number && !Number.isFinite(Number(words))) { say(t('Type a number here.')); return false; }
     if (words) { if (form.picksNow(key).length) form.setNote(key, words); else form.set(key, words); }
-    form.setFiles([...form.files(), ...added]); return true;
+    form.setFiles(key, added); return true;
   };
   const go = (decision: string, from: HTMLElement | null) => { if (last) finish(decision, from); else move(step + 1); };
   const on = (from: HTMLElement, decision = 'accept') => {
@@ -109,8 +111,8 @@ function Steps({ item, ...sheet }: SheetProps & { item: Interaction }) {
     : optionsOf(field).map(option => ({ key: option.label, label: option.label, note: option.description, pick: true, on: picked.includes(option.label), press: tile => field.multiSelect ? form.setPicks(key, picked.includes(option.label) ? picked.filter(label => label !== option.label) : [...picked, option.label]) : choose(option.label, tile) }));
   const write = (text: string, added: string[]) => {
     if (desk.busy()) return false;
-    if (approval && (!asksWords || number && !Number.isFinite(Number(spokenText(text).text)))) return handOver(reply(text, [...form.files(), ...added], form.typed()));
-    if (approval && last) { say(t('Press Yes, go ahead to send this with your yes.'), true); return false; }
+    if (approval && (!asksWords || number && !Number.isFinite(Number(spokenText(text).text)))) { form.setFiles(key, added); return reply(text, added, form.typed(), form.files()); }
+    if (approval && last) { say(t('Press Yes, go ahead to send this with your yes.')); return false; }
     if (!fill(text, added)) return false;
     go('accept', null); return true;
   };

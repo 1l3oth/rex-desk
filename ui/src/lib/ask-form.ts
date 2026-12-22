@@ -7,12 +7,12 @@ export type Question = { key: string; field: Field; required: boolean };
 
 // What the person picked or typed so far, kept per question until it is sent, so a reload (or another window) shows it again.
 // Picks stay a list: a label may hold a comma ("Yes, ship it"), so they are never cut out of one text.
-// notes: words typed next to picks ("but not before noon"); they go along with the picks. files: added on the questions done so far.
-type Draft = { values: Record<string, string>; picks: Record<string, string[]>; notes: Record<string, string>; files: string[]; step: number };
+// notes: words typed next to picks ("but not before noon"); they go along with the picks. files: what each question had in its box when it was done.
+type Draft = { values: Record<string, string>; picks: Record<string, string[]>; notes: Record<string, string>; files: Record<string, string[]>; step: number };
 const draftKey = (id: string) => `rex-desk-ask:${id}`;
 function loadDraft(id: string): Draft {
-  try { const saved = JSON.parse(localStorage.getItem(draftKey(id)) || 'null'); if (saved && typeof saved === 'object') return { values: saved.values || {}, picks: saved.picks || {}, notes: saved.notes || {}, files: Array.isArray(saved.files) ? saved.files : [], step: Number(saved.step) || 0 }; } catch { /* a broken save starts fresh */ }
-  return { values: {}, picks: {}, notes: {}, files: [], step: 0 };
+  try { const saved = JSON.parse(localStorage.getItem(draftKey(id)) || 'null'); if (saved && typeof saved === 'object') return { values: saved.values || {}, picks: saved.picks || {}, notes: saved.notes || {}, files: saved.files || {}, step: Number(saved.step) || 0 }; } catch { /* a broken save starts fresh */ }
+  return { values: {}, picks: {}, notes: {}, files: {}, step: 0 };
 }
 const saveDraft = (id: string, draft: Draft) => { try { localStorage.setItem(draftKey(id), JSON.stringify(draft)); } catch { /* storage full: picks still show until a reload */ } };
 export const dropAskDraft = (id: string) => { try { localStorage.removeItem(draftKey(id)); } catch { /* nothing kept */ } };
@@ -49,8 +49,9 @@ export function useAskForm(item: { id: string; request?: unknown }) {
     setNote: (key: string, words: string) => change(current => ({ ...current, notes: { ...current.notes, [key]: words } })),
     // As they are now, also for a pick made in this same click.
     picksNow: (key: string) => latest.current.picks[key] || [],
-    files: () => latest.current.files,
-    setFiles: (files: string[]) => change(current => ({ ...current, files: [...new Set(files)] })),
+    files: () => [...new Set(Object.values(latest.current.files).flat())],
+    filesOf: (key: string) => latest.current.files[key] || [],
+    setFiles: (key: string, files: string[]) => change(current => ({ ...current, files: { ...current.files, [key]: files } })),
     noteOf: (key: string) => draft.notes[key] || '',
     // The words beside picks, for the agent; with more than one question each says which one it is about.
     feedback: () => questions.filter(({ key }) => latest.current.picks[key]?.length && latest.current.notes[key]).map(({ key, field }) => questions.length > 1 ? `${field.title || key}: ${latest.current.notes[key]}` : latest.current.notes[key]).join('\n'),

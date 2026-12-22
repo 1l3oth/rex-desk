@@ -1,7 +1,7 @@
 import { FileCard, SignInCard, type CardItem } from './cards';
 import { useState } from 'react';
 import { answerNow, answerWithFeedback } from '../../lib/answer';
-import { Composer } from './composer';
+import { Composer, seedFiles } from './composer';
 import { t } from '../../lib/i18n';
 import { dropAskDraft, useAskForm, type Question } from '../../lib/ask-form';
 import type { Interaction } from '../../lib/chat';
@@ -13,7 +13,8 @@ import { useTaskUi } from '../../lib/task-store';
 export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; runTitle: string; onDone: () => void }) {
   const say = useUi(state => state.say);
   const request = item.request || {}, form = useAskForm(item), { questions, picks, step, setStep, set, setPicks, answerOf, typed } = form;
-  const [sending, setSending] = useState(false);
+  const [sending, setSending] = useState(false), single = questions.length < 2;
+  useState(() => { if (single) seedFiles(`ask:${item.id}`, form.files()); });
   const ask = item.kind !== 'approval', slides = ask && questions.length > 1;
   const detail = ask ? null : request.command || request.input || null;
   const done = () => { dropAskDraft(item.id); onDone(); };
@@ -38,7 +39,8 @@ export function DecisionCard({ item, runTitle, onDone }: { item: Interaction; ru
   async function reply(text: string, files: string[]) {
     if (!text.trim() && !files.length) return false;
     setSending(true);
-    const sent = await answerWithFeedback(item, text, [...form.files(), ...files], typed());
+    // One question shares its box with the Needs you page, so its files are in it already; with several, each had its own.
+    const sent = await answerWithFeedback(item, [form.feedback(), text.trim()].filter(Boolean).join('\n'), single ? files : [...new Set([...form.files(), ...files])], typed());
     setSending(false); if (sent) done();
     return sent;
   }

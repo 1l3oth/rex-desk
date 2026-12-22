@@ -38,6 +38,8 @@ button.yd-agent:hover { filter: brightness(1.12); }
 .yd-rest.alone { color: var(--ink); }
 .yd-outcome { margin: 0; color: var(--ink); }
 
+/* On the desk's edge: over the line of agents for a moment, never over the question or the answers. */
+.yd-warn { grid-area: 2 / 1 / 3 / 3; z-index: 30; align-self: end; justify-self: center; max-width: min(620px, calc(100% - 32px)); margin: 0 0 6px; padding: 10px 16px; border-radius: 12px; background: var(--bad); color: var(--solid, var(--panel)); font-size: 15px; font-weight: 600; line-height: 1.4; text-align: center; text-wrap: balance; animation: yd-on .2s ease-out; }
 .yd-on { grid-area: 3 / 1 / 4 / 3; z-index: 2; position: relative; min-width: 0; min-height: 0; padding: 4px 64px 24px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; animation: yd-on .25s ease-out; }
 .yd-main { flex: 1 1 auto; min-height: 120px; max-height: 222px; display: flex; gap: 14px; }
 .yd-main.with-paper { max-height: 420px; }
@@ -160,7 +162,7 @@ html[data-theme=dark] .yd-tile { box-shadow: 0 10px 22px -14px var(--bg); }
 }
 /* A short window, or the keyboard up on a phone: the question and its box count, the line waits out of view. */
 @container yd (max-height: 460px) {
-  .yd-in { grid-template-rows: auto 0 minmax(0, 1fr); grid-template-columns: 0 minmax(0, 1fr); }
+  .yd-in { grid-template-rows: auto auto minmax(0, 1fr); grid-template-columns: 0 minmax(0, 1fr); }
   .yd-crowd, .yd-edge { display: none; }
   .yd-say { max-height: 120px; margin: 0; padding: 12px 24px; }
   .yd-say h2, .yd-say h2.mid { font-size: 18px; }
@@ -175,4 +177,4 @@ html[data-theme=dark] .yd-tile { box-shadow: 0 10px 22px -14px var(--bg); }
   .yd-undo:not(:empty) { padding: 0 6px 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--solid, var(--panel)); }
   .yd-undo button { min-height: 44px; }
 }
-@media (prefers-reduced-motion: reduce) { .yd-say, .yd-on { animation: none; } .yd-agent, .yd-tile, .yd-ok { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .yd-say, .yd-on, .yd-warn { animation: none; } .yd-agent, .yd-tile, .yd-ok { transition: none; } }

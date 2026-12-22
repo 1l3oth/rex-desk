@@ -77,8 +77,8 @@ function Crowd({ snap, line, box, bring, leaving }: { snap: Snapshot; line: Entr
 export function InboxPage({ linked = '' }: { linked?: string }) {
   const { snap } = useDesk();
   const { line: order, picked, nyOpen, set } = useTaskUi(), hidden = useHeld(state => state.hidden);
-  const [settledId, setSettledId] = useState(''), [leaving, setLeaving] = useState<Entry | null>(null), [box, setBox] = useState<Box | null>(null);
-  const flying = useRef(false), free = useRef(0), stage = useRef<HTMLDivElement | null>(null), gone = useRef(0);
+  const [settledId, setSettledId] = useState(''), [leaving, setLeaving] = useState<Entry | null>(null), [box, setBox] = useState<Box | null>(null), [warning, setWarning] = useState({ id: '', text: '' });
+  const flying = useRef(false), free = useRef(0), stage = useRef<HTMLDivElement | null>(null), gone = useRef(0), quiet = useRef(0);
   const all = useMemo(() => snap ? inboxEntries(snap) : [], [snap]);
   const names = lineUp(order, all.map(entry => entry.id)), line = names.filter(id => !hidden.includes(id)).map(id => all.find(entry => entry.id === id)!);
   const settled = snap && settledId ? settledEntry(snap, settledId) : null, front = settled || line[0];
@@ -106,7 +106,7 @@ export function InboxPage({ linked = '' }: { linked?: string }) {
   const bring = (id: string) => { if (busy()) return; setSettledId(''); pause(); set({ line: toFront(names, id) }); };
   const later = () => { if (!line.length) return; pause(); set({ line: toBack(names, line[0].id) }); };
   // The answer flies to the agent, who goes back to work; the next one steps up. A press meant for this one never lands on the next.
-  const answer = (job: Send) => { if (busy() || !front) return false; flying.current = true; void give(job, front); return true; };
+  const answer = (job: Send) => { if (busy() || !front) return false; setWarning({ id: '', text: '' }); flying.current = true; void give(job, front); return true; };
   const give = async ({ from, send, restore, now, next }: Send, who: Entry) => {
     const land = hold(who.who.name, { id: who.id, send, restore, failed: () => set({ line: behindFirst(useTaskUi.getState().line, who.id) }) }, { now });
     const face = stage.current?.querySelector('.yd-agent.front');
@@ -121,7 +121,8 @@ export function InboxPage({ linked = '' }: { linked?: string }) {
     setLeaving(who); clearTimeout(gone.current); gone.current = window.setTimeout(() => setLeaving(null), 700);
     flying.current = false; pause();
   };
-  const desk: Desk = { answer, later, count: settled ? 0 : line.length, busy, pause };
+  const warn = (text: string) => { setWarning({ id: front?.id || '', text }); clearTimeout(quiet.current); quiet.current = window.setTimeout(() => setWarning({ id: '', text: '' }), 6000); };
+  const desk: Desk = { answer, later, count: settled ? 0 : line.length, busy, pause, warn };
   const standing = settled ? [settled] : line;
   return (
     <Stage feature="needs-you" title={t('Needs you')} chips={line.length ? <WholeLine snap={snap} line={line} bring={bring} /> : null} top actions={<Undo />} feedClass="yd-feed">
@@ -130,6 +131,7 @@ export function InboxPage({ linked = '' }: { linked?: string }) {
           <div className={`yd-in${front ? '' : ' clear'}`}>
             {front && box ? <Crowd snap={snap} line={standing} box={box} bring={bring} leaving={leaving} /> : null}
             <div className="yd-top" aria-hidden="true"><svg preserveAspectRatio="none" viewBox="0 0 100 100"><path className="yd-wood" d="M0 9 Q50 -7 100 9 V100 H0Z" /><path className="yd-edge" d="M0 9 Q50 -7 100 9" vectorEffect="non-scaling-stroke" /></svg></div>
+            {front && warning.id === front.id ? <p className="yd-warn" role="alert">{warning.text}</p> : null}
             {front ? <FrontAsk key={front.id} snap={snap} entry={front} profile={profileOf(snap, front)} onDone={settled ? () => setSettledId('') : undefined} />
               : <div className="yd-clear"><h2>{t('Your desk is clear')}</h2><p>{t('Everyone is back at work. New questions come here by themselves.')}</p></div>}
           </div>

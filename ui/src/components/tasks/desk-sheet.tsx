@@ -8,9 +8,10 @@ import { openProfile } from '../../features/agents/store';
 
 // What the page gives the question in front: how to send its answer, how to let it wait, and how many wait.
 export type Send = { from?: HTMLElement | null; send: () => Promise<boolean>; restore?: () => void; now?: boolean; next?: string };
+// warn: a line right above the answers, never on top of them.
 // answer says whether it was taken. pause: the question changed, so a second click of the same press lands on nothing.
-export type Desk = { answer: (job: Send) => boolean; later: () => void; count: number; busy: () => boolean; pause: () => void };
-export const DeskContext = createContext<Desk>({ answer: () => false, later: () => {}, count: 0, busy: () => false, pause: () => {} });
+export type Desk = { answer: (job: Send) => boolean; later: () => void; count: number; busy: () => boolean; pause: () => void; warn: (text: string) => void };
+export const DeskContext = createContext<Desk>({ answer: () => false, later: () => {}, count: 0, busy: () => false, pause: () => {}, warn: () => {} });
 export const useDeskLine = () => useContext(DeskContext);
 
 export type Tile = { key: string; label: React.ReactNode; note?: string; yes?: boolean; on?: boolean; pick?: boolean; press: (tile: HTMLButtonElement) => void };
