@@ -1,27 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, copyFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import os from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { TursoSync } from '../src/turso.js';
 import { Desk } from '../src/coordinator.js';
+import { fakeTurso } from './fake-cloud.js';
 
 const temporary = label => mkdtempSync(path.join(os.tmpdir(), `rex-desk-tasksync-${label}-`));
-function fakeTurso() {
-  const remote = new DatabaseSync(':memory:');
-  const clientFactory = () => ({
-    async batch(statements) {
-      remote.exec('BEGIN');
-      try { for (const statement of statements) typeof statement === 'string' ? remote.exec(statement) : remote.prepare(statement.sql).run(...statement.args); remote.exec('COMMIT'); }
-      catch (error) { remote.exec('ROLLBACK'); throw error; }
-    },
-    async execute({ sql, args }) { return { rows: remote.prepare(sql).all(...args) }; },
-    close() {},
-  });
-  return { remote, clientFactory };
-}
 async function account() {
   const turso = fakeTurso(), url = 'libsql://rex-tasks.example.invalid';
   const make = async (name, from) => {

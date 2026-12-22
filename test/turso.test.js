@@ -1,34 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, copyFileSync, existsSync, readdirSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import os from 'node:os';
 import path from 'node:path';
 import { Store } from '../src/store.js';
 import { TursoSync } from '../src/turso.js';
 import { Peers } from '../src/peers.js';
 import { temporary } from './helpers.js';
+import { fakeTurso as fakeCloud } from './fake-cloud.js';
 
 const until = async (check, message) => {
   for (let attempt = 0; attempt < 200; attempt++) { if (await check()) return; await new Promise(resolve => setTimeout(resolve, 25)); }
   throw new Error(message);
 };
 function fakeTurso() {
-  const remote = new DatabaseSync(':memory:'), network = { online: false, clients: 0 };
-  const guard = () => { if (!network.online) throw new Error('fetch failed: token secret-turso-token rejected'); };
-  const clientFactory = () => {
-    network.clients++;
-    return {
-      async batch(statements) {
-        guard(); remote.exec('BEGIN');
-        try { for (const statement of statements) typeof statement === 'string' ? remote.exec(statement) : remote.prepare(statement.sql).run(...statement.args); remote.exec('COMMIT'); }
-        catch (error) { remote.exec('ROLLBACK'); throw error; }
-      },
-      async execute({ sql, args }) { guard(); return { rows: remote.prepare(sql).all(...args) }; },
-      close() {},
-    };
-  };
-  return { remote, network, clientFactory };
+  const network = { online: false, clients: 0 };
+  const cloud = fakeCloud(() => { if (!network.online) throw new Error('fetch failed: token secret-turso-token rejected'); });
+  return { remote: cloud.remote, network, clientFactory: connection => { network.clients++; return cloud.clientFactory(connection); } };
 }
 
 test('an offline start queues every write, retries on its own, and verifies the cloud copy', async () => {

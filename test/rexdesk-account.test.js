@@ -1,14 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { createApp } from '../src/server.js';
 import { Store } from '../src/store.js';
 import { TursoSync } from '../src/turso.js';
 import { accountSignIn, AccountLink } from '../src/rexdesk-account.js';
 import { existsSync } from 'node:fs';
 import { temporary } from './helpers.js';
+import { accountApp, browser, fakeTurso as fakeCloud } from './fake-cloud.js';
 
 const passphrase = 'correct horse battery';
 const API = 'https://accounts.test';
@@ -53,31 +52,7 @@ function fakeAccounts() {
   };
   return service;
 }
-function fakeTurso() {
-  const remote = new DatabaseSync(':memory:'), seen = [];
-  const clientFactory = connection => ({
-    async batch(statements) {
-      seen.push(connection.authToken); remote.exec('BEGIN');
-      try { for (const statement of statements) typeof statement === 'string' ? remote.exec(statement) : remote.prepare(statement.sql).run(...statement.args); remote.exec('COMMIT'); }
-      catch (error) { remote.exec('ROLLBACK'); throw error; }
-    },
-    async execute({ sql, args }) { seen.push(connection.authToken); return { rows: remote.prepare(sql).all(...args) }; },
-    close() {},
-  });
-  return { remote, clientFactory, seen };
-}
-async function accountApp(root, options = {}) {
-  const previous = process.env.REX_DATA_DIR; process.env.REX_DATA_DIR = root;
-  try { return await createApp({ port: 0, ...options }); } finally { if (previous === undefined) delete process.env.REX_DATA_DIR; else process.env.REX_DATA_DIR = previous; }
-}
-function browser(app) {
-  let cookie = '';
-  return async (route, { method = 'GET', data } = {}) => {
-    const response = await fetch(app.address + route, { method, headers: { 'x-rex-desk': '1', 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, ...(data ? { body: JSON.stringify(data) } : {}) });
-    const set = response.headers.get('set-cookie'); if (set) cookie = set.split(';')[0].endsWith('=') ? '' : set.split(';')[0];
-    return { status: response.status, body: await response.json() };
-  };
-}
+const fakeTurso = () => { const seen = []; return { ...fakeCloud(connection => seen.push(connection.authToken)), seen }; };
 
 test('the Rex Desk sign-in comes back to this computer only, and its code is useless without the secret made here', async () => {
   const service = fakeAccounts();
