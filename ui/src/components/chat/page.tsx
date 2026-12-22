@@ -56,7 +56,7 @@ const inAppOf = (run: Run) => { const app = (run as { inApp?: { url?: string; er
 export function ChatPage({ runId }: { runId?: string }) {
   const { data: snap, isError, error, refetch } = useSnapshot();
   const run = runId ? snap?.runs?.find(item => item.id === runId) : mainRun(snap);
-  if (!snap) return <>{isError ? <Waiting error={error} retry={() => void refetch()} /> : null}<ChatSkeleton /></>;
+  if (!snap) return <>{isError ? <Waiting error={error} retry={() => void refetch({ cancelRefetch: false })} /> : null}<ChatSkeleton /></>;
   // Only a desk that answered can say a chat is gone; while it does not answer, the chat waits under the "Cannot reach" line.
   if (!run && runId) return isError ? <ChatSkeleton /> : <Gone />;
   if (!run) return <Welcome snap={snap} />;
@@ -231,7 +231,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
         <div ref={content} className="feed-flow" aria-busy={loading}>
           <span className="md-in" onClick={event => { const open = (event.target as Element).closest<HTMLElement>('[data-open]'); if (!open) return; event.preventDefault(); const clone = snap.specialists?.find(item => item.id === open.dataset.id); if (open.dataset.open === 'specialist' && clone?.runId) void go({ to: '/chat/$runId', params: { runId: clone.runId } }); else nav.open?.(open.dataset.open || '', open.dataset.id || ''); }}><CloneStrip snap={snap} run={run} /></span>
           {events.length >= limit ? <div className="load-earlier"><button type="button" className="btn small quiet" onClick={() => setLimit(limit + 200)} disabled={messages.isFetching}>{messages.isFetching ? t('Loading…') : t('Load earlier messages')}</button></div> : null}
-          {loading ? <LiveWait plan={planOf(headTask, book)} doing={live && activity?.verb ? nowText(activity) : ''} idle={doing ? nowText(doing) : ''} parentId={clone?.parent?.id} cloneId={clone ? agent?.id : undefined} /> : messages.isError && quietError(messages.error) ? <Waiting error={messages.error} retry={() => void messages.refetch()} /> : messages.isError && !events.length ? <ErrorView error={messages.error} reset={() => void messages.refetch()} />
+          {loading ? <LiveWait plan={planOf(headTask, book)} doing={live && activity?.verb ? nowText(activity) : ''} idle={doing ? nowText(doing) : ''} parentId={clone?.parent?.id} cloneId={clone ? agent?.id : undefined} /> : messages.isError && quietError(messages.error) ? <Waiting error={messages.error} retry={() => void messages.refetch({ cancelRefetch: false })} /> : messages.isError && !events.length ? <ErrorView error={messages.error} reset={() => void messages.refetch()} />
             : !rows.length && !waiting.length ? <div className="empty starters"><h2>{title}</h2><p>{t('Start with one of these, or write your own below.')}</p>
               <div className="starter-row">{[t('What can you help me with?'), t('Pick up my next task'), t('Show my open tasks')].map(text => <button key={text} type="button" className="starter" onClick={() => void send(text, [])}>{text}</button>)}</div></div> : null}
           {rows.map(row => <RowView key={row.key} row={row} agentName={typingName} live={live} provider={run.provider} onUnsend={rowUnsend} onShowEarlier={rowEarlier} onTerm={rowTerm} onSignIn={rowSignIn} />)}

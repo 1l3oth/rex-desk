@@ -16,7 +16,8 @@ export function PageSkeleton({ rows = 5 }: { rows?: number }) {
 }
 
 // The computer is slow or out of reach (Rex 12-22, a desk that took 6 minutes to open: "it should load the chat, not the
-// error"): the page keeps what it has, says so in one quiet line, and asks again every 3 s until it answers.
+// error"): the page keeps what it has, says so in one quiet line, and asks again every 3 s until it answers. The callers
+// ask with cancelRefetch false: a read still waiting on a slow desk is left to finish, not cut off and started over.
 export function Waiting({ error, retry }: { error: unknown; retry: () => void }) {
   const again = useRef(retry); again.current = retry;
   useEffect(() => { const timer = setInterval(() => again.current(), 3000); return () => clearInterval(timer); }, []);

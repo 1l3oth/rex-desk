@@ -42,7 +42,7 @@ const say = (text: string, bad = false) => useUi.getState().say(text, bad);
 
 export function RoomPage({ roomId }: { roomId: string }) {
   const { data: snap, isError, error, refetch } = useSnapshot();
-  if (!snap) return isError && !quietError(error) ? <ErrorView error={error} reset={() => void refetch()} /> : <>{isError ? <Waiting error={error} retry={() => void refetch()} /> : null}<RoomSkeleton /></>;
+  if (!snap) return isError && !quietError(error) ? <ErrorView error={error} reset={() => void refetch()} /> : <>{isError ? <Waiting error={error} retry={() => void refetch({ cancelRefetch: false })} /> : null}<RoomSkeleton /></>;
   const room = (snap.rooms || []).find(item => item.id === roomId);
   if (!room) return <Stage title={t('Meeting room')}><div className="empty"><h2>{t('That meeting room is gone.')}</h2></div></Stage>;
   return <Room key={room.id} snap={snap} room={room} />;
