@@ -175,7 +175,7 @@ test('desk_team_cancel: a handoff is cancelled from the chat of the agent that g
   for (const who of Object.keys({ ...shared.allowed, ...shared.refused })) {
     const { store, desk, allowed, refused } = /^a manager (of the project|in a)/.test(who) ? make('boss') : shared, { error } = await useTool(desk, { ...allowed, ...refused }[who], 'desk_team_cancel', { id: 'given' });
     const yes = ['a manager of the project', 'a manager in a group chat'].includes(who);
-    assert.equal(handoff(store), yes ? 'canceled' : 'queued', `${who}: ${error}`); if (!yes) assert.ok(error, who);
+    assert.equal(handoff(store), yes ? 'canceled' : 'queued', `${who}: ${error}`); if (!yes) assert.match(error || '', /No such task of yours|Only the agent that gave this task/, who);
   }
   const { store, desk, refused } = make('boss-task');
   assert.ok((await useTool(desk, refused['a task run of a manager'], 'desk_team_cancel', { id: 'given' })).data); assert.equal(handoff(store), 'canceled');
