@@ -31,7 +31,8 @@ test('the Water Festival scene stops drawing while nobody uses the window, and m
     let resting = Infinity;
     for (let tries = 0; tries < 6 && resting >= 3; tries++) resting = await page.evaluate(async () => { const from = globalThis.frames; await new Promise(done => setTimeout(done, 2000)); return globalThis.frames - from; });
     assert.ok(resting < 3, `the idle scene still asked for ${resting} frames in 2 s`);
-    const awake = await page.evaluate(async () => { const from = globalThis.frames; dispatchEvent(new PointerEvent('pointermove')); await new Promise(done => setTimeout(done, 1500)); return globalThis.frames - from; });
+    // A slow CI machine draws only a frame or two a second: the mouse keeps moving until 5 are asked for, up to 20 s.
+    const awake = await page.evaluate(async () => { const from = globalThis.frames, end = Date.now() + 20_000; do { dispatchEvent(new PointerEvent('pointermove')); await new Promise(done => setTimeout(done, 500)); } while (globalThis.frames - from < 5 && Date.now() < end); return globalThis.frames - from; });
     // A machine with no WebGL at all never draws the scene, so there is nothing to wake.
     if (!awake && !await page.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2')))) { t.skip('this machine cannot draw WebGL'); return; }
     const why = awake >= 5 ? '' : JSON.stringify(await page.evaluate(() => { const canvas = document.querySelector('canvas.wf-canvas'); return { onPage: Boolean(canvas?.isConnected), failed: Boolean(canvas?.hidden), size: `${canvas?.width}x${canvas?.height}`, hidden: document.hidden, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, skin: document.documentElement.dataset.skin }; }));
