@@ -7,7 +7,7 @@ import { hhmm, tokenText, type ChatEvent } from '../../lib/chat';
 import { t } from '../../lib/i18n';
 import { useFollowEnd } from '../../lib/follow-end';
 import { messagesQuery, useSnapshot } from '../../lib/query';
-import { joinRoom } from '../../lib/chat-log';
+import { joinRoom, joinRoomOlder } from '../../lib/chat-log';
 import { useHold, useNear } from '../../lib/older';
 import type { Snapshot } from '../../lib/types';
 import { useUi } from '../../lib/ui-store';
@@ -69,11 +69,8 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
 
   const newest: AnyMessage[] = useMemo(() => [...new Map(((snap.messages || []) as AnyMessage[]).filter(message => message.roomId === room.id).map(message => [message.id, message])).values()].sort((left, right) => left.seq - right.seq), [snap.messages, room.id]);
   // The desk sends the newest messages of a room; the ones before them are read from this computer while scrolling up.
-  const kept = useRef<AnyMessage[]>([]), [read, setRead] = useState<{ rows: AnyMessage[]; done: boolean }>({ rows: [], done: false });
-  const messages: AnyMessage[] = useMemo(() => {
-    const joined = joinRoom(kept.current, newest), first = joined[0]?.seq ?? 0;
-    return kept.current = [...read.rows.filter(row => row.seq < first), ...joined];
-  }, [newest, read]);
+  const kept = useRef<AnyMessage[]>([]), [read, setRead] = useState({ count: 0, first: 0 });
+  const messages: AnyMessage[] = useMemo(() => kept.current = joinRoom(kept.current, newest), [newest, read]);
   const byId = useMemo(() => new Map(messages.map(message => [message.id, message])), [messages]);
   const handles: string[] = room.members.map((member: any) => member.handle).filter(Boolean);
   const tasks = useMemo(() => Object.fromEntries(((snap.tasks || []) as any[]).map(task => [taskNumber(task), task.titleEn || task.title])), [snap.tasks]);
@@ -117,11 +114,13 @@ function Room({ snap, room }: { snap: Snapshot; room: AnyRoom }) {
   // The feed follows the newest message while you are at the end.
   const scroller = useRef<HTMLDivElement>(null);
   const { onScroll } = useFollowEnd(scroller, messages.length > 0, undefined, true);
-  const olderMark = useRef<HTMLDivElement>(null), hold = useHold(scroller, messages), older = newest.length >= ROOM_PAGE && !read.done && !snap.kept;
+  const olderMark = useRef<HTMLDivElement>(null), hold = useHold(scroller, messages), older = newest.length >= ROOM_PAGE && messages[0].seq !== read.first && !snap.kept;
   const near = useNear(olderMark, older, messages[0], async () => {
-    const rows = await api<AnyMessage[]>(`/rooms/${room.id}/messages?before=${messages[0].seq}&limit=${ROOM_PAGE}`, { timeout: 15_000 });
+    const before = messages[0].seq, rows = await api<AnyMessage[]>(`/rooms/${room.id}/messages?before=${before}&limit=${ROOM_PAGE}`, { timeout: 15_000 });
     if (!Array.isArray(rows)) throw new Error('no list');
-    hold(); setRead({ rows: rows.filter(row => row.seq < messages[0].seq), done: rows.length < ROOM_PAGE });
+    hold(); kept.current = joinRoomOlder(kept.current, rows, before);
+    // first: the room's very first line, once it is here.
+    setRead(({ count }) => ({ count: count + 1, first: rows.length < ROOM_PAGE ? rows[0]?.seq ?? before : 0 }));
   });
 
   let previous: AnyMessage = null;

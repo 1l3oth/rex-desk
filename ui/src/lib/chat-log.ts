@@ -61,7 +61,8 @@ export function trimmed(held: ChatEvent[], keep = 400): ChatEvent[] {
   const page = pageOf(held); if (!page || held.length <= keep * 2) return held;
   const message = (event: ChatEvent) => event.kind !== 'page' && !isMark(event) && !STEP_KINDS.has(event.kind), late = held.length - keep;
   let from = held.findIndex((event, index) => index >= late && message(event)); if (from < 0) from = held.findLastIndex(message);
-  return from < 1 ? held : [{ ...page, more: true, before: held[from].sequence! }, ...held.slice(from)];
+  // Nothing to cut: the same list, or the page would shorten it again without end.
+  return from <= 1 ? held : [{ ...page, more: true, before: held[from].sequence! }, ...held.slice(from)];
 }
 
 // A group chat: the desk sends its newest messages with every change, older ones are read while scrolling up. What the newest part
@@ -74,6 +75,9 @@ export function joinRoom<Line extends RoomLine>(held: Line[], newest: Line[]): L
   if (held.length && last < from - 1 && !newest.some(line => line.seq <= last)) return newest;
   return before.length ? [...before, ...newest] : newest;
 }
+
+// The lines before `before`. An answer for a list that started over since is dropped, or what lies between would never be read.
+export const joinRoomOlder = <Line extends RoomLine>(held: Line[], older: Line[], before: number): Line[] => held[0]?.seq === before ? [...older.filter(line => line.seq < before), ...held] : held;
 
 // What a reload shows before the desk answers: the messages, and the steps of the last moments.
 export function lately(events: ChatEvent[], rows = 40, messages = 40): ChatEvent[] {
