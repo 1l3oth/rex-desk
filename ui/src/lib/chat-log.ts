@@ -3,7 +3,7 @@
 import type { ChatEvent } from './chat';
 
 // First in the list: whether older messages are left, and the cursor that brings them (src/chat-page.js).
-export type PageMark = ChatEvent & { kind: 'page'; more: boolean; before: number };
+type PageMark = ChatEvent & { kind: 'page'; more: boolean; before: number };
 // Steps the desk did not send, only their number. missing: those not in the list yet. read: they are read down to this one.
 // parent: they are a sub-agent's.
 export type StepsMark = ChatEvent & { kind: 'steps'; from: number; to: number; count: number; missing: number; read?: number };

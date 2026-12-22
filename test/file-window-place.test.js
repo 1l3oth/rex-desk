@@ -1,21 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 import { thisComputer } from '../src/store.js';
+import { needsPage, quietRunner, testFolder } from './test-desk.js';
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const built = existsSync(path.join(root, 'public', 'app', 'index.html'));
-const runnerFactory = () => ({ async start() {}, async interrupt() {}, close() {} });
 const near = (a, b) => Math.abs(a - b) <= 2;
 
-test('the file window sits where it is told at the default text size, resizes with the pointer, and its buttons work', { skip: !built && 'npm run build:ui first' }, async () => {
-  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-fw-place-'));
-  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
-  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+test('the file window sits where it is told at the default text size, resizes with the pointer, and its buttons work', { skip: needsPage }, async () => {
+  const { dir, remove } = testFolder('fw-place');
+  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: quietRunner });
   app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   app.store.put('run', 'agent-chat', { id: 'agent-chat', role: 'specialist', computer: thisComputer(), title: 'Builder', provider: 'claude', state: 'completed', createdAt: new Date().toISOString(), taskIds: [] });
   app.store.put('specialist', 'builder', { id: 'builder', name: 'Builder', projectSlug: 'demo', purpose: 'Builds the demo app.', runId: 'agent-chat' });
@@ -76,18 +72,16 @@ test('the file window sits where it is told at the default text size, resizes wi
     await context.close();
   } finally {
     await browser.close(); await app.close?.();
-    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { /* a browser may still hold a file */ }
+    remove();
   }
 });
 
 // The bug: "I click open a file and it does not open". The click left the focus on nothing, the app put the cursor back in the message box,
 // and the file window took that for typing and hid itself.
-test('a file opens once, for the chat it belongs to, and stays open while the person types', { skip: !built && 'npm run build:ui first' }, async () => {
+test('a file opens once, for the chat it belongs to, and stays open while the person types', { skip: needsPage }, async () => {
   // The long name of the folder: GitHub's temp folder comes as RUNNER~1, and a path with ~ is not a file link in the chat.
-  const dir = realpathSync.native(mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-fw-own-')));
-  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
-  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+  const { dir: short, remove } = testFolder('fw-own'), dir = realpathSync.native(short);
+  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory: quietRunner });
   app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
   for (const [id, name] of [['chat-a', 'Builder'], ['chat-b', 'Writer']]) {
     app.store.put('run', id, { id, role: 'specialist', specialistId: name.toLowerCase(), computer: thisComputer(), title: name, provider: 'claude', state: 'completed', createdAt: new Date().toISOString(), taskIds: [] });
@@ -198,7 +192,6 @@ test('a file opens once, for the chat it belongs to, and stays open while the pe
     await context.close();
   } finally {
     await browser.close(); await app.close?.();
-    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { /* a browser may still hold a file */ }
+    remove();
   }
 });

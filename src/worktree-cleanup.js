@@ -19,7 +19,7 @@ export async function worktreeList(repository) {
 }
 // Cheap Git questions first; the files on disk are looked at last, and only for work that is already merged.
 // Ignored folders are named, never walked: listing every file of a node_modules kept a slow disk busy for minutes.
-export async function canRemove(directory, base) {
+async function canRemove(directory, base) {
   if (!existsSync(directory)) return { ok: false, reason: 'the folder is missing' };
   const head = await git(directory, ['rev-parse', 'HEAD']).catch(() => ''), tip = await git(directory, ['rev-parse', base]).catch(() => '');
   if (!head) return { ok: false, reason: 'not a readable git worktree' };
@@ -93,7 +93,7 @@ export function busyFolders(runs, { live = () => false, now = Date.now(), idleMs
 }
 export const usedBy = (busy, item) => { const folder = realPath(item.path).toLowerCase(); return busy.some(other => other === folder || inside(folder, other)); };
 // Windows writes a folder two ways (8.3 RUNNER~1 or long), so paths are compared in real long form.
-export function realPath(folder) {
+function realPath(folder) {
   const full = path.resolve(folder);
   for (let base = full, rest = ''; ;) {
     try { return path.join(realpathSync.native(base), rest); } catch {}

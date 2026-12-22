@@ -1,18 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { createApp } from '../src/server.js';
 import { chipPick, closeChip, listClaudeModels } from './helpers.js';
+import { shopProject, testFolder } from './test-desk.js';
 
 test('a model, effort and mode switched on the phone through the relay reach the agent, and a later change shows on the phone', async () => {
-  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-switch-phone-'));
-  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
+  const { dir, remove } = testFolder('switch-phone');
   const turns = [];
   const runnerFactory = options => ({ async start(prompt) { turns.push({ run: { ...options.run }, prompt }); options.event('session', { sessionId: '7c3a8d71-d78d-409a-9a84-91fb162c1be3' }); options.event('agent-text', { text: `Reply on ${options.run.model || 'the default model'}` }); }, async interrupt() {}, close() {} });
   const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
-  const project = path.join(dir, 'projects', 'shop'); mkdirSync(path.join(project, '.git'), { recursive: true }); writeFileSync(path.join(project, 'package.json'), JSON.stringify({ name: 'shop' }));
+  shopProject(dir);
   const desk = app.desk; listClaudeModels(app.store); desk.memory.scan({ roots: [path.join(dir, 'projects')] });
   const dara = desk.specialists.create({ name: 'Dara', projectSlug: 'shop' });
   await desk.specialistTurn(dara.id, { prompt: 'Hello.' });
@@ -54,7 +53,6 @@ test('a model, effort and mode switched on the phone through the relay reach the
     assert.deepEqual([next?.model, next?.effort, next?.permissionMode], ['claude-opus-5-5', 'high', 'manual']);
   } finally {
     await browser.close(); await app.close?.();
-    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
-    try { rmSync(dir, { recursive: true, force: true }); } catch { }
+    remove();
   }
 });
