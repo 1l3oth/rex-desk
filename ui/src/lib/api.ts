@@ -2,8 +2,11 @@ import { t } from './i18n';
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status = 0) { super(message); this.status = status; }
+  // Slow, out of reach or cut off: the computer may still answer, so pages keep what they show and try again quietly.
+  quiet: boolean;
+  constructor(message: string, status = 0, quiet = false) { super(message); this.status = status; this.quiet = quiet; }
 }
+export const quietError = (error: unknown) => error instanceof ApiError && error.quiet;
 
 const etags = new Map<string, string>();
 const bodies = new Map<string, unknown>();
@@ -22,7 +25,7 @@ export async function api<T = unknown>(path: string, { method = 'GET', data, tim
     response = await fetch(`/api${path}`, { method, headers, credentials: 'same-origin', ...(data === undefined ? {} : { body: JSON.stringify(data) }), ...(timeout ? { signal: stop.signal } : {}) });
   } catch (error) {
     const slow = stop.signal.aborted || (error as Error)?.name === 'TimeoutError' || (error as Error)?.name === 'AbortError';
-    throw new ApiError(slow ? t('Your computer answered too slowly. Trying again.') : t('Cannot reach your computer. Trying again.'));
+    throw new ApiError(slow ? t('Your computer answered too slowly. Trying again.') : t('Cannot reach your computer. Trying again.'), 0, true);
   } finally { clearTimeout(timer); }
   if (etag && response.status === 304) {
     if (bodies.has(path)) return bodies.get(path) as T;
@@ -31,7 +34,7 @@ export async function api<T = unknown>(path: string, { method = 'GET', data, tim
   }
   // A relay that drops mid-answer cuts the body off after a 200: that is a failed read, never an empty answer.
   const text = await response.text().catch(() => null);
-  if (text === null) throw new ApiError(t('The answer from your computer was cut off. Trying again.'));
+  if (text === null) throw new ApiError(t('The answer from your computer was cut off. Trying again.'), 0, true);
   let body: Record<string, unknown> = {};
   if (text) {
     try { body = JSON.parse(text); }
