@@ -48,7 +48,17 @@ export class Babysit {
     }
     this.listener = event => { try { this.onChange(event); } catch (error) { this.store.event('', 'error', { message: `Babysit: ${error.message}` }); } };
     this.store.on('change', this.listener);
-    this.idleTimer = setInterval(() => { try { this.checkIdle(); this.checkUndecided(); } catch {} }, 60000); this.idleTimer.unref?.();
+    this.checkErrors = new Map();
+    this.idleTimer = setInterval(() => this.checkMinute(), 60000); this.idleTimer.unref?.();
+  }
+  // Each check runs even when the other fails. The same failure is written once, not every minute.
+  checkMinute() {
+    for (const check of ['checkIdle', 'checkUndecided']) {
+      try { this[check](); this.checkErrors.delete(check); } catch (error) {
+        if (this.checkErrors.get(check) === error.message) continue;
+        this.checkErrors.set(check, error.message); this.store.event('', 'error', { message: `Babysit: ${error.message}` });
+      }
+    }
   }
   close() { this.store.off?.('change', this.listener); clearInterval(this.idleTimer); for (const timer of this.timers.values()) clearTimeout(timer); this.timers.clear(); }
 

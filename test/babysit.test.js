@@ -271,3 +271,15 @@ test('Babysit dashboard: 2 agents and a clone update live as they work, a decisi
     assert.equal(desk.babysit.view(manager.id).log.some(entry => entry.action === 'update'), false, 'dashboard lines stay out of the decision log');
   } finally { desk.babysit.close(); }
 });
+
+test('A failing minute check of Babysit is written down once and does not stop the other check', () => {
+  const { store, desk } = setup();
+  try {
+    const messages = [], write = store.event.bind(store); let undecided = 0;
+    store.event = (runId, kind, value, visible) => { if (kind === 'error') messages.push(value.message); return write(runId, kind, value, visible); };
+    desk.babysit.checkIdle = () => { throw new Error('idle check broke'); };
+    desk.babysit.checkUndecided = () => { undecided += 1; };
+    desk.babysit.checkMinute(); desk.babysit.checkMinute();
+    assert.deepEqual(messages, ['Babysit: idle check broke']); assert.equal(undecided, 2);
+  } finally { desk.babysit.close(); store.close(); }
+});
