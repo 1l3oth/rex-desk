@@ -170,6 +170,19 @@ test('a file opens once, for the chat it belongs to, and stays open while the pe
       // The whole message box is free, from its first letter to the Send button at its end.
       const free = await page.evaluate(() => { const box = document.querySelector('#draft').getBoundingClientRect(), at = x => document.elementFromPoint(x, box.top + box.height / 2)?.closest('#composer')?.id; return [at(box.left + 20), at(box.right - 5)]; });
       assert.deepEqual(free, ['composer', 'composer'], `the file (to ${now.bottom}) covers the message box (from ${now.box})`);
+      // A long message pushes the box up: the file makes room for it, and takes the room back when the message is gone.
+      for (let line = 2; line <= 8; line++) { await page.keyboard.press('Shift+Enter'); await page.keyboard.type(`line ${line}`); }
+      await page.waitForTimeout(400);
+      const long = await clear(page), top = await page.evaluate(() => document.querySelector('#draft').getBoundingClientRect().top);
+      assert.ok(long.box < now.box - 40 && long.bottom <= top, `the file ends at ${long.bottom}, the first line of the message is at ${top}`);
+      await page.locator('#draft').fill(''); await page.waitForTimeout(400);
+      assert.ok((await clear(page)).bottom > long.bottom + 40, 'the file has its room back');
+      // The lists of the message box (/, @ and #) open over the file, and their rows can be clicked.
+      await page.locator('#draft').focus(); await page.keyboard.type('/');
+      const rows = page.locator('#menu .menu button'); await rows.first().waitFor();
+      const hit = await page.evaluate(() => { const list = document.querySelector('#menu .menu').getBoundingClientRect(), box = document.querySelector('.box2').getBoundingClientRect(); return { on: Boolean(document.elementFromPoint(list.left + 30, list.top + 20)?.closest('#menu .menu')), above: list.bottom <= box.top + 1 && list.top >= 0, left: Math.abs(list.left - box.left) < 3 }; });
+      assert.deepEqual(hit, { on: true, above: true, left: true }, 'the command list is over the file, right above the message box');
+      await page.locator('#draft').fill(''); await rows.first().waitFor({ state: 'detached' });
       // Moved aside, its own buttons still take the first press, and the Files button brings it back.
       await page.locator('.fw [data-fw="hide"]').click(); await page.locator('.fw-pill').click();
       await page.waitForTimeout(400); assert.equal(await open(page), true);
