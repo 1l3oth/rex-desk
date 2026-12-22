@@ -1,8 +1,9 @@
-import { createContext, memo, useContext, useState } from 'react';
+import { createContext, memo, useContext, useRef, useState } from 'react';
 import { Change, toolLine } from './activity';
 import { SubAgentCard, WorkReport, type WorkReportItem } from './sidebits';
 import { t } from '../../lib/i18n';
 import { anyTokens, attachedFiles, attachmentText, clearedText, hhmm, tokenText, type Answered, type Item, type Step } from '../../lib/chat';
+import { useNear } from '../../lib/older';
 import { markdown } from '../../lib/rich';
 import { PinButton } from './pins';
 import { openFile, openImage } from './viewer';
@@ -21,12 +22,14 @@ export type Row =
 
 // Tool steps in a row fold into one "N steps" line, the way the classic chat shows them.
 export function toRows(items: (Item | Answered)[]): Row[] {
-  const rows: Row[] = []; let group: Step[] = [];
-  const flush = () => { if (group.length) rows.push({ key: `s:${group[0].at}:${group[0].id || ''}`, kind: 'steps', steps: group, last: false }); group = []; };
-  items.forEach((item, index) => {
+  // Keys never count from the top: older rows come in above, and a row that changed its key would lose its place on screen.
+  const rows: Row[] = [], used = new Map<string, number>(); let group: Step[] = [];
+  const flush = () => { if (group.length) rows.push({ key: `s:${rows.at(-1)?.key || group[0].at}`, kind: 'steps', steps: group, last: false }); group = []; };
+  items.forEach(item => {
     if (item.role === 'tool') { group.push(item); return; }
     flush();
-    const key = `${item.role}:${item.at}:${'sequence' in item ? item.sequence ?? '' : 'uid' in item ? item.uid : 'id' in item ? item.id : index}`;
+    const name = `${item.role}:${item.at}:${'sequence' in item ? item.sequence ?? '' : 'uid' in item ? item.uid : 'id' in item ? item.id : ''}`, again = used.get(name) || 0, key = again ? `${name}:${again}` : name;
+    used.set(name, again + 1);
     rows.push(item.role === 'qa-ask' || item.role === 'qa-answer' ? { key, kind: 'qa', item } : { key, kind: 'item', item });
   });
   flush();
@@ -80,15 +83,23 @@ function Thumb({ url, name, path, list, chat }: { url: string; name: string; pat
   return <a className="att-thumb" href={url} title={name} onClick={event => { event.preventDefault(); openImage(url, list); }}><img src={url} alt={name} loading="lazy" onError={() => setBroken(true)} />{chat ? <PinButton chat={chat} kind="media" item={{ url, path, name }} /> : null}</a>;
 }
 
-export function Steps({ steps, open: startOpen, onTerm }: { steps: Step[]; open: boolean; onTerm?: (id: string) => void }) {
+type Behind = NonNullable<Step['behind']>;
+// Steps not read yet stand as one line in an open list; they are read when it comes near the screen.
+function StepsBehind({ behind, onSteps }: { behind: Behind; onSteps: (behind: Behind) => Promise<unknown> }) {
+  const mark = useRef<HTMLLIElement>(null); useNear(mark, true, behind.read || behind.missing, () => onSteps(behind), 300);
+  return <li ref={mark} className="step behind"><span className="what">{t('Loading…')}</span></li>;
+}
+
+export function Steps({ steps, open: startOpen, onTerm, onSteps }: { steps: Step[]; open: boolean; onTerm?: (id: string) => void; onSteps?: (behind: Behind) => Promise<unknown> }) {
   const [open, setOpen] = useState<boolean | null>(null);
-  const last = steps.at(-1)!;
+  const last = steps.at(-1)!, count = steps.reduce((sum, step) => sum + (step.behind?.missing ?? 1), 0);
   return (
     <details className="steps" data-steps={String(steps[0].at)} open={open ?? startOpen} onToggle={event => setOpen((event.target as HTMLDetailsElement).open)}>
-      <summary><span className="count">{steps.length === 1 ? '1 step' : t`${steps.length} steps`}</span><span className="latest">{toolLine(last)}</span></summary>
+      <summary><span className="count">{count === 1 ? '1 step' : t`${count} steps`}</span><span className="latest">{toolLine(last)}</span></summary>
       <ul>
         {steps.map((step, index) => {
-          const key = `${step.id || ''}:${index}`;
+          if (step.behind) return (open ?? startOpen) && onSteps ? <StepsBehind key={`behind:${step.behind.from}`} behind={step.behind} onSteps={onSteps} /> : null;
+          const key = step.id ? `${step.id}:${step.at}` : `${step.at}:${steps.length - index}`;
           if ((step.tool === 'Bash' || step.tool === 'PowerShell') && step.id) {
             const out = step.output;
             return <li key={key} className="step"><span className="when">{hhmm(step.at)}</span><span className="what">{toolLine(step)}</span><button type="button" className="linkish" onClick={() => onTerm?.(step.id!)}>{t('view')}</button><span className={`tstate ${out ? (out.failed ? 'bad' : 'ok') : 'run'}`}>{out ? (out.failed ? 'failed' : 'done') : 'running…'}</span></li>;
@@ -102,8 +113,8 @@ export function Steps({ steps, open: startOpen, onTerm }: { steps: Step[]; open:
 }
 
 
-export const RowView = memo(function RowView({ row, agentName, live, onUnsend, onShowEarlier, onTerm, onSignIn, provider = '' }: { row: Row; agentName: string; agentAvatar?: string; live: boolean; onUnsend: (sequence: number) => void; onShowEarlier: () => void; onTerm?: (id: string) => void; onSignIn?: () => void; provider?: string }) {
-  if (row.kind === 'steps') return <Steps steps={row.steps} open={live && row.last} onTerm={onTerm} />;
+export const RowView = memo(function RowView({ row, agentName, live, onUnsend, onSteps, onShowEarlier, onTerm, onSignIn, provider = '' }: { row: Row; agentName: string; agentAvatar?: string; live: boolean; onUnsend: (sequence: number) => void; onSteps?: (behind: Behind) => Promise<unknown>; onShowEarlier: () => void; onTerm?: (id: string) => void; onSignIn?: () => void; provider?: string }) {
+  if (row.kind === 'steps') return <Steps steps={row.steps} open={live && row.last} onTerm={onTerm} onSteps={onSteps} />;
   const tokens = (value: unknown) => typeof value === 'object' && value ? tokenText(value as never) : typeof value === 'number' ? anyTokens(value) : String(value ?? '');
   if (row.kind === 'qa') {
     const item = row.item;

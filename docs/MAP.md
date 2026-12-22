@@ -199,6 +199,7 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/peer-files.js`: files that are on another computer
 - `src/chat-split.js`: two copies of one chat after a move
 - `src/chat-links.js`: every link a chat shared, for the chat info Links list
+- `src/chat-page.js`: one page of a chat counted in messages, with the work steps between them as a number; older pages from a cursor
 - `src/chat-reads.js`: the last messages and links kept of each chat, so only new rows are read; long reads in a worker
 - `src/phone-relay.js`: phone through `api.rexdesk.dev`
 - `src/phone-relay-frame.js`: its binary frames
@@ -250,6 +251,8 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 
 - `ui/src/lib/boot.ts` and `FirstDesk` in `ui/src/routes/__root.tsx`: the start screen stays until the desk answers once, never an empty desk or an error
 - `ui/src/lib/last-chat.ts`: the last open chat and its scroll place, kept for the next start
+- `ui/src/lib/chat-log.ts`: a chat as the page holds it: its newest page, older pages and opened steps joined in one list
+- `ui/src/lib/older.ts`: older messages load while scrolling up, and the place being read stays
 - `ui/src/lib/markdown.ts`: message text
 - `ui/src/components/chat/activity.tsx`: agent steps, file changes and the terminal
 - `ui/src/components/study.tsx`: Learn Rex Desk, the courses of rexdesk.app shown inside the app (`/api/study` gets the one-time sign-in code)
