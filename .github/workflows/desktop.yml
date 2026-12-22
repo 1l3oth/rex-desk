@@ -539,7 +539,7 @@ jobs:
     needs: build-linux
     if: "!inputs.notes_only"
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -547,8 +547,8 @@ jobs:
           name: rex-desk-linux
           path: built
       - name: Try the Linux packages
-        timeout-minutes: 12
-        run: bash scripts/try-installers.sh built
+        timeout-minutes: 25
+        run: printf 'Acquire::Retries "4";\nAcquire::http::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/80-patient && bash scripts/try-installers.sh built
 
   # The logs of this repository are public. Whatever happened before, the last job reads them all and fails the run when one
   # shows who signs, a key or a token. It prints counts only.
