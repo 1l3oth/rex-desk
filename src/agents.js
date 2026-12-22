@@ -82,6 +82,8 @@ export function profileEnvironment(provider, profile, env = process.env) {
   const result = { ...env, REX_AI_PROVIDER: aiProvider(provider) }, key = profileKey(aiProvider(provider));
   const selected = profile === undefined ? inheritedProfile(provider, env) : profile;
   if (selected) result[key] = path.resolve(selected); else delete result[key];
+  // Rex Desk's own port: a server an agent starts would try to listen on it.
+  delete result.PORT;
   // Antigravity keeps each Google sign-in apart only with its data folder moved; otherwise the token sits in the shared credential store.
   if (aiProvider(provider) === 'gemini') {
     if (selected) { result.ANTIGRAVITY_GEMINI_DIR = path.join(path.resolve(selected), '.gemini'); result.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = '1'; }

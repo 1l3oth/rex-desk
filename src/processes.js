@@ -15,9 +15,18 @@ export function userBinPath(current = '', home = os.homedir(), exists = existsSy
   return [...wanted, ...parts].join(':');
 }
 if (process.platform !== 'win32') process.env.PATH = userBinPath(process.env.PATH);
-export async function git(cwd, args, { env } = {}) {
-  const { stdout } = await exec('git', ['-C', cwd, ...args], { windowsHide: true, maxBuffer: 8 * 1024 * 1024, timeout: 120000, ...(env ? { env: { ...process.env, ...env } } : {}) });
-  return stdout.trim();
+const newFolder = args => args[0] === 'worktree' && args[1] === 'add';
+// Filling a new folder with a whole project takes many minutes on a busy hard disk; every other command is short.
+export const gitLimit = args => (newFolder(args) ? 30 : 2) * 60000;
+export async function git(cwd, args, { env, limit = gitLimit(args) } = {}) {
+  try {
+    const { stdout } = await exec('git', ['-C', cwd, ...args], { windowsHide: true, maxBuffer: 8 * 1024 * 1024, timeout: limit, ...(env ? { env: { ...process.env, ...env } } : {}) });
+    return stdout.trim();
+  } catch (error) {
+    // The person reads this one in the chat: git's list of progress lines says nothing to them.
+    if (newFolder(args)) error.message = error.killed ? 'Making its work folder took too long, because the disk is very busy. Try again in a while.' : `Its work folder could not be made: ${/^(?:fatal|error): (.+)$/m.exec(error.stderr || '')?.[1] || 'git stopped without saying why.'}`;
+    throw error;
+  }
 }
 export function slug(value, maximum = 48) {
   return String(value).normalize('NFKD').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, maximum).toLowerCase() || 'issue';
