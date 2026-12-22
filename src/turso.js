@@ -65,10 +65,10 @@ export class TursoSync {
     if (!this.enabled) return;
     this.store.db.prepare('INSERT INTO cloud_outbox(destination,sql,args) VALUES(?,?,?)').run(this.connection.url, sql, JSON.stringify(args));
   }
-  shared(kind, id, value, deleted = false) {
+  shared(kind, id, value, deleted = false, version = '') {
     if (!isShared(kind, id) || !value?._v && !deleted) return;
     this.enqueue('INSERT INTO rex_shared(kind,id,value,deleted,v,node,workspace) VALUES(?,?,?,?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET value=excluded.value,deleted=excluded.deleted,v=excluded.v,node=excluded.node,workspace=excluded.workspace WHERE excluded.v > rex_shared.v',
-      [kind, id, deleted ? '' : JSON.stringify(value), deleted ? 1 : 0, deleted ? this.store.stamp() : value._v, this.store.nodeId, this.workspace]);
+      [kind, id, deleted ? '' : JSON.stringify(value), deleted ? 1 : 0, deleted ? version || this.store.stamp() : value._v, this.store.nodeId, this.workspace]);
   }
   async presence(name, agents, { read = true } = {}) {
     if (!this.ready || this.closed) return null;
@@ -128,7 +128,7 @@ export class TursoSync {
     return new Map(rows.rows.map(row => [Number(row.number), String(row.id)]));
   }
   record(kind, id, value) { if (this.store.isPrivate(kind, value)) return; this.shared(kind, id, value); this.enqueue('INSERT INTO rex_records(workspace,kind,id,value) VALUES(?,?,?,?) ON CONFLICT(workspace,kind,id) DO UPDATE SET value=excluded.value', [this.workspace, kind, id, JSON.stringify(value)]); }
-  remove(kind, id) { this.shared(kind, id, null, true); this.enqueue('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, kind, id]); }
+  remove(kind, id, version = '') { this.shared(kind, id, null, true, version); this.enqueue('DELETE FROM rex_records WHERE workspace=? AND kind=? AND id=?', [this.workspace, kind, id]); }
   // One statement for up to 100 removed records instead of two for each.
   removeMany(kind, ids) {
     for (let at = 0; at < ids.length; at += 100) {
