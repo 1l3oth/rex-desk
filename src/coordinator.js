@@ -1726,9 +1726,11 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     this.store.event(runId, inTurn ? 'account-switched' : 'chat-cleared', { ...(why ? { why } : {}), ...(minutes ? { minutes } : {}), ...(keep ? { keep: true } : {}), text: notice ? notice : reason ? `${name} starts fresh with your next message and reads a handoff of this chat first.` : `${name} starts fresh with your next message and reads a handoff of what was said before.`, auto: Boolean(reason) }, true);
     return { cleared: true, handoff: file };
   }
+  // The chat a run talks in, as the app names it: a file it opens belongs to the window of that chat only.
+  chatKeyOf(runId) { const run = this.run(runId), room = run.roomTurn?.roomId || this.runRoom(run); return room ? `room:${room}` : run.role === 'coordinator' && run.main ? 'main:' : `run:${runId}`; }
   showFile(runId, { file, line = 0, endLine = 0, note = '', place = '' }) {
     const opened = this.files.open(line ? `${file}:${line}${endLine > line ? `-${endLine}` : ''}` : file, runId);
-    this.shownFile = { id: randomUUID(), path: opened.path, line: opened.line, endLine: opened.endLine || 0, place: FILE_PLACES.includes(place) ? place : '', note: String(note || '').slice(0, 300), runId, at: new Date().toISOString() };
+    this.shownFile = { id: randomUUID(), path: opened.path, line: opened.line, endLine: opened.endLine || 0, place: FILE_PLACES.includes(place) ? place : '', note: String(note || '').slice(0, 300), runId, chat: this.chatKeyOf(runId), at: new Date().toISOString() };
     this.store.event(runId, 'file-shown', { path: opened.path, line: opened.line, endLine: opened.endLine || 0 });
     this.store.emit('change', { kind: 'file' });
     return { shown: true, path: opened.path, kind: opened.kind };
@@ -1737,7 +1739,7 @@ ${feedbackText(answer)}` : declineNote(answer)}`] }); }
     this.run(runId);
     if (place && !FILE_PLACES.includes(place)) throw new Error(`Place is one of: ${FILE_PLACES.join(', ')}.`);
     if (action === 'move' && !place) throw new Error('Say where to move it: place.');
-    this.fileWindow = { id: randomUUID(), action, place, file: String(file || ''), runId, at: new Date().toISOString() };
+    this.fileWindow = { id: randomUUID(), action, place, file: String(file || ''), runId, chat: this.chatKeyOf(runId), at: new Date().toISOString() };
     this.store.emit('change', { kind: 'file' });
     return { done: true, action, place: place || undefined, note: 'Carried out in the Rex Desk window the person has open.' };
   }

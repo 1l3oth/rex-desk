@@ -24,7 +24,7 @@ test('the file window sits where it is told at the default text size, resizes wi
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const browser = await chromium.launch();
   try {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, locale: 'en-US', serviceWorkers: 'block' });
     await context.addInitScript(() => { localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-install-guide-seen', '1'); localStorage.setItem('rex-side-off', '0'); window.__REX_SHELL = 'windows'; });
     const page = await context.newPage();
     await page.goto(`${base}/#/run/agent-chat`);
@@ -69,6 +69,114 @@ test('the file window sits where it is told at the default text size, resizes wi
     await box.waitFor({ state: 'visible' });
     await page.getByRole('button', { name: 'Close all files' }).click();
     await page.waitForFunction(() => !document.querySelector('section.fw') && !document.querySelector('.fw-pill'));
+    await context.close();
+  } finally {
+    await browser.close(); await app.close?.();
+    if (memory === undefined) delete process.env.REX_DESK_MEMORY; else process.env.REX_DESK_MEMORY = memory;
+    try { rmSync(dir, { recursive: true, force: true }); } catch { /* a browser may still hold a file */ }
+  }
+});
+
+// The bug: "I click open a file and it does not open". The click left the focus on nothing, the app put the cursor back in the message box,
+// and the file window took that for typing and hid itself.
+test('a file opens once, for the chat it belongs to, and stays open while the person types', { skip: !built && 'npm run build:ui first' }, async () => {
+  const dir = mkdtempSync(path.join(process.env.TEMP || process.cwd(), 'rex-fw-own-'));
+  const memory = process.env.REX_DESK_MEMORY; process.env.REX_DESK_MEMORY = path.join(dir, 'memory');
+  const app = await createApp({ dataDirectory: path.join(dir, 'data'), port: 0, requireAccount: false, runnerFactory });
+  app.store.saveConfig({ ...app.store.config(), tourDismissed: true });
+  for (const [id, name] of [['chat-a', 'Builder'], ['chat-b', 'Writer']]) {
+    app.store.put('run', id, { id, role: 'specialist', specialistId: name.toLowerCase(), computer: thisComputer(), title: name, provider: 'claude', state: 'completed', createdAt: new Date().toISOString(), taskIds: [] });
+    app.store.put('specialist', name.toLowerCase(), { id: name.toLowerCase(), name, projectSlug: 'demo', purpose: `${name} for the demo app.`, runId: id });
+    app.store.event(id, 'agent-text', { text: `${name} is here.` }, true);
+  }
+  const file = path.join(dir, 'notes.md'); writeFileSync(file, '# Notes\n\nSome text.\n');
+  const code = path.join(dir, 'cart.js'); writeFileSync(code, 'export const cart = [];\n');
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, locale: 'en-US', serviceWorkers: 'block' });
+    await context.addInitScript(() => {
+      localStorage.setItem('rex-tour-done', '1'); localStorage.setItem('rex-install-guide-seen', '1'); window.__REX_SHELL = 'windows';
+      // The desktop shell answers these; here only what was asked is kept.
+      window.asked = []; const open = window.open.bind(window);
+      window.open = (url, ...rest) => (String(url).startsWith('https://rexdesk.window/') ? (window.asked.push(String(url).slice(23)), null) : open(url, ...rest));
+    });
+    const chat = async (address, words, size) => {
+      const page = await context.newPage(); if (size) await page.setViewportSize(size);
+      await page.goto(`${base}/${address}`);
+      await page.waitForFunction(text => document.body.textContent.includes(text) && document.activeElement?.id === 'draft', words, { timeout: 60000 });
+      return page;
+    };
+    const small = { width: 431, height: 752 };
+    const main = await chat('#/chat/chat-b', 'Writer is here.');
+    const a = await chat('?embed=1&detached=1#/chat/chat-a', 'Builder is here.', small), b = await chat('?embed=1&detached=1#/chat/chat-b', 'Writer is here.', small);
+    await main.evaluate(() => window.__rexDetached(['run:chat-a']));
+    await main.waitForTimeout(500);
+    const open = page => page.evaluate(() => Boolean(document.querySelector('section.fw:not(.hidden)')));
+    const seen = page => page.waitForFunction(() => document.querySelector('section.fw:not(.hidden)'), null, { timeout: 10000 });
+    const clear = page => page.evaluate(() => { const file = document.querySelector('section.fw:not(.hidden)').getBoundingClientRect(), box = document.querySelector('#composer').getBoundingClientRect(); return { top: file.top, bottom: file.bottom, box: box.top, height: file.height }; });
+
+    // Only the window of the agent's own chat opens it; a chat with no window of its own opens it in the main window.
+    app.desk.showFile('chat-a', { file, place: 'side' });
+    await seen(a); await main.waitForTimeout(800);
+    assert.deepEqual([await open(main), await open(a), await open(b)], [false, true, false]);
+    const over = await clear(a);
+    assert.ok(over.bottom <= over.box && over.height > 300, `the file ends at ${over.bottom}, the message box starts at ${over.box}`);
+    assert.ok(over.top >= 44, `the file starts at ${over.top}, over the window's own buttons`);
+    await a.getByRole('heading', { name: 'Notes' }).waitFor({ timeout: 5000 }); // the file itself shows, not an empty box
+    // Nothing was opened in the other windows, so after a reload they still show no Files button.
+    await b.reload(); await b.waitForFunction(() => document.activeElement?.id === 'draft', null, { timeout: 20000 }); await b.waitForTimeout(800);
+    assert.equal(await b.locator('.fw-pill').count(), 0, 'a Files button in a window where nothing was opened');
+    app.desk.fileWindowOrder('chat-a', { action: 'hide' });
+    await a.locator('.fw-pill').waitFor({ timeout: 10000 });
+
+    await main.evaluate(() => window.__rexDetached([]));
+    app.desk.showFile('chat-b', { file });
+    await seen(main);
+    // A code file an agent opens while the person writes: the cursor stays in the message box, not in the file.
+    await main.locator('#draft').focus();
+    app.desk.showFile('chat-b', { file: code, line: 1 });
+    await main.locator('.fw .CodeMirror').first().waitFor(); await main.waitForTimeout(400);
+    assert.equal(await main.evaluate(() => document.activeElement?.id), 'draft');
+    await main.locator('.fw [data-fw="hide"]').click();
+    // The same after a click on a file in the chat: the next words go to the message box and the file stays as it was.
+    app.store.event('chat-b', 'agent-text', { text: `The code is in \`${code.replaceAll('\\', '/')}:1\`.` }, true);
+    await main.locator('#feed .md-file').click();
+    await main.locator('.fw .CodeMirror').first().waitFor(); await main.waitForTimeout(400);
+    await main.keyboard.type('yes');
+    assert.equal(await main.locator('#draft').inputValue(), 'yes');
+    assert.equal(await main.locator('.fw .fw-dot').count(), 0, 'nothing was typed into the file');
+    await main.locator('#draft').fill('');
+    await main.locator('.fw [data-fw="hide"]').click();
+
+    // The Files button, then typing, in the small window and in the main one.
+    for (const page of [a, main]) {
+      await page.locator('#draft').focus();
+      await page.locator('.fw-pill').click();
+      await page.waitForTimeout(700);
+      assert.equal(await open(page), true, 'the Files button opened the file and it is still open');
+      // The cursor is back in the message box by itself, as after every click, so the person just types.
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'draft');
+      await page.keyboard.type('a longer answer');
+      await page.waitForTimeout(400);
+      assert.equal(await open(page), true, 'still open while typing');
+      const now = await clear(page);
+      assert.equal(await page.locator('#draft').inputValue(), 'a longer answer');
+      // The whole message box is free, from its first letter to the Send button at its end.
+      const free = await page.evaluate(() => { const box = document.querySelector('#draft').getBoundingClientRect(), at = x => document.elementFromPoint(x, box.top + box.height / 2)?.closest('#composer')?.id; return [at(box.left + 20), at(box.right - 5)]; });
+      assert.deepEqual(free, ['composer', 'composer'], `the file (to ${now.bottom}) covers the message box (from ${now.box})`);
+      // Moved aside, its own buttons still take the first press, and the Files button brings it back.
+      await page.locator('.fw [data-fw="hide"]').click(); await page.locator('.fw-pill').click();
+      await page.waitForTimeout(400); assert.equal(await open(page), true);
+    }
+
+    // With the files in a window of their own, a click asks the desktop app to bring that window to the front.
+    const alone = await context.newPage(); await alone.goto(`${base}/files#${encodeURIComponent(JSON.stringify({ paths: [file] }))}`);
+    await alone.locator('section.fw').waitFor(); await a.waitForTimeout(2500);
+    await a.evaluate(() => { window.asked.length = 0; const link = document.createElement('button'); link.dataset.fileOpen = 'x'; document.querySelector('#feed').append(link); });
+    await a.evaluate(name => { document.querySelector('#feed [data-file-open="x"]').dataset.fileOpen = name; }, file);
+    await a.locator('#feed button[data-file-open]').last().evaluate(node => node.click());
+    await a.waitForFunction(() => window.asked.includes('files'), null, { timeout: 5000 });
     await context.close();
   } finally {
     await browser.close(); await app.close?.();
