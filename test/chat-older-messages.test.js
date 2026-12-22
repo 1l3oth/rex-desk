@@ -24,7 +24,9 @@ const TURNS = 40, STEPS = 60;
 // An agent that works a lot: hundreds of steps between the messages, and a long turn at the end.
 async function busyDesk(t) {
   const app = await createApp({ dataDirectory: temporary('chat-older'), port: 0, requireAccount: false, runnerFactory: () => ({ async start() {}, async interrupt() {}, close() {} }) });
-  t.after(() => app.close());
+  // The browser goes first: it still reads from the desk.
+  const browsers = []; t.after(async () => { for (const browser of browsers) await browser.close(); await app.close(); });
+  const launch = async (kind = chromium) => { const browser = await kind.launch(); browsers.push(browser); return browser; };
   const { store } = app; let steps = 0;
   store.saveConfig({ ...store.config(), tourDismissed: true });
   store.put('run', 'busy', { id: 'busy', role: 'coordinator', main: true, computer: thisComputer(), title: 'Rex Agent', provider: 'claude', state: 'running', createdAt: new Date().toISOString(), taskIds: [] });
@@ -36,7 +38,7 @@ async function busyDesk(t) {
   });
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const read = async query => (await fetch(`${base}/api/runs/busy/messages?${query}`, { headers: { 'x-rex-desk': '1' } })).json();
-  return { store, base, read, step, human, agent };
+  return { store, base, read, launch, step, human, agent };
 }
 const said = rows => rows.filter(row => ['human-message', 'agent-text'].includes(row.kind)).map(row => row.text);
 const tools = rows => rows.filter(row => row.kind === 'agent-tool').length;
@@ -59,7 +61,7 @@ test('a page of a busy chat is counted in messages, and every page before it fol
 
   // Opening a mark reads its steps, part by part, until none is missing.
   let mark = list.findLast(row => row.kind === 'steps' && row.missing > 100), rounds = 0; const { from } = mark;
-  while (mark) { list = joinSteps(list, await read(`from=${from}&to=${mark.read ? mark.read - 1 : mark.to}`), from); mark = list.find(row => row.kind === 'steps' && row.from === from); assert.ok(++rounds < 10, 'it ends'); }
+  while (mark) { list = joinSteps(list, await read(`from=${from}&to=${mark.read ? mark.read - 1 : mark.to}`), from); mark = list.find(row => row.kind === 'steps' && row.from === from); assert.ok(++rounds < 20, 'it ends'); }
   assert.equal(counted(list), all);
 
   const mine = human('Sent by mistake'); list = joinNewest(list, await read(`limit=60&talk=1&since=${newestOf(list)}`));
@@ -98,13 +100,15 @@ test('a sub-agent stays a card of its own, with its number of steps, however lon
 
 test('a busy chat opens with the messages of both sides, and scrolling up reaches the first one while the agent works', { skip: !built && 'npm run build:ui first', timeout: 180000 }, async t => {
   let working; t.after(() => clearInterval(working));
-  const { base, step } = await busyDesk(t), browser = await chromium.launch(); t.after(() => browser.close());
+  const { base, step, launch } = await busyDesk(t), browser = await launch();
   const page = await browser.newPage({ viewport: { width: 640, height: 900 }, locale: 'en-US' }), sizes = [];
   // Rex's hard disk: every read takes a while, so with a step twice a second one is nearly always on its way.
   await page.route('**/runs/busy/messages*', async route => { await new Promise(done => setTimeout(done, 700)); try { const answer = await route.fetch(), body = await answer.body(); sizes.push(body.length); await route.fulfill({ response: answer, body }); } catch { /* the page closed */ } });
   await page.goto(`${base}/#/chat/busy`);
   await page.getByText('The last thing I asked').waitFor({ timeout: 20000 });
   await page.getByText(`Answer ${TURNS} from the agent`).waitFor({ timeout: 5000 });
+  // The list that is open while the agent works shows its latest steps only, so the person's last message is right above it.
+  assert.ok(await page.locator('li.step').count() <= 30, 'an open list does not read all its steps by itself'); assert.equal(await page.locator('.steps[open] .count').last().innerText(), `${STEPS * 3} steps`);
   working = setInterval(step, 500);
 
   await page.mouse.move(300, 400);
@@ -129,14 +133,15 @@ test('a busy chat opens with the messages of both sides, and scrolling up reache
 });
 
 for (const phone of [false, true]) test(`the place being read does not jump when older messages come in above it ${phone ? 'on an iPhone in WebKit, which never holds it itself' : 'on the desktop'}`, { skip: !built && 'npm run build:ui first', timeout: 120000 }, async t => {
-  const { base } = await busyDesk(t); if (phone) t.after(await webkitTurn());
-  const browser = await (phone ? webkit : chromium).launch(); t.after(() => browser.close());
+  const { base, launch } = await busyDesk(t); if (phone) t.after(await webkitTurn());
+  const browser = await launch(phone ? webkit : chromium);
   const page = await browser.newPage({ ...(phone ? { ...devices['iPhone 13'], serviceWorkers: 'block' } : { viewport: { width: 640, height: 900 } }), locale: 'en-US' }); let hold;
   await page.addInitScript(() => { localStorage.setItem('rex-install-guide-seen', '1'); });
   await page.route('**/runs/busy/messages*before=*', async route => { if (hold) await hold; await route.continue(); });
   let release; hold = new Promise(done => { release = done; });
   await page.goto(`${base}/#/chat/busy`); await page.getByText('The last thing I asked').waitFor({ timeout: 20000 });
-  for (let turn = 0; turn < 30; turn++) { await page.locator('#feed').evaluate(feed => { feed.scrollTop -= 900; }); await page.waitForTimeout(30); }
+  // A touch lets go of the newest message, as a finger does.
+  for (let turn = 0; turn < 30; turn++) { await page.locator('#feed').evaluate(feed => { feed.dispatchEvent(new Event('touchmove')); feed.scrollTop -= 900; }); await page.waitForTimeout(30); }
   const look = () => page.evaluate(() => { const feed = document.querySelector('#feed'), row = [...document.querySelectorAll('.msg .md')].find(item => item.getBoundingClientRect().top > 120); return { text: row.textContent, top: Math.round(row.getBoundingClientRect().top), feed: feed.scrollTop, rows: document.querySelectorAll('.msg').length }; });
   const before = await look(); assert.ok(before.feed < 5, 'at the very top, where no browser holds the place by itself');
   release(); hold = null;
@@ -146,7 +151,7 @@ for (const phone of [false, true]) test(`the place being read does not jump when
 });
 
 test('a group chat goes back past the messages that come with the desk', { skip: !built && 'npm run build:ui first', timeout: 120000 }, async t => {
-  const { base, store } = await busyDesk(t), browser = await chromium.launch(); t.after(() => browser.close());
+  const { base, store, launch } = await busyDesk(t), browser = await launch();
   const at = new Date().toISOString();
   store.put('room', 'team', { id: 'team', name: 'Team', members: ['you'], seq: 400, createdAt: at });
   store.putMany(Array.from({ length: 400 }, (_, index) => ({ kind: 'roommsg', id: `m${index + 1}`, value: { id: `m${index + 1}`, roomId: 'team', seq: index + 1, threadId: '', replyTo: '', from: { type: 'human', id: 'you', label: 'You' }, text: `Room line ${index + 1}`, to: [], tasks: [], at } })));

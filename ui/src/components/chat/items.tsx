@@ -84,21 +84,22 @@ function Thumb({ url, name, path, list, chat }: { url: string; name: string; pat
 }
 
 type Behind = NonNullable<Step['behind']>;
-// Steps not read yet stand as one line in an open list; they are read when it comes near the screen.
+// Steps not read yet stand as one line in a list the person opened; they are read when it comes near the screen. A list that is
+// open by itself, while the agent works, shows only its latest steps: all of them would push the person's message far up.
 function StepsBehind({ behind, onSteps }: { behind: Behind; onSteps: (behind: Behind) => Promise<unknown> }) {
   const mark = useRef<HTMLLIElement>(null); useNear(mark, true, behind.read || behind.missing, () => onSteps(behind), 300);
   return <li ref={mark} className="step behind"><span className="what">{t('Loading…')}</span></li>;
 }
 
 export function Steps({ steps, open: startOpen, onTerm, onSteps }: { steps: Step[]; open: boolean; onTerm?: (id: string) => void; onSteps?: (behind: Behind) => Promise<unknown> }) {
-  const [open, setOpen] = useState<boolean | null>(null);
+  const [open, setOpen] = useState<boolean | null>(null), [asked, setAsked] = useState(false);
   const last = steps.at(-1)!, count = steps.reduce((sum, step) => sum + (step.behind?.missing ?? 1), 0);
   return (
     <details className="steps" data-steps={String(steps[0].at)} open={open ?? startOpen} onToggle={event => setOpen((event.target as HTMLDetailsElement).open)}>
-      <summary><span className="count">{count === 1 ? '1 step' : t`${count} steps`}</span><span className="latest">{toolLine(last)}</span></summary>
+      <summary onClick={() => setAsked(true)}><span className="count">{count === 1 ? '1 step' : t`${count} steps`}</span><span className="latest">{toolLine(last)}</span></summary>
       <ul>
         {steps.map((step, index) => {
-          if (step.behind) return (open ?? startOpen) && onSteps ? <StepsBehind key={`behind:${step.behind.from}`} behind={step.behind} onSteps={onSteps} /> : null;
+          if (step.behind) return asked && (open ?? startOpen) && onSteps ? <StepsBehind key={`behind:${step.behind.from}`} behind={step.behind} onSteps={onSteps} /> : null;
           const key = step.id ? `${step.id}:${step.at}` : `${step.at}:${steps.length - index}`;
           if ((step.tool === 'Bash' || step.tool === 'PowerShell') && step.id) {
             const out = step.output;

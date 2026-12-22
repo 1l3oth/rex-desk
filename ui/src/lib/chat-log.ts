@@ -76,7 +76,7 @@ export function joinRoom<Line extends RoomLine>(held: Line[], newest: Line[]): L
 }
 
 // What a reload shows before the desk answers: the messages, and the steps of the last moments.
-export function lately(events: ChatEvent[], rows = 60, messages = 40): ChatEvent[] {
+export function lately(events: ChatEvent[], rows = 40, messages = 40): ChatEvent[] {
   const kept: ChatEvent[] = [];
   for (let index = events.length - 1, said = 0; index >= 0 && (kept.length < rows || said < messages); index -= 1) {
     const event = events[index]; if (event.kind === 'page' || isMark(event)) continue;
